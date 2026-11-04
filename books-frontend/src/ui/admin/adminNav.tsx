@@ -303,6 +303,11 @@ export const MARKETING_TAB_META: Record<MarketingTabId, TabMeta> = {
     icon: <ClipboardList className="size-4" />,
     description: "Post-checkout questions and who gets asked.",
   },
+  homepage: {
+    label: "Homepage",
+    icon: <ImageIcon className="size-4" />,
+    description: "Homepage illustrations, SEO alt text, AI prompts, and inline copy slots across all 6 sections.",
+  },
   announcements: {
     label: "Announcements",
     icon: <PartyPopper className="size-4" />,
@@ -595,6 +600,7 @@ export const NAV_TREE: NavNode[] = [
         id: "growth-site",
         label: "Site & Content",
         children: [
+          marketingLeaf("homepage"),
           marketingLeaf("announcements"),
           marketingLeaf("blog"),
           marketingLeaf("landingPages"),

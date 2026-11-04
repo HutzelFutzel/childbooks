@@ -848,6 +848,7 @@ interface AppConfigState {
 
   // Landing-page inline editing (admin, gated in the UI; enforced server-side).
   uploadSiteImage: (slot: SiteImageSlot, base64: string, mimeType: string, alt?: string) => Promise<void>;
+  updateSiteImageAlt: (slot: SiteImageSlot, alt: string) => Promise<void>;
   removeSiteImage: (slot: SiteImageSlot) => Promise<void>;
   restoreSiteImage: (slot: SiteImageSlot, storagePath: string) => Promise<void>;
   deleteSiteImageVersion: (slot: SiteImageSlot, storagePath: string) => Promise<void>;
@@ -2121,6 +2122,16 @@ export const useAppConfigStore = create<AppConfigState>((set, get) => ({
       body: JSON.stringify({ slot, base64, mimeType, alt }),
     });
     if (!res.ok) throw new Error((await safeError(res)) ?? "Upload failed.");
+    set({ siteImages: normalizeSiteImagesConfig(await res.json()) });
+  },
+
+  async updateSiteImageAlt(slot, alt) {
+    const res = await backendFetch("/admin/site-image/alt", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ slot, alt }),
+    });
+    if (!res.ok) throw new Error((await safeError(res)) ?? "Could not save alt text.");
     set({ siteImages: normalizeSiteImagesConfig(await res.json()) });
   },
 

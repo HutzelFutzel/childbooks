@@ -1685,6 +1685,26 @@ export async function setSiteImage(
   return next;
 }
 
+/** Update the alt text on the currently active image of a slot without re-uploading. */
+export async function updateSiteImageAlt(
+  slot: SiteImageSlot,
+  alt: string,
+): Promise<SiteImagesConfig> {
+  const current = await getSiteImagesConfig();
+  const existing = current.images[slot];
+  if (!existing) throw new Error("No image uploaded for this slot.");
+  const trimmed = alt.trim().slice(0, 300);
+  const updated: BrandAsset = { ...existing, updatedAt: Date.now() };
+  if (trimmed) updated.alt = trimmed;
+  else delete updated.alt;
+  const next = normalizeSiteImagesConfig({
+    ...current,
+    images: { ...current.images, [slot]: updated },
+  });
+  await writeDoc(SITE_IMAGES_DOC, next);
+  return next;
+}
+
 /** Restore a previous version of a slot by its storage path (makes it current). */
 export async function restoreSiteImage(
   slot: SiteImageSlot,

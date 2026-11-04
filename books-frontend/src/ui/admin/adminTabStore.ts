@@ -133,6 +133,7 @@ export type MarketingTabId =
   | "coupons" // codes a customer types, and codes that apply themselves
   | "surveys" // the questions asked after checkout, and who gets asked them
   // Site & content — how the brand shows up publicly.
+  | "homepage"
   | "announcements"
   | "seo"
   | "blog"
@@ -162,8 +163,8 @@ export const MARKETING_GROUPS: {
     id: "site",
     label: "Site & content",
     description:
-      "How the brand shows up on the public site: announcements, SEO, blog, landing pages, branding and QR codes.",
-    tabs: ["announcements", "seo", "blog", "landingPages", "branding", "qrCodes"],
+      "How the brand shows up on the public site: homepage illustrations & copy, announcements, SEO, blog, landing pages, branding and QR codes.",
+    tabs: ["homepage", "announcements", "seo", "blog", "landingPages", "branding", "qrCodes"],
   },
 ];
 

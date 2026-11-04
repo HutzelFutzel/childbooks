@@ -1,4 +1,10 @@
 import type { Metadata, Viewport } from "next";
+import "@fontsource/fraunces/500.css";
+import "@fontsource/fraunces/600.css";
+import "@fontsource/fraunces/700.css";
+import "@fontsource/fraunces/500-italic.css";
+import "@fontsource/caveat/500.css";
+import "@fontsource/caveat/600.css";
 import { getSeoConfig } from "../server/seo";
 import { getBrandingConfig } from "../server/branding";
 import { getPublicPlans } from "../server/plans";
@@ -10,7 +16,6 @@ import { getLandingFooterLinks } from "../server/landingPages";
 import { buildLandingPrintPricing } from "../ui/marketing/printOffers";
 import { Nav } from "../ui/marketing/Nav";
 import { Hero } from "../ui/marketing/Hero";
-import { TrustStrip } from "../ui/marketing/TrustStrip";
 import { HowItWorks } from "../ui/marketing/HowItWorks";
 import { Features } from "../ui/marketing/Features";
 import { FounderStory } from "../ui/marketing/FounderStory";
@@ -110,7 +115,6 @@ export default async function Home() {
       <Nav siteName={branding.brandName} logoUrl={logoUrl} />
       <main>
         <Hero images={images} text={text} />
-        <TrustStrip text={text} />
         <HowItWorks images={images} text={text} />
         <Features text={text} />
         <FounderStory images={images} text={text} />

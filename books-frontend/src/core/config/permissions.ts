@@ -93,6 +93,7 @@ const MARKETING_TAB_EXHAUSTIVE: Record<MarketingTabId, true> = {
   campaigns: true,
   coupons: true,
   surveys: true,
+  homepage: true,
   announcements: true,
   seo: true,
   blog: true,
@@ -232,7 +233,9 @@ export function hasPermission(
       : key === "configuration.models" || key === "configuration.modelCosts" || key === "modelCosts"
         ? record.grants["configuration.models"] ??
           (record.grants as Record<string, PermissionLevel | undefined>)["configuration.modelCosts"]
-        : undefined);
+        : key === "marketing.homepage" || key === "homepage"
+          ? record.grants["marketing.homepage"] ?? record.grants["marketing.branding"]
+          : undefined);
   if (!granted) return false;
   return level === "read" ? true : granted === "write"; // write implies read
 }
