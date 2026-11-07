@@ -25,7 +25,8 @@ export type TextActionId =
   | "extractArtStyle" // extractArtStyleFromImages — vision call: style-only prompt from character artwork
   | "extractArtLook" // extractArtLookFromImages — vision call: who is in the uploaded character artwork
   | "releaseNotes" // summarizeRelease — turn a deploy's code diff into plain-language release notes
-  | "logAnalysis"; // analyzeDiagnosticLogs — root-cause analysis over filtered diagnostic logs
+  | "logAnalysis" // analyzeDiagnosticLogs — root-cause analysis over filtered diagnostic logs
+  | "marketingTranslate"; // translateCustomerStory — a customer quote into a site language (landing page)
 
 export type ImageActionId =
   | "anchorImage" // renderAnchor — anchor reference sheet
@@ -60,6 +61,7 @@ export const TEXT_ACTIONS: ActionInfo<TextActionId>[] = [
   { id: "extractArtLook", label: "Character-look extraction (vision)", modality: "text", help: "Reads uploaded character artwork and writes who is in the drawing (species, body, clothes actually shown) so later steps do not invent a different character." },
   { id: "releaseNotes", label: "Release notes (CI/CD)", modality: "text", help: "Reads the code diff between the last shipped commit and the new one, and writes what changed in plain language for the sales/marketing team. Runs once per deploy, not per user — pick a model with a large context window." },
   { id: "logAnalysis", label: "Log & incident analysis (Admin)", modality: "text", help: "Reads a filtered slice of frontend/backend diagnostic logs and user session context to explain root causes, suspected files, user impact, and recommended fixes." },
+  { id: "marketingTranslate", label: "Customer-story translation (landing page)", modality: "text", help: "Translates a customer's quote and detail line from the language it was written in into each site language, once per story and language (the result is cached in Firestore). Short texts, run in the background: a fast, inexpensive model with no reasoning is right. The original wording is always shown next to the translation." },
 ];
 
 export const IMAGE_ACTIONS: ActionInfo<ImageActionId>[] = [

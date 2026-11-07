@@ -95,6 +95,8 @@ export const SITE_TEXT_SLOTS = [
   "testimonials.eyebrow",
   "testimonials.heading",
   "testimonials.subhead",
+  "testimonials.translatedLabel",
+  "testimonials.originalLabel",
   // Phase 6 — Pricing, FAQ & Closing CTA
   "pricing.eyebrow",
   "pricing.heading",
@@ -111,6 +113,8 @@ export const SITE_TEXT_SLOTS = [
   "pricing.shippingNote",
   "pricing.ebookTitle",
   "pricing.ebookBody",
+  "pricing.ebookBundle",
+  "pricing.memberSaving",
   "pricing.note",
   "pricing.ctaPrimary",
   "pricing.ctaSecondary",
@@ -349,7 +353,7 @@ export const SITE_TEXT_SLOT_META: Record<SiteTextSlot, SiteTextSlotMeta> = {
     slot: "books.heading",
     section: "books",
     label: "Section headline (H2)",
-    defaultValue: "Different stories. The same\nmagic ingredients.",
+    defaultValue: "Different stories.\nThe same magic ingredients.",
     multiline: true,
   },
   "books.subhead": {
@@ -632,15 +636,27 @@ export const SITE_TEXT_SLOT_META: Record<SiteTextSlot, SiteTextSlotMeta> = {
   "testimonials.heading": {
     slot: "testimonials.heading",
     section: "story",
-    label: "Customer stories headline",
-    defaultValue: "Verified quotes to be added",
+    label: "Customer stories headline (section only appears once a story is published)",
+    defaultValue: "What families are saying",
   },
   "testimonials.subhead": {
     slot: "testimonials.subhead",
     section: "story",
     label: "Customer stories subhead",
-    defaultValue: "Real families. Real stories.\nComing soon.",
+    defaultValue: "Kind words from families who have made a book with us.",
     multiline: true,
+  },
+  "testimonials.translatedLabel": {
+    slot: "testimonials.translatedLabel",
+    section: "story",
+    label: "Customer story: translation notice ({language} = the language it was written in)",
+    defaultValue: "Translated from {language}",
+  },
+  "testimonials.originalLabel": {
+    slot: "testimonials.originalLabel",
+    section: "story",
+    label: "Customer story: label over the original wording ({language} = its language)",
+    defaultValue: "Original ({language})",
   },
 
   // Phase 6 — Pricing, FAQ & Closing CTA
@@ -691,8 +707,8 @@ export const SITE_TEXT_SLOT_META: Record<SiteTextSlot, SiteTextSlotMeta> = {
   "pricing.paperback.priceLabel": {
     slot: "pricing.paperback.priceLabel",
     section: "pricing",
-    label: "Paperback price override (blank uses live catalog)",
-    defaultValue: "",
+    label: "Paperback price prefix (the amount itself always comes from the live catalog)",
+    defaultValue: "From",
   },
   "pricing.paperback.body": {
     slot: "pricing.paperback.body",
@@ -710,8 +726,8 @@ export const SITE_TEXT_SLOT_META: Record<SiteTextSlot, SiteTextSlotMeta> = {
   "pricing.hardcover.priceLabel": {
     slot: "pricing.hardcover.priceLabel",
     section: "pricing",
-    label: "Hardcover price override (blank uses live catalog)",
-    defaultValue: "",
+    label: "Hardcover price prefix (the amount itself always comes from the live catalog)",
+    defaultValue: "From",
   },
   "pricing.hardcover.body": {
     slot: "pricing.hardcover.body",
@@ -724,19 +740,31 @@ export const SITE_TEXT_SLOT_META: Record<SiteTextSlot, SiteTextSlotMeta> = {
     slot: "pricing.shippingNote",
     section: "pricing",
     label: "Pricing shipping footnote",
-    defaultValue: "US starting prices · delivery calculated at checkout",
+    defaultValue: "Starting prices · delivery calculated at checkout",
   },
   "pricing.ebookTitle": {
     slot: "pricing.ebookTitle",
     section: "pricing",
-    label: "Digital eBook callout title",
-    defaultValue: "Digital eBook available with your purchase.",
+    label: "Digital eBook line: title (shown only while eBooks are on sale)",
+    defaultValue: "Add the digital eBook",
   },
   "pricing.ebookBody": {
     slot: "pricing.ebookBody",
     section: "pricing",
-    label: "Digital eBook callout subtitle",
-    defaultValue: "Read on your favorite device, included at no extra cost.",
+    label: "Digital eBook line: text ({price} = the live eBook price)",
+    defaultValue: "Read it on any device. {price} on its own.",
+  },
+  "pricing.ebookBundle": {
+    slot: "pricing.ebookBundle",
+    section: "pricing",
+    label: "Digital eBook line: print-bundle offer ({discount} = the live % off; hidden when 0)",
+    defaultValue: "{discount}% off when you order a print copy.",
+  },
+  "pricing.memberSaving": {
+    slot: "pricing.memberSaving",
+    section: "pricing",
+    label: "Membership saving line ({discount} = the best live print discount; hidden when 0)",
+    defaultValue: "Members save up to {discount}% on every print order.",
   },
   "pricing.note": {
     slot: "pricing.note",

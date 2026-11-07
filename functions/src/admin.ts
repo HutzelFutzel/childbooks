@@ -91,6 +91,7 @@ import {
   removeCatalogPhoto,
 } from "./appConfig";
 import { deletePlan, getPlansConfig, savePlansConfig, syncAllPlansToStripe, upsertPlan } from "./plans";
+import { getCustomerStoriesConfig, saveCustomerStoriesConfig } from "./customerStories";
 import {
   blockInvitation,
   referralStatsSummary,
@@ -1599,6 +1600,27 @@ export function registerAdminRoutes(app: Express): void {
         return;
       }
       res.json(await setSiteText(slot, null));
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  // ---- Customer stories (landing-page quotes) ------------------------------
+
+  // Full admin record incl. drafts + consent/source notes (never public).
+  app.get("/admin/customer-stories", async (_req: Request, res: Response) => {
+    try {
+      res.json(await getCustomerStoriesConfig());
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  // Replace the list. The backend re-derives the public (published-only) doc and
+  // refuses to publish a story without recorded consent, a quote and an author.
+  app.put("/admin/customer-stories", json, async (req: Request, res: Response) => {
+    try {
+      res.json(await saveCustomerStoriesConfig(req.body, (req as AuthedRequest).uid));
     } catch (err) {
       handleError(res, err);
     }
