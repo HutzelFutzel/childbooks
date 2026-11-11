@@ -129,6 +129,18 @@ export function touchProjectRemote(args: {
     .catch(() => false);
 }
 
+/**
+ * Tell the backend a book was deleted, so the admin library can say so instead of
+ * listing a book with nothing behind it. Same contract as {@link touchProjectRemote}:
+ * telemetry, fire and forget, never rejects. Display only on the server — the book's
+ * own document stays the authority — so a lost beacon costs nothing but a stale badge.
+ */
+export function forgetProjectRemote(projectId: string): Promise<boolean> {
+  return postAi<{ ok: boolean }>("/ai/project-forget", { projectId })
+    .then((result) => result?.ok !== false)
+    .catch(() => false);
+}
+
 /** Strip non-serializable fields (AbortSignal) from run options for the wire. */
 function serializableOptions<T extends { signal?: AbortSignal }>(options: T): Omit<T, "signal"> {
   const { signal: _signal, ...rest } = options;

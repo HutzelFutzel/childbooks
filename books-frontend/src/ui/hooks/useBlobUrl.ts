@@ -1,6 +1,20 @@
-import { useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import { getBlobUrl } from "../../state/blobs";
 import type { BlobSize } from "../../core/storage/blobVariants";
+
+/**
+ * Where pictures come from. By default a blob id is read from the signed-in user's
+ * own storage. A viewer showing someone else's book (the admin Library) provides
+ * its own source instead, so the same page-drawing code works without ever
+ * touching this device's blob cache.
+ *
+ * Contract: resolve to a fresh object URL (the hook revokes it when it is done) or
+ * `null` when the picture does not exist; reject for anything else.
+ */
+export type BlobSource = (blobId: string, size: BlobSize) => Promise<string | null>;
+
+const BlobSourceContext = createContext<BlobSource | null>(null);
+export const BlobSourceProvider = BlobSourceContext.Provider;
 
 /**
  * How a blob resolved. Tiles need this to tell "still fetching" apart from
@@ -24,6 +38,7 @@ export interface BlobUrlState {
  */
 export function useBlobUrlState(blobId: string | undefined, size: BlobSize = "web"): BlobUrlState {
   const [state, setState] = useState<BlobUrlState>({ url: null, status: "idle" });
+  const source = useContext(BlobSourceContext);
 
   useEffect(() => {
     let active = true;
@@ -33,7 +48,7 @@ export function useBlobUrlState(blobId: string | undefined, size: BlobSize = "we
       return;
     }
     setState({ url: null, status: "loading" });
-    void getBlobUrl(blobId, size)
+    void (source ?? getBlobUrl)(blobId, size)
       .then((u) => {
         if (!active) {
           if (u) URL.revokeObjectURL(u);
@@ -54,7 +69,7 @@ export function useBlobUrlState(blobId: string | undefined, size: BlobSize = "we
       active = false;
       if (created) URL.revokeObjectURL(created);
     };
-  }, [blobId, size]);
+  }, [blobId, size, source]);
 
   return state;
 }

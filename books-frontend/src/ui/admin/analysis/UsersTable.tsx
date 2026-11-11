@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowDown, ArrowUp, Check, Copy, Eye, EyeOff, History, Search, Sparkles } from "lucide-react";
+import { ArrowDown, ArrowUp, BookOpen, Check, Copy, Eye, EyeOff, History, Search, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { countryFlag, countryLabel } from "../../../core/analytics/markets";
 import { deviceLabel } from "../../../core/analytics/device";
@@ -13,6 +13,8 @@ import {
 import type { AnalyticsUserRow, UserSort } from "../../../core/analytics/types";
 import { useAdminAnalytics } from "../../../state/adminAnalyticsStore";
 import { useAdminAccess } from "../../../state/adminAccessStore";
+import { useAdminProjects } from "../../../state/adminProjectsStore";
+import { useAdminTab } from "../adminTabStore";
 import { Button } from "../../components/Button";
 import { Toggle } from "../../components/Toggle";
 import { Modal } from "../../components/Modal";
@@ -55,6 +57,8 @@ export function UsersTable() {
   const excludeEmail = useAdminAnalytics((s) => s.excludeEmail);
   const revealUserPii = useAdminAnalytics((s) => s.revealUserPii);
   const canRevealPii = useAdminAccess((s) => s.canRead("analysis.users.pii"));
+  const canSeeBooks = useAdminAccess((s) => s.canRead("analysis.projects"));
+  const openAnalysis = useAdminTab((s) => s.openAnalysis);
 
   const [draft, setDraft] = useState(search);
   const [adjustTarget, setAdjustTarget] = useState<AnalyticsUserRow | null>(null);
@@ -231,6 +235,21 @@ export function UsersTable() {
                     >
                       Studio
                     </Button>
+                    {canSeeBooks && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        leftIcon={<BookOpen className="size-3.5" />}
+                        onClick={() => {
+                          // Pin this person, then land on the Library for them.
+                          useAdminProjects.setState({ uid: u.uid });
+                          openAnalysis("projects");
+                        }}
+                        title="Every book this user has made"
+                      >
+                        Books
+                      </Button>
+                    )}
                     <Button
                       variant="ghost"
                       size="sm"

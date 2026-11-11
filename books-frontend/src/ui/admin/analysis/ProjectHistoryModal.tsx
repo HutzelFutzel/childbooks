@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { Loader2, Terminal } from "lucide-react";
+import { BookOpen, Loader2, Terminal } from "lucide-react";
 import { Modal } from "../../components/Modal";
 import { Button } from "../../components/Button";
 import {
@@ -11,6 +11,7 @@ import {
 } from "../../../state/adminProjectsStore";
 import { useAdminAccess } from "../../../state/adminAccessStore";
 import { useAdminLogs } from "../../../state/adminLogsStore";
+import { useAdminLibrary } from "../../../state/adminLibraryStore";
 import { useAdminTab } from "../adminTabStore";
 import { IMAGE_ACTIONS, TEXT_ACTIONS } from "../../../core/ai/actions";
 import { MILESTONES } from "./milestones";
@@ -58,6 +59,9 @@ export function ProjectHistoryModal() {
   const loading = useAdminProjects((s) => s.detailLoading);
   const close = useAdminProjects((s) => s.closeDetail);
   const canReadLogs = useAdminAccess((s) => s.canRead("analysis.logs"));
+  // Reading the book itself is personal data: the same grant as revealing an email.
+  const canReadBook = useAdminAccess((s) => s.canRead("analysis.users.pii"));
+  const openBook = useAdminLibrary((s) => s.openBook);
   const focusLogs = useAdminLogs((s) => s.focusEntity);
   const openAnalysis = useAdminTab((s) => s.openAnalysis);
 
@@ -100,11 +104,32 @@ export function ProjectHistoryModal() {
                   ? "No studio recorded for this book."
                   : "The studio this book was made in."}
             </span>
-            {canReadLogs && (
+            {canReadBook && (
               <Button
                 variant="secondary"
                 size="sm"
                 className="ml-auto"
+                leftIcon={<BookOpen className="size-3.5" />}
+                title="Read this book: its story, cast and pictures. Opening a book is logged."
+                onClick={() => {
+                  const target = {
+                    key: p.key,
+                    title: p.derived.title ?? null,
+                    ownerLabel: p.uid,
+                    deletedAt: null,
+                  };
+                  close();
+                  void openBook(target);
+                }}
+              >
+                View book
+              </Button>
+            )}
+            {canReadLogs && (
+              <Button
+                variant="secondary"
+                size="sm"
+                className={canReadBook ? undefined : "ml-auto"}
                 leftIcon={<Terminal className="size-3.5" />}
                 onClick={() => {
                   focusLogs({ uid: p.uid, projectId: p.projectId });

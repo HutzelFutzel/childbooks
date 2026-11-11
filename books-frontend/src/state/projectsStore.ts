@@ -65,7 +65,7 @@ import { reconcileCoverWords } from "../core/book/coverWordsGate";
 import { likenessPhotosOf } from "../core/guide/portrait";
 import { reconcilePendingLooks } from "../core/guide/pending";
 import { getRepos } from "./repos";
-import { touchProjectRemote } from "../platform/aiClient";
+import { forgetProjectRemote, touchProjectRemote } from "../platform/aiClient";
 import type { ClientLogArgs } from "../platform/clientLogger";
 import { copyBlob, removeBlob } from "./blobs";
 import { useSettingsStore } from "./settingsStore";
@@ -547,6 +547,8 @@ export const useProjectsStore = create<ProjectsState>((set, get) => ({
 
     const { projects } = await getRepos();
     await projects.remove(id);
+    // Only once the book is really gone: a failed remove must not mark it deleted.
+    void forgetProjectRemote(id);
     void forgetBook(id);
     set((state) => ({
       projects: state.projects.filter((p) => p.id !== id),

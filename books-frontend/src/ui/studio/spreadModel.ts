@@ -64,6 +64,29 @@ function sideFromSlot(slot: PageSlot | null, byId: Map<string, Entry>): SpreadSi
     : { kind: "filler", label: `Page ${slot.pageNumber}` };
 }
 
+/**
+ * Pair each designable page with what it is (a cover, or a screenplay spread).
+ * Pages whose source is missing are dropped. Same rule the studio applies to the
+ * open project, for readers of a book that is not open in the studio.
+ */
+export function buildEntries(doc: ScreenplayDoc, pages: DesignPage[]): Entry[] {
+  const spreadById = new Map(doc.spreads.map((s) => [s.id, s]));
+  const out: Entry[] = [];
+  for (const page of pages) {
+    let subject: PageSubject | undefined;
+    if (page.id === COVER_FRONT_ID && doc.frontCover) {
+      subject = { kind: "cover", coverId: COVER_FRONT_ID, cover: doc.frontCover };
+    } else if (page.id === COVER_BACK_ID && doc.backCover) {
+      subject = { kind: "cover", coverId: COVER_BACK_ID, cover: doc.backCover };
+    } else {
+      const spread = spreadById.get(page.id);
+      if (spread) subject = { kind: "spread", spread };
+    }
+    if (subject) out.push({ page, subject });
+  }
+  return out;
+}
+
 /** Group reading-order entries into facing spreads using physical pagination. */
 export function buildDisplaySpreads(doc: ScreenplayDoc, entries: Entry[]): DisplaySpread[] {
   const byId = new Map<string, Entry>();

@@ -28,6 +28,7 @@
     "check:print-geometry": "node scripts/check-print-geometry.mjs",
     "check:pricing": "node scripts/check-pricing.mjs",
     "check:book-costs": "node scripts/check-book-costs.mjs",
+    "check:library": "node scripts/check-library.mjs",
     "check:geo": "node scripts/check-geo.mjs",
     "check:landing": "node scripts/check-landing.mjs",
     "check:campaigns": "node scripts/check-campaigns.mjs",

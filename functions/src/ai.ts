@@ -18,7 +18,7 @@ import { backendPipelineEnv } from "./pipelineEnv";
 import { newSpendLedger, runWithSpendLedger, withUsage } from "./usage";
 import { meterAndSettle, runKindOf } from "./actionRun";
 import { reportProviderOutage } from "./providerOutage";
-import { isClientMilestone, touchProject } from "./projects";
+import { isClientMilestone, setProjectDeleted, touchProject } from "./projects";
 import {
   ensureAffordAction,
   InsufficientSparks,
@@ -1870,6 +1870,28 @@ export function registerAiRoutes(app: Express): void {
         // Same rule: only milestones a browser is allowed to name.
         ...(isClientMilestone(reached) ? { reached } : {}),
       });
+      res.json({ ok: true });
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  /**
+   * The browser deleted a book. The book lives in the user's own space, so the
+   * backend's mirror of it would otherwise outlive it and the admin Library would
+   * list a book with nothing behind it. This only marks the mirror (display
+   * only); the admin book view re-checks the real document, so a beacon that is
+   * wrong or never arrives cannot hide a live book for long. The uid comes from
+   * the session, so a user can only ever mark their own books.
+   */
+  app.post("/ai/project-forget", json, async (req: AuthedRequest, res: Response) => {
+    try {
+      const { projectId } = req.body as { projectId?: unknown };
+      if (typeof projectId !== "string" || !projectId || projectId.length > 200) {
+        res.status(400).json({ error: { message: "projectId is required." } });
+        return;
+      }
+      await setProjectDeleted(req.uid!, projectId, true);
       res.json({ ok: true });
     } catch (err) {
       sendError(res, err);

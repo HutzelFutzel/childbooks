@@ -22,7 +22,7 @@
  *
  * Every write is best-effort — bookkeeping must never break a render.
  */
-import { getFirestore, FieldValue } from "firebase-admin/firestore";
+import { getFirestore, FieldPath, FieldValue } from "firebase-admin/firestore";
 import { ensureAdmin } from "./storage";
 import { getSparksConfig } from "./appConfig";
 import { spreadsById } from "../../books-frontend/src/core/book/units";
@@ -209,6 +209,14 @@ export interface ProjectMirror {
   derived: ProjectDerived;
   /** Client-reported stage. Untrusted by construction — never used for money. */
   reported?: { stage: string; updatedAt: number };
+  /**
+   * When the user deleted the book. Reported by the browser (see
+   * {@link setProjectDeleted}) and corrected whenever an admin opens the book,
+   * because the book's own document is the only authority. Display only: it never
+   * changes a counter, a P&L figure or a funnel, so a deleted book still counts
+   * for what it cost and earned.
+   */
+  deletedAt?: number;
   /**
    * Which studio flow built this book. History only: it is no longer written,
    * because every book is made in the Chat studio. Books from the period when
@@ -588,7 +596,81 @@ export async function touchProject(args: {
   if (args.reached) await stampMilestone(uid, projectId, args.reached);
 }
 
+/**
+ * Record that a book was deleted — or, with `deleted: false`, that it is still
+ * there. Used by the browser's delete beacon and by the admin book view, which
+ * checks the real document and so can correct a beacon that lied or never came.
+ *
+ * Deliberately NOT built on {@link ensureProjectMirror}: that would conjure a
+ * mirror (and bump the user's book counter) for a book the backend has never
+ * heard of. No mirror means nothing to mark, so this does nothing.
+ */
+export async function setProjectDeleted(
+  uid: string,
+  projectId: string,
+  deleted: boolean,
+): Promise<void> {
+  if (!uid || !projectId) return;
+  try {
+    const ref = db().doc(`${COLLECTION}/${projectDocKey(uid, projectId)}`);
+    await db().runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists) return;
+      const current = snap.get("deletedAt");
+      const isMarked = typeof current === "number" && current > 0;
+      // Idempotent both ways, and a repeat delete keeps the original time.
+      if (deleted === isMarked) return;
+      tx.update(ref, { deletedAt: deleted ? Date.now() : FieldValue.delete() });
+    });
+  } catch {
+    // bookkeeping only
+  }
+}
+
 // ---- Read side ---------------------------------------------------------------
+
+/** One page of the admin Library, newest activity first. */
+export interface ProjectDirectoryPage {
+  rows: ProjectMirror[];
+  /** The last row's position, or null when this was the final page. */
+  next: { lastActionAt: number; key: string } | null;
+}
+
+/**
+ * Page through project mirrors for the admin Library.
+ *
+ * Separate from {@link listProjectMirrors} on purpose: that one over-fetches and
+ * filters in memory, which is fine for a report over a window but cannot be paged
+ * (a cursor would skip or repeat rows whenever the filter drops some). This one
+ * does no in-memory filtering at all, so a page is exactly the next `limit` books.
+ *
+ * Ordered by `lastActionAt` then document id, both descending, so books that share
+ * a timestamp still page deterministically. With a `uid` it uses the existing
+ * `uid` + `lastActionAt` composite index; without one, the automatic single-field
+ * index.
+ */
+export async function listProjectDirectory(args: {
+  uid?: string;
+  after?: { lastActionAt: number; key: string } | null;
+  limit?: number;
+}): Promise<ProjectDirectoryPage> {
+  const limit = Math.min(Math.max(Math.trunc(args.limit ?? 50), 1), 100);
+  let q: FirebaseFirestore.Query = db().collection(COLLECTION);
+  if (args.uid) q = q.where("uid", "==", args.uid);
+  q = q.orderBy("lastActionAt", "desc").orderBy(FieldPath.documentId(), "desc");
+  if (args.after) q = q.startAfter(args.after.lastActionAt, args.after.key);
+  // One extra row says whether another page exists without a second query.
+  const snap = await q.limit(limit + 1).get();
+  const docs = snap.docs;
+  const page = docs.slice(0, limit);
+  const rows = page.map((d) => normalizeMirror(d.data() as ProjectMirror));
+  const last = page[page.length - 1];
+  const next =
+    docs.length > limit && last
+      ? { lastActionAt: (last.data() as ProjectMirror).lastActionAt, key: last.id }
+      : null;
+  return { rows, next };
+}
 
 /** One project's money picture, derived from the finance stream. */
 export interface ProjectPnl {
