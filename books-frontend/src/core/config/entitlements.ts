@@ -55,17 +55,12 @@ export function entitlementsForSubscription(
 // ---- Concrete predicates ---------------------------------------------------
 
 /**
- * The print discount to actually apply, in percent. Clamped to [0, breakEven] so
- * a subscriber benefit can never push an order below break-even (we'd lose money).
- * `breakEvenDiscountPct` comes from {@link computeMargin}.
+ * The print discount to apply, in percent of the sticker. Exactly what the plan
+ * advertises: it is validated when an admin saves the plan (which warns about any
+ * product it would sell below cost), not clamped at checkout.
  */
-export function effectivePrintDiscountPct(
-  entitlements: PlanEntitlements,
-  breakEvenDiscountPct: number,
-): number {
-  const want = Math.max(0, Math.min(100, entitlements.printDiscountPct || 0));
-  const cap = Math.max(0, Math.min(100, breakEvenDiscountPct || 0));
-  return Math.min(want, cap);
+export function effectivePrintDiscountPct(entitlements: PlanEntitlements): number {
+  return Math.max(0, Math.min(100, entitlements.printDiscountPct || 0));
 }
 
 /** Whether the plan removes the "Made with…" watermark from shared pages. */

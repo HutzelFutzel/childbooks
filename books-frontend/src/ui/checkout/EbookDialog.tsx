@@ -365,17 +365,38 @@ export function EbookCheckout({
                 )}
               </div>
 
+              {/* Every discount is a share of the same price above, one row each. */}
+              {payable && priceReady && priceQuote && priceQuote.lines.discounts.some((d) => d.amountMinor > 0) && (
+                <div className="space-y-1 text-xs text-ink-600">
+                  <div className="flex items-center justify-between">
+                    <span>Price</span>
+                    <span>{money(fromMinorUnits(priceQuote.lines.listItemsMinor, priceQuote.lines.currency), quote?.currency ?? priceQuote.lines.currency)}</span>
+                  </div>
+                  {priceQuote.lines.discounts
+                    .filter((d) => d.amountMinor > 0)
+                    .map((d, i) => (
+                      <div key={`${i}-${d.source}`} className="flex items-center justify-between text-emerald-700">
+                        <span>
+                          {d.label}
+                          {d.percentOff > 0 ? ` (${d.percentOff}%)` : ""}
+                        </span>
+                        <span>−{money(fromMinorUnits(d.amountMinor, priceQuote.lines.currency), quote?.currency ?? priceQuote.lines.currency)}</span>
+                      </div>
+                    ))}
+                </div>
+              )}
+
               {quote?.included && quote.planName && (
                 <p className="text-xs leading-relaxed text-emerald-700">
                   Included with your {quote.planName} plan.
                 </p>
               )}
-              {quote && !quote.included && quote.planName && (
+              {quote && !quote.included && quote.planName && !(priceReady && priceQuote) && (
                 <p className="text-xs leading-relaxed text-emerald-700">
                   Your {quote.planName} member price is applied.
                 </p>
               )}
-              {quote && quote.discountPct > 0 && (
+              {quote && quote.discountPct > 0 && !(priceReady && priceQuote) && (
                 <p className="text-xs leading-relaxed text-emerald-700">
                   Includes your {quote.discountPct}% printed-book owner discount.
                 </p>

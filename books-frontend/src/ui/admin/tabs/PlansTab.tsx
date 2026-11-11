@@ -381,7 +381,7 @@ function PlanCard({
         </Grid>
       </Section>
 
-      <Section title="Perks" hint="What this plan unlocks. Print discount is capped by each product's break-even at checkout. Lists are comma-separated ids.">
+      <Section title="Perks" hint="What this plan unlocks. Print discount is a share of the sticker price, applied in full and adding to any coupon; the business impact below shows which books it would sell below cost. Lists are comma-separated ids.">
         <Grid cols={2}>
           <NumberField label="Print discount" value={ent.printDiscountPct} step="1" suffix="%" onChange={(n) => onChange({ entitlements: { ...ent, printDiscountPct: n } })} />
           <div className="flex items-center gap-2 pt-6">
@@ -621,7 +621,7 @@ function PlanCard({
 /**
  * "What this plan means for the business" — a live impact table + warnings
  * under each plan editor, recomputed as the admin types. Advisory only;
- * enforcement (e.g. the break-even clamp on print discounts) lives at checkout.
+ * checkout applies a plan's perks exactly as saved, so this is where an over-generous one gets caught.
  */
 function PlanImpact({
   plan,
@@ -684,8 +684,8 @@ function PlanImpact({
   const monthlyAtList = monthlyImpact?.atDiscount(0) ?? null;
 
   // Products whose thinnest-margin configuration can't afford this plan's
-  // print discount (checkout clamps to break-even, so subscribers would see a
-  // smaller discount than advertised — better to fix the price or the promise).
+  // print discount (checkout applies it in full, so those orders sell below cost —
+  // better to fix the price or the perk, or to knowingly accept it).
   const overDiscounted = plan.entitlements.printDiscountPct > 0
     ? products
         .filter((p) => p.status === "active")
@@ -820,11 +820,11 @@ function PlanImpact({
 
       {overDiscounted.length > 0 && (
         <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-          <span className="font-semibold">Print discount exceeds break-even:</span>{" "}
-          {overDiscounted.map((p) => `${p.name} (break-even ${p.breakEven}%)`).join(", ")}. Checkout
-          clamps the discount so you never sell at a loss, but subscribers will get less than the
-          advertised {plan.entitlements.printDiscountPct}% — raise the retail price or lower the
-          discount.
+          <span className="font-semibold">Print discount sells below cost:</span>{" "}
+          {overDiscounted.map((p) => `${p.name} (break-even ${p.breakEven}%)`).join(", ")}.
+          Subscribers get the full {plan.entitlements.printDiscountPct}% at checkout, so each of
+          their orders for those books loses money — raise the retail price or lower the discount
+          if that isn&apos;t intended.
         </div>
       )}
 

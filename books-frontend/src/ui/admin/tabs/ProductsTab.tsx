@@ -122,9 +122,9 @@ export function ProductsTab() {
   const registry = useAppConfigStore((s) => s.markets);
   const marketCapability = useAppConfigStore((s) => s.marketCapability);
   const productCapability = useAppConfigStore((s) => s.productCapability);
-  // Plans advertise a print discount that checkout clamps to break-even. Handing
-  // them to validation turns a perk this price can't honour into a warning here,
-  // instead of a member quietly being charged more than the plan promised.
+  // Plans advertise a print discount that checkout applies in full. Handing them
+  // to validation turns a perk this price can't afford into a warning here, instead
+  // of member orders quietly selling below cost.
   const publicPlans = useAppConfigStore((s) => s.plans.plans);
   const loadRuntime = useAdminHealth((s) => s.loadRuntime);
   const setConfigTab = useAdminTab((s) => s.setConfigTab);

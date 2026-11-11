@@ -95,8 +95,8 @@ function useOffer(context: UpsellContext, currency: CurrencyCode): Offer | null 
 
       if (context === "print") {
         // The deepest discount this plan gets on anything we actually sell.
-        // These are already clamped to break-even in the catalog projection, so
-        // the number can only under-promise.
+        // The catalog projection publishes the plan's own percentage, which is
+        // exactly what checkout applies.
         const pct = Math.max(
           0,
           ...publicProducts.map((p) => p.planPrintDiscountPct[plan.id] ?? 0),

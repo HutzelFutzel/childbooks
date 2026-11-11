@@ -90,7 +90,7 @@ export function economicFindings(args: ConfigHealthArgs): EconomicFinding[] {
     const buyerPart = impact.buyerPlanId ? ` when the buyer is a ${impact.buyerLabel}` : "";
     const clampPart =
       impact.itemType === "ebook"
-        ? " Checkout clamps the automatic bundle discount so it can't create this loss on its own, but explicitly configured prices are honored as-is."
+        ? " Checkout applies the member price and the print-owner discount exactly as configured, so a buyer who qualifies for both pays this."
         : "";
     findings.push({
       severity: "error",
@@ -133,7 +133,7 @@ export function economicFindings(args: ConfigHealthArgs): EconomicFinding[] {
     });
   }
 
-  // ---- Broken promises: advertised print discounts that get clamped --------
+  // ---- Plan perks that sell below cost (applied in full at checkout) --------
   for (const buyer of buyers) {
     if (buyer.printDiscountPct <= 0) continue;
     const clamped: string[] = [];
@@ -160,8 +160,8 @@ export function economicFindings(args: ConfigHealthArgs): EconomicFinding[] {
       findings.push({
         severity: "warning",
         area: "plan",
-        title: `${buyer.planName}'s ${buyer.printDiscountPct}% print discount can't be honored on every book`,
-        detail: `Checkout clamps it to break-even on ${clamped.join(", ")} — members will see less than the advertised discount. Raise those retail prices or lower the plan discount.`,
+        title: `${buyer.planName}'s ${buyer.printDiscountPct}% print discount sells below cost on some books`,
+        detail: `Members get it in full at checkout, so on ${clamped.join(", ")} each order loses money. Raise those retail prices or lower the plan discount if that isn't intended.`,
       });
     }
   }

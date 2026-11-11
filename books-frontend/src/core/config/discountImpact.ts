@@ -37,9 +37,17 @@
  *   - safeMaxDiscountPct:   the deepest discount that keeps the margin at or
  *     above the configured floor (`PricingSettings.minMarginPct`)
  *
- * Pure functions, no I/O. Advisory: enforcement (the break-even clamp on plan
- * print discounts, the viability floor on the ebook bundle stack) stays at
- * checkout.
+ * **Discounts add up.** A buyer's standing perks (a plan's print discount, a
+ * member ebook price, the print-owner bundle) and any promotion are all shares of
+ * the SAME sticker price, in percentage points — a 20% perk plus a 50% code is 70%
+ * off the sticker (`core/billing/discountStack`). So "how much more can I give"
+ * means more points ON TOP of the buyer's own perks: `breakEvenDiscountPct` and
+ * `safeMaxDiscountPct` are those extra points (never below zero — when the perk
+ * alone already loses money, `underwaterAtList` says so).
+ *
+ * Pure functions, no I/O. Advisory: checkout applies perks and coupons exactly as
+ * configured and never clamps them, so these numbers are what an admin sees at
+ * save time (`discountPolicy`) to decide whether a perk or code is safe.
  */
 import type { PublicPlan } from "./plans";
 import {
@@ -83,7 +91,7 @@ export interface BuyerContext {
   isFree: boolean;
   /** Lowest Spark action multiplier the buyer enjoys (1 = no discount). */
   worstActionMultiplier: number;
-  /** Print discount % the buyer's plan grants (clamped at break-even at checkout). */
+  /** Print discount % the buyer's plan grants, applied as advertised. */
   printDiscountPct: number;
   /** Member ebook price per currency (absent ⇒ the sticker price applies). */
   ebookPlanPrices: Record<string, number>;
@@ -165,8 +173,9 @@ export function eligibleBuyers(
 
 /** The full money waterfall for one item at one discount level. */
 export interface DiscountWaterfall {
+  /** Extra points off the sticker, on top of the buyer's own perks. */
   discountPct: number;
-  /** Sticker after the discount (same tax semantics as the list price). */
+  /** Sticker after the perks and this discount (same tax semantics as the list price). */
   discountedPrice: number;
   /** Ex-tax revenue from the item price (excludes shipping). */
   netRevenue: number;
@@ -205,8 +214,12 @@ export interface DiscountImpact {
   buyerPlanId: string | null;
   /** e.g. "Any buyer" or "Dream Weaver member + print owner". */
   buyerLabel: string;
-  /** What this buyer pays at 0% promo (sticker minus their plan perks). */
+  /** What this buyer pays at 0% promo (sticker minus their perks). */
   listPrice: number;
+  /** The sticker price every discount is a share of. */
+  stickerPrice: number;
+  /** The buyer's standing perks, in points off the sticker (0 for a generic buyer). */
+  basePct: number;
   /** What selling one unit costs you, discount-independent (in `currency`). */
   directCost: number;
   /** Plain-language description of what `directCost` covers. */
@@ -238,7 +251,12 @@ interface ImpactInputs {
   currency: CurrencyCode;
   buyer: BuyerContext;
   buyerLabel?: string;
+  /** What the buyer pays at 0% promo: the sticker less their perks. */
   listPrice: number;
+  /** The sticker the discounts are shares of. Defaults to `listPrice` (no perks). */
+  stickerPrice?: number;
+  /** The buyer's perks as points off the sticker. Defaults to 0. */
+  basePct?: number;
   taxBehavior: TaxBehavior;
   taxRatePct: number;
   /** Effective processor fee fraction (percent + extra, as 0–1). */
@@ -274,22 +292,27 @@ function buildImpact(i: ImpactInputs): DiscountImpact {
   const shippingCharged = i.shippingCharged ?? 0;
   const shippingCost = i.shippingCost ?? 0;
   const totalCost = i.directCost + shippingCost;
-  // Ex-tax revenue at list price (inclusive stickers contain the tax).
-  const netList = i.taxBehavior === "inclusive" ? i.listPrice / (1 + rate) : i.listPrice;
+  const sticker = i.stickerPrice ?? i.listPrice;
+  const basePct = clamp(i.basePct ?? 0, 0, 100);
+  // Ex-tax revenue at the sticker (inclusive stickers contain the tax).
+  const netSticker = i.taxBehavior === "inclusive" ? sticker / (1 + rate) : sticker;
   // The processor fee applies to the gross = (net + shipping)·(1 + rate).
   const effFp = (1 + rate) * i.feeFraction;
 
+  // `discountPct` is EXTRA points on top of the buyer's perks, all off the
+  // sticker — the same addition checkout does.
   const atDiscount = (discountPct: number): DiscountWaterfall => {
-    const d = clamp(discountPct, 0, 100) / 100;
-    const net = netList * (1 - d);
+    const extra = clamp(discountPct, 0, 100);
+    const total = clamp(basePct + extra, 0, 100) / 100;
+    const net = netSticker * (1 - total);
     const base = net + shippingCharged; // the revenue you keep
     const taxAmount = base * rate;
     const gross = base + taxAmount;
     const paymentFee = gross * i.feeFraction + i.feeFixed;
     const netProfit = base - totalCost - paymentFee;
     return {
-      discountPct: clamp(discountPct, 0, 100),
-      discountedPrice: round2(i.listPrice * (1 - d)),
+      discountPct: extra,
+      discountedPrice: round2(sticker * (1 - total)),
       netRevenue: round2(net),
       shippingCharged: round2(shippingCharged),
       taxAmount: round2(taxAmount),
@@ -301,15 +324,16 @@ function buildImpact(i: ImpactInputs): DiscountImpact {
     };
   };
 
-  // Largest discount d with netProfit(d) ≥ floor · base(d):
-  //   base(d) · (1 − effFp − floor) ≥ directCost + shippingCost + fixedFee
+  // Largest TOTAL discount t (off the sticker) with netProfit(t) ≥ floor · base(t):
+  //   base(t) · (1 − effFp − floor) ≥ directCost + shippingCost + fixedFee
+  // reported as the extra points beyond the buyer's perks, never below zero.
   const maxDiscountKeeping = (floorFraction: number): number => {
-    if (netList <= 0) return 0;
+    if (netSticker <= 0) return 0;
     const denom = 1 - effFp - floorFraction;
     if (denom <= 0) return 0; // fees + floor eat all revenue — nothing is safe
     const requiredBase = (totalCost + i.feeFixed) / denom;
-    const d = (1 - (requiredBase - shippingCharged) / netList) * 100;
-    return round1(clamp(d, 0, 100));
+    const total = (1 - (requiredBase - shippingCharged) / netSticker) * 100;
+    return round1(clamp(clamp(total, 0, 100) - basePct, 0, 100));
   };
 
   const breakEvenDiscountPct = maxDiscountKeeping(0);
@@ -326,6 +350,8 @@ function buildImpact(i: ImpactInputs): DiscountImpact {
     buyerPlanId: i.buyer.planId,
     buyerLabel: i.buyerLabel ?? i.buyer.planName,
     listPrice: round2(i.listPrice),
+    stickerPrice: round2(sticker),
+    basePct: round1(basePct),
     directCost: round2(totalCost),
     costLabel: i.costLabel,
     breakEvenDiscountPct,
@@ -436,7 +462,7 @@ function taxPolicyFor(settings: PricingSettings, currency: CurrencyCode) {
 
 /** A plan print discount already applied to the buyer's price. */
 export interface AppliedPlanDiscount {
-  /** The discount actually applied (advertised %, clamped to break-even). */
+  /** The discount applied: exactly what the plan advertises. */
   appliedPct: number;
   advertisedPct: number;
   planName: string;
@@ -445,9 +471,9 @@ export interface AppliedPlanDiscount {
 /**
  * Print-book impact from an already computed {@link MarginBreakdown} (so the
  * product editor can reuse its live-quote breakdown). Totals cover the whole
- * scenario (all copies). When `planDiscount` is set, the buyer's plan print
- * discount (clamped to break-even, exactly like checkout) is baked into the
- * list price — the promo slider then stacks on top of it, again like checkout.
+ * scenario (all copies). The buyer's plan print discount is applied in full —
+ * checkout no longer clamps it — as points off the sticker, and the promo slider
+ * adds more points on top of it, exactly like checkout.
  */
 export function printImpactFromBreakdown(
   item: { id: string; label: string },
@@ -457,10 +483,9 @@ export function printImpactFromBreakdown(
   buyer: BuyerContext = NEUTRAL_BUYER,
 ): DiscountImpact {
   const fee = feeFor(settings, m.currency);
-  const advertised = buyer.printDiscountPct;
-  const applied = Math.min(advertised, m.breakEvenDiscountPct);
+  const planPct = clamp(buyer.printDiscountPct, 0, 100);
   const sticker = m.pricePerUnit * m.copies;
-  const listPrice = sticker * (1 - Math.max(0, applied) / 100);
+  const listPrice = sticker * (1 - planPct / 100);
 
   const notes = [
     "Shipping is charged as configured and is not discounted — only the book price is.",
@@ -468,11 +493,11 @@ export function printImpactFromBreakdown(
   if (m.variant) {
     notes.push(`Priced for the ${variantSummary(m.variant)} variant.`);
   }
-  if (applied > 0) {
+  if (planPct > 0) {
     notes.push(
-      applied < advertised
-        ? `Includes ${buyer.planName}'s print discount, clamped from ${advertised}% to the ${round1(applied)}% break-even (checkout does the same) — members see less than advertised.`
-        : `Includes ${buyer.planName}'s ${advertised}% print discount; a promo would stack on top of it.`,
+      planPct > m.breakEvenDiscountPct
+        ? `${buyer.planName}'s ${planPct}% print discount is more than this book's ${round1(m.breakEvenDiscountPct)}% break-even — members lose money on it. Checkout applies the discount as advertised.`
+        : `Includes ${buyer.planName}'s ${planPct}% print discount; a promo adds points on top of it (both come off the sticker).`,
     );
   }
   if (costIsEstimate) {
@@ -484,8 +509,10 @@ export function printImpactFromBreakdown(
     itemLabel: item.label,
     currency: m.currency,
     buyer,
-    buyerLabel: applied > 0 ? `${buyer.planName} member` : buyer.planName,
+    buyerLabel: planPct > 0 ? `${buyer.planName} member` : buyer.planName,
     listPrice,
+    stickerPrice: sticker,
+    basePct: planPct,
     taxBehavior: m.taxBehavior,
     taxRatePct: m.taxRatePct,
     feeFraction: feePercent(fee),
@@ -566,24 +593,29 @@ export function ebookDiscountImpact(
   const memberPrice = buyer.ebookPlanPrices[currency];
   const planApplied = typeof memberPrice === "number" && memberPrice >= 0 && memberPrice < sticker;
   if (planApplied && memberPrice <= 0) return null; // included free with the plan
-  let effective = planApplied ? memberPrice : sticker;
 
   const notes: string[] = [
     "The fixed processor fee doesn't shrink with the price — it dominates at deep discounts.",
   ];
   const labelParts: string[] = [];
+  // Perks are points off the sticker, and they add: a member price worth 20% and
+  // a 50% bundle are 70% off the sticker, not 50% off the member price.
+  let basePct = 0;
   if (planApplied) {
+    basePct += (1 - memberPrice / sticker) * 100;
     labelParts.push(`${buyer.planName} member`);
     notes.push(`Member price for ${buyer.planName} (sticker ${sticker.toFixed(2)} ${currency}).`);
   }
   const bundle = clamp(settings.ebook.printBundleDiscountPct, 0, 100);
   if (opts.printOwner && bundle > 0) {
-    effective = effective * (1 - bundle / 100);
+    basePct += bundle;
     labelParts.push("print owner");
     notes.push(
-      `Includes the automatic ${bundle}% print-bundle discount, which stacks on the ${planApplied ? "member" : "sticker"} price at checkout.`,
+      `Includes the automatic ${bundle}% print-bundle discount, which adds to the ${planApplied ? "member price's" : "sticker"} discount at checkout (both come off the sticker).`,
     );
   }
+  basePct = clamp(basePct, 0, 100);
+  const effective = sticker * (1 - basePct / 100);
   if (effective <= 0) return null;
 
   const taxPol = taxPolicyFor(settings, currency);
@@ -596,6 +628,8 @@ export function ebookDiscountImpact(
     buyer,
     buyerLabel: labelParts.length > 0 ? labelParts.join(" + ") : buyer.planName,
     listPrice: effective,
+    stickerPrice: sticker,
+    basePct,
     taxBehavior: taxPol.behavior,
     taxRatePct: taxPol.assumedRatePct,
     feeFraction: feePercent(fee),
@@ -751,11 +785,10 @@ export function planDiscountImpact(
 // ---- Ebook viability floor -------------------------------------------------------
 
 /**
- * The smallest sticker price at which one ebook sale doesn't lose money (the
- * fixed processor fee is covered) in a currency. Checkout uses this to clamp
- * the AUTOMATIC print-bundle discount so stacking can never create an
- * out-of-pocket loss (explicitly configured member prices are still honored —
- * they're admin intent, and config health flags them instead).
+ * The smallest price at which one ebook sale doesn't lose money (the fixed
+ * processor fee is covered) in a currency. Checkout no longer clamps anything to
+ * it — the ebook settings warn when a member price plus the bundle discount goes
+ * below it, so an admin who wants that loss chooses it.
  */
 export function minViableEbookPrice(
   settings: PricingSettings,

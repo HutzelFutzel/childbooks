@@ -682,43 +682,78 @@ function candidate(over: Partial<DiscountCandidate> = {}): DiscountCandidate {
     `${halfStacked.applied.length} applied at ${halfStacked.percentOff}%`,
   );
 
-  // The clamps. This is the check that stands between a promotion and a
-  // below-cost sale.
-  let clamped = true;
+  // The bounds. Earned rewards (referral, campaign) are the only thing still
+  // bounded at the till: nobody reviewed a specific order for them.
+  let bounded = true;
+  let couponWhole = true;
   for (const maxDiscountPct of [0, 5, 10, 25, 100]) {
     for (const appliedPct of [0, 10, 30]) {
       for (const breakEvenPct of [0, 15, 40, 100]) {
-        const out = resolveBestDiscount({
+        const earned = resolveBestDiscount({
           candidates: [
-            candidate({ handle: "a", percentOff: 90, stackable: true }),
-            candidate({ handle: "b", percentOff: 90, stackable: true }),
+            candidate({ source: "referral", handle: "a", percentOff: 90, stackable: true }),
+            candidate({ source: "campaign", handle: "b", percentOff: 90, stackable: true }),
           ],
           maxDiscountPct,
           appliedPct,
           breakEvenPct,
         });
         const ceiling = Math.max(0, Math.min(maxDiscountPct, breakEvenPct - appliedPct));
-        if (out.percentOff > ceiling + 0.05) clamped = false;
-        // A candidate that was clamped to nothing must be REJECTED, not applied
-        // at 0 — otherwise a single-use code is consumed for no benefit.
-        if (ceiling <= 0 && out.applied.length > 0) clamped = false;
+        if (earned.percentOff > ceiling + 0.05) bounded = false;
+        // A reward that was bounded to nothing must be REJECTED, not applied at
+        // 0 — otherwise a single-use reward is consumed for no benefit.
+        if (ceiling <= 0 && earned.applied.length > 0) bounded = false;
+
+        // A coupon is never bounded by either: it takes off what it was saved with.
+        const coupon = resolveBestDiscount({
+          candidates: [candidate({ handle: "c", percentOff: 50 })],
+          maxDiscountPct,
+          appliedPct,
+          breakEvenPct,
+        });
+        if (coupon.applied.length !== 1 || coupon.applied[0].effectivePct !== 50) couponWhole = false;
       }
     }
   }
-  check("the total never exceeds the catalog ceiling or the break-even headroom", clamped);
+  check("an earned reward never exceeds the catalog ceiling or the break-even headroom", bounded);
+  check("a coupon applies exactly as saved, whatever the ceiling and break-even say", couponWhole);
+
+  // A coupon that stacks with an earned reward stays whole; the reward takes what room is left.
+  const withReward = resolveBestDiscount({
+    candidates: [
+      candidate({ handle: "c", percentOff: 40, stackable: true }),
+      candidate({ source: "referral", handle: "r", percentOff: 20, stackable: true }),
+    ],
+    maxDiscountPct: 100,
+    appliedPct: 10,
+    breakEvenPct: 60,
+  });
+  const couponPart = withReward.applied.find((a) => a.source === "coupon")?.effectivePct;
+  const rewardPart = withReward.applied.find((a) => a.source === "referral")?.effectivePct;
+  check("the coupon stays whole beside a reward", couponPart === 40, `got ${couponPart}`);
+  check("the reward takes only the room that is left", rewardPart === 10, `got ${rewardPart}`);
 
   const noRoom = resolveBestDiscount({
-    candidates: [typed],
+    candidates: [candidate({ source: "referral", handle: "r", percentOff: 25 })],
     maxDiscountPct: 20,
     appliedPct: 20,
     breakEvenPct: 20,
   });
-  check("a code with no headroom is refused rather than burned", noRoom.applied.length === 0);
+  check("a reward with no headroom is refused rather than burned", noRoom.applied.length === 0);
   check(
     "the refusal explains there's no room",
     noRoom.rejected[0]?.reason === "no_headroom",
     noRoom.rejected[0]?.reason,
   );
+
+  const overHundred = resolveBestDiscount({
+    candidates: [
+      candidate({ handle: "a", percentOff: 70, stackable: true }),
+      candidate({ handle: "b", percentOff: 60, stackable: true }),
+    ],
+    maxDiscountPct: 5,
+  });
+  check("a stack of coupons is reported as at most 100%", overHundred.percentOff === 100, `got ${overHundred.percentOff}`);
 
   check(
     "no candidates means no discount",

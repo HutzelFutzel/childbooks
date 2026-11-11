@@ -25,7 +25,8 @@ import {
   updatePayment,
 } from "./payments";
 import { ebookPlanPrice, type PricingSettings } from "../../books-frontend/src/core/config/products";
-import { minViableEbookPrice } from "../../books-frontend/src/core/config/discountImpact";
+import { stackDiscounts, type StackEntry } from "../../books-frontend/src/core/billing/discountStack";
+import { fromMinorUnits, toMinorUnits } from "../../books-frontend/src/core/billing/minorUnits";
 import type { PlanDefinition } from "../../books-frontend/src/core/config/plans";
 
 function db() {
@@ -41,12 +42,16 @@ function downloadsCol(uid: string): string {
 export interface EbookQuote {
   enabled: boolean;
   currency: string;
-  /** Final price after the plan price + print-bundle discount (0 ⇒ included with the plan). */
+  /** Final price after the member price + print-bundle discount (0 ⇒ nothing to pay). */
   price: number;
-  /** Sticker price before any plan pricing or discount. */
+  /** Sticker price before any member pricing or discount. Every discount is a share of this. */
   listPrice: number;
   /** Applied print-bundle discount (0 when the buyer has no paid print order). */
   discountPct: number;
+  /** Same as `discountPct`: the bundle, in points off the sticker. */
+  bundlePct: number;
+  /** What the member price takes off the sticker, in minor units (0 when none applies). */
+  memberOffMinor: number;
   /** Whether the buyer already owns this ebook (re-download instead of re-buy). */
   owned: boolean;
   /**
@@ -64,16 +69,18 @@ export interface EbookQuote {
 }
 
 /**
- * Price the ebook for a buyer + project: sticker price per currency, replaced
- * by the buyer's plan price when one is configured (0 ⇒ included free), minus
- * the print-bundle discount when they already bought a print copy.
+ * Price the ebook for a buyer + project.
  *
- * The AUTOMATIC bundle discount is clamped to the currency's viability floor
- * (the smallest price that still covers the fixed processor fee), mirroring
- * how plan print discounts are clamped to break-even: stacking "member price ×
- * bundle discount" must never produce a sale that pays out more than it takes
- * in. Explicitly configured prices (sticker or member) are honored as-is —
- * they're admin intent, and the admin config-health panel flags them instead.
+ * Every discount is a share of the STICKER price and they add up: the member
+ * price (the plan's price, expressed as the exact amount it takes off the
+ * sticker, 0 ⇒ included free) and the print-bundle discount for someone who
+ * already bought a print copy. A 20% member price and a 50% bundle are 70% off
+ * the sticker, not 50% off the member price.
+ *
+ * Nothing is clamped here. Whether a member price plus the bundle can go below
+ * what covers the processor fee is a question for the admin saving the ebook
+ * settings (`discountPolicy`), which warns about it; a buyer who qualifies for
+ * both simply gets both.
  */
 export async function priceEbook(
   uid: string,
@@ -90,13 +97,16 @@ export async function priceEbook(
   const paidPlan = plan && !plan.isFree ? plan : null;
   const planPrice = paidPlan ? ebookPlanPrice(settings, paidPlan.id, cur) : null;
   const planApplied = paidPlan != null && planPrice != null && planPrice < listPrice;
-  const effective = planApplied ? planPrice : listPrice;
+  const stickerMinor = toMinorUnits(listPrice, cur);
+  const memberOffMinor = planApplied ? Math.max(0, stickerMinor - toMinorUnits(planPrice, cur)) : 0;
   const base: EbookQuote = {
     enabled: settings.enabled && listPrice > 0,
     currency: cur,
-    price: effective,
+    price: fromMinorUnits(stickerMinor - memberOffMinor, cur),
     listPrice,
     discountPct: 0,
+    bundlePct: 0,
+    memberOffMinor,
     owned: false,
     ownedFingerprint: null,
     planId: planApplied && paidPlan ? paidPlan.id : null,
@@ -105,31 +115,48 @@ export async function priceEbook(
   };
   if (!base.enabled) return base;
 
+  const memberPays = stickerMinor - memberOffMinor;
   const [ownership, hasPrint] = await Promise.all([
     ebookOwnership(uid, projectId),
-    settings.printBundleDiscountPct > 0 && effective > 0
+    settings.printBundleDiscountPct > 0 && memberPays > 0
       ? hasPaidPrintOrder(uid, projectId)
       : Promise.resolve(false),
   ]);
-  let discountPct = hasPrint ? Math.max(0, Math.min(100, settings.printBundleDiscountPct)) : 0;
-  let price = Math.round(effective * (1 - discountPct / 100) * 100) / 100;
-  if (discountPct > 0 && price > 0) {
-    // Clamp the automatic discount so it never cuts a viable price below the
-    // fee-covering floor. Never RAISE a price above the configured `effective`.
-    const floor = Math.min(effective, minViableEbookPrice(pricing, cur));
-    if (price < floor) {
-      price = floor;
-      discountPct = Math.round((1 - price / effective) * 100);
-    }
-  }
+  const bundlePct = hasPrint ? Math.max(0, Math.min(100, settings.printBundleDiscountPct)) : 0;
+  const stacked = stackDiscounts({
+    stickerMinor,
+    currency: cur,
+    entries: ebookPerkEntries(memberOffMinor, bundlePct, base.planName),
+  });
   return {
     ...base,
     owned: ownership.owned,
     ownedFingerprint: ownership.fingerprint,
-    discountPct,
-    price,
-    included: planApplied && price <= 0,
+    discountPct: bundlePct,
+    bundlePct,
+    price: fromMinorUnits(stacked.itemsMinor, cur),
+    included: planApplied && planPrice <= 0,
   };
+}
+
+/** The member price and the print bundle, as the stack takes them off the ebook sticker. */
+export function ebookPerkEntries(
+  memberOffMinor: number,
+  bundlePct: number,
+  planName: string | null,
+): StackEntry[] {
+  const entries: StackEntry[] = [];
+  if (memberOffMinor > 0) {
+    entries.push({
+      source: "member",
+      label: planName ? `${planName} member price` : "Member price",
+      amountMinor: memberOffMinor,
+    });
+  }
+  if (bundlePct > 0) {
+    entries.push({ source: "bundle", label: "Print-owner discount", percentOff: bundlePct });
+  }
+  return entries;
 }
 
 export async function ownsEbook(uid: string, projectId: string): Promise<boolean> {

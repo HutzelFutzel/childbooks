@@ -112,6 +112,7 @@ import {
   type CouponsConfig,
 } from "../../books-frontend/src/core/config/coupons";
 import { CODES, normalizeCodeRecord } from "./coupons/store";
+import { couponPolicyIssues, policyErrorMessage } from "../../books-frontend/src/core/config/discountPolicy";
 import {
   BRAND_ASSET_SLOTS,
   createDefaultBrandingConfig,
@@ -706,6 +707,7 @@ export function defaultCouponsConfig(): CouponsConfig {
 export async function saveCouponsConfig(input: unknown): Promise<CouponsConfig> {
   const parsed = couponsConfigSchema.parse(input);
   const normalized = normalizeCouponsConfig({ ...parsed, updatedAt: Date.now() });
+  const pricing = await getPricingSettings();
   ensureAdmin();
   const firestore = getFirestore();
   const configRef = firestore.doc(COUPONS_DOC);
@@ -716,6 +718,28 @@ export async function saveCouponsConfig(input: unknown): Promise<CouponsConfig> 
     const previous = normalizeCouponsConfig(
       previousSnap.exists ? previousSnap.data() : undefined,
     );
+
+    // Is this coupon too generous? Decided HERE and never at checkout, where a
+    // valid code must simply be applied. Only a coupon that is new or whose
+    // discount, status or override changed is held to it, so an old coupon that
+    // predates the rule doesn't block an unrelated edit to another one.
+    const before = new Map(previous.coupons.map((c) => [c.id, c] as const));
+    const touched = (c: (typeof normalized.coupons)[number]): boolean => {
+      const old = before.get(c.id);
+      return (
+        !old ||
+        old.status !== c.status ||
+        old.restrictions.ignoreCatalogCeiling !== c.restrictions.ignoreCatalogCeiling ||
+        JSON.stringify(old.mechanic) !== JSON.stringify(c.mechanic)
+      );
+    };
+    const blocking = couponPolicyIssues(
+      { coupons: normalized.coupons.filter(touched) },
+      pricing,
+    );
+    if (blocking.some((i) => i.severity === "error")) {
+      throw new Error(policyErrorMessage(blocking));
+    }
 
     const codes = new Set<string>();
     for (const coupon of [...previous.coupons, ...normalized.coupons]) {

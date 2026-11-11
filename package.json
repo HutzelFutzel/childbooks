@@ -47,6 +47,7 @@
     "check:pages": "node scripts/check-pages.mjs",
     "check:save": "node scripts/check-save.mjs",
     "check:quote": "node scripts/check-quote.mjs",
+    "check:discounts": "node scripts/check-discounts.mjs",
     "smoke:quote-stripe": "node scripts/smoke-quote-stripe.mjs",
     "e2e:quote": "node scripts/e2e-quote-emulator.mjs",
     "check:identity": "node scripts/check-identity.mjs",

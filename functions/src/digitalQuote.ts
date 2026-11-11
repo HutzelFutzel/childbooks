@@ -15,6 +15,7 @@ import { getFirestore } from "firebase-admin/firestore";
 import { ensureAdmin } from "./storage";
 import {
   canonicalDigitalInputs,
+  offerDiscountMinor,
   quoteProblems,
   type DigitalQuoteInputs,
   type DigitalQuoteView,
@@ -84,9 +85,9 @@ export function digitalQuoteView(record: DigitalQuoteRecord): DigitalQuoteView {
     expiresAt: record.expiresAt,
     lines: record.lines,
     discount:
-      record.discount && record.lines.discountMinor > 0
+      record.discount && offerDiscountMinor(record.lines) > 0
         ? {
-            amountMinor: record.lines.discountMinor,
+            amountMinor: offerDiscountMinor(record.lines),
             percentOff: record.discount.percentOff,
             summary: record.discount.summary,
             notes: record.discount.notes,
