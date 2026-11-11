@@ -27,16 +27,21 @@ import type { Timeframe } from "../../../core/analytics/types";
 import { downloadCsv } from "./csv";
 import { fmtDuration, fmtNumber, fmtPct, fmtRelative, fmtSparks, fmtUsd } from "./format";
 import { MILESTONES } from "./milestones";
+import { BookPreviewModal } from "./BookPreviewModal";
+import { LibraryView } from "./LibraryView";
 import { ProjectBehaviour } from "./ProjectBehaviour";
 import { ProjectFilterBar } from "./ProjectFilterBar";
 import { ProjectHistoryModal } from "./ProjectHistoryModal";
 import { ProjectUsers } from "./ProjectUsers";
 import { RangePicker } from "./RangePicker";
 
-type View = "books" | "users" | "behaviour";
+type View = "library" | "books" | "users" | "behaviour";
 
 const VIEWS: { id: View; label: string }[] = [
-  { id: "books", label: "Books" },
+  // Every book, any date: find a person's books and read them.
+  { id: "library", label: "Library" },
+  // The windowed money report over the same books.
+  { id: "books", label: "Economics" },
   { id: "users", label: "By user" },
   { id: "behaviour", label: "Behavior" },
 ];
@@ -151,79 +156,105 @@ export function ProjectsAnalysis() {
   const setQuery = useAdminProjects((s) => s.setQuery);
   const refresh = useAdminProjects((s) => s.refresh);
 
-  const [view, setView] = useState<View>("books");
+  const [view, setView] = useState<View>("library");
+  const onLibrary = view === "library";
 
+  // The Library reads its own endpoint and ignores the date range, so the economics
+  // report (a finance scan) is only worth loading once one of its views is showing.
   useEffect(() => {
-    void refresh();
-  }, [refresh]);
+    if (!onLibrary) void refresh();
+  }, [onLibrary, refresh]);
+
+  // Pinning from the Library must not start an economics reload nobody is looking at;
+  // switching to an economics view loads it with the pin already applied.
+  const pinUser = (next: string) => {
+    if (onLibrary) useAdminProjects.setState({ uid: next });
+    else setQuery({ uid: next });
+  };
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <RangePicker
-          timeframe={timeframe}
-          from={customFrom}
-          to={customTo}
-          onPreset={setTimeframe}
-          onRange={setCustomRange}
-        />
-        <div className="flex flex-wrap items-center gap-2">
-          <label
-            className="flex items-center gap-2 text-xs text-ink-500"
-            title="Split each subscriber's monthly invoice across the books they generated with that month, pro-rata by Sparks spent. An estimate, not an observed fact."
-          >
-            <Toggle checked={allocate} onChange={(v) => setQuery({ allocateSubscriptions: v })} />
-            Allocate subscriptions
-          </label>
-          <Button
-            variant="secondary"
-            size="sm"
-            leftIcon={<RefreshCw className={`size-4 ${loading ? "animate-spin" : ""}`} />}
-            onClick={() => void refresh()}
-            disabled={loading}
-          >
-            Refresh
-          </Button>
-        </div>
-      </div>
+      <Tabs items={VIEWS} value={view} onChange={(id) => setView(id as View)} />
 
-      <ProjectFilterBar />
-
-      {/* A pinned user applies to every view, so it's called out above the tabs
+      {/* A pinned user applies to every view, so it's called out above the views
           rather than hidden inside whichever table set it. */}
       {uid && (
         <div className="flex items-center gap-2 rounded-xl bg-brand-50 px-3 py-2 text-xs text-brand-700 ring-1 ring-brand-100">
           Showing one user only:
           <span className="font-mono">{uid}</span>
+          {!onLibrary && (
+            <button
+              onClick={() => setView("library")}
+              className="ml-auto rounded-lg px-1.5 py-0.5 font-medium transition hover:bg-brand-100"
+            >
+              See all their books
+            </button>
+          )}
           <button
-            onClick={() => setQuery({ uid: "" })}
-            className="ml-auto flex items-center gap-1 rounded-lg px-1.5 py-0.5 transition hover:bg-brand-100"
+            onClick={() => pinUser("")}
+            className={`flex items-center gap-1 rounded-lg px-1.5 py-0.5 transition hover:bg-brand-100 ${
+              onLibrary ? "ml-auto" : ""
+            }`}
           >
             <X className="size-3" /> Show everyone
           </button>
         </div>
       )}
 
-      {error && (
-        <div className="flex items-center gap-2 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700 ring-1 ring-red-100">
-          <AlertTriangle className="size-4 shrink-0" />
-          {error}
-        </div>
-      )}
-      {capped && (
-        <div className="rounded-xl bg-amber-50 px-4 py-2.5 text-xs text-amber-700 ring-1 ring-amber-100">
-          The finance scan hit its safety cap — per-project revenue is a lower bound. Narrow the
-          window for exact numbers.
-        </div>
-      )}
-      {truncated && (
-        <div className="rounded-xl bg-amber-50 px-4 py-2.5 text-xs text-amber-700 ring-1 ring-amber-100">
-          More books matched than fit in one page — everything below describes the {fmtNumber(300)}{" "}
-          most recently active of them. Narrow the window or add a filter to describe the whole set.
-        </div>
-      )}
+      {onLibrary && <LibraryView />}
 
-      <Tabs items={VIEWS} value={view} onChange={(id) => setView(id as View)} />
+      {!onLibrary && (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <RangePicker
+              timeframe={timeframe}
+              from={customFrom}
+              to={customTo}
+              onPreset={setTimeframe}
+              onRange={setCustomRange}
+            />
+            <div className="flex flex-wrap items-center gap-2">
+              <label
+                className="flex items-center gap-2 text-xs text-ink-500"
+                title="Split each subscriber's monthly invoice across the books they generated with that month, pro-rata by Sparks spent. An estimate, not an observed fact."
+              >
+                <Toggle checked={allocate} onChange={(v) => setQuery({ allocateSubscriptions: v })} />
+                Allocate subscriptions
+              </label>
+              <Button
+                variant="secondary"
+                size="sm"
+                leftIcon={<RefreshCw className={`size-4 ${loading ? "animate-spin" : ""}`} />}
+                onClick={() => void refresh()}
+                disabled={loading}
+              >
+                Refresh
+              </Button>
+            </div>
+          </div>
+
+          <ProjectFilterBar />
+
+          {error && (
+            <div className="flex items-center gap-2 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700 ring-1 ring-red-100">
+              <AlertTriangle className="size-4 shrink-0" />
+              {error}
+            </div>
+          )}
+          {capped && (
+            <div className="rounded-xl bg-amber-50 px-4 py-2.5 text-xs text-amber-700 ring-1 ring-amber-100">
+              The finance scan hit its safety cap — per-project revenue is a lower bound. Narrow the
+              window for exact numbers.
+            </div>
+          )}
+          {truncated && (
+            <div className="rounded-xl bg-amber-50 px-4 py-2.5 text-xs text-amber-700 ring-1 ring-amber-100">
+              More books matched than fit in one page — everything below describes the {fmtNumber(300)}{" "}
+              most recently active of them. Narrow the window or add a filter to describe the whole set.
+            </div>
+          )}
+        </>
+      )}
 
       {view === "books" && <BooksView />}
       {view === "users" && <ProjectUsers />}
@@ -237,6 +268,7 @@ export function ProjectsAnalysis() {
       )}
 
       <ProjectHistoryModal />
+      <BookPreviewModal />
     </div>
   );
 }

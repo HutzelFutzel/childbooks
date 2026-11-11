@@ -227,6 +227,10 @@ function AuditLogCard() {
         return `${who} revealed ${whom}'s contact details`;
       case "studio_words_view":
         return `${who} read what ${whom} typed in the guided studio`;
+      case "book_view": {
+        const projectId = (e.details as { projectId?: string } | undefined)?.projectId;
+        return `${who} opened one of ${whom}'s books${projectId ? ` (${projectId.slice(0, 8)}…)` : ""}`;
+      }
       default:
         return `${who} → ${e.action} → ${whom}`;
     }

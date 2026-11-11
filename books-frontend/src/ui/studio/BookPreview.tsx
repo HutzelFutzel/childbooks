@@ -15,6 +15,7 @@ import { useBlobUrl } from "../hooks/useBlobUrl";
 import { defaultIllustrationFocus, type DesignPage } from "../design/designInit";
 import { cn } from "../lib/cn";
 import { useStudio } from "./StudioContext";
+import { usePreviewSource } from "./previewSource";
 import {
   COVER_META,
   coverSideOf,
@@ -389,8 +390,8 @@ function PreviewHalf({ side, aspect }: { side: SpreadSide; aspect: number }) {
 }
 
 function PreviewPage({ entry }: { entry: Entry }) {
-  const { design } = useStudio();
-  const pd: PageDesign = design.pages[entry.page.id] ?? { textBoxes: [] };
+  const { pageDesign } = usePreviewSource();
+  const pd: PageDesign = pageDesign(entry.page.id);
   return <PreviewSurface page={entry.page} pd={pd} />;
 }
 

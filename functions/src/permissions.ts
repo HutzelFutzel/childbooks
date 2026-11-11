@@ -132,7 +132,9 @@ export type AuditAction =
   | "set_role"
   | "pii_reveal"
   /** Opened a user's studio timeline with their own typed messages included. */
-  | "studio_words_view";
+  | "studio_words_view"
+  /** Opened a user's book in the Library (its story, cast and pictures). */
+  | "book_view";
 
 export interface AuditEntry {
   id: string;
@@ -625,6 +627,12 @@ const ROUTE_RULES: RouteRule[] = [
   { test: /^\/admin\/analytics\/products$/, gate: key("analysis.products", "read") },
   { test: /^\/admin\/analytics\/action-costs$/, gate: key("analysis.costs", "read") },
   { test: /^\/admin\/analytics\/book-costs$/, gate: key("analysis.costs", "read") },
+  // The Library. Its own prefix, because `/admin/projects(/…)` below would match
+  // any sub-route with only the projects grant. Listing is a projects read; opening
+  // a book or a picture is personal data (a child's story and name), so it takes the
+  // same grant as revealing an email. Anchored with `$` so nothing else slips in.
+  { test: /^\/admin\/library\/[^/]+\/(book|images\/[^/]+)$/, gate: key("analysis.users.pii", "read") },
+  { test: /^\/admin\/library$/, gate: key("analysis.projects", "read") },
   { test: /^\/admin\/projects(\/|$)/, gate: key("analysis.projects", "read") },
   { test: /^\/admin\/runs(\/|$)/, gate: key("analysis.projects", "read") },
   { test: /^\/admin\/finance\/summary$/, gate: key("analysis.finance", "read") },

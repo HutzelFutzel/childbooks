@@ -22,10 +22,10 @@ import type { BlobSize } from "../../core/storage/blobVariants";
 import { useJobsStore } from "../../state/jobsStore";
 import { useBlobUrl } from "../hooks/useBlobUrl";
 import { mergePairDesign } from "../../core/book/pairSurface";
-import { getCursor } from "../../core/versioning";
 import { PageStage } from "../design/PageStage";
 import { defaultIllustrationFocus } from "../design/designInit";
 import { useStudio } from "./StudioContext";
+import { usePreviewSource } from "./previewSource";
 import { PageStagePanel } from "./PageEditorCard";
 import {
   coverSideOf,
@@ -133,18 +133,14 @@ export function PairPreview({
   right: Entry;
   size?: BlobSize;
 }) {
-  const { project, pageDesign } = useStudio();
+  const { pageDesign, illustrationBlobId } = usePreviewSource();
   const leftPd = pageDesign(left.page.id);
   const rightPd = pageDesign(right.page.id);
   const merged = useMemo(() => mergePairDesign(leftPd, rightPd), [leftPd, rightPd]);
   const leftBlank = isBlankEntry(left);
   const rightBlank = isBlankEntry(right);
-  const leftTree = project.illustrations?.[left.page.id];
-  const leftCursor = leftTree ? getCursor(leftTree).content : null;
-  const leftUrl = useBlobUrl(leftCursor?.blobId ?? left.page.blobId, size);
-  const rightTree = project.illustrations?.[right.page.id];
-  const rightCursor = rightTree ? getCursor(rightTree).content : null;
-  const rightUrl = useBlobUrl(rightCursor?.blobId ?? right.page.blobId, size);
+  const leftUrl = useBlobUrl(illustrationBlobId(left.page.id) ?? left.page.blobId, size);
+  const rightUrl = useBlobUrl(illustrationBlobId(right.page.id) ?? right.page.blobId, size);
   const aspect = (left.page.aspect || right.page.aspect || 1) * 2;
   return (
     <PageStage

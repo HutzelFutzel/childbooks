@@ -591,6 +591,11 @@ function styleOf(box: TextBox): TextBoxStyle {
 
 const Ctx = createContext<StudioContextValue | null>(null);
 
+/** The studio, or `null` outside it — for read-only surfaces that can also run elsewhere. */
+export function useStudioOptional(): StudioContextValue | null {
+  return useContext(Ctx);
+}
+
 export function useStudio(): StudioContextValue {
   const ctx = useContext(Ctx);
   if (!ctx) throw new Error("useStudio must be used inside <StudioProvider>");

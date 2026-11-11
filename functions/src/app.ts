@@ -47,6 +47,7 @@ import { registerRenderJobRoutes } from "./renderJobs";
 import { registerReleaseNotesRoute } from "./releaseNotes";
 import { registerRuntimeRoutes } from "./readiness";
 import { registerAnalyticsRoutes } from "./analytics";
+import { registerLibraryRoutes } from "./library";
 import {
   registerStripeAdminRoutes,
   registerStripeUserRoutes,
@@ -244,6 +245,7 @@ export function createApp(): Express {
   registerRenderJobRoutes(app);
   registerRuntimeRoutes(app);
   registerAnalyticsRoutes(app);
+  registerLibraryRoutes(app);
   registerGuideAnalysisRoutes(app);
   registerAdminLogRoutes(app);
   registerStripeUserRoutes(app);
