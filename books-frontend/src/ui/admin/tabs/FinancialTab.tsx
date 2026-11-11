@@ -188,16 +188,16 @@ export function FinancialTab() {
           <button type="button" onClick={() => setConfigTab("memberships")} className="font-semibold text-brand-700 underline">
             Memberships
           </button>
-          . Checkout never lets a discount go below break-even.
+          . Checkout applies a coupon or plan discount exactly as saved, so the guardrails live where you create them.
         </p>
       </Section>
 
       <Section
         title="Discount planning"
-        hint="Guardrails for sales and promos. The planned max discount is the largest sale you'd ever run — margin read-outs stress-test every price against it. The margin floor defines each item's “safe max discount”: the deepest sale that still keeps at least this margin after cost, fees and tax. The Spark spend rate is how much of granted/sold Sparks you assume customers actually use when costing packs and plan grants (100% = worst case)."
+        hint="Guardrails for sales and promos. The catalog ceiling is the largest discount a coupon may carry: a coupon above it can't go live unless it is marked as allowed above the ceiling, and referral and campaign rewards are held to it at checkout. Margin read-outs stress-test every price against it. The margin floor defines each item's “safe max discount”: the deepest sale that still keeps at least this margin after cost, fees and tax. The Spark spend rate is how much of granted/sold Sparks you assume customers actually use when costing packs and plan grants (100% = worst case)."
       >
         <Grid cols={3}>
-          <NumberField label="Planned max discount" value={draft.maxDiscountPct} step="1" suffix="%" onChange={(n) => set({ maxDiscountPct: n })} />
+          <NumberField label="Catalog ceiling (max discount)" value={draft.maxDiscountPct} step="1" suffix="%" onChange={(n) => set({ maxDiscountPct: n })} />
           <NumberField label="Margin floor for sales" value={draft.minMarginPct} step="1" suffix="%" onChange={(n) => set({ minMarginPct: n })} />
           <NumberField label="Assumed Spark spend rate" value={draft.sparkUtilizationPct} step="5" suffix="%" onChange={(n) => set({ sparkUtilizationPct: n })} />
         </Grid>

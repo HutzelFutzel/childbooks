@@ -84,9 +84,9 @@ export interface ValidateOptions {
   /**
    * Active plans whose print discount this product has to be able to honour.
    *
-   * Checkout clamps a plan discount to break-even, so an over-generous perk
-   * never loses money — it just silently isn't delivered. Passing the plans in
-   * turns that silence into a warning naming the product and the plan.
+   * Checkout applies a plan discount in full, so an over-generous perk sells
+   * below cost on every member order. Passing the plans in turns that into a
+   * warning naming the product and the plan, at the moment it can be fixed.
    */
   plans?: readonly { id: string; name: string; printDiscountPct: number }[];
   /**
@@ -361,15 +361,13 @@ export function validateProduct(
     }
   }
 
-  // Plan print discounts this price can't actually honour.
+  // Plan print discounts this price can't afford.
   //
-  // A warning rather than an error, deliberately: nothing here is unsafe. Checkout
-  // clamps the discount to break-even so the order still turns a profit, and the
-  // public projection publishes the clamped figure so the storefront advertises
-  // what it will charge. What's left is a promise the marketing makes and the
-  // price quietly shaves — which is the admin's to fix by raising the price or
-  // lowering the perk, and blocking the whole catalog over it would be worse than
-  // the mismatch.
+  // A warning rather than an error, deliberately: a perk the business chooses to
+  // fund below cost is allowed. Checkout applies it in full and the storefront
+  // advertises the same number, so what's left is the admin knowing which product
+  // loses money on member orders — to fix by raising the price or lowering the
+  // perk, or to accept.
   const advertising = (opts.plans ?? []).filter((pl) => pl.printDiscountPct > 0);
   if (advertising.length > 0 && !costTableIsEmpty(p.cost)) {
     const headroom = worstBreakEvenDiscountPct(
@@ -382,7 +380,7 @@ export function validateProduct(
       if (plan.printDiscountPct > headroom) {
         warn(
           "pricing",
-          `${plan.name} advertises ${plan.printDiscountPct}% off print, but this product only has ${headroom}% of headroom before it stops covering its costs — members will be charged the clamped discount instead. Raise the price or lower the plan's discount.`,
+          `${plan.name} advertises ${plan.printDiscountPct}% off print, but this product only has ${headroom}% of headroom before it stops covering its costs — members get the full discount at checkout, so each of their orders sells below cost. Raise the price or lower the plan's discount if that isn't intended.`,
         );
       }
     }

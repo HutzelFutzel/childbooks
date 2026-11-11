@@ -41,8 +41,9 @@
  *      what somebody has already been promised.
  *
  * SAFETY: coupons ship as an empty list behind a master switch, every coupon
- * starts as a `draft`, and the percentage is clamped again at checkout against
- * the catalog maximum and remaining break-even headroom.
+ * starts as a `draft`, and a percentage above the catalog maximum can't go live
+ * unless the coupon opts out (`ignoreCatalogCeiling`) — judged when it is saved
+ * (`discountPolicy`), never at checkout, where a valid code is simply applied.
  *
  * Pure module: no React, no Firebase, no Node APIs (imported by both the
  * dashboard and `functions/`).
@@ -336,6 +337,17 @@ export interface CouponRestrictions {
   /** Higher wins when two non-stackable offers collide. */
   priority: number;
   /**
+   * Let this coupon take more than the catalog's "Max discount" ceiling.
+   *
+   * Off by default, and when it is off a percentage coupon above the ceiling
+   * cannot be saved as active — the admin is told exactly why. Checkout never
+   * clamps a coupon: whatever was saved is what is applied, so the only place to
+   * stop a coupon from being too generous is the moment it is created. Turning
+   * this on is the deliberate "yes, this one is meant to be generous" (an
+   * internal test order, a marketing give-away, a make-good).
+   */
+  ignoreCatalogCeiling: boolean;
+  /**
    * What happens to a consumed redemption when the payment is refunded.
    *
    *   - `restoreOnFullRefund` — give the use back only if everything came back.
@@ -369,6 +381,7 @@ export function createRestrictions(): CouponRestrictions {
     planIds: [],
     stackable: false,
     priority: 0,
+    ignoreCatalogCeiling: false,
     refundPolicy: "restoreOnFullRefund",
   };
 }
@@ -390,7 +403,7 @@ export function describeRestrictions(r: CouponRestrictions): string[] {
   if (r.maxPerAccount === 1) notes.push("one use per account");
   else if (r.maxPerAccount > 1) notes.push(`up to ${r.maxPerAccount} uses per account`);
   if (r.endsAt > 0) notes.push("while the offer lasts");
-  if (!r.stackable) notes.push("can't be combined with another offer");
+  if (!r.stackable) notes.push("can't be combined with a referral or campaign offer");
   return notes;
 }
 
@@ -875,6 +888,13 @@ export interface CouponPurchaseFacts {
    */
   orderTotal?: number | null;
   atCostTotal?: number | null;
+  /**
+   * How many units of `currency` one unit of the pricing base currency buys.
+   * A coupon's "up to" amount is written in the base currency, so it has to be
+   * converted before it is compared with a subtotal in the currency being
+   * charged. Omitted means the two are the same currency (1).
+   */
+  baseRate?: number | null;
 }
 
 /** Usage counters the caller looked up (0 when there's nothing recorded yet). */
@@ -910,16 +930,25 @@ const DAY_MS = 86_400_000;
 export function couponDiscountPercent(
   mechanic: CouponMechanic,
   subtotal: number,
-  atCostContext?: { orderTotal?: number | null; atCostTotal?: number | null },
+  atCostContext?: {
+    orderTotal?: number | null;
+    atCostTotal?: number | null;
+    baseRate?: number | null;
+  },
 ): { percentOff: number; discountAmount: number } {
   switch (mechanic.kind) {
     case "percentOff": {
       const pct = clamp(mechanic.percentOff, 0, 100);
       if (subtotal <= 0) return { percentOff: pct, discountAmount: 0 };
       const raw = round2((subtotal * pct) / 100);
-      if (mechanic.maxDiscountAmount > 0 && raw > mechanic.maxDiscountAmount) {
-        const capped = mechanic.maxDiscountAmount;
-        return { percentOff: round1((capped / subtotal) * 100), discountAmount: round2(capped) };
+      const rate =
+        typeof atCostContext?.baseRate === "number" && atCostContext.baseRate > 0
+          ? atCostContext.baseRate
+          : 1;
+      // The "up to" amount is in the base currency; the subtotal is not.
+      const cap = round2(mechanic.maxDiscountAmount * rate);
+      if (mechanic.maxDiscountAmount > 0 && raw > cap) {
+        return { percentOff: round1((cap / subtotal) * 100), discountAmount: cap };
       }
       return { percentOff: pct, discountAmount: raw };
     }
@@ -1060,7 +1089,7 @@ export function validateCoupon(args: {
   const { percentOff, discountAmount } = couponDiscountPercent(
     terms.mechanic,
     purchase.subtotal,
-    { orderTotal: purchase.orderTotal, atCostTotal: purchase.atCostTotal },
+    { orderTotal: purchase.orderTotal, atCostTotal: purchase.atCostTotal, baseRate: purchase.baseRate },
   );
   if (percentOff <= 0 || discountAmount <= 0) return reject("no_headroom");
 
@@ -1110,54 +1139,69 @@ export interface CouponDiscountCandidate {
 
 export type DiscountCandidate = EarnedDiscountCandidate | CouponDiscountCandidate;
 
+/** A candidate that applies, with the percentage of the STICKER price it actually takes off. */
+export type AppliedCandidate = DiscountCandidate & { effectivePct: number };
+
 export interface DiscountResolution {
   /** The candidates that actually apply, best first. */
-  applied: DiscountCandidate[];
-  /** Combined percentage after clamping. */
+  applied: AppliedCandidate[];
+  /** What the applied candidates add up to (a plan perk is not part of this). */
   percentOff: number;
   /** Candidates that lost, with the reason to show if one was a typed code. */
   rejected: { candidate: DiscountCandidate; reason: CouponRejectionReason }[];
 }
 
 /**
- * Decide which discounts apply to one purchase, and to what total percentage.
+ * Decide which discounts apply to one purchase, and what each takes off.
  *
  * This is the ONE place stacking is decided, for the same reason `earnedDiscount`
  * was before it: a customer holding a referral perk, a campaign offer and a
  * typed code must experience exactly one set of rules, and a promotion that
  * accidentally sells below cost is almost always a stacking bug.
  *
+ * Every percentage is a share of the sticker price and they add up (see
+ * `core/billing/discountStack`); a plan perk is already one of them, passed in as
+ * `appliedPct`.
+ *
  * Rules:
+ *   - A COUPON is never clamped. Whatever it was saved with is what it takes off:
+ *     the question "is this too generous?" is answered when an admin creates it
+ *     (`discountPolicy`), not at the till, where a customer who typed a valid code
+ *     must simply get it.
+ *   - REFERRAL and CAMPAIGN rewards are still bounded, because nobody reviewed a
+ *     specific order for them: the catalog's `maxDiscountPct`, and the break-even
+ *     room left once the plan perk and any coupon are counted.
  *   - Best for the customer wins on percentage, then priority. A customer
  *     offered 20% and charged 10% experiences a bug, whatever the config says.
- *   - Two candidates only combine if BOTH opt into stacking.
- *   - The total is clamped to the catalog maximum and to whatever break-even
- *     headroom is left after discounts already in the price (a plan perk).
- *   - A candidate clamped to nothing is REJECTED rather than applied at 0, so
- *     the caller doesn't consume a single-use code for no benefit.
+ *   - Two candidates only combine if BOTH opt into stacking. An at-cost coupon
+ *     never combines.
+ *   - A reward bounded to nothing is REJECTED rather than applied at 0, so the
+ *     caller doesn't consume a single-use reward for no benefit.
  */
 export function resolveBestDiscount(args: {
   candidates: DiscountCandidate[];
-  /** Catalog-wide ceiling (`PricingSettings.maxDiscountPct`). */
+  /** Catalog-wide ceiling (`PricingSettings.maxDiscountPct`), for earned rewards. */
   maxDiscountPct: number;
-  /** Discount already in the quoted price (a plan perk), in percent. */
+  /** Discount already in the price (a plan perk), in percent of the sticker. */
   appliedPct?: number;
-  /** Deepest TOTAL discount that still breaks even (100 = unbounded). */
+  /** Deepest TOTAL discount that still breaks even (100 = unbounded), for earned rewards. */
   breakEvenPct?: number;
 }): DiscountResolution {
-  const headroom = Math.max(0, (args.breakEvenPct ?? 100) - (args.appliedPct ?? 0));
-  const ceiling = Math.max(0, Math.min(args.maxDiscountPct, headroom));
-
+  const planPct = Math.max(0, args.appliedPct ?? 0);
+  const breakEven = args.breakEvenPct ?? 100;
+  const isCoupon = (c: DiscountCandidate): boolean => c.source === "coupon";
   const isAtCost = (c: DiscountCandidate): boolean => c.source === "coupon" && c.atCost === true;
-  const ceilingFor = (c: DiscountCandidate): number => (isAtCost(c) ? 100 : ceiling);
-  const effectiveFor = (c: DiscountCandidate): number =>
-    Math.max(0, Math.min(c.percentOff, ceilingFor(c)));
+  /** The deepest an earned reward can go once `couponPct` of coupons are already taken. */
+  const earnedRoom = (couponPct: number): number =>
+    Math.max(0, Math.min(args.maxDiscountPct, breakEven - planPct - couponPct));
+  const standalone = (c: DiscountCandidate): number =>
+    isCoupon(c) ? c.percentOff : Math.max(0, Math.min(c.percentOff, earnedRoom(0)));
 
   const positive = args.candidates.filter((c) => c.percentOff > 0);
   const rejected: DiscountResolution["rejected"] = [];
   const viable: DiscountCandidate[] = [];
   for (const candidate of positive) {
-    if (effectiveFor(candidate) <= 0) {
+    if (standalone(candidate) <= 0) {
       rejected.push({ candidate, reason: "no_headroom" });
     } else {
       viable.push(candidate);
@@ -1166,45 +1210,55 @@ export function resolveBestDiscount(args: {
 
   viable.sort(
     (a, b) =>
-      effectiveFor(b) - effectiveFor(a) ||
-      b.percentOff - a.percentOff ||
-      b.priority - a.priority,
+      standalone(b) - standalone(a) || b.percentOff - a.percentOff || b.priority - a.priority,
   );
 
   if (viable.length === 0) {
     return { applied: [], percentOff: 0, rejected };
   }
 
-  const applied: DiscountCandidate[] = [];
-  let total = 0;
+  // Pass 1: which candidates apply at all.
+  const chosen: DiscountCandidate[] = [];
   for (const candidate of viable) {
-    if (applied.length === 0) {
-      applied.push(candidate);
-      total = effectiveFor(candidate);
+    if (chosen.length === 0) {
+      chosen.push(candidate);
       continue;
     }
     // Past the winner, only a mutually-stackable candidate gets a look in.
     // An at-cost coupon is already at break-even and never stacks.
     const stackable =
-      !isAtCost(candidate) &&
-      candidate.stackable &&
-      applied.every((a) => !isAtCost(a) && a.stackable);
+      !isAtCost(candidate) && candidate.stackable && chosen.every((a) => !isAtCost(a) && a.stackable);
     if (!stackable) {
       rejected.push({ candidate, reason: "better_offer_active" });
       continue;
     }
-    const next = Math.min(total + candidate.percentOff, ceiling);
-    if (next <= total) {
-      // The ceiling is already reached — taking the code would consume it for
-      // nothing, so leave it for a purchase that can carry it.
+    chosen.push(candidate);
+  }
+
+  // Pass 2: what each one takes off. Coupons first and in full, then earned
+  // rewards in whatever room is left under the catalog ceiling and break-even.
+  const couponPct = chosen.filter(isCoupon).reduce((sum, c) => sum + c.percentOff, 0);
+  const room = earnedRoom(couponPct);
+  let earnedSoFar = 0;
+  const applied: AppliedCandidate[] = [];
+  for (const candidate of chosen) {
+    if (isCoupon(candidate)) {
+      applied.push({ ...candidate, effectivePct: candidate.percentOff });
+      continue;
+    }
+    const effective = Math.min(candidate.percentOff, room - earnedSoFar);
+    if (effective <= 0) {
+      // Taking the reward would consume it for nothing — leave it for a purchase
+      // that can carry it.
       rejected.push({ candidate, reason: "no_headroom" });
       continue;
     }
-    applied.push(candidate);
-    total = next;
+    earnedSoFar += effective;
+    applied.push({ ...candidate, effectivePct: round1(effective) });
   }
 
-  return { applied, percentOff: round1(total), rejected };
+  const total = applied.reduce((sum, c) => sum + c.effectivePct, 0);
+  return { applied, percentOff: Math.min(100, round1(total)), rejected };
 }
 
 /** Apply a percentage to a major-unit amount, rounded to cents. */
@@ -1472,6 +1526,7 @@ function normalizeRestrictions(raw: unknown): CouponRestrictions {
     planIds: stringList(r.planIds),
     stackable: r.stackable === true,
     priority: Math.round(num(r.priority, 0)),
+    ignoreCatalogCeiling: r.ignoreCatalogCeiling === true,
     refundPolicy:
       r.refundPolicy === "restoreAlways" || r.refundPolicy === "consume"
         ? r.refundPolicy
@@ -1608,6 +1663,7 @@ const restrictionsSchema = z.object({
   planIds: z.array(z.string().max(64)),
   stackable: z.boolean(),
   priority: z.number(),
+  ignoreCatalogCeiling: z.boolean().default(false),
   refundPolicy: z.enum(["restoreOnFullRefund", "restoreAlways", "consume"]),
 });
 

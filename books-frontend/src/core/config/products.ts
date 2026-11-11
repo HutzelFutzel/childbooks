@@ -688,15 +688,13 @@ export interface PublicProduct {
   /** Per-currency tax behavior, so the storefront can label "incl. tax" correctly. */
   taxBehavior: Record<CurrencyCode, TaxBehavior>;
   /**
-   * The print discount each plan's members ACTUALLY get, `planPrintDiscountPct[planId]`.
+   * The print discount each plan's members get, `planPrintDiscountPct[planId]`.
    *
-   * Not simply `PlanEntitlements.printDiscountPct`: checkout clamps that to
-   * break-even so an order can never sell at a loss, and the clamp needs the cost
-   * table, which the storefront must never see. So the clamp is resolved here,
-   * once, against the worst scenario the product sells — exactly like `offerable`.
-   *
-   * The number is therefore safe to display: it can only under-promise. A plan
-   * absent from the record grants no print discount.
+   * Exactly `PlanEntitlements.printDiscountPct`: checkout applies a plan's perk in
+   * full and never clamps it (whether it is safe is checked when the plan is
+   * saved), so this is what the storefront shows and what is charged. It is a
+   * share of the sticker price and adds to any coupon. A plan absent from the
+   * record grants no print discount.
    */
   planPrintDiscountPct: Record<string, number>;
   shipping: {

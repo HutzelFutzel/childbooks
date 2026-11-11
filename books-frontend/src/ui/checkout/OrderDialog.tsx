@@ -2504,7 +2504,6 @@ function QuoteLines({ quote }: { quote: PrintQuoteView }) {
   // Display only: every figure below is an integer the server already settled, and
   // none of them is added to, subtracted from or compared with another here.
   const major = (minor: number) => fromMinorUnits(minor, currency);
-  const hasPlanPerk = quote.planDiscountPct > 0 && quote.listUnitBeforePlanMinor > lines.listUnitMinor;
   const exclusive = lines.taxBehavior === "exclusive";
   return (
     <div className="space-y-1.5 text-ink-700">
@@ -2512,23 +2511,24 @@ function QuoteLines({ quote }: { quote: PrintQuoteView }) {
         label={`Books (${lines.copies} × ${money(String(major(lines.listUnitMinor)), currency)})`}
         value={<AnimatedMoney value={major(lines.listItemsMinor)} currency={currency} />}
       />
-      {hasPlanPerk && (
-        <p className="text-xs text-emerald-600">
-          Your plan saves you {quote.planDiscountPct}% (was{" "}
-          {money(String(major(quote.listUnitBeforePlanMinor)), currency)} per copy).
-        </p>
-      )}
+      {/* One row per discount, each a share of the same sticker price above, so a
+          member perk and a code read as two numbers a buyer can check. */}
       <AnimatePresence initial={false}>
-        {lines.discountMinor > 0 && (
-          <Collapse key="discount">
-            <div className="flex items-center justify-between text-emerald-700">
-              <span>{quote.discount?.atCost ? "Printed at cost" : quote.discount?.code ? "Discount code" : "Discount"}</span>
-              <span>
-                −<AnimatedMoney value={major(lines.discountMinor)} currency={currency} />
-              </span>
-            </div>
-          </Collapse>
-        )}
+        {lines.discounts
+          .filter((d) => d.amountMinor > 0)
+          .map((d, i) => (
+            <Collapse key={`discount-${i}-${d.source}`}>
+              <div className="flex items-center justify-between text-emerald-700">
+                <span>
+                  {d.label}
+                  {d.percentOff > 0 && !quote.discount?.atCost ? ` (${d.percentOff}%)` : ""}
+                </span>
+                <span>
+                  −<AnimatedMoney value={major(d.amountMinor)} currency={currency} />
+                </span>
+              </div>
+            </Collapse>
+          ))}
       </AnimatePresence>
       {/* The sticker postage, always: the discount row above already carries any
           at-cost reduction, so books + shipping − discount (+ tax) is the total. */}

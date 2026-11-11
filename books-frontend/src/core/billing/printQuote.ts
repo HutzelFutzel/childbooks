@@ -23,58 +23,34 @@ import type { AddressValidation } from "../fulfillment/types";
 
 // ---- Minor units ------------------------------------------------------------
 
-const ZERO_DECIMAL = new Set([
-  "BIF",
-  "CLP",
-  "DJF",
-  "GNF",
-  "JPY",
-  "KMF",
-  "KRW",
-  "MGA",
-  "PYG",
-  "RWF",
-  "VND",
-  "VUV",
-  "XAF",
-  "XOF",
-  "XPF",
-]);
-// Stripe keeps two-decimal API amounts for these even though they have no
-// fractional unit in practice: the amount must end in 00.
-const COMPAT_TWO_DECIMAL = new Set(["ISK", "UGX"]);
+import { minorStep, toMinorUnits, fromMinorUnits } from "./minorUnits";
+import { isPerkSource, stackDiscounts, type StackEntry, type StackedLine } from "./discountStack";
 
-/** The granularity every charged amount in `currency` must be a multiple of. */
-export function minorStep(currency: string): number {
-  return COMPAT_TWO_DECIMAL.has(currency.toUpperCase()) ? 100 : 1;
-}
-
-/** Major units (as priced) → the currency's minor units, as Stripe wants them. */
-export function toMinorUnits(amount: number, currency: string): number {
-  const code = currency.toUpperCase();
-  if (COMPAT_TWO_DECIMAL.has(code)) return Math.round(amount) * 100;
-  const factor = ZERO_DECIMAL.has(code) ? 1 : 100;
-  return Math.round(amount * factor);
-}
-
-/** Minor units → major units, for display. Never feed the result back into money math. */
-export function fromMinorUnits(minor: number, currency: string): number {
-  const factor = ZERO_DECIMAL.has(currency.toUpperCase()) ? 1 : 100;
-  return Math.round((minor / factor) * 100) / 100;
-}
+export { minorStep, toMinorUnits, fromMinorUnits };
+export type { StackEntry, StackedLine };
 
 // ---- The arithmetic ---------------------------------------------------------
 
 export type QuoteTaxBehavior = "inclusive" | "exclusive";
 
-/** How a discount is taken off, decided upstream by the one resolver. */
+/**
+ * How the offers a buyer holds are taken off, decided upstream by the one resolver.
+ *
+ * Perks (plan, member price, bundle) are not part of this: they are passed as
+ * `perks` and always apply. Everything here is on top of them.
+ */
 export type QuoteDiscountPlan =
   | {
+      /** One percentage of the sticker books line. Kept for callers with a single offer. */
       kind: "percent";
-      /** Resolved percentage of the BOOKS line, after every ceiling. At most one decimal. */
       percentOff: number;
-      /** A coupon's "up to" amount, when it is the sole winner. The discount never exceeds it. */
+      /** The offer's "up to" amount. The discount never exceeds it. */
       capMinor?: number | null;
+    }
+  | {
+      /** Several offers, each its own percentage (or exact amount) of the same sticker line. */
+      kind: "stack";
+      entries: StackEntry[];
     }
   | {
       /** Print at cost: replaces both the books and the shipping charge. */
@@ -87,14 +63,16 @@ export type QuoteDiscountPlan =
 export interface QuoteLines {
   currency: string;
   copies: number;
-  /** One copy's sticker price (a plan perk is already in it). */
+  /** One copy's STICKER price: every discount, a plan perk included, is taken off this. */
   listUnitMinor: number;
   /** `listUnitMinor × copies`. */
   listItemsMinor: number;
   /** Shipping before any offer. */
   listShippingMinor: number;
-  /** Everything taken off, books and (for at-cost) shipping. */
+  /** Everything taken off, books and (for at-cost) shipping: the sum of `discounts`. */
   discountMinor: number;
+  /** Each discount as its own line, in the order it was taken off. Their sum is `discountMinor`. */
+  discounts: StackedLine[];
   /** What the books line is actually charged. */
   itemsMinor: number;
   /** What shipping is actually charged. */
@@ -117,16 +95,22 @@ function isMinor(n: unknown): n is number {
 /**
  * Build the lines of a quote.
  *
- * The percentage discount is computed ONCE, on the whole books line, rounding
- * half up in exact integer arithmetic. It is never computed per copy: per-copy
- * rounding then multiplying is a different number from rounding the line, and
- * having both in the system is how a preview and a charge drift apart.
+ * Every discount is a share of the SAME sticker books line and they add up (see
+ * `discountStack.ts`). Each is computed ONCE, on the whole line, rounding half up
+ * in exact integer arithmetic — never per copy: per-copy rounding then
+ * multiplying is a different number from rounding the line, and having both in
+ * the system is how a preview and a charge drift apart.
+ *
+ * `perks` (plan, member price, bundle) always apply. `discount` is what the buyer
+ * holds or typed, on top of them.
  */
 export function composeQuoteLines(input: {
   currency: string;
   copies: number;
+  /** One copy's sticker price, before any perk. */
   listUnitMinor: number;
   listShippingMinor: number;
+  perks?: StackEntry[];
   discount: QuoteDiscountPlan | null;
   taxBehavior: QuoteTaxBehavior;
   taxMinor: number;
@@ -136,29 +120,44 @@ export function composeQuoteLines(input: {
   if (!isMinor(listUnitMinor) || !isMinor(listShippingMinor) || !isMinor(taxMinor)) {
     throw new QuoteArithmeticError("amounts must be non-negative integers in minor units");
   }
-  const step = minorStep(currency);
   const listItemsMinor = listUnitMinor * copies;
-
-  let itemsMinor = listItemsMinor;
-  let shippingMinor = listShippingMinor;
+  const perks = input.perks ?? [];
   const plan = input.discount;
+
+  let entries: StackEntry[] = perks;
   if (plan?.kind === "percent") {
-    const tenths = Math.round(Math.min(100, Math.max(0, plan.percentOff)) * 10);
-    let off = Math.floor((listItemsMinor * tenths + 500) / 1000);
-    if (plan.capMinor != null && plan.capMinor >= 0) off = Math.min(off, plan.capMinor);
-    off = Math.min(off, listItemsMinor);
-    if (step > 1) off = Math.round(off / step) * step;
-    itemsMinor = listItemsMinor - off;
-  } else if (plan?.kind === "atCost") {
+    entries = [
+      ...perks,
+      { source: "coupon", label: "Discount", percentOff: plan.percentOff, capMinor: plan.capMinor ?? null },
+    ];
+  } else if (plan?.kind === "stack") {
+    entries = [...perks, ...plan.entries];
+  }
+  const stacked = stackDiscounts({ stickerMinor: listItemsMinor, currency, entries });
+  let itemsMinor = stacked.itemsMinor;
+  let shippingMinor = listShippingMinor;
+  let discounts = stacked.lines;
+
+  if (plan?.kind === "atCost") {
     if (!isMinor(plan.itemsMinor) || !isMinor(plan.shippingMinor)) {
       throw new QuoteArithmeticError("at-cost amounts must be non-negative integers");
     }
-    // An at-cost price above the sticker price is not a discount. Refusing to
-    // apply it here, rather than trusting the caller, is what keeps this offer
-    // from ever raising the price it was meant to lower.
-    if (plan.itemsMinor + plan.shippingMinor < listItemsMinor + listShippingMinor) {
+    // An at-cost price above what the buyer would otherwise pay is not a
+    // discount. Refusing to apply it here, rather than trusting the caller, is
+    // what keeps this offer from ever raising the price it was meant to lower.
+    if (plan.itemsMinor + plan.shippingMinor < stacked.itemsMinor + listShippingMinor) {
       itemsMinor = plan.itemsMinor;
       shippingMinor = plan.shippingMinor;
+      const off = listItemsMinor + listShippingMinor - itemsMinor - shippingMinor;
+      discounts = [
+        {
+          source: "coupon",
+          label: "Printed at cost",
+          percentOff: listItemsMinor > 0 ? Math.round((off / listItemsMinor) * 1000) / 10 : 0,
+          amountMinor: off,
+          capped: false,
+        },
+      ];
     }
   }
 
@@ -174,6 +173,7 @@ export function composeQuoteLines(input: {
     listItemsMinor,
     listShippingMinor,
     discountMinor: listItemsMinor + listShippingMinor - subtotalMinor,
+    discounts,
     itemsMinor,
     shippingMinor,
     subtotalMinor,
@@ -184,6 +184,11 @@ export function composeQuoteLines(input: {
   const problems = quoteProblems(lines);
   if (problems.length > 0) throw new QuoteArithmeticError(problems.join("; "));
   return lines;
+}
+
+/** What the buyer's own offers took off — everything that isn't a standing perk. */
+export function offerDiscountMinor(l: QuoteLines): number {
+  return l.discounts.reduce((sum, d) => (isPerkSource(d.source) ? sum : sum + d.amountMinor), 0);
 }
 
 /**
@@ -216,6 +221,22 @@ export function quoteProblems(l: QuoteLines): string[] {
     out.push("list − discount ≠ subtotal");
   }
   if (l.discountMinor > l.listItemsMinor + l.listShippingMinor) out.push("discount exceeds the order");
+  // A quote stored before discounts were itemised has no lines to show or audit:
+  // refused here, so the customer is re-quoted rather than charged a price whose
+  // parts nobody can read back.
+  if (!Array.isArray(l.discounts)) {
+    out.push("discount lines are missing");
+  } else {
+    let sum = 0;
+    for (const d of l.discounts) {
+      if (!isMinor(d?.amountMinor)) {
+        out.push("a discount line is not a non-negative integer");
+        break;
+      }
+      sum += d.amountMinor;
+    }
+    if (sum !== l.discountMinor) out.push("discount lines ≠ total discount");
+  }
   const expectedTotal = l.taxBehavior === "exclusive" ? l.subtotalMinor + l.taxMinor : l.subtotalMinor;
   if (l.totalMinor !== expectedTotal) out.push("total ≠ subtotal (+ exclusive tax)");
   if (l.taxBehavior === "inclusive" && l.taxMinor > l.subtotalMinor) out.push("inclusive tax exceeds subtotal");
@@ -311,12 +332,11 @@ export interface PrintQuoteView {
   quoteId: string;
   /** Epoch ms after which checkout refuses this quote. */
   expiresAt: number;
+  /** Includes `lines.discounts`: every discount as its own line, plan perk first. */
   lines: QuoteLines;
-  /** Plan perk already in the sticker price, as a percentage. */
-  planDiscountPct: number;
-  /** One copy's price before the plan perk. */
-  listUnitBeforePlanMinor: number;
+  /** The buyer's own offer (a code, a referral or campaign reward), apart from standing perks. */
   discount: {
+    /** What the offer alone takes off. */
     amountMinor: number;
     percentOff: number;
     summary: string;
@@ -363,6 +383,7 @@ export interface DigitalQuoteView {
   quoteId: string;
   expiresAt: number;
   lines: QuoteLines;
+  /** The buyer's own offer, apart from standing perks (a member price, a print-owner bundle). */
   discount: {
     amountMinor: number;
     percentOff: number;

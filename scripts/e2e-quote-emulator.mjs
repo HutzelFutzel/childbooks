@@ -120,10 +120,14 @@ async function sessionOf(paymentId) {
 
 const CODE = "E2EQUOTE25";
 const COUPON_ID = "coupon-e2e-quote";
-/** The coupon asks for more than the shop allows on purpose: the cap is part of what must hold. */
+/**
+ * Deliberately above the shop's catalog ceiling when that is lower: a coupon that is already saved is
+ * applied exactly as saved at checkout, never clamped. (The fixture is written straight to the config
+ * document, past the save-time check that would otherwise ask for "Allow above the catalog ceiling".)
+ */
 const COUPON_PCT = 25;
 const CAP_PCT = (await db.doc("appConfig/pricingSettings").get()).data()?.maxDiscountPct ?? 100;
-const PCT = Math.min(COUPON_PCT, CAP_PCT);
+const PCT = COUPON_PCT;
 /** What the engine must charge: the discount is rounded ONCE, on the line total. */
 const afterPct = (minor, pct = PCT) => minor - Math.round((minor * pct) / 100);
 
@@ -462,7 +466,7 @@ async function runApiChecks() {
   const user = await newUser("a");
   const other = await newUser("b");
   created.users.push(user.uid, other.uid);
-  console.log(`Coupon asks for ${COUPON_PCT}% off; the shop caps discounts at ${CAP_PCT}%, so ${PCT}% is what must apply.`);
+  console.log(`Coupon is saved at ${COUPON_PCT}% off (the catalog ceiling is ${CAP_PCT}%); checkout must apply all ${PCT}% of it.`);
   console.log(`Test users ${user.email}, ${other.email}`);
 
   const original = await installCoupon();

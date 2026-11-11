@@ -1017,42 +1017,29 @@ export function toPublicProduct(
   };
 }
 
-/** The plan fields the print-discount clamp needs (satisfied by either plan shape). */
+/** The plan fields the print-discount projection needs (satisfied by either plan shape). */
 export interface PrintDiscountPlan {
   id: string;
   printDiscountPct: number;
 }
 
 /**
- * The print discount each plan's members really get, clamped to break-even.
+ * The print discount each plan's members get: exactly what the plan advertises.
  *
- * Checkout applies `min(plan%, breakEven%)` per order (see
- * `effectivePrintDiscountPct`), and break-even needs the cost table. Rather than
- * publish cost — or let the storefront advertise a discount checkout would
- * shave — the clamp is resolved here across the scenario space the product
- * sells and the WORST (most-clamped) result is published.
- *
- * Worst-case is the safe direction: the published number can only be lower than
- * what a given order qualifies for, so the storefront under-promises and
- * checkout comes in at or below it. In the normal case — a product priced to a
- * healthy margin — nothing clamps and this is just the plan's own percentage.
+ * Checkout applies a plan's perk in full (see `effectivePrintDiscountPct`) — it is
+ * validated when an admin saves the plan or the product, which warns about every
+ * book it would sell below cost, rather than shaved per order. So what the
+ * storefront shows and what checkout charges are the same number by construction.
  */
 function projectPlanPrintDiscounts(
-  product: ProductDefinition,
-  settings: PricingSettings,
-  shippingSettings: ShippingSettings,
+  _product: ProductDefinition,
+  _settings: PricingSettings,
+  _shippingSettings: ShippingSettings,
   plans: readonly PrintDiscountPlan[],
 ): Record<string, number> {
   const out: Record<string, number> = {};
-  const wanted = plans.filter((p) => p.printDiscountPct > 0);
-  if (wanted.length === 0) return out;
-
-  // One copy is the worst case: the processor's FIXED fee is amortized over the
-  // order, so a single-copy order has the least room and the tightest break-even.
-  const copies = Math.max(1, product.conditions.copies.min);
-  const headroom = worstBreakEvenDiscountPct(product, settings, shippingSettings, copies);
-  for (const plan of wanted) {
-    out[plan.id] = Math.round(Math.min(plan.printDiscountPct, headroom) * 10) / 10;
+  for (const plan of plans) {
+    if (plan.printDiscountPct > 0) out[plan.id] = Math.min(100, Math.round(plan.printDiscountPct * 10) / 10);
   }
   return out;
 }

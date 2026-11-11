@@ -15,6 +15,7 @@ import { getFirestore } from "firebase-admin/firestore";
 import { ensureAdmin } from "./storage";
 import {
   canonicalQuoteInputs,
+  offerDiscountMinor,
   quoteProblems,
   type PrintQuoteView,
   type QuoteInputs,
@@ -61,8 +62,10 @@ export interface PrintQuoteRecord {
   productId: string;
   printSku: string;
   lines: QuoteLines;
+  /** The plan perk in the lines, as points off the sticker. Checkout re-applies exactly this. */
   planDiscountPct: number;
-  listUnitBeforePlanMinor: number;
+  /** The plan's name, for the receipt line. */
+  planName: string | null;
   /** Deepest TOTAL discount that still breaks even — what the resolver is clamped by. */
   breakEvenDiscountPct: number;
   /** Break-even at-cost total in major units, for the resolver's at-cost candidate. */
@@ -189,12 +192,10 @@ export function quoteView(record: PrintQuoteRecord): PrintQuoteView {
     quoteId: record.id,
     expiresAt: record.expiresAt,
     lines: record.lines,
-    planDiscountPct: record.planDiscountPct,
-    listUnitBeforePlanMinor: record.listUnitBeforePlanMinor,
     discount:
-      record.discount && record.lines.discountMinor > 0
+      record.discount && offerDiscountMinor(record.lines) > 0
         ? {
-            amountMinor: record.lines.discountMinor,
+            amountMinor: offerDiscountMinor(record.lines),
             percentOff: record.discount.percentOff,
             summary: record.discount.summary,
             notes: record.discount.notes,

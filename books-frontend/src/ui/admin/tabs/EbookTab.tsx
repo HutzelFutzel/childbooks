@@ -180,12 +180,12 @@ function MemberPriceLine({
 }
 
 /**
- * The bundle discount is a REAL, always-on discount, and it STACKS on top of
- * member prices — so evaluate the worst reachable price (lowest member price
- * of any active plan, with the bundle discount on top) per currency. Checkout
- * clamps the automatic bundle discount so it can never push a viable price
- * below covering the fixed Stripe fee, but a clamped promise is still worth
- * fixing — and member prices themselves are honored as configured.
+ * The bundle discount is a REAL, always-on discount, and it ADDS to member
+ * prices (a share of the same sticker) — so evaluate the worst reachable price
+ * (lowest member price of any active plan, with the bundle discount on top) per
+ * currency. Checkout applies both exactly as configured and clamps nothing, so
+ * this is the place that says when the buyer who qualifies for both pays less
+ * than covers the fixed Stripe fee.
  */
 function BundleDiscountWarning({
   settings,
@@ -210,9 +210,9 @@ function BundleDiscountWarning({
             `${x.c} (${x.impact!.buyerLabel} pays ${fmtMoney(x.impact!.listPrice, x.c)}, floor ${fmtMoney(minViableEbookPrice(settings, x.c), x.c)})`,
         )
         .join(", ")}
-      : the fixed Stripe fee exceeds what&apos;s left of the price. Checkout clamps the automatic
-      bundle discount so it can&apos;t cause this by itself, but member prices are honored as
-      configured — raise the price, the member price, or lower the discount.
+      : the fixed Stripe fee exceeds what&apos;s left of the price. That buyer gets both the
+      member price and the print-owner discount at checkout — raise the price or the member
+      price, or lower the discount, if that isn&apos;t intended.
     </ImpactNote>
   );
 }

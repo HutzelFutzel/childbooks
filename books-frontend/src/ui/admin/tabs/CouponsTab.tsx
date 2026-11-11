@@ -70,6 +70,7 @@ import {
   type CouponsConfig,
 } from "../../../core/config/coupons";
 import { DISCOUNT_ITEM_LABELS } from "../../../core/config/discountImpact";
+import { couponPolicyIssues, type PolicyIssue } from "../../../core/config/discountPolicy";
 import {
   EditorTabs,
   Grid,
@@ -186,6 +187,11 @@ export function CouponsTab() {
   }, [selectedId]);
 
   const selected = draft?.coupons.find((c) => c.id === selectedId) ?? null;
+  // The same findings the server enforces on save, shown live while typing.
+  const policyIssues = useMemo(
+    () => (draft ? couponPolicyIssues(draft, settings) : []),
+    [draft, settings],
+  );
   const tabs = selected ? editorTabsFor(selected) : [];
   const currentPane = tabs.some((t) => t.id === pane) ? pane : "offer";
 
@@ -336,6 +342,7 @@ export function CouponsTab() {
         <div className="grid gap-6 lg:grid-cols-[240px_1fr]">
           <CouponList
             coupons={visibleCoupons}
+            flaggedIds={new Set(policyIssues.map((i) => i.subjectId))}
             selectedId={selectedId}
             query={query}
             showSearch={draft.coupons.length > 5}
@@ -389,6 +396,10 @@ export function CouponsTab() {
                   coupon={selected}
                   currency={settings.baseCurrency}
                   maxDiscountPct={settings.maxDiscountPct}
+                  issues={policyIssues.filter((i) => i.subjectId === selected.id)}
+                  planPerks={plans
+                    .filter((p) => p.status === "active" && p.entitlements.printDiscountPct > 0)
+                    .map((p) => ({ name: p.name, pct: p.entitlements.printDiscountPct }))}
                   onChange={(patch) => setCoupon(selected.id, patch)}
                 />
               )}
@@ -424,6 +435,7 @@ export function CouponsTab() {
 
 function CouponList({
   coupons,
+  flaggedIds,
   selectedId,
   query,
   showSearch,
@@ -431,6 +443,8 @@ function CouponList({
   onSelect,
 }: {
   coupons: Coupon[];
+  /** Coupons with a discount-policy finding (above the catalog ceiling). */
+  flaggedIds: Set<string>;
   selectedId: string | null;
   query: string;
   showSearch: boolean;
@@ -468,6 +482,11 @@ function CouponList({
                   <span className="block truncate font-medium">{coupon.name || "Untitled"}</span>
                   <span className="block truncate text-xs text-ink-400">{couponListLine(coupon)}</span>
                 </span>
+                {flaggedIds.has(coupon.id) && (
+                  <span className="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                    Above ceiling
+                  </span>
+                )}
                 <span className={cn("shrink-0 text-xs", STATUS_CLASS[coupon.status])}>
                   {COUPON_STATUS_LABELS[coupon.status]}
                 </span>
@@ -482,25 +501,66 @@ function CouponList({
 
 // ---- Offer ------------------------------------------------------------------
 
+/**
+ * What the coupon adds up to for each member plan on a printed book. Discounts add
+ * up on the same sticker price, so the numbers here are simple sums; the books are
+ * never taken below free.
+ */
+function PerkStackNote({
+  percentOff,
+  capped,
+  planPerks,
+}: {
+  percentOff: number;
+  capped: boolean;
+  planPerks: { name: string; pct: number }[];
+}) {
+  return (
+    <div className="rounded-lg border border-ink-100 bg-ink-50 px-2.5 py-2 text-[11px] leading-relaxed text-ink-600">
+      <p className="font-semibold text-ink-700">Stacked with a member plan&apos;s print discount</p>
+      <ul className="mt-1 space-y-0.5">
+        {planPerks.map((p) => {
+          const total = Math.min(100, p.pct + percentOff);
+          return (
+            <li key={p.name}>
+              {p.name}: {p.pct}% + {percentOff}% = <span className="font-semibold">{total}% off the books</span>
+              {p.pct + percentOff > 100 ? " (the books can't go below free)" : ""}
+            </li>
+          );
+        })}
+      </ul>
+      <p className="mt-1 text-ink-400">
+        Non-members get {percentOff}%.{capped ? " The coupon's own cap still limits what it takes off." : ""}
+      </p>
+    </div>
+  );
+}
+
 function OfferFields({
   coupon,
   currency,
   maxDiscountPct,
+  issues,
+  planPerks,
   onChange,
 }: {
   coupon: Coupon;
   currency: string;
   maxDiscountPct: number;
+  /** Active plans with a print discount: what this coupon adds up to for their members. */
+  planPerks: { name: string; pct: number }[];
+  /** What the discount policy says about this coupon (the same findings the server enforces on save). */
+  issues: PolicyIssue[];
   onChange: (patch: Partial<Coupon>) => void;
 }) {
   const notes = useMemo(() => describeRestrictions(coupon.restrictions), [coupon.restrictions]);
   const isAtCost = coupon.mechanic.kind === "printAtCost";
   const percentOff = coupon.mechanic.kind === "percentOff" ? coupon.mechanic.percentOff : 0;
-  // Advisory, not enforced here: the real clamp happens at checkout against the
-  // catalog maximum AND the order's break-even headroom, so a coupon can be
-  // saved above the ceiling and will simply be clamped. Saying so beats letting
-  // an operator believe they published 40% when 25% is all anyone will get.
-  const overCeiling = !isAtCost && coupon.status === "active" && percentOff > maxDiscountPct;
+  // Checkout never clamps a coupon: what is saved is what is applied. So the
+  // ceiling is enforced here, at creation, and the admin is told exactly why.
+  const aboveCeiling = !isAtCost && percentOff > maxDiscountPct;
+  const appliesToPrint =
+    coupon.restrictions.itemTypes.length === 0 || coupon.restrictions.itemTypes.includes("print");
 
   const onChangeMechanicKind = (kind: CouponMechanicKind) => {
     if (kind === coupon.mechanic.kind) return;
@@ -549,7 +609,7 @@ function OfferFields({
         hint={
           isAtCost
             ? "Removes all retail and shipping markup on printed books so the customer pays the live Lulu cost + Stripe processing fee + tax."
-            : "Takes a percentage off the eligible subtotal, clamped to break-even headroom."
+            : "Takes a percentage off the books, exactly as saved. It adds to any plan discount (50% + 20% = 70% off the price)."
         }
       >
         <Select
@@ -565,8 +625,9 @@ function OfferFields({
             <div className="flex items-center gap-1">
               <span className="text-sm font-medium text-ink-700">Percentage off</span>
               <InfoHint title="Percentage discounts">
-                Every percentage discount is clamped at checkout against the catalog maximum and
-                the order&apos;s break-even headroom. To remove all markup without a percentage,
+                Checkout applies exactly what is saved here: nothing is clamped later. The catalog
+                maximum is checked when you save, so a coupon above it needs &ldquo;Allow above the
+                catalog ceiling&rdquo; to go live. To remove all markup without a percentage,
                 choose &ldquo;Print at cost&rdquo; above.
               </InfoHint>
             </div>
@@ -618,12 +679,35 @@ function OfferFields({
           only and cannot combine with another offer.
         </ImpactNote>
       )}
-      {overCeiling && (
-        <ImpactNote>
-          {percentOff}% is above the catalog ceiling of {maxDiscountPct}%, so checkout will clamp it
-          — and clamp it further on any order that&apos;s close to break-even. Nobody will receive
-          more than the ceiling however this is set.
-        </ImpactNote>
+      {aboveCeiling && !isAtCost && (
+        <SwitchField
+          checked={coupon.restrictions.ignoreCatalogCeiling}
+          onChange={(ignoreCatalogCeiling) =>
+            onChange({ restrictions: { ...coupon.restrictions, ignoreCatalogCeiling } })
+          }
+          label="Allow above the catalog ceiling"
+          hint={`The catalog ceiling is ${maxDiscountPct}%. Off, this coupon can't go live above it. Turn it on only if ${percentOff}% is deliberate: an internal order, a give-away, a make-good.`}
+        />
+      )}
+      {!isAtCost && percentOff > 0 && appliesToPrint && planPerks.length > 0 && (
+        <PerkStackNote
+          percentOff={percentOff}
+          capped={coupon.mechanic.kind === "percentOff" && coupon.mechanic.maxDiscountAmount > 0}
+          planPerks={planPerks}
+        />
+      )}
+      {issues.map((issue) =>
+        issue.severity === "error" ? (
+          <p
+            key={issue.code}
+            role="alert"
+            className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-2 text-[11px] leading-relaxed text-rose-800"
+          >
+            {issue.message}
+          </p>
+        ) : (
+          <ImpactNote key={issue.code}>{issue.message}</ImpactNote>
+        ),
       )}
 
       <Field label="Issuance" hint={COUPON_ISSUANCE_DESCRIPTIONS[coupon.issuance]}>

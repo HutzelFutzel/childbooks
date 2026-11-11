@@ -46,6 +46,7 @@ import {
 import {
   computeAtCostOrder,
   computeMargin,
+  convertPriceAmount,
   defaultShippingMethod,
   destinationPolicyFor,
   hasUsableShippingCost,
@@ -126,6 +127,7 @@ import {
   deliverPaidEbook,
   logDownloadAndResolveUrl,
   markDownloadsSeen,
+  ebookPerkEntries,
   priceEbook,
   revokeRefundedEbook,
 } from "./ebooks";
@@ -161,7 +163,6 @@ import {
 } from "./notify";
 import {
   clawbackForRef,
-  discountedAmount,
   effectivePercentOff,
   finalizeDiscountsForPayment,
   findRedeemableDiscount,
@@ -192,6 +193,7 @@ import {
   bookChargeLine,
   composeQuoteLines,
   fromMinorUnits,
+  offerDiscountMinor,
   quoteProblems,
   toMinorUnits,
   type DigitalQuoteInputs,
@@ -199,8 +201,10 @@ import {
   type QuoteInputs,
   type QuoteLines,
   type QuoteTaxBehavior,
+  type StackEntry,
   type QuoteTaxStatus,
 } from "../../books-frontend/src/core/billing/printQuote";
+import { isPerkSource } from "../../books-frontend/src/core/billing/discountStack";
 import {
   QUOTE_REFUSAL_MESSAGE,
   QUOTE_TTL_MS,
@@ -343,8 +347,20 @@ function purchaseLabel(kind: string | undefined): string {
   }
 }
 
+/** One offer that won, as the quote will take it off the sticker price. */
+interface AppliedEntry {
+  source: "coupon" | "referral" | "campaign";
+  /** What the buyer reads on the receipt. */
+  label: string;
+  /** Points off the sticker. */
+  percentOff: number;
+  /** A coupon's "up to" amount in the charged currency (major units): it limits THIS entry only. */
+  capAmount: number | null;
+}
+
 /** What actually comes off a purchase, after every source has been compared. */
 interface AppliedDiscount {
+  /** What the winning offers add up to, in points off the sticker (a plan perk is separate). */
   percentOff: number;
   /** Frozen description, for the checkout line the buyer sees. */
   summary: string;
@@ -354,8 +370,8 @@ interface AppliedDiscount {
    * at-cost figures (Lulu cost + Stripe fee).
    */
   atCost?: boolean;
-  /** A sole coupon's "up to" amount (major units), so the discount can never exceed it. */
-  capAmount?: number | null;
+  /** Each winner, in the order it is taken off. They add up to `percentOff`. */
+  entries: AppliedEntry[];
   /** The typed code that earned (part of) it, when one did. */
   code?: string | null;
   /** Conditions of the winning coupon, in the customer's words. */
@@ -380,18 +396,21 @@ interface DiscountOutcome {
  * The best discount to apply to this purchase — from the referral program, a
  * marketing campaign, or a coupon — already reserved for `paymentId`.
  *
- * Two clamps make it safe to hand a percentage to a customer months after the
- * program was configured: the catalog-wide `maxDiscountPct`, and whatever
- * headroom is left below break-even after the buyer's plan discount. If those
- * leave nothing, no reward is consumed — a discount that would have to be
+ * Coupons are NOT clamped here: whatever a coupon was saved with is what it takes
+ * off (the admin was told at save time if that was generous). Referral and
+ * campaign rewards are still bounded, because nobody reviewed them for a
+ * particular order: by the catalog-wide `maxDiscountPct`, and by whatever room
+ * is left below break-even after the buyer's plan perk and any coupon. If that
+ * leaves nothing, no reward is consumed — a discount that would have to be
  * silently reduced to 0 is better saved for a purchase that can carry it.
+ *
+ * Every percentage is a share of the SAME sticker price and they add up, so
+ * `amount` is the sticker, and the plan perk (`appliedPct`) is one more share.
  *
  * All three sources are compared HERE, in one place, by the shared
  * {@link resolveBestDiscount}. A customer holding a referral perk, a campaign
  * offer and a typed code gets the best ONE of the three rather than their sum,
- * unless every winner opts into stacking: stacking is how a promotion
- * accidentally sells below cost, and it must not be something one config can
- * decide by itself.
+ * unless every winner opts into stacking.
  *
  * Reservations are taken only for the source that actually won, so the losers
  * stay available for the buyer's next purchase — and a single-use coupon isn't
@@ -402,15 +421,15 @@ async function earnedDiscount(args: {
   itemType: DiscountItemType;
   paymentId: string;
   settings: PricingSettings;
-  /** Amount the discount would come off (for the cost bookkeeping). */
+  /** The STICKER price the discounts are shares of (major units, before any perk). */
   amount: number;
-  /** Full retail order total (items + shipping) for print orders. */
+  /** Full sticker order total (items + shipping) for print orders. */
   orderTotal?: number | null;
   /** Break-even at-cost total (Lulu cost + Stripe fee) for print orders. */
   atCostTotal?: number | null;
-  /** Discount % the buyer's plan already applied. */
+  /** Points off the sticker the buyer's plan perk already takes. */
   appliedPct?: number;
-  /** Deepest TOTAL discount that still breaks even (default: unbounded). */
+  /** Deepest TOTAL discount that still breaks even (default: unbounded). Bounds earned rewards only. */
   breakEvenPct?: number;
   /** A coupon code the customer typed at checkout. */
   couponCode?: string | null;
@@ -431,6 +450,7 @@ async function earnedDiscount(args: {
 }): Promise<DiscountOutcome> {
   try {
     const currency = (args.currency ?? "").toUpperCase();
+    const baseRate = baseCurrencyRate(args.settings, currency);
     const [referral, campaigns, coupons] = await Promise.all([
       findRedeemableDiscount(args.uid, args.itemType),
       earnedCampaignDiscounts(args.uid, args.itemType),
@@ -445,6 +465,7 @@ async function earnedDiscount(args: {
           currency,
           productId: args.productId ?? null,
           country: args.country ?? null,
+          baseRate,
         },
       }),
     ]);
@@ -521,23 +542,20 @@ async function earnedDiscount(args: {
       return { applied: null, codeRejection };
     }
 
-    // Reserve every winner. The percentage each one is credited with is its
-    // SHARE of the resolved total, not its configured rate — when a stack was
-    // clamped, the books have to reflect what was actually given away.
-    const total = resolution.applied.reduce((sum, c) => sum + c.percentOff, 0);
+    // Reserve every winner. Each one is credited with exactly the share of the
+    // sticker the resolver gave it, so the books reflect what was given away.
     const summaries: string[] = [];
+    const entries: AppliedEntry[] = [];
     let reservedPct = 0;
     let wonAtCost = false;
     const appliedCoupons: CouponCandidate[] = [];
     let appliedCode: string | null = null;
     for (const candidate of resolution.applied) {
-      const share =
-        total > 0
-          ? Math.round(((candidate.percentOff / total) * resolution.percentOff) * 10) / 10
-          : 0;
+      const share = candidate.effectivePct;
       if (share <= 0) continue;
-      const discount = args.amount - discountedAmount(args.amount, share);
+      const discount = Math.round(args.amount * share) / 100;
       let ok = false;
+      let capAmount: number | null = null;
       switch (candidate.source) {
         case "referral":
           ok = args.dryRun ? true : await reserveDiscount(candidate.handle, args.paymentId, discount);
@@ -549,7 +567,16 @@ async function earnedDiscount(args: {
           const coupon = coupons.candidates.find((c) => c.couponId === candidate.handle);
           if (!coupon) break;
           const isAtCost = coupon.terms.mechanic.kind === "printAtCost";
-          const couponDiscount = isAtCost ? coupon.discountAmount : discount;
+          const mechanic = coupon.terms.mechanic;
+          capAmount =
+            mechanic.kind === "percentOff" && mechanic.maxDiscountAmount > 0
+              ? Math.round(mechanic.maxDiscountAmount * baseRate * 100) / 100
+              : null;
+          const couponDiscount = isAtCost
+            ? coupon.discountAmount
+            : capAmount != null
+              ? Math.min(discount, capAmount)
+              : discount;
           const couponSubtotal =
             isAtCost && typeof args.orderTotal === "number" && args.orderTotal > 0
               ? args.orderTotal
@@ -586,25 +613,23 @@ async function earnedDiscount(args: {
       if (ok) {
         reservedPct += share;
         summaries.push(candidate.summary);
+        entries.push({
+          source: candidate.source,
+          label: discountLabel(candidate.source, candidate.source === "coupon" ? appliedCode : null),
+          percentOff: share,
+          capAmount,
+        });
       }
     }
 
     if (reservedPct <= 0) return { applied: null, codeRejection };
 
-    // A coupon's "up to" amount only binds as a cap when the coupon is the SOLE
-    // winner: its percentage was derived from that amount, so a stack's
-    // combined percentage is not something one coupon's cap speaks for.
-    const sole = resolution.applied.length === 1 && appliedCoupons.length === 1 ? appliedCoupons[0] : null;
-    const capAmount =
-      sole && sole.terms.mechanic.kind === "percentOff" && sole.terms.mechanic.maxDiscountAmount > 0
-        ? sole.terms.mechanic.maxDiscountAmount
-        : null;
     return {
       applied: {
         percentOff: Math.round(reservedPct * 10) / 10,
         summary: summaries.join(" + "),
         ...(wonAtCost ? { atCost: true } : {}),
-        capAmount,
+        entries,
         code: appliedCode,
         notes: appliedCoupons.flatMap((c) => c.notes),
       },
@@ -612,11 +637,62 @@ async function earnedDiscount(args: {
     };
   } catch (err) {
     // An earned perk must never be the reason a purchase can't be started. A
-    // typed code is the one exception, and it's handled above rather than here:
-    // if the whole resolver threw, we genuinely don't know why the code failed.
+    // typed code is the one exception: it is never dropped without a word, so a
+    // resolver that threw says so rather than pretending the code was never there.
     console.warn("[stripe] discount resolution failed", err);
-    return { applied: null, codeRejection: null };
+    const typedCode = args.couponCode?.trim();
+    return {
+      applied: null,
+      codeRejection: typedCode
+        ? {
+            reason: "unknown_code",
+            message: "We couldn't check that code just now. Please try again.",
+          }
+        : null,
+    };
   }
+}
+
+/** The line a winning offer gets on the receipt. */
+function discountLabel(source: AppliedEntry["source"], code: string | null): string {
+  switch (source) {
+    case "coupon":
+      return code ? "Discount code" : "Offer";
+    case "referral":
+      return "Referral reward";
+    case "campaign":
+      return "Offer";
+  }
+}
+
+/** Units of `currency` one unit of the pricing base currency buys; 1 when unknown. */
+function baseCurrencyRate(settings: PricingSettings, currency: string): number {
+  try {
+    const code = currency.toUpperCase();
+    if (!code || code === settings.baseCurrency.toUpperCase()) return 1;
+    return convertPriceAmount(settings, 1, settings.baseCurrency, code as CurrencyCode);
+  } catch {
+    return 1;
+  }
+}
+
+/** The "up to" amount of the one coupon that won, for the record. Null when there isn't exactly one. */
+function soleCapMinor(earned: AppliedDiscount, currency: string): number | null {
+  const couponEntries = earned.entries.filter((e) => e.source === "coupon");
+  const only = couponEntries.length === 1 ? couponEntries[0] : null;
+  return only?.capAmount != null ? toMinor(only.capAmount, currency) : null;
+}
+
+/** A plan perk as the stack sees it: points off the sticker, always applied. */
+function planPerkEntries(planPct: number, planName: string | null): StackEntry[] {
+  if (!(planPct > 0)) return [];
+  return [
+    {
+      source: "plan",
+      label: planName ? `${planName} member discount` : "Member discount",
+      percentOff: Math.min(100, planPct),
+    },
+  ];
 }
 
 /**
@@ -987,16 +1063,14 @@ interface RetailPriceArgs {
 }
 
 interface RetailPriceResult {
-  /** Per-unit retail price AFTER any plan discount, rounded to cents. */
-  unitPrice: number;
-  /** Per-unit sticker price before the discount. */
+  /** Per-unit STICKER price: every discount, the plan perk included, is a share of this. */
   listUnitPrice: number;
-  /** Applied plan discount (already clamped to break-even). */
+  /** The plan's print discount, as advertised, in points off the sticker. */
   discountPct: number;
   /**
-   * The deepest TOTAL discount on the book price that still breaks even. An
-   * earned referral discount stacks on top of the plan discount only as far as
-   * this allows.
+   * The deepest TOTAL discount on the book price that still breaks even. It
+   * bounds earned referral and campaign rewards only (never a coupon or the
+   * plan perk): they take the room left below it.
    */
   breakEvenDiscountPct: number;
   shippingCharged: number;
@@ -1132,16 +1206,11 @@ async function priceRetailOrder(args: RetailPriceArgs): Promise<RetailPriceResul
   }
 
   const margin = computeMargin(product, scenario, settings, shippingSettings);
-  // Active subscribers get their plan's print discount, clamped to break-even
-  // so the order can never be sold at a loss.
-  const discountPct = effectivePrintDiscountPct(
-    planEntitlements(args.activePlan),
-    margin.breakEvenDiscountPct,
-  );
-  const unitPrice =
-    discountPct > 0
-      ? Math.round(margin.pricePerUnit * (1 - discountPct / 100) * 100) / 100
-      : margin.pricePerUnit;
+  // Active subscribers get their plan's print discount exactly as advertised.
+  // It is a share of the sticker like every other discount, and it is not
+  // clamped here: whether a plan's perk is safe is decided when an admin saves
+  // the plan, which warns about every product it would sell below cost.
+  const discountPct = effectivePrintDiscountPct(planEntitlements(args.activePlan));
   const shippingCharged =
     margin.shippingCharged ||
     resolveShippingCharged(shippingSettings, settings, live.shippingCost ?? 0, {
@@ -1164,7 +1233,6 @@ async function priceRetailOrder(args: RetailPriceArgs): Promise<RetailPriceResul
   };
   const atCost = computeAtCostOrder(margin, settings);
   return {
-    unitPrice,
     listUnitPrice: margin.pricePerUnit,
     discountPct,
     breakEvenDiscountPct: margin.breakEvenDiscountPct,
@@ -1263,9 +1331,13 @@ function discountPlanFor(
   if (!earned) return null;
   if (earned.atCost) return { kind: "atCost", itemsMinor: atCost.itemsMinor, shippingMinor: atCost.shippingMinor };
   return {
-    kind: "percent",
-    percentOff: earned.percentOff,
-    capMinor: earned.capAmount != null ? toMinor(earned.capAmount, currency) : null,
+    kind: "stack",
+    entries: earned.entries.map((e) => ({
+      source: e.source,
+      label: e.label,
+      percentOff: e.percentOff,
+      capMinor: e.capAmount != null ? toMinor(e.capAmount, currency) : null,
+    })),
   };
 }
 
@@ -1329,9 +1401,10 @@ async function buildPrintQuote(args: BuildQuoteArgs): Promise<PrintQuoteRecord> 
     destinationCountry,
     address: args.address,
   });
-  if (priced.unitPrice <= 0) throw new PricingUnavailableError(`${printSku} has no retail price`, "This product isn't priced for ordering yet.");
+  if (priced.listUnitPrice <= 0) throw new PricingUnavailableError(`${printSku} has no retail price`, "This product isn't priced for ordering yet.");
 
-  const listUnitMinor = toMinor(priced.unitPrice, currency);
+  // Everything is a share of the STICKER: the plan perk and any offer add up.
+  const listUnitMinor = toMinor(priced.listUnitPrice, currency);
   const listShippingMinor = toMinor(priced.shippingCharged, currency);
   const atCostItemsMinor = toMinor(priced.atCost.unitPrice, currency) * copies;
   const atCostShippingMinor = toMinor(priced.atCost.shipping, currency);
@@ -1359,11 +1432,13 @@ async function buildPrintQuote(args: BuildQuoteArgs): Promise<PrintQuoteRecord> 
 
   const taxBehavior = taxBehaviorFor(earned, settings, currency);
   const plan = discountPlanFor(earned, { itemsMinor: atCostItemsMinor, shippingMinor: atCostShippingMinor }, currency);
+  const planName = args.activePlan && !args.activePlan.isFree ? args.activePlan.presentation.name : null;
   const base = {
     currency,
     copies,
     listUnitMinor,
     listShippingMinor,
+    perks: planPerkEntries(priced.discountPct, planName),
     discount: plan,
     taxBehavior,
   };
@@ -1393,10 +1468,15 @@ async function buildPrintQuote(args: BuildQuoteArgs): Promise<PrintQuoteRecord> 
     taxabilityReasons = tax.reasons;
   }
 
-  // A discount that rounds to nothing isn't one: don't advertise it, and don't
-  // let it burn a single-use code at checkout.
-  const effective = earned && lines.discountMinor > 0 ? earned : null;
+  // An accepted code is applied or refused with a reason — never dropped without
+  // a word. The one way an offer ends up taking nothing is that the books were
+  // already free before it, and then the buyer is told that.
+  const effective = earned && offerDiscountMinor(lines) > 0 ? earned : null;
   const appliedCode = effective?.code ?? null;
+  const emptyOfferRejection =
+    earned && !effective && typedCode
+      ? { reason: "no_headroom" as CouponRejectionReason, message: describeRejection("no_headroom") }
+      : null;
   const inputs: QuoteInputs = {
     printSku,
     copies,
@@ -1429,7 +1509,7 @@ async function buildPrintQuote(args: BuildQuoteArgs): Promise<PrintQuoteRecord> 
     printSku,
     lines,
     planDiscountPct: priced.discountPct,
-    listUnitBeforePlanMinor: toMinor(priced.listUnitPrice, currency),
+    planName,
     breakEvenDiscountPct: priced.breakEvenDiscountPct,
     atCostTotal: priced.atCost.total,
     atCostItemsMinor,
@@ -1437,15 +1517,18 @@ async function buildPrintQuote(args: BuildQuoteArgs): Promise<PrintQuoteRecord> 
     discount: effective
       ? {
           percentOff: effective.percentOff,
-          amountMinor: lines.discountMinor,
+          amountMinor: offerDiscountMinor(lines),
           summary: effective.summary,
           notes: effective.notes ?? [],
           code: appliedCode,
           atCost: Boolean(effective.atCost),
-          capMinor: effective.capAmount != null ? toMinor(effective.capAmount, currency) : null,
+          capMinor: soleCapMinor(effective, currency),
         }
       : null,
-    couponRejection: typedCode && codeRejection ? { reason: codeRejection.reason, message: codeRejection.message } : null,
+    couponRejection:
+      typedCode && codeRejection
+        ? { reason: codeRejection.reason, message: codeRejection.message }
+        : emptyOfferRejection,
     taxStatus,
     taxabilityReasons,
     addressValidation: priced.addressValidation ?? null,
@@ -1465,8 +1548,24 @@ interface DigitalPurchase {
   productId: string;
   settings: PricingSettings;
   currency: CurrencyCode;
-  /** The sticker price in major units, with any member or print-owner price already in it. */
+  /** The STICKER price in major units. Every discount, the member and print-owner ones included, is a share of it. */
   listPrice: number;
+  /** The standing perks (member price, print-owner bundle) that always apply, on top of which an offer stacks. */
+  perks?: StackEntry[];
+}
+
+/** What the standing perks alone take off a digital sticker, in minor units. */
+function digitalPerkMinor(p: DigitalPurchase): number {
+  return composeQuoteLines({
+    currency: p.currency,
+    copies: 1,
+    listUnitMinor: toMinor(p.listPrice, p.currency),
+    listShippingMinor: 0,
+    perks: p.perks ?? [],
+    discount: null,
+    taxBehavior: "exclusive",
+    taxMinor: 0,
+  }).discountMinor;
 }
 
 function digitalInputs(p: DigitalPurchase, code: string | null): DigitalQuoteInputs {
@@ -1506,13 +1605,18 @@ async function buildDigitalQuote(p: DigitalPurchase, couponCode: string | null):
     copies: 1,
     listUnitMinor,
     listShippingMinor: 0,
+    perks: p.perks ?? [],
     discount: discountPlanFor(earned, { itemsMinor: 0, shippingMinor: 0 }, p.currency),
     taxBehavior,
     taxMinor: 0,
   });
-  // A discount that rounds to nothing isn't one: don't advertise it, and don't
-  // let it burn a single-use code at checkout.
-  const effective = earned && lines.discountMinor > 0 ? earned : null;
+  // An offer that takes nothing off (the price was already free) isn't one:
+  // don't advertise it, and don't let it burn a single-use code at checkout.
+  const effective = earned && offerDiscountMinor(lines) > 0 ? earned : null;
+  const emptyOfferRejection =
+    earned && !effective && typed
+      ? { reason: "no_headroom" as CouponRejectionReason, message: describeRejection("no_headroom") }
+      : null;
   const now = Date.now();
   const inputs = digitalInputs(p, effective?.code ?? null);
   return {
@@ -1528,15 +1632,18 @@ async function buildDigitalQuote(p: DigitalPurchase, couponCode: string | null):
     discount: effective
       ? {
           percentOff: effective.percentOff,
-          amountMinor: lines.discountMinor,
+          amountMinor: offerDiscountMinor(lines),
           summary: effective.summary,
           notes: effective.notes ?? [],
           code: inputs.couponCode,
           atCost: false,
-          capMinor: effective.capAmount != null ? toMinor(effective.capAmount, p.currency) : null,
+          capMinor: soleCapMinor(effective, p.currency),
         }
       : null,
-    couponRejection: typed && codeRejection ? { reason: codeRejection.reason, message: codeRejection.message } : null,
+    couponRejection:
+      typed && codeRejection
+        ? { reason: codeRejection.reason, message: codeRejection.message }
+        : emptyOfferRejection,
   };
 }
 
@@ -1557,7 +1664,14 @@ async function resolveDigitalQuote(
     if (!loaded.ok) return { ok: false, error: QUOTE_REFUSAL_MESSAGE[loaded.reason], priceChanged: true };
     // The price itself can move under a quote (a member price, a print purchase
     // that cheapens the ebook): then the quote is for a price that no longer exists.
-    if (loaded.quote.lines.listUnitMinor !== toMinor(p.listPrice, p.currency)) {
+    const quotedPerkMinor = loaded.quote.lines.discounts.reduce(
+      (sum, d) => (isPerkSource(d.source) ? sum + d.amountMinor : sum),
+      0,
+    );
+    if (
+      loaded.quote.lines.listUnitMinor !== toMinor(p.listPrice, p.currency) ||
+      quotedPerkMinor !== digitalPerkMinor(p)
+    ) {
       return { ok: false, error: QUOTE_REFUSAL_MESSAGE.different_order, priceChanged: true };
     }
     return { ok: true, quote: loaded.quote };
@@ -1598,6 +1712,7 @@ async function reserveDigitalQuote(
       copies: 1,
       listUnitMinor: quote.lines.listUnitMinor,
       listShippingMinor: 0,
+      perks: p.perks ?? [],
       discount: discountPlanFor(earned, { itemsMinor: 0, shippingMinor: 0 }, p.currency),
       taxBehavior: quote.lines.taxBehavior,
       taxMinor: 0,
@@ -1963,6 +2078,7 @@ async function createPrintCheckout(args: PrintCheckoutArgs): Promise<PrintChecko
       copies,
       listUnitMinor: lines.listUnitMinor,
       listShippingMinor: lines.listShippingMinor,
+      perks: planPerkEntries(quote.planDiscountPct, quote.planName),
       discount: discountPlanFor(
         earned,
         { itemsMinor: quote.atCostItemsMinor, shippingMinor: quote.atCostShippingMinor },
@@ -2699,7 +2815,16 @@ export function registerStripeUserRoutes(app: Express): void {
         const typed = body.couponCode?.trim() ? body.couponCode.trim() : null;
         const codeThrottled = typed != null && couponAttemptsExhausted(uid);
         const record = await buildDigitalQuote(
-          { uid, kind: "ebook", subject: projectId, productId: "ebook", settings, currency, listPrice: ebook.price },
+          {
+            uid,
+            kind: "ebook",
+            subject: projectId,
+            productId: "ebook",
+            settings,
+            currency,
+            listPrice: ebook.listPrice,
+            perks: ebookPerkEntries(ebook.memberOffMinor, ebook.bundlePct, ebook.planName),
+          },
           codeThrottled ? null : typed,
         );
         const rejected = codeThrottled
@@ -2786,7 +2911,8 @@ export function registerStripeUserRoutes(app: Express): void {
         productId: "ebook",
         settings,
         currency,
-        listPrice: quote.price,
+        listPrice: quote.listPrice,
+        perks: ebookPerkEntries(quote.memberOffMinor, quote.bundlePct, quote.planName),
       };
       let digital: DigitalQuoteRecord | null = null;
       if (payable) {
