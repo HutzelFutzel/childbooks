@@ -866,7 +866,9 @@ export function createDefaultProduct(overrides: Partial<ProductDefinition> = {})
       pageTrim: { width: 8.5, height: 8.5, unit: "in" },
       bleed: { value: 0.125, unit: "in" },
       interiorDpi: 300,
-      coverDpi: 200,
+      // Lulu's minimum for embedded images is 300 PPI (600 at most); covers are
+      // rendered at EXPORT_DPI too, so this reference figure says the same.
+      coverDpi: 300,
       cover: { differsFromPage: true, sizing: { mode: "providerComputed" }, wrapMarginIn: 0.5 },
     },
     // No choices until an admin opens them: a new product can only be ordered as

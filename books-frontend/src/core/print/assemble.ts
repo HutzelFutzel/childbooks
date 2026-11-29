@@ -121,6 +121,13 @@ export async function buildEbookPdf(pages: RasterPage[]): Promise<Uint8Array> {
   return doc.save();
 }
 
+/**
+ * How much reflected artwork a flat flap keeps at each fold, in inches. About
+ * the fold strip plus bleed of a jacket: enough that a fold landing a little
+ * off still shows the cover's art, not a sliver of flap colour.
+ */
+export const DEFAULT_FLAP_FOLD_STRIP_IN = 0.3;
+
 export interface CoverPanels {
   /** Front panel: trim plus its outer bleed. */
   front: RasterPage;
@@ -142,10 +149,19 @@ export interface CoverOptions {
   panelWidthIn: number;
   /**
    * Dust-jacket flap allowance outside each panel, in inches (0 or absent for
-   * every cover that isn't a jacket). Each flap carries its panel's artwork
-   * mirrored over the fold; a missing back panel leaves its flap the fill.
+   * every cover that isn't a jacket).
+   *
+   * With a {@link flapColor} each flap is that flat colour, plus a narrow strip
+   * of its panel's artwork reflected at the fold (so a fold that lands a little
+   * off still shows art, not a white sliver). Without one, each flap carries its
+   * panel's artwork mirrored over the whole width; a missing back panel leaves
+   * its flap the fill.
    */
   flapWidthIn?: number;
+  /** Flat colour for the flaps, 0..1 per channel. See {@link flapWidthIn}. */
+  flapColor?: { r: number; g: number; b: number };
+  /** Width of the reflected artwork strip kept at each fold when a flap is flat. */
+  flapFoldStripIn?: number;
   /** Fallback fill behind everything, as an RGB triple in 0..1. */
   background?: { r: number; g: number; b: number };
 }
@@ -181,6 +197,20 @@ export async function buildCoverPdf(
   const spineX = backX + panelWidth;
   const spineWidth = Math.max(0, frontX - spineX);
 
+  // A flat flap: the colour across the whole allowance, then only a narrow
+  // strip of reflected artwork at the fold. Otherwise the artwork is reflected
+  // across the full flap width.
+  const flat = flapWidth > 0 && opts.flapColor !== undefined;
+  const reflected = flat
+    ? Math.min(flapWidth, Math.max(0, opts.flapFoldStripIn ?? DEFAULT_FLAP_FOLD_STRIP_IN) * PT_PER_IN)
+    : flapWidth;
+  if (flat && opts.flapColor) {
+    const { r, g, b } = opts.flapColor;
+    const color = rgb(r, g, b);
+    page.drawRectangle({ x: 0, y: 0, width: flapWidth, height, color });
+    page.drawRectangle({ x: width - flapWidth, y: 0, width: flapWidth, height, color });
+  }
+
   if (panels.spine && spineWidth > 0) {
     const image = await embed(doc, panels.spine);
     page.drawImage(image, { x: spineX, y: 0, width: spineWidth, height });
@@ -188,12 +218,16 @@ export async function buildCoverPdf(
   if (panels.back) {
     const image = await embed(doc, panels.back);
     page.drawImage(image, { x: backX, y: 0, width: panelWidth, height });
-    if (flapWidth > 0) mirrorOntoFlap(page, image, { foldX: backX, flapX: 0, flapWidth, panelWidth, height });
+    if (reflected > 0) {
+      // The back flap sits to the left of its fold; its reflected strip is the
+      // part of the flap touching the fold.
+      mirrorOntoFlap(page, image, { foldX: backX, flapX: backX - reflected, flapWidth: reflected, panelWidth, height });
+    }
   }
   const front = await embed(doc, panels.front);
   page.drawImage(front, { x: frontX, y: 0, width: panelWidth, height });
-  if (flapWidth > 0) {
-    mirrorOntoFlap(page, front, { foldX: frontX + panelWidth, flapX: frontX + panelWidth, flapWidth, panelWidth, height });
+  if (reflected > 0) {
+    mirrorOntoFlap(page, front, { foldX: frontX + panelWidth, flapX: frontX + panelWidth, flapWidth: reflected, panelWidth, height });
   }
 
   return doc.save();

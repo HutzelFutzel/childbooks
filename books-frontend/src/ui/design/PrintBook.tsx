@@ -294,6 +294,9 @@ function BackCoverLogo({
   );
 }
 
+/** Spines narrower than this (Lulu's thinnest hardcover is 0.25") get proportionally larger type. */
+const SPINE_NARROW_IN = 0.4;
+
 /**
  * The printed spine: a coloured band with the title running down it, rendered
  * in the book's own typeface.
@@ -309,6 +312,7 @@ export function PrintSpine({
   heightPx,
   bleedPx = 0,
   text,
+  author,
   fontFamily,
   background,
   color,
@@ -321,6 +325,8 @@ export function PrintSpine({
   /** Top/bottom cover extension (bleed on paperback, board wrap on hardcover) in device pixels. */
   bleedPx?: number;
   text: string;
+  /** Author line set after the title. Only passed when the spine is wide enough for two. */
+  author?: string;
   fontFamily: string;
   background: string;
   color: string;
@@ -369,13 +375,21 @@ export function PrintSpine({
             overflow: "hidden",
             textOverflow: "clip",
             fontFamily,
-            fontWeight: 600,
-            fontSize: widthPx * 0.42,
+            // A heavy weight survives a thin spine and the binding's small
+            // shifts; a thin one disappears. Narrow spines get the larger share
+            // of their width because they have the least to spare.
+            fontWeight: 700,
+            fontSize: widthPx * (widthPx / EXPORT_DPI < SPINE_NARROW_IN ? 0.5 : 0.42),
             lineHeight: 1,
             color,
           }}
         >
           {text}
+          {author && (
+            <span style={{ fontWeight: 400, fontSize: "0.72em", opacity: 0.88, marginLeft: "1.1em" }}>
+              {author}
+            </span>
+          )}
         </div>
       )}
       {layout.bandTotalHeightPx > 0 && (

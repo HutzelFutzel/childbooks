@@ -28,6 +28,7 @@
 import express, { type Express, type Response } from "express";
 import { FieldPath, FieldValue, getFirestore } from "firebase-admin/firestore";
 import { getStorage } from "firebase-admin/storage";
+import sharp from "sharp";
 import { onSchedule } from "./runtimeTriggers";
 import { getBrandingConfig } from "./appConfig";
 import type { AuthedRequest } from "./auth";
@@ -40,6 +41,7 @@ import {
   pdfBlob,
   type RasterPage,
 } from "../../books-frontend/src/core/print/assemble";
+import { dominantColor, toUnitRgb } from "../../books-frontend/src/core/print/coverColors";
 import { mergeArtworkDemand, type ArtworkDemand } from "../../books-frontend/src/core/print/printPrep";
 
 /** Which document a raster belongs to. */
@@ -460,6 +462,27 @@ async function assembleInterior(
   return { path: path!, pageCount: Math.max(padToPages, pages.length) };
 }
 
+/** Side of the square a cover is shrunk to before its colours are counted. */
+const FLAP_SAMPLE_PX = 48;
+
+/**
+ * The cover's dominant colour as a 0..1 triple, for the jacket flaps; undefined
+ * when the picture can't be decoded or has no usable colour.
+ */
+async function dominantFlapColor(image: Uint8Array): Promise<{ r: number; g: number; b: number } | undefined> {
+  try {
+    const { data } = await sharp(Buffer.from(image))
+      .resize(FLAP_SAMPLE_PX, FLAP_SAMPLE_PX, { fit: "fill" })
+      .removeAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    const color = dominantColor(data, 3);
+    return color ? toUnitRgb(color) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 async function assembleCover(
   uid: string,
   fingerprint: string,
@@ -472,13 +495,20 @@ async function assembleCover(
   const back = find("cover-back");
   const spine = find("spine");
 
+  const frontRaster = await readRaster(front);
+  // A jacket's flaps are a flat colour taken from the cover, not its artwork
+  // mirrored backwards. Only a jacket has flaps, and a colour that can't be read
+  // just leaves the flaps mirrored as before.
+  const flapColor =
+    (opts.flapWidthIn ?? 0) > 0 ? await dominantFlapColor(frontRaster.bytes) : undefined;
+
   const bytes = await buildCoverPdf(
     {
-      front: await readRaster(front),
+      front: frontRaster,
       back: back ? await readRaster(back) : undefined,
       spine: spine ? await readRaster(spine) : undefined,
     },
-    { ...opts, background: { r: 1, g: 1, b: 1 } },
+    { ...opts, ...(flapColor ? { flapColor } : {}), background: { r: 1, g: 1, b: 1 } },
   );
   const { path } = await createAdminAssetHost().upload(
     pdfBlob(bytes),

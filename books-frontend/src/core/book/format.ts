@@ -57,8 +57,6 @@ export const CASEWRAP_COVER_EXTENSION_IN = 0.875;
 export const DUST_JACKET_EXTENSION_IN = 0.375;
 export const DUST_JACKET_FLAP_IN = 3.5;
 
-/** Spine text is not allowed at or below this page count (too thin to place). */
-export const SPINE_TEXT_MIN_PAGES = 80;
 /** Minimum clearance to leave between spine text and each spine edge. */
 export const SPINE_TEXT_CLEARANCE_IN = 0.125;
 
@@ -316,8 +314,6 @@ export interface FormatCapabilities {
   hasSpine: boolean;
   /** Spine width (inches) at this page count (0 when `!hasSpine`). */
   spineWidthIn: number;
-  /** Whether spine text may be placed (needs a spine AND enough pages). */
-  spineTextAllowed: boolean;
   /** Whether an added inside (gutter) margin applies. */
   hasGutter: boolean;
   /** Gutter margin (inches) on the binding side (0 when `!hasGutter`). */
@@ -364,7 +360,6 @@ export function resolveFormatCapabilities(
     pageStep: product.pageStep,
     hasSpine,
     spineWidthIn: spine,
-    spineTextAllowed: hasSpine && pages > SPINE_TEXT_MIN_PAGES,
     hasGutter,
     gutterInsetIn: gutter,
     fullBleed: true,

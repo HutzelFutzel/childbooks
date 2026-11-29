@@ -7,6 +7,7 @@
  * text still on them. Artwork is now fully in hand before anything mounts, and
  * the caller can show honest progress while it loads.
  */
+import { dominantColor, spineColorsFor } from "../../core/print/coverColors";
 import { getBlob } from "../../state/blobs";
 import type { ResolvedArtwork } from "./PrintBook";
 
@@ -127,18 +128,19 @@ export interface SpineColors {
   text: string;
 }
 
-const DEFAULT_SPINE: SpineColors = { background: "#e8e2d6", text: "#1f2933" };
+/** Side of the square the cover is shrunk to before its colours are counted. */
+const SPINE_SAMPLE_PX = 48;
 
 /**
  * Pick spine colours from the front cover.
  *
- * The band should look like it belongs to the book, so the fill is the average
- * of the cover's own artwork; the title then takes whichever of near-black or
- * near-white actually reads against it, rather than a fixed dark that vanishes
- * on a dark cover.
+ * The band should look like it belongs to the book, so the fill is the cover's
+ * DOMINANT colour — not its average, which turns a blue sky over green grass
+ * into mud. The title takes whichever of cream or near-black reads on it, and
+ * the fill is deepened or lightened until it clearly does (see `spineColorsFor`).
  */
 export async function spineColorsFrom(url: string | undefined): Promise<SpineColors> {
-  if (!url) return DEFAULT_SPINE;
+  if (!url) return spineColorsFor(null);
   try {
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
       const image = new Image();
@@ -147,30 +149,14 @@ export async function spineColorsFrom(url: string | undefined): Promise<SpineCol
       image.src = url;
     });
     const canvas = document.createElement("canvas");
-    canvas.width = 8;
-    canvas.height = 8;
+    canvas.width = SPINE_SAMPLE_PX;
+    canvas.height = SPINE_SAMPLE_PX;
     const ctx = canvas.getContext("2d", { willReadFrequently: true });
-    if (!ctx) return DEFAULT_SPINE;
-    ctx.drawImage(img, 0, 0, 8, 8);
-    const { data } = ctx.getImageData(0, 0, 8, 8);
-    let r = 0;
-    let g = 0;
-    let b = 0;
-    const n = data.length / 4;
-    for (let i = 0; i < data.length; i += 4) {
-      r += data[i];
-      g += data[i + 1];
-      b += data[i + 2];
-    }
-    r = Math.round(r / n);
-    g = Math.round(g / n);
-    b = Math.round(b / n);
-    const luma = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-    return {
-      background: `rgb(${r}, ${g}, ${b})`,
-      text: luma > 0.55 ? "#1f2933" : "#ffffff",
-    };
+    if (!ctx) return spineColorsFor(null);
+    ctx.drawImage(img, 0, 0, SPINE_SAMPLE_PX, SPINE_SAMPLE_PX);
+    const { data } = ctx.getImageData(0, 0, SPINE_SAMPLE_PX, SPINE_SAMPLE_PX);
+    return spineColorsFor(dominantColor(data, 4));
   } catch {
-    return DEFAULT_SPINE;
+    return spineColorsFor(null);
   }
 }

@@ -22,6 +22,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { EXPORT_DPI } from "../../core/config/options";
+import { coverLinesOf } from "../../core/book/coverLines";
 import { coverSpineWidthIn } from "../../core/print/geometry";
 import { renderFingerprint } from "../../core/print/fingerprint";
 import { getCursor } from "../../core/versioning";
@@ -91,6 +92,7 @@ interface RenderState {
     heightPx: number;
     bleedPx: number;
     text: string;
+    author: string;
     fontFamily: string;
     background: string;
     color: string;
@@ -118,7 +120,15 @@ declare global {
   }
 }
 
-const MIN_TITLED_SPINE_IN = 0.25;
+/**
+ * Narrowest spine that gets a title: Lulu's thinnest hardcover spine (24–84
+ * pages) is exactly 0.25". The provider reports points and we convert to
+ * inches, so a spine that IS 0.25" can arrive as 0.2499 — the cutoff leaves a
+ * little room for that so a book on the thinnest spine isn't silently left bare.
+ */
+const MIN_TITLED_SPINE_IN = 0.25 - 0.005;
+/** A spine this wide has room for the author after the title. */
+const MIN_AUTHOR_SPINE_IN = 0.5;
 
 export function ServerRenderStage() {
   const [state, setState] = useState<RenderState | null>(null);
@@ -194,6 +204,7 @@ export function ServerRenderStage() {
           heightPx={state.spine.heightPx}
           bleedPx={state.spine.bleedPx}
           text={state.spine.text}
+          author={state.spine.author}
           fontFamily={state.spine.fontFamily}
           background={state.spine.background}
           color={state.spine.color}
@@ -334,6 +345,7 @@ async function prepare(): Promise<RenderState> {
           heightPx: Math.round(doc.cover.heightIn * EXPORT_DPI),
           bleedPx: cover.geometry.bleedPx,
           text,
+          author: text && spineWidthIn >= MIN_AUTHOR_SPINE_IN ? coverLinesOf(project).author : "",
           fontFamily: fontStack(design.defaultFontFamily),
           background: "#e8e2d6",
           color: "#1f2933",

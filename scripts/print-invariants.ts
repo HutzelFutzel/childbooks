@@ -10,8 +10,18 @@
  *
  * Run by `yarn check:print-geometry`, which bundles this with esbuild first.
  */
-import { PDFDocument } from "pdf-lib";
 import {
+  DEFAULT_SPINE_COLORS,
+  SPINE_DARK_INK,
+  SPINE_LIGHT_INK,
+  SPINE_MIN_CONTRAST,
+  dominantColor,
+  spineColorsFor,
+  toUnitRgb,
+} from "../books-frontend/src/core/print/coverColors";
+import { PDFArray, PDFDocument, PDFRawStream, decodePDFRawStream } from "pdf-lib";
+import {
+  DEFAULT_FLAP_FOLD_STRIP_IN,
   buildCoverPdf,
   buildEbookPdf,
   buildInteriorPdf,
@@ -67,6 +77,8 @@ import {
   resolveFormatCapabilities,
   spineWidthIn,
   CASEWRAP_COVER_EXTENSION_IN,
+  DUST_JACKET_EXTENSION_IN,
+  DUST_JACKET_FLAP_IN,
   SAFETY_MARGIN_IN,
   SPINE_BRAND_BAND_CM,
   SPINE_BRAND_BAND_IN,
@@ -132,7 +144,9 @@ import {
 import {
   BODY_CONTRAST,
   chooseInk,
+  contrastRatio,
   DARK_INK,
+  hexLuminance,
   regionBusyness,
   textRectOnPicture,
   type PixelGrid,
@@ -825,6 +839,111 @@ function doc(spreads: ScreenplaySpread[]): ScreenplayDoc {
     near(page.getWidth(), 25 * PT_PER_IN, 0.01) && near(page.getHeight(), heightIn * PT_PER_IN, 0.01),
     `${page.getWidth()}×${page.getHeight()}pt`,
   );
+}
+
+// ---- Flat jacket flaps -----------------------------------------------------
+// A jacket's flaps are a flat colour from the cover, with only a narrow strip of
+// reflected art at each fold, instead of the cover mirrored across the flap.
+
+/** The page's drawing operators as text, so a test can look for a fill colour. */
+async function pageOperators(bytes: Uint8Array): Promise<string> {
+  const doc = await PDFDocument.load(bytes);
+  const contents = doc.getPage(0).node.Contents();
+  const streams: PDFRawStream[] = [];
+  if (contents instanceof PDFArray) {
+    for (let i = 0; i < contents.size(); i++) streams.push(contents.lookup(i, PDFRawStream));
+  } else if (contents instanceof PDFRawStream) {
+    streams.push(contents);
+  }
+  return streams.map((s) => new TextDecoder().decode(decodePDFRawStream(s).decode())).join("\n");
+}
+
+{
+  const heightIn = 11.75;
+  const panelWidthIn = 8.5 + DUST_JACKET_EXTENSION_IN;
+  const flapWidthIn = DUST_JACKET_FLAP_IN;
+  const spineIn = 0.25;
+  const widthIn = panelWidthIn * 2 + flapWidthIn * 2 + spineIn;
+  const panels = {
+    front: raster("front", panelWidthIn, heightIn),
+    back: raster("back", panelWidthIn, heightIn),
+    spine: raster("spine", spineIn, heightIn),
+  };
+  const base = { widthIn, heightIn, panelWidthIn, flapWidthIn, background: { r: 1, g: 1, b: 1 } };
+
+  const mirrored = await buildCoverPdf(panels, base);
+  const flat = await buildCoverPdf(panels, { ...base, flapColor: { r: 0.25, g: 0.5, b: 0.75 } });
+  const flatPage = (await PDFDocument.load(flat)).getPage(0);
+
+  check(
+    "a jacket with flat flaps is still exactly the size Lulu asked for",
+    near(flatPage.getWidth(), widthIn * PT_PER_IN, 0.01) && near(flatPage.getHeight(), heightIn * PT_PER_IN, 0.01),
+    `${flatPage.getWidth()}×${flatPage.getHeight()}pt`,
+  );
+  check("a flat flap paints its colour", /0\.25 0\.5 0\.75 rg/.test(await pageOperators(flat)));
+  check("a mirrored flap paints no flat colour", !/0\.25 0\.5 0\.75 rg/.test(await pageOperators(mirrored)));
+  check(
+    "a flat flap reflects only the narrow fold strip, not the whole flap",
+    DEFAULT_FLAP_FOLD_STRIP_IN > 0 && DEFAULT_FLAP_FOLD_STRIP_IN < flapWidthIn / 4,
+    `${DEFAULT_FLAP_FOLD_STRIP_IN}in of ${flapWidthIn}in`,
+  );
+
+  const noBack = await buildCoverPdf({ front: panels.front, spine: panels.spine }, { ...base, flapColor: { r: 0.1, g: 0.2, b: 0.3 } });
+  check("a flat jacket with no back artwork still assembles", (await PDFDocument.load(noBack)).getPageCount() === 1);
+
+  const wideStrip = await buildCoverPdf(panels, { ...base, flapColor: { r: 0.1, g: 0.2, b: 0.3 }, flapFoldStripIn: 99 });
+  check("a fold strip wider than the flap is held to the flap", (await PDFDocument.load(wideStrip)).getPageCount() === 1);
+
+  const notAJacket = await buildCoverPdf(
+    { front: raster("front", panelWidthIn, heightIn), back: raster("back", panelWidthIn, heightIn) },
+    { widthIn: panelWidthIn * 2 + 0.5, heightIn, panelWidthIn, flapColor: { r: 0.25, g: 0.5, b: 0.75 } },
+  );
+  check("a flap colour changes nothing on a cover without flaps", !/0\.25 0\.5 0\.75 rg/.test(await pageOperators(notAJacket)));
+}
+
+// ---- Cover colours ----------------------------------------------------------
+
+{
+  /** An RGB buffer of `n` pixels of one colour. */
+  const fill = (n: number, r: number, g: number, b: number): number[] => Array.from({ length: n }, () => [r, g, b]).flat();
+
+  check("a buffer with nothing usable has no dominant colour", dominantColor([]) === null && dominantColor(fill(10, 255, 255, 255)) === null && dominantColor(fill(10, 5, 5, 5)) === null);
+
+  // 60% muddy sky-blue, 40% green: the dominant colour is the blue, not their average.
+  const mixed = [...fill(60, 90, 140, 200), ...fill(40, 70, 160, 60)];
+  const dominant = dominantColor(mixed)!;
+  check("the dominant colour is a colour in the picture, not the average", near(dominant.r, 90, 1) && near(dominant.g, 140, 1) && near(dominant.b, 200, 1), JSON.stringify(dominant));
+
+  // A little saturated colour outweighs a larger area of paper-white and grey.
+  const paper = [...fill(70, 255, 255, 255), ...fill(20, 128, 128, 128), ...fill(10, 220, 60, 40)];
+  const picked = dominantColor(paper)!;
+  check("paper white never wins, and colour outweighs grey", near(picked.r, 220, 1) && near(picked.g, 60, 1), JSON.stringify(picked));
+
+  // RGBA: transparent pixels are skipped.
+  const rgba = [...fill(10, 200, 30, 30)].flatMap((v, i) => (i % 3 === 2 ? [v, 255] : [v]));
+  check("RGBA pixels are read four to a pixel", near(dominantColor(rgba, 4)!.r, 200, 1));
+  check("transparent pixels are ignored", dominantColor([200, 30, 30, 0, 200, 30, 30, 0], 4) === null);
+
+  const contrastOf = (c: { background: string; text: string }) =>
+    contrastRatio(hexLuminance(c.background)!, hexLuminance(c.text)!);
+  const covers: [number, number, number][] = [
+    [90, 140, 200], // mid blue
+    [240, 220, 120], // pale yellow
+    [30, 60, 40], // deep green
+    [200, 90, 70], // terracotta
+    [128, 128, 128], // the worst case: mid grey
+    [255, 140, 0], // saturated orange
+  ];
+  for (const [r, g, b] of covers) {
+    const colors = spineColorsFor({ r, g, b });
+    check(`a spine on rgb(${r},${g},${b}) keeps its title readable`, contrastOf(colors) >= SPINE_MIN_CONTRAST - 0.01, `${colors.background} / ${colors.text} = ${contrastOf(colors).toFixed(2)}`);
+  }
+  const dark = spineColorsFor({ r: 20, g: 30, b: 60 });
+  const light = spineColorsFor({ r: 250, g: 240, b: 200 });
+  check("a dark cover gets cream type and a pale one near-black type", dark.text === SPINE_LIGHT_INK && light.text === SPINE_DARK_INK, `${dark.text} / ${light.text}`);
+  check("a spine that already reads keeps its colour exactly", dark.background === "#141e3c", dark.background);
+  check("a cover with no artwork gets the neutral spine", spineColorsFor(null).background === DEFAULT_SPINE_COLORS.background);
+  check("pdf colours are scaled to 0..1", toUnitRgb({ r: 255, g: 0, b: 51 }).r === 1 && near(toUnitRgb({ r: 255, g: 0, b: 51 }).b, 0.2));
 }
 
 // ---- Ebook assembly --------------------------------------------------------

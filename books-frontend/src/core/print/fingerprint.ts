@@ -68,7 +68,9 @@ function illustrationInputs(project: Project): Record<string, string> {
 /** Version tag, so a change to the renderer itself invalidates old renders. */
 // 7: spine carries a 1 cm primary-brand-color band at the foot of the standing
 // spine (including the bottom bleed/wrap extension) across every book format.
-const RENDERER_VERSION = "7";
+// 8: the spine is filled with the cover's DOMINANT colour (not its average), set
+// in a heavier, larger title and, on spines 0.5" and wider, the author line.
+const RENDERER_VERSION = "8";
 
 export function renderFingerprint(project: Project, design: BookDesign): string {
   const screenplay = project.screenplay ? getCursor(project.screenplay) : null;

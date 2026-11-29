@@ -1,0 +1,147 @@
+/**
+ * Colours the printed cover picks from its own artwork.
+ *
+ * The jacket spine and the jacket flaps are ours to colour, so they should look
+ * like they belong to the book. Averaging the whole cover is the obvious way
+ * and the wrong one: blue sky + green grass + skin tones averages to a muddy
+ * grey-brown. Here the colour is the DOMINANT one (the most common hue, favouring
+ * colourful pixels over paper-white or shadow), and the title ink is whichever
+ * of cream or near-black actually reads on it — with the fill deepened or
+ * lightened until it does.
+ *
+ * Pure and DOM-free: the browser (a canvas) and the backend (sharp) both feed
+ * it raw pixels, so the spine and the flaps agree by construction.
+ */
+import { contrastRatio, relativeLuminance } from "../book/regionAnalysis";
+
+export interface Rgb {
+  r: number;
+  g: number;
+  b: number;
+}
+
+/** Ink for a dark spine / a light spine. */
+export const SPINE_LIGHT_INK = "#fff8ec";
+export const SPINE_DARK_INK = "#1f2933";
+
+/** Fill used when there is no artwork to read. */
+export const DEFAULT_SPINE_COLORS = { background: "#e8e2d6", text: SPINE_DARK_INK } as const;
+
+/** WCAG contrast the spine title must reach against the spine fill. */
+export const SPINE_MIN_CONTRAST = 4.5;
+
+const clamp255 = (n: number) => Math.max(0, Math.min(255, Math.round(n)));
+
+export function rgbToHex({ r, g, b }: Rgb): string {
+  return `#${[r, g, b].map((c) => clamp255(c).toString(16).padStart(2, "0")).join("")}`;
+}
+
+function hexToRgb(hex: string): Rgb {
+  const n = Number.parseInt(hex.replace(/^#/, ""), 16);
+  return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+}
+
+function luminanceOf(c: Rgb): number {
+  return relativeLuminance(clamp255(c.r), clamp255(c.g), clamp255(c.b));
+}
+
+/**
+ * The most common colour in a pixel buffer, ignoring near-white and near-black
+ * so a cream page edge or a dark vignette can't win over the artwork itself.
+ *
+ * Pixels are bucketed to 4 bits per channel; a bucket's weight is its pixel
+ * count scaled by how colourful it is (so a field of soft blue beats an equal
+ * area of grey). The answer is the mean of the winning bucket's pixels, not the
+ * bucket's corner, so it is a colour that really appears in the picture.
+ *
+ * `channels` is the stride: 3 for RGB, 4 for RGBA (transparent pixels skipped).
+ * Returns null when nothing usable is in the buffer.
+ */
+export function dominantColor(data: ArrayLike<number>, channels: 3 | 4 = 3): Rgb | null {
+  const count = new Uint32Array(4096);
+  const sumR = new Float64Array(4096);
+  const sumG = new Float64Array(4096);
+  const sumB = new Float64Array(4096);
+  let any = false;
+
+  for (let i = 0; i + 2 < data.length; i += channels) {
+    if (channels === 4 && data[i + 3] < 128) continue;
+    const r = data[i];
+    const g = data[i + 1];
+    const b = data[i + 2];
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    // Near-white paper and near-black shadow carry no hue worth matching.
+    if (min > 238 || max < 22) continue;
+    const key = ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4);
+    count[key] += 1;
+    sumR[key] += r;
+    sumG[key] += g;
+    sumB[key] += b;
+    any = true;
+  }
+  if (!any) return null;
+
+  let best = -1;
+  let bestWeight = 0;
+  for (let key = 0; key < 4096; key++) {
+    const n = count[key];
+    if (n === 0) continue;
+    const r = sumR[key] / n;
+    const g = sumG[key] / n;
+    const b = sumB[key] / n;
+    const max = Math.max(r, g, b);
+    const saturation = max === 0 ? 0 : (max - Math.min(r, g, b)) / max;
+    const weight = n * (0.35 + saturation);
+    if (weight > bestWeight) {
+      bestWeight = weight;
+      best = key;
+    }
+  }
+  if (best < 0) return null;
+  const n = count[best];
+  return { r: sumR[best] / n, g: sumG[best] / n, b: sumB[best] / n };
+}
+
+/** Mix `c` toward `target` by `t` (0..1). */
+function mix(c: Rgb, target: Rgb, t: number): Rgb {
+  return {
+    r: c.r + (target.r - c.r) * t,
+    g: c.g + (target.g - c.g) * t,
+    b: c.b + (target.b - c.b) * t,
+  };
+}
+
+/**
+ * The spine fill and title ink for a cover whose dominant colour is `color`.
+ *
+ * The ink is whichever of cream / near-black contrasts more with the fill. If
+ * even that falls short of {@link SPINE_MIN_CONTRAST}, the fill is pushed away
+ * from the ink (darker under cream, lighter under near-black) a step at a time
+ * until it reads. The hue is kept; only the depth moves, so the spine stays the
+ * cover's colour, just one that a title can sit on.
+ */
+export function spineColorsFor(color: Rgb | null): { background: string; text: string } {
+  if (!color) return { ...DEFAULT_SPINE_COLORS };
+
+  const light = hexToRgb(SPINE_LIGHT_INK);
+  const dark = hexToRgb(SPINE_DARK_INK);
+  let fill = { r: clamp255(color.r), g: clamp255(color.g), b: clamp255(color.b) };
+
+  const withLight = contrastRatio(luminanceOf(fill), luminanceOf(light));
+  const withDark = contrastRatio(luminanceOf(fill), luminanceOf(dark));
+  const useLight = withLight >= withDark;
+  const ink = useLight ? light : dark;
+  const away = useLight ? { r: 0, g: 0, b: 0 } : { r: 255, g: 255, b: 255 };
+
+  for (let step = 0; step < 12; step++) {
+    if (contrastRatio(luminanceOf(fill), luminanceOf(ink)) >= SPINE_MIN_CONTRAST) break;
+    fill = mix(fill, away, 0.12);
+  }
+  return { background: rgbToHex(fill), text: rgbToHex(ink) };
+}
+
+/** A colour as a pdf-lib friendly 0..1 triple. */
+export function toUnitRgb(c: Rgb): Rgb {
+  return { r: clamp255(c.r) / 255, g: clamp255(c.g) / 255, b: clamp255(c.b) / 255 };
+}
