@@ -19,6 +19,7 @@ import {
   FULFILLMENT_STATUS,
   STAGE_DETAIL,
   STAGE_STATUS,
+  fulfillmentStatusOf,
   orderHealth,
   orderNeedsAttention,
   orderStatusDetail,
@@ -231,7 +232,12 @@ function PaymentCard({ payment }: { payment: UserPaymentRecord }) {
         />
       )}
       {payment.status === "paid" && payment.fulfillmentState === "pending" && health === "ok" && (
-        <FulfillmentNotice state="pending" issue={null} className="mt-3" />
+        <FulfillmentNotice
+          state="pending"
+          label={fulfillmentStatusOf(payment).label}
+          issue={fulfillmentStatusOf(payment).detail}
+          className="mt-3"
+        />
       )}
 
       {reorderError && <p className="mt-2 text-xs text-rose-600">{reorderError}</p>}

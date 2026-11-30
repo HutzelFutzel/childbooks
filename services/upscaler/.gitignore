@@ -1,0 +1,8 @@
+# Local runs: the venv, model weights (the Dockerfile downloads its own) and test pictures.
+.venv/
+models/
+__pycache__/
+*.png
+*.jpg
+*.jpeg
+*.webp

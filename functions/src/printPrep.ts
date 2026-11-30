@@ -34,12 +34,14 @@
  *   printPrep/{paymentId}                 the run (see `PrintPrepDoc`)
  *   printPrep/{paymentId}/images/{id}     one picture's upscale
  *   printPrepUpscales/{key}               finished upscales, reused across orders
+ *   printPrepHealth/upscalerSlots         leases on the AI service's capacity
  *   users/{uid}/upscaled/{key}.jpg|png    the upscaled pictures
+ *   users/{uid}/payments/{id}.printPrep   what the customer sees ("preparing" → "done")
  *   adminSettings/printPrep               settings (private)
  */
 import crypto from "node:crypto";
 import express, { type Express, type Request, type Response } from "express";
-import { getFirestore, type DocumentData } from "firebase-admin/firestore";
+import { FieldValue, getFirestore, type DocumentData } from "firebase-admin/firestore";
 import { getFunctions } from "firebase-admin/functions";
 import { logger } from "firebase-functions/v2";
 import { onSchedule, onTaskDispatched } from "./runtimeTriggers";
@@ -67,7 +69,7 @@ import { readPrintRenderJob, startPrintRenderJob } from "./renderJobs";
 import { cachedDocumentUrl, readRenderIndex, type DocumentRequest } from "./renders";
 import { ALL_SECRETS } from "./secrets";
 import { blobBucket, downloadBlob, ensureAdmin } from "./storage";
-import { readUpscalerHealth, upscaleImage, type UpscaleTier } from "./upscaler";
+import { UpscalerBusy, aiApplies, readUpscalerHealth, upscaleImage, type UpscaleResult, type UpscaleTier } from "./upscaler";
 import {
   createDefaultPrintPrepSettings,
   normalizePrintPrepSettings,
@@ -95,13 +97,21 @@ const MAX_RENDER_ATTEMPTS = 2;
 const MAX_STEP_ERRORS = 3;
 /** One step holds the run this long at most; a crashed step frees it by expiry. */
 const STEP_LEASE_MS = 4 * 60_000;
-/** A picture's task unheard-from this long is presumed lost and dispatched again. */
-const IMAGE_REDISPATCH_MS = 6 * 60_000;
+/** A picture's task unheard-from this long is presumed lost and dispatched again (past `runUpscaleImage`'s 540 s). */
+const IMAGE_REDISPATCH_MS = 10 * 60_000;
 /** A render job unchanged this long is presumed dead (renders report progress per page). */
 const RENDER_STALL_MS = 15 * 60_000;
 /** The payment stays out of the stranded-order sweep this long past the deadline. */
 const STRANDED_GRACE_MS = 5 * 60_000;
 const TIMELINE_MAX = 40;
+/** Leases on the AI service's capacity, shared by every order (see `acquireUpscalerSlot`). */
+const SLOTS_DOC = "printPrepHealth/upscalerSlots";
+/** A picture waiting for a free slot looks again after this long. */
+const SLOT_RETRY_SECONDS = 20;
+/** What one picture's task may spend on the AI tier; the rest of `runUpscaleImage`'s 540 s is for Lanczos and the upload. */
+const AI_TASK_BUDGET_MS = 450_000;
+/** Pictures stop waiting for the AI this long before the deadline, leaving time to render and check. */
+const AI_CUTOFF_MS = 15 * 60_000;
 
 function db() {
   ensureAdmin();
@@ -181,6 +191,8 @@ export interface PrintPrepImageDoc {
   durationMs: number;
   fallbacks: string[];
   error: string | null;
+  /** Waiting for a free slot on the AI service (not counted as an attempt). */
+  waitingForSlot?: boolean;
   updatedAt: number;
 }
 
@@ -285,6 +297,33 @@ async function syncOrder(
   }
 }
 
+/**
+ * Tell the customer, on their own payment record, that the book's files are
+ * being prepared — and when that's over, whatever the outcome: every outcome
+ * goes on to the press (or was already settled), and none is theirs to act on.
+ */
+async function mirrorToCustomer(
+  doc: Pick<PrintPrepDoc, "uid" | "paymentId" | "startedAt" | "deadlineAt">,
+  state: "preparing" | "done",
+): Promise<void> {
+  if (!doc.uid) return;
+  await db()
+    .doc(`users/${doc.uid}/payments/${doc.paymentId}`)
+    .set(
+      {
+        printPrep: {
+          state,
+          startedAt: doc.startedAt,
+          deadlineAt: doc.deadlineAt,
+          finishedAt: state === "done" ? Date.now() : null,
+        },
+        updatedAt: FieldValue.serverTimestamp(),
+      },
+      { merge: true },
+    )
+    .catch((err) => logger.warn("[printPrep] couldn't update the customer's payment", { paymentId: doc.paymentId, err: errText(err) }));
+}
+
 // ---- Scheduling -----------------------------------------------------------------
 
 /**
@@ -305,19 +344,69 @@ export async function schedulePrintPrepStep(paymentId: string, delaySeconds = 0)
   }
 }
 
-async function dispatchImage(paymentId: string, imageId: string): Promise<void> {
+async function dispatchImage(paymentId: string, imageId: string, delaySeconds = 0): Promise<void> {
   try {
     if (isEmulator()) {
-      void upscaleOne(paymentId, imageId).catch((err) =>
-        logger.warn("[printPrep] emulator upscale failed", { paymentId, imageId, err: errText(err) }),
+      setTimeout(
+        () =>
+          void upscaleOne(paymentId, imageId).catch((err) =>
+            logger.warn("[printPrep] emulator upscale failed", { paymentId, imageId, err: errText(err) }),
+          ),
+        delaySeconds * 1000,
       );
       return;
     }
-    await getFunctions().taskQueue("runUpscaleImage").enqueue({ paymentId, imageId });
+    await getFunctions()
+      .taskQueue("runUpscaleImage")
+      .enqueue({ paymentId, imageId }, delaySeconds > 0 ? { scheduleDelaySeconds: Math.round(delaySeconds) } : {});
   } catch (err) {
     // Redispatched by the upscaling step once it's overdue.
     logger.warn("[printPrep] couldn't dispatch an upscale", { paymentId, imageId, err: errText(err) });
   }
+}
+
+/**
+ * Hand a picture back to the queue to try again shortly, without spending one
+ * of its attempts. Moving `dispatchedAt` keeps the step from presuming it lost.
+ */
+async function requeueImage(paymentId: string, imageId: string): Promise<void> {
+  const now = Date.now();
+  await imagesRef(paymentId)
+    .doc(imageId)
+    .set({ dispatchedAt: now + SLOT_RETRY_SECONDS * 1000, waitingForSlot: true, updatedAt: now }, { merge: true });
+  await dispatchImage(paymentId, imageId, SLOT_RETRY_SECONDS);
+}
+
+/**
+ * Take one of the AI service's `max` slots, or null when all are taken. The
+ * service handles a fixed number of pictures at once; sending more only gets
+ * them turned away, so the excess waits here instead. A lease that is never
+ * released (a crashed task) expires after `holdMs`.
+ */
+async function acquireUpscalerSlot(max: number, holdMs: number): Promise<string | null> {
+  const id = `s${crypto.randomBytes(8).toString("hex")}`;
+  return db().runTransaction(async (tx) => {
+    const ref = db().doc(SLOTS_DOC);
+    const leases = ((await tx.get(ref)).data()?.leases ?? {}) as Record<string, number>;
+    const now = Date.now();
+    const live = Object.fromEntries(Object.entries(leases).filter(([, until]) => until > now));
+    if (Object.keys(live).length >= max) return null;
+    live[id] = now + holdMs;
+    tx.set(ref, { leases: live, updatedAt: now });
+    return id;
+  });
+}
+
+async function releaseUpscalerSlot(id: string): Promise<void> {
+  await db()
+    .doc(SLOTS_DOC)
+    .update({ [`leases.${id}`]: FieldValue.delete() })
+    .catch((err) => logger.warn("[printPrep] couldn't release an upscaler slot; it expires", { id, err: errText(err) }));
+}
+
+/** When a run's pictures stop waiting for the AI service and take Lanczos instead. */
+function aiCutoffAt(doc: Pick<PrintPrepDoc, "startedAt" | "deadlineAt">): number {
+  return doc.deadlineAt - Math.min(AI_CUTOFF_MS, (doc.deadlineAt - doc.startedAt) / 3);
 }
 
 /** Take the run for one step, or note that it should run again when it's free. */
@@ -394,6 +483,7 @@ async function settlePrintPrep(
   if (!doc) return false;
 
   await withLogContext({ paymentId, uid: doc.uid, projectId: doc.projectId }, async () => {
+    await mirrorToCustomer(doc, "done");
     // Back in the stranded-order sweep's view right away.
     await db()
       .doc(`payments/${paymentId}`)
@@ -609,6 +699,7 @@ async function startPrintPrep(payment: AdminPaymentRecord, settings: PrintPrepSe
     .doc(`payments/${payment.id}`)
     .set({ printPrepUntil: deadlineAt + STRANDED_GRACE_MS }, { merge: true })
     .catch(() => undefined);
+  await mirrorToCustomer(doc, "preparing");
   void log.info({
     source: "worker",
     domain: "print",
@@ -935,6 +1026,8 @@ interface CachedUpscale {
   height: number;
   costUsd: number;
   at: number;
+  /** See `UpscaleResult.final`. Entries from before this field: final only if AI-made. */
+  final?: boolean;
 }
 
 /**
@@ -946,25 +1039,59 @@ async function upscaleOne(paymentId: string, imageId: string): Promise<void> {
   const [prep, img] = await Promise.all([readPrep(paymentId), ref.get().then((s) => s.data() as PrintPrepImageDoc | undefined)]);
   if (!prep || prep.status !== "upscaling" || !img || img.status !== "pending") return;
 
+  let requeued = false;
   await withLogContext({ paymentId, uid: prep.uid, projectId: prep.projectId }, async () => {
     const started = Date.now();
     try {
+      const settings = await getPrintPrepSettings();
       const cacheRef = db().doc(`${UPSCALES}/${img.cacheKey}`);
       const cached = (await cacheRef.get()).data() as CachedUpscale | undefined;
-      if (cached && cached.uid === prep.uid) {
+      // A Lanczos stand-in for a failed AI call is reused only while there is no AI to retry with.
+      const reusable = cached && (cached.tier === "esrgan" || cached.final === true || !settings.upscaler.url);
+      if (cached && reusable && cached.uid === prep.uid) {
         const [exists] = await blobBucket().file(cached.path).exists();
         if (exists) {
           await ref.set(
-            clean({ status: "done", path: cached.path, tier: cached.tier, cached: true, costUsd: 0, durationMs: Date.now() - started, error: null, updatedAt: Date.now() }),
+            clean({ status: "done", path: cached.path, tier: cached.tier, cached: true, costUsd: 0, durationMs: Date.now() - started, error: null, waitingForSlot: false, updatedAt: Date.now() }),
             { merge: true },
           );
           return;
         }
       }
 
-      const settings = await getPrintPrepSettings();
-      const source = await downloadBlob(prep.uid, img.blobId);
-      const result = await upscaleImage(source, img.target, settings);
+      let skipAi: string | undefined;
+      let slot: string | null = null;
+      if (aiApplies(settings, img.naturalWidth, img.naturalHeight)) {
+        if (Date.now() >= aiCutoffAt(prep)) {
+          skipAi = "skipped (too close to the order's deadline to wait for the service)";
+        } else {
+          slot = await acquireUpscalerSlot(settings.upscaler.maxConcurrent, AI_TASK_BUDGET_MS + 60_000);
+          if (!slot) {
+            await requeueImage(paymentId, imageId);
+            requeued = true;
+            return;
+          }
+          await ref.set({ dispatchedAt: Date.now(), waitingForSlot: false }, { merge: true });
+        }
+      }
+
+      let result: UpscaleResult;
+      try {
+        const source = await downloadBlob(prep.uid, img.blobId);
+        result = await upscaleImage(source, img.target, settings, {
+          skipAi,
+          onBusy: "wait",
+          aiDeadlineAt: started + AI_TASK_BUDGET_MS,
+        });
+      } catch (err) {
+        if (!(err instanceof UpscalerBusy)) throw err;
+        await requeueImage(paymentId, imageId);
+        requeued = true;
+        return;
+      } finally {
+        if (slot) await releaseUpscalerSlot(slot);
+      }
+
       const ext = result.contentType === "image/png" ? "png" : "jpg";
       const path = `users/${prep.uid}/upscaled/${img.cacheKey}.${ext}`;
       await blobBucket().file(path).save(result.bytes, { contentType: result.contentType, resumable: false });
@@ -978,6 +1105,7 @@ async function upscaleOne(paymentId: string, imageId: string): Promise<void> {
           height: result.height,
           costUsd: result.costUsd,
           at: Date.now(),
+          final: result.final,
         }),
       );
       await ref.set(
@@ -990,6 +1118,7 @@ async function upscaleOne(paymentId: string, imageId: string): Promise<void> {
           durationMs: Date.now() - started,
           fallbacks: result.fallbacks,
           error: null,
+          waitingForSlot: false,
           updatedAt: Date.now(),
         }),
         { merge: true },
@@ -1037,7 +1166,7 @@ async function upscaleOne(paymentId: string, imageId: string): Promise<void> {
       if (!final) throw err;
     }
   });
-  await schedulePrintPrepStep(paymentId, 0);
+  if (!requeued) await schedulePrintPrepStep(paymentId, 0);
 }
 
 // ---- Functions -------------------------------------------------------------------------
@@ -1316,7 +1445,8 @@ export function registerPrintPrepAdminRoutes(app: Express): void {
       const target = upscaleTargetFor({ scale: 3, naturalWidth: 256, naturalHeight: 192 }, { ...settings, minUpscaleRatio: 1 });
       if (!target) return fail(res, 500, "Couldn't build a test target.");
       const started = Date.now();
-      const result = await upscaleImage(source, target, settings);
+      // Inside the api function's 300 s, cold start included.
+      const result = await upscaleImage(source, target, settings, { aiDeadlineAt: started + 270_000 });
       res.json({
         tier: result.tier,
         width: result.width,

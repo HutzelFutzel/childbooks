@@ -11,6 +11,10 @@
  * returns the wrong image, a truncated file or a blank frame is treated exactly
  * like one that timed out — the next tier runs.
  *
+ * A service that may be cold is woken with `/healthz` first, so a GPU cold
+ * start doesn't eat the first picture's timeout. A service at capacity (429)
+ * is not a fault: the caller can choose to wait for it rather than fall back.
+ *
  * Health of the AI tier is shared across instances in
  * `printPrepHealth/upscaler`, so after a run of failures every worker stops
  * waiting on it for a minute at a time (one probe per minute keeps checking),
@@ -40,13 +44,42 @@ export interface UpscaleResult {
   costUsd: number;
   /** Why earlier tiers were skipped or rejected, in order. */
   fallbacks: string[];
+  /**
+   * No later attempt could do better: the AI made it, or the AI never applied
+   * to this picture. A Lanczos stand-in for a failed or busy AI is not final.
+   */
+  final: boolean;
 }
 
+export interface UpscaleOptions {
+  /** Skip the AI tier for this reason (recorded in `fallbacks`). */
+  skipAi?: string;
+  /**
+   * `wait`: a service at capacity throws {@link UpscalerBusy} so the caller can
+   * try again later. `fallback` (default): use Lanczos straight away.
+   */
+  onBusy?: "wait" | "fallback";
+  /** Epoch ms the AI tier (warm-up included) must be done by. */
+  aiDeadlineAt?: number;
+}
+
+/** The service turned the call away for lack of capacity — not a fault. */
+export class UpscalerBusy extends Error {}
+
 /** Largest source we send to the AI tier; anything bigger already has the pixels. */
-const MAX_AI_SOURCE_PIXELS = 4_000_000;
+export const MAX_AI_SOURCE_PIXELS = 4_000_000;
 /** After this many AI failures in a row, workers skip the tier between probes. */
 const BREAKER_FAILURES = 5;
 const BREAKER_PROBE_MS = 60_000;
+/** Cloud Run keeps an idle instance about 15 minutes; past this, assume a cold start. */
+const WARM_FOR_MS = 10 * 60_000;
+/** A GPU cold start pulls a multi-GB image and loads both models. */
+export const WARMUP_TIMEOUT_MS = 180_000;
+
+/** Whether the AI tier is configured and applies to a source of this size. */
+export function aiApplies(settings: PrintPrepSettings, width: number, height: number): boolean {
+  return Boolean(settings.upscaler.url) && width * height <= MAX_AI_SOURCE_PIXELS;
+}
 
 // ---- Verification -------------------------------------------------------------
 
@@ -161,25 +194,47 @@ async function breakerOpen(): Promise<boolean> {
   return Date.now() - (h.lastFailureAt ?? 0) < BREAKER_PROBE_MS;
 }
 
+async function authHeaders(settings: PrintPrepSettings["upscaler"]): Promise<Record<string, string>> {
+  return settings.auth === "iam" ? { Authorization: `Bearer ${await identityToken(settings.url)}` } : {};
+}
+
+async function failure(res: globalThis.Response, what: string): Promise<Error> {
+  const detail = (await res.text().catch(() => "")).slice(0, 200);
+  const message = `${what}HTTP ${res.status}${detail ? `: ${detail}` : ""}`;
+  // Cloud Run answers 429 when every instance is busy and none can be added.
+  return res.status === 429 ? new UpscalerBusy(message) : new Error(message);
+}
+
+/**
+ * Start the service (and its models) if it may be cold, so the first picture's
+ * timeout isn't spent on the start-up. Cheap when the service answered recently.
+ */
+export async function warmUpscaler(settings: PrintPrepSettings["upscaler"], timeoutMs = WARMUP_TIMEOUT_MS): Promise<void> {
+  if (!settings.url) return;
+  const health = await readUpscalerHealth();
+  if (health.lastSuccessAt && Date.now() - health.lastSuccessAt < WARM_FOR_MS) return;
+  const res = await fetch(`${settings.url}/healthz`, {
+    headers: await authHeaders(settings),
+    signal: AbortSignal.timeout(Math.max(1_000, timeoutMs)),
+  });
+  if (!res.ok) throw await failure(res, "warm-up: ");
+}
+
 async function aiUpscale(
   source: Buffer,
   scale: 2 | 4,
   settings: PrintPrepSettings["upscaler"],
+  timeoutMs: number,
 ): Promise<{ bytes: Buffer; ms: number }> {
   const started = Date.now();
   const png = await sharp(source).png().toBuffer();
-  const headers: Record<string, string> = { "Content-Type": "image/png", Accept: "image/png, image/jpeg" };
-  if (settings.auth === "iam") headers.Authorization = `Bearer ${await identityToken(settings.url)}`;
   const res = await fetch(`${settings.url}/upscale?scale=${scale}`, {
     method: "POST",
-    headers,
+    headers: { "Content-Type": "image/png", Accept: "image/png, image/jpeg", ...(await authHeaders(settings)) },
     body: new Uint8Array(png),
-    signal: AbortSignal.timeout(settings.timeoutSeconds * 1000),
+    signal: AbortSignal.timeout(Math.max(1_000, timeoutMs)),
   });
-  if (!res.ok) {
-    const detail = (await res.text().catch(() => "")).slice(0, 200);
-    throw new Error(`HTTP ${res.status}${detail ? `: ${detail}` : ""}`);
-  }
+  if (!res.ok) throw await failure(res, "");
   const bytes = Buffer.from(await res.arrayBuffer());
   if (bytes.byteLength === 0) throw new Error("empty response");
   return { bytes, ms: Date.now() - started };
@@ -203,23 +258,30 @@ export async function upscaleImage(
   source: Buffer,
   target: UpscaleTarget,
   settings: PrintPrepSettings,
+  opts: UpscaleOptions = {},
 ): Promise<UpscaleResult> {
   const meta = await sharp(source).metadata();
   if (!meta.width || !meta.height) throw new Error("the source picture can't be decoded");
   const alpha = Boolean(meta.hasAlpha);
   const fallbacks: string[] = [];
+  const applies = aiApplies(settings, meta.width, meta.height);
 
   if (!settings.upscaler.url) {
     fallbacks.push("esrgan: not configured");
-  } else if (meta.width * meta.height > MAX_AI_SOURCE_PIXELS) {
+  } else if (!applies) {
     fallbacks.push("esrgan: source already large");
+  } else if (opts.skipAi) {
+    fallbacks.push(`esrgan: ${opts.skipAi}`);
   } else if (await breakerOpen()) {
     fallbacks.push("esrgan: skipped (service failing, probing once a minute)");
   } else {
     let aiMs = 0;
     const aiStarted = Date.now();
+    const aiDeadlineAt = opts.aiDeadlineAt ?? aiStarted + WARMUP_TIMEOUT_MS + settings.upscaler.timeoutSeconds * 1000;
     try {
-      const ai = await aiUpscale(source, target.modelScale, settings.upscaler);
+      await warmUpscaler(settings.upscaler, Math.min(WARMUP_TIMEOUT_MS, aiDeadlineAt - Date.now()));
+      const callMs = Math.min(settings.upscaler.timeoutSeconds * 1000, aiDeadlineAt - Date.now());
+      const ai = await aiUpscale(source, target.modelScale, settings.upscaler, callMs);
       aiMs = ai.ms;
       const aiMeta = await sharp(ai.bytes).metadata();
       const wantW = meta.width * target.modelScale;
@@ -242,11 +304,17 @@ export async function upscaleImage(
         aiMs,
         costUsd: (aiMs / 1000) * settings.upscaler.costPerSecondUsd + settings.baseCostPerImageUsd,
         fallbacks,
+        final: true,
       };
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);
-      fallbacks.push(`esrgan: ${reason}`);
-      await recordAiOutcome(false, reason);
+      if (err instanceof UpscalerBusy) {
+        if (opts.onBusy === "wait") throw err;
+        fallbacks.push(`esrgan: busy (${reason})`);
+      } else {
+        fallbacks.push(`esrgan: ${reason}`);
+        await recordAiOutcome(false, reason);
+      }
       // The seconds a failed call spent are still billed by the service.
       const spent = aiMs || Date.now() - aiStarted;
       settings = {
@@ -270,5 +338,6 @@ export async function upscaleImage(
     aiMs: 0,
     costUsd: settings.baseCostPerImageUsd,
     fallbacks,
+    final: !applies,
   };
 }

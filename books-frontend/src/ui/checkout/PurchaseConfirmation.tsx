@@ -56,7 +56,7 @@ import { Button } from "../components/Button";
 import { Celebrate } from "../components/Celebrate";
 import { cn } from "../lib/cn";
 import { notify } from "../lib/notify";
-import { FULFILLMENT_STATUS, STAGE_STATUS, orderHealth, orderStatusDetail } from "./orderStatus";
+import { STAGE_STATUS, fulfillmentStatusOf, orderHealth, orderStatusDetail } from "./orderStatus";
 import { SurveyCard } from "./SurveyCard";
 
 function money(amount: number | string, currency: string): string {
@@ -507,7 +507,7 @@ function FulfillmentPanel({
   // printer's own stage); before then, the payment's fulfillment state is all
   // we have — and saying nothing there is what left people in the dark.
   const state = payment.fulfillmentState ?? "pending";
-  const fulfillment = FULFILLMENT_STATUS[state];
+  const fulfillment = fulfillmentStatusOf(payment);
   const stage = order ? STAGE_STATUS[order.stage] : null;
   const shipment = order?.shipments.find((s) => s.trackingUrl) ?? order?.shipments[0] ?? null;
   // Derived from the SAME reading as the headline. Keying the colour off the

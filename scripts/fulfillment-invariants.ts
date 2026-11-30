@@ -31,7 +31,19 @@ import {
   type PrintOrderRecord,
   type PrintPrepStatus,
 } from "../books-frontend/src/core/orders/lifecycle";
-import { upscaleTargetFor } from "../books-frontend/src/core/print/printPrep";
+import {
+  createDefaultPrintPrepSettings,
+  normalizePrintPrepSettings,
+  printPrepSettingsSchema,
+  upscaleTargetFor,
+} from "../books-frontend/src/core/print/printPrep";
+import {
+  FULFILLMENT_STATUS,
+  PREPARING_FILES_STATUS,
+  fulfillmentStatusOf,
+  orderStatusDetail,
+} from "../books-frontend/src/ui/checkout/orderStatus";
+import type { UserPaymentRecord } from "../books-frontend/src/platform/payments";
 import { capabilityForFormat, normalizeProductCapability } from "../books-frontend/src/core/config/productCapability";
 import { normalizeMarketCapability } from "../books-frontend/src/core/config/marketCapability";
 import { createLuluProvider } from "../books-frontend/src/core/fulfillment/lulu/provider";
@@ -187,6 +199,22 @@ const big = upscaleTargetFor({ scale: 5, naturalWidth: 2048, naturalHeight: 2048
 assert.ok(big.width * big.height <= 24_000_000 + 2 * big.width, "The megapixel budget caps a huge spread.");
 assert.equal(big.modelScale, 4);
 assert.equal(upscaleTargetFor({ scale: 9, naturalWidth: 100, naturalHeight: 100 }, settings)!.ratio, 6, "Enlargement is capped.");
+
+assert.equal(normalizePrintPrepSettings({}).upscaler.maxConcurrent, 2, "Settings saved before the slot limit get the documented deploy's capacity.");
+assert.equal(normalizePrintPrepSettings({ upscaler: { maxConcurrent: 0 } }).upscaler.maxConcurrent, 1, "At least one picture at a time.");
+assert.ok(printPrepSettingsSchema.safeParse({ ...createDefaultPrintPrepSettings(), upscaler: { url: "", auth: "iam", timeoutSeconds: 120, costPerSecondUsd: 0 } }).success, "An admin screen from before the slot limit can still save.");
+
+// --- What the customer reads while the files are prepared ---------------------------
+
+const customerPayment = (fulfillmentState: UserPaymentRecord["fulfillmentState"], printPrepState: UserPaymentRecord["printPrepState"]) =>
+  ({ fulfillmentState, printPrepState, fulfillmentIssue: null, status: "paid" }) as UserPaymentRecord;
+assert.equal(fulfillmentStatusOf(customerPayment("pending", "preparing")), PREPARING_FILES_STATUS, "Preparing files is its own step.");
+assert.equal(fulfillmentStatusOf(customerPayment("pending", "done")), FULFILLMENT_STATUS.pending, "Prepared files are then sent to print.");
+assert.equal(fulfillmentStatusOf(customerPayment("placed", "preparing")), FULFILLMENT_STATUS.placed, "A placed order never reads as still preparing.");
+assert.equal(orderStatusDetail(customerPayment("pending", "preparing"), null), PREPARING_FILES_STATUS.detail);
+for (const s of [PREPARING_FILES_STATUS, ...Object.values(FULFILLMENT_STATUS)]) {
+  assert.ok(!/lulu/i.test(`${s.label} ${s.detail}`), "Customer wording never names the print provider.");
+}
 
 // --- The provider: recovery never returns a dead job; creation needs an email --------
 

@@ -408,8 +408,12 @@
         "error": "Issue"
       },
       "fulfillment": {
+        "preparing": {
+          "label": "Getting your book print-ready",
+          "detail": "We're preparing your pictures at full print resolution before your book goes to the press. This can take up to an hour — you don't need to keep this page open."
+        },
         "pending": {
-          "label": "Preparing for print",
+          "label": "Sending to print",
           "detail": "We're sending your book to the press. This usually takes a minute or two."
         },
         "placed": {

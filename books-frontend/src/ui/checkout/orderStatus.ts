@@ -37,7 +37,7 @@ export const FULFILLMENT_STATUS: Record<
   { label: string; detail: string; tone: "info" | "success" | "warning" | "danger" }
 > = {
   pending: {
-    label: "Preparing for print",
+    label: "Sending to print",
     detail: "We're sending your book to the press. This usually takes a minute or two.",
     tone: "info",
   },
@@ -64,6 +64,25 @@ export const FULFILLMENT_STATUS: Record<
     tone: "danger",
   },
 };
+
+/**
+ * A paid order whose files are still being brought up to full print resolution.
+ * It runs entirely on our side, so the wording says the page needn't stay open.
+ */
+export const PREPARING_FILES_STATUS: (typeof FULFILLMENT_STATUS)[FulfillmentState] = {
+  label: "Getting your book print-ready",
+  detail:
+    "We're preparing your pictures at full print resolution before your book goes to the press. " +
+    "This can take up to an hour — you don't need to keep this page open.",
+  tone: "info",
+};
+
+/** The fulfillment wording for a payment, with file preparation as its own step. */
+export function fulfillmentStatusOf(payment: UserPaymentRecord | null): (typeof FULFILLMENT_STATUS)[FulfillmentState] {
+  const state = payment?.fulfillmentState ?? "pending";
+  if (state === "pending" && payment?.printPrepState === "preparing") return PREPARING_FILES_STATUS;
+  return FULFILLMENT_STATUS[state];
+}
 
 /**
  * What each printer stage means, in our words. The printer's own notes are
@@ -108,7 +127,7 @@ export function orderStatusDetail(payment: UserPaymentRecord | null, order: Orde
   // A dead job being replaced reads as "trying again", not as the dead job.
   if (payment?.fulfillmentState === "retrying") return FULFILLMENT_STATUS.retrying.detail;
   if (order && order.stage !== "draft") return STAGE_DETAIL[order.stage];
-  return FULFILLMENT_STATUS[payment?.fulfillmentState ?? "pending"].detail;
+  return fulfillmentStatusOf(payment).detail;
 }
 
 /**

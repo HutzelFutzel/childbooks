@@ -51,6 +51,12 @@ export interface UserPaymentRecord {
   fulfillmentState: FulfillmentState | null;
   /** A customer-facing explanation, set only when there's something to say. */
   fulfillmentIssue: string | null;
+  /**
+   * Print orders only: the book's files are being prepared at full print
+   * resolution after payment ("preparing"), or that is over ("done"). Null when
+   * the order never went through that step.
+   */
+  printPrepState: "preparing" | "done" | null;
   createdAt: number | null;
   updatedAt: number | null;
 }
@@ -479,6 +485,12 @@ function toMs(value: unknown): number | null {
 
 const FULFILLMENT_STATES: FulfillmentState[] = ["pending", "placed", "retrying", "failed"];
 
+function mapPrintPrepState(kind: UserPaymentRecord["kind"], value: unknown): UserPaymentRecord["printPrepState"] {
+  if (kind !== "order" || !value || typeof value !== "object") return null;
+  const state = (value as Record<string, unknown>).state;
+  return state === "preparing" || state === "done" ? state : null;
+}
+
 function mapPayment(id: string, d: Record<string, unknown>): UserPaymentRecord {
   const items = Array.isArray(d.items)
     ? (d.items as Record<string, unknown>[]).map((it) => ({
@@ -510,6 +522,7 @@ function mapPayment(id: string, d: Record<string, unknown>): UserPaymentRecord {
               ? "pending"
               : null,
     fulfillmentIssue: typeof d.fulfillmentIssue === "string" ? d.fulfillmentIssue : null,
+    printPrepState: mapPrintPrepState(kind, d.printPrep),
     amount: typeof d.amount === "number" ? d.amount : 0,
     currency: typeof d.currency === "string" ? d.currency : "USD",
     description: typeof d.description === "string" ? d.description : "",

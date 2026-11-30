@@ -30,6 +30,12 @@ export interface PrintPrepUpscalerSettings {
   auth: "iam" | "none";
   /** One call's ceiling. A 4× pass on a GPU takes seconds; this is for cold starts. */
   timeoutSeconds: number;
+  /**
+   * Pictures the service can work on at once, across every order: its max
+   * instances × per-instance concurrency. Pictures beyond it wait for a free
+   * slot instead of being turned away and falling back to Lanczos.
+   */
+  maxConcurrent: number;
   /** What one second of the service costs, for cost tracking (GPU price ÷ 3600). */
   costPerSecondUsd: number;
 }
@@ -78,7 +84,8 @@ export function createDefaultPrintPrepSettings(): PrintPrepSettings {
     maxUpscaleRatio: 6,
     // A full-bleed 17×11" spread at 300 DPI is ~17.5 MP.
     maxOutputMegapixels: 24,
-    upscaler: { url: "", auth: "iam", timeoutSeconds: 120, costPerSecondUsd: 0.0002 },
+    // maxConcurrent matches the documented deploy: 2 instances, 1 request each.
+    upscaler: { url: "", auth: "iam", timeoutSeconds: 120, maxConcurrent: 2, costPerSecondUsd: 0.0002 },
     baseCostPerImageUsd: 0.0005,
     alerts: { outageMinutes: 30, fallbacksPerHour: 3, dailyCostUsd: 25 },
     updatedAt: 0,
@@ -107,6 +114,7 @@ export function normalizePrintPrepSettings(input: unknown): PrintPrepSettings {
       url: typeof u.url === "string" ? u.url.trim().replace(/\/+$/, "") : def.upscaler.url,
       auth: u.auth === "none" ? "none" : "iam",
       timeoutSeconds: clamp(u.timeoutSeconds, 10, 540, def.upscaler.timeoutSeconds),
+      maxConcurrent: Math.round(clamp(u.maxConcurrent, 1, 64, def.upscaler.maxConcurrent)),
       costPerSecondUsd: clamp(u.costPerSecondUsd, 0, 1, def.upscaler.costPerSecondUsd),
     },
     baseCostPerImageUsd: clamp(p.baseCostPerImageUsd, 0, 1, def.baseCostPerImageUsd),
@@ -135,6 +143,7 @@ export const printPrepSettingsSchema = z.object({
       }),
     auth: z.enum(["iam", "none"]),
     timeoutSeconds: z.number().min(10).max(540),
+    maxConcurrent: z.number().int().min(1).max(64).optional(),
     costPerSecondUsd: z.number().min(0).max(1),
   }),
   baseCostPerImageUsd: z.number().min(0).max(1),

@@ -408,8 +408,12 @@
         "error": "Problem"
       },
       "fulfillment": {
+        "preparing": {
+          "label": "Dein Buch wird druckfertig gemacht",
+          "detail": "Wir bereiten deine Bilder in voller Druckauflösung vor, bevor dein Buch in die Druckerei geht. Das kann bis zu einer Stunde dauern – du musst diese Seite nicht geöffnet lassen."
+        },
         "pending": {
-          "label": "Wird für den Druck vorbereitet",
+          "label": "Wird an die Druckerei geschickt",
           "detail": "Wir schicken dein Buch an die Druckerei. Das dauert meist ein bis zwei Minuten."
         },
         "placed": {

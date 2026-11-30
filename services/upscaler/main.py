@@ -15,18 +15,24 @@ fail, be slow or be absent without an order ever waiting on it.
 Models: Real-ESRGAN x2plus / x4plus (BSD-3-Clause), loaded with spandrel.
 Large pictures are processed in overlapping tiles so GPU memory stays flat.
 
-Deploy (Cloud Run with a GPU, private):
+Deploy (Cloud Run with a GPU, private), in the functions' region:
 
-    gcloud run deploy upscaler --source services/upscaler --region europe-west4 \
-      --gpu 1 --gpu-type nvidia-l4 --cpu 4 --memory 16Gi --concurrency 1 \
-      --min-instances 0 --max-instances 2 --timeout 300 --no-allow-unauthenticated \
-      --no-cpu-throttling
-    gcloud run services add-iam-policy-binding upscaler --region europe-west4 \
+    gcloud run deploy upscaler --source services/upscaler --region us-central1 \
+      --gpu 1 --gpu-type nvidia-l4 --no-gpu-zonal-redundancy --cpu 4 --memory 16Gi \
+      --concurrency 1 --min-instances 0 --max-instances 2 --timeout 300 \
+      --no-allow-unauthenticated --no-cpu-throttling
+    gcloud run services add-iam-policy-binding upscaler --region us-central1 \
       --member serviceAccount:<PROJECT_NUMBER>-compute@developer.gserviceaccount.com \
       --role roles/run.invoker
 
 Then paste the service URL into Admin → Orders → Print files → Settings (auth:
-IAM) and press "Test upscaler".
+IAM), set "Pictures at once" to max instances × concurrency (2 here), and press
+"Test upscaler".
+
+Run locally (CPU; weights in ./models):
+
+    MODEL_X2=models/RealESRGAN_x2plus.pth MODEL_X4=models/RealESRGAN_x4plus.pth \
+      uvicorn main:app --port 8080
 """
 
 import io

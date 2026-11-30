@@ -549,6 +549,8 @@ function PrintPrepSettingsForm({ initial, onSaved }: { initial: PrintPrepSetting
           </select>)}
         {field("Timeout (s)", "One call, cold start included.",
           <input type="number" min={10} max={540} value={s.upscaler.timeoutSeconds} onChange={(e) => setS({ ...s, upscaler: { ...s.upscaler, timeoutSeconds: num(e.target.value) } })} className={input} />)}
+        {field("Pictures at once", "The service's max instances × concurrency. Extra pictures wait for a slot.",
+          <input type="number" min={1} max={64} value={s.upscaler.maxConcurrent} onChange={(e) => setS({ ...s, upscaler: { ...s.upscaler, maxConcurrent: num(e.target.value) } })} className={input} />)}
         {field("Service cost per second ($)", "GPU price ÷ 3600, for cost tracking.",
           <input type="number" step={0.00001} min={0} max={1} value={s.upscaler.costPerSecondUsd} onChange={(e) => setS({ ...s, upscaler: { ...s.upscaler, costPerSecondUsd: num(e.target.value) } })} className={input} />)}
         {field("Base cost per picture ($)", "Resampling, storage and re-render share.",
