@@ -121,6 +121,18 @@ type Phase = "form" | "rendering" | "submitting";
 
 const MM_PER_IN = 25.4;
 
+/** How long the binding and the book must hold still before their print files are started. */
+const PREPARE_AFTER_MS = 1500;
+
+type PrintFilesProgress = (step: string, done?: number, total?: number) => void;
+
+interface PrintFilesJob {
+  promise: Promise<void>;
+  /** The latest progress, for a screen that starts watching part-way through. */
+  last: { step: string; done?: number; total?: number } | null;
+  listener: PrintFilesProgress | null;
+}
+
 const SHIPPING: { value: ShippingMethod; label: string }[] = [
   { value: "Budget", label: "Budget (slowest, cheapest)" },
   { value: "Standard", label: "Standard" },
@@ -347,7 +359,6 @@ export function OrderCheckout({
 
   const [phase, setPhase] = useState<Phase>("form");
   const [status, setStatus] = useState("");
-  const [coverDims, setCoverDims] = useState<{ widthMm: number; heightMm: number } | null>(null);
   const fingerprint = useMemo(() => renderFingerprint(project, design), [project, design]);
 
   const [name, setName] = useState(DEV_PREFILL?.name ?? "");
@@ -384,12 +395,18 @@ export function OrderCheckout({
   // pressing Back part-way through still carried on and sent them to Stripe from
   // a screen they had already left.
   const runRef = useRef(0);
-  useEffect(
-    () => () => {
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
       runRef.current += 1;
-    },
-    [],
-  );
+    };
+  }, []);
+  // Print-file jobs by book version, binding and length. One is started in the
+  // background as soon as the book can be ordered, so the minute it takes is
+  // spent while the address is typed rather than after "Continue to payment".
+  const printFilesJobs = useRef(new Map<string, PrintFilesJob>());
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [checkOpen, setCheckOpen] = useState(false);
   const [showLine2, setShowLine2] = useState(Boolean(DEV_PREFILL?.line2));
@@ -909,6 +926,19 @@ export function OrderCheckout({
     !requirementError &&
     !addressNeedsReview;
 
+  // The print files only depend on the book, its binding and its length, so
+  // they're started as soon as those can be ordered, not when the address is.
+  // Debounced so flicking through bindings doesn't start a render for each.
+  const printFilesWanted = phase === "form" && !drawing.busy && accessGate.ok && !requirementError;
+  useEffect(() => {
+    if (!printFilesWanted) return;
+    const timer = setTimeout(() => {
+      preparePrintFiles().promise.catch(() => undefined);
+    }, PREPARE_AFTER_MS);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [printFilesWanted, fingerprint, printSku, pageCount]);
+
   const checkoutBlockReason = drawing.busy
     ? busyReason(drawing)
     : !accessGate.ok
@@ -997,8 +1027,80 @@ export function OrderCheckout({
   function leave() {
     runRef.current += 1;
     setPhase("form");
-    setCoverDims(null);
     onBack();
+  }
+
+  /**
+   * The print files for the book as it is now, in the chosen binding and
+   * length: already assembled, being assembled, or started here. Never started
+   * twice for the same key; a failed job is forgotten so the next ask retries.
+   */
+  function preparePrintFiles(): PrintFilesJob {
+    const key = `${fingerprint}|${printSku}|${pageCount}`;
+    const jobs = printFilesJobs.current;
+    const existing = jobs.get(key);
+    if (existing) return existing;
+
+    const job: PrintFilesJob = { promise: Promise.resolve(), last: null, listener: null };
+    const report = (step: string, done?: number, total?: number) => {
+      job.last = { step, done, total };
+      job.listener?.(step, done, total);
+    };
+    job.promise = (async () => {
+      report("Calculating cover size…");
+      const dims = await provider.getCoverDimensionsMm(printSku, pageCount);
+
+      // A book that hasn't changed since it was last ordered is already
+      // rendered and assembled on the server — the cover included, as long as
+      // the binding and page count still match the spine it was cut for.
+      // The server renders the SAVED book, so the last edit has to be on disk
+      // before it looks — otherwise it prints the version before this one.
+      report("Checking your book…");
+      await flushProjectSaves();
+      const availability = await fetchRenderAvailability(fingerprint);
+      const cached =
+        availability.interior &&
+        // The interior is padded to a binding's length, so one assembled for a
+        // different binding is the wrong file even when the cover matches.
+        availability.interiorPageCount === pageCount &&
+        availability.covers.includes(coverDocumentKey(printSku, pageCount));
+      if (cached) return;
+
+      // The panels are the book's own trim plus its outer bleed; the spine is
+      // whatever the provider's cover width leaves between them. Same split
+      // the renderer draws to, so the artwork lands where the fold is cut.
+      const { panelWidthIn, flapWidthIn } = buildCoverPlan(project, pages, undefined, {
+        coverHeightIn: dims.heightMm / MM_PER_IN,
+      });
+      await renderBook({
+        fingerprint,
+        projectId: project.id,
+        documents: [
+          { kind: "interior", padToPages: pageCount },
+          {
+            kind: "cover",
+            sku: printSku,
+            padToPages: pageCount,
+            cover: {
+              widthIn: dims.widthMm / MM_PER_IN,
+              heightIn: dims.heightMm / MM_PER_IN,
+              panelWidthIn,
+              ...(flapWidthIn > 0 ? { flapWidthIn } : {}),
+            },
+          },
+        ],
+        onProgress: report,
+        // The server job finishes either way; only the polling stops.
+        isCancelled: () => !mountedRef.current,
+      });
+      // Polling stopped because the dialog closed: the files may not be done.
+      if (!mountedRef.current) throw new Error("Order closed.");
+    })();
+    job.promise.catch(() => {
+      if (jobs.get(key) === job) jobs.delete(key);
+    });
+    jobs.set(key, job);
+    return job;
   }
 
   async function beginRender() {
@@ -1024,70 +1126,27 @@ export function OrderCheckout({
     }
     const run = ++runRef.current;
     const live = () => runRef.current === run;
+    const show = (step: string, done?: number, total?: number) => {
+      if (!live()) return;
+      setStatus(step);
+      setProgress(total && total > 0 ? { done: Math.min(done ?? 0, total), total } : null);
+    };
+    const job = preparePrintFiles();
     try {
       setPhase("rendering");
-      setProgress(null);
-      setStatus("Calculating cover size…");
-      const dims = await provider.getCoverDimensionsMm(printSku, pageCount);
-      if (!live()) return;
-      setCoverDims(dims);
-
-      // A book that hasn't changed since it was last ordered is already
-      // rendered and assembled on the server — the cover included, as long as
-      // the binding and page count still match the spine it was cut for.
-      // The server renders the SAVED book, so the last edit has to be on disk
-      // before it looks — otherwise it prints the version before this one.
-      setStatus("Checking your book…");
-      await flushProjectSaves();
-      if (!live()) return;
-      const availability = await fetchRenderAvailability(fingerprint);
-      if (!live()) return;
-      const cached =
-        availability.interior &&
-        // The interior is padded to a binding's length, so one assembled for a
-        // different binding is the wrong file even when the cover matches.
-        availability.interiorPageCount === pageCount &&
-        availability.covers.includes(coverDocumentKey(printSku, pageCount));
-      if (!cached) {
-        // The panels are the book's own trim plus its outer bleed; the spine is
-        // whatever the provider's cover width leaves between them. Same split
-        // the renderer draws to, so the artwork lands where the fold is cut.
-        const { panelWidthIn, flapWidthIn } = buildCoverPlan(project, pages, undefined, {
-          coverHeightIn: dims.heightMm / MM_PER_IN,
-        });
-        await renderBook({
-          fingerprint,
-          projectId: project.id,
-          documents: [
-            { kind: "interior", padToPages: pageCount },
-            {
-              kind: "cover",
-              sku: printSku,
-              padToPages: pageCount,
-              cover: {
-                widthIn: dims.widthMm / MM_PER_IN,
-                heightIn: dims.heightMm / MM_PER_IN,
-                panelWidthIn,
-                ...(flapWidthIn > 0 ? { flapWidthIn } : {}),
-              },
-            },
-          ],
-          onProgress: (step, done, total) => {
-            if (!live()) return;
-            setStatus(step);
-            setProgress(total && total > 0 ? { done: Math.min(done ?? 0, total), total } : null);
-          },
-          isCancelled: () => !live(),
-        });
-      }
+      if (job.last) show(job.last.step, job.last.done, job.last.total);
+      else show("Preparing your book…");
+      job.listener = show;
+      await job.promise;
       if (!live()) return;
       await placeOrder(run);
     } catch (err) {
       // They left; an error about a screen they've closed is just noise.
       if (!live()) return;
       setPhase("form");
-      setCoverDims(null);
       notify.error(err);
+    } finally {
+      if (job.listener === show) job.listener = null;
     }
   }
 
@@ -1153,7 +1212,6 @@ export function OrderCheckout({
     } catch (err) {
       if (runRef.current !== run) return;
       setPhase("form");
-      setCoverDims(null);
       if (err instanceof CheckoutPriceChangedError) {
         // The price the customer approved no longer holds (expired, or something
         // under it moved). Fetch the new one and make them look at it: paying a
