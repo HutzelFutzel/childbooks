@@ -59,6 +59,7 @@ import {
   type RasterRole,
 } from "./renders";
 import { markFirstBookCompleted } from "./referrals";
+import { readOrderSnapshot } from "./orderSnapshots";
 import { log, type LogHelperArgs } from "./logs";
 
 /** How long a job's page token stays usable. Renders take a minute, not an hour. */
@@ -101,7 +102,14 @@ interface RenderJobDoc {
   storeAs?: string;
   /** The payment whose print preparation is waiting on this job. */
   printPrepId?: string;
+  /** Read the book from this order snapshot (see `orderSnapshots`) instead of the live project. */
+  snapshotId?: string;
+  /** Which stage of the customer's progress this render is, mirrored onto their payment as it goes. */
+  progressStage?: CustomerPrepStage;
 }
+
+/** The stages a customer sees while their order's files are made. */
+export type CustomerPrepStage = "pages" | "pictures" | "print";
 
 /** What print preparation reads back from one of its render jobs. */
 export interface PrintRenderJobStatus {
@@ -125,6 +133,8 @@ export async function startPrintRenderJob(
     probeOnly?: boolean;
     blobOverrides?: Record<string, string>;
     storeAs?: string;
+    snapshotId?: string | null;
+    progressStage?: CustomerPrepStage;
   },
 ): Promise<string> {
   ensureAdmin();
@@ -146,6 +156,8 @@ export async function startPrintRenderJob(
     ...(args.probeOnly ? { probeOnly: true } : {}),
     ...(args.blobOverrides ? { blobOverrides: args.blobOverrides } : {}),
     ...(args.storeAs ? { storeAs: args.storeAs } : {}),
+    ...(args.snapshotId ? { snapshotId: args.snapshotId } : {}),
+    ...(args.progressStage ? { progressStage: args.progressStage } : {}),
   };
   await jobRef(uid, jobId).set(job);
   await dispatchRender(uid, jobId);
@@ -334,8 +346,9 @@ export function registerRenderJobRoutes(app: Express): void {
         clientError(res, "Unknown render.", 404);
         return;
       }
-      const snap = await projectRef(uid, job.projectId).get();
-      const raw = (snap.data() as { json?: string } | undefined)?.json;
+      const raw = job.snapshotId
+        ? await readOrderSnapshot(uid, job.projectId, job.snapshotId)
+        : ((await projectRef(uid, job.projectId).get()).data() as { json?: string } | undefined)?.json;
       if (!raw) {
         clientError(res, "We couldn't find that book.", 404);
         return;
@@ -418,7 +431,7 @@ export function registerRenderJobRoutes(app: Express): void {
 }
 
 /** Keep only document requests we recognise, with the numbers they need. */
-function parseDocuments(input: unknown): DocumentRequest[] {
+export function parseDocuments(input: unknown): DocumentRequest[] {
   if (!Array.isArray(input)) return [];
   const out: DocumentRequest[] = [];
   for (const raw of input.slice(0, 4)) {
@@ -492,6 +505,7 @@ async function renderJob(uid: string, jobId: string): Promise<void> {
   if (!job || job.status === "done") return;
 
   const started = Date.now();
+  let pagesTotal = 0;
   const progress = async (step: string, done?: number, total?: number) => {
     await ref.set(
       {
@@ -502,6 +516,10 @@ async function renderJob(uid: string, jobId: string): Promise<void> {
       },
       { merge: true },
     );
+    if (total !== undefined) pagesTotal = total;
+    if (job.printPrepId && job.progressStage && done !== undefined && pagesTotal > 0) {
+      await mirrorRenderProgress(uid, job.printPrepId, job.progressStage, done, pagesTotal);
+    }
   };
 
   // Fetched once per job: the admin-configured fixed edge for the backcover
@@ -636,7 +654,9 @@ async function renderJob(uid: string, jobId: string): Promise<void> {
       domain: job.printPrepId ? "print" : "studio",
       event: job.printPrepId ? "print.prep.render_failed" : "render.book.failed",
       message: job.printPrepId
-        ? `Print-resolution render failed (the order will use its standard files): ${message}`
+        ? job.progressStage === "pages"
+          ? `An order's print files failed to render (print preparation retries or flags it): ${message}`
+          : `Print-resolution render failed (the order will use its standard files): ${message}`
         : `Book PDF render failed: ${message}`,
       uid,
       projectId: job.projectId,
@@ -657,6 +677,20 @@ async function renderJob(uid: string, jobId: string): Promise<void> {
   } finally {
     await browser?.close().catch(() => undefined);
   }
+}
+
+/** Page-by-page progress of an order's render, on the customer's own payment record. Best-effort. */
+async function mirrorRenderProgress(
+  uid: string,
+  paymentId: string,
+  stage: CustomerPrepStage,
+  done: number,
+  total: number,
+): Promise<void> {
+  await getFirestore()
+    .doc(`users/${uid}/payments/${paymentId}`)
+    .set({ printPrep: { stage, done: Math.min(done, total), total } }, { merge: true })
+    .catch((err) => logger.warn("[render] couldn't mirror progress to the customer", { paymentId, err: String(err) }));
 }
 
 /**

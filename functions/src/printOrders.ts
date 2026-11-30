@@ -66,6 +66,7 @@ export type OrderEventType =
   | "files_progress"
   | "files_ready"
   | "files_fallback"
+  | "files_failed"
   | "placing"
   | "placement_failed"
   | "placed"

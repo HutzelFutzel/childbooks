@@ -6,6 +6,10 @@
  * upscales the book's pictures to what their place on the page needs and
  * re-renders the book with them:
  *
+ *   pages      → only for an order paid before its files existed: render the
+ *                standard files from the book as paid for, and check them.
+ *                The one stage with nothing to fall back to — it ends in
+ *                `failed`, and placement flags the order for a person
  *   planning   → which pictures, how big (measured by the render page; a
  *                measuring-only render if the order's render didn't record it)
  *   upscaling  → one Cloud Task per picture (AI service → Lanczos, verified)
@@ -14,8 +18,8 @@
  *   ready      → the order is placed with the print-resolution files
  *
  * The rule everything here serves: the customer never waits on it and never
- * sees it fail. They were sold a book whose standard files passed preflight at
- * checkout, so every failure, timeout, edit, outage or bug ends in `fallback`
+ * sees it fail. Once the standard files exist (checked at checkout, or by
+ * `pages`), every failure, timeout, edit, outage or bug ends in `fallback`
  * — the order is placed with those files, exactly as it would have been before
  * this existed. Concretely:
  *
@@ -65,7 +69,7 @@ import {
   type OrderEventType,
 } from "./printOrders";
 import { readPrintPrepDays, recordPrintPrepSpend } from "./printPrepStats";
-import { readPrintRenderJob, startPrintRenderJob } from "./renderJobs";
+import { readPrintRenderJob, startPrintRenderJob, type CustomerPrepStage } from "./renderJobs";
 import { cachedDocumentUrl, readRenderIndex, type DocumentRequest } from "./renders";
 import { ALL_SECRETS } from "./secrets";
 import { blobBucket, downloadBlob, ensureAdmin } from "./storage";
@@ -208,6 +212,10 @@ export interface PrintPrepDoc {
   printSku: string;
   baseSku: string;
   status: PrintPrepStatus;
+  /** The book as paid for; every render of this run reads it (see `orderSnapshots`). */
+  snapshotId?: string | null;
+  /** The standard files' render request, when they didn't exist at checkout (status `pages`). */
+  standardDocuments?: DocumentRequest[] | null;
   /** Indexed: the sweep's query. */
   active: boolean;
   startedAt: number;
@@ -305,6 +313,7 @@ async function syncOrder(
 async function mirrorToCustomer(
   doc: Pick<PrintPrepDoc, "uid" | "paymentId" | "startedAt" | "deadlineAt">,
   state: "preparing" | "done",
+  progress?: { stage: CustomerPrepStage; done: number; total: number },
 ): Promise<void> {
   if (!doc.uid) return;
   await db()
@@ -316,6 +325,7 @@ async function mirrorToCustomer(
           startedAt: doc.startedAt,
           deadlineAt: doc.deadlineAt,
           finishedAt: state === "done" ? Date.now() : null,
+          ...(progress ?? {}),
         },
         updatedAt: FieldValue.serverTimestamp(),
       },
@@ -443,7 +453,8 @@ async function releaseStep(paymentId: string): Promise<void> {
 
 // ---- Settling ---------------------------------------------------------------------
 
-type Outcome = "ready" | "fallback" | "skipped";
+/** `failed`: the standard files themselves couldn't be made, so there is nothing to fall back to. */
+type Outcome = "ready" | "fallback" | "skipped" | "failed";
 
 /**
  * End the run. Exactly one caller wins (transaction on `active`); the winner
@@ -464,7 +475,9 @@ async function settlePrintPrep(
     const message =
       outcome === "ready"
         ? "Print-resolution files ready"
-        : `${outcome === "fallback" ? "Falling back to the standard files" : "Standard files"}${reason ? `: ${reason}` : ""}`;
+        : outcome === "failed"
+          ? `The print files couldn't be made${reason ? `: ${reason}` : ""}`
+          : `${outcome === "fallback" ? "Falling back to the standard files" : "Standard files"}${reason ? `: ${reason}` : ""}`;
     const next: PrintPrepDoc = {
       ...cur,
       status: outcome,
@@ -542,6 +555,16 @@ async function settlePrintPrep(
         meta: { paymentId, uid: doc.uid, projectId: doc.projectId, ...context },
       }).catch(() => undefined);
       await syncOrder(doc, "files_fallback", `Standard files: ${reason ?? "unknown reason"}`, { data: context });
+    } else if (outcome === "failed") {
+      // Placement refuses an order without files and flags it for a person; this is the why.
+      void log.error({
+        source: "worker",
+        domain: "print",
+        event: "print.prep.files_failed",
+        message: `The print files for order ${paymentId} couldn't be made: ${reason ?? "unknown reason"}.`,
+        context,
+      });
+      await syncOrder(doc, "files_failed", `Print files couldn't be made: ${reason ?? "unknown reason"}`, { data: context });
     } else {
       void log.info({
         source: "worker",
@@ -613,7 +636,8 @@ export async function printFilesForPlacement(payment: AdminPaymentRecord): Promi
 
     if (payment.status !== "paid") return standard;
     const settings = await getPrintPrepSettings();
-    if (!settings.enabled) return standard;
+    // Without its standard files the order has nothing to print, whatever the settings say.
+    if (!settings.enabled && !standardFilesPending(payment)) return standard;
 
     const created = await startPrintPrep(payment, settings);
     if (created) return { wait: true };
@@ -633,28 +657,47 @@ export async function printFilesForPlacement(payment: AdminPaymentRecord): Promi
   }
 }
 
+/** The order was paid before its files existed: they are rendered after payment (status `pages`). */
+function standardFilesPending(payment: AdminPaymentRecord): boolean {
+  const plan = payment.fulfillment;
+  return Boolean(
+    plan?.printPrep?.documents?.length && (!plan.sourceFileUrls?.interior || !plan.sourceFileUrls?.cover),
+  );
+}
+
+/** How long the standard files may take after payment before the order is flagged instead. */
+const PAGES_DEADLINE_MS = 30 * 60_000;
+
 async function gateOn(doc: PrintPrepDoc, standard: PlacementFiles): Promise<PlacementFiles> {
   if (doc.status === "ready" && doc.files) {
     return { wait: false, files: doc.files, printResolution: true };
   }
   if (!doc.active) return standard;
   if (Date.now() >= doc.deadlineAt) {
-    const minutes = Math.round((doc.deadlineAt - doc.startedAt) / 60_000);
-    await settlePrintPrep(doc.paymentId, "fallback", `not ready within ${minutes} minutes (stopped while ${doc.status})`, {
-      place: false,
-    });
+    await settlePastDeadline(doc, false);
     return standard;
   }
   await schedulePrintPrepStep(doc.paymentId, 0);
   return { wait: true };
 }
 
+/** The deadline passed: the standard files if there are any, else nothing to print. */
+async function settlePastDeadline(doc: PrintPrepDoc, place: boolean): Promise<void> {
+  const minutes = Math.round((doc.deadlineAt - doc.startedAt) / 60_000);
+  const reason = `not ready within ${minutes} minutes (stopped while ${doc.status})`;
+  await settlePrintPrep(doc.paymentId, doc.status === "pages" ? "failed" : "fallback", reason, { place });
+}
+
 async function startPrintPrep(payment: AdminPaymentRecord, settings: PrintPrepSettings): Promise<boolean> {
   const recipe = payment.fulfillment!.printPrep!;
   const now = Date.now();
   const startedAt = Math.min(now, payment.paidAt ?? now);
+  const pages = standardFilesPending(payment);
   // The deadline counts from payment: a webhook that arrives late must not buy extra time.
-  const deadlineAt = Math.max(now + 5 * 60_000, printPrepDeadline(startedAt, settings));
+  // Rendering the standard files has its own; upscaling's starts once they exist.
+  const deadlineAt = pages
+    ? Math.max(now + 5 * 60_000, startedAt + PAGES_DEADLINE_MS)
+    : Math.max(now + 5 * 60_000, printPrepDeadline(startedAt, settings));
   const doc: PrintPrepDoc = {
     paymentId: payment.id,
     uid: payment.ownerUid,
@@ -666,7 +709,9 @@ async function startPrintPrep(payment: AdminPaymentRecord, settings: PrintPrepSe
     pages: recipe.pages,
     printSku: recipe.printSku,
     baseSku: recipe.baseSku,
-    status: "planning",
+    status: pages ? "pages" : "planning",
+    snapshotId: recipe.snapshotId ?? null,
+    standardDocuments: pages ? recipe.documents ?? null : null,
     active: true,
     startedAt,
     deadlineAt,
@@ -686,7 +731,7 @@ async function startPrintPrep(payment: AdminPaymentRecord, settings: PrintPrepSe
     stepErrors: 0,
     leaseUntil: 0,
     wakeAgain: false,
-    timeline: [{ at: now, message: "Preparing print-resolution files" }],
+    timeline: [{ at: now, message: pages ? "Rendering the book's print files" : "Preparing print-resolution files" }],
   };
   if (!doc.projectId) return false;
   try {
@@ -709,7 +754,7 @@ async function startPrintPrep(payment: AdminPaymentRecord, settings: PrintPrepSe
     projectId: doc.projectId,
     paymentId: payment.id,
   });
-  await syncOrder(doc, "files_preparing", "Preparing print-resolution files");
+  await syncOrder(doc, "files_preparing", pages ? "Rendering the book's print files" : "Preparing print-resolution files");
   await schedulePrintPrepStep(payment.id, 0);
   return true;
 }
@@ -739,9 +784,12 @@ export async function advancePrintPrep(paymentId: string): Promise<void> {
         context: { status: doc.status, errors },
       });
       if (errors >= MAX_STEP_ERRORS) {
-        await settlePrintPrep(paymentId, "fallback", `preparation kept failing while ${doc.status}: ${errText(err)}`, {
-          place: true,
-        });
+        await settlePrintPrep(
+          paymentId,
+          doc.status === "pages" ? "failed" : "fallback",
+          `preparation kept failing while ${doc.status}: ${errText(err)}`,
+          { place: true },
+        );
       } else {
         await prepRef(paymentId).set({ stepErrors: errors }, { merge: true }).catch(() => undefined);
         await schedulePrintPrepStep(paymentId, 30 * errors);
@@ -754,10 +802,7 @@ export async function advancePrintPrep(paymentId: string): Promise<void> {
 
 async function step(doc: PrintPrepDoc): Promise<void> {
   if (Date.now() >= doc.deadlineAt) {
-    const minutes = Math.round((doc.deadlineAt - doc.startedAt) / 60_000);
-    await settlePrintPrep(doc.paymentId, "fallback", `not ready within ${minutes} minutes (stopped while ${doc.status})`, {
-      place: true,
-    });
+    await settlePastDeadline(doc, true);
     return;
   }
   const payment = await getAdminPayment(doc.paymentId);
@@ -774,6 +819,7 @@ async function step(doc: PrintPrepDoc): Promise<void> {
     return;
   }
   const settings = await getPrintPrepSettings();
+  if (doc.status === "pages") return pagesStep(doc, settings);
   if (!settings.enabled) {
     await settlePrintPrep(doc.paymentId, "skipped", "print preparation was switched off", { place: true });
     return;
@@ -797,6 +843,93 @@ function documentsFor(doc: PrintPrepDoc, requests: Record<string, DocumentReques
   if (!cover) return null;
   const interior: DocumentRequest = requests[doc.interiorKey] ?? { kind: "interior", padToPages: doc.pages };
   return [interior, cover];
+}
+
+/**
+ * The standard files, for an order paid before they existed: rendered from the
+ * book as it was paid for, then put through the same check the checkout runs
+ * on files it already has. Unlike every later stage there is nothing to fall
+ * back to, so a failure ends in `failed` and placement flags the order.
+ */
+async function pagesStep(doc: PrintPrepDoc, settings: PrintPrepSettings): Promise<void> {
+  const documents = doc.standardDocuments;
+  if (!documents?.length) {
+    await settlePrintPrep(doc.paymentId, "failed", "the order has no render request for its files", { place: true });
+    return;
+  }
+  // Rendered by this run, or by an order of the same version in the meantime.
+  const [interiorRaw, cover] = await Promise.all([
+    cachedDocumentUrl(doc.uid, doc.fingerprint, doc.interiorKey),
+    cachedDocumentUrl(doc.uid, doc.fingerprint, doc.coverKey),
+  ]);
+  if (!interiorRaw || !cover) {
+    const job = doc.renderJobId ? await readPrintRenderJob(doc.uid, doc.renderJobId) : null;
+    const alive = job && (job.status === "pending" || job.status === "running") && Date.now() - job.updatedAt < RENDER_STALL_MS;
+    if (alive) return;
+    if (doc.renderJobId) {
+      const why =
+        job?.status === "done"
+          ? "the render finished without its documents"
+          : job?.error ?? (job ? "the render stalled" : "the render job disappeared");
+      if (doc.renderAttempts >= MAX_RENDER_ATTEMPTS) {
+        await settlePrintPrep(doc.paymentId, "failed", `the book couldn't be rendered: ${why}`, { place: true });
+        return;
+      }
+    }
+    const jobId = await startPrintRenderJob(doc.uid, {
+      projectId: doc.projectId,
+      fingerprint: doc.fingerprint,
+      documents,
+      printPrepId: doc.paymentId,
+      snapshotId: doc.snapshotId,
+      progressStage: "pages",
+    });
+    await patchPrep(
+      doc.paymentId,
+      { renderJobId: jobId, renderAttempts: doc.renderAttempts + 1 },
+      `Rendering the book (attempt ${doc.renderAttempts + 1})`,
+    );
+    return;
+  }
+
+  const interior = await padInteriorToPages(interiorRaw, doc.pages);
+  const problems = await preflightPrintFiles({
+    interiorUrl: interior,
+    coverUrl: cover,
+    printSku: doc.printSku,
+    baseSku: doc.baseSku,
+    pages: doc.pages,
+  });
+  if (problems.length > 0) {
+    await settlePrintPrep(doc.paymentId, "failed", `the print files failed the print check: ${problems.join("; ")}`, {
+      place: true,
+    });
+    return;
+  }
+  // From here on they are the order's standard files, exactly as if checkout had found them.
+  await db()
+    .doc(`payments/${doc.paymentId}`)
+    .set({ fulfillment: { sourceFileUrls: { interior, cover } } }, { merge: true });
+  if (!settings.enabled) {
+    await settlePrintPrep(doc.paymentId, "skipped", "print preparation is switched off", { place: true });
+    return;
+  }
+
+  // Upscaling gets its usual time, counted from now rather than from payment.
+  const now = Date.now();
+  const deadlineAt = Math.max(now + 5 * 60_000, printPrepDeadline(now, settings));
+  await db()
+    .doc(`payments/${doc.paymentId}`)
+    .set({ printPrepUntil: deadlineAt + STRANDED_GRACE_MS }, { merge: true })
+    .catch(() => undefined);
+  const next = await patchPrep(
+    doc.paymentId,
+    { status: "planning", deadlineAt, renderJobId: null, renderAttempts: 0 },
+    "Print files ready; preparing print resolution",
+  );
+  await mirrorToCustomer(next, "preparing");
+  await syncOrder(next, "files_progress", "Print files ready; preparing print resolution", { onlyIfChanged: true });
+  await planStep(next, settings);
 }
 
 async function planStep(doc: PrintPrepDoc, settings: PrintPrepSettings): Promise<void> {
@@ -840,6 +973,7 @@ async function planStep(doc: PrintPrepDoc, settings: PrintPrepSettings): Promise
       documents,
       printPrepId: doc.paymentId,
       probeOnly: true,
+      snapshotId: doc.snapshotId,
     });
     await patchPrep(
       doc.paymentId,
@@ -912,7 +1046,9 @@ async function upscalingStep(doc: PrintPrepDoc): Promise<void> {
     changed = true;
   }
   if (changed) images = await loadImages(doc.paymentId);
-  if (images.some((i) => i.status === "pending")) return;
+  const settled = images.filter((i) => i.status !== "pending").length;
+  await mirrorToCustomer(doc, "preparing", { stage: "pictures", done: settled, total: images.length });
+  if (settled < images.length) return;
 
   const done = images.filter((i) => i.status === "done" && i.path);
   if (done.length === 0) {
@@ -952,6 +1088,8 @@ async function startRender(
     printPrepId: doc.paymentId,
     blobOverrides: Object.fromEntries(done.map((i) => [i.blobId, i.path!])),
     storeAs: hiresFingerprint,
+    snapshotId: doc.snapshotId,
+    progressStage: "print",
   });
   const next = await patchPrep(
     doc.paymentId,
@@ -1487,7 +1625,7 @@ export function registerPrintPrepAdminRoutes(app: Express): void {
       if (!payment.fulfillment?.printPrep) return fail(res, 409, "This order's files didn't come from a server render, so they can't be prepared.");
       if (payment.status !== "paid") return fail(res, 409, "Only a paid, unrefunded order can be prepared.");
       const settings = await getPrintPrepSettings(true);
-      if (!settings.enabled) return fail(res, 409, "Print preparation is switched off.");
+      if (!settings.enabled && !standardFilesPending(payment)) return fail(res, 409, "Print preparation is switched off.");
       const by = await actorOf(req);
       const current = await readPrep(payment.id);
       if (current?.active) return fail(res, 409, "Preparation is already running for this order.");
@@ -1518,6 +1656,9 @@ export function registerPrintPrepAdminRoutes(app: Express): void {
       const ctx = await orderFor(req, res);
       if (!ctx) return;
       const { record, payment } = ctx;
+      if (standardFilesPending(payment)) {
+        return fail(res, 409, "This order's standard files haven't been made yet; restart preparation instead.");
+      }
       const by = await actorOf(req);
       const settled = await settlePrintPrep(payment.id, "fallback", `${by} chose the standard files`, { place: false, by });
       if (!settled) {

@@ -22,7 +22,15 @@ import type Stripe from "stripe";
 import { serverConfig } from "./config";
 import { isAnonymousToken, isVerifiedToken, requireAuth, type AuthedRequest } from "./auth";
 import { createAdminAssetHost, printFileUnreachableReason } from "./assets";
-import { cachedDocumentPath, cachedDocumentUrl, documentKey, invalidateCachedDocument } from "./renders";
+import {
+  cachedDocumentPath,
+  cachedDocumentUrl,
+  documentKey,
+  invalidateCachedDocument,
+  type DocumentRequest,
+} from "./renders";
+import { parseDocuments } from "./renderJobs";
+import { snapshotBookForOrder } from "./orderSnapshots";
 import { padInteriorToPages, preflightPrintFiles } from "./printPreflight";
 import { planPageCount } from "../../books-frontend/src/core/print/pageCountPlan";
 import { fulfillmentProvider } from "./lulu";
@@ -303,6 +311,11 @@ interface CheckoutBody {
    * absent — a reorder of an unchanged book uploads nothing at all.
    */
   fingerprint?: string;
+  /**
+   * How to render the interior and cover (`AssembleRequest`s) when they aren't
+   * cached yet. The order is then paid at once and rendered after payment.
+   */
+  documents?: unknown;
   /**
    * The quote the customer was shown and approved. Checkout charges THIS quote —
    * it is refused unless it is theirs, unexpired, and was made for exactly this
@@ -1030,6 +1043,8 @@ interface PrintCheckoutArgs {
   /** Which way the customer decided it (see `FulfillmentPlan.addressChoice`). */
   addressChoice?: "suggested" | "entered";
   sourceFileUrls: { interior?: string; cover?: string };
+  /** The files don't exist yet: print preparation renders them after payment (`sourceFileUrls` is empty). */
+  filesAfterPayment?: boolean;
   /** How to rebuild the files at print resolution after payment (see `FulfillmentPlan.printPrep`). */
   printPrep?: FulfillmentPlan["printPrep"];
   merchantReference: string | null;
@@ -2020,7 +2035,7 @@ async function createPrintCheckout(args: PrintCheckoutArgs): Promise<PrintChecko
   // taken used to leave that code held until its session would have expired.
   const unreachable = (
     await Promise.all(
-      (["interior", "cover"] as const).map(async (part) => {
+      (args.filesAfterPayment ? [] : (["interior", "cover"] as const)).map(async (part) => {
         const url = args.sourceFileUrls[part];
         if (!url) return `${part} file is missing`;
         const reason = await printFileUnreachableReason(url);
@@ -2511,14 +2526,11 @@ export function registerStripeUserRoutes(app: Express): void {
         return;
       }
 
-      // Print files must be hosted BEFORE payment; the webhook places the order
-      // from these URLs (it has no access to the blobs).
-      //
       // A cached render is preferred over anything the client sent: it was
       // assembled server-side from the same rasters the digital edition uses,
       // so reusing it is both cheaper and the only way the two editions stay
       // identical for a book that hasn't changed.
-      const sourceFileUrls: { interior?: string; cover?: string } = {};
+      let sourceFileUrls: { interior?: string; cover?: string } = {};
       if (body.fingerprint) {
         const [interior, cover] = await Promise.all([
           cachedDocumentUrl(uid, body.fingerprint, documentKey("interior")),
@@ -2527,16 +2539,55 @@ export function registerStripeUserRoutes(app: Express): void {
         if (interior) sourceFileUrls.interior = interior;
         if (cover) sourceFileUrls.cover = cover;
       }
+      const serverRendered = Boolean(body.fingerprint) && !(body.assets?.length);
+
+      // Files that don't exist yet aren't waited for: the customer pays now and
+      // print preparation renders them after payment (its `pages` stage) from
+      // the request below. Files that DO exist are still checked before charging.
+      let filesAfterPayment: DocumentRequest[] | null = null;
+      if (serverRendered && !(sourceFileUrls.interior && sourceFileUrls.cover)) {
+        const requested = parseDocuments(body.documents);
+        const interior = requested.find((d) => d.kind === "interior");
+        const cover = requested.find((d) => d.kind === "cover");
+        if (!interior || interior.padToPages !== pages || !cover || cover.sku !== printSku || cover.padToPages !== pages) {
+          clientError(res, "Your book needs to be prepared for printing again. Please close this and try ordering once more.");
+          return;
+        }
+        filesAfterPayment = [interior, cover];
+        sourceFileUrls = {};
+      }
+
+      // Every later render of this order reads the book as it is now, so an
+      // edit after paying changes the next order and never this one.
+      let snapshotId: string | null = null;
+      if (serverRendered) {
+        const projectId = body.merchantReference?.trim();
+        const snapshot = projectId ? await snapshotBookForOrder(uid, projectId, body.fingerprint!) : null;
+        if (!snapshot?.ok) {
+          clientError(
+            res,
+            snapshot?.reason === "changed"
+              ? "Your latest changes are still being saved. Please try again in a moment."
+              : "We couldn't find that book.",
+            409,
+          );
+          return;
+        }
+        snapshotId = snapshot.snapshotId;
+      }
+
       // Only files the server rendered can be re-rendered at print resolution.
       const printPrep =
-        body.fingerprint && sourceFileUrls.interior && sourceFileUrls.cover && !(body.assets?.length)
+        serverRendered && (filesAfterPayment || (sourceFileUrls.interior && sourceFileUrls.cover))
           ? {
-              fingerprint: body.fingerprint,
+              fingerprint: body.fingerprint!,
               interiorKey: documentKey("interior"),
               coverKey: documentKey("cover", { sku: printSku, pages }),
               pages,
               printSku,
               baseSku: product.provider.sku,
+              snapshotId,
+              documents: filesAfterPayment,
             }
           : null;
 
@@ -2549,7 +2600,7 @@ export function registerStripeUserRoutes(app: Express): void {
         if (a.printArea === "cover") sourceFileUrls.cover = url;
         else sourceFileUrls.interior = url;
       }
-      if (!sourceFileUrls.interior || !sourceFileUrls.cover) {
+      if (!filesAfterPayment && (!sourceFileUrls.interior || !sourceFileUrls.cover)) {
         // Reached when a cached render was expected but has since been evicted
         // (or never finished assembling). Say so: the fix is to render again,
         // which is what re-opening the order dialog does.
@@ -2567,14 +2618,17 @@ export function registerStripeUserRoutes(app: Express): void {
       // hitting the same file forever.
       // A file one or two sheets short is finished here rather than refused —
       // the blank pages the customer was told about are added at the end.
-      sourceFileUrls.interior = await padInteriorToPages(sourceFileUrls.interior, pages);
-      const fileProblems = await preflightPrintFiles({
-        interiorUrl: sourceFileUrls.interior,
-        coverUrl: sourceFileUrls.cover,
-        printSku,
-        baseSku: product.provider.sku,
-        pages,
-      });
+      if (sourceFileUrls.interior) sourceFileUrls.interior = await padInteriorToPages(sourceFileUrls.interior, pages);
+      const fileProblems =
+        filesAfterPayment || !sourceFileUrls.interior || !sourceFileUrls.cover
+          ? []
+          : await preflightPrintFiles({
+              interiorUrl: sourceFileUrls.interior,
+              coverUrl: sourceFileUrls.cover,
+              printSku,
+              baseSku: product.provider.sku,
+              pages,
+            });
       if (fileProblems.length > 0) {
         console.error(`[stripe] checkout blocked — print files don't match the order (${printSku}, ${pages}p): ${fileProblems.join("; ")}`);
         if (body.fingerprint) {
@@ -2618,6 +2672,7 @@ export function registerStripeUserRoutes(app: Express): void {
             ? body.addressChoice
             : undefined,
         sourceFileUrls,
+        filesAfterPayment: filesAfterPayment != null,
         printPrep,
         merchantReference: body.merchantReference ?? null,
         foilStamp: body.foilStamp ?? null,
@@ -4047,6 +4102,14 @@ export async function fulfillPaidOrder(paymentId: string): Promise<void> {
   );
 
   try {
+    // An order paid before its files existed whose render or check then failed
+    // (see print preparation's `pages`): nothing to print, and retrying won't make it.
+    if (!files.files.interior || !files.files.cover) {
+      throw new FulfillmentError("The print files for this order couldn't be made; it needs a reprint or a refund.", {
+        kind: "validation",
+        provider: "lulu",
+      });
+    }
     // The provider needs a contact address. Plans created before the checkout
     // started defaulting it have none, so fill it from the buyer's account here.
     if (!draft.recipient.email?.trim()) {

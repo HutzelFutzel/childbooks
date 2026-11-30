@@ -40,6 +40,7 @@ import {
 import {
   FULFILLMENT_STATUS,
   PREPARING_FILES_STATUS,
+  PREP_STAGE_LABEL,
   fulfillmentStatusOf,
   orderStatusDetail,
 } from "../books-frontend/src/ui/checkout/orderStatus";
@@ -191,6 +192,20 @@ assert.equal(filesStuck.attention?.reason, "files_not_ready", "Past the deadline
 const fellBack = applyPatch(preparing, { printPrep: prep("fallback", T0 + H) }, T0 + H);
 assert.equal(fellBack.state, "paid", "A settled preparation hands the order back to placement.");
 
+// Paid before its files existed: rendering them is part of preparing, and a
+// failure has no standard files to fall back to — placement then flags it.
+const rendering = order([paid(), { at: T0 + 60_000, patch: { printPrep: prep("pages") } }]);
+assert.equal(rendering.state, "preparing_files", "Rendering an order's files after payment is preparing them.");
+assert.equal(applyPatch(rendering, {}, deadline - 60_000).needsAttention, false, "…and inside its deadline nobody is paged.");
+const noFiles = order([
+  paid(),
+  { at: T0 + 60_000, patch: { printPrep: prep("pages") } },
+  { at: T0 + H, patch: { printPrep: prep("failed", T0 + H) } },
+  { at: T0 + H, patch: { fulfillmentState: "failed", attempts: 1, lastError: "The print files for this order couldn't be made" } },
+]);
+assert.equal(noFiles.state === "preparing_files", false, "A failed render is settled, not still preparing.");
+assert.equal(noFiles.attention?.reason, "placement_failed", "No files to print is a person's job, at once.");
+
 const settings = { minUpscaleRatio: 1.15, maxUpscaleRatio: 6, maxOutputMegapixels: 24 };
 assert.equal(upscaleTargetFor({ scale: 1.1, naturalWidth: 1536, naturalHeight: 1024 }, settings), null, "Nearly sharp enough is left alone.");
 const t2 = upscaleTargetFor({ scale: 1.9, naturalWidth: 1536, naturalHeight: 1024 }, settings)!;
@@ -215,6 +230,9 @@ assert.equal(fulfillmentStatusOf(customerPayment("placed", "preparing")), FULFIL
 assert.equal(orderStatusDetail(customerPayment("pending", "preparing"), null), PREPARING_FILES_STATUS.detail);
 for (const s of [PREPARING_FILES_STATUS, ...Object.values(FULFILLMENT_STATUS)]) {
   assert.ok(!/lulu/i.test(`${s.label} ${s.detail}`), "Customer wording never names the print provider.");
+}
+for (const label of Object.values(PREP_STAGE_LABEL)) {
+  assert.ok(label && !/lulu|upscal|render/i.test(label), "Preparation stages are named in the customer's words.");
 }
 
 // --- The provider: recovery never returns a dead job; creation needs an email --------

@@ -410,7 +410,7 @@
       "fulfillment": {
         "preparing": {
           "label": "Dein Buch wird druckfertig gemacht",
-          "detail": "Wir bereiten deine Bilder in voller Druckauflösung vor, bevor dein Buch in die Druckerei geht. Das kann bis zu einer Stunde dauern – du musst diese Seite nicht geöffnet lassen."
+          "detail": "Wir bereiten die Seiten und Bilder deines Buchs in voller Druckauflösung vor, bevor es in die Druckerei geht. Das kann bis zu einer Stunde dauern – du musst diese Seite nicht geöffnet lassen."
         },
         "pending": {
           "label": "Wird an die Druckerei geschickt",

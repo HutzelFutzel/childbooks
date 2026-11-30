@@ -7,7 +7,7 @@
  * screens concludes something has gone wrong.
  */
 import type { OrderRecord, OrderStage } from "../../core/fulfillment/types";
-import type { FulfillmentState, UserPaymentRecord } from "../../platform/payments";
+import type { FulfillmentState, PrintPrepProgress, UserPaymentRecord } from "../../platform/payments";
 
 export interface StatusDescriptor {
   label: string;
@@ -66,15 +66,23 @@ export const FULFILLMENT_STATUS: Record<
 };
 
 /**
- * A paid order whose files are still being brought up to full print resolution.
- * It runs entirely on our side, so the wording says the page needn't stay open.
+ * A paid order whose print files are still being made: its pages rendered, its
+ * pictures brought up to full print resolution. It runs entirely on our side,
+ * so the wording says the page needn't stay open.
  */
 export const PREPARING_FILES_STATUS: (typeof FULFILLMENT_STATUS)[FulfillmentState] = {
   label: "Getting your book print-ready",
   detail:
-    "We're preparing your pictures at full print resolution before your book goes to the press. " +
+    "We're preparing your book's pages and pictures at full print resolution before it goes to the press. " +
     "This can take up to an hour — you don't need to keep this page open.",
   tone: "info",
+};
+
+/** What each stage of that preparation is called, for the progress shown under it. */
+export const PREP_STAGE_LABEL: Record<PrintPrepProgress["stage"], string> = {
+  pages: "Laying out your pages",
+  pictures: "Sharpening your pictures",
+  print: "Building the print files",
 };
 
 /** The fulfillment wording for a payment, with file preparation as its own step. */

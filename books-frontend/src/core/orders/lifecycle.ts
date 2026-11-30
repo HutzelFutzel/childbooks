@@ -134,15 +134,18 @@ export const ATTENTION_THRESHOLDS = {
 
 /** Where the print-resolution preparation of a paid order stands. */
 export type PrintPrepStatus =
+  | "pages" // rendering the standard files, which didn't exist at checkout
   | "planning"
   | "upscaling"
   | "rendering"
   | "verifying"
   | "ready" // print-resolution files are in place
   | "fallback" // placed (or placing) with the standard files
-  | "skipped"; // nothing to prepare (disabled, no cached render, already sharp)
+  | "skipped" // nothing to prepare (disabled, no cached render, already sharp)
+  | "failed"; // the standard files couldn't be made: nothing to print, a person must act
 
 export const ACTIVE_PRINT_PREP_STATUSES: ReadonlySet<PrintPrepStatus> = new Set<PrintPrepStatus>([
+  "pages",
   "planning",
   "upscaling",
   "rendering",
@@ -150,6 +153,8 @@ export const ACTIVE_PRINT_PREP_STATUSES: ReadonlySet<PrintPrepStatus> = new Set<
 ]);
 
 export const PRINT_PREP_STATUS_LABEL: Record<PrintPrepStatus, string> = {
+  pages: "Rendering the book",
+  failed: "Print files couldn't be made",
   planning: "Measuring pictures",
   upscaling: "Upscaling pictures",
   rendering: "Rendering at print resolution",

@@ -410,7 +410,7 @@
       "fulfillment": {
         "preparing": {
           "label": "Getting your book print-ready",
-          "detail": "We're preparing your pictures at full print resolution before your book goes to the press. This can take up to an hour — you don't need to keep this page open."
+          "detail": "We're preparing your book's pages and pictures at full print resolution before it goes to the press. This can take up to an hour — you don't need to keep this page open."
         },
         "pending": {
           "label": "Sending to print",

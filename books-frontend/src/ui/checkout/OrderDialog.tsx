@@ -54,7 +54,7 @@ import { PAGE_TEMPLATES, type PageTemplate } from "../../core/book/pageTemplates
 import { renderFingerprint } from "../../core/print/fingerprint";
 import { interiorLeafPlan, physicalPageCount } from "../../core/print/pagePlan";
 import { preflightInterior } from "../../core/print/preflight";
-import { coverDocumentKey, fetchRenderAvailability, renderBook } from "../../platform/renders";
+import type { AssembleRequest } from "../../platform/renders";
 import { getCursor } from "../../core/versioning";
 import { illustrationUnits } from "../../state/bookUnits";
 import { unitIsDone } from "../../core/book/pageCompletion";
@@ -120,18 +120,6 @@ import {
 type Phase = "form" | "rendering" | "submitting";
 
 const MM_PER_IN = 25.4;
-
-/** How long the binding and the book must hold still before their print files are started. */
-const PREPARE_AFTER_MS = 1500;
-
-type PrintFilesProgress = (step: string, done?: number, total?: number) => void;
-
-interface PrintFilesJob {
-  promise: Promise<void>;
-  /** The latest progress, for a screen that starts watching part-way through. */
-  last: { step: string; done?: number; total?: number } | null;
-  listener: PrintFilesProgress | null;
-}
 
 const SHIPPING: { value: ShippingMethod; label: string }[] = [
   { value: "Budget", label: "Budget (slowest, cheapest)" },
@@ -390,24 +378,17 @@ export function OrderCheckout({
   const [codeVersion, setCodeVersion] = useState(0);
   // Why the last code didn't apply, as the server worded it.
   const [codeMessage, setCodeMessage] = useState<string | null>(null);
-  // Bumped when the customer leaves, or the dialog unmounts. Preparing the print
-  // files is a chain of awaits that ends in a redirect to payment; without this,
+  // Bumped when the customer leaves, or the dialog unmounts. Starting checkout
+  // is a chain of awaits that ends in a redirect to payment; without this,
   // pressing Back part-way through still carried on and sent them to Stripe from
   // a screen they had already left.
   const runRef = useRef(0);
-  const mountedRef = useRef(true);
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
+  useEffect(
+    () => () => {
       runRef.current += 1;
-    };
-  }, []);
-  // Print-file jobs by book version, binding and length. One is started in the
-  // background as soon as the book can be ordered, so the minute it takes is
-  // spent while the address is typed rather than after "Continue to payment".
-  const printFilesJobs = useRef(new Map<string, PrintFilesJob>());
-  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+    },
+    [],
+  );
   const [checkOpen, setCheckOpen] = useState(false);
   const [showLine2, setShowLine2] = useState(Boolean(DEV_PREFILL?.line2));
   const [showOptionalRegion, setShowOptionalRegion] = useState(false);
@@ -926,19 +907,6 @@ export function OrderCheckout({
     !requirementError &&
     !addressNeedsReview;
 
-  // The print files only depend on the book, its binding and its length, so
-  // they're started as soon as those can be ordered, not when the address is.
-  // Debounced so flicking through bindings doesn't start a render for each.
-  const printFilesWanted = phase === "form" && !drawing.busy && accessGate.ok && !requirementError;
-  useEffect(() => {
-    if (!printFilesWanted) return;
-    const timer = setTimeout(() => {
-      preparePrintFiles().promise.catch(() => undefined);
-    }, PREPARE_AFTER_MS);
-    return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [printFilesWanted, fingerprint, printSku, pageCount]);
-
   const checkoutBlockReason = drawing.busy
     ? busyReason(drawing)
     : !accessGate.ok
@@ -1031,76 +999,33 @@ export function OrderCheckout({
   }
 
   /**
-   * The print files for the book as it is now, in the chosen binding and
-   * length: already assembled, being assembled, or started here. Never started
-   * twice for the same key; a failed job is forgotten so the next ask retries.
+   * What the server renders for this order, if it hasn't already: the interior
+   * and the wraparound cover for the chosen binding and length. Nothing is
+   * rendered here — a book that isn't rendered yet is paid for straight away
+   * and rendered after payment, from a copy taken at checkout.
    */
-  function preparePrintFiles(): PrintFilesJob {
-    const key = `${fingerprint}|${printSku}|${pageCount}`;
-    const jobs = printFilesJobs.current;
-    const existing = jobs.get(key);
-    if (existing) return existing;
-
-    const job: PrintFilesJob = { promise: Promise.resolve(), last: null, listener: null };
-    const report = (step: string, done?: number, total?: number) => {
-      job.last = { step, done, total };
-      job.listener?.(step, done, total);
-    };
-    job.promise = (async () => {
-      report("Calculating cover size…");
-      const dims = await provider.getCoverDimensionsMm(printSku, pageCount);
-
-      // A book that hasn't changed since it was last ordered is already
-      // rendered and assembled on the server — the cover included, as long as
-      // the binding and page count still match the spine it was cut for.
-      // The server renders the SAVED book, so the last edit has to be on disk
-      // before it looks — otherwise it prints the version before this one.
-      report("Checking your book…");
-      await flushProjectSaves();
-      const availability = await fetchRenderAvailability(fingerprint);
-      const cached =
-        availability.interior &&
-        // The interior is padded to a binding's length, so one assembled for a
-        // different binding is the wrong file even when the cover matches.
-        availability.interiorPageCount === pageCount &&
-        availability.covers.includes(coverDocumentKey(printSku, pageCount));
-      if (cached) return;
-
-      // The panels are the book's own trim plus its outer bleed; the spine is
-      // whatever the provider's cover width leaves between them. Same split
-      // the renderer draws to, so the artwork lands where the fold is cut.
-      const { panelWidthIn, flapWidthIn } = buildCoverPlan(project, pages, undefined, {
-        coverHeightIn: dims.heightMm / MM_PER_IN,
-      });
-      await renderBook({
-        fingerprint,
-        projectId: project.id,
-        documents: [
-          { kind: "interior", padToPages: pageCount },
-          {
-            kind: "cover",
-            sku: printSku,
-            padToPages: pageCount,
-            cover: {
-              widthIn: dims.widthMm / MM_PER_IN,
-              heightIn: dims.heightMm / MM_PER_IN,
-              panelWidthIn,
-              ...(flapWidthIn > 0 ? { flapWidthIn } : {}),
-            },
-          },
-        ],
-        onProgress: report,
-        // The server job finishes either way; only the polling stops.
-        isCancelled: () => !mountedRef.current,
-      });
-      // Polling stopped because the dialog closed: the files may not be done.
-      if (!mountedRef.current) throw new Error("Order closed.");
-    })();
-    job.promise.catch(() => {
-      if (jobs.get(key) === job) jobs.delete(key);
+  async function printDocuments(): Promise<AssembleRequest[]> {
+    const dims = await provider.getCoverDimensionsMm(printSku, pageCount);
+    // The panels are the book's own trim plus its outer bleed; the spine is
+    // whatever the provider's cover width leaves between them. Same split
+    // the renderer draws to, so the artwork lands where the fold is cut.
+    const { panelWidthIn, flapWidthIn } = buildCoverPlan(project, pages, undefined, {
+      coverHeightIn: dims.heightMm / MM_PER_IN,
     });
-    jobs.set(key, job);
-    return job;
+    return [
+      { kind: "interior", padToPages: pageCount },
+      {
+        kind: "cover",
+        sku: printSku,
+        padToPages: pageCount,
+        cover: {
+          widthIn: dims.widthMm / MM_PER_IN,
+          heightIn: dims.heightMm / MM_PER_IN,
+          panelWidthIn,
+          ...(flapWidthIn > 0 ? { flapWidthIn } : {}),
+        },
+      },
+    ];
   }
 
   async function beginRender() {
@@ -1126,31 +1051,25 @@ export function OrderCheckout({
     }
     const run = ++runRef.current;
     const live = () => runRef.current === run;
-    const show = (step: string, done?: number, total?: number) => {
-      if (!live()) return;
-      setStatus(step);
-      setProgress(total && total > 0 ? { done: Math.min(done ?? 0, total), total } : null);
-    };
-    const job = preparePrintFiles();
     try {
       setPhase("rendering");
-      if (job.last) show(job.last.step, job.last.done, job.last.total);
-      else show("Preparing your book…");
-      job.listener = show;
-      await job.promise;
+      setStatus("Saving your book…");
+      // What prints is the SAVED book, so the last edit has to be on disk
+      // before checkout copies it.
+      await flushProjectSaves();
       if (!live()) return;
-      await placeOrder(run);
+      const documents = await printDocuments();
+      if (!live()) return;
+      await placeOrder(run, documents);
     } catch (err) {
       // They left; an error about a screen they've closed is just noise.
       if (!live()) return;
       setPhase("form");
       notify.error(err);
-    } finally {
-      if (job.listener === show) job.listener = null;
     }
   }
 
-  async function placeOrder(run: number) {
+  async function placeOrder(run: number, documents: AssembleRequest[]) {
     try {
       // Nothing is charged without a quote the customer was shown.
       if (!quote || !priceIsCurrent) throw new Error("We're still working out your price. Please try again in a moment.");
@@ -1161,8 +1080,8 @@ export function OrderCheckout({
         copies,
         recipient: recipient(),
         shippingMethod: shipping,
-        // No blobs: the print files were assembled server-side and are found
-        // by fingerprint.
+        // No blobs: the print files are assembled server-side and found by
+        // fingerprint (or rendered after payment from `documents`).
         pageCount,
         destinationCountry: country,
         currency,
@@ -1185,9 +1104,9 @@ export function OrderCheckout({
           country,
         });
       }
-      // Payment-gated: the backend prices the order, uploads the print files,
-      // and opens a Stripe Checkout Session. The print order is placed only
-      // AFTER Stripe confirms payment (via webhook). Redirect to Stripe.
+      // Payment-gated: the backend prices the order, checks the print files if
+      // they exist, and opens a Stripe Checkout Session. The print order is
+      // placed only AFTER Stripe confirms payment (via webhook). Redirect to Stripe.
       // Send the SAME (normalized) page count the price preview used so the
       // charge matches what the customer was quoted.
       const { url } = await startOrderCheckout({
@@ -1195,6 +1114,7 @@ export function OrderCheckout({
         pageCount,
         variant,
         fingerprint,
+        documents,
         addressConfirmed:
           !validation?.suggested || addressChoiceForSuggestion !== "unreviewed",
         addressChoice: recordedAddressChoice,
@@ -2171,37 +2091,6 @@ export function OrderCheckout({
                             {status}
                           </span>
                         </div>
-                        {phase === "rendering" && (
-                          <>
-                            <div
-                              role="progressbar"
-                              aria-valuemin={0}
-                              aria-valuemax={progress?.total ?? 1}
-                              aria-valuenow={progress?.done ?? 0}
-                              aria-label="Preparing print files"
-                              className="relative mt-2.5 h-1.5 overflow-hidden rounded-full bg-brand-100"
-                            >
-                              {progress ? (
-                                <motion.div
-                                  className="h-full rounded-full bg-brand-500"
-                                  initial={false}
-                                  animate={{ width: `${Math.round((progress.done / progress.total) * 100)}%` }}
-                                  transition={{ duration: 0.5, ease: EASE_OUT }}
-                                />
-                              ) : (
-                                <motion.div
-                                  className="absolute inset-y-0 w-1/3 rounded-full bg-brand-500"
-                                  animate={{ x: ["-100%", "300%"] }}
-                                  transition={{ duration: 1.4, ease: "easeInOut", repeat: Infinity }}
-                                />
-                              )}
-                            </div>
-                            <p className="mt-2 text-xs leading-relaxed text-brand-700/80">
-                              Preparing your print files takes about a minute. Please keep this tab open —
-                              you&apos;ll go straight to payment when it&apos;s done.
-                            </p>
-                          </>
-                        )}
                       </div>
                     </Collapse>
                   )}

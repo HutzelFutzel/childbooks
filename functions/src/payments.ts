@@ -22,6 +22,7 @@ import { toUsd } from "./finance";
 import { normalizeCountry, UNKNOWN_COUNTRY } from "../../books-frontend/src/core/analytics/markets";
 import type { BillingEnv } from "../../books-frontend/src/core/config/plans";
 import type { OrderDraft } from "../../books-frontend/src/core/fulfillment/types";
+import type { DocumentRequest } from "./renders";
 
 function db() {
   ensureAdmin();
@@ -142,7 +143,11 @@ export interface FulfillmentPlan {
       taxId?: string | null;
     };
   };
-  /** Public URLs of the already-uploaded print-ready files. */
+  /**
+   * Public URLs of the print-ready files. Empty at checkout when the book had
+   * not been rendered yet: print preparation renders it after payment (from
+   * `printPrep.documents`) and fills these in once the files pass the check.
+   */
   sourceFileUrls: { interior?: string; cover?: string };
   /**
    * Where the checkout's files came from, when they came from the server render
@@ -157,6 +162,10 @@ export interface FulfillmentPlan {
     pages: number;
     printSku: string;
     baseSku: string;
+    /** The book as paid for (see `orderSnapshots`); every render for this order reads it. */
+    snapshotId?: string | null;
+    /** What to render after payment when the files didn't exist at checkout (interior, cover). */
+    documents?: DocumentRequest[] | null;
   } | null;
   /**
    * What the customer decided when the carrier suggested a different version of

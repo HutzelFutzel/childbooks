@@ -13,6 +13,7 @@
 import { collection, onSnapshot, type Unsubscribe } from "firebase/firestore";
 import { getFirebaseAuth, getFirebaseDb } from "../lib/firebase";
 import { backendFetch } from "./backend";
+import type { AssembleRequest } from "./renders";
 import type {
   AddressValidation,
   OrderDraft,
@@ -57,10 +58,19 @@ export interface UserPaymentRecord {
    * the order never went through that step.
    */
   printPrepState: "preparing" | "done" | null;
+  /** How far along preparing is, when the server has said: which stage, `done` of `total`. */
+  printPrepProgress: PrintPrepProgress | null;
   /** An admin's test order: nothing was charged and nothing goes to the printer. */
   testOrder: boolean;
   createdAt: number | null;
   updatedAt: number | null;
+}
+
+/** `pages`: rendering the book · `pictures`: sharpening its pictures · `print`: rendering at print resolution. */
+export interface PrintPrepProgress {
+  stage: "pages" | "pictures" | "print";
+  done: number;
+  total: number;
 }
 
 interface WireAsset {
@@ -133,6 +143,11 @@ export interface CheckoutInput {
    * re-uploading tens of megabytes of PDF at checkout time.
    */
   fingerprint?: string;
+  /**
+   * How to render the interior and cover. Used only when they aren't rendered
+   * yet: the order is then paid at once and its files are made after payment.
+   */
+  documents?: AssembleRequest[];
   /** Customer reviewed the carrier's suggested correction, when one exists. */
   addressConfirmed?: boolean;
   /** Which way they answered it. Recorded on the order so support can see what they chose. */
@@ -161,8 +176,19 @@ export interface CheckoutInput {
 export async function startOrderCheckout(
   input: CheckoutInput & { variant?: VariantSelection },
 ): Promise<{ url: string; paymentId: string }> {
-  const { draft, pageCount, variant, fingerprint, addressConfirmed, addressChoice, quoteId, couponCode, foilStamp, testOrder } =
-    input;
+  const {
+    draft,
+    pageCount,
+    variant,
+    fingerprint,
+    documents,
+    addressConfirmed,
+    addressChoice,
+    quoteId,
+    couponCode,
+    foilStamp,
+    testOrder,
+  } = input;
   const assets = await Promise.all(draft.assets.map(assetToWire));
   const body = {
     // Format identity (base SKU). The server composes the print SKU from
@@ -178,6 +204,7 @@ export async function startOrderCheckout(
     recipient: draft.recipient,
     assets,
     fingerprint,
+    documents,
     addressConfirmed,
     addressChoice,
     quoteId,
@@ -500,6 +527,14 @@ function mapPrintPrepState(kind: UserPaymentRecord["kind"], value: unknown): Use
   return state === "preparing" || state === "done" ? state : null;
 }
 
+function mapPrintPrepProgress(kind: UserPaymentRecord["kind"], value: unknown): PrintPrepProgress | null {
+  if (kind !== "order" || !value || typeof value !== "object") return null;
+  const { stage, done, total } = value as Record<string, unknown>;
+  if (stage !== "pages" && stage !== "pictures" && stage !== "print") return null;
+  if (typeof done !== "number" || typeof total !== "number" || total <= 0) return null;
+  return { stage, done: Math.min(Math.max(0, done), total), total };
+}
+
 function mapPayment(id: string, d: Record<string, unknown>): UserPaymentRecord {
   const items = Array.isArray(d.items)
     ? (d.items as Record<string, unknown>[]).map((it) => ({
@@ -532,6 +567,7 @@ function mapPayment(id: string, d: Record<string, unknown>): UserPaymentRecord {
               : null,
     fulfillmentIssue: typeof d.fulfillmentIssue === "string" ? d.fulfillmentIssue : null,
     printPrepState: mapPrintPrepState(kind, d.printPrep),
+    printPrepProgress: mapPrintPrepProgress(kind, d.printPrep),
     testOrder: d.testOrder === true,
     amount: typeof d.amount === "number" ? d.amount : 0,
     currency: typeof d.currency === "string" ? d.currency : "USD",

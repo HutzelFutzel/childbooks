@@ -41,7 +41,7 @@ import {
 import type { OrderRecord } from "../../core/fulfillment/types";
 import { bindingNoun } from "../../core/fulfillment";
 import { fetchDownloadLink } from "../../platform/downloads";
-import { listMyGifts, type UserPaymentRecord } from "../../platform/payments";
+import { listMyGifts, type PrintPrepProgress, type UserPaymentRecord } from "../../platform/payments";
 import { useCheckoutUiStore, type PurchaseKind } from "../../state/checkoutUiStore";
 import { useOrdersStore } from "../../state/ordersStore";
 import { usePaymentsStore } from "../../state/paymentsStore";
@@ -56,7 +56,7 @@ import { Button } from "../components/Button";
 import { Celebrate } from "../components/Celebrate";
 import { cn } from "../lib/cn";
 import { notify } from "../lib/notify";
-import { STAGE_STATUS, fulfillmentStatusOf, orderHealth, orderStatusDetail } from "./orderStatus";
+import { PREP_STAGE_LABEL, STAGE_STATUS, fulfillmentStatusOf, orderHealth, orderStatusDetail } from "./orderStatus";
 import { SurveyCard } from "./SurveyCard";
 
 function money(amount: number | string, currency: string): string {
@@ -569,6 +569,9 @@ function FulfillmentPanel({
                 : fulfillment.label}
           </p>
           <p className="mt-0.5 text-xs leading-relaxed text-ink-600">{orderStatusDetail(payment, order)}</p>
+          {state === "pending" && payment.printPrepState === "preparing" && (
+            <PrepProgress progress={payment.printPrepProgress} />
+          )}
           {order && (
             <p className="mt-1.5 text-[11px] text-ink-400">
               Order <span className="font-mono">{order.id}</span>
@@ -590,6 +593,43 @@ function FulfillmentPanel({
         </a>
       )}
     </section>
+  );
+}
+
+/** Where preparing the print files is, live from the payment record; indeterminate until the server says. */
+function PrepProgress({ progress }: { progress: PrintPrepProgress | null }) {
+  const percent = progress ? Math.round((progress.done / progress.total) * 100) : null;
+  return (
+    <div className="mt-2.5">
+      <div
+        role="progressbar"
+        aria-valuemin={0}
+        aria-valuemax={progress?.total ?? 1}
+        aria-valuenow={progress?.done ?? 0}
+        aria-label="Preparing print files"
+        className="relative h-1.5 overflow-hidden rounded-full bg-sky-100"
+      >
+        {percent != null ? (
+          <motion.div
+            className="h-full rounded-full bg-sky-500"
+            initial={false}
+            animate={{ width: `${percent}%` }}
+            transition={{ duration: 0.5, ease: "easeOut" }}
+          />
+        ) : (
+          <motion.div
+            className="absolute inset-y-0 w-1/3 rounded-full bg-sky-500"
+            animate={{ x: ["-100%", "300%"] }}
+            transition={{ duration: 1.4, ease: "easeInOut", repeat: Infinity }}
+          />
+        )}
+      </div>
+      {progress && (
+        <p className="mt-1 text-[11px] text-ink-500">
+          {PREP_STAGE_LABEL[progress.stage]} · {progress.done} of {progress.total}
+        </p>
+      )}
+    </div>
   );
 }
 
