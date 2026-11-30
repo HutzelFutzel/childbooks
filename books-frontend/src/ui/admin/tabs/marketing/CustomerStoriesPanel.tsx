@@ -333,7 +333,7 @@ function StoryEditor({
         <Field label="Name shown" htmlFor={`${idp}-author`} hint={`${story.author.length}/${STORY_AUTHOR_MAX} · e.g. “Lena M.”`}>
           <Input id={`${idp}-author`} maxLength={STORY_AUTHOR_MAX} value={story.author} onChange={(e) => onChange({ author: e.target.value })} />
         </Field>
-        <Field label="Detail (optional)" htmlFor={`${idp}-detail`} hint={`${story.detail.length}/${STORY_DETAIL_MAX} · e.g. “Mum of two, Berlin”`}>
+        <Field label="Detail (optional)" htmlFor={`${idp}-detail`} hint={`${story.detail.length}/${STORY_DETAIL_MAX} · e.g. “Mom of two, Berlin”`}>
           <Input id={`${idp}-detail`} maxLength={STORY_DETAIL_MAX} value={story.detail} onChange={(e) => onChange({ detail: e.target.value })} />
         </Field>
         <Field label="Written in" htmlFor={`${idp}-language`} hint="The original language of the quote above.">
