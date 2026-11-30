@@ -107,7 +107,7 @@ async function lookupAccount(uid: string): Promise<ContactAccountContext> {
     let sawCurrency = false;
     for (const doc of snap.docs) {
       const d = doc.data() as Record<string, unknown>;
-      if (!PAID_LIKE_STATUSES.has(typeof d.status === "string" ? d.status : "")) continue;
+      if (!PAID_LIKE_STATUSES.has(typeof d.status === "string" ? d.status : "") || d.testOrder === true) continue;
       totalRevenue += typeof d.amount === "number" ? d.amount : 0;
       if (!sawCurrency && typeof d.currency === "string" && d.currency) {
         currency = d.currency.toUpperCase();

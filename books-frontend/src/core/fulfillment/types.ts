@@ -462,6 +462,15 @@ export interface AssetHost {
   upload(blob: Blob, name: string): Promise<UploadedAsset>;
 }
 
+/** The request {@link FulfillmentProvider.previewOrder} would have sent. */
+export interface OrderPreview {
+  /** Method and path relative to the provider's API root. */
+  endpoint: string;
+  /** The exact JSON body. */
+  body: unknown;
+  files: { interior: string; cover: string };
+}
+
 /**
  * Port: a print-on-demand fulfillment provider. UI/domain code depends only on
  * this interface — never on a concrete provider's request/response shapes.
@@ -504,6 +513,12 @@ export interface FulfillmentProvider {
   shippingOptions?(req: ShippingOptionsRequest): Promise<ShippingOption[]>;
   /** Upload assets and submit an order for fulfillment. */
   createOrder(draft: OrderDraft): Promise<FulfillmentOrder>;
+  /**
+   * Everything {@link createOrder} would send, checked the same way, without
+   * sending it — for test orders. Needs hosted files (`draft.sourceFileUrls`),
+   * so it makes no network call.
+   */
+  previewOrder?(draft: OrderDraft): OrderPreview;
   /**
    * Recover an order after an ambiguous create response using the stable key
    * supplied on the original draft. Backend providers should implement this

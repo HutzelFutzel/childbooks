@@ -31,7 +31,9 @@ import { placementKeyFor } from "../../books-frontend/src/core/orders/lifecycle"
 import { recordOrderEmail, syncOrderFromPayment } from "./printOrders";
 import { printFilesForPlacement } from "./printPrep";
 import { getAuth } from "firebase-admin/auth";
+import { getFirestore } from "firebase-admin/firestore";
 import { ensureAdmin } from "./storage";
+import { canPlaceTestOrders } from "./permissions";
 import { getProductsConfig } from "./products";
 import { capabilityForProduct, getMarketRegistry } from "./markets";
 import { getShippingSettings } from "./shipping";
@@ -85,6 +87,7 @@ import {
 } from "../../books-frontend/src/core/config/entitlements";
 import type {
   AddressValidation,
+  FulfillmentOrder,
   OrderDraft,
   ShippingMethod,
 } from "../../books-frontend/src/core/fulfillment/types";
@@ -116,6 +119,7 @@ import {
   paymentsAnalytics,
   planRecipient,
   saveStripeCustomerId,
+  TEST_ORDER_PAID_EVENT,
   updatePayment,
   upsertSubscription,
   type AdminPaymentRecord,
@@ -308,6 +312,11 @@ interface CheckoutBody {
   couponCode?: string;
   /** Spine foil lines for a linen-wrap book. Re-fit server side; ignored on other bindings. */
   foilStamp?: { title?: unknown; author?: unknown };
+  /**
+   * Admins only (checked here, not trusted from the client): run the whole order
+   * without charging anyone or sending anything to the printer. See `placeTestOrder`.
+   */
+  testOrder?: boolean;
 }
 
 function clientError(res: Response, message: string, status = 400): void {
@@ -1029,6 +1038,8 @@ interface PrintCheckoutArgs {
   merchantReference: string | null;
   /** Spine foil lines, kept only when the print SKU is foil stamped. */
   foilStamp?: { title?: unknown; author?: unknown } | null;
+  /** A verified admin's test order: no Stripe session, no discount reserved. */
+  testOrder?: boolean;
 }
 
 type PrintCheckoutResult =
@@ -2032,7 +2043,7 @@ async function createPrintCheckout(args: PrintCheckoutArgs): Promise<PrintChecko
     };
   }
 
-  if (!(await retireEarlierCheckouts(uid, args.merchantReference))) {
+  if (!args.testOrder && !(await retireEarlierCheckouts(uid, args.merchantReference))) {
     return {
       ok: false,
       error: "A payment for this book is already in progress. Check your email or your orders before trying again.",
@@ -2045,6 +2056,79 @@ async function createPrintCheckout(args: PrintCheckoutArgs): Promise<PrintChecko
   const paymentId = randomUUID();
   if (!(await claimQuote(quote.id, paymentId))) {
     return { ok: false, error: QUOTE_REFUSAL_MESSAGE.in_progress, inProgress: true };
+  }
+
+  const fulfillment: FulfillmentPlan = {
+    productSku: printSku,
+    variant,
+    copies,
+    shippingMethod: args.shippingMethod,
+    destinationCountry,
+    currency,
+    pageCount: pages,
+    merchantReference: args.merchantReference,
+    recipient: planRecipient(recipient),
+    sourceFileUrls: args.sourceFileUrls,
+    printPrep: args.printPrep ?? null,
+    // What the customer told us when the carrier offered a correction. It is
+    // NOT derived from the live re-validation above: once they take the
+    // suggestion the address is already corrected, so the carrier has nothing
+    // left to suggest and the only record of the decision is what they sent.
+    addressChoice: args.addressChoice ?? null,
+    estimatedCost: quote.estimatedCost,
+    foilStamp: variant.foil && variant.foil !== NO_OPTION ? foilStampText(args.foilStamp) : null,
+  };
+  const bookLine = bookChargeLine(lines.itemsMinor, copies);
+  const pendingRecord = (stripeSessionId: string | null, stripeCustomerId: string | null) => ({
+    paymentId,
+    uid,
+    kind: "order" as const,
+    // The exact amount Stripe will take, tax included — not an estimate.
+    amount: fromMinorUnits(lines.totalMinor, currency),
+    currency,
+    description: `${product.presentation.name} ×${copies}`,
+    stripeSessionId,
+    stripeCustomerId,
+    fulfillment,
+    ...args.device,
+    quote: {
+      id: quote.id,
+      totalMinor: lines.totalMinor,
+      taxMinor: lines.taxMinor,
+      discountMinor: lines.discountMinor,
+    },
+    items: [
+      {
+        label: product.presentation.name,
+        amount: fromMinorUnits(bookLine.unitAmountMinor, currency),
+        quantity: bookLine.quantity,
+      },
+      ...(lines.shippingMinor > 0
+        ? [{ label: "Shipping & handling", amount: fromMinorUnits(lines.shippingMinor, currency), quantity: 1 }]
+        : []),
+    ],
+  });
+  const studioReturnPath = args.merchantReference
+    ? `/studio/${encodeURIComponent(args.merchantReference)}/order`
+    : "/studio";
+  const projectParam = args.merchantReference
+    ? `&project=${encodeURIComponent(args.merchantReference)}`
+    : "";
+  // `payment` is what the confirmation screen keys on: it opens on our own
+  // payment id (not the Stripe session) so it can follow the record live —
+  // including the fulfillment leg, which happens after this redirect.
+  const successUrl = `${appBaseUrl()}${studioReturnPath}?checkout=success&payment=${paymentId}${projectParam}`;
+
+  // Nothing to reserve and nobody to charge: the quote's price is recorded as
+  // what this order would have cost, and the caller settles it.
+  if (args.testOrder) {
+    try {
+      await createPendingPayment({ ...pendingRecord(null, null), testOrder: true });
+    } catch (err) {
+      await unclaimQuote(quote.id);
+      throw err;
+    }
+    return { ok: true, url: successUrl, paymentId };
   }
 
   // Everything from the reservation on is undone if anything fails, so a refused
@@ -2109,7 +2193,6 @@ async function createPrintCheckout(args: PrintCheckoutArgs): Promise<PrintChecko
     const hasTax = Boolean(taxCode);
     const taxBehavior = lines.taxBehavior;
     const stripeCurrency = currency.toLowerCase();
-    const bookLine = bookChargeLine(lines.itemsMinor, copies);
     const discountNote = quote.discount && lines.discountMinor > 0 ? `Discount applied: ${quote.discount.summary}` : null;
 
     // The books are charged as exactly `itemsMinor`: equal whole-cent units when
@@ -2155,36 +2238,9 @@ async function createPrintCheckout(args: PrintCheckoutArgs): Promise<PrintChecko
       });
     }
 
-    const fulfillment: FulfillmentPlan = {
-      productSku: printSku,
-      variant,
-      copies,
-      shippingMethod: args.shippingMethod,
-      destinationCountry,
-      currency,
-      pageCount: pages,
-      merchantReference: args.merchantReference,
-      recipient: planRecipient(recipient),
-      sourceFileUrls: args.sourceFileUrls,
-      printPrep: args.printPrep ?? null,
-      // What the customer told us when the carrier offered a correction. It is
-      // NOT derived from the live re-validation above: once they take the
-      // suggestion the address is already corrected, so the carrier has nothing
-      // left to suggest and the only record of the decision is what they sent.
-      addressChoice: args.addressChoice ?? null,
-      estimatedCost: quote.estimatedCost,
-      foilStamp: variant.foil && variant.foil !== NO_OPTION ? foilStampText(args.foilStamp) : null,
-    };
-
     // `rewardful: "false"` when a print order is outside the referring campaign's
     // scope — Rewardful reads it off the charge and creates no commission.
     const affiliateMeta = await affiliateChargeMetadata(uid, "order");
-    const studioReturnPath = args.merchantReference
-      ? `/studio/${encodeURIComponent(args.merchantReference)}/order`
-      : "/studio";
-    const projectParam = args.merchantReference
-      ? `&project=${encodeURIComponent(args.merchantReference)}`
-      : "";
     const session = await createCheckoutSession({
       mode: "payment",
       customer: customerId,
@@ -2211,10 +2267,7 @@ async function createPrintCheckout(args: PrintCheckoutArgs): Promise<PrintChecko
       client_reference_id: paymentId,
       metadata: { paymentId, uid, kind: "order", quoteId: quote.id },
       payment_intent_data: { metadata: { paymentId, uid, kind: "order", quoteId: quote.id, ...affiliateMeta } },
-      // `payment` is what the confirmation screen keys on: it opens on our own
-      // payment id (not the Stripe session) so it can follow the record live —
-      // including the fulfillment leg, which happens after this redirect.
-      success_url: `${appBaseUrl()}${studioReturnPath}?checkout=success&payment=${paymentId}${projectParam}&session_id={CHECKOUT_SESSION_ID}`,
+      success_url: `${successUrl}&session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${appBaseUrl()}${studioReturnPath}?checkout=cancel`,
     });
 
@@ -2245,35 +2298,7 @@ async function createPrintCheckout(args: PrintCheckoutArgs): Promise<PrintChecko
       };
     }
 
-    await createPendingPayment({
-      paymentId,
-      uid,
-      kind: "order",
-      // The exact amount Stripe will take, tax included — not an estimate.
-      amount: fromMinorUnits(lines.totalMinor, currency),
-      currency,
-      description: `${product.presentation.name} ×${copies}`,
-      stripeSessionId: session.id,
-      stripeCustomerId: customerId,
-      fulfillment,
-      ...args.device,
-      quote: {
-        id: quote.id,
-        totalMinor: lines.totalMinor,
-        taxMinor: lines.taxMinor,
-        discountMinor: lines.discountMinor,
-      },
-      items: [
-        {
-          label: product.presentation.name,
-          amount: fromMinorUnits(bookLine.unitAmountMinor, currency),
-          quantity: bookLine.quantity,
-        },
-        ...(lines.shippingMinor > 0
-          ? [{ label: "Shipping & handling", amount: fromMinorUnits(lines.shippingMinor, currency), quantity: 1 }]
-          : []),
-      ],
-    });
+    await createPendingPayment(pendingRecord(session.id, customerId));
 
     // The checkout is real from here: stamp the book so abandonment can be read per
     // studio flow. Best-effort and first-write-wins, like every milestone.
@@ -2297,12 +2322,17 @@ export function registerStripeUserRoutes(app: Express): void {
   // Create a Checkout Session for a print order (server-authoritative pricing).
   app.post("/checkout", json, async (req: AuthedRequest, res: Response) => {
     try {
-      if (!stripeConfigured()) {
+      const uid = req.uid!;
+      const body = req.body as CheckoutBody;
+      const testOrder = body?.testOrder === true;
+      if (testOrder && !(await canPlaceTestOrders(uid))) {
+        clientError(res, "Test orders are only available to admins who manage orders.", 403);
+        return;
+      }
+      if (!testOrder && !stripeConfigured()) {
         clientError(res, "Payments are temporarily unavailable. Please try again later.", 503);
         return;
       }
-      const uid = req.uid!;
-      const body = req.body as CheckoutBody;
       if (!body?.productSku || !body.recipient?.name) {
         clientError(res, "Missing order details.");
         return;
@@ -2594,12 +2624,14 @@ export function registerStripeUserRoutes(app: Express): void {
         printPrep,
         merchantReference: body.merchantReference ?? null,
         foilStamp: body.foilStamp ?? null,
+        testOrder,
       });
       if (!result.ok) {
         if (result.priceChanged) priceChanged(res, result.error);
         else clientError(res, result.error, result.inProgress ? 409 : 400);
         return;
       }
+      if (testOrder) await settleTestOrder(result.paymentId, uid);
       res.json({ url: result.url, paymentId: result.paymentId });
     } catch (err) {
       if (err instanceof PricingUnavailableError) {
@@ -3862,10 +3894,80 @@ async function recordPaidOrder(paymentId: string): Promise<void> {
   const payment = await getAdminPayment(paymentId);
   await syncOrderFromPayment(
     payment,
-    { type: "paid", source: "stripe", message: "Payment received" },
+    payment?.testOrder
+      ? { type: "paid", source: "fulfillment", message: "Test order — nothing was charged" }
+      : { type: "paid", source: "stripe", message: "Payment received" },
     undefined,
     { dedupeId: "paid" },
   );
+}
+
+/**
+ * What Stripe's `checkout.session.completed` does for a paid print order, minus
+ * everything about money: no tax, revenue, coupons, referrals or campaigns.
+ * From placement on it is the same path (print preparation included) until the
+ * printer would be called — see {@link placeTestOrder}.
+ */
+async function settleTestOrder(paymentId: string, uid: string): Promise<void> {
+  await updatePayment({ paymentId, uid, status: "paid", event: TEST_ORDER_PAID_EVENT });
+  await recordPaidOrder(paymentId);
+  await fulfillPaidOrder(paymentId);
+}
+
+/** One per test order: what would have been sent to the printer. */
+export const TEST_PACKAGES = "printTestPackages";
+
+export interface TestOrderPackage {
+  paymentId: string;
+  uid: string;
+  orderId: string;
+  /** The printer environment that would have received it. */
+  env: string;
+  endpoint: string;
+  /** The exact request body. */
+  request: unknown;
+  files: { interior: string; cover: string };
+  /** Placed with the print-resolution files (upscaled), not the checkout ones. */
+  printResolution: boolean;
+  createdAt: number;
+}
+
+/**
+ * Stand-in for `createOrder` on a test order: build and check the exact request,
+ * keep it for the admin to download, and send nothing.
+ */
+async function placeTestOrder(
+  payment: AdminPaymentRecord,
+  draft: OrderDraft,
+  printResolution: boolean,
+): Promise<FulfillmentOrder> {
+  const provider = fulfillmentProvider();
+  if (!provider.previewOrder) throw new Error("This print provider can't build a test order.");
+  const preview = provider.previewOrder(draft);
+  const orderId = `TEST-${payment.id.slice(0, 8).toUpperCase()}`;
+  const pkg: TestOrderPackage = {
+    paymentId: payment.id,
+    uid: payment.ownerUid,
+    orderId,
+    env: serverConfig().fulfillment.lulu.env,
+    endpoint: preview.endpoint,
+    request: preview.body,
+    files: preview.files,
+    printResolution,
+    createdAt: Date.now(),
+  };
+  ensureAdmin();
+  await getFirestore().doc(`${TEST_PACKAGES}/${payment.id}`).set(pkg);
+  return {
+    id: orderId,
+    providerId: "print",
+    stage: "draft",
+    shipments: [],
+    charges: [],
+    issues: [],
+    printFiles: preview.files,
+    raw: { status: { name: "TEST_ORDER" } },
+  };
 }
 
 /**
@@ -3877,7 +3979,7 @@ async function recordPaidOrder(paymentId: string): Promise<void> {
  */
 export async function sendConfirmationIfPlaced(paymentId: string): Promise<void> {
   const payment = await getAdminPayment(paymentId);
-  if (!payment || payment.kind !== "order") return;
+  if (!payment || payment.kind !== "order" || payment.testOrder) return;
   if (!payment.orderId || payment.fulfillmentState !== "placed") return;
   try {
     const sent = await sendOrderConfirmationEmail({
@@ -3959,6 +4061,12 @@ export async function fulfillPaidOrder(paymentId: string): Promise<void> {
     // captured here, a refusal must be paired with an idempotent full refund.
     const destination = plan.destinationCountry.trim().toUpperCase();
     const registry = await getMarketRegistry();
+    if (!registry.enabled.has(destination) && payment.testOrder) {
+      throw new FulfillmentError(`${countryLabel(destination)} was closed before the order could be placed.`, {
+        kind: "validation",
+        provider: "lulu",
+      });
+    }
     if (!registry.enabled.has(destination)) {
       // A previous worker may have lost Lulu's create response before it could
       // persist the order. Recover that job first; refunding now would leave a
@@ -4022,7 +4130,9 @@ export async function fulfillPaidOrder(paymentId: string): Promise<void> {
       return;
     }
 
-    const order = await fulfillmentProvider().createOrder(draft);
+    const order = payment.testOrder
+      ? await placeTestOrder(payment, draft, files.printResolution)
+      : await fulfillmentProvider().createOrder(draft);
     const cfg = serverConfig();
     // Persisting also books the provider's charge as `printCost` COGS via the
     // cumulative-delta pattern (and status webhooks book any later revisions),
@@ -4037,6 +4147,7 @@ export async function fulfillPaidOrder(paymentId: string): Promise<void> {
       addressChoice: plan.addressChoice ?? null,
       draft,
       order,
+      testOrder: payment.testOrder,
     });
     await updatePayment({
       paymentId,
@@ -4115,6 +4226,8 @@ export async function fulfillPaidOrder(paymentId: string): Promise<void> {
       // Out of retries: nothing is replacing the dead job any more.
       afterFailure?.fulfillmentState === "failed" ? { autoReplacing: false } : undefined,
     );
+    // The order page shows what went wrong; a test order pages, costs and emails no one.
+    if (payment.testOrder) return;
     await raiseAlert({
       // Nothing automatic will fix a refused request, so it pages.
       severity: permanent ? "critical" : "warning",

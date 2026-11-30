@@ -444,6 +444,12 @@ function OrderBody({ paymentId }: { paymentId: string | null }) {
         <Settling what="Your order is reserved and nothing will be lost." />
       ) : (
         <div className="mt-8 space-y-4">
+          {payment.testOrder && (
+            <p className="rounded-2xl border border-dashed border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+              <strong>Test order.</strong> Nothing was charged and nothing goes to the printer. Once the files are
+              ready, download the print package from Admin → Orders.
+            </p>
+          )}
           {/* Where it stands. The one thing someone opens this screen to learn. */}
           <FulfillmentPanel payment={payment} order={order} />
 
@@ -469,7 +475,11 @@ function OrderBody({ paymentId }: { paymentId: string | null }) {
                 />
               ))}
               <div className="my-1 h-px bg-ink-100" />
-              <Row label="Total paid" value={money(payment.amount, payment.currency)} bold />
+              <Row
+                label={payment.testOrder ? "Would have cost" : "Total paid"}
+                value={money(payment.amount, payment.currency)}
+                bold
+              />
             </div>
             {payment.receiptUrl && (
               <a

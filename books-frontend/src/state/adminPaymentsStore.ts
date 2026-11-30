@@ -29,6 +29,8 @@ export interface PaymentListItem {
   createdAt: number | null;
   /** Billing market, falling back to the shipping destination. */
   country: string | null;
+  /** An admin's test order: listed here, left out of every total. */
+  testOrder?: boolean;
 }
 
 /** One market's payment volume, in USD so markets are comparable. */

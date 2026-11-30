@@ -54,7 +54,13 @@ import {
 } from "./printOrders";
 import { checkPrinterLink } from "./printOrderWatchdog";
 import { ensurePrintOrdersBackfilled } from "./printOrderBackfill";
-import { fulfillPaidOrder, refundRemaining, sendConfirmationIfPlaced } from "./stripe";
+import {
+  fulfillPaidOrder,
+  refundRemaining,
+  sendConfirmationIfPlaced,
+  TEST_PACKAGES,
+  type TestOrderPackage,
+} from "./stripe";
 import { readPrintPrepForAdmin } from "./printPrep";
 import {
   sendOrderCancelledEmail,
@@ -258,15 +264,22 @@ export function registerPrintOrderAdminRoutes(app: Express): void {
     try {
       const record = await getPrintOrder(req.params.key);
       if (!record) return fail(res, 404, "That order doesn't exist.");
-      const [events, payment, printPrep] = await Promise.all([
+      const [events, payment, printPrep, testPackage] = await Promise.all([
         listOrderEvents(record.key),
         record.paymentId ? getAdminPayment(record.paymentId) : Promise.resolve(null),
         record.paymentId ? readPrintPrepForAdmin(record.paymentId).catch(() => null) : Promise.resolve(null),
+        record.paymentId && record.testOrder
+          ? db()
+              .doc(`${TEST_PACKAGES}/${record.paymentId}`)
+              .get()
+              .then((s) => (s.exists ? (s.data() as TestOrderPackage) : null))
+          : Promise.resolve(null),
       ]);
       res.json({
         record,
         events,
         printPrep,
+        testPackage,
         payment: payment
           ? {
               id: payment.id,
@@ -284,6 +297,7 @@ export function registerPrintOrderAdminRoutes(app: Express): void {
               checkoutFiles: payment.fulfillment?.sourceFileUrls ?? null,
               placedFiles: payment.placedFileUrls,
               recipient: payment.fulfillment?.recipient ?? null,
+              testOrder: payment.testOrder,
             }
           : null,
       });
@@ -306,7 +320,9 @@ export function registerPrintOrderAdminRoutes(app: Express): void {
     return { record, payment };
   }
 
-  const jobAlive = (r: PrintOrderRecord) => Boolean(r.currentJobId) && providerJobIsLive(r.luluStatus);
+  // A test order's job id was never sent anywhere, so there is nothing alive to stop.
+  const jobAlive = (r: PrintOrderRecord) =>
+    !r.testOrder && Boolean(r.currentJobId) && providerJobIsLive(r.luluStatus);
 
   // Try placing again. Safe even if an earlier attempt secretly succeeded: the
   // provider is asked for a job with this order's key first (see `createOrder`).
@@ -412,6 +428,7 @@ export function registerPrintOrderAdminRoutes(app: Express): void {
       if (!ctx) return;
       const { record, payment } = ctx;
       if (!payment) return fail(res, 409, "This order has no payment to refund.");
+      if (payment.testOrder) return fail(res, 409, "This is a test order: nothing was charged, so there is nothing to refund.");
       if (payment.status === "refunded") return fail(res, 409, "This order is already fully refunded.");
       if (payment.status !== "paid" && payment.status !== "partially_refunded") {
         return fail(res, 409, `The payment is ${payment.status}; there is nothing to refund.`);
@@ -606,7 +623,7 @@ export function registerPrintOrderAdminRoutes(app: Express): void {
       const ctx = await load(req, res);
       if (!ctx) return;
       const { record, payment } = ctx;
-      if (!record.currentJobId) {
+      if (!record.currentJobId || record.testOrder) {
         // Nothing at the printer to ask about — re-derive from the payment instead.
         if (payment) {
           await syncOrderFromPayment(payment, {

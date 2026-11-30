@@ -43,6 +43,23 @@ export interface OrderPaymentView {
   placedFiles?: { interior?: string; cover?: string } | null;
   /** Who and where the order ships to, as it will be sent to the printer. */
   recipient?: OrderRecipientView | null;
+  /** An admin's test order: nothing was charged. */
+  testOrder?: boolean;
+}
+
+/** What a test order would have sent to the printer (see `placeTestOrder` on the server). */
+export interface TestOrderPackageView {
+  paymentId: string;
+  orderId: string;
+  /** The printer environment that would have received it. */
+  env: string;
+  endpoint: string;
+  /** The exact request body. */
+  request: unknown;
+  files: { interior: string; cover: string };
+  /** Placed with the print-resolution (upscaled) files. */
+  printResolution: boolean;
+  createdAt: number;
 }
 
 export interface OrderRecipientView {
@@ -98,6 +115,8 @@ export interface OrderDetail {
   events: OrderEventView[];
   payment: OrderPaymentView | null;
   printPrep: { run: PrintPrepRunView; images: PrintPrepImageView[] } | null;
+  /** Test orders only, once placement has run. */
+  testPackage?: TestOrderPackageView | null;
 }
 
 export interface PrintPrepDay {

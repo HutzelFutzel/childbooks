@@ -95,6 +95,7 @@ import { PageCountNotice } from "./PageCountNotice";
 import { Card, CardBody, CardHeader, CardTitle } from "../components/Card";
 import { Field, Input, fieldMessageId } from "../components/Input";
 import { Select } from "../components/Select";
+import { Toggle } from "../components/Toggle";
 import { cn } from "../lib/cn";
 import { notify } from "../lib/notify";
 import { spring, springSoft } from "../lib/motion";
@@ -402,6 +403,10 @@ export function OrderCheckout({
   // a near-duplicate and the wrong original stays the default.
   const [correctedFromId, setCorrectedFromId] = useState("");
   const [saveForNextTime, setSaveForNextTime] = useState(true);
+  // Admins only. Hiding it is cosmetic: the server checks the caller again.
+  const isAdmin = useAuthStore((s) => s.isAdmin);
+  const [testOrderChosen, setTestOrderChosen] = useState(false);
+  const testOrder = isAdmin && testOrderChosen;
   // Prefill from the user's preferred address once per dialog open, so returning
   // customers don't retype. Skipped in dev (the DEV_PREFILL already fills it).
   const prefilledRef = useRef(false);
@@ -1091,7 +1096,7 @@ export function OrderCheckout({
       // Nothing is charged without a quote the customer was shown.
       if (!quote || !priceIsCurrent) throw new Error("We're still working out your price. Please try again in a moment.");
       setPhase("submitting");
-      setStatus("Redirecting to secure checkout…");
+      setStatus(testOrder ? "Placing test order…" : "Redirecting to secure checkout…");
       const draft = buildOrderDraft({
         product,
         copies,
@@ -1140,8 +1145,10 @@ export function OrderCheckout({
         quoteId: quote.quoteId,
         couponCode: quote.discount?.code ?? undefined,
         foilStamp: foilStamp ?? undefined,
+        testOrder: testOrder || undefined,
       });
       if (runRef.current !== run) return;
+      // A test order comes back with the confirmation page instead of Stripe's.
       window.location.href = url;
     } catch (err) {
       if (runRef.current !== run) return;
@@ -1164,12 +1171,16 @@ export function OrderCheckout({
     phase === "rendering"
       ? "Preparing your book…"
       : phase === "submitting"
-        ? "Opening secure payment…"
+        ? testOrder
+          ? "Placing test order…"
+          : "Opening secure payment…"
         : addressUnverifiable
           ? "Check your address"
           : addressNeedsReview
             ? "Confirm your address"
-            : "Continue to secure payment";
+            : testOrder
+              ? "Place test order"
+              : "Continue to secure payment";
   const bindingLabel = bindingNoun(product.binding);
   const quoteCurrency = quote?.lines.currency || currency;
 
@@ -2200,6 +2211,25 @@ export function OrderCheckout({
                   >
                     Prefer a digital copy? Get the ebook instead
                   </button>
+                )}
+
+                {isAdmin && (
+                  <div className="rounded-2xl border border-dashed border-amber-300 bg-amber-50/70 px-3.5 py-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <p className="text-sm font-semibold text-amber-900">Test order</p>
+                      <Toggle
+                        checked={testOrderChosen}
+                        onChange={setTestOrderChosen}
+                        disabled={busy}
+                        label="Test order"
+                      />
+                    </div>
+                    <p className="mt-1 text-xs leading-relaxed text-amber-800">
+                      Admins only. Runs the whole order, print preparation and upscaling included, but
+                      nothing is charged and nothing goes to the printer. Download the print package from
+                      Admin → Orders.
+                    </p>
+                  </div>
                 )}
 
                 <p className="flex items-start gap-1.5 text-[11px] leading-relaxed text-ink-400">

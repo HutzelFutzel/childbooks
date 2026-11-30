@@ -47,6 +47,7 @@ import type { UserPaymentRecord } from "../books-frontend/src/platform/payments"
 import { capabilityForFormat, normalizeProductCapability } from "../books-frontend/src/core/config/productCapability";
 import { normalizeMarketCapability } from "../books-frontend/src/core/config/marketCapability";
 import { createLuluProvider } from "../books-frontend/src/core/fulfillment/lulu/provider";
+import { computeOrderAnalytics } from "../books-frontend/src/core/orders/analytics";
 import { FulfillmentError, customerFixableDetail } from "../books-frontend/src/core/fulfillment/errors";
 import type { OrderDraft } from "../books-frontend/src/core/fulfillment/types";
 import { FOIL_STAMP_MAX_CHARS, foilStampReport, foilStampText } from "../books-frontend/src/core/fulfillment/lulu/foilStamp";
@@ -486,6 +487,73 @@ function fakeProvider(results: Record<string, unknown>[]) {
   const base = { ...emptyPrintOrder("k", 0), currentJobId: "1", luluStatus: "CANCELED" };
   assert.equal(applyPatch(base, { paymentStatus: "paid" }, 1).attention?.reason, "cancelled_unrefunded", "Canceled + still paid pages someone.");
   assert.equal(applyPatch(base, { paymentStatus: "refunded" }, 1).attention, null, "Canceled + refunded is closed.");
+}
+
+// ---- Test orders: the package is the real request, and nothing is sent ------------
+{
+  const requests: { method: string; url: string; body?: unknown }[] = [];
+  const provider = createLuluProvider({
+    httpFetch: async (url, init) => {
+      const u = String(url);
+      const method = (init as { method?: string } | undefined)?.method ?? "GET";
+      const body = (init as { body?: string } | undefined)?.body;
+      requests.push({ method, url: u, body: body && !u.includes("/token") ? JSON.parse(body) : undefined });
+      const ok = (b: unknown) =>
+        ({ ok: true, status: 200, headers: new Headers(), json: async () => b, text: async () => JSON.stringify(b) }) as unknown as Response;
+      if (u.includes("/token")) return ok({ access_token: "t", expires_in: 3600 });
+      if (u.includes("/print-jobs/?search=")) return ok({ results: [] });
+      if (u.endsWith("/print-jobs/") && method === "POST") return ok(job(8, "pay_8", "CREATED"));
+      throw new Error(`unexpected request ${method} ${u}`);
+    },
+    assetHost: { id: "fake", upload: async () => ({ url: "https://files.example/x.pdf" }) },
+    clientKey: () => "key",
+    clientSecret: () => "secret",
+    env: "sandbox",
+  });
+  const draft: OrderDraft = {
+    productSku: "0850X1100FCPRELW080CW444GNG",
+    copies: 2,
+    recipient: {
+      name: "Ada",
+      email: "ada@example.com",
+      phoneNumber: "+1555000111",
+      address: { line1: "1 Main St", townOrCity: "Springfield", postalOrZipCode: "12345", countryCode: "US", stateOrCounty: "IL" },
+    },
+    shippingMethod: "Budget",
+    assets: [],
+    sourceFileUrls: { interior: "https://files.example/i-300dpi.pdf", cover: "https://files.example/c-300dpi.pdf" },
+    destinationCountry: "US",
+    currency: "USD",
+    merchantReference: "book_8",
+    idempotencyKey: "pay_8",
+    foilStamp: { title: "Moon_Rabbit", author: "Mia" },
+  };
+  const preview = provider.previewOrder!(draft);
+  assert.equal(requests.length, 0, "Building a test order's package calls nobody.");
+  assert.deepEqual(preview.files, { interior: draft.sourceFileUrls!.interior, cover: draft.sourceFileUrls!.cover });
+  await provider.createOrder(draft);
+  const posted = requests.find((r) => r.method === "POST" && r.url.endsWith("/print-jobs/"));
+  assert.deepEqual(preview.body, posted?.body, "The package is byte for byte the body a real order posts.");
+  assert.equal(preview.endpoint, "POST /print-jobs/");
+  assert.throws(
+    () => provider.previewOrder!({ ...draft, recipient: { ...draft.recipient, email: undefined } }),
+    (err: unknown) => err instanceof FulfillmentError && err.kind === "validation",
+    "A test order is refused for the same reasons a real one is.",
+  );
+}
+{
+  const placed = applyPatch(
+    { ...emptyPrintOrder("t", 0), testOrder: true, paymentStatus: "paid", paidAt: 0 },
+    { currentJobId: "TEST-1", luluStatus: "TEST_ORDER", fulfillmentState: "placed" },
+    1,
+  );
+  assert.equal(placed.state, "simulated", "A test order ends as a test order, not as a job at the printer.");
+  assert.equal(placed.open, false, "…which no sweep polls and nothing waits on.");
+  assert.equal(evaluateAttention(placed, 400 * 86_400_000), null, "…and which never needs anyone, however old.");
+  const real = applyPatch({ ...emptyPrintOrder("r", 0), paymentStatus: "paid", paidAt: 0 }, { currentJobId: "9", luluStatus: "CREATED" }, 1);
+  assert.equal(real.state, "placed", "Without the flag the same job is a real one.");
+  const report = computeOrderAnalytics([placed, real], { now: 2, windowDays: 30, country: null, usdRate: () => 1 });
+  assert.equal(Object.values(report.pipeline).reduce((a, b) => a + b, 0), 1, "Order analytics count the real order only.");
 }
 
 console.log("fulfillment invariants: ok");

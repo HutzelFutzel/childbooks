@@ -267,6 +267,11 @@ export interface CreatePendingPaymentArgs {
    * shown — and raise an alert, rather than say nothing, when it did not.
    */
   quote?: PaymentQuoteRecord | null;
+  /**
+   * An admin's test order: no Stripe session, nothing charged, never sent to the
+   * printer. On both copies, so the buyer's own order page can say so.
+   */
+  testOrder?: boolean;
 }
 
 /**
@@ -305,6 +310,7 @@ export async function createPendingPayment(args: CreatePendingPaymentArgs): Prom
     ...(args.kind === "order"
       ? { fulfillmentState: "pending" as FulfillmentState, fulfillmentIssue: null }
       : {}),
+    ...(args.testOrder ? { testOrder: true } : {}),
     createdAt: now,
     updatedAt: now,
   });
@@ -366,6 +372,8 @@ export interface AdminPaymentRecord {
   paidAt: number | null;
   /** The files the printer was actually given, when they differ from the plan's (print-resolution ones). */
   placedFileUrls: { interior?: string; cover?: string } | null;
+  /** An admin's test order — see {@link CreatePendingPaymentArgs.testOrder}. */
+  testOrder: boolean;
 }
 
 /** Fetch the admin payment record (with the fulfillment plan) by our id. */
@@ -402,8 +410,12 @@ export async function getAdminPayment(paymentId: string): Promise<AdminPaymentRe
       d.placedFileUrls && typeof d.placedFileUrls === "object"
         ? (d.placedFileUrls as { interior?: string; cover?: string })
         : null,
+    testOrder: d.testOrder === true,
   };
 }
+
+/** What a test order records instead of Stripe's settlement. */
+export const TEST_ORDER_PAID_EVENT = "test_order.paid";
 
 /** The first time a settlement event was recorded on the payment's event trail. */
 function paidAtFromEvents(events: unknown): number | null {
@@ -411,7 +423,9 @@ function paidAtFromEvents(events: unknown): number | null {
   let first: number | null = null;
   for (const e of events as { at?: unknown; type?: unknown }[]) {
     if (
-      (e?.type === "checkout.session.completed" || e?.type === "payment_intent.succeeded") &&
+      (e?.type === "checkout.session.completed" ||
+        e?.type === "payment_intent.succeeded" ||
+        e?.type === TEST_ORDER_PAID_EVENT) &&
       typeof e.at === "number" &&
       (first === null || e.at < first)
     ) {
@@ -818,7 +832,7 @@ export async function hasPaidPrintOrder(uid: string, projectId: string): Promise
     .get();
   return q.docs.some((doc) => {
     const d = doc.data() as Record<string, unknown>;
-    if ((d.kind as string) !== "order") return false;
+    if ((d.kind as string) !== "order" || d.testOrder === true) return false;
     const status = d.status as string;
     if (status !== "paid" && status !== "partially_refunded") return false;
     const plan = d.fulfillment as { merchantReference?: string | null } | null;
@@ -919,6 +933,8 @@ export interface PaymentListItem {
   createdAt: number | null;
   /** Billing market, or the shipping destination when billing is unknown. */
   country: string | null;
+  /** An admin's test order: listed, never counted. */
+  testOrder: boolean;
 }
 
 function tsToMs(v: unknown): number | null {
@@ -949,6 +965,7 @@ function toListItem(id: string, d: Record<string, unknown>): PaymentListItem {
     orderId: (d.orderId as string) ?? null,
     stripePaymentIntentId: (d.stripePaymentIntentId as string) ?? null,
     createdAt: tsToMs(d.createdAt),
+    testOrder: d.testOrder === true,
   };
 }
 
@@ -1065,7 +1082,8 @@ export async function paymentsAnalytics(
   // A full windowed scan, not the display page: aggregating the first 500 rows
   // would silently under-report every total, and filtering that page by market
   // would under-report it again.
-  const { items: all, capped } = await scanPaymentsSince(sinceMs);
+  const { items: scanned, capped } = await scanPaymentsSince(sinceMs);
+  const all = scanned.filter((p) => !p.testOrder);
   const items = country ? all.filter((p) => (p.country ?? UNKNOWN_COUNTRY) === country) : all;
 
   const byCountry = new Map<

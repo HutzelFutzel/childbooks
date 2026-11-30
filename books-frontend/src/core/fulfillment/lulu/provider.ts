@@ -21,6 +21,7 @@ import type {
   FulfillmentOrder,
   FulfillmentProvider,
   OrderDraft,
+  OrderPreview,
   PrintAsset,
   Quote,
   QuoteRequest,
@@ -80,6 +81,81 @@ function foilStampFields(
     ...(text.title ? { foil_stamp_title_text: text.title } : {}),
     ...(text.author ? { foil_stamp_author_text: text.author } : {}),
   };
+}
+
+/**
+ * The print-job body for an order, checked as Lulu will check it. Shared by
+ * `createOrder` and `previewOrder`, so a test order's package is the request a
+ * real one sends.
+ */
+function printJobRequest(
+  draft: OrderDraft,
+  files: { interior?: LuluSourceFile; cover?: LuluSourceFile },
+): { body: LuluPrintJobRequest; interior: LuluSourceFile; cover: LuluSourceFile } {
+  const { interior, cover } = files;
+  if (!interior || !cover) {
+    throw new FulfillmentError(
+      "Lulu orders require both an interior and a cover print file.",
+      { kind: "validation", provider: "lulu" },
+    );
+  }
+
+  // Checked here as well as at checkout because this runs AFTER payment:
+  // Lulu only enforces the recipient tax id on job creation (a cost
+  // calculation for Brazil succeeds without one), so a gap in the checkout
+  // form would surface as a failed job on an order already charged.
+  const destination = draft.recipient.address.countryCode.trim().toUpperCase();
+  const recipientTaxId = draft.recipient.address.taxId?.trim();
+  if (TAX_ID_REQUIRED.has(destination) && !recipientTaxId) {
+    throw new FulfillmentError(
+      `Shipping to ${destination} requires the recipient's ${TAX_ID_LABEL[destination] ?? "tax id"}.`,
+      { kind: "validation", provider: "lulu" },
+    );
+  }
+
+  // Lulu documents `contact_email` as required on job creation. The caller is
+  // expected to have filled it (recipient email, else the buyer's account);
+  // failing here, with a clear message, beats a bare 400 from the provider.
+  const contactEmail = draft.recipient.email?.trim();
+  if (!contactEmail) {
+    throw new FulfillmentError("A contact email is required to create a print job.", {
+      kind: "validation",
+      provider: "lulu",
+    });
+  }
+
+  const idempotencyKey = draft.idempotencyKey?.trim();
+  const body: LuluPrintJobRequest = {
+    contact_email: contactEmail,
+    external_id: idempotencyKey || draft.merchantReference,
+    line_items: [
+      {
+        external_id: idempotencyKey ? `${idempotencyKey}:item` : draft.merchantReference,
+        title: draft.merchantReference ?? "Childbook",
+        quantity: draft.copies,
+        printable_normalization: {
+          pod_package_id: draft.productSku,
+          interior,
+          cover,
+          ...foilStampFields(draft),
+        },
+      },
+    ],
+    shipping_address: {
+      name: draft.recipient.name,
+      street1: draft.recipient.address.line1,
+      street2: draft.recipient.address.line2,
+      city: draft.recipient.address.townOrCity,
+      state_code: draft.recipient.address.stateOrCounty,
+      country_code: draft.recipient.address.countryCode,
+      postcode: draft.recipient.address.postalOrZipCode,
+      phone_number: draft.recipient.phoneNumber,
+      email: contactEmail,
+      recipient_tax_id: recipientTaxId || undefined,
+    },
+    shipping_level: SHIPPING_LEVEL[draft.shippingMethod],
+  };
+  return { body, interior, cover };
 }
 
 const BASE_URL: Record<LuluEnv, string> = {
@@ -530,6 +606,21 @@ export function createLuluProvider(deps: LuluProviderDeps): FulfillmentProvider 
 
     findOrderByIdempotencyKey,
 
+    previewOrder(draft: OrderDraft): OrderPreview {
+      const hosted = draft.sourceFileUrls;
+      const { body, interior, cover } = printJobRequest(draft, {
+        interior: hosted?.interior ? { source_url: hosted.interior } : undefined,
+        cover: hosted?.cover ? { source_url: hosted.cover } : undefined,
+      });
+      // `JSON.stringify` is what `createOrder` sends; round-tripping drops the
+      // `undefined` fields the same way.
+      return {
+        endpoint: "POST /print-jobs/",
+        body: JSON.parse(JSON.stringify(body)) as unknown,
+        files: { interior: interior.source_url, cover: cover.source_url },
+      };
+    },
+
     async createOrder(draft: OrderDraft): Promise<FulfillmentOrder> {
       const idempotencyKey = draft.idempotencyKey?.trim();
       if (idempotencyKey) {
@@ -547,67 +638,7 @@ export function createLuluProvider(deps: LuluProviderDeps): FulfillmentProvider 
               cover: draft.sourceFileUrls.cover ? { source_url: draft.sourceFileUrls.cover } : undefined,
             }
           : await uploadAssets(draft.assets);
-      if (!files.interior || !files.cover) {
-        throw new FulfillmentError(
-          "Lulu orders require both an interior and a cover print file.",
-          { kind: "validation", provider: "lulu" },
-        );
-      }
-
-      // Checked here as well as at checkout because this runs AFTER payment:
-      // Lulu only enforces the recipient tax id on job creation (a cost
-      // calculation for Brazil succeeds without one), so a gap in the checkout
-      // form would surface as a failed job on an order already charged.
-      const destination = draft.recipient.address.countryCode.trim().toUpperCase();
-      const recipientTaxId = draft.recipient.address.taxId?.trim();
-      if (TAX_ID_REQUIRED.has(destination) && !recipientTaxId) {
-        throw new FulfillmentError(
-          `Shipping to ${destination} requires the recipient's ${TAX_ID_LABEL[destination] ?? "tax id"}.`,
-          { kind: "validation", provider: "lulu" },
-        );
-      }
-
-      // Lulu documents `contact_email` as required on job creation. The caller is
-      // expected to have filled it (recipient email, else the buyer's account);
-      // failing here, with a clear message, beats a bare 400 from the provider.
-      const contactEmail = draft.recipient.email?.trim();
-      if (!contactEmail) {
-        throw new FulfillmentError("A contact email is required to create a print job.", {
-          kind: "validation",
-          provider: "lulu",
-        });
-      }
-
-      const body: LuluPrintJobRequest = {
-        contact_email: contactEmail,
-        external_id: idempotencyKey || draft.merchantReference,
-        line_items: [
-          {
-            external_id: idempotencyKey ? `${idempotencyKey}:item` : draft.merchantReference,
-            title: draft.merchantReference ?? "Childbook",
-            quantity: draft.copies,
-            printable_normalization: {
-              pod_package_id: draft.productSku,
-              interior: files.interior,
-              cover: files.cover,
-              ...foilStampFields(draft),
-            },
-          },
-        ],
-        shipping_address: {
-          name: draft.recipient.name,
-          street1: draft.recipient.address.line1,
-          street2: draft.recipient.address.line2,
-          city: draft.recipient.address.townOrCity,
-          state_code: draft.recipient.address.stateOrCounty,
-          country_code: draft.recipient.address.countryCode,
-          postcode: draft.recipient.address.postalOrZipCode,
-          phone_number: draft.recipient.phoneNumber,
-          email: contactEmail,
-          recipient_tax_id: recipientTaxId || undefined,
-        },
-        shipping_level: SHIPPING_LEVEL[draft.shippingMethod],
-      };
+      const { body, interior, cover } = printJobRequest(draft, files);
 
       // Lulu has no native idempotency header. Never auto-retry this POST; an
       // ambiguous failure is recovered by external_id on the scheduled retry.
@@ -619,8 +650,8 @@ export function createLuluProvider(deps: LuluProviderDeps): FulfillmentProvider 
         return {
           ...mapOrder(json),
           printFiles: {
-            interior: files.interior.source_url,
-            cover: files.cover.source_url,
+            interior: interior.source_url,
+            cover: cover.source_url,
           },
         };
       } catch (err) {

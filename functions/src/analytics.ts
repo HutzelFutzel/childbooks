@@ -562,7 +562,7 @@ export function fetchRevenueByUid(): Promise<Map<string, RevenueInfo>> {
         const uid = typeof d.ownerUid === "string" ? d.ownerUid : null;
         const status = typeof d.status === "string" ? d.status : "";
         const amount = typeof d.amount === "number" ? d.amount : 0;
-        if (!uid || !PAID_LIKE_STATUSES.has(status)) continue;
+        if (!uid || !PAID_LIKE_STATUSES.has(status) || d.testOrder === true) continue;
         const currency = typeof d.currency === "string" ? d.currency.toUpperCase() : null;
         const plan = d.fulfillment as { destinationCountry?: unknown } | null;
         const country =
@@ -606,7 +606,7 @@ export function fetchPurchaseOrdinals(): Promise<Map<string, number>> {
         const d = doc.data() as Record<string, unknown>;
         const uid = typeof d.ownerUid === "string" ? d.ownerUid : null;
         const status = typeof d.status === "string" ? d.status : "";
-        if (!uid || !PAID_LIKE_STATUSES.has(status)) continue;
+        if (!uid || !PAID_LIKE_STATUSES.has(status) || d.testOrder === true) continue;
         const list = byUid.get(uid) ?? [];
         list.push({ id: doc.id, at: tsToMillis(d.createdAt) ?? 0 });
         byUid.set(uid, list);
@@ -1771,7 +1771,7 @@ export async function computeDevices(opts: {
     for (const doc of snap.docs) {
       const d = doc.data() as Record<string, unknown>;
       const status = typeof d.status === "string" ? d.status : "";
-      if (!PAID_LIKE_STATUSES.has(status)) continue;
+      if (!PAID_LIKE_STATUSES.has(status) || d.testOrder === true) continue;
       const uid = typeof d.ownerUid === "string" ? d.ownerUid : "";
       if (uid && !inMarket(uid)) continue;
       const dev = typeof d.device === "string" ? d.device : null;
@@ -2025,7 +2025,7 @@ export async function computeFunnel(opts: {
     for (const doc of snap.docs) {
       const d = doc.data() as Record<string, unknown>;
       const created = tsToMillis(d.createdAt);
-      if (created == null) continue;
+      if (created == null || d.testOrder === true) continue;
       const uid = typeof d.ownerUid === "string" ? d.ownerUid : "";
       if (country) {
         const plan = d.fulfillment as { destinationCountry?: unknown } | null;

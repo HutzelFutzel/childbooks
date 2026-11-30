@@ -57,6 +57,8 @@ export interface UserPaymentRecord {
    * the order never went through that step.
    */
   printPrepState: "preparing" | "done" | null;
+  /** An admin's test order: nothing was charged and nothing goes to the printer. */
+  testOrder: boolean;
   createdAt: number | null;
   updatedAt: number | null;
 }
@@ -145,6 +147,11 @@ export interface CheckoutInput {
   couponCode?: string;
   /** Spine foil lines, for a linen-wrap book. Re-fit to the provider's limits server side. */
   foilStamp?: { title: string; author?: string };
+  /**
+   * Admins only, and checked by the server: run the order without charging or
+   * printing. The returned `url` is then the confirmation page, not Stripe's.
+   */
+  testOrder?: boolean;
 }
 
 /**
@@ -154,7 +161,8 @@ export interface CheckoutInput {
 export async function startOrderCheckout(
   input: CheckoutInput & { variant?: VariantSelection },
 ): Promise<{ url: string; paymentId: string }> {
-  const { draft, pageCount, variant, fingerprint, addressConfirmed, addressChoice, quoteId, couponCode, foilStamp } = input;
+  const { draft, pageCount, variant, fingerprint, addressConfirmed, addressChoice, quoteId, couponCode, foilStamp, testOrder } =
+    input;
   const assets = await Promise.all(draft.assets.map(assetToWire));
   const body = {
     // Format identity (base SKU). The server composes the print SKU from
@@ -175,6 +183,7 @@ export async function startOrderCheckout(
     quoteId,
     couponCode,
     foilStamp,
+    testOrder,
   };
   const res = await backendFetch("/checkout", {
     method: "POST",
@@ -523,6 +532,7 @@ function mapPayment(id: string, d: Record<string, unknown>): UserPaymentRecord {
               : null,
     fulfillmentIssue: typeof d.fulfillmentIssue === "string" ? d.fulfillmentIssue : null,
     printPrepState: mapPrintPrepState(kind, d.printPrep),
+    testOrder: d.testOrder === true,
     amount: typeof d.amount === "number" ? d.amount : 0,
     currency: typeof d.currency === "string" ? d.currency : "USD",
     description: typeof d.description === "string" ? d.description : "",

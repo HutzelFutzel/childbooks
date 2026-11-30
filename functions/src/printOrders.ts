@@ -264,6 +264,9 @@ function money(amount: number | null, currency: string | null): string {
   return `${amount.toFixed(2)} ${(currency ?? "").toUpperCase()}`.trim();
 }
 
+/** Sandbox and test orders: tracked like any other, announced to nobody. */
+const isRehearsal = (r: PrintOrderRecord): boolean => r.env === "sandbox" || r.testOrder === true;
+
 /** One line that says who, what and how much — enough to act without opening anything. */
 export function describeOrder(r: PrintOrderRecord): string {
   const bits = [
@@ -271,7 +274,7 @@ export function describeOrder(r: PrintOrderRecord): string {
     r.destinationCountry ? `→ ${r.destinationCountry}` : "",
     r.sku ? `SKU ${r.sku}` : "",
     r.amountPaid != null ? money(r.amountPaid, r.currency) : "",
-    r.env === "sandbox" ? "(sandbox)" : "",
+    r.testOrder ? "(test order)" : r.env === "sandbox" ? "(sandbox)" : "",
   ].filter(Boolean);
   return bits.join(" · ");
 }
@@ -295,7 +298,7 @@ function alertMessage(record: PrintOrderRecord, att: PrintOrderAttention): strin
 
 /** Close the inbox alert for an attention that no longer applies, and say so in #ops. */
 export async function announceResolved(record: PrintOrderRecord, resolved: PrintOrderAttention): Promise<void> {
-  if (record.env === "sandbox") return;
+  if (isRehearsal(record)) return;
   try {
     await resolveAlert(`${alertKind(resolved.reason)}_${alertRef(record.key, resolved)}`).catch(() => undefined);
     await notifySlack({
@@ -312,8 +315,8 @@ export async function announceResolved(record: PrintOrderRecord, resolved: Print
 /** Raise (or resolve) the human-facing alert for an attention transition. */
 async function announceTransition(result: RecordOrderEventResult): Promise<void> {
   const { record, raised, resolved } = result;
-  // Sandbox orders are rehearsals: they still land in the queue, but they never page anyone.
-  const quiet = record.env === "sandbox";
+  // Sandbox and test orders are rehearsals: they still land in the queue, but they never page anyone.
+  const quiet = isRehearsal(record);
   try {
     if (raised && !quiet) {
       await raiseAlert({
@@ -338,7 +341,7 @@ async function announceTransition(result: RecordOrderEventResult): Promise<void>
 export async function announceAttentionBatch(
   items: { record: PrintOrderRecord; attention: PrintOrderAttention }[],
 ): Promise<void> {
-  const live = items.filter((i) => i.record.env !== "sandbox");
+  const live = items.filter((i) => !isRehearsal(i.record));
   const byReason = new Map<AttentionReason, typeof live>();
   for (const item of live) {
     const list = byReason.get(item.attention.reason) ?? [];
@@ -390,6 +393,7 @@ export function patchFromPayment(payment: AdminPaymentRecord): PrintOrderPatch {
     attempts: payment.fulfillmentAttempts,
     lastError: payment.lastFulfillmentError,
   };
+  if (payment.testOrder) patch.testOrder = true;
   if (payment.paidAt) patch.paidAt = payment.paidAt;
   if (plan) {
     patch.projectId = plan.merchantReference ?? null;

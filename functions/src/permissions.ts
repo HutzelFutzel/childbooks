@@ -101,6 +101,19 @@ export async function getAdminRecord(uid: string): Promise<AdminRecord | null> {
   return record;
 }
 
+/**
+ * Whether this user may place a test order at checkout: an admin who can
+ * manage orders. Fails closed: a lookup error refuses the test order.
+ */
+export async function canPlaceTestOrders(uid: string): Promise<boolean> {
+  try {
+    const record = await getAdminRecord(uid);
+    return Boolean(record && hasPermission(record, "analysis.orders", "write"));
+  } catch {
+    return false;
+  }
+}
+
 /** Every admin/owner, enriched with live Auth email/name for display. T1 first. */
 export async function listAdmins(): Promise<AdminRecord[]> {
   ensureAdmin();

@@ -177,6 +177,8 @@ export interface PersistCreatedOrderArgs {
   addressChoice?: "suggested" | "entered" | null;
   draft: OrderDraft;
   order: FulfillmentOrder;
+  /** An admin's test order: recorded like a real one, with no print cost booked. */
+  testOrder?: boolean;
 }
 
 /**
@@ -216,6 +218,7 @@ export async function persistCreatedOrder(args: PersistCreatedOrderArgs): Promis
     addressChoice: args.addressChoice ?? null,
     fileUrls: stripUndefined(order.printFiles ?? {}),
     statusHistory: [{ ...historyEntry, message: null }],
+    ...(args.testOrder ? { testOrder: true } : {}),
     createdAt: now,
     updatedAt: now,
   };
@@ -262,6 +265,7 @@ export async function persistCreatedOrder(args: PersistCreatedOrderArgs): Promis
         destinationCountry: normalizeCountry(draft.destinationCountry) ?? null,
         recipientName: draft.recipient.name,
         recipientEmail: draft.recipient.email ?? null,
+        ...(args.testOrder ? { testOrder: true } : {}),
         jobIds: [orderId],
         currentJobId: orderId,
         luluStatus: providerStatusOf(order),
@@ -283,6 +287,8 @@ export async function persistCreatedOrder(args: PersistCreatedOrderArgs): Promis
       data: { jobId: orderId },
     });
   }
+
+  if (args.testOrder) return;
 
   // Book the provider's placement-time charge as COGS (Lulu may also report
   // costs only later, via status webhooks — the same delta booking covers both).
@@ -846,6 +852,7 @@ export async function printCostCalibration(days: number): Promise<PrintCalibrati
   const bySku = new Map<string, PrintCalibrationRow>();
   const byMarket = new Map<string, PrintCalibrationMarketRow>();
   for (const doc of snap.docs) {
+    if (doc.get("testOrder") === true) continue;
     const sku = (doc.get("productSku") as string | undefined) || "unknown";
     const country =
       normalizeCountry(doc.get("destinationCountry")) ??

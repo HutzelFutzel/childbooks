@@ -250,6 +250,11 @@ function PaymentsTable({ payments }: { payments: PaymentListItem[] }) {
                 <td className="whitespace-nowrap px-4 py-2.5 text-ink-500">{fmtDateTime(p.createdAt)}</td>
                 <td className="px-4 py-2.5">
                   <span className="text-ink-800">{p.description || p.kind}</span>
+                  {p.testOrder && (
+                    <span className="ml-1.5 rounded bg-amber-100 px-1 text-[10px] font-medium uppercase text-amber-800">
+                      test order
+                    </span>
+                  )}
                   {p.receiptUrl && (
                     <a
                       href={p.receiptUrl}

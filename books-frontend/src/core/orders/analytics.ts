@@ -170,7 +170,8 @@ export function computeOrderAnalytics(all: PrintOrderRecord[], opts: AnalyticsOp
   const since = now - windowDays * DAY;
   const label = opts.countryLabel ?? ((c: string) => c);
   const inMarket = (r: PrintOrderRecord) => !opts.country || r.destinationCountry === opts.country;
-  const scoped = all.filter(inMarket);
+  // An admin's test order is nobody's book: it would count as an order that never shipped.
+  const scoped = all.filter((r) => !r.testOrder && inMarket(r));
 
   // "Cohort": orders paid in the window. Everything about speed and reliability is
   // measured on a cohort, so a quiet week doesn't read as a perfect one.

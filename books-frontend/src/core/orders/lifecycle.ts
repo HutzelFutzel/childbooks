@@ -27,7 +27,8 @@ export type PrintOrderState =
   | "failed" // placement retries exhausted — a person must act
   | "rejected" // the printer killed the job and no replacement is coming
   | "cancelled"
-  | "refunded";
+  | "refunded"
+  | "simulated"; // an admin's test order: the files were made, nothing went to the printer
 
 export const PRINT_ORDER_STATES: readonly PrintOrderState[] = [
   "paid",
@@ -42,6 +43,7 @@ export const PRINT_ORDER_STATES: readonly PrintOrderState[] = [
   "rejected",
   "cancelled",
   "refunded",
+  "simulated",
 ];
 
 export const PRINT_ORDER_STATE_LABEL: Record<PrintOrderState, string> = {
@@ -57,6 +59,7 @@ export const PRINT_ORDER_STATE_LABEL: Record<PrintOrderState, string> = {
   rejected: "Rejected",
   cancelled: "Canceled",
   refunded: "Refunded",
+  simulated: "Test order",
 };
 
 /** States that will never move again by themselves. */
@@ -64,6 +67,7 @@ export const TERMINAL_ORDER_STATES: ReadonlySet<PrintOrderState> = new Set<Print
   "shipped",
   "cancelled",
   "refunded",
+  "simulated",
 ]);
 
 /** Why an order needs a human. Ordered by how early in the lifecycle it bites. */
@@ -228,6 +232,11 @@ export interface PrintOrderRecord {
   projectId: string | null;
   /** "sandbox" | "live" — which printer environment holds the job. */
   env: string | null;
+  /**
+   * An admin's test order: paid with nothing, prepared like any other, and never
+   * sent to the printer. Absent on records written before test orders existed.
+   */
+  testOrder?: boolean;
 
   // ---- What was bought
   sku: string | null;
@@ -363,7 +372,7 @@ export function emptyPrintOrder(key: string, now: number): PrintOrderRecord {
 
 type StateInputs = Pick<
   PrintOrderRecord,
-  "luluStatus" | "currentJobId" | "fulfillmentState" | "paymentStatus" | "autoReplacing" | "printPrep"
+  "luluStatus" | "currentJobId" | "fulfillmentState" | "paymentStatus" | "autoReplacing" | "printPrep" | "testOrder"
 >;
 
 /** Whether a provider status means the job is alive (could still be printed). */
@@ -375,6 +384,7 @@ export function providerJobIsLive(status: string | null | undefined): boolean {
 
 /** Where the order stands, from the printer's status and our own payment state. */
 export function deriveState(r: StateInputs): PrintOrderState {
+  if (r.testOrder && r.currentJobId) return "simulated";
   const refunded = r.paymentStatus === "refunded";
 
   if (r.luluStatus && r.currentJobId) {

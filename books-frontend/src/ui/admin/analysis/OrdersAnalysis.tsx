@@ -51,6 +51,7 @@ const STATE_TONE: Record<PrintOrderState, string> = {
   rejected: "bg-rose-100 text-rose-700",
   cancelled: "bg-ink-100 text-ink-600",
   refunded: "bg-ink-100 text-ink-600",
+  simulated: "bg-amber-100 text-amber-800",
 };
 
 function StateBadge({ state }: { state: PrintOrderState }) {
@@ -61,10 +62,13 @@ function StateBadge({ state }: { state: PrintOrderState }) {
   );
 }
 
-/** Orders in the live environment only; a rehearsal order is labelled so it is never mistaken for one. */
-function SandboxTag({ env }: { env: string | null }) {
-  if (env !== "sandbox") return null;
-  return <span className="ml-1.5 rounded bg-ink-100 px-1 text-[10px] font-medium uppercase text-ink-500">test</span>;
+/** A rehearsal (sandbox printer, or an admin's test order) is labelled so it is never mistaken for a real one. */
+function RehearsalTag({ order }: { order: Pick<PrintOrderRecord, "env" | "testOrder"> }) {
+  if (order.testOrder) {
+    return <span className="ml-1.5 rounded bg-amber-100 px-1 text-[10px] font-medium uppercase text-amber-800">test order</span>;
+  }
+  if (order.env !== "sandbox") return null;
+  return <span className="ml-1.5 rounded bg-ink-100 px-1 text-[10px] font-medium uppercase text-ink-500">sandbox</span>;
 }
 
 export function OrdersAnalysis() {
@@ -201,7 +205,7 @@ function NeedsAttention({ analytics }: { analytics: OrderAnalytics }) {
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-medium text-ink-800">
                   {o.attention ? ATTENTION_REASON_LABEL[o.attention.reason] : ""}
-                  <SandboxTag env={o.env} />
+                  <RehearsalTag order={o} />
                 </span>
                 <span className="block truncate text-xs text-ink-500">
                   {o.recipientEmail ?? o.uid ?? o.key}
@@ -573,6 +577,81 @@ function PrintPrepSettingsForm({ initial, onSaved }: { initial: PrintPrepSetting
         </Button>
       </div>
     </form>
+  );
+}
+
+function saveBlob(blob: Blob, name: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+/** Saved under its own name when the file host allows it; otherwise opened, to save from the viewer. */
+async function downloadFile(url: string, name: string): Promise<void> {
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(String(res.status));
+    saveBlob(await res.blob(), name);
+  } catch {
+    window.open(url, "_blank", "noopener,noreferrer");
+  }
+}
+
+/** A test order's stand-in for the printer: exactly what it would have been sent. */
+function TestPackagePanel({ detail }: { detail: OrderDetail }) {
+  const { record: r, testPackage: pkg } = detail;
+  const [fetching, setFetching] = useState<"interior" | "cover" | null>(null);
+  if (!r.testOrder) return null;
+  const fetchPart = async (part: "interior" | "cover") => {
+    if (!pkg) return;
+    setFetching(part);
+    try {
+      await downloadFile(pkg.files[part], `${pkg.orderId}-${part}.pdf`);
+    } finally {
+      setFetching(null);
+    }
+  };
+  return (
+    <div className="rounded-xl border border-dashed border-amber-300 bg-amber-50/60 px-4 py-3">
+      <p className="text-xs font-medium uppercase tracking-wide text-amber-800">Test order · print package</p>
+      {!pkg ? (
+        <p className="mt-1 text-sm text-amber-900">
+          Nothing was charged. The package appears here once the order reaches the point where it would go to the
+          printer{r.state === "preparing_files" ? " — the files are being prepared now" : ""}.
+        </p>
+      ) : (
+        <>
+          <p className="mt-1 text-sm text-amber-900">
+            Nothing was charged or sent. This is what the {pkg.env} printer would have received {fmtRelative(pkg.createdAt)}, with{" "}
+            {pkg.printResolution ? "the print-resolution (upscaled) files" : "the files checked at checkout"}.
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Button size="sm" variant="secondary" loading={fetching === "interior"} onClick={() => void fetchPart("interior")}>
+              Interior PDF
+            </Button>
+            <Button size="sm" variant="secondary" loading={fetching === "cover"} onClick={() => void fetchPart("cover")}>
+              Cover PDF
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() =>
+                saveBlob(
+                  new Blob([JSON.stringify(pkg.request, null, 2)], { type: "application/json" }),
+                  `${pkg.orderId}-print-job.json`,
+                )
+              }
+            >
+              Print job (JSON)
+            </Button>
+          </div>
+          <p className="mt-1.5 text-xs text-amber-800">The JSON is the request body for {pkg.endpoint}.</p>
+        </>
+      )}
+    </div>
   );
 }
 
@@ -1014,7 +1093,7 @@ function OrdersList() {
                   <td className="whitespace-nowrap px-4 py-2.5 text-ink-500">{fmtRelative(o.paidAt ?? o.createdAt)}</td>
                   <td className="max-w-56 truncate px-4 py-2.5 text-ink-800">
                     {o.recipientEmail ?? o.uid ?? o.key}
-                    <SandboxTag env={o.env} />
+                    <RehearsalTag order={o} />
                   </td>
                   <td className="whitespace-nowrap px-4 py-2.5 text-ink-600">
                     {o.destinationCountry ? `${countryFlag(o.destinationCountry)} ${o.destinationCountry}` : "—"}
@@ -1068,12 +1147,15 @@ function OrderDetailView({ detail }: { detail: OrderDetail }) {
   const [refundReason, setRefundReason] = useState("");
   const [editingRecipient, setEditingRecipient] = useState(false);
 
-  const live = Boolean(r.currentJobId) && providerJobIsLive(r.luluStatus);
+  // A test order's job was never sent, so there is nothing at the printer to sync, stop or replace.
+  const atPrinter = Boolean(r.currentJobId) && !r.testOrder;
+  const live = atPrinter && providerJobIsLive(r.luluStatus);
   const canRetry = !r.currentJobId && payment?.status !== "refunded" && (r.state === "paid" || r.state === "retrying" || r.state === "failed" || r.state === "placing");
-  const canReplace = Boolean(r.currentJobId) && !live && payment?.status !== "refunded";
+  const canReplace = atPrinter && !live && payment?.status !== "refunded";
   const canRefund =
-    (payment?.status === "paid" || payment?.status === "partially_refunded") && r.state !== "shipped";
-  const canCorrect = !live && payment?.status !== "refunded" && Boolean(payment?.recipient) && r.state !== "shipped";
+    !r.testOrder && (payment?.status === "paid" || payment?.status === "partially_refunded") && r.state !== "shipped";
+  const canCorrect =
+    !r.testOrder && !live && payment?.status !== "refunded" && Boolean(payment?.recipient) && r.state !== "shipped";
   const run = (a: OrderAction, body?: Record<string, unknown>) => void act(r.key, a, body);
 
   return (
@@ -1081,7 +1163,7 @@ function OrderDetailView({ detail }: { detail: OrderDetail }) {
       <div>
         <div className="flex flex-wrap items-center gap-2">
           <StateBadge state={r.state} />
-          <SandboxTag env={r.env} />
+          <RehearsalTag order={r} />
           {r.luluStatus && <span className="text-xs text-ink-500">Printer: {r.luluStatus}</span>}
         </div>
         <p className="mt-2 text-sm font-medium text-ink-800">
@@ -1119,7 +1201,7 @@ function OrderDetailView({ detail }: { detail: OrderDetail }) {
             Place a new job
           </Button>
         )}
-        {r.currentJobId && (
+        {atPrinter && (
           <Button size="sm" variant="secondary" loading={busy === "sync"} onClick={() => run("sync")}>
             Sync with printer
           </Button>
@@ -1192,6 +1274,7 @@ function OrderDetailView({ detail }: { detail: OrderDetail }) {
         </div>
       )}
 
+      <TestPackagePanel detail={detail} />
       <PrintFilesPanel detail={detail} />
 
       <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm">
