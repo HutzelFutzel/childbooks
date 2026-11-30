@@ -25,7 +25,8 @@ import { ALL_SECRETS } from "./secrets";
 import { serverConfig } from "./config";
 import { raiseAlert, resolveAlert } from "./alerts";
 import { defaultWebhookUrl, fulfillmentProvider, luluCredentialsPresent } from "./lulu";
-import { reconcilePendingCheckouts } from "./stripe";
+import { reconcilePendingCheckouts, reconcileSubscriptionGrants } from "./stripe";
+import { ensureLifetimeRevenueBackfilled } from "./finance";
 import { backfillPrintOrders, ensurePrintOrdersBackfilled } from "./printOrderBackfill";
 import {
   JOB_HEARTBEATS,
@@ -59,6 +60,7 @@ export interface WatchdogResult {
   luluOk: boolean | null;
   webhookRepaired: boolean;
   pendingCheckoutsHealed: number;
+  subscriptionGrantsHealed: number;
 }
 
 // ---- 1. Orders that need a person -------------------------------------------------
@@ -305,6 +307,7 @@ export async function runOrderWatchdog(): Promise<WatchdogResult> {
     luluOk: null,
     webhookRepaired: false,
     pendingCheckoutsHealed: 0,
+    subscriptionGrantsHealed: 0,
   };
 
   // Each check is independent: one failing must never blind the rest.
@@ -338,6 +341,12 @@ export async function runOrderWatchdog(): Promise<WatchdogResult> {
   if (now.getUTCMinutes() < 15) {
     await step("missed-webhooks", async () => {
       result.pendingCheckoutsHealed = (await reconcilePendingCheckouts()).healed;
+    });
+    await step("subscription-grants", async () => {
+      result.subscriptionGrantsHealed = (await reconcileSubscriptionGrants()).healed;
+    });
+    await step("lifetime-revenue-backfill", async () => {
+      await ensureLifetimeRevenueBackfilled();
     });
   }
   // Daily, in the quiet hours: adopt anything that slipped past the live writers.

@@ -135,7 +135,7 @@ import { deviceFactsFromHeaders } from "./geo";
 import { recordDevicePurchase } from "./deviceStats";
 import { getPlansConfig, hasActiveSubscription, resolveActivePlan } from "./plans";
 import { getSparksConfig } from "./appConfig";
-import { grantSparks } from "./sparks";
+import { grantSparks, hasLedgerEntry } from "./sparks";
 import {
   productKey,
   recordChargeRevenue,
@@ -238,6 +238,7 @@ import {
   pricePointForId,
   resolvePlanByPriceId,
   type BillingInterval,
+  type PlanDefinition,
 } from "../../books-frontend/src/core/config/plans";
 import { packTotalSparks, type SparkPack } from "../../books-frontend/src/core/config/sparks";
 import {
@@ -825,12 +826,8 @@ async function restoreMembershipCoupons(invoiceId: string): Promise<void> {
     const invoice = await getStripe().invoices.retrieve(invoiceId);
     const discounted = (invoice.total_discount_amounts ?? []).some((d) => d.amount > 0);
     if (!discounted) return;
-    const meta = (
-      invoice as unknown as {
-        subscription_details?: { metadata?: Record<string, string> | null } | null;
-      }
-    ).subscription_details?.metadata;
-    const ref = typeof meta?.discountRef === "string" ? meta.discountRef : "";
+    const meta = invoiceSubscription(invoice).metadata;
+    const ref = typeof meta.discountRef === "string" ? meta.discountRef : "";
     // Always a full refund here: the caller only reaches this on one.
     if (ref) await restoreCouponsForRefund({ paymentRef: ref, isFullRefund: true });
   } catch (err) {
@@ -4284,7 +4281,7 @@ export async function reconcilePendingCheckouts(): Promise<{ checked: number; he
 /**
  * The total tax on an invoice, in minor units. Older API versions expose
  * `invoice.tax`; 2025+ versions replace it with a `total_taxes` array — read
- * both defensively (webhook shapes follow the ACCOUNT's API version).
+ * both defensively (webhook shapes follow the ENDPOINT's API version).
  */
 function invoiceTaxMinor(invoice: Stripe.Invoice): number {
   const inv = invoice as unknown as {
@@ -4296,6 +4293,53 @@ function invoiceTaxMinor(invoice: Stripe.Invoice): number {
     return inv.total_taxes.reduce((sum, t) => sum + (Number(t?.amount) || 0), 0);
   }
   return 0;
+}
+
+/** The Stripe price id an invoice bills: its first line that was priced from a Price. */
+function invoicePriceId(invoice: Stripe.Invoice): string | null {
+  for (const line of invoice.lines?.data ?? []) {
+    const price = line.pricing?.price_details?.price;
+    const id = typeof price === "string" ? price : price?.id;
+    if (id) return id;
+  }
+  return null;
+}
+
+/** The subscription that raised an invoice, and the metadata checkout stamped on it. */
+function invoiceSubscription(invoice: Stripe.Invoice): { id: string | null; metadata: Stripe.Metadata } {
+  const details = invoice.parent?.subscription_details;
+  const sub = details?.subscription;
+  return {
+    id: typeof sub === "string" ? sub : (sub?.id ?? null),
+    metadata: details?.metadata ?? {},
+  };
+}
+
+/** The PaymentIntent that paid an invoice — reachable only through its InvoicePayments. */
+async function invoicePaymentIntentId(invoiceId: string): Promise<string | null> {
+  try {
+    const { data } = await getStripe().invoicePayments.list({ invoice: invoiceId, status: "paid", limit: 1 });
+    const pi = data[0]?.payment?.payment_intent;
+    return typeof pi === "string" ? pi : (pi?.id ?? null);
+  } catch (err) {
+    console.warn("[stripe] could not load invoice payment", invoiceId, err);
+    return null;
+  }
+}
+
+/** The invoice a PaymentIntent paid, if any (a Charge no longer names it). */
+async function invoiceIdForPaymentIntent(paymentIntentId: string): Promise<string | null> {
+  try {
+    const { data } = await getStripe().invoicePayments.list({
+      payment: { type: "payment_intent", payment_intent: paymentIntentId },
+      limit: 1,
+    });
+    const invoice = data[0]?.invoice;
+    return typeof invoice === "string" ? invoice : (invoice?.id ?? null);
+  } catch (err) {
+    console.warn("[stripe] could not resolve the invoice for a payment", paymentIntentId, err);
+    return null;
+  }
 }
 
 /**
@@ -4403,37 +4447,85 @@ function subStatusToUpsert(sub: Stripe.Subscription, uid: string | null) {
 }
 
 /**
+ * Who and what a paid membership invoice grants to.
+ *   - `none`: nothing is owed — not raised by a subscription, or a free plan.
+ *   - `broken`: a membership was paid for but can't be granted; needs a human.
+ */
+type InvoiceGrantTarget =
+  | {
+      kind: "grant";
+      uid: string;
+      plan: PlanDefinition;
+      interval: BillingInterval | null;
+      subscription: { id: string | null; metadata: Stripe.Metadata };
+    }
+  | { kind: "none" }
+  | { kind: "broken"; reason: string; meta: Record<string, unknown> };
+
+async function resolveInvoiceGrant(invoice: Stripe.Invoice): Promise<InvoiceGrantTarget> {
+  const subscription = invoiceSubscription(invoice);
+  if (!subscription.id) return { kind: "none" };
+  const priceId = invoicePriceId(invoice);
+  const customerId = typeof invoice.customer === "string" ? invoice.customer : (invoice.customer?.id ?? null);
+  const meta: Record<string, unknown> = {
+    invoiceId: invoice.id ?? null,
+    subscriptionId: subscription.id,
+    customerId,
+    priceId,
+  };
+  if (!priceId) return { kind: "broken", reason: "the invoice has no line priced from a Stripe Price", meta };
+
+  const stampedUid = typeof subscription.metadata.uid === "string" ? subscription.metadata.uid : "";
+  const uid = stampedUid || (customerId ? await findUidByCustomerId(customerId) : null);
+  if (!uid) {
+    return { kind: "broken", reason: "no account matches the subscription's uid or Stripe customer", meta };
+  }
+  meta.uid = uid;
+
+  const plan = resolvePlanByPriceId(await getPlansConfig(), priceId);
+  if (!plan) {
+    return { kind: "broken", reason: `price ${priceId} belongs to no plan in adminSettings/plans`, meta };
+  }
+  if (plan.isFree) return { kind: "none" };
+  return { kind: "grant", uid, plan, interval: intervalForPriceId(plan, priceId), subscription };
+}
+
+/** The ledger entry a granted invoice leaves behind, or null when its plan grants no Sparks. */
+function subscriptionGrantLedgerId(target: Extract<InvoiceGrantTarget, { kind: "grant" }>, invoiceId: string): string | null {
+  if (target.plan.grant.monthlySparks > 0) return `grant_${invoiceId}`;
+  if (target.interval === "year" && target.plan.grant.annualBonusSparks > 0) return `grant_${invoiceId}_bonus`;
+  return null;
+}
+
+/**
  * Grant a subscription's Sparks for one paid invoice. Resolves the plan from
  * the invoice line's price id and grants idempotently on the invoice id:
  *   - monthly invoice → `monthlySparks` (capped by the rollover policy)
  *   - yearly invoice  → `monthlySparks × 12` up front (annual subscribers pay
  *     for the full year, so they get the full year's Sparks — no rollover cap
  *     on the lump) plus the one-time annual bonus.
- * Also records the invoice as subscription revenue. Best-effort: never throws
- * back into the webhook.
+ * Also records the invoice as subscription revenue. Never throws back into the
+ * webhook; a paid membership that can't be granted raises a critical alert
+ * instead, and {@link reconcileSubscriptionGrants} retries it.
  */
 async function grantSubscriptionSparks(invoice: Stripe.Invoice): Promise<void> {
   try {
-    const line = invoice.lines?.data?.find((l) => (l as { price?: Stripe.Price }).price) ?? invoice.lines?.data?.[0];
-    const price = (line as { price?: Stripe.Price } | undefined)?.price;
-    const priceId = price?.id ?? null;
-    if (!priceId) return;
-
-    const customerId = typeof invoice.customer === "string" ? invoice.customer : invoice.customer?.id;
-    // `subscription_details.metadata` carries the uid we stamped at checkout, but
-    // it isn't in the SDK's Invoice type across versions — read it defensively.
-    const subMeta = (invoice as unknown as { subscription_details?: { metadata?: Record<string, unknown> } })
-      .subscription_details?.metadata;
-    const uid =
-      (typeof subMeta?.uid === "string" ? subMeta.uid : null) ??
-      (customerId ? await findUidByCustomerId(customerId) : null);
-    if (!uid) return;
-
-    const config = await getPlansConfig();
-    const plan = resolvePlanByPriceId(config, priceId);
-    if (!plan || plan.isFree) return;
-
-    const interval = intervalForPriceId(plan, priceId);
+    const target = await resolveInvoiceGrant(invoice);
+    if (target.kind === "none") return;
+    if (target.kind === "broken") {
+      await raiseAlert({
+        severity: "critical",
+        kind: "stripe.subscription_grant_failed",
+        ref: invoice.id,
+        message:
+          `A membership invoice (${invoice.id}) was paid but granted no Sparks: ${target.reason}. ` +
+          "Do: fix the cause, then resend the invoice.paid event from Stripe → Workbench → Events.",
+        meta: target.meta,
+      });
+      return;
+    }
+    const { uid, plan, interval, subscription } = target;
+    const subMeta = subscription.metadata;
     const monthly = plan.grant.monthlySparks;
     if (monthly > 0) {
       const isAnnual = interval === "year";
@@ -4469,12 +4561,9 @@ async function grantSubscriptionSparks(invoice: Stripe.Invoice): Promise<void> {
     const gross = toMajor(invoice.amount_paid ?? 0, currency);
     if (gross > 0 && invoice.id) {
       // The Stripe fee lives on the charge's balance transaction, reachable
-      // through the invoice's payment intent (field name varies across API
-      // versions, so read it defensively). Without it, subscription profit is
+      // through the invoice's payment intent. Without it, subscription profit is
       // overstated by ~2–3% + the fixed fee on every invoice.
-      const piRef = (invoice as unknown as { payment_intent?: string | { id?: string } | null })
-        .payment_intent;
-      const piId = typeof piRef === "string" ? piRef : (piRef?.id ?? undefined);
+      const piId = await invoicePaymentIntentId(invoice.id);
       const charge = piId ? await chargeFinancials(piId) : {};
       const country =
         charge.country ??
@@ -4507,11 +4596,8 @@ async function grantSubscriptionSparks(invoice: Stripe.Invoice): Promise<void> {
       });
       // Referral triggers for membership. The hook counts paid invoices to tell
       // "became a member" from "renewed" (and which renewal), and settles any
-      // referral coupon that rode along on the checkout. Both ids are read
-      // defensively for the same reason `subMeta` is: the field's shape moves
-      // between API versions.
-      const subRef = (invoice as unknown as { subscription?: string | { id?: string } | null }).subscription;
-      const subscriptionId = typeof subRef === "string" ? subRef : (subRef?.id ?? null);
+      // referral coupon that rode along on the checkout.
+      const subscriptionId = subscription.id;
       let invoiceNumber = 0;
       if (subscriptionId) {
         invoiceNumber = await onSubscriptionInvoicePaid({
@@ -4551,8 +4637,100 @@ async function grantSubscriptionSparks(invoice: Stripe.Invoice): Promise<void> {
       }
     }
   } catch (err) {
-    console.warn("[stripe] subscription Spark grant failed", err);
+    console.error("[stripe] subscription invoice processing failed", invoice.id, err);
+    await raiseAlert({
+      severity: "critical",
+      kind: "stripe.subscription_grant_failed",
+      ref: invoice.id,
+      message:
+        `Processing paid membership invoice ${invoice.id} threw: ${(err as Error)?.message ?? String(err)}. ` +
+        "The hourly reconciler retries it; check the function logs if this repeats.",
+      meta: { invoiceId: invoice.id ?? null },
+    });
   }
+}
+
+/**
+ * Book a refunded membership charge in the finance stream. A membership has no
+ * payment document to keep a running refunded total on, so each Stripe Refund
+ * is its own event, idempotent on the refund id.
+ */
+async function recordMembershipRefunds(charge: Stripe.Charge, invoiceId: string): Promise<void> {
+  try {
+    const customerId = typeof charge.customer === "string" ? charge.customer : (charge.customer?.id ?? null);
+    const uid = customerId ? await findUidByCustomerId(customerId) : null;
+    const refunds = await getStripe().refunds.list({ charge: charge.id, limit: 100 });
+    for (const refund of refunds.data) {
+      if (refund.status !== "succeeded") continue;
+      const currency = (refund.currency || charge.currency || "usd").toUpperCase();
+      const amount = toMajor(refund.amount, currency);
+      await recordFinanceEvent({
+        category: "subscriptions",
+        kind: "refund",
+        amountUsd: -(await toUsd(amount, currency)),
+        uid: uid ?? undefined,
+        currency,
+        amount,
+        country: billingCountryOf(charge),
+        ref: refund.id,
+        meta: { invoiceId, chargeId: charge.id },
+      });
+    }
+  } catch (err) {
+    console.warn("[stripe] membership refund bookkeeping failed", charge.id, err);
+  }
+}
+
+/**
+ * Safety net for membership Sparks: every paid subscription invoice from the
+ * last week must have left its grant in the Sparks ledger. One that didn't (a
+ * missed webhook, a shape change, a crash mid-grant) is replayed through
+ * {@link grantSubscriptionSparks} — idempotent on the invoice id — and alerted,
+ * because a silent miss means a paying member was shorted.
+ */
+export async function reconcileSubscriptionGrants(): Promise<{ checked: number; healed: number }> {
+  if (!stripeConfigured()) return { checked: 0, healed: 0 };
+  const nowSec = Math.floor(Date.now() / 1000);
+  let checked = 0;
+  let healed = 0;
+  const invoices = getStripe().invoices.list({
+    status: "paid",
+    // Leave fresh invoices to their own webhook.
+    created: { gte: nowSec - 7 * 86_400, lte: nowSec - 20 * 60 },
+    limit: 100,
+  });
+  for await (const invoice of invoices) {
+    if (checked >= 500) break;
+    if (!invoice.id) continue;
+    try {
+      const target = await resolveInvoiceGrant(invoice);
+      if (target.kind === "none") continue;
+      checked += 1;
+      if (target.kind === "broken") {
+        // Re-raises the (deduped) critical alert; nothing can be granted until a human fixes it.
+        await grantSubscriptionSparks(invoice);
+        continue;
+      }
+      const ledgerId = subscriptionGrantLedgerId(target, invoice.id);
+      if (!ledgerId || (await hasLedgerEntry(target.uid, ledgerId))) continue;
+      await grantSubscriptionSparks(invoice);
+      if (await hasLedgerEntry(target.uid, ledgerId)) {
+        healed += 1;
+        await raiseAlert({
+          severity: "warning",
+          kind: "stripe.subscription_grant_missed",
+          ref: invoice.id,
+          message:
+            `Membership invoice ${invoice.id} was paid but its Sparks were never granted. ` +
+            "It has been granted now — check Stripe → Workbench → Webhooks for failing deliveries.",
+          meta: { invoiceId: invoice.id, uid: target.uid, planId: target.plan.id },
+        });
+      }
+    } catch (err) {
+      console.warn("[stripe] subscription grant reconcile failed", invoice.id, err);
+    }
+  }
+  return { checked, healed };
 }
 
 async function handleEvent(event: Stripe.Event): Promise<void> {
@@ -5010,9 +5188,10 @@ async function handleEvent(event: Stripe.Event): Promise<void> {
         // Stripe raises those invoices itself — so the referral reward it paid is
         // keyed on the invoice id instead. Without this branch, "reward when they
         // subscribe" could never be reversed, which is the whole attack.
-        const invoiceRef = (charge as unknown as { invoice?: string | { id?: string } | null }).invoice;
-        const invoiceId = typeof invoiceRef === "string" ? invoiceRef : (invoiceRef?.id ?? null);
-        if (invoiceId && charge.amount_refunded >= charge.amount) {
+        const invoiceId = piId ? await invoiceIdForPaymentIntent(piId) : null;
+        if (!invoiceId) return;
+        await recordMembershipRefunds(charge, invoiceId);
+        if (charge.amount_refunded >= charge.amount) {
           await clawbackForRef(invoiceId, "membership invoice refunded").catch((err) => {
             console.warn("[stripe] referral clawback failed", err);
           });
