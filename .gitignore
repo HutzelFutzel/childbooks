@@ -39,3 +39,4 @@ lulu-guides/
 config/staging/
 
 .DS_Store
+*.tsbuildinfo
