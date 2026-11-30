@@ -103,6 +103,11 @@ function db() {
   return getFirestore();
 }
 
+/** Whether a ledger entry exists — e.g. `grant_${invoiceId}` once an invoice's Sparks were granted. */
+export async function hasLedgerEntry(uid: string, ledgerId: string): Promise<boolean> {
+  return (await db().doc(`users/${uid}/sparksLedger/${ledgerId}`).get()).exists;
+}
+
 /** Current cached Spark balance for a user (0 when unset). */
 export async function getBalance(uid: string): Promise<number> {
   const snap = await db().doc(`users/${uid}`).get();

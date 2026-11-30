@@ -21,8 +21,10 @@ function clientFor(key: string): Stripe {
   if (!trimmed) throw new StripeNotConfiguredError();
   const existing = clientsByKey.get(trimmed);
   if (existing) return existing;
-  // Omit apiVersion so the SDK uses the version its types are built for; the
-  // account's default API version still governs webhook event shapes.
+  // Omit apiVersion so the SDK uses the version its types are built for.
+  // Webhook payloads are shaped by the ENDPOINT's API version instead, so the
+  // live endpoint must be pinned to the same version (2026-06-24.dahlia for
+  // stripe@22) — and re-created on that version whenever the SDK is upgraded.
   const client = new Stripe(trimmed, { appInfo: { name: "childbooks" } });
   clientsByKey.set(trimmed, client);
   return client;

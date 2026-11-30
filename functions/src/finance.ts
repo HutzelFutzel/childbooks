@@ -148,6 +148,91 @@ export async function toUsd(amount: number, currency: string): Promise<number> {
   }
 }
 
+/** What a customer paid us, net of refunds — mirrored onto their profile as `lifetime.revenueUsd`. */
+const CUSTOMER_REVENUE_KINDS = new Set<string>([
+  "printRevenue",
+  "ebookRevenue",
+  "packRevenue",
+  "subscriptionRevenue",
+  "refund",
+]);
+
+/**
+ * Keep `users/{uid}.lifetime.{revenueUsd,lastPurchaseAt}` in step with the
+ * finance stream, so "what has this customer paid us?" is one document read
+ * (support triage, Slack) instead of a scan over every event they produced.
+ * Only called for a NEWLY written event, which is what keeps it exact.
+ */
+async function bumpLifetimeRevenue(uid: string, amountUsd: number, at: number, isPurchase: boolean): Promise<void> {
+  try {
+    const ref = db().doc(`users/${uid}`);
+    await db().runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      // A late refund for a deleted account must not resurrect its profile.
+      if (!snap.exists) return;
+      const lifetime = (snap.get("lifetime") ?? {}) as Record<string, unknown>;
+      const revenue = typeof lifetime.revenueUsd === "number" ? lifetime.revenueUsd : 0;
+      const last = typeof lifetime.lastPurchaseAt === "number" ? lifetime.lastPurchaseAt : 0;
+      tx.set(
+        ref,
+        {
+          lifetime: {
+            revenueUsd: round4(revenue + amountUsd),
+            ...(isPurchase && at > last ? { lastPurchaseAt: at } : {}),
+          },
+        },
+        { merge: true },
+      );
+    });
+  } catch (err) {
+    console.warn("[finance] could not update lifetime revenue", uid, err);
+  }
+}
+
+const LIFETIME_BACKFILL_FLAG = "systemFlags/lifetimeRevenueBackfill";
+
+/**
+ * Seed `lifetime.{revenueUsd,lastPurchaseAt}` from the finance stream for
+ * everyone who paid before the rollup existed. Writes absolute totals, so it is
+ * safe to re-run; a flag makes it a one-read no-op once it has.
+ */
+export async function ensureLifetimeRevenueBackfilled(): Promise<{ users: number } | null> {
+  const flag = db().doc(LIFETIME_BACKFILL_FLAG);
+  if ((await flag.get()).get("done") === true) return null;
+  const snap = await db()
+    .collection(COLLECTION)
+    .where("kind", "in", [...CUSTOMER_REVENUE_KINDS])
+    .select("uid", "kind", "amountUsd", "at")
+    .get();
+  const totals = new Map<string, { revenueUsd: number; lastPurchaseAt: number }>();
+  for (const doc of snap.docs) {
+    const uid = doc.get("uid");
+    if (typeof uid !== "string" || !uid) continue;
+    const t = totals.get(uid) ?? { revenueUsd: 0, lastPurchaseAt: 0 };
+    t.revenueUsd += Number(doc.get("amountUsd")) || 0;
+    const at = Number(doc.get("at")) || 0;
+    if (doc.get("kind") !== "refund" && at > t.lastPurchaseAt) t.lastPurchaseAt = at;
+    totals.set(uid, t);
+  }
+  let users = 0;
+  for (const [uid, t] of totals) {
+    const ref = db().doc(`users/${uid}`);
+    if (!(await ref.get()).exists) continue;
+    await ref.set(
+      {
+        lifetime: {
+          revenueUsd: round4(t.revenueUsd),
+          ...(t.lastPurchaseAt > 0 ? { lastPurchaseAt: t.lastPurchaseAt } : {}),
+        },
+      },
+      { merge: true },
+    );
+    users += 1;
+  }
+  await flag.set({ done: true, at: Date.now(), users }, { merge: true });
+  return { users };
+}
+
 /**
  * Append one finance event. Never throws — accounting must not break the
  * payment/generation flow that produced the fact. Resolves true only when THIS
@@ -180,6 +265,9 @@ export async function recordFinanceEvent(e: FinanceEventInput): Promise<boolean>
       await db().collection(COLLECTION).doc(id).create(doc);
     } else {
       await db().collection(COLLECTION).doc(id).set(doc);
+    }
+    if (e.uid && CUSTOMER_REVENUE_KINDS.has(e.kind)) {
+      await bumpLifetimeRevenue(e.uid, doc.amountUsd as number, doc.at as number, e.kind !== "refund");
     }
     return true;
   } catch (err) {
