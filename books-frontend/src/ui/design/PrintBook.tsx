@@ -288,6 +288,9 @@ function BackCoverLogo({
         width: widthIn * EXPORT_DPI,
         height: heightIn * EXPORT_DPI,
         objectFit: "contain",
+        // A logo whose proportions differ from the reserved box hugs its
+        // bottom-left corner, like the box itself, instead of centring in it.
+        objectPosition: "left bottom",
         pointerEvents: "none",
       }}
     />
