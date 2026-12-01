@@ -58,13 +58,3 @@ export function cachedServerRead<T>(key: string, loader: () => Promise<T>): () =
     return inFlight;
   });
 }
-
-/**
- * Drop every cached value, so the next read goes to Firestore. Called by the
- * on-demand revalidation route: re-rendering a page from a reader that still
- * holds the old value would just regenerate the stale page. (Per server
- * instance; other instances catch up when their 60s TTL lapses.)
- */
-export function clearServerReadCache(): void {
-  memoryStore.clear();
-}

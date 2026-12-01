@@ -7,7 +7,6 @@ import { getSeoConfig } from "../../../server/seo";
 import { getBrandingConfig } from "../../../server/branding";
 import { getLegalConfig } from "../../../server/legal";
 import { getSiteContentConfig } from "../../../server/siteContent";
-import { getSiteImagesConfig } from "../../../server/siteImages";
 import { getPostBySlug, getPublishedPosts } from "../../../server/blog";
 import { getLandingFooterLinks } from "../../../server/landingPages";
 import { Nav } from "../../../ui/marketing/Nav";
@@ -77,13 +76,12 @@ export async function generateMetadata({
 
 export default async function ArticlePage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const [post, seo, branding, legal, siteContent, siteImages, allPosts] = await Promise.all([
+  const [post, seo, branding, legal, siteContent, allPosts] = await Promise.all([
     getPostBySlug(slug),
     getSeoConfig(),
     getBrandingConfig(),
     getLegalConfig(),
     getSiteContentConfig(),
-    getSiteImagesConfig(),
     getPublishedPosts(),
     getLandingFooterLinks(),
   ]);
@@ -195,7 +193,7 @@ export default async function ArticlePage({ params }: { params: Promise<{ slug: 
         )}
 
         <div className="mt-20">
-          <CtaBand text={siteContent.text} images={siteImages.images} />
+          <CtaBand text={siteContent.text} />
         </div>
       </main>
 

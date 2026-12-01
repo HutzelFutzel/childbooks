@@ -111,7 +111,7 @@ const report = (books: ProjectMirror[], meta = META) => buildBookCostReport(book
 // ---- Every action lands somewhere, and nothing book-related is "other" ----------
 
 {
-  const notBook = new Set(["releaseNotes", "logAnalysis", "marketingTranslate"]);
+  const notBook = new Set(["releaseNotes", "logAnalysis"]);
   const strays = [...ALL_TEXT_ACTION_IDS, ...ALL_IMAGE_ACTION_IDS].filter(
     (id) => !notBook.has(id) && componentOfAction(id) === "other",
   );

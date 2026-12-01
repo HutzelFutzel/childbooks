@@ -70,10 +70,6 @@ export { cleanupPrintAssetsJob } from "./printAssetRetention";
 export { runRenderJob } from "./renderJobs";
 export { runStoryRevisionJob } from "./storyRevisionJobs";
 
-// Customer-story translations for the landing page: the Cloud Tasks worker that
-// translates one story into one language, and the 6-hourly sweep behind it.
-export { runStoryTranslation, sweepStoryTranslations } from "./storyTranslations";
-
 // Print-resolution files for paid orders: upscale the pictures, re-render, verify,
 // then place — or place with the standard files at the deadline. Never makes the
 // customer wait.

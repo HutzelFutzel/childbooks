@@ -281,18 +281,6 @@ import {
   type SiteTextSlot,
 } from "../core/config/siteContent";
 import {
-  normalizeCustomerStoriesConfig,
-  type CustomerStoriesConfig,
-  type CustomerStory,
-  type StoryTranslationView,
-} from "../core/config/customerStories";
-
-/** What the admin's translations panel shows: the target languages and one row per story × language. */
-export interface StoryTranslationsOverview {
-  locales: string[];
-  items: StoryTranslationView[];
-}
-import {
   createDefaultCatalogMediaConfig,
   normalizeCatalogMediaConfig,
   type CatalogMediaConfig,
@@ -897,32 +885,11 @@ interface AppConfigState {
 
   // Landing-page inline editing (admin, gated in the UI; enforced server-side).
   uploadSiteImage: (slot: SiteImageSlot, base64: string, mimeType: string, alt?: string) => Promise<void>;
-  updateSiteImageAlt: (slot: SiteImageSlot, alt: string) => Promise<void>;
   removeSiteImage: (slot: SiteImageSlot) => Promise<void>;
   restoreSiteImage: (slot: SiteImageSlot, storagePath: string) => Promise<void>;
   deleteSiteImageVersion: (slot: SiteImageSlot, storagePath: string) => Promise<void>;
   saveSiteText: (slot: SiteTextSlot, value: string) => Promise<void>;
   resetSiteText: (slot: SiteTextSlot) => Promise<void>;
-  /**
-   * Customer stories. The full record (drafts, consent, source) is admin-only,
-   * so it is fetched/saved through the backend rather than live-subscribed; the
-   * public, published-only projection is what the landing page reads.
-   */
-  loadCustomerStories: () => Promise<CustomerStoriesConfig>;
-  saveCustomerStories: (stories: CustomerStory[]) => Promise<CustomerStoriesConfig>;
-  /** Per story × language: state and text of the machine translations (admin only). */
-  loadStoryTranslations: () => Promise<StoryTranslationsOverview>;
-  /** Replace the machine's text with the admin's own wording. */
-  saveStoryTranslationOverride: (input: {
-    storyId: string;
-    locale: string;
-    quote: string;
-    detail: string;
-  }) => Promise<StoryTranslationsOverview>;
-  /** Discard one translation and make a fresh one. */
-  retranslateStory: (storyId: string, locale: string) => Promise<StoryTranslationsOverview>;
-  /** Queue every missing/failed translation now; resolves with how many were queued. */
-  translateMissingStories: () => Promise<StoryTranslationsOverview & { queued: number }>;
 
   // Catalog pictures, keyed `scope/id` (see `catalogMedia.ts`).
   uploadCatalogPhoto: (
@@ -2235,16 +2202,6 @@ export const useAppConfigStore = create<AppConfigState>((set, get) => ({
     set({ siteImages: normalizeSiteImagesConfig(await res.json()) });
   },
 
-  async updateSiteImageAlt(slot, alt) {
-    const res = await backendFetch("/admin/site-image/alt", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ slot, alt }),
-    });
-    if (!res.ok) throw new Error((await safeError(res)) ?? "Could not save alt text.");
-    set({ siteImages: normalizeSiteImagesConfig(await res.json()) });
-  },
-
   async removeSiteImage(slot) {
     const res = await backendFetch(`/admin/site-image/${encodeURIComponent(slot)}`, { method: "DELETE" });
     if (!res.ok) throw new Error((await safeError(res)) ?? "Could not remove image.");
@@ -2309,39 +2266,6 @@ export const useAppConfigStore = create<AppConfigState>((set, get) => ({
     });
     if (!res.ok) throw new Error((await safeError(res)) ?? "Could not save text.");
     set({ siteContent: normalizeSiteContentConfig(await res.json()) });
-  },
-
-  async loadCustomerStories() {
-    const res = await backendFetch("/admin/customer-stories");
-    if (!res.ok) throw new Error((await safeError(res)) ?? "Could not load customer stories.");
-    return normalizeCustomerStoriesConfig(await res.json());
-  },
-
-  async saveCustomerStories(stories) {
-    return normalizeCustomerStoriesConfig(await putJson("/admin/customer-stories", { stories }));
-  },
-
-  async loadStoryTranslations() {
-    const res = await backendFetch("/admin/customer-stories/translations");
-    if (!res.ok) throw new Error((await safeError(res)) ?? "Could not load translations.");
-    return (await res.json()) as StoryTranslationsOverview;
-  },
-
-  async saveStoryTranslationOverride(input) {
-    return (await putJson("/admin/customer-stories/translations/override", input)) as StoryTranslationsOverview;
-  },
-
-  async retranslateStory(storyId, locale) {
-    return (await postJsonBody("/admin/customer-stories/translations/retranslate", {
-      storyId,
-      locale,
-    })) as StoryTranslationsOverview;
-  },
-
-  async translateMissingStories() {
-    return (await postJsonBody("/admin/customer-stories/translations/missing", {})) as StoryTranslationsOverview & {
-      queued: number;
-    };
   },
 
   async resetSiteText(slot) {

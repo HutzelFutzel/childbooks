@@ -80,7 +80,6 @@ import {
   getSiteImagesConfig,
   getSiteContentConfig,
   setSiteImage,
-  updateSiteImageAlt,
   restoreSiteImage,
   deleteSiteImageVersion,
   setSiteText,
@@ -91,7 +90,6 @@ import {
   removeCatalogPhoto,
 } from "./appConfig";
 import { deletePlan, getPlansConfig, savePlansConfig, syncAllPlansToStripe, upsertPlan } from "./plans";
-import { getCustomerStoriesConfig, saveCustomerStoriesConfig } from "./customerStories";
 import {
   blockInvitation,
   referralStatsSummary,
@@ -1516,20 +1514,6 @@ export function registerAdminRoutes(app: Express): void {
     }
   });
 
-  // Update the SEO alt text on a slot's active image without re-uploading.
-  app.put("/admin/site-image/alt", json, async (req: Request, res: Response) => {
-    try {
-      const { slot, alt } = (req.body ?? {}) as { slot?: string; alt?: string };
-      if (!isSiteImageSlot(slot)) {
-        res.status(400).json({ error: { message: "A valid image slot is required." } });
-        return;
-      }
-      res.json(await updateSiteImageAlt(slot as SiteImageSlot, typeof alt === "string" ? alt : ""));
-    } catch (err) {
-      handleError(res, err);
-    }
-  });
-
   // Permanently delete one historical version of a slot (removes the file too).
   app.post("/admin/site-image/version/delete", json, async (req: Request, res: Response) => {
     try {
@@ -1689,27 +1673,6 @@ export function registerAdminRoutes(app: Express): void {
         return;
       }
       res.json(await setSiteText(slot, null));
-    } catch (err) {
-      handleError(res, err);
-    }
-  });
-
-  // ---- Customer stories (landing-page quotes) ------------------------------
-
-  // Full admin record incl. drafts + consent/source notes (never public).
-  app.get("/admin/customer-stories", async (_req: Request, res: Response) => {
-    try {
-      res.json(await getCustomerStoriesConfig());
-    } catch (err) {
-      handleError(res, err);
-    }
-  });
-
-  // Replace the list. The backend re-derives the public (published-only) doc and
-  // refuses to publish a story without recorded consent, a quote and an author.
-  app.put("/admin/customer-stories", json, async (req: Request, res: Response) => {
-    try {
-      res.json(await saveCustomerStoriesConfig(req.body, (req as AuthedRequest).uid));
     } catch (err) {
       handleError(res, err);
     }
