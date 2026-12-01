@@ -54,6 +54,13 @@ export const ARRIVAL_KIND_LABELS: Record<ArrivalKind, string> = {
 /** Longest token we'll store. Long enough for a UTM pair, short enough to index. */
 export const MAX_ARRIVAL_TOKEN_LENGTH = 64;
 
+/**
+ * Oldest client-reported arrival time accepted. An arrival parked longer ago
+ * than this is recorded as "now": the click happened, but a date that old is
+ * more likely a wrong clock than a year-long gap before signing up.
+ */
+export const MAX_ARRIVAL_AGE_MS = 365 * 86_400_000;
+
 /** Most tokens kept per account. Past this the oldest are dropped. */
 export const MAX_ARRIVAL_TOKENS = 40;
 
@@ -150,6 +157,27 @@ export interface ArrivalProposal {
   landingPath?: string;
   referrer?: string;
   at?: number;
+  /**
+   * Ad-platform click ids (`ttclid`, `fbclid`, …). Only sent with marketing
+   * consent, and only ever stored on the arrival EVENT, never on the user doc.
+   */
+  clickIds?: Record<string, string>;
+}
+
+/** Click id keys the backend keeps. Anything else in `clickIds` is dropped. */
+export const CLICK_ID_KEYS = ["ttclid", "fbclid", "gclid", "msclkid", "twclid", "epik", "sccid"] as const;
+
+/** Keep only known click ids with sane values. Returns null when none survive. */
+export function normalizeClickIds(raw: unknown): Record<string, string> | null {
+  if (!raw || typeof raw !== "object") return null;
+  const out: Record<string, string> = {};
+  for (const key of CLICK_ID_KEYS) {
+    const value = (raw as Record<string, unknown>)[key];
+    if (typeof value === "string" && value.trim() && value.length <= 500 && !/\s/.test(value)) {
+      out[key] = value.trim();
+    }
+  }
+  return Object.keys(out).length > 0 ? out : null;
 }
 
 function cleanText(raw: unknown, max = 64): string | null {
@@ -222,7 +250,7 @@ export function normalizeArrival(
     at:
       typeof proposal.at === "number" &&
       Number.isFinite(proposal.at) &&
-      proposal.at > 0 &&
+      proposal.at > at - MAX_ARRIVAL_AGE_MS &&
       proposal.at <= at + 60_000
         ? Math.round(proposal.at)
         : at,

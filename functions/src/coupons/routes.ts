@@ -84,7 +84,19 @@ const arrivalSchema = z.object({
   campaign: z.string().max(64).optional(),
   landingPath: z.string().max(200).optional(),
   referrer: z.string().max(300).optional(),
+  at: z.number().optional(),
+  clickIds: z.record(z.string(), z.string().max(500)).optional(),
 });
+
+/**
+ * Either one arrival (older clients) or the parked list, oldest first. The
+ * list is what lets the first link someone clicked before signing up stay the
+ * account's first touch.
+ */
+const arrivalBodySchema = z.union([
+  z.object({ arrivals: z.array(arrivalSchema).min(1).max(10) }),
+  arrivalSchema,
+]);
 
 export function registerCouponUserRoutes(app: Express): void {
   const json = express.json({ limit: "8kb" });
@@ -179,19 +191,26 @@ export function registerCouponUserRoutes(app: Express): void {
    * didn't get.
    */
   app.post("/account/arrival", json, async (req: AuthedRequest, res: Response) => {
-    const parsed = arrivalSchema.safeParse(req.body ?? {});
+    const parsed = arrivalBodySchema.safeParse(req.body ?? {});
     if (!parsed.success) {
       res.json({ recorded: false });
       return;
     }
     try {
-      const result = await recordArrival(req.uid!, parsed.data);
-      if (!result) {
-        res.json({ recorded: false });
-        return;
+      const proposals = ("arrivals" in parsed.data ? parsed.data.arrivals : [parsed.data])
+        .slice()
+        // Oldest first, whatever order the client sent: the first one recorded
+        // on an account without a first touch becomes it.
+        .sort((a, b) => (a.at ?? 0) - (b.at ?? 0));
+      let recorded = false;
+      const granted: { couponId: string; summary: string }[] = [];
+      for (const proposal of proposals) {
+        const result = await recordArrival(req.uid!, proposal);
+        if (!result) continue;
+        recorded = true;
+        granted.push(...(await grantAndAnnounce(req.uid!, result.arrival.token)));
       }
-      const granted = await grantAndAnnounce(req.uid!, result.arrival.token);
-      res.json({ recorded: true, granted });
+      res.json({ recorded, granted });
     } catch (err) {
       console.warn("[acquisition] arrival failed", err);
       res.json({ recorded: false });

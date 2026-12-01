@@ -40,16 +40,11 @@ import {
   type TrackedLinkClickStats,
   type TrackedLinkListResponse,
 } from "../../books-frontend/src/core/config/trackedLinks";
-import {
-  normalizeAcquisitionProfile,
-  normalizeArrivalId,
-  parseArrivalToken,
-} from "../../books-frontend/src/core/profile/acquisition";
+import { arrivalToken, normalizeArrivalId } from "../../books-frontend/src/core/profile/acquisition";
+import { arrivalCounters } from "./acquisition";
 
 const LINKS = "trackedLinks";
 const CLICKS = "trackedLinkClicks";
-/** Users read for the per-link account counts. Past this, counts are lower bounds. */
-const MAX_USERS_SCANNED = 20_000;
 
 function db() {
   ensureAdmin();
@@ -174,35 +169,23 @@ async function clickStats(slugs: string[]): Promise<Record<string, TrackedLinkCl
 }
 
 /**
- * Accounts per link, first touch and any touch.
- *
- * One bounded scan of `users.acquisition` rather than a count query per link:
- * with a link per post there can be hundreds of links, and the scan costs the
- * same for one link as for all of them. Same approach and cap as the QR report.
+ * Accounts per link, first touch and any touch, from the per-token counters
+ * that `recordArrival` maintains (`arrivalCounters`). One document read per
+ * link instead of a scan of every user on every page load. Accounts on the
+ * admin exclusion list are never counted.
  */
-async function accountStats(): Promise<{ bySlug: Map<string, TrackedLinkAccountStats>; capped: boolean }> {
+async function accountStats(slugs: string[]): Promise<Map<string, TrackedLinkAccountStats>> {
   const bySlug = new Map<string, TrackedLinkAccountStats>();
-  const bump = (slug: string, key: keyof TrackedLinkAccountStats) => {
-    const current = bySlug.get(slug) ?? { firstTouch: 0, anyTouch: 0 };
-    current[key] += 1;
-    bySlug.set(slug, current);
-  };
   try {
-    const snap = await db().collection("users").select("acquisition").limit(MAX_USERS_SCANNED + 1).get();
-    const docs = snap.docs.slice(0, MAX_USERS_SCANNED);
-    for (const doc of docs) {
-      const profile = normalizeAcquisitionProfile(doc.get("acquisition"));
-      if (profile.first?.kind === "link") bump(profile.first.id, "firstTouch");
-      for (const token of profile.tokens) {
-        const { kind, id } = parseArrivalToken(token);
-        if (kind === "link" && id) bump(id, "anyTouch");
-      }
+    const counters = await arrivalCounters(slugs.map((slug) => arrivalToken("link", slug)));
+    for (const slug of slugs) {
+      const c = counters.get(arrivalToken("link", slug));
+      if (c) bySlug.set(slug, { firstTouch: c.firstTouch, anyTouch: c.anyTouch });
     }
-    return { bySlug, capped: snap.docs.length > MAX_USERS_SCANNED };
   } catch (err) {
-    console.warn("[trackedLinks] account stats failed", err);
-    return { bySlug, capped: false };
+    console.warn("[trackedLinks] account counters failed", err);
   }
+  return bySlug;
 }
 
 async function siteUrl(): Promise<string> {
@@ -214,16 +197,17 @@ async function siteUrl(): Promise<string> {
 }
 
 async function listResponse(): Promise<TrackedLinkListResponse> {
-  const [links, site, accounts] = await Promise.all([listLinks(), siteUrl(), accountStats()]);
-  const clicks = await clickStats(links.map((l) => l.slug));
+  const [links, site] = await Promise.all([listLinks(), siteUrl()]);
+  const slugs = links.map((l) => l.slug);
+  const [clicks, accounts] = await Promise.all([clickStats(slugs), accountStats(slugs)]);
   return {
     siteUrl: site,
-    accountsCapped: accounts.capped,
+    accountsCapped: false,
     links: links.map((link) => ({
       ...link,
       shortUrl: linkShortUrl(site, link.slug),
       clicks: clicks[link.slug] ?? { slug: link.slug, clicks: 0, lastClickAt: 0, daily: {} },
-      accounts: accounts.bySlug.get(link.slug) ?? { firstTouch: 0, anyTouch: 0 },
+      accounts: accounts.get(link.slug) ?? { firstTouch: 0, anyTouch: 0 },
     })),
   };
 }

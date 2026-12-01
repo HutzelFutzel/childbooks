@@ -19,13 +19,21 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   ARRIVAL_QUERY_KEYS,
+  MAX_PENDING_ARRIVALS,
+  addPendingArrival,
   arrivalFromUrl,
+  clickIdsFromUrl,
   stripArrivalSearchParams,
 } from "../books-frontend/src/platform/acquisition";
 import {
+  MAX_ARRIVAL_AGE_MS,
   MAX_ARRIVAL_TOKEN_LENGTH,
   arrivalToken,
+  emptyAcquisitionProfile,
+  mergeArrival,
   normalizeArrival,
+  normalizeClickIds,
+  type ArrivalProposal,
 } from "../books-frontend/src/core/profile/acquisition";
 import {
   qrEncodedValue,
@@ -265,6 +273,72 @@ const link = {
   const now = Date.parse("2026-12-10T12:00:00Z");
   const daily = { "2026-12-10": 3, "2026-12-04": 2, "2026-12-03": 100 };
   check("clicks in the last 7 days include today and exclude day 8", clicksInLastDays(daily, 7, now) === 5);
+}
+
+// ---- Phase 2: first touch before signup, click ids ---------------------------------
+
+{
+  const t0 = Date.parse("2026-12-01T10:00:00Z");
+  const tiktok: ArrivalProposal = { kind: "link", id: "tiktok-bio", at: t0 };
+  const insta: ArrivalProposal = { kind: "link", id: "insta-story", at: t0 + 86_400_000 };
+
+  let list = addPendingArrival([], tiktok);
+  list = addPendingArrival(list, insta);
+  check("a later link before signup doesn't replace the first", list[0].id === "tiktok-bio" && list.length === 2);
+  check(
+    "the same link opened again within 30 minutes is not a new arrival",
+    addPendingArrival(list, { ...insta, at: (insta.at ?? 0) + 60_000 }).length === 2,
+  );
+  check(
+    "the same link a day later is a new arrival",
+    addPendingArrival(list, { ...insta, at: (insta.at ?? 0) + 86_400_000 }).length === 3,
+  );
+  let many: ArrivalProposal[] = [];
+  for (let i = 0; i < 20; i++) many = addPendingArrival(many, { kind: "link", id: `l${i}`, at: t0 + i * 86_400_000 });
+  check(
+    "the parked list is capped but always keeps the very first arrival",
+    many.length === MAX_PENDING_ARRIVALS && many[0].id === "l0" && many[many.length - 1].id === "l19",
+  );
+
+  // The server folds them oldest first: the first becomes the first touch.
+  let profile = emptyAcquisitionProfile();
+  for (const p of [tiktok, insta]) {
+    const record = normalizeArrival(p, t0 + 2 * 86_400_000);
+    if (record) profile = mergeArrival(profile, record);
+  }
+  check(
+    "replaying the parked list oldest-first credits the first link as first touch",
+    profile.first?.token === "link:tiktok-bio" && profile.latest?.token === "link:insta-story",
+  );
+
+  const now = Date.now();
+  check(
+    "a client arrival time from last week is kept",
+    normalizeArrival({ kind: "link", id: "x", at: now - 7 * 86_400_000 }, now)?.at === now - 7 * 86_400_000,
+  );
+  check(
+    "an absurdly old client arrival time becomes now",
+    normalizeArrival({ kind: "link", id: "x", at: now - MAX_ARRIVAL_AGE_MS - 1 }, now)?.at === now,
+  );
+  check(
+    "a future client arrival time becomes now",
+    normalizeArrival({ kind: "link", id: "x", at: now + 3_600_000 }, now)?.at === now,
+  );
+
+  const ids = clickIdsFromUrl("?ttclid=abc&fbclid=F1&utm_source=x&foo=bar&GCLID=G1");
+  check(
+    "click ids are read from the landing URL (any case), nothing else",
+    ids?.ttclid === "abc" && ids?.fbclid === "F1" && ids?.gclid === "G1" && Object.keys(ids).length === 3,
+    JSON.stringify(ids),
+  );
+  check("no click ids on a plain landing", clickIdsFromUrl("?lt=x") === null);
+  const cleaned = normalizeClickIds({ ttclid: "ok", evil: "x", gclid: "has space", fbclid: "y".repeat(600) });
+  check(
+    "the server keeps only known, sane click ids",
+    JSON.stringify(cleaned) === JSON.stringify({ ttclid: "ok" }),
+    JSON.stringify(cleaned),
+  );
+  check("no usable click ids → null", normalizeClickIds({ evil: "x" }) === null);
 }
 
 // ---- Clicks: link previews and bots are not people -------------------------------
