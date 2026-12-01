@@ -2,13 +2,15 @@
  * Public QR scan hop: `{site}/q/{id}` → the code's current destination.
  *
  * Tracked codes encode this path, not the destination. The Cloud Function at
- * `GET /q/:id` is what counts the scan and attaches `?qr=`. This handler exists
+ * `GET /q/:id` is what counts the scan and attaches `?qr=`; the visitor's
+ * headers are forwarded so it can count where scans come from. This handler exists
  * so that URL is served on the marketing origin (App Hosting has no rewrite to
  * Functions); without it a printed code 404s on Next and never reaches the
  * destination or the coupon token.
  */
 import { NextResponse } from "next/server";
 import { backendBase, backendUrl } from "@/platform/backend";
+import { forwardedVisitorHeaders } from "@/platform/visitorHeaders";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -21,14 +23,23 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     const upstream = await fetch(backendUrl(`/q/${encodeURIComponent(id)}`), {
       redirect: "manual",
       cache: "no-store",
+      // Lets the function count country, device etc. and skip link previews.
+      headers: forwardedVisitorHeaders(req),
     });
     const location = upstream.headers.get("location");
-    if (!location) return NextResponse.redirect(home, 302);
-    return NextResponse.redirect(siteBoundLocation(location, req.url), 302);
+    if (!location) return uncached(home);
+    return uncached(siteBoundLocation(location, req.url));
   } catch {
     // Same fallback as the function: a dead hop lands on the homepage, not a 404.
-    return NextResponse.redirect(home, 302);
+    return uncached(home);
   }
+}
+
+/** Never cached: a cached redirect is a scan nobody counts. */
+function uncached(target: URL): NextResponse {
+  const res = NextResponse.redirect(target, 302);
+  res.headers.set("Cache-Control", "no-store, max-age=0");
+  return res;
 }
 
 /**

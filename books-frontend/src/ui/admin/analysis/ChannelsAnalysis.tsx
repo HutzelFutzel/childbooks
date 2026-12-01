@@ -578,7 +578,7 @@ function ChannelTable({ report, window }: { report: ChannelReport; window: numbe
 function WhoClicks({ report }: { report: ChannelReport }) {
   const options = useMemo(
     () => [
-      { key: "total", label: "All tracked links" },
+      { key: "total", label: "All links and QR codes" },
       ...report.rows.filter((r) => report.clickBreakdowns[r.key]).map((r) => ({ key: r.key, label: r.label })),
     ],
     [report],
@@ -593,7 +593,7 @@ function WhoClicks({ report }: { report: ChannelReport }) {
         <div>
           <p className="text-sm font-semibold text-ink-800">Who clicks</p>
           <p className="text-xs text-ink-400">
-            Tracked-link clicks in this period. Counted without cookies; nothing about a person is stored.
+            Tracked-link clicks and QR scans in this period. Counted without cookies; nothing about a person is stored.
           </p>
         </div>
         {options.length > 2 && (
@@ -609,7 +609,7 @@ function WhoClicks({ report }: { report: ChannelReport }) {
       <ClickBreakdown breakdown={breakdown} />
       {report.clicksWithoutBreakdown > 0 && (
         <p className="text-[11px] text-ink-400">
-          {fmtNumber(report.clicksWithoutBreakdown)} older clicks have no details (recorded before details existed).
+          {fmtNumber(report.clicksWithoutBreakdown)} older clicks and scans have no details (recorded before details existed).
         </p>
       )}
     </div>

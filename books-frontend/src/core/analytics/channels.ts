@@ -78,6 +78,10 @@ export interface ChannelClickInput {
   tokenDaily?: Record<string, Record<string, Record<string, number>>>;
   /** qrId → UTC day → scans */
   qrDaily: Record<string, Record<string, number>>;
+  /** qrId → UTC day → distinct visitors. */
+  qrUniqueDaily?: Record<string, Record<string, number>>;
+  /** qrId → stored scan days with breakdowns. */
+  qrDays?: Record<string, ClickDay[]>;
   qrNames: Record<string, string>;
 }
 
@@ -455,17 +459,20 @@ export function computeChannelReport(input: {
     acc[field] = (acc[field] ?? 0) + n;
     total[field] = (total[field] ?? 0) + n;
   };
-  for (const [slug, daily] of Object.entries(input.clicks.linkDaily)) {
-    const meta = links.get(slug);
-    if (!meta) continue;
-    const arrival: ChannelArrival = { token: `link:${slug}`, kind: "link", id: slug, source: meta.channel, campaign: meta.campaign, at: 0 };
+  // Clicks, unique visitors and breakdowns for one link or QR code.
+  const addTraffic = (
+    arrival: ChannelArrival,
+    daily: Record<string, number>,
+    uniqueDaily: Record<string, number> | undefined,
+    stored: ClickDay[] | undefined,
+  ) => {
     const r = channelRowFor(arrival, query.groupBy, links, input.clicks.qrNames, custom);
     const clicks = sumDays(daily);
     addClicks(r, clicks);
-    const unique = sumDays(input.clicks.linkUniqueDaily?.[slug]);
+    const unique = sumDays(uniqueDaily);
     if (rows.has(r.key)) addTo(rows.get(r.key)!, "uniqueVisitors", unique);
     // Breakdowns: stored per day; days from before they existed are noted.
-    const days = (input.clicks.linkDays?.[slug] ?? []).filter((d) => d.day >= fromDay && d.day <= toDay);
+    const days = (stored ?? []).filter((d) => d.day >= fromDay && d.day <= toDay);
     const covered = days.reduce((n, d) => n + d.clicks, 0);
     clicksWithoutBreakdown += Math.max(0, clicks - covered);
     if (days.length > 0) {
@@ -475,10 +482,24 @@ export function computeChannelReport(input: {
         addClickBreakdown(breakdowns.total, d.dims);
       }
     }
+  };
+  for (const [slug, daily] of Object.entries(input.clicks.linkDaily)) {
+    const meta = links.get(slug);
+    if (!meta) continue;
+    addTraffic(
+      { token: `link:${slug}`, kind: "link", id: slug, source: meta.channel, campaign: meta.campaign, at: 0 },
+      daily,
+      input.clicks.linkUniqueDaily?.[slug],
+      input.clicks.linkDays?.[slug],
+    );
   }
   for (const [qrId, daily] of Object.entries(input.clicks.qrDaily)) {
-    const arrival: ChannelArrival = { token: `qr:${qrId}`, kind: "qr", id: qrId, source: null, campaign: null, at: 0 };
-    addClicks(channelRowFor(arrival, query.groupBy, links, input.clicks.qrNames, custom), sumDays(daily));
+    addTraffic(
+      { token: `qr:${qrId}`, kind: "qr", id: qrId, source: null, campaign: null, at: 0 },
+      daily,
+      input.clicks.qrUniqueDaily?.[qrId],
+      input.clicks.qrDays?.[qrId],
+    );
   }
 
   // Guests who started a book, credited by the same model as accounts.

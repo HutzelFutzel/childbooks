@@ -51,7 +51,14 @@ import {
 } from "../../books-frontend/src/core/config/trackedLinks";
 import { arrivalToken, normalizeArrivalId } from "../../books-frontend/src/core/profile/acquisition";
 import { arrivalCounters } from "./acquisition";
-import { arrivalHasOffer, countLinkClick, readClickDetail, withOfferFlag, type ClickInput } from "./linkClicks";
+import {
+  arrivalHasOffer,
+  clickInputFrom,
+  countLinkClick,
+  readClickDetail,
+  withOfferFlag,
+  type ClickInput,
+} from "./linkClicks";
 
 const LINKS = "trackedLinks";
 const CLICKS = "trackedLinkClicks";
@@ -138,22 +145,6 @@ export async function resolveLinkClick(
  * on the site origin. 302, never 301 — the destination may change after the
  * link is posted, and a permanent redirect would be cached forever.
  */
-/**
- * What the site's `/go` route forwards about the click (see
- * `app/go/[slug]/route.ts`). With `trust proxy` on, `req.ip` is the visitor's
- * address from the forwarded chain; it only ever feeds the in-memory daily hash.
- */
-function clickInputFrom(req: Request): ClickInput {
-  const header = (name: string) => req.get(name) ?? null;
-  return {
-    userAgent: header("user-agent"),
-    acceptLanguage: header("accept-language"),
-    referer: header("x-visitor-referer") ?? header("referer"),
-    country: header("x-visitor-country") ?? header("x-vercel-ip-country") ?? header("cf-ipcountry"),
-    ip: req.ip ?? null,
-  };
-}
-
 export function registerLinkRedirectRoute(app: Express): void {
   app.get("/go/:slug", async (req: Request, res: Response) => {
     let destination = "/";

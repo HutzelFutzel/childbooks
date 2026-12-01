@@ -21,6 +21,7 @@
  * `public/qrcodes/{id}/...` (see `uploadQrCode`/`uploadQrLogo` in
  * `functions/src/storage.ts`).
  */
+import type { ClickBreakdown } from "../analytics/clickContext";
 import type { BrandAssetSlot } from "./branding";
 import { MAX_ASSET_HISTORY } from "./branding";
 import { normalizeArrivalId } from "../profile/acquisition";
@@ -150,6 +151,8 @@ export interface QrScanStats {
   scans: number;
   lastScanAt: number;
   daily: Record<string, number>;
+  /** UTC day → distinct visitors (cookieless daily hash). Only for scans since it existed. */
+  uniqueDaily?: Record<string, number>;
 }
 
 /**
@@ -238,6 +241,8 @@ export interface QrAnalysisCode {
   lifetime: QrAnalysisLifetimeTotals;
   rates: QrAnalysisRates;
   series: QrAnalysisDay[];
+  /** Distinct visitors in the period (cookieless daily hash; recent scans only). */
+  visitors?: number;
 }
 
 /** Complete Analysis → QR codes payload. */
@@ -255,6 +260,12 @@ export interface QrAnalysisReport {
   rates: QrAnalysisRates;
   series: QrAnalysisDay[];
   codes: QrAnalysisCode[];
+  /** Distinct visitors over all codes in the period. */
+  visitors?: number;
+  /** Who scans: per code id, plus `total`. Counts per dimension only. */
+  scanBreakdowns?: Record<string, ClickBreakdown>;
+  /** Scans in the period recorded before details existed. */
+  scansWithoutBreakdown?: number;
   /**
    * A true value means that source exceeded its defensive read cap. The
    * affected account/grant/redemption numbers are lower bounds.

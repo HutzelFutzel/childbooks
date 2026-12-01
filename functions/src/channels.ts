@@ -17,7 +17,7 @@ import { getAdminSettings } from "./adminSettings";
 import { fetchRevenueByUid, parseCountry, parseRange, scanUsers } from "./analytics";
 import { clickStats, customChannels, listLinks } from "./trackedLinks";
 import { arrivalCounterDays, qrScanStats } from "./acquisition";
-import { dayKey, readClickDays } from "./linkClicks";
+import { dayKey, readClickDays, readQrScanDays } from "./linkClicks";
 import { listAdSpend } from "./adSpend";
 import type { ClickDay } from "../../books-frontend/src/core/analytics/clickContext";
 import { getQrCodesConfig } from "./appConfig";
@@ -128,6 +128,8 @@ async function loadClicks(fromDay: string, toDay: string): Promise<{
   linkUniqueDaily: Record<string, Record<string, number>>;
   linkDays: Record<string, ClickDay[]>;
   tokenDaily: Record<string, Record<string, Record<string, number>>>;
+  qrUniqueDaily: Record<string, Record<string, number>>;
+  qrDays: Record<string, ClickDay[]>;
 }> {
   const [links, qr] = await Promise.all([
     listLinks(),
@@ -135,11 +137,13 @@ async function loadClicks(fromDay: string, toDay: string): Promise<{
   ]);
   const tracked = qr.codes.filter((c) => (c as { tracked?: boolean }).tracked);
   const slugs = links.map((l) => l.slug);
-  const [clicks, scans, days, counters] = await Promise.all([
+  const qrIds = tracked.map((c) => c.id);
+  const [clicks, scans, days, counters, scanDays] = await Promise.all([
     clickStats(slugs),
-    qrScanStats(tracked.map((c) => c.id)),
+    qrScanStats(qrIds),
     readClickDays(slugs, fromDay, toDay),
     arrivalCounterDays(fromDay, toDay).catch(() => new Map()),
+    readQrScanDays(qrIds, fromDay, toDay),
   ]);
   return {
     links: links.map((l) => ({ slug: l.slug, label: l.label, channel: l.channel, campaign: l.campaign || null })),
@@ -149,6 +153,8 @@ async function loadClicks(fromDay: string, toDay: string): Promise<{
     linkUniqueDaily: Object.fromEntries(Object.entries(clicks).map(([slug, s]) => [slug, s.uniqueDaily])),
     linkDays: Object.fromEntries(days),
     tokenDaily: Object.fromEntries(counters),
+    qrUniqueDaily: Object.fromEntries(Object.entries(scans).map(([id, s]) => [id, s.uniqueDaily ?? {}])),
+    qrDays: Object.fromEntries(scanDays),
   };
 }
 
@@ -213,6 +219,8 @@ export async function computeChannels(req: Request): Promise<ChannelReport> {
       linkUniqueDaily: clicks.linkUniqueDaily,
       linkDays: clicks.linkDays,
       tokenDaily: clicks.tokenDaily,
+      qrUniqueDaily: clicks.qrUniqueDaily,
+      qrDays: clicks.qrDays,
     },
     spend,
     channels,

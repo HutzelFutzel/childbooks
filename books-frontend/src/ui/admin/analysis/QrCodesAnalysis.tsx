@@ -43,6 +43,8 @@ import { useAdminTab } from "../adminTabStore";
 import { CardBody, CardHeader, CardTitle } from "../../components/Card";
 import { Button } from "../../components/Button";
 import { Tabs } from "../../components/Tabs";
+import { Select } from "../../components/Select";
+import { ClickBreakdown } from "./ClickBreakdown";
 import { cn } from "../../lib/cn";
 import { downloadCsv } from "./csv";
 import { fmtDayKey, fmtMoney, fmtNumber, fmtRelative } from "./format";
@@ -439,9 +441,11 @@ export function QrCodesAnalysis() {
 
           <CodeTable codes={report.codes} onConfigure={() => openMarketingTab("qrCodes")} />
 
+          <WhoScans report={report} />
+
           <div className="rounded-xl bg-ink-50 px-4 py-3 text-xs leading-relaxed text-ink-500 ring-1 ring-ink-100">
             <span className="font-semibold text-ink-700">How to read this:</span> scans are redirect events, not unique
-            people. “Identified” means an account eventually returned the QR token; “first touch” means this QR was
+            people; “visitors” counts different people per day, without cookies, for scans since that was added. “Identified” means an account eventually returned the QR token; “first touch” means this QR was
             that account’s first recorded arrival. Coupon outcomes are attributed only when the grant itself records
             this QR as its source. This is directional attribution, not proof that the QR caused the purchase.
           </div>
@@ -585,6 +589,9 @@ function CodeTable({
                   </td>
                   <td className="py-3 pr-4 text-right tabular-nums text-ink-700">
                     <p className="font-semibold">{fmtNumber(code.totals.scans)}</p>
+                    {code.visitors ? (
+                      <p className="text-[10px] text-ink-400">{fmtNumber(code.visitors)} visitors</p>
+                    ) : null}
                     <p className="text-[10px] text-ink-400">{fmtNumber(code.lifetime.scans)} lifetime</p>
                   </td>
                   <td className="py-3 pr-4 text-right tabular-nums text-ink-700">
@@ -636,6 +643,52 @@ function CodeTable({
             </tbody>
           </table>
         </div>
+      </CardBody>
+    </div>
+  );
+}
+
+function WhoScans({ report }: { report: QrAnalysisReport }) {
+  const breakdowns = report.scanBreakdowns ?? {};
+  const options = useMemo(
+    () => [
+      { value: "total", label: "All QR codes" },
+      ...report.codes.filter((c) => breakdowns[c.qrId]).map((c) => ({ value: c.qrId, label: c.name || c.qrId })),
+    ],
+    [report, breakdowns],
+  );
+  const [key, setKey] = useState("total");
+  const current = breakdowns[key] ? key : "total";
+  const breakdown = breakdowns[current];
+  if (!breakdown || Object.values(breakdown).every((m) => Object.keys(m).length === 0)) return null;
+  return (
+    <div className="rounded-2xl bg-white ring-1 ring-ink-100 shadow-soft">
+      <CardHeader className="py-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <CardTitle className="text-sm">Who scans</CardTitle>
+            <p className="mt-0.5 text-xs text-ink-400">
+              Scans in the selected window. Counted without cookies; nothing about a person is stored.
+            </p>
+          </div>
+          {options.length > 2 && (
+            <Select
+              aria-label="Show scans for"
+              value={current}
+              onChange={(e) => setKey(e.target.value)}
+              options={options}
+              className="w-56"
+            />
+          )}
+        </div>
+      </CardHeader>
+      <CardBody className="space-y-3 pt-2">
+        <ClickBreakdown breakdown={breakdown} />
+        {(report.scansWithoutBreakdown ?? 0) > 0 && (
+          <p className="text-[11px] text-ink-400">
+            {fmtNumber(report.scansWithoutBreakdown ?? 0)} older scans have no details (recorded before details existed).
+          </p>
+        )}
       </CardBody>
     </div>
   );

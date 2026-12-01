@@ -1,8 +1,7 @@
 /**
  * Public tracked-link hop: `{site}/go/{slug}` → the link's destination.
  *
- * Same shape as `app/q/[id]/route.ts` (left untouched on purpose: printed QR
- * codes depend on it). The Cloud Function at `GET /go/:slug` counts the click
+ * Same shape as `app/q/[id]/route.ts`. The Cloud Function at `GET /go/:slug` counts the click
  * and answers with a site-relative Location carrying `?lt={slug}` and UTM; this
  * handler serves the URL on the marketing origin and forwards the incoming query
  * so `?ref=`, `?via=` and ad click ids survive the hop.
@@ -13,6 +12,7 @@
  */
 import { NextResponse } from "next/server";
 import { backendBase, backendUrl } from "@/platform/backend";
+import { forwardedVisitorHeaders } from "@/platform/visitorHeaders";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -30,7 +30,7 @@ async function resolve(req: Request, ctx: { params: Promise<{ slug: string }> })
     const upstream = await fetch(backendUrl(`/go/${encodeURIComponent(slug)}${search}`), {
       redirect: "manual",
       cache: "no-store",
-      headers: forwardedHeaders(req),
+      headers: forwardedVisitorHeaders(req),
     });
     const location = upstream.headers.get("location");
     if (!location) return home;
@@ -39,31 +39,6 @@ async function resolve(req: Request, ctx: { params: Promise<{ slug: string }> })
     // A dead hop lands on the homepage, never an error page.
     return home;
   }
-}
-
-/**
- * What the click counter may know about the visitor, all of it sent by the
- * browser or the CDN with every request anyway. The function turns it into
- * per-dimension counts and a daily hash; none of it is stored as sent (see
- * `functions/src/linkClicks.ts`).
- */
-function forwardedHeaders(req: Request): Record<string, string> {
-  const out: Record<string, string> = {};
-  const copy = (from: string, to = from) => {
-    const value = req.headers.get(from);
-    if (value) out[to] = value.slice(0, 1000);
-  };
-  copy("user-agent");
-  copy("accept-language");
-  // `Referer` on a request to the function would be our own site; send the
-  // visitor's under a name of its own.
-  copy("referer", "x-visitor-referer");
-  copy("x-vercel-ip-country", "x-visitor-country");
-  copy("cf-ipcountry", "x-visitor-country");
-  // Client address for the daily hash only. Express (`trust proxy`) reads the
-  // leftmost entry as the visitor.
-  copy("x-forwarded-for");
-  return out;
 }
 
 function uncached(target: URL): NextResponse {

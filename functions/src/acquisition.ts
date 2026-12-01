@@ -31,6 +31,8 @@ import { ensureAdmin } from "./storage";
 import { getAuth } from "firebase-admin/auth";
 import { getQrCodesConfig, getSeoConfig } from "./appConfig";
 import { getAdminSettings } from "./adminSettings";
+import { countQrScan, type ClickInput } from "./linkClicks";
+import { isBot } from "../../books-frontend/src/core/analytics/bots";
 import {
   arrivalToken,
   mergeArrival,
@@ -327,6 +329,7 @@ export async function arrivalCounters(
  */
 export async function resolveQrArrival(
   rawId: string,
+  visitor: ClickInput | null = null,
 ): Promise<{ destination: string; token: string } | null> {
   const qrId = normalizeArrivalId(rawId);
   if (!qrId) return null;
@@ -343,10 +346,13 @@ export async function resolveQrArrival(
     const token = arrivalToken("qr", code.id);
     // Await the best-effort write before returning the redirect. A Cloud
     // Function may freeze as soon as the response is sent, so fire-and-forget
-    // telemetry here silently loses scans under load. `countScan` catches its
+    // telemetry here silently loses scans under load. `countQrScan` catches its
     // own failures, which preserves the more important guarantee that a person
     // always reaches the destination.
-    await countScan(code.id);
+    // Link previews and bots (known from the forwarded user agent) are sent on
+    // like anyone else but not counted. Without forwarded headers the scan is
+    // counted as it always was, just without details.
+    if (!(visitor && isBot(visitor.userAgent))) await countQrScan(code.id, visitor);
 
     // The destination rules live in the shared model beside `qrEncodedValue`,
     // so the half that decides what a code encodes and the half that decides
@@ -356,28 +362,6 @@ export async function resolveQrArrival(
   } catch (err) {
     console.warn("[acquisition] could not resolve QR", rawId, err);
     return null;
-  }
-}
-
-/** Count one scan. Telemetry: never allowed to fail a redirect. */
-async function countScan(qrId: string): Promise<void> {
-  try {
-    const day = new Date().toISOString().slice(0, 10);
-    await db()
-      .doc(`${SCANS}/${qrId.replace(/[^A-Za-z0-9_-]/g, "_")}`)
-      .set(
-        {
-          qrId,
-          scans: FieldValue.increment(1),
-          // A nested map: `set` stores a `"daily.<day>"` key as a literal field
-          // name, which is how days used to go missing (see `qrScanDailyFromDoc`).
-          daily: { [day]: FieldValue.increment(1) },
-          lastScanAt: Date.now(),
-        },
-        { merge: true },
-      );
-  } catch {
-    // telemetry only
   }
 }
 
@@ -398,6 +382,9 @@ export async function qrScanStats(qrIds: string[]): Promise<Record<string, QrSca
         scans: n(snap.get("scans")),
         lastScanAt: n(snap.get("lastScanAt")),
         daily,
+        uniqueDaily: Object.fromEntries(
+          Object.entries((snap.get("uniqueDaily") ?? {}) as Record<string, unknown>).map(([d, v]) => [d, n(v)]),
+        ),
       };
     });
   } catch {

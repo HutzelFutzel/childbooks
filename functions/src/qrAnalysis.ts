@@ -21,6 +21,12 @@ import { getFirestore, type QueryDocumentSnapshot } from "firebase-admin/firesto
 import { ensureAdmin } from "./storage";
 import { getCouponsConfig, getQrCodesConfig } from "./appConfig";
 import { qrScanStats } from "./acquisition";
+import { readQrScanDays } from "./linkClicks";
+import {
+  addClickBreakdown,
+  emptyClickBreakdown,
+  type ClickBreakdown,
+} from "../../books-frontend/src/core/analytics/clickContext";
 import { normalizeGrant, normalizeRedemption } from "./coupons/store";
 import {
   arrivalToken,
@@ -178,8 +184,9 @@ export async function qrAnalysisReport(rawFrom: number, rawTo: number): Promise<
 
   const tracked = qrConfig.codes.filter((code) => code.tracked);
   const tokens = new Map(tracked.map((code) => [arrivalToken("qr", code.id), code.id]));
-  const [scanMap, users, grants, redemptions] = await Promise.all([
+  const [scanMap, scanDays, users, grants, redemptions] = await Promise.all([
     qrScanStats(tracked.map((code) => code.id)),
+    readQrScanDays(tracked.map((code) => code.id), currentDays[0] ?? dayKey(from), currentDays[currentDays.length - 1] ?? dayKey(to)),
     Promise.resolve(cappedDocs(userSnap.docs, MAX_USERS)),
     Promise.resolve(cappedDocs(grantSnap.docs, MAX_GRANTS)),
     Promise.resolve(cappedDocs(redemptionSnap.docs, MAX_REDEMPTIONS)),
@@ -232,6 +239,24 @@ export async function qrAnalysisReport(rawFrom: number, rawTo: number): Promise<
       } else if (previousDays.has(day)) {
         code.previousTotals.scans += count;
       }
+    }
+  }
+
+  // Who scans and distinct visitors, from the scans that carry details.
+  const scanBreakdowns: Record<string, ClickBreakdown> = { total: emptyClickBreakdown() };
+  let scansWithoutBreakdown = 0;
+  let visitorsOverall = 0;
+  for (const code of codes.values()) {
+    const uniqueDaily = scanMap[code.qrId]?.uniqueDaily ?? {};
+    code.visitors = currentDays.reduce((n, day) => n + (uniqueDaily[day] ?? 0), 0);
+    visitorsOverall += code.visitors;
+    const days = (scanDays.get(code.qrId) ?? []).filter((d) => currentDaySet.has(d.day));
+    scansWithoutBreakdown += Math.max(0, code.totals.scans - days.reduce((n, d) => n + d.clicks, 0));
+    if (days.length === 0) continue;
+    const into = (scanBreakdowns[code.qrId] = emptyClickBreakdown());
+    for (const d of days) {
+      addClickBreakdown(into, d.dims);
+      addClickBreakdown(scanBreakdowns.total, d.dims);
     }
   }
 
@@ -351,6 +376,9 @@ export async function qrAnalysisReport(rawFrom: number, rawTo: number): Promise<
     rates: rates(totalWindow, totalLifetime),
     series: overallSeries,
     codes: serializableCodes,
+    visitors: visitorsOverall,
+    scanBreakdowns,
+    scansWithoutBreakdown,
     capped: {
       users: users.capped,
       grants: grants.capped,

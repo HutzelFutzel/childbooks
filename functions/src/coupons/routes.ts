@@ -25,7 +25,7 @@
  * not shopping.
  */
 import express, { type Express, type Request, type Response } from "express";
-import { arrivalHasOffer, withOfferFlag } from "../linkClicks";
+import { arrivalHasOffer, clickInputFrom, visitorForwarded, withOfferFlag } from "../linkClicks";
 import { getAuth } from "firebase-admin/auth";
 import { z } from "zod";
 import type { AuthedRequest } from "../auth";
@@ -265,7 +265,9 @@ export function registerQrRedirectRoute(app: Express): void {
   app.get("/q/:id", async (req: Request, res: Response) => {
     let destination = "/";
     try {
-      const resolved = await resolveQrArrival(req.params.id ?? "");
+      // The site's `/q` route forwards the visitor's headers (marked by
+      // `x-visitor-forwarded`); only then are scan details counted.
+      const resolved = await resolveQrArrival(req.params.id ?? "", visitorForwarded(req) ? clickInputFrom(req) : null);
       if (resolved) {
         // A coupon waits for people who scan this code: flag it, so the site can
         // keep the arrival before the consent banner is answered (see
@@ -281,6 +283,7 @@ export function registerQrRedirectRoute(app: Express): void {
     // 302, not 301: the whole point of the indirection is that the destination
     // can change after the code is printed, and a permanent redirect would be
     // cached by the scanner forever.
+    res.set("Cache-Control", "no-store");
     res.redirect(302, destination);
   });
 }

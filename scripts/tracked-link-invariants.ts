@@ -630,8 +630,10 @@ const link = {
         "link:tiktok-bio": { "2026-05-01": { guestBooksFirst: 4, guestBooksLatest: 1 }, "2025-01-01": { guestBooksFirst: 99 } },
         "utm:tiktok": { "2026-05-02": { guestBooksFirst: 2 } },
       },
-      qrDaily: {},
-      qrNames: {},
+      qrDaily: { flyer: { "2026-05-03": 7 } },
+      qrUniqueDaily: { flyer: { "2026-05-03": 5 } },
+      qrDays: { flyer: [{ day: "2026-05-03", clicks: 7, unique: 5, dims: { ...emptyClickBreakdown(), country: { AT: 7 } } }] },
+      qrNames: { flyer: "Flyer" },
     },
     spend: [
       { id: "s1", channel: "tiktok", campaign: null, fromDay: "2026-05-01", toDay: "2026-05-31", amountUsd: 40 },
@@ -652,9 +654,12 @@ const link = {
   check("report: total spend", report.totals.spendUsd === 50, String(report.totals.spendUsd));
   check(
     "report: total accounts per click only count accounts from rows with clicks",
-    report.totals.rates.accountsPer100Clicks === Math.round((3 / 45) * 1000) / 10,
+    report.totals.rates.accountsPer100Clicks === Math.round((3 / 52) * 1000) / 10,
     String(report.totals.rates.accountsPer100Clicks),
   );
+  const qrRow = report.rows.find((r) => r.key === "qr");
+  check("report: QR scans have visitors and their own breakdown", qrRow?.uniqueVisitors === 5 && report.clickBreakdowns.qr?.country.AT === 7, JSON.stringify(qrRow));
+  check("report: QR scans join the total breakdown", report.clickBreakdowns.total.country.AT === 7);
   check("report: breakdowns per row and in total", report.clickBreakdowns["ch:tiktok"]?.country.DE === 30 && report.clickBreakdowns.total.country.DE === 30);
   check("report: clicks from before breakdowns existed are counted as such", report.clicksWithoutBreakdown === 15, String(report.clicksWithoutBreakdown));
 }
