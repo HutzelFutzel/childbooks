@@ -9,6 +9,8 @@ import { serverConfig } from "./config";
 import { getTextProvider } from "../../books-frontend/src/core/providers";
 import type { ProviderId } from "../../books-frontend/src/core/config/options";
 import type { RawModel } from "../../books-frontend/src/core/providers/types";
+import { activeModels, type ModelConfig } from "../../books-frontend/src/core/config/modelConfig";
+import { classifyModel } from "../../books-frontend/src/core/models/catalog";
 
 const MODELS_TTL_MS = 10 * 60_000;
 const modelsCache = new Map<ProviderId, { at: number; models: RawModel[] }>();
@@ -31,6 +33,28 @@ export async function listProviderModels(provider: ProviderId): Promise<RawModel
   const models = await getTextProvider(provider).listModels({ apiKey: key });
   modelsCache.set(provider, { at: Date.now(), models });
   return models;
+}
+
+/**
+ * Why a setup cannot be published because of the provider catalogs: a bound
+ * model the provider no longer lists, or one of the wrong kind. Null when all
+ * are live. Shared by the save route and the server-side check run's publish.
+ */
+export async function activeModelsNotLive(config: ModelConfig): Promise<string | null> {
+  const refs = activeModels(config);
+  const catalogs = new Map<ProviderId, RawModel[]>();
+  for (const provider of [...new Set(refs.map((model) => model.provider))]) {
+    catalogs.set(provider, await listProviderModels(provider));
+  }
+  for (const ref of refs) {
+    const live = catalogs.get(ref.provider)?.find((model) => model.id.toLowerCase() === ref.modelId.toLowerCase());
+    if (!live) return `${ref.provider}:${ref.modelId} is not in the provider's live model catalog.`;
+    const classified = classifyModel(ref.provider, live);
+    if (!classified || classified.modality !== ref.modality) {
+      return `${ref.provider}:${ref.modelId} cannot be used as a ${ref.modality} model.`;
+    }
+  }
+  return null;
 }
 
 export function registerProviderRoutes(app: Express): void {

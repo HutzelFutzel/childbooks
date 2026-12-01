@@ -3,37 +3,42 @@
 /**
  * The live model checks that stand between a model edit and its publication.
  *
- * While a draft is open, the checks it needs are worked out automatically
- * (free: the server only compares the draft with what is published and with
- * results from the last 30 days). Running them costs a little, so that happens
- * when the admin saves — the save's first step — or presses "Run checks now".
- *
- * Each check is one provider call and one request, so the admin sees each call
- * queue, run and finish. Text checks run three at a time; image checks one at a
- * time (slow, costly, and rate-limited by the providers).
+ * - PLAN (free, automatic): while a draft is unsaved, the server says which
+ *   checks it needs and which passed in the last 30 days.
+ * - RUN (costs a little, on request): a durable run on the server — one task per
+ *   provider call, text three at a time, image one at a time. The tab only
+ *   watches `modelCheckRuns/{uid}_{target}`, so closing it, sleeping the laptop
+ *   or losing the network does not stop the run, and "Check & save" publishes
+ *   on the server when every check passes.
+ * - REOPEN: a run this tab did not start (an earlier tab, another device) shows
+ *   as a "previous run" with its progress, its outcome, and a way to restore
+ *   the draft it checked.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { doc, onSnapshot } from "firebase/firestore";
 import {
+  MODEL_CHECK_STALL_MS,
   receiptKey,
   receiptUsable,
+  runActive,
+  type ModelCheckRun,
+  type ModelCheckTarget,
   type PlannedProbe,
   type ProbeCheck,
   type ProbeCheckName,
   type ProbeReport,
 } from "../../../../core/ai/modelProbe";
+import { getFirebaseDb } from "../../../../lib/firebase";
 import { useAppConfigStore, type ModelCheckDraft } from "../../../../state/appConfigStore";
+import { useAuthStore } from "../../../../state/authStore";
 
-const TEXT_LANES = 3;
-const IMAGE_LANES = 1;
 const PLAN_DEBOUNCE_MS = 500;
 
-export type LiveCheck = { state: "queued" } | { state: "running"; since: number } | { state: "done"; result: ProbeCheck };
-
-/** What one check shows: its live state, else the stored result, else "needed". */
+/** What one check shows: the run's live state, else a stored result, else "needed". */
 export type CheckView =
   | { state: "needed" }
   | { state: "queued" }
-  | { state: "running"; since: number }
+  | { state: "running"; since: number; stalled: boolean }
   | { state: "done"; result: ProbeCheck; reused: boolean };
 
 export type ChecksPhase =
@@ -46,8 +51,12 @@ export type ChecksPhase =
   /** Some checks have no passing result yet. */
   | "needed"
   | "running"
+  /** All checks passed; the server is publishing the draft. */
+  | "publishing"
   | "passed"
-  | "failed";
+  | "failed"
+  /** Checks passed, but the server did not publish (conflict or refusal; see `message`). */
+  | "publish-failed";
 
 export interface ModelChecks {
   phase: ChecksPhase;
@@ -55,55 +64,102 @@ export interface ModelChecks {
   view: (signature: string, check: ProbeCheckName) => CheckView;
   /** Checks still without a passing result, split by kind (what a run will cost). */
   pending: { text: number; image: number };
-  /** During a run: calls finished of calls started. Otherwise: checks settled of all checks. */
+  /** Calls finished of calls in the run (or settled of all checks, without a run). */
   progress: { done: number; total: number };
-  /** Of the passing checks, how many came from earlier runs. */
   reusedCount: number;
   failedCount: number;
   unchanged: number;
   planError: string | null;
-  /** Run every check without a passing result (or every check, with `force`). Resolves true when all pass. */
-  run: (opts?: { force?: boolean }) => Promise<boolean>;
-  /** Stop starting new checks; the ones in flight finish. */
-  stop: () => void;
-  /** Ask the server again (after a save was refused, for instance). */
+  /** The server's message for a failed, conflicting or refused run. */
+  message: string | null;
+  /** The run this tab started for the current draft, if any. */
+  run: ModelCheckRun | null;
+  /** A run for this screen this tab did not start (an earlier tab or device). */
+  previousRun: ModelCheckRun | null;
+  /** A check has been running far longer than any provider call can take. */
+  stalled: boolean;
+  /** Start a server run for the draft. With `publish`, the server saves it when every check passes. */
+  start: (opts: { publish: boolean; force?: boolean }) => Promise<void>;
+  stop: () => Promise<void>;
+  resume: () => Promise<void>;
+  dismiss: () => Promise<void>;
+  /** Take over a previous run after its draft was restored into the editor. */
+  adopt: (run: ModelCheckRun) => void;
   replan: () => void;
 }
 
 export function useModelChecks({
   draft,
   active,
-  scope = "changed",
+  target,
+  onPublished,
 }: {
   draft: ModelCheckDraft;
   /** Plan only while there is something to check (usually: unsaved changes). */
   active: boolean;
-  scope?: "changed" | "all";
+  target: ModelCheckTarget;
+  /** The server published this tab's draft after its checks passed. */
+  onPublished?: () => void;
 }): ModelChecks {
   const planChecks = useAppConfigStore((state) => state.planModelChecks);
-  const runCheck = useAppConfigStore((state) => state.runModelCheck);
+  const startRun = useAppConfigStore((state) => state.startModelCheckRun);
+  const runOp = useAppConfigStore((state) => state.modelCheckRunOp);
+  const uid = useAuthStore((state) => state.user?.uid ?? null);
 
   const [report, setReport] = useState<ProbeReport | null>(null);
   const [planning, setPlanning] = useState(false);
   const [planError, setPlanError] = useState<string | null>(null);
-  const [live, setLive] = useState<Record<string, LiveCheck>>({});
-  const [running, setRunning] = useState(false);
   const [planTick, setPlanTick] = useState(0);
-  const [runStats, setRunStats] = useState({ done: 0, total: 0 });
+  const [serverRun, setServerRun] = useState<ModelCheckRun | null>(null);
+  const [mineId, setMineId] = useState<string | null>(null);
+  const [now, setNow] = useState(() => Date.now());
 
-  const draftKey = useMemo(() => JSON.stringify(draft), [draft]);
+  const scope = target === "all-models" ? "all" : "changed";
+  // Costs don't change which checks are needed; leave them out of the plan's key.
+  const planDraft = useMemo(() => ({ config: draft.config, tuning: draft.tuning }), [draft.config, draft.tuning]);
+  const draftKey = useMemo(() => JSON.stringify(planDraft), [planDraft]);
   const draftRef = useRef(draft);
   draftRef.current = draft;
   const generation = useRef(0);
-  const stopped = useRef(false);
+  const adopting = useRef<string | null>(null);
+  const mineRef = useRef<string | null>(null);
+  mineRef.current = mineId;
+  const serverRunRef = useRef<ModelCheckRun | null>(null);
+  serverRunRef.current = serverRun;
 
-  // Re-plan whenever the draft changes. Results of an older draft are dropped,
-  // and a run for an older draft stops starting new checks.
+  // Watch this admin's run for the screen. The document id is fixed, so a
+  // reopened tab finds a run an earlier tab started.
+  useEffect(() => {
+    if (!uid) return;
+    return onSnapshot(
+      doc(getFirebaseDb(), "modelCheckRuns", `${uid}_${target}`),
+      (snap) => setServerRun(snap.exists() ? (snap.data() as ModelCheckRun) : null),
+      () => setServerRun(null),
+    );
+  }, [uid, target]);
+
+  // A full model test has no draft to diverge from: its last run is always this screen's.
+  const run = serverRun && (target === "all-models" || serverRun.runId === mineId) ? serverRun : null;
+  // Runs this tab started already showed their results here; after an edit they
+  // are history, not news. Only a run from elsewhere (a closed tab, another
+  // device), or one of ours still going, is offered as an "earlier check".
+  const startedHere = useRef(new Set<string>());
+  const previousRun =
+    serverRun && !run && (!startedHere.current.has(serverRun.runId) || runActive(serverRun)) ? serverRun : null;
+
+  // Re-plan whenever the draft changes. An edit made while this tab's run is
+  // about to publish stops that run: it would publish the draft before the edit.
   useEffect(() => {
     generation.current += 1;
     const mine = generation.current;
-    stopped.current = true;
-    setLive({});
+    if (adopting.current) {
+      setMineId(adopting.current);
+      adopting.current = null;
+    } else if (mineRef.current && target !== "all-models") {
+      const current = serverRunRef.current;
+      if (current?.runId === mineRef.current && current.publish && runActive(current)) void runOp(target, "stop");
+      setMineId(null);
+    }
     if (!active) {
       setReport(null);
       setPlanError(null);
@@ -112,7 +168,7 @@ export function useModelChecks({
     }
     setPlanning(true);
     const timer = setTimeout(() => {
-      planChecks(draftRef.current, { scope })
+      planChecks(planDraft, { scope })
         .then((next) => {
           if (generation.current !== mine) return;
           setReport(next);
@@ -127,20 +183,66 @@ export function useModelChecks({
         });
     }, PLAN_DEBOUNCE_MS);
     return () => clearTimeout(timer);
-  }, [draftKey, active, scope, planTick, planChecks]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `planDraft` is keyed by `draftKey`
+  }, [draftKey, active, scope, planTick, planChecks, target, runOp]);
 
-  const probes = useMemo(() => report?.probes ?? [], [report]);
+  // When this tab's run settles, refresh the plan (its results are now stored),
+  // and tell the editor when the server published the draft.
+  const settled = useRef<string | null>(null);
+  useEffect(() => {
+    if (!run || runActive(run)) return;
+    const key = `${run.runId}:${run.status}`;
+    if (settled.current === key) return;
+    settled.current = key;
+    if (run.status === "published") {
+      onPublished?.();
+      // Seen and done: nothing to come back to.
+      void runOp(target, "dismiss").catch(() => {});
+    }
+    setPlanTick((t) => t + 1);
+  }, [run, onPublished, runOp, target]);
+
+  // A clock for "stalled" while a run is going.
+  useEffect(() => {
+    if (!runActive(serverRun)) return;
+    const timer = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(timer);
+  }, [serverRun]);
+
+  // Warn before leaving with unsaved changes — unless the server is already
+  // checking them and will save them.
+  const safeOnServer = Boolean(run && run.publish && runActive(run));
+  useEffect(() => {
+    if (!active || safeOnServer) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [active, safeOnServer]);
+
+  const probes = useMemo(() => {
+    if (run && (runActive(run) || !report)) return run.probes;
+    return report?.probes ?? run?.probes ?? [];
+  }, [run, report]);
 
   const view = useCallback(
     (signature: string, check: ProbeCheckName): CheckView => {
-      const l = live[receiptKey(signature, check)];
-      if (l?.state === "done") return { state: "done", result: l.result, reused: false };
-      if (l) return l;
+      const live = run?.checks[receiptKey(signature, check)];
+      if (live) {
+        if (live.state === "done" && live.result) return { state: "done", result: live.result, reused: false };
+        if (live.state === "running") {
+          const since = live.startedAt ?? run!.updatedAt;
+          return { state: "running", since, stalled: now - since > MODEL_CHECK_STALL_MS };
+        }
+        if (live.state === "queued" && runActive(run)) return { state: "queued" };
+      }
       const receipt = probes.find((p) => p.signature === signature)?.checks.find((c) => c.name === check)?.receipt;
       if (receipt && (receipt.status === "fail" || receiptUsable(receipt))) return { state: "done", result: receipt, reused: true };
       return { state: "needed" };
     },
-    [live, probes],
+    [run, probes, now],
   );
 
   const tally = useMemo(() => {
@@ -148,11 +250,13 @@ export function useModelChecks({
     let total = 0;
     let reused = 0;
     let failed = 0;
+    let stalled = false;
     const pending = { text: 0, image: 0 };
     for (const p of probes) {
       for (const c of p.checks) {
         total += 1;
         const v = view(p.signature, c.name);
+        if (v.state === "running" && v.stalled) stalled = true;
         if (v.state === "done" && v.result.status !== "fail") {
           done += 1;
           if (v.reused) reused += 1;
@@ -165,91 +269,45 @@ export function useModelChecks({
         }
       }
     }
-    return { done, total, reused, failed, pending };
+    return { done, total, reused, failed, pending, stalled };
   }, [probes, view]);
 
-  const run = useCallback(
-    async (opts: { force?: boolean } = {}): Promise<boolean> => {
-      if (!report) return false;
-      const mine = generation.current;
-      stopped.current = false;
-      const jobs: { signature: string; check: ProbeCheckName; kind: PlannedProbe["kind"] }[] = [];
-      for (const p of report.probes) {
-        for (const c of p.checks) {
-          const v = view(p.signature, c.name);
-          const passed = v.state === "done" && v.result.status !== "fail";
-          if (opts.force || !passed) jobs.push({ signature: p.signature, check: c.name, kind: p.kind });
-        }
-      }
-      if (!jobs.length) return tally.failed === 0;
+  const progress = useMemo(() => {
+    if (!run || !runActive(run)) return { done: tally.done, total: tally.total };
+    const checks = Object.values(run.checks);
+    return { done: checks.filter((c) => c.state === "done").length, total: checks.length };
+  }, [run, tally.done, tally.total]);
 
-      setRunning(true);
-      setRunStats({ done: 0, total: jobs.length });
-      setLive((prev) => {
-        const next = { ...prev };
-        for (const j of jobs) next[receiptKey(j.signature, j.check)] = { state: "queued" };
-        return next;
-      });
-
-      const results = new Map<string, ProbeCheck>();
-      const lane = async (queue: typeof jobs) => {
-        while (queue.length && !stopped.current && generation.current === mine) {
-          const job = queue.shift()!;
-          const key = receiptKey(job.signature, job.check);
-          setLive((prev) => ({ ...prev, [key]: { state: "running", since: Date.now() } }));
-          let result: ProbeCheck;
-          try {
-            result = await runCheck(draftRef.current, job.signature, job.check);
-          } catch (err) {
-            result = {
-              name: job.check,
-              status: "fail",
-              durationMs: 0,
-              detail: err instanceof Error ? err.message : "The check could not be run.",
-              at: Date.now(),
-            };
-          }
-          if (generation.current !== mine) return;
-          results.set(key, result);
-          setRunStats((s) => ({ ...s, done: s.done + 1 }));
-          setLive((prev) => ({ ...prev, [key]: { state: "done", result } }));
-        }
-      };
-      const text = jobs.filter((j) => j.kind === "text");
-      const image = jobs.filter((j) => j.kind === "image");
-      await Promise.all([
-        ...Array.from({ length: Math.min(TEXT_LANES, text.length) }, () => lane(text)),
-        ...Array.from({ length: Math.min(IMAGE_LANES, image.length) }, () => lane(image)),
-      ]);
-
-      if (generation.current !== mine) return false;
-      // Anything left queued after a stop goes back to "needed".
-      setLive((prev) => {
-        const next = { ...prev };
-        for (const [k, v] of Object.entries(next)) if (v.state !== "done") delete next[k];
-        return next;
-      });
-      setRunning(false);
-      return jobs.every((j) => {
-        const r = results.get(receiptKey(j.signature, j.check));
-        return r && r.status !== "fail";
-      });
+  const start = useCallback(
+    async (opts: { publish: boolean; force?: boolean }) => {
+      const started = await startRun(target, draftRef.current, opts);
+      startedHere.current.add(started.runId);
+      setMineId(started.runId);
+      setServerRun(started);
     },
-    [report, view, tally.failed, runCheck],
+    [startRun, target],
   );
-
-  const stop = useCallback(() => {
-    stopped.current = true;
+  const stop = useCallback(() => runOp(target, "stop"), [runOp, target]);
+  const resume = useCallback(() => runOp(target, "resume"), [runOp, target]);
+  const dismiss = useCallback(async () => {
+    await runOp(target, "dismiss");
+    setMineId(null);
+  }, [runOp, target]);
+  const adopt = useCallback((r: ModelCheckRun) => {
+    adopting.current = r.runId;
+    setMineId(r.runId);
   }, []);
-
   const replan = useCallback(() => setPlanTick((t) => t + 1), []);
 
   let phase: ChecksPhase;
-  if (!active) phase = "clean";
-  else if (running) phase = "running";
-  else if (planning && !report) phase = "planning";
-  else if (planError && !report) phase = "plan-error";
-  else if (planning) phase = "planning";
+  if (target !== "all-models" && !active) phase = "clean";
+  else if (run?.status === "running") phase = "running";
+  else if (run?.status === "publishing") phase = "publishing";
+  else if (run && (run.status === "conflict" || run.status === "publish-failed")) phase = "publish-failed";
+  else if (target === "all-models" && !run && !active) phase = "clean";
+  else if (planning && !report && !run) phase = "planning";
+  else if (planError && !report && !run) phase = "plan-error";
+  else if (planning && !run) phase = "planning";
   else if (!probes.length) phase = "none-needed";
   else if (tally.failed) phase = "failed";
   else if (tally.pending.text + tally.pending.image === 0) phase = "passed";
@@ -260,13 +318,20 @@ export function useModelChecks({
     probes,
     view,
     pending: tally.pending,
-    progress: running ? runStats : { done: tally.done, total: tally.total },
+    progress,
     reusedCount: tally.reused,
     failedCount: tally.failed,
     unchanged: report?.unchanged ?? 0,
     planError,
+    message: run?.message ?? null,
     run,
+    previousRun,
+    stalled: tally.stalled,
+    start,
     stop,
+    resume,
+    dismiss,
+    adopt,
     replan,
   };
 }

@@ -247,6 +247,13 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Live model check runs (one per admin per screen), driven by server tasks so
+    // they survive a closed tab. The dashboard watches them; only the backend writes.
+    match /modelCheckRuns/{id} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
     // Metering: the server-owned project mirrors and the per-user-call action
     // run records. Both are cross-user collections holding provider cost and
     // margin, and both are written and read exclusively through the Admin SDK

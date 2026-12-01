@@ -2,9 +2,12 @@
 
 /**
  * The live model checks, as the admin sees them while a model change is unsaved:
- * which calls need checking, each call queueing, running and finishing, and the
- * provider's own words when one fails. The save bar's button runs the same
- * checks as the first step of saving (see {@link checkedSaveButton}).
+ * which calls need checking, each call queueing, running and finishing on the
+ * server, and the provider's own words when one fails. The save bar's button
+ * starts the same checks as the first step of saving (see {@link checkedSaveButton}).
+ *
+ * Runs live on the server, so the panel also says when it is safe to close the
+ * tab, and {@link PreviousCheckRunNotice} shows a run an earlier tab started.
  */
 import { forwardRef, useState } from "react";
 import {
@@ -12,14 +15,22 @@ import {
   CheckCircle2,
   ChevronDown,
   Clock,
+  History,
   Loader2,
+  Play,
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
   Square,
   XCircle,
 } from "lucide-react";
-import { PROBE_CHECK_LABELS, type PlannedProbe } from "../../../../core/ai/modelProbe";
+import { toast } from "sonner";
+import {
+  PROBE_CHECK_LABELS,
+  runActive,
+  type ModelCheckRun,
+  type PlannedProbe,
+} from "../../../../core/ai/modelProbe";
 import { IMAGE_ACTIONS, TEXT_ACTIONS } from "../../../../core/ai/actions";
 import { Button } from "../../../components/Button";
 import type { CheckView, ModelChecks } from "./useModelChecks";
@@ -30,12 +41,23 @@ function seconds(ms: number): string {
   return `${Math.round(ms / 100) / 10}s`;
 }
 
+function clock(at: number): string {
+  return new Date(at).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" });
+}
+
 function calls(n: { text: number; image: number }): string {
   const parts = [
     n.text ? `${n.text} text call${n.text === 1 ? "" : "s"}` : null,
     n.image ? `${n.image} image call${n.image === 1 ? "" : "s"}` : null,
   ].filter(Boolean);
   return parts.join(" and ") || "no calls";
+}
+
+/** Run an action from a button, reporting a failure instead of throwing into React. */
+function act(fn: () => Promise<unknown>, failure: string) {
+  return () => {
+    fn().catch((err: unknown) => toast.error(err instanceof Error ? err.message : failure));
+  };
 }
 
 function CheckChip({ name, view }: { name: string; view: CheckView }) {
@@ -52,8 +74,12 @@ function CheckChip({ name, view }: { name: string; view: CheckView }) {
   }
   if (view.state === "running") {
     return (
-      <span className={`${base} bg-sky-50 text-sky-800 ring-sky-200`}>
+      <span
+        className={`${base} ${view.stalled ? "bg-amber-50 text-amber-800 ring-amber-200" : "bg-sky-50 text-sky-800 ring-sky-200"}`}
+        title={view.stalled ? "Running far longer than any model call can take: its worker may have stopped." : undefined}
+      >
         <Loader2 className="size-3 animate-spin" /> {name}
+        {view.stalled && <span className="opacity-70">stalled?</span>}
       </span>
     );
   }
@@ -105,6 +131,18 @@ function ProbeRow({ probe, checks }: { probe: PlannedProbe; checks: ModelChecks 
   );
 }
 
+function ProgressBar({ done, total }: { done: number; total: number }) {
+  if (!total) return null;
+  return (
+    <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white ring-1 ring-inset ring-sky-100">
+      <div
+        className="h-full rounded-full bg-sky-500 transition-[width] duration-300"
+        style={{ width: `${Math.round((done / total) * 100)}%` }}
+      />
+    </div>
+  );
+}
+
 /** The panel. Renders nothing while there is no unsaved model change. */
 export const ModelChecksPanel = forwardRef<
   HTMLDivElement,
@@ -116,7 +154,7 @@ export const ModelChecksPanel = forwardRef<
   }
 >(function ModelChecksPanel({ checks, title = "Live model checks", onClose }, ref) {
   const [open, setOpen] = useState(true);
-  const { phase, probes, progress, pending } = checks;
+  const { phase, probes, progress, pending, run } = checks;
   if (phase === "clean") return null;
 
   const header = (() => {
@@ -134,26 +172,40 @@ export const ModelChecksPanel = forwardRef<
       case "needed":
         return {
           icon: <ShieldAlert className="size-4 text-amber-700" />,
-          text: `Before this can be saved, ${calls(pending)} must pass a live check. They run as the first step of saving, or now.`,
+          text: `Before this can be saved, ${calls(pending)} must pass a live check. They run on the server as the first step of saving, or now.`,
           tone: "bg-amber-50/60 ring-amber-200",
         };
       case "running":
         return {
           icon: <Loader2 className="size-4 animate-spin text-sky-700" />,
-          text: `Checking… ${progress.done} of ${progress.total} calls done`,
-          tone: "bg-sky-50/60 ring-sky-200",
+          text: checks.stalled
+            ? `Checking on the server… ${progress.done} of ${progress.total} done. One check has been running far longer than any model call can take — its worker may have stopped. Resume re-queues it.`
+            : run?.publish
+              ? `Checking on the server… ${progress.done} of ${progress.total} done. The change is saved automatically when all pass — you can close this tab.`
+              : `Checking on the server… ${progress.done} of ${progress.total} done. You can close this tab; the results are kept.`,
+          tone: checks.stalled ? "bg-amber-50/60 ring-amber-200" : "bg-sky-50/60 ring-sky-200",
         };
+      case "publishing":
+        return { icon: <Loader2 className="size-4 animate-spin text-emerald-700" />, text: "All checks passed — publishing…", tone: "bg-emerald-50/60 ring-emerald-200" };
       case "passed":
         return {
           icon: <ShieldCheck className="size-4 text-emerald-700" />,
-          text: `All checks passed${checks.reusedCount ? ` (${checks.reusedCount} from earlier runs)` : ""}. Ready to save.`,
+          text: `All checks passed${checks.reusedCount ? ` (${checks.reusedCount} from earlier runs)` : ""}.${title === "Checks before saving" ? " Ready to save." : ""}`,
           tone: "bg-emerald-50/60 ring-emerald-200",
         };
       case "failed":
         return {
           icon: <XCircle className="size-4 text-red-700" />,
-          text: `${checks.failedCount} check${checks.failedCount === 1 ? "" : "s"} failed — this change can't be saved. Change the model or its settings, or check again.`,
+          text: `${checks.failedCount} check${checks.failedCount === 1 ? "" : "s"} failed${
+            title === "Checks before saving" ? " — this change can't be saved. Change the model or its settings, or check again." : "."
+          }`,
           tone: "bg-red-50/60 ring-red-200",
+        };
+      case "publish-failed":
+        return {
+          icon: <AlertTriangle className="size-4 text-amber-700" />,
+          text: `The checks passed, but the change was not published: ${checks.message ?? "the save was refused."}`,
+          tone: "bg-amber-50/60 ring-amber-200",
         };
     }
   })();
@@ -170,11 +222,23 @@ export const ModelChecksPanel = forwardRef<
         </div>
         <div className="flex items-center gap-1.5">
           {phase === "running" ? (
-            <Button variant="ghost" size="sm" leftIcon={<Square className="size-3.5" />} onClick={checks.stop}>
-              Stop
-            </Button>
+            <>
+              {checks.stalled && (
+                <Button variant="secondary" size="sm" leftIcon={<Play className="size-3.5" />} onClick={act(checks.resume, "Could not resume the checks.")}>
+                  Resume
+                </Button>
+              )}
+              <Button variant="ghost" size="sm" leftIcon={<Square className="size-3.5" />} onClick={act(checks.stop, "Could not stop the checks.")}>
+                Stop
+              </Button>
+            </>
           ) : phase === "needed" || phase === "failed" ? (
-            <Button variant="secondary" size="sm" leftIcon={<RefreshCw className="size-3.5" />} onClick={() => void checks.run()}>
+            <Button
+              variant="secondary"
+              size="sm"
+              leftIcon={<RefreshCw className="size-3.5" />}
+              onClick={act(() => checks.start({ publish: false }), "Could not start the checks.")}
+            >
               {phase === "failed" ? "Check again" : "Run checks now"}
             </Button>
           ) : phase === "plan-error" ? (
@@ -193,7 +257,7 @@ export const ModelChecksPanel = forwardRef<
               {open ? "Hide" : `${probes.length} model call${probes.length === 1 ? "" : "s"}`}
             </Button>
           )}
-          {onClose && phase !== "running" && (
+          {onClose && !runActive(run) && (
             <Button variant="ghost" size="sm" onClick={onClose}>
               Close
             </Button>
@@ -201,14 +265,7 @@ export const ModelChecksPanel = forwardRef<
         </div>
       </div>
 
-      {phase === "running" && progress.total > 0 && (
-        <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white ring-1 ring-inset ring-sky-100">
-          <div
-            className="h-full rounded-full bg-sky-500 transition-[width] duration-300"
-            style={{ width: `${Math.round((progress.done / progress.total) * 100)}%` }}
-          />
-        </div>
-      )}
+      {phase === "running" && <ProgressBar {...progress} />}
 
       {open && probes.length > 0 && (
         <>
@@ -218,8 +275,8 @@ export const ModelChecksPanel = forwardRef<
             ))}
           </ul>
           <p className="mt-2 text-[11px] text-ink-500">
-            Each check is one tiny real request with the step's own settings: text checks run three at a time, image
-            checks one at a time and cost about one image each. Passing results are kept for 30 days
+            Each check is one tiny real request with the step's own settings, run by the server: text checks three at a
+            time, image checks one at a time at about one image each. Passing results are kept for 30 days
             {checks.unchanged ? `; ${checks.unchanged} unchanged model call${checks.unchanged === 1 ? " is" : "s are"} already in use and not checked` : ""}.
           </p>
         </>
@@ -227,6 +284,100 @@ export const ModelChecksPanel = forwardRef<
     </div>
   );
 });
+
+const PREVIOUS_STATUS: Record<ModelCheckRun["status"], string> = {
+  running: "is still checking on the server",
+  publishing: "passed and is being published",
+  passed: "passed (nothing was saved)",
+  failed: "failed — nothing was saved",
+  stopped: "was stopped — nothing was saved",
+  published: "passed and was published",
+  conflict: "passed, but was not published because the setup changed meanwhile",
+  "publish-failed": "passed, but publishing was refused",
+};
+
+/**
+ * A run this tab did not start — from a tab that was closed, or another device.
+ * Shows where it got to, and offers its draft back when it was not published.
+ */
+export function PreviousCheckRunNotice({
+  checks,
+  onRestore,
+  canRestore = true,
+}: {
+  checks: ModelChecks;
+  /** Put the run's draft back into the editor. Return false when it could not be read. */
+  onRestore: (run: ModelCheckRun) => boolean;
+  canRestore?: boolean;
+}) {
+  const prev = checks.previousRun;
+  if (!prev) return null;
+  const items = Object.values(prev.checks);
+  const done = items.filter((c) => c.state === "done").length;
+  const failed = items.filter((c) => c.result?.status === "fail");
+  const going = runActive(prev);
+  const restorable = canRestore && !going && prev.status !== "published";
+  return (
+    <div className="mt-4 rounded-xl bg-ink-50/70 p-3 ring-1 ring-inset ring-ink-100" aria-live="polite">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="flex min-w-0 items-start gap-2">
+          {going ? (
+            <Loader2 className="mt-0.5 size-4 shrink-0 animate-spin text-sky-700" />
+          ) : (
+            <History className="mt-0.5 size-4 shrink-0 text-ink-500" />
+          )}
+          <div className="min-w-0 text-xs text-ink-700">
+            <div className="text-sm font-semibold text-ink-800">Earlier model check</div>
+            The {prev.publish ? "save" : "check"} you started {clock(prev.createdAt)} {PREVIOUS_STATUS[prev.status]}
+            {going ? ` (${done} of ${items.length} calls done)` : ""}.
+            {prev.publish && going ? " It will be saved when every check passes." : ""}
+            {prev.message && !going ? ` ${prev.message}` : ""}
+            {failed.length > 0 && (
+              <ul className="mt-1 list-disc pl-4 text-red-800">
+                {failed.slice(0, 3).map((c) => (
+                  <li key={`${c.signature}#${c.name}`} className="break-words">
+                    {prev.probes.find((p) => p.signature === c.signature)?.modelId ?? "model"} · {PROBE_CHECK_LABELS[c.name]}:{" "}
+                    {c.result?.detail ?? "failed"}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+        <div className="flex items-center gap-1.5">
+          {going ? (
+            <Button variant="ghost" size="sm" leftIcon={<Square className="size-3.5" />} onClick={act(checks.stop, "Could not stop the checks.")}>
+              Stop
+            </Button>
+          ) : (
+            <>
+              {restorable && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    if (onRestore(prev)) {
+                      checks.adopt(prev);
+                      toast.success("The checked draft is back in the editor. Review it, then save.");
+                    } else {
+                      toast.error("That draft could not be read back.");
+                    }
+                  }}
+                >
+                  Restore that draft
+                </Button>
+              )}
+              <Button variant="ghost" size="sm" onClick={act(checks.dismiss, "Could not dismiss the run.")}>
+                Dismiss
+              </Button>
+            </>
+          )}
+        </div>
+      </div>
+      {going && <ProgressBar done={done} total={items.length} />}
+    </div>
+  );
+}
 
 /** What a save bar shows while model checks stand before the save. */
 export function checkedSaveButton(
@@ -245,19 +396,30 @@ export function checkedSaveButton(
         status: `Unsaved changes · ${calls(checks.pending)} to check first`,
         loading: false,
         disabled: false,
-        title: "Runs the live model checks, and saves only if they all pass.",
+        title: "Runs the live model checks on the server, and saves only if they all pass. You can close the tab meanwhile.",
       };
     case "running":
       return {
         label: `Checking ${checks.progress.done}/${checks.progress.total}…`,
-        status: "Checking models before saving…",
+        status: checks.run?.publish
+          ? "Checking on the server — saves automatically when all pass. Safe to close this tab."
+          : "Checking on the server…",
         loading: true,
         disabled: true,
       };
+    case "publishing":
+      return { label: "Publishing…", status: "All checks passed — publishing", loading: true, disabled: true };
     case "failed":
       return {
         label: "Check again & save",
         status: `Not saved · ${checks.failedCount} check${checks.failedCount === 1 ? "" : "s"} failed`,
+        loading: false,
+        disabled: false,
+      };
+    case "publish-failed":
+      return {
+        label: saveLabel,
+        status: "Not saved · checks passed, but the save was refused",
         loading: false,
         disabled: false,
       };

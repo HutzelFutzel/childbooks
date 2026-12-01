@@ -508,3 +508,81 @@ export function describeProbeProblems(results: ProbeResult[]): string[] {
       return `${r.provider}:${r.modelId} (${r.actions.join(", ")}) ${r.status === "fail" ? "failed" : "needed a correction"} — ${what}`;
     });
 }
+
+// ---- Durable check runs ----------------------------------------------------------------------
+
+/**
+ * Which admin screen a check run belongs to. Each admin has at most one run per
+ * target (`modelCheckRuns/{uid}_{target}`), so a reopened tab finds it.
+ */
+export const MODEL_CHECK_TARGETS = ["model-setup", "generation-tuning", "all-models"] as const;
+export type ModelCheckTarget = (typeof MODEL_CHECK_TARGETS)[number];
+
+export type ModelCheckRunStatus =
+  /** Checks are queued or running on the server. */
+  | "running"
+  /** Every check passed and the change is being published. */
+  | "publishing"
+  /** Every check passed; nothing was to be published (or "run checks now"). */
+  | "passed"
+  | "failed"
+  | "stopped"
+  /** Checked and published. */
+  | "published"
+  /** Checks passed, but the published setup changed since the run started: not published. */
+  | "conflict"
+  /** Checks passed, but publishing was refused (the reason is in `message`). */
+  | "publish-failed";
+
+export interface ModelCheckRunCheck {
+  signature: string;
+  name: ProbeCheckName;
+  kind: ProbePlan["kind"];
+  state: "queued" | "running" | "done";
+  startedAt?: number;
+  result?: ProbeCheck;
+}
+
+/** A check run as stored on the server and watched by the dashboard. */
+export interface ModelCheckRun {
+  runId: string;
+  uid: string;
+  target: ModelCheckTarget;
+  status: ModelCheckRunStatus;
+  /** Publish the draft when every check passes (the "Check & save" button). */
+  publish: boolean;
+  /** The draft the checks run against — kept so a closed tab can restore it. */
+  draft: { config?: unknown; tuning?: unknown; costs?: unknown };
+  probes: PlannedProbe[];
+  /** By {@link receiptKey}. Checks with a usable earlier result are not listed. */
+  checks: Record<string, ModelCheckRunCheck>;
+  createdAt: number;
+  updatedAt: number;
+  finishedAt?: number;
+  message?: string;
+}
+
+/** A check that has been "running" this long without a result is presumed lost (its worker died). */
+export const MODEL_CHECK_STALL_MS = 12 * 60 * 1000;
+
+/** Whether a run is still doing something. */
+export function runActive(run: Pick<ModelCheckRun, "status"> | null | undefined): boolean {
+  return run?.status === "running" || run?.status === "publishing";
+}
+
+/**
+ * What a run comes to once its checks report — the rule the server applies after
+ * every check. `wait` while any check is unfinished or the run is no longer
+ * running (stopped, superseded, already decided); `publish` only when every
+ * check passed and the run was asked to save.
+ */
+export function decideRunOutcome(
+  run: Pick<ModelCheckRun, "status" | "publish" | "checks">,
+): { kind: "wait" } | { kind: "failed"; failed: number } | { kind: "passed" } | { kind: "publish" } {
+  if (run.status !== "running") return { kind: "wait" };
+  const checks = Object.values(run.checks);
+  if (checks.some((c) => c.state !== "done")) return { kind: "wait" };
+  const failed = checks.filter((c) => !c.result || c.result.status === "fail").length;
+  if (failed) return { kind: "failed", failed };
+  return run.publish ? { kind: "publish" } : { kind: "passed" };
+}

@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Gauge, RefreshCw, RotateCcw, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import {
   clampTuningToModel,
   createDefaultGenerationTuningConfig,
+  generationTuningConfigSchema,
+  normalizeGenerationTuningConfig,
   PROVIDER_DEFAULT,
   tuningChoicesFor,
   type ActionGenerationTuning,
@@ -24,7 +26,8 @@ import { useReadOnly } from "../../components/ReadOnlyContext";
 import { Select } from "../../components/Select";
 import { cn } from "../../lib/cn";
 import { EditorTabs } from "./products/parts";
-import { ModelChecksPanel, checkedSaveButton } from "./models/ModelChecksPanel";
+import { ModelChecksPanel, PreviousCheckRunNotice, checkedSaveButton } from "./models/ModelChecksPanel";
+import type { ModelCheckRun } from "../../../core/ai/modelProbe";
 import { useModelChecks } from "./models/useModelChecks";
 
 const ACTION_COPY: Record<ImageActionId, { short: string; description: string }> = {
@@ -127,7 +130,19 @@ export function GenerationTuningPanel() {
   const dirty = JSON.stringify(draft) !== JSON.stringify(generationTuning);
   // A new quality or format is a new image call: it passes a live check before it is saved.
   const checkDraft = useMemo(() => ({ tuning: draft }), [draft]);
-  const checks = useModelChecks({ draft: checkDraft, active: dirty && !readOnly });
+  // The server publishes a passing "Check & save" run itself, possibly after this
+  // tab closed; reload so the editor shows what is now saved.
+  const onPublished = useCallback(() => {
+    toast.success("Checks passed — image generation settings saved.");
+    void loadGenerationTuning().then(setDraft).catch(() => {});
+  }, [loadGenerationTuning]);
+  const checks = useModelChecks({ draft: checkDraft, active: dirty && !readOnly, target: "generation-tuning", onPublished });
+  const restoreRun = (run: ModelCheckRun): boolean => {
+    const parsed = generationTuningConfigSchema.safeParse(run.draft.tuning);
+    if (!parsed.success) return false;
+    setDraft(normalizeGenerationTuningConfig(parsed.data));
+    return true;
+  };
   const checksRef = useRef<HTMLDivElement>(null);
   const saveButton = checkedSaveButton(checks, "Save image settings");
   const current = draft.actions[action];
@@ -200,16 +215,19 @@ export function GenerationTuningPanel() {
   };
 
   const save = async () => {
-    if (checks.phase === "needed" || checks.phase === "failed") {
+    // Step 1: the live checks, run by the server; it saves the settings itself
+    // when every check passes, so this tab may close meanwhile.
+    if (checks.phase === "needed" || checks.phase === "failed" || checks.phase === "publish-failed") {
       checksRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-      const passed = await checks.run();
-      if (!passed) {
-        toast.error("Not saved: a model check failed. The details are in the checks panel.");
-        return;
+      try {
+        await checks.start({ publish: true });
+        toast.info("Checking on the server. The settings are saved automatically when every check passes.");
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "Could not start the model checks.");
       }
-    } else if (checks.phase !== "passed" && checks.phase !== "none-needed") {
       return;
     }
+    if (checks.phase !== "passed" && checks.phase !== "none-needed") return;
     setSaving(true);
     try {
       await saveGenerationTuning(draft);
@@ -723,6 +741,8 @@ export function GenerationTuningPanel() {
         </details>
       </div>
 
+      {!readOnly && <PreviousCheckRunNotice checks={checks} onRestore={restoreRun} />}
+
       {!readOnly && dirty && (
         <>
           <ModelChecksPanel ref={checksRef} checks={checks} title="Checks before saving" />
@@ -733,7 +753,7 @@ export function GenerationTuningPanel() {
             <Button
               variant="ghost"
               size="sm"
-              disabled={saving || checks.phase === "running"}
+              disabled={saving || checks.phase === "running" || checks.phase === "publishing"}
               onClick={() => setDraft(generationTuning)}
             >
               Discard

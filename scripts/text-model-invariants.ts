@@ -34,6 +34,8 @@ import {
   runProbe,
   runProbeCheck,
   PROBE_RECEIPT_TTL_MS,
+  decideRunOutcome,
+  type ModelCheckRun,
   type ProbeCheck,
   type ProbeDeps,
 } from "../books-frontend/src/core/ai/modelProbe";
@@ -200,6 +202,29 @@ const hasTemperature = (model: string, params: TextCallParams) => "temperature" 
     plannedProbe(plan, allPassed).checks.every((c) => c.receipt) && plannedProbe(plan, {}).checks.every((c) => !c.receipt),
     "Stored results were not attached to the checks they belong to.",
   );
+}
+
+// --- A server run decides once, and publishes only what fully passed ----------------------------------
+{
+  const result = (status: ProbeCheck["status"]): ProbeCheck => ({ name: "structured", status, durationMs: 1, at: 0 });
+  const run = (publish: boolean, states: [ModelCheckRun["checks"][string]["state"], ProbeCheck["status"]?][], status: ModelCheckRun["status"] = "running") => ({
+    status,
+    publish,
+    checks: Object.fromEntries(
+      states.map(([state, r], i) => [`k${i}`, { signature: "s", name: "structured" as const, kind: "text" as const, state, ...(r ? { result: result(r) } : {}) }]),
+    ),
+  });
+  check(decideRunOutcome(run(true, [["done", "pass"], ["running"]])).kind === "wait", "A run published before its checks finished.");
+  check(decideRunOutcome(run(true, [["done", "pass"], ["queued"]])).kind === "wait", "A queued check was treated as finished.");
+  check(decideRunOutcome(run(true, [["done", "pass"], ["done", "corrected"]])).kind === "publish", "A fully passed save-run did not publish.");
+  check(decideRunOutcome(run(false, [["done", "pass"]])).kind === "passed", "A check-only run published.");
+  const failed = decideRunOutcome(run(true, [["done", "pass"], ["done", "fail"]]));
+  check(failed.kind === "failed" && failed.failed === 1, "A save-run with a failed check was not refused.");
+  check(decideRunOutcome(run(true, [["done"]])).kind === "failed", "A check without a result counted as passed.");
+  for (const status of ["stopped", "publishing", "published", "failed", "conflict"] as const) {
+    check(decideRunOutcome(run(true, [["done", "pass"]], status)).kind === "wait", `A ${status} run was decided again (a second publish).`);
+  }
+  check(decideRunOutcome(run(true, [])).kind === "publish", "A save with nothing left to check did not publish.");
 }
 
 // --- GPT Image 2.6 has the 2.5 quality ladder --------------------------------------------------------

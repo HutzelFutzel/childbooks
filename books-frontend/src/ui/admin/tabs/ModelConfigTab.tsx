@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   AlertTriangle,
@@ -28,10 +28,13 @@ import {
   type ModelConfig,
   type ModelSlots,
   type TextSpeed,
+  modelConfigSchema,
+  normalizeModelConfig,
 } from "../../../core/config/modelConfig";
 import {
   costKey,
   hasUsableModelCost,
+  modelCostTableSchema,
   type ModelCost,
   type ModelCostTable,
 } from "../../../core/config/modelCosts";
@@ -62,7 +65,8 @@ import type { CapabilityOverrides } from "../../../core/config/modelCapabilities
 import { AdminSaveBar } from "../AdminPageHeader";
 import { Disclosure, EditorTabs } from "./products/parts";
 import { TextActionParams } from "./models/TextActionParams";
-import { ModelChecksPanel, checkedSaveButton } from "./models/ModelChecksPanel";
+import { ModelChecksPanel, PreviousCheckRunNotice, checkedSaveButton } from "./models/ModelChecksPanel";
+import { runActive, type ModelCheckRun } from "../../../core/ai/modelProbe";
 import { useModelChecks } from "./models/useModelChecks";
 
 const PROVIDER_LABELS: Record<ProviderId, string> = {
@@ -339,26 +343,40 @@ export function ModelConfigTab() {
     Object.keys(pendingRates).length === 0;
   // Live checks stand between an edit and its publication: they are planned as
   // soon as there is an unsaved change, and run as the first step of saving.
-  const checkDraft = useMemo(() => ({ config: draft }), [draft]);
-  const checks = useModelChecks({ draft: checkDraft, active: dirty });
-  const allChecks = useModelChecks({ draft: checkDraft, active: testAll, scope: "all" });
+  // The server publishes a passing "Check & save" run itself — possibly after
+  // this tab was closed. When it does, this tab's draft is what is published.
+  const onPublished = useCallback(() => {
+    setDirty(false);
+    setPendingRates({});
+    toast.success("Checks passed — AI models and costs saved.");
+  }, []);
+  const checkDraft = useMemo(() => ({ config: draft, costs }), [draft, costs]);
+  const checks = useModelChecks({ draft: checkDraft, active: dirty, target: "model-setup", onPublished });
+  const allDraft = useMemo(() => ({ config: draft }), [draft]);
+  const allChecks = useModelChecks({ draft: allDraft, active: testAll, target: "all-models" });
   const checksRef = useRef<HTMLDivElement>(null);
   const allChecksRef = useRef<HTMLDivElement>(null);
-  const checking = checks.phase === "running" || allChecks.phase === "running";
+  const checking = runActive(checks.run) || runActive(allChecks.run);
   const busy = resolving || bulkRunning || saving || checking;
   const saveButton = checkedSaveButton(checks, "Save models & costs");
 
-  // "Test all models" runs as soon as its plan is ready (one click, not two).
-  const autoRunAll = useRef(false);
+  // A full test still running from an earlier visit opens its panel.
+  const allRunActive = runActive(allChecks.run);
   useEffect(() => {
-    if (!autoRunAll.current) return;
-    if (allChecks.phase === "needed" || allChecks.phase === "failed") {
-      autoRunAll.current = false;
-      void allChecks.run();
-    } else if (allChecks.phase === "passed" || allChecks.phase === "none-needed" || allChecks.phase === "plan-error") {
-      autoRunAll.current = false;
-    }
-  }, [allChecks.phase, allChecks]);
+    if (allRunActive) setTestAll(true);
+  }, [allRunActive]);
+
+  /** Put a check run's draft back into the editor (after a closed tab). */
+  const restoreRun = (run: ModelCheckRun): boolean => {
+    const config = modelConfigSchema.safeParse(run.draft.config);
+    const table = modelCostTableSchema.safeParse(run.draft.costs);
+    if (!config.success || !table.success) return false;
+    setDraft(normalizeModelConfig(config.data));
+    setCosts(table.data);
+    setDirty(true);
+    setEditorSeed((seed) => seed + 1);
+    return true;
+  };
 
   const resetAddPanel = () => {
     setAdding(false);
@@ -507,19 +525,20 @@ export function ModelConfigTab() {
   };
 
   const onSave = async () => {
-    // Step 1: the live checks. Nothing is published unless every call this
-    // change introduces works; the server enforces the same rule on save.
-    if (checks.phase === "needed" || checks.phase === "failed") {
+    // Step 1: the live checks, run by the server. They publish the draft
+    // themselves when every check passes, so the tab may close meanwhile.
+    if (checks.phase === "needed" || checks.phase === "failed" || checks.phase === "publish-failed") {
       checksRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-      const passed = await checks.run();
-      if (!passed) {
-        toast.error("Not saved: a model check failed. The details are in the checks panel.");
-        return;
+      try {
+        await checks.start({ publish: true });
+        toast.info("Checking on the server. The change is saved automatically when every check passes.");
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "Could not start the model checks.");
       }
-    } else if (checks.phase !== "passed" && checks.phase !== "none-needed") {
       return;
     }
-    // Step 2: publish.
+    if (checks.phase !== "passed" && checks.phase !== "none-needed") return;
+    // Nothing left to check: publish now (the server re-verifies the results).
     setSaving(true);
     try {
       await saveSetup(draft, costs);
@@ -781,12 +800,13 @@ export function ModelConfigTab() {
             size="sm"
             leftIcon={<ShieldCheck className="size-4" />}
             onClick={() => {
-              autoRunAll.current = true;
-              if (testAll) allChecks.replan();
               setTestAll(true);
+              allChecks
+                .start({ publish: false })
+                .catch((err: unknown) => toast.error(err instanceof Error ? err.message : "Could not start the model test."));
               setTimeout(() => allChecksRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 50);
             }}
-            loading={allChecks.phase === "running"}
+            loading={allRunActive}
             disabled={busy || selectedModels.length === 0}
             title="Check every model call this setup makes against the live API. Results from the last 30 days are reused; only missing checks cost a little."
           >
@@ -1132,9 +1152,14 @@ export function ModelConfigTab() {
           ref={allChecksRef}
           checks={allChecks}
           title="All model calls in use"
-          onClose={() => setTestAll(false)}
+          onClose={() => {
+            setTestAll(false);
+            void allChecks.dismiss().catch(() => {});
+          }}
         />
       )}
+
+      <PreviousCheckRunNotice checks={checks} onRestore={restoreRun} />
 
       <ModelChecksPanel ref={checksRef} checks={checks} title="Checks before saving" />
 
