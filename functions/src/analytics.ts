@@ -141,7 +141,7 @@ const MAX_EVENTS_SCAN = 100_000;
 const SCAN_CACHE_TTL_MS = 30_000;
 
 /** A flattened, exclusion-filtered view of an Auth account. */
-interface ScannedUser {
+export interface ScannedUser {
   uid: string;
   email: string | null;
   displayName: string | null;
@@ -152,7 +152,7 @@ interface ScannedUser {
   isAnonymous: boolean;
 }
 
-interface ScanResult {
+export interface ScanResult {
   users: ScannedUser[];
   excludedCount: number;
   /** Uids of the accounts the exclusion list removed — for callers keyed by uid. */
@@ -216,7 +216,7 @@ function makeExcluder(settings: AdminSettings): (email: string | null) => boolea
  * fields the dashboard needs. Cached briefly (keyed by the exclusion signature)
  * so repeated refreshes don't re-scan.
  */
-async function scanUsers(settings: AdminSettings): Promise<ScanResult> {
+export async function scanUsers(settings: AdminSettings): Promise<ScanResult> {
   const key = JSON.stringify([settings.excludedEmails, settings.excludedDomains]);
   if (scanCache && scanCache.key === key && Date.now() - scanCache.at < SCAN_CACHE_TTL_MS) {
     return scanCache.value;
@@ -2118,7 +2118,7 @@ function tsToMillis(v: unknown): number | null {
   return null;
 }
 
-function parseRange(req: Request): { from: number; to: number } {
+export function parseRange(req: Request): { from: number; to: number } {
   const now = Date.now();
   const to = Number(req.query.to);
   const from = Number(req.query.from);
@@ -2145,7 +2145,7 @@ const CADENCE_FILTERS: CadenceFilter[] = ["all", "month", "year"];
  * the whole dashboard to one market; absent (or `all`) means every market.
  * `ZZ` is a real value — it isolates traffic we couldn't attribute.
  */
-function parseCountry(req: Request): string | null {
+export function parseCountry(req: Request): string | null {
   const raw = String(req.query.country ?? "").trim().toUpperCase();
   if (!raw || raw === "ALL") return null;
   if (raw === UNKNOWN_COUNTRY) return UNKNOWN_COUNTRY;

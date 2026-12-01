@@ -261,6 +261,11 @@ export const ANALYSIS_TAB_META: Record<AnalysisTabId, TabMeta> = {
     icon: <Ticket className="size-4" />,
     description: "Code usage and discount volume.",
   },
+  channels: {
+    label: "Channels",
+    icon: <TrendingUp className="size-4" />,
+    description: "Which channels, campaigns and links bring accounts, and what they're worth.",
+  },
   qrCodes: {
     label: "QR code scans",
     icon: <QrCode className="size-4" />,
@@ -595,6 +600,7 @@ export const NAV_TREE: NavNode[] = [
         id: "growth-analytics",
         label: "Program Performance",
         children: [
+          analysisLeaf("channels"),
           analysisLeaf("referrals"),
           analysisLeaf("affiliates"),
           analysisLeaf("campaigns"),
@@ -766,6 +772,14 @@ const PAIRED_VIEW_LIST: PairedView[] = [
     analyticsHref: adminHref("analysis", "surveys"),
     analyticsLabel: "Customer profile",
     analyticsKey: "analysis.surveys",
+  },
+  {
+    configHref: adminHref("marketing", "links"),
+    configLabel: "Manage links",
+    configKey: "marketing.links",
+    analyticsHref: adminHref("analysis", "channels"),
+    analyticsLabel: "Channel results",
+    analyticsKey: "analysis.channels",
   },
   {
     configHref: adminHref("marketing", "qrCodes"),

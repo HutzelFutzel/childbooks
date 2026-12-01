@@ -16,6 +16,13 @@
  * modules rather than restating the rules.
  */
 import { existsSync, readFileSync } from "node:fs";
+import {
+  computeChannelReport,
+  channelRowFor,
+  type ChannelAccountFacts,
+  type ChannelArrival,
+  type ChannelReportQuery,
+} from "../books-frontend/src/core/analytics/channels";
 import { join } from "node:path";
 import {
   ARRIVAL_QUERY_KEYS,
@@ -369,6 +376,115 @@ const link = {
     ["Firefox desktop", "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:126.0) Gecko/20100101 Firefox/126.0"],
   ];
   for (const [name, ua] of people) check(`counted as a click: ${name}`, !isBot(ua), ua);
+}
+
+// ---- Phase 3: channels report ---------------------------------------------------
+{
+  const DAY = 86_400_000;
+  const NOW = Date.parse("2026-06-30T12:00:00Z");
+  const from = NOW - 90 * DAY;
+  const links = [
+    { slug: "tiktok-bio", label: "TikTok bio", channel: "tiktok" as const, campaign: "spring" },
+    { slug: "ig-anna", label: "Instagram · Anna", channel: "instagram" as const, campaign: null },
+  ];
+  const arr = (kind: ChannelArrival["kind"], id: string, at: number, extra: Partial<ChannelArrival> = {}): ChannelArrival => ({
+    token: `${kind}:${id}`,
+    kind,
+    id,
+    source: null,
+    campaign: null,
+    at,
+    ...extra,
+  });
+  const acct = (uid: string, over: Partial<ChannelAccountFacts>): ChannelAccountFacts => ({
+    uid,
+    createdAt: null,
+    country: "DE",
+    first: null,
+    latest: null,
+    firstBookAt: null,
+    money: [],
+    ...over,
+  });
+  const base: ChannelReportQuery = { from, to: NOW, model: "first", window: 30, audience: "new", groupBy: "channel", country: null };
+  const t0 = NOW - 60 * DAY; // mature for a 30-day window
+  const accounts: ChannelAccountFacts[] = [
+    // TikTok via tracked link: book on day 2, bought on day 10, refund later inside window.
+    acct("a", {
+      createdAt: t0 + 1000,
+      first: arr("link", "tiktok-bio", t0),
+      latest: arr("link", "ig-anna", t0 + 40 * DAY),
+      firstBookAt: t0 + 2 * DAY,
+      money: [
+        { at: t0 + 10 * DAY, amountUsd: 30, kind: "printRevenue" },
+        { at: t0 + 10 * DAY, amountUsd: -12, kind: "printCost" },
+        { at: t0 + 12 * DAY, amountUsd: -5, kind: "refund" },
+        // Outside the 30-day window: not counted.
+        { at: t0 + 45 * DAY, amountUsd: 100, kind: "printRevenue" },
+      ],
+    }),
+    // TikTok via a UTM link (utm_source=tiktok) — same row as the tracked link.
+    acct("b", { createdAt: t0, first: arr("utm", "tiktok", t0, { source: "TikTok", campaign: "spring" }) }),
+    // Unknown UTM source keeps its own row.
+    acct("c", { createdAt: t0, first: arr("utm", "mybloggy", t0, { source: "mybloggy" }) }),
+    // No arrival at all: direct, dated by signup.
+    acct("d", { createdAt: t0 }),
+    // Arrived 5 days ago: in the cohort, not yet mature.
+    acct("e", { createdAt: NOW - 5 * DAY, first: arr("link", "tiktok-bio", NOW - 5 * DAY), firstBookAt: NOW - 4 * DAY }),
+    // Arrived before the period: out.
+    acct("f", { createdAt: NOW - 200 * DAY, first: arr("link", "tiktok-bio", NOW - 200 * DAY) }),
+    // A customer coming back: signed up long ago, latest touch in the period.
+    acct("g", { createdAt: NOW - 300 * DAY, first: arr("qr", "flyer", NOW - 300 * DAY), latest: arr("link", "ig-anna", t0) }),
+    // US account, for the market filter.
+    acct("h", { createdAt: t0, country: "US", first: arr("link", "ig-anna", t0) }),
+  ];
+  const clicks = {
+    linkDaily: { "tiktok-bio": { "2026-05-01": 40, "2026-01-01": 999 }, "ig-anna": { "2026-05-02": 10 } },
+    qrDaily: { flyer: { "2026-05-03": 7 } },
+    qrNames: { flyer: "Flyer" },
+  };
+  const run = (q: Partial<ChannelReportQuery>) =>
+    computeChannelReport({ query: { ...base, ...q }, accounts, links, clicks, now: NOW });
+
+  const r = run({});
+  const row = (key: string, rep = r) => rep.rows.find((x) => x.key === key);
+  const tiktok = row("ch:tiktok");
+  check("channels: tracked link and utm_source=tiktok land in one TikTok row", tiktok?.accounts === 3, JSON.stringify(tiktok));
+  check("channels: that row is marked as links + UTM", tiktok?.type === "mixed");
+  check("channels: unknown UTM source keeps its own row", row("utm:mybloggy")?.accounts === 1);
+  check("channels: no arrival counts as direct", row("direct")?.accounts === 1);
+  check("channels: arrivals before the period are left out", r.totals.accounts === 6, String(r.totals.accounts));
+  check("channels: 'new' leaves out returning customers", !r.rows.some((x) => x.key === "ch:instagram" && x.accounts > 1));
+  check("channels: recent arrivals are maturing, not in the rates", r.maturing === 1 && tiktok?.matureAccounts === 2);
+  check("channels: book within window counts", tiktok?.madeBook === 1 && tiktok?.rates.madeBookPct === 50);
+  check("channels: revenue counts refunds, not money after the window", tiktok?.revenueUsd === 25, String(tiktok?.revenueUsd));
+  check("channels: contribution includes costs", tiktok?.contributionUsd === 13, String(tiktok?.contributionUsd));
+  check("channels: bought = a positive customer payment", tiktok?.bought === 1);
+  check("channels: clicks only inside the period", tiktok?.clicks === 40, String(tiktok?.clicks));
+  check("channels: accounts per 100 clicks", tiktok?.rates.accountsPer100Clicks === 7.5);
+  check("channels: QR scans appear even without accounts", row("qr")?.clicks === 7 && row("qr")?.accounts === 0);
+  check("channels: small rows are flagged", tiktok?.fewData === true);
+
+  const ret = run({ audience: "returning", model: "latest" });
+  check("channels: returning + last touch credits the comeback link", row("ch:instagram", ret)?.accounts === 2 && ret.totals.accounts === 2);
+
+  const us = run({ country: "US" });
+  check("channels: market filter", us.totals.accounts === 1 && row("ch:instagram", us)?.accounts === 1);
+
+  const byLink = run({ groupBy: "link" });
+  check("channels: by link uses the link's name", row("link:tiktok-bio", byLink)?.label === "TikTok bio");
+  const byCampaign = run({ groupBy: "campaign" });
+  check(
+    "channels: by campaign joins a link's campaign with the same utm_campaign",
+    row("cp:spring", byCampaign)?.accounts === 3,
+    JSON.stringify(byCampaign.rows.map((x) => [x.key, x.accounts])),
+  );
+  check(
+    "channels: a deleted link still gets a row",
+    channelRowFor(arr("link", "gone", 0), "link", new Map()).label.includes("gone"),
+  );
+  const series = r.series.reduce((n, p) => n + Object.values(p.accounts).reduce((a, b) => a + b, 0), 0);
+  check("channels: daily series adds up to the accounts", series === r.totals.accounts, `${series} vs ${r.totals.accounts}`);
 }
 
 // ---- Middleware: the hops are never locale-rewritten ----------------------------

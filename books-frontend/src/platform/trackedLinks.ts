@@ -9,6 +9,13 @@ import type {
   TrackedLinkListResponse,
   TrackedLinkUpdateInput,
 } from "../core/config/trackedLinks";
+import type {
+  AttributionModel,
+  ChannelAudience,
+  ChannelGroupBy,
+  ChannelReport,
+  ChannelWindow,
+} from "../core/analytics/channels";
 
 async function errorMessage(res: Response, fallback: string): Promise<string> {
   try {
@@ -76,4 +83,28 @@ export async function trackedLinkQrPreview(slug: string): Promise<string> {
   const res = await backendFetch(`/admin/links/${encodeURIComponent(slug)}/qr?format=svg`);
   if (!res.ok) throw new Error(await errorMessage(res, "Could not create the QR code."));
   return URL.createObjectURL(await res.blob());
+}
+
+/** The Channels report (`/admin/analytics/channels`). */
+export async function loadChannelReport(params: {
+  from: number;
+  to: number;
+  model: AttributionModel;
+  window: ChannelWindow;
+  audience: ChannelAudience;
+  groupBy: ChannelGroupBy;
+  country: string | null;
+}): Promise<ChannelReport> {
+  const q = new URLSearchParams({
+    from: String(params.from),
+    to: String(params.to),
+    model: params.model,
+    window: String(params.window),
+    audience: params.audience,
+    groupBy: params.groupBy,
+  });
+  if (params.country) q.set("country", params.country);
+  const res = await backendFetch(`/admin/analytics/channels?${q.toString()}`);
+  if (!res.ok) throw new Error(await errorMessage(res, "Could not load the channels report."));
+  return (await res.json()) as ChannelReport;
 }

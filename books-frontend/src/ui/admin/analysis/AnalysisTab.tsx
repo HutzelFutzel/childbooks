@@ -49,6 +49,7 @@ const ReferralsAnalysis = dynamic(() => import("./ReferralsAnalysis").then((m) =
 const AffiliatesAnalysis = dynamic(() => import("./AffiliatesAnalysis").then((m) => m.AffiliatesAnalysis), { loading: SubTabLoader });
 const CampaignsAnalysis = dynamic(() => import("./CampaignsAnalysis").then((m) => m.CampaignsAnalysis), { loading: SubTabLoader });
 const CouponsAnalysis = dynamic(() => import("./CouponsAnalysis").then((m) => m.CouponsAnalysis), { loading: SubTabLoader });
+const ChannelsAnalysis = dynamic(() => import("./ChannelsAnalysis").then((m) => m.ChannelsAnalysis), { loading: SubTabLoader });
 const QrCodesAnalysis = dynamic(() => import("./QrCodesAnalysis").then((m) => m.QrCodesAnalysis), { loading: SubTabLoader });
 const SurveysAnalysis = dynamic(() => import("./SurveysAnalysis").then((m) => m.SurveysAnalysis), { loading: SubTabLoader });
 const LogsAnalysis = dynamic(() => import("./LogsAnalysis").then((m) => m.LogsAnalysis), { loading: SubTabLoader });
@@ -202,6 +203,7 @@ export function AnalysisTab() {
       {section === "affiliates" && <AffiliatesAnalysis />}
       {section === "campaigns" && <CampaignsAnalysis />}
       {section === "coupons" && <CouponsAnalysis />}
+      {section === "channels" && <ChannelsAnalysis />}
       {section === "qrCodes" && <QrCodesAnalysis />}
       {section === "surveys" && <SurveysAnalysis />}
       {section === "devices" && <DevicesAnalysis />}

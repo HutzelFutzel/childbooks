@@ -74,6 +74,7 @@ export type AnalysisTabId =
   | "orders"
   | "products"
   // Where new users come from.
+  | "channels"
   | "referrals"
   | "affiliates"
   | "campaigns"
@@ -113,7 +114,7 @@ export const ANALYSIS_GROUPS: {
     label: "Growth",
     description:
       "Where new users come from, whether the referral, affiliate, campaign and coupon programs pay for themselves, and who your customers actually are.",
-    tabs: ["referrals", "affiliates", "campaigns", "coupons", "qrCodes", "surveys"],
+    tabs: ["channels", "referrals", "affiliates", "campaigns", "coupons", "qrCodes", "surveys"],
   },
 ];
 

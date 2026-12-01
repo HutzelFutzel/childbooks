@@ -634,6 +634,7 @@ const ROUTE_RULES: RouteRule[] = [
   { test: /^\/admin\/analytics\/overview$/, gate: key("analysis.users", "read") },
   { test: /^\/admin\/analytics\/funnel$/, gate: key("analysis.users", "read") },
   { test: /^\/admin\/analytics\/devices$/, gate: key("analysis.devices", "read") },
+  { test: /^\/admin\/analytics\/channels$/, gate: key("analysis.channels", "read") },
   { test: /^\/admin\/analytics\/flows$/, gate: key("analysis.flows", "read") },
   { test: /^\/admin\/analytics\/guide-turns$/, gate: key("analysis.flows", "read") },
   { test: /^\/admin\/analytics\/guide-examples$/, gate: key("analysis.flows", "write") },

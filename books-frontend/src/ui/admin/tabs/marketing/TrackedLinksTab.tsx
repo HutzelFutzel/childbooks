@@ -58,6 +58,7 @@ import {
 } from "../../../../platform/trackedLinks";
 import { useAppConfigStore } from "../../../../state/appConfigStore";
 import { useAuthStore } from "../../../../state/authStore";
+import { useAdminTab } from "../../adminTabStore";
 import { Button } from "../../../components/Button";
 import { Badge } from "../../../components/Badge";
 import { Callout } from "../../../components/Callout";
@@ -128,6 +129,7 @@ type DialogState =
 export function TrackedLinksTab() {
   const readOnly = useReadOnly();
   const uid = useAuthStore((s) => s.user?.uid ?? null);
+  const openAnalysis = useAdminTab((s) => s.openAnalysis);
   const [data, setData] = useState<TrackedLinkListResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -232,16 +234,25 @@ export function TrackedLinksTab() {
           }}
         />
       ) : (
-        <button
-          type="button"
-          onClick={() => {
-            writeIntroDismissed(false);
-            setIntroOpen(true);
-          }}
-          className="inline-flex items-center gap-1.5 text-xs text-ink-500 hover:text-ink-800"
-        >
-          <HelpCircle className="size-3.5" /> How tracked links work
-        </button>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <button
+            type="button"
+            onClick={() => {
+              writeIntroDismissed(false);
+              setIntroOpen(true);
+            }}
+            className="inline-flex items-center gap-1.5 text-xs text-ink-500 hover:text-ink-800"
+          >
+            <HelpCircle className="size-3.5" /> How tracked links work
+          </button>
+          <button
+            type="button"
+            onClick={() => openAnalysis("channels")}
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-brand-700 hover:underline"
+          >
+            What did each channel bring? Analysis → Channels
+          </button>
+        </div>
       )}
 
       {data && !data.siteUrl && (

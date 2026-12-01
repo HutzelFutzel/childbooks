@@ -103,6 +103,7 @@ const MARKETING_TAB_EXHAUSTIVE: Record<MarketingTabId, true> = {
   qrCodes: true,
 };
 const ANALYSIS_TAB_EXHAUSTIVE: Record<AnalysisTabId, true> = {
+  channels: true,
   users: true,
   projects: true,
   devices: true,

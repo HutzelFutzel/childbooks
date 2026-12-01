@@ -133,14 +133,14 @@ export function registerLinkRedirectRoute(app: Express): void {
 
 // ---- Registry ---------------------------------------------------------------------
 
-async function listLinks(): Promise<TrackedLink[]> {
+export async function listLinks(): Promise<TrackedLink[]> {
   const snap = await db().collection(LINKS).orderBy("createdAt", "desc").limit(MAX_TRACKED_LINKS).get();
   return snap.docs
     .map((doc) => normalizeTrackedLink(doc.data(), doc.id))
     .filter((link): link is TrackedLink => link !== null);
 }
 
-async function clickStats(slugs: string[]): Promise<Record<string, TrackedLinkClickStats>> {
+export async function clickStats(slugs: string[]): Promise<Record<string, TrackedLinkClickStats>> {
   const out: Record<string, TrackedLinkClickStats> = {};
   for (const slug of slugs) out[slug] = { slug, clicks: 0, lastClickAt: 0, daily: {} };
   if (slugs.length === 0) return out;
