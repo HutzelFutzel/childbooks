@@ -92,6 +92,7 @@ const MARKETING_TAB_EXHAUSTIVE: Record<MarketingTabId, true> = {
   affiliates: true,
   campaigns: true,
   coupons: true,
+  links: true,
   surveys: true,
   homepage: true,
   announcements: true,

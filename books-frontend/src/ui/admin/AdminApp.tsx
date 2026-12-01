@@ -137,6 +137,7 @@ const HomepageTab = dynamic(() => import("./tabs/marketing/HomepageTab").then((m
 const BlogTab = dynamic(() => import("./tabs/marketing/BlogTab").then((m) => m.BlogTab), { loading: TabLoader });
 const LandingPagesTab = dynamic(() => import("./tabs/marketing/LandingPagesTab").then((m) => m.LandingPagesTab), { loading: TabLoader });
 const BrandingTab = dynamic(() => import("./tabs/marketing/BrandingTab").then((m) => m.BrandingTab), { loading: TabLoader });
+const TrackedLinksTab = dynamic(() => import("./tabs/marketing/TrackedLinksTab").then((m) => m.TrackedLinksTab), { loading: TabLoader });
 const QrCodesTab = dynamic(() => import("./tabs/marketing/QrCodesTab").then((m) => m.QrCodesTab), { loading: TabLoader });
 const AnnouncementsTab = dynamic(() => import("./tabs/marketing/AnnouncementsTab").then((m) => m.AnnouncementsTab), { loading: TabLoader });
 const ContactInboxTab = dynamic(() => import("./tabs/communication/ContactInboxTab").then((m) => m.ContactInboxTab), { loading: TabLoader });
@@ -489,6 +490,7 @@ export default function AdminApp() {
                       {marketingTab === "affiliates" && <AffiliatesTab />}
                       {marketingTab === "campaigns" && <CampaignsTab />}
                       {marketingTab === "coupons" && <CouponsTab />}
+                      {marketingTab === "links" && <TrackedLinksTab />}
                       {marketingTab === "surveys" && <SurveysTab />}
                       {marketingTab === "homepage" && <HomepageTab />}
                       {marketingTab === "announcements" && <AnnouncementsTab />}

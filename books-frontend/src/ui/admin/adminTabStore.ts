@@ -131,6 +131,7 @@ export type MarketingTabId =
   | "affiliates" // Rewardful affiliate program (master switch + what earns)
   | "campaigns" // promotions: refunds, gifts, price breaks, purchase discounts
   | "coupons" // codes a customer types, and codes that apply themselves
+  | "links" // tracked short links per channel, post or partner (`/go/{slug}`)
   | "surveys" // the questions asked after checkout, and who gets asked them
   // Site & content — how the brand shows up publicly.
   | "homepage"
@@ -157,7 +158,7 @@ export const MARKETING_GROUPS: {
     label: "Growth",
     description:
       "Programs that acquire, reward, or learn from customers — referrals, affiliates, campaigns, coupon codes, and the surveys that feed targeting.",
-    tabs: ["referrals", "affiliates", "campaigns", "coupons", "surveys"],
+    tabs: ["referrals", "affiliates", "campaigns", "coupons", "links", "surveys"],
   },
   {
     id: "site",

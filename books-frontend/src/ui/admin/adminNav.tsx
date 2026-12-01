@@ -37,6 +37,7 @@ import {
   LayoutDashboard,
   LayoutTemplate,
   Languages,
+  Link2,
   Mail,
   Megaphone,
   MessageSquareText,
@@ -297,6 +298,11 @@ export const MARKETING_TAB_META: Record<MarketingTabId, TabMeta> = {
     label: "Coupons",
     icon: <Ticket className="size-4" />,
     description: "Codes a customer types, and codes that apply automatically.",
+  },
+  links: {
+    label: "Tracked links",
+    icon: <Link2 className="size-4" />,
+    description: "Short links per channel, post or partner, so you can see where new customers come from.",
   },
   surveys: {
     label: "Surveys",
@@ -580,6 +586,7 @@ export const NAV_TREE: NavNode[] = [
           marketingLeaf("affiliates"),
           marketingLeaf("campaigns"),
           marketingLeaf("coupons"),
+          marketingLeaf("links"),
           marketingLeaf("surveys"),
         ],
       },

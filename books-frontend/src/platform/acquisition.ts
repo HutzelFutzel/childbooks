@@ -21,7 +21,15 @@ const PENDING_KEY = "pendingArrival";
 const REPLAYED_KEY = "arrivalReplayed";
 
 /** Query keys `/q/{id}` and campaign links attach; stripped once parked. */
-export const ARRIVAL_QUERY_KEYS = ["qr", "lt", "utm_source", "utm_medium", "utm_campaign"] as const;
+export const ARRIVAL_QUERY_KEYS = [
+  "qr",
+  "lt",
+  "utm_source",
+  "utm_medium",
+  "utm_campaign",
+  // Sent by tracked links (`/go/{slug}`); stripped with the rest, never read.
+  "utm_content",
+] as const;
 
 /** Drop arrival params from a query string. Returns true when anything was removed. */
 export function stripArrivalSearchParams(params: URLSearchParams): boolean {

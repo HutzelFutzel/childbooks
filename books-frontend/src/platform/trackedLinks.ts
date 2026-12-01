@@ -1,0 +1,79 @@
+/**
+ * Admin client for tracked links (`/admin/links`). Kept out of the big app-config
+ * store: links are a list with their own lifecycle, not a config document.
+ */
+import { backendFetch } from "./backend";
+import type {
+  TrackedLink,
+  TrackedLinkCreateInput,
+  TrackedLinkListResponse,
+  TrackedLinkUpdateInput,
+} from "../core/config/trackedLinks";
+
+async function errorMessage(res: Response, fallback: string): Promise<string> {
+  try {
+    const json = (await res.json()) as { error?: { message?: string } };
+    return json.error?.message ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export async function loadTrackedLinks(): Promise<TrackedLinkListResponse> {
+  const res = await backendFetch("/admin/links");
+  if (!res.ok) throw new Error(await errorMessage(res, "Could not load the links."));
+  return (await res.json()) as TrackedLinkListResponse;
+}
+
+export async function createTrackedLink(
+  input: TrackedLinkCreateInput,
+): Promise<{ link: TrackedLink; shortUrl: string }> {
+  const res = await backendFetch("/admin/links", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) throw new Error(await errorMessage(res, "Could not create the link."));
+  return (await res.json()) as { link: TrackedLink; shortUrl: string };
+}
+
+export async function updateTrackedLink(slug: string, input: TrackedLinkUpdateInput): Promise<TrackedLink> {
+  const res = await backendFetch(`/admin/links/${encodeURIComponent(slug)}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) throw new Error(await errorMessage(res, "Could not save the link."));
+  return ((await res.json()) as { link: TrackedLink }).link;
+}
+
+export async function setTrackedLinkArchived(slug: string, archived: boolean): Promise<TrackedLink> {
+  const res = await backendFetch(
+    `/admin/links/${encodeURIComponent(slug)}/${archived ? "archive" : "restore"}`,
+    { method: "POST" },
+  );
+  if (!res.ok) throw new Error(await errorMessage(res, "Could not change the link."));
+  return ((await res.json()) as { link: TrackedLink }).link;
+}
+
+/** Download the link's QR code as a file (the request needs auth, so no plain <a href>). */
+export async function downloadTrackedLinkQr(slug: string, format: "png" | "svg"): Promise<void> {
+  const res = await backendFetch(`/admin/links/${encodeURIComponent(slug)}/qr?format=${format}`);
+  if (!res.ok) throw new Error(await errorMessage(res, "Could not create the QR code."));
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `qr-${slug}.${format}`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1_000);
+}
+
+/** QR as an object URL for an inline preview. Caller revokes it. */
+export async function trackedLinkQrPreview(slug: string): Promise<string> {
+  const res = await backendFetch(`/admin/links/${encodeURIComponent(slug)}/qr?format=svg`);
+  if (!res.ok) throw new Error(await errorMessage(res, "Could not create the QR code."));
+  return URL.createObjectURL(await res.blob());
+}

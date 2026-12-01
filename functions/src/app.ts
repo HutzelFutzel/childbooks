@@ -58,6 +58,7 @@ import { registerContactAdminRoutes, registerContactRoutes } from "./contact/rou
 import { registerBlogRoutes } from "./blog";
 import { registerBlogStatsAdminRoutes, registerBlogTrackingRoute } from "./blogStats";
 import { registerLandingPageRoutes } from "./landingPages";
+import { registerLinkRedirectRoute, registerTrackedLinkAdminRoutes } from "./trackedLinks";
 import { registerSessionRoutes } from "./deviceStats";
 import { registerReferralPublicRoutes, registerReferralUserRoutes } from "./referrals/routes";
 import { registerCampaignUserRoutes } from "./campaigns/routes";
@@ -166,6 +167,11 @@ export function createApp(): Express {
   // Functions origin directly.
   registerQrRedirectRoute(app);
 
+  // The tracked marketing link hop, `/go/{slug}`. Tokenless for the same reason
+  // as `/q/`: whoever clicks a link in a bio has no session. Counts the click and
+  // forwards with `?lt={slug}` + UTM — see `trackedLinks.ts`.
+  registerLinkRedirectRoute(app);
+
   // Coarse "which country is this visitor in", to preselect the destination in
   // the wizard and at checkout. Tokenless because it runs on marketing pages
   // and in the guest wizard; it reads only already-exposed signals and stores
@@ -235,6 +241,7 @@ export function createApp(): Express {
   registerBlogRoutes(app);
   registerBlogStatsAdminRoutes(app);
   registerLandingPageRoutes(app);
+  registerTrackedLinkAdminRoutes(app);
   registerSessionRoutes(app);
   registerGdprRoutes(app);
   registerHealthRoutes(app);

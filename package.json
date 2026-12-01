@@ -34,6 +34,7 @@
     "check:story-translations": "node scripts/check-story-translations.mjs",
     "check:campaigns": "node scripts/check-campaigns.mjs",
     "check:coupons": "node scripts/check-coupons.mjs",
+    "check:tracked-links": "node scripts/check-tracked-links.mjs",
     "check:surveys": "node scripts/check-surveys.mjs",
     "check:audience": "node scripts/check-audience.mjs",
     "check:book-fonts": "node scripts/check-book-fonts.mjs",

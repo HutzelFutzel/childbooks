@@ -488,6 +488,11 @@ for (const locale of LOCALES) {
     ["/q/abc-123", false],
     ["/q", false],
     ["/questions", true],
+    // Tracked marketing links. Pasted into bios and emails as-is.
+    ["/go/tiktok-bio", false],
+    ["/go", false],
+    ["/goals", true],
+    ["/google-books", true],
     // Metadata routes must stay at the root — a crawler asks for
     // `/sitemap.xml`, never `/en/sitemap.xml`.
     ["/sitemap.xml", false],
