@@ -12,9 +12,19 @@ on:
     branches: [main, develop]
   push:
     branches: [main, develop]
+  # The Release workflow runs these exact checks on the develop commit it is
+  # about to put on main (`ref`), before anything is merged.
+  workflow_call:
+    inputs:
+      ref:
+        description: Commit to check out and verify.
+        required: false
+        type: string
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # A release's verification is keyed by the commit it checks, so a push to
+  # develop (which cancels older CI runs on develop) can never cancel it.
+  group: ci-${{ github.event_name }}-${{ inputs.ref || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -24,6 +34,10 @@ jobs:
       SLACK_CI_WEBHOOK_URL: ${{ secrets.SLACK_CI_WEBHOOK_URL }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Empty on push/pull_request (the default checkout); the exact commit
+          # under release when called by release.yml.
+          ref: ${{ inputs.ref }}
 
       - uses: actions/setup-node@v4
         with:

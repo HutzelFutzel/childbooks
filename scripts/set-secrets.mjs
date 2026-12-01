@@ -261,7 +261,7 @@ export async function syncSecrets({ project = projectId(), quiet = false } = {})
     else failed++;
   }
   log(`\n${c("bold", "Done:")} ${set} set, ${skipped} skipped, ${failed} failed.`);
-  if (set > 0 && !quiet) log(c("yellow", "Redeploy to bind the new versions:  yarn deploy\n"));
+  if (set > 0 && !quiet) log(c("yellow", "Redeploy to bind the new versions:  yarn deploy --redeploy\n"));
   return { set, skipped, failed };
 }
 

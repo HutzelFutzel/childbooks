@@ -142,7 +142,7 @@ async function main() {
   const applied = applyCors(bucket, { dryRun });
   if (dryRun) return 0;
   if (!applied) {
-    // `--if-needed` runs inside `yarn deploy`; a missing/unauthenticated gcloud
+    // `--if-needed` runs inside `yarn deploy:local`; a missing/unauthenticated gcloud
     // must not sink an otherwise good deploy, so warn loudly and carry on.
     console.error(
       ifNeeded
