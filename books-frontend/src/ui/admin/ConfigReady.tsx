@@ -42,6 +42,7 @@ const PAGE_DOCS: Record<string, readonly string[]> = {
   "configuration/typography": ["typography"],
   "configuration/guide": ["guide"],
   "configuration/prompts": ["prompts"],
+  "marketing/homepage": ["siteImages", "siteContent"],
   "marketing/announcements": ["announcements"],
   "marketing/seo": ["seo"],
   "marketing/branding": ["branding"],

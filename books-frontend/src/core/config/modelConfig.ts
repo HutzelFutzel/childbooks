@@ -174,6 +174,8 @@ export const DEFAULT_TEXT_PARAMS: Partial<Record<TextActionId, TextCallParams>> 
   pageScene: { reasoning: "low" },
   releaseNotes: { reasoning: "medium" },
   logAnalysis: { reasoning: "medium" },
+  // Faithful, deterministic and short: no reasoning, temperature 0, a hard ceiling.
+  marketingTranslate: { reasoning: "none", temperature: 0, maxOutputTokens: 600, timeoutMs: 30_000 },
   guideInterpret: { reasoning: "low" },
   editIntent: { reasoning: "low" },
   localize: { reasoning: "low" },
@@ -328,6 +330,8 @@ export function createDefaultModelConfig(): ModelConfig {
       releaseNotes: { provider: "google", speed: "slow" },
       // Admin diagnostic log analysis benefits from deeper reasoning over stack traces and timelines.
       logAnalysis: { provider: "google", speed: "slow" },
+      // A few sentences, translated once and cached: the fast slot is plenty.
+      marketingTranslate: { provider: "google", speed: "fast" },
     },
     imageBindings: {
       anchorImage: defaultImageTiers(),

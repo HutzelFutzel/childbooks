@@ -251,15 +251,10 @@ const hasTemperature = (model: string, params: TextCallParams) => "temperature" 
   const unusedSlot = structuredClone(base);
   unusedSlot.slots.text.openai.slow = "gpt-6.2-astra";
   check(changedProbePlans(planModelProbes(unusedSlot, tuning), plans).length === 0, "A slot no action uses was probed.");
-  // Any text action whose call shape is its own (probed alone) will do; a shape shared with other
-  // actions would rightly re-probe all of them.
-  const soloId = ALL_TEXT_ACTION_IDS.find((id) => plans.some((p) => p.actions.length === 1 && p.actions[0] === id));
-  check(soloId !== undefined, "No text action has a call shape of its own to rebind.");
   const moved = structuredClone(base);
-  const current = moved.textBindings[soloId!]?.provider;
-  moved.textBindings[soloId!] = { provider: current === "openai" ? "google" : "openai", speed: "fast" };
+  moved.textBindings.marketingTranslate = { provider: "openai", speed: "fast" };
   const changed = changedProbePlans(planModelProbes(moved, tuning), plans);
-  check(changed.length === 1 && changed[0]!.actions.join() === soloId, "Rebinding one action did not probe exactly that action.");
+  check(changed.length === 1 && changed[0]!.actions.join() === "marketingTranslate", "Rebinding one action did not probe exactly that action.");
   const params = structuredClone(base);
   params.textParams = { ...params.textParams, storyDraft: { reasoning: "max" } };
   check(changedProbePlans(planModelProbes(params, tuning), plans).length === 1, "A new reasoning level was not probed.");

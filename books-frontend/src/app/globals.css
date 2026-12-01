@@ -11,6 +11,12 @@
      platform for creative products, so the chrome should feel creative too. */
   --font-display: "Fredoka", "Baloo 2", "Inter", "Avenir", sans-serif;
 
+  /* Classic storybook serif for editorial landing headings & book titles. */
+  --font-editorial: "Fraunces", "Playfair Display", Georgia, "Times New Roman", serif;
+
+  /* Warm handwritten script for margin notes & personal annotations. */
+  --font-hand: "Caveat", "Kalam", cursive;
+
   /* Brand: warm coral. Default only — admin branding overrides the whole ramp
      at runtime via inline vars on <html> (see ui/lib/color.ts). */
   --color-brand-50: #fff4f0;
@@ -254,6 +260,70 @@
   .admin-progress-bar {
     width: 30%;
     animation: admin-progress 1.2s ease-in-out infinite;
+  }
+
+  /* Fluid editorial typography & layout primitives for the marketing homepage. */
+  .text-editorial-h1 {
+    font-family: var(--font-editorial);
+    font-size: clamp(2.25rem, 4.5vw + 1rem, 4rem);
+    line-height: 1.06;
+    letter-spacing: -0.02em;
+  }
+  .text-editorial-h2 {
+    font-family: var(--font-editorial);
+    font-size: clamp(1.85rem, 3vw + 0.75rem, 2.85rem);
+    line-height: 1.12;
+    letter-spacing: -0.015em;
+  }
+  .text-editorial-h3 {
+    font-family: var(--font-editorial);
+    font-size: clamp(1.25rem, 1.5vw + 0.75rem, 1.65rem);
+    line-height: 1.2;
+    letter-spacing: -0.01em;
+  }
+  .text-editorial-body {
+    font-size: clamp(1rem, 0.5vw + 0.875rem, 1.15rem);
+    line-height: 1.65;
+  }
+  .py-editorial-section {
+    padding-block: clamp(3.5rem, 7vw, 6.5rem);
+  }
+  .editorial-rule {
+    height: 1px;
+    background-color: color-mix(in srgb, var(--color-brand-600) 35%, var(--color-ink-200));
+  }
+  .bg-blush-band {
+    background-color: #f9ebe2;
+  }
+  /* Bookcase (Our books): recessed back panel, lit plank top, plank front lip. */
+  .shelf-cavity {
+    background:
+      radial-gradient(120% 70% at 50% 0%, rgba(255, 220, 170, 0.3), transparent 62%),
+      repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.05) 0 2px, transparent 2px 9px),
+      linear-gradient(180deg, #8f6b47, #7a5a3b);
+    box-shadow:
+      inset 0 16px 22px -8px rgba(30, 16, 4, 0.55),
+      inset 12px 0 16px -10px rgba(30, 16, 4, 0.5),
+      inset -12px 0 16px -10px rgba(30, 16, 4, 0.5);
+  }
+  .shelf-plank-top {
+    background: linear-gradient(180deg, #b48a5c, #d6b286 65%, #e3c397);
+    box-shadow: inset 0 1px 0 rgba(255, 246, 228, 0.45);
+  }
+  .shelf-plank-front {
+    background:
+      repeating-linear-gradient(90deg, rgba(110, 72, 34, 0.1) 0 3px, transparent 3px 11px),
+      linear-gradient(180deg, #cba070, #b48556 60%, #9a6f43);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 240, 215, 0.55),
+      0 14px 18px -8px rgba(48, 28, 10, 0.35);
+  }
+  .shelf-ledge {
+    background: linear-gradient(180deg, #e5c69f 0%, #d4af82 55%, #b89062 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 250, 240, 0.65),
+      0 12px 24px -8px rgba(60, 38, 18, 0.22),
+      0 4px 8px -2px rgba(60, 38, 18, 0.14);
   }
 }
 

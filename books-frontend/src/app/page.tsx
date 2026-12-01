@@ -1,19 +1,30 @@
 import type { Metadata, Viewport } from "next";
+import "@fontsource/fraunces/500.css";
+import "@fontsource/fraunces/600.css";
+import "@fontsource/fraunces/700.css";
+import "@fontsource/fraunces/500-italic.css";
+import "@fontsource/caveat/500.css";
+import "@fontsource/caveat/600.css";
 import { getSeoConfig } from "../server/seo";
 import { getBrandingConfig } from "../server/branding";
 import { getPublicPlans } from "../server/plans";
 import { getPricingSettings, getPublicProducts } from "../server/products";
 import { getSiteImagesConfig } from "../server/siteImages";
 import { getSiteContentConfig } from "../server/siteContent";
+import { getCustomerStories, getStoryTranslations } from "../server/customerStories";
+import { DEFAULT_LOCALE } from "../core/i18n/locales";
+import { buildDisplayStories, sameLanguage } from "../core/config/customerStories";
+import { StoryTranslationEnsure } from "../ui/marketing/StoryTranslationEnsure";
 import { getLegalConfig } from "../server/legal";
 import { getLandingFooterLinks } from "../server/landingPages";
 import { buildLandingPrintPricing } from "../ui/marketing/printOffers";
 import { Nav } from "../ui/marketing/Nav";
 import { Hero } from "../ui/marketing/Hero";
-import { TrustStrip } from "../ui/marketing/TrustStrip";
+import { FamiliarFace } from "../ui/marketing/FamiliarFace";
 import { HowItWorks } from "../ui/marketing/HowItWorks";
-import { Features } from "../ui/marketing/Features";
-import { FounderStory } from "../ui/marketing/FounderStory";
+import { OurBooks } from "../ui/marketing/OurBooks";
+import { OurStory } from "../ui/marketing/OurStory";
+import { CustomerStories } from "../ui/marketing/CustomerStories";
 import { Pricing } from "../ui/marketing/Pricing";
 import { Faq } from "../ui/marketing/Faq";
 import { CtaBand } from "../ui/marketing/CtaBand";
@@ -84,7 +95,7 @@ export async function generateViewport(): Promise<Viewport> {
 }
 
 export default async function Home() {
-  const [seo, branding, plans, siteImages, siteContent, legal, catalog, settings] = await Promise.all([
+  const [seo, branding, plans, siteImages, siteContent, legal, catalog, settings, customerStories] = await Promise.all([
     getSeoConfig(),
     getBrandingConfig(),
     getPublicPlans(),
@@ -93,8 +104,17 @@ export default async function Home() {
     getLegalConfig(),
     getPublicProducts(),
     getPricingSettings(),
+    getCustomerStories(),
     getLandingFooterLinks(),
   ]);
+  // The page language. NOT `getLocale()`: reading the request's cookie/headers would
+  // make this page dynamic and end its ISR (`revalidate`). Visitors get the default
+  // language until the site is served under per-language routes; the translation
+  // plumbing below is already keyed by locale and needs no change then.
+  const locale = DEFAULT_LOCALE;
+  const needsTranslations = customerStories.stories.some((s) => s.language && !sameLanguage(s.language, locale));
+  const storyTranslations = needsTranslations ? await getStoryTranslations(locale) : null;
+  const displayStories = buildDisplayStories(customerStories.stories, locale, storyTranslations);
   const logoUrl = branding.logo?.imageUrl ?? null;
   const images = siteImages.images;
   const text = siteContent.text;
@@ -106,17 +126,22 @@ export default async function Home() {
 
   return (
     <>
-      <JsonLd seo={seo} branding={branding} plans={plans} />
+      <JsonLd seo={seo} branding={branding} plans={plans} print={print} images={images} />
       <Nav siteName={branding.brandName} logoUrl={logoUrl} />
       <main>
         <Hero images={images} text={text} />
-        <TrustStrip text={text} />
+        <FamiliarFace images={images} text={text} />
         <HowItWorks images={images} text={text} />
-        <Features text={text} />
-        <FounderStory images={images} text={text} />
-        <Pricing initial={plans} print={print} text={text} />
-        <Faq items={seo.faq} />
-        <CtaBand text={text} />
+        <OurBooks images={images} text={text} />
+        <OurStory images={images} text={text} />
+        <CustomerStories stories={displayStories.stories} locale={locale} images={images} text={text} />
+        {displayStories.untranslated > 0 && <StoryTranslationEnsure locale={locale} />}
+        <Pricing print={print} images={images} text={text} />
+        <Faq
+          items={seo.faq.map((f) => ({ q: f.question, a: f.answer }))}
+          text={text}
+        />
+        <CtaBand text={text} images={images} />
       </main>
       <Footer siteName={branding.brandName} logoUrl={logoUrl} legal={legal} />
       <AdminEditBar />
