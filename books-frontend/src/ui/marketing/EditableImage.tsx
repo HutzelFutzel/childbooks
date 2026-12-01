@@ -40,7 +40,6 @@ function ImageFrame({
   fit,
   priority,
   transparent,
-  onError,
 }: {
   url: string;
   alt: string;
@@ -50,8 +49,6 @@ function ImageFrame({
   fit: "contain" | "cover";
   priority?: boolean;
   transparent?: boolean;
-  /** Fired when the file can't be loaded (deleted upload, 404) so the slot can fall back. */
-  onError?: () => void;
 }) {
   return (
     <div
@@ -68,7 +65,6 @@ function ImageFrame({
         fill
         priority={priority}
         sizes={sizes}
-        onError={onError}
         className={fit === "cover" ? "object-cover" : "object-contain"}
       />
     </div>
@@ -134,13 +130,10 @@ export function EditableImage({
   const [pending, setPending] = useState<{ previewUrl: string; file: File } | null>(null);
   const [busy, setBusy] = useState(false);
   const [dragOver, setDragOver] = useState(false);
-  const [failedUrl, setFailedUrl] = useState<string | null>(null);
 
   // Public (non-editing) render — identical to the original placeholder flow.
-  // A URL that 404s (e.g. an upload removed from storage) degrades to the
-  // placeholder instead of a broken-image icon and a collapsed layout.
   if (!editing) {
-    return url && url !== failedUrl ? (
+    return url ? (
       <ImageFrame
         url={url}
         alt={altText}
@@ -150,7 +143,6 @@ export function EditableImage({
         fit={resolvedFit}
         priority={priority}
         transparent={resolvedTransparent}
-        onError={() => setFailedUrl(url)}
       />
     ) : (
       <GraphicPlaceholder

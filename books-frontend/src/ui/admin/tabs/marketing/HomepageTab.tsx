@@ -39,7 +39,6 @@ import { Input, Textarea } from "../../../components/Input";
 import { Modal } from "../../../components/Modal";
 import { cn } from "../../../lib/cn";
 import { Disclosure, EditorTabs, Section, TabIntro } from "../products/parts";
-import { CustomerStoriesPanel } from "./CustomerStoriesPanel";
 
 function readBase64(file: File): Promise<{ base64: string; mimeType: string }> {
   return new Promise((resolve, reject) => {
@@ -294,9 +293,6 @@ export function HomepageTab() {
           />
         </div>
       </div>
-
-      {/* Customer stories: a list the admin grows, not fixed slots — shown with the Our Story section. */}
-      {(sectionFilter === "all" || sectionFilter === "story") && !q && <CustomerStoriesPanel />}
 
       {/* Sections top-to-bottom */}
       <div className="space-y-6">

@@ -2,15 +2,17 @@
 
 Top-to-bottom implementation phases (with state-of-the-art responsive layout & GSAP rules) alongside paste-ready prompts for every homepage illustration.
 
-Upload the finished files inline via **Edit page** on the landing page or in **Admin → Marketing → Homepage**.
+Upload the finished files inline via **Edit page** on the landing page or in **Admin → Marketing → Homepage** (once built in Phase 0). Slot IDs below are the target IDs for the redesign.
 
-Generate the **character sheet first** and attach it as a reference image on every later prompt that includes **Hugo, Otto (Scott), Momo, Scout, or the child**. That is what keeps the studio mascot cast looking like one cohesive, hand-crafted storybook across the entire page.
+Generate the **character sheet first** and attach it as a reference image on every later prompt that includes the hedgehog, bunny, fox, or child. That is what keeps the cast looking like one cohesive book.
 
 Do **not** generate founder portraits. Those are real photographs.
 
 ---
 
 ## Global responsive & motion architecture (applies to every phase)
+
+Before touching individual sections, every phase must adhere to these responsive and performance standards:
 
 1. **Viewport matrix:** Every phase is verified across 4 widths before moving on:
    - **Mobile (`375px` – `639px`):** Single-column editorial flow, touch-friendly targets ($\ge 48\text{px}$ height), zero horizontal overflow (`overflow-x: clip`), simplified vertical rhythm.
@@ -39,344 +41,303 @@ Do **not** generate founder portraits. Those are real photographs.
 | **Phase 0** | **Foundation & Admin CMS** | Install `gsap` + `@gsap/react`, configure editorial serif (`Fraunces`) + handwritten (`Caveat`) tokens, expand `SITE_IMAGE_SLOTS` (18 slots) & `SITE_TEXT_SLOTS`, add **Admin → Marketing → Homepage** tab. | Admin tab uses responsive split-pane preview; fluid CSS tokens active site-wide. | `0. Character sheet` (reference only) |
 | **Phase 1** | **Editorial Hero & Angled Spread Bridge** | 12-col asymmetric grid: left serif `h1`, subtitle, single pill CTA (`Create their storybook ->`), handwritten note (`Big adventures for little people`); right standing hardcover. Below: angled open spread overlapping the next section with GSAP scroll-scrub. | Stacks vertically: `h1` → subtitle → full-width CTA (`sm:w-auto`) → standing book (`priority`) → angled spread sits cleanly in flow (`-mt-4`) without colliding with copy. | `hero.standingBook`, `hero.openSpread` |
 | **Phase 2** | **"A familiar face. On every page."** | 2-col split: left large top-down open spread (`7 cols`); right editorial headline, narrative copy, and 3 horizontal feature cards with 80×60 thumbnail previews (`5 cols`). | Text & 3 feature cards stack nicely; open book spread sits directly above the feature cards on mobile so visitors immediately see the artwork being described. | `familiar.spread`, `familiar.thumb1..3` |
-| **Phase 3** | **"How It Works" (01 · 02 · 03)** | Eyebrow + thin terracotta rule (`1px`). 3 columns, each with circled number badge (`01`, `02`, `03`), serif title, short copy, and transparent mascot cutout (`Hugo`, `Momo`, `Scout`) anchored at the bottom. | Below `md`: 1-column vertical timeline cards where the number + text sit on the left and the mascot cutout sits on the right (or centered below on narrow `<400px` screens) so scrolling stays compact. | `how.step1`, `how.step2`, `how.step3` |
+| **Phase 3** | **"How It Works" (01 · 02 · 03)** | Eyebrow + thin terracotta rule (`1px`). 3 columns, each with circled number badge (`01`, `02`, `03`), serif title, short copy, and transparent mascot cutout (`Pip`, `Lumen`, `Bramble`) anchored at the bottom. | Below `md`: 1-column vertical timeline cards where the number + text sit on the left and the mascot cutout sits on the right (or centered below on narrow `<400px` screens) so scrolling stays compact. | `how.step1`, `how.step2`, `how.step3` |
 | **Phase 4** | **"Our Books" Showcase & Wooden Shelf** | Split header (left title, right subhead). 3 square covers resting on a tactile CSS/SVG wooden shelf ledge with cast shadows; 3 value pillars aligned underneath. | Below `md`: Horizontal CSS scroll-snap carousel (`snap-x snap-mandatory`) with peek of the next book, OR stacked showcase cards, each paired directly with its pillar caption so users don't lose context. | `books.cover1`, `books.cover2`, `books.cover3` |
-| **Phase 5** | **"Our Story" + Customer Stories Strip** | Warm blush/peach band (`#F9EBE2`): left narrative (`5 cols`); right two framed 4:5 founder portraits with script `&` and botanical sprigs (`7 cols`). Below: Customer Stories bar with peeking mascot quartet on the divider rule. | Founder story stacks: headline & copy first, followed by the two framed portraits side-by-side in a compact 2-col grid (even on mobile, with `&` centered between them). Peeking mascots scale down to `w-44` on mobile right-aligned on the rule. | `founder.photo1`, `founder.photo2` (real photos), `testimonials.mascots` |
+| **Phase 5** | **"Our Story" + Customer Stories Strip** | Warm blush/peach band (`#F9EBE2`): left narrative (`5 cols`); right two framed 4:5 founder portraits with script `&` and botanical sprigs (`7 cols`). Below: Customer Stories bar with peeking mascot trio on the divider rule. | Founder story stacks: headline & copy first, followed by the two framed portraits side-by-side in a compact 2-col grid (even on mobile, with `&` centered between them). Peeking mascots scale down to `w-44` on mobile right-aligned on the rule. | `founder.photo1`, `founder.photo2` (real photos), `testimonials.mascots` |
 | **Phase 6** | **Pricing, Split FAQ & Closing CTA Band** | **Pricing:** 5/7 split (left pitch + links; right 2 photo cards + digital ebook callout). **FAQ:** 4/8 split (left header + support link; right accordion). **CTA Band:** Terracotta banner with centered CTA button & peeking mascots on right. | **Pricing:** Pitch stacks above a 2-col (`sm`) or 1-col (`xs`) card grid. **FAQ:** Header stacks above full-width touch accordions. **CTA Band:** Centered button; mascots tuck into the bottom-right corner at reduced scale without overlapping the button. | `pricing.paperback`, `pricing.hardcover`, `cta.mascots` |
 
 ---
 
-## WebP format, dimensions & transparency specification
+## How to export images
 
-Every prompt below includes explicit **OUTPUT SPEC** instructions at the end so the generator composes for the exact aspect ratio, framing, and background treatment required.
+| Kind | Format | Notes |
+|------|--------|--------|
+| Scene, book, cover, photo | WebP, quality 82–85 | Opaque. Aim under 250 KB after export. |
+| Mascot, gift stack, peeking trio | WebP with alpha, quality 85–90 | Transparent background. Aim under 150 KB. |
+| Tiny feature thumbs | WebP, quality 80 | Can be crops of `familiar.spread`. Aim under 35 KB. |
 
-| Slot ID | Aspect Ratio | Final WebP Dimensions | Background / Alpha | Target File Size |
-| :--- | :--- | :--- | :--- | :--- |
-| `hero.standingBook` | `7:6` (Landscape) | `1400 × 1200 px` WebP (q85) | Opaque warm cream studio scene (`#FDFBF7` wall) | `< 220 KB` |
-| `hero.openSpread` | `16:9` (Wide) | `1600 × 900 px` WebP (q88) | **Transparent Alpha WebP** (isolated book + soft drop shadow) | `< 180 KB` |
-| `familiar.spread` | `4:3` (Landscape) | `1400 × 1050 px` WebP (q85) | **Transparent Alpha WebP** or seamless `#FDFBF7` cream paper | `< 220 KB` |
-| `familiar.thumb1..3` | `4:3` (Landscape) | `640 × 480 px` WebP (q82) | Opaque painted scene (or crops from `familiar.spread`) | `< 35 KB` each |
-| `how.step1..3` | `6:5` (Landscape) | `900 × 750 px` WebP (q88) | **Transparent Alpha WebP** (isolated character cutout) | `< 110 KB` each |
-| `books.cover1..3` | `1:1` (Square) | `1000 × 1000 px` WebP (q85) | Opaque full-bleed square book cover painting | `< 180 KB` each |
-| `founder.photo1..2` | `4:5` (Portrait) | `800 × 1000 px` WebP (q85) | Real photography (warm neutral studio wall) | `< 140 KB` each |
-| `testimonials.mascots`| `2:1` (Wide) | `900 × 450 px` WebP (q90) | **Transparent Alpha WebP** (flush bottom crop for divider ledge) | `< 110 KB` |
-| `pricing.paperback` | `10:7` (Landscape)| `1000 × 700 px` WebP (q85) | Opaque lifestyle book photography + painted spread | `< 150 KB` |
-| `pricing.hardcover` | `10:7` (Landscape)| `1000 × 700 px` WebP (q85) | Opaque lifestyle book photography on oak shelf | `< 150 KB` |
-| `cta.mascots` | `2:1` (Wide) | `900 × 450 px` WebP (q90) | **Transparent Alpha WebP** (flush bottom crop for banner edge) | `< 110 KB` |
+- Generate on the model’s largest canvas that matches the aspect below, then export at the **final pixels**. Do not upload the raw model file if it is a PNG several megabytes wide.
+- For cutouts: ask for a solid pure white background, remove it, and export alpha WebP. Do not ask the model for a checkerboard.
+- Leave title and body text **blank** in the picture. Set real type afterwards in Fraunces (or the marketing serif) so spelling and tracking stay sharp across all screen sizes.
+- Alt text in this file is a draft. Replace it in admin if the final picture differs.
 
----
+## Style bible
 
-## Global Style Bible & Official Mascot Cast
-
-Paste this block at the top of **every** prompt (or click **Copy with Style Bible** inside **Admin → Marketing → Homepage**):
+Paste this at the start of every prompt, then the slot prompt.
 
 ```text
-STYLE & MEDIUM:
-Award-winning children’s picture-book illustration, hand-painted traditional gouache, watercolor wash, and soft colored-pencil linework on cold-press cream cotton paper (#FDFBF7). Warm golden-hour studio lighting, tactile paper tooth, gentle hand-drawn dark-sepia pencil outlines, soft organic brushwork. Cozy, timeless European heirloom storybook aesthetic (classic Beatrix Potter and Brambly Hedge warmth combined with modern indie editorial picture books).
-STRICT NEGATIVES: NO glossy 3D Pixar/Disney plastic rendering, NO harsh black vector outlines, NO neon oversaturation, NO anime, NO cheap clip-art, NO AI-garbled text or gibberish letters, NO watermarks, NO picture frames or borders.
+Children’s picture-book illustration, hand-painted gouache and soft colored pencil on warm cream paper. Gentle golden-hour light, heirloom storybook finish, cozy and calm, not cute-plastic, not 3D, not anime, not photoreal. Palette: cream paper #FDFBF7, terracotta #E04F2E, warm amber, sage green, soft navy, chestnut brown. Soft edges, visible paper grain, no harsh outlines, no glossy plastic, no text, no letters, no watermark, no signature, no border, no frame unless the prompt asks for one.
 
-OFFICIAL CHILDBOOK STUDIO CAST (keep 100% consistent with the character reference sheet):
-- HUGO (Primary Mascot — Hedgehog): Small plump round hedgehog with dark charcoal-brown spiky quills, a soft warm cream face and round belly, rosy coral cheeks, small rounded tan ears, and a signature coral-orange wooden pencil/crayon tucked behind his left ear.
-- OTTO / SCOTT (Studio Companion — Otter): Sleek, cheerful golden-tan river otter standing upright on hind legs, with a long cream-colored chest and belly patch, dark button nose, whisker dots, a long tapered otter tail, and a chunky ribbed coral-red knitted beanie hat perched on top of his head.
-- MOMO (Archive Keeper — Mole): Plump, gentle velvety plum-taupe mole with a soft cream oval belly, pale pink snout and wide digging paws, squinting kindly behind round coral-red eyeglasses, wearing a cozy mustard-yellow knitted scarf wrapped around the neck.
-- SCOUT (Studio Gatherer — Squirrel): Bright russet-orange red squirrel with tufted ear tips, a wide cream cheek-and-belly patch, a huge curling bushy tail with a cream tip, wearing a cozy teal-blue knitted scarf.
-- EMMA (The Child Hero): A six-year-old child with warm medium skin, rosy cheeks, shoulder-length wavy chestnut-brown hair, expressive dark eyes, wearing a mustard-gold linen pinafore dress over a soft cream long-sleeve shirt.
+Cast, keep identical to the reference sheet:
+- Pip, a small round hedgehog with warm chestnut spines, cream belly, rosy cheeks, and a chunky knitted terracotta scarf.
+- Lumen, a cream rabbit with long soft ears, rosy cheeks, and a tiny oatmeal canvas satchel.
+- Bramble, a small orange fox with a cream chest, a bushy tail, and a navy neckerchief.
+- A child of about six with wavy chestnut hair, warm medium skin, and a mustard pinafore over a cream shirt. The same child on every page.
 ```
 
+If a prompt says “no characters”, still use the style bible and ignore the cast paragraph.
+
 ---
 
-## Phase 0 — Character Reference Sheet (Generate First)
+## Phase 0 — Foundation & Reference Sheet
 
-### `0. Character sheet` (reference only — do not upload to a slot)
+###Phase 0 build checklist
+- Install `gsap` and `@gsap/react`.
+- Expose `--font-editorial` (`Fraunces`) and `--font-hand` (`Caveat`) in `globals.css`.
+- Register all 18 image slots in `src/core/config/siteImages.ts` and new copy slots in `src/core/config/siteContent.ts`.
+- Add `HomepageTab.tsx` in **Admin → Marketing** so every image slot, alt text, and copy field can be managed in one dashboard view as well as inline on the page.
 
-Generate this once first. Attach the resulting image as the visual character reference for every subsequent prompt.
+### `0. Character sheet` (reference only — do not upload)
+
+Generate this once. Attach it to every later character prompt.
+
+**Canvas:** square, as large as the model allows.  
+**Export:** PNG for your own reference folder. Not a site slot.
 
 ```text
-[PASTE GLOBAL STYLE BIBLE]
+Character reference sheet on a warm cream background, four full-body characters standing in a row with even spacing, plus a smaller head study of each above them. Same size, same ground line, facing three-quarters toward the viewer, neutral friendly expressions, feet visible, no overlap.
 
-SUBJECT & COMPOSITION:
-Full-body character turnaround & lineup reference sheet on a clean, unblemished warm cream paper background (#FDFBF7). Five characters standing side-by-side in a single horizontal row on the same ground line, evenly spaced with generous empty cream margin around each figure so they never overlap. Above each full-body character is a smaller close-up head-and-shoulders expression study.
+Left to right: Pip the hedgehog in a terracotta knitted scarf; Lumen the cream rabbit with an oatmeal satchel; Bramble the orange fox with a navy neckerchief; a six-year-old child with wavy chestnut hair and a mustard pinafore.
 
-Left to right order:
-1. HUGO the plump hedgehog (dark charcoal quills, cream belly, rosy cheeks, coral pencil tucked behind ear).
-2. OTTO (Scott) the upright golden-tan otter (long cream belly, ribbed coral-red knitted beanie hat, cheerful wave).
-3. MOMO the plump plum-taupe mole (round coral-red glasses, mustard-yellow knitted scarf, pink paws).
-4. SCOUT the russet-orange squirrel (tufted ears, teal-blue knitted scarf, big bushy tail with cream tip).
-5. EMMA the six-year-old child (wavy chestnut hair, mustard pinafore over cream shirt, barefoot or simple brown Mary Janes).
-
-LIGHTING & OUTPUT SPEC:
-Flat, even studio lighting so every color, scarf, hat, glasses frame, and proportion reads with 100% clarity. Square 1:1 aspect ratio, 2048×2048 px master reference. ZERO text labels, ZERO letters, ZERO numbers, ZERO scenery.
+Flat even lighting so the designs read clearly. Lots of empty cream around them. No scenery, no text, no labels.
 ```
 
 ---
 
 ## Phase 1 — Editorial Hero & Angled Spread Bridge
 
+### Phase 1 responsive & motion notes
+- **Desktop (`lg+`):** 12-column grid (`5 cols` left copy + CTA + handwritten note, `7 cols` right standing book). The angled open spread (`hero.openSpread`) sits below in a centered `max-w-4xl` wrapper with negative bottom margin (`-mb-20`) so it bridges into Phase 2. GSAP `ScrollTrigger` (`scrub: 0.6`, desktop only) gently rotates it from `-2.5deg` to `0deg` and lifts it slightly on scroll.
+- **Mobile & Tablet (`< lg`):** Left-aligned or centered single column (`pt-24 pb-12`). CTA button is full-width on `< sm` (`h-13`), inline pill on `sm+`. `hero.standingBook` renders immediately below the CTA with `priority` + `fetchPriority="high"` and `sizes="(max-width: 1024px) 92vw, 580px"`. `hero.openSpread` tucks underneath (`-mt-4`) with static rotation (`-1.5deg`) and no scroll-jacking.
+
 ### `hero.standingBook`
 
-Standing hardcover on a sunlit oak desk (Main LCP image on the right side of the Hero).  
-**Export:** `1400 × 1200 px` WebP (`7:6` aspect ratio, opaque, `< 220 KB`).  
-**Alt:** A cream hardcover picture book titled Emma’s Bravest Day standing on a sunlit wooden desk beside a small vase of wildflowers, featuring Hugo, Otto, Momo, and Scout.
+Standing hardcover on a desk, the main hero LCP image.  
+**Generate:** landscape, about 7:6. **Export:** 1400×1200 WebP.  
+**Responsive `sizes`:** `(max-width: 640px) 92vw, (max-width: 1024px) 75vw, 580px`  
+**Alt:** A cream hardcover picture book titled Emma’s Bravest Day, standing open on a sunlit wooden desk beside a small vase of flowers.
 
 ```text
-[PASTE GLOBAL STYLE BIBLE]
-
-SUBJECT & COMPOSITION:
-Editorial tabletop product photograph combined with hand-painted storybook cover art. A thick, square heirloom hardcover children’s book stands upright at a slight 12-degree angle on a pale natural oak wooden desk. The book is slightly ajar so a glimpse of warm cream paper pages and a terracotta linen bookmark ribbon peek out.
-
-BOOK COVER ARTWORK (painted across the front board):
-A lush sunlit meadow with a storybook castle softly visible on a distant hill. In the foreground, Emma (six-year-old child in mustard pinafore) stands happily with Hugo the hedgehog (coral pencil behind ear), Otto/Scott the otter (coral-red beanie), Momo the mole (red glasses, yellow scarf), and Scout the squirrel (teal scarf). Leave a clean, unlettered warm-cream sky area across the top 22% of the front cover so the title "Emma’s Bravest Day" can be typeset cleanly in Fraunces serif later — DO NOT render any letters or words on the cover.
-
-SURROUNDING DESK PROPS (subtle, secondary):
-To the right of the book: a small clear glass jar holding white chamomile wildflowers and green stems, and a neat horizontal stack of four cloth-bound books in muted cream and oat tones. Soft morning sunlight streams from a left window, casting gentle realistic contact shadows on the oak surface against a soft warm-cream studio wall (#FDFBF7).
-
-OUTPUT SPEC:
-7:6 landscape aspect ratio, 1400×1200 px high-resolution WebP, opaque background, tack-sharp focus on the book cover illustration, soft depth-of-field falloff on the background flowers. Zero text or letters anywhere in the image.
+A square cream hardcover children’s book standing upright on a pale oak desk, slightly open so a warm illustrated endpaper peeks out. The cover art is a sunlit meadow with the child, Pip, Lumen, and Bramble walking together, small wildflowers, soft sky. Cover title area is a blank cream band at the top — no letters. A linen bookmark ribbon in terracotta hangs from the top. Beside the book: a small ceramic bud vase with three wildflowers, two slim closed books stacked flat, a round wooden pencil cup. Soft window light from the left, shallow depth, cream wall behind. Photographed-as-illustration: the book is a real object, the cover art is painted. No readable words anywhere.
 ```
+
+After export, set the cover title **Emma’s Bravest Day** in the blank band.
 
 ### `hero.openSpread`
 
-Angled open storybook spread that bridges the Hero and "A familiar face".  
-**Export:** `1600 × 900 px` WebP (`16:9` aspect ratio, **transparent alpha background**, `< 180 KB`).  
-**Alt:** An open picture book spread showing Emma exploring a sunlit forest path with Hugo, Otto, Momo, and Scout.
+Angled open book that overlaps the next section.  
+**Generate:** landscape 16:9. **Export:** 1600×900 WebP (transparent if the desk should disappear; otherwise opaque on `#FDFBF7`).  
+**Responsive `sizes`:** `(max-width: 1024px) 94vw, 860px`  
+**Alt:** An open picture book showing a child and animal friends in a sunlit treehouse story.
 
 ```text
-[PASTE GLOBAL STYLE BIBLE]
-
-SUBJECT & COMPOSITION:
-A single large open hardcover children’s picture book lying flat at a gentle 8-degree perspective angle, viewed from a 35-degree elevated three-quarter camera angle. The open double-page spread shows a continuous panoramic gouache illustration spanning across the center binding crease:
-- LEFT PAGE: Emma (child in mustard pinafore) walking joyfully along a mossy sunlit forest path beside Hugo the hedgehog (coral pencil behind ear) and Momo the mole (red glasses, yellow scarf).
-- RIGHT PAGE: Otto/Scott the otter (coral-red beanie) and Scout the squirrel (teal scarf) pointing toward a sunlit wooden footbridge over a sparkling stream, with a tiny empty cream sky reserve in the upper-right corner.
-
-BOOK CONSTRUCTION & ISOLATION:
-Thick archival cream paper pages with realistic page-stack edges, a subtle center gutter shadow, and a dark forest-green cloth hardcover board edge peeking 4mm around the perimeter.
-
-OUTPUT SPEC:
-16:9 wide aspect ratio, 1600×900 px WebP. ISOLATED ON A SOLID PURE WHITE (#FFFFFF) OR TRANSPARENT BACKGROUND with only a soft, natural contact drop-shadow directly beneath the book so it can be exported as a clean transparent-alpha WebP and float over the page transition. Strictly NO desk props, NO hands, and NO printed text or gibberish letters on the pages.
+An open children’s picture book lying at a gentle angle, seen from slightly above. Left page: a full painted scene of a cozy treehouse in a flowering tree, the child reading on a cushion, Pip, Lumen, and Bramble beside them, warm late-afternoon light. Right page: the same painting style continuing into a quiet garden path. Text areas are blank cream rectangles, no letters. Thick cream paper, visible gutter, soft shadow under the book on a plain cream surface. No hands. No border.
 ```
 
 ---
 
 ## Phase 2 — "A familiar face. On every page."
 
+### Phase 2 responsive & motion notes
+- **Desktop (`lg+`):** 12-column grid (`7 cols` left `familiar.spread`, `5 cols` right heading, body, and 3 stacked horizontal feature cards).
+- **Mobile & Tablet (`< lg`):** Heading and intro paragraph render first, followed by `familiar.spread`, followed by the 3 horizontal feature cards (`grid-cols-[72px_1fr]` on mobile, `grid-cols-[88px_1fr]` on `sm+`) so each thumbnail stays crisp beside its title and one-liner.
+
 ### `familiar.spread`
 
-Large open double-page book spread in the left column of Phase 2.  
-**Export:** `1400 × 1050 px` WebP (`4:3` aspect ratio, transparent alpha or `#FDFBF7` cream paper, `< 220 KB`).  
-**Alt:** An open storybook spread showing Emma and her companions Hugo, Otto, Momo, and Scout beneath a cozy treehouse at golden hour.
+Large open book, left column.  
+**Generate:** 4:3 landscape. **Export:** 1400×1050 WebP.  
+**Responsive `sizes`:** `(max-width: 1024px) 92vw, 620px`  
+**Alt:** An open storybook spread of a child and three animal friends outside a storybook house.
 
 ```text
-[PASTE GLOBAL STYLE BIBLE]
-
-SUBJECT & COMPOSITION:
-Overhead three-quarter view (almost top-down, tilted 15 degrees) of a thick open square children’s picture book showing a full two-page illustrated spread:
-- LEFT PAGE: Lush gouache woodland clearing with wildflowers and golden sunbeams filtering through oak leaves; a clean, soft-edged warm cream reserve area in the upper-left sky (completely blank — NO letters or text) where story copy would naturally sit. Along the bottom of the left page, Hugo the hedgehog (coral pencil behind ear) and Momo the mole (red glasses, yellow scarf) sit on a mossy root smiling toward the center.
-- RIGHT PAGE: A whimsical wooden treehouse nestled in the branches of an ancient oak tree with a rope ladder; at the base of the tree, Emma (six-year-old child in mustard pinafore) sits together with Otto/Scott the otter (coral-red beanie) and Scout the squirrel (teal scarf), surrounded by drifting golden butterflies.
-
-BOOK DETAILS & OUTPUT SPEC:
-Realistic center spine gutter shading, stacked cream page edges, and a thin navy/forest cloth hardcover rim. 4:3 landscape aspect ratio, 1400×1050 px WebP. Isolated cleanly on pure white (#FFFFFF) / #FDFBF7 cream with a soft grounded shadow underneath the book only. Strictly NO text, NO letters, NO numbers anywhere.
+Open picture book lying flat, viewed from above, both pages fully visible. Left page: the child and Pip on a doorstep of a warm cottage, looking toward a starry window. Right page: Lumen and Bramble in a flower garden with the cottage behind them. Same characters as the reference sheet. Blank cream text boxes, no letters. Soft shadow in the gutter only. Cream table, no other props.
 ```
 
-### `familiar.thumb1` · `familiar.thumb2` · `familiar.thumb3`
+### `familiar.thumb1` `familiar.thumb2` `familiar.thumb3`
 
-The 3 small horizontal feature card thumbnails (`80 × 60 px` display, `640 × 480 px` retina WebP).  
-*Tip: Cropping these three directly from `familiar.spread` guarantees 100% continuity. If generating dedicated vignettes, use these prompts:*
+Prefer **crops** of `familiar.spread` so the face matches. Generate these only if a crop is too tight.
 
-#### `familiar.thumb1` (Child likeness)
-**Export:** `640 × 480 px` WebP (`4:3`, opaque, `< 35 KB`).  
-**Alt:** Warm storybook portrait of Emma smiling in golden sunlight.
+**Export each:** 640×480 WebP (displayed near 80×60).  
+**Responsive `sizes`:** `96px`  
+**Alts:**
 
-```text
-[PASTE GLOBAL STYLE BIBLE]
-
-Close-up head-and-shoulders storybook portrait of Emma (six-year-old child with wavy chestnut hair, warm medium skin, rosy cheeks, and mustard pinafore strap), smiling warmly in dappled golden forest light. Soft painted foliage bokeh behind her. 4:3 landscape aspect ratio, 640×480 px WebP, full-bleed gouache illustration, no borders, no text.
-```
-
-#### `familiar.thumb2` (Consistent characters)
-**Export:** `640 × 480 px` WebP (`4:3`, opaque, `< 35 KB`).  
-**Alt:** Hugo the hedgehog, Otto the otter, Momo the mole, and Scout the squirrel gathered together.
+- thumb1: Close portrait of the child from the storybook, rosy and calm.
+- thumb2: Pip, Lumen, and Bramble together in the same painted style.
+- thumb3: A small storybook landscape with cottage, garden, and warm sky.
 
 ```text
-[PASTE GLOBAL STYLE BIBLE]
-
-Close-up group vignette of Hugo the hedgehog (coral pencil behind ear), Otto/Scott the otter (coral-red beanie), Momo the mole (red glasses, yellow scarf), and Scout the squirrel (teal scarf) standing shoulder-to-shoulder in a sunlit meadow, smiling toward the viewer. 4:3 landscape aspect ratio, 640×480 px WebP, full-bleed gouache illustration, no borders, no text.
-```
-
-#### `familiar.thumb3` (High-quality storybook print)
-**Export:** `640 × 480 px` WebP (`4:3`, opaque, `< 35 KB`).  
-**Alt:** Scenic storybook landscape of a sunlit valley, winding river, and distant castle.
-
-```text
-[PASTE GLOBAL STYLE BIBLE]
-
-Wide scenic storybook landscape painting (no close-up characters): rolling emerald hills, a winding sunlit river, wildflower meadows, and a cozy storybook cottage and distant turret under a warm golden-hour sky with soft painted clouds. 4:3 landscape aspect ratio, 640×480 px WebP, full-bleed gouache illustration, no borders, no text.
+Three separate small paintings, same style and same characters as the open spread, each on its own cream square, no text:
+1. Head-and-shoulders portrait of the child, gentle smile, mustard pinafore visible, soft garden behind.
+2. Pip, Lumen, and Bramble sitting together, full faces visible, no child.
+3. Wide cottage-and-garden landscape, no close-up faces, same light as the spread.
 ```
 
 ---
 
-## Phase 3 — "How it works" (01 · 02 · 03 Cutouts)
+## Phase 3 — "How it works" (01 · 02 · 03)
 
-All three spot illustrations must be generated on a **100% solid pure white (`#FFFFFF`) background** with zero background scenery, then background-removed and exported as **900 × 750 px transparent-alpha WebP** (`6:5` ratio, `< 110 KB` each).
+### Phase 3 responsive & motion notes
+- **Desktop (`md+`):** 3 equal columns under the `HOW IT WORKS` eyebrow and `1px` terracotta rule. Each column aligns the circled step badge + title + copy at the top and the transparent mascot cutout (`aspect-[6/5]`) along a shared baseline at the bottom.
+- **Mobile (`< md`):** Stacks into 3 compact cards with subtle bottom dividers. The step badge + title + body sit above a centered `max-w-[240px]` mascot illustration so the user never has to scroll past giant full-width mascots on a phone.
 
-### `how.step1` — Step 01: Shape your story (Hugo)
-**Export:** `900 × 750 px` transparent WebP (`6:5`).  
-**Alt:** Hugo the hedgehog writing a story in an open cream notebook with a wooden pencil.
+Cutouts. White background, then remove it.  
+**Generate each:** square. **Export:** 900×750 transparent WebP, subject sitting in the lower two-thirds.  
+**Responsive `sizes`:** `(max-width: 768px) 240px, 320px`
+
+### `how.step1`
+
+**Alt:** Pip the hedgehog writing in a small notebook with a pencil.
 
 ```text
-[PASTE GLOBAL STYLE BIBLE]
-
-SUBJECT & COMPOSITION:
-Isolated spot illustration of HUGO the plump hedgehog (dark charcoal-brown quills, soft cream face and belly, rosy cheeks) sitting at a three-quarter angle, happily writing in a small open cream-paper notebook resting on his lap using his signature coral-orange wooden pencil. A couple of tiny loose cream story notes and a small botanical leaf sprig rest right beside his feet.
-
-ISOLATION & OUTPUT SPEC:
-6:5 landscape aspect ratio, 900×750 px WebP. Character occupies the lower-center 75% of the frame with clean breathing room on all sides. Completely isolated on a 100% solid pure white (#FFFFFF) background with only a soft, subtle contact shadow directly under Hugo and the notebook so it converts cleanly to a transparent-alpha WebP. NO background room, NO walls, NO readable letters or text on the notebook pages.
+Pip the hedgehog alone, sitting, writing in a small cream notebook with a short pencil. Terracotta scarf. Isolated on a solid pure white background. Full body visible, centered, soft contact shadow only. No desk, no scenery, no text, no other characters.
 ```
 
-### `how.step2` — Step 02: Make it yours (Momo & Otto/Scott)
-**Export:** `900 × 750 px` transparent WebP (`6:5`).  
-**Alt:** Momo the mole and Otto the otter holding open a personalized picture book showing Emma’s portrait.
+### `how.step2`
+
+**Alt:** Lumen the rabbit holding an open picture book that shows the child’s portrait.
 
 ```text
-[PASTE GLOBAL STYLE BIBLE]
-
-SUBJECT & COMPOSITION:
-Isolated spot illustration of MOMO the plump plum-taupe mole (wearing round coral-red glasses and a mustard-yellow knitted scarf) and OTTO/SCOTT the golden-tan otter (wearing his coral-red knitted beanie hat) standing together and proudly holding open a square hardcover picture book facing the viewer. On the visible right-hand page of the book they hold is a painted portrait of Emma (the six-year-old child with wavy chestnut hair and mustard pinafore).
-
-ISOLATION & OUTPUT SPEC:
-6:5 landscape aspect ratio, 900×750 px WebP. Completely isolated on a 100% solid pure white (#FFFFFF) background with only a soft contact shadow directly beneath their feet and the bottom edge of the book for clean transparent-alpha WebP extraction. NO background scenery, NO text or letters anywhere on the book pages.
+Lumen the rabbit alone, standing, holding an open picture book toward the viewer. The visible page is a simple painted portrait of the child, no letters. Oatmeal satchel at the hip. Isolated on a solid pure white background. Full body visible, soft contact shadow only. No scenery, no text, no other characters.
 ```
 
-### `how.step3` — Step 03: Print & cherish (Scout)
-**Export:** `900 × 750 px` transparent WebP (`6:5`).  
-**Alt:** Scout the squirrel tying a coral ribbon around a gift stack of printed hardcover storybooks.
+### `how.step3`
+
+**Alt:** Bramble the fox tying a ribbon around a small stack of picture books.
 
 ```text
-[PASTE GLOBAL STYLE BIBLE]
-
-SUBJECT & COMPOSITION:
-Isolated spot illustration of SCOUT the russet-orange squirrel (tufted ears, big curling bushy tail with cream tip, wearing his cozy teal-blue knitted scarf) sitting beside a neat stack of three thick hardcover picture books wrapped in cream parcel paper and tied with a big coral-terracotta satin bow. Scout’s paws rest warmly on the top bow as if presenting the finished keepsake gift.
-
-ISOLATION & OUTPUT SPEC:
-6:5 landscape aspect ratio, 900×750 px WebP. Completely isolated on a 100% solid pure white (#FFFFFF) background with only a soft contact shadow directly beneath Scout and the book stack for clean transparent-alpha WebP extraction. NO background scenery, NO text or labels.
+Bramble the fox alone, sitting, tying a terracotta ribbon around a stack of three cream picture books. Navy neckerchief. Isolated on a solid pure white background. Full body and the book stack visible, soft contact shadow only. No gift wrap pattern, no scenery, no text, no other characters.
 ```
 
 ---
 
 ## Phase 4 — "Our books" Showcase & Wooden Shelf
 
-Three **1:1 square front-cover paintings** (`1000 × 1000 px` WebP, opaque, `< 180 KB` each). The wooden shelf ledge and cast shadows are rendered in CSS/SVG by the page, and the book titles (*Oliver and the Missing Star*, *Sophia’s Big Adventure*, *Noah Makes a Difference*) are rendered in crisp HTML overlay (or typeset afterwards)—so the upper 24% of each cover must remain an uncluttered sky/light area with **zero AI-generated letters**.
+### Phase 4 responsive & motion notes
+- **Desktop (`md+`):** Split header (`h2` left, descriptive lead right). Below: 3 square covers (`1:1`) sitting on a full-bleed warm oak shelf ledge (`h-5` wood grain gradient + soft drop shadow underneath), followed by a 3-column caption strip (`Timeless themes`, `Personalized for your child`, `Beautifully illustrated`).
+- **Mobile (`< md`):** Each book cover pairs directly with its corresponding pillar caption in a clean vertical stack (or a swipeable `snap-x` shelf carousel with `82vw` cards and a mini wooden ledge under each book) so captions are never orphaned far below the covers.
 
-### `books.cover1` — Night sky adventure
-**Export:** `1000 × 1000 px` WebP (`1:1`, opaque, `< 180 KB`).  
-**Alt:** Square storybook cover illustration of Hugo, Otto, Momo, and Scout under a starry indigo night sky with a warm lantern.
+Three **flat square covers**. The wooden shelf is built in the page, not in these files. No spine, no 3D mockup, no title type.
+
+**Generate each:** square. **Export:** 1000×1000 WebP. Leave a blank cream title band at the bottom, about 18% of the height.  
+**Responsive `sizes`:** `(max-width: 768px) 82vw, 340px`
+
+### `books.cover1`
+
+Title to set later: **Oliver and the Missing Star**.  
+**Alt:** Picture-book cover of a child and animal friends under a night sky, searching for a missing star.
 
 ```text
-[PASTE GLOBAL STYLE BIBLE]
-
-SUBJECT & COMPOSITION:
-Full-bleed 1:1 square children’s book cover illustration. A magical twilight meadow under a deep indigo-blue starry sky. In the lower two-thirds of the frame, Hugo the hedgehog (coral pencil behind ear), Otto/Scott the otter (coral-red beanie), Momo the mole (red glasses, yellow scarf), and Scout the squirrel (teal scarf) gather closely around a glowing brass lantern on the mossy grass, looking up in wonder at a bright shooting star.
-
-TITLE SAFE ZONE & OUTPUT SPEC:
-Keep the top 25% of the canvas an uncluttered deep-indigo night sky with tiny soft stars so the title "Oliver and the Missing Star" can be overlaid cleanly in HTML/CSS. 1000×1000 px square WebP, full-bleed edge-to-edge painting (do NOT draw a 3D book spine or table around it). Strictly NO text, NO letters, NO watermark.
+Square picture-book cover illustration, full bleed. Night meadow, deep indigo sky, one bright missing gap among soft stars. The child, Pip, Lumen, and Bramble looking up, curious and calm, not scared. Firefly light, cream wildflowers. Blank cream title band across the bottom. No letters, no logo, no barcode.
 ```
 
-### `books.cover2` — Sunny hills adventure
-**Export:** `1000 × 1000 px` WebP (`1:1`, opaque, `< 180 KB`).  
-**Alt:** Square storybook cover illustration of Emma walking through a sunlit wildflower valley with Hugo, Otto, Momo, and Scout.
+### `books.cover2`
+
+Title to set later: **Sophia’s Big Adventure**.  
+**Alt:** Picture-book cover of a child and animal friends starting a sunny walk toward a distant castle.
 
 ```text
-[PASTE GLOBAL STYLE BIBLE]
-
-SUBJECT & COMPOSITION:
-Full-bleed 1:1 square children’s book cover illustration. A bright morning path winding through rolling green hills, pastel wildflowers, and a fairytale castle on a distant sunlit ridge. In the lower two-thirds, Emma (six-year-old child in mustard pinafore) walks cheerfully down the path flanked by Hugo the hedgehog, Otto/Scott the otter (coral-red beanie), Momo the mole (red glasses, yellow scarf), and Scout the squirrel (teal scarf).
-
-TITLE SAFE ZONE & OUTPUT SPEC:
-Keep the top 25% of the canvas a soft, uncluttered warm cream-and-pastel-blue morning sky so the title "Sophia’s Big Adventure" can be overlaid cleanly in HTML/CSS. 1000×1000 px square WebP, full-bleed edge-to-edge painting (no 3D book mockup). Strictly NO text, NO letters.
+Square picture-book cover illustration, full bleed. Bright morning, rolling green hills, a tiny faraway castle, wildflowers. The child with a small satchel walking ahead, Pip, Lumen, and Bramble alongside, joyful but quiet. Blank cream title band across the bottom. No letters, no logo, no barcode.
 ```
 
-### `books.cover3` — Golden-hour coastal lighthouse
-**Export:** `1000 × 1000 px` WebP (`1:1`, opaque, `< 180 KB`).  
-**Alt:** Square storybook cover illustration of Hugo, Otto, Momo, and Scout by a coastal lighthouse at sunset.
+### `books.cover3`
+
+Title to set later: **Noah Makes a Difference**.  
+**Alt:** Picture-book cover of a child and animal friends beside a coastal lighthouse at golden hour.
 
 ```text
-[PASTE GLOBAL STYLE BIBLE]
-
-SUBJECT & COMPOSITION:
-Full-bleed 1:1 square children’s book cover illustration. A serene coastal bluff at golden hour overlooking a calm harbour and a warm white-and-terracotta lighthouse in the distance. In the lower two-thirds, Hugo the hedgehog, Otto/Scott the otter (coral-red beanie), Momo the mole (red glasses, yellow scarf), and Scout the squirrel (teal scarf) sit together on the grassy cliff edge watching a small wooden sailboat on the shimmering water.
-
-TITLE SAFE ZONE & OUTPUT SPEC:
-Keep the top 25% of the canvas a clean, uncluttered warm apricot-and-cream sunset sky so the title "Noah Makes a Difference" can be overlaid cleanly in HTML/CSS. 1000×1000 px square WebP, full-bleed edge-to-edge painting (no 3D book mockup). Strictly NO text, NO letters.
+Square picture-book cover illustration, full bleed. Coastal path, warm lighthouse, gentle sea, late golden light. The child and Pip, Lumen, and Bramble helping a small boat of flowers toward the path, kind and unhurried. Blank cream title band across the bottom. No letters, no logo, no barcode.
 ```
 
 ---
 
-## Phase 5 — "Our story" & Customer Stories
+## Phase 5 — "Our story" and Customer Stories
 
-### `founder.photo1` & `founder.photo2` (Real Photographs — Do Not AI-Generate)
-- **Export:** `800 × 1000 px` WebP (`4:5` portrait, `< 140 KB` each).
-- **Framing:** Head-and-shoulders portraits of David and Sarah in soft natural window light against a warm neutral wall. The wooden picture frames, botanical sprigs, and `&` ligature are rendered in HTML/SVG.
+### Phase 5 responsive & motion notes
+- **Our Story (`FounderStory.tsx`):** Warm blush background band (`#F9EBE2`). On `lg+`, 5 columns left story text, 7 columns right for the two framed `4:5` portraits with the script `&` between them. On `< lg`, the story text stacks above the two portraits, which remain side-by-side (`grid-cols-[1fr_auto_1fr]`, `gap-3 sm:gap-6`) so the "David & Sarah" duo visual stays intact even on a `375px` phone.
+- **Customer Stories (`CustomerStories.tsx`):** Below the blush band, a clean cream strip with the `CUSTOMER STORIES` eyebrow and terracotta rule. `testimonials.mascots` sits anchored to the right of the rule (`w-40 sm:w-56 lg:w-64`), with its bottom edge resting directly on the line.
 
-### `testimonials.mascots` — Peeking Mascot Quartet on the Divider Ledge
-**Export:** `900 × 450 px` transparent WebP (`2:1` wide aspect ratio, `< 110 KB`).  
-**Alt:** Hugo, Otto, Momo, and Scout peeking cheerfully over the section divider line.
+### Founder portraits — photographs, not prompts
+
+`founder.photo1` and `founder.photo2`  
+**Export:** 800×1000 WebP, 4:5, face in the upper half, plain warm wall, soft window light.  
+**Responsive `sizes`:** `(max-width: 640px) 42vw, 220px`  
+Frames, the “&”, and the sprigs are SVG on the page. Do not generate faces of real people.
+
+### `testimonials.mascots`
+
+Peeking over the divider.  
+**Generate:** wide 2:1. **Export:** 900×450 transparent WebP. Feet and lower bodies must be cut off by the bottom edge so they can sit on the rule.  
+**Responsive `sizes`:** `(max-width: 640px) 160px, 260px`  
+**Alt:** Pip, Lumen, and Bramble peeking over the edge of the page.
 
 ```text
-[PASTE GLOBAL STYLE BIBLE]
-
-SUBJECT & COMPOSITION:
-Wide horizontal banner cutout of all four studio mascots peeking up side-by-side over the bottom edge of the frame, as if looking over a tabletop or page divider:
-Left to right:
-1. HUGO the hedgehog (charcoal quills, rosy cheeks, coral pencil behind ear), front paws resting at the bottom edge.
-2. OTTO/SCOTT the golden-tan otter (coral-red knitted beanie hat), smiling and waving one paw.
-3. MOMO the plum-taupe mole (round coral-red glasses, mustard-yellow scarf), peeking up kindly.
-4. SCOUT the russet-orange squirrel (teal-blue scarf, big bushy tail curling up on the right), front paws resting at the bottom edge.
-
-LEDGE CROP & OUTPUT SPEC:
-2:1 wide aspect ratio, 900×450 px WebP. Only the upper bodies, heads, hats/scarves, and front paws of the four characters are visible; their lower bodies are cleanly cropped flush with the very bottom pixel edge (y = 450) so the image sits seamlessly on top of a 1px CSS horizontal rule. Isolated on a 100% solid pure white (#FFFFFF) background with ZERO background scenery and ZERO ground line drawn inside the image, ready for transparent-alpha WebP export.
+Pip, Lumen, and Bramble in a row, peeking up over an invisible bottom edge. Only heads, shoulders, and front paws visible; bodies continue past the bottom of the frame and are cropped. They look toward the viewer, calm smiles. A little space between them. Isolated on a solid pure white background. No scenery, no text, no ground line.
 ```
 
 ---
 
-## Phase 6 — Pricing, Split FAQ & Closing CTA Band
+## Phase 6 — Pricing, Split FAQ, and Closing Band
 
-### `pricing.paperback` — Paperback Product Card Photo
-**Export:** `1000 × 700 px` WebP (`10:7` landscape aspect ratio, opaque, `< 150 KB`).  
-**Alt:** Hands holding a lightweight square paperback storybook titled Mia’s Kindness Quest in a sunlit living room.
+### Phase 6 responsive & motion notes
+- **Pricing (`Pricing.tsx`):** `lg+` uses a 12-col split (`5 cols` left headline + `Compare options ->` + membership link; `7 cols` right 2 product cards + digital eBook callout bar). Below `lg`, the left column stacks above a `sm:grid-cols-2` card grid (`1 col` on `< 520px` so prices and photos never cramp).
+- **FAQ (`Faq.tsx`):** `lg+` uses a 12-col split (`4 cols` sticky-feel left header + `Contact our support team ->` + botanical sprig SVG; `8 cols` right clean border-b accordions). Below `lg`, header stacks cleanly above full-width accordions with `min-h-12` tap targets.
+- **Closing Band (`CtaBand.tsx`):** Full-width warm terracotta banner (`#D96B4E`). On `lg+`, left headline/subhead, center white pill button (`Create their storybook ->`), right peeking mascot trio (`cta.mascots`). On `< lg`, text and button center-stack with generous padding, and `cta.mascots` scales down (`w-44 sm:w-56`) pinned to the bottom-right edge below the button so it never overlaps interactive controls.
 
-```text
-[PASTE GLOBAL STYLE BIBLE]
+### `pricing.paperback`
 
-SUBJECT & COMPOSITION:
-Warm, natural lifestyle product photograph in a sunlit Scandinavian-style nursery or living room. A pair of gentle adult hands holds a square softcover/paperback children’s picture book slightly flexed to show its lightweight, flexible glossy card cover. The cover painting shows Emma and the four companions (Hugo the hedgehog, Otto/Scott the otter in his coral beanie, Momo the mole in red glasses, and Scout the squirrel in his teal scarf) in a sunny woodland meadow, with a clean cream title area at the top. Soft out-of-focus houseplants and warm linen textures in the background.
-
-OUTPUT SPEC:
-10:7 landscape aspect ratio, 1000×700 px WebP, opaque background, shallow depth of field, warm natural daylight. Strictly NO AI-generated text or gibberish letters on the cover (leave the top cream title band blank so "Mia’s Kindness Quest" can be composited cleanly).
-```
-
-### `pricing.hardcover` — Hardcover Product Card Photo
-**Export:** `1000 × 700 px` WebP (`10:7` landscape aspect ratio, opaque, `< 150 KB`).  
-**Alt:** A thick heirloom hardcover storybook titled Leo’s Brighter Tomorrow resting on a sunlit wooden shelf.
+**Generate:** about 3:2 landscape. **Export:** 1000×700 WebP.  
+**Responsive `sizes`:** `(max-width: 640px) 90vw, (max-width: 1024px) 45vw, 320px`  
+**Alt:** Hands holding an open paperback picture book in a sunny room.
 
 ```text
-[PASTE GLOBAL STYLE BIBLE]
-
-SUBJECT & COMPOSITION:
-Warm, natural lifestyle product photograph of a thick, case-bound square heirloom hardcover children’s book standing at a slight angle on a pale oak wooden table in golden afternoon window light. The sturdy 3mm board edge, head-and-tail cloth spine band, and matte laminated cover texture are clearly visible. The cover painting shows Hugo the hedgehog, Otto/Scott the otter (coral beanie), Momo the mole (red glasses, yellow scarf), and Scout the squirrel (teal scarf) on a hilltop at sunrise. Soft out-of-focus greenery and ceramic props in the background.
-
-OUTPUT SPEC:
-10:7 landscape aspect ratio, 1000×700 px WebP, opaque background, shallow depth of field. Leave the top 22% cream sky band on the book cover free of letters so "Leo’s Brighter Tomorrow" can be composited cleanly.
+A pair of adult hands with warm medium skin holding an open paperback picture book above a soft linen lap. The pages show a painted picnic scene with the child, Pip, Lumen, and Bramble, blank text areas, no letters. The book is clearly a flexible paperback, not a thick hardcover. Natural window light, cream interior, shallow depth. No face of the adult, no readable words.
 ```
 
-### `cta.mascots` — Closing Terracotta Banner Mascots
-**Export:** `900 × 450 px` transparent WebP (`2:1` wide aspect ratio, `< 110 KB`).  
-**Alt:** Hugo, Otto, Momo, and Scout clustered together waving goodbye from the bottom edge of the banner.
+Set **Mia’s Kindness Quest** only if a cover is also visible. If the book is open, skip title type.
+
+### `pricing.hardcover`
+
+**Generate:** about 3:2 landscape. **Export:** 1000×700 WebP.  
+**Responsive `sizes`:** `(max-width: 640px) 90vw, (max-width: 1024px) 45vw, 320px`  
+**Alt:** A cream hardcover picture book standing on a wooden shelf in warm light.
 
 ```text
-[PASTE GLOBAL STYLE BIBLE]
-
-SUBJECT & COMPOSITION:
-Wide horizontal cutout of the four studio mascots — Hugo the hedgehog (coral pencil behind ear), Otto/Scott the otter (coral-red beanie), Momo the mole (red glasses, mustard scarf), and Scout the squirrel (teal scarf, big bushy tail) — clustered cozily together on the right two-thirds of the frame, peeking up from the bottom edge with warm, inviting smiles and a friendly wave.
-
-LEDGE CROP & OUTPUT SPEC:
-2:1 wide aspect ratio, 900×450 px WebP. Characters are cropped flush along the bottom edge of the canvas (upper bodies, heads, and front paws visible) so they sit cleanly along the bottom border of the terracotta CTA banner. Leave the left 25% of the canvas empty for breathing room beside the CTA button. Isolated on a 100% solid pure white (#FFFFFF) background with no scenery and no drawn ground line, exported as a transparent-alpha WebP.
+A square cream hardcover standing upright on a pale oak shelf, one book only. Cover painting: the child, Pip, Lumen, and Bramble on a hill at sunrise, hopeful and quiet. Blank cream title band. A little shelf visible above and below, soft shadow. No other books, no letters, no hands.
 ```
+
+Set the title **Leo’s Brighter Tomorrow** in the blank band.
+
+### `cta.mascots`
+
+Same pose family as the testimonial trio, slightly larger and overlapping, for the terracotta band. You can reuse `testimonials.mascots` until this exists.
+
+**Generate:** wide 2:1. **Export:** 900×450 transparent WebP.  
+**Responsive `sizes`:** `(max-width: 640px) 176px, 280px`  
+**Alt:** Pip, Lumen, and Bramble peeking up from the corner of the banner.
+
+```text
+Pip, Lumen, and Bramble grouped closer together on the right side of a wide frame, peeking up, cropped at the bottom edge. Pip slightly in front, Lumen and Bramble tucked behind. Isolated on a solid pure white background. No scenery, no text. Leave the left half of the frame empty.
+```
+
+---
+
+## Do not generate
+
+These stay as SVG or CSS so they stay sharp and tiny on every screen density:
+
+- handwritten note “Big adventures for little people”
+- botanical sprigs and leaves
+- section rules and eyebrows
+- wooden shelf, bookends, and plant (unless a later pass wants one shelf photo behind the three covers)
+- founder frames and the script “&”
+- nav, footer, logo, favicon, and the social share card (those stay in Branding)
+
+## Suggested generation order
+
+1. Character sheet, then correct anything that drifts before continuing.
+2. `familiar.spread` (the likeness anchor for interiors).
+3. Hero book and hero spread, using the sheet plus the spread as references.
+4. How-it-works cutouts.
+5. Three covers.
+6. Peeking trios.
+7. Pricing photos last, with the covers as reference so the objects match.

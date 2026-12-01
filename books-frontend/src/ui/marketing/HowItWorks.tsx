@@ -1,178 +1,106 @@
-"use client";
-
-import { useRef } from "react";
+import { BookOpen, PenLine, Sparkles } from "lucide-react";
 import { EditableImage } from "./EditableImage";
 import { EditableText } from "./EditableText";
-import { SectionEyebrow } from "./SectionEyebrow";
+import { Reveal } from "./Reveal";
 import type { SiteImageSlot } from "@/core/config/siteImages";
-import type { SiteTextSlot } from "@/core/config/siteContent";
 import type { SiteImagesMap, SiteTextMap } from "./content";
-import { GSAP_BREAKPOINTS, gsap, useGSAP } from "./gsap";
 
-const STEPS: {
-  number: string;
-  imageSlot: SiteImageSlot;
-  titleSlot: SiteTextSlot;
-  bodySlot: SiteTextSlot;
-  defaultTitle: string;
-  defaultBody: string;
-}[] = [
+const STEPS = [
   {
-    number: "01",
-    imageSlot: "how.step1",
-    titleSlot: "how.step1.title",
-    bodySlot: "how.step1.body",
-    defaultTitle: "Shape your story",
-    defaultBody:
-      "Choose a theme, add a few details about your child, and tell us what makes them special.",
+    icon: PenLine,
+    step: "Step 1",
+    slot: "how.step1" as SiteImageSlot,
+    titleSlot: "how.step1.title" as const,
+    bodySlot: "how.step1.body" as const,
+    title: "Shape your story",
+    body: "Write your own words or let our guided storytelling spark an adventure made just for your little reader.",
+    art: "Spot illustration - writing",
   },
   {
-    number: "02",
-    imageSlot: "how.step2",
-    titleSlot: "how.step2.title",
-    bodySlot: "how.step2.body",
-    defaultTitle: "Make it yours",
-    defaultBody:
-      "Personalize your child’s name, appearance and key details. See a preview before you order.",
+    icon: Sparkles,
+    step: "Step 2",
+    slot: "how.step2" as SiteImageSlot,
+    titleSlot: "how.step2.title" as const,
+    bodySlot: "how.step2.body" as const,
+    title: "Bring scenes to life",
+    body: "Choose an art style. Your characters stay consistent across every illustration, from cover to final page.",
+    art: "Spot illustration - illustrating",
   },
   {
-    number: "03",
-    imageSlot: "how.step3",
-    titleSlot: "how.step3.title",
-    bodySlot: "how.step3.body",
-    defaultTitle: "Print & cherish",
-    defaultBody: "We’ll beautifully print and deliver your book, ready for a lifetime of storytime.",
+    icon: BookOpen,
+    step: "Step 3",
+    slot: "how.step3" as SiteImageSlot,
+    titleSlot: "how.step3.title" as const,
+    bodySlot: "how.step3.body" as const,
+    title: "Print & cherish",
+    body: "Preview your complete book, customize your layout, and order a hardcover delivered to your door.",
+    art: "Spot illustration - printing",
   },
 ];
 
-/**
- * Phase 3 — "How it works" (01 · 02 · 03).
- *
- * - Eyebrow + hairline rule (the eyebrow is the section's `h2`; the sketch has
- *   no larger headline here), then three equal columns. Each column is a
- *   circled step number beside a serif title, a short paragraph, and the
- *   transparent mascot cutout (Hugo, Momo & Otto, Scout) anchored to a shared
- *   baseline with `mt-auto`.
- * - Below `md` the columns stack into compact cards; the cutout is capped at
- *   240px and centred so a phone never scrolls past three giant mascots.
- * - Responsive GSAP (`gsap.matchMedia()`):
- *   - Desktop (`lg+`): the rule draws in, then the three columns stagger left
- *     to right with a small pop on each number badge.
- *   - Mobile/Tablet (`< lg`): each step reveals on its own as it scrolls in,
- *     so nothing waits on content that is still below the fold.
- *   - Reduced motion: neither branch runs, the section simply renders.
- */
+/** Three-step explainer with alternating illustration rows. */
 export function HowItWorks({ images, text }: { images: SiteImagesMap; text: SiteTextMap }) {
-  const sectionRef = useRef<HTMLElement>(null);
-
-  useGSAP(
-    () => {
-      const root = sectionRef.current;
-      if (!root) return;
-      const mm = gsap.matchMedia();
-
-      mm.add(GSAP_BREAKPOINTS.desktop, () => {
-        const rule = root.querySelector("[data-eyebrow-rule]");
-        const steps = root.querySelectorAll("[data-how-step]");
-        const badges = root.querySelectorAll("[data-how-badge]");
-
-        if (rule) {
-          gsap.from(rule, {
-            scaleX: 0,
-            duration: 0.9,
-            ease: "power3.out",
-            scrollTrigger: { trigger: rule, start: "top 90%", once: true },
-          });
-        }
-
-        const tl = gsap.timeline({
-          scrollTrigger: { trigger: root.querySelector("[data-how-grid]"), start: "top 82%", once: true },
-        });
-        tl.from(steps, { y: 26, opacity: 0, stagger: 0.14, duration: 0.7, ease: "power3.out" }).from(
-          badges,
-          { scale: 0.6, opacity: 0, stagger: 0.14, duration: 0.5, ease: "back.out(1.8)" },
-          0.1,
-        );
-      });
-
-      mm.add(GSAP_BREAKPOINTS.mobile, () => {
-        root.querySelectorAll("[data-how-step]").forEach((step) => {
-          gsap.from(step, {
-            y: 18,
-            opacity: 0,
-            duration: 0.6,
-            ease: "power2.out",
-            scrollTrigger: { trigger: step, start: "top 90%", once: true },
-          });
-        });
-      });
-    },
-    { scope: sectionRef },
-  );
-
   return (
-    <section
-      ref={sectionRef}
-      id="how-it-works"
-      aria-labelledby="how-it-works-title"
-      className="py-editorial-section scroll-mt-20 overflow-x-clip bg-canvas"
-    >
+    <section id="how-it-works" aria-labelledby="how-it-works-title" className="scroll-mt-20 py-20 lg:py-28">
       <div className="mx-auto max-w-6xl px-6">
-        <SectionEyebrow as="h2" id="how-it-works-title">
+        <Reveal className="mx-auto max-w-2xl text-center">
           <EditableText
-            slotId="how.eyebrow"
-            as="span"
-            defaultValue="HOW IT WORKS"
-            serverValue={text["how.eyebrow"]}
+            slotId="how.heading"
+            as="h2"
+            multiline
+            defaultValue="From bedtime idea to real book in three steps"
+            serverValue={text["how.heading"]}
+            className="font-display text-3xl font-bold tracking-tight text-ink-900 sm:text-4xl"
           />
-        </SectionEyebrow>
+          <EditableText
+            slotId="how.subhead"
+            as="p"
+            multiline
+            defaultValue="A guided journey from your imagination to a finished, printable book - no design skills required."
+            serverValue={text["how.subhead"]}
+            className="mt-4 text-lg text-ink-600"
+          />
+        </Reveal>
 
-        <ol data-how-grid className="mt-10 grid gap-10 md:grid-cols-3 md:gap-8 lg:gap-12 lg:mt-12">
-          {STEPS.map(({ number, imageSlot, titleSlot, bodySlot, defaultTitle, defaultBody }) => {
-            const asset = images[imageSlot];
-            return (
-              <li key={number} data-how-step className="flex h-full flex-col">
-                <div className="flex items-start gap-4">
-                  <span
-                    data-how-badge
-                    aria-hidden
-                    className="flex size-11 shrink-0 items-center justify-center rounded-full border border-brand-500/70 font-editorial text-sm font-semibold tabular-nums text-brand-600"
-                  >
-                    {number}
+        <div className="mt-16 space-y-16">
+          {STEPS.map(({ icon: Icon, step, slot, titleSlot, bodySlot, title, body, art }, i) => (
+            <Reveal key={title} delay={i * 0.05}>
+              <div className="grid items-center gap-8 lg:grid-cols-2">
+                <div className={i % 2 === 1 ? "lg:order-2" : undefined}>
+                  <span className="inline-flex items-center gap-2 rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-brand-600">
+                    <Icon className="size-3.5" />
+                    {step}
                   </span>
-                  <div className="min-w-0">
-                    <EditableText
-                      slotId={titleSlot}
-                      as="h3"
-                      defaultValue={defaultTitle}
-                      serverValue={text[titleSlot]}
-                      className="text-editorial-h3 font-bold text-ink-900"
-                    />
-                    <EditableText
-                      slotId={bodySlot}
-                      as="p"
-                      multiline
-                      defaultValue={defaultBody}
-                      serverValue={text[bodySlot]}
-                      className="mt-2 max-w-sm text-[15px] leading-relaxed text-ink-700"
-                    />
-                  </div>
+                  <EditableText
+                    slotId={titleSlot}
+                    as="h3"
+                    defaultValue={title}
+                    serverValue={text[titleSlot]}
+                    className="mt-4 font-display text-2xl font-bold text-ink-900"
+                  />
+                  <EditableText
+                    slotId={bodySlot}
+                    as="p"
+                    multiline
+                    defaultValue={body}
+                    serverValue={text[bodySlot]}
+                    className="mt-3 text-base text-ink-600"
+                  />
                 </div>
-
-                {/* Mascot cutout, pinned to the shared baseline of the row */}
-                <div className="mt-auto pt-8">
-                  <div className="mx-auto w-full max-w-60 md:max-w-80">
-                    <EditableImage
-                      slotId={imageSlot}
-                      serverUrl={asset?.imageUrl}
-                      alt={asset?.alt}
-                    />
-                  </div>
-                </div>
-              </li>
-            );
-          })}
-        </ol>
+                <EditableImage
+                  slotId={slot}
+                  label={art}
+                  ratio="16/10"
+                  hint="1600×1000"
+                  className={i % 2 === 1 ? "lg:order-1" : undefined}
+                  serverUrl={images[slot]?.imageUrl}
+                  alt={images[slot]?.alt}
+                  sizes="(max-width: 1024px) 100vw, 500px"
+                />
+              </div>
+            </Reveal>
+          ))}
+        </div>
       </div>
     </section>
   );

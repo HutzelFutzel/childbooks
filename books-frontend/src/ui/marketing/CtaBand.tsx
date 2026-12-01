@@ -1,188 +1,119 @@
 "use client";
 
-import { useRef } from "react";
-import { ArrowRight } from "lucide-react";
-import { EditableImage } from "./EditableImage";
-import { EditableLink } from "./EditableLink";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { ArrowRight, BookCheck, Loader2, Sparkles, Truck } from "lucide-react";
 import { EditableText } from "./EditableText";
-import { BotanicalSprig, StorybookSparkle } from "./BotanicalSprigs";
-import { useEditMode } from "./editMode";
-import { useSiteImageUrl } from "./useSiteImage";
-import type { SiteImagesMap, SiteTextMap } from "./content";
-import type { SiteImageSlot } from "@/core/config/siteImages";
-import { SITE_TEXT_SLOT_META, type SiteTextSlot } from "@/core/config/siteContent";
-import { GSAP_BREAKPOINTS, gsap, useGSAP } from "./gsap";
-import { cn } from "../lib/cn";
+import { Reveal } from "./Reveal";
+import type { SiteTextMap } from "./content";
 
-const def = (slot: SiteTextSlot): string => SITE_TEXT_SLOT_META[slot].defaultValue;
+const MAX_NAME_LENGTH = 40;
 
-function T({
-  slot,
-  text,
-  as = "span",
-  className,
-  multiline,
-}: {
-  slot: SiteTextSlot;
-  text: SiteTextMap;
-  as?: "span" | "p" | "h2";
-  className?: string;
-  multiline?: boolean;
-}) {
-  return (
-    <EditableText
-      slotId={slot}
-      as={as}
-      multiline={multiline}
-      defaultValue={def(slot)}
-      serverValue={text[slot]}
-      className={className}
-    />
-  );
-}
+/** Full-width closing call-to-action with instant on-ramp and reassurance perks. */
+export function CtaBand({ text }: { text: SiteTextMap }) {
+  const router = useRouter();
+  const [name, setName] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-/**
- * The closing call to action: one terracotta band, one button into the studio.
- *
- * Deliberately no form. The studio already asks for the hero's name, so repeating
- * the field here only adds a step before the first click. `images` is optional so
- * pages without the landing image map (the blog) still get the band, just without
- * mascots.
- */
-export function CtaBand({ text, images }: { text: SiteTextMap; images?: SiteImagesMap }) {
-  const sectionRef = useRef<HTMLElement>(null);
-  const editing = useEditMode((s) => s.enabled);
-  const ctaUrl = useSiteImageUrl("cta.mascots", images);
-  const sharedUrl = useSiteImageUrl("testimonials.mascots", images);
+  const start = () => {
+    if (isSubmitting) return;
+    setIsSubmitting(true);
+    const trimmed = name.trim().slice(0, MAX_NAME_LENGTH);
+    const target = trimmed ? `/studio?hero=${encodeURIComponent(trimmed)}` : "/studio";
+    router.push(target);
+  };
 
-  // The dedicated closer group wins; until it's uploaded, reuse the testimonials
-  // group. While editing, always offer the dedicated slot so it can be filled.
-  const mascotSlot: SiteImageSlot | null = editing || ctaUrl ? "cta.mascots" : sharedUrl ? "testimonials.mascots" : null;
-  const mascotUrl = mascotSlot === "testimonials.mascots" ? sharedUrl : ctaUrl;
-
-  useGSAP(
-    () => {
-      const root = sectionRef.current;
-      if (!root) return;
-      const mm = gsap.matchMedia();
-
-      mm.add(GSAP_BREAKPOINTS.desktop, () => {
-        const tl = gsap.timeline({
-          scrollTrigger: { trigger: root, start: "top 72%", once: true },
-          defaults: { ease: "power3.out" },
-        });
-        tl.from("[data-cta-copy]", { autoAlpha: 0, y: 28, duration: 0.8, stagger: 0.12 });
-        tl.from("[data-cta-mascots]", { autoAlpha: 0, y: 56, duration: 1 }, 0.35);
-        tl.from("[data-cta-spark]", { autoAlpha: 0, scale: 0.4, duration: 0.7, stagger: 0.1 }, 0.5);
-        // Fade only: the flipped sprig carries its own inline scaleX(-1), which a scale tween would fight.
-        tl.from("[data-cta-sprig]", { autoAlpha: 0, duration: 1 }, 0.6);
-      });
-
-      mm.add(GSAP_BREAKPOINTS.mobile, () => {
-        gsap.from("[data-cta-copy], [data-cta-mascots]", {
-          autoAlpha: 0,
-          y: 22,
-          duration: 0.7,
-          stagger: 0.1,
-          ease: "power2.out",
-          scrollTrigger: { trigger: root, start: "top 82%", once: true },
-        });
-      });
-    },
-    { scope: sectionRef, dependencies: [mascotSlot], revertOnUpdate: true },
-  );
+  const trimmed = name.trim();
 
   return (
-    <section ref={sectionRef} aria-labelledby="cta-title" className="px-4 pb-16 pt-6 sm:px-6 lg:pb-24 lg:pt-10">
-      <div
-        className={cn(
-          "relative mx-auto max-w-6xl overflow-hidden rounded-[2rem] bg-linear-to-br from-brand-600 to-brand-700 px-7 pt-14 shadow-lifted sm:px-12 sm:pt-16 lg:px-16 lg:pt-20",
-          mascotSlot ? "pb-36 sm:pb-40 lg:pb-20" : "pb-14 sm:pb-16 lg:pb-20",
-        )}
-      >
-        {/* Inner keyline, so the band reads as a printed panel rather than a flat fill */}
-        <div aria-hidden className="pointer-events-none absolute inset-3 rounded-[1.5rem] ring-1 ring-white/20 sm:inset-4" />
-        <div
-          aria-hidden
-          className="pointer-events-none absolute -right-24 -top-24 size-80 rounded-full bg-white/10 blur-3xl"
-        />
-
-        {/* Right-hand botanicals: they sit just left of the mascots when there are some,
-            and stand in for them (further right, taller) when there aren't. Never under the copy. */}
-        <BotanicalSprig
-          data-cta-sprig
-          className={cn(
-            "pointer-events-none absolute -bottom-3 hidden h-52 text-white/30 lg:block",
-            mascotSlot ? "right-[25rem]" : "right-44 h-64",
-          )}
-        />
-        <BotanicalSprig
-          data-cta-sprig
-          flip
-          className={cn(
-            "pointer-events-none absolute -bottom-3 hidden h-40 text-white/20 lg:block",
-            mascotSlot ? "right-[29rem]" : "right-16 h-52",
-          )}
-        />
-        <StorybookSparkle
-          data-cta-spark
-          className="pointer-events-none absolute right-8 top-8 size-7 text-accent-200 lg:right-1/3 lg:top-12 lg:size-9"
-        />
-        <StorybookSparkle
-          data-cta-spark
-          className="pointer-events-none absolute left-1/2 top-6 hidden size-5 text-white/70 lg:block"
-        />
-
-        <div className="relative max-w-xl">
-          <div data-cta-copy id="cta-title">
-            <T
-              slot="cta.heading"
-              text={text}
-              as="h2"
-              multiline
-              className="text-editorial-h2 whitespace-pre-line font-bold text-white"
-            />
-          </div>
-          <div data-cta-copy className="mt-4">
-            <T
-              slot="cta.subhead"
-              text={text}
-              as="p"
-              multiline
-              className="text-editorial-body whitespace-pre-line text-brand-50"
-            />
-          </div>
-          <div data-cta-copy className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3">
-            <EditableLink
-              href="/studio"
-              className="group inline-flex h-13 items-center gap-2.5 rounded-full bg-canvas px-7 text-base font-semibold text-brand-700 shadow-soft transition-all hover:bg-white hover:shadow-lifted focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white active:scale-[0.98]"
-            >
-              <T slot="cta.button" text={text} />
-              <ArrowRight
-                aria-hidden
-                className="size-4.5 transition-transform duration-300 group-hover:translate-x-1 motion-reduce:transition-none"
-              />
-            </EditableLink>
-            <T slot="cta.note" text={text} className="text-sm text-brand-100" />
-          </div>
-        </div>
-
-        {mascotSlot ? (
+    <section className="px-6 py-20 lg:py-28">
+      <Reveal className="mx-auto max-w-5xl">
+        <div className="relative overflow-hidden rounded-4xl bg-linear-to-br from-brand-600 via-brand-700 to-brand-900 px-8 py-16 text-center shadow-lifted sm:px-12 sm:py-20">
+          {/* Subtle ambient lighting */}
           <div
-            data-cta-mascots
-            className="pointer-events-none absolute bottom-0 right-3 w-44 sm:right-8 sm:w-60 lg:right-14 lg:w-80"
+            aria-hidden
+            className="pointer-events-none absolute -right-20 -top-20 size-80 rounded-full bg-white/15 blur-3xl"
+          />
+          <div
+            aria-hidden
+            className="pointer-events-none absolute -bottom-20 -left-20 size-80 rounded-full bg-brand-400/20 blur-3xl"
+          />
+
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-4 py-1 text-xs font-semibold tracking-wide text-white backdrop-blur-xs ring-1 ring-white/20">
+            <Sparkles className="size-3.5 text-accent-300" />
+            <span>Make bedtime magical</span>
+          </span>
+
+          <EditableText
+            slotId="cta.heading"
+            as="h2"
+            multiline
+            defaultValue="Ready to make your child's picture book?"
+            serverValue={text["cta.heading"]}
+            className="mx-auto mt-6 max-w-2xl font-display text-3xl font-bold tracking-tight text-white sm:text-4xl lg:text-5xl"
+          />
+          <EditableText
+            slotId="cta.subhead"
+            as="p"
+            multiline
+            defaultValue="Start writing and illustrating in seconds. Free to create, design, and preview - no card required."
+            serverValue={text["cta.subhead"]}
+            className="mx-auto mt-4 max-w-xl text-lg text-brand-100/90"
+          />
+
+          {/* Direct bottom on-ramp */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              start();
+            }}
+            className="mx-auto mt-9 flex w-full max-w-lg flex-col gap-2 rounded-3xl bg-white p-2 shadow-lifted sm:flex-row sm:items-center sm:rounded-full"
           >
-            <div className={editing ? "pointer-events-auto" : undefined}>
-              <EditableImage
-                slotId={mascotSlot}
-                serverUrl={mascotUrl ?? undefined}
-                alt={images?.[mascotSlot]?.alt}
-                priority={false}
-              />
+            <input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              maxLength={MAX_NAME_LENGTH}
+              disabled={isSubmitting}
+              placeholder={text["hero.namePlaceholder"] ?? "Who is the story about? (e.g. Maya)"}
+              aria-label="The hero of your story"
+              className="h-12 flex-1 rounded-full bg-transparent px-5 text-base text-ink-900 placeholder:text-ink-400 focus:outline-none disabled:opacity-60"
+            />
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className="inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-full bg-brand-600 px-6 text-base font-semibold text-white shadow-soft transition-all hover:bg-brand-700 active:scale-[0.98] disabled:opacity-80"
+            >
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="size-4.5 animate-spin" />
+                  <span>Opening studio...</span>
+                </>
+              ) : (
+                <>
+                  <span>{trimmed ? `Create ${trimmed}'s book` : "Create their storybook"}</span>
+                  <ArrowRight className="size-4.5" />
+                </>
+              )}
+            </button>
+          </form>
+
+          {/* Bottom reassurance badges */}
+          <div className="mt-8 flex flex-wrap items-center justify-center gap-6 text-xs text-brand-100/80">
+            <div className="flex items-center gap-1.5">
+              <Sparkles className="size-3.5 text-accent-300" />
+              <span>Instant digital preview</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <BookCheck className="size-3.5 text-accent-300" />
+              <span>Heirloom hardcover option</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <Truck className="size-3.5 text-accent-300" />
+              <span>Worldwide shipping</span>
             </div>
           </div>
-        ) : null}
-      </div>
+        </div>
+      </Reveal>
     </section>
   );
 }
