@@ -885,6 +885,7 @@ interface AppConfigState {
 
   // Landing-page inline editing (admin, gated in the UI; enforced server-side).
   uploadSiteImage: (slot: SiteImageSlot, base64: string, mimeType: string, alt?: string) => Promise<void>;
+  updateSiteImageAlt: (slot: SiteImageSlot, alt: string) => Promise<void>;
   removeSiteImage: (slot: SiteImageSlot) => Promise<void>;
   restoreSiteImage: (slot: SiteImageSlot, storagePath: string) => Promise<void>;
   deleteSiteImageVersion: (slot: SiteImageSlot, storagePath: string) => Promise<void>;
@@ -1050,16 +1051,6 @@ interface AppConfigState {
 async function putJson(path: string, body: unknown): Promise<unknown> {
   const res = await backendFetch(path, {
     method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) throw new Error((await safeError(res)) ?? "Request failed.");
-  return res.json();
-}
-
-async function postJsonBody(path: string, body: unknown): Promise<unknown> {
-  const res = await backendFetch(path, {
-    method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
@@ -2199,6 +2190,16 @@ export const useAppConfigStore = create<AppConfigState>((set, get) => ({
       body: JSON.stringify({ slot, base64, mimeType, alt }),
     });
     if (!res.ok) throw new Error((await safeError(res)) ?? "Upload failed.");
+    set({ siteImages: normalizeSiteImagesConfig(await res.json()) });
+  },
+
+  async updateSiteImageAlt(slot, alt) {
+    const res = await backendFetch("/admin/site-image/alt", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ slot, alt }),
+    });
+    if (!res.ok) throw new Error((await safeError(res)) ?? "Could not save alt text.");
     set({ siteImages: normalizeSiteImagesConfig(await res.json()) });
   },
 

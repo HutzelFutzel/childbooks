@@ -617,8 +617,8 @@ const ROUTE_RULES: RouteRule[] = [
   // GETs (list, stats) need read, everything else write — the default per method.
   { test: /^\/admin\/landing-pages(\/|$)/, gate: key("marketing.landingPages") },
   { test: /^\/admin\/branding(\/|$)/, gate: key("marketing.branding") },
-  { test: /^\/admin\/site-images?(\/|$)/, gate: key("marketing.branding") },
-  { test: /^\/admin\/site-content(\/|$)/, gate: key("marketing.branding") },
+  { test: /^\/admin\/site-images?(\/|$)/, gate: key("marketing.homepage") },
+  { test: /^\/admin\/site-content(\/|$)/, gate: key("marketing.homepage") },
   // The funnel is an Analysis surface; keep it before the Marketing catch-all
   // so an analyst can read performance without gaining permission to re-point
   // or re-render a code that is already in print.
