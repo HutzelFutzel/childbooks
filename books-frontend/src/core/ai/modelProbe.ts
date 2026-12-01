@@ -1,12 +1,12 @@
 /**
- * Live compatibility probes: prove a model accepts the calls an action will make
+ * Live compatibility checks: prove a model accepts the calls an action will make
  * BEFORE the action is switched to it.
  *
  * The offline invariants (`scripts/text-model-invariants.ts`) prove that we
  * shape requests the way the capability tables say. They cannot prove the
- * tables are right — only the provider can. A probe sends a tiny version of
- * each call shape an action uses, with that action's own parameters, through
- * the production request path:
+ * tables are right — only the provider can. A check sends a tiny version of one
+ * call an action makes, with that action's own parameters, through the
+ * production request path:
  *
  *   text  — structured JSON (every action), plain text, and an image input for
  *           the vision actions;
@@ -16,11 +16,17 @@
  * It does not judge quality — that is what a person looking at a book is for.
  * It answers one question: "will this configuration throw?"
  *
- * Planning is pure and deduplicated: actions that would send identical requests
- * share one probe, and a probe is identified by a signature of everything that
- * changes the request, so a passing result can be reused until that changes.
- * Running is transport-agnostic: the backend and the CLI each supply credentials
- * and the scope that applies text parameters exactly as production does.
+ * Vocabulary:
+ * - a PROBE is one distinct call shape (model + everything that changes the
+ *   request), shared by every action that would send it;
+ * - a CHECK is one provider call within a probe. Checks are independent (edits
+ *   start from a fixed test image, not from the generation), so each one runs
+ *   as its own request: progress is visible per call, and no single request
+ *   can outlast the API's own time limit.
+ *
+ * Planning is pure. Running is transport-agnostic: the backend and the CLI each
+ * supply credentials and the scope that applies text parameters exactly as
+ * production does.
  */
 import { z } from "zod";
 import { getImageProvider, getTextProvider } from "../providers";
@@ -61,7 +67,7 @@ export const VISION_TEXT_ACTIONS: ReadonlySet<TextActionId> = new Set<TextAction
   "extractArtLook",
 ]);
 
-/** How long a passing probe is trusted for an unchanged signature. */
+/** How long a passing check is trusted for an unchanged call shape. */
 export const PROBE_RECEIPT_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 /** Probe image size: accepted by every sizing mode (fixed trio, arbitrary, 1:1 bucket). */
@@ -93,16 +99,30 @@ export interface ImageProbePlan {
 
 export type ProbePlan = TextProbePlan | ImageProbePlan;
 
+export const PROBE_CHECKS = ["structured", "plain", "vision", "generate", "reference", "mask"] as const;
+export type ProbeCheckName = (typeof PROBE_CHECKS)[number];
+
+export const PROBE_CHECK_LABELS: Record<ProbeCheckName, string> = {
+  structured: "Structured answer",
+  plain: "Plain text",
+  vision: "Image input",
+  generate: "Generate",
+  reference: "Edit with reference",
+  mask: "Masked repair",
+};
+
 export type ProbeStatus = "pass" | "corrected" | "fail";
 
 export interface ProbeCheck {
-  name: string;
+  name: ProbeCheckName;
   status: ProbeStatus;
   durationMs: number;
   /** Provider error, the correction that was learned, or a short note. */
   detail?: string;
+  at: number;
 }
 
+/** All checks of one probe (the CLI's unit of report). */
 export interface ProbeResult {
   signature: string;
   kind: ProbePlan["kind"];
@@ -115,17 +135,26 @@ export interface ProbeResult {
   at: number;
 }
 
-/** What the admin's "Test" and the publish gate report. */
+/** A probe as the admin sees it before running: which checks it needs and which already passed. */
+export interface PlannedProbe {
+  signature: string;
+  kind: ProbePlan["kind"];
+  provider: ProviderId;
+  modelId: string;
+  actions: string[];
+  /** One line: the settings this call shape is sent with. */
+  summary: string;
+  checks: { name: ProbeCheckName; receipt?: ProbeCheck }[];
+}
+
+/** What the planner and the publish gate report. */
 export interface ProbeReport {
-  /** True when nothing failed (a correction is a warning, not a failure). */
+  /** True when every check of every changed call shape has a usable passing result. */
   ok: boolean;
-  /** Probes run now. */
-  results: ProbeResult[];
-  /** Earlier passing results reused for an unchanged call shape. */
-  reused: ProbeResult[];
-  /** Call shapes the published configuration already makes, not probed. */
+  probes: PlannedProbe[];
+  /** Call shapes the published configuration already makes, not checked. */
   unchanged: number;
-  /** One line per failing or corrected probe. */
+  /** One line per check that failed or has not been run. */
   problems: string[];
 }
 
@@ -212,13 +241,81 @@ export function changedProbePlans(next: ProbePlan[], published: ProbePlan[]): Pr
   return next.filter((p) => !known.has(p.signature));
 }
 
+/** The provider calls a probe consists of, in the order they run. */
+export function checksFor(plan: ProbePlan): ProbeCheckName[] {
+  if (plan.kind === "text") return plan.vision ? ["structured", "plain", "vision"] : ["structured", "plain"];
+  return ["generate", ...(plan.referenceEditing ? (["reference"] as const) : []), ...(plan.maskEditing ? (["mask"] as const) : [])];
+}
+
+/** Where a check's result is kept: one call of one call shape. */
+export function receiptKey(signature: string, check: ProbeCheckName): string {
+  return `${signature}#${check}`;
+}
+
+/** A stored result that still counts: passed (or passed after a correction) and not expired. */
+export function receiptUsable(receipt: ProbeCheck | undefined, now = Date.now()): boolean {
+  return Boolean(receipt && receipt.status !== "fail" && now - receipt.at < PROBE_RECEIPT_TTL_MS);
+}
+
+/** One line describing what a call shape sends. */
+export function describeProbePlan(plan: ProbePlan): string {
+  if (plan.kind === "text") {
+    const p = plan.params;
+    return [
+      `reasoning ${p.reasoning ?? "default"}`,
+      p.temperature !== undefined ? `temperature ${p.temperature}` : null,
+      p.maxOutputTokens !== undefined ? `${p.maxOutputTokens} tokens` : null,
+      p.timeoutMs !== undefined ? `${Math.round(p.timeoutMs / 100) / 10}s limit` : null,
+      plan.vision ? "with an image" : null,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  }
+  return [
+    `quality ${plan.quality ?? "default"}`,
+    plan.format ? plan.format.toUpperCase() : null,
+    plan.maskEditing ? `repairs at ${plan.repairQuality ?? "default"}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/** A plan for the admin, with whatever stored results already cover its checks. */
+export function plannedProbe(plan: ProbePlan, receipts: Record<string, ProbeCheck> = {}): PlannedProbe {
+  return {
+    signature: plan.signature,
+    kind: plan.kind,
+    provider: plan.provider,
+    modelId: plan.modelId,
+    actions: [...plan.actions],
+    summary: describeProbePlan(plan),
+    checks: checksFor(plan).map((name) => {
+      const receipt = receipts[receiptKey(plan.signature, name)];
+      return receipt ? { name, receipt } : { name };
+    }),
+  };
+}
+
+/** Problems that keep a set of planned probes from publishing. */
+export function probeProblems(probes: PlannedProbe[], now = Date.now()): string[] {
+  const out: string[] = [];
+  for (const p of probes) {
+    for (const c of p.checks) {
+      if (receiptUsable(c.receipt, now)) continue;
+      const label = `${p.provider}:${p.modelId} · ${PROBE_CHECK_LABELS[c.name]}`;
+      out.push(c.receipt?.status === "fail" ? `${label} failed: ${c.receipt.detail ?? "error"}` : `${label} has not been checked.`);
+    }
+  }
+  return out;
+}
+
 /** Rough number of provider calls a set of plans makes (for the cost warning). */
 export function probeCallCount(plans: ProbePlan[]): { text: number; image: number } {
   let text = 0;
   let image = 0;
   for (const p of plans) {
-    if (p.kind === "text") text += p.vision ? 3 : 2;
-    else image += 1 + (p.referenceEditing ? 1 : 0) + (p.maskEditing ? 1 : 0);
+    if (p.kind === "text") text += checksFor(p).length;
+    else image += checksFor(p).length;
   }
   return { text, image };
 }
@@ -234,8 +331,10 @@ export interface ProbeDeps {
    * passed through a learned correction.
    */
   scoped: <T>(params: TextCallParams, fn: () => Promise<T>) => Promise<{ value: T; failedAttempts: string[] }>;
+  /** A 1024×1024 PNG to edit (any simple picture). */
+  sampleImage: () => Promise<string>;
   /** An opaque PNG the size of `imageBase64` with a transparent hole in the middle. */
-  holeMask?: (imageBase64: string) => Promise<string>;
+  holeMask: (imageBase64: string) => Promise<string>;
 }
 
 /** 64×64 PNG: a red square on white. */
@@ -253,26 +352,118 @@ function errorText(err: unknown): string {
   return String(err).slice(0, 600);
 }
 
-async function check(
-  name: string,
-  deps: ProbeDeps,
-  params: TextCallParams,
-  fn: () => Promise<string | undefined>,
-): Promise<ProbeCheck> {
-  const started = Date.now();
-  try {
-    const { value, failedAttempts } = await deps.scoped(params, fn);
-    const durationMs = Date.now() - started;
-    if (failedAttempts.length) {
-      return { name, status: "corrected", durationMs, detail: `Passed after a refused first attempt: ${failedAttempts[0]}` };
+const probeSchema = z.object({ ok: z.boolean(), word: z.string() });
+const visionSchema = z.object({ color: z.string() });
+
+/** The provider call behind one check. Returns a note for the report, or undefined. */
+async function callFor(plan: ProbePlan, check: ProbeCheckName, deps: ProbeDeps, creds: ProviderCredentials): Promise<string | undefined> {
+  if (plan.kind === "text") {
+    const provider = getTextProvider(plan.provider);
+    const signal = AbortSignal.timeout(plan.params.timeoutMs ?? 120_000);
+    if (check === "structured") {
+      // The adapter's own default temperature goes out, as in production, so a
+      // model that refuses sampling is caught here.
+      const out = await provider.generateStructured(creds, {
+        model: plan.modelId,
+        schemaName: "probe",
+        schema: probeSchema,
+        messages: [{ role: "user", content: 'Compatibility check. Reply with ok = true and word = "apple".' }],
+        signal,
+      });
+      if (!out.ok) throw new Error(`The model answered ok = false (word "${out.word}").`);
+      return undefined;
     }
-    return { name, status: "pass", durationMs, ...(value ? { detail: value } : {}) };
+    if (check === "plain") {
+      const out = await provider.generateText(creds, {
+        model: plan.modelId,
+        messages: [{ role: "user", content: "Compatibility check. Reply with the single word: apple" }],
+        temperature: 0.4,
+        signal,
+      });
+      if (!out.text.trim()) throw new Error("The model returned no text.");
+      return undefined;
+    }
+    if (check === "vision") {
+      const out = await provider.generateStructured(creds, {
+        model: plan.modelId,
+        schemaName: "probe_vision",
+        schema: visionSchema,
+        messages: [{ role: "user", content: "What color is the square in the middle of the image? One word." }],
+        images: [{ base64: PROBE_PNG, mimeType: "image/png" }],
+        signal,
+      });
+      // A misread is a quality signal, not an incompatibility.
+      return /red/i.test(out.color) ? undefined : `Answered "${out.color}" for a red square.`;
+    }
+    throw new Error(`"${check}" is not a text check.`);
+  }
+
+  const provider = getImageProvider(plan.provider);
+  const output = plan.format ? { format: plan.format } : undefined;
+  const signal = AbortSignal.timeout(280_000);
+  let out;
+  if (check === "generate") {
+    out = await provider.generateImage(creds, {
+      model: plan.modelId,
+      prompt: "A single red apple on a plain white table, flat children's-book illustration.",
+      size: PROBE_SIZE,
+      quality: plan.quality,
+      output,
+      signal,
+    });
+  } else if (check === "reference") {
+    out = await provider.generateImage(creds, {
+      model: plan.modelId,
+      prompt: "Redraw the reference picture as a flat children's-book illustration, keeping its composition.",
+      size: PROBE_SIZE,
+      quality: plan.quality,
+      output,
+      references: [{ base64: await deps.sampleImage(), mimeType: "image/png", label: "The picture" }],
+      signal,
+    });
+  } else if (check === "mask") {
+    const sample = await deps.sampleImage();
+    out = await provider.generateImage(creds, {
+      model: plan.modelId,
+      prompt: "Replace only the masked area with a small yellow pear.",
+      size: PROBE_SIZE,
+      quality: plan.repairQuality,
+      output,
+      references: [{ base64: sample, mimeType: "image/png" }],
+      mask: { base64: await deps.holeMask(sample), mimeType: "image/png" },
+      signal,
+    });
+  } else {
+    throw new Error(`"${check}" is not an image check.`);
+  }
+  if (!out.base64) throw new Error("No image returned.");
+  return undefined;
+}
+
+/** Run one check against the live provider. Never throws: a failure is a result. */
+export async function runProbeCheck(plan: ProbePlan, check: ProbeCheckName, deps: ProbeDeps): Promise<ProbeCheck> {
+  const started = Date.now();
+  const done = (status: ProbeStatus, detail?: string): ProbeCheck => ({
+    name: check,
+    status,
+    durationMs: Date.now() - started,
+    ...(detail ? { detail } : {}),
+    at: Date.now(),
+  });
+  if (!checksFor(plan).includes(check)) return done("fail", `${PROBE_CHECK_LABELS[check]} is not part of this call shape.`);
+  const creds = deps.credentials(plan.provider);
+  if (!creds?.apiKey) return done("fail", `No ${plan.provider} API key is configured.`);
+  try {
+    const params = plan.kind === "text" ? plan.params : {};
+    const { value, failedAttempts } = await deps.scoped(params, () => callFor(plan, check, deps, creds));
+    if (failedAttempts.length) return done("corrected", `Passed after a refused first attempt: ${failedAttempts[0]}`);
+    return done("pass", value);
   } catch (err) {
-    return { name, status: "fail", durationMs: Date.now() - started, detail: errorText(err) };
+    return done("fail", errorText(err));
   }
 }
 
-function result(plan: ProbePlan, checks: ProbeCheck[]): ProbeResult {
+export function summarizeProbe(plan: ProbePlan, checks: ProbeCheck[]): ProbeResult {
   const status = checks.reduce<ProbeStatus>((worst, c) => (RANK[c.status] > RANK[worst] ? c.status : worst), "pass");
   return {
     signature: plan.signature,
@@ -286,136 +477,14 @@ function result(plan: ProbePlan, checks: ProbeCheck[]): ProbeResult {
   };
 }
 
-const probeSchema = z.object({ ok: z.boolean(), word: z.string() });
-const visionSchema = z.object({ color: z.string() });
-
-async function runTextProbe(plan: TextProbePlan, deps: ProbeDeps, creds: ProviderCredentials): Promise<ProbeResult> {
-  const provider = getTextProvider(plan.provider);
-  const timeout = () => AbortSignal.timeout(plan.params.timeoutMs ?? 120_000);
-  const checks: ProbeCheck[] = [];
-
-  // The shape every action uses. The adapter's own default temperature goes out,
-  // as it does in production, so a model that refuses sampling is caught here.
-  checks.push(
-    await check("structured output", deps, plan.params, async () => {
-      const out = await provider.generateStructured(creds, {
-        model: plan.modelId,
-        schemaName: "probe",
-        schema: probeSchema,
-        messages: [{ role: "user", content: 'Compatibility check. Reply with ok = true and word = "apple".' }],
-        signal: timeout(),
-      });
-      if (!out.ok) throw new Error(`The model answered ok = false (word "${out.word}").`);
-      return undefined;
-    }),
-  );
-
-  checks.push(
-    await check("plain text", deps, plan.params, async () => {
-      const out = await provider.generateText(creds, {
-        model: plan.modelId,
-        messages: [{ role: "user", content: "Compatibility check. Reply with the single word: apple" }],
-        temperature: 0.4,
-        signal: timeout(),
-      });
-      if (!out.text.trim()) throw new Error("The model returned no text.");
-      return undefined;
-    }),
-  );
-
-  if (plan.vision) {
-    checks.push(
-      await check("image input", deps, plan.params, async () => {
-        const out = await provider.generateStructured(creds, {
-          model: plan.modelId,
-          schemaName: "probe_vision",
-          schema: visionSchema,
-          messages: [{ role: "user", content: "What color is the square in the middle of the image? One word." }],
-          images: [{ base64: PROBE_PNG, mimeType: "image/png" }],
-          signal: timeout(),
-        });
-        // Not a pass/fail on the answer: a misread is a quality signal, not an incompatibility.
-        return /red/i.test(out.color) ? undefined : `Answered "${out.color}" for a red square.`;
-      }),
-    );
-  }
-  return result(plan, checks);
-}
-
-async function runImageProbe(plan: ImageProbePlan, deps: ProbeDeps, creds: ProviderCredentials): Promise<ProbeResult> {
-  const provider = getImageProvider(plan.provider);
-  const checks: ProbeCheck[] = [];
-  const output = plan.format ? { format: plan.format } : undefined;
-  let base: { base64: string; mimeType: string } | null = null;
-
-  checks.push(
-    await check("generate", deps, {}, async () => {
-      const out = await provider.generateImage(creds, {
-        model: plan.modelId,
-        prompt: "A single red apple on a plain white table, flat children's-book illustration.",
-        size: PROBE_SIZE,
-        quality: plan.quality,
-        output,
-        signal: AbortSignal.timeout(300_000),
-      });
-      if (!out.base64) throw new Error("No image returned.");
-      base = { base64: out.base64, mimeType: out.mimeType };
-      return undefined;
-    }),
-  );
-
-  if (plan.referenceEditing) {
-    checks.push(
-      await check("reference edit", deps, {}, async () => {
-        if (!base) throw new Error("Skipped: generation failed, so there was no image to edit.");
-        const out = await provider.generateImage(creds, {
-          model: plan.modelId,
-          prompt: "The same apple from the reference image, now green. Keep the composition.",
-          size: PROBE_SIZE,
-          quality: plan.quality,
-          output,
-          references: [{ ...base, label: "The apple" }],
-          signal: AbortSignal.timeout(300_000),
-        });
-        if (!out.base64) throw new Error("No image returned.");
-        return undefined;
-      }),
-    );
-  }
-
-  if (plan.maskEditing && deps.holeMask) {
-    checks.push(
-      await check("masked edit", deps, {}, async () => {
-        if (!base) throw new Error("Skipped: generation failed, so there was no image to edit.");
-        const mask = await deps.holeMask!(base.base64);
-        const out = await provider.generateImage(creds, {
-          model: plan.modelId,
-          prompt: "Replace only the masked area with a small yellow pear.",
-          size: PROBE_SIZE,
-          quality: plan.repairQuality,
-          output,
-          references: [base],
-          mask: { base64: mask, mimeType: "image/png" },
-          signal: AbortSignal.timeout(300_000),
-        });
-        if (!out.base64) throw new Error("No image returned.");
-        return undefined;
-      }),
-    );
-  }
-  return result(plan, checks);
-}
-
-/** Run one plan against the live provider. Never throws: a failure is a result. */
+/** Every check of one probe, one after another. */
 export async function runProbe(plan: ProbePlan, deps: ProbeDeps): Promise<ProbeResult> {
-  const creds = deps.credentials(plan.provider);
-  if (!creds?.apiKey) {
-    return result(plan, [{ name: "credentials", status: "fail", durationMs: 0, detail: `No ${plan.provider} API key is configured.` }]);
-  }
-  return plan.kind === "text" ? runTextProbe(plan, deps, creds) : runImageProbe(plan, deps, creds);
+  const checks: ProbeCheck[] = [];
+  for (const name of checksFor(plan)) checks.push(await runProbeCheck(plan, name, deps));
+  return summarizeProbe(plan, checks);
 }
 
-/** Run plans with limited concurrency (text probes are fast; image probes are not). */
+/** Run plans with limited concurrency (the CLI). */
 export async function runProbes(plans: ProbePlan[], deps: ProbeDeps, concurrency = 3): Promise<ProbeResult[]> {
   const results: ProbeResult[] = new Array(plans.length);
   let next = 0;
@@ -429,13 +498,13 @@ export async function runProbes(plans: ProbePlan[], deps: ProbeDeps, concurrency
   return results;
 }
 
-/** A one-line summary per failing or corrected probe, for an error message. */
+/** A one-line summary per failing or corrected probe, for a terminal report. */
 export function describeProbeProblems(results: ProbeResult[]): string[] {
   return results
     .filter((r) => r.status !== "pass")
     .map((r) => {
       const bad = r.checks.filter((c) => c.status !== "pass");
-      const what = bad.map((c) => `${c.name}: ${c.detail ?? c.status}`).join("; ");
+      const what = bad.map((c) => `${PROBE_CHECK_LABELS[c.name]}: ${c.detail ?? c.status}`).join("; ");
       return `${r.provider}:${r.modelId} (${r.actions.join(", ")}) ${r.status === "fail" ? "failed" : "needed a correction"} — ${what}`;
     });
 }

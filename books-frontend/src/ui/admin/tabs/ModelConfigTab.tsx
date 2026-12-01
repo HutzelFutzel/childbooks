@@ -62,8 +62,8 @@ import type { CapabilityOverrides } from "../../../core/config/modelCapabilities
 import { AdminSaveBar } from "../AdminPageHeader";
 import { Disclosure, EditorTabs } from "./products/parts";
 import { TextActionParams } from "./models/TextActionParams";
-import { ModelProbeReport } from "./models/ModelProbeReport";
-import type { ProbeReport } from "../../../core/ai/modelProbe";
+import { ModelChecksPanel, checkedSaveButton } from "./models/ModelChecksPanel";
+import { useModelChecks } from "./models/useModelChecks";
 
 const PROVIDER_LABELS: Record<ProviderId, string> = {
   openai: "OpenAI",
@@ -236,7 +236,6 @@ export function ModelConfigTab() {
   const storedConfig = useAppConfigStore((state) => state.modelConfig);
   const storedCosts = useAppConfigStore((state) => state.adminModelCosts);
   const saveSetup = useAppConfigStore((state) => state.saveModelSetup);
-  const probeModels = useAppConfigStore((state) => state.probeModels);
   const resolveModel = useAppConfigStore((state) => state.resolveModel);
   const suggestCosts = useAppConfigStore((state) => state.suggestCosts);
   const settingsLoaded = useSettingsStore((state) => state.loaded);
@@ -251,8 +250,8 @@ export function ModelConfigTab() {
   const [costs, setCosts] = useState<ModelCostTable>(storedCosts);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [probing, setProbing] = useState(false);
-  const [probeReport, setProbeReport] = useState<ProbeReport | null>(null);
+  // "Test all models": every call the setup makes, not only what changed.
+  const [testAll, setTestAll] = useState(false);
   const [modelId, setModelId] = useState("");
   const [resolving, setResolving] = useState(false);
   const [bulkRunning, setBulkRunning] = useState(false);
@@ -338,7 +337,28 @@ export function ModelConfigTab() {
     disconnectedProviders.length === 0 &&
     invalidBindings === 0 &&
     Object.keys(pendingRates).length === 0;
-  const busy = resolving || bulkRunning || saving || probing;
+  // Live checks stand between an edit and its publication: they are planned as
+  // soon as there is an unsaved change, and run as the first step of saving.
+  const checkDraft = useMemo(() => ({ config: draft }), [draft]);
+  const checks = useModelChecks({ draft: checkDraft, active: dirty });
+  const allChecks = useModelChecks({ draft: checkDraft, active: testAll, scope: "all" });
+  const checksRef = useRef<HTMLDivElement>(null);
+  const allChecksRef = useRef<HTMLDivElement>(null);
+  const checking = checks.phase === "running" || allChecks.phase === "running";
+  const busy = resolving || bulkRunning || saving || checking;
+  const saveButton = checkedSaveButton(checks, "Save models & costs");
+
+  // "Test all models" runs as soon as its plan is ready (one click, not two).
+  const autoRunAll = useRef(false);
+  useEffect(() => {
+    if (!autoRunAll.current) return;
+    if (allChecks.phase === "needed" || allChecks.phase === "failed") {
+      autoRunAll.current = false;
+      void allChecks.run();
+    } else if (allChecks.phase === "passed" || allChecks.phase === "none-needed" || allChecks.phase === "plan-error") {
+      autoRunAll.current = false;
+    }
+  }, [allChecks.phase, allChecks]);
 
   const resetAddPanel = () => {
     setAdding(false);
@@ -486,30 +506,20 @@ export function ModelConfigTab() {
     resetAddPanel();
   };
 
-  /** Live checks for the draft. Returns the report, or null when the checks could not run. */
-  const runProbes = async (opts: { scope: "changed" | "all"; force?: boolean }): Promise<ProbeReport | null> => {
-    setProbing(true);
-    try {
-      const report = await probeModels(draft, opts);
-      setProbeReport(report);
-      return report;
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not run the model checks.");
-      return null;
-    } finally {
-      setProbing(false);
-    }
-  };
-
   const onSave = async () => {
-    // Prove every new model call works before anything switches. The server runs
-    // the same gate on save and reuses these results, so nothing is paid twice.
-    const report = await runProbes({ scope: "changed" });
-    if (!report) return;
-    if (!report.ok) {
-      toast.error("Not saved: a model check failed. See the results above the save bar.");
+    // Step 1: the live checks. Nothing is published unless every call this
+    // change introduces works; the server enforces the same rule on save.
+    if (checks.phase === "needed" || checks.phase === "failed") {
+      checksRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      const passed = await checks.run();
+      if (!passed) {
+        toast.error("Not saved: a model check failed. The details are in the checks panel.");
+        return;
+      }
+    } else if (checks.phase !== "passed" && checks.phase !== "none-needed") {
       return;
     }
+    // Step 2: publish.
     setSaving(true);
     try {
       await saveSetup(draft, costs);
@@ -518,6 +528,8 @@ export function ModelConfigTab() {
       toast.success("AI models and costs saved.");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not save model setup.");
+      // A refusal from the gate means the server sees a different picture: ask again.
+      checks.replan();
     } finally {
       setSaving(false);
     }
@@ -768,12 +780,17 @@ export function ModelConfigTab() {
             variant="secondary"
             size="sm"
             leftIcon={<ShieldCheck className="size-4" />}
-            onClick={() => void runProbes({ scope: "all" })}
-            loading={probing}
+            onClick={() => {
+              autoRunAll.current = true;
+              if (testAll) allChecks.replan();
+              setTestAll(true);
+              setTimeout(() => allChecksRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 50);
+            }}
+            loading={allChecks.phase === "running"}
             disabled={busy || selectedModels.length === 0}
-            title="Send a tiny real request for every model call this setup makes (costs a little; results are reused for 30 days)"
+            title="Check every model call this setup makes against the live API. Results from the last 30 days are reused; only missing checks cost a little."
           >
-            Test models
+            Test all models
           </Button>
           <Button
             variant="secondary"
@@ -1110,26 +1127,31 @@ export function ModelConfigTab() {
 
       {panel === "quality" && <GenerationTuningPanel />}
 
-      {probeReport && (
-        <ModelProbeReport
-          report={probeReport}
-          running={probing}
-          onRerun={() => void runProbes({ scope: "all", force: true })}
+      {testAll && (
+        <ModelChecksPanel
+          ref={allChecksRef}
+          checks={allChecks}
+          title="All model calls in use"
+          onClose={() => setTestAll(false)}
         />
       )}
 
+      <ModelChecksPanel ref={checksRef} checks={checks} title="Checks before saving" />
+
       <AdminSaveBar
         dirty={dirty}
-        saving={saving}
-        saveDisabled={!ready || busy}
+        saving={saving || saveButton.loading}
+        saveDisabled={!ready || saveButton.disabled || (busy && !saveButton.loading)}
         saveTitle={
           !ready
             ? "Resolve pricing, assignments, and pending rate reviews before saving."
-            : undefined
+            : saveButton.title
         }
-        saveLabel="Save models & costs"
+        saveLabel={saving ? "Saving…" : saveButton.label}
+        status={saveButton.status}
         onSave={() => void onSave()}
         onDiscard={discard}
+        discardDisabled={checking}
       />
     </div>
   );

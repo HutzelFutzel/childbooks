@@ -195,7 +195,7 @@ import {
   type RawBatchCostItem,
 } from "../../books-frontend/src/core/config/costSuggestion";
 import { listProviderModels } from "./providers";
-import { ProbeGateError, assertModelChangesPass, probeModelChanges } from "./modelProbes";
+import { ProbeGateError, assertModelChangesPass, planModelChecks, runModelCheck } from "./modelProbes";
 import {
   generationTuningConfigSchema,
   normalizeGenerationTuningConfig,
@@ -508,7 +508,7 @@ export function registerAdminRoutes(app: Express): void {
 
   app.put("/admin/config/models", json, async (req: Request, res: Response) => {
     try {
-      await assertModelChangesPass({ uid: (req as AuthedRequest).uid!, config: normalizeModelConfig(modelConfigSchema.parse(req.body)) });
+      await assertModelChangesPass({ config: normalizeModelConfig(modelConfigSchema.parse(req.body)) });
       res.json(await saveModelConfig(req.body));
     } catch (err) {
       handleError(res, err);
@@ -544,32 +544,46 @@ export function registerAdminRoutes(app: Express): void {
         }
       }
       // Last gate: every call shape this setup introduces has to work against the live API.
-      await assertModelChangesPass({ uid: (req as AuthedRequest).uid!, config });
+      await assertModelChangesPass({ config });
       res.json(await saveModelSetup(req.body ?? {}));
     } catch (err) {
       handleError(res, err);
     }
   });
 
-  // Run the live compatibility probes without publishing. Body: { config?, tuning?,
-  // scope?: "changed" | "all", force?: boolean }. Missing config/tuning = what is published.
+  // Live model checks, the pre-step of every model save. Nothing is published here.
+  //   { mode: "plan", config?, tuning?, scope?: "changed" | "all", force? } → ProbeReport (free)
+  //   { mode: "run", config?, tuning?, signature, check }                    → ProbeCheck (one provider call)
+  // Missing config/tuning = what is published.
   app.post("/admin/config/models/probe", json, async (req: Request, res: Response) => {
     try {
-      const body = (req.body ?? {}) as { config?: unknown; tuning?: unknown; scope?: string; force?: boolean };
-      const config = body.config
-        ? normalizeModelConfig(modelConfigSchema.parse(body.config))
-        : await getModelConfig();
-      const tuning = body.tuning
-        ? normalizeGenerationTuningConfig(generationTuningConfigSchema.parse(body.tuning))
-        : undefined;
+      const body = (req.body ?? {}) as {
+        mode?: string;
+        config?: unknown;
+        tuning?: unknown;
+        scope?: string;
+        force?: boolean;
+        signature?: string;
+        check?: string;
+      };
+      const draft = {
+        config: body.config ? normalizeModelConfig(modelConfigSchema.parse(body.config)) : undefined,
+        tuning: body.tuning
+          ? normalizeGenerationTuningConfig(generationTuningConfigSchema.parse(body.tuning))
+          : undefined,
+      };
+      if (body.mode === "run") {
+        if (!body.signature || !body.check) {
+          res.status(400).json({ error: { message: "signature and check are required." } });
+          return;
+        }
+        res.json(
+          await runModelCheck({ ...draft, uid: (req as AuthedRequest).uid!, signature: body.signature, check: body.check }),
+        );
+        return;
+      }
       res.json(
-        await probeModelChanges({
-          uid: (req as AuthedRequest).uid!,
-          config,
-          tuning,
-          scope: body.scope === "all" ? "all" : "changed",
-          force: body.force === true,
-        }),
+        await planModelChecks({ ...draft, scope: body.scope === "all" ? "all" : "changed", force: body.force === true }),
       );
     } catch (err) {
       handleError(res, err);
@@ -604,7 +618,7 @@ export function registerAdminRoutes(app: Express): void {
     try {
       // A new quality or format is a new call shape for the bound image models.
       const tuning = normalizeGenerationTuningConfig(generationTuningConfigSchema.parse(req.body));
-      await assertModelChangesPass({ uid: (req as AuthedRequest).uid!, config: await getModelConfig(), tuning });
+      await assertModelChangesPass({ tuning });
       res.json(await saveGenerationTuningConfig(req.body));
     } catch (err) {
       handleError(res, err);

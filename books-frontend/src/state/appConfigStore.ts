@@ -15,7 +15,7 @@ import {
   normalizeModelConfig,
   type ModelConfig,
 } from "../core/config/modelConfig";
-import type { ProbeReport } from "../core/ai/modelProbe";
+import type { ProbeCheck, ProbeCheckName, ProbeReport } from "../core/ai/modelProbe";
 import {
   createDefaultArtStylesConfig,
   normalizeArtStylesConfig,
@@ -202,6 +202,12 @@ import {
   type QrAnalysisReport,
   type QrScanStats,
 } from "../core/config/qrCodes";
+
+/** A draft the live model checks run against; a missing part means "as published". */
+export interface ModelCheckDraft {
+  config?: ModelConfig;
+  tuning?: GenerationTuningConfig;
+}
 
 /** What the admin form sends to create, update, or preview a QR code. */
 export interface QrCodeInput {
@@ -640,13 +646,17 @@ interface AppConfigState {
   /** Atomically publish model routing and the matching private/public costs. */
   saveModelSetup: (config: ModelConfig, costs: ModelCostTable) => Promise<void>;
   /**
-   * Live compatibility probes for a draft model setup (nothing is published).
-   * `scope: "changed"` probes only what differs from the published setup.
+   * Which live model checks a draft needs before it can be saved (free: nothing
+   * is sent to a provider). A draft is a model setup, generation tuning, or both;
+   * what is missing means "as published". `scope: "all"` lists every call the
+   * setup makes, not only what changed.
    */
-  probeModels: (
-    config: ModelConfig,
+  planModelChecks: (
+    draft: ModelCheckDraft,
     opts?: { scope?: "changed" | "all"; force?: boolean },
   ) => Promise<ProbeReport>;
+  /** Run one live check (one provider call) and keep its result on the server. */
+  runModelCheck: (draft: ModelCheckDraft, signature: string, check: ProbeCheckName) => Promise<ProbeCheck>;
   saveArtStyles: (config: ArtStylesConfig) => Promise<ArtStylesConfig>;
   saveLayouts: (config: LayoutsConfig) => Promise<void>;
   loadGenerationTuning: () => Promise<GenerationTuningConfig>;
@@ -1400,12 +1410,22 @@ export const useAppConfigStore = create<AppConfigState>((set, get) => ({
     await putJson("/admin/config/models", config);
   },
 
-  async probeModels(config, opts = {}) {
+  async planModelChecks(draft, opts = {}) {
     return (await postJsonBody("/admin/config/models/probe", {
-      config,
+      ...draft,
+      mode: "plan",
       scope: opts.scope ?? "changed",
       force: opts.force === true,
     })) as ProbeReport;
+  },
+
+  async runModelCheck(draft, signature, check) {
+    return (await postJsonBody("/admin/config/models/probe", {
+      ...draft,
+      mode: "run",
+      signature,
+      check,
+    })) as ProbeCheck;
   },
 
   async saveModelSetup(config, costs) {

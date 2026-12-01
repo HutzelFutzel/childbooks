@@ -40,7 +40,9 @@ import {
   normalizeGenerationTuningConfig,
 } from "../books-frontend/src/core/config/generationTuning";
 import {
+  describeProbePlan,
   describeProbeProblems,
+  PROBE_CHECK_LABELS,
   planModelProbes,
   probeCallCount,
   runProbes,
@@ -103,7 +105,7 @@ for (const p of plans) {
   const what =
     p.kind === "text"
       ? `reasoning ${p.params.reasoning ?? "default"}${p.params.temperature !== undefined ? ` · temp ${p.params.temperature}` : ""}${p.vision ? " · vision" : ""}`
-      : `quality ${p.quality ?? "default"}${p.referenceEditing ? " · reference edit" : ""}${p.maskEditing ? ` · masked edit (${p.repairQuality ?? "default"})` : ""}`;
+      : describeProbePlan(p);
   console.log(`  ${p.kind.padEnd(5)} ${p.provider}:${p.modelId}  ${what}\n        ${p.actions.join(", ")}`);
 }
 if (!flag("yes")) {
@@ -167,6 +169,18 @@ const deps: ProbeDeps = {
     const value = await scope.run(s, fn);
     return { value, failedAttempts: s.failed };
   },
+  sampleImage: async () => {
+    const size = 1024;
+    const data = Buffer.alloc(size * size * 3, 255);
+    for (let y = 352; y < 672; y++) {
+      for (let x = 352; x < 672; x++) {
+        const i = (y * size + x) * 3;
+        data[i + 1] = 40;
+        data[i + 2] = 40;
+      }
+    }
+    return (await sharp(data, { raw: { width: size, height: size, channels: 3 } }).png().toBuffer()).toString("base64");
+  },
   holeMask: async (imageBase64) => {
     const page = Buffer.from(imageBase64, "base64");
     const { width = 1024, height = 1024 } = await sharp(page).metadata();
@@ -189,7 +203,7 @@ for (const r of results) {
   console.log(`${mark} ${r.provider}:${r.modelId}  (${r.actions.join(", ")})`);
   for (const c of r.checks) {
     const m = c.status === "pass" ? "✓" : c.status === "corrected" ? "!" : "✗";
-    console.log(`    ${m} ${c.name.padEnd(18)} ${(c.durationMs / 1000).toFixed(1)}s${c.detail ? `  ${c.detail}` : ""}`);
+    console.log(`    ${m} ${PROBE_CHECK_LABELS[c.name].padEnd(20)} ${(c.durationMs / 1000).toFixed(1)}s${c.detail ? `  ${c.detail}` : ""}`);
   }
 }
 const problems = describeProbeProblems(results);

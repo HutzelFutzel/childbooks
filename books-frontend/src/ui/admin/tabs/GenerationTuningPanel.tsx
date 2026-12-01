@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Gauge, RefreshCw, RotateCcw, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -24,6 +24,8 @@ import { useReadOnly } from "../../components/ReadOnlyContext";
 import { Select } from "../../components/Select";
 import { cn } from "../../lib/cn";
 import { EditorTabs } from "./products/parts";
+import { ModelChecksPanel, checkedSaveButton } from "./models/ModelChecksPanel";
+import { useModelChecks } from "./models/useModelChecks";
 
 const ACTION_COPY: Record<ImageActionId, { short: string; description: string }> = {
   anchorImage: {
@@ -123,6 +125,11 @@ export function GenerationTuningPanel() {
   }, [loadGenerationTuning]);
 
   const dirty = JSON.stringify(draft) !== JSON.stringify(generationTuning);
+  // A new quality or format is a new image call: it passes a live check before it is saved.
+  const checkDraft = useMemo(() => ({ tuning: draft }), [draft]);
+  const checks = useModelChecks({ draft: checkDraft, active: dirty && !readOnly });
+  const checksRef = useRef<HTMLDivElement>(null);
+  const saveButton = checkedSaveButton(checks, "Save image settings");
   const current = draft.actions[action];
   const selectedModel = resolveBoundImageModel(
     modelConfig,
@@ -193,12 +200,23 @@ export function GenerationTuningPanel() {
   };
 
   const save = async () => {
+    if (checks.phase === "needed" || checks.phase === "failed") {
+      checksRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      const passed = await checks.run();
+      if (!passed) {
+        toast.error("Not saved: a model check failed. The details are in the checks panel.");
+        return;
+      }
+    } else if (checks.phase !== "passed" && checks.phase !== "none-needed") {
+      return;
+    }
     setSaving(true);
     try {
       await saveGenerationTuning(draft);
       toast.success("Image generation settings saved.");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not save image settings.");
+      checks.replan();
     } finally {
       setSaving(false);
     }
@@ -706,20 +724,31 @@ export function GenerationTuningPanel() {
       </div>
 
       {!readOnly && dirty && (
-        <div className="flex items-center justify-end gap-2">
-          <span className="mr-auto text-sm text-ink-500">Unsaved image settings</span>
-          <Button variant="ghost" size="sm" disabled={saving} onClick={() => setDraft(generationTuning)}>
-            Discard
-          </Button>
-          <Button
-            size="sm"
-            loading={saving}
-            disabled={loading || Boolean(loadError)}
-            onClick={() => void save()}
-          >
-            Save image settings
-          </Button>
-        </div>
+        <>
+          <ModelChecksPanel ref={checksRef} checks={checks} title="Checks before saving" />
+          <div className="flex items-center justify-end gap-2">
+            <span className="mr-auto text-sm text-ink-500" aria-live="polite">
+              {saveButton.status.replace("Unsaved changes", "Unsaved image settings")}
+            </span>
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={saving || checks.phase === "running"}
+              onClick={() => setDraft(generationTuning)}
+            >
+              Discard
+            </Button>
+            <Button
+              size="sm"
+              loading={saving || saveButton.loading}
+              disabled={loading || Boolean(loadError) || saveButton.disabled}
+              title={saveButton.title}
+              onClick={() => void save()}
+            >
+              {saving ? "Saving…" : saveButton.label}
+            </Button>
+          </div>
+        </>
       )}
     </div>
   );

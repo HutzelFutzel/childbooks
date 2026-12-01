@@ -25,8 +25,16 @@ import { createDefaultModelConfig, type TextCallParams } from "../books-frontend
 import { createDefaultGenerationTuningConfig } from "../books-frontend/src/core/config/generationTuning";
 import {
   changedProbePlans,
+  checksFor,
+  plannedProbe,
   planModelProbes,
+  probeProblems,
+  receiptKey,
+  receiptUsable,
   runProbe,
+  runProbeCheck,
+  PROBE_RECEIPT_TTL_MS,
+  type ProbeCheck,
   type ProbeDeps,
 } from "../books-frontend/src/core/ai/modelProbe";
 import { ALL_IMAGE_ACTION_IDS, ALL_TEXT_ACTION_IDS } from "../books-frontend/src/core/ai/actions";
@@ -169,6 +177,31 @@ const hasTemperature = (model: string, params: TextCallParams) => "temperature" 
   check(textCapabilitiesFor("openai", "custom-gpt-6-wrapper").profile === "openai-chat", "Profile matching is not anchored.");
 }
 
+// --- The gate reads stored results: what counts, and what blocks a save ------------------------------
+{
+  const plan = planModelProbes(createDefaultModelConfig(), createDefaultGenerationTuningConfig()).find((p) => p.kind === "image")!;
+  const now = Date.now();
+  const at = (status: ProbeCheck["status"], age = 0): ProbeCheck => ({ name: "generate", status, durationMs: 1, at: now - age });
+  check(receiptUsable(at("pass"), now) && receiptUsable(at("corrected"), now), "A passing result was not accepted.");
+  check(!receiptUsable(at("fail"), now), "A failed result let a save through.");
+  check(!receiptUsable(at("pass", PROBE_RECEIPT_TTL_MS + 1), now), "An expired result let a save through.");
+
+  const names = checksFor(plan);
+  const allPassed = Object.fromEntries(names.map((n) => [receiptKey(plan.signature, n), { ...at("pass"), name: n }]));
+  check(probeProblems([plannedProbe(plan, allPassed)], now).length === 0, "A fully checked call shape still blocked the save.");
+  const oneMissing = { ...allPassed };
+  delete oneMissing[receiptKey(plan.signature, names[names.length - 1]!)];
+  const missing = probeProblems([plannedProbe(plan, oneMissing)], now);
+  check(missing.length === 1 && /not been checked/.test(missing[0]!), "An unchecked call did not block the save.");
+  const oneFailed = { ...allPassed, [receiptKey(plan.signature, names[0]!)]: { ...at("fail"), name: names[0]!, detail: "HTTP 400 — nope" } };
+  const failedProblems = probeProblems([plannedProbe(plan, oneFailed)], now);
+  check(failedProblems.length === 1 && /failed: HTTP 400/.test(failedProblems[0]!), "A failed call did not block the save with the provider's words.");
+  check(
+    plannedProbe(plan, allPassed).checks.every((c) => c.receipt) && plannedProbe(plan, {}).checks.every((c) => !c.receipt),
+    "Stored results were not attached to the checks they belong to.",
+  );
+}
+
 // --- GPT Image 2.6 has the 2.5 quality ladder --------------------------------------------------------
 {
   const levels = (id: string) => capabilitiesFor({ provider: "openai", id }).outputs.qualityLevels;
@@ -212,6 +245,7 @@ const hasTemperature = (model: string, params: TextCallParams) => "temperature" 
   const deps = (failedAttempts: string[] = []): ProbeDeps => ({
     credentials: () => ({ apiKey: "test" }),
     scoped: async (_params, fn) => ({ value: await fn(), failedAttempts }),
+    sampleImage: async () => "c2FtcGxl",
     holeMask: async () => "mask",
   });
   const textPlan = planModelProbes(moved, tuning).find((p) => p.kind === "text" && p.provider === "openai")!;
@@ -226,7 +260,8 @@ const hasTemperature = (model: string, params: TextCallParams) => "temperature" 
     const pass = await runProbe(visionPlan, deps());
     check(pass.status === "pass" && pass.checks.length === 3, "A working vision model did not pass all three checks.");
     const img = await runProbe(imagePlan, deps());
-    check(img.status === "pass" && img.checks.map((c) => c.name).join() === "generate,reference edit,masked edit", "The image checks were not all run.");
+    check(img.status === "pass" && img.checks.map((c) => c.name).join() === "generate,reference,mask", "The image checks were not all run.");
+    check((await runProbeCheck(textPlan, "generate", deps())).status === "fail", "A check that is not part of the call shape was run.");
     check((await runProbe(textPlan, deps(["400 temperature unsupported"]))).status === "corrected", "A pass after a refused attempt was not reported as a correction.");
     check((await runProbe(textPlan, { ...deps(), credentials: () => null })).status === "fail", "A missing API key passed.");
 
@@ -238,11 +273,17 @@ const hasTemperature = (model: string, params: TextCallParams) => "temperature" 
     text.generateStructured = async () => ({ ok: false, word: "" });
     check((await runProbe(textPlan, deps())).status === "fail", "A model that ignored the instruction passed.");
 
-    image.generateImage = async () => {
-      throw new ProviderError("Bad request", { kind: "invalid_request", provider: "openai", status: 400 });
+    // Checks are independent: each runs as its own request, so an edit does not
+    // depend on (or wait for) the generation — a masked-edit refusal stands alone.
+    image.generateImage = async (_c: unknown, req: { mask?: unknown }) => {
+      if (req.mask) throw new ProviderError("Bad request", { kind: "invalid_request", provider: "openai", status: 400, details: "mask is not supported" });
+      return { base64: "aW1n", mimeType: "image/png", model: "x" };
     };
-    const noImage = await runProbe(imagePlan, deps());
-    check(noImage.status === "fail" && noImage.checks.every((c) => c.status === "fail"), "Edits ran on an image that was never generated.");
+    const noMask = await runProbe(imagePlan, deps());
+    check(
+      noMask.status === "fail" && noMask.checks.map((c) => c.status).join() === "pass,pass,fail" && /mask/.test(noMask.checks[2]!.detail ?? ""),
+      "A refused masked edit was not reported on its own.",
+    );
   } finally {
     text.generateStructured = saved.s;
     text.generateText = saved.t;
