@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, type CSSProperties } from "react";
 import { EditableImage } from "./EditableImage";
 import { useEditMode } from "./editMode";
 import { EditableText } from "./EditableText";
@@ -10,7 +10,8 @@ import { useAppConfigStore } from "@/state/appConfigStore";
 import type { SiteTextSlot } from "@/core/config/siteContent";
 import type { SiteImagesMap, SiteTextMap } from "./content";
 import { GSAP_BREAKPOINTS, gsap, useGSAP } from "./gsap";
-import { BookCover } from "../components/BookCover";
+import { BookCover, bookCoverRatio, type BookCoverFormat } from "../components/BookCover";
+import { pageTrimInches } from "../../core/config/options";
 import { SHELF_SCOPE_STYLE, SHELF_STAND, WoodShelf } from "../components/WoodShelf";
 import { cn } from "../lib/cn";
 
@@ -28,6 +29,8 @@ const BOOKS: {
   defaultPillarBody: string;
   /** Colour of the HTML title laid over the cover's reserved sky area. */
   tone: Tone;
+  /** Print format. The landing page only shows the square one. */
+  format: BookCoverFormat;
 }[] = [
   {
     imageSlot: "books.cover1",
@@ -40,6 +43,7 @@ const BOOKS: {
     defaultPillarTitle: "Timeless themes",
     defaultPillarBody: "Bravery, kindness, friendship, and more.",
     tone: "light", // deep indigo night sky
+    format: "square",
   },
   {
     imageSlot: "books.cover2",
@@ -52,6 +56,7 @@ const BOOKS: {
     defaultPillarTitle: "Personalized for your child",
     defaultPillarBody: "Their name, appearance, and a story made just for them.",
     tone: "dark", // bright morning sky
+    format: "square",
   },
   {
     imageSlot: "books.cover3",
@@ -64,14 +69,23 @@ const BOOKS: {
     defaultPillarTitle: "Beautifully illustrated",
     defaultPillarBody: "Professional, consistent artwork throughout every page.",
     tone: "dark", // golden-hour sunset sky
+    format: "square",
   },
 ];
+
+/** Mobile: each book is one card wide; wider formats get proportionally wider cards (capped to the screen). */
+const CARD_BASE_IN = 8.5;
+const COLS_MOBILE = BOOKS.map(
+  (b) => `min(calc(min(78vw, 21rem) * ${pageTrimInches(b.format).widthIn / CARD_BASE_IN}), 88vw)`,
+).join(" ");
+/** md+: columns are weighted by real trim width, so books stand at true relative scale. */
+const COLS_DESKTOP = BOOKS.map((b) => `minmax(0, ${pageTrimInches(b.format).widthIn}fr)`).join(" ");
 
 /**
  * Phase 4 — "Our books": a split header, then three front-on hardcovers
  * standing on one light-oak shelf, each with its value pillar underneath.
  *
- * - **Covers** are {@link BookCover}s: the admin uploads a flat square image,
+ * - **Covers** are {@link BookCover}s: the admin uploads a flat image in the book's print format (square on the landing page),
  *   and the hardcover (rounded boards, hinge groove, sheen, shadows) is CSS.
  *   The title is crisp, editable HTML laid over the cover's reserved sky.
  * - **The shelf** is {@link WoodShelf}: one photographic oak board that spans
@@ -207,10 +221,14 @@ export function OurBooks({ images, text }: { images: SiteImagesMap; text: SiteTe
           <div
             data-books-shelf
             role="list"
-            style={SHELF_SCOPE_STYLE}
-            className={cn(
-              "grid w-max grid-cols-[repeat(3,min(78vw,21rem))] gap-x-5 md:w-auto md:grid-cols-3 md:gap-x-[2.2%]",
-            )}
+            style={
+              {
+                ...SHELF_SCOPE_STYLE,
+                "--books-cols-mobile": COLS_MOBILE,
+                "--books-cols-desktop": COLS_DESKTOP,
+              } as CSSProperties
+            }
+            className="grid w-max grid-cols-(--books-cols-mobile) gap-x-5 md:w-auto md:grid-cols-(--books-cols-desktop) md:gap-x-[2.2%]"
           >
             {/* One board under all three books (row 1, pinned to the bottom of the row). */}
             <WoodShelf
@@ -235,6 +253,7 @@ export function OurBooks({ images, text }: { images: SiteImagesMap; text: SiteTe
                     style={{ gridColumn: i + 1, gridRow: 1, paddingBottom: SHELF_STAND }}
                   >
                     <BookCover
+                      format={book.format}
                       data-book-cover
                       // The book holds still while an admin is dropping an image onto it.
                       interactive={!editing}
@@ -245,6 +264,7 @@ export function OurBooks({ images, text }: { images: SiteImagesMap; text: SiteTe
                         editing || !url ? (
                           <EditableImage
                             slotId={book.imageSlot}
+                            ratio={bookCoverRatio(book.format)}
                             serverUrl={asset?.imageUrl}
                             alt={asset?.alt}
                             // pt keeps the empty-slot placeholder label below the title overlay; the

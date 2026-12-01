@@ -10,10 +10,26 @@ import {
   useTransform,
 } from "framer-motion";
 import { useState, type ComponentProps, type PointerEvent, type ReactNode } from "react";
+import { BOOK_SIZES, pageTrimInches, type BookSize } from "../../core/config/options";
 import { cn } from "../lib/cn";
 
+/** The print formats a cover can take: 8.5×8.5 `square`, 11×8.5 `landscape`, 8.5×11 `portrait`. */
+export type BookCoverFormat = BookSize;
+export const BOOK_COVER_FORMATS: readonly BookCoverFormat[] = BOOK_SIZES.map((b) => b.id);
+
+/** Trim width ÷ height of a format, as a CSS `aspect-ratio` value (e.g. `"11 / 8.5"`). */
+export function bookCoverRatio(format: BookCoverFormat): string {
+  const { widthIn, heightIn } = pageTrimInches(format);
+  return `${widthIn} / ${heightIn}`;
+}
+
 export interface BookCoverProps extends Omit<ComponentProps<"div">, "children"> {
-  /** URL of the cover artwork (square). It fills the whole front board. */
+  /**
+   * Print format, which sets the cover's proportions. Defaults to `square`.
+   * The artwork should be made for this format; it is cropped to fill the board.
+   */
+  format?: BookCoverFormat;
+  /** URL of the cover artwork. It fills the whole front board. */
   src?: string | null;
   /** Alt text for the artwork. Pass `""` if the cover is decorative. */
   alt?: string;
@@ -45,7 +61,8 @@ const TILT_Y = 9;
 const TILT_X = 6;
 
 /**
- * Front-on square hardcover, built from one image URL.
+ * Front-on hardcover, built from one image URL, in any supported print format
+ * (square, landscape or portrait).
  *
  * The art is the only thing you supply. The object around it is CSS: softly
  * rounded boards, a cloth hinge groove near the spine, a diagonal sheen, a lit
@@ -61,12 +78,15 @@ const TILT_X = 6;
  * settles, and interrupting it midway never snaps. Touch, reduced-motion and
  * the admin editor get no hover motion.
  *
- * The component is a plain block that fills its parent's width and is always
- * square. It is also a size container, so overlay content can use `cqw` units.
+ * The component is a plain block that fills its parent's width; its height
+ * follows the format. To stand books of different formats side by side at true
+ * relative scale, give each parent a width proportional to its trim width (see
+ * `pageTrimInches`): equal heights per inch then fall out automatically. It is also a size container, so overlay content can use `cqw` units.
  * The hover transform lives on an inner element, so a parent can still tween
  * the outer one (e.g. GSAP entrance) without conflict.
  */
 export function BookCover({
+  format = "square",
   src,
   alt = "",
   sizes = "(max-width: 768px) 78vw, 380px",
@@ -168,8 +188,9 @@ export function BookCover({
       />
 
       <motion.div
-        className="relative aspect-square overflow-hidden bg-[#f6efe2] [container-type:inline-size]"
+        className="relative overflow-hidden bg-[#f6efe2] [container-type:inline-size]"
         style={{
+          aspectRatio: bookCoverRatio(format),
           borderRadius: "3px 5px 5px 3px",
           boxShadow,
           y,
