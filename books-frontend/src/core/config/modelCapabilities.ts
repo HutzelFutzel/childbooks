@@ -352,9 +352,12 @@ const MODEL_PROFILES: {
       outputs: { backgrounds: ["opaque", "transparent", "auto"] },
     },
   },
+  // Sunburst/Flare from 2.5 on (2.6 documents the same quality ladder). A later
+  // minor version inherits these until a profile below says otherwise; the
+  // profile names keep "v2.5" because they name the family, not the release.
   {
     provider: "openai",
-    match: /^gpt-image-2\.5-(?:flare|sunburst)(?:$|-)/,
+    match: /^gpt-image-2\.(?:[5-9]|\d{2,})-(?:flare|sunburst)(?:$|-)/,
     priority: 30,
     caps: {
       profile: "openai-images-v2.5",
@@ -365,13 +368,13 @@ const MODEL_PROFILES: {
   },
   {
     provider: "openai",
-    match: /^gpt-image-2\.5-flare(?:$|-)/,
+    match: /^gpt-image-2\.(?:[5-9]|\d{2,})-flare(?:$|-)/,
     priority: 40,
     caps: { profile: "openai-images-v2.5-flare", traits: { latency: "fast" } },
   },
   {
     provider: "openai",
-    match: /^gpt-image-2\.5-sunburst(?:$|-)/,
+    match: /^gpt-image-2\.(?:[5-9]|\d{2,})-sunburst(?:$|-)/,
     priority: 40,
     caps: {
       profile: "openai-images-v2.5-sunburst",

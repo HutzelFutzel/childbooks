@@ -17,7 +17,7 @@
  *      the browser can't download a single generated image (credential-free
  *      preflight probe; `yarn setCors` fixes it).
  *
- * Run automatically by `yarn deploy` (scripts/deploy.mjs). In CI:
+ * Run automatically by `yarn deploy:local` (scripts/deploy.mjs). In CI:
  *   node scripts/check-env.mjs --no-secrets   # config-file checks only
  */
 import { readFileSync, existsSync } from "node:fs";
@@ -96,7 +96,7 @@ if (!existsSync(APP_HOSTING_PATH)) {
 // ---- 1b. Storage bucket CORS -------------------------------------------------
 // The client downloads every generated image straight from the bucket, so a
 // missing CORS policy silently blanks the whole studio. Credential-free probe
-// (a plain preflight), so this also runs in CI. `yarn deploy` repairs it.
+// (a plain preflight), so this also runs in CI. `yarn deploy:local` repairs it.
 
 console.log("\n▶ Storage bucket CORS");
 {

@@ -6,13 +6,25 @@ name: CI
 # the live site, because App Hosting builds and rolls out `main` on its own
 # trigger seconds after a push, without waiting for any workflow here.
 on:
+  # `develop` collects changes between releases; `main` deploys. Both get CI,
+  # so nothing reaches `main` that `develop` hasn't already checked.
   pull_request:
-    branches: [main]
+    branches: [main, develop]
   push:
-    branches: [main]
+    branches: [main, develop]
+  # The Release workflow runs these exact checks on the develop commit it is
+  # about to put on main (`ref`), before anything is merged.
+  workflow_call:
+    inputs:
+      ref:
+        description: Commit to check out and verify.
+        required: false
+        type: string
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # A release's verification is keyed by the commit it checks, so a push to
+  # develop (which cancels older CI runs on develop) can never cancel it.
+  group: ci-${{ github.event_name }}-${{ inputs.ref || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -22,6 +34,10 @@ jobs:
       SLACK_CI_WEBHOOK_URL: ${{ secrets.SLACK_CI_WEBHOOK_URL }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Empty on push/pull_request (the default checkout); the exact commit
+          # under release when called by release.yml.
+          ref: ${{ inputs.ref }}
 
       - uses: actions/setup-node@v4
         with:
@@ -75,6 +91,12 @@ jobs:
       # rest of the guide's offline checks.
       - name: Check guide invariants
         run: yarn check:guide
+
+      # One request shape for every model generation: reasoning levels snapped to
+      # what each model takes, temperature kept off models that refuse it, refusals
+      # learned once, and the admin publish gate probing exactly what changes.
+      - name: Check text-model compatibility
+        run: yarn check:text-models
 
       # Editing a page after drawing starts: the page plan's edits, and the book's
       # art style held out of reach of every page's text and prompt.

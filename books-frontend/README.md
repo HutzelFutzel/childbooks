@@ -136,7 +136,7 @@ config. Two production prerequisites are easy to miss:
 
    Add every origin the app is served from to `cors.json`. The script reads the
    bucket from `NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET` in `apphosting.yaml`, so it
-   can't drift onto the legacy `<project>.appspot.com` bucket. `yarn deploy`
+   can't drift onto the legacy `<project>.appspot.com` bucket. `yarn deploy:local`
    re-applies the policy whenever the live bucket is missing it, and
    `yarn check:env` warns when an origin is blocked.
 

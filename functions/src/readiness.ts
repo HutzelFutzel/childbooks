@@ -320,7 +320,7 @@ export async function goLiveReadiness(env: BillingEnv = "live"): Promise<Readine
           ? "The live secrets aren't injected into this deployment, so live mode can't work."
           : `No Stripe secret key is configured for ${env}.`,
         liveHint
-          ? "Add the live keys (firebase functions:secrets:set STRIPE_LIVE_SECRET_KEY …), set LIVE_ENABLED=true in functions/.env.<projectId>, then `yarn deploy`."
+          ? "Add the live keys (firebase functions:secrets:set STRIPE_LIVE_SECRET_KEY …), set LIVE_ENABLED=true in functions/.env.<projectId>, then `yarn deploy --redeploy`."
           : `Set STRIPE_${env === "live" ? "LIVE" : "SANDBOX"}_SECRET_KEY as a function secret.`,
       ),
     ];

@@ -33,6 +33,8 @@ export { onGenerationJob, runFanTask, runTextTask, reapStuckJobs } from "./jobs"
 // book uses it (its own queue, never billed), and the daily removal of candidate
 // styles no book ever drew with.
 export { runStyleReference } from "./styleReference";
+// Live model checks before a model change is published: one task per provider call.
+export { runModelCheckText, runModelCheckImage } from "./modelCheckRuns";
 export { cleanupStyleCandidates } from "./styleJobs";
 
 // Scheduled cleanup of stale anonymous (guest) accounts + their data.

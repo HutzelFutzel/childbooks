@@ -28,11 +28,9 @@ import type { ProviderId } from "../../books-frontend/src/core/config/options";
 import { ALL_IMAGE_ACTION_IDS, type ImageActionId } from "../../books-frontend/src/core/ai/actions";
 import type { ImageTier, TextCallParams } from "../../books-frontend/src/core/config/modelConfig";
 import {
-  applyTextParams,
-  clampReasoning,
-  geminiModelFromUrl,
-  isReasoningRejection,
-  noteReasoningRejected,
+  learnFromRejection,
+  prepareTextRequest,
+  type PreparedTextRequest,
 } from "../../books-frontend/src/core/providers/textParams";
 import {
   NON_BILLABLE_GENERATION_STEPS,
@@ -499,10 +497,15 @@ export async function meteredFetch(url: string, init?: RequestInit): Promise<Res
     provider && imageGeneration ? await acquireImageSlot() : null;
   // Start the timeout clock only once the request actually goes out (time
   // spent queued in the semaphore must not eat into the request budget).
-  const params = provider && !imageGeneration ? paramsStorage.getStore() : undefined;
+  // Every text request is prepared, with or without per-action parameters: what
+  // a model refuses (a reasoning level, `temperature` on a reasoning model) is
+  // left out even when the call site wrote it.
+  const params = provider && !imageGeneration ? paramsStorage.getStore() ?? {} : undefined;
   const unparamedBody = typeof init?.body === "string" ? init.body : undefined;
-  if (provider && params && typeof init?.body === "string") {
-    init = { ...init, body: applyTextParams(provider, url, init.body, params) };
+  let prepared: PreparedTextRequest | undefined;
+  if (provider && params && unparamedBody !== undefined) {
+    prepared = prepareTextRequest(provider, url, unparamedBody, params);
+    init = { ...init, body: prepared.body };
   }
   const timeoutMs = provider
     ? imageGeneration
@@ -564,24 +567,21 @@ export async function meteredFetch(url: string, init?: RequestInit): Promise<Res
     const body = await res.clone().text().catch(() => "");
     const message = providerMessage(body);
     failed(`${res.status} ${message}`.trim(), res.status);
-    // The model refused the reasoning level the admin chose. Remember the refusal and ask once more
-    // one level up: a setting that fits is a better answer than a failed turn, and the failure above
-    // is still logged so the configuration can be corrected.
-    if (provider === "google" && params?.reasoning && unparamedBody !== undefined && isReasoningRejection(res.status, message)) {
-      const model = geminiModelFromUrl(url);
-      if (noteReasoningRejected(model, clampReasoning(model, params.reasoning))) {
-        const retried = { ...init, body: applyTextParams(provider, url, unparamedBody, params) };
-        if (collector) collector.stats.calls += 1;
-        try {
-          res = await fetch(url, { ...retried, signal });
-        } catch (err) {
-          failed(err instanceof Error ? err.message : String(err));
-          throw err;
-        }
-        if (!res.ok) {
-          const again = await res.clone().text().catch(() => "");
-          failed(`${res.status} ${providerMessage(again)}`.trim(), res.status);
-        }
+    // The model refused a setting it was sent (a reasoning level, `temperature`). Remember the
+    // refusal and ask once more without it: a setting that fits is a better answer than a failed
+    // turn, and the failure above is still logged so the configuration can be corrected.
+    if (provider && params && prepared && unparamedBody !== undefined && learnFromRejection(provider, prepared, res.status, message)) {
+      const retried = { ...init, body: prepareTextRequest(provider, url, unparamedBody, params).body };
+      if (collector) collector.stats.calls += 1;
+      try {
+        res = await fetch(url, { ...retried, signal });
+      } catch (err) {
+        failed(err instanceof Error ? err.message : String(err));
+        throw err;
+      }
+      if (!res.ok) {
+        const again = await res.clone().text().catch(() => "");
+        failed(`${res.status} ${providerMessage(again)}`.trim(), res.status);
       }
     }
   }

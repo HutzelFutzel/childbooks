@@ -5,150 +5,274 @@
  * names it differently. This runs on the serialized body just before the HTTP
  * call, so pipeline functions never thread reasoning levels through their
  * signatures, and a body this does not recognize passes through untouched.
+ *
+ * Nothing here tests a model id. What a model accepts comes from
+ * `config/textModelCapabilities.ts` (written-down knowledge) and from the
+ * corrections below (knowledge learned from the API's own refusals), so the
+ * same request builder serves GPT-4o, GPT-5, GPT-6 and whatever ships next.
  */
 import type { ProviderId } from "../config/options";
-import type { ReasoningEffort, TextCallParams } from "../config/modelConfig";
+import type { TextCallParams } from "../config/modelConfig";
+import {
+  REASONING_EFFORTS,
+  reasoningRank,
+  textCapabilitiesFor,
+  type ReasoningEffort,
+  type TextModelCapabilities,
+} from "../config/textModelCapabilities";
 
-const REASONING_ORDER: readonly ReasoningEffort[] = ["none", "minimal", "low", "medium", "high"];
+// ---- Learned corrections -------------------------------------------------------------------
+
+interface Learned {
+  /** Lowest level the model took after refusing a lower one. */
+  floor?: ReasoningEffort;
+  /** The model refused the reasoning field itself. */
+  noReasoning?: boolean;
+  /** The model refused `temperature` / `top_p`. */
+  noSampling?: boolean;
+}
+
+/** Corrections per model, for the life of this process. */
+const learned = new Map<string, Learned>();
+
+const key = (provider: ProviderId, model: string) => `${provider}:${model.trim().toLowerCase()}`;
+
+/** Shipped capabilities with this process's learned corrections applied. */
+export function effectiveTextCapabilities(provider: ProviderId, model: string): TextModelCapabilities {
+  const caps = textCapabilitiesFor(provider, model);
+  const fix = learned.get(key(provider, model));
+  if (!fix) return caps;
+  let levels = caps.reasoningLevels;
+  if (fix.noReasoning) levels = [];
+  else if (fix.floor) levels = levels.filter((l) => reasoningRank(l) >= reasoningRank(fix.floor!));
+  return {
+    ...caps,
+    reasoningWire: levels.length ? caps.reasoningWire : "none",
+    reasoningLevels: levels,
+    sampling: fix.noSampling ? "never" : caps.sampling,
+  };
+}
 
 /**
- * The lowest reasoning level a model accepts, where it is known not to be `minimal`.
- *
- * The admin picks a model and a reasoning level separately, and nothing else says
- * they fit: `gemini-3.8-flash` answers a `minimal` thinking level with a 400, which
- * took every short guide line down with it. The table is the written-down part of
- * what is known; {@link noteReasoningRejected} is the part learned from the API's
- * own refusals, so a model not in the table costs one failed call, not a failure
- * for every call afterwards.
+ * The level a request for `level` is sent at: the nearest level the model takes,
+ * rounding up (a model that cannot think less is asked to think a little more),
+ * or its highest when it cannot think as hard as asked. `undefined` when the
+ * model has no reasoning control, so the field is left out.
  */
-const REASONING_FLOOR: readonly { match: RegExp; floor: ReasoningEffort }[] = [{ match: /gemini-3\.[8-9]/, floor: "low" }];
-
-/** Floors learned from a provider's refusal, per model, for the life of this process. */
-const learnedFloor = new Map<string, ReasoningEffort>();
-
-function rank(level: ReasoningEffort): number {
-  return REASONING_ORDER.indexOf(level);
+export function clampReasoning(provider: ProviderId, model: string, level: ReasoningEffort): ReasoningEffort | undefined {
+  const levels = effectiveTextCapabilities(provider, model).reasoningLevels;
+  if (!levels.length) return undefined;
+  return levels.find((l) => reasoningRank(l) >= reasoningRank(level)) ?? levels[levels.length - 1];
 }
 
-/** The lowest level this model is known to take, or `none` when nothing says otherwise. */
-export function reasoningFloor(model: string): ReasoningEffort {
-  const known = REASONING_FLOOR.find((entry) => entry.match.test(model))?.floor ?? "none";
-  const learned = learnedFloor.get(model) ?? "none";
-  return rank(learned) > rank(known) ? learned : known;
+/** The lowest level this model takes, or `undefined` when it has no reasoning control. */
+export function reasoningFloor(provider: ProviderId, model: string): ReasoningEffort | undefined {
+  return effectiveTextCapabilities(provider, model).reasoningLevels[0];
 }
 
-/** A requested level, raised to the lowest one the model takes. */
-export function clampReasoning(model: string, level: ReasoningEffort): ReasoningEffort {
-  const floor = reasoningFloor(model);
-  return rank(level) < rank(floor) ? floor : level;
+/** Whether `temperature` / `top_p` may go out with a request sent at this reasoning level. */
+export function samplingAllowed(provider: ProviderId, model: string, sentReasoning: ReasoningEffort | undefined): boolean {
+  const { sampling } = effectiveTextCapabilities(provider, model);
+  if (sampling === "always") return true;
+  // Unsent means the model's own default, which is not `none` for any model that has this rule.
+  return sampling === "reasoningOff" && sentReasoning === "none";
 }
+
+const REFUSAL = /not supported|unsupported|does not support|invalid|not allowed|only the default/i;
 
 /** Whether a provider error says the thinking setting, not the request, was the problem. */
 export function isReasoningRejection(status: number, message: string): boolean {
-  return status === 400 && /thinking|reasoning/i.test(message) && /not supported|unsupported|invalid|not allowed/i.test(message);
+  return status === 400 && /thinking|reasoning/i.test(message) && REFUSAL.test(message);
 }
 
+/** Whether a provider error refused a sampling parameter. */
+export function isSamplingRejection(status: number, message: string): boolean {
+  return status === 400 && /temperature|top_p|top_logprobs|logprobs/i.test(message) && REFUSAL.test(message);
+}
+
+/** The parameter itself is unknown to the model, as opposed to one of its values. */
+const UNKNOWN_PARAMETER = /unsupported parameter|unknown (?:parameter|name|field)|unrecognized/i;
+
 /**
- * Remember that a model refused a level, so the next request starts one step higher.
+ * Remember that a model refused a level, so the next request starts at the next level it takes.
  * Returns false when there is no higher level to try (the retry would change nothing).
  */
-export function noteReasoningRejected(model: string, tried: ReasoningEffort): boolean {
-  // `none` and `minimal` are the same request to a Gemini 3 model (there is no "off"), so a refusal of
-  // either moves past both: asking again at the other would fail the same way.
-  const next = REASONING_ORDER[rank(tried === "none" ? "minimal" : tried) + 1];
+export function noteReasoningRejected(provider: ProviderId, model: string, tried: ReasoningEffort): boolean {
+  const levels = effectiveTextCapabilities(provider, model).reasoningLevels;
+  const next = levels.find((l) => reasoningRank(l) > reasoningRank(tried));
   if (!next) return false;
-  learnedFloor.set(model, next);
+  learned.set(key(provider, model), { ...learned.get(key(provider, model)), floor: next });
   return true;
 }
 
-/** Gemini 3 thinking levels. There is no "off"; `minimal` is the floor. */
+/** What a prepared request carried, so a refusal can be traced back to the setting that caused it. */
+export interface PreparedTextRequest {
+  body: string;
+  /** The model the request names, when it is a text request this module understood. */
+  model?: string;
+  /** The reasoning level sent, if any. */
+  reasoning?: ReasoningEffort;
+  /** Whether `temperature` / `top_p` went out. */
+  sampling: boolean;
+}
+
+/**
+ * Learn from a refused request. Returns true when the same request, prepared again,
+ * would differ — i.e. one retry is worth making. Each correction is made once per
+ * model and process, so a model nobody wrote down costs one failed call, not one
+ * failure per call.
+ */
+export function learnFromRejection(
+  provider: ProviderId,
+  sent: PreparedTextRequest,
+  status: number,
+  message: string,
+): boolean {
+  if (!sent.model || status !== 400) return false;
+  const k = key(provider, sent.model);
+  if (sent.sampling && isSamplingRejection(status, message)) {
+    learned.set(k, { ...learned.get(k), noSampling: true });
+    return true;
+  }
+  if (sent.reasoning && isReasoningRejection(status, message)) {
+    if (UNKNOWN_PARAMETER.test(message)) {
+      learned.set(k, { ...learned.get(k), noReasoning: true });
+      return true;
+    }
+    return noteReasoningRejected(provider, sent.model, sent.reasoning);
+  }
+  return false;
+}
+
+/** Forget learned corrections (tests). */
+export function resetLearnedTextCapabilities(): void {
+  learned.clear();
+}
+
+// ---- Wire mapping --------------------------------------------------------------------------
+
+/** Gemini 3 thinking levels. Our upper levels have no Gemini equivalent beyond `high`. */
 const GEMINI_LEVEL: Record<ReasoningEffort, string> = {
   none: "minimal",
   minimal: "minimal",
   low: "low",
   medium: "medium",
   high: "high",
+  xhigh: "high",
+  max: "high",
 };
 
-/** Gemini 2.5 thinking budgets in tokens. Pro models refuse 0. */
+/** Gemini 2.5 thinking budgets in tokens (24 576 is the Flash ceiling). */
 const GEMINI_BUDGET: Record<ReasoningEffort, number> = {
   none: 0,
   minimal: 512,
   low: 1_024,
   medium: 4_096,
   high: 16_384,
+  xhigh: 24_576,
+  max: 24_576,
 };
-
-function isGemini3(model: string): boolean {
-  return /gemini-(3|[4-9])/.test(model);
-}
-
-function isGemini25(model: string): boolean {
-  return /gemini-2\.5/.test(model);
-}
-
-/** OpenAI families that accept `reasoning_effort`. */
-function acceptsReasoningEffort(model: string): boolean {
-  return /^(gpt-(5|6|7)|o\d)/.test(model);
-}
 
 export function geminiModelFromUrl(url: string): string {
   return /models\/([^:/?]+)/.exec(url)?.[1] ?? "";
 }
 
 /**
- * The same request with the parameters applied. Never throws: a body that is
- * not JSON, or not a text request, comes back unchanged.
+ * The request with the parameters applied and everything the model would refuse
+ * left out. Never throws: a body that is not JSON, or not a text request, comes
+ * back unchanged.
  */
-export function applyTextParams(
+export function prepareTextRequest(
   provider: ProviderId,
   url: string,
   body: string,
   params: TextCallParams,
-): string {
+): PreparedTextRequest {
+  const untouched: PreparedTextRequest = { body, sampling: false };
   let json: Record<string, unknown>;
   try {
     json = JSON.parse(body) as Record<string, unknown>;
   } catch {
-    return body;
+    return untouched;
   }
-  if (!json || typeof json !== "object") return body;
+  if (!json || typeof json !== "object") return untouched;
 
   if (provider === "google") {
-    if (!url.includes(":generateContent") && !url.includes(":streamGenerateContent")) return body;
+    if (!url.includes(":generateContent") && !url.includes(":streamGenerateContent")) return untouched;
     const model = geminiModelFromUrl(url);
-    if (model.includes("image")) return body;
+    if (model.includes("image")) return untouched;
+    const caps = effectiveTextCapabilities(provider, model);
     const config = { ...((json.generationConfig as Record<string, unknown> | undefined) ?? {}) };
-    if (params.temperature !== undefined) config.temperature = params.temperature;
     if (params.maxOutputTokens !== undefined) config.maxOutputTokens = params.maxOutputTokens;
-    if (params.reasoning) {
-      const reasoning = clampReasoning(model, params.reasoning);
-      if (isGemini3(model)) {
-        config.thinkingConfig = { thinkingLevel: GEMINI_LEVEL[reasoning] };
-      } else if (isGemini25(model)) {
-        const budget = GEMINI_BUDGET[reasoning];
-        config.thinkingConfig = { thinkingBudget: model.includes("pro") ? Math.max(128, budget) : budget };
-      }
+    const reasoning = params.reasoning ? clampReasoning(provider, model, params.reasoning) : undefined;
+    if (reasoning && caps.reasoningWire === "gemini-level") {
+      config.thinkingConfig = { thinkingLevel: GEMINI_LEVEL[reasoning] };
+    } else if (reasoning && caps.reasoningWire === "gemini-budget") {
+      config.thinkingConfig = { thinkingBudget: GEMINI_BUDGET[reasoning] };
+    }
+    const sampling = samplingAllowed(provider, model, reasoning);
+    if (sampling) {
+      if (params.temperature !== undefined) config.temperature = params.temperature;
+    } else {
+      delete config.temperature;
+      delete config.topP;
+      delete config.topK;
     }
     json.generationConfig = config;
-    return JSON.stringify(json);
+    return {
+      body: JSON.stringify(json),
+      model,
+      ...(reasoning && caps.reasoningWire !== "none" ? { reasoning } : {}),
+      sampling: sampling && config.temperature !== undefined,
+    };
   }
 
   if (provider === "openai") {
-    if (!url.includes("/chat/completions") && !url.includes("/responses")) return body;
+    const responses = url.includes("/responses");
+    if (!url.includes("/chat/completions") && !responses) return untouched;
     const model = typeof json.model === "string" ? json.model : "";
-    if (model.includes("image")) return body;
-    if (params.temperature !== undefined) json.temperature = params.temperature;
+    if (!model || model.includes("image")) return untouched;
+    const caps = effectiveTextCapabilities(provider, model);
     if (params.maxOutputTokens !== undefined) {
-      if (url.includes("/responses")) json.max_output_tokens = params.maxOutputTokens;
+      if (responses) json.max_output_tokens = params.maxOutputTokens;
       else json.max_completion_tokens = params.maxOutputTokens;
     }
-    if (params.reasoning && acceptsReasoningEffort(model)) {
-      if (url.includes("/responses")) json.reasoning = { effort: params.reasoning };
-      else json.reasoning_effort = params.reasoning;
+    const reasoning =
+      params.reasoning && caps.reasoningWire === "openai-effort"
+        ? clampReasoning(provider, model, params.reasoning)
+        : undefined;
+    // Re-derived whenever we own the field, so a learned refusal also strips a level the caller wrote itself.
+    if (params.reasoning !== undefined || caps.reasoningWire === "none") {
+      delete json.reasoning_effort;
+      if (responses) delete json.reasoning;
     }
-    return JSON.stringify(json);
+    if (reasoning) {
+      if (responses) json.reasoning = { effort: reasoning };
+      else json.reasoning_effort = reasoning;
+    }
+    const sampling = samplingAllowed(provider, model, reasoning);
+    if (sampling) {
+      if (params.temperature !== undefined) json.temperature = params.temperature;
+    } else {
+      delete json.temperature;
+      delete json.top_p;
+      delete json.logprobs;
+      delete json.top_logprobs;
+    }
+    return {
+      body: JSON.stringify(json),
+      model,
+      ...(reasoning ? { reasoning } : {}),
+      sampling: sampling && (json.temperature !== undefined || json.top_p !== undefined),
+    };
   }
 
-  return body;
+  return untouched;
 }
+
+/** {@link prepareTextRequest}, body only. */
+export function applyTextParams(provider: ProviderId, url: string, body: string, params: TextCallParams): string {
+  return prepareTextRequest(provider, url, body, params).body;
+}
+
+export { REASONING_EFFORTS, type ReasoningEffort };

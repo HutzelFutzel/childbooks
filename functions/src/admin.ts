@@ -194,7 +194,20 @@ import {
   type ModelResolutionResult,
   type RawBatchCostItem,
 } from "../../books-frontend/src/core/config/costSuggestion";
-import { listProviderModels } from "./providers";
+import { activeModelsNotLive, listProviderModels } from "./providers";
+import { ProbeGateError, assertModelChangesPass, planModelChecks, runModelCheck } from "./modelProbes";
+import { dismissCheckRun, resumeCheckRun, startCheckRun, stopCheckRun } from "./modelCheckRuns";
+import { MODEL_CHECK_TARGETS, type ModelCheckTarget } from "../../books-frontend/src/core/ai/modelProbe";
+import { modelCostTableSchema } from "../../books-frontend/src/core/config/modelCosts";
+
+function checkTarget(value: unknown): ModelCheckTarget {
+  if ((MODEL_CHECK_TARGETS as readonly unknown[]).includes(value)) return value as ModelCheckTarget;
+  throw new Error(`target must be one of ${MODEL_CHECK_TARGETS.join(", ")}.`);
+}
+import {
+  generationTuningConfigSchema,
+  normalizeGenerationTuningConfig,
+} from "../../books-frontend/src/core/config/generationTuning";
 import { getAuth } from "firebase-admin/auth";
 import { recipientForUid, sendTemplatedEmail } from "./email/service";
 import { emailConfigured } from "./email/sender";
@@ -447,6 +460,11 @@ function activeEnv(): FulfillmentEnv {
 }
 
 function handleError(res: Response, err: unknown): void {
+  if (err instanceof ProbeGateError) {
+    // Nothing was published. The report says which model, which action and which call failed.
+    res.status(422).json({ error: { message: err.message }, probe: err.report });
+    return;
+  }
   if (err instanceof ZodError) {
     res.status(400).json({ error: { message: "Invalid configuration.", issues: err.issues } });
     return;
@@ -498,6 +516,7 @@ export function registerAdminRoutes(app: Express): void {
 
   app.put("/admin/config/models", json, async (req: Request, res: Response) => {
     try {
+      await assertModelChangesPass({ config: normalizeModelConfig(modelConfigSchema.parse(req.body)) });
       res.json(await saveModelConfig(req.body));
     } catch (err) {
       handleError(res, err);
@@ -507,36 +526,103 @@ export function registerAdminRoutes(app: Express): void {
   app.put("/admin/config/model-setup", json, async (req: Request, res: Response) => {
     try {
       const config = normalizeModelConfig(modelConfigSchema.parse(req.body?.config));
-      const refs = activeModels(config);
-      const catalogs = new Map<ProviderId, Awaited<ReturnType<typeof listProviderModels>>>();
-      for (const provider of [...new Set(refs.map((model) => model.provider))]) {
-        catalogs.set(provider, await listProviderModels(provider));
+      const notLive = await activeModelsNotLive(config);
+      if (notLive) {
+        res.status(400).json({ error: { message: notLive } });
+        return;
       }
-      for (const ref of refs) {
-        const live = catalogs
-          .get(ref.provider)
-          ?.find((model) => model.id.toLowerCase() === ref.modelId.toLowerCase());
-        if (!live) {
-          res.status(400).json({
-            error: { message: `${ref.provider}:${ref.modelId} is not in the provider's live model catalog.` },
-          });
-          return;
-        }
-        const classified = classifyModel(ref.provider, live);
-        if (!classified || classified.modality !== ref.modality) {
-          res.status(400).json({
-            error: {
-              message: `${ref.provider}:${ref.modelId} cannot be used as a ${ref.modality} model.`,
-            },
-          });
-          return;
-        }
-      }
+      // Last gate: every call shape this setup introduces has to work against the live API.
+      await assertModelChangesPass({ config });
       res.json(await saveModelSetup(req.body ?? {}));
     } catch (err) {
       handleError(res, err);
     }
   });
+
+  // Live model checks, the pre-step of every model save. Nothing is published here.
+  //   { mode: "plan", config?, tuning?, scope?: "changed" | "all", force? } → ProbeReport (free)
+  //   { mode: "run", config?, tuning?, signature, check }                    → ProbeCheck (one provider call)
+  // Missing config/tuning = what is published.
+  app.post("/admin/config/models/probe", json, async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as {
+        mode?: string;
+        config?: unknown;
+        tuning?: unknown;
+        scope?: string;
+        force?: boolean;
+        signature?: string;
+        check?: string;
+      };
+      const draft = {
+        config: body.config ? normalizeModelConfig(modelConfigSchema.parse(body.config)) : undefined,
+        tuning: body.tuning
+          ? normalizeGenerationTuningConfig(generationTuningConfigSchema.parse(body.tuning))
+          : undefined,
+      };
+      if (body.mode === "run") {
+        if (!body.signature || !body.check) {
+          res.status(400).json({ error: { message: "signature and check are required." } });
+          return;
+        }
+        res.json(
+          await runModelCheck({ ...draft, uid: (req as AuthedRequest).uid!, signature: body.signature, check: body.check }),
+        );
+        return;
+      }
+      res.json(
+        await planModelChecks({ ...draft, scope: body.scope === "all" ? "all" : "changed", force: body.force === true }),
+      );
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  // Durable check runs: the checks run on the server, so closing the tab does not
+  // stop them, and "save when passed" publishes even if nobody is watching.
+  //   POST …/check-runs { target, config?, tuning?, costs?, publish, force? } → the run
+  //   POST …/check-runs/{stop|resume|dismiss} { target }
+  app.post("/admin/config/models/check-runs", json, async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as {
+        target?: string;
+        config?: unknown;
+        tuning?: unknown;
+        costs?: unknown;
+        publish?: boolean;
+        force?: boolean;
+      };
+      const target = checkTarget(body.target);
+      res.json(
+        await startCheckRun({
+          uid: (req as AuthedRequest).uid!,
+          target,
+          config: body.config ? normalizeModelConfig(modelConfigSchema.parse(body.config)) : undefined,
+          tuning: body.tuning
+            ? normalizeGenerationTuningConfig(generationTuningConfigSchema.parse(body.tuning))
+            : undefined,
+          costs: body.costs ? modelCostTableSchema.parse(body.costs) : undefined,
+          publish: body.publish === true,
+          force: body.force === true,
+        }),
+      );
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  const checkRunOp =
+    (op: (uid: string, target: ModelCheckTarget) => Promise<void>) => async (req: Request, res: Response) => {
+      try {
+        await op((req as AuthedRequest).uid!, checkTarget((req.body as { target?: string } | undefined)?.target));
+        res.json({ ok: true });
+      } catch (err) {
+        handleError(res, err);
+      }
+    };
+  app.post("/admin/config/models/check-runs/stop", json, checkRunOp(stopCheckRun));
+  app.post("/admin/config/models/check-runs/resume", json, checkRunOp(resumeCheckRun));
+  app.post("/admin/config/models/check-runs/dismiss", json, checkRunOp(dismissCheckRun));
 
   app.put("/admin/config/art-styles", json, async (req: Request, res: Response) => {
     try {
@@ -564,6 +650,9 @@ export function registerAdminRoutes(app: Express): void {
 
   app.put("/admin/config/generation-tuning", json, async (req: Request, res: Response) => {
     try {
+      // A new quality or format is a new call shape for the bound image models.
+      const tuning = normalizeGenerationTuningConfig(generationTuningConfigSchema.parse(req.body));
+      await assertModelChangesPass({ tuning });
       res.json(await saveGenerationTuningConfig(req.body));
     } catch (err) {
       handleError(res, err);

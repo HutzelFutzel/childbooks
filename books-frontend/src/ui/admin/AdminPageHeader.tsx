@@ -146,6 +146,8 @@ export function AdminSaveBar({
   saveLabel = "Save",
   saveDisabled,
   saveTitle,
+  status = "Unsaved changes",
+  discardDisabled,
 }: {
   dirty: boolean;
   saving?: boolean;
@@ -154,13 +156,18 @@ export function AdminSaveBar({
   saveLabel?: string;
   saveDisabled?: boolean;
   saveTitle?: string;
+  /** Left-hand text, e.g. what has to happen before the save. */
+  status?: string;
+  discardDisabled?: boolean;
 }) {
   if (!dirty) return null;
   return (
     <div className="sticky bottom-0 z-10 -mx-5 mt-8 border-t border-ink-100 bg-canvas/95 px-5 py-3 backdrop-blur sm:-mx-8 sm:px-8">
       <div className="flex items-center justify-end gap-2">
-        <span className="mr-auto text-sm text-ink-500">Unsaved changes</span>
-        <Button variant="ghost" size="sm" onClick={onDiscard}>
+        <span className="mr-auto text-sm text-ink-500" aria-live="polite">
+          {status}
+        </span>
+        <Button variant="ghost" size="sm" onClick={onDiscard} disabled={discardDisabled}>
           Discard
         </Button>
         <Button
