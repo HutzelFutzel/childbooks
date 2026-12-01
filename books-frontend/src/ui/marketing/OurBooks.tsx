@@ -15,60 +15,37 @@ import { pageTrimInches } from "../../core/config/options";
 import { SHELF_SCOPE_STYLE, SHELF_STAND, WoodShelf } from "../components/WoodShelf";
 import { cn } from "../lib/cn";
 
-type Tone = "light" | "dark";
-
 const BOOKS: {
   imageSlot: SiteImageSlot;
-  titleSlot: SiteTextSlot;
-  subtitleSlot: SiteTextSlot;
   pillarTitleSlot: SiteTextSlot;
   pillarBodySlot: SiteTextSlot;
-  defaultTitle: string;
-  defaultSubtitle: string;
   defaultPillarTitle: string;
   defaultPillarBody: string;
-  /** Colour of the HTML title laid over the cover's reserved sky area. */
-  tone: Tone;
   /** Print format. The landing page only shows the square one. */
   format: BookCoverFormat;
 }[] = [
   {
     imageSlot: "books.cover1",
-    titleSlot: "books.cover1.title",
-    subtitleSlot: "books.cover1.subtitle",
     pillarTitleSlot: "books.pillar1.title",
     pillarBodySlot: "books.pillar1.body",
-    defaultTitle: "Oliver",
-    defaultSubtitle: "and the Missing Star",
     defaultPillarTitle: "Timeless themes",
     defaultPillarBody: "Bravery, kindness, friendship, and more.",
-    tone: "light", // deep indigo night sky
     format: "square",
   },
   {
     imageSlot: "books.cover2",
-    titleSlot: "books.cover2.title",
-    subtitleSlot: "books.cover2.subtitle",
     pillarTitleSlot: "books.pillar2.title",
     pillarBodySlot: "books.pillar2.body",
-    defaultTitle: "Sophia’s",
-    defaultSubtitle: "Big Adventure",
     defaultPillarTitle: "Personalized for your child",
     defaultPillarBody: "Their name, appearance, and a story made just for them.",
-    tone: "dark", // bright morning sky
     format: "square",
   },
   {
     imageSlot: "books.cover3",
-    titleSlot: "books.cover3.title",
-    subtitleSlot: "books.cover3.subtitle",
     pillarTitleSlot: "books.pillar3.title",
     pillarBodySlot: "books.pillar3.body",
-    defaultTitle: "Noah",
-    defaultSubtitle: "Makes a Difference",
     defaultPillarTitle: "Beautifully illustrated",
     defaultPillarBody: "Professional, consistent artwork throughout every page.",
-    tone: "dark", // golden-hour sunset sky
     format: "square",
   },
 ];
@@ -87,7 +64,7 @@ const COLS_DESKTOP = BOOKS.map((b) => `minmax(0, ${pageTrimInches(b.format).widt
  *
  * - **Covers** are {@link BookCover}s: the admin uploads a flat image in the book's print format (square on the landing page),
  *   and the hardcover (rounded boards, hinge groove, sheen, shadows) is CSS.
- *   The title is crisp, editable HTML laid over the cover's reserved sky.
+ *   The title is part of the artwork (as on the printed book), so nothing is laid over it.
  * - **The shelf** is {@link WoodShelf}: one photographic oak board that spans
  *   all three books, with the books standing on its top face.
  * - One grid carries both layouts. Row 1 holds the books and the shelf (the
@@ -244,7 +221,6 @@ export function OurBooks({ images, text }: { images: SiteImagesMap; text: SiteTe
                 storeImages[book.imageSlot]?.alt ||
                 asset?.alt ||
                 SITE_IMAGE_SLOT_META[book.imageSlot]?.defaultAlt;
-              const light = book.tone === "light";
               return (
                 <div key={book.imageSlot} role="listitem" className="contents">
                   {/* Stage: bottom inset lowers the board's top face under the book's base. */}
@@ -267,37 +243,12 @@ export function OurBooks({ images, text }: { images: SiteImagesMap; text: SiteTe
                             ratio={bookCoverRatio(book.format)}
                             serverUrl={asset?.imageUrl}
                             alt={asset?.alt}
-                            // pt keeps the empty-slot placeholder label below the title overlay; the
-                            // dimension hint is hidden there so a long label can't stretch the cover
-                            className="rounded-none pt-[34%] [&>span:nth-child(3)]:hidden"
+                            // The dimension hint is hidden so a long label can't stretch the cover.
+                            className="rounded-none [&>span:nth-child(3)]:hidden"
                           />
                         ) : undefined
                       }
-                    >
-                      <div
-                        className={cn(
-                          "pointer-events-none absolute inset-x-0 top-0 px-[9%] pt-[10%] text-center font-editorial leading-[1.05]",
-                          light
-                            ? "text-white [text-shadow:0_1px_10px_rgba(10,12,40,0.55)]"
-                            : "text-ink-900 [text-shadow:0_1px_8px_rgba(255,255,255,0.6)]",
-                        )}
-                      >
-                        <EditableText
-                          slotId={book.titleSlot}
-                          as="span"
-                          defaultValue={book.defaultTitle}
-                          serverValue={text[book.titleSlot]}
-                          className="pointer-events-auto block text-[9cqw] font-bold"
-                        />
-                        <EditableText
-                          slotId={book.subtitleSlot}
-                          as="span"
-                          defaultValue={book.defaultSubtitle}
-                          serverValue={text[book.subtitleSlot]}
-                          className="pointer-events-auto mt-[1.5cqw] block text-[5.4cqw] font-medium italic"
-                        />
-                      </div>
-                    </BookCover>
+                    />
                   </div>
 
                   {/* Value pillar */}
