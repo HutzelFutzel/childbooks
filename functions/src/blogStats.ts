@@ -28,6 +28,7 @@
 import express, { type Express, type Request, type Response } from "express";
 import { createHash } from "node:crypto";
 import { getFirestore } from "firebase-admin/firestore";
+import { isBot } from "../../books-frontend/src/core/analytics/bots";
 import { ensureAdmin } from "./storage";
 import { countryFromSignals, deviceFromUA } from "./geo";
 import { slugify } from "../../books-frontend/src/core/config/blog";
@@ -56,12 +57,8 @@ type EventType = "view" | "read" | "cta";
 
 // ---- Classification helpers ------------------------------------------------
 
-const BOT_RE =
-  /bot|crawl|spider|slurp|bingpreview|facebookexternalhit|embedly|quora link|whatsapp|telegrambot|discordbot|preview|monitor|curl\/|wget|python-requests|headless|lighthouse|pingdom|uptimerobot|node-fetch|axios|go-http|okhttp|apache-httpclient|scrapy|semrush|ahrefs|mj12|dotbot|petalbot|gptbot|ccbot|claudebot|google-inspectiontool/i;
-
-function isBot(ua: string): boolean {
-  return !ua || ua.length < 8 || BOT_RE.test(ua);
-}
+// `isBot` lives in `core/analytics/bots.ts`, shared with the tracked-link
+// click counter.
 
 /** UTC day key, "YYYY-MM-DD". Uniqueness rotates on this boundary. */
 function todayKey(): string {

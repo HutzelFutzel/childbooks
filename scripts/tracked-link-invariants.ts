@@ -47,6 +47,7 @@ import {
   trackedLinkCreateSchema,
   trackedLinkUpdateSchema,
 } from "../books-frontend/src/core/config/trackedLinks";
+import { isBot } from "../books-frontend/src/core/analytics/bots";
 
 const failures: string[] = [];
 const checks: string[] = [];
@@ -264,6 +265,36 @@ const link = {
   const now = Date.parse("2026-12-10T12:00:00Z");
   const daily = { "2026-12-10": 3, "2026-12-04": 2, "2026-12-03": 100 };
   check("clicks in the last 7 days include today and exclude day 8", clicksInLastDays(daily, 7, now) === 5);
+}
+
+// ---- Clicks: link previews and bots are not people -------------------------------
+
+{
+  const previews: [string, string][] = [
+    ["Facebook / Instagram preview", "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)"],
+    ["iMessage preview", "Mozilla/5.0 (Macintosh) AppleWebKit/601.2.4 (KHTML, like Gecko) Version/9.0.1 Safari/601.2.4 facebookexternalhit/1.1 Facebot Twitterbot/1.0"],
+    ["WhatsApp preview", "WhatsApp/2.23.20.0 A"],
+    ["Slack unfurl", "Slackbot-LinkExpanding 1.0 (+https://api.slack.com/robots)"],
+    ["Telegram preview", "TelegramBot (like TwitterBot)"],
+    ["Discord preview", "Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)"],
+    ["TikTok crawler", "Mozilla/5.0 (compatible; TikTokSpider; ttspider-feedback@tiktok.com)"],
+    ["LinkedIn preview", "LinkedInBot/1.0 (compatible; Mozilla/5.0; Apache-HttpClient +http://www.linkedin.com)"],
+    ["Pinterest", "Pinterestbot/1.0 (+http://www.pinterest.com/bot.html)"],
+    ["Googlebot", "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"],
+    ["curl", "curl/8.4.0"],
+    ["no user agent", ""],
+  ];
+  for (const [name, ua] of previews) check(`not counted as a click: ${name}`, isBot(ua), ua);
+
+  const people: [string, string][] = [
+    ["Safari iPhone", "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1"],
+    ["Chrome Android", "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"],
+    ["Instagram in-app browser", "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 330.0.0.0 (iPhone15,2; iOS 17_5; de_DE)"],
+    ["TikTok in-app browser", "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 musical_ly_34.5.0 JsSdk/2.0 NetType/WIFI Channel/App Store ByteLocale/de Region/DE"],
+    ["Facebook in-app browser", "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 [FBAN/FBIOS;FBAV/460.0]"],
+    ["Firefox desktop", "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:126.0) Gecko/20100101 Firefox/126.0"],
+  ];
+  for (const [name, ua] of people) check(`counted as a click: ${name}`, !isBot(ua), ua);
 }
 
 // ---- Middleware: the hops are never locale-rewritten ----------------------------

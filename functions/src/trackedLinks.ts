@@ -22,6 +22,7 @@ import { ZodError } from "zod";
 import { ensureAdmin } from "./storage";
 import { getQrCodesConfig, getSeoConfig } from "./appConfig";
 import { renderQrCode } from "./qrcode";
+import { isBot } from "../../books-frontend/src/core/analytics/bots";
 import type { AuthedRequest } from "./auth";
 import {
   MAX_TRACKED_LINKS,
@@ -88,16 +89,22 @@ async function countClick(slug: string): Promise<void> {
  * the caller sends the visitor home — no `lt`, because a token for a link that
  * doesn't exist would be attribution to nothing.
  */
-export async function resolveLinkClick(rawSlug: string, query: URLSearchParams): Promise<string | null> {
+export async function resolveLinkClick(
+  rawSlug: string,
+  query: URLSearchParams,
+  userAgent: string | null,
+): Promise<string | null> {
   const slug = normalizeLinkSlug(rawSlug);
   if (!slug) return null;
   try {
     const snap = await db().doc(`${LINKS}/${slug}`).get();
     const link = snap.exists ? normalizeTrackedLink(snap.data(), slug) : null;
     if (!link) return null;
-    // Awaited for the same reason as QR scans: a function may freeze once the
-    // response is sent, and fire-and-forget would silently drop clicks.
-    await countClick(link.slug);
+    // Bots and link previews are redirected like anyone else but not counted:
+    // every share in TikTok, WhatsApp or Slack fetches the link once for its
+    // preview card. Awaited for the same reason as QR scans: a function may
+    // freeze once the response is sent, and fire-and-forget would drop clicks.
+    if (!isBot(userAgent)) await countClick(link.slug);
     return linkRedirectTarget(link, query);
   } catch (err) {
     console.warn("[trackedLinks] could not resolve", rawSlug, err);
@@ -116,10 +123,15 @@ export function registerLinkRedirectRoute(app: Express): void {
     let destination = "/";
     try {
       const query = new URLSearchParams(req.originalUrl.split("?")[1] ?? "");
-      destination = (await resolveLinkClick(req.params.slug ?? "", query)) ?? "/";
+      // The site's `/go` route forwards the visitor's user agent; a request
+      // without one is not a browser and is redirected without being counted.
+      destination = (await resolveLinkClick(req.params.slug ?? "", query, req.get("user-agent") ?? null)) ?? "/";
     } catch {
       /* fall through to the homepage */
     }
+    // Never cached: a cached redirect is a click nobody counts, and the
+    // destination may change after the link is posted.
+    res.set("Cache-Control", "no-store");
     res.redirect(302, destination);
   });
 }

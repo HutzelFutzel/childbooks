@@ -6,6 +6,10 @@
  * and answers with a site-relative Location carrying `?lt={slug}` and UTM; this
  * handler serves the URL on the marketing origin and forwards the incoming query
  * so `?ref=`, `?via=` and ad click ids survive the hop.
+ *
+ * It also forwards the visitor's user agent, so the function can skip counting
+ * bots and link-preview fetches, and marks every answer `no-store`: a redirect
+ * cached by a CDN or browser is a click nobody counts.
  */
 import { NextResponse } from "next/server";
 import { backendBase, backendUrl } from "@/platform/backend";
@@ -14,22 +18,34 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 export async function GET(req: Request, ctx: { params: Promise<{ slug: string }> }) {
+  return uncached(await resolve(req, ctx));
+}
+
+async function resolve(req: Request, ctx: { params: Promise<{ slug: string }> }): Promise<URL> {
   const home = new URL("/", req.url);
   try {
     const { slug } = await ctx.params;
-    if (!slug) return NextResponse.redirect(home, 302);
+    if (!slug) return home;
     const search = new URL(req.url).search;
+    const userAgent = req.headers.get("user-agent");
     const upstream = await fetch(backendUrl(`/go/${encodeURIComponent(slug)}${search}`), {
       redirect: "manual",
       cache: "no-store",
+      headers: userAgent ? { "user-agent": userAgent } : undefined,
     });
     const location = upstream.headers.get("location");
-    if (!location) return NextResponse.redirect(home, 302);
-    return NextResponse.redirect(onOurOrigin(location, req.url), 302);
+    if (!location) return home;
+    return onOurOrigin(location, req.url);
   } catch {
     // A dead hop lands on the homepage, never an error page.
-    return NextResponse.redirect(home, 302);
+    return home;
   }
+}
+
+function uncached(target: URL): NextResponse {
+  const res = NextResponse.redirect(target, 302);
+  res.headers.set("Cache-Control", "no-store, max-age=0");
+  return res;
 }
 
 /**
