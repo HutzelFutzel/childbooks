@@ -521,6 +521,8 @@ const ROUTE_RULES: RouteRule[] = [
   // Configuration → AI.
   { test: /^\/admin\/config\/model-setup$/, gate: key("configuration.models") },
   { test: /^\/admin\/config\/models$/, gate: key("configuration.models") },
+  // Live model checks publish nothing but spend provider money: write access, like saving.
+  { test: /^\/admin\/config\/models\/probe$/, gate: key("configuration.models") },
   { test: /^\/admin\/config\/model-costs$/, gate: key("configuration.models") },
   { test: /^\/admin\/config\/generation-tuning$/, gate: key("configuration.models") },
   { test: /^\/admin\/resolve-model$/, gate: key("configuration.models", "read") },

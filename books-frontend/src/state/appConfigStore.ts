@@ -15,6 +15,7 @@ import {
   normalizeModelConfig,
   type ModelConfig,
 } from "../core/config/modelConfig";
+import type { ProbeReport } from "../core/ai/modelProbe";
 import {
   createDefaultArtStylesConfig,
   normalizeArtStylesConfig,
@@ -638,6 +639,14 @@ interface AppConfigState {
   saveModelConfig: (config: ModelConfig) => Promise<void>;
   /** Atomically publish model routing and the matching private/public costs. */
   saveModelSetup: (config: ModelConfig, costs: ModelCostTable) => Promise<void>;
+  /**
+   * Live compatibility probes for a draft model setup (nothing is published).
+   * `scope: "changed"` probes only what differs from the published setup.
+   */
+  probeModels: (
+    config: ModelConfig,
+    opts?: { scope?: "changed" | "all"; force?: boolean },
+  ) => Promise<ProbeReport>;
   saveArtStyles: (config: ArtStylesConfig) => Promise<ArtStylesConfig>;
   saveLayouts: (config: LayoutsConfig) => Promise<void>;
   loadGenerationTuning: () => Promise<GenerationTuningConfig>;
@@ -1389,6 +1398,14 @@ export const useAppConfigStore = create<AppConfigState>((set, get) => ({
 
   async saveModelConfig(config) {
     await putJson("/admin/config/models", config);
+  },
+
+  async probeModels(config, opts = {}) {
+    return (await postJsonBody("/admin/config/models/probe", {
+      config,
+      scope: opts.scope ?? "changed",
+      force: opts.force === true,
+    })) as ProbeReport;
   },
 
   async saveModelSetup(config, costs) {

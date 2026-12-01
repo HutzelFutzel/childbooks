@@ -10,6 +10,7 @@ import {
   Image as ImageIcon,
   Plus,
   RefreshCw,
+  ShieldCheck,
 } from "lucide-react";
 import { ALL_PROVIDERS } from "../../../core/providers";
 import type { ProviderId } from "../../../core/config/options";
@@ -61,6 +62,8 @@ import type { CapabilityOverrides } from "../../../core/config/modelCapabilities
 import { AdminSaveBar } from "../AdminPageHeader";
 import { Disclosure, EditorTabs } from "./products/parts";
 import { TextActionParams } from "./models/TextActionParams";
+import { ModelProbeReport } from "./models/ModelProbeReport";
+import type { ProbeReport } from "../../../core/ai/modelProbe";
 
 const PROVIDER_LABELS: Record<ProviderId, string> = {
   openai: "OpenAI",
@@ -233,6 +236,7 @@ export function ModelConfigTab() {
   const storedConfig = useAppConfigStore((state) => state.modelConfig);
   const storedCosts = useAppConfigStore((state) => state.adminModelCosts);
   const saveSetup = useAppConfigStore((state) => state.saveModelSetup);
+  const probeModels = useAppConfigStore((state) => state.probeModels);
   const resolveModel = useAppConfigStore((state) => state.resolveModel);
   const suggestCosts = useAppConfigStore((state) => state.suggestCosts);
   const settingsLoaded = useSettingsStore((state) => state.loaded);
@@ -247,6 +251,8 @@ export function ModelConfigTab() {
   const [costs, setCosts] = useState<ModelCostTable>(storedCosts);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [probing, setProbing] = useState(false);
+  const [probeReport, setProbeReport] = useState<ProbeReport | null>(null);
   const [modelId, setModelId] = useState("");
   const [resolving, setResolving] = useState(false);
   const [bulkRunning, setBulkRunning] = useState(false);
@@ -332,7 +338,7 @@ export function ModelConfigTab() {
     disconnectedProviders.length === 0 &&
     invalidBindings === 0 &&
     Object.keys(pendingRates).length === 0;
-  const busy = resolving || bulkRunning || saving;
+  const busy = resolving || bulkRunning || saving || probing;
 
   const resetAddPanel = () => {
     setAdding(false);
@@ -480,7 +486,30 @@ export function ModelConfigTab() {
     resetAddPanel();
   };
 
+  /** Live checks for the draft. Returns the report, or null when the checks could not run. */
+  const runProbes = async (opts: { scope: "changed" | "all"; force?: boolean }): Promise<ProbeReport | null> => {
+    setProbing(true);
+    try {
+      const report = await probeModels(draft, opts);
+      setProbeReport(report);
+      return report;
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not run the model checks.");
+      return null;
+    } finally {
+      setProbing(false);
+    }
+  };
+
   const onSave = async () => {
+    // Prove every new model call works before anything switches. The server runs
+    // the same gate on save and reuses these results, so nothing is paid twice.
+    const report = await runProbes({ scope: "changed" });
+    if (!report) return;
+    if (!report.ok) {
+      toast.error("Not saved: a model check failed. See the results above the save bar.");
+      return;
+    }
     setSaving(true);
     try {
       await saveSetup(draft, costs);
@@ -735,6 +764,17 @@ export function ModelConfigTab() {
           {exceptions.length ? exceptions.join(" · ") : `${selectedModels.length} models in slots`}
         </p>
         <div className="flex items-center gap-2">
+          <Button
+            variant="secondary"
+            size="sm"
+            leftIcon={<ShieldCheck className="size-4" />}
+            onClick={() => void runProbes({ scope: "all" })}
+            loading={probing}
+            disabled={busy || selectedModels.length === 0}
+            title="Send a tiny real request for every model call this setup makes (costs a little; results are reused for 30 days)"
+          >
+            Test models
+          </Button>
           <Button
             variant="secondary"
             size="sm"
@@ -1069,6 +1109,14 @@ export function ModelConfigTab() {
       )}
 
       {panel === "quality" && <GenerationTuningPanel />}
+
+      {probeReport && (
+        <ModelProbeReport
+          report={probeReport}
+          running={probing}
+          onRerun={() => void runProbes({ scope: "all", force: true })}
+        />
+      )}
 
       <AdminSaveBar
         dirty={dirty}

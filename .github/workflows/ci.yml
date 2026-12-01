@@ -76,6 +76,12 @@ jobs:
       - name: Check guide invariants
         run: yarn check:guide
 
+      # One request shape for every model generation: reasoning levels snapped to
+      # what each model takes, temperature kept off models that refuse it, refusals
+      # learned once, and the admin publish gate probing exactly what changes.
+      - name: Check text-model compatibility
+        run: yarn check:text-models
+
       # Editing a page after drawing starts: the page plan's edits, and the book's
       # art style held out of reach of every page's text and prompt.
       - name: Check page editing invariants

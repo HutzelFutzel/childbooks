@@ -30,6 +30,8 @@ const ROOT_DESCRIPTIONS = {
   "check:coupons": "Assert the coupon restriction/cap/stacking invariants hold (offline)",
   "check:story-analysis": "Assert story-analysis merge/scope invariants hold (offline)",
   "check:guide": "Assert the Chat studio settings, engine and interpreter invariants hold (offline)",
+  "check:text-models": "Assert every model generation gets requests it accepts, and the model publish gate (offline)",
+  "probe:models": "Live-test every model call against the real APIs (dry run; --yes spends money)",
   deploy: "Build + deploy backend, rules, indexes, storage (+ optional --web)",
   "deploy:functions": "Build functions only, then firebase deploy --only functions",
   "deploy:rules": "Deploy Firestore rules/indexes and Storage rules only",

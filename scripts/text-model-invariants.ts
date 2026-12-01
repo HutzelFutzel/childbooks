@@ -21,7 +21,17 @@ import {
 } from "../books-frontend/src/core/providers/textParams";
 import { textCapabilitiesFor } from "../books-frontend/src/core/config/textModelCapabilities";
 import { capabilitiesFor } from "../books-frontend/src/core/config/modelCapabilities";
-import type { TextCallParams } from "../books-frontend/src/core/config/modelConfig";
+import { createDefaultModelConfig, type TextCallParams } from "../books-frontend/src/core/config/modelConfig";
+import { createDefaultGenerationTuningConfig } from "../books-frontend/src/core/config/generationTuning";
+import {
+  changedProbePlans,
+  planModelProbes,
+  runProbe,
+  type ProbeDeps,
+} from "../books-frontend/src/core/ai/modelProbe";
+import { ALL_IMAGE_ACTION_IDS, ALL_TEXT_ACTION_IDS } from "../books-frontend/src/core/ai/actions";
+import { openaiImageProvider, openaiTextProvider } from "../books-frontend/src/core/providers/openai";
+import { ProviderError } from "../books-frontend/src/core/errors";
 
 const failures: string[] = [];
 let cases = 0;
@@ -169,10 +179,81 @@ const hasTemperature = (model: string, params: TextCallParams) => "temperature" 
   check(capabilitiesFor({ provider: "openai", id: "gpt-image-2.6-sunburst-2026-11-04" }).outputs.qualityLevels.includes("max"), "A dated 2.6 snapshot lost xhigh/max.");
 }
 
+// --- The publish gate: what gets probed, and what a probe concludes ----------------------------------
+{
+  const base = createDefaultModelConfig();
+  const tuning = createDefaultGenerationTuningConfig();
+  const plans = planModelProbes(base, tuning);
+  const covered = (ids: readonly string[]) => ids.every((id) => plans.filter((p) => (p.actions as string[]).includes(id)).length === 1);
+  check(covered(ALL_TEXT_ACTION_IDS) && covered(ALL_IMAGE_ACTION_IDS), "An action is probed zero or several times.");
+  check(plans.length < ALL_TEXT_ACTION_IDS.length + ALL_IMAGE_ACTION_IDS.length, "Identical call shapes were not shared.");
+
+  // Only a change in what is actually CALLED is probed.
+  check(changedProbePlans(planModelProbes(base, tuning), plans).length === 0, "An unchanged setup would be probed (and paid for) again.");
+  const unusedSlot = structuredClone(base);
+  unusedSlot.slots.text.openai.slow = "gpt-6.2-astra";
+  check(changedProbePlans(planModelProbes(unusedSlot, tuning), plans).length === 0, "A slot no action uses was probed.");
+  const moved = structuredClone(base);
+  moved.textBindings.marketingTranslate = { provider: "openai", speed: "fast" };
+  const changed = changedProbePlans(planModelProbes(moved, tuning), plans);
+  check(changed.length === 1 && changed[0]!.actions.join() === "marketingTranslate", "Rebinding one action did not probe exactly that action.");
+  const params = structuredClone(base);
+  params.textParams = { ...params.textParams, storyDraft: { reasoning: "max" } };
+  check(changedProbePlans(planModelProbes(params, tuning), plans).length === 1, "A new reasoning level was not probed.");
+  const quality = structuredClone(tuning);
+  quality.actions.coverIllustration.quality = "max";
+  const newQuality = changedProbePlans(planModelProbes(base, quality), plans);
+  check(newQuality.length === 1 && newQuality[0]!.actions.join() === "coverIllustration", "A new image quality was not probed for its action.");
+
+  // Verdicts, with the provider replaced.
+  const text = openaiTextProvider as unknown as Record<string, unknown>;
+  const image = openaiImageProvider as unknown as Record<string, unknown>;
+  const saved = { s: text.generateStructured, t: text.generateText, i: image.generateImage };
+  const deps = (failedAttempts: string[] = []): ProbeDeps => ({
+    credentials: () => ({ apiKey: "test" }),
+    scoped: async (_params, fn) => ({ value: await fn(), failedAttempts }),
+    holeMask: async () => "mask",
+  });
+  const textPlan = planModelProbes(moved, tuning).find((p) => p.kind === "text" && p.provider === "openai")!;
+  const visionPlan = { ...textPlan, vision: true };
+  const imagePlan = plans.find((p) => p.kind === "image")!;
+  try {
+    text.generateStructured = async (_c: unknown, req: { schemaName?: string }) =>
+      req.schemaName === "probe_vision" ? { color: "red" } : { ok: true, word: "apple" };
+    text.generateText = async () => ({ text: "apple", model: "x" });
+    image.generateImage = async () => ({ base64: "aW1n", mimeType: "image/png", model: "x" });
+
+    const pass = await runProbe(visionPlan, deps());
+    check(pass.status === "pass" && pass.checks.length === 3, "A working vision model did not pass all three checks.");
+    const img = await runProbe(imagePlan, deps());
+    check(img.status === "pass" && img.checks.map((c) => c.name).join() === "generate,reference edit,masked edit", "The image checks were not all run.");
+    check((await runProbe(textPlan, deps(["400 temperature unsupported"]))).status === "corrected", "A pass after a refused attempt was not reported as a correction.");
+    check((await runProbe(textPlan, { ...deps(), credentials: () => null })).status === "fail", "A missing API key passed.");
+
+    text.generateStructured = async () => {
+      throw new ProviderError("Bad request", { kind: "invalid_request", provider: "openai", status: 400, details: "Unsupported value: 'reasoning_effort'" });
+    };
+    const refused = await runProbe(textPlan, deps());
+    check(refused.status === "fail" && /reasoning_effort/.test(refused.checks[0]!.detail ?? ""), "A refused call passed, or lost the provider's words.");
+    text.generateStructured = async () => ({ ok: false, word: "" });
+    check((await runProbe(textPlan, deps())).status === "fail", "A model that ignored the instruction passed.");
+
+    image.generateImage = async () => {
+      throw new ProviderError("Bad request", { kind: "invalid_request", provider: "openai", status: 400 });
+    };
+    const noImage = await runProbe(imagePlan, deps());
+    check(noImage.status === "fail" && noImage.checks.every((c) => c.status === "fail"), "Edits ran on an image that was never generated.");
+  } finally {
+    text.generateStructured = saved.s;
+    text.generateText = saved.t;
+    image.generateImage = saved.i;
+  }
+}
+
 if (failures.length) {
   console.error(`✗ Text-model compatibility: ${failures.length} of ${cases} checks failed`);
   for (const f of failures) console.error(`  - ${f}`);
   process.exitCode = 1;
 } else {
-  console.log(`✓ Text-model compatibility: ${cases} checks hold (GPT-4 → GPT-7, Gemini 2.5 → 3.8, GPT Image 2.6)`);
+  console.log(`✓ Text-model compatibility: ${cases} checks hold (GPT-4 → GPT-7, Gemini 2.5 → 3.8, GPT Image 2.6, publish gate)`);
 }

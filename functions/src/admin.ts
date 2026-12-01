@@ -195,6 +195,11 @@ import {
   type RawBatchCostItem,
 } from "../../books-frontend/src/core/config/costSuggestion";
 import { listProviderModels } from "./providers";
+import { ProbeGateError, assertModelChangesPass, probeModelChanges } from "./modelProbes";
+import {
+  generationTuningConfigSchema,
+  normalizeGenerationTuningConfig,
+} from "../../books-frontend/src/core/config/generationTuning";
 import { getAuth } from "firebase-admin/auth";
 import { recipientForUid, sendTemplatedEmail } from "./email/service";
 import { emailConfigured } from "./email/sender";
@@ -447,6 +452,11 @@ function activeEnv(): FulfillmentEnv {
 }
 
 function handleError(res: Response, err: unknown): void {
+  if (err instanceof ProbeGateError) {
+    // Nothing was published. The report says which model, which action and which call failed.
+    res.status(422).json({ error: { message: err.message }, probe: err.report });
+    return;
+  }
   if (err instanceof ZodError) {
     res.status(400).json({ error: { message: "Invalid configuration.", issues: err.issues } });
     return;
@@ -498,6 +508,7 @@ export function registerAdminRoutes(app: Express): void {
 
   app.put("/admin/config/models", json, async (req: Request, res: Response) => {
     try {
+      await assertModelChangesPass({ uid: (req as AuthedRequest).uid!, config: normalizeModelConfig(modelConfigSchema.parse(req.body)) });
       res.json(await saveModelConfig(req.body));
     } catch (err) {
       handleError(res, err);
@@ -532,7 +543,34 @@ export function registerAdminRoutes(app: Express): void {
           return;
         }
       }
+      // Last gate: every call shape this setup introduces has to work against the live API.
+      await assertModelChangesPass({ uid: (req as AuthedRequest).uid!, config });
       res.json(await saveModelSetup(req.body ?? {}));
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  // Run the live compatibility probes without publishing. Body: { config?, tuning?,
+  // scope?: "changed" | "all", force?: boolean }. Missing config/tuning = what is published.
+  app.post("/admin/config/models/probe", json, async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as { config?: unknown; tuning?: unknown; scope?: string; force?: boolean };
+      const config = body.config
+        ? normalizeModelConfig(modelConfigSchema.parse(body.config))
+        : await getModelConfig();
+      const tuning = body.tuning
+        ? normalizeGenerationTuningConfig(generationTuningConfigSchema.parse(body.tuning))
+        : undefined;
+      res.json(
+        await probeModelChanges({
+          uid: (req as AuthedRequest).uid!,
+          config,
+          tuning,
+          scope: body.scope === "all" ? "all" : "changed",
+          force: body.force === true,
+        }),
+      );
     } catch (err) {
       handleError(res, err);
     }
@@ -564,6 +602,9 @@ export function registerAdminRoutes(app: Express): void {
 
   app.put("/admin/config/generation-tuning", json, async (req: Request, res: Response) => {
     try {
+      // A new quality or format is a new call shape for the bound image models.
+      const tuning = normalizeGenerationTuningConfig(generationTuningConfigSchema.parse(req.body));
+      await assertModelChangesPass({ uid: (req as AuthedRequest).uid!, config: await getModelConfig(), tuning });
       res.json(await saveGenerationTuningConfig(req.body));
     } catch (err) {
       handleError(res, err);
