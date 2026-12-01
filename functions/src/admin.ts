@@ -80,7 +80,6 @@ import {
   getSiteImagesConfig,
   getSiteContentConfig,
   setSiteImage,
-  updateSiteImageAlt,
   restoreSiteImage,
   deleteSiteImageVersion,
   setSiteText,
@@ -1510,20 +1509,6 @@ export function registerAdminRoutes(app: Express): void {
         return;
       }
       res.json(await restoreSiteImage(slot as SiteImageSlot, storagePath));
-    } catch (err) {
-      handleError(res, err);
-    }
-  });
-
-  // Update the SEO alt text on a slot's active image without re-uploading.
-  app.put("/admin/site-image/alt", json, async (req: Request, res: Response) => {
-    try {
-      const { slot, alt } = (req.body ?? {}) as { slot?: string; alt?: string };
-      if (!isSiteImageSlot(slot)) {
-        res.status(400).json({ error: { message: "A valid image slot is required." } });
-        return;
-      }
-      res.json(await updateSiteImageAlt(slot as SiteImageSlot, typeof alt === "string" ? alt : ""));
     } catch (err) {
       handleError(res, err);
     }

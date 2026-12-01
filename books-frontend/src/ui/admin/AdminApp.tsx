@@ -133,7 +133,6 @@ const CouponsTab = dynamic(() => import("./tabs/CouponsTab").then((m) => m.Coupo
 const SurveysTab = dynamic(() => import("./tabs/SurveysTab").then((m) => m.SurveysTab), { loading: TabLoader });
 const SystemHealthTab = dynamic(() => import("./tabs/SystemHealthTab").then((m) => m.SystemHealthTab), { loading: TabLoader });
 const SeoTab = dynamic(() => import("./tabs/marketing/SeoTab").then((m) => m.SeoTab), { loading: TabLoader });
-const HomepageTab = dynamic(() => import("./tabs/marketing/HomepageTab").then((m) => m.HomepageTab), { loading: TabLoader });
 const BlogTab = dynamic(() => import("./tabs/marketing/BlogTab").then((m) => m.BlogTab), { loading: TabLoader });
 const LandingPagesTab = dynamic(() => import("./tabs/marketing/LandingPagesTab").then((m) => m.LandingPagesTab), { loading: TabLoader });
 const BrandingTab = dynamic(() => import("./tabs/marketing/BrandingTab").then((m) => m.BrandingTab), { loading: TabLoader });
@@ -492,7 +491,6 @@ export default function AdminApp() {
                       {marketingTab === "coupons" && <CouponsTab />}
                       {marketingTab === "links" && <TrackedLinksTab />}
                       {marketingTab === "surveys" && <SurveysTab />}
-                      {marketingTab === "homepage" && <HomepageTab />}
                       {marketingTab === "announcements" && <AnnouncementsTab />}
                       {marketingTab === "seo" && <SeoTab />}
                       {marketingTab === "blog" && <BlogTab />}

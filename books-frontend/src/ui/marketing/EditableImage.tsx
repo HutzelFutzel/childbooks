@@ -6,7 +6,7 @@ import { Check, ImageIcon, Loader2, Upload, X } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "../lib/cn";
 import { useAppConfigStore } from "@/state/appConfigStore";
-import { SITE_IMAGE_SLOT_META, type SiteImageSlot } from "@/core/config/siteImages";
+import type { SiteImageSlot } from "@/core/config/siteImages";
 import { useEditMode } from "./editMode";
 import { GraphicPlaceholder } from "./GraphicPlaceholder";
 
@@ -27,9 +27,10 @@ function readBase64(file: File): Promise<{ base64: string; mimeType: string }> {
 }
 
 /**
- * A remote image rendered at a fixed aspect ratio (next/image).
- * `object-contain` (not `cover`) is used for transparent-background
- * illustrations so the full artwork is always visible without cropping.
+ * A remote image rendered at a fixed aspect ratio (next/image, contain-fit).
+ * `object-contain` (not `cover`) so the full illustration is always visible —
+ * uploaded art whose ratio doesn't exactly match `ratio` letterboxes instead of
+ * cropping, which matters here since the art is transparent-background.
  */
 function ImageFrame({
   url,
@@ -38,8 +39,6 @@ function ImageFrame({
   className,
   sizes,
   fit,
-  priority,
-  transparent,
 }: {
   url: string;
   alt: string;
@@ -47,26 +46,10 @@ function ImageFrame({
   className?: string;
   sizes: string;
   fit: "contain" | "cover";
-  priority?: boolean;
-  transparent?: boolean;
 }) {
   return (
-    <div
-      style={{ aspectRatio: ratio }}
-      className={cn(
-        "relative w-full overflow-hidden",
-        !transparent && "rounded-2xl",
-        className,
-      )}
-    >
-      <Image
-        src={url}
-        alt={alt}
-        fill
-        priority={priority}
-        sizes={sizes}
-        className={fit === "cover" ? "object-cover" : "object-contain"}
-      />
+    <div style={{ aspectRatio: ratio }} className={cn("relative w-full overflow-hidden rounded-2xl", className)}>
+      <Image src={url} alt={alt} fill sizes={sizes} className={fit === "cover" ? "object-cover" : "object-contain"} />
     </div>
   );
 }
@@ -81,18 +64,16 @@ function ImageFrame({
 export function EditableImage({
   slotId,
   label,
-  ratio,
+  ratio = "16/9",
   hint,
   className,
   serverUrl,
   alt,
-  sizes,
-  fit,
-  priority,
-  transparent,
+  sizes = "(max-width: 1024px) 100vw, 600px",
+  fit = "contain",
 }: {
   slotId: SiteImageSlot;
-  label?: string;
+  label: string;
   ratio?: string;
   hint?: string;
   className?: string;
@@ -101,30 +82,18 @@ export function EditableImage({
   alt?: string;
   sizes?: string;
   /**
-   * `"contain"` letterboxes so the whole image is always visible —
+   * `"contain"` (default) letterboxes so the whole image is always visible —
    * right for transparent-background illustrations. `"cover"` crops to fill
    * the frame edge-to-edge — right for photos (e.g. a founder portrait).
    */
   fit?: "contain" | "cover";
-  /** Preload above-the-fold hero images for optimal LCP. */
-  priority?: boolean;
-  /** Omit default rounded-2xl clipping for transparent mascot cutouts. */
-  transparent?: boolean;
 }) {
-  const meta = SITE_IMAGE_SLOT_META[slotId];
-  const resolvedLabel = label ?? meta?.label ?? slotId;
-  const resolvedRatio = ratio ?? meta?.ratio ?? "16/9";
-  const resolvedHint = hint ?? meta?.spec;
-  const resolvedSizes = sizes ?? meta?.sizes ?? "(max-width: 1024px) 100vw, 600px";
-  const resolvedFit = fit ?? meta?.fit ?? "contain";
-  const resolvedTransparent = transparent ?? meta?.transparent ?? false;
-
   const editing = useEditMode((s) => s.enabled);
   const storeAsset = useAppConfigStore((s) => s.siteImages.images[slotId]);
   const upload = useAppConfigStore((s) => s.uploadSiteImage);
 
   const url = storeAsset?.imageUrl ?? serverUrl ?? null;
-  const altText = storeAsset?.alt || alt || meta?.defaultAlt || resolvedLabel;
+  const altText = storeAsset?.alt ?? alt ?? label;
 
   const inputRef = useRef<HTMLInputElement>(null);
   const [pending, setPending] = useState<{ previewUrl: string; file: File } | null>(null);
@@ -134,23 +103,9 @@ export function EditableImage({
   // Public (non-editing) render — identical to the original placeholder flow.
   if (!editing) {
     return url ? (
-      <ImageFrame
-        url={url}
-        alt={altText}
-        ratio={resolvedRatio}
-        className={className}
-        sizes={resolvedSizes}
-        fit={resolvedFit}
-        priority={priority}
-        transparent={resolvedTransparent}
-      />
+      <ImageFrame url={url} alt={altText} ratio={ratio} className={className} sizes={sizes} fit={fit} />
     ) : (
-      <GraphicPlaceholder
-        label={resolvedLabel}
-        ratio={resolvedRatio}
-        hint={resolvedHint}
-        className={className}
-      />
+      <GraphicPlaceholder label={label} ratio={ratio} hint={hint} className={className} />
     );
   }
 
@@ -175,8 +130,8 @@ export function EditableImage({
     setBusy(true);
     try {
       const { base64, mimeType } = await readBase64(pending.file);
-      await upload(slotId, base64, mimeType, storeAsset?.alt ?? alt ?? meta?.defaultAlt);
-      toast.success(`${resolvedLabel} updated.`);
+      await upload(slotId, base64, mimeType, alt);
+      toast.success(`${label} updated.`);
       URL.revokeObjectURL(pending.previewUrl);
       setPending(null);
       if (inputRef.current) inputRef.current.value = "";
@@ -189,7 +144,7 @@ export function EditableImage({
 
   return (
     <div
-      style={{ aspectRatio: resolvedRatio }}
+      style={{ aspectRatio: ratio }}
       className={cn(
         "group relative w-full overflow-hidden rounded-2xl ring-2 ring-dashed transition",
         dragOver ? "ring-brand-500 bg-brand-50/50" : "ring-brand-300/70",
@@ -212,27 +167,17 @@ export function EditableImage({
         <img
           src={pending.previewUrl}
           alt=""
-          className={cn(
-            "absolute inset-0 size-full",
-            resolvedFit === "cover" ? "object-cover" : "object-contain",
-          )}
+          className={cn("absolute inset-0 size-full", fit === "cover" ? "object-cover" : "object-contain")}
         />
       ) : url ? (
-        <Image
-          src={url}
-          alt={altText}
-          fill
-          priority={priority}
-          sizes={resolvedSizes}
-          className={resolvedFit === "cover" ? "object-cover" : "object-contain"}
-        />
+        <Image src={url} alt={altText} fill sizes={sizes} className={fit === "cover" ? "object-cover" : "object-contain"} />
       ) : (
         <div className="flex size-full flex-col items-center justify-center gap-2 bg-brand-50/60 bg-grid p-6 text-center">
           <span className="flex size-10 items-center justify-center rounded-xl bg-white/80 text-brand-500 shadow-soft">
             <ImageIcon className="size-5" />
           </span>
-          <span className="text-sm font-semibold text-brand-700">{resolvedLabel}</span>
-          {resolvedHint && <span className="text-xs text-brand-400">{resolvedHint}</span>}
+          <span className="text-sm font-semibold text-brand-700">{label}</span>
+          {hint && <span className="text-xs text-brand-400">{hint}</span>}
         </div>
       )}
 
@@ -242,7 +187,7 @@ export function EditableImage({
           type="button"
           onClick={() => inputRef.current?.click()}
           className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-ink-900/0 p-2 opacity-0 outline-none transition group-hover:bg-ink-900/50 group-hover:opacity-100 focus-visible:bg-ink-900/50 focus-visible:opacity-100"
-          aria-label={`Replace ${resolvedLabel}`}
+          aria-label={`Replace ${label}`}
         >
           <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-white/95 text-ink-800 shadow-soft">
             <Upload className="size-4.5" />
