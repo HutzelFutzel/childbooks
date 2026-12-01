@@ -1,0 +1,146 @@
+name: Release
+
+# develop → main, verified. The only way changes should reach `main`.
+#
+#   resolve  — pin the develop commit to release (as it is on GitHub, never a
+#              local checkout) and refuse when main has changes develop lacks
+#              (a hotfix not merged back): the merge must produce exactly the
+#              tree CI verifies
+#   verify   — the full CI (ci.yml) on exactly that commit
+#   promote  — a merge commit of that commit into main, proven identical to what
+#              was verified, pushed without force
+#
+# The push to main then starts what it always has: the backend deploy
+# (deploy.yml), the App Hosting frontend build, and the rollout watch
+# (rollout-watch.yml). Nothing reaches main that this run did not verify.
+#
+# Start it with `yarn deploy` (scripts/release.mjs), or from the Actions tab:
+# Release → Run workflow → branch `develop`.
+#
+# ── One-time setup ───────────────────────────────────────────────────────────
+#   RELEASE_TOKEN (repo secret): a fine-grained personal access token for this
+#   repository with "Contents: Read and write" and "Workflows: Read and write".
+#   The built-in GITHUB_TOKEN can't be used for the push: a push made with it
+#   starts no other workflow (no deploy, no rollout watch), and it may not push
+#   commits that change files under .github/workflows.
+#   If `main` has branch protection, allow this token's owner to push (or add
+#   them to the rule's bypass list).
+
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: "develop commit to release (empty: develop's head when the run starts)"
+        required: false
+        type: string
+
+concurrency:
+  group: release
+  cancel-in-progress: false # never interrupt a release half-way
+
+permissions:
+  contents: read
+
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.pick.outputs.sha }}
+      count: ${{ steps.pick.outputs.count }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Pick the develop commit to release
+        id: pick
+        env:
+          REQUESTED: ${{ inputs.sha }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --quiet origin +refs/heads/main:refs/remotes/origin/main +refs/heads/develop:refs/remotes/origin/develop
+          sha=$(git rev-parse --verify "${REQUESTED:-origin/develop}^{commit}")
+
+          if ! git merge-base --is-ancestor "$sha" origin/develop; then
+            echo "::error::${sha:0:7} is not on develop. Only develop is released."
+            exit 1
+          fi
+          if [ "$(git rev-list --count "origin/main..$sha")" = "0" ]; then
+            echo "::error::Nothing to release: main already contains develop@${sha:0:7}."
+            exit 1
+          fi
+          # What ships must be exactly what CI verifies: merging into main has to
+          # produce develop's tree. Earlier release merges do; a change made on
+          # main only (a hotfix not merged back) does not. Checked now, before
+          # CI spends its time, without touching any branch.
+          merged=$(git merge-tree --write-tree origin/main "$sha" 2>/dev/null | head -n1) || merged=""
+          if [ "$merged" != "$(git rev-parse "$sha^{tree}")" ]; then
+            extra=$(git log --no-merges --format='  %h %s' "$sha..origin/main" | head -n 10)
+            echo "::error::main has changes develop doesn't (a hotfix?), so the release would ship something CI never checked. Merge main into develop first, then release again:  git checkout develop && git pull && git merge origin/main && git push"
+            [ -n "$extra" ] && printf 'Commits on main only:\n%s\n' "$extra"
+            exit 1
+          fi
+          count=$(git rev-list --count --no-merges "origin/main..$sha")
+
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Releasing develop@${sha:0:7} — $count commit(s)"
+            git log --no-merges --format='- `%h` %s' "origin/main..$sha"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  verify:
+    needs: resolve
+    uses: ./.github/workflows/ci.yml
+    with:
+      ref: ${{ needs.resolve.outputs.sha }}
+    secrets: inherit
+
+  promote:
+    needs: [resolve, verify]
+    runs-on: ubuntu-latest
+    env:
+      RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+    steps:
+      - name: Require the release token
+        if: env.RELEASE_TOKEN == ''
+        run: |
+          echo "::error::The RELEASE_TOKEN repository secret is not set. See the setup notes at the top of .github/workflows/release.yml."
+          exit 1
+
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.RELEASE_TOKEN }}
+
+      - name: Merge into main and push
+        env:
+          SHA: ${{ needs.resolve.outputs.sha }}
+          COUNT: ${{ needs.resolve.outputs.count }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch --no-tags --quiet origin +refs/heads/develop:refs/remotes/origin/develop
+
+          git merge --no-ff --no-edit -m "Release develop@${SHA:0:7} ($COUNT commits)" "$SHA"
+
+          # What goes live must be byte-for-byte what was verified.
+          if ! git diff --quiet "$SHA" HEAD; then
+            echo "::error::The merge result differs from the verified commit. Nothing was pushed."
+            git diff --stat "$SHA" HEAD
+            exit 1
+          fi
+
+          # No force: if main moved since this run started, the push is refused
+          # and nothing changes. Release again.
+          git push origin HEAD:main
+
+          merge=$(git rev-parse HEAD)
+          {
+            echo ""
+            echo "### ✅ main is now at \`${merge:0:7}\`"
+            echo "The backend deploy, the frontend build and the rollout watch start from this push:"
+            echo "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions?query=branch%3Amain"
+          } >> "$GITHUB_STEP_SUMMARY"

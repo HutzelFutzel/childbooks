@@ -22,11 +22,13 @@ import { cn } from "../../../lib/cn";
 
 const REASONING_HINT: Record<ReasoningEffort | "", string> = {
   "": "The model's own default. Gemini 3 thinks at a dynamic level; GPT-6 at medium.",
-  none: "No thinking. Fastest and cheapest; right for short lines that code checks afterwards.",
-  minimal: "A glance. Gemini 3 cannot fully switch thinking off, so none and minimal behave alike there.",
+  none: "No thinking. Fastest and cheapest; right for short lines that code checks afterwards. Models that cannot switch thinking off get their lowest level, and temperature only reaches GPT-5.1+/GPT-6 models at this level.",
+  minimal: "A glance. Gemini 3 cannot fully switch thinking off, so none and minimal behave alike there. GPT-6 has no minimal and runs at low.",
   low: "A short think. Good for reading a parent's message accurately without making them wait.",
   medium: "Balanced. Planning, analysis and extraction.",
   high: "Slow and thorough. Worth it where quality is the product: writing the story.",
+  xhigh: "Beyond high (GPT-6). Models without it run at their highest level.",
+  max: "The most a model will think (GPT-6). Slow and expensive; models without it run at their highest level.",
 };
 
 function summary(params: TextCallParams, fallback: TextFallback): string {

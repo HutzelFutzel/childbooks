@@ -1,7 +1,9 @@
 /**
- * Production deploy orchestrator — the one command to ship the backend.
+ * EMERGENCY local deploy — builds and deploys the backend from THIS checkout,
+ * skipping CI and the release pipeline. The normal way to ship is
+ * `yarn deploy` (scripts/release.mjs → .github/workflows/release.yml).
  *
- *   yarn deploy
+ *   yarn deploy:local
  *
  * Does, in order:
  *   1. builds the functions bundle (esbuild)
@@ -71,6 +73,10 @@ async function ping(path) {
 }
 
 console.log(`Deploying childbooks → project ${PROJECT}${DRY ? "  (dry run)" : ""}`);
+console.log(
+  "\x1b[33m⚠ Local deploy: this ships THIS checkout (branch, uncommitted files and all) without CI.\n" +
+    "  The normal path is `yarn deploy` (verified release through GitHub).\x1b[0m",
+);
 
 // 0. Optionally sync secrets from functions/.env.local so a freshly-added key is
 // bound by this deploy. Auto-skips when there's nothing to sync or in CI.

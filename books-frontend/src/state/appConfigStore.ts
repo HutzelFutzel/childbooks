@@ -15,6 +15,13 @@ import {
   normalizeModelConfig,
   type ModelConfig,
 } from "../core/config/modelConfig";
+import type {
+  ModelCheckRun,
+  ModelCheckTarget,
+  ProbeCheck,
+  ProbeCheckName,
+  ProbeReport,
+} from "../core/ai/modelProbe";
 import {
   createDefaultArtStylesConfig,
   normalizeArtStylesConfig,
@@ -201,6 +208,14 @@ import {
   type QrAnalysisReport,
   type QrScanStats,
 } from "../core/config/qrCodes";
+
+/** A draft the live model checks run against; a missing part means "as published". */
+export interface ModelCheckDraft {
+  config?: ModelConfig;
+  tuning?: GenerationTuningConfig;
+  /** Needed only to publish a model setup from a check run. */
+  costs?: ModelCostTable;
+}
 
 /** What the admin form sends to create, update, or preview a QR code. */
 export interface QrCodeInput {
@@ -638,6 +653,28 @@ interface AppConfigState {
   saveModelConfig: (config: ModelConfig) => Promise<void>;
   /** Atomically publish model routing and the matching private/public costs. */
   saveModelSetup: (config: ModelConfig, costs: ModelCostTable) => Promise<void>;
+  /**
+   * Which live model checks a draft needs before it can be saved (free: nothing
+   * is sent to a provider). A draft is a model setup, generation tuning, or both;
+   * what is missing means "as published". `scope: "all"` lists every call the
+   * setup makes, not only what changed.
+   */
+  planModelChecks: (
+    draft: ModelCheckDraft,
+    opts?: { scope?: "changed" | "all"; force?: boolean },
+  ) => Promise<ProbeReport>;
+  /** Run one live check (one provider call) and keep its result on the server. */
+  runModelCheck: (draft: ModelCheckDraft, signature: string, check: ProbeCheckName) => Promise<ProbeCheck>;
+  /**
+   * Start a durable check run on the server (it survives a closed tab). With
+   * `publish`, the server saves the draft when every check passes.
+   */
+  startModelCheckRun: (
+    target: ModelCheckTarget,
+    draft: ModelCheckDraft,
+    opts: { publish: boolean; force?: boolean },
+  ) => Promise<ModelCheckRun>;
+  modelCheckRunOp: (target: ModelCheckTarget, op: "stop" | "resume" | "dismiss") => Promise<void>;
   saveArtStyles: (config: ArtStylesConfig) => Promise<ArtStylesConfig>;
   saveLayouts: (config: LayoutsConfig) => Promise<void>;
   loadGenerationTuning: () => Promise<GenerationTuningConfig>;
@@ -1389,6 +1426,37 @@ export const useAppConfigStore = create<AppConfigState>((set, get) => ({
 
   async saveModelConfig(config) {
     await putJson("/admin/config/models", config);
+  },
+
+  async planModelChecks(draft, opts = {}) {
+    return (await postJsonBody("/admin/config/models/probe", {
+      ...draft,
+      mode: "plan",
+      scope: opts.scope ?? "changed",
+      force: opts.force === true,
+    })) as ProbeReport;
+  },
+
+  async startModelCheckRun(target, draft, opts) {
+    return (await postJsonBody("/admin/config/models/check-runs", {
+      target,
+      ...draft,
+      publish: opts.publish,
+      force: opts.force === true,
+    })) as ModelCheckRun;
+  },
+
+  async modelCheckRunOp(target, op) {
+    await postJsonBody(`/admin/config/models/check-runs/${op}`, { target });
+  },
+
+  async runModelCheck(draft, signature, check) {
+    return (await postJsonBody("/admin/config/models/probe", {
+      ...draft,
+      mode: "run",
+      signature,
+      check,
+    })) as ProbeCheck;
   },
 
   async saveModelSetup(config, costs) {

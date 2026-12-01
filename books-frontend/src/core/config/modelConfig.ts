@@ -18,6 +18,7 @@ import type { ModelSelection } from "../types";
 import { FALLBACK_MODELS } from "../models/catalog";
 import type { ImageActionId, TextActionId } from "../ai/actions";
 import { costKey, type ModelCostTable } from "./modelCosts";
+import { REASONING_EFFORTS, type ReasoningEffort } from "./textModelCapabilities";
 import {
   capabilityOverridesSchema,
   type CapabilityOverrides,
@@ -134,10 +135,10 @@ export type ImageTierBindings = Record<ImageTier, ImageSlotRef>;
 
 /**
  * How hard a text model thinks before answering. Providers name the levels
- * differently; `core/providers/textParams.ts` maps these onto each API.
+ * differently; `core/providers/textParams.ts` maps these onto each API and
+ * `textModelCapabilities.ts` says which levels each model takes.
  */
-export type ReasoningEffort = "none" | "minimal" | "low" | "medium" | "high";
-export const REASONING_EFFORTS: ReasoningEffort[] = ["none", "minimal", "low", "medium", "high"];
+export { REASONING_EFFORTS, type ReasoningEffort } from "./textModelCapabilities";
 
 /** Per-action call parameters. Absent fields keep the call site's own value. */
 export interface TextCallParams {
@@ -250,7 +251,7 @@ export function normalizeTextCallParams(input: unknown): TextCallParams | undefi
   if (!input || typeof input !== "object") return undefined;
   const raw = input as Record<string, unknown>;
   const out: TextCallParams = {};
-  if (REASONING_EFFORTS.includes(raw.reasoning as ReasoningEffort)) out.reasoning = raw.reasoning as ReasoningEffort;
+  if ((REASONING_EFFORTS as readonly string[]).includes(raw.reasoning as string)) out.reasoning = raw.reasoning as ReasoningEffort;
   const t = clampNumber(raw.temperature, TEXT_PARAM_LIMITS.temperature.min, TEXT_PARAM_LIMITS.temperature.max);
   if (t !== undefined) out.temperature = Math.round(t * 100) / 100;
   const m = clampNumber(raw.maxOutputTokens, TEXT_PARAM_LIMITS.maxOutputTokens.min, TEXT_PARAM_LIMITS.maxOutputTokens.max);
@@ -646,7 +647,7 @@ export const modelConfigSchema = z.object({
     .record(
       z.string(),
       z.object({
-        reasoning: z.enum(["none", "minimal", "low", "medium", "high"]).optional(),
+        reasoning: z.enum(REASONING_EFFORTS).optional(),
         temperature: z.number().min(TEXT_PARAM_LIMITS.temperature.min).max(TEXT_PARAM_LIMITS.temperature.max).optional(),
         maxOutputTokens: z
           .number()
