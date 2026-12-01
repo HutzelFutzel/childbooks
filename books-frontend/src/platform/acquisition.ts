@@ -1,6 +1,14 @@
 /**
  * Client half of arrival attribution.
  *
+ * **Consent.** Before the visitor has agreed to analytics or marketing
+ * cookies, an arrival is held in MEMORY only: it still attributes a signup in
+ * the same visit, but nothing is written to the device. It's written to
+ * localStorage once consent exists, or straight away when the link carries the
+ * offer flag (`?ao=1`, set by `/go` and `/q` when a coupon waits for people
+ * arriving that way) — keeping that is part of delivering the coupon the visitor
+ * came for. Withdrawing consent removes everything but those offer arrivals.
+ *
  * Same two-part shape the referral flow already uses, and for the same reason:
  * someone lands from a QR poster, and the account they'll be attributed to may
  * not exist for another two sessions. So the arrival is parked in localStorage
@@ -15,7 +23,12 @@
  * `create`-based grant is what makes that idempotent.
  */
 import { backendFetch } from "./backend";
-import { CLICK_ID_KEYS, type ArrivalKind, type ArrivalProposal } from "../core/profile/acquisition";
+import {
+  CLICK_ID_KEYS,
+  normalizeArrival,
+  type ArrivalKind,
+  type ArrivalProposal,
+} from "../core/profile/acquisition";
 
 const PENDING_KEY = "pendingArrival";
 const PENDING_LIST_KEY = "pendingArrivals";
@@ -30,6 +43,8 @@ export const ARRIVAL_QUERY_KEYS = [
   "utm_campaign",
   // Sent by tracked links (`/go/{slug}`); stripped with the rest, never read.
   "utm_content",
+  // Offer flag from `/go` and `/q`: a coupon waits for this arrival.
+  "ao",
 ] as const;
 
 /** Drop arrival params from a query string. Returns true when anything was removed. */
@@ -122,27 +137,63 @@ export function addPendingArrival(list: ArrivalProposal[], proposal: ArrivalProp
   return [next[0], ...next.slice(next.length - (MAX_PENDING_ARRIVALS - 1))];
 }
 
-function readPendingList(): ArrivalProposal[] {
+/** An arrival as parked here; `offer` marks one a coupon waits for. */
+type ParkedArrival = ArrivalProposal & { offer?: boolean };
+
+/** Arrivals held without consent: this page view only, never on the device. */
+let memoryList: ParkedArrival[] = [];
+/** Whether the visitor allowed analytics or marketing storage. */
+let storageAllowed = false;
+/** Replay guard for when session storage may not be used. */
+let replayedInMemory = false;
+
+function readStoredList(): ParkedArrival[] {
   try {
     const raw = localStorage.getItem(PENDING_LIST_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as unknown;
       if (Array.isArray(parsed)) {
         return parsed.filter(
-          (p): p is ArrivalProposal => !!p && typeof (p as ArrivalProposal).kind === "string",
+          (p): p is ParkedArrival => !!p && typeof (p as ArrivalProposal).kind === "string",
         );
       }
     }
     // Browsers that parked an arrival before the list existed.
     const legacy = localStorage.getItem(PENDING_KEY);
     if (legacy) {
-      const parsed = JSON.parse(legacy) as ArrivalProposal;
+      const parsed = JSON.parse(legacy) as ParkedArrival;
       if (parsed && typeof parsed.kind === "string") return [parsed];
     }
   } catch {
     /* unreadable — nothing parked */
   }
   return [];
+}
+
+function writeStoredList(list: ParkedArrival[]): void {
+  try {
+    if (list.length === 0) {
+      localStorage.removeItem(PENDING_LIST_KEY);
+      localStorage.removeItem(PENDING_KEY);
+      return;
+    }
+    localStorage.setItem(PENDING_LIST_KEY, JSON.stringify(list));
+    // The newest one stays in the old single slot too, for any reader of it.
+    localStorage.setItem(PENDING_KEY, JSON.stringify(list[list.length - 1]));
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+/** Fold several lists into one, oldest first, under the usual rules. */
+function mergeLists(...lists: ParkedArrival[][]): ParkedArrival[] {
+  const all = lists.flat().sort((a, b) => (a.at ?? 0) - (b.at ?? 0));
+  return all.reduce<ParkedArrival[]>((acc, p) => addPendingArrival(acc, p) as ParkedArrival[], []);
+}
+
+/** Stored and in-memory arrivals together, oldest first. */
+function readPendingList(): ParkedArrival[] {
+  return memoryList.length ? mergeLists(readStoredList(), memoryList) : readStoredList();
 }
 
 /**
@@ -152,18 +203,52 @@ function readPendingList(): ArrivalProposal[] {
  * tomorrow, then signs up, arrived first via TikTok. With a single slot the
  * Instagram click overwrote that, and the last link before signup got the
  * first-touch credit.
+ *
+ * Written to the device only when `persist` is true (consent, or an offer
+ * arrival); otherwise held in memory for this page view.
  */
-export function rememberArrival(proposal: ArrivalProposal): void {
+export function rememberArrival(proposal: ArrivalProposal, persist = true, offer = false): void {
+  const parked: ParkedArrival = offer ? { ...proposal, offer: true } : proposal;
+  // A fresh arrival is always worth replaying, even if an older one already
+  // was: this is a new scan, not a repeat of the parked one.
+  replayedInMemory = false;
+  if (!persist) {
+    memoryList = addPendingArrival(memoryList, parked) as ParkedArrival[];
+    return;
+  }
+  writeStoredList(addPendingArrival(readStoredList(), parked) as ParkedArrival[]);
   try {
-    const list = addPendingArrival(readPendingList(), proposal);
-    localStorage.setItem(PENDING_LIST_KEY, JSON.stringify(list));
-    // The newest one stays in the old single slot too, for any reader of it.
-    localStorage.setItem(PENDING_KEY, JSON.stringify(list[list.length - 1]));
-    // A fresh arrival is always worth replaying, even if an older one already
-    // was: this is a new scan, not a repeat of the parked one.
     sessionStorage.removeItem(REPLAYED_KEY);
   } catch {
-    /* storage unavailable — the scan just isn't attributed */
+    /* storage unavailable */
+  }
+}
+
+/**
+ * The visitor's consent changed (or became known). With consent, arrivals held
+ * in memory are written to the device. Without it — once the visitor has
+ * actually decided — anything stored that wasn't an offer arrival is moved back
+ * to memory and removed from the device. Before a decision nothing is touched,
+ * so a returning visitor's stored arrivals survive the consent store loading.
+ */
+export function setArrivalStorageAllowed(allowed: boolean, decided: boolean): void {
+  storageAllowed = allowed;
+  if (allowed) {
+    if (memoryList.length === 0) return;
+    writeStoredList(mergeLists(readStoredList(), memoryList));
+    memoryList = [];
+    return;
+  }
+  if (!decided) return;
+  const stored = readStoredList();
+  const keep = stored.filter((p) => p.offer);
+  if (keep.length === stored.length) return;
+  memoryList = mergeLists(memoryList, stored.filter((p) => !p.offer).map(({ clickIds: _drop, ...rest }) => rest));
+  writeStoredList(keep);
+  try {
+    sessionStorage.removeItem(REPLAYED_KEY);
+  } catch {
+    /* ignore */
   }
 }
 
@@ -176,6 +261,19 @@ export function pendingArrival(): ArrivalProposal | null {
 /** Every parked arrival, oldest first. */
 export function pendingArrivals(): ArrivalProposal[] {
   return readPendingList();
+}
+
+/**
+ * The tokens a guest's first book is counted under (first, latest, all), or
+ * null when they arrived directly. Sent with the new book's beacon; the server
+ * only counts it for guest sessions and keeps nothing but the counts.
+ */
+export function guestArrivalSummary(): { first: string; latest: string; tokens: string[] } | null {
+  const tokens = readPendingList()
+    .map((p) => normalizeArrival(p)?.token)
+    .filter((t): t is string => !!t);
+  if (tokens.length === 0) return null;
+  return { first: tokens[0], latest: tokens[tokens.length - 1], tokens: Array.from(new Set(tokens)) };
 }
 
 // ---- Ad click ids ---------------------------------------------------------------
@@ -212,16 +310,22 @@ let heldClickIds: ClickIds | null = null;
  */
 export function attachClickIdsIfConsented(marketingConsent: boolean): void {
   if (!marketingConsent || !heldClickIds) return;
-  try {
-    const list = readPendingList();
+  const ids = heldClickIds;
+  const attach = (list: ParkedArrival[]) => {
     const last = list[list.length - 1];
-    if (!last) return;
-    list[list.length - 1] = { ...last, clickIds: { ...(last.clickIds ?? {}), ...heldClickIds } };
-    localStorage.setItem(PENDING_LIST_KEY, JSON.stringify(list));
-    heldClickIds = null;
-  } catch {
-    /* storage unavailable */
+    if (!last) return false;
+    list[list.length - 1] = { ...last, clickIds: { ...(last.clickIds ?? {}), ...ids } };
+    return true;
+  };
+  // The newest arrival is in memory when it was captured before consent.
+  if (memoryList.length > 0) {
+    attach(memoryList);
+  } else {
+    const stored = readStoredList();
+    if (!attach(stored)) return;
+    writeStoredList(stored);
   }
+  heldClickIds = null;
 }
 
 /**
@@ -231,13 +335,17 @@ export function attachClickIdsIfConsented(marketingConsent: boolean): void {
  * from the address bar — a tracking parameter that survives into a shared link
  * would attribute the recipient to the sharer's poster.
  */
-export function captureArrival(marketingConsent = false): boolean {
+export function captureArrival(
+  consent: { storage: boolean; marketing: boolean } = { storage: false, marketing: false },
+): boolean {
   if (typeof window === "undefined") return false;
   const proposal = arrivalFromUrl(window.location.search, window.location.pathname);
   if (!proposal) return false;
-  rememberArrival(proposal);
+  const offer = new URLSearchParams(window.location.search).get("ao") === "1";
+  storageAllowed = storageAllowed || consent.storage;
+  rememberArrival(proposal, storageAllowed || offer, offer);
   heldClickIds = clickIdsFromUrl(window.location.search);
-  attachClickIdsIfConsented(marketingConsent);
+  attachClickIdsIfConsented(consent.marketing);
   return true;
 }
 
@@ -255,12 +363,13 @@ export async function claimPendingArrival(
 ): Promise<{ couponId: string; summary: string }[]> {
   const list = readPendingList();
   if (list.length === 0) return [];
+  if (replayedInMemory) return [];
   try {
     if (sessionStorage.getItem(REPLAYED_KEY) === "1") return [];
   } catch {
     /* no session storage — fall through and just send it */
   }
-  const arrivals = list.map(({ clickIds, ...rest }) =>
+  const arrivals = list.map(({ clickIds, offer: _offer, ...rest }) =>
     marketingConsent && clickIds ? { ...rest, clickIds } : rest,
   );
   try {
@@ -276,11 +385,15 @@ export async function claimPendingArrival(
       granted?: { couponId: string; summary: string }[];
     };
     // Marked replayed only on a real answer. A network blip leaves it parked for
-    // the next identity change, which is the whole point of parking it.
-    try {
-      sessionStorage.setItem(REPLAYED_KEY, "1");
-    } catch {
-      /* ignore */
+    // the next identity change, which is the whole point of parking it. The
+    // session flag is device storage too, so it waits for consent.
+    replayedInMemory = true;
+    if (storageAllowed) {
+      try {
+        sessionStorage.setItem(REPLAYED_KEY, "1");
+      } catch {
+        /* ignore */
+      }
     }
     return json.granted ?? [];
   } catch {

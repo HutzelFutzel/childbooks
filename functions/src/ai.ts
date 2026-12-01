@@ -13,6 +13,7 @@
  * negative-balance buffer, so a guest can never spend past granted Sparks.
  */
 import express, { type Express, type Response } from "express";
+import { countGuestBook, normalizeGuestBookArrival } from "./acquisition";
 import { isAdminUid, isAnonymousToken, type AuthedRequest } from "./auth";
 import { backendPipelineEnv } from "./pipelineEnv";
 import { newSpendLedger, runWithSpendLedger, withUsage } from "./usage";
@@ -1850,12 +1851,13 @@ export function registerAiRoutes(app: Express): void {
    */
   app.post("/ai/project-touch", json, async (req: AuthedRequest, res: Response) => {
     try {
-      const { projectId, stage, title, previewed, reached } = req.body as {
+      const { projectId, stage, title, previewed, reached, arrival } = req.body as {
         projectId?: string;
         stage?: string;
         title?: string;
         previewed?: unknown;
         reached?: unknown;
+        arrival?: unknown;
       };
       if (!projectId) {
         res.status(400).json({ error: { message: "projectId is required." } });
@@ -1870,6 +1872,10 @@ export function registerAiRoutes(app: Express): void {
         // Same rule: only milestones a browser is allowed to name.
         ...(isClientMilestone(reached) ? { reached } : {}),
       });
+      // A guest's first book, counted for the links they came through (only
+      // counts are kept; see countGuestBook).
+      const guestArrival = normalizeGuestBookArrival(arrival);
+      if (guestArrival) await countGuestBook(req.uid!, projectId, guestArrival);
       res.json({ ok: true });
     } catch (err) {
       sendError(res, err);

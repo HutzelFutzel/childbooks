@@ -48,6 +48,7 @@ import { registerReleaseNotesRoute } from "./releaseNotes";
 import { registerRuntimeRoutes } from "./readiness";
 import { registerAnalyticsRoutes } from "./analytics";
 import { registerChannelRoutes } from "./channels";
+import { registerAdSpendRoutes } from "./adSpend";
 import { registerLibraryRoutes } from "./library";
 import {
   registerStripeAdminRoutes,
@@ -243,6 +244,7 @@ export function createApp(): Express {
   registerBlogStatsAdminRoutes(app);
   registerLandingPageRoutes(app);
   registerTrackedLinkAdminRoutes(app);
+  registerAdSpendRoutes(app);
   registerSessionRoutes(app);
   registerGdprRoutes(app);
   registerHealthRoutes(app);

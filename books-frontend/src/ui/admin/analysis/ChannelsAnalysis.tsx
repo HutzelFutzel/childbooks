@@ -31,6 +31,7 @@ import { Select } from "../../components/Select";
 import { Tabs } from "../../components/Tabs";
 import { cn } from "../../lib/cn";
 import { downloadCsv } from "./csv";
+import { ClickBreakdown } from "./ClickBreakdown";
 import { fmtDayKey, fmtNumber, fmtRelative } from "./format";
 
 const DAY_MS = 86_400_000;
@@ -134,6 +135,8 @@ export function ChannelsAnalysis() {
         row: r.label,
         type: r.type,
         clicks: r.clicks ?? "",
+        uniqueVisitors: r.uniqueVisitors ?? "",
+        guestsStartedBook: r.guestBooks ?? "",
         accounts: r.accounts,
         accountsWithFullWindow: r.matureAccounts,
         madeBook: r.madeBook,
@@ -145,6 +148,9 @@ export function ChannelsAnalysis() {
         boughtPct: r.rates.boughtPct ?? "",
         revenuePerAccountUsd: r.rates.revenuePerAccountUsd ?? "",
         contributionPerAccountUsd: r.rates.contributionPerAccountUsd ?? "",
+        spendUsd: r.spendUsd ?? "",
+        costPerAccountUsd: r.rates.costPerAccountUsd ?? "",
+        returnOnSpend: r.rates.returnOnSpend ?? "",
         fewData: r.fewData ? "yes" : "",
       })),
     );
@@ -317,6 +323,13 @@ export function ChannelsAnalysis() {
               </div>
 
               <ChannelTable report={report} window={win} />
+              {report.spendUnassignedUsd > 0 && (
+                <p className="text-xs text-ink-400">
+                  {usd(report.spendUnassignedUsd)} of ad spend can&apos;t be split by {groupBy === "link" ? "single link" : "source type"}; it&apos;s
+                  only in the total. Compare by channel or campaign to see it per row.
+                </p>
+              )}
+              <WhoClicks report={report} />
             </>
           )}
 
@@ -455,12 +468,18 @@ function ChannelTable({ report, window }: { report: ChannelReport; window: numbe
   const rows = [...report.rows, report.totals];
   return (
     <div className="overflow-x-auto rounded-2xl bg-white ring-1 ring-ink-100 shadow-soft">
-      <table className="w-full min-w-[900px] text-sm">
+      <table className="w-full min-w-[1200px] text-sm">
         <thead className="border-b border-ink-100">
           <tr>
             <Th className="text-left">Source</Th>
             <Th hint={<InfoHint title="Clicks">Taps on tracked links and scans of tracked QR codes in the period. Link previews and bots are not counted. Empty for sources we can&apos;t count clicks for (UTM, referrals, direct).</InfoHint>}>
               Clicks
+            </Th>
+            <Th hint={<InfoHint title="Visitors">Different people who opened a tracked link, counted per day without cookies. Someone who comes back on another day counts again.</InfoHint>}>
+              Visitors
+            </Th>
+            <Th hint={<InfoHint title="Tried it as a guest">Visitors who started a book in the period before creating an account. Credited with the same first/last-touch rule as accounts.</InfoHint>}>
+              Started a book
             </Th>
             <Th hint={<InfoHint title="Accounts">People who signed up and were credited to this row in the period.</InfoHint>}>Accounts</Th>
             <Th hint={<InfoHint title="Made a book">Share of accounts that started their first book within {window} days of arriving.</InfoHint>}>
@@ -476,6 +495,13 @@ function ChannelTable({ report, window }: { report: ChannelReport; window: numbe
               Contribution / account
             </Th>
             <Th>Revenue</Th>
+            <Th hint={<InfoHint title="Ad spend">What you entered under Marketing → Tracked links → Ad spend for this period, spread evenly over each entry&apos;s days.</InfoHint>}>
+              Spend
+            </Th>
+            <Th hint={<InfoHint title="Cost per account">Spend ÷ new accounts in this row.</InfoHint>}>Cost / account</Th>
+            <Th hint={<InfoHint title="Return on spend">Contribution ÷ spend, for accounts that had the full window. 1.0× means the channel paid for itself within {window} days; below 1 it hasn&apos;t (yet).</InfoHint>}>
+              Return
+            </Th>
           </tr>
         </thead>
         <tbody>
@@ -507,6 +533,8 @@ function ChannelTable({ report, window }: { report: ChannelReport; window: numbe
                     <p className="text-[11px] text-ink-400">{r.rates.accountsPer100Clicks} accounts / 100</p>
                   )}
                 </td>
+                <td className="px-3 py-2.5 text-right tabular-nums text-ink-600">{r.uniqueVisitors === null ? "—" : fmtNumber(r.uniqueVisitors)}</td>
+                <td className="px-3 py-2.5 text-right tabular-nums text-ink-600">{r.guestBooks === null ? "—" : fmtNumber(r.guestBooks)}</td>
                 <td className="px-3 py-2.5 text-right tabular-nums text-ink-800">{fmtNumber(r.accounts)}</td>
                 <td className={cn("px-3 py-2.5 text-right tabular-nums", dim ? "text-ink-300" : "text-ink-700")}>{pctText(r.rates.madeBookPct)}</td>
                 <td className={cn("px-3 py-2.5 text-right tabular-nums", dim ? "text-ink-300" : "text-ink-700")}>{pctText(r.rates.boughtPct)}</td>
@@ -524,11 +552,66 @@ function ChannelTable({ report, window }: { report: ChannelReport; window: numbe
                   {usd(r.rates.contributionPerAccountUsd)}
                 </td>
                 <td className="px-3 py-2.5 text-right tabular-nums text-ink-600">{usd(r.revenueUsd)}</td>
+                <td className="px-3 py-2.5 text-right tabular-nums text-ink-600">{usd(r.spendUsd)}</td>
+                <td className="px-3 py-2.5 text-right tabular-nums text-ink-600">{usd(r.rates.costPerAccountUsd)}</td>
+                <td
+                  className={cn(
+                    "px-3 py-2.5 text-right tabular-nums",
+                    r.rates.returnOnSpend === null || dim
+                      ? "text-ink-300"
+                      : r.rates.returnOnSpend >= 1
+                        ? "text-emerald-700"
+                        : "text-amber-700",
+                  )}
+                >
+                  {r.rates.returnOnSpend === null ? "—" : `${r.rates.returnOnSpend.toFixed(2)}×`}
+                </td>
               </tr>
             );
           })}
         </tbody>
       </table>
+    </div>
+  );
+}
+
+function WhoClicks({ report }: { report: ChannelReport }) {
+  const options = useMemo(
+    () => [
+      { key: "total", label: "All tracked links" },
+      ...report.rows.filter((r) => report.clickBreakdowns[r.key]).map((r) => ({ key: r.key, label: r.label })),
+    ],
+    [report],
+  );
+  const [key, setKey] = useState("total");
+  const current = report.clickBreakdowns[key] ? key : "total";
+  const breakdown = report.clickBreakdowns[current];
+  if (!breakdown || Object.values(breakdown).every((m) => Object.keys(m).length === 0)) return null;
+  return (
+    <div className="space-y-3 rounded-2xl bg-ink-50/40 p-4 ring-1 ring-ink-100">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <p className="text-sm font-semibold text-ink-800">Who clicks</p>
+          <p className="text-xs text-ink-400">
+            Tracked-link clicks in this period. Counted without cookies; nothing about a person is stored.
+          </p>
+        </div>
+        {options.length > 2 && (
+          <Select
+            aria-label="Show clicks for"
+            value={current}
+            onChange={(e) => setKey(e.target.value)}
+            options={options.map((o) => ({ value: o.key, label: o.label }))}
+            className="w-56"
+          />
+        )}
+      </div>
+      <ClickBreakdown breakdown={breakdown} />
+      {report.clicksWithoutBreakdown > 0 && (
+        <p className="text-[11px] text-ink-400">
+          {fmtNumber(report.clicksWithoutBreakdown)} older clicks have no details (recorded before details existed).
+        </p>
+      )}
     </div>
   );
 }

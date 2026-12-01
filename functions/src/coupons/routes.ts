@@ -25,6 +25,7 @@
  * not shopping.
  */
 import express, { type Express, type Request, type Response } from "express";
+import { arrivalHasOffer, withOfferFlag } from "../linkClicks";
 import { getAuth } from "firebase-admin/auth";
 import { z } from "zod";
 import type { AuthedRequest } from "../auth";
@@ -265,7 +266,15 @@ export function registerQrRedirectRoute(app: Express): void {
     let destination = "/";
     try {
       const resolved = await resolveQrArrival(req.params.id ?? "");
-      if (resolved) destination = resolved.destination;
+      if (resolved) {
+        // A coupon waits for people who scan this code: flag it, so the site can
+        // keep the arrival before the consent banner is answered (see
+        // platform/acquisition). Only the redirect target changes; the printed
+        // `/q/{id}` URL is untouched.
+        destination = (await arrivalHasOffer(resolved.token))
+          ? withOfferFlag(resolved.destination)
+          : resolved.destination;
+      }
     } catch {
       /* fall through to the homepage */
     }

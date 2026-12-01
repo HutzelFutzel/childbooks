@@ -66,6 +66,7 @@ import { likenessPhotosOf } from "../core/guide/portrait";
 import { reconcilePendingLooks } from "../core/guide/pending";
 import { getRepos } from "./repos";
 import { forgetProjectRemote, touchProjectRemote } from "../platform/aiClient";
+import { guestArrivalSummary } from "../platform/acquisition";
 import type { ClientLogArgs } from "../platform/clientLogger";
 import { copyBlob, removeBlob } from "./blobs";
 import { useSettingsStore } from "./settingsStore";
@@ -488,8 +489,14 @@ export const useProjectsStore = create<ProjectsState>((set, get) => ({
     const saved = await projects.save(project);
     // Register the book with the backend now, so a project that's started and
     // abandoned still appears in analysis instead of only counting once it
-    // makes its first (paid) AI call.
-    touchProjectRemote({ projectId: saved.id, stage: saved.stage, title: saved.title });
+    // makes its first (paid) AI call. A guest's first book is also counted for
+    // the link they came through (counts only, server-side).
+    touchProjectRemote({
+      projectId: saved.id,
+      stage: saved.stage,
+      title: saved.title,
+      arrival: guestArrivalSummary(),
+    });
     set((state) => ({
       projects: [saved, ...state.projects],
       ...(open ? { currentId: saved.id, pendingEntryId: saved.id } : {}),

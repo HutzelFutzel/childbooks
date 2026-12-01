@@ -3,7 +3,11 @@
  * store: links are a list with their own lifecycle, not a config document.
  */
 import { backendFetch } from "./backend";
+import type { TrackedLinkClickDetail } from "../core/analytics/clickContext";
+import type { AdSpendEntry, AdSpendInput } from "../core/config/adSpend";
 import type {
+  LinkChannel,
+  LinkCouponsResponse,
   TrackedLink,
   TrackedLinkCreateInput,
   TrackedLinkListResponse,
@@ -107,4 +111,59 @@ export async function loadChannelReport(params: {
   const res = await backendFetch(`/admin/analytics/channels?${q.toString()}`);
   if (!res.ok) throw new Error(await errorMessage(res, "Could not load the channels report."));
   return (await res.json()) as ChannelReport;
+}
+
+/** Who clicked one link over the last `days` days. */
+export async function loadLinkClickDetail(slug: string, days = 30): Promise<TrackedLinkClickDetail> {
+  const res = await backendFetch(`/admin/links/${encodeURIComponent(slug)}/clicks?days=${days}`);
+  if (!res.ok) throw new Error(await errorMessage(res, "Could not load the click details."));
+  return (await res.json()) as TrackedLinkClickDetail;
+}
+
+/** Save the admin-added channels (the whole list). */
+export async function saveLinkChannels(channels: LinkChannel[]): Promise<LinkChannel[]> {
+  const res = await backendFetch("/admin/link-channels", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ channels }),
+  });
+  if (!res.ok) throw new Error(await errorMessage(res, "Could not save the channels."));
+  return ((await res.json()) as { channels: LinkChannel[] }).channels;
+}
+
+export async function loadAdSpend(): Promise<AdSpendEntry[]> {
+  const res = await backendFetch("/admin/link-spend");
+  if (!res.ok) throw new Error(await errorMessage(res, "Could not load ad spend."));
+  return ((await res.json()) as { entries: AdSpendEntry[] }).entries;
+}
+
+export async function addAdSpend(input: AdSpendInput): Promise<AdSpendEntry> {
+  const res = await backendFetch("/admin/link-spend", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) throw new Error(await errorMessage(res, "Could not save the spend."));
+  return ((await res.json()) as { entry: AdSpendEntry }).entry;
+}
+
+export async function deleteAdSpend(id: string): Promise<void> {
+  const res = await backendFetch(`/admin/link-spend/${encodeURIComponent(id)}`, { method: "DELETE" });
+  if (!res.ok) throw new Error(await errorMessage(res, "Could not delete the entry."));
+}
+
+export async function loadLinkCoupons(slug: string): Promise<LinkCouponsResponse> {
+  const res = await backendFetch(`/admin/links/${encodeURIComponent(slug)}/coupons`);
+  if (!res.ok) throw new Error(await errorMessage(res, "Could not load coupons."));
+  return (await res.json()) as LinkCouponsResponse;
+}
+
+export async function setLinkCoupon(slug: string, couponId: string | null): Promise<LinkCouponsResponse> {
+  const res = await backendFetch(`/admin/links/${encodeURIComponent(slug)}/coupon`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ couponId }),
+  });
+  if (!res.ok) throw new Error(await errorMessage(res, "Could not change the coupon."));
+  return (await res.json()) as LinkCouponsResponse;
 }

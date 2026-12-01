@@ -623,6 +623,7 @@ const ROUTE_RULES: RouteRule[] = [
   { test: /^\/admin\/qrcodes\/analysis$/, gate: key("analysis.qrCodes", "read") },
   { test: /^\/admin\/qrcodes(\/|$)/, gate: key("marketing.qrCodes") },
   { test: /^\/admin\/links(\/|$)/, gate: key("marketing.links") },
+  { test: /^\/admin\/link-(channels|spend)(\/|$)/, gate: key("marketing.links") },
 
   // Analysis (view-only surfaces the matrix still separately write-gates,
   // e.g. resolving an alert or importing a cost import).

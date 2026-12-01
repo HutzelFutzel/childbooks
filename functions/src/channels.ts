@@ -15,8 +15,11 @@ import { getFirestore } from "firebase-admin/firestore";
 import { ensureAdmin } from "./storage";
 import { getAdminSettings } from "./adminSettings";
 import { fetchRevenueByUid, parseCountry, parseRange, scanUsers } from "./analytics";
-import { clickStats, listLinks } from "./trackedLinks";
-import { qrScanStats } from "./acquisition";
+import { clickStats, customChannels, listLinks } from "./trackedLinks";
+import { arrivalCounterDays, qrScanStats } from "./acquisition";
+import { dayKey, readClickDays } from "./linkClicks";
+import { listAdSpend } from "./adSpend";
+import type { ClickDay } from "../../books-frontend/src/core/analytics/clickContext";
 import { getQrCodesConfig } from "./appConfig";
 import { PROJECTS_COLLECTION } from "./projects";
 import {
@@ -117,26 +120,35 @@ async function loadFirstBooks(from: number, to: number): Promise<{ byUid: Map<st
   return { byUid, capped: snap.size >= MAX_FIRST_BOOKS };
 }
 
-async function loadClicks(): Promise<{
+async function loadClicks(fromDay: string, toDay: string): Promise<{
   links: { slug: string; label: string; channel: LinkChannelId; campaign: string | null }[];
   linkDaily: Record<string, Record<string, number>>;
   qrDaily: Record<string, Record<string, number>>;
   qrNames: Record<string, string>;
+  linkUniqueDaily: Record<string, Record<string, number>>;
+  linkDays: Record<string, ClickDay[]>;
+  tokenDaily: Record<string, Record<string, Record<string, number>>>;
 }> {
   const [links, qr] = await Promise.all([
     listLinks(),
     getQrCodesConfig().catch(() => ({ codes: [] as { id: string; name: string; tracked?: boolean }[] })),
   ]);
   const tracked = qr.codes.filter((c) => (c as { tracked?: boolean }).tracked);
-  const [clicks, scans] = await Promise.all([
-    clickStats(links.map((l) => l.slug)),
+  const slugs = links.map((l) => l.slug);
+  const [clicks, scans, days, counters] = await Promise.all([
+    clickStats(slugs),
     qrScanStats(tracked.map((c) => c.id)),
+    readClickDays(slugs, fromDay, toDay),
+    arrivalCounterDays(fromDay, toDay).catch(() => new Map()),
   ]);
   return {
     links: links.map((l) => ({ slug: l.slug, label: l.label, channel: l.channel, campaign: l.campaign || null })),
     linkDaily: Object.fromEntries(Object.entries(clicks).map(([slug, s]) => [slug, s.daily])),
     qrDaily: Object.fromEntries(Object.entries(scans).map(([id, s]) => [id, s.daily])),
     qrNames: Object.fromEntries(qr.codes.map((c) => [c.id, c.name || c.id])),
+    linkUniqueDaily: Object.fromEntries(Object.entries(clicks).map(([slug, s]) => [slug, s.uniqueDaily])),
+    linkDays: Object.fromEntries(days),
+    tokenDaily: Object.fromEntries(counters),
   };
 }
 
@@ -163,13 +175,15 @@ export async function computeChannels(req: Request): Promise<ChannelReport> {
   const factsTo = to + window * DAY_MS;
 
   const settings = await getAdminSettings();
-  const [scan, userFacts, revenue, money, firstBooks, clicks] = await Promise.all([
+  const [scan, userFacts, revenue, money, firstBooks, clicks, spend, channels] = await Promise.all([
     scanUsers(settings),
     loadUserFacts(),
     fetchRevenueByUid(),
     loadMoney(factsFrom, factsTo),
     loadFirstBooks(factsFrom, factsTo),
-    loadClicks(),
+    loadClicks(dayKey(from), dayKey(to)),
+    listAdSpend().catch(() => []),
+    customChannels(),
   ]);
 
   const accounts: ChannelAccountFacts[] = [];
@@ -192,7 +206,16 @@ export async function computeChannels(req: Request): Promise<ChannelReport> {
     query: { from, to, model, window, audience, groupBy, country },
     accounts,
     links: clicks.links,
-    clicks: { linkDaily: clicks.linkDaily, qrDaily: clicks.qrDaily, qrNames: clicks.qrNames },
+    clicks: {
+      linkDaily: clicks.linkDaily,
+      qrDaily: clicks.qrDaily,
+      qrNames: clicks.qrNames,
+      linkUniqueDaily: clicks.linkUniqueDaily,
+      linkDays: clicks.linkDays,
+      tokenDaily: clicks.tokenDaily,
+    },
+    spend,
+    channels,
     capped: scan.capped || money.capped || firstBooks.capped,
     excludedAccounts: scan.excludedCount,
   });

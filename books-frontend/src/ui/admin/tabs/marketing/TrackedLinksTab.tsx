@@ -15,6 +15,9 @@ import { toast } from "sonner";
 import {
   Archive,
   ArchiveRestore,
+  BarChart3,
+  DollarSign,
+  Layers,
   Check,
   Copy,
   CopyPlus,
@@ -30,17 +33,18 @@ import {
   X,
 } from "lucide-react";
 import {
-  LINK_CHANNELS,
-  LINK_CHANNEL_IDS,
   LINK_USAGES,
   LINK_USAGE_META,
+  allLinkChannels,
   clicksInLastDays,
+  linkChannel,
   linkShortUrl,
   linkSlugProblem,
   linkUtm,
   normalizeLinkDestination,
   normalizeLinkSlug,
   suggestLinkSlug,
+  type LinkChannel,
   type LinkChannelId,
   type LinkUsage,
   type TrackedLink,
@@ -71,6 +75,7 @@ import { Select } from "../../../components/Select";
 import { useReadOnly } from "../../../components/ReadOnlyContext";
 import { Disclosure } from "../products/parts";
 import { fmtNumber, fmtRelative } from "../../analysis/format";
+import { AdSpendDialog, ChannelsDialog, LinkCouponSection, LinkDetailsDrawer } from "./linkExtras";
 
 const INTRO_DISMISSED_KEY = "admin.links.introDismissed";
 
@@ -86,7 +91,9 @@ const BASE_DESTINATIONS: { label: string; path: string }[] = [
 /** Explanations shown next to each number. One place, so list and groups agree. */
 const METRIC_HELP = {
   clicks:
-    "How often the link was opened. One person opening it twice counts twice. Bots and link previews can add a few clicks.",
+    "How often the link was opened. One person opening it twice counts twice. Link previews and bots are not counted. Below: different visitors in the last 30 days, counted per day without cookies.",
+  guestBooks:
+    "Visitors who came through this link and started a book before creating an account. Shows whether people from a channel try the product at all. Only a count is kept, nothing about the person.",
   firstTouch:
     "Accounts whose very first visit came through this link. This is the number to judge a channel by: these people found us here.",
   anyTouch:
@@ -142,6 +149,9 @@ export function TrackedLinksTab() {
   const [dialog, setDialog] = useState<DialogState>(null);
   const [created, setCreated] = useState<{ link: TrackedLink; shortUrl: string } | null>(null);
   const [destinations, setDestinations] = useState(BASE_DESTINATIONS);
+  const [details, setDetails] = useState<TrackedLinkListItem | null>(null);
+  const [channelsOpen, setChannelsOpen] = useState(false);
+  const [spendOpen, setSpendOpen] = useState(false);
 
   useEffect(() => setIntroOpen(!readIntroDismissed()), []);
 
@@ -182,6 +192,7 @@ export function TrackedLinksTab() {
   }, []);
 
   const links = data?.links ?? [];
+  const channels = useMemo(() => data?.channels ?? [], [data]);
   const campaigns = useMemo(
     () => Array.from(new Set(links.map((l) => l.campaign).filter((c): c is string => !!c))).sort(),
     [links],
@@ -194,14 +205,14 @@ export function TrackedLinksTab() {
       if (channel !== "all" && l.channel !== channel) return false;
       if (mineOnly && l.createdBy?.uid !== uid) return false;
       if (!q) return true;
-      return [l.label, l.slug, l.campaign ?? "", l.note ?? "", LINK_CHANNELS[l.channel].label]
+      return [l.label, l.slug, l.campaign ?? "", l.note ?? "", linkChannel(l.channel, channels).label]
         .join(" ")
         .toLowerCase()
         .includes(q);
     });
-  }, [links, query, channel, mineOnly, uid, showArchived]);
+  }, [links, query, channel, mineOnly, uid, showArchived, channels]);
 
-  const groups = useMemo(() => groupLinks(visible, groupBy), [visible, groupBy]);
+  const groups = useMemo(() => groupLinks(visible, groupBy, channels), [visible, groupBy, channels]);
   const archivedCount = links.filter((l) => l.status === "archived").length;
 
   const onSaved = (result: { link: TrackedLink; shortUrl: string } | null) => {
@@ -279,7 +290,7 @@ export function TrackedLinksTab() {
           onChange={(e) => setChannel(e.target.value as LinkChannelId | "all")}
           options={[
             { value: "all", label: "All channels" },
-            ...LINK_CHANNEL_IDS.map((id) => ({ value: id, label: LINK_CHANNELS[id].label })),
+            ...allLinkChannels(channels).map((c) => ({ value: c.id, label: c.label })),
           ]}
           className="w-44"
         />
@@ -302,6 +313,12 @@ export function TrackedLinksTab() {
             Show archived ({archivedCount})
           </FilterChip>
         )}
+        <Button variant="ghost" size="sm" leftIcon={<Layers className="size-4" />} onClick={() => setChannelsOpen(true)} disabled={readOnly || !data}>
+          Channels
+        </Button>
+        <Button variant="ghost" size="sm" leftIcon={<DollarSign className="size-4" />} onClick={() => setSpendOpen(true)} disabled={!data}>
+          Ad spend
+        </Button>
         <Button variant="ghost" size="sm" onClick={() => void reload()} aria-label="Refresh">
           <RefreshCw className={loading ? "size-4 animate-spin" : "size-4"} />
         </Button>
@@ -353,6 +370,7 @@ export function TrackedLinksTab() {
           title={group.title}
           links={group.links}
           readOnly={readOnly}
+          onDetails={setDetails}
           onEdit={(link) => setDialog({ mode: "edit", link })}
           onDuplicate={(link) =>
             setDialog({
@@ -375,6 +393,7 @@ export function TrackedLinksTab() {
           state={dialog}
           siteUrl={data?.siteUrl ?? ""}
           existing={links}
+          channels={channels}
           campaigns={campaigns}
           destinations={destinations}
           onClose={() => setDialog(null)}
@@ -382,7 +401,22 @@ export function TrackedLinksTab() {
         />
       )}
 
-      {created && <CreatedDialog created={created} onClose={() => setCreated(null)} />}
+      {created && <CreatedDialog created={created} channels={channels} readOnly={readOnly} onClose={() => setCreated(null)} />}
+      {details && <LinkDetailsDrawer link={details} channels={channels} readOnly={readOnly} onClose={() => setDetails(null)} />}
+      {channelsOpen && (
+        <ChannelsDialog
+          channels={channels}
+          links={links}
+          onClose={() => setChannelsOpen(false)}
+          onSaved={(next) => {
+            setChannelsOpen(false);
+            setData((d) => (d ? { ...d, channels: next } : d));
+          }}
+        />
+      )}
+      {spendOpen && (
+        <AdSpendDialog channels={channels} campaigns={campaigns} readOnly={readOnly} onClose={() => setSpendOpen(false)} />
+      )}
     </div>
   );
 }
@@ -482,6 +516,7 @@ function FilterChip({
 function groupLinks(
   links: TrackedLinkListItem[],
   by: GroupBy,
+  channels: LinkChannel[],
 ): { key: string; title: string; links: TrackedLinkListItem[] }[] {
   if (links.length === 0) return [];
   if (by === "none") return [{ key: "all", title: "All links", links }];
@@ -494,7 +529,7 @@ function groupLinks(
     key: key || "__none",
     title:
       by === "channel"
-        ? LINK_CHANNELS[key as LinkChannelId]?.label ?? key
+        ? linkChannel(key, channels).label
         : key || "No campaign",
     links: items,
   }));
@@ -516,6 +551,7 @@ function LinkGroup({
   title,
   links,
   readOnly,
+  onDetails,
   onEdit,
   onDuplicate,
   onArchive,
@@ -523,6 +559,7 @@ function LinkGroup({
   title: string;
   links: TrackedLinkListItem[];
   readOnly: boolean;
+  onDetails: (link: TrackedLinkListItem) => void;
   onEdit: (link: TrackedLinkListItem) => void;
   onDuplicate: (link: TrackedLinkListItem) => void;
   onArchive: (link: TrackedLinkListItem) => void;
@@ -554,6 +591,9 @@ function LinkGroup({
                 <HeaderWithHelp label="Clicks 7d / 30d" help={METRIC_HELP.clicks} />
               </th>
               <th className="px-3 py-2 text-right font-medium">
+                <HeaderWithHelp label="Started a book" help={METRIC_HELP.guestBooks} />
+              </th>
+              <th className="px-3 py-2 text-right font-medium">
                 <HeaderWithHelp label="New accounts" help={METRIC_HELP.firstTouch} />
               </th>
               <th className="px-3 py-2 text-right font-medium">
@@ -567,6 +607,7 @@ function LinkGroup({
                 key={link.slug}
                 link={link}
                 readOnly={readOnly}
+                onDetails={() => onDetails(link)}
                 onEdit={() => onEdit(link)}
                 onDuplicate={() => onDuplicate(link)}
                 onArchive={() => onArchive(link)}
@@ -582,12 +623,14 @@ function LinkGroup({
 function LinkRow({
   link,
   readOnly,
+  onDetails,
   onEdit,
   onDuplicate,
   onArchive,
 }: {
   link: TrackedLinkListItem;
   readOnly: boolean;
+  onDetails: () => void;
   onEdit: () => void;
   onDuplicate: () => void;
   onArchive: () => void;
@@ -598,7 +641,9 @@ function LinkRow({
     <tr className={archived ? "border-t border-ink-100 opacity-60" : "border-t border-ink-100"}>
       <td className="px-4 py-2.5 align-top">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="font-medium text-ink-900">{link.label}</span>
+          <button type="button" onClick={onDetails} className="text-left font-medium text-ink-900 hover:text-brand-700 hover:underline">
+            {link.label}
+          </button>
           <Badge tone="neutral">{LINK_USAGE_META[link.usage].title}</Badge>
           {link.campaign && <Badge tone="brand">{link.campaign}</Badge>}
           {archived && <Badge tone="danger">Archived</Badge>}
@@ -617,6 +662,9 @@ function LinkRow({
           {link.createdBy?.email ? ` · by ${link.createdBy.email}` : ""}
         </p>
         <div className="-ml-1.5 mt-1 flex flex-wrap gap-0.5">
+          <IconButton label="Details: who clicks, coupon" onClick={onDetails}>
+            <BarChart3 className="size-4" />
+          </IconButton>
           <IconButton label="Copy link" onClick={() => void copyText(link.shortUrl)}>
             <Copy className="size-4" />
           </IconButton>
@@ -655,8 +703,11 @@ function LinkRow({
       </td>
       <td className="whitespace-nowrap px-3 py-2.5 text-right align-top tabular-nums text-ink-700">
         {fmtNumber(clicksInLastDays(link.clicks.daily, 7))} / {fmtNumber(clicksInLastDays(link.clicks.daily, 30))}
-        <span className="block text-[11px] text-ink-400">{fmtNumber(link.clicks.clicks)} total</span>
+        <span className="block text-[11px] text-ink-400">
+          {fmtNumber(clicksInLastDays(link.clicks.uniqueDaily ?? {}, 30))} visitors · {fmtNumber(link.clicks.clicks)} total
+        </span>
       </td>
+      <td className="px-3 py-2.5 text-right align-top tabular-nums text-ink-700">{fmtNumber(link.accounts.guestBooks ?? 0)}</td>
       <td className="px-3 py-2.5 text-right align-top font-semibold tabular-nums text-ink-900">
         {fmtNumber(link.accounts.firstTouch)}
       </td>
@@ -695,6 +746,7 @@ function LinkDialog({
   state,
   siteUrl,
   existing,
+  channels,
   campaigns,
   destinations,
   onClose,
@@ -703,6 +755,7 @@ function LinkDialog({
   state: NonNullable<DialogState>;
   siteUrl: string;
   existing: TrackedLinkListItem[];
+  channels: LinkChannel[];
   campaigns: string[];
   destinations: { label: string; path: string }[];
   onClose: () => void;
@@ -737,7 +790,7 @@ function LinkDialog({
     setDraft((d) => ({ ...d, [key]: value }));
 
   const usageMeta = LINK_USAGE_META[draft.usage];
-  const channel = draft.channel ? LINK_CHANNELS[draft.channel] : null;
+  const channel = draft.channel ? linkChannel(draft.channel, channels) : null;
   const destination = normalizeLinkDestination(draft.destination, siteUrl);
   const customSlug = normalizeLinkSlug(draft.slug);
   const slug = editing
@@ -783,7 +836,7 @@ function LinkDialog({
     }
   };
 
-  const utm = draft.channel ? linkUtm({ slug, channel: draft.channel, campaign: draft.campaign || null }) : null;
+  const utm = draft.channel ? linkUtm({ slug, channel: draft.channel, campaign: draft.campaign || null }, channels) : null;
 
   return (
     <Modal
@@ -832,7 +885,7 @@ function LinkDialog({
               onChange={(e) => set("channel", e.target.value as LinkChannelId)}
               options={[
                 { value: "", label: "Choose a channel…", disabled: true },
-                ...LINK_CHANNEL_IDS.map((id) => ({ value: id, label: LINK_CHANNELS[id].label })),
+                ...allLinkChannels(channels).map((c) => ({ value: c.id, label: c.label })),
               ]}
             />
           </Field>
@@ -855,7 +908,7 @@ function LinkDialog({
         {existingBio && (
           <Callout
             tone="warning"
-            title={`There's already a ${LINK_CHANNELS[existingBio.channel].label} bio link`}
+            title={`There's already a ${linkChannel(existingBio.channel, channels).label} bio link`}
             action={
               <Button size="sm" variant="secondary" onClick={() => void copyText(existingBio.shortUrl)}>
                 Copy existing
@@ -977,6 +1030,8 @@ function LinkDialog({
           </div>
         )}
 
+        {editing && <LinkCouponSection slug={editing.slug} readOnly={false} />}
+
         {problem && (
           <Callout tone="danger" title="Couldn't save">
             {problem}
@@ -991,13 +1046,17 @@ function LinkDialog({
 
 function CreatedDialog({
   created,
+  channels,
+  readOnly,
   onClose,
 }: {
   created: { link: TrackedLink; shortUrl: string };
+  channels: LinkChannel[];
+  readOnly: boolean;
   onClose: () => void;
 }) {
   const { link, shortUrl } = created;
-  const channel = LINK_CHANNELS[link.channel];
+  const channel = linkChannel(link.channel, channels);
   const [qrUrl, setQrUrl] = useState<string | null>(null);
   const [qrProblem, setQrProblem] = useState<string | null>(null);
   const showQr = link.usage === "print" || link.channel === "print";
@@ -1071,6 +1130,8 @@ function CreatedDialog({
             <QrCode className="size-3.5" /> Need it as a QR code too? Download PNG
           </button>
         )}
+
+        <LinkCouponSection slug={link.slug} readOnly={readOnly} />
 
         <p className="text-xs leading-relaxed text-ink-500">
           Clicks show up in the list right away. Sign-ups are added when people create an account, which can be days

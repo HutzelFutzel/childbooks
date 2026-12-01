@@ -17,6 +17,7 @@ import {
   attachClickIdsIfConsented,
   captureArrival,
   claimPendingArrival,
+  setArrivalStorageAllowed,
   stripArrivalSearchParams,
 } from "../../platform/acquisition";
 import { useAuthStore } from "../../state/authStore";
@@ -27,15 +28,24 @@ export function ArrivalInit() {
   const uid = useAuthStore((s) => s.user?.uid ?? null);
   const accessLevel = useAuthStore((s) => s.accessLevel);
   const marketingConsent = useConsentStore((s) => s.marketing);
+  const analyticsConsent = useConsentStore((s) => s.analytics);
+  const consentDecided = useConsentStore((s) => s.decided);
 
   useEffect(() => {
     if (window.location.pathname.startsWith("/internal/")) return;
-    if (!captureArrival(useConsentStore.getState().marketing)) return;
+    const consent = useConsentStore.getState();
+    if (!captureArrival({ storage: consent.analytics || consent.marketing, marketing: consent.marketing })) return;
     const url = new URL(window.location.href);
     if (!stripArrivalSearchParams(url.searchParams)) return;
     const qs = url.searchParams.toString();
     window.history.replaceState(null, "", url.pathname + (qs ? `?${qs}` : "") + url.hash);
   }, []);
+
+  // Arrivals are held in memory until analytics or marketing consent exists,
+  // then written to the device; withdrawing consent removes them again.
+  useEffect(() => {
+    setArrivalStorageAllowed(analyticsConsent || marketingConsent, consentDecided);
+  }, [analyticsConsent, marketingConsent, consentDecided]);
 
   // Ad click ids are held in memory until marketing consent exists; a visitor
   // who accepts the banner after landing still gets them attached.

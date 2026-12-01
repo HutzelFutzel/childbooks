@@ -43,6 +43,7 @@ import { useCheckoutUiStore, type PurchaseKind } from "@/state/checkoutUiStore";
 import { PurchaseConfirmation } from "@/ui/checkout/PurchaseConfirmation";
 import { claimPendingReferral, rememberReferralCode } from "@/platform/referrals";
 import { ARRIVAL_QUERY_KEYS, captureArrival } from "@/platform/acquisition";
+import { useConsentStore } from "@/state/consentStore";
 import { SessionTracker } from "@/ui/analytics/SessionTracker";
 import { InviteFriendsDialog } from "@/ui/referrals/InviteFriendsDialog";
 import { notify } from "@/ui/lib/notify";
@@ -322,7 +323,11 @@ export default function StudioApp() {
     // token on a `/studio?qr=` landing. Separate from `?ref=`: that says who
     // invited them, this says where they came from, and an auto-applied coupon
     // keys on the second.
-    const capturedArrival = captureArrival();
+    const consent = useConsentStore.getState();
+    const capturedArrival = captureArrival({
+      storage: consent.analytics || consent.marketing,
+      marketing: consent.marketing,
+    });
     // `?invite=1` — where the "invite someone else" button in our own emails lands.
     if (invite) openInvite();
     // A landing-page on-ramp (`?hero=Name`) is remembered until the guest

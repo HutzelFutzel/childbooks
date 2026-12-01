@@ -45,7 +45,7 @@ import { normalizeArrivalId } from "../profile/acquisition";
  * grouping (`social`, `email`, `referral`, …) so the same visits also land in the
  * right bucket of any third-party analytics tool.
  */
-export const LINK_CHANNEL_IDS = [
+export const BUILT_IN_LINK_CHANNEL_IDS = [
   "tiktok",
   "instagram",
   "youtube",
@@ -59,7 +59,15 @@ export const LINK_CHANNEL_IDS = [
   "other",
 ] as const;
 
-export type LinkChannelId = (typeof LINK_CHANNEL_IDS)[number];
+export type BuiltInLinkChannelId = (typeof BUILT_IN_LINK_CHANNEL_IDS)[number];
+/** Kept for callers that only list the built-ins. */
+export const LINK_CHANNEL_IDS = BUILT_IN_LINK_CHANNEL_IDS;
+
+/**
+ * A channel id: one of the built-ins, or one an admin added (`snapchat`,
+ * `kita-flyer`, …). Same alphabet as arrival ids, so it can be a `utm_source`.
+ */
+export type LinkChannelId = string;
 
 export interface LinkChannel {
   id: LinkChannelId;
@@ -69,7 +77,7 @@ export interface LinkChannel {
   whereToPaste: string;
 }
 
-export const LINK_CHANNELS: Record<LinkChannelId, LinkChannel> = {
+export const LINK_CHANNELS: Record<BuiltInLinkChannelId, LinkChannel> = {
   tiktok: {
     id: "tiktok",
     label: "TikTok",
@@ -141,8 +149,95 @@ export const LINK_CHANNELS: Record<LinkChannelId, LinkChannel> = {
   },
 };
 
-export function isLinkChannelId(value: unknown): value is LinkChannelId {
-  return typeof value === "string" && (LINK_CHANNEL_IDS as readonly string[]).includes(value);
+/** True for the built-in channels only. */
+export function isLinkChannelId(value: unknown): value is BuiltInLinkChannelId {
+  return typeof value === "string" && (BUILT_IN_LINK_CHANNEL_IDS as readonly string[]).includes(value);
+}
+
+// ---- Custom channels -------------------------------------------------------------
+
+/** UTM mediums an admin can pick for a channel they add (GA4 default grouping). */
+export const LINK_CHANNEL_MEDIUMS = [
+  { id: "social", label: "Social media" },
+  { id: "paid_social", label: "Paid social ads" },
+  { id: "cpc", label: "Paid search ads" },
+  { id: "email", label: "Email" },
+  { id: "referral", label: "Other website" },
+  { id: "affiliate", label: "Partner / affiliate" },
+  { id: "audio", label: "Podcast / audio" },
+  { id: "video", label: "Video" },
+  { id: "print", label: "Print / offline" },
+  { id: "sms", label: "Text message" },
+  { id: "other", label: "Other" },
+] as const;
+export type LinkChannelMedium = (typeof LINK_CHANNEL_MEDIUMS)[number]["id"];
+
+export const MAX_CUSTOM_CHANNELS = 50;
+const CHANNEL_ID_RE = /^[a-z0-9][a-z0-9_-]{1,31}$/;
+
+/** Fold a typed name into a channel id (`Kita Flyer` → `kita-flyer`). */
+export function normalizeChannelId(raw: string): string {
+  return normalizeArrivalId(raw).slice(0, 32).replace(/-+$/, "");
+}
+
+export function isValidChannelId(value: unknown): value is string {
+  return typeof value === "string" && CHANNEL_ID_RE.test(value);
+}
+
+/**
+ * Every channel an admin can pick: the built-ins first, then the ones they
+ * added. A custom channel can't reuse a built-in id.
+ */
+export function allLinkChannels(custom: LinkChannel[] = []): LinkChannel[] {
+  return [
+    ...BUILT_IN_LINK_CHANNEL_IDS.map((id) => LINK_CHANNELS[id]),
+    ...custom.filter((c) => !isLinkChannelId(c.id)),
+  ];
+}
+
+/**
+ * Look up a channel. A link whose custom channel was since removed still gets
+ * a sensible answer (its id as the name, medium "other") instead of vanishing
+ * from reports.
+ */
+export function linkChannel(id: string, custom: LinkChannel[] = []): LinkChannel {
+  if (isLinkChannelId(id)) return LINK_CHANNELS[id];
+  const found = custom.find((c) => c.id === id);
+  if (found) return found;
+  return { id, label: id, medium: "other", whereToPaste: LINK_CHANNELS.other.whereToPaste };
+}
+
+export const customLinkChannelSchema = z.object({
+  id: z.string().regex(CHANNEL_ID_RE, "Use 2–32 lowercase letters, digits or dashes."),
+  label: z.string().trim().min(1, "Give the channel a name.").max(40),
+  medium: z.enum(LINK_CHANNEL_MEDIUMS.map((m) => m.id) as [LinkChannelMedium, ...LinkChannelMedium[]]),
+  whereToPaste: z.string().trim().max(300).optional().default(""),
+});
+export const customLinkChannelsSchema = z
+  .array(customLinkChannelSchema)
+  .max(MAX_CUSTOM_CHANNELS)
+  .superRefine((list, ctx) => {
+    const seen = new Set<string>();
+    for (const c of list) {
+      if (isLinkChannelId(c.id)) {
+        ctx.addIssue({ code: "custom", message: `“${c.id}” is already a built-in channel.` });
+      }
+      if (seen.has(c.id)) ctx.addIssue({ code: "custom", message: `“${c.id}” is listed twice.` });
+      seen.add(c.id);
+    }
+  });
+
+/** Defensive read of the stored custom channel list. */
+export function normalizeCustomChannels(raw: unknown): LinkChannel[] {
+  if (!Array.isArray(raw)) return [];
+  const out: LinkChannel[] = [];
+  for (const item of raw) {
+    const parsed = customLinkChannelSchema.safeParse(item);
+    if (parsed.success && !isLinkChannelId(parsed.data.id) && !out.some((c) => c.id === parsed.data.id)) {
+      out.push({ ...parsed.data, whereToPaste: parsed.data.whereToPaste || LINK_CHANNELS.other.whereToPaste });
+    }
+  }
+  return out.slice(0, MAX_CUSTOM_CHANNELS);
 }
 
 // ---- Usage -------------------------------------------------------------------
@@ -307,7 +402,10 @@ export function linkShortUrl(siteUrl: string, slug: string): string {
 }
 
 /** The UTM triple (+ content) a link sends, derived, never typed. */
-export function linkUtm(link: Pick<TrackedLink, "slug" | "channel" | "campaign">): {
+export function linkUtm(
+  link: Pick<TrackedLink, "slug" | "channel" | "campaign">,
+  custom: LinkChannel[] = [],
+): {
   utm_source: string;
   utm_medium: string;
   utm_campaign: string | null;
@@ -316,7 +414,7 @@ export function linkUtm(link: Pick<TrackedLink, "slug" | "channel" | "campaign">
   const campaign = link.campaign ? normalizeArrivalId(link.campaign) : "";
   return {
     utm_source: link.channel,
-    utm_medium: LINK_CHANNELS[link.channel]?.medium ?? "other",
+    utm_medium: linkChannel(link.channel, custom).medium,
     utm_campaign: campaign || null,
     utm_content: link.slug,
   };
@@ -340,6 +438,7 @@ const OWNED_PARAMS = ["lt", "qr", "utm_source", "utm_medium", "utm_campaign", "u
 export function linkRedirectTarget(
   link: Pick<TrackedLink, "slug" | "channel" | "campaign" | "destination">,
   incoming: URLSearchParams = new URLSearchParams(),
+  custom: LinkChannel[] = [],
 ): string {
   const resolved = normalizeLinkDestination(link.destination);
   const url = new URL(resolved.ok ? resolved.path : "/", "https://site.invalid");
@@ -349,7 +448,7 @@ export function linkRedirectTarget(
   }
   for (const key of OWNED_PARAMS) url.searchParams.delete(key);
   url.searchParams.set("lt", link.slug);
-  const utm = linkUtm(link);
+  const utm = linkUtm(link, custom);
   url.searchParams.set("utm_source", utm.utm_source);
   url.searchParams.set("utm_medium", utm.utm_medium);
   if (utm.utm_campaign) url.searchParams.set("utm_campaign", utm.utm_campaign);
@@ -380,7 +479,7 @@ export function normalizeTrackedLink(raw: unknown, slugFallback = ""): TrackedLi
   return {
     slug,
     label: text(r.label, MAX_LINK_LABEL_LENGTH) ?? slug,
-    channel: isLinkChannelId(r.channel) ? r.channel : "other",
+    channel: isValidChannelId(r.channel) ? r.channel : "other",
     usage: isLinkUsage(r.usage) ? r.usage : "post",
     campaign: text(r.campaign, MAX_LINK_CAMPAIGN_LENGTH),
     destination: destination.ok ? destination.path : "/",
@@ -399,7 +498,8 @@ export function normalizeTrackedLink(raw: unknown, slugFallback = ""): TrackedLi
 export const trackedLinkCreateSchema = z.object({
   slug: z.string().max(80).optional(),
   label: z.string().trim().min(1, "Give the link a name.").max(MAX_LINK_LABEL_LENGTH),
-  channel: z.enum(LINK_CHANNEL_IDS),
+  // Built-in or custom; the backend checks it against the current list.
+  channel: z.string().regex(CHANNEL_ID_RE, "Pick a channel."),
   usage: z.enum(LINK_USAGES),
   campaign: z.string().max(MAX_LINK_CAMPAIGN_LENGTH).nullable().optional(),
   destination: z.string().max(MAX_LINK_DESTINATION_LENGTH),
@@ -419,6 +519,11 @@ export interface TrackedLinkClickStats {
   lastClickAt: number;
   /** UTC day (`YYYY-MM-DD`) → clicks. */
   daily: Record<string, number>;
+  /**
+   * UTC day → distinct visitors that day (cookieless daily hash, see
+   * `functions/src/linkClicks.ts`). Empty for days before it was counted.
+   */
+  uniqueDaily: Record<string, number>;
 }
 
 export interface TrackedLinkAccountStats {
@@ -426,6 +531,8 @@ export interface TrackedLinkAccountStats {
   firstTouch: number;
   /** Accounts that arrived through this link at any point. */
   anyTouch: number;
+  /** Guests (no account yet) who came through this link and started a book. */
+  guestBooks: number;
 }
 
 export interface TrackedLinkListItem extends TrackedLink {
@@ -437,6 +544,8 @@ export interface TrackedLinkListItem extends TrackedLink {
 export interface TrackedLinkListResponse {
   links: TrackedLinkListItem[];
   siteUrl: string;
+  /** Channels admins added; the built-ins come from code. */
+  channels: LinkChannel[];
   /** True when the account scan hit its cap; account numbers are then lower bounds. */
   accountsCapped: boolean;
 }
@@ -449,4 +558,31 @@ export function clicksInLastDays(daily: Record<string, number>, days: number, no
     total += daily[key] ?? 0;
   }
   return total;
+}
+
+// ---- Coupons on a link -----------------------------------------------------------
+
+/** An automatic coupon as the link form shows it. */
+export interface LinkCouponOption {
+  id: string;
+  name: string;
+  /** What it gives, e.g. "10% off print books". */
+  summary: string;
+  status: string;
+  /** This link is one of the arrivals the coupon is for. */
+  linked: boolean;
+  /**
+   * The coupon is for every arrival (empty audience) or for every tracked link
+   * (`link`): people through this link get it already, and attaching it here
+   * would narrow it, so the form only explains it.
+   */
+  coversAllLinks: boolean;
+  /** Other arrivals the coupon is also for (shown so nobody is surprised). */
+  otherTargets: string[];
+}
+
+export interface LinkCouponsResponse {
+  options: LinkCouponOption[];
+  /** The caller may change coupons (needs `marketing.coupons` write). */
+  canEdit: boolean;
 }

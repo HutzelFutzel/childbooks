@@ -63,6 +63,33 @@ import {
   trackedLinkUpdateSchema,
 } from "../books-frontend/src/core/config/trackedLinks";
 import { isBot } from "../books-frontend/src/core/analytics/bots";
+import {
+  addClickBreakdown,
+  clickDimensions,
+  emptyClickBreakdown,
+  inAppBrowser,
+  localHour,
+  normalizeClickBreakdown,
+  primaryLanguage,
+  referrerFamily,
+} from "../books-frontend/src/core/analytics/clickContext";
+import { overlapShare } from "../books-frontend/src/core/analytics/channels";
+import { adSpendInputSchema, normalizeAdSpendEntry } from "../books-frontend/src/core/config/adSpend";
+import {
+  LINK_CHANNEL_MEDIUMS,
+  allLinkChannels,
+  isValidChannelId,
+  linkChannel,
+  linkUtm,
+  normalizeChannelId,
+  normalizeCustomChannels,
+} from "../books-frontend/src/core/config/trackedLinks";
+import {
+  guestArrivalSummary,
+  pendingArrivals,
+  rememberArrival,
+  setArrivalStorageAllowed,
+} from "../books-frontend/src/platform/acquisition";
 
 const failures: string[] = [];
 const checks: string[] = [];
@@ -268,10 +295,14 @@ const link = {
     "create requires a label",
     !trackedLinkCreateSchema.safeParse({ label: " ", channel: "tiktok", usage: "bio", destination: "/" }).success,
   );
-  const stored = normalizeTrackedLink({ label: "x", channel: "myspace", destination: "//evil" }, "doc-id");
+  const stored = normalizeTrackedLink({ label: "x", channel: "My Space!", destination: "//evil" }, "doc-id");
   check(
     "a malformed stored link is read defensively",
     stored?.slug === "doc-id" && stored.channel === "other" && stored.destination === "/" && stored.status === "active",
+  );
+  check(
+    "a link on a custom channel keeps it when read back",
+    normalizeTrackedLink({ label: "x", channel: "book-fair", destination: "/" }, "d2")?.channel === "book-fair",
   );
   check("archived status survives a read", normalizeTrackedLink({ status: "archived" }, "a1")?.status === "archived");
 }
@@ -485,6 +516,184 @@ const link = {
   );
   const series = r.series.reduce((n, p) => n + Object.values(p.accounts).reduce((a, b) => a + b, 0), 0);
   check("channels: daily series adds up to the accounts", series === r.totals.accounts, `${series} vs ${r.totals.accounts}`);
+}
+
+// ---- Who clicks: cookieless per-dimension counts ---------------------------------
+
+{
+  const IPHONE_TIKTOK =
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 musical_ly_34.1.0 BytedanceWebview/d8a21c6";
+  const IG =
+    "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36 Instagram 330.0.0.40.92 Android";
+  const FB = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) Mobile/15E148 [FBAN/FBIOS;FBAV/460.0]";
+  const DESKTOP =
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36";
+  check("in-app: TikTok", inAppBrowser(IPHONE_TIKTOK) === "tiktok");
+  check("in-app: Instagram", inAppBrowser(IG) === "instagram");
+  check("in-app: Facebook", inAppBrowser(FB) === "facebook");
+  check("in-app: a normal browser is none", inAppBrowser(DESKTOP) === "none" && inAppBrowser(null) === "none");
+
+  check("referrer: none without a header", referrerFamily(null) === "none" && referrerFamily("not a url") === "none");
+  check("referrer: TikTok", referrerFamily("https://www.tiktok.com/@shop") === "tiktok");
+  check("referrer: Google in any country", referrerFamily("https://www.google.de/") === "google");
+  check("referrer: link-in-bio pages", referrerFamily("https://linktr.ee/anna") === "linktree");
+  check("referrer: t.co is X", referrerFamily("https://t.co/abc") === "twitter");
+  check("referrer: our own site", referrerFamily("https://www.childbooks.test/pricing", "childbooks.test") === "site");
+  check("referrer: anything else is other", referrerFamily("https://someblog.example/post") === "other");
+  check("referrer: only the host family is kept, never the path", !referrerFamily("https://someblog.example/anna-mueller").includes("anna"));
+
+  check("language: primary subtag", primaryLanguage("de-AT,de;q=0.9,en;q=0.8") === "de");
+  check("language: garbage is other", primaryLanguage("*") === "other" && primaryLanguage(null) === "other");
+
+  const noonUtc = Date.parse("2026-01-15T12:00:00Z");
+  check("local hour: Germany is UTC+1 in January", localHour(noonUtc, "DE") === "13", localHour(noonUtc, "DE"));
+  check("local hour: unknown country falls back to UTC", localHour(noonUtc, null) === "12");
+
+  const dims = clickDimensions(
+    { userAgent: IPHONE_TIKTOK, acceptLanguage: "de-DE", referer: null, country: "de" },
+    noonUtc,
+  );
+  check(
+    "dimensions: one click becomes country, device, OS, app, referrer, hour, language",
+    dims.country === "DE" && dims.device === "mobile" && dims.os === "ios" && dims.app === "tiktok" &&
+      dims.referrer === "none" && dims.hour === "13" && dims.lang === "de",
+    JSON.stringify(dims),
+  );
+  const unknown = clickDimensions({ userAgent: "", acceptLanguage: null, referer: null, country: "XX-bad" }, noonUtc);
+  check("dimensions: a bad country header is unknown, hour in UTC", unknown.hour === "12" && unknown.country !== "XX-bad", JSON.stringify(unknown));
+  check(
+    "dimensions: nothing that identifies a person (no IP, no UA string)",
+    !Object.values(dims).some((v) => v.length > 16),
+  );
+
+  const stored = normalizeClickBreakdown({ country: { DE: 3, AT: -1, US: "x" }, device: { mobile: 2 }, evil: { a: 1 } });
+  check(
+    "breakdown: stored maps are read defensively",
+    stored.country.DE === 3 && !("AT" in stored.country) && !("US" in stored.country) && !("evil" in stored),
+  );
+  const sum = addClickBreakdown(addClickBreakdown(emptyClickBreakdown(), stored), stored);
+  check("breakdown: days add up", sum.country.DE === 6 && sum.device.mobile === 4);
+}
+
+// ---- Channels: custom channels, spend, visitors, guest books ----------------------
+
+{
+  check("channel ids: built-ins stay valid", isValidChannelId("tiktok") && isValidChannelId("other"));
+  check("channel ids: names become ids", normalizeChannelId("Book Fair 2026!") === "book-fair-2026", normalizeChannelId("Book Fair 2026!"));
+  check("channel ids: junk is refused", !isValidChannelId("A") && !isValidChannelId("-x") && !isValidChannelId("a b"));
+  const medium = LINK_CHANNEL_MEDIUMS[0].id;
+  const custom = normalizeCustomChannels([
+    { id: "book-fair", label: "Book fair", medium },
+    { id: "tiktok", label: "Shadow TikTok", medium }, // can't shadow a built-in
+    { id: "book-fair", label: "Duplicate", medium },
+    { id: "BAD ID", label: "x", medium },
+  ]);
+  check("custom channels: valid, unique, never shadowing a built-in", custom.length === 1 && custom[0].label === "Book fair", JSON.stringify(custom));
+  check("custom channels: listed after the built-ins", allLinkChannels(custom).at(-1)?.id === "book-fair");
+  check("custom channels: a removed one still resolves", linkChannel("gone-channel", []).label === "gone-channel");
+  const utm = linkUtm({ slug: "fair-flyer", channel: "book-fair", campaign: null }, custom);
+  check("custom channels: links send the channel as utm_source and its medium", utm.utm_source === "book-fair" && utm.utm_medium === medium, JSON.stringify(utm));
+
+  check("spend: the whole entry inside the period", overlapShare({ fromDay: "2026-05-01", toDay: "2026-05-31" }, "2026-04-01", "2026-06-30") === 1);
+  check("spend: half a month overlapping", Math.abs(overlapShare({ fromDay: "2026-04-01", toDay: "2026-04-30" }, "2026-04-16", "2026-06-30") - 0.5) < 1e-9);
+  check("spend: no overlap", overlapShare({ fromDay: "2026-01-01", toDay: "2026-01-31" }, "2026-04-01", "2026-06-30") === 0);
+  check("spend: a reversed entry is refused", !adSpendInputSchema.safeParse({ channel: "tiktok", fromDay: "2026-05-02", toDay: "2026-05-01", amountUsd: 5 }).success);
+  check("spend: amounts round to cents", normalizeAdSpendEntry({ channel: "tiktok", fromDay: "2026-05-01", toDay: "2026-05-01", amountUsd: 10.005 }, "x")?.amountUsd === 10.01);
+
+  const DAY = 86_400_000;
+  const NOW = Date.parse("2026-06-30T12:00:00Z");
+  const t0 = NOW - 60 * DAY;
+  const links = [
+    { slug: "tiktok-bio", label: "TikTok bio", channel: "tiktok", campaign: "spring" },
+    { slug: "fair", label: "Fair flyer", channel: "book-fair", campaign: null },
+  ];
+  const acct = (uid: string, slug: string, contribution: number): ChannelAccountFacts => ({
+    uid,
+    createdAt: t0,
+    country: "DE",
+    first: { token: `link:${slug}`, kind: "link", id: slug, source: null, campaign: null, at: t0 },
+    latest: null,
+    firstBookAt: null,
+    money: contribution ? [{ at: t0 + DAY, amountUsd: contribution, kind: "printRevenue" }] : [],
+  });
+  const report = computeChannelReport({
+    query: { from: NOW - 90 * DAY, to: NOW, model: "first", window: 30, audience: "new", groupBy: "channel", country: null },
+    accounts: [acct("a", "tiktok-bio", 60), acct("b", "tiktok-bio", 0), acct("c", "fair", 0)],
+    links,
+    clicks: {
+      linkDaily: { "tiktok-bio": { "2026-05-01": 40 }, fair: { "2026-05-01": 5 } },
+      linkUniqueDaily: { "tiktok-bio": { "2026-05-01": 31 } },
+      linkDays: {
+        "tiktok-bio": [{ day: "2026-05-01", clicks: 30, unique: 25, dims: { ...emptyClickBreakdown(), country: { DE: 30 } } }],
+      },
+      tokenDaily: {
+        "link:tiktok-bio": { "2026-05-01": { guestBooksFirst: 4, guestBooksLatest: 1 }, "2025-01-01": { guestBooksFirst: 99 } },
+        "utm:tiktok": { "2026-05-02": { guestBooksFirst: 2 } },
+      },
+      qrDaily: {},
+      qrNames: {},
+    },
+    spend: [
+      { id: "s1", channel: "tiktok", campaign: null, fromDay: "2026-05-01", toDay: "2026-05-31", amountUsd: 40 },
+      { id: "s2", channel: "nowhere-yet", campaign: null, fromDay: "2026-05-01", toDay: "2026-05-31", amountUsd: 10 },
+    ],
+    channels: custom,
+    now: NOW,
+  });
+  const tt = report.rows.find((r) => r.key === "ch:tiktok");
+  const fair = report.rows.find((r) => r.key === "ch:book-fair");
+  check("report: a custom channel gets its own named row", fair?.accounts === 1 && fair.label === "Book fair", JSON.stringify(fair));
+  check("report: unique visitors per row", tt?.uniqueVisitors === 31, String(tt?.uniqueVisitors));
+  check("report: guest books by first touch, link and UTM together, only in the period", tt?.guestBooks === 6, String(tt?.guestBooks));
+  check("report: spend lands on its channel", tt?.spendUsd === 40, String(tt?.spendUsd));
+  check("report: cost per account", tt?.rates.costPerAccountUsd === 20, String(tt?.rates.costPerAccountUsd));
+  check("report: return on spend = contribution / spend", tt?.rates.returnOnSpend === 1.5, String(tt?.rates.returnOnSpend));
+  check("report: a channel with no links still shows its spend", report.rows.some((r) => r.spendUsd === 10) || report.spendUnassignedUsd === 10);
+  check("report: total spend", report.totals.spendUsd === 50, String(report.totals.spendUsd));
+  check(
+    "report: total accounts per click only count accounts from rows with clicks",
+    report.totals.rates.accountsPer100Clicks === Math.round((3 / 45) * 1000) / 10,
+    String(report.totals.rates.accountsPer100Clicks),
+  );
+  check("report: breakdowns per row and in total", report.clickBreakdowns["ch:tiktok"]?.country.DE === 30 && report.clickBreakdowns.total.country.DE === 30);
+  check("report: clicks from before breakdowns existed are counted as such", report.clicksWithoutBreakdown === 15, String(report.clicksWithoutBreakdown));
+}
+
+// ---- Arrivals stay in memory until consent ----------------------------------------
+
+{
+  const store = new Map<string, string>();
+  const fake = {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => void store.set(k, String(v)),
+    removeItem: (k: string) => void store.delete(k),
+    clear: () => store.clear(),
+  };
+  Object.defineProperty(globalThis, "localStorage", { value: fake, configurable: true });
+  Object.defineProperty(globalThis, "sessionStorage", { value: { ...fake, getItem: () => null }, configurable: true });
+
+  const t = Date.now();
+  rememberArrival({ kind: "link", id: "tiktok-bio", at: t - 60_000 }, false);
+  check("no consent: the arrival is not written to the device", store.size === 0, JSON.stringify([...store.keys()]));
+  check("no consent: it is still there for this page view", pendingArrivals().length === 1);
+  check("no consent: a guest's book is still counted under it", guestArrivalSummary()?.first === "link:tiktok-bio");
+
+  rememberArrival({ kind: "qr", id: "flyer", at: t }, true, true);
+  check("an offer arrival is stored even without consent, so the coupon isn't lost", store.size > 0);
+
+  setArrivalStorageAllowed(false, true);
+  const kept = JSON.parse(store.get([...store.keys()].find((k) => k.includes("list")) ?? [...store.keys()][0]) ?? "[]");
+  check(
+    "declining consent keeps only the offer arrival on the device",
+    Array.isArray(kept) ? kept.length === 1 && kept[0].id === "flyer" : kept.id === "flyer",
+    JSON.stringify(kept),
+  );
+
+  setArrivalStorageAllowed(true, true);
+  const all = pendingArrivals().map((p) => p.id);
+  check("consent: memory arrivals are written, first touch kept first", all.join(",") === "tiktok-bio,flyer", all.join(","));
+  check("consent: nothing left only in memory", JSON.stringify([...store.values()]).includes("tiktok-bio"));
+  store.clear();
 }
 
 // ---- Middleware: the hops are never locale-rewritten ----------------------------

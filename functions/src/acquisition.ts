@@ -38,6 +38,7 @@ import {
   normalizeArrival,
   normalizeArrivalId,
   normalizeClickIds,
+  parseArrivalToken,
   type AcquisitionProfile,
   type ArrivalProposal,
   type ArrivalRecord,
@@ -190,18 +191,122 @@ async function recordArrivalEvent(
   }
 }
 
+/** What a guest's browser says about how it arrived, when it starts a book. */
+export interface GuestBookArrival {
+  first: string;
+  latest: string;
+  tokens: string[];
+}
+
+const TOKEN_RE = /^(qr|link|utm|referral|affiliate):[a-z0-9_-]{1,64}$/;
+
+/** Validate the client's tokens; null when there's nothing usable. */
+export function normalizeGuestBookArrival(raw: unknown): GuestBookArrival | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  const ok = (t: unknown): t is string => typeof t === "string" && TOKEN_RE.test(t);
+  const tokens = Array.isArray(r.tokens) ? Array.from(new Set(r.tokens.filter(ok))).slice(0, 6) : [];
+  if (!ok(r.first) || !ok(r.latest)) return null;
+  if (!tokens.includes(r.first)) tokens.unshift(r.first);
+  if (!tokens.includes(r.latest)) tokens.push(r.latest);
+  return { first: r.first, latest: r.latest, tokens: tokens.slice(0, 8) };
+}
+
+/**
+ * A guest (no account yet) started their FIRST book: count it for the links
+ * they came through. The step between "clicked" and "signed up" that shows
+ * whether a channel's visitors try the product at all.
+ *
+ * Only counts are written. The guest's id is used to check this really is
+ * their first book and to mark that book as counted (a flag without the
+ * token), so the same book can't be counted twice; which link they came
+ * through is never stored against them.
+ */
+export async function countGuestBook(uid: string, projectId: string, arrival: GuestBookArrival): Promise<boolean> {
+  try {
+    const user = await getAuth().getUser(uid);
+    if (user.providerData.length > 0) return false; // signed-up accounts are counted at signup
+    const mirror = db().doc(`projects/${uid}__${projectId}`);
+    const day = new Date().toISOString().slice(0, 10);
+    return await db().runTransaction(async (tx) => {
+      const snap = await tx.get(mirror);
+      if (!snap.exists || snap.get("seq") !== 1 || snap.get("guestBookCounted") === true) return false;
+      tx.set(mirror, { guestBookCounted: true }, { merge: true });
+      for (const token of arrival.tokens) {
+        const { kind, id } = parseArrivalToken(token);
+        const first = token === arrival.first ? 1 : 0;
+        const latest = token === arrival.latest ? 1 : 0;
+        tx.set(
+          db().doc(`${ARRIVAL_COUNTERS}/${arrivalCounterId(token)}`),
+          {
+            token,
+            kind,
+            id,
+            guestBooks: {
+              any: FieldValue.increment(1),
+              first: FieldValue.increment(first),
+              latest: FieldValue.increment(latest),
+            },
+            daily: {
+              [day]: {
+                guestBooksAny: FieldValue.increment(1),
+                guestBooksFirst: FieldValue.increment(first),
+                guestBooksLatest: FieldValue.increment(latest),
+              },
+            },
+            updatedAt: Date.now(),
+          },
+          { merge: true },
+        );
+      }
+      return true;
+    });
+  } catch (err) {
+    console.warn("[acquisition] could not count guest book", err);
+    return false;
+  }
+}
+
+/** Per-token daily counters between two UTC days, for the Channels report. */
+export async function arrivalCounterDays(
+  fromDay: string,
+  toDay: string,
+): Promise<Map<string, Record<string, Record<string, number>>>> {
+  const out = new Map<string, Record<string, Record<string, number>>>();
+  const snap = await db().collection(ARRIVAL_COUNTERS).select("token", "daily").get();
+  const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+  for (const doc of snap.docs) {
+    const token = doc.get("token");
+    if (typeof token !== "string") continue;
+    const daily = (doc.get("daily") ?? {}) as Record<string, Record<string, unknown>>;
+    const days: Record<string, Record<string, number>> = {};
+    for (const [day, v] of Object.entries(daily)) {
+      if (day < fromDay || day > toDay || !v || typeof v !== "object") continue;
+      days[day] = Object.fromEntries(Object.entries(v).map(([k, x]) => [k, n(x)]));
+    }
+    out.set(token, days);
+  }
+  return out;
+}
+
 /** Counters for a set of tokens, for lists that would otherwise scan every user. */
 export async function arrivalCounters(
   tokens: string[],
-): Promise<Map<string, { anyTouch: number; firstTouch: number }>> {
-  const out = new Map<string, { anyTouch: number; firstTouch: number }>();
+): Promise<Map<string, { anyTouch: number; firstTouch: number; guestBooks: number }>> {
+  const out = new Map<string, { anyTouch: number; firstTouch: number; guestBooks: number }>();
   if (tokens.length === 0) return out;
   const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
   for (let i = 0; i < tokens.length; i += 300) {
     const chunk = tokens.slice(i, i + 300);
     const snaps = await db().getAll(...chunk.map((t) => db().doc(`${ARRIVAL_COUNTERS}/${arrivalCounterId(t)}`)));
     snaps.forEach((snap, j) => {
-      if (snap.exists) out.set(chunk[j], { anyTouch: n(snap.get("anyTouch")), firstTouch: n(snap.get("firstTouch")) });
+      if (snap.exists) {
+        out.set(chunk[j], {
+          anyTouch: n(snap.get("anyTouch")),
+          firstTouch: n(snap.get("firstTouch")),
+          guestBooks: n(snap.get("guestBooks.any")),
+        });
+      }
     });
   }
   return out;

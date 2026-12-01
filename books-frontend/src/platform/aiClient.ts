@@ -120,6 +120,8 @@ export function touchProjectRemote(args: {
   previewed?: boolean;
   /** Another milestone the browser observed. The server accepts a closed list. */
   reached?: "previewed" | "finished" | "setupLocked";
+  /** How a guest arrived, sent with a new book (see `guestArrivalSummary`). */
+  arrival?: { first: string; latest: string; tokens: string[] } | null;
 }): Promise<boolean> {
   // Resolves to whether the server took it, never rejects: callers that care
   // (the milestone beacon, which must not mark a book as reported when the
