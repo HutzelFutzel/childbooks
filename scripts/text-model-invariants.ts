@@ -1,0 +1,178 @@
+/**
+ * Invariants for sending one request shape to every generation of text model.
+ *
+ * What an operator would notice, and what these hold:
+ *
+ * - switching a slot from an old model to a new one (or back) never turns a
+ *   working action into a 400: a reasoning level a model does not take is
+ *   snapped to one it does, and `temperature` never reaches a model that
+ *   refuses it while it is thinking;
+ * - a model nobody has written down yet runs on its family's profile, and a
+ *   refusal from the API is learned once and not repeated;
+ * - GPT Image 2.6 gets the quality ladder 2.5 has.
+ *
+ * Offline and deterministic: only the request builder is exercised.
+ */
+import {
+  learnFromRejection,
+  prepareTextRequest,
+  resetLearnedTextCapabilities,
+  type PreparedTextRequest,
+} from "../books-frontend/src/core/providers/textParams";
+import { textCapabilitiesFor } from "../books-frontend/src/core/config/textModelCapabilities";
+import { capabilitiesFor } from "../books-frontend/src/core/config/modelCapabilities";
+import type { TextCallParams } from "../books-frontend/src/core/config/modelConfig";
+
+const failures: string[] = [];
+let cases = 0;
+function check(condition: boolean, message: string): void {
+  cases += 1;
+  if (!condition) failures.push(message);
+}
+
+const CHAT = "https://api.openai.com/v1/chat/completions";
+const RESPONSES = "https://api.openai.com/v1/responses";
+const gemini = (model: string) => `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+
+/** What the OpenAI adapter sends for a structured call: a temperature is always on it. */
+function openai(model: string, params: TextCallParams, url = CHAT): { prepared: PreparedTextRequest; body: Record<string, unknown> } {
+  const prepared = prepareTextRequest("openai", url, JSON.stringify({ model, messages: [], temperature: 0.4 }), params);
+  return { prepared, body: JSON.parse(prepared.body) as Record<string, unknown> };
+}
+
+function google(model: string, params: TextCallParams): Record<string, unknown> {
+  const body = prepareTextRequest("google", gemini(model), JSON.stringify({ generationConfig: {} }), params).body;
+  return (JSON.parse(body) as { generationConfig: Record<string, unknown> }).generationConfig;
+}
+
+const effort = (model: string, reasoning: TextCallParams["reasoning"]) => openai(model, { reasoning }).body.reasoning_effort;
+const hasTemperature = (model: string, params: TextCallParams) => "temperature" in openai(model, params).body;
+
+// --- Every OpenAI generation, one request shape -----------------------------------------------------
+{
+  resetLearnedTextCapabilities();
+  // Classic chat models: no reasoning field (it would be the error), sampling as asked.
+  check(effort("gpt-4o", "medium") === undefined, "gpt-4o was sent a reasoning level.");
+  check(openai("gpt-4.1", { temperature: 0.2 }).body.temperature === 0.2, "gpt-4.1 lost its temperature.");
+
+  // o-series and GPT-5: reasoning only, never sampling.
+  check(effort("o3", "none") === "low", "o3 was sent a level it does not take.");
+  check(!hasTemperature("o3", {}), "temperature reached o3.");
+  check(effort("gpt-5", "none") === "minimal", "gpt-5 did not get its lowest level.");
+  check(effort("gpt-5-mini-2025-08-07", "xhigh") === "high", "A dated gpt-5 snapshot was sent a level above its highest.");
+  check(!hasTemperature("gpt-5", { reasoning: "minimal", temperature: 0.3 }), "temperature reached gpt-5.");
+
+  // GPT-5.1+: sampling only with reasoning off.
+  check(effort("gpt-5.1", "none") === "none" && hasTemperature("gpt-5.1", { reasoning: "none" }), "gpt-5.1 lost reasoning none or its temperature.");
+  check(!hasTemperature("gpt-5.1", { reasoning: "medium" }), "temperature reached gpt-5.1 while it was thinking.");
+
+  // GPT-6 Sol and Luna (original): `none` works and carries temperature; `minimal` is gone.
+  check(effort("gpt-6-sol", "none") === "none" && hasTemperature("gpt-6-sol", { reasoning: "none" }), "gpt-6-sol lost reasoning none.");
+  check(effort("gpt-6-luna-2026-09-22", "none") === "none", "A dated gpt-6-luna snapshot lost reasoning none.");
+  check(effort("gpt-6-sol", "minimal") === "low", "`minimal` reached GPT-6, which has no such level.");
+  check(effort("gpt-6-sol", "max") === "max", "GPT-6 lost its max level.");
+
+  // GPT-6.1+ Sol and Astra refuse `none`: the marketingTranslate default must not be a 400.
+  check(effort("gpt-6.2-sol", "none") === "low", "`none` reached gpt-6.2-sol, which refuses it.");
+  check(effort("gpt-6-astra", "none") === "low", "`none` reached GPT-6 Astra, which refuses it.");
+  check(!hasTemperature("gpt-6.2-sol", { reasoning: "none", temperature: 0 }), "temperature reached gpt-6.2-sol while it was thinking.");
+
+  // The blocker this was written for: a structured call with no per-action parameters at all.
+  check(!hasTemperature("gpt-6.2-sol", {}), "The adapter's default temperature reached a thinking GPT-6 model.");
+  check(!hasTemperature("gpt-6-luna", {}), "temperature reached gpt-6-luna at its default (medium) reasoning.");
+
+  // A generation nobody wrote down yet runs on the newest family's rules.
+  check(effort("gpt-7-nova", "medium") === "medium" && !hasTemperature("gpt-7-nova", {}), "A future GPT model did not inherit the GPT-6 rules.");
+
+  // The Responses API names the same thing differently.
+  const responses = openai("gpt-6.2-sol", { reasoning: "high", maxOutputTokens: 900 }, RESPONSES).body;
+  check(
+    (responses.reasoning as { effort?: string } | undefined)?.effort === "high" && responses.max_output_tokens === 900 && !("reasoning_effort" in responses),
+    "The Responses API body was not shaped for it.",
+  );
+
+  // Image requests are not text requests.
+  const image = prepareTextRequest("openai", CHAT, JSON.stringify({ model: "gpt-image-2.6-sunburst", temperature: 1 }), { reasoning: "none" });
+  check(JSON.parse(image.body).temperature === 1 && !image.model, "An image-model body was rewritten.");
+}
+
+// --- Gemini keeps working, and takes the new upper levels ------------------------------------------
+{
+  resetLearnedTextCapabilities();
+  const level = (model: string, reasoning: TextCallParams["reasoning"]) =>
+    (google(model, { reasoning }).thinkingConfig as { thinkingLevel?: string } | undefined)?.thinkingLevel;
+  const budget = (model: string, reasoning: TextCallParams["reasoning"]) =>
+    (google(model, { reasoning }).thinkingConfig as { thinkingBudget?: number } | undefined)?.thinkingBudget;
+  check(level("gemini-3.5-flash-lite", "none") === "minimal", "Gemini 3 lost its minimal floor.");
+  check(level("gemini-3.8-flash", "minimal") === "low", "`minimal` reached a Gemini model known to refuse it.");
+  check(level("gemini-3.8-flash", "max") === "high", "A GPT-6-only level reached Gemini.");
+  check(budget("gemini-2.5-flash", "none") === 0, "Gemini 2.5 Flash could not switch thinking off.");
+  check((budget("gemini-2.5-pro", "none") ?? 0) > 0, "Gemini 2.5 Pro was sent a zero thinking budget.");
+  check(google("gemini-2.0-flash", { reasoning: "high" }).thinkingConfig === undefined, "A model without thinking was sent a thinking setting.");
+  check(google("gemini-3.8-flash", { reasoning: "low", temperature: 0.7 }).temperature === 0.7, "Gemini lost its temperature.");
+}
+
+// --- What nobody wrote down is learned from the API, once ------------------------------------------
+{
+  resetLearnedTextCapabilities();
+  // A level the profile thought fine is refused: the next request goes one level up.
+  const first = openai("gpt-6.9-nova", { reasoning: "low" }).prepared;
+  check(first.reasoning === "low", "The unknown model did not start at the requested level.");
+  check(
+    learnFromRejection("openai", first, 400, "Unsupported value: 'reasoning_effort' does not support 'low' with this model. Supported values are: 'medium', 'high'."),
+    "A refused reasoning level was not learned.",
+  );
+  check(openai("gpt-6.9-nova", { reasoning: "low" }).prepared.reasoning === "medium", "A learned refusal was sent again.");
+
+  // A refused temperature on a model believed to take it.
+  const sampled = openai("gpt-4.5-preview", {}).prepared;
+  check(sampled.sampling, "The classic model did not send its temperature.");
+  check(
+    learnFromRejection("openai", sampled, 400, "Unsupported value: 'temperature' does not support 0.4 with this model. Only the default (1) value is supported."),
+    "A refused temperature was not learned.",
+  );
+  const unsampled = openai("gpt-4.5-preview", {}).prepared;
+  check(!unsampled.sampling && !("temperature" in JSON.parse(unsampled.body)), "A learned temperature refusal was sent again.");
+  check(!learnFromRejection("openai", unsampled, 400, "Unsupported value: 'temperature'…"), "A retry was offered that would change nothing.");
+
+  // The reasoning field itself is unknown to the model.
+  const unknownField = openai("gpt-7-mini", { reasoning: "medium" }).prepared;
+  check(
+    learnFromRejection("openai", unknownField, 400, "Unsupported parameter: 'reasoning_effort' is not supported with this model."),
+    "An unknown reasoning parameter was not learned.",
+  );
+  check(effort("gpt-7-mini", "medium") === undefined, "A refused reasoning parameter was sent again.");
+
+  // Not every 400 is ours to fix.
+  const ok = openai("gpt-6.2-sol", { reasoning: "high" }).prepared;
+  check(!learnFromRejection("openai", ok, 400, "Invalid schema for response_format 'x'."), "A schema error was taken for a refused setting.");
+  check(!learnFromRejection("openai", ok, 500, "reasoning is not supported"), "A server error was taken for a refused setting.");
+  const top = openai("gpt-6.2-sol", { reasoning: "max" }).prepared;
+  check(top.reasoning === "max" && !learnFromRejection("openai", top, 400, "Unsupported value: 'reasoning_effort' does not support 'max'."), "A retry was offered above the highest level.");
+  resetLearnedTextCapabilities();
+}
+
+// --- The written-down profiles ---------------------------------------------------------------------
+{
+  check(textCapabilitiesFor("openai", "gpt-6.2-sol").profile === "openai-gpt-6", "gpt-6.2-sol did not resolve to the GPT-6 profile.");
+  check(textCapabilitiesFor("openai", "gpt-6-luna").profile === "openai-gpt-6-sol-luna", "gpt-6-luna did not resolve to its own profile.");
+  check(textCapabilitiesFor("openai", "custom-gpt-6-wrapper").profile === "openai-chat", "Profile matching is not anchored.");
+}
+
+// --- GPT Image 2.6 has the 2.5 quality ladder --------------------------------------------------------
+{
+  const levels = (id: string) => capabilitiesFor({ provider: "openai", id }).outputs.qualityLevels;
+  check(levels("gpt-image-2.6-sunburst").includes("max") && levels("gpt-image-2.6-flare").includes("xhigh"), "GPT Image 2.6 lost xhigh/max.");
+  check(levels("gpt-image-2.5-sunburst").includes("max"), "GPT Image 2.5 lost xhigh/max.");
+  check(!levels("gpt-image-2").includes("xhigh"), "gpt-image-2 was given a quality level it does not have.");
+  check(capabilitiesFor({ provider: "openai", id: "gpt-image-2.6-flare" }).traits.latency === "fast", "GPT Image 2.6 Flare lost its fast profile.");
+  check(capabilitiesFor({ provider: "openai", id: "gpt-image-2.6-sunburst-2026-11-04" }).outputs.qualityLevels.includes("max"), "A dated 2.6 snapshot lost xhigh/max.");
+}
+
+if (failures.length) {
+  console.error(`✗ Text-model compatibility: ${failures.length} of ${cases} checks failed`);
+  for (const f of failures) console.error(`  - ${f}`);
+  process.exitCode = 1;
+} else {
+  console.log(`✓ Text-model compatibility: ${cases} checks hold (GPT-4 → GPT-7, Gemini 2.5 → 3.8, GPT Image 2.6)`);
+}

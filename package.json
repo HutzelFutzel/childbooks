@@ -39,6 +39,7 @@
     "check:audience": "node scripts/check-audience.mjs",
     "check:book-fonts": "node scripts/check-book-fonts.mjs",
     "check:generation": "node scripts/check-generation-tuning.mjs",
+    "check:text-models": "node scripts/check-text-models.mjs",
     "check:custom-styles": "node scripts/check-custom-styles.mjs",
     "check:body-fit": "node scripts/check-body-fit.mjs",
     "check:blob-variants": "node scripts/check-blob-variants.mjs",

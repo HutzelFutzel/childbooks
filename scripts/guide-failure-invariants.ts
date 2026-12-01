@@ -27,6 +27,7 @@ import {
   isReasoningRejection,
   noteReasoningRejected,
   reasoningFloor,
+  type ReasoningEffort,
 } from "../books-frontend/src/core/providers/textParams";
 import { openaiTextProvider } from "../books-frontend/src/core/providers/openai";
 import { createDefaultStoryBrief } from "../books-frontend/src/core/story/brief";
@@ -44,7 +45,7 @@ function check(condition: boolean, message: string): void {
 }
 
 const url = (model: string) => `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
-const level = (model: string, reasoning: "none" | "minimal" | "low" | "medium" | "high"): string | undefined => {
+const level = (model: string, reasoning: ReasoningEffort): string | undefined => {
   const body = applyTextParams("google", url(model), JSON.stringify({ generationConfig: {} }), { reasoning });
   return (JSON.parse(body) as { generationConfig?: { thinkingConfig?: { thinkingLevel?: string } } }).generationConfig?.thinkingConfig
     ?.thinkingLevel;
@@ -56,7 +57,8 @@ const level = (model: string, reasoning: "none" | "minimal" | "low" | "medium" |
   check(level("gemini-3.8-flash", "none") === "low", "A model known to refuse `minimal` was still sent it.");
   check(level("gemini-3.8-flash", "minimal") === "low", "`minimal` reached a model known to refuse it.");
   check(level("gemini-3.8-flash", "high") === "high", "A level the model takes was changed.");
-  check(reasoningFloor("gemini-3.5-flash-lite") === "none", "A model with no known floor was given one.");
+  check(reasoningFloor("google", "gemini-3.5-flash-lite") === "minimal", "A Gemini 3 model lost its `minimal` floor.");
+  check(reasoningFloor("google", "gemini-2.0-flash") === undefined, "A model without thinking control was given a reasoning level.");
 
   const message = "Thinking level MINIMAL is not supported for this model.";
   check(isReasoningRejection(400, message), "The provider's own refusal of a thinking level was not recognised.");
@@ -66,9 +68,9 @@ const level = (model: string, reasoning: "none" | "minimal" | "low" | "medium" |
   // A refusal nobody wrote down: learned once, never repeated.
   const unknown = "gemini-3.1-test-flash";
   check(level(unknown, "none") === "minimal", "The unknown model did not start at the requested level.");
-  check(noteReasoningRejected(unknown, clampReasoning(unknown, "none")), "A refusal could not be remembered.");
+  check(noteReasoningRejected("google", unknown, clampReasoning("google", unknown, "none")!), "A refusal could not be remembered.");
   check(level(unknown, "none") === "low", "A learned refusal was sent again.");
-  check(!noteReasoningRejected(unknown, "high"), "There is no level above the highest.");
+  check(!noteReasoningRejected("google", unknown, "high"), "There is no level above the highest.");
 }
 
 // --- A failure says what it was --------------------------------------------------------------------
