@@ -2,6 +2,8 @@ import { jsonLdHtml } from "./jsonLdHtml";
 import type { SeoConfig } from "../../core/config/seo";
 import type { BrandingConfig } from "../../core/config/branding";
 import type { PublicPlansConfig } from "../../core/config/plans";
+import type { LandingPrintPricing } from "./printOffers";
+import type { SiteImagesMap } from "./content";
 
 /**
  * Structured data (schema.org JSON-LD) for the landing page: Organization,
@@ -13,10 +15,15 @@ export function JsonLd({
   seo,
   branding,
   plans,
+  print,
+  images,
 }: {
   seo: SeoConfig;
   branding: BrandingConfig;
   plans: PublicPlansConfig;
+  /** The same catalogue-derived offers the pricing section shows. */
+  print?: LandingPrintPricing;
+  images?: SiteImagesMap;
 }) {
   const base = seo.siteUrl;
   const logoUrl = branding.icon?.imageUrl ?? branding.logo?.imageUrl;
@@ -86,7 +93,31 @@ export function JsonLd({
     ...(paidOffers.length > 0 ? { offers: paidOffers } : {}),
   };
 
-  const blocks = [organization, website, faqPage, application].filter(Boolean);
+  // The printed books are physical Products. Each advertises a "from" price as an
+  // AggregateOffer (lowPrice only: the final price depends on page count and
+  // shipping), taken from the same catalogue figures the pricing cards display, so
+  // markup and page cannot disagree. No ratings: we don't have verified reviews
+  // in a shape that satisfies Google's review-snippet rules.
+  const bookProducts = (print?.print ?? []).map((offer) => {
+    const image = images?.[offer.id === "hardcover" ? "pricing.hardcover" : "pricing.paperback"]?.imageUrl;
+    return {
+      "@context": "https://schema.org",
+      "@type": "Product",
+      name: `${offer.label} personalized storybook`,
+      description: offer.blurb,
+      brand: { "@type": "Brand", name: seo.organization.name || branding.brandName },
+      ...(image ? { image } : {}),
+      offers: {
+        "@type": "AggregateOffer",
+        lowPrice: offer.fromPrice,
+        priceCurrency: print?.currency,
+        url: `${base}${offer.href}`,
+        availability: "https://schema.org/InStock",
+      },
+    };
+  });
+
+  const blocks = [organization, website, faqPage, application, ...bookProducts].filter(Boolean);
 
   return (
     <>

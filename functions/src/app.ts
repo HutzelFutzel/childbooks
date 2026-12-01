@@ -75,6 +75,10 @@ import { registerAffiliateWebhookRoute } from "./affiliates/webhook";
 import { registerAffiliateAdminRoutes } from "./affiliates/admin";
 import { registerAffiliateApplicationRoutes } from "./affiliates/applications";
 import { registerStoryRevisionRoutes } from "./storyRevisionJobs";
+import {
+  registerStoryTranslationAdminRoutes,
+  registerStoryTranslationPublicRoutes,
+} from "./storyTranslations";
 import { registerLikenessRoutes } from "./likeness";
 import { registerBlobRoutes } from "./blobRoutes";
 import {
@@ -136,6 +140,11 @@ export function createApp(): Express {
   // before the auth guards so visitors can reach it; `attachUser` still ran, so
   // a signed-in sender is identified without requiring a session.
   registerContactRoutes(app);
+
+  // Landing-page customer-story translations: a visitor's language asks for the
+  // ones still missing. Tokenless like the contact form (rate-limited, accepts
+  // only a locale — see storyTranslations.ts), so it precedes the auth guards.
+  registerStoryTranslationPublicRoutes(app);
 
   // Public affiliate applications — same tokenless + abuse pattern as contact.
   // Path is `/affiliate-applications` (not `/affiliates/*`) so it stays clear of
@@ -228,6 +237,7 @@ export function createApp(): Express {
   registerMigrationRoutes(app);
   registerAuthRoutes(app);
   registerAdminRoutes(app);
+  registerStoryTranslationAdminRoutes(app);
   registerPermissionsRoutes(app);
   registerContactAdminRoutes(app);
   registerBlogRoutes(app);
