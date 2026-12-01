@@ -152,6 +152,34 @@ export interface QrScanStats {
   daily: Record<string, number>;
 }
 
+/**
+ * The per-day scan series from a raw `qrScans/{id}` document.
+ *
+ * Scans were once written with `set({ ["daily.<day>"]: increment }, { merge })`,
+ * which Firestore stores as a top-level field literally NAMED `daily.<day>` (only
+ * `update` reads dots as paths). Those days never reached the nested `daily` map
+ * the report read, so the series looked empty. The writer now uses the nested
+ * map; this reads both shapes and adds them, so the history recorded under the
+ * old shape still counts and a day written in both shapes isn't lost.
+ */
+export function qrScanDailyFromDoc(data: Record<string, unknown> | undefined): Record<string, number> {
+  const out: Record<string, number> = {};
+  const add = (day: string, value: unknown) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return;
+    if (typeof value !== "number" || !Number.isFinite(value)) return;
+    out[day] = (out[day] ?? 0) + value;
+  };
+  if (!data) return out;
+  const nested = data.daily;
+  if (nested && typeof nested === "object") {
+    for (const [day, count] of Object.entries(nested as Record<string, unknown>)) add(day, count);
+  }
+  for (const [key, count] of Object.entries(data)) {
+    if (key.startsWith("daily.")) add(key.slice("daily.".length), count);
+  }
+  return out;
+}
+
 /** One UTC day in the tracked-QR acquisition funnel. */
 export interface QrAnalysisDay {
   day: string;

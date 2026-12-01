@@ -85,6 +85,7 @@ import {
 import {
   normalizeQrCodesConfig,
   qrEncodedValue,
+  qrScanDailyFromDoc,
   qrScanDestination,
 } from "../books-frontend/src/core/config/qrCodes";
 import {
@@ -1583,6 +1584,23 @@ rejects("a 0% coupon", {
       "a",
     ) === "1",
   );
+
+  // The scan series: days written under the old literal `"daily.<day>"` field
+  // name still count, nested-map days count, and a day in both is added up.
+  const series = qrScanDailyFromDoc({
+    scans: 9,
+    "daily.2026-11-30": 4,
+    "daily.2026-12-01": 2,
+    daily: { "2026-12-01": 1, "2026-12-02": 2 },
+    "daily.not-a-day": 5,
+  });
+  check(
+    "QR scan series reads legacy literal day fields and the nested map",
+    series["2026-11-30"] === 4 && series["2026-12-01"] === 3 && series["2026-12-02"] === 2 &&
+      Object.keys(series).length === 3,
+    JSON.stringify(series),
+  );
+  check("QR scan series of a missing doc is empty", Object.keys(qrScanDailyFromDoc(undefined)).length === 0);
 
   check(
     "a destination that is itself a /q/ path is refused rather than looped",

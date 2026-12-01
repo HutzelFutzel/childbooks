@@ -41,6 +41,7 @@ import {
 } from "../../books-frontend/src/core/profile/acquisition";
 import {
   findQrCode,
+  qrScanDailyFromDoc,
   qrScanDestination,
   type QrScanStats,
 } from "../../books-frontend/src/core/config/qrCodes";
@@ -150,7 +151,9 @@ async function countScan(qrId: string): Promise<void> {
         {
           qrId,
           scans: FieldValue.increment(1),
-          [`daily.${day}`]: FieldValue.increment(1),
+          // A nested map: `set` stores a `"daily.<day>"` key as a literal field
+          // name, which is how days used to go missing (see `qrScanDailyFromDoc`).
+          daily: { [day]: FieldValue.increment(1) },
           lastScanAt: Date.now(),
         },
         { merge: true },
@@ -171,14 +174,12 @@ export async function qrScanStats(qrIds: string[]): Promise<Record<string, QrSca
     const snaps = await db().getAll(...refs);
     snaps.forEach((snap, i) => {
       const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
-      const daily = (snap.get("daily") ?? {}) as Record<string, unknown>;
+      const daily = qrScanDailyFromDoc(snap.data());
       out[qrIds[i]] = {
         qrId: qrIds[i],
         scans: n(snap.get("scans")),
         lastScanAt: n(snap.get("lastScanAt")),
-        daily: Object.fromEntries(
-          Object.entries(daily).map(([day, count]) => [day, n(count)]),
-        ),
+        daily,
       };
     });
   } catch {
