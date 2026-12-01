@@ -6,10 +6,12 @@ name: CI
 # the live site, because App Hosting builds and rolls out `main` on its own
 # trigger seconds after a push, without waiting for any workflow here.
 on:
+  # `develop` collects changes between releases; `main` deploys. Both get CI,
+  # so nothing reaches `main` that `develop` hasn't already checked.
   pull_request:
-    branches: [main]
+    branches: [main, develop]
   push:
-    branches: [main]
+    branches: [main, develop]
 
 concurrency:
   group: ci-${{ github.ref }}
