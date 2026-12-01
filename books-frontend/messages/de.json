@@ -88,6 +88,10 @@
       "casewrap": {
         "noun": "Hardcover",
         "blurb": "Das Motiv wird direkt auf den Deckel gedruckt und laminiert. Das Format zum Aufbewahren – und das, was ein Geschenkexemplar sein sollte."
+      },
+      "linen-wrap": {
+        "noun": "Leinen-Hardcover",
+        "blurb": "Mit Leinen bezogene Deckel, der Titel in Folie auf den Buchrücken geprägt, dazu ein bedruckter Schutzumschlag. Die Ausgabe für Generationen."
       }
     },
     "confirmation": {
@@ -227,6 +231,14 @@
         "finish": {
           "label": "Cover-Veredelung",
           "hint": "Wie das Cover laminiert wird."
+        },
+        "linen": {
+          "label": "Leinenfarbe",
+          "hint": "Der Stoff auf dem Hardcover selbst, unter dem bedruckten Schutzumschlag."
+        },
+        "foil": {
+          "label": "Rückenprägung",
+          "hint": "Die Farbe, in der dein Titel auf den Leinenrücken geprägt wird."
         }
       },
       "option": {
@@ -270,6 +282,54 @@
           "matte": {
             "label": "Matt",
             "hint": "Weich, blendfrei und wirkt hochwertiger. Gebrauchsspuren zeigen sich leichter als bei glänzend."
+          }
+        },
+        "linen": {
+          "none": {
+            "label": "Kein Leinen",
+            "hint": "Dieses Format hat keinen Stoffeinband."
+          },
+          "navy": {
+            "label": "Marineblau",
+            "hint": "Tiefblaues Leinen. Klassisch, und Goldprägung leuchtet darauf."
+          },
+          "black": {
+            "label": "Schwarz",
+            "hint": "Das eleganteste Leinen. Passt zu Gold- oder Weißprägung."
+          },
+          "gray": {
+            "label": "Grau",
+            "hint": "Weiches Anthrazitgrau, zurückhaltend neben kräftigen Umschlagmotiven."
+          },
+          "red": {
+            "label": "Rot",
+            "hint": "Ein sattes Bilderbuchrot, das im Regal auffällt."
+          },
+          "tan": {
+            "label": "Sand",
+            "hint": "Warmes, natürliches Leinen mit Vintage-Charme."
+          },
+          "forest": {
+            "label": "Waldgrün",
+            "hint": "Tiefgrünes Leinen, wunderschön mit Goldprägung."
+          }
+        },
+        "foil": {
+          "none": {
+            "label": "Keine Prägung",
+            "hint": "Dieses Format hat keinen geprägten Rücken."
+          },
+          "gold": {
+            "label": "Gold",
+            "hint": "Leuchtendes Metallic-Gold. Die klassische Wahl."
+          },
+          "white": {
+            "label": "Weiß",
+            "hint": "Klares Weiß. Schlicht und modern auf dunklem Leinen."
+          },
+          "black": {
+            "label": "Schwarz",
+            "hint": "Dezentes Schwarz. Am schönsten auf hellem Leinen wie Sand oder Grau."
           }
         }
       }

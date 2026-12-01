@@ -54,10 +54,10 @@ import {
 const SEED_REGISTRY = registryFrom(createDefaultMarketsConfig());
 import {
   SITE_TEXT_SLOTS,
+  SITE_TEXT_SLOT_META,
   createDefaultSiteContentConfig,
   normalizeSiteContentConfig,
-  siteTextFor,
-  withSiteTextOverride,
+  MAX_TEXT_LEN,
 } from "../books-frontend/src/core/config/siteContent";
 import { slugify } from "../books-frontend/src/core/config/blog";
 import { VARIANT_AXIS_DEFS } from "../books-frontend/src/core/config/variants";
@@ -717,6 +717,18 @@ function loadCatalogue(locale: string): MessageTree | null {
   }
 }
 
+/**
+ * Order status descriptors that carry a message key. On main they still hold
+ * English labels without one (the keyed version is parked with the i18n work in
+ * ed37037); those have nothing to resolve, so they're skipped rather than
+ * reported as `checkout.status.undefined`.
+ */
+function keyedStatuses<T extends object>(table: Record<string, T>): (T & { key: string })[] {
+  return Object.values(table).filter(
+    (s): s is T & { key: string } => typeof (s as { key?: unknown }).key === "string",
+  );
+}
+
 // ---- Message keys are actually reachable -----------------------------------
 
 /**
@@ -737,7 +749,12 @@ function loadCatalogue(locale: string): MessageTree | null {
   const source = loadCatalogue(DEFAULT_LOCALE);
   const keys = source ? new Set(flatten(source).keys()) : new Set<string>();
 
-  const missingSlots = SITE_TEXT_SLOTS.filter((slot) => !keys.has(`marketing.${slot}`));
+  // Today a slot's default copy lives in code (`SITE_TEXT_SLOT_META[slot].defaultValue`);
+  // the catalogue-backed model is parked with the homepage i18n work (ed37037).
+  // Either source counts, so this holds on both sides of that change.
+  const missingSlots = SITE_TEXT_SLOTS.filter(
+    (slot) => !keys.has(`marketing.${slot}`) && !SITE_TEXT_SLOT_META[slot]?.defaultValue?.trim(),
+  );
   check(
     "every landing-page text slot has default copy",
     missingSlots.length === 0,
@@ -800,8 +817,8 @@ function loadCatalogue(locale: string): MessageTree | null {
   // the derived-key invariant below already proves each one resolves. Without
   // this the scan reports fourteen live messages as unread, and a note that cries
   // wolf is a note nobody reads the day it's right.
-  for (const s of Object.values(STAGE_STATUS)) referenced.add(`checkout.status.${s.key}`);
-  for (const s of Object.values(FULFILLMENT_STATUS)) {
+  for (const s of keyedStatuses(STAGE_STATUS)) referenced.add(`checkout.status.${s.key}`);
+  for (const s of keyedStatuses(FULFILLMENT_STATUS)) {
     referenced.add(`checkout.status.${s.key}.label`);
     referenced.add(`checkout.status.${s.key}.detail`);
   }
@@ -868,8 +885,8 @@ function loadCatalogue(locale: string): MessageTree | null {
   // The status maps hold keys rather than words now, so a typo in one is a
   // rendered message id on an order screen — the worst place to find out.
   const statusKeys = [
-    ...Object.values(STAGE_STATUS).map((s) => `checkout.status.${s.key}`),
-    ...Object.values(FULFILLMENT_STATUS).flatMap((s) => [
+    ...keyedStatuses(STAGE_STATUS).map((s) => `checkout.status.${s.key}`),
+    ...keyedStatuses(FULFILLMENT_STATUS).flatMap((s) => [
       `checkout.status.${s.key}.label`,
       `checkout.status.${s.key}.detail`,
     ]),
@@ -881,78 +898,34 @@ function loadCatalogue(locale: string): MessageTree | null {
   );
 }
 
-// ---- Per-locale landing copy -----------------------------------------------
+// ---- Landing copy overrides --------------------------------------------------
 
 /**
- * The override store has two properties that are easy to break and expensive to
- * notice: the version-1 migration, and the deliberate absence of cross-locale
- * fallback.
- *
- * The migration matters because there is live copy in production stored in the
- * old flat shape. Losing it would blank the landing page; misreading it into the
- * wrong locale would show German visitors English overrides. The no-fallback
- * rule matters because inheriting an English override into German is invisible —
- * the page renders fine, in the wrong language, over a translation that exists.
+ * The override store as it is on main: one flat map of slot → text. (A
+ * per-language version is parked on a branch; its checks go with it.) What can
+ * break quietly here is the normalizer: an unknown slot surviving, an
+ * oversized value stored, or a re-read changing the document.
  */
 {
-  const legacy = normalizeSiteContentConfig({
+  const stored = normalizeSiteContentConfig({
     version: 1,
-    text: { "hero.title": "Legacy headline", "cta.button": "Legacy button" },
+    text: { "hero.title": "Kept", "not.a.slot": "Dropped", "cta.button": "x".repeat(MAX_TEXT_LEN + 50) },
   });
+  check("known slots survive", stored.text["hero.title"] === "Kept");
+  check("unknown slots are dropped", stored.text["not.a.slot"] === undefined);
   check(
-    "version 1 copy migrates into the default locale",
-    siteTextFor(legacy, DEFAULT_LOCALE)["hero.title"] === "Legacy headline",
-    JSON.stringify(legacy.textByLocale),
+    "overrides are capped in length",
+    (stored.text["cta.button"] ?? "").length === MAX_TEXT_LEN,
+    String((stored.text["cta.button"] ?? "").length),
   );
-  check(
-    "migrated copy does not leak into another locale",
-    Object.keys(siteTextFor(legacy, "de")).length === 0,
-    JSON.stringify(siteTextFor(legacy, "de")),
-  );
-  check("normalizing reports version 2", legacy.version === 2, String(legacy.version));
-
-  // Re-reading a document must not change it, or every write would rewrite the
-  // whole map and two admins editing at once would clobber each other.
   check(
     "normalizing is idempotent",
-    JSON.stringify(normalizeSiteContentConfig(legacy)) === JSON.stringify(legacy),
+    JSON.stringify(normalizeSiteContentConfig(stored)) === JSON.stringify(stored),
   );
-
-  // An explicit per-locale value must win over the legacy flat map, so a
-  // document mid-migration doesn't revert to its old copy.
-  const both = normalizeSiteContentConfig({
-    version: 1,
-    text: { "hero.title": "Old" },
-    textByLocale: { en: { "hero.title": "New" } },
-  });
   check(
-    "an explicit override beats the legacy value",
-    siteTextFor(both, "en")["hero.title"] === "New",
-    siteTextFor(both, "en")["hero.title"],
-  );
-
-  const unknown = normalizeSiteContentConfig({
-    version: 2,
-    textByLocale: { en: { "hero.title": "Kept", "not.a.slot": "Dropped" }, zz: { "hero.title": "Dropped" } },
-  });
-  check("unknown locales are dropped", unknown.textByLocale.zz === undefined);
-  check("unknown slots are dropped", siteTextFor(unknown, "en")["not.a.slot"] === undefined);
-  check("known slots survive", siteTextFor(unknown, "en")["hero.title"] === "Kept");
-
-  let edited = withSiteTextOverride(createDefaultSiteContentConfig(), "de", "hero.title", "Deutsch");
-  check(
-    "an override is written to the locale it was edited in",
-    siteTextFor(edited, "de")["hero.title"] === "Deutsch" &&
-      Object.keys(siteTextFor(edited, "en")).length === 0,
-    JSON.stringify(edited.textByLocale),
-  );
-  edited = withSiteTextOverride(edited, "de", "hero.title", null);
-  // An empty per-locale object left behind would make "has this language been
-  // translated?" answer yes for a language with nothing in it.
-  check(
-    "clearing the last override removes the locale entirely",
-    edited.textByLocale.de === undefined,
-    JSON.stringify(edited.textByLocale),
+    "garbage reads as no overrides",
+    Object.keys(normalizeSiteContentConfig("nope").text).length === 0 &&
+      Object.keys(createDefaultSiteContentConfig().text).length === 0,
   );
 }
 

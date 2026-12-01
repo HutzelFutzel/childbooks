@@ -88,6 +88,10 @@
       "casewrap": {
         "noun": "hardcover",
         "blurb": "Artwork printed straight onto the board and laminated. The keepsake format, and what a gift copy should be."
+      },
+      "linen-wrap": {
+        "noun": "linen hardcover",
+        "blurb": "Cloth-covered boards with your title foil-stamped on the spine, wrapped in a printed dust jacket. The heirloom edition."
       }
     },
     "confirmation": {
@@ -227,6 +231,14 @@
         "finish": {
           "label": "Cover finish",
           "hint": "How the cover is laminated."
+        },
+        "linen": {
+          "label": "Linen color",
+          "hint": "The cloth on the hardcover itself, under the printed dust jacket."
+        },
+        "foil": {
+          "label": "Spine foil",
+          "hint": "The color your title is stamped in on the linen spine."
         }
       },
       "option": {
@@ -270,6 +282,54 @@
           "matte": {
             "label": "Matte",
             "hint": "Soft, low-glare and reads as more premium. Marks show more easily than gloss."
+          }
+        },
+        "linen": {
+          "none": {
+            "label": "No linen",
+            "hint": "This format isn't cloth-bound."
+          },
+          "navy": {
+            "label": "Navy",
+            "hint": "Deep blue cloth. Classic, and lets gold foil glow."
+          },
+          "black": {
+            "label": "Black",
+            "hint": "The most formal cloth. Pair it with gold or white foil."
+          },
+          "gray": {
+            "label": "Gray",
+            "hint": "Soft charcoal gray, quiet next to bright jacket art."
+          },
+          "red": {
+            "label": "Red",
+            "hint": "A rich storybook red that stands out on a shelf."
+          },
+          "tan": {
+            "label": "Tan",
+            "hint": "Warm natural cloth with a vintage feel."
+          },
+          "forest": {
+            "label": "Forest green",
+            "hint": "Deep green cloth, lovely with gold foil."
+          }
+        },
+        "foil": {
+          "none": {
+            "label": "No foil",
+            "hint": "This format has no stamped spine."
+          },
+          "gold": {
+            "label": "Gold",
+            "hint": "Bright metallic gold. The traditional choice."
+          },
+          "white": {
+            "label": "White",
+            "hint": "Crisp white. Clean and modern on dark cloth."
+          },
+          "black": {
+            "label": "Black",
+            "hint": "Subtle black. Best on light cloth like tan or gray."
           }
         }
       }

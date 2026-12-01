@@ -26,6 +26,15 @@ export type ShippingMethod =
   | "Express"
   | "Overnight";
 
+/** Every shipping tier, for checks that each one has a name in every language. */
+export const SHIPPING_METHODS = [
+  "Budget",
+  "Standard",
+  "StandardPlus",
+  "Express",
+  "Overnight",
+] as const satisfies readonly ShippingMethod[];
+
 export interface Address {
   line1: string;
   line2?: string;
