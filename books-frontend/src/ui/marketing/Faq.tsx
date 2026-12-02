@@ -7,7 +7,7 @@ import { EditableText } from "./EditableText";
 import { SectionEyebrow } from "./SectionEyebrow";
 import type { SiteTextMap } from "./content";
 import { SITE_TEXT_SLOT_META, type SiteTextSlot } from "@/core/config/siteContent";
-import { GSAP_BREAKPOINTS, ScrollTrigger, gsap, useGSAP } from "./gsap";
+import { GSAP_BREAKPOINTS, ScrollTrigger, gsap, useGSAP } from "../lib/gsap";
 import { cn } from "../lib/cn";
 
 const def = (slot: SiteTextSlot): string => SITE_TEXT_SLOT_META[slot].defaultValue;

@@ -15,7 +15,7 @@ import { SITE_TEXT_SLOT_META, type SiteTextSlot } from "@/core/config/siteConten
 import type { SiteImageSlot } from "@/core/config/siteImages";
 import { formatMoney } from "../pricing/format";
 import { useAppConfigStore } from "@/state/appConfigStore";
-import { GSAP_BREAKPOINTS, gsap, useGSAP } from "./gsap";
+import { GSAP_BREAKPOINTS, gsap, useGSAP } from "../lib/gsap";
 
 /**
  * Default copy lives in `SITE_TEXT_SLOT_META` (what the dashboard shows), so the

@@ -9,7 +9,7 @@ import { StarRating } from "./StarRating";
 import { useEditMode } from "./editMode";
 import type { SiteImagesMap, SiteTextMap } from "./content";
 import { languageLabel, type DisplayStory } from "@/core/config/customerStories";
-import { GSAP_BREAKPOINTS, gsap, useGSAP } from "./gsap";
+import { GSAP_BREAKPOINTS, gsap, useGSAP } from "../lib/gsap";
 import { cn } from "../lib/cn";
 
 /**

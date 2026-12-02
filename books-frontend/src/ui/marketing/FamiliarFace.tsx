@@ -6,7 +6,7 @@ import { EditableText } from "./EditableText";
 import type { SiteImageSlot } from "@/core/config/siteImages";
 import type { SiteTextSlot } from "@/core/config/siteContent";
 import type { SiteImagesMap, SiteTextMap } from "./content";
-import { GSAP_BREAKPOINTS, gsap, useGSAP } from "./gsap";
+import { GSAP_BREAKPOINTS, gsap, useGSAP } from "../lib/gsap";
 
 const CARDS: {
   thumbSlot: SiteImageSlot;

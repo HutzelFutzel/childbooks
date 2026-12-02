@@ -9,7 +9,7 @@ import { SITE_IMAGE_SLOT_META, type SiteImageSlot } from "@/core/config/siteImag
 import { useAppConfigStore } from "@/state/appConfigStore";
 import type { SiteTextSlot } from "@/core/config/siteContent";
 import type { SiteImagesMap, SiteTextMap } from "./content";
-import { GSAP_BREAKPOINTS, gsap, useGSAP } from "./gsap";
+import { GSAP_BREAKPOINTS, gsap, useGSAP } from "../lib/gsap";
 import { BookCover, bookCoverRatio, type BookCoverFormat } from "../components/BookCover";
 import { pageTrimInches } from "../../core/config/options";
 import { SHELF_SCOPE_STYLE, SHELF_STAND, WoodShelf } from "../components/WoodShelf";
