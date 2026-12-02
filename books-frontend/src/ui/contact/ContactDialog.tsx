@@ -86,7 +86,7 @@ export function ContactDialog() {
                 </h2>
                 <p className="flex items-center gap-1 truncate text-[12.5px] leading-snug text-ink-500">
                   <Clock aria-hidden className="size-3 shrink-0" />
-                  Real people, reply in 2–4 hours
+                  We typically reply within 24 hours
                 </p>
               </div>
               <button

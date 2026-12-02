@@ -9,7 +9,8 @@ import { AnimatedNumber } from "../components/AnimatedNumber";
 import { Skeleton } from "../components/Skeleton";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { cn } from "../lib/cn";
-import { gsap, prefersReducedMotion } from "../lib/gsap";
+import { gsap, prefersReducedMotion, useGSAP } from "../lib/gsap";
+import { useSmoothWidth } from "../lib/useSmoothWidth";
 import { useImageActionRange } from "./SparkCost";
 import { SparksBadge } from "./SparksBadge";
 import { ContactDialog } from "../contact/ContactDialog";
@@ -72,6 +73,7 @@ export function AccountDock({
   const [shown, setShown] = useState<MenuId | null>(null);
   const [style, setStyle] = useState<CSSProperties>({});
   const dockRef = useRef<HTMLDivElement>(null);
+  const rowRef = useRef<HTMLSpanElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -85,6 +87,18 @@ export function AccountDock({
   const showSparks = sparks && accessLevel !== "loading";
   const outOf = !balanceLoading && balance <= 0;
   const low = outOf || (!balanceLoading && (page?.maxSparks ?? 0) > 0 && balance < (page?.maxSparks ?? 0));
+
+  // The capsule eases to its new width when an item comes or goes (Sparks
+  // arriving once the account is known, the name loading in) …
+  useSmoothWidth(dockRef, rowRef);
+  // … and a newly shown Sparks item fades up instead of popping in.
+  useGSAP(
+    () => {
+      if (!showSparks || prefersReducedMotion()) return;
+      gsap.from("[data-dock-sparks]", { autoAlpha: 0, scale: 0.9, duration: 0.35, delay: 0.1, ease: "power2.out", clearProps: "all" });
+    },
+    { dependencies: [showSparks], scope: dockRef },
+  );
 
   // The landing page has no workspace shell to start the Sparks listener.
   useEffect(() => {
@@ -247,6 +261,7 @@ export function AccountDock({
   return (
     <>
       <div ref={dockRef} className={cn(dockTrack, className)} role="group" aria-label="Help and your account">
+        <span ref={rowRef} className="inline-flex shrink-0 items-center gap-px whitespace-nowrap">
         <button
           {...triggerProps("help")}
           aria-label="Help"
@@ -261,6 +276,7 @@ export function AccountDock({
             <span aria-hidden className={dockDivider} />
             <button
               {...triggerProps("sparks")}
+              data-dock-sparks
               title={low ? "Your Sparks are running low" : "Your Sparks"}
               className={cn(
                 dockItem,
@@ -308,6 +324,7 @@ export function AccountDock({
             Sign in
           </button>
         )}
+        </span>
       </div>
 
       {/* The wallet dialog (packs, gifts) and its automatic openings. */}

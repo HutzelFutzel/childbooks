@@ -98,7 +98,7 @@ export function PanelRow({
   hint?: ReactNode;
   href?: string;
   external?: boolean;
-  onClick?: () => void;
+  onClick?: (event?: React.MouseEvent) => void;
   count?: number;
   attention?: boolean;
   tone?: "ink" | "danger" | "strong";

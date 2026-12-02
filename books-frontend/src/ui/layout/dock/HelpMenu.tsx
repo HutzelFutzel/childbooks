@@ -1,6 +1,7 @@
 "use client";
 
-import { BookOpen, CircleHelp, MessageCircleQuestion, PenLine } from "lucide-react";
+import { usePathname } from "next/navigation";
+import { CircleHelp, MessageCircleQuestion, PenLine } from "lucide-react";
 import { useAppConfigStore } from "../../../state/appConfigStore";
 import { useConsentStore } from "../../../state/consentStore";
 import { useSupportUiStore } from "../../../state/supportUiStore";
@@ -18,10 +19,11 @@ export function HelpMenu({ close, workspace }: { close: () => void; workspace: b
   const cookieEnabled = useAppConfigStore((s) => s.cookieConfig.enabled);
   const openPreferences = useConsentStore((s) => s.openPreferences);
   const links = visibleLegalLinks(legal, "footer");
+  const pathname = usePathname();
 
   return (
     <div>
-      <PanelHead icon={<CircleHelp />} title="Help" subtitle="Real people, reply in 2–4 hours" />
+      <PanelHead icon={<CircleHelp />} title="Help" subtitle="We typically reply within 24 hours" />
       <PanelDivider />
       <PanelSection>
         <PanelRow
@@ -29,14 +31,18 @@ export function HelpMenu({ close, workspace }: { close: () => void; workspace: b
           label="Common questions"
           href="/#faq"
           external={workspace}
-          onClick={close}
-        />
-        <PanelRow
-          icon={<BookOpen />}
-          label="How it works"
-          href="/#how-it-works"
-          external={workspace}
-          onClick={close}
+          onClick={(e) => {
+            // Already on the landing page: glide down instead of reloading.
+            if (!workspace && pathname === "/") {
+              const faq = document.getElementById("faq");
+              if (faq) {
+                e?.preventDefault();
+                faq.scrollIntoView({ behavior: "smooth", block: "start" });
+                history.replaceState(null, "", "#faq");
+              }
+            }
+            close();
+          }}
         />
         <PanelRow
           icon={<PenLine />}

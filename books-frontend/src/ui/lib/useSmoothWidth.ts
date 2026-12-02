@@ -1,7 +1,7 @@
 "use client";
 
 import type { RefObject } from "react";
-import { gsap, prefersReducedMotion, useGSAP } from "../../lib/gsap";
+import { gsap, prefersReducedMotion, useGSAP } from "./gsap";
 
 /**
  * Keeps `box` exactly as wide as its `content` plus its own horizontal

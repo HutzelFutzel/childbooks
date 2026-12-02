@@ -18,7 +18,7 @@ import { MenuToggle } from "./header/MenuToggle";
 import { ContentsSheet } from "./header/ContentsSheet";
 import { PRIMARY_NAV, SECONDARY_NAV, routeActiveHref } from "./header/navConfig";
 import { useStudioEntry } from "./header/useStudioEntry";
-import { useSmoothWidth } from "./header/useSmoothWidth";
+import { useSmoothWidth } from "../lib/useSmoothWidth";
 
 const AuthDialog = dynamic(
   () => import("../auth/AuthDialog").then((m) => m.AuthDialog),
@@ -345,6 +345,36 @@ export function Nav({ siteName, logoUrl }: { siteName: string; logoUrl?: string 
   // Close the sheet whenever the route changes.
   useEffect(() => {
     setMenuOpen(false);
+  }, [pathname]);
+
+  // Arriving with a hash (e.g. "/#faq" from the Help menu): the browser jumps
+  // before the sections below have rendered and grown, so the target drifts.
+  // Line it up again until the layout settles — and stop the moment the
+  // reader scrolls themselves.
+  useEffect(() => {
+    const id = decodeURIComponent(window.location.hash.slice(1));
+    if (!id) return;
+    let cancelled = false;
+    const stop = () => {
+      cancelled = true;
+    };
+    const align = () => {
+      if (cancelled) return;
+      const el = document.getElementById(id);
+      if (!el) return;
+      ScrollTrigger.refresh();
+      el.scrollIntoView({ behavior: "auto", block: "start" });
+    };
+    const timers = [0, 150, 450, 900, 1600].map((ms) => window.setTimeout(align, ms));
+    window.addEventListener("wheel", stop, { passive: true, once: true });
+    window.addEventListener("touchstart", stop, { passive: true, once: true });
+    window.addEventListener("keydown", stop, { once: true });
+    return () => {
+      timers.forEach(window.clearTimeout);
+      window.removeEventListener("wheel", stop);
+      window.removeEventListener("touchstart", stop);
+      window.removeEventListener("keydown", stop);
+    };
   }, [pathname]);
 
   const handleOpenStudio = (e: React.MouseEvent<HTMLAnchorElement>) => {

@@ -37,7 +37,6 @@ import { useSparksStore } from "@/state/sparksStore";
 import { rememberResumeDraw } from "@/state/chatStudio";
 import { usePriceOverridesStore } from "@/state/priceOverridesStore";
 import { useSubscriptionStore } from "@/state/subscriptionStore";
-import { SparksBadge } from "@/ui/layout/SparksBadge";
 import { PlansDialog } from "@/ui/billing/PlansDialog";
 import { useAccountUiStore } from "@/state/accountUiStore";
 import { useCheckoutUiStore, type PurchaseKind } from "@/state/checkoutUiStore";
@@ -550,7 +549,7 @@ export default function StudioApp() {
             : [{ label: "Library" }]
         }
         right={
-          <AccountDock sparks={accessLevel !== "loading" && sparksEnabled && !chatStudio} />
+          <AccountDock sparks={accessLevel !== "loading" && sparksEnabled} />
         }
       />
 
@@ -598,9 +597,6 @@ export default function StudioApp() {
       )}
       <SettingsDialog />
       <SparksShortfallDialog />
-      {/* The pill is hidden in a project, but the guide still opens the wallet
-          ("See all packs", a shortfall): keep the dialog itself mounted. */}
-      {accessLevel !== "loading" && sparksEnabled && chatStudio && <SparksBadge walletOnly />}
       <PurchaseConfirmation />
     </div>
     </MotionConfig>
