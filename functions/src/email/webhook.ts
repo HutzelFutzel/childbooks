@@ -31,12 +31,22 @@ function safeEqual(a: string, b: string): boolean {
   }
 }
 
-export function verifySignature(raw: Buffer, signature: string, secret: string): boolean {
+function verifySignature(raw: Buffer, signature: string, secret: string): boolean {
   if (!signature || !secret) return false;
   const sig = signature.trim();
   const hex = createHmac("sha256", secret).update(raw).digest("hex");
   const b64 = createHmac("sha256", secret).update(raw).digest("base64");
   return safeEqual(sig, hex) || safeEqual(sig, b64);
+}
+
+/**
+ * Whether a delivery may be processed: verified only when we have a secret AND
+ * the request carries a signature (see the module comment for why unsigned
+ * events are still accepted).
+ */
+export function signatureAcceptable(raw: Buffer, signature: string): boolean {
+  const secret = webhookSecret();
+  return !(secret && signature && !verifySignature(raw, signature, secret));
 }
 
 /** Map a ZeptoMail event name to our internal event type (defensive/tolerant). */
@@ -112,14 +122,12 @@ export function registerEmailWebhookRoute(app: Express): void {
             ? req.body
             : Buffer.from(typeof req.body === "string" ? req.body : "");
 
-        // Verify only when we have a secret AND the request carries a signature.
-        const secret = webhookSecret();
         const signature =
           req.get("X-Zoho-Signature") ??
           req.get("Zoho-Signature") ??
           req.get("X-ZM-Signature") ??
           "";
-        if (secret && signature && !verifySignature(raw, signature, secret)) {
+        if (!signatureAcceptable(raw, signature)) {
           res.status(401).json({ error: { message: "Invalid signature." } });
           return;
         }

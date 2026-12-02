@@ -51,6 +51,11 @@ export async function getIntegrationSettings(): Promise<IntegrationSettings> {
   return value;
 }
 
+/** Serve `value` without reading Firestore (offline checks only). */
+export function primeIntegrationSettings(value: IntegrationSettings): void {
+  cache = { value, at: Date.now() };
+}
+
 /** Resolved values (setting → env → default). Pure, for tests. */
 export function resolveIntegrations(s: IntegrationSettings, env: Record<string, string | undefined>) {
   const appUrl = (env.PUBLIC_APP_URL ?? "").replace(/\/+$/, "");
