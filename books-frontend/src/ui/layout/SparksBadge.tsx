@@ -162,7 +162,7 @@ export function SparksBadge({ walletOnly = false }: { /** Mount just the wallet 
         <span
           // Quiet by default, loud only when it matters: the balance stays a
           // neutral, low-contrast pill until it can't cover the next render.
-          className={`inline-flex items-center gap-1.5 rounded-full py-1 pl-2.5 pr-1.5 text-sm ring-1 ring-inset transition ${
+          className={`inline-flex h-8 items-center gap-1.5 rounded-full pl-2.5 pr-1.5 font-display text-[13.5px] ring-1 ring-inset transition ${
             low
               ? "bg-amber-50 font-semibold text-amber-700 ring-amber-200 group-hover:bg-amber-100"
               : "bg-transparent font-medium text-ink-600 ring-ink-900/12 group-hover:bg-ink-900/[0.04] group-hover:text-ink-900"
@@ -170,7 +170,10 @@ export function SparksBadge({ walletOnly = false }: { /** Mount just the wallet 
           title="Your Sparks"
         >
           <span className="sr-only">Sparks balance:</span>
-          <Sparkles key={glintKey} className={glintKey > 0 ? "size-4 animate-glint" : "size-4"} />
+          <Sparkles
+            key={glintKey}
+            className={`size-4 ${low ? "" : "text-magic-500"} ${glintKey > 0 ? "animate-glint" : ""}`}
+          />
           {balanceLoading ? (
             <Skeleton className="h-4 w-8" rounded="full" />
           ) : (

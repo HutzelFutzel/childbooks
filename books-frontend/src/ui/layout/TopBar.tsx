@@ -7,6 +7,7 @@ import { cn } from "../lib/cn";
 import { gsap, prefersReducedMotion, useGSAP } from "../lib/gsap";
 import { useAppConfigStore } from "../../state/appConfigStore";
 import { BrandMark } from "./BrandMark";
+import { appBarSurface } from "./chrome";
 import { JobThread } from "./JobProgress";
 
 /** One step of the workspace trail, e.g. Library › “Emma’s Bravest Day”. */
@@ -49,7 +50,8 @@ function CrumbAction({ crumb, className, children }: { crumb: Crumb; className?:
 }
 
 /**
- * Workspace bar (Studio, Account, Admin) in the same paper, hairline and
+ * App bar — the upper of the two workspace bars (see `chrome.ts`): where you
+ * are and who you are. Workspace bar (Studio, Account, Admin) in the same paper, hairline and
  * Fredoka type as the marketing margin, but short and quiet so the book stays
  * the subject.
  *
@@ -84,7 +86,12 @@ export function TopBar({ crumbs = [], left, center, right }: TopBarProps) {
   );
 
   return (
-    <header className="sticky top-0 z-30 flex h-13 items-center justify-between gap-2 border-b border-ink-900/12 bg-canvas/95 px-2.5 backdrop-blur-md backdrop-saturate-150 sm:px-4">
+    <header
+      className={cn(
+        "sticky top-0 z-30 flex h-13 items-center justify-between gap-2 px-2.5 sm:px-4",
+        appBarSurface,
+      )}
+    >
       <div className="flex min-w-0 shrink items-center gap-1 sm:gap-2.5">
         {left}
         <BrandMark

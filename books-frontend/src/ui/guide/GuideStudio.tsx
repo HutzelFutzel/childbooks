@@ -60,6 +60,15 @@ import { dispIndexOf, dispUnitIds, unitTarget } from "./book/units";
 import { usePrintCheck } from "./book/usePrintCheck";
 import { ModeSwitch, type BookMode } from "./book/ModeSwitch";
 import { ViewSwitch } from "./book/ViewSwitch";
+import {
+  barDivider,
+  bookBarSurface,
+  magicTone,
+  primaryAction,
+  segmentItem,
+  segmentTrack,
+  statusPill,
+} from "../layout/chrome";
 import { ChatThread } from "./chat/ChatThread";
 import { Composer } from "./chat/Composer";
 import { ComposerWell } from "./chat/ComposerWell";
@@ -999,7 +1008,8 @@ function BookPane({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-ink-900/10 bg-linear-to-b from-white to-ink-50/50 px-2.5 shadow-[0_1px_3px_rgba(20,22,58,0.04)] backdrop-blur-md sm:px-3.5">
+      {/* Book bar — the lower of the two workspace bars (see layout/chrome.ts). */}
+      <div className={cn("flex h-12 shrink-0 items-center justify-between gap-2 px-2.5 sm:px-3.5", bookBarSurface)}>
         <ViewSwitch
           views={journey.views}
           active={view}
@@ -1024,18 +1034,18 @@ function BookPane({
           {onMode && <ModeSwitch mode="preview" onChange={onMode} />}
           {journey.locked && journey.pages.total > 0 && (
             <>
-              <span aria-hidden className="hidden h-4 w-px bg-ink-900/12 sm:block" />
+              <span aria-hidden className={barDivider} />
               <button
                 type="button"
                 disabled={busy.busy}
                 title={busy.busy ? orderT("busyOrderWait") : undefined}
                 onClick={() => useChatStudio.getState().requestOrder()}
-                className="relative inline-flex h-8 items-center gap-1.5 rounded-lg bg-linear-to-b from-ink-800 to-ink-900 px-2.5 text-xs font-semibold tracking-[-0.01em] text-white shadow-[0_1px_2px_rgba(20,22,58,0.22),inset_0_1px_0_rgba(255,255,255,0.16)] ring-1 ring-ink-900 transition hover:from-ink-700 hover:to-ink-800 active:scale-[0.99] disabled:pointer-events-auto disabled:cursor-not-allowed disabled:bg-ink-100 disabled:from-ink-100 disabled:to-ink-100 disabled:text-ink-400 disabled:shadow-none disabled:ring-ink-200 sm:px-3"
+                className={cn(primaryAction, "relative active:scale-[0.99] disabled:pointer-events-auto")}
               >
                 {!busy.busy && journey.phase === "order" && (
                   <span
                     aria-hidden
-                    className="size-1.5 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.95)]"
+                    className="size-1.5 rounded-full bg-emerald-300 shadow-[0_0_6px_rgba(110,231,183,0.95)]"
                     title={orderT("statusReady")}
                   />
                 )}
@@ -1085,10 +1095,7 @@ function StorySourceSwitch({
 }) {
   const t = useGuideT("chrome");
   return (
-    <div
-      className="inline-flex h-8 items-center rounded-lg bg-ink-900/[0.05] p-0.5 ring-1 ring-inset ring-ink-900/[0.07]"
-      aria-label={t("storySource")}
-    >
+    <div className={segmentTrack} aria-label={t("storySource")}>
       {(["guided", "own"] as const).map((entry) => (
         <button
           key={entry}
@@ -1096,9 +1103,9 @@ function StorySourceSwitch({
           aria-pressed={value === entry}
           onClick={() => onChange(entry)}
           className={cn(
-            "inline-flex h-7 items-center rounded-[6px] px-2.5 text-xs font-semibold tracking-[-0.01em] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-400",
+            segmentItem,
             value === entry
-              ? "bg-white text-ink-900 shadow-[0_1px_2px_rgba(20,22,58,0.08),0_0_0_1px_rgba(20,22,58,0.06)]"
+              ? "bg-white text-ink-900 shadow-[0_1px_2px_rgba(20,22,58,0.10),0_0_0_1px_rgba(20,22,58,0.07)]"
               : "text-ink-500 hover:text-ink-800",
           )}
         >
@@ -1126,7 +1133,7 @@ function PagesProgress({
       onClick={onClick}
       disabled={!onClick}
       title={title}
-      className="flex h-8 shrink-0 items-center gap-2 rounded-lg bg-magic-100/70 px-2.5 text-xs font-semibold text-magic-700 ring-1 ring-inset ring-magic-300/70 transition enabled:hover:bg-magic-100 disabled:cursor-default"
+      className={cn(statusPill, magicTone, "gap-2 transition enabled:hover:bg-magic-100 disabled:cursor-default")}
       aria-live="polite"
     >
       <span className="relative flex size-1.5 shrink-0" aria-hidden>
