@@ -3005,7 +3005,10 @@ async function resumeJob(ref: DocumentReference, uid: string, job: AnyJob): Prom
     if (!t.dependsOn.every((id) => statusById.get(id) === "done")) return false;
     // A worker that stopped heartbeating, or a queue message that was lost.
     if (t.status === "running") return !t.claimedUntil || t.claimedUntil < now;
-    return now - (t.updatedAt ?? 0) > PENDING_REQUEUE_MS;
+    // Counted from the last re-send too: re-enqueueing does not touch `updatedAt`,
+    // so without it a task merely waiting its turn in a busy queue was sent again on
+    // every sweep, adding load to the queue it was waiting in.
+    return now - Math.max(t.updatedAt ?? 0, t.queuedAt ?? 0) > PENDING_REQUEUE_MS;
   });
 
   if (ready.length > 0) {
@@ -3014,6 +3017,15 @@ async function resumeJob(ref: DocumentReference, uid: string, job: AnyJob): Prom
       return;
     }
     await enqueueTasks(uid, ref.id, ready.map((t) => t.id), job.kind);
+    // Stamped after the send, so a lost write only costs an early re-send. The
+    // studio reads it as a sign of life: a queued task the server keeps
+    // re-sending is waiting, not lost (see `core/jobs/liveness`).
+    const queued = ready.filter((t) => t.status === "pending");
+    if (queued.length > 0) {
+      const batch = db().batch();
+      for (const t of queued) batch.update(tasksCol(uid, ref.id).doc(t.id), { queuedAt: now });
+      await batch.commit().catch((err) => logger.warn("[reap] could not stamp re-sent tasks", { jobId: ref.id, err: String(err) }));
+    }
     return;
   }
 

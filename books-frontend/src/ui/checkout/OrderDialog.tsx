@@ -83,7 +83,7 @@ import { isDev } from "../../platform/runtime";
 import { activeSubscription } from "../../platform/subscriptions";
 import { useAuthStore } from "../../state/authStore";
 import { useProfileStore } from "../../state/profileStore";
-import { flushProjectSaves, useProjectsStore } from "../../state/projectsStore";
+import { bookSaveProblem, flushProjectSaves, useProjectsStore } from "../../state/projectsStore";
 import { useAppConfigStore } from "../../state/appConfigStore";
 import { useSubscriptionStore } from "../../state/subscriptionStore";
 import { useFormatsForConfigSize } from "../hooks/useOfferableFormats";
@@ -1058,6 +1058,10 @@ export function OrderCheckout({
       // before checkout copies it.
       await flushProjectSaves();
       if (!live()) return;
+      // A save that is failing (or frozen by another device) would make the server
+      // find a different book and refuse with "still saving" however often they retry.
+      const unsaved = bookSaveProblem(project.id);
+      if (unsaved) throw new Error(unsaved);
       const documents = await printDocuments();
       if (!live()) return;
       await placeOrder(run, documents);

@@ -508,6 +508,8 @@ export interface TaskDoc {
   firstClaimedAt?: number;
   /** Server-written: last time the owning worker proved it was alive. */
   heartbeatAt?: number;
+  /** Server-written: when the reaper last sent this waiting task to the queue again. */
+  queuedAt?: number;
   /**
    * Server-written: provider spend (USD) and image calls of attempts that
    * produced nothing. Carried into the price window when the task delivers, so
