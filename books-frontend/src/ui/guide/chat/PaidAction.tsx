@@ -6,7 +6,7 @@
  * it, the same place offers the smallest pack that does; the purchase comes
  * back to this book and the same estimate.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { motion } from "framer-motion";
 import { Loader2, Sparkles } from "lucide-react";
 import type { GenerationQuote, GenerationQuoteUnit } from "../../../core/billing/generationQuote";
@@ -16,7 +16,14 @@ import { buySparkPack } from "../../../platform/payments";
 import { useAppConfigStore } from "../../../state/appConfigStore";
 import { useAuthStore } from "../../../state/authStore";
 import { notify } from "../../lib/notify";
-import { holdKeptQuote, quoteKey, takeResumeDraw, useChatStudio } from "../../../state/chatStudio";
+import {
+  holdKeptQuote,
+  quoteKey,
+  SPARKS_ARRIVING_MS,
+  sparksPaidAt,
+  takeResumeDraw,
+  useChatStudio,
+} from "../../../state/chatStudio";
 import { useProjectsStore } from "../../../state/projectsStore";
 import { useSparksStore } from "../../../state/sparksStore";
 import { cn } from "../../lib/cn";
@@ -71,7 +78,13 @@ export function PaidAction({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quote, short, balanceLoading]);
 
-  if (short && quote) return <TopUp needed={quote.maximumSparks - balance} quote={quote} quoteSlot={key} />;
+  if (short && quote) {
+    return (
+      <SparksArriving quoteId={quote.id}>
+        <TopUp needed={quote.maximumSparks - balance} quote={quote} quoteSlot={key} />
+      </SparksArriving>
+    );
+  }
 
   return (
     <div className="flex flex-col items-start gap-1.5">
@@ -102,6 +115,31 @@ export function PaidAction({
         )}
       </p>
     </div>
+  );
+}
+
+/**
+ * Back from paying for Sparks that haven't been credited yet: say they are on
+ * their way rather than offer the same pack again. The action starts by itself
+ * when they land (`takeResumeDraw`). Past {@link SPARKS_ARRIVING_MS} the pack
+ * shows again, so a credit that never comes is not a dead end.
+ */
+function SparksArriving({ quoteId, children }: { quoteId: string; children: ReactNode }) {
+  const t = useGuideT("chrome");
+  const [paidAt, setPaidAt] = useState(() => sparksPaidAt(quoteId));
+  useEffect(() => {
+    const at = sparksPaidAt(quoteId);
+    setPaidAt(at);
+    if (at === null) return;
+    const timer = setTimeout(() => setPaidAt(sparksPaidAt(quoteId)), Math.max(0, at + SPARKS_ARRIVING_MS - Date.now()) + 50);
+    return () => clearTimeout(timer);
+  }, [quoteId]);
+  if (paidAt === null) return <>{children}</>;
+  return (
+    <p role="status" className="flex items-center gap-2 text-sm text-ink-600">
+      <Loader2 className="size-4 animate-spin text-ink-400" aria-hidden />
+      {t("sparksArriving")}
+    </p>
   );
 }
 

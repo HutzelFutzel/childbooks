@@ -736,6 +736,7 @@
       "sparksRange": "{low}–{high} Sparks",
       "estimating": "Getting the price…",
       "estimateFailed": "Couldn't get the price. Try again.",
+      "sparksArriving": "Payment received. Waiting for your Sparks to arrive…",
       "howToWrite": "How to write it",
       "sendFailed": "Didn't send.",
       "working": "Drawing",
