@@ -549,7 +549,7 @@ export default function StudioApp() {
             : [{ label: "Library" }]
         }
         right={
-          <AccountDock sparks={accessLevel !== "loading" && sparksEnabled} />
+          <AccountDock sparks={accessLevel !== "loading" && sparksEnabled} quietSparks={chatStudio} />
         }
       />
 

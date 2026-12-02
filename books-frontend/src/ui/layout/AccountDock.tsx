@@ -2,15 +2,12 @@
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
-import { ChevronDown, CircleHelp, LogIn, Sparkles, UserRound } from "lucide-react";
+import { ChevronDown, CircleHelp, LogIn, UserRound } from "lucide-react";
 import { useAuthStore, userLabel } from "../../state/authStore";
 import { useSparksStore } from "../../state/sparksStore";
-import { AnimatedNumber } from "../components/AnimatedNumber";
-import { Skeleton } from "../components/Skeleton";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { cn } from "../lib/cn";
-import { gsap, prefersReducedMotion, useGSAP } from "../lib/gsap";
-import { useSmoothWidth } from "../lib/useSmoothWidth";
+import { gsap, prefersReducedMotion } from "../lib/gsap";
 import { useImageActionRange } from "./SparkCost";
 import { SparksBadge } from "./SparksBadge";
 import { ContactDialog } from "../contact/ContactDialog";
@@ -18,6 +15,7 @@ import { dockDivider, dockItem, dockItemOpen, dockTrack } from "./chrome";
 import { AccountMenu } from "./dock/AccountMenu";
 import { HelpMenu } from "./dock/HelpMenu";
 import { SparksMenu } from "./dock/SparksMenu";
+import { DockSparks } from "./dock/DockSparks";
 import { panelSurface } from "./dock/panel";
 
 type MenuId = "help" | "sparks" | "account";
@@ -49,11 +47,14 @@ function shortName(user: ReturnType<typeof useAuthStore.getState>["user"]): stri
  */
 export function AccountDock({
   sparks = true,
+  quietSparks = false,
   surface = "workspace",
   className,
 }: {
   /** Show the Sparks item (economy on and the screen wants it). */
   sparks?: boolean;
+  /** Inside a book: the ✦ alone, opening up only for arrivals and when low (see `DockSparks`). */
+  quietSparks?: boolean;
   surface?: "workspace" | "marketing";
   className?: string;
 }) {
@@ -73,7 +74,6 @@ export function AccountDock({
   const [shown, setShown] = useState<MenuId | null>(null);
   const [style, setStyle] = useState<CSSProperties>({});
   const dockRef = useRef<HTMLDivElement>(null);
-  const rowRef = useRef<HTMLSpanElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -88,30 +88,10 @@ export function AccountDock({
   const outOf = !balanceLoading && balance <= 0;
   const low = outOf || (!balanceLoading && (page?.maxSparks ?? 0) > 0 && balance < (page?.maxSparks ?? 0));
 
-  // The capsule eases to its new width when an item comes or goes (Sparks
-  // arriving once the account is known, the name loading in) …
-  useSmoothWidth(dockRef, rowRef);
-  // … and a newly shown Sparks item fades up instead of popping in.
-  useGSAP(
-    () => {
-      if (!showSparks || prefersReducedMotion()) return;
-      gsap.from("[data-dock-sparks]", { autoAlpha: 0, scale: 0.9, duration: 0.35, delay: 0.1, ease: "power2.out", clearProps: "all" });
-    },
-    { dependencies: [showSparks], scope: dockRef },
-  );
-
   // The landing page has no workspace shell to start the Sparks listener.
   useEffect(() => {
     if (surface === "marketing" && showSparks && signedIn) watchSparks();
   }, [surface, showSparks, signedIn, watchSparks]);
-
-  // Glint the ✦ when Sparks arrive (never on spends).
-  const [glint, setGlint] = useState(0);
-  const lastBalance = useRef<number | null>(null);
-  useEffect(() => {
-    if (lastBalance.current !== null && balance > lastBalance.current) setGlint((g) => g + 1);
-    lastBalance.current = balance;
-  }, [balance]);
 
   const close = () => setOpen(null);
   const toggle = (id: MenuId) => setOpen((current) => (current === id ? null : id));
@@ -261,7 +241,7 @@ export function AccountDock({
   return (
     <>
       <div ref={dockRef} className={cn(dockTrack, className)} role="group" aria-label="Help and your account">
-        <span ref={rowRef} className="inline-flex shrink-0 items-center gap-px whitespace-nowrap">
+        <span className="inline-flex shrink-0 items-center gap-px whitespace-nowrap">
         <button
           {...triggerProps("help")}
           aria-label="Help"
@@ -272,31 +252,7 @@ export function AccountDock({
         </button>
 
         {showSparks && (
-          <>
-            <span aria-hidden className={dockDivider} />
-            <button
-              {...triggerProps("sparks")}
-              data-dock-sparks
-              title={low ? "Your Sparks are running low" : "Your Sparks"}
-              className={cn(
-                dockItem,
-                open === "sparks" && dockItemOpen,
-                low && "bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-200 hover:bg-amber-100",
-              )}
-            >
-              <span className="sr-only">Sparks balance:</span>
-              <Sparkles
-                key={glint}
-                aria-hidden
-                className={cn("size-4", low ? "text-amber-600" : "text-magic-500", glint > 0 && "animate-glint")}
-              />
-              {balanceLoading ? (
-                <Skeleton className="h-4 w-7" rounded="full" />
-              ) : (
-                <AnimatedNumber value={balance} className="tabular-nums" />
-              )}
-            </button>
-          </>
+          <DockSparks quiet={quietSparks} open={open === "sparks"} low={low} triggerProps={triggerProps("sparks")} />
         )}
 
         <span aria-hidden className={dockDivider} />
