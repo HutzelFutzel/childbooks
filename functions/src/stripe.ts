@@ -32,7 +32,12 @@ import {
 import { parseDocuments } from "./renderJobs";
 import { snapshotBookForOrder } from "./orderSnapshots";
 import { padInteriorToPages, preflightPrintFiles } from "./printPreflight";
-import { planPageCount } from "../../books-frontend/src/core/print/pageCountPlan";
+import {
+  orderProducts,
+  resolveOrderLines,
+  totalCopies,
+  type OrderRequest,
+} from "../../books-frontend/src/core/orders/orderLines";
 import { fulfillmentProvider } from "./lulu";
 import { persistCreatedOrder } from "./orders";
 import { placementKeyFor } from "../../books-frontend/src/core/orders/lifecycle";
@@ -57,6 +62,7 @@ import {
   canConvertCurrency,
   chargedShippingFor,
   computeAtCostOrder,
+  computeCartMargin,
   computeMargin,
   convertCostAmount,
   convertPriceAmount,
@@ -98,6 +104,7 @@ import {
 } from "../../books-frontend/src/core/config/entitlements";
 import {
   SHIPPING_METHODS,
+  orderLines as draftLines,
   type AddressValidation,
   type FulfillmentOrder,
   type OrderDraft,
@@ -129,6 +136,7 @@ import {
   listStrandedPaidOrders,
   markFulfillmentFailed,
   paymentsAnalytics,
+  planItems,
   planRecipient,
   saveStripeCustomerId,
   TEST_ORDER_PAID_EVENT,
@@ -137,6 +145,7 @@ import {
   type AdminPaymentRecord,
   type EbookFulfillment,
   type FulfillmentPlan,
+  type FulfillmentPlanItem,
   type PaymentKind,
 } from "./payments";
 import {
@@ -206,10 +215,11 @@ import {
   type CouponCandidate,
 } from "./coupons";
 import {
-  bookChargeLine,
+  bookChargeLines,
   composeQuoteLines,
   fromMinorUnits,
   offerDiscountMinor,
+  quoteInputItems,
   quoteProblems,
   toMinorUnits,
   type DigitalQuoteInputs,
@@ -298,6 +308,11 @@ interface CheckoutBody {
   /** Customer-chosen print/paper/finish. Omitted ⇒ the product's base variant. */
   variant?: VariantSelection;
   copies: number;
+  /**
+   * Every version of the book on the order (a hardcover and a paperback), when
+   * there is more than one. Overrides `productSku`, `variant` and `copies`.
+   */
+  items?: { productSku: string; variant?: VariantSelection; copies: number }[];
   pageCount: number;
   currency: string;
   shippingMethod: ShippingMethod;
@@ -464,6 +479,8 @@ async function earnedDiscount(args: {
   currency?: string;
   /** Catalog product / plan / pack id, when a coupon could be scoped to it. */
   productId?: string | null;
+  /** Every catalog product on a print order that mixes versions; a product-scoped code must cover them all. */
+  productIds?: string[] | null;
   /** Destination or billing country, when known. */
   country?: string | null;
   /**
@@ -491,6 +508,7 @@ async function earnedDiscount(args: {
           atCostTotal: args.atCostTotal ?? null,
           currency,
           productId: args.productId ?? null,
+          productIds: args.productIds ?? null,
           country: args.country ?? null,
           baseRate,
         },
@@ -1024,11 +1042,8 @@ interface PrintCheckoutArgs {
   email: string | null;
   /** Where the checkout was started, for the device analytics. */
   device: CheckoutDevice;
-  product: ProductDefinition;
-  /** Variant being sold; drives retail deltas and the composed print SKU. */
-  variant: VariantSelection;
-  /** Provider package id that actually prints (base SKU ⊕ variant). */
-  printSku: string;
+  /** Every version being sold, each with its own print files; one for an ordinary order. */
+  lines: CheckoutLine[];
   settings: PricingSettings;
   /**
    * The quote being paid. Checkout charges THIS — it never prices the order
@@ -1036,8 +1051,6 @@ interface PrintCheckoutArgs {
    * customer was shown. Its inputs have already been proven to match the order.
    */
   quote: PrintQuoteRecord;
-  copies: number;
-  pages: number;
   currency: CurrencyCode;
   shippingMethod: ShippingMethod;
   destinationCountry: string;
@@ -1046,16 +1059,20 @@ interface PrintCheckoutArgs {
   addressConfirmed?: boolean;
   /** Which way the customer decided it (see `FulfillmentPlan.addressChoice`). */
   addressChoice?: "suggested" | "entered";
+  merchantReference: string | null;
+  /** A verified admin's test order: no Stripe session, no discount reserved. */
+  testOrder?: boolean;
+}
+
+/** One version of the book being checked out, with the files it prints from. */
+interface CheckoutLine extends RetailLine {
   sourceFileUrls: { interior?: string; cover?: string };
   /** The files don't exist yet: print preparation renders them after payment (`sourceFileUrls` is empty). */
   filesAfterPayment?: boolean;
   /** How to rebuild the files at print resolution after payment (see `FulfillmentPlan.printPrep`). */
   printPrep?: FulfillmentPlan["printPrep"];
-  merchantReference: string | null;
   /** Spine foil lines, kept only when the print SKU is foil stamped. */
   foilStamp?: { title?: unknown; author?: unknown } | null;
-  /** A verified admin's test order: no Stripe session, no discount reserved. */
-  testOrder?: boolean;
 }
 
 type PrintCheckoutResult =
@@ -1069,14 +1086,20 @@ type PrintCheckoutResult =
  * fulfillment plan, and open the Stripe Checkout Session. Shared by first-time
  * checkout and reorders.
  */
-interface RetailPriceArgs {
+/** One version of the book being priced (see `core/orders/orderLines`). */
+interface RetailLine {
   product: ProductDefinition;
   variant: VariantSelection;
   printSku: string;
-  settings: PricingSettings;
-  activePlan: Awaited<ReturnType<typeof resolveActivePlan>>;
   copies: number;
   pages: number;
+}
+
+interface RetailPriceArgs {
+  /** Every version on the order; one for an ordinary order. They ship as one parcel. */
+  lines: RetailLine[];
+  settings: PricingSettings;
+  activePlan: Awaited<ReturnType<typeof resolveActivePlan>>;
   currency: CurrencyCode;
   shippingMethod: ShippingMethod;
   destinationCountry: string;
@@ -1090,8 +1113,10 @@ interface RetailPriceArgs {
 }
 
 interface RetailPriceResult {
-  /** Per-unit STICKER price: every discount, the plan perk included, is a share of this. */
+  /** Per-unit STICKER price: every discount, the plan perk included, is a share of this. The first version's. */
   listUnitPrice: number;
+  /** Each version's per-unit sticker price, in line order (one entry for an ordinary order). */
+  lineUnitPrices: number[];
   /** The plan's print discount, as advertised, in points off the sticker. */
   discountPct: number;
   /**
@@ -1140,7 +1165,10 @@ class PricingUnavailableError extends Error {
  * price preview so all three always agree.
  */
 async function priceRetailOrder(args: RetailPriceArgs): Promise<RetailPriceResult> {
-  const { product, variant, printSku, settings, copies, pages, currency } = args;
+  if (args.lines.length === 0) throw new PricingUnavailableError("An order with no books can't be priced.");
+  if (args.lines.length > 1) return priceRetailCart(args);
+  const { product, variant, printSku, copies, pages } = args.lines[0];
+  const { settings, currency } = args;
   // Read here rather than threaded through every caller: it's a 30-second
   // cached read on a path that already makes a provider round trip, and it
   // must be the SAME policy the projection published or the price the customer
@@ -1151,21 +1179,7 @@ async function priceRetailOrder(args: RetailPriceArgs): Promise<RetailPriceResul
   // Page bounds are a property of trim+binding (verified on the base SKU); the
   // concrete variant is gated by the live quote below — a package the provider
   // doesn't sell is refused there, before anything is charged.
-  const env = serverConfig().fulfillment.lulu.env;
-  if (product.provider.id === "lulu") {
-    const record = verificationFor(product.provider, env);
-    if (!record?.ok) {
-      throw new PricingUnavailableError(
-        `SKU ${product.provider.sku} is not verified against the ${env} print catalog` +
-          `${record?.error ? `: ${record.error}` : " (never probed)"}.`,
-      );
-    }
-    if (!verificationCoversPages(record, { min: pages, max: pages })) {
-      throw new PricingUnavailableError(
-        `SKU ${product.provider.sku} is verified for ${record.pages.min}–${record.pages.max} pages in ${env}, but this order is ${pages}.`,
-      );
-    }
-  }
+  assertFormatVerified(product, pages);
 
   // Live provider cost for this exact scenario — BOTH the per-unit production
   // cost and shipping. Quoted against the COMPOSED variant SKU so a cheaper
@@ -1261,12 +1275,141 @@ async function priceRetailOrder(args: RetailPriceArgs): Promise<RetailPriceResul
   const atCost = computeAtCostOrder(margin, settings);
   return {
     listUnitPrice: margin.pricePerUnit,
+    lineUnitPrices: [margin.pricePerUnit],
     discountPct,
     breakEvenDiscountPct: margin.breakEvenDiscountPct,
     shippingCharged,
     atCost,
     addressValidation: live.addressValidation,
     estimatedCost,
+  };
+}
+
+/** Prove a format is printable in the environment we serve, at this length. */
+function assertFormatVerified(product: ProductDefinition, pages: number): void {
+  const env = serverConfig().fulfillment.lulu.env;
+  if (product.provider.id !== "lulu") return;
+  const record = verificationFor(product.provider, env);
+  if (!record?.ok) {
+    throw new PricingUnavailableError(
+      `SKU ${product.provider.sku} is not verified against the ${env} print catalog` +
+        `${record?.error ? `: ${record.error}` : " (never probed)"}.`,
+    );
+  }
+  if (!verificationCoversPages(record, { min: pages, max: pages })) {
+    throw new PricingUnavailableError(
+      `SKU ${product.provider.sku} is verified for ${record.pages.min}–${record.pages.max} pages in ${env}, but this order is ${pages}.`,
+    );
+  }
+}
+
+/**
+ * {@link priceRetailOrder} for an order of several versions. The same rules,
+ * applied to every version, with ONE live quote for the whole parcel: each
+ * version's print cost comes back separately and shipping is priced once, for
+ * every copy together — which is the reason to put them on one order at all.
+ */
+async function priceRetailCart(args: RetailPriceArgs): Promise<RetailPriceResult> {
+  const { lines, settings, currency } = args;
+  const primary = lines[0];
+  const copies = lines.reduce((sum, l) => sum + l.copies, 0);
+  const shippingSettings = await getShippingSettings();
+  for (const line of lines) assertFormatVerified(line.product, line.pages);
+
+  const live = await fetchLiveCost({
+    product: primary.product,
+    sku: primary.printSku,
+    settings,
+    pages: primary.pages,
+    copies: primary.copies,
+    lines: lines.map((l) => ({ sku: l.printSku, copies: l.copies, pages: l.pages, costCurrency: l.product.cost.currency })),
+    destinationCountry: args.destinationCountry,
+    destinationLine1: args.address.line1,
+    destinationLine2: args.address.line2 ?? undefined,
+    destinationCity: args.address.townOrCity,
+    destinationState: args.address.stateOrCounty ?? undefined,
+    destinationPostalCode: args.address.postalOrZipCode,
+    shippingMethod: args.shippingMethod,
+  });
+  if (live.errorKind === "refused") {
+    throw new PricingUnavailableError(
+      `Provider refused to quote ${lines.map((l) => `${l.printSku}×${l.copies}`).join(" + ")} (${args.shippingMethod} to ${args.destinationCountry}): ${live.error}`,
+      `We can't ship ${copies} books to your address at the selected delivery speed. Please choose a different shipping option.`,
+    );
+  }
+  if (live.error) {
+    console.warn("[stripe] live cost unavailable; falling back to the cost table:", live.error);
+  }
+
+  const cart = lines.map((l, i) => ({
+    product: l.product,
+    scenario: {
+      currency,
+      pages: l.pages,
+      copies: l.copies,
+      variant: l.variant,
+      liveUnitCost: live.lineUnitCosts?.[i],
+      destinationCountry: args.destinationCountry,
+      shippingMethod: args.shippingMethod,
+    },
+  }));
+  for (const { product, scenario } of cart) {
+    if (!hasUsableUnitCost(product.cost, scenario)) {
+      throw new PricingUnavailableError(
+        `No production cost for SKU ${product.provider.sku}: ` +
+          `live quote ${live.error ?? "returned no unit cost"} and the cost table is empty.`,
+      );
+    }
+  }
+  const shippingScenario = {
+    copies,
+    destinationCountry: args.destinationCountry,
+    shippingMethod: args.shippingMethod,
+  };
+  if (!hasUsableShippingCost(shippingSettings, primary.product.shipping, live.shippingCost, shippingScenario)) {
+    throw new PricingUnavailableError(
+      `No shipping cost for ${lines.length} versions: live quote ${live.error ?? "returned no shipping cost"} and shipping is ` +
+        `${shippingSettings.pricing.mode} with no rate for ${args.shippingMethod} to ${args.destinationCountry}.`,
+    );
+  }
+
+  const margin = computeCartMargin(
+    cart,
+    {
+      product: primary.product,
+      liveShippingCost: live.shippingCost,
+      destinationCountry: args.destinationCountry,
+      shippingMethod: args.shippingMethod,
+    },
+    settings,
+    shippingSettings,
+  );
+  const discountPct = effectivePrintDiscountPct(planEntitlements(args.activePlan));
+  const shippingCharged =
+    margin.shippingCharged ||
+    resolveShippingCharged(shippingSettings, settings, live.shippingCost ?? 0, {
+      currency,
+      copies,
+      method: args.shippingMethod,
+    });
+  const productionLive =
+    typeof live.lineUnitCosts?.[0] === "number" && lines.every((l) => l.product.cost.source === "providerLive");
+  return {
+    listUnitPrice: margin.pricePerUnit[0],
+    lineUnitPrices: margin.pricePerUnit,
+    discountPct,
+    breakEvenDiscountPct: margin.breakEvenDiscountPct,
+    shippingCharged,
+    atCost: computeAtCostOrder(margin, settings),
+    addressValidation: live.addressValidation,
+    estimatedCost: {
+      amount: Math.round((margin.productionCost + margin.shippingCost) * 100) / 100,
+      production: margin.productionCost,
+      shipping: margin.shippingCost,
+      currency,
+      shippingSource: live.shippingCost != null ? "live" : "table",
+      productionSource: productionLive ? "live" : "table",
+    },
   };
 }
 
@@ -1379,13 +1522,10 @@ function taxBehaviorFor(
 
 interface BuildQuoteArgs {
   uid: string;
-  product: ProductDefinition;
-  variant: VariantSelection;
-  printSku: string;
+  /** Every version on the order; one for an ordinary order. */
+  lines: RetailLine[];
   settings: PricingSettings;
   activePlan: Awaited<ReturnType<typeof resolveActivePlan>>;
-  copies: number;
-  pages: number;
   currency: CurrencyCode;
   shippingMethod: ShippingMethod;
   destinationCountry: string;
@@ -1413,30 +1553,39 @@ interface BuildQuoteArgs {
  * Nothing is reserved here: a quote is a price, not a purchase.
  */
 async function buildPrintQuote(args: BuildQuoteArgs): Promise<PrintQuoteRecord> {
-  const { uid, product, settings, copies, pages, currency, printSku } = args;
+  const { uid, settings, currency, lines: orderLines } = args;
+  const { product, printSku, pages } = orderLines[0];
+  const copies = orderLines.reduce((sum, l) => sum + l.copies, 0);
+  const mixed = orderLines.length > 1;
   const destinationCountry = args.destinationCountry.trim().toUpperCase();
   const priced = await priceRetailOrder({
-    product,
-    variant: args.variant,
-    printSku,
+    lines: orderLines,
     settings,
     activePlan: args.activePlan,
-    copies,
-    pages,
     currency,
     shippingMethod: args.shippingMethod,
     destinationCountry,
     address: args.address,
   });
-  if (priced.listUnitPrice <= 0) throw new PricingUnavailableError(`${printSku} has no retail price`, "This product isn't priced for ordering yet.");
+  priced.lineUnitPrices.forEach((price, i) => {
+    if (price <= 0) {
+      throw new PricingUnavailableError(`${orderLines[i].printSku} has no retail price`, "This product isn't priced for ordering yet.");
+    }
+  });
 
   // Everything is a share of the STICKER: the plan perk and any offer add up.
-  const listUnitMinor = toMinor(priced.listUnitPrice, currency);
+  const quoteItems = orderLines.map((l, i) => ({
+    printSku: l.printSku,
+    copies: l.copies,
+    listUnitMinor: toMinor(priced.lineUnitPrices[i], currency),
+  }));
   const listShippingMinor = toMinor(priced.shippingCharged, currency);
   const atCostItemsMinor = toMinor(priced.atCost.unitPrice, currency) * copies;
   const atCostShippingMinor = toMinor(priced.atCost.shipping, currency);
-  const listItemsMajor = toMajor(listUnitMinor * copies, currency);
-  const listTotalMajor = toMajor(listUnitMinor * copies + listShippingMinor, currency);
+  const listItemsMinor = quoteItems.reduce((sum, item) => sum + item.listUnitMinor * item.copies, 0);
+  const listItemsMajor = toMajor(listItemsMinor, currency);
+  const listTotalMajor = toMajor(listItemsMinor + listShippingMinor, currency);
+  const productIds = orderProducts(orderLines).map((p) => p.id);
 
   const quoteId = newQuoteId();
   const typedCode = args.couponCode?.trim() ? normalizeCouponCode(args.couponCode) : null;
@@ -1453,6 +1602,7 @@ async function buildPrintQuote(args: BuildQuoteArgs): Promise<PrintQuoteRecord> 
     couponCode: typedCode,
     currency,
     productId: product.id,
+    productIds: mixed ? productIds : null,
     country: destinationCountry,
     dryRun: true,
   });
@@ -1462,8 +1612,7 @@ async function buildPrintQuote(args: BuildQuoteArgs): Promise<PrintQuoteRecord> 
   const planName = args.activePlan && !args.activePlan.isFree ? args.activePlan.presentation.name : null;
   const base = {
     currency,
-    copies,
-    listUnitMinor,
+    items: quoteItems,
     listShippingMinor,
     perks: planPerkEntries(priced.discountPct, planName),
     discount: plan,
@@ -1506,8 +1655,9 @@ async function buildPrintQuote(args: BuildQuoteArgs): Promise<PrintQuoteRecord> 
       : null;
   const inputs: QuoteInputs = {
     printSku,
-    copies,
+    copies: mixed ? orderLines[0].copies : copies,
     pages,
+    ...(mixed ? { items: orderLines.map((l) => ({ printSku: l.printSku, copies: l.copies, pages: l.pages })) } : {}),
     shippingMethod: args.shippingMethod,
     destinationCountry,
     address: {
@@ -1533,6 +1683,7 @@ async function buildPrintQuote(args: BuildQuoteArgs): Promise<PrintQuoteRecord> 
     inputs,
     currency,
     productId: product.id,
+    ...(mixed ? { productIds } : {}),
     printSku,
     lines,
     planDiscountPct: priced.discountPct,
@@ -1952,7 +2103,12 @@ async function retireEarlierCheckouts(uid: string, merchantReference: string | n
 }
 
 async function createPrintCheckout(args: PrintCheckoutArgs): Promise<PrintCheckoutResult> {
-  const { uid, product, variant, printSku, settings, quote, copies, pages, currency, recipient } = args;
+  const { uid, settings, quote, currency, recipient } = args;
+  const checkoutLines = args.lines;
+  if (checkoutLines.length === 0) return { ok: false, error: "Missing order details." };
+  const { product, variant, printSku, pages } = checkoutLines[0];
+  const copies = totalCopies(checkoutLines);
+  const mixed = checkoutLines.length > 1;
   const destinationCountry = args.destinationCountry.trim().toUpperCase();
   const recipientCountry = recipient.address.countryCode.trim().toUpperCase();
   if (
@@ -1988,21 +2144,31 @@ async function createPrintCheckout(args: PrintCheckoutArgs): Promise<PrintChecko
   // Checked HERE, at the chokepoint both physical-order paths funnel through.
   // Only one of them used to validate: a reorder replayed a stored address, so
   // an order placed before a market was withdrawn stayed repeatable forever.
-  const refusal = await shippingRefusal(product, {
-    country: destinationCountry,
-    region: recipient.address.stateOrCounty ?? undefined,
-    method: args.shippingMethod,
-    stage: "order",
-    taxId: recipient.address.taxId,
-  });
-  if (refusal) return { ok: false, error: refusal };
+  for (const orderProduct of orderProducts(checkoutLines)) {
+    const refusal = await shippingRefusal(orderProduct, {
+      country: destinationCountry,
+      region: recipient.address.stateOrCounty ?? undefined,
+      method: args.shippingMethod,
+      stage: "order",
+      taxId: recipient.address.taxId,
+    });
+    if (refusal) return { ok: false, error: refusal };
+  }
 
   // The quote is the price. Prove it is for THIS order and still sound before a
   // cent of it is used — the route already matched its inputs, this is the
   // belt to that pair of braces.
   const lines = quote.lines;
+  const quotedItems = quoteInputItems(quote.inputs);
+  const sameVersions =
+    quotedItems.length === checkoutLines.length &&
+    quotedItems.every(
+      (q, i) => q.printSku === checkoutLines[i].printSku && q.copies === checkoutLines[i].copies && q.pages === checkoutLines[i].pages,
+    ) &&
+    (lines.items?.length ?? 1) === checkoutLines.length;
   if (
     quote.printSku !== printSku ||
+    !sameVersions ||
     lines.copies !== copies ||
     lines.currency !== currency.toUpperCase() ||
     quoteProblems(lines).length > 0
@@ -2022,7 +2188,7 @@ async function createPrintCheckout(args: PrintCheckoutArgs): Promise<PrintChecko
       error: "Review the carrier's suggested address correction before paying.",
     };
   }
-  if (lines.listUnitMinor <= 0) {
+  if (lines.listItemsMinor <= 0 || (lines.items ? lines.items.some((i) => i.listUnitMinor <= 0) : lines.listUnitMinor <= 0)) {
     return { ok: false, error: "This product isn't priced for ordering yet." };
   }
   if (lines.totalMinor <= 0) {
@@ -2039,12 +2205,15 @@ async function createPrintCheckout(args: PrintCheckoutArgs): Promise<PrintChecko
   // taken used to leave that code held until its session would have expired.
   const unreachable = (
     await Promise.all(
-      (args.filesAfterPayment ? [] : (["interior", "cover"] as const)).map(async (part) => {
-        const url = args.sourceFileUrls[part];
-        if (!url) return `${part} file is missing`;
-        const reason = await printFileUnreachableReason(url);
-        return reason ? `${part} file is not downloadable (${reason})` : null;
-      }),
+      checkoutLines.flatMap((line) =>
+        (line.filesAfterPayment ? [] : (["interior", "cover"] as const)).map(async (part) => {
+          const url = line.sourceFileUrls[part];
+          const which = mixed ? `${line.printSku} ${part}` : part;
+          if (!url) return `${which} file is missing`;
+          const reason = await printFileUnreachableReason(url);
+          return reason ? `${which} file is not downloadable (${reason})` : null;
+        }),
+      ),
     )
   ).filter((v): v is string => v != null);
   if (unreachable.length > 0) {
@@ -2074,27 +2243,42 @@ async function createPrintCheckout(args: PrintCheckoutArgs): Promise<PrintChecko
     return { ok: false, error: QUOTE_REFUSAL_MESSAGE.in_progress, inProgress: true };
   }
 
+  const planLines: FulfillmentPlanItem[] = checkoutLines.map((line) => ({
+    productSku: line.printSku,
+    variant: line.variant,
+    copies: line.copies,
+    pageCount: line.pages,
+    sourceFileUrls: line.sourceFileUrls,
+    printPrep: line.printPrep ?? null,
+    foilStamp: line.variant.foil && line.variant.foil !== NO_OPTION ? foilStampText(line.foilStamp) : null,
+  }));
   const fulfillment: FulfillmentPlan = {
     productSku: printSku,
     variant,
-    copies,
+    // The first version's copies, like every other top-level field; `items` holds the order.
+    copies: planLines[0].copies,
     shippingMethod: args.shippingMethod,
     destinationCountry,
     currency,
     pageCount: pages,
     merchantReference: args.merchantReference,
     recipient: planRecipient(recipient),
-    sourceFileUrls: args.sourceFileUrls,
-    printPrep: args.printPrep ?? null,
+    sourceFileUrls: planLines[0].sourceFileUrls,
+    printPrep: planLines[0].printPrep,
     // What the customer told us when the carrier offered a correction. It is
     // NOT derived from the live re-validation above: once they take the
     // suggestion the address is already corrected, so the carrier has nothing
     // left to suggest and the only record of the decision is what they sent.
     addressChoice: args.addressChoice ?? null,
     estimatedCost: quote.estimatedCost,
-    foilStamp: variant.foil && variant.foil !== NO_OPTION ? foilStampText(args.foilStamp) : null,
+    foilStamp: planLines[0].foilStamp,
+    ...(mixed ? { items: planLines } : {}),
   };
-  const bookLine = bookChargeLine(lines.itemsMinor, copies);
+  // One charge line per version, each exactly its share of the quoted books total.
+  const bookLines = bookChargeLines(lines).map((charge, i) => ({ ...charge, line: checkoutLines[i] }));
+  const description = mixed
+    ? checkoutLines.map((l) => `${l.product.presentation.name} ×${l.copies}`).join(", ")
+    : `${product.presentation.name} ×${copies}`;
   const pendingRecord = (stripeSessionId: string | null, stripeCustomerId: string | null) => ({
     paymentId,
     uid,
@@ -2102,7 +2286,7 @@ async function createPrintCheckout(args: PrintCheckoutArgs): Promise<PrintChecko
     // The exact amount Stripe will take, tax included — not an estimate.
     amount: fromMinorUnits(lines.totalMinor, currency),
     currency,
-    description: `${product.presentation.name} ×${copies}`,
+    description,
     stripeSessionId,
     stripeCustomerId,
     fulfillment,
@@ -2114,11 +2298,11 @@ async function createPrintCheckout(args: PrintCheckoutArgs): Promise<PrintChecko
       discountMinor: lines.discountMinor,
     },
     items: [
-      {
-        label: product.presentation.name,
-        amount: fromMinorUnits(bookLine.unitAmountMinor, currency),
-        quantity: bookLine.quantity,
-      },
+      ...bookLines.map((b) => ({
+        label: b.line.product.presentation.name,
+        amount: fromMinorUnits(b.unitAmountMinor, currency),
+        quantity: b.quantity,
+      })),
       ...(lines.shippingMinor > 0
         ? [{ label: "Shipping & handling", amount: fromMinorUnits(lines.shippingMinor, currency), quantity: 1 }]
         : []),
@@ -2165,6 +2349,7 @@ async function createPrintCheckout(args: PrintCheckoutArgs): Promise<PrintChecko
       couponCode: quote.inputs.couponCode,
       currency,
       productId: product.id,
+      productIds: mixed ? orderProducts(checkoutLines).map((p) => p.id) : null,
       country: destinationCountry,
     });
     reserved = true;
@@ -2175,8 +2360,9 @@ async function createPrintCheckout(args: PrintCheckoutArgs): Promise<PrintChecko
     // customer has to see the new price before it is charged.
     const rebuilt = composeQuoteLines({
       currency,
-      copies,
-      listUnitMinor: lines.listUnitMinor,
+      items: lines.items
+        ? lines.items.map((i) => ({ printSku: i.printSku, copies: i.copies, listUnitMinor: i.listUnitMinor }))
+        : [{ printSku, copies, listUnitMinor: lines.listUnitMinor }],
       listShippingMinor: lines.listShippingMinor,
       perks: planPerkEntries(quote.planDiscountPct, quote.planName),
       discount: discountPlanFor(
@@ -2214,25 +2400,28 @@ async function createPrintCheckout(args: PrintCheckoutArgs): Promise<PrintChecko
     // The books are charged as exactly `itemsMinor`: equal whole-cent units when
     // the copies divide it evenly, otherwise one line for the lot. Never a
     // rounded per-copy price, which is how a Stripe total drifts from a quote.
-    const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = [
-      {
+    const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = bookLines.map((bookLine) => {
+      const lineProduct = bookLine.line.product;
+      return {
         quantity: bookLine.quantity,
         price_data: {
           currency: stripeCurrency,
           unit_amount: bookLine.unitAmountMinor,
           tax_behavior: hasTax ? taxBehavior : undefined,
           product_data: {
-            name: bookLine.collapsed ? `${product.presentation.name} × ${copies}` : product.presentation.name,
+            name: bookLine.collapsed
+              ? `${lineProduct.presentation.name} × ${bookLine.copies}`
+              : lineProduct.presentation.name,
             // The reward is spelled out on the line item, because a price that's
             // quietly lower than the storefront's reads as a bug to the buyer.
             description:
-              [product.presentation.tagline || null, discountNote].filter(Boolean).join(" · ") || undefined,
+              [lineProduct.presentation.tagline || null, discountNote].filter(Boolean).join(" · ") || undefined,
             tax_code: taxCode,
-            metadata: { sku: printSku },
+            metadata: { sku: bookLine.line.printSku },
           },
         },
-      },
-    ];
+      };
+    });
 
     // Where the tax is worked out. Stripe Tax takes the customer's saved
     // SHIPPING address ahead of the billing address typed on its page, so putting
@@ -2349,7 +2538,7 @@ export function registerStripeUserRoutes(app: Express): void {
         clientError(res, "Payments are temporarily unavailable. Please try again later.", 503);
         return;
       }
-      if (!body?.productSku || !body.recipient?.name) {
+      if (!(body?.productSku || (Array.isArray(body?.items) && body.items.length > 0)) || !body.recipient?.name) {
         clientError(res, "Missing order details.");
         return;
       }
@@ -2420,17 +2609,23 @@ export function registerStripeUserRoutes(app: Express): void {
       }
 
       const [config, settings] = await Promise.all([getProductsConfig(), getPricingSettings()]);
-      const resolved = resolvePrintOrder({
-        products: config.products,
-        productSku: body.productSku,
-        variant: body.variant,
-        activeOnly: true,
-      });
-      if (!resolved) {
-        clientError(res, "This product isn't available for ordering.");
+      // Server-authoritative order limits — the client UI mirrors these, but
+      // only this check is binding. Every version is resolved, sized and
+      // counted by the one rule the quote used (see `core/orders/orderLines`).
+      const resolvedLines = resolveOrderLines(config.products, body as OrderRequest);
+      if (!resolvedLines.ok) {
+        clientError(res, resolvedLines.error);
         return;
       }
-      const { product, variant, printSku } = resolved;
+      const orderLines = resolvedLines.lines;
+      // An order of several versions needs every version's print files made and
+      // prepared for print, and both of those are still one book per order. The
+      // quote already prices them together; paying waits for the files side.
+      if (orderLines.length > 1) {
+        clientError(res, "Ordering several versions of a book together isn't available yet. Please order them one at a time.");
+        return;
+      }
+      const { product, variant, printSku, copies, pages } = orderLines[0];
 
       // Resolve the buyer's plan once — it drives both the access gate and the
       // subscriber print discount below.
@@ -2438,8 +2633,9 @@ export function registerStripeUserRoutes(app: Express): void {
 
       // Subscription gate: some products are only orderable on certain plans.
       // Enforced here on the server (the client UI hint is advisory only).
-      const access = productAccessOf(product.conditions);
-      if (access.mode !== "public") {
+      for (const orderProduct of orderProducts(orderLines)) {
+        const access = productAccessOf(orderProduct.conditions);
+        if (access.mode === "public") continue;
         const ctx = { planId: activePlan?.id ?? null, isSubscribed: Boolean(activePlan && !activePlan.isFree) };
         if (!planMeetsAccess(access, ctx)) {
           clientError(
@@ -2459,32 +2655,6 @@ export function registerStripeUserRoutes(app: Express): void {
         settings.currencies,
         settings.baseCurrency,
       ) as CurrencyCode;
-      const copies = Math.max(1, Math.floor(body.copies || 1));
-
-      // Server-authoritative order limits — the client UI mirrors these, but
-      // only this check is binding.
-      //
-      // A page count is never refused for being the wrong shape: a binding made
-      // in sheets of four takes a book of 18 pages as 20, and the two blank
-      // pages are added to the file below. Only a book LONGER than the binding
-      // can hold is turned away — a count we can't print at all.
-      const cond = product.conditions;
-      const pagePlan = planPageCount(
-        Math.max(1, Math.floor(body.pageCount || cond.pages.min)),
-        cond.pages,
-      );
-      if (pagePlan.status === "too-long") {
-        clientError(
-          res,
-          `This product takes up to ${cond.pages.max} pages — pick a binding that holds a longer book.`,
-        );
-        return;
-      }
-      const pages = pagePlan.printed;
-      if (copies < cond.copies.min || copies > cond.copies.max) {
-        clientError(res, `You can order between ${cond.copies.min} and ${cond.copies.max} copies.`);
-        return;
-      }
       // Checked before the uploads below purely to save the round trip;
       // `createPrintCheckout` re-checks and is the binding one.
       const refusal = await shippingRefusal(product, {
@@ -2659,13 +2829,21 @@ export function registerStripeUserRoutes(app: Express): void {
         uid,
         email: recipient.email ?? req.authToken?.email ?? null,
         device: checkoutDevice(req),
-        product,
-        variant,
-        printSku,
+        lines: [
+          {
+            product,
+            variant,
+            printSku,
+            copies,
+            pages,
+            sourceFileUrls,
+            filesAfterPayment: filesAfterPayment != null,
+            printPrep,
+            foilStamp: body.foilStamp ?? null,
+          },
+        ],
         settings,
         quote: loaded.quote,
-        copies,
-        pages,
         currency,
         shippingMethod: body.shippingMethod,
         destinationCountry,
@@ -2675,11 +2853,7 @@ export function registerStripeUserRoutes(app: Express): void {
           body.addressChoice === "suggested" || body.addressChoice === "entered"
             ? body.addressChoice
             : undefined,
-        sourceFileUrls,
-        filesAfterPayment: filesAfterPayment != null,
-        printPrep,
         merchantReference: body.merchantReference ?? null,
-        foilStamp: body.foilStamp ?? null,
         testOrder,
       });
       if (!result.ok) {
@@ -2713,6 +2887,8 @@ export function registerStripeUserRoutes(app: Express): void {
         productSku?: string;
         variant?: VariantSelection;
         copies?: number;
+        /** Every version on the order, when there is more than one (see `CheckoutBody.items`). */
+        items?: unknown;
         pageCount?: number;
         shippingMethod?: ShippingMethod;
         destinationCountry?: string;
@@ -2723,23 +2899,21 @@ export function registerStripeUserRoutes(app: Express): void {
         postalCode?: string;
         couponCode?: string;
       };
-      if (!body.productSku || !body.city || !body.postalCode || !body.destinationCountry) {
+      const hasItems = Array.isArray(body.items) && body.items.length > 0;
+      if (!(body.productSku || hasItems) || !body.city || !body.postalCode || !body.destinationCountry) {
         clientError(res, "A destination (city, postal code, country) is required.");
         return;
       }
       const destinationCountry = body.destinationCountry.trim().toUpperCase();
       const [config, settings] = await Promise.all([getProductsConfig(), getPricingSettings()]);
-      const resolved = resolvePrintOrder({
-        products: config.products,
-        productSku: body.productSku,
-        variant: body.variant,
-        activeOnly: true,
-      });
-      if (!resolved) {
-        clientError(res, "This product isn't available.", 404);
+      const resolvedLines = resolveOrderLines(config.products, body as OrderRequest);
+      if (!resolvedLines.ok) {
+        if (resolvedLines.reason === "unavailable") clientError(res, "This product isn't available.", 404);
+        else clientError(res, resolvedLines.error);
         return;
       }
-      const { product, variant, printSku } = resolved;
+      const orderLines = resolvedLines.lines;
+      const { product } = orderLines[0];
       // Derived from the DESTINATION, not taken from the client. Checkout charges
       // this quote, so the currency can't differ — and a client can't pick the
       // currency its book happens to be cheapest in.
@@ -2753,43 +2927,29 @@ export function registerStripeUserRoutes(app: Express): void {
       const shippingMethod = body.shippingMethod ?? (await previewShippingMethod(product, destinationCountry));
       // The same refusal as checkout, so a customer in a closed market isn't shown
       // a real total and only turned away at "Continue to payment".
-      const refusal = await shippingRefusal(product, {
-        country: destinationCountry,
-        region: body.state,
-        method: shippingMethod,
-        stage: "quote",
-      });
-      if (refusal) {
-        clientError(res, refusal);
-        return;
-      }
-      const copies = Math.max(1, Math.floor(body.copies || 1));
-      // The same normalisation checkout applies, so the quote is for the length
-      // that will actually be printed and charged.
-      const quotePlan = planPageCount(
-        Math.max(1, Math.floor(body.pageCount || product.conditions.pages.min)),
-        product.conditions.pages,
-      );
-      if (quotePlan.status === "too-long") {
-        clientError(
-          res,
-          `This product takes up to ${product.conditions.pages.max} pages — pick a binding that holds a longer book.`,
-        );
-        return;
+      for (const orderProduct of orderProducts(orderLines)) {
+        const refusal = await shippingRefusal(orderProduct, {
+          country: destinationCountry,
+          region: body.state,
+          method: shippingMethod,
+          stage: "quote",
+        });
+        if (refusal) {
+          clientError(res, refusal);
+          return;
+        }
       }
       const typedCode = body.couponCode?.trim() ? body.couponCode.trim() : null;
       // Typing codes is guessing codes: past the limit the code is simply not
       // looked at, and the price comes back without it.
       const codeThrottled = typedCode != null && couponAttemptsExhausted(uid);
+      // Each version at the length its own binding prints (the same
+      // normalisation checkout applies), so the quote is for what is charged.
       const quote = await buildPrintQuote({
         uid,
-        product,
-        variant,
-        printSku,
+        lines: orderLines,
         settings,
         activePlan: await resolveActivePlan(uid),
-        copies,
-        pages: quotePlan.printed,
         currency,
         shippingMethod,
         destinationCountry,
@@ -2871,6 +3031,8 @@ export function registerStripeUserRoutes(app: Express): void {
         productSku?: string;
         variant?: VariantSelection;
         copies?: number;
+        /** Every version on the order, when there is more than one: they ship as one parcel. */
+        items?: unknown;
         pageCount?: number;
         methods?: unknown;
         destinationCountry?: string;
@@ -2878,7 +3040,7 @@ export function registerStripeUserRoutes(app: Express): void {
         state?: string;
         postalCode?: string;
       };
-      if (!body.productSku || !body.postalCode || !body.destinationCountry) {
+      if (!(body.productSku || (Array.isArray(body.items) && body.items.length > 0)) || !body.postalCode || !body.destinationCountry) {
         clientError(res, "A destination (postal code, country) is required.");
         return;
       }
@@ -2895,47 +3057,52 @@ export function registerStripeUserRoutes(app: Express): void {
         getPricingSettings(),
         getShippingSettings(),
       ]);
-      const resolved = resolvePrintOrder({
-        products: config.products,
-        productSku: body.productSku,
-        variant: body.variant,
-        activeOnly: true,
-      });
-      if (!resolved) {
-        clientError(res, "This product isn't available.", 404);
-        return;
-      }
-      const { product, printSku } = resolved;
       const currency = currencyForMarket(
         destinationCountry,
         settings.currencies,
         settings.baseCurrency,
       ) as CurrencyCode;
-      const copies = Math.max(1, Math.floor(body.copies || 1));
-      const plan = planPageCount(
-        Math.max(1, Math.floor(body.pageCount || product.conditions.pages.min)),
-        product.conditions.pages,
-      );
       // Every row falls back to the published estimate; the full quote will
       // explain whatever made this unpriceable.
       const unknown = () => res.json({ currency, options: methods.map((method) => ({ method, available: null, message: null })) });
+      const resolvedLines = resolveOrderLines(config.products, body as OrderRequest);
+      if (!resolvedLines.ok) {
+        if (resolvedLines.reason === "unavailable") clientError(res, "This product isn't available.", 404);
+        else unknown();
+        return;
+      }
+      const orderLines = resolvedLines.lines;
+      const { product, printSku, pages } = orderLines[0];
+      const copies = totalCopies(orderLines);
       const provider = fulfillmentProvider();
-      if (plan.status === "too-long" || product.provider.id !== "lulu" || !provider.shippingOptions) {
+      if (orderLines.some((l) => l.product.provider.id !== "lulu") || !provider.shippingOptions) {
         unknown();
         return;
       }
 
       const [refusals, offered] = await Promise.all([
         Promise.all(
-          methods.map((method) =>
-            shippingRefusal(product, { country: destinationCountry, region: body.state, method, stage: "quote" }),
-          ),
+          methods.map(async (method) => {
+            for (const orderProduct of orderProducts(orderLines)) {
+              const refusal = await shippingRefusal(orderProduct, {
+                country: destinationCountry,
+                region: body.state,
+                method,
+                stage: "quote",
+              });
+              if (refusal) return refusal;
+            }
+            return null;
+          }),
         ),
         provider
           .shippingOptions({
             productSku: printSku,
-            pageCount: plan.printed,
-            copies,
+            pageCount: pages,
+            copies: orderLines[0].copies,
+            ...(orderLines.length > 1
+              ? { items: orderLines.map((l) => ({ productSku: l.printSku, copies: l.copies, pageCount: l.pages })) }
+              : {}),
             destinationCountry,
             destinationState: body.state?.trim() || undefined,
             destinationCity: body.city?.trim() || undefined,
@@ -3335,7 +3502,10 @@ export function registerStripeUserRoutes(app: Express): void {
         previous.kind !== "order" ||
         previous.status !== "paid" ||
         !plan?.sourceFileUrls?.interior ||
-        !plan.sourceFileUrls.cover
+        !plan.sourceFileUrls.cover ||
+        // Several versions on one order reorder from the studio, where each
+        // version's files are prepared again (see `/checkout`).
+        planItems(plan).length > 1
       ) {
         clientError(res, "This order can't be reordered. Please place it again from the studio.");
         return;
@@ -3385,13 +3555,9 @@ export function registerStripeUserRoutes(app: Express): void {
       // page then shows exactly that, tax included.
       const quote = await buildPrintQuote({
         uid,
-        product,
-        variant,
-        printSku,
+        lines: [{ product, variant, printSku, copies, pages: plan.pageCount }],
         settings,
         activePlan,
-        copies,
-        pages: plan.pageCount,
         currency,
         shippingMethod: plan.shippingMethod as ShippingMethod,
         destinationCountry: plan.destinationCountry,
@@ -3409,21 +3575,25 @@ export function registerStripeUserRoutes(app: Express): void {
         uid,
         email: plan.recipient.email ?? req.authToken?.email ?? null,
         device: checkoutDevice(req),
-        product,
-        variant,
-        printSku,
+        lines: [
+          {
+            product,
+            variant,
+            printSku,
+            copies,
+            pages: plan.pageCount,
+            sourceFileUrls: reorderFiles,
+            printPrep: reorderPrep,
+            foilStamp: plan.foilStamp ?? null,
+          },
+        ],
         settings,
         quote,
-        copies,
-        pages: plan.pageCount,
         currency,
         shippingMethod: plan.shippingMethod as ShippingMethod,
         destinationCountry: plan.destinationCountry,
         recipient,
-        sourceFileUrls: reorderFiles,
-        printPrep: reorderPrep,
         merchantReference: plan.merchantReference ?? null,
-        foilStamp: plan.foilStamp ?? null,
       });
       if (!result.ok) {
         clientError(
@@ -4180,6 +4350,30 @@ export async function sendConfirmationIfPlaced(paymentId: string): Promise<void>
 }
 
 /**
+ * The print job's versions, for a plan that has several. The first version
+ * prints from `placementFiles` — the files the placement gate settled on, which
+ * are its print-resolution ones when those are ready — and every other version
+ * from its own files. Nothing for a single-version plan: its draft is the
+ * top-level fields, exactly as before.
+ */
+export function draftItemsFromPlan(
+  plan: FulfillmentPlan,
+  placementFiles: { interior?: string; cover?: string },
+): Pick<OrderDraft, "items"> {
+  const items = planItems(plan);
+  if (items.length < 2) return {};
+  return {
+    items: items.map((item, i) => ({
+      productSku: item.productSku,
+      copies: item.copies,
+      pageCount: item.pageCount,
+      sourceFileUrls: i === 0 ? placementFiles : item.sourceFileUrls,
+      foilStamp: item.foilStamp ?? undefined,
+    })),
+  };
+}
+
+/**
  * Place the print order for a PAID payment, exactly once. Builds the order from
  * the stored fulfillment plan (with already-hosted file URLs) and persists the
  * neutral + admin order records, then links the order id onto the payment.
@@ -4205,6 +4399,7 @@ export async function fulfillPaidOrder(paymentId: string): Promise<void> {
   const draft: OrderDraft = {
     productSku: plan.productSku,
     copies: plan.copies,
+    ...draftItemsFromPlan(plan, files.files),
     recipient: draftRecipient(plan.recipient),
     shippingMethod: plan.shippingMethod as ShippingMethod,
     assets: [],
@@ -4236,7 +4431,7 @@ export async function fulfillPaidOrder(paymentId: string): Promise<void> {
   try {
     // An order paid before its files existed whose render or check then failed
     // (see print preparation's `pages`): nothing to print, and retrying won't make it.
-    if (!files.files.interior || !files.files.cover) {
+    if (!files.files.interior || !files.files.cover || draftLines(draft).some((l) => !l.sourceFileUrls?.interior || !l.sourceFileUrls?.cover)) {
       throw new FulfillmentError("The print files for this order couldn't be made; it needs a reprint or a refund.", {
         kind: "validation",
         provider: "lulu",

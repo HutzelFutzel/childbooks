@@ -198,6 +198,47 @@ export interface FulfillmentPlan {
   } | null;
   /** Spine foil lines for a linen-wrap book, already fit to the provider's limits. */
   foilStamp?: { title: string; author?: string } | null;
+  /**
+   * Every version of the book on the order, when there is more than one (a
+   * hardcover and a paperback). They print and ship as ONE job. When present it
+   * is authoritative; the top-level SKU, variant, copies, pages, files, print
+   * preparation and foil then repeat the first version, so a reader that only
+   * knows single-version orders still sees a real book rather than nothing.
+   * Single-version orders leave it out. Read {@link planItems}.
+   */
+  items?: FulfillmentPlanItem[] | null;
+}
+
+/** One version of the book on an order. */
+export interface FulfillmentPlanItem {
+  productSku: string;
+  variant?: FulfillmentPlan["variant"];
+  copies: number;
+  pageCount: number;
+  sourceFileUrls: { interior?: string; cover?: string };
+  printPrep?: FulfillmentPlan["printPrep"];
+  foilStamp?: FulfillmentPlan["foilStamp"];
+}
+
+/** The versions on an order, whichever shape its plan was written in. */
+export function planItems(plan: FulfillmentPlan): FulfillmentPlanItem[] {
+  if (plan.items && plan.items.length > 0) return plan.items;
+  return [
+    {
+      productSku: plan.productSku,
+      variant: plan.variant ?? null,
+      copies: plan.copies,
+      pageCount: plan.pageCount,
+      sourceFileUrls: plan.sourceFileUrls,
+      printPrep: plan.printPrep ?? null,
+      foilStamp: plan.foilStamp ?? null,
+    },
+  ];
+}
+
+/** Every copy on the order, across its versions. */
+export function planCopies(plan: FulfillmentPlan): number {
+  return planItems(plan).reduce((sum, item) => sum + item.copies, 0);
 }
 
 /**

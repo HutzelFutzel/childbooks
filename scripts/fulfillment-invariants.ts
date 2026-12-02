@@ -574,4 +574,131 @@ function fakeProvider(results: Record<string, unknown>[]) {
   assert.equal(Object.values(report.pipeline).reduce((a, b) => a + b, 0), 1, "Order analytics count the real order only.");
 }
 
+// ---- Several versions on one job: one print job, one line each, one shipment ------
+{
+  const LINEN_SKU = "0850X1100FCPRELW080CW444GNG";
+  const PAPER_SKU = "0850X1100FCPREPB080CW444GXX";
+  const requests: { method: string; url: string; body?: Record<string, unknown> }[] = [];
+  const provider = createLuluProvider({
+    httpFetch: async (url, init) => {
+      const u = String(url);
+      const method = (init as { method?: string } | undefined)?.method ?? "GET";
+      const body = (init as { body?: string } | undefined)?.body;
+      requests.push({ method, url: u, body: body && !u.includes("/token") ? JSON.parse(body) : undefined });
+      const ok = (b: unknown) =>
+        ({ ok: true, status: 200, headers: new Headers(), json: async () => b, text: async () => JSON.stringify(b) }) as unknown as Response;
+      if (u.includes("/token")) return ok({ access_token: "t", expires_in: 3600 });
+      if (u.includes("/print-jobs/?search=")) return ok({ results: [] });
+      if (u.endsWith("/print-jobs/") && method === "POST") return ok(job(9, "pay_9", "CREATED"));
+      if (u.includes("/print-job-cost-calculations/")) {
+        return ok({
+          currency: "USD",
+          line_item_costs: [
+            { total_cost_excl_tax: "30.00", currency: "USD" },
+            { total_cost_excl_tax: "8.50", currency: "USD" },
+          ],
+          shipping_cost: { total_cost_excl_tax: "6.99", currency: "USD" },
+        });
+      }
+      if (u.includes("/shipping-options/")) return ok([]);
+      throw new Error(`unexpected request ${method} ${u}`);
+    },
+    assetHost: { id: "fake", upload: async () => ({ url: "https://files.example/x.pdf" }) },
+    clientKey: () => "key",
+    clientSecret: () => "secret",
+    env: "sandbox",
+  });
+  const draft: OrderDraft = {
+    productSku: LINEN_SKU,
+    copies: 2,
+    recipient: {
+      name: "Ada",
+      email: "ada@example.com",
+      phoneNumber: "+1555000111",
+      address: { line1: "1 Main St", townOrCity: "Springfield", postalOrZipCode: "12345", countryCode: "US", stateOrCounty: "IL" },
+    },
+    shippingMethod: "Budget",
+    assets: [],
+    sourceFileUrls: { interior: "https://files.example/i.pdf", cover: "https://files.example/c-linen.pdf" },
+    destinationCountry: "US",
+    currency: "USD",
+    merchantReference: "book_9",
+    idempotencyKey: "pay_9",
+    foilStamp: { title: "Moon", author: "Mia" },
+    items: [
+      {
+        productSku: LINEN_SKU,
+        copies: 2,
+        sourceFileUrls: { interior: "https://files.example/i.pdf", cover: "https://files.example/c-linen.pdf" },
+        foilStamp: { title: "Moon", author: "Mia" },
+      },
+      {
+        productSku: PAPER_SKU,
+        copies: 1,
+        sourceFileUrls: { interior: "https://files.example/i.pdf", cover: "https://files.example/c-paper.pdf" },
+      },
+    ],
+  };
+  await provider.createOrder(draft);
+  const posted = requests.find((r) => r.method === "POST" && r.url.endsWith("/print-jobs/"))!.body!;
+  const items = posted.line_items as { external_id: string; quantity: number; printable_normalization: Record<string, unknown> }[];
+  assert.equal(items.length, 2, "Two versions are two lines of ONE print job.");
+  assert.deepEqual(items.map((i) => i.quantity), [2, 1], "Each line carries its own copies.");
+  assert.deepEqual(items.map((i) => i.printable_normalization.pod_package_id), [LINEN_SKU, PAPER_SKU], "…and its own package.");
+  assert.deepEqual(
+    items.map((i) => (i.printable_normalization.cover as { source_url: string }).source_url),
+    ["https://files.example/c-linen.pdf", "https://files.example/c-paper.pdf"],
+    "…and its own cover.",
+  );
+  assert.deepEqual(items.map((i) => i.external_id), ["pay_9:item", "pay_9:item:2"], "The first line keeps the id a single-version job has.");
+  assert.equal(items[0].printable_normalization.foil_stamp_title_text, "Moon", "Foil goes on the linen line…");
+  assert.ok(!("foil_stamp_title_text" in items[1].printable_normalization), "…and nowhere else.");
+  assert.equal(posted.shipping_level, "MAIL", "One shipment for the whole order.");
+
+  assert.throws(
+    () =>
+      provider.previewOrder!({
+        ...draft,
+        items: [draft.items![0], { ...draft.items![1], sourceFileUrls: { interior: "https://files.example/i.pdf" } }],
+      }),
+    (err: unknown) => err instanceof FulfillmentError && err.kind === "validation",
+    "A version without its cover is refused before anything is sent.",
+  );
+
+  const [quote] = await provider.quote({
+    productSku: LINEN_SKU,
+    copies: 2,
+    pageCount: 32,
+    items: [
+      { productSku: LINEN_SKU, copies: 2, pageCount: 32 },
+      { productSku: PAPER_SKU, copies: 1, pageCount: 32 },
+    ],
+    destinationCountry: "US",
+    destinationPostalCode: "12345",
+    shippingMethod: "Budget",
+  });
+  const costBody = requests.find((r) => r.url.includes("/print-job-cost-calculations/"))!.body!;
+  assert.deepEqual(
+    (costBody.line_items as { pod_package_id: string; quantity: number }[]).map((l) => [l.pod_package_id, l.quantity]),
+    [[LINEN_SKU, 2], [PAPER_SKU, 1]],
+    "Pricing asks for every version in one calculation.",
+  );
+  assert.deepEqual(quote.lineItems?.map((m) => m.amount), ["30.00", "8.50"], "…and reads each version's print cost back.");
+  assert.equal(quote.items.amount, "38.50", "The items total is still their sum.");
+
+  await provider.shippingOptions!({
+    productSku: LINEN_SKU,
+    pageCount: 32,
+    copies: 2,
+    items: [
+      { productSku: LINEN_SKU, copies: 2, pageCount: 32 },
+      { productSku: PAPER_SKU, copies: 1, pageCount: 32 },
+    ],
+    destinationCountry: "US",
+    destinationPostalCode: "12345",
+  });
+  const optionsBody = requests.find((r) => r.url.includes("/shipping-options/"))!.body!;
+  assert.equal((optionsBody.line_items as unknown[]).length, 2, "Delivery speeds are asked about the whole parcel.");
+}
+
 console.log("fulfillment invariants: ok");
