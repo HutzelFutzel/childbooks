@@ -10,7 +10,6 @@ import { onRequest } from "firebase-functions/v2/https";
 import { setGlobalOptions } from "firebase-functions/v2";
 import { createApp } from "./app";
 import { ensureAdmin } from "./storage";
-import { ALL_SECRETS } from "./secrets";
 
 // Initialize the Admin SDK at module load (cold start), BEFORE any function
 // runs. Firestore triggers (onGenerationJob) need an initialized default app to
@@ -116,15 +115,9 @@ export const api = onRequest(
     memory: "1GiB",
     cpu: 1,
     concurrency: 40,
-    // Bind every secret unconditionally (same as the job/scheduled functions
-    // below) rather than gating on a LIVE_ENABLED flag. Firebase's deploy
-    // "discovery" step loads this file and evaluates the `secrets: [...]`
-    // array BEFORE any parameter/secret values are resolved — so any
-    // conditional logic here that depends on a param's `.value()` (booleans
-    // included, not just secrets) silently sees only its compile-time
-    // default, never the real `.env.<projectId>` value. See git history /
-    // secrets.ts for the two approaches that were tried and didn't work.
-    secrets: ALL_SECRETS,
+    // No deploy-time secret binding: secrets are read from Secret Manager at
+    // runtime (secretStore.ts), so a deploy needs none of them to exist and a
+    // key changed in the admin dashboard applies without a redeploy.
     cors: true,
   },
   createApp(),

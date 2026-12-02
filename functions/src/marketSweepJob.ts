@@ -19,7 +19,6 @@
 import { onSchedule } from "./runtimeTriggers";
 import { logger } from "firebase-functions/v2";
 import { ensureAdmin } from "./storage";
-import { ALL_SECRETS } from "./secrets";
 import { runMarketSweep } from "./marketDiscovery";
 import { runProductSweep } from "./productDiscovery";
 import { reprojectPublicProducts } from "./products";
@@ -30,7 +29,6 @@ export const sweepMarketCoverage = onSchedule(
     schedule: "10 4 * * 0",
     timeZone: "UTC",
     timeoutSeconds: 540,
-    secrets: ALL_SECRETS,
   },
   async () => {
     ensureAdmin();
@@ -98,7 +96,6 @@ export const onboardOpenMarkets = onSchedule(
     schedule: "every 30 minutes",
     timeZone: "UTC",
     timeoutSeconds: 540,
-    secrets: ALL_SECRETS,
   },
   async () => {
     ensureAdmin();

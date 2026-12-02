@@ -176,7 +176,7 @@ function ModeCard() {
               {runtime && !runtime.liveSecretsBound && (
                 <>
                   {" "}
-                  Live secrets are not deployed — redeploy with <code className="rounded bg-ink-50 px-1 py-0.5">LIVE_ENABLED=true</code>.
+                  Live Stripe/Lulu keys are missing — set them on the Secrets &amp; API keys card below.
                 </>
               )}
             </p>

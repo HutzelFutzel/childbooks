@@ -342,7 +342,7 @@ function sourceInvariants(): void {
     check(`${name} is never read from process.env directly`, offenders.length === 0, offenders.join(", "));
 
     const users = [...src].filter(
-      ([f, text]) => f !== "functions/src/secretRegistry.ts" && f !== "functions/src/secrets.ts" && text.includes(`"${name}"`),
+      ([f, text]) => f !== "functions/src/secretRegistry.ts" && text.includes(`"${name}"`),
     );
     check(`${name} is used by some code (not a dead registry entry)`, users.length > 0);
   }
@@ -354,16 +354,15 @@ function sourceInvariants(): void {
     .map(([f]) => f);
   check("functions never index process.env with a variable", dynamic.length === 0, dynamic.join(", "));
 
-  // Firebase secret params: no `.value()` reads, and no declarations outside secrets.ts.
-  const defineOutside = [...src]
-    .filter(([f, text]) => f !== "functions/src/secrets.ts" && /defineSecret\s*\(/.test(text))
+  // No Firebase secret params at all: they bind at deploy, pin a version until
+  // the next deploy and make every deploy require every secret to exist.
+  const defineSecretUsers = [...src].filter(([, text]) => /defineSecret\s*\(/.test(text)).map(([f]) => f);
+  check("defineSecret is not used anywhere", defineSecretUsers.length === 0, defineSecretUsers.join(", "));
+  const bindings = [...src]
+    .filter(([f]) => f.startsWith("functions/src/"))
+    .filter(([, text]) => /\bsecrets:\s*\[/.test(text) || /\bsecrets:\s*[A-Z_]+\b/.test(text))
     .map(([f]) => f);
-  check("defineSecret is not used for reading secrets", defineOutside.length === 0, defineOutside.join(", "));
-  const valueReads = [...src]
-    .filter(([, text]) => /from\s+["'](\.\.?\/)+secrets["']/.test(text))
-    .filter(([, text]) => /\b[A-Z][A-Z0-9_]+\.value\(\)/.test(text))
-    .map(([f]) => f);
-  check("no secret param is read with .value()", valueReads.length === 0, valueReads.join(", "));
+  check("no function binds secrets at deploy time", bindings.length === 0, bindings.join(", "));
 
   // getSecret("…") only with registered names.
   const unknown = new Set<string>();

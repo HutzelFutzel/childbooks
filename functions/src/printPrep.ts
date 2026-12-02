@@ -71,7 +71,6 @@ import {
 import { readPrintPrepDays, recordPrintPrepSpend } from "./printPrepStats";
 import { readPrintRenderJob, startPrintRenderJob, type CustomerPrepStage } from "./renderJobs";
 import { cachedDocumentUrl, readRenderIndex, type DocumentRequest } from "./renders";
-import { ALL_SECRETS } from "./secrets";
 import { blobBucket, downloadBlob, ensureAdmin } from "./storage";
 import { UpscalerBusy, aiApplies, readUpscalerHealth, upscaleImage, type UpscaleResult, type UpscaleTier } from "./upscaler";
 import {
@@ -1313,7 +1312,6 @@ export const runPrintPrepStep = onTaskDispatched<{ paymentId: string }>(
   {
     memory: "1GiB",
     timeoutSeconds: 300,
-    secrets: ALL_SECRETS,
     retryConfig: { maxAttempts: 3, minBackoffSeconds: 20 },
     rateLimits: { maxConcurrentDispatches: 10 },
   },
@@ -1330,7 +1328,6 @@ export const runUpscaleImage = onTaskDispatched<{ paymentId: string; imageId: st
     timeoutSeconds: 540,
     // Large pictures decode to hundreds of MB; one at a time per instance.
     concurrency: 1,
-    secrets: ALL_SECRETS,
     retryConfig: { maxAttempts: MAX_IMAGE_ATTEMPTS, minBackoffSeconds: 15 },
     rateLimits: { maxConcurrentDispatches: 12 },
   },
@@ -1346,7 +1343,7 @@ export const runUpscaleImage = onTaskDispatched<{ paymentId: string; imageId: st
  * deadline), then look at the system as a whole for what a person must know.
  */
 export const sweepPrintPrep = onSchedule(
-  { schedule: "every 5 minutes", timeZone: "UTC", memory: "512MiB", timeoutSeconds: 300, secrets: ALL_SECRETS },
+  { schedule: "every 5 minutes", timeZone: "UTC", memory: "512MiB", timeoutSeconds: 300 },
   async () => {
     try {
       const summary = await runPrintPrepSweep();

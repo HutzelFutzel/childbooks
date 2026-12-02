@@ -10,7 +10,6 @@
 import { onSchedule } from "./runtimeTriggers";
 import { logger } from "firebase-functions/v2";
 import { ensureAdmin } from "./storage";
-import { ALL_SECRETS } from "./secrets";
 import { retryFailedFulfillments, retryStrandedFulfillments } from "./stripe";
 import { recordHeartbeat } from "./printOrders";
 
@@ -18,7 +17,6 @@ export const retryFulfillments = onSchedule(
   {
     schedule: "every 30 minutes",
     timeoutSeconds: 300,
-    secrets: ALL_SECRETS,
   },
   async () => {
     ensureAdmin();

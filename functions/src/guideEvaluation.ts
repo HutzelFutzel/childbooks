@@ -1,6 +1,5 @@
 import { onSchedule } from "./runtimeTriggers";
 import { getFirestore } from "firebase-admin/firestore";
-import { ALL_SECRETS } from "./secrets";
 import { ensureAdmin } from "./storage";
 import {
   getArtStylesConfig,
@@ -33,7 +32,6 @@ export const evaluateGuideExtractionDaily = onSchedule(
     timeZone: "UTC",
     timeoutSeconds: 540,
     memory: "1GiB",
-    secrets: ALL_SECRETS,
   },
   async () => {
     ensureAdmin();
