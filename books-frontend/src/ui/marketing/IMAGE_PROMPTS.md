@@ -264,11 +264,11 @@ ISOLATION & OUTPUT SPEC:
 
 ## Phase 4 — "Our books" Showcase & Wooden Shelf
 
-Three **1:1 square front-cover paintings** (`1000 × 1000 px` WebP, opaque, `< 180 KB` each). The wooden shelf ledge and cast shadows are rendered in CSS/SVG by the page, and the book titles (*Oliver and the Missing Star*, *Sophia’s Big Adventure*, *Noah Makes a Difference*) are rendered in crisp HTML overlay (or typeset afterwards)—so the upper 24% of each cover must remain an uncluttered sky/light area with **zero AI-generated letters**.
+Three **1:1 square front-cover paintings** (`1000 × 1000 px` WebP, opaque, `< 180 KB` each). The wooden shelf and the hardcover edges, hinge and shadows are rendered in CSS by the page. **The title is part of the artwork**, exactly as on the printed book (*Oliver and the Missing Star*, *Sophia’s Big Adventure*, *Noah Makes a Difference*): the page lays nothing over the cover, and the title is exposed to screen readers and search through each image’s alt text. Check the lettering carefully after generating—misspelled or garbled titles are the most common failure.
 
 ### `books.cover1` — Night sky adventure
 **Export:** `1000 × 1000 px` WebP (`1:1`, opaque, `< 180 KB`).  
-**Alt:** Square storybook cover illustration of Hugo, Otto, Momo, and Scout under a starry indigo night sky with a warm lantern.
+**Alt:** Oliver and the Missing Star: storybook cover showing Hugo, Otto, Momo, and Scout under a starry indigo night sky with a warm lantern.
 
 ```text
 [PASTE GLOBAL STYLE BIBLE]
@@ -276,13 +276,13 @@ Three **1:1 square front-cover paintings** (`1000 × 1000 px` WebP, opaque, `< 1
 SUBJECT & COMPOSITION:
 Full-bleed 1:1 square children’s book cover illustration. A magical twilight meadow under a deep indigo-blue starry sky. In the lower two-thirds of the frame, Hugo the hedgehog (coral pencil behind ear), Otto/Scott the otter (coral-red beanie), Momo the mole (red glasses, yellow scarf), and Scout the squirrel (teal scarf) gather closely around a glowing brass lantern on the mossy grass, looking up in wonder at a bright shooting star.
 
-TITLE SAFE ZONE & OUTPUT SPEC:
-Keep the top 25% of the canvas an uncluttered deep-indigo night sky with tiny soft stars so the title "Oliver and the Missing Star" can be overlaid cleanly in HTML/CSS. 1000×1000 px square WebP, full-bleed edge-to-edge painting (do NOT draw a 3D book spine or table around it). Strictly NO text, NO letters, NO watermark.
+TITLE & OUTPUT SPEC:
+Hand-lettered title "Oliver and the Missing Star" in the upper part of the cover, in the book’s warm storybook lettering, clearly legible against the deep-indigo sky with tiny soft stars. 1000×1000 px square WebP, full-bleed edge-to-edge painting (do NOT draw a 3D book spine or table around it). The title is the ONLY text: no other letters, no watermark.
 ```
 
 ### `books.cover2` — Sunny hills adventure
 **Export:** `1000 × 1000 px` WebP (`1:1`, opaque, `< 180 KB`).  
-**Alt:** Square storybook cover illustration of Emma walking through a sunlit wildflower valley with Hugo, Otto, Momo, and Scout.
+**Alt:** Sophia’s Big Adventure: storybook cover showing Emma walking through a sunlit wildflower valley with Hugo, Otto, Momo, and Scout.
 
 ```text
 [PASTE GLOBAL STYLE BIBLE]
@@ -290,13 +290,13 @@ Keep the top 25% of the canvas an uncluttered deep-indigo night sky with tiny so
 SUBJECT & COMPOSITION:
 Full-bleed 1:1 square children’s book cover illustration. A bright morning path winding through rolling green hills, pastel wildflowers, and a fairytale castle on a distant sunlit ridge. In the lower two-thirds, Emma (six-year-old child in mustard pinafore) walks cheerfully down the path flanked by Hugo the hedgehog, Otto/Scott the otter (coral-red beanie), Momo the mole (red glasses, yellow scarf), and Scout the squirrel (teal scarf).
 
-TITLE SAFE ZONE & OUTPUT SPEC:
-Keep the top 25% of the canvas a soft, uncluttered warm cream-and-pastel-blue morning sky so the title "Sophia’s Big Adventure" can be overlaid cleanly in HTML/CSS. 1000×1000 px square WebP, full-bleed edge-to-edge painting (no 3D book mockup). Strictly NO text, NO letters.
+TITLE & OUTPUT SPEC:
+Hand-lettered title "Sophia’s Big Adventure" in the upper part of the cover, in the book’s warm storybook lettering, clearly legible against the soft cream-and-pastel-blue morning sky. 1000×1000 px square WebP, full-bleed edge-to-edge painting (no 3D book mockup). The title is the ONLY text: no other letters, no watermark.
 ```
 
 ### `books.cover3` — Golden-hour coastal lighthouse
 **Export:** `1000 × 1000 px` WebP (`1:1`, opaque, `< 180 KB`).  
-**Alt:** Square storybook cover illustration of Hugo, Otto, Momo, and Scout by a coastal lighthouse at sunset.
+**Alt:** Noah Makes a Difference: storybook cover showing Hugo, Otto, Momo, and Scout by a coastal lighthouse at sunset.
 
 ```text
 [PASTE GLOBAL STYLE BIBLE]
@@ -304,8 +304,8 @@ Keep the top 25% of the canvas a soft, uncluttered warm cream-and-pastel-blue mo
 SUBJECT & COMPOSITION:
 Full-bleed 1:1 square children’s book cover illustration. A serene coastal bluff at golden hour overlooking a calm harbour and a warm white-and-terracotta lighthouse in the distance. In the lower two-thirds, Hugo the hedgehog, Otto/Scott the otter (coral-red beanie), Momo the mole (red glasses, yellow scarf), and Scout the squirrel (teal scarf) sit together on the grassy cliff edge watching a small wooden sailboat on the shimmering water.
 
-TITLE SAFE ZONE & OUTPUT SPEC:
-Keep the top 25% of the canvas a clean, uncluttered warm apricot-and-cream sunset sky so the title "Noah Makes a Difference" can be overlaid cleanly in HTML/CSS. 1000×1000 px square WebP, full-bleed edge-to-edge painting (no 3D book mockup). Strictly NO text, NO letters.
+TITLE & OUTPUT SPEC:
+Hand-lettered title "Noah Makes a Difference" in the upper part of the cover, in the book’s warm storybook lettering, clearly legible against the warm apricot-and-cream sunset sky. 1000×1000 px square WebP, full-bleed edge-to-edge painting (no 3D book mockup). The title is the ONLY text: no other letters, no watermark.
 ```
 
 ---
