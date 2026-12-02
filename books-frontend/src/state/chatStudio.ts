@@ -174,6 +174,12 @@ import { useBookHistory } from "./bookHistory";
 const TRANSCRIPT_WINDOW = 8;
 /** Longest a line waits for its phrasing before the configured sentence is shown instead. */
 const REVEAL_BUDGET_MS = 3500;
+/**
+ * Longest a typed turn may take to be read. Above a long pasted story's reading,
+ * well below the API's five-minute limit: past it the message is marked failed
+ * with its retry, and the composer is free again.
+ */
+const TURN_TIMEOUT_MS = 120_000;
 /** A quote closer than this to expiry is renewed before a job is started against it. */
 const QUOTE_START_MARGIN_MS = 10 * 60_000;
 
@@ -737,12 +743,25 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
     phrasing.set(messageId, (phrasing.get(messageId) ?? 0) + 1);
   };
   const releaseLine = (messageId: string, patch?: Partial<GuideMessage>): void => {
-    // Late phrasing is dropped: the reader already has the configured line.
-    if (!isPending(messageId)) return;
+    if (!isPending(messageId)) {
+      phrasing.delete(messageId);
+      // Late phrasing is dropped in an English chat: the reader already has the
+      // configured line, in their language. In any other chat that line is the
+      // English meaning, so the phrasing still replaces it, once.
+      if (patch && showsConfiguredMeaning(messageId)) patchMessage(messageId, patch);
+      return;
+    }
     if (patch) patchMessage(messageId, patch);
     const left = (phrasing.get(messageId) ?? 1) - 1;
     if (left <= 0) reveal(messageId);
     else phrasing.set(messageId, left);
+  };
+  /** A guide line still showing its configured (English) meaning in a chat that speaks another language. */
+  const showsConfiguredMeaning = (messageId: string): boolean => {
+    const project = live();
+    if (!project || !needsGuideSpeech(chatLocaleOf(project))) return false;
+    const message = get().session.messages.find((m) => m.id === messageId);
+    return Boolean(message && message.role === "guide" && !message.localized && !refined.has(messageId));
   };
   const appendHeld = (message: GuideMessage, held: boolean): void => {
     append(held ? { ...message, pending: true } : message);
@@ -1004,8 +1023,10 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
             .filter((m) => !missingDetails(m).includes("age"))
             .map((m) => m.name.trim()),
         });
-        if (accepted && isPending(messageId)) refined.add(messageId);
-        releaseLine(messageId, accepted ? { text: result.text, localized: undefined } : undefined);
+        const patch = accepted ? { text: result.text, localized: undefined } : undefined;
+        releaseLine(messageId, patch);
+        // After the release: a late one is applied only while the line still shows the configured meaning.
+        if (accepted) refined.add(messageId);
       })
       .catch(() => releaseLine(messageId));
   };
@@ -1277,7 +1298,10 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
         if (!journeyEntry(project) && !get().said("opening")) {
           get().say([{ key: "opening", priority: "question" }]);
           if (!state.sparksNoticeAt) {
-            append(guideMessage("guide", guideCopy(wording(), "sparksNotice"), { keys: ["sparksNotice"] }));
+            const notice = guideMessage("guide", guideCopy(wording(), "sparksNotice"), { keys: ["sparksNotice"] });
+            append(notice);
+            // Like every other line, said in the chat's language (it arrives once phrased).
+            localize(notice.id, notice.text, []);
             await patchBook((b) => withAuthoring(b, { sparksNoticeAt: Date.now() }));
           }
           const openingSession = get().session;
@@ -1834,7 +1858,11 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
           keepQuote(project.id, key, fresh);
           set((state) => ({ quotes: { ...state.quotes, [key]: { key, status: "ready", quote: fresh } } }));
           // The price shown is the price charged: a different number waits for another tap.
-          if (fresh.maximumSparks !== quote.maximumSparks) return;
+          if (fresh.maximumSparks !== quote.maximumSparks) {
+            // Said, or the tap looks like it did nothing while the number quietly changed.
+            set({ error: `The estimate changed to about ${fresh.maximumSparks} Sparks. Tap again to go ahead at that price.` });
+            return;
+          }
           quote = fresh;
         }
         const started = await start(quote);
@@ -2055,14 +2083,20 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
     const firstTurn = !journeyEntry(project);
     let inferredEntry: GuideEntry | null = null;
     const pendingBefore = get().agentPending;
+    // Bounded here: the server's own limit is minutes, and the composer waits on this.
     const outcome = await sendGuideTurn(
       message,
       history,
-      undefined,
+      AbortSignal.timeout(TURN_TIMEOUT_MS),
       pendingBefore?.expects,
       options.mark?.text,
       describeSelectedPerson(get().chip),
-    );
+    ).catch((err: unknown) => {
+      if (err instanceof DOMException && (err.name === "TimeoutError" || err.name === "AbortError")) {
+        throw new Error("That took too long to read, so nothing was changed. Try sending it again.");
+      }
+      throw err;
+    });
     set({ agentPending: null });
     placedNow = placedLooks(project, live() ?? project);
     const agent = agentConfig();

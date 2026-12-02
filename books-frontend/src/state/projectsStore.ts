@@ -1572,6 +1572,32 @@ export function flushProjectSaves(): Promise<void> {
 }
 
 /**
+ * Why the saved copy of this book is not the one on screen, after
+ * {@link flushProjectSaves}; null when it is. Anything that hands the saved book
+ * to the server (an order, an ebook) asks first: otherwise the server finds a
+ * different book and the reader is told "still saving, try again" forever.
+ */
+export function bookSaveProblem(projectId: string): string | null {
+  const state = useProjectsStore.getState();
+  if (state.bookConflict?.projectId === projectId) {
+    return "This book was changed on another device too. Choose which version to keep (see the note at the top), then try again.";
+  }
+  if (state.staleProjectId === projectId) {
+    return "This book was changed on another device. Reload it (see the note at the top) so the printed book matches what you see, then try again.";
+  }
+  if (state.saveFailedProjectId !== projectId) return null;
+  switch (state.saveFailureReason) {
+    case "signedOut":
+      return "You've been signed out, so your latest changes aren't saved. Sign in again, then try again.";
+    case "tooLarge":
+    case "rejected":
+      return "Your latest changes couldn't be saved, so this version can't be printed yet. Download a copy from the note at the top and contact us; we'll help.";
+    default:
+      return "Your latest changes aren't saved yet. Check your connection, then try again.";
+  }
+}
+
+/**
  * Atomically apply `mutator` to the current project. The in-memory update runs
  * inside a functional `set`, so the mutator always sees the freshest state even
  * when many writes happen concurrently (no read-modify-write races / lost
