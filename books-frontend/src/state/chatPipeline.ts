@@ -265,8 +265,11 @@ export async function ensurePlan(
 ): Promise<void> {
   const project = live(projectId);
   if (!project || !storyOpen(project) || !project.analysis || needsAnalysis(project)) return;
-  const setup = authoringOf(project).bookSetup;
-  if (!setup?.formatConfirmedAt || !setup.layoutConfirmedAt) return;
+  // Not held for the shape and layout taps. A new book already has a shape and a
+  // layout, and the plan is the slowest thing before Draw the book: made now, it is
+  // ready by the time those are answered. A different answer changes the basis
+  // (layout, page target) and plans again; planning spends no Sparks. Draw the
+  // book still waits for both answers (`planIsCurrent`).
   const job = useJobsStore.getState().screenplayJob;
   const requested = authoringOf(project).planRequestedFor;
   if (requested && job?.id === requested && job.status === "error") {

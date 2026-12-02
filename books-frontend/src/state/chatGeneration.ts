@@ -276,10 +276,16 @@ export async function startDrawBook(quote: GenerationQuote): Promise<boolean> {
   if (!before || before.id !== quote.projectId) return false;
   // A stale tab or quote must not bypass the journey's portrait checkpoint.
   // Every later character sheet is seeded from a portrait the reader could see.
-  if (portraitsToDraw(before).length > 0) return false;
+  // Said as it is: "the book changed" would send the reader looking for a change.
+  if (portraitsToDraw(before).length > 0) {
+    throw new Error("Someone in the book still needs their picture. Draw it first, then draw the book.");
+  }
   // Nor while someone's portrait is still being drawn, redraws of a current one included.
   const drawing = useJobsStore.getState().activeUnitIds;
-  if (namedCast(briefOf(before.config)).some((member) => drawing.has(member.id))) return false;
+  if (namedCast(briefOf(before.config)).some((member) => drawing.has(member.id))) {
+    throw new Error("A picture of someone in the book is still being drawn. Draw the book once it has landed.");
+  }
+  const wasLocked = Boolean(authoringOf(before).lockedAt);
   const languages = useAppConfigStore.getState().bookLanguages;
   const masks = useAppConfigStore.getState().imageMasks;
   await store.patchCurrent((live) => {
@@ -298,8 +304,32 @@ export async function startDrawBook(quote: GenerationQuote): Promise<boolean> {
       },
     );
   });
-  await launchBookJob(quote);
+  try {
+    await launchBookJob(quote);
+  } catch (err) {
+    // Nothing was drawn, so nothing is settled yet: put the steps back the way they
+    // were, or the story, cast and shape would stay locked behind a book that never
+    // started. The well offers Draw the book again with a fresh price.
+    if (!wasLocked) {
+      const jobId = bookJobId(quote.id);
+      await store
+        .patchCurrent((live) => {
+          const run = authoringOf(live).drawBook;
+          if (run?.jobId !== jobId || hasAnyIllustration(live)) return live;
+          return withAuthoring(
+            { ...live, stage: before.stage, furthestStage: before.furthestStage },
+            { lockedAt: undefined, drawBook: undefined },
+          );
+        })
+        .catch(() => undefined);
+    }
+    throw err;
+  }
   return true;
+}
+
+function hasAnyIllustration(project: Project): boolean {
+  return Object.values(project.illustrations ?? {}).some((tree) => tree && Object.keys(tree.nodes ?? {}).length > 0);
 }
 
 /** Redraw what an established book needs (changed people, missing or failed pictures). */
