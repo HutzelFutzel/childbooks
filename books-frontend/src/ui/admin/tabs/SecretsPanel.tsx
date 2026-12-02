@@ -37,6 +37,7 @@ import { Button } from "../../components/Button";
 import { Field, Input } from "../../components/Input";
 import { Modal } from "../../components/Modal";
 import { cn } from "../../lib/cn";
+import { backendFetch } from "../../../platform/backend";
 
 const GROUP_LABEL: Record<SecretGroup, string> = {
   ai: "AI providers",
@@ -173,7 +174,119 @@ export function SecretsPanel() {
         ))}
       </div>
 
+      <IntegrationSettingsCard />
+
       {editing && <EditSecretModal secret={editing} onClose={() => setEditing(null)} />}
+    </div>
+  );
+}
+
+interface IntegrationSettings {
+  zeptomailApiUrl?: string | null;
+  revalidateUrl?: string | null;
+  anonCleanupMaxAgeDays?: number | null;
+}
+interface ResolvedIntegrations {
+  zeptomailApiUrl: string;
+  revalidateUrl: string;
+  anonCleanupMaxAgeDays: number;
+}
+
+/** Non-secret integration settings (blank = default). Saved to adminSettings/integrations. */
+function IntegrationSettingsCard() {
+  const [resolved, setResolved] = useState<ResolvedIntegrations | null>(null);
+  const [form, setForm] = useState({ zeptomailApiUrl: "", revalidateUrl: "", anonCleanupMaxAgeDays: "" });
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const apply = (data: { settings: IntegrationSettings; resolved: ResolvedIntegrations }) => {
+    setResolved(data.resolved);
+    setForm({
+      zeptomailApiUrl: data.settings.zeptomailApiUrl ?? "",
+      revalidateUrl: data.settings.revalidateUrl ?? "",
+      anonCleanupMaxAgeDays: data.settings.anonCleanupMaxAgeDays ? String(data.settings.anonCleanupMaxAgeDays) : "",
+    });
+  };
+
+  useEffect(() => {
+    void (async () => {
+      const res = await backendFetch("/admin/integrations");
+      if (res.ok) apply(await res.json());
+    })();
+  }, []);
+
+  const save = async () => {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const days = form.anonCleanupMaxAgeDays.trim();
+      const res = await backendFetch("/admin/integrations", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          zeptomailApiUrl: form.zeptomailApiUrl.trim() || null,
+          revalidateUrl: form.revalidateUrl.trim() || null,
+          anonCleanupMaxAgeDays: days ? Number(days) : null,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error?.message ?? "Could not save.");
+      apply(data);
+      setMessage({ ok: true, text: "Saved — takes effect within a minute." });
+    } catch (err) {
+      setMessage({ ok: false, text: (err as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="mt-6 border-t border-ink-100 pt-4">
+      <p className="text-sm font-semibold text-ink-800">Integration settings</p>
+      <p className="mb-3 text-xs text-ink-500">Not secret. Leave a field blank to use the default shown.</p>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Field label="ZeptoMail API URL" hint={`Default: ${resolved?.zeptomailApiUrl ?? "…"}`} htmlFor="int-zepto">
+          <Input
+            id="int-zepto"
+            value={form.zeptomailApiUrl}
+            placeholder="https://api.zeptomail.eu/v1.1/email"
+            onChange={(e) => setForm({ ...form, zeptomailApiUrl: e.target.value })}
+          />
+        </Field>
+        <Field
+          label="Web app revalidate URL"
+          hint={resolved?.revalidateUrl ? `In use: ${resolved.revalidateUrl}` : "Off until PUBLIC_APP_URL or this is set"}
+          htmlFor="int-revalidate"
+        >
+          <Input
+            id="int-revalidate"
+            value={form.revalidateUrl}
+            placeholder="https://…/api/revalidate"
+            onChange={(e) => setForm({ ...form, revalidateUrl: e.target.value })}
+          />
+        </Field>
+        <Field
+          label="Delete idle guest accounts after (days)"
+          hint={`In use: ${resolved?.anonCleanupMaxAgeDays ?? "…"}`}
+          htmlFor="int-anon"
+        >
+          <Input
+            id="int-anon"
+            inputMode="numeric"
+            value={form.anonCleanupMaxAgeDays}
+            placeholder="30"
+            onChange={(e) => setForm({ ...form, anonCleanupMaxAgeDays: e.target.value })}
+          />
+        </Field>
+      </div>
+      <div className="mt-3 flex items-center gap-3">
+        <Button size="sm" variant="secondary" onClick={() => void save()} loading={busy}>
+          Save settings
+        </Button>
+        {message && (
+          <span className={cn("text-xs", message.ok ? "text-emerald-700" : "text-rose-700")}>{message.text}</span>
+        )}
+      </div>
     </div>
   );
 }
