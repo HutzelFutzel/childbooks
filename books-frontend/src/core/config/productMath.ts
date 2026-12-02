@@ -372,13 +372,12 @@ export function computeMargin(
     typeof scenario.liveShippingCost === "number"
       ? scenario.liveShippingCost
       : estimateShippingCost(shipping, scenario);
-  const shippingCost = round2(shippingCostCostCcy * costToCurrency);
-  const shippingCharged = round2(
-    resolveShippingCharged(shippingSettings, settings, shippingCost, {
-      currency,
-      copies,
-      method: scenario.shippingMethod,
-    }),
+  const { shippingCost, shippingCharged } = chargedShippingFor(
+    product,
+    settings,
+    shippingSettings,
+    shippingCostCostCcy,
+    { currency, copies, method: scenario.shippingMethod },
   );
 
   // Tax applies to the goods + shipping; Stripe processes the gross.
@@ -830,6 +829,33 @@ export function hasUsableShippingCost(
   }
   if (typeof liveShippingCost === "number") return true;
   return estimateShippingCost(shipping, scenario) > 0;
+}
+
+/**
+ * What we pay to ship and what the customer is charged for it, in the
+ * presentment currency, from a shipping cost in the product's `cost.currency`.
+ *
+ * The one conversion both the margin math and checkout's delivery-speed preview
+ * use, so a speed's price in the picker and the shipping line of its order quote
+ * are the same arithmetic on the same provider figure.
+ */
+export function chargedShippingFor(
+  product: ProductDefinition,
+  settings: PricingSettings,
+  shippingSettings: ShippingSettings,
+  shippingCostInCostCurrency: number,
+  ctx: { currency: CurrencyCode; copies: number; method?: ShippingMethod },
+): { shippingCost: number; shippingCharged: number } {
+  const costToCurrency = convertCostAmount(settings, 1, product.cost.currency, ctx.currency);
+  const shippingCost = round2(shippingCostInCostCurrency * costToCurrency);
+  const shippingCharged = round2(
+    resolveShippingCharged(shippingSettings, settings, shippingCost, {
+      currency: ctx.currency,
+      copies: Math.max(1, ctx.copies),
+      method: ctx.method,
+    }),
+  );
+  return { shippingCost, shippingCharged };
 }
 
 /**
