@@ -18,6 +18,7 @@ import { MenuToggle } from "./header/MenuToggle";
 import { ContentsSheet } from "./header/ContentsSheet";
 import { PRIMARY_NAV, SECONDARY_NAV, routeActiveHref } from "./header/navConfig";
 import { useStudioEntry } from "./header/useStudioEntry";
+import { useSmoothWidth } from "./header/useSmoothWidth";
 
 const AuthDialog = dynamic(
   () => import("../auth/AuthDialog").then((m) => m.AuthDialog),
@@ -86,8 +87,11 @@ export function Nav({ siteName, logoUrl }: { siteName: string; logoUrl?: string 
   const hiddenRef = useRef(false);
 
   const entry = useStudioEntry();
-  const entryKey = `${entry.kind}:${entry.bookTitle ?? ""}`;
-  const ribbonWidth = useRef<number | null>(null);
+  const labelKey = `${entry.kind}:${entry.bookTitle ?? ""}:${openingStudio}`;
+  const labelMounted = useRef(false);
+  const ribbonContentRef = useRef<HTMLSpanElement>(null);
+  const tabRef = useRef<HTMLAnchorElement>(null);
+  const tabContentRef = useRef<HTMLSpanElement>(null);
   const activeHref = routeActiveHref(pathname) ?? spyHref;
   const bannerOffset = devBanner && !pastDevBanner;
 
@@ -235,28 +239,25 @@ export function Nav({ siteName, logoUrl }: { siteName: string; logoUrl?: string 
     { scope: headerRef, dependencies: [devBanner] },
   );
 
-  // ── Primary action personalises after auth: ease the ribbon to its new
-  // width and let the new words settle in, instead of a hard swap. ─────────
+  // ── Primary action: the ribbon and the compact tab glide to whatever width
+  // their words need (personalising after auth, "Opening…", font swaps), and
+  // new words settle in rather than swapping hard. ─────────────────────────
+  useSmoothWidth(ribbonRef, ribbonContentRef);
+  useSmoothWidth(tabRef, tabContentRef);
   useGSAP(
     () => {
-      const ribbon = ribbonRef.current;
-      if (!ribbon) return;
-      const next = ribbon.offsetWidth;
-      const prev = ribbonWidth.current;
-      ribbonWidth.current = next;
-      if (prev === null || prev === next || next === 0 || prefersReducedMotion()) return;
+      if (!labelMounted.current) {
+        labelMounted.current = true;
+        return;
+      }
+      if (prefersReducedMotion()) return;
       gsap.fromTo(
-        ribbon,
-        { width: prev },
-        { width: next, duration: 0.5, ease: "power3.inOut", clearProps: "width" },
-      );
-      gsap.fromTo(
-        "[data-ribbon-label]",
+        "[data-cta-label]",
         { opacity: 0, y: 4 },
-        { opacity: 1, y: 0, duration: 0.35, delay: 0.2, ease: "power2.out" },
+        { opacity: 1, y: 0, duration: 0.35, delay: 0.12, ease: "power2.out", overwrite: "auto" },
       );
     },
-    { dependencies: [entryKey], scope: headerRef },
+    { dependencies: [labelKey], scope: headerRef },
   );
 
   // ── Scroll-spy for links that point at sections on this page ─────────────
@@ -410,7 +411,7 @@ export function Nav({ siteName, logoUrl }: { siteName: string; logoUrl?: string 
                   aria-label={entry.bookTitle ? `Continue “${entry.bookTitle}”` : undefined}
                   style={{ clipPath: RIBBON_NOTCHED }}
                   className={cn(
-                    "group/ribbon relative -mb-2.5 flex h-[calc(100%+10px)] items-center gap-2 bg-brand-600 px-4.5 pt-1 pb-2.5 font-display text-[14px] font-medium tracking-[0.005em] text-(--color-brand-foreground) [text-shadow:0_1px_1.5px_rgba(20,22,58,0.22)] shadow-soft transition-[translate,background-color] duration-200 ease-out",
+                    "group/ribbon relative -mb-2.5 flex h-[calc(100%+10px)] items-center justify-center gap-2 bg-brand-600 px-4.5 pt-1 pb-2.5 font-display text-[14px] font-medium tracking-[0.005em] text-(--color-brand-foreground) [text-shadow:0_1px_1.5px_rgba(20,22,58,0.22)] shadow-soft transition-[translate,background-color] duration-200 ease-out",
                     "hover:translate-y-1 hover:bg-brand-700 focus-visible:translate-y-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900 motion-reduce:hover:translate-y-0",
                     "group-data-condensed/header:hover:translate-y-0",
                   )}
@@ -420,8 +421,12 @@ export function Nav({ siteName, logoUrl }: { siteName: string; logoUrl?: string 
                     aria-hidden
                     className="pointer-events-none absolute inset-x-1.5 top-0 bottom-2 border-x border-white/18 transition-opacity duration-300 group-data-condensed/header:opacity-0"
                   />
+                  <span
+                    ref={ribbonContentRef}
+                    className="relative inline-flex shrink-0 items-center gap-2 whitespace-nowrap"
+                  >
                   {openingStudio && <Loader2 className="size-3.5 animate-spin" />}
-                  <span data-ribbon-label className="flex min-w-0 items-baseline gap-1.5 whitespace-nowrap">
+                  <span data-cta-label className="flex min-w-0 items-baseline gap-1.5 whitespace-nowrap">
                     {openingStudio ? (
                       <span>Opening…</span>
                     ) : (
@@ -435,20 +440,27 @@ export function Nav({ siteName, logoUrl }: { siteName: string; logoUrl?: string 
                       </>
                     )}
                   </span>
+                  </span>
                 </Link>
               </div>
 
               {/* Compact tab (< md): stays inside the bar height */}
               <Link
+                ref={tabRef}
                 href={entry.href}
                 onClick={handleOpenStudio}
                 aria-busy={openingStudio}
                 aria-label={entry.bookTitle ? `Continue “${entry.bookTitle}”` : undefined}
                 data-intro
-                className="nav-intro inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-brand-600 px-3.5 font-display text-[14px] font-medium text-(--color-brand-foreground) [text-shadow:0_1px_1.5px_rgba(20,22,58,0.22)] shadow-2xs transition-colors hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900 md:hidden"
+                className="nav-intro inline-flex min-h-10 items-center justify-center gap-1.5 overflow-hidden rounded-xl bg-brand-600 px-3.5 font-display text-[14px] font-medium text-(--color-brand-foreground) [text-shadow:0_1px_1.5px_rgba(20,22,58,0.22)] shadow-2xs transition-colors hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900 md:hidden"
               >
-                {openingStudio && <Loader2 className="size-3.5 animate-spin" />}
-                <span>{openingStudio ? "Opening…" : entry.short}</span>
+                <span
+                  ref={tabContentRef}
+                  className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap"
+                >
+                  {openingStudio && <Loader2 className="size-3.5 animate-spin" />}
+                  <span data-cta-label>{openingStudio ? "Opening…" : entry.short}</span>
+                </span>
               </Link>
 
               <div data-intro className="nav-intro -mr-1.5 flex lg:hidden">
