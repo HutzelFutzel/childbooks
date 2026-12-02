@@ -7,9 +7,9 @@ import { gsap, prefersReducedMotion, useGSAP } from "../../lib/gsap";
 import { scrollToSectionInPlace, type NavItem } from "./navConfig";
 
 /**
- * Desktop margin links. A single hand-inked coral underline glides between
- * links (GSAP `quickTo` on x/width) and re-draws its stroke every time it
- * lands, like a pen underlining a word in a picture book.
+ * Desktop margin links. A single hand-inked coral underline inks itself in
+ * under the first word you point at (like a pen in a picture book), then
+ * glides between links (GSAP `quickTo` on x/width) while staying drawn.
  */
 export function NavLinks({
   items,
@@ -26,20 +26,49 @@ export function NavLinks({
   const [hovered, setHovered] = useState<string | null>(null);
   const target = hovered ?? activeHref;
 
+  // Long-lived tweens, created once: `quickTo` retargets the running tween
+  // instead of stacking a new one per hover, so fast sweeps stay smooth.
+  const glide = useRef<{ x: gsap.QuickToFunc; width: gsap.QuickToFunc } | null>(null);
+  const draw = useRef<gsap.core.Tween | null>(null);
+  const fade = useRef<gsap.core.Tween | null>(null);
+  const shown = useRef(false);
+
+  useGSAP(
+    () => {
+      const mark = markRef.current;
+      if (!mark) return;
+      glide.current = {
+        x: gsap.quickTo(mark, "x", { duration: 0.35, ease: "power3.out" }),
+        width: gsap.quickTo(mark, "width", { duration: 0.35, ease: "power3.out" }),
+      };
+    },
+    { scope: wrapRef },
+  );
+
   useGSAP(
     () => {
       const wrap = wrapRef.current;
       const mark = markRef.current;
       const path = pathRef.current;
-      if (!wrap || !mark || !path) return;
+      if (!wrap || !mark || !path || !glide.current) return;
       const reduce = prefersReducedMotion();
 
       const label = target
         ? wrap.querySelector<HTMLElement>(`[data-nav-href="${target}"] [data-nav-label]`)
         : null;
 
+      fade.current?.kill();
+
       if (!label) {
-        gsap.to(mark, { autoAlpha: 0, duration: reduce ? 0 : 0.2, overwrite: "auto" });
+        // Small delay so brushing past the edge of the row doesn't flicker.
+        fade.current = gsap.to(mark, {
+          autoAlpha: 0,
+          duration: reduce ? 0 : 0.18,
+          delay: reduce ? 0 : 0.12,
+          onComplete: () => {
+            shown.current = false;
+          },
+        });
         return;
       }
 
@@ -47,27 +76,25 @@ export function NavLinks({
       const box = label.getBoundingClientRect();
       const x = box.left - wrapBox.left;
       const width = box.width;
-      const hidden = gsap.getProperty(mark, "autoAlpha") === 0;
 
-      if (hidden || reduce) {
-        gsap.set(mark, { x, width });
-        gsap.to(mark, { autoAlpha: 1, duration: reduce ? 0 : 0.15, overwrite: "auto" });
+      if (!shown.current || reduce) {
+        // Appearing: place it under the word, then ink the stroke in.
+        shown.current = true;
+        glide.current.x(x, x);
+        glide.current.width(width, width);
+        gsap.set(mark, { autoAlpha: 1 });
+        draw.current?.kill();
+        draw.current = gsap.fromTo(
+          path,
+          { strokeDashoffset: reduce ? 0 : 1 },
+          { strokeDashoffset: 0, duration: reduce ? 0 : 0.45, ease: "power2.out" },
+        );
       } else {
-        gsap.to(mark, {
-          x,
-          width,
-          autoAlpha: 1,
-          duration: 0.5,
-          ease: "power3.out",
-          overwrite: "auto",
-        });
+        // Already visible: glide, keeping the stroke fully drawn.
+        gsap.set(mark, { autoAlpha: 1 });
+        glide.current.x(x);
+        glide.current.width(width);
       }
-
-      gsap.fromTo(
-        path,
-        { strokeDashoffset: reduce ? 0 : 1 },
-        { strokeDashoffset: 0, duration: reduce ? 0 : 0.55, ease: "power2.inOut", delay: hidden ? 0 : 0.08 },
-      );
     },
     { dependencies: [target], scope: wrapRef },
   );
@@ -86,7 +113,9 @@ export function NavLinks({
         if (!current) return;
         const wrapBox = wrap.getBoundingClientRect();
         const box = current.getBoundingClientRect();
-        gsap.set(mark, { x: box.left - wrapBox.left, width: box.width });
+        const x = box.left - wrapBox.left;
+        glide.current?.x(x, x);
+        glide.current?.width(box.width, box.width);
       });
       ro.observe(wrap);
       return () => ro.disconnect();
