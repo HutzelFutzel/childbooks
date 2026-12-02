@@ -10,6 +10,7 @@
  * All routes are mounted under `/admin`, which `app.ts` guards with
  * `requireVerified` + `requireAdmin`, so every handler assumes an admin caller.
  */
+import { getSecret } from "./secretStore";
 import express, { type Express, type Request, type Response } from "express";
 import { ZodError } from "zod";
 import { getFirestore } from "firebase-admin/firestore";
@@ -154,7 +155,7 @@ export async function deleteBlogPost(slug: string): Promise<{ index: BlogIndex }
  */
 export async function triggerRevalidate(paths: string[]): Promise<void> {
   const url = process.env.FRONTEND_REVALIDATE_URL;
-  const secret = process.env.REVALIDATE_SECRET;
+  const secret = getSecret("REVALIDATE_SECRET");
   if (!url || !secret) return;
   try {
     await fetch(url, {

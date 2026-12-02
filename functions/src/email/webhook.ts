@@ -12,15 +12,12 @@
 import express, { type Express, type Request, type Response } from "express";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { recordEmailEvents } from "../appConfig";
+import { getSecret } from "../secretStore";
 import { maybeAlertDeliverability, templateForMessage } from "./tracker";
 import type { EmailEventType } from "../../../books-frontend/src/core/email/types";
 
 function webhookSecret(): string {
-  try {
-    return process.env.ZEPTOMAIL_WEBHOOK_SECRET || "";
-  } catch {
-    return "";
-  }
+  return getSecret("ZEPTOMAIL_WEBHOOK_SECRET");
 }
 
 function safeEqual(a: string, b: string): boolean {
@@ -34,7 +31,7 @@ function safeEqual(a: string, b: string): boolean {
   }
 }
 
-function verifySignature(raw: Buffer, signature: string, secret: string): boolean {
+export function verifySignature(raw: Buffer, signature: string, secret: string): boolean {
   if (!signature || !secret) return false;
   const sig = signature.trim();
   const hex = createHmac("sha256", secret).update(raw).digest("hex");

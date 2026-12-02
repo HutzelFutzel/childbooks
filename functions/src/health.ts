@@ -12,6 +12,7 @@
  * admin UI (SystemHealthTab) is a read-only status view, not a place to enter
  * secrets.
  */
+import { secretHealthChecks } from "./secretHealth";
 import { randomUUID } from "node:crypto";
 import type { Express, Request, Response as ExpressResponse } from "express";
 import { getStorage } from "firebase-admin/storage";
@@ -69,7 +70,7 @@ async function checkOpenAI(key: string): Promise<HealthCheck> {
       ...base,
       status: "warn",
       message: "No OpenAI key configured. OpenAI-backed models are unavailable.",
-      fix: "Set OPENAI_API_KEY as a function secret (firebase functions:secrets:set OPENAI_API_KEY).",
+      fix: "Set OPENAI_API_KEY in Admin → System → Secrets.",
     };
   }
   try {
@@ -109,7 +110,7 @@ async function checkGemini(key: string): Promise<HealthCheck> {
       ...base,
       status: "warn",
       message: "No Gemini key configured. Gemini-backed models are unavailable.",
-      fix: "Set GOOGLE_API_KEY as a function secret (firebase functions:secrets:set GOOGLE_API_KEY).",
+      fix: "Set GOOGLE_API_KEY in Admin → System → Secrets.",
     };
   }
   try {
@@ -297,6 +298,7 @@ export async function systemHealth(): Promise<SystemHealthReport> {
   ]);
 
   const config = checkConfig(luluEnv, stripeEnv);
+  const secretChecks = secretHealthChecks(stripeEnv);
 
   const aiChecks = [openai, gemini];
   const storageChecks = [storage];
@@ -307,6 +309,7 @@ export async function systemHealth(): Promise<SystemHealthReport> {
     { id: "stripe", label: "Payments (Stripe)", ok: stripe.ok, checks: stripe.checks },
     { id: "storage", label: "Storage", ok: groupOk(storageChecks), checks: storageChecks },
     { id: "config", label: "Configuration", ok: groupOk(config), checks: config },
+    { id: "secrets", label: "Secrets", ok: groupOk(secretChecks), checks: secretChecks },
   ];
 
   return {

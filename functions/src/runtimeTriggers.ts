@@ -22,10 +22,15 @@ import {
   type TaskQueueOptions,
 } from "firebase-functions/v2/tasks";
 import { refreshRuntimeEnv } from "./runtimeConfig";
+import { loadSecrets } from "./secretStore";
 
-/** Load the active sandbox/live override for this instance. Never throws. */
+/**
+ * Load the active sandbox/live override AND the runtime secrets for this
+ * instance. Never throws. Every non-HTTP handler runs this first (HTTP gets the
+ * same from `attachUser`), which is what lets `getSecret()` stay synchronous.
+ */
 export async function loadRuntimeEnv(): Promise<void> {
-  await refreshRuntimeEnv().catch(() => {});
+  await Promise.all([refreshRuntimeEnv().catch(() => {}), loadSecrets()]);
 }
 
 export function onSchedule(

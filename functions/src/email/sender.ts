@@ -11,7 +11,7 @@
  * (config resolution, rendering, stats) is provider-agnostic, so swapping to a
  * different ESP later means changing only this file.
  */
-import { ZEPTOMAIL_TOKEN } from "../secrets";
+import { getSecret } from "../secretStore";
 
 /** Default US data-center endpoint; override with ZEPTOMAIL_API_URL (e.g. .eu). */
 const DEFAULT_API_URL = "https://api.zeptomail.com/v1.1/email";
@@ -54,15 +54,7 @@ function parseAddress(input: string): { address: string; name?: string } {
 
 /** Whether email sending is configured (token present). */
 export function emailConfigured(): boolean {
-  return Boolean(process.env.ZEPTOMAIL_TOKEN || safeSecret());
-}
-
-function safeSecret(): string {
-  try {
-    return ZEPTOMAIL_TOKEN.value() || "";
-  } catch {
-    return "";
-  }
+  return Boolean(getSecret("ZEPTOMAIL_TOKEN"));
 }
 
 /**
@@ -70,7 +62,7 @@ function safeSecret(): string {
  * so the caller (a best-effort trigger) can record a failure and move on.
  */
 export async function sendEmail(args: SendEmailArgs): Promise<SendEmailResult> {
-  const token = process.env.ZEPTOMAIL_TOKEN || safeSecret();
+  const token = getSecret("ZEPTOMAIL_TOKEN");
   if (!token) return { ok: false, notConfigured: true, error: "ZeptoMail token not configured." };
 
   const apiUrl = process.env.ZEPTOMAIL_API_URL || DEFAULT_API_URL;

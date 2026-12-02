@@ -6,7 +6,7 @@
  * is dangerous if the live side isn't actually set up, so before allowing it we
  * run a readiness probe that checks — against the LIVE credentials specifically,
  * regardless of the currently active env — that:
- *   - the live secrets are bound (deployed with LIVE_ENABLED=true),
+ *   - the live Stripe + Lulu secrets are set (Secret Manager, via Admin → Secrets),
  *   - the live Stripe key authenticates and the account can take charges,
  *   - a live webhook endpoint + signing secret are configured,
  *   - every active paid plan has a LIVE Stripe price that exists and is active,
@@ -36,7 +36,7 @@ import {
   verificationFor,
 } from "../../books-frontend/src/core/config/products";
 import { keyMode, maskKey } from "./stripeClient";
-import { liveSecretsBound } from "./secrets";
+import { liveSecretsPresent } from "./secretHealth";
 import { getRuntimeEnv, setRuntimeEnv } from "./runtimeConfig";
 import type { AuthedRequest } from "./auth";
 import type { CheckStatus, HealthCheck, HealthGroup } from "./health";
@@ -46,7 +46,7 @@ export interface ReadinessReport {
   env: BillingEnv;
   ok: boolean;
   generatedAt: number;
-  /** Whether the live secrets are injected into this deployment (LIVE_ENABLED). */
+  /** Whether the live Stripe + Lulu secrets all have a value. */
   secretsBound: boolean;
   groups: HealthGroup[];
 }
@@ -304,7 +304,7 @@ async function productsReadiness(env: BillingEnv): Promise<HealthCheck[]> {
 // ---- Aggregate -------------------------------------------------------------
 
 export async function goLiveReadiness(env: BillingEnv = "live"): Promise<ReadinessReport> {
-  const secretsBound = env === "live" ? liveSecretsBound() : true;
+  const secretsBound = env === "live" ? liveSecretsPresent() : true;
   const cfg = configFor(env);
 
   // If the (live) secrets aren't even bound / present there's nothing to probe —
@@ -317,11 +317,11 @@ export async function goLiveReadiness(env: BillingEnv = "live"): Promise<Readine
         `${env === "live" ? "Live" : "Sandbox"} secrets bound`,
         "fail",
         liveHint
-          ? "The live secrets aren't injected into this deployment, so live mode can't work."
+          ? "The live Stripe/Lulu secrets aren't set, so live mode can't work."
           : `No Stripe secret key is configured for ${env}.`,
         liveHint
-          ? "Add the live keys (firebase functions:secrets:set STRIPE_LIVE_SECRET_KEY …), set LIVE_ENABLED=true in functions/.env.<projectId>, then `yarn deploy --redeploy`."
-          : `Set STRIPE_${env === "live" ? "LIVE" : "SANDBOX"}_SECRET_KEY as a function secret.`,
+          ? "Add the live Stripe and Lulu keys in Admin → System → Secrets (no redeploy needed)."
+          : `Set STRIPE_${env === "live" ? "LIVE" : "SANDBOX"}_SECRET_KEY in Admin → System → Secrets.`,
       ),
     ];
     return {
@@ -385,7 +385,7 @@ export function registerRuntimeRoutes(app: Express): void {
         env: serverConfig().stripe.env, // resolved active env (override ?? default)
         override, // explicit Firestore override (null when none)
         default: deployDefault, // deploy-time default (LULU_ENV/STRIPE_ENV)
-        liveSecretsBound: liveSecretsBound(),
+        liveSecretsBound: liveSecretsPresent(),
       });
     } catch (err) {
       res.status(500).json({ error: { message: (err as Error)?.message ?? "Failed to read runtime env." } });
