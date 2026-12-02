@@ -18,6 +18,7 @@ import {
   Settings,
   Shield,
   Sparkles,
+  UserRound,
   Users,
 } from "lucide-react";
 import type { User } from "firebase/auth";
@@ -58,10 +59,12 @@ function initials(user: User | null): string {
   return user.email?.[0]?.toUpperCase() ?? "?";
 }
 
+/** First name when there is one, otherwise the email's local part ("olive.otter"). */
 function shortFirstName(user: User | null): string {
-  const full = userLabel(user);
-  const first = full.trim().split(/\s+/)[0];
-  return first || full;
+  const name = user?.displayName?.trim();
+  if (name) return name.split(/\s+/)[0];
+  const local = user?.email?.split("@")[0];
+  return local || userLabel(user);
 }
 
 /**
@@ -152,36 +155,23 @@ export function UserMenuTrigger({
 }
 
 /**
- * The account item of the app bar's dock. There are no profile pictures to
- * show, so it is a monogram set like the imprint stamp (ink tile, Fredoka
- * initial) beside the first name; a real photo replaces the tile when the
- * sign-in provider has one. Nothing blinks here: what needs attention is
- * marked on its own row inside the menu.
+ * The account item of the app bar's dock: just the first name (or the
+ * email's local part), no avatar — there are no profile pictures to show.
+ * Phones get a plain person icon. Nothing blinks here: what needs attention
+ * is marked on its own row inside the menu.
  */
 export function DockAccountTrigger({ user, open }: { user: User | null; open: boolean }) {
   return (
-    <span className={cn(dockItem, "pl-1 pr-2", open && dockItemOpen)}>
-      {user?.photoURL ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={user.photoURL}
-          alt=""
-          referrerPolicy="no-referrer"
-          className="size-6 shrink-0 rounded-[7px] object-cover ring-1 ring-ink-900/12"
-        />
-      ) : (
-        <span
-          aria-hidden
-          className="flex size-6 shrink-0 items-center justify-center rounded-[7px] bg-ink-900 font-display text-[11.5px] font-semibold text-canvas"
-        >
-          {initials(user).slice(0, 1)}
-        </span>
-      )}
-      <span className="hidden max-w-28 truncate md:inline">{shortFirstName(user)}</span>
+    <span className={cn(dockItem, "pl-2.5 pr-2 max-md:w-10 max-md:justify-center max-md:px-0", open && dockItemOpen)}>
+      <UserRound aria-hidden className="size-4 text-ink-500 md:hidden" />
+      <span className="hidden max-w-32 truncate md:inline">{shortFirstName(user)}</span>
       <span className="sr-only md:hidden">Account</span>
       <ChevronDown
         aria-hidden
-        className={cn("size-3.5 text-ink-400 transition-transform duration-300", open && "rotate-180 text-ink-700")}
+        className={cn(
+          "hidden size-3.5 text-ink-400 transition-transform duration-300 md:block",
+          open && "rotate-180 text-ink-700",
+        )}
       />
     </span>
   );
@@ -203,8 +193,7 @@ export function MenuSectionLabel({ children }: { children: ReactNode }) {
 export function MenuHeader({ user }: { user: User | null }) {
   const secondary = userSecondaryLine(user);
   return (
-    <div className="flex items-center gap-3 border-b border-ink-900/[0.08] px-3.5 py-3">
-      <UserAvatar user={user} />
+    <div className="flex items-center border-b border-ink-900/[0.08] px-3.5 py-3">
       <div className="min-w-0 flex-1">
         <p className="truncate font-display text-[15px] font-semibold leading-snug text-ink-900">
           {user ? userLabel(user) : "Account"}
