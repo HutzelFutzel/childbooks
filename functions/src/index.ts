@@ -27,7 +27,7 @@ setGlobalOptions({ region: "us-central1", maxInstances: 40 });
 // renders one unit, and the scheduled reaper that re-drives stalled jobs.
 // `runTextTask` is a SEPARATE queue on purpose: screenplay drafting must not
 // wait behind a batch of multi-minute image renders on the fan-out queue.
-export { onGenerationJob, runFanTask, runTextTask, reapStuckJobs } from "./jobs";
+export { onGenerationJob, runFanTask, runQuickTask, runTextTask, reapStuckJobs } from "./jobs";
 
 // Saved custom art styles: the neutral sample portrait drawn for a style once a
 // book uses it (its own queue, never billed), and the daily removal of candidate
