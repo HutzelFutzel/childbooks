@@ -7,7 +7,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { MotionConfig } from "framer-motion";
 import { Loader2 } from "lucide-react";
 import { cn } from "../lib/cn";
-import { ScrollTrigger, gsap, useGSAP } from "../lib/gsap";
+import { ScrollTrigger, gsap, prefersReducedMotion, useGSAP } from "../lib/gsap";
 import { useAuthStore } from "../../state/authStore";
 import { BrandMark } from "../layout/BrandMark";
 import { useDevBanner } from "../layout/DevBannerProvider";
@@ -17,6 +17,7 @@ import { NavLinks } from "./header/NavLinks";
 import { MenuToggle } from "./header/MenuToggle";
 import { ContentsSheet } from "./header/ContentsSheet";
 import { PRIMARY_NAV, SECONDARY_NAV, routeActiveHref } from "./header/navConfig";
+import { useStudioEntry } from "./header/useStudioEntry";
 
 const AuthDialog = dynamic(
   () => import("../auth/AuthDialog").then((m) => m.AuthDialog),
@@ -48,12 +49,16 @@ const RIBBON_FLAT = "polygon(0% 0%, 100% 0%, 100% 100%, 50% 100%, 0% 100%)";
  * Marketing header — the top margin of a printed picture book.
  *
  * At rest it is transparent with a full-width ink hairline and a coral
- * bookmark ribbon ("Open the Studio") hanging 10px past the baseline. Once the
+ * bookmark ribbon hanging 10px past the baseline. Once the
  * reader scrolls, GSAP folds it into a floating cream paper strip: the row
  * tightens, the hairline gives way to the strip's edge, and the ribbon
  * flattens into a tab. A coral thread along the strip's bottom edge marks
  * reading progress. Scrolling down tucks the header away; any upward scroll
  * (or keyboard focus) brings it back.
+ *
+ * The ribbon is the reader's way in: "Open the Studio" for visitors, "Your
+ * library" once signed in, and "Continue <book>" when this device has a book
+ * open recently (see `useStudioEntry`).
  *
  * Desktop (`lg+`): four margin links with a hand-inked underline that follows
  * hover and scroll-spy. Below `lg`: a Table of Contents sheet.
@@ -80,6 +85,9 @@ export function Nav({ siteName, logoUrl }: { siteName: string; logoUrl?: string 
   const menuOpenRef = useRef(false);
   const hiddenRef = useRef(false);
 
+  const entry = useStudioEntry();
+  const entryKey = `${entry.kind}:${entry.bookTitle ?? ""}`;
+  const ribbonWidth = useRef<number | null>(null);
   const activeHref = routeActiveHref(pathname) ?? spyHref;
   const bannerOffset = devBanner && !pastDevBanner;
 
@@ -227,6 +235,30 @@ export function Nav({ siteName, logoUrl }: { siteName: string; logoUrl?: string 
     { scope: headerRef, dependencies: [devBanner] },
   );
 
+  // ── Primary action personalises after auth: ease the ribbon to its new
+  // width and let the new words settle in, instead of a hard swap. ─────────
+  useGSAP(
+    () => {
+      const ribbon = ribbonRef.current;
+      if (!ribbon) return;
+      const next = ribbon.offsetWidth;
+      const prev = ribbonWidth.current;
+      ribbonWidth.current = next;
+      if (prev === null || prev === next || next === 0 || prefersReducedMotion()) return;
+      gsap.fromTo(
+        ribbon,
+        { width: prev },
+        { width: next, duration: 0.5, ease: "power3.inOut", clearProps: "width" },
+      );
+      gsap.fromTo(
+        "[data-ribbon-label]",
+        { opacity: 0, y: 4 },
+        { opacity: 1, y: 0, duration: 0.35, delay: 0.2, ease: "power2.out" },
+      );
+    },
+    { dependencies: [entryKey], scope: headerRef },
+  );
+
   // ── Scroll-spy for links that point at sections on this page ─────────────
   useGSAP(
     () => {
@@ -319,7 +351,7 @@ export function Nav({ siteName, logoUrl }: { siteName: string; logoUrl?: string 
     e.preventDefault();
     setMenuOpen(false);
     startStudioTransition(() => {
-      router.push("/studio");
+      router.push(entry.href);
     });
   };
 
@@ -372,9 +404,10 @@ export function Nav({ siteName, logoUrl }: { siteName: string; logoUrl?: string 
               <div data-intro-ribbon className="nav-intro relative hidden h-full items-start md:flex">
                 <Link
                   ref={ribbonRef}
-                  href="/studio"
+                  href={entry.href}
                   onClick={handleOpenStudio}
                   aria-busy={openingStudio}
+                  aria-label={entry.bookTitle ? `Continue “${entry.bookTitle}”` : undefined}
                   style={{ clipPath: RIBBON_NOTCHED }}
                   className={cn(
                     "group/ribbon relative -mb-2.5 flex h-[calc(100%+10px)] items-center gap-2 bg-brand-600 px-4.5 pt-1 pb-2.5 font-display text-[14px] font-medium tracking-[0.005em] text-(--color-brand-foreground) [text-shadow:0_1px_1.5px_rgba(20,22,58,0.22)] shadow-soft transition-[translate,background-color] duration-200 ease-out",
@@ -388,20 +421,34 @@ export function Nav({ siteName, logoUrl }: { siteName: string; logoUrl?: string 
                     className="pointer-events-none absolute inset-x-1.5 top-0 bottom-2 border-x border-white/18 transition-opacity duration-300 group-data-condensed/header:opacity-0"
                   />
                   {openingStudio && <Loader2 className="size-3.5 animate-spin" />}
-                  <span>{openingStudio ? "Opening Studio…" : "Open the Studio"}</span>
+                  <span data-ribbon-label className="flex min-w-0 items-baseline gap-1.5 whitespace-nowrap">
+                    {openingStudio ? (
+                      <span>Opening…</span>
+                    ) : (
+                      <>
+                        <span>{entry.label}</span>
+                        {entry.bookTitle && (
+                          <span className="max-w-[9rem] truncate font-editorial text-[14.5px] italic opacity-90 lg:max-w-[12rem]">
+                            {entry.bookTitle}
+                          </span>
+                        )}
+                      </>
+                    )}
+                  </span>
                 </Link>
               </div>
 
               {/* Compact tab (< md): stays inside the bar height */}
               <Link
-                href="/studio"
+                href={entry.href}
                 onClick={handleOpenStudio}
                 aria-busy={openingStudio}
+                aria-label={entry.bookTitle ? `Continue “${entry.bookTitle}”` : undefined}
                 data-intro
                 className="nav-intro inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-brand-600 px-3.5 font-display text-[14px] font-medium text-(--color-brand-foreground) [text-shadow:0_1px_1.5px_rgba(20,22,58,0.22)] shadow-2xs transition-colors hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900 md:hidden"
               >
                 {openingStudio && <Loader2 className="size-3.5 animate-spin" />}
-                <span>{openingStudio ? "Opening…" : "Studio"}</span>
+                <span>{openingStudio ? "Opening…" : entry.short}</span>
               </Link>
 
               <div data-intro className="nav-intro -mr-1.5 flex lg:hidden">

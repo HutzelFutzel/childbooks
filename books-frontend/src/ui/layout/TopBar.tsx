@@ -1,52 +1,159 @@
 "use client";
 
-import { BookOpen } from "lucide-react";
+import { Fragment, useRef } from "react";
+import Link from "next/link";
+import { ChevronLeft } from "lucide-react";
+import { cn } from "../lib/cn";
+import { gsap, prefersReducedMotion, useGSAP } from "../lib/gsap";
 import { useAppConfigStore } from "../../state/appConfigStore";
 import { BrandMark } from "./BrandMark";
 import { JobThread } from "./JobProgress";
 
+/** One step of the workspace trail, e.g. Library › “Emma’s Bravest Day”. */
+export interface Crumb {
+  label: string;
+  href?: string;
+  onClick?: () => void;
+}
+
 export interface TopBarProps {
-  /** Optional center / breadcrumb slot. */
-  center?: React.ReactNode;
+  /**
+   * Where the reader is inside the workspace. The last crumb is the current
+   * place (not a link); earlier crumbs navigate back up.
+   */
+  crumbs?: Crumb[];
+  /** Leading control before the imprint (e.g. a drawer toggle). */
   left?: React.ReactNode;
-  /** Replaces marketing branding inside focused workspaces. */
-  contextLabel?: string;
-  /** Optional slot rendered at the far right (e.g. auth). */
+  /** Optional centre slot (e.g. live generation progress), `md+` only. */
+  center?: React.ReactNode;
+  /** Actions at the far right (Sparks, help, account). */
   right?: React.ReactNode;
 }
 
+const crumbLinkClass =
+  "rounded-md font-display text-[14.5px] font-medium tracking-[-0.01em] text-ink-500 transition-colors hover:text-ink-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900";
+
+function CrumbAction({ crumb, className, children }: { crumb: Crumb; className?: string; children: React.ReactNode }) {
+  if (crumb.href && !crumb.onClick) {
+    return (
+      <Link href={crumb.href} className={className}>
+        {children}
+      </Link>
+    );
+  }
+  return (
+    <button type="button" onClick={crumb.onClick} className={className}>
+      {children}
+    </button>
+  );
+}
+
 /**
- * Workspace bar (Studio, Account, Admin): the same paper, hairline and
- * Fredoka type as the marketing margin, but short and quiet, so the book stays
- * the subject. No ribbon here; a coral thread along the bottom edge fills
- * while generation jobs run.
+ * Workspace bar (Studio, Account, Admin) in the same paper, hairline and
+ * Fredoka type as the marketing margin, but short and quiet so the book stays
+ * the subject.
+ *
+ * Left: the imprint stamp, then a breadcrumb trail separated by hand-set
+ * slashes. On phones the trail collapses to a back chevron plus the current
+ * place. When the current place changes (opening a book), GSAP lets the new
+ * title settle in from below. A coral thread along the bottom edge fills while
+ * generation jobs run.
  */
-export function TopBar({ center, left, contextLabel, right }: TopBarProps) {
+export function TopBar({ crumbs = [], left, center, right }: TopBarProps) {
   const branding = useAppConfigStore((s) => s.branding);
+  const trailRef = useRef<HTMLElement>(null);
+  const current = crumbs[crumbs.length - 1];
+  const parent = crumbs.length > 1 ? crumbs[crumbs.length - 2] : undefined;
+  const trailKey = crumbs.map((c) => c.label).join("›");
+
+  useGSAP(
+    () => {
+      if (!current || prefersReducedMotion()) return;
+      gsap.fromTo(
+        "[data-crumb-current]",
+        { y: 8, opacity: 0 },
+        { y: 0, opacity: 1, duration: 0.45, ease: "power3.out" },
+      );
+      gsap.fromTo(
+        "[data-crumb-sep]",
+        { opacity: 0, rotate: -20 },
+        { opacity: 1, rotate: 0, duration: 0.4, stagger: 0.05, ease: "power2.out" },
+      );
+    },
+    { dependencies: [trailKey], scope: trailRef },
+  );
 
   return (
-    <header className="sticky top-0 z-30 flex h-13 items-center justify-between gap-2 border-b border-ink-900/12 bg-canvas/96 px-2.5 backdrop-blur-sm sm:px-4">
-      <div className="flex min-w-0 shrink items-center gap-2">
+    <header className="sticky top-0 z-30 flex h-13 items-center justify-between gap-2 border-b border-ink-900/12 bg-canvas/95 px-2.5 backdrop-blur-md backdrop-saturate-150 sm:px-4">
+      <div className="flex min-w-0 shrink items-center gap-1 sm:gap-2.5">
         {left}
-        {contextLabel ? (
-          <div className="flex min-w-0 items-center gap-2 border-l border-ink-900/12 pl-2 sm:pl-3">
-            <BookOpen aria-hidden className="hidden size-4 shrink-0 text-brand-600 sm:block" />
-            <p className="truncate font-display text-[15px] font-semibold tracking-[-0.01em] text-ink-900">
-              {contextLabel}
-            </p>
-          </div>
-        ) : (
-          <BrandMark
-            siteName={branding.brandName}
-            logoUrl={branding.logo?.imageUrl}
-            iconUrl={branding.icon?.imageUrl}
-            tagline={branding.tagline}
-            size="sm"
-          />
+        <BrandMark
+          siteName={branding.brandName}
+          logoUrl={branding.logo?.imageUrl}
+          iconUrl={branding.icon?.imageUrl}
+          size="sm"
+          wordmark={crumbs.length > 0 ? "lg" : "always"}
+          className="shrink-0"
+        />
+
+        {current && (
+          <nav ref={trailRef} aria-label="Breadcrumb" className="flex min-w-0 items-center">
+            {/* Phone: back chevron to the parent + current place */}
+            {parent && (
+              <CrumbAction
+                crumb={parent}
+                className="-ml-0.5 inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-ink-500 transition-colors hover:bg-ink-900/[0.05] hover:text-ink-900 focus-visible:outline-2 focus-visible:outline-ink-900 sm:hidden"
+              >
+                <ChevronLeft className="size-4.5" />
+                <span className="sr-only">Back to {parent.label}</span>
+              </CrumbAction>
+            )}
+
+            <ol className="flex min-w-0 items-center">
+              {crumbs.map((crumb, i) => {
+                const isCurrent = i === crumbs.length - 1;
+                return (
+                  <Fragment key={`${i}-${crumb.label}`}>
+                    <li
+                      aria-hidden
+                      data-crumb-sep
+                      className={cn(
+                        "mx-1.5 hidden shrink-0 select-none font-display text-[15px] font-light text-ink-900/20 sm:mx-2 sm:block",
+                        // Phones show a slash only when there's no back chevron.
+                        isCurrent && !parent && "block",
+                      )}
+                    >
+                      /
+                    </li>
+                    <li
+                      className={cn(
+                        "min-w-0",
+                        isCurrent ? "flex" : "hidden shrink-0 sm:flex",
+                      )}
+                    >
+                      {isCurrent ? (
+                        <span
+                          data-crumb-current
+                          aria-current="page"
+                          className="truncate font-display text-[15px] font-semibold tracking-[-0.01em] text-ink-900"
+                        >
+                          {crumb.label}
+                        </span>
+                      ) : (
+                        <CrumbAction crumb={crumb} className={crumbLinkClass}>
+                          {crumb.label}
+                        </CrumbAction>
+                      )}
+                    </li>
+                  </Fragment>
+                );
+              })}
+            </ol>
+          </nav>
         )}
       </div>
 
-      <div className="hidden md:block">{center}</div>
+      {center && <div className="hidden min-w-0 md:block">{center}</div>}
 
       <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">{right}</div>
 

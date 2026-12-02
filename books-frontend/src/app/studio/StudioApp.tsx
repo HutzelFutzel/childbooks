@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { MotionConfig } from "framer-motion";
-import { ArrowLeft, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { Button } from "@/ui/components/Button";
 import { cn } from "@/ui/lib/cn";
 import { useDevBanner } from "@/ui/layout/DevBannerProvider";
@@ -13,6 +13,7 @@ import { GuestMigrationDialog } from "@/ui/auth/GuestMigrationDialog";
 import { VerifyEmailBanner } from "@/ui/auth/VerifyEmailBanner";
 import { Dashboard } from "@/ui/dashboard/Dashboard";
 import { TopBar } from "@/ui/layout/TopBar";
+import { forgetLastBook, readLastBook, rememberLastBook } from "@/ui/layout/lastBook";
 import { LowSparksBanner } from "@/ui/layout/LowSparksBanner";
 import { JobProgress } from "@/ui/layout/JobProgress";
 import { ProjectConflictBanner, RecoveredChangesNotice, SaveFailureBanner } from "@/ui/layout/ProjectConflictBanner";
@@ -493,6 +494,19 @@ export default function StudioApp() {
   // The Chat studio shows work and Sparks in the conversation itself.
   const chatStudio = inProject;
 
+  // Remember the open book on this device so marketing chrome can offer
+  // "Continue <title>"; forget it once the library shows it is gone.
+  useEffect(() => {
+    if (inProject && uid && currentId && currentTitle) {
+      rememberLastBook({ uid, id: currentId, title: currentTitle });
+    }
+  }, [inProject, uid, currentId, currentTitle]);
+  useEffect(() => {
+    if (!uid || !projectsLoaded || projectsOwnerUid !== uid) return;
+    const last = readLastBook(uid);
+    if (last && !projects.some((project) => project.id === last.id)) forgetLastBook();
+  }, [uid, projectsLoaded, projectsOwnerUid, projects]);
+
   const navigateLibrary = useCallback(() => {
     void flushProjectSaves().finally(() => {
       router.push("/studio", { scroll: false });
@@ -523,25 +537,20 @@ export default function StudioApp() {
       <SessionTracker />
       <TopBar
         center={chatStudio ? undefined : <JobProgress />}
-        contextLabel={inProject ? currentTitle : undefined}
+        crumbs={
+          inProject
+            ? [
+                { label: "Library", onClick: navigateLibrary },
+                { label: currentTitle || "Untitled Story" },
+              ]
+            : [{ label: "Library" }]
+        }
         right={
           <>
             {accessLevel !== "loading" && sparksEnabled && !chatStudio && <SparksBadge />}
             <HelpButton />
             <AuthMenu />
           </>
-        }
-        left={
-          inProject ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              leftIcon={<ArrowLeft className="size-4" />}
-              onClick={navigateLibrary}
-            >
-              Library
-            </Button>
-          ) : null
         }
       />
 

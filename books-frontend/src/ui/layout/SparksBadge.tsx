@@ -10,6 +10,7 @@ import { Popover } from "../components/Popover";
 import { Button } from "../components/Button";
 import { Input } from "../components/Input";
 import { Skeleton } from "../components/Skeleton";
+import { AnimatedNumber } from "../components/AnimatedNumber";
 import { useSparksStore } from "../../state/sparksStore";
 import { useSparksUiStore } from "../../state/sparksUiStore";
 import { useAppConfigStore } from "../../state/appConfigStore";
@@ -173,7 +174,7 @@ export function SparksBadge({ walletOnly = false }: { /** Mount just the wallet 
           {balanceLoading ? (
             <Skeleton className="h-4 w-8" rounded="full" />
           ) : (
-            <span className="tabular-nums">{balance.toLocaleString()}</span>
+            <AnimatedNumber value={balance} className="tabular-nums" />
           )}
           <span
             aria-hidden

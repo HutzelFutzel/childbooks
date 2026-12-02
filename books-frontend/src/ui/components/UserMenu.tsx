@@ -32,6 +32,7 @@ import { useSparksUiStore } from "../../state/sparksUiStore";
 import { visibleLegalLinks } from "../../core/config/legal";
 import { useImageActionRange } from "../layout/SparkCost";
 import { Popover } from "./Popover";
+import { AnimatedNumber } from "./AnimatedNumber";
 import { Skeleton } from "./Skeleton";
 
 /**
@@ -214,9 +215,10 @@ export function MenuSparksWallet({
             {loading ? (
               <Skeleton className="h-6 w-14 self-center" rounded="full" />
             ) : (
-              <span className="font-display text-2xl font-bold tabular-nums leading-none text-magic-700">
-                {balance.toLocaleString()}
-              </span>
+              <AnimatedNumber
+                value={balance}
+                className="font-display text-2xl font-bold tabular-nums leading-none text-magic-700"
+              />
             )}
             <span className="text-xs font-medium text-ink-500">Sparks</span>
           </div>
@@ -462,7 +464,7 @@ export function EndpaperMenu({ surface }: { surface: "marketing" | "workspace" }
               <div className="py-1.5">
                 <MenuItem
                   icon={<BookOpen className="size-4" />}
-                  label="Open the Studio"
+                  label="Your library"
                   href="/studio"
                   onClick={close}
                 />

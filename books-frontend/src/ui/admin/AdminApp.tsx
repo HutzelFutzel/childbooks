@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { usePathname, useRouter } from "next/navigation";
-import { ArrowLeft, CheckCircle2, Eye, FlaskConical, Loader2, Menu, Search, ShieldAlert } from "lucide-react";
+import { CheckCircle2, Eye, FlaskConical, Loader2, Menu, Search, ShieldAlert } from "lucide-react";
 import { Skeleton } from "@/ui/components/Skeleton";
 import { Button } from "@/ui/components/Button";
 import { Drawer } from "@/ui/components/Drawer";
@@ -354,7 +354,7 @@ export default function AdminApp() {
     >
       <AdminProgressBar />
       <TopBar
-        contextLabel="Admin"
+        crumbs={[{ label: "Library", href: "/studio" }, { label: "Admin" }]}
         right={
           <>
             {isAdmin && accessLoaded && (
@@ -379,26 +379,14 @@ export default function AdminApp() {
           </>
         }
         left={
-          <>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="lg:hidden"
-              leftIcon={<Menu className="size-4" />}
-              onClick={() => setNavOpen(true)}
-              aria-label="Open admin navigation"
-            />
-            <Button
-              variant="ghost"
-              size="sm"
-              leftIcon={<ArrowLeft className="size-4" />}
-              onClick={() => router.push("/studio")}
-              aria-label="Back to Studio"
-              className="px-2 sm:px-3"
-            >
-              <span className="hidden sm:inline">Studio</span>
-            </Button>
-          </>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="lg:hidden"
+            leftIcon={<Menu className="size-4" />}
+            onClick={() => setNavOpen(true)}
+            aria-label="Open admin navigation"
+          />
         }
       />
 

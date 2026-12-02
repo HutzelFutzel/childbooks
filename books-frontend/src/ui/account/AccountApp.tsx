@@ -5,7 +5,6 @@ import { useEffect, useMemo } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  ArrowLeft,
   CreditCard,
   Download,
   Loader2,
@@ -187,16 +186,10 @@ export default function AccountApp() {
   return (
     <div className="min-h-screen bg-canvas">
       <TopBar
-        left={
-          <Button
-            variant="ghost"
-            size="sm"
-            leftIcon={<ArrowLeft className="size-4" />}
-            onClick={() => router.back()}
-          >
-            Back
-          </Button>
-        }
+        crumbs={[
+          { label: "Library", href: "/studio" },
+          { label: active ? `Account · ${active.label}` : "Account" },
+        ]}
         right={
           <>
             <HelpButton />
