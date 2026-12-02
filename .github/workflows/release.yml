@@ -1,30 +1,20 @@
 name: Release
 
-# develop → main, verified. The only way changes should reach `main`.
+# Verifies a develop commit for release. `yarn deploy` (scripts/release.mjs)
+# starts it, and merges into main only when it passes:
 #
 #   resolve  — pin the develop commit to release (as it is on GitHub, never a
 #              local checkout) and refuse when main has changes develop lacks
 #              (a hotfix not merged back): the merge must produce exactly the
 #              tree CI verifies
 #   verify   — the full CI (ci.yml) on exactly that commit
-#   promote  — a merge commit of that commit into main, proven identical to what
-#              was verified, pushed without force
 #
-# The push to main then starts what it always has: the backend deploy
+# The merge into main happens in `yarn deploy`, with the releaser's own git
+# credentials: a merge commit of the verified commit, proven identical to it,
+# pushed without force. That push starts what it always has: the backend deploy
 # (deploy.yml), the App Hosting frontend build, and the rollout watch
-# (rollout-watch.yml). Nothing reaches main that this run did not verify.
-#
-# Start it with `yarn deploy` (scripts/release.mjs), or from the Actions tab:
-# Release → Run workflow → branch `develop`.
-#
-# ── One-time setup ───────────────────────────────────────────────────────────
-#   RELEASE_TOKEN (repo secret): a fine-grained personal access token for this
-#   repository with "Contents: Read and write" and "Workflows: Read and write".
-#   The built-in GITHUB_TOKEN can't be used for the push: a push made with it
-#   starts no other workflow (no deploy, no rollout watch), and it may not push
-#   commits that change files under .github/workflows.
-#   If `main` has branch protection, allow this token's owner to push (or add
-#   them to the rule's bypass list).
+# (rollout-watch.yml). Pushing from here would need a personal access token —
+# a push made with the built-in GITHUB_TOKEN starts no other workflow.
 
 on:
   workflow_dispatch:
@@ -96,51 +86,3 @@ jobs:
       ref: ${{ needs.resolve.outputs.sha }}
     secrets: inherit
 
-  promote:
-    needs: [resolve, verify]
-    runs-on: ubuntu-latest
-    env:
-      RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
-    steps:
-      - name: Require the release token
-        if: env.RELEASE_TOKEN == ''
-        run: |
-          echo "::error::The RELEASE_TOKEN repository secret is not set. See the setup notes at the top of .github/workflows/release.yml."
-          exit 1
-
-      - uses: actions/checkout@v4
-        with:
-          ref: main
-          fetch-depth: 0
-          token: ${{ secrets.RELEASE_TOKEN }}
-
-      - name: Merge into main and push
-        env:
-          SHA: ${{ needs.resolve.outputs.sha }}
-          COUNT: ${{ needs.resolve.outputs.count }}
-        run: |
-          set -euo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git fetch --no-tags --quiet origin +refs/heads/develop:refs/remotes/origin/develop
-
-          git merge --no-ff --no-edit -m "Release develop@${SHA:0:7} ($COUNT commits)" "$SHA"
-
-          # What goes live must be byte-for-byte what was verified.
-          if ! git diff --quiet "$SHA" HEAD; then
-            echo "::error::The merge result differs from the verified commit. Nothing was pushed."
-            git diff --stat "$SHA" HEAD
-            exit 1
-          fi
-
-          # No force: if main moved since this run started, the push is refused
-          # and nothing changes. Release again.
-          git push origin HEAD:main
-
-          merge=$(git rev-parse HEAD)
-          {
-            echo ""
-            echo "### ✅ main is now at \`${merge:0:7}\`"
-            echo "The backend deploy, the frontend build and the rollout watch start from this push:"
-            echo "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions?query=branch%3Amain"
-          } >> "$GITHUB_STEP_SUMMARY"
