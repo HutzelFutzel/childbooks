@@ -62,7 +62,7 @@ export function ModeSwitch({
             onClick={() => !active && onChange(id)}
             className={cn(
               segmentItem,
-              "px-2.5 sm:px-3",
+              "w-9 justify-center px-0 sm:w-auto sm:px-3",
               active ? "text-ink-900" : "text-ink-500 hover:text-ink-800",
             )}
           >
@@ -81,7 +81,7 @@ export function ModeSwitch({
               )}
               aria-hidden
             />
-            <span className="relative">{t(id === "preview" ? "modePreview" : "modeEdit")}</span>
+            <span className="relative max-sm:sr-only">{t(id === "preview" ? "modePreview" : "modeEdit")}</span>
           </button>
         );
       })}

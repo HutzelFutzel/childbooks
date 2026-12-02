@@ -1420,7 +1420,7 @@ function OrderAction({
  * "from" the cheapest format printed at this book's size, until checkout knows
  * the binding. When only one format prints at this size, its price is exact.
  */
-function useOrderPrice(): { text: string; exact: boolean } | null {
+export function useOrderPrice(): { text: string; exact: boolean } | null {
   const project = useProjectsStore((s) => s.current());
   const { sizes, currency } = useOfferableFormats();
   if (!project) return null;

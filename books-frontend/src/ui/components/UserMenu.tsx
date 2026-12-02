@@ -11,6 +11,7 @@ import {
   Download,
   ExternalLink,
   Handshake,
+  LogIn,
   LogOut,
   Package,
   Plus,
@@ -21,6 +22,7 @@ import {
 } from "lucide-react";
 import type { User } from "firebase/auth";
 import { cn } from "../lib/cn";
+import { dockItem, dockItemOpen } from "../layout/chrome";
 import { endpaperLift } from "../lib/motion";
 import { useAuthStore, userLabel, userSecondaryLine } from "../../state/authStore";
 import { useOrdersStore } from "../../state/ordersStore";
@@ -144,6 +146,42 @@ export function UserMenuTrigger({
           "size-3.5 text-ink-400 transition-transform duration-200",
           open && "rotate-180 text-ink-700",
         )}
+      />
+    </span>
+  );
+}
+
+/**
+ * The account item of the app bar's dock. There are no profile pictures to
+ * show, so it is a monogram set like the imprint stamp (ink tile, Fredoka
+ * initial) beside the first name; a real photo replaces the tile when the
+ * sign-in provider has one. Nothing blinks here: what needs attention is
+ * marked on its own row inside the menu.
+ */
+export function DockAccountTrigger({ user, open }: { user: User | null; open: boolean }) {
+  return (
+    <span className={cn(dockItem, "pl-1 pr-2", open && dockItemOpen)}>
+      {user?.photoURL ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={user.photoURL}
+          alt=""
+          referrerPolicy="no-referrer"
+          className="size-6 shrink-0 rounded-[7px] object-cover ring-1 ring-ink-900/12"
+        />
+      ) : (
+        <span
+          aria-hidden
+          className="flex size-6 shrink-0 items-center justify-center rounded-[7px] bg-ink-900 font-display text-[11.5px] font-semibold text-canvas"
+        >
+          {initials(user).slice(0, 1)}
+        </span>
+      )}
+      <span className="hidden max-w-28 truncate md:inline">{shortFirstName(user)}</span>
+      <span className="sr-only md:hidden">Account</span>
+      <ChevronDown
+        aria-hidden
+        className={cn("size-3.5 text-ink-400 transition-transform duration-300", open && "rotate-180 text-ink-700")}
       />
     </span>
   );
@@ -370,7 +408,14 @@ export function MenuItem({
  * Open: a cream paper card (`bg-canvas`) that drops from the top edge with a
  * subtle page-lift rotation (`endpaperLift`), crowned by a 3px coral band.
  */
-export function EndpaperMenu({ surface }: { surface: "marketing" | "workspace" }) {
+export function EndpaperMenu({
+  surface,
+  docked = false,
+}: {
+  surface: "marketing" | "workspace";
+  /** Rendered as the account item of the app bar's dock (see `AccountDock`). */
+  docked?: boolean;
+}) {
   const user = useAuthStore((s) => s.user);
   const ready = useAuthStore((s) => s.ready);
   const isAdmin = useAuthStore((s) => s.isAdmin);
@@ -412,10 +457,19 @@ export function EndpaperMenu({ surface }: { surface: "marketing" | "workspace" }
     return (
       <div
         className={cn(
-          "h-8 w-20 animate-pulse rounded-full bg-ink-900/[0.06]",
+          docked ? "h-8 w-16 animate-pulse rounded-full bg-white/70" : "h-8 w-20 animate-pulse rounded-full bg-ink-900/[0.06]",
           isMarketing && "hidden sm:block",
         )}
       />
+    );
+  }
+
+  if (!signedIn && docked) {
+    return (
+      <button type="button" onClick={() => openAuthDialog()} className={cn(dockItem, "pr-3")}>
+        <LogIn aria-hidden className="size-4 text-ink-400" />
+        Sign in
+      </button>
     );
   }
 
@@ -440,7 +494,13 @@ export function EndpaperMenu({ surface }: { surface: "marketing" | "workspace" }
         align="end"
         variants={endpaperLift}
         panelClassName="w-68 origin-top-right overflow-hidden rounded-xl border border-ink-900/12 bg-canvas p-0 shadow-lifted"
-        trigger={(open) => <UserMenuTrigger user={user} open={open} badge={buttonBadge} />}
+        trigger={(open) =>
+          docked ? (
+            <DockAccountTrigger user={user} open={open} />
+          ) : (
+            <UserMenuTrigger user={user} open={open} badge={buttonBadge} />
+          )
+        }
       >
         {(close) => (
           <div>

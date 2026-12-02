@@ -22,13 +22,12 @@ import { useProfileStore } from "../../state/profileStore";
 import { useSparksStore } from "../../state/sparksStore";
 import { useSubscriptionStore } from "../../state/subscriptionStore";
 import { AuthDialog } from "../auth/AuthDialog";
-import { AuthMenu } from "../auth/AuthMenu";
+import { AccountDock } from "../layout/AccountDock";
 import { PlansContent } from "../billing/PlansDialog";
 import { Button } from "../components/Button";
 import { PurchaseConfirmation } from "../checkout/PurchaseConfirmation";
 import { DownloadsContent } from "../checkout/DownloadsDialog";
 import { OrdersContent } from "../checkout/OrdersDialog";
-import { HelpButton } from "../contact/HelpButton";
 import { SparksBadge } from "../layout/SparksBadge";
 import { TopBar } from "../layout/TopBar";
 import { InviteFriendsContent } from "../referrals/InviteFriendsDialog";
@@ -190,12 +189,7 @@ export default function AccountApp() {
           { label: "Library", href: "/studio" },
           { label: active ? `Account · ${active.label}` : "Account" },
         ]}
-        right={
-          <>
-            <HelpButton />
-            <AuthMenu />
-          </>
-        }
+        right={<AccountDock sparks={false} />}
       />
 
       {!ready || accessLevel === "loading" ? (

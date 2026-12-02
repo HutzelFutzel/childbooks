@@ -23,7 +23,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { describePages, interiorUnitIds, pagesNamedIn } from "../../core/book/pageRefs";
 import { COVER_BACK_ID, COVER_FRONT_ID } from "../../core/types";
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "framer-motion";
-import { ArrowRight, Loader2, MessageCircle, Sparkles, X } from "lucide-react";
+import { ArrowRight, Loader2, MessageCircle, MessagesSquare, Sparkles, X } from "lucide-react";
 import { cardPlaceholderKind, ENTER_NEVER_ACCEPTS, guideActivity, type GuideActivity } from "../../core/guide/activity";
 import { currentPortrait } from "../../core/guide/portrait";
 import { authoringOf } from "../../core/guide/projectState";
@@ -71,7 +71,7 @@ import {
 } from "../layout/chrome";
 import { ChatThread } from "./chat/ChatThread";
 import { Composer } from "./chat/Composer";
-import { ComposerWell } from "./chat/ComposerWell";
+import { ComposerWell, useOrderPrice } from "./chat/ComposerWell";
 import { activeQuestion } from "../../core/guide/questions";
 import { IdeaChips, useIdeaPlaceholder } from "./chat/IdeaChips";
 import { IdeaMenu } from "./chat/IdeaMenu";
@@ -700,6 +700,7 @@ function ChatShell({
       onSpread={setSpread}
       onFocus={enterFocus}
       onMode={canEdit ? changeMode : null}
+      statusInBar={layout === "mobile"}
     />
   );
 
@@ -779,6 +780,7 @@ function ChatShell({
                 bookLeads ? "w-84 lg:w-96 xl:w-112" : "w-[min(38rem,50%)] min-w-80",
               )}
             >
+              <ChatHead project={project} journey={journey} />
               {thread}
               <div className="shrink-0 px-4 pt-2 pb-5">{center}</div>
             </motion.aside>
@@ -958,6 +960,7 @@ function BookPane({
   onSpread,
   onFocus,
   onMode,
+  statusInBar,
 }: {
   project: Project;
   journey: ChatJourney;
@@ -967,11 +970,14 @@ function BookPane({
   onFocus: (unitId: string) => void;
   /** The Preview | Edit switch, once there is a page to edit. */
   onMode: ((mode: BookMode) => void) | null;
+  /** Show the drawing status here; beside the chat it sits in the chat head instead. */
+  statusInBar: boolean;
 }) {
   const setView = useChatStudio((s) => s.setView);
   const orderLabel = useGuideLabel();
   const orderT = useGuideT("chrome");
   const busy = useBookBusy(project);
+  const price = useOrderPrice();
   const viewKey = journey.views.join("\0");
   const seenViews = useRef<string | null>(null);
   const [arrivedKey, setArrivedKey] = useState<string | null>(null);
@@ -1006,6 +1012,13 @@ function BookPane({
     return out;
   }, [journey.pages.failed.length, journey.stalePages.length, journey.chatWell]);
 
+  // Once the pages have started, the look, cast and story are locked in:
+  // those steps are done, and the bar says so with a quiet tick.
+  const settled = useMemo(
+    () => new Set<BookViewId>(journey.locked ? ["story", "style", "cast"] : []),
+    [journey.locked],
+  );
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {/* Book bar — the lower of the two workspace bars (see layout/chrome.ts). */}
@@ -1016,21 +1029,13 @@ function BookPane({
           onChange={setView}
           attention={attention}
           arrived={arrived}
+          done={settled}
         />
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           {!journey.locked && journey.storyStatus === "none" && journey.entry && (
             <StorySourceSwitch value={journey.entry} onChange={(entry) => void useChatStudio.getState().chooseEntry(entry)} />
           )}
-          {journey.locked && journey.pages.total > 0 && journey.pages.done < journey.pages.total ? (
-            <PagesProgress
-              done={journey.pages.done}
-              total={journey.pages.total}
-              onClick={busy.items.length > 0 ? () => showBusy(busy.items) : undefined}
-              title={orderT("busyHold")}
-            />
-          ) : (
-            journey.locked && <BusyPill project={project} />
-          )}
+          {statusInBar && <BookStatus project={project} journey={journey} />}
           {onMode && <ModeSwitch mode="preview" onChange={onMode} />}
           {journey.locked && journey.pages.total > 0 && (
             <>
@@ -1049,7 +1054,13 @@ function BookPane({
                     title={orderT("statusReady")}
                   />
                 )}
-                <span>{orderLabel("orderBook")}</span>
+                <span className="hidden sm:inline">{orderLabel("orderBook")}</span>
+                <span className="sm:hidden">{orderT("orderShort")}</span>
+                {price && (
+                  <span className="hidden font-normal text-white/80 tabular-nums lg:inline">
+                    · {price.exact ? price.text : orderT("orderFrom", { price: price.text })}
+                  </span>
+                )}
                 <ArrowRight className="hidden size-3.5 opacity-80 xl:block" aria-hidden />
               </button>
             </>
@@ -1082,6 +1093,44 @@ function BookPane({
           </motion.div>
         </AnimatePresence>
       </div>
+    </div>
+  );
+}
+
+/** What the AI is doing to the book right now: pages being drawn, or a single job. Violet. */
+function BookStatus({ project, journey }: { project: Project; journey: ChatJourney }) {
+  const t = useGuideT("chrome");
+  const busy = useBookBusy(project);
+  if (!journey.locked) return null;
+  if (journey.pages.total > 0 && journey.pages.done < journey.pages.total) {
+    return (
+      <PagesProgress
+        done={journey.pages.done}
+        total={journey.pages.total}
+        onClick={busy.items.length > 0 ? () => showBusy(busy.items) : undefined}
+        title={t("busyHold")}
+      />
+    );
+  }
+  return <BusyPill project={project} />;
+}
+
+/**
+ * The chat pane's head: the left half of the book bar's tier, on the same
+ * paper, height and hairline, so the second bar runs across the whole window.
+ * It names the conversation and carries the AI's live status (violet).
+ */
+function ChatHead({ project, journey }: { project: Project; journey: ChatJourney }) {
+  const t = useGuideT("chrome");
+  return (
+    <div className={cn("flex h-12 shrink-0 items-center justify-between gap-2 px-3.5", bookBarSurface)}>
+      <span className="inline-flex min-w-0 items-center gap-2 font-display text-[14px] font-medium tracking-[-0.01em] text-ink-800">
+        <span aria-hidden className="flex size-6 shrink-0 items-center justify-center rounded-[7px] bg-magic-100 text-magic-600 ring-1 ring-inset ring-magic-200">
+          <MessagesSquare className="size-3.5" />
+        </span>
+        <span className="truncate">{t("conversation")}</span>
+      </span>
+      <BookStatus project={project} journey={journey} />
     </div>
   );
 }
@@ -1178,10 +1227,10 @@ function MobileLayout({
   onOpenSheet: () => void;
 }) {
   const t = useGuideT("chrome");
-  if (focus) return <div className="flex min-h-0 flex-1 flex-col">{focus}</div>;
+  if (focus) return <div className="flex min-h-0 min-w-0 flex-1 flex-col">{focus}</div>;
   if (stage) {
     return (
-      <div className="flex min-h-0 flex-1 flex-col bg-canvas" data-phase={journey.phase}>
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-canvas" data-phase={journey.phase}>
         <div className="min-h-0 flex-1 overflow-y-auto px-3 pt-3">
           {lastLine && (
             <div className="mb-3 flex items-start gap-2.5">
@@ -1198,7 +1247,7 @@ function MobileLayout({
     );
   }
   return (
-    <div className="flex min-h-0 flex-1 flex-col" data-view={view ?? undefined} data-phase={journey.phase}>
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-view={view ?? undefined} data-phase={journey.phase}>
       <div className="min-h-0 flex-1">{book}</div>
       <div className="shrink-0 rounded-t-3xl bg-canvas px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_-12px_rgba(15,23,42,0.18)] ring-1 ring-ink-900/5">
         {(lastLine || hasTask) && (

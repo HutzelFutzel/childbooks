@@ -74,8 +74,7 @@ export function useInkUnderline(
           const t = sel ? box.querySelector<HTMLElement>(sel) : null;
           if (!t || !glide.current) return;
           const m = measure(t);
-          glide.current.x(m.x, m.x);
-          glide.current.width(m.width, m.width);
+          if (markRef.current) gsap.set(markRef.current, { x: m.x, width: m.width });
         });
         ro.current.observe(box);
       }
@@ -97,11 +96,10 @@ export function useInkUnderline(
       }
 
       const { x, width } = measure(target);
-      gsap.set(mark, { autoAlpha: 1 });
       if (!shown.current || reduce) {
+        // Appearing: place it at once (no frame needed), then ink it in.
         shown.current = true;
-        glide.current.x(x, x);
-        glide.current.width(width, width);
+        gsap.set(mark, { x, width, autoAlpha: 1 });
         draw.current?.kill();
         draw.current = gsap.fromTo(
           path,
@@ -109,6 +107,7 @@ export function useInkUnderline(
           { strokeDashoffset: 0, duration: reduce ? 0 : 0.45, ease: "power2.out" },
         );
       } else {
+        gsap.set(mark, { autoAlpha: 1 });
         glide.current.x(x);
         glide.current.width(width);
       }

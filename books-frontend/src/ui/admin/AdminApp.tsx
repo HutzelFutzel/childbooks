@@ -8,10 +8,9 @@ import { Skeleton } from "@/ui/components/Skeleton";
 import { Button } from "@/ui/components/Button";
 import { Drawer } from "@/ui/components/Drawer";
 import { TopBar } from "@/ui/layout/TopBar";
-import { AuthMenu } from "@/ui/auth/AuthMenu";
+import { AccountDock } from "@/ui/layout/AccountDock";
 import { AuthDialog } from "@/ui/auth/AuthDialog";
 import { ContactDialog } from "@/ui/contact/ContactDialog";
-import { HelpButton } from "@/ui/contact/HelpButton";
 import { SettingsDialog } from "@/ui/settings/SettingsDialog";
 import { OrdersDialog } from "@/ui/checkout/OrdersDialog";
 import { PlansDialog } from "@/ui/billing/PlansDialog";
@@ -374,8 +373,7 @@ export default function AdminApp() {
             {isAdmin && (
               <BillingEnvBadge onOpenSystemHealth={() => setConfigTab("system")} />
             )}
-            <HelpButton />
-            <AuthMenu />
+            <AccountDock sparks={false} />
           </>
         }
         left={

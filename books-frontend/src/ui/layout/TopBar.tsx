@@ -15,6 +15,10 @@ export interface Crumb {
   label: string;
   href?: string;
   onClick?: () => void;
+  /** Shown before the label of the current place (e.g. the book's cover). */
+  leading?: React.ReactNode;
+  /** Shown after the label of the current place (e.g. the save state). */
+  trailing?: React.ReactNode;
 }
 
 export interface TopBarProps {
@@ -139,12 +143,15 @@ export function TopBar({ crumbs = [], left, center, right }: TopBarProps) {
                       )}
                     >
                       {isCurrent ? (
-                        <span
-                          data-crumb-current
-                          aria-current="page"
-                          className="truncate font-display text-[15px] font-semibold tracking-[-0.01em] text-ink-900"
-                        >
-                          {crumb.label}
+                        <span data-crumb-current className="flex min-w-0 items-center gap-2">
+                          {crumb.leading}
+                          <span
+                            aria-current="page"
+                            className="truncate font-display text-[15px] font-semibold tracking-[-0.01em] text-ink-900"
+                          >
+                            {crumb.label}
+                          </span>
+                          {crumb.trailing}
                         </span>
                       ) : (
                         <CrumbAction crumb={crumb} className={crumbLinkClass}>

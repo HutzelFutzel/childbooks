@@ -7,7 +7,8 @@ import { Loader2 } from "lucide-react";
 import { Button } from "@/ui/components/Button";
 import { cn } from "@/ui/lib/cn";
 import { useDevBanner } from "@/ui/layout/DevBannerProvider";
-import { AuthMenu } from "@/ui/auth/AuthMenu";
+import { AccountDock } from "@/ui/layout/AccountDock";
+import { CoverChip, SaveState } from "@/ui/layout/BookCrumb";
 import { AuthDialog } from "@/ui/auth/AuthDialog";
 import { GuestMigrationDialog } from "@/ui/auth/GuestMigrationDialog";
 import { VerifyEmailBanner } from "@/ui/auth/VerifyEmailBanner";
@@ -19,7 +20,6 @@ import { JobProgress } from "@/ui/layout/JobProgress";
 import { ProjectConflictBanner, RecoveredChangesNotice, SaveFailureBanner } from "@/ui/layout/ProjectConflictBanner";
 import { OrdersDialog } from "@/ui/checkout/OrdersDialog";
 import { ContactDialog } from "@/ui/contact/ContactDialog";
-import { HelpButton } from "@/ui/contact/HelpButton";
 import { SettingsDialog } from "@/ui/settings/SettingsDialog";
 import { SparksShortfallDialog } from "@/ui/layout/SparksShortfallDialog";
 import { ProjectWorkspace } from "@/ui/project/ProjectWorkspace";
@@ -541,16 +541,16 @@ export default function StudioApp() {
           inProject
             ? [
                 { label: "Library", onClick: navigateLibrary },
-                { label: currentTitle || "Untitled Story" },
+                {
+                  label: currentTitle || "Untitled Story",
+                  leading: currentId ? <CoverChip projectId={currentId} /> : undefined,
+                  trailing: currentId ? <SaveState projectId={currentId} /> : undefined,
+                },
               ]
             : [{ label: "Library" }]
         }
         right={
-          <>
-            {accessLevel !== "loading" && sparksEnabled && !chatStudio && <SparksBadge />}
-            <HelpButton />
-            <AuthMenu />
-          </>
+          <AccountDock sparks={accessLevel !== "loading" && sparksEnabled && !chatStudio} />
         }
       />
 

@@ -7,7 +7,7 @@
  */
 import { useEffect, useRef } from "react";
 import { motion } from "framer-motion";
-import { BookOpen, FileText, Palette, Users } from "lucide-react";
+import { BookOpen, Check, FileText, Palette, Users } from "lucide-react";
 import type { BookViewId } from "../../../core/guide/journey";
 import { cn } from "../../lib/cn";
 import { InkUnderline, useInkUnderline } from "../../components/InkUnderline";
@@ -27,6 +27,7 @@ export function ViewSwitch({
   onChange,
   attention,
   arrived,
+  done,
   className,
 }: {
   views: readonly BookViewId[];
@@ -36,6 +37,8 @@ export function ViewSwitch({
   attention?: ReadonlySet<BookViewId>;
   /** Tabs that just appeared, so their arrival can be seen. */
   arrived?: ReadonlySet<BookViewId>;
+  /** Steps that are settled: their icon becomes a quiet tick. */
+  done?: ReadonlySet<BookViewId>;
   className?: string;
 }) {
   const t = useGuideT("views");
@@ -70,7 +73,8 @@ export function ViewSwitch({
       {views.map((view) => {
         const fresh = arrived?.has(view) ?? false;
         const isActive = view === active;
-        const Icon = VIEW_ICONS[view];
+        const settled = (done?.has(view) ?? false) && !attention?.has(view);
+        const Icon = settled ? Check : VIEW_ICONS[view];
         return (
           <motion.button
             key={view}
@@ -102,6 +106,7 @@ export function ViewSwitch({
             <Icon
               className={cn(
                 "relative size-3.5 shrink-0 transition-colors",
+                settled && "stroke-[2.6]",
                 isActive ? "text-brand-600" : "text-ink-400 group-hover:text-ink-700",
               )}
               aria-hidden
@@ -109,6 +114,8 @@ export function ViewSwitch({
             <span data-view-label className="relative">
               {t(view)}
             </span>
+            {settled && <span className="sr-only">(done)</span>}
+
             {attention?.has(view) && (
               <span
                 aria-hidden

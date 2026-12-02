@@ -11,6 +11,8 @@ import { Button } from "../components/Button";
 import { Input } from "../components/Input";
 import { Skeleton } from "../components/Skeleton";
 import { AnimatedNumber } from "../components/AnimatedNumber";
+import { cn } from "../lib/cn";
+import { dockItem, dockItemOpen } from "./chrome";
 import { useSparksStore } from "../../state/sparksStore";
 import { useSparksUiStore } from "../../state/sparksUiStore";
 import { useAppConfigStore } from "../../state/appConfigStore";
@@ -38,7 +40,15 @@ import { CouponsBlock } from "./CouponsBlock";
  * open-state lives in a store so an out-of-Sparks AI call (HTTP 402) can pop it
  * automatically and pre-suggest a pack. Only rendered when the economy is on.
  */
-export function SparksBadge({ walletOnly = false }: { /** Mount just the wallet dialog, not the pill — for screens (the guide) that hide the pill but still open the wallet. */ walletOnly?: boolean } = {}) {
+export function SparksBadge({
+  walletOnly = false,
+  docked = false,
+}: {
+  /** Mount just the wallet dialog, not the pill — for screens (the guide) that hide the pill but still open the wallet. */
+  walletOnly?: boolean;
+  /** Rendered as the Sparks item of the app bar's dock (see `AccountDock`). */
+  docked?: boolean;
+} = {}) {
   const router = useRouter();
   const balance = useSparksStore((s) => s.balance);
   const balanceLoading = useSparksStore((s) => s.loading);
@@ -158,7 +168,29 @@ export function SparksBadge({ walletOnly = false }: { /** Mount just the wallet 
       <Popover
         align="end"
         panelClassName="w-72 p-0 overflow-hidden"
-        trigger={
+        trigger={(open) =>
+        docked ? (
+          <span
+            className={cn(
+              dockItem,
+              open && dockItemOpen,
+              low && "bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-200 hover:bg-amber-100",
+            )}
+            title={low ? "Your Sparks are running low" : "Your Sparks"}
+          >
+            <span className="sr-only">Sparks balance:</span>
+            <Sparkles
+              key={glintKey}
+              aria-hidden
+              className={cn("size-4", low ? "text-amber-600" : "text-magic-500", glintKey > 0 && "animate-glint")}
+            />
+            {balanceLoading ? (
+              <Skeleton className="h-4 w-7" rounded="full" />
+            ) : (
+              <AnimatedNumber value={balance} className="tabular-nums" />
+            )}
+          </span>
+        ) : (
         <span
           // Quiet by default, loud only when it matters: the balance stays a
           // neutral, low-contrast pill until it can't cover the next render.
@@ -190,6 +222,7 @@ export function SparksBadge({ walletOnly = false }: { /** Mount just the wallet 
             <Plus className="size-3" />
           </span>
         </span>
+        )
         }
       >
         {(close) => (

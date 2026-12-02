@@ -45,3 +45,22 @@ export const primaryAction =
 
 /** Hairline divider between groups inside a bar. */
 export const barDivider = "hidden h-4 w-px shrink-0 bg-ink-900/12 sm:block";
+
+/**
+ * The account dock at the right of the app bar: Sparks · help · you, set in
+ * one capsule built from the same track as the book bar's Preview | Edit, so
+ * the two bars share a control language.
+ */
+export const dockTrack =
+  "relative inline-flex h-9 shrink-0 items-center gap-px rounded-full bg-ink-900/[0.045] p-0.5 ring-1 ring-inset ring-ink-900/[0.07]";
+
+/** One item in the dock; it rises onto the paper chip when hovered or open. */
+export const dockItem =
+  "relative inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 font-display text-[13.5px] font-medium tracking-[-0.005em] text-ink-600 transition-[background-color,color,box-shadow] duration-200 hover:bg-white hover:text-ink-900 hover:shadow-[0_1px_2px_rgba(20,22,58,0.10),0_0_0_1px_rgba(20,22,58,0.07)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink-900 group-focus-visible:outline-2 group-focus-visible:outline-offset-1 group-focus-visible:outline-ink-900";
+
+/** A dock item while its menu is open: the raised paper chip, like a chosen segment. */
+export const dockItemOpen =
+  "bg-white text-ink-900 shadow-[0_1px_2px_rgba(20,22,58,0.10),0_0_0_1px_rgba(20,22,58,0.07)]";
+
+/** Hairline between dock items; hidden next to a raised item by the chip itself. */
+export const dockDivider = "h-4 w-px shrink-0 bg-ink-900/10";
