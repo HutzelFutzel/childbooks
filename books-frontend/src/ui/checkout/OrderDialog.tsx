@@ -76,7 +76,9 @@ import { createFulfillment } from "../../platform/fulfillment";
 import {
   CheckoutPriceChangedError,
   fetchPrintQuote,
+  fetchShippingOptions,
   startOrderCheckout,
+  type ShippingOptionQuote,
 } from "../../platform/payments";
 import { fromMinorUnits, type PrintQuoteView } from "../../core/billing/printQuote";
 import { isDev } from "../../platform/runtime";
@@ -421,6 +423,15 @@ export function OrderCheckout({
   // asked for. A quote is only the price for exactly these inputs.
   const [quotedPriceFor, setQuotedPriceFor] = useState("");
   const quoteSeq = useRef(0);
+  // Every offered speed priced for the entered address, and the inputs it was
+  // priced for. The picker waits for this rather than showing the published
+  // table, which is an estimate and can sit a few cents off the charge.
+  const [liveRates, setLiveRates] = useState<{
+    sig: string;
+    currency: string;
+    byMethod: Map<ShippingMethod, ShippingOptionQuote>;
+  } | null>(null);
+  const ratesSeq = useRef(0);
 
   // The code box only exists while there's a quote, and takes what it knew with it
   // when it goes — otherwise a code typed for an address that stopped quoting would
@@ -495,7 +506,7 @@ export function OrderCheckout({
   // would refuse. It used to list whatever the product had enabled regardless
   // of country, and since the printer runs a different set of services in each,
   // most of those entries were fiction until the quote came back.
-  const shippingChoices = useMemo(() => {
+  const tableChoices = useMemo(() => {
     const labels = new Map(
       (catalogProduct?.shipping.methods ?? []).map((m) => [m.method, m.label || SHIPPING_LABEL[m.method]]),
     );
@@ -642,6 +653,88 @@ export function OrderCheckout({
       (!regionRequired || region.trim()),
   );
 
+  // Price every speed the picker offers, for this exact address, in one go —
+  // so the rows show what the order will cost rather than the table estimate.
+  const offeredMethods = useMemo(() => tableChoices.map((o) => o.value), [tableChoices]);
+  const ratesSig = JSON.stringify([
+    product.sku,
+    variant,
+    copies,
+    pageCount,
+    country,
+    line1.trim(),
+    line2.trim(),
+    city.trim(),
+    region.trim(),
+    postal.trim(),
+    offeredMethods,
+  ]);
+  const ratesCurrent = liveRates != null && liveRates.sig === ratesSig;
+  const [ratesFailedFor, setRatesFailedFor] = useState("");
+  useEffect(() => {
+    const seq = ++ratesSeq.current;
+    if (!canQuote || offeredMethods.length === 0) return;
+    const sigAtRequest = ratesSig;
+    const t = setTimeout(async () => {
+      try {
+        const res = await fetchShippingOptions({
+          productSku: product.sku,
+          variant,
+          copies,
+          pageCount,
+          methods: offeredMethods,
+          destinationCountry: country,
+          line1,
+          line2,
+          city,
+          state: region,
+          postalCode: postal,
+        });
+        if (seq !== ratesSeq.current) return;
+        setLiveRates({
+          sig: sigAtRequest,
+          currency: res.currency,
+          byMethod: new Map(res.options.map((o) => [o.method, o])),
+        });
+      } catch {
+        // The rows fall back to the published estimate; the full quote still
+        // prices (and the selected row shows) the real number.
+        if (seq === ratesSeq.current) setRatesFailedFor(sigAtRequest);
+      }
+    }, 500);
+    return () => clearTimeout(t);
+    // ratesSig covers every input that changes the answer.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ratesSig, canQuote]);
+  const ratesLoading = canQuote && !ratesCurrent && ratesFailedFor !== ratesSig;
+
+  // The table rows, with each price replaced by the live one once it's in.
+  // Before there's an address to price there is nothing live to show, so the
+  // published per-country rate stands in.
+  const shippingChoices = useMemo(() => {
+    const live = ratesCurrent && liveRates.currency === currency ? liveRates.byMethod : null;
+    return tableChoices
+      .map((option) => {
+        const rate = live?.get(option.value);
+        if (rate?.available === false) {
+          return { ...option, price: null, loading: false, unavailable: rate.message };
+        }
+        if (rate?.available === true) {
+          return { ...option, price: fromMinorUnits(rate.shippingMinor, currency), loading: false, unavailable: null };
+        }
+        return { ...option, loading: ratesLoading, unavailable: null };
+      })
+      .sort(
+        (a, b) =>
+          Number(a.unavailable != null) - Number(b.unavailable != null) ||
+          (a.price ?? Infinity) - (b.price ?? Infinity),
+      );
+  }, [tableChoices, liveRates, ratesCurrent, ratesLoading, currency]);
+  const availableChoices = useMemo(
+    () => shippingChoices.filter((o) => o.unavailable == null),
+    [shippingChoices],
+  );
+
   useEffect(() => {
     setContactEmail((e) => e || email);
   }, [email]);
@@ -664,11 +757,11 @@ export function OrderCheckout({
   // country change, not just on open: the previous speed may not exist there,
   // and leaving it selected quotes a combination the server refuses.
   useEffect(() => {
-    if (shippingChoices.length === 0) return;
-    if (!shippingChoices.some((o) => o.value === shipping)) {
-      setShipping(shippingChoices[0].value);
+    if (availableChoices.length === 0) return;
+    if (!availableChoices.some((o) => o.value === shipping)) {
+      setShipping(availableChoices[0].value);
     }
-  }, [shippingChoices, shipping]);
+  }, [availableChoices, shipping]);
 
   // Same rule one level up, for the BINDING. A destination can remove a whole
   // format — the printer doesn't bind every one in every facility — and the
@@ -895,7 +988,7 @@ export function OrderCheckout({
     !drawing.busy &&
     marketsLoaded &&
     countryOptions.some((option) => option.value === country) &&
-    shippingChoices.some((option) => option.value === shipping) &&
+    availableChoices.some((option) => option.value === shipping) &&
     quote != null &&
     quoteIsCurrent &&
     priceIsCurrent &&
@@ -1166,7 +1259,7 @@ export function OrderCheckout({
   const reduceMotion = useReducedMotion();
   const bookDone = !requirementError && accessGate.ok && !drawing.busy;
   const addressDone = addressComplete && !unserviced && !regionUnrecognised && !addressNeedsReview;
-  const speedDone = shippingChoices.some((o) => o.value === shipping);
+  const speedDone = availableChoices.some((o) => o.value === shipping);
   const priceDone = quote != null && quoteIsCurrent && priceIsCurrent && !quoting && !quoteError;
   const deliveryDone = addressDone && speedDone;
   const ready = canOrder && accessGate.ok;
@@ -1239,9 +1332,9 @@ export function OrderCheckout({
     ? `${city.trim()}, ${country} · ${shippingChoices.find((o) => o.value === shipping)?.label ?? ""}`
     : "";
   // The two choices worth flagging on the delivery speeds: cheapest and fastest.
-  const pricedSpeeds = shippingChoices.filter((o) => o.price != null);
+  const pricedSpeeds = availableChoices.filter((o) => o.price != null && !o.loading);
   const cheapestSpeed = pricedSpeeds.length > 1 ? pricedSpeeds[0].value : null;
-  const timedSpeeds = shippingChoices.filter((o) => o.days != null);
+  const timedSpeeds = availableChoices.filter((o) => o.days != null);
   const fastestSpeed =
     timedSpeeds.length > 1
       ? timedSpeeds.reduce((best, o) => ((o.days as number) < (best.days as number) ? o : best)).value
@@ -1841,20 +1934,25 @@ export function OrderCheckout({
                           // speed on screen it is what gets charged, so the
                           // selected row shows it — otherwise it can sit a few
                           // cents off the summary's shipping line.
-                          const price =
-                            selected && priceIsCurrent && quote && quoteCurrency === currency
-                              ? fromMinorUnits(quote.lines.listShippingMinor, currency)
-                              : option.price;
+                          const fromQuote =
+                            selected && priceIsCurrent && quote != null && quoteCurrency === currency;
+                          const price = fromQuote
+                            ? fromMinorUnits(quote.lines.listShippingMinor, currency)
+                            : option.price;
+                          const loading = !fromQuote && option.loading;
+                          const unavailable = option.unavailable;
                           const Icon = SPEED_ICON[option.value] ?? Truck;
                           return (
                             <label
                               key={option.value}
                               className={cn(
-                                "group/speed relative flex cursor-pointer items-center gap-3 rounded-2xl bg-white px-3 py-3 text-sm ring-1 ring-inset transition duration-200 motion-reduce:transition-none",
+                                "group/speed relative flex items-center gap-3 rounded-2xl bg-white px-3 py-3 text-sm ring-1 ring-inset transition duration-200 motion-reduce:transition-none",
                                 "has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand-400",
-                                selected
-                                  ? "bg-brand-50/60 ring-transparent"
-                                  : "ring-ink-200 hover:-translate-y-px hover:shadow-soft hover:ring-ink-300",
+                                unavailable != null
+                                  ? "cursor-not-allowed opacity-60 ring-ink-200"
+                                  : selected
+                                    ? "cursor-pointer bg-brand-50/60 ring-transparent"
+                                    : "cursor-pointer ring-ink-200 hover:-translate-y-px hover:shadow-soft hover:ring-ink-300",
                               )}
                             >
                               {selected && (
@@ -1874,6 +1972,7 @@ export function OrderCheckout({
                                 type="radio"
                                 name="shipping-method"
                                 checked={selected}
+                                disabled={unavailable != null}
                                 onChange={() => setShipping(option.value)}
                                 className="sr-only"
                               />
@@ -1897,11 +1996,18 @@ export function OrderCheckout({
                                   )}
                                 </span>
                                 <span className="block text-xs text-ink-500">
-                                  {option.transit ?? "Delivery time confirmed at checkout"}
+                                  {unavailable ?? option.transit ?? "Delivery time confirmed at checkout"}
                                 </span>
                               </span>
                               <span className="relative flex shrink-0 items-center gap-2 text-sm font-semibold text-ink-800">
-                                {price == null ? (
+                                {loading ? (
+                                  <Loader2
+                                    aria-label="Checking price"
+                                    className="size-4 animate-spin text-ink-400 motion-reduce:animate-none"
+                                  />
+                                ) : unavailable != null ? (
+                                  "Unavailable"
+                                ) : price == null ? (
                                   "—"
                                 ) : price === 0 ? (
                                   "Free"
