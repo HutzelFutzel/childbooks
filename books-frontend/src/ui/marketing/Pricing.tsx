@@ -246,7 +246,7 @@ export function Pricing({
             </div>
             <div data-pricing-copy className="mt-6">
               <EditableLink
-                href="/print-pricing"
+                href="/pricing"
                 className="group inline-flex items-center gap-1.5 text-[15px] font-semibold text-brand-700 underline-offset-4 hover:underline"
               >
                 <T slot="pricing.compareLink" text={text} />

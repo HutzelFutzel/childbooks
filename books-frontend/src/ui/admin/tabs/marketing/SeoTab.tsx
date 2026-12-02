@@ -306,7 +306,32 @@ export function SeoTab() {
           value={draft.organization.name}
           onChange={(v) => set({ organization: { ...draft.organization, name: v } })}
         />
+        <Field
+          label="Company description"
+          hint="One or two plain, factual sentences: what you make, for whom, and where you ship. Search and AI answer engines quote this when they describe the brand. Blank uses the meta description."
+        >
+          <Textarea
+            rows={2}
+            value={draft.organization.description}
+            onChange={(e) => set({ organization: { ...draft.organization, description: e.target.value } })}
+          />
+        </Field>
+        <Grid cols={2}>
+          <TextField
+            label="Founding date"
+            placeholder="2025 or 2025-03"
+            value={draft.organization.foundingDate}
+            onChange={(v) => set({ organization: { ...draft.organization, foundingDate: v } })}
+          />
+          <TextField
+            label="Support email"
+            placeholder="hello@childbook.studio"
+            value={draft.organization.email}
+            onChange={(v) => set({ organization: { ...draft.organization, email: v } })}
+          />
+        </Grid>
         <Field label="Social / profile URLs" hint="One per line (schema.org sameAs).">
+
           <Textarea
             rows={3}
             value={sameAsText}

@@ -14,7 +14,7 @@ const COLUMNS = [
     title: "Storybook Studio",
     links: [
       { href: "/#how-it-works", label: "How it works" },
-      { href: "/#features", label: "Features" },
+      { href: "/#our-books", label: "Our books" },
       { href: "/pricing", label: "Plans & print pricing" },
       { href: "/studio", label: "Open the Studio" },
     ],

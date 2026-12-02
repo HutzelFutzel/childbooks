@@ -32,6 +32,8 @@ export function ArticleJsonLd({
     author: { "@type": "Person", name: post.author.name },
     publisher: {
       "@type": "Organization",
+      // Same node id the landing page's graph declares, so engines merge the two.
+      "@id": `${seo.siteUrl}/#organization`,
       name: seo.organization.name || branding.brandName,
       logo: logoUrl ? { "@type": "ImageObject", url: logoUrl } : undefined,
     },
