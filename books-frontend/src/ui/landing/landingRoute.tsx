@@ -84,7 +84,7 @@ export async function landingMetadata(locale: string, slug: string): Promise<Met
   const def = localeOrDefault(locale);
   const canonical = localeUrl(seo.siteUrl, def, `${LANDING_PATH_PREFIX}/${page.slug}`);
   const languages = landingHreflang(seo.siteUrl, index, page, publishedLocales());
-  const ogImage = meta.image?.imageUrl ?? branding.ogImage?.imageUrl;
+  const ogImage = meta.image?.imageUrl ?? branding.ogImage?.imageUrl ?? "/og-image.png";
   const ogAlt = meta.image?.alt || page.hero.title || meta.title;
   // The global switch wins (it's how staging stays out of search), then the
   // page's own opt-out.

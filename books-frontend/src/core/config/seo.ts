@@ -16,6 +16,16 @@ import { z } from "zod";
 export interface SeoOrganization {
   /** Legal / brand name used in Organization structured data. */
   name: string;
+  /**
+   * One or two plain sentences on what the company is and does. AI answer
+   * engines quote this when they describe the brand; blank falls back to the
+   * site description.
+   */
+  description: string;
+  /** ISO date (YYYY, YYYY-MM or YYYY-MM-DD) the company was founded; blank omits it. */
+  foundingDate: string;
+  /** Public support email for `contactPoint`; blank links the contact page only. */
+  email: string;
   /** Social / authoritative profile URLs (schema.org `sameAs`). */
   sameAs: string[];
 }
@@ -164,6 +174,9 @@ export function createDefaultSeoConfig(): SeoConfig {
     robots: { index: true, follow: true },
     organization: {
       name: "Childbook Studio",
+      description: "",
+      foundingDate: "",
+      email: "",
       sameAs: [],
     },
     verification: { google: "", bing: "" },
@@ -273,6 +286,15 @@ export function normalizeSeoConfig(input: unknown): SeoConfig {
     },
     organization: {
       name: str(org.name, d.organization.name, 200),
+      description: str(org.description, "", 500).trim(),
+      foundingDate: (() => {
+        const v = str(org.foundingDate, "", 10).trim();
+        return /^\d{4}(-\d{2}(-\d{2})?)?$/.test(v) ? v : "";
+      })(),
+      email: (() => {
+        const v = str(org.email, "", 200).trim();
+        return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ? v : "";
+      })(),
       sameAs: strArray(org.sameAs, 25),
     },
     verification: {
@@ -302,6 +324,9 @@ export const seoConfigSchema = z.object({
   organization: z
     .object({
       name: z.string().max(200),
+      description: z.string().max(500),
+      foundingDate: z.string().max(10),
+      email: z.string().max(200),
       sameAs: z.array(z.string()),
     })
     .partial()

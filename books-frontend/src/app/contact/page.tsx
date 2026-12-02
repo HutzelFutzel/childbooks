@@ -118,7 +118,7 @@ export default async function ContactPage() {
                 </li>
                 <li className="py-2.5">
                   <Link
-                    href="/print-pricing"
+                    href="/pricing"
                     className="group flex items-center justify-between font-medium text-ink-700 transition hover:text-brand-600"
                   >
                     <span>Print pricing, paper &amp; formats</span>

@@ -4,21 +4,26 @@
  *   yarn deploy               show what would ship, confirm, run the release, follow it
  *   yarn deploy --yes         skip the confirmation
  *   yarn deploy --dry-run     only show what would ship
- *   yarn deploy --no-watch    start it and return (follow it in the Actions tab)
+ *   yarn deploy --no-watch    release, but don't follow the backend deploy afterwards
  *   yarn deploy --redeploy    re-run the backend deploy of what is on main now
  *                             (e.g. to bind secrets just set with `yarn setSecrets`)
  *
- * Everything happens on GitHub (.github/workflows/release.yml): develop as it is
- * on GitHub is verified with the full CI, merged into main with a merge commit,
- * and the push to main deploys. This machine only presses the button, so a local
- * checkout on the wrong branch, with uncommitted files or unpushed commits,
- * cannot change what ships — it only gets a warning here.
+ * develop as it is on GitHub is verified with the full CI on GitHub
+ * (.github/workflows/release.yml). Only when that passes does this script merge
+ * exactly that commit into main (a merge commit, made in a throwaway worktree
+ * from GitHub's refs and proven identical to the verified tree) and push it with
+ * your own git credentials, no force. The push to main deploys. A local checkout
+ * on the wrong branch, with uncommitted files or unpushed commits, cannot change
+ * what ships — it only gets a warning here.
  *
  * Needs the GitHub CLI (`gh`), signed in (`gh auth login`).
  * The old local deploy (build and `firebase deploy` from this checkout,
  * bypassing every check) is `yarn deploy:local` — for emergencies only.
  */
 import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
 
 const ARGS = new Set(process.argv.slice(2));
@@ -70,9 +75,9 @@ async function findRun(workflow, since, branch) {
   return null;
 }
 
-async function watch(run, label) {
+async function watch(run, label, { always = false } = {}) {
   console.log(`\n${bold(label)}  ${dim(run.url)}`);
-  if (!WATCH) return true;
+  if (!WATCH && !always) return true;
   return sh("gh", ["run", "watch", String(run.databaseId), "--exit-status", "--interval", "10"], {
     allowFail: true,
     inherit: true,
@@ -150,14 +155,49 @@ sh("gh", [
 ]);
 const release = await findRun("release.yml", since, "develop");
 if (!release) fail("The release started, but its run did not show up. Check the Actions tab.");
-if (!(await watch(release, "Release (verify → merge)"))) {
-  fail("The release stopped before anything reached main. The run's log says why.");
+// Always followed, even with --no-watch: nothing merges until CI passes.
+if (!(await watch(release, "Release (verify)", { always: true }))) {
+  fail("CI did not pass, so nothing reached main. The run's log says why.");
 }
+
+// ---- Merge the verified commit into main and push ------------------------------------------
+
+/**
+ * Merge exactly `sha` into GitHub's main in a throwaway worktree, check the
+ * result is byte-for-byte the verified tree, and push without force. Your
+ * checkout, branch and working files are never touched.
+ */
+function promote(sha, count) {
+  sh("git", ["fetch", "--no-tags", "--quiet", "origin",
+    "+refs/heads/main:refs/remotes/origin/main", "+refs/heads/develop:refs/remotes/origin/develop"]);
+  const dir = mkdtempSync(join(tmpdir(), "childbooks-release-"));
+  // `fail()` exits the process, which skips `finally`: clean up on exit too.
+  const cleanup = () => {
+    sh("git", ["worktree", "remove", "--force", dir], { allowFail: true });
+    rmSync(dir, { recursive: true, force: true });
+  };
+  process.once("exit", cleanup);
+  try {
+    sh("git", ["worktree", "add", "--quiet", "--detach", dir, "origin/main"]);
+    const git = (args, opts) => sh("git", ["-C", dir, ...args], opts);
+    git(["merge", "--no-ff", "--no-edit", "-m", `Release develop@${sha.slice(0, 7)} (${count} commits)`, sha]);
+    if (!git(["diff", "--quiet", sha, "HEAD"], { allowFail: true }).ok) {
+      fail("The merge result differs from the verified commit. Nothing was pushed.");
+    }
+    // No force: if main moved since the release started, the push is refused.
+    git(["push", "--quiet", "origin", "HEAD:refs/heads/main"]);
+    return git(["rev-parse", "HEAD"]).out;
+  } finally {
+    process.off("exit", cleanup);
+    cleanup();
+  }
+}
+
+const merged = promote(develop, commits.length);
+console.log(`\nmain is now at ${bold(merged.slice(0, 7))}. The frontend rolls out through App Hosting; the rollout watch reports it.`);
 if (!WATCH) process.exit(0);
 
 // Follow the backend deploy the push to main started.
-const main = sh("git", ["ls-remote", "origin", "refs/heads/main"]).out.split(/\s/)[0];
-console.log(`\nmain is now at ${bold(main.slice(0, 7))}. The frontend rolls out through App Hosting; the rollout watch reports it.`);
 const deploy = await findRun("deploy.yml", since, "main");
 if (!deploy) {
   console.log(yellow("The backend deploy did not show up yet — check the Actions tab."));

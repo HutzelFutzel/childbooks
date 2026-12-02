@@ -24,7 +24,7 @@ const STEPS: {
     bodySlot: "how.step1.body",
     defaultTitle: "Shape your story",
     defaultBody:
-      "Choose a theme, add a few details about your child, and tell us what makes them special.",
+      "Write every word yourself, or give the AI a few guardrails and let it draft. Your child, friends and family can all star in the tale.",
   },
   {
     number: "02",
@@ -33,7 +33,7 @@ const STEPS: {
     bodySlot: "how.step2.body",
     defaultTitle: "Make it yours",
     defaultBody:
-      "Personalize your child’s name, appearance and key details. See a preview before you order.",
+      "Design your characters once, then illustrate every page in the style you love. Preview the whole book before you order.",
   },
   {
     number: "03",

@@ -20,6 +20,12 @@ const nextConfig: NextConfig = {
   // Landing-page illustrations are served from public Firebase Storage download
   // URLs (see functions/src/storage.ts `publicMediaUrl`). Allow next/image to
   // optimize them in prod, and the Storage emulator host in local dev.
+  // Legacy URLs, redirected permanently (308) at the routing layer: a page-level
+  // `permanentRedirect()` streams a 200 under the root `loading.tsx`, so crawlers
+  // would never see the redirect status. Query strings carry over automatically.
+  async redirects() {
+    return [{ source: "/print-pricing", destination: "/pricing", permanent: true }];
+  },
   images: {
     remotePatterns: [
       { protocol: "https", hostname: "firebasestorage.googleapis.com" },

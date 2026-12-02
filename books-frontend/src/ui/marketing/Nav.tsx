@@ -41,7 +41,7 @@ const GuestMigrationDialog = dynamic(
 // server and leave an empty gap.
 const DEV_BANNER_HEIGHT_PX = DEV_BANNER_HEIGHT_REM * 16;
 
-// Three focused top-margin destinations. Secondary anchors (Features, FAQ,
+// Three focused top-margin destinations. Secondary anchors (Our books, FAQ,
 // Contact, Legal) live on the page and in the Footer / mobile Table of Contents.
 const MARGIN_LINKS = [
   { href: "/#how-it-works", label: "How it works" },
@@ -50,7 +50,7 @@ const MARGIN_LINKS = [
 ] as const;
 
 const MOBILE_SECONDARY_LINKS = [
-  { href: "/#features", label: "Features" },
+  { href: "/#our-books", label: "Our books" },
   { href: "/#faq", label: "FAQ" },
   { href: "/contact", label: "Contact" },
 ] as const;
@@ -338,7 +338,7 @@ export function Nav({ siteName, logoUrl }: { siteName: string; logoUrl?: string 
                   })}
                 </nav>
 
-                {/* Secondary index row so FAQ/Features/Contact stay reachable on phones */}
+                {/* Secondary index row so FAQ/Our books/Contact stay reachable on phones */}
                 <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-ink-900/[0.08] pt-4">
                   {MOBILE_SECONDARY_LINKS.map((l) => (
                     <Link

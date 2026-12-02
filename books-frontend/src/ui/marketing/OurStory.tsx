@@ -3,6 +3,8 @@
 import { useRef } from "react";
 import { EditableImage } from "./EditableImage";
 import { EditableText } from "./EditableText";
+import { useEditMode } from "./editMode";
+import { PhotoFrame } from "../components/PhotoFrame";
 import { SectionEyebrow } from "./SectionEyebrow";
 import { BotanicalSprig, StorybookSparkle } from "./BotanicalSprigs";
 import type { SiteImageSlot } from "@/core/config/siteImages";
@@ -10,9 +12,6 @@ import type { SiteTextSlot } from "@/core/config/siteContent";
 import type { SiteImagesMap, SiteTextMap } from "./content";
 import { GSAP_BREAKPOINTS, gsap, useGSAP } from "./gsap";
 import { cn } from "../lib/cn";
-
-/** Same walnut as the bookcase posts so the two sections feel like one house. */
-const FRAME_WOOD = "#a47849";
 
 const FOUNDERS: {
   photoSlot: SiteImageSlot;
@@ -22,8 +21,8 @@ const FOUNDERS: {
   defaultName: string;
   defaultRole: string;
   defaultQuote: string;
-  /** Static resting tilt, applied on an inner element (GSAP only touches the outer one). */
-  tilt: string;
+  /** How far the frame hangs off level, in degrees. The hover swings it straight. */
+  rotate: number;
   /** Second frame hangs a little lower so the pair reads as hand-hung, not gridded. */
   offset: string;
 }[] = [
@@ -35,7 +34,7 @@ const FOUNDERS: {
     defaultName: "David",
     defaultRole: "Co-founder",
     defaultQuote: "“Every child deserves to see themselves inside a story worth keeping.”",
-    tilt: "-rotate-1 sm:-rotate-2",
+    rotate: -1.8,
     offset: "",
   },
   {
@@ -46,7 +45,7 @@ const FOUNDERS: {
     defaultName: "Sarah",
     defaultRole: "Co-founder",
     defaultQuote: "“Built for quiet bedtimes, curious questions, and years of re-reading.”",
-    tilt: "rotate-1 sm:rotate-2",
+    rotate: 1.6,
     offset: "mt-6 sm:mt-10",
   },
 ];
@@ -56,14 +55,15 @@ const FOUNDERS: {
  *
  * - Left (5 cols, first on mobile): eyebrow + rule, serif headline, narrative.
  * - Right (7 cols): the two founders as real photographs in walnut picture
- *   frames (the frames, mats, sprigs and the script `&` are HTML/SVG, so the
+ *   frames ({@link PhotoFrame}: real wood, mat and glass, with a hover that
+ *   swings the frame level; the sprigs and the script `&` are HTML/SVG, so the
  *   admin only ever uploads plain 4:5 portraits). The pair stays side by side
  *   even on a phone, with the `&` centred between them.
  * - Photos are real people, so the empty state is the standard placeholder and
  *   nothing is AI-generated.
- * - Each frame has two layers: an outer wrapper GSAP animates and an inner
- *   element that carries the static tilt, so the tween never fights a CSS
- *   transform.
+ * - GSAP animates the outer `figure`; the frame's own hang angle and hover
+ *   motion live inside {@link PhotoFrame}, so the tween never fights them.
+ *   The caption sits straight under the frame, like a label.
  * - Responsive GSAP (`gsap.matchMedia()`):
  *   - Desktop (`lg+`): copy staggers in, frames are hung one after the other,
  *     the `&` pops in, sprigs fade up.
@@ -72,6 +72,7 @@ const FOUNDERS: {
  */
 export function OurStory({ images, text }: { images: SiteImagesMap; text: SiteTextMap }) {
   const sectionRef = useRef<HTMLElement>(null);
+  const editing = useEditMode((s) => s.enabled);
 
   useGSAP(
     () => {
@@ -181,46 +182,45 @@ export function OurStory({ images, text }: { images: SiteImagesMap; text: SiteTe
                 const asset = images[f.photoSlot];
                 return (
                   <figure key={f.photoSlot} data-story-frame className={cn("relative", f.offset)}>
-                    <div className={f.tilt}>
-                      {/* Walnut frame → cream mat → portrait */}
-                      <div
-                        style={{ borderColor: FRAME_WOOD }}
-                        className="rounded-[3px] border-[7px] bg-[#fbf3ec] p-1.5 shadow-[0_18px_30px_-12px_rgba(60,38,18,0.45),inset_0_0_0_1px_rgba(0,0,0,0.12)] sm:border-[11px] sm:p-2.5"
-                      >
+                    <PhotoFrame
+                      rotate={f.rotate}
+                      // Hold still while an admin is dropping a photo onto it.
+                      interactive={!editing}
+                      media={
                         <EditableImage
                           slotId={f.photoSlot}
                           serverUrl={asset?.imageUrl}
                           alt={asset?.alt}
-                          className="rounded-none shadow-[inset_0_0_0_1px_rgba(0,0,0,0.08)]"
+                          className="rounded-none"
                         />
-                      </div>
-                      <figcaption className="mt-4 text-center">
+                      }
+                    />
+                    <figcaption className="mt-5 text-center">
+                      <EditableText
+                        slotId={f.quoteSlot}
+                        as="p"
+                        multiline
+                        defaultValue={f.defaultQuote}
+                        serverValue={text[f.quoteSlot]}
+                        className="font-hand mx-auto max-w-[17ch] text-[1.15rem] leading-[1.15] text-ink-800 sm:max-w-[22ch] sm:text-[1.45rem]"
+                      />
+                      <p className="mt-2 text-[13px] text-ink-600">
                         <EditableText
-                          slotId={f.quoteSlot}
-                          as="p"
-                          multiline
-                          defaultValue={f.defaultQuote}
-                          serverValue={text[f.quoteSlot]}
-                          className="font-hand mx-auto max-w-[17ch] text-[1.15rem] leading-[1.15] text-ink-800 sm:max-w-[22ch] sm:text-[1.45rem]"
+                          slotId={f.nameSlot}
+                          as="span"
+                          defaultValue={f.defaultName}
+                          serverValue={text[f.nameSlot]}
+                          className="font-editorial font-bold text-ink-900"
                         />
-                        <p className="mt-2 text-[13px] text-ink-600">
-                          <EditableText
-                            slotId={f.nameSlot}
-                            as="span"
-                            defaultValue={f.defaultName}
-                            serverValue={text[f.nameSlot]}
-                            className="font-editorial font-bold text-ink-900"
-                          />
-                          <span aria-hidden> · </span>
-                          <EditableText
-                            slotId={f.roleSlot}
-                            as="span"
-                            defaultValue={f.defaultRole}
-                            serverValue={text[f.roleSlot]}
-                          />
-                        </p>
-                      </figcaption>
-                    </div>
+                        <span aria-hidden> · </span>
+                        <EditableText
+                          slotId={f.roleSlot}
+                          as="span"
+                          defaultValue={f.defaultRole}
+                          serverValue={text[f.roleSlot]}
+                        />
+                      </p>
+                    </figcaption>
                   </figure>
                 );
               })}

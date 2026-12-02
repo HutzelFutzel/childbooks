@@ -60,6 +60,9 @@ export async function generateMetadata(): Promise<Metadata> {
       description:
         "Write, illustrate, and print custom children's picture books with AI.",
       type: "website",
+      // Child pages without their own image share the uploaded brand image, or
+      // the generated brand card (`/og-image.png`) when none is uploaded.
+      images: [branding.ogImage?.imageUrl ?? "/og-image.png"],
     },
     icons: branding.favicon?.imageUrl
       ? {

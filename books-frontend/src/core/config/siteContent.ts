@@ -52,12 +52,6 @@ export const SITE_TEXT_SLOTS = [
   "books.eyebrow",
   "books.heading",
   "books.subhead",
-  "books.cover1.title",
-  "books.cover1.subtitle",
-  "books.cover2.title",
-  "books.cover2.subtitle",
-  "books.cover3.title",
-  "books.cover3.subtitle",
   "books.pillar1.title",
   "books.pillar1.body",
   "books.pillar2.title",
@@ -235,7 +229,7 @@ export const SITE_TEXT_SLOT_META: Record<SiteTextSlot, SiteTextSlotMeta> = {
     section: "familiar",
     label: "Section intro copy",
     defaultValue:
-      "Your child becomes the heart of the story, alongside our lovable characters, in a beautifully illustrated adventure made just for them.",
+      "Your child is the heart of the story, and every character looks just the same from the first page to the last: same face, same style. One beautifully illustrated adventure, made just for them.",
     multiline: true,
   },
   "familiar.card1.title": {
@@ -260,7 +254,7 @@ export const SITE_TEXT_SLOT_META: Record<SiteTextSlot, SiteTextSlotMeta> = {
     slot: "familiar.card2.body",
     section: "familiar",
     label: "Feature card 2 subtitle",
-    defaultValue: "The same beloved characters throughout.",
+    defaultValue: "Every character looks the same on every page.",
   },
   "familiar.card3.title": {
     slot: "familiar.card3.title",
@@ -310,7 +304,7 @@ export const SITE_TEXT_SLOT_META: Record<SiteTextSlot, SiteTextSlotMeta> = {
     section: "how",
     label: "Step 01 body",
     defaultValue:
-      "Choose a theme, add a few details about your child, and tell us what makes them special.",
+      "Write every word yourself, or give the AI a few guardrails and let it draft. Your child, friends and family can all star in the tale.",
     multiline: true,
   },
   "how.step2.title": {
@@ -324,7 +318,7 @@ export const SITE_TEXT_SLOT_META: Record<SiteTextSlot, SiteTextSlotMeta> = {
     section: "how",
     label: "Step 02 body",
     defaultValue:
-      "Personalize your child’s name, appearance and key details. See a preview before you order.",
+      "Design your characters once, then illustrate every page in the style you love. Preview the whole book before you order.",
     multiline: true,
   },
   "how.step3.title": {
@@ -363,42 +357,6 @@ export const SITE_TEXT_SLOT_META: Record<SiteTextSlot, SiteTextSlotMeta> = {
     defaultValue:
       "Heart-warming adventures, beautifully illustrated, and personalized for your child.",
     multiline: true,
-  },
-  "books.cover1.title": {
-    slot: "books.cover1.title",
-    section: "books",
-    label: "Book 1 cover title",
-    defaultValue: "Oliver",
-  },
-  "books.cover1.subtitle": {
-    slot: "books.cover1.subtitle",
-    section: "books",
-    label: "Book 1 cover subtitle",
-    defaultValue: "and the Missing Star",
-  },
-  "books.cover2.title": {
-    slot: "books.cover2.title",
-    section: "books",
-    label: "Book 2 cover title",
-    defaultValue: "Sophia’s",
-  },
-  "books.cover2.subtitle": {
-    slot: "books.cover2.subtitle",
-    section: "books",
-    label: "Book 2 cover subtitle",
-    defaultValue: "Big Adventure",
-  },
-  "books.cover3.title": {
-    slot: "books.cover3.title",
-    section: "books",
-    label: "Book 3 cover title",
-    defaultValue: "Noah",
-  },
-  "books.cover3.subtitle": {
-    slot: "books.cover3.subtitle",
-    section: "books",
-    label: "Book 3 cover subtitle",
-    defaultValue: "Makes a Difference",
   },
   "books.pillar1.title": {
     slot: "books.pillar1.title",

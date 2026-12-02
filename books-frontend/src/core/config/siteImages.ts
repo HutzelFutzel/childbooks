@@ -303,10 +303,10 @@ export const SITE_IMAGE_SLOT_META: Record<SiteImageSlot, SiteImageSlotMeta> = {
     sizes: "(max-width: 768px) 82vw, 340px",
     fit: "cover",
     defaultAlt:
-      "Square storybook cover illustration of Hugo, Otto, Momo, and Scout under a starry indigo night sky with a warm lantern.",
-    hint: "Flat square cover. Title 'Oliver and the Missing Star' is rendered in HTML or set afterwards.",
+      "Oliver and the Missing Star: storybook cover showing Hugo, Otto, Momo, and Scout under a starry indigo night sky with a warm lantern.",
+    hint: "Flat square cover with the title 'Oliver and the Missing Star' painted into the artwork, as on the printed book. Nothing is laid over it on the page.",
     prompt:
-      "Full-bleed 1:1 square children’s book cover illustration. A magical twilight meadow under a deep indigo-blue starry sky. In the lower two-thirds of the frame, Hugo the hedgehog (coral pencil behind ear), Otto/Scott the otter (coral-red beanie), Momo the mole (red glasses, yellow scarf), and Scout the squirrel (teal scarf) gather closely around a glowing brass lantern on the mossy grass, looking up in wonder at a bright shooting star. Keep the top 25% an uncluttered deep-indigo night sky for title overlay. 1000×1000 px square WebP, full-bleed painting, no 3D mockup, zero text.",
+      "Full-bleed 1:1 square children’s book cover illustration. A magical twilight meadow under a deep indigo-blue starry sky. In the lower two-thirds of the frame, Hugo the hedgehog (coral pencil behind ear), Otto/Scott the otter (coral-red beanie), Momo the mole (red glasses, yellow scarf), and Scout the squirrel (teal scarf) gather closely around a glowing brass lantern on the mossy grass, looking up in wonder at a bright shooting star. Hand-lettered title “Oliver and the Missing Star” in the upper part of the cover, in the book's warm storybook lettering, clearly legible against the deep-indigo sky. 1000×1000 px square WebP, full-bleed painting, no 3D mockup; the title is the only text.",
   },
   "books.cover2": {
     slot: "books.cover2",
@@ -318,10 +318,10 @@ export const SITE_IMAGE_SLOT_META: Record<SiteImageSlot, SiteImageSlotMeta> = {
     sizes: "(max-width: 768px) 82vw, 340px",
     fit: "cover",
     defaultAlt:
-      "Square storybook cover illustration of Emma walking through a sunlit wildflower valley with Hugo, Otto, Momo, and Scout.",
-    hint: "Flat square cover. Title 'Sophia’s Big Adventure' is rendered in HTML or set afterwards.",
+      "Sophia’s Big Adventure: storybook cover showing Emma walking through a sunlit wildflower valley with Hugo, Otto, Momo, and Scout.",
+    hint: "Flat square cover with the title 'Sophia’s Big Adventure' painted into the artwork, as on the printed book. Nothing is laid over it on the page.",
     prompt:
-      "Full-bleed 1:1 square children’s book cover illustration. A bright morning path winding through rolling green hills, pastel wildflowers, and a fairytale castle on a distant sunlit ridge. In the lower two-thirds, Emma (six-year-old child in mustard pinafore) walks cheerfully down the path flanked by Hugo the hedgehog, Otto/Scott the otter (coral-red beanie), Momo the mole (red glasses, yellow scarf), and Scout the squirrel (teal scarf). Keep the top 25% an uncluttered morning sky for title overlay. 1000×1000 px square WebP, full-bleed painting, zero text.",
+      "Full-bleed 1:1 square children’s book cover illustration. A bright morning path winding through rolling green hills, pastel wildflowers, and a fairytale castle on a distant sunlit ridge. In the lower two-thirds, Emma (six-year-old child in mustard pinafore) walks cheerfully down the path flanked by Hugo the hedgehog, Otto/Scott the otter (coral-red beanie), Momo the mole (red glasses, yellow scarf), and Scout the squirrel (teal scarf). Hand-lettered title “Sophia’s Big Adventure” in the upper part of the cover, in the book's warm storybook lettering, clearly legible against the morning sky. 1000×1000 px square WebP, full-bleed painting, no 3D mockup; the title is the only text.",
   },
   "books.cover3": {
     slot: "books.cover3",
@@ -333,10 +333,10 @@ export const SITE_IMAGE_SLOT_META: Record<SiteImageSlot, SiteImageSlotMeta> = {
     sizes: "(max-width: 768px) 82vw, 340px",
     fit: "cover",
     defaultAlt:
-      "Square storybook cover illustration of Hugo, Otto, Momo, and Scout by a coastal lighthouse at sunset.",
-    hint: "Flat square cover. Title 'Noah Makes a Difference' is rendered in HTML or set afterwards.",
+      "Noah Makes a Difference: storybook cover showing Hugo, Otto, Momo, and Scout by a coastal lighthouse at sunset.",
+    hint: "Flat square cover with the title 'Noah Makes a Difference' painted into the artwork, as on the printed book. Nothing is laid over it on the page.",
     prompt:
-      "Full-bleed 1:1 square children’s book cover illustration. A serene coastal bluff at golden hour overlooking a calm harbour and a warm white-and-terracotta lighthouse in the distance. In the lower two-thirds, Hugo the hedgehog, Otto/Scott the otter (coral-red beanie), Momo the mole (red glasses, yellow scarf), and Scout the squirrel (teal scarf) sit together on the grassy cliff edge watching a small wooden sailboat on the shimmering water. Keep the top 25% a clean sunset sky for title overlay. 1000×1000 px square WebP, full-bleed painting, zero text.",
+      "Full-bleed 1:1 square children’s book cover illustration. A serene coastal bluff at golden hour overlooking a calm harbour and a warm white-and-terracotta lighthouse in the distance. In the lower two-thirds, Hugo the hedgehog, Otto/Scott the otter (coral-red beanie), Momo the mole (red glasses, yellow scarf), and Scout the squirrel (teal scarf) sit together on the grassy cliff edge watching a small wooden sailboat on the shimmering water. Hand-lettered title “Noah Makes a Difference” in the upper part of the cover, in the book's warm storybook lettering, clearly legible against the sunset sky. 1000×1000 px square WebP, full-bleed painting, no 3D mockup; the title is the only text.",
   },
   "founder.photo1": {
     slot: "founder.photo1",

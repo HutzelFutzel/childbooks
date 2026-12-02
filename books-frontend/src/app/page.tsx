@@ -16,7 +16,6 @@ import { DEFAULT_LOCALE } from "../core/i18n/locales";
 import { buildDisplayStories, sameLanguage } from "../core/config/customerStories";
 import { StoryTranslationEnsure } from "../ui/marketing/StoryTranslationEnsure";
 import { getLegalConfig } from "../server/legal";
-import { getLandingFooterLinks } from "../server/landingPages";
 import { buildLandingPrintPricing } from "../ui/marketing/printOffers";
 import { Nav } from "../ui/marketing/Nav";
 import { Hero } from "../ui/marketing/Hero";
@@ -52,7 +51,8 @@ function safeUrl(url: string): URL | undefined {
 export async function generateMetadata(): Promise<Metadata> {
   const [seo, branding] = await Promise.all([getSeoConfig(), getBrandingConfig()]);
   const canonical = `${seo.siteUrl}${seo.canonicalPath}`;
-  const ogImage = branding.ogImage?.imageUrl;
+  // No uploaded share image → the generated brand card, so links never share blank.
+  const ogImage = branding.ogImage?.imageUrl ?? `${seo.siteUrl}/og-image.png`;
   const ogAlt = branding.ogImage?.alt || seo.titleDefault;
 
   return {
@@ -73,14 +73,14 @@ export async function generateMetadata(): Promise<Metadata> {
       title: seo.titleDefault,
       description: seo.description,
       url: canonical,
-      images: ogImage ? [{ url: ogImage, alt: ogAlt }] : undefined,
+      images: [{ url: ogImage, alt: ogAlt, ...(branding.ogImage ? {} : { width: 1200, height: 630 }) }],
     },
     twitter: {
       card: seo.twitterCard,
       site: seo.twitterHandle || undefined,
       title: seo.titleDefault,
       description: seo.description,
-      images: ogImage ? [ogImage] : undefined,
+      images: [ogImage],
     },
     verification: {
       google: seo.verification.google || undefined,
@@ -105,7 +105,6 @@ export default async function Home() {
     getPublicProducts(),
     getPricingSettings(),
     getCustomerStories(),
-    getLandingFooterLinks(),
   ]);
   // The page language. NOT `getLocale()`: reading the request's cookie/headers would
   // make this page dynamic and end its ISR (`revalidate`). Visitors get the default
@@ -126,7 +125,7 @@ export default async function Home() {
 
   return (
     <>
-      <JsonLd seo={seo} branding={branding} plans={plans} print={print} images={images} />
+      <JsonLd seo={seo} branding={branding} plans={plans} print={print} images={images} text={text} />
       <Nav siteName={branding.brandName} logoUrl={logoUrl} />
       <main>
         <Hero images={images} text={text} />
