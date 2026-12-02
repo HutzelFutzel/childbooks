@@ -1839,6 +1839,16 @@ export function OrderCheckout({
                       <div className="space-y-2" role="radiogroup" aria-label="Delivery speed">
                         {shippingChoices.map((option) => {
                           const selected = shipping === option.value;
+                          // The rows are the published rate table, measured ahead
+                          // of time; the order is priced by a live provider quote
+                          // for this exact address. Once that quote is in for the
+                          // speed on screen it is what gets charged, so the
+                          // selected row shows it — otherwise it can sit a few
+                          // cents off the summary's shipping line.
+                          const price =
+                            selected && priceIsCurrent && quote && quoteCurrency === currency
+                              ? fromMinorUnits(quote.lines.listShippingMinor, currency)
+                              : option.price;
                           const Icon = SPEED_ICON[option.value] ?? Truck;
                           return (
                             <label
@@ -1895,12 +1905,12 @@ export function OrderCheckout({
                                 </span>
                               </span>
                               <span className="relative flex shrink-0 items-center gap-2 text-sm font-semibold text-ink-800">
-                                {option.price == null ? (
+                                {price == null ? (
                                   "—"
-                                ) : option.price === 0 ? (
+                                ) : price === 0 ? (
                                   "Free"
                                 ) : (
-                                  <AnimatedMoney value={option.price} currency={currency} />
+                                  <AnimatedMoney value={price} currency={currency} />
                                 )}
                                 <AnimatePresence initial={false}>
                                   {selected && (
