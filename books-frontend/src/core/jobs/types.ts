@@ -67,6 +67,12 @@ export interface JobLease {
    */
   expanded?: boolean;
   /**
+   * Server-written at expansion: `"quick"` puts this job's image tasks on the
+   * quick lane (portraits, small redraws) instead of behind whole books. Absent
+   * means the default queue for its kind.
+   */
+  lane?: "quick";
+  /**
    * Server-written: the Spark estimate each task in this batch was checked
    * against at expand time. Recorded next to the eventual charge on the action
    * run, so a quote that systematically undershoots is visible instead of only
