@@ -62,6 +62,7 @@
     "deploy:local": "node scripts/deploy.mjs",
     "setSecrets": "node scripts/set-secrets.mjs",
     "setSecrets:status": "node scripts/set-secrets.mjs status",
+    "secrets:bootstrap": "node scripts/secrets-bootstrap.mjs",
     "setCors": "node scripts/set-cors.mjs",
     "setCors:check": "node scripts/set-cors.mjs --check",
     "deploy:functions": "yarn build:functions && firebase deploy --only functions",
