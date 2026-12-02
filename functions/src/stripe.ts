@@ -93,11 +93,12 @@ import {
   effectivePrintDiscountPct,
   planEntitlements,
 } from "../../books-frontend/src/core/config/entitlements";
-import type {
-  AddressValidation,
-  FulfillmentOrder,
-  OrderDraft,
-  ShippingMethod,
+import {
+  SHIPPING_METHODS,
+  type AddressValidation,
+  type FulfillmentOrder,
+  type OrderDraft,
+  type ShippingMethod,
 } from "../../books-frontend/src/core/fulfillment/types";
 import {
   activeBillingEnv,
@@ -2847,6 +2848,127 @@ export function registerStripeUserRoutes(app: Express): void {
       }
       console.error("[stripe] quote failed", err);
       clientError(res, "We couldn't price this destination.", 500);
+    }
+  });
+
+  // Shipping for every delivery speed the picker shows, for THIS address — so
+  // each option carries the number the order will be charged rather than the
+  // published table estimate, which drifts by a few cents under passthrough.
+  //
+  // Each speed goes through `priceRetailOrder`, the same path `/checkout/quote`
+  // charges from, so the selected speed's price here and the shipping line of
+  // its full quote are one calculation. Nothing is saved: this is a preview, and
+  // the full quote for the chosen speed is still what checkout charges.
+  app.post("/checkout/shipping-options", json, async (req: AuthedRequest, res: Response) => {
+    try {
+      const uid = req.uid!;
+      const body = (req.body ?? {}) as {
+        productSku?: string;
+        variant?: VariantSelection;
+        copies?: number;
+        pageCount?: number;
+        methods?: unknown;
+        destinationCountry?: string;
+        line1?: string;
+        line2?: string;
+        city?: string;
+        state?: string;
+        postalCode?: string;
+      };
+      if (!body.productSku || !body.city || !body.postalCode || !body.destinationCountry) {
+        clientError(res, "A destination (city, postal code, country) is required.");
+        return;
+      }
+      // Known speeds only, each once: this fans out to the provider per entry.
+      const methods = SHIPPING_METHODS.filter(
+        (m) => Array.isArray(body.methods) && body.methods.includes(m),
+      );
+      if (methods.length === 0) {
+        clientError(res, "No delivery speeds to price.");
+        return;
+      }
+      const destinationCountry = body.destinationCountry.trim().toUpperCase();
+      const [config, settings] = await Promise.all([getProductsConfig(), getPricingSettings()]);
+      const resolved = resolvePrintOrder({
+        products: config.products,
+        productSku: body.productSku,
+        variant: body.variant,
+        activeOnly: true,
+      });
+      if (!resolved) {
+        clientError(res, "This product isn't available.", 404);
+        return;
+      }
+      const { product, variant, printSku } = resolved;
+      const currency = currencyForMarket(
+        destinationCountry,
+        settings.currencies,
+        settings.baseCurrency,
+      ) as CurrencyCode;
+      const copies = Math.max(1, Math.floor(body.copies || 1));
+      const plan = planPageCount(
+        Math.max(1, Math.floor(body.pageCount || product.conditions.pages.min)),
+        product.conditions.pages,
+      );
+      if (plan.status === "too-long") {
+        clientError(
+          res,
+          `This product takes up to ${product.conditions.pages.max} pages — pick a binding that holds a longer book.`,
+        );
+        return;
+      }
+      const activePlan = await resolveActivePlan(uid);
+      const address = {
+        line1: body.line1,
+        line2: body.line2 ?? null,
+        townOrCity: body.city,
+        stateOrCounty: body.state ?? null,
+        postalOrZipCode: body.postalCode,
+      };
+
+      const options = await Promise.all(
+        methods.map(async (method) => {
+          try {
+            const refusal = await shippingRefusal(product, {
+              country: destinationCountry,
+              region: body.state,
+              method,
+              stage: "quote",
+            });
+            if (refusal) return { method, available: false as const, message: refusal };
+            const priced = await priceRetailOrder({
+              product,
+              variant,
+              printSku,
+              settings,
+              activePlan,
+              copies,
+              pages: plan.printed,
+              currency,
+              shippingMethod: method,
+              destinationCountry,
+              address,
+            });
+            return {
+              method,
+              available: true as const,
+              shippingMinor: toMinor(priced.shippingCharged, currency),
+            };
+          } catch (err) {
+            if (err instanceof PricingUnavailableError) {
+              return { method, available: false as const, message: err.clientMessage };
+            }
+            // A hiccup on one speed shouldn't blank the others: the picker
+            // falls back to the published estimate for this row.
+            console.warn(`[stripe] shipping option ${method} failed`, err);
+            return { method, available: null, message: null };
+          }
+        }),
+      );
+      res.json({ currency, options });
+    } catch (err) {
+      console.error("[stripe] shipping options failed", err);
+      clientError(res, "We couldn't price delivery to this destination.", 500);
     }
   });
 

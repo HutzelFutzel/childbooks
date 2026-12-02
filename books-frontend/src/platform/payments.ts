@@ -257,6 +257,41 @@ export async function fetchPrintQuote(input: {
   return (await res.json()) as PrintQuoteView;
 }
 
+/** One delivery speed priced for a specific address. */
+export type ShippingOptionQuote =
+  | { method: ShippingMethod; available: true; shippingMinor: number }
+  /** The provider or our policy won't ship this speed here; `message` says why. */
+  | { method: ShippingMethod; available: false; message: string }
+  /** Pricing this speed failed for a transient reason: fall back to the estimate. */
+  | { method: ShippingMethod; available: null; message: null };
+
+/**
+ * What each delivery speed costs for this exact address, priced the way the
+ * full quote prices it — so the picker shows what the order will be charged.
+ * A preview only: nothing is saved, and checkout still charges the full quote.
+ */
+export async function fetchShippingOptions(input: {
+  productSku: string;
+  variant?: VariantSelection;
+  copies: number;
+  pageCount: number;
+  methods: ShippingMethod[];
+  destinationCountry: string;
+  line1?: string;
+  line2?: string;
+  city: string;
+  state?: string;
+  postalCode: string;
+}): Promise<{ currency: string; options: ShippingOptionQuote[] }> {
+  const res = await backendFetch("/checkout/shipping-options", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) throw new Error(await errorMessage(res, "We couldn't price delivery to this destination."));
+  return (await res.json()) as { currency: string; options: ShippingOptionQuote[] };
+}
+
 /**
  * Reorder a previously paid print order. The backend reuses the hosted print
  * files from the original payment and reprices at today's catalog price, so no
