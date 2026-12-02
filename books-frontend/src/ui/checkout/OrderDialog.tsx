@@ -653,8 +653,12 @@ export function OrderCheckout({
       (!regionRequired || region.trim()),
   );
 
-  // Price every speed the picker offers, for this exact address, in one go —
+  // Price every speed the picker offers, for this destination, in one call —
   // so the rows show what the order will cost rather than the table estimate.
+  // Only what moves a shipping price is in the signature: country, state,
+  // postcode and the parcel. Editing the street or the city doesn't re-ask (the
+  // city is still sent, it just never changes the answer); the full quote
+  // re-runs on those anyway, because that's where the address is checked.
   const offeredMethods = useMemo(() => tableChoices.map((o) => o.value), [tableChoices]);
   const ratesSig = JSON.stringify([
     product.sku,
@@ -662,11 +666,8 @@ export function OrderCheckout({
     copies,
     pageCount,
     country,
-    line1.trim(),
-    line2.trim(),
-    city.trim(),
     region.trim(),
-    postal.trim(),
+    postal.trim().toUpperCase(),
     offeredMethods,
   ]);
   const ratesCurrent = liveRates != null && liveRates.sig === ratesSig;
@@ -684,8 +685,6 @@ export function OrderCheckout({
           pageCount,
           methods: offeredMethods,
           destinationCountry: country,
-          line1,
-          line2,
           city,
           state: region,
           postalCode: postal,

@@ -266,8 +266,9 @@ export type ShippingOptionQuote =
   | { method: ShippingMethod; available: null; message: null };
 
 /**
- * What each delivery speed costs for this exact address, priced the way the
- * full quote prices it — so the picker shows what the order will be charged.
+ * What each delivery speed costs to this destination, in one provider call and
+ * priced the way the full quote prices it — so the picker shows what the order
+ * will be charged. Needs no street: the street doesn't move a shipping price.
  * A preview only: nothing is saved, and checkout still charges the full quote.
  */
 export async function fetchShippingOptions(input: {
@@ -277,9 +278,8 @@ export async function fetchShippingOptions(input: {
   pageCount: number;
   methods: ShippingMethod[];
   destinationCountry: string;
-  line1?: string;
-  line2?: string;
-  city: string;
+  /** Sent because the provider takes it; the price is set by postcode and state. */
+  city?: string;
   state?: string;
   postalCode: string;
 }): Promise<{ currency: string; options: ShippingOptionQuote[] }> {

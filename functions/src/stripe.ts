@@ -54,8 +54,11 @@ import {
   TAX_ID_REQUIRED,
 } from "../../books-frontend/src/core/config/countries";
 import {
+  canConvertCurrency,
+  chargedShippingFor,
   computeAtCostOrder,
   computeMargin,
+  convertCostAmount,
   convertPriceAmount,
   defaultShippingMethod,
   destinationPolicyFor,
@@ -2851,17 +2854,19 @@ export function registerStripeUserRoutes(app: Express): void {
     }
   });
 
-  // Shipping for every delivery speed the picker shows, for THIS address — so
-  // each option carries the number the order will be charged rather than the
+  // Shipping for every delivery speed the picker shows, for THIS destination —
+  // so each option carries the number the order will be charged rather than the
   // published table estimate, which drifts by a few cents under passthrough.
   //
-  // Each speed goes through `priceRetailOrder`, the same path `/checkout/quote`
-  // charges from, so the selected speed's price here and the shipping line of
-  // its full quote are one calculation. Nothing is saved: this is a preview, and
-  // the full quote for the chosen speed is still what checkout charges.
+  // ONE provider call prices every speed (`/shipping-options/`), and it needs
+  // only country, state, city and postcode: the street doesn't move the price,
+  // so the picker only asks again when one of those, or the book, changes.
+  // The provider figure goes through `chargedShippingFor`, the same conversion
+  // the order quote's shipping line uses. Nothing is saved: this is a preview,
+  // and checkout still charges the full quote for the chosen speed. Run
+  // `yarn probe:shipping` to confirm the two provider endpoints agree.
   app.post("/checkout/shipping-options", json, async (req: AuthedRequest, res: Response) => {
     try {
-      const uid = req.uid!;
       const body = (req.body ?? {}) as {
         productSku?: string;
         variant?: VariantSelection;
@@ -2869,17 +2874,14 @@ export function registerStripeUserRoutes(app: Express): void {
         pageCount?: number;
         methods?: unknown;
         destinationCountry?: string;
-        line1?: string;
-        line2?: string;
         city?: string;
         state?: string;
         postalCode?: string;
       };
-      if (!body.productSku || !body.city || !body.postalCode || !body.destinationCountry) {
-        clientError(res, "A destination (city, postal code, country) is required.");
+      if (!body.productSku || !body.postalCode || !body.destinationCountry) {
+        clientError(res, "A destination (postal code, country) is required.");
         return;
       }
-      // Known speeds only, each once: this fans out to the provider per entry.
       const methods = SHIPPING_METHODS.filter(
         (m) => Array.isArray(body.methods) && body.methods.includes(m),
       );
@@ -2888,7 +2890,11 @@ export function registerStripeUserRoutes(app: Express): void {
         return;
       }
       const destinationCountry = body.destinationCountry.trim().toUpperCase();
-      const [config, settings] = await Promise.all([getProductsConfig(), getPricingSettings()]);
+      const [config, settings, shippingSettings] = await Promise.all([
+        getProductsConfig(),
+        getPricingSettings(),
+        getShippingSettings(),
+      ]);
       const resolved = resolvePrintOrder({
         products: config.products,
         productSku: body.productSku,
@@ -2899,7 +2905,7 @@ export function registerStripeUserRoutes(app: Express): void {
         clientError(res, "This product isn't available.", 404);
         return;
       }
-      const { product, variant, printSku } = resolved;
+      const { product, printSku } = resolved;
       const currency = currencyForMarket(
         destinationCountry,
         settings.currencies,
@@ -2910,61 +2916,65 @@ export function registerStripeUserRoutes(app: Express): void {
         Math.max(1, Math.floor(body.pageCount || product.conditions.pages.min)),
         product.conditions.pages,
       );
-      if (plan.status === "too-long") {
-        clientError(
-          res,
-          `This product takes up to ${product.conditions.pages.max} pages — pick a binding that holds a longer book.`,
-        );
+      // Every row falls back to the published estimate; the full quote will
+      // explain whatever made this unpriceable.
+      const unknown = () => res.json({ currency, options: methods.map((method) => ({ method, available: null, message: null })) });
+      const provider = fulfillmentProvider();
+      if (plan.status === "too-long" || product.provider.id !== "lulu" || !provider.shippingOptions) {
+        unknown();
         return;
       }
-      const activePlan = await resolveActivePlan(uid);
-      const address = {
-        line1: body.line1,
-        line2: body.line2 ?? null,
-        townOrCity: body.city,
-        stateOrCounty: body.state ?? null,
-        postalOrZipCode: body.postalCode,
-      };
 
-      const options = await Promise.all(
-        methods.map(async (method) => {
-          try {
-            const refusal = await shippingRefusal(product, {
-              country: destinationCountry,
-              region: body.state,
-              method,
-              stage: "quote",
-            });
-            if (refusal) return { method, available: false as const, message: refusal };
-            const priced = await priceRetailOrder({
-              product,
-              variant,
-              printSku,
-              settings,
-              activePlan,
-              copies,
-              pages: plan.printed,
-              currency,
-              shippingMethod: method,
-              destinationCountry,
-              address,
-            });
-            return {
-              method,
-              available: true as const,
-              shippingMinor: toMinor(priced.shippingCharged, currency),
-            };
-          } catch (err) {
-            if (err instanceof PricingUnavailableError) {
-              return { method, available: false as const, message: err.clientMessage };
-            }
-            // A hiccup on one speed shouldn't blank the others: the picker
-            // falls back to the published estimate for this row.
-            console.warn(`[stripe] shipping option ${method} failed`, err);
-            return { method, available: null, message: null };
-          }
-        }),
-      );
+      const [refusals, offered] = await Promise.all([
+        Promise.all(
+          methods.map((method) =>
+            shippingRefusal(product, { country: destinationCountry, region: body.state, method, stage: "quote" }),
+          ),
+        ),
+        provider
+          .shippingOptions({
+            productSku: printSku,
+            pageCount: plan.printed,
+            copies,
+            destinationCountry,
+            destinationState: body.state?.trim() || undefined,
+            destinationCity: body.city?.trim() || undefined,
+            destinationPostalCode: body.postalCode.trim(),
+          })
+          .catch((err: unknown) => {
+            console.warn("[stripe] shipping options unavailable", err);
+            return null;
+          }),
+      ]);
+      if (!offered) {
+        unknown();
+        return;
+      }
+
+      const options = methods.map((method, i) => {
+        const refusal = refusals[i];
+        if (refusal) return { method, available: false as const, message: refusal };
+        const found = offered.find((o) => o.method === method);
+        // Not among what the provider runs to this postcode for this parcel.
+        if (!found) {
+          return {
+            method,
+            available: false as const,
+            message: "Not available for this address and quantity.",
+          };
+        }
+        const amount = Number(found.cost?.amount);
+        if (!found.cost || !Number.isFinite(amount) || amount <= 0 || !canConvertCurrency(settings, found.cost.currency)) {
+          return { method, available: null, message: null };
+        }
+        const costInCostCurrency = convertCostAmount(settings, amount, found.cost.currency, product.cost.currency);
+        const { shippingCharged } = chargedShippingFor(product, settings, shippingSettings, costInCostCurrency, {
+          currency,
+          copies,
+          method,
+        });
+        return { method, available: true as const, shippingMinor: toMinor(shippingCharged, currency) };
+      });
       res.json({ currency, options });
     } catch (err) {
       console.error("[stripe] shipping options failed", err);
