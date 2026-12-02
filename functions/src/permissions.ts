@@ -501,6 +501,9 @@ const ROUTE_RULES: RouteRule[] = [
   // and print-provider ops are "dangerous" (T1 + T2, per the explicit call
   // that T2 can flip billing envs and approve held payouts).
   { test: /^\/admin\/health$/, gate: capability("secrets") },
+  // Reading key status and changing keys — T1 only (the handlers additionally
+  // require a fresh sign-in for every write; see secretsAdmin.ts).
+  { test: /^\/admin\/secrets(\/|$)/, gate: capability("secrets") },
   { test: /^\/admin\/runtime$/, gate: capability("dangerous") },
   { test: /^\/admin\/readiness$/, gate: capability("dangerous") },
   { test: /^\/admin\/print\/webhooks(\/|$)/, gate: capability("dangerous") },

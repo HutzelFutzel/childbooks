@@ -42,6 +42,7 @@ import { registerAdminRoutes } from "./admin";
 import { registerGdprRoutes } from "./gdpr";
 import { registerGeoRoutes } from "./geo";
 import { registerHealthRoutes } from "./health";
+import { registerSecretsAdminRoutes } from "./secretsAdmin";
 import { registerRenderRoutes } from "./renders";
 import { registerRenderJobRoutes } from "./renderJobs";
 import { registerReleaseNotesRoute } from "./releaseNotes";
@@ -248,6 +249,7 @@ export function createApp(): Express {
   registerSessionRoutes(app);
   registerGdprRoutes(app);
   registerHealthRoutes(app);
+  registerSecretsAdminRoutes(app);
   registerRenderRoutes(app);
   // Server-side rendering: `/account/...` for the owner who asked for it, and
   // `/internal/render/...` for headless Chrome, which has no session and is
