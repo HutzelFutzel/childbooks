@@ -12,11 +12,13 @@ import { useConsentStore } from "../../state/consentStore";
 import { legalUrlByRole, visibleLegalLinks } from "../../core/config/legal";
 import { useDialogFocus } from "../lib/dialogFocus";
 import { endpaperLift } from "../lib/motion";
+import { cn } from "../lib/cn";
+import { panelSurface } from "../layout/dock/panel";
 
 /**
- * In-app contact modal styled as an editorial "Reader's Postcard":
- * - Cream paper surface (`bg-canvas`) with a 3px coral head-band and ink hairline
- * - Hugo the Hedgehog correspondence stamp in the header (configurable in Admin → Branding)
+ * In-app contact modal, in the same panel skin as the app bar's menus:
+ * - Paper surface and the shared head anatomy (tile, title, one line)
+ * - Hugo the Hedgehog as the head's tile (configurable in Admin → Branding)
  * - Interactive topic chips and stationery inputs inside `ContactForm`
  * - Colophon footer for legal policies and cookie preferences
  */
@@ -70,42 +72,28 @@ export function ContactDialog() {
             initial="hidden"
             animate="show"
             exit="exit"
-            className="relative z-10 flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-ink-900/14 bg-canvas shadow-lifted outline-none"
+            className={cn("relative z-10 flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden outline-none", panelSurface)}
           >
-            {/* 3px coral endpaper head-band */}
-            <div aria-hidden className="h-[3px] w-full shrink-0 bg-brand-600" />
-
-            {/* Postcard header with Hugo mascot standing directly on the paper rule */}
-            <div className="flex shrink-0 items-center justify-between gap-4 border-b border-ink-900/[0.08] px-5 py-3.5 sm:px-6">
-              <div className="flex min-w-0 items-center gap-3.5">
-                <ContactMascot size="md" className="-my-1" />
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-brand-600">
-                      Studio Correspondence
-                    </span>
-                    <span className="inline-flex items-center gap-1 rounded-full bg-ink-900/[0.05] px-2 py-0.5 text-[10px] font-medium text-ink-600">
-                      <Clock className="size-2.5 text-brand-600" />
-                      Usually 2–4h reply
-                    </span>
-                  </div>
-                  <h2
-                    id={titleId}
-                    className="mt-0.5 truncate font-display text-lg font-medium tracking-[-0.01em] text-ink-900 sm:text-xl"
-                  >
-                    Write to Hugo &amp; the team
-                  </h2>
-                  <p className="truncate text-xs text-ink-500">
-                    Questions about your book, an order, or your account — right from here.
-                  </p>
-                </div>
+            {/* Head: same anatomy as every panel (see layout/dock/panel.tsx), Hugo as its tile. */}
+            <div className="flex shrink-0 items-center gap-3 border-b border-ink-900/[0.08] py-3 pl-4 pr-3 sm:pl-5">
+              <ContactMascot size="sm" className="shrink-0" />
+              <div className="min-w-0 flex-1">
+                <h2
+                  id={titleId}
+                  className="truncate font-display text-[16px] font-semibold leading-snug tracking-[-0.01em] text-ink-900"
+                >
+                  Write to Hugo and the team
+                </h2>
+                <p className="flex items-center gap-1 truncate text-[12.5px] leading-snug text-ink-500">
+                  <Clock aria-hidden className="size-3 shrink-0" />
+                  Real people, reply in 2–4 hours
+                </p>
               </div>
-
               <button
                 type="button"
                 onClick={close}
                 aria-label="Close"
-                className="flex size-8 shrink-0 items-center justify-center self-start rounded-full text-ink-400 transition hover:bg-ink-900/[0.06] hover:text-ink-800 focus-visible:outline-2 focus-visible:outline-ink-900"
+                className="flex size-8 shrink-0 items-center justify-center rounded-full text-ink-400 transition hover:bg-ink-900/[0.06] hover:text-ink-800 focus-visible:outline-2 focus-visible:outline-ink-900"
               >
                 <X className="size-4.5" />
               </button>

@@ -1125,7 +1125,7 @@ function ChatHead({ project, journey }: { project: Project; journey: ChatJourney
   return (
     <div className={cn("flex h-12 shrink-0 items-center justify-between gap-2 px-3.5", bookBarSurface)}>
       <span className="inline-flex min-w-0 items-center gap-2 font-display text-[14px] font-medium tracking-[-0.01em] text-ink-800">
-        <span aria-hidden className="flex size-6 shrink-0 items-center justify-center rounded-[7px] bg-magic-100 text-magic-600 ring-1 ring-inset ring-magic-200">
+        <span aria-hidden className="flex size-6 shrink-0 items-center justify-center rounded-[7px] bg-magic-100 text-magic-700 ring-1 ring-inset ring-magic-300/60">
           <MessagesSquare className="size-3.5" />
         </span>
         <span className="truncate">{t("conversation")}</span>

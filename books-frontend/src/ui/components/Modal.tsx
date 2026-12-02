@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { X } from "lucide-react";
 import { cn } from "../lib/cn";
 import { useDialogFocus } from "../lib/dialogFocus";
+import { PanelHead, panelSurface, type PanelTone } from "../layout/dock/panel";
 
 export interface ModalProps {
   open: boolean;
@@ -13,9 +14,17 @@ export interface ModalProps {
   footer?: React.ReactNode;
   /** max-width class, e.g. "max-w-lg". */
   size?: string;
+  /**
+   * An icon for the head. With it the dialog wears the app bar's panel skin
+   * (paper, ink hairline, icon tile + title + one line) — see `dock/panel.tsx`.
+   */
+  icon?: React.ReactNode;
+  iconTone?: PanelTone;
+  subtitle?: React.ReactNode;
 }
 
-export function Modal({ open, onClose, title, children, footer, size = "max-w-lg" }: ModalProps) {
+export function Modal({ open, onClose, title, children, footer, size = "max-w-lg", icon, iconTone, subtitle }: ModalProps) {
+  const paper = Boolean(icon);
   const titleId = useId();
   // Focus management: initial focus inside, Tab trapped, focus restored on close.
   const panelRef = useDialogFocus<HTMLDivElement>(open);
@@ -57,7 +66,8 @@ export function Modal({ open, onClose, title, children, footer, size = "max-w-lg
             aria-labelledby={title ? titleId : undefined}
             tabIndex={-1}
             className={cn(
-              "relative z-10 flex max-h-[90vh] w-full flex-col overflow-hidden rounded-3xl bg-white shadow-lifted outline-none",
+              "relative z-10 flex max-h-[90vh] w-full flex-col overflow-hidden outline-none",
+              paper ? panelSurface : "rounded-3xl bg-white shadow-lifted",
               size,
             )}
             initial={{ opacity: 0, y: 8, scale: 0.96 }}
@@ -65,7 +75,18 @@ export function Modal({ open, onClose, title, children, footer, size = "max-w-lg
             exit={{ opacity: 0, y: 8, scale: 0.96 }}
             transition={{ type: "spring", stiffness: 320, damping: 28 }}
           >
-            {title ? (
+            {title && paper ? (
+              <div className="flex shrink-0 items-center border-b border-ink-900/[0.08] pr-3">
+                <PanelHead icon={icon} tone={iconTone} title={title} subtitle={subtitle} titleId={titleId} className="min-w-0 flex-1 pb-3.5 pt-4" />
+                <button
+                  onClick={onClose}
+                  className="flex size-8 shrink-0 items-center justify-center rounded-full text-ink-400 transition hover:bg-ink-900/[0.06] hover:text-ink-800 focus-visible:outline-2 focus-visible:outline-ink-900"
+                  aria-label="Close"
+                >
+                  <X className="size-4.5" />
+                </button>
+              </div>
+            ) : title ? (
               <div className="flex shrink-0 items-center justify-between border-b border-ink-100 px-5 py-4">
                 <h2 id={titleId} className="font-display text-lg font-semibold text-ink-800">
                   {title}

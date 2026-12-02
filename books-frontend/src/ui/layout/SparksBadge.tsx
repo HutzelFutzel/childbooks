@@ -1,18 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Sparkles, Plus, ArrowDownRight, ArrowUpRight, Gift, Copy, Loader2, Users } from "lucide-react";
 import { toast } from "sonner";
 import { Modal } from "../components/Modal";
-import { Popover } from "../components/Popover";
 import { Button } from "../components/Button";
 import { Input } from "../components/Input";
-import { Skeleton } from "../components/Skeleton";
-import { AnimatedNumber } from "../components/AnimatedNumber";
-import { cn } from "../lib/cn";
-import { dockItem, dockItemOpen } from "./chrome";
 import { useSparksStore } from "../../state/sparksStore";
 import { useSparksUiStore } from "../../state/sparksUiStore";
 import { useAppConfigStore } from "../../state/appConfigStore";
@@ -35,20 +30,13 @@ import { OffersBlock } from "./OffersBlock";
 import { CouponsBlock } from "./CouponsBlock";
 
 /**
- * The Spark balance pill in the top bar. Shows the live balance and opens a
- * lightweight wallet: buyable top-up packs + recent ledger activity. The wallet
- * open-state lives in a store so an out-of-Sparks AI call (HTTP 402) can pop it
- * automatically and pre-suggest a pack. Only rendered when the economy is on.
+ * The Sparks wallet dialog: buyable top-up packs, gifts and the full ledger.
+ * The balance itself lives in the account dock (`AccountDock` / `SparksMenu`).
+ * The open state lives in a store so an out-of-Sparks AI call (HTTP 402) can
+ * pop it automatically and pre-suggest a pack. Only mounted when the economy
+ * is on.
  */
-export function SparksBadge({
-  walletOnly = false,
-  docked = false,
-}: {
-  /** Mount just the wallet dialog, not the pill — for screens (the guide) that hide the pill but still open the wallet. */
-  walletOnly?: boolean;
-  /** Rendered as the Sparks item of the app bar's dock (see `AccountDock`). */
-  docked?: boolean;
-} = {}) {
+export function SparksBadge(_props: { /** Kept for call sites; the pill now lives in `AccountDock`. */ walletOnly?: boolean } = {}) {
   const router = useRouter();
   const balance = useSparksStore((s) => s.balance);
   const balanceLoading = useSparksStore((s) => s.loading);
@@ -77,20 +65,6 @@ export function SparksBadge({
     setResets((prev) => ({ ...prev, [packId]: (prev[packId] ?? 0) + 1 }));
   };
 
-  // Glint the ✦ when Sparks ARRIVE — the little "fairy dust" moment. Spends
-  // deliberately pass unannounced: animating every deduction turns the pill
-  // into a meter the user watches drain, which makes a creative tool feel like
-  // a taxi. Running out is still surfaced, by the amber state below, at the
-  // point where it actually affects them.
-  const prevBalance = useRef<number | null>(null);
-  const [glintKey, setGlintKey] = useState(0);
-  useEffect(() => {
-    if (prevBalance.current !== null && balance > prevBalance.current) {
-      setGlintKey((k) => k + 1);
-    }
-    prevBalance.current = balance;
-  }, [balance]);
-
   // Welcome moment: the first time a guest's starter grant lands, pop the
   // wallet once so they learn they have Sparks to spend (and what's next on
   // the ladder). Waiting for balance > 0 means the modal always shows the
@@ -116,7 +90,6 @@ export function SparksBadge({
   const pageEstimate = pageRange?.maxSparks ?? 0;
   const outOf = !balanceLoading && balance <= 0;
   const runningLow = !balanceLoading && !outOf && pageEstimate > 0 && balance < pageEstimate;
-  const low = outOf || runningLow;
 
   // When opened due to a shortfall, suggest the smallest pack that covers it.
   const suggestedPackId =
@@ -164,109 +137,15 @@ export function SparksBadge({
 
   return (
     <>
-      {!walletOnly && (
-      <Popover
-        align="end"
-        panelClassName="w-72 p-0 overflow-hidden"
-        trigger={(open) =>
-        docked ? (
-          <span
-            className={cn(
-              dockItem,
-              open && dockItemOpen,
-              low && "bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-200 hover:bg-amber-100",
-            )}
-            title={low ? "Your Sparks are running low" : "Your Sparks"}
-          >
-            <span className="sr-only">Sparks balance:</span>
-            <Sparkles
-              key={glintKey}
-              aria-hidden
-              className={cn("size-4", low ? "text-amber-600" : "text-magic-500", glintKey > 0 && "animate-glint")}
-            />
-            {balanceLoading ? (
-              <Skeleton className="h-4 w-7" rounded="full" />
-            ) : (
-              <AnimatedNumber value={balance} className="tabular-nums" />
-            )}
-          </span>
-        ) : (
-        <span
-          // Quiet by default, loud only when it matters: the balance stays a
-          // neutral, low-contrast pill until it can't cover the next render.
-          className={`inline-flex h-8 items-center gap-1.5 rounded-full pl-2.5 pr-1.5 font-display text-[13.5px] ring-1 ring-inset transition ${
-            low
-              ? "bg-amber-50 font-semibold text-amber-700 ring-amber-200 group-hover:bg-amber-100"
-              : "bg-transparent font-medium text-ink-600 ring-ink-900/12 group-hover:bg-ink-900/[0.04] group-hover:text-ink-900"
-          }`}
-          title="Your Sparks"
-        >
-          <span className="sr-only">Sparks balance:</span>
-          <Sparkles
-            key={glintKey}
-            className={`size-4 ${low ? "" : "text-magic-500"} ${glintKey > 0 ? "animate-glint" : ""}`}
-          />
-          {balanceLoading ? (
-            <Skeleton className="h-4 w-8" rounded="full" />
-          ) : (
-            <AnimatedNumber value={balance} className="tabular-nums" />
-          )}
-          <span
-            aria-hidden
-            className={`ml-0.5 inline-flex size-4 items-center justify-center rounded-full transition ${
-              low
-                ? "bg-amber-200/80 text-amber-800 group-hover:bg-amber-300/80"
-                : "bg-ink-900/[0.06] text-ink-600 group-hover:bg-brand-600 group-hover:text-white"
-            }`}
-          >
-            <Plus className="size-3" />
-          </span>
-        </span>
-        )
-        }
+      <Modal
+        open={walletOpen}
+        onClose={closeWallet}
+        title="Your Sparks"
+        subtitle="Top up or give Sparks as a gift"
+        icon={<Sparkles />}
+        iconTone="magic"
+        size="max-w-md"
       >
-        {(close) => (
-          <>
-            <div className="px-4 py-3.5">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-400">Sparks balance</p>
-                  <p className="mt-1 flex items-center gap-2 font-display text-2xl font-bold tabular-nums text-ink-900">
-                    <Sparkles className="size-5 text-magic-500" />
-                    {balanceLoading ? "—" : balance.toLocaleString()}
-                  </p>
-                </div>
-                <Button
-                  size="sm"
-                  leftIcon={<Plus className="size-3.5" />}
-                  onClick={() => {
-                    close();
-                    openWallet();
-                  }}
-                >
-                  Top up
-                </Button>
-              </div>
-              <p className="mt-2 text-xs leading-relaxed text-ink-500">
-                Sparks power image generation. Story and text steps stay free.
-              </p>
-              {outOf && <p className="mt-2 text-xs font-medium text-amber-700">Top up to keep illustrating.</p>}
-              {runningLow && <p className="mt-2 text-xs font-medium text-amber-700">Running low for another page.</p>}
-            </div>
-            <Link
-              href="/account/sparks"
-              onClick={close}
-              className="flex items-center justify-center gap-1.5 border-t border-ink-100 bg-ink-50/70 px-4 py-2.5 text-xs font-semibold text-brand-700 transition hover:bg-brand-50"
-            >
-              Wallet &amp; activity
-              <span aria-hidden>→</span>
-            </Link>
-          </>
-        )}
-      </Popover>
-      )}
-
-      <Modal open={walletOpen} onClose={closeWallet} title="Your Sparks" size="max-w-md">
         <div className="space-y-4">
           <div className="bg-magic rounded-xl p-4 text-center ring-1 ring-inset ring-magic-300/50">
             <div className="flex items-center justify-center gap-2 text-3xl font-bold text-magic-700">
@@ -432,19 +311,19 @@ export function SparksBadge({
 
           {ledger.length > 0 && (
             <div className="space-y-1.5">
-              <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-500">Recent activity</div>
+              <div className="font-display text-[13px] font-semibold text-ink-800">Recent activity</div>
               <div className="max-h-48 space-y-1 overflow-y-auto">
                 {ledger.slice(0, 20).map((e) => (
                   <div key={e.id} className="flex items-center justify-between gap-2 text-xs">
                     <span className="flex items-center gap-1.5 text-ink-500">
                       {e.amount >= 0 ? (
-                        <ArrowDownRight className="size-3.5 text-emerald-500" />
+                        <ArrowDownRight className="size-3.5 text-magic-500" />
                       ) : (
                         <ArrowUpRight className="size-3.5 text-ink-400" />
                       )}
                       {labelFor(e.type, e.reason)}
                     </span>
-                    <span className={e.amount >= 0 ? "font-medium text-emerald-600" : "text-ink-500"}>
+                    <span className={e.amount >= 0 ? "font-semibold text-magic-700" : "text-ink-500"}>
                       {e.amount >= 0 ? "+" : ""}
                       {e.amount.toLocaleString()}
                     </span>
@@ -633,7 +512,7 @@ function GiftsAndInvites({ open }: { open: boolean }) {
   );
 }
 
-function labelFor(type: string, reason: string): string {
+export function labelFor(type: string, reason: string): string {
   switch (type) {
     case "grant":
       return reason.startsWith("subscription")
