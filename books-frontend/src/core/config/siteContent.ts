@@ -229,7 +229,7 @@ export const SITE_TEXT_SLOT_META: Record<SiteTextSlot, SiteTextSlotMeta> = {
     section: "familiar",
     label: "Section intro copy",
     defaultValue:
-      "Your child becomes the heart of the story, alongside our lovable characters, in a beautifully illustrated adventure made just for them.",
+      "Your child is the heart of the story, and every character looks just the same from the first page to the last: same face, same style. One beautifully illustrated adventure, made just for them.",
     multiline: true,
   },
   "familiar.card1.title": {
@@ -254,7 +254,7 @@ export const SITE_TEXT_SLOT_META: Record<SiteTextSlot, SiteTextSlotMeta> = {
     slot: "familiar.card2.body",
     section: "familiar",
     label: "Feature card 2 subtitle",
-    defaultValue: "The same beloved characters throughout.",
+    defaultValue: "Every character looks the same on every page.",
   },
   "familiar.card3.title": {
     slot: "familiar.card3.title",
@@ -304,7 +304,7 @@ export const SITE_TEXT_SLOT_META: Record<SiteTextSlot, SiteTextSlotMeta> = {
     section: "how",
     label: "Step 01 body",
     defaultValue:
-      "Choose a theme, add a few details about your child, and tell us what makes them special.",
+      "Write every word yourself, or give the AI a few guardrails and let it draft. Your child, friends and family can all star in the tale.",
     multiline: true,
   },
   "how.step2.title": {
@@ -318,7 +318,7 @@ export const SITE_TEXT_SLOT_META: Record<SiteTextSlot, SiteTextSlotMeta> = {
     section: "how",
     label: "Step 02 body",
     defaultValue:
-      "Personalize your child’s name, appearance and key details. See a preview before you order.",
+      "Design your characters once, then illustrate every page in the style you love. Preview the whole book before you order.",
     multiline: true,
   },
   "how.step3.title": {

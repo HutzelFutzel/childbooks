@@ -27,7 +27,7 @@ const CARDS: {
     titleSlot: "familiar.card2.title",
     bodySlot: "familiar.card2.body",
     defaultTitle: "Consistent, professional illustrations",
-    defaultBody: "The same beloved characters throughout.",
+    defaultBody: "Every character looks the same on every page.",
   },
   {
     thumbSlot: "familiar.thumb3",
@@ -164,7 +164,7 @@ export function FamiliarFace({
               slotId="familiar.body"
               as="p"
               multiline
-              defaultValue="Your child becomes the heart of the story, alongside our lovable characters, in a beautifully illustrated adventure made just for them."
+              defaultValue="Your child is the heart of the story, and every character looks just the same from the first page to the last: same face, same style. One beautifully illustrated adventure, made just for them."
               serverValue={text["familiar.body"]}
               className="text-editorial-body mt-4 max-w-xl text-ink-700"
             />
