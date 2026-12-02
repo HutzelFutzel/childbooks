@@ -902,6 +902,7 @@
       "pageAppearsWhenReady": "Artwork appears here automatically as soon as it's ready",
       "takingLonger": "Taking longer than usual…",
       "storySource": "Story source",
+      "orderShort": "Order",
       "guidedSource": "Guide writes",
       "ownSource": "My words",
       "pagesCount": "{count} pages",

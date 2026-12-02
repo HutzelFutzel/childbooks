@@ -23,7 +23,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { describePages, interiorUnitIds, pagesNamedIn } from "../../core/book/pageRefs";
 import { COVER_BACK_ID, COVER_FRONT_ID } from "../../core/types";
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "framer-motion";
-import { ArrowRight, Loader2, MessageCircle, Sparkles, X } from "lucide-react";
+import { ArrowRight, Loader2, MessageCircle, MessagesSquare, Sparkles, X } from "lucide-react";
 import { cardPlaceholderKind, ENTER_NEVER_ACCEPTS, guideActivity, type GuideActivity } from "../../core/guide/activity";
 import { currentPortrait } from "../../core/guide/portrait";
 import { authoringOf } from "../../core/guide/projectState";
@@ -60,9 +60,18 @@ import { dispIndexOf, dispUnitIds, unitTarget } from "./book/units";
 import { usePrintCheck } from "./book/usePrintCheck";
 import { ModeSwitch, type BookMode } from "./book/ModeSwitch";
 import { ViewSwitch } from "./book/ViewSwitch";
+import {
+  barDivider,
+  bookBarSurface,
+  magicTone,
+  primaryAction,
+  segmentItem,
+  segmentTrack,
+  statusPill,
+} from "../layout/chrome";
 import { ChatThread } from "./chat/ChatThread";
 import { Composer } from "./chat/Composer";
-import { ComposerWell } from "./chat/ComposerWell";
+import { ComposerWell, useOrderPrice } from "./chat/ComposerWell";
 import { activeQuestion } from "../../core/guide/questions";
 import { IdeaChips, useIdeaPlaceholder } from "./chat/IdeaChips";
 import { IdeaMenu } from "./chat/IdeaMenu";
@@ -691,6 +700,7 @@ function ChatShell({
       onSpread={setSpread}
       onFocus={enterFocus}
       onMode={canEdit ? changeMode : null}
+      statusInBar={layout === "mobile"}
     />
   );
 
@@ -770,6 +780,7 @@ function ChatShell({
                 bookLeads ? "w-84 lg:w-96 xl:w-112" : "w-[min(38rem,50%)] min-w-80",
               )}
             >
+              <ChatHead project={project} journey={journey} />
               {thread}
               <div className="shrink-0 px-4 pt-2 pb-5">{center}</div>
             </motion.aside>
@@ -949,6 +960,7 @@ function BookPane({
   onSpread,
   onFocus,
   onMode,
+  statusInBar,
 }: {
   project: Project;
   journey: ChatJourney;
@@ -958,11 +970,14 @@ function BookPane({
   onFocus: (unitId: string) => void;
   /** The Preview | Edit switch, once there is a page to edit. */
   onMode: ((mode: BookMode) => void) | null;
+  /** Show the drawing status here; beside the chat it sits in the chat head instead. */
+  statusInBar: boolean;
 }) {
   const setView = useChatStudio((s) => s.setView);
   const orderLabel = useGuideLabel();
   const orderT = useGuideT("chrome");
   const busy = useBookBusy(project);
+  const price = useOrderPrice();
   const viewKey = journey.views.join("\0");
   const seenViews = useRef<string | null>(null);
   const [arrivedKey, setArrivedKey] = useState<string | null>(null);
@@ -997,49 +1012,55 @@ function BookPane({
     return out;
   }, [journey.pages.failed.length, journey.stalePages.length, journey.chatWell]);
 
+  // Once the pages have started, the look, cast and story are locked in:
+  // those steps are done, and the bar says so with a quiet tick.
+  const settled = useMemo(
+    () => new Set<BookViewId>(journey.locked ? ["story", "style", "cast"] : []),
+    [journey.locked],
+  );
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-ink-900/10 bg-linear-to-b from-white to-ink-50/50 px-2.5 shadow-[0_1px_3px_rgba(20,22,58,0.04)] backdrop-blur-md sm:px-3.5">
+      {/* Book bar — the lower of the two workspace bars (see layout/chrome.ts). */}
+      <div className={cn("flex h-12 shrink-0 items-center justify-between gap-2 px-2.5 sm:px-3.5", bookBarSurface)}>
         <ViewSwitch
           views={journey.views}
           active={view}
           onChange={setView}
           attention={attention}
           arrived={arrived}
+          done={settled}
         />
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           {!journey.locked && journey.storyStatus === "none" && journey.entry && (
             <StorySourceSwitch value={journey.entry} onChange={(entry) => void useChatStudio.getState().chooseEntry(entry)} />
           )}
-          {journey.locked && journey.pages.total > 0 && journey.pages.done < journey.pages.total ? (
-            <PagesProgress
-              done={journey.pages.done}
-              total={journey.pages.total}
-              onClick={busy.items.length > 0 ? () => showBusy(busy.items) : undefined}
-              title={orderT("busyHold")}
-            />
-          ) : (
-            journey.locked && <BusyPill project={project} />
-          )}
+          {statusInBar && <BookStatus project={project} journey={journey} />}
           {onMode && <ModeSwitch mode="preview" onChange={onMode} />}
           {journey.locked && journey.pages.total > 0 && (
             <>
-              <span aria-hidden className="hidden h-4 w-px bg-ink-900/12 sm:block" />
+              <span aria-hidden className={barDivider} />
               <button
                 type="button"
                 disabled={busy.busy}
                 title={busy.busy ? orderT("busyOrderWait") : undefined}
                 onClick={() => useChatStudio.getState().requestOrder()}
-                className="relative inline-flex h-8 items-center gap-1.5 rounded-lg bg-linear-to-b from-ink-800 to-ink-900 px-2.5 text-xs font-semibold tracking-[-0.01em] text-white shadow-[0_1px_2px_rgba(20,22,58,0.22),inset_0_1px_0_rgba(255,255,255,0.16)] ring-1 ring-ink-900 transition hover:from-ink-700 hover:to-ink-800 active:scale-[0.99] disabled:pointer-events-auto disabled:cursor-not-allowed disabled:bg-ink-100 disabled:from-ink-100 disabled:to-ink-100 disabled:text-ink-400 disabled:shadow-none disabled:ring-ink-200 sm:px-3"
+                className={cn(primaryAction, "relative active:scale-[0.99] disabled:pointer-events-auto")}
               >
                 {!busy.busy && journey.phase === "order" && (
                   <span
                     aria-hidden
-                    className="size-1.5 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.95)]"
+                    className="size-1.5 rounded-full bg-emerald-300 shadow-[0_0_6px_rgba(110,231,183,0.95)]"
                     title={orderT("statusReady")}
                   />
                 )}
-                <span>{orderLabel("orderBook")}</span>
+                <span className="hidden sm:inline">{orderLabel("orderBook")}</span>
+                <span className="sm:hidden">{orderT("orderShort")}</span>
+                {price && (
+                  <span className="hidden font-normal text-white/80 tabular-nums lg:inline">
+                    · {price.exact ? price.text : orderT("orderFrom", { price: price.text })}
+                  </span>
+                )}
                 <ArrowRight className="hidden size-3.5 opacity-80 xl:block" aria-hidden />
               </button>
             </>
@@ -1076,6 +1097,44 @@ function BookPane({
   );
 }
 
+/** What the AI is doing to the book right now: pages being drawn, or a single job. Violet. */
+function BookStatus({ project, journey }: { project: Project; journey: ChatJourney }) {
+  const t = useGuideT("chrome");
+  const busy = useBookBusy(project);
+  if (!journey.locked) return null;
+  if (journey.pages.total > 0 && journey.pages.done < journey.pages.total) {
+    return (
+      <PagesProgress
+        done={journey.pages.done}
+        total={journey.pages.total}
+        onClick={busy.items.length > 0 ? () => showBusy(busy.items) : undefined}
+        title={t("busyHold")}
+      />
+    );
+  }
+  return <BusyPill project={project} />;
+}
+
+/**
+ * The chat pane's head: the left half of the book bar's tier, on the same
+ * paper, height and hairline, so the second bar runs across the whole window.
+ * It names the conversation and carries the AI's live status (violet).
+ */
+function ChatHead({ project, journey }: { project: Project; journey: ChatJourney }) {
+  const t = useGuideT("chrome");
+  return (
+    <div className={cn("flex h-12 shrink-0 items-center justify-between gap-2 px-3.5", bookBarSurface)}>
+      <span className="inline-flex min-w-0 items-center gap-2 font-display text-[14px] font-medium tracking-[-0.01em] text-ink-800">
+        <span aria-hidden className="flex size-6 shrink-0 items-center justify-center rounded-[7px] bg-magic-100 text-magic-700 ring-1 ring-inset ring-magic-300/60">
+          <MessagesSquare className="size-3.5" />
+        </span>
+        <span className="truncate">{t("conversation")}</span>
+      </span>
+      <BookStatus project={project} journey={journey} />
+    </div>
+  );
+}
+
 function StorySourceSwitch({
   value,
   onChange,
@@ -1085,10 +1144,7 @@ function StorySourceSwitch({
 }) {
   const t = useGuideT("chrome");
   return (
-    <div
-      className="inline-flex h-8 items-center rounded-lg bg-ink-900/[0.05] p-0.5 ring-1 ring-inset ring-ink-900/[0.07]"
-      aria-label={t("storySource")}
-    >
+    <div className={segmentTrack} aria-label={t("storySource")}>
       {(["guided", "own"] as const).map((entry) => (
         <button
           key={entry}
@@ -1096,9 +1152,9 @@ function StorySourceSwitch({
           aria-pressed={value === entry}
           onClick={() => onChange(entry)}
           className={cn(
-            "inline-flex h-7 items-center rounded-[6px] px-2.5 text-xs font-semibold tracking-[-0.01em] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-400",
+            segmentItem,
             value === entry
-              ? "bg-white text-ink-900 shadow-[0_1px_2px_rgba(20,22,58,0.08),0_0_0_1px_rgba(20,22,58,0.06)]"
+              ? "bg-white text-ink-900 shadow-[0_1px_2px_rgba(20,22,58,0.10),0_0_0_1px_rgba(20,22,58,0.07)]"
               : "text-ink-500 hover:text-ink-800",
           )}
         >
@@ -1126,7 +1182,7 @@ function PagesProgress({
       onClick={onClick}
       disabled={!onClick}
       title={title}
-      className="flex h-8 shrink-0 items-center gap-2 rounded-lg bg-magic-100/70 px-2.5 text-xs font-semibold text-magic-700 ring-1 ring-inset ring-magic-300/70 transition enabled:hover:bg-magic-100 disabled:cursor-default"
+      className={cn(statusPill, magicTone, "gap-2 transition enabled:hover:bg-magic-100 disabled:cursor-default")}
       aria-live="polite"
     >
       <span className="relative flex size-1.5 shrink-0" aria-hidden>
@@ -1171,10 +1227,10 @@ function MobileLayout({
   onOpenSheet: () => void;
 }) {
   const t = useGuideT("chrome");
-  if (focus) return <div className="flex min-h-0 flex-1 flex-col">{focus}</div>;
+  if (focus) return <div className="flex min-h-0 min-w-0 flex-1 flex-col">{focus}</div>;
   if (stage) {
     return (
-      <div className="flex min-h-0 flex-1 flex-col bg-canvas" data-phase={journey.phase}>
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-canvas" data-phase={journey.phase}>
         <div className="min-h-0 flex-1 overflow-y-auto px-3 pt-3">
           {lastLine && (
             <div className="mb-3 flex items-start gap-2.5">
@@ -1191,7 +1247,7 @@ function MobileLayout({
     );
   }
   return (
-    <div className="flex min-h-0 flex-1 flex-col" data-view={view ?? undefined} data-phase={journey.phase}>
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-view={view ?? undefined} data-phase={journey.phase}>
       <div className="min-h-0 flex-1">{book}</div>
       <div className="shrink-0 rounded-t-3xl bg-canvas px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_-12px_rgba(15,23,42,0.18)] ring-1 ring-ink-900/5">
         {(lastLine || hasTask) && (

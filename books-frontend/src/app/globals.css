@@ -79,6 +79,9 @@
 @layer base {
   :root {
     color-scheme: light;
+    /* Height of the marketing header row (expanded state). The mobile Table
+       of Contents and anything that must clear the header read this. */
+    --header-h: 4.25rem;
   }
 
   html,
@@ -356,5 +359,24 @@
   /* Default margin reset; an injected @page rule sets the exact trim size. */
   @page {
     margin: 0;
+  }
+}
+
+/* Marketing header intro. Hidden until GSAP plays the entrance; if scripts
+   never hydrate, the fallback animation reveals it after a short delay so
+   the header can never stay invisible. */
+.nav-intro {
+  opacity: 0;
+  animation: nav-intro-fallback 0.4s ease-out 1.6s forwards;
+}
+@keyframes nav-intro-fallback {
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nav-intro {
+    opacity: 1;
+    animation: none;
   }
 }

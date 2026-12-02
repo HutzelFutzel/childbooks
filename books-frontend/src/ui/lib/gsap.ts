@@ -5,9 +5,10 @@ import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useGSAP } from "@gsap/react";
 
 /**
- * Shared client-only GSAP + ScrollTrigger setup for the marketing homepage.
+ * Shared client-only GSAP + ScrollTrigger setup (marketing sections and site
+ * chrome such as the header).
  *
- * All section animations should use `useGSAP(..., { scope: containerRef })` and
+ * All animations should use `useGSAP(..., { scope: containerRef })` and
  * `gsap.matchMedia()` with {@link GSAP_BREAKPOINTS} so:
  *   - Desktop (`lg+`) gets rich scrubbed parallax & staggered choreography.
  *   - Mobile/tablet (`< lg`) gets clean, lightweight scroll-in fades without
@@ -23,5 +24,13 @@ export const GSAP_BREAKPOINTS = {
   mobile: "(max-width: 1023px) and (prefers-reduced-motion: no-preference)",
   reduceMotion: "(prefers-reduced-motion: reduce)",
 } as const;
+
+/** Synchronous reduced-motion check for one-off tweens outside `matchMedia`. */
+export function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    window.matchMedia(GSAP_BREAKPOINTS.reduceMotion).matches
+  );
+}
 
 export { gsap, ScrollTrigger, useGSAP };

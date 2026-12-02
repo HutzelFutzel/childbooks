@@ -11,6 +11,7 @@ import type { BookBusy, BusyItem } from "../../../core/guide/bookBusy";
 import type { Project } from "../../../core/types";
 import { useBookBusy } from "../../../state/useBookBusy";
 import { useChatStudio } from "../../../state/chatStudio";
+import { magicTone, statusPill } from "../../layout/chrome";
 import { cn } from "../../lib/cn";
 
 type Translate = ReturnType<typeof useGuideT>;
@@ -61,7 +62,9 @@ export function BusyPill({ project, className }: { project: Project; className?:
       title={t("busyHold")}
       aria-live="polite"
       className={cn(
-        "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-magic-100/70 px-2.5 text-xs font-semibold text-magic-700 ring-1 ring-inset ring-magic-300/70 transition hover:bg-magic-100",
+        statusPill,
+        magicTone,
+        "transition hover:bg-magic-100",
         className,
       )}
     >

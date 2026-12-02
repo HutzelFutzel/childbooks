@@ -8,6 +8,11 @@ export interface BrandMarkProps {
   tagline?: string | null;
   href?: string;
   size?: "sm" | "md";
+  /**
+   * When to show the wordmark beside the stamp. `lg` keeps workspace bars
+   * compact (stamp only) until there is room; the link keeps its label.
+   */
+  wordmark?: "always" | "lg";
   className?: string;
   onClick?: () => void;
 }
@@ -35,37 +40,51 @@ export function BrandMark({
   tagline,
   href = "/",
   size = "md",
+  wordmark = "always",
   className,
   onClick,
 }: BrandMarkProps) {
   const stampDim = size === "sm" ? "size-7 text-sm" : "size-8 text-[15px]";
   const wordSize = size === "sm" ? "text-[15px]" : "text-[17px]";
 
+  const stamp = (extra?: string) => (
+    <span
+      aria-hidden
+      className={cn(
+        stampDim,
+        "relative flex shrink-0 items-center justify-center rounded-[9px] bg-brand-600 font-display font-semibold leading-none text-(--color-brand-foreground) [text-shadow:0_1px_1.5px_rgba(20,22,58,0.22)] shadow-2xs transition-transform duration-200 group-hover:scale-[1.03]",
+        "after:pointer-events-none after:absolute after:inset-[2.5px] after:rounded-[6.5px] after:border after:border-white/25",
+        extra,
+      )}
+    >
+      {iconUrl ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={iconUrl} alt="" className="size-4.5 object-contain" />
+      ) : (
+        <span>{monogramChar(siteName)}</span>
+      )}
+    </span>
+  );
+
   const content = logoUrl ? (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src={logoUrl}
-      alt={siteName}
-      className={cn(size === "sm" ? "h-7 w-auto shrink-0" : "h-8 w-auto shrink-0")}
-    />
+    <>
+      {/* An uploaded logo usually carries its own wordmark; when the bar is
+          compact, fall back to the stamp until there is room for it. */}
+      {wordmark === "lg" && stamp("lg:hidden")}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={logoUrl}
+        alt={siteName}
+        className={cn(
+          size === "sm" ? "h-7 w-auto shrink-0" : "h-8 w-auto shrink-0",
+          wordmark === "lg" && "hidden lg:block",
+        )}
+      />
+    </>
   ) : (
     <>
-      <span
-        aria-hidden
-        className={cn(
-          stampDim,
-          "relative flex shrink-0 items-center justify-center rounded-[9px] bg-brand-600 font-display font-semibold leading-none text-(--color-brand-foreground) [text-shadow:0_1px_1.5px_rgba(20,22,58,0.22)] shadow-2xs transition-transform duration-200 group-hover:scale-[1.03]",
-          "after:pointer-events-none after:absolute after:inset-[2.5px] after:rounded-[6.5px] after:border after:border-white/25",
-        )}
-      >
-        {iconUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={iconUrl} alt="" className="size-4.5 object-contain" />
-        ) : (
-          <span>{monogramChar(siteName)}</span>
-        )}
-      </span>
-      <span className="min-w-0 leading-tight">
+      {stamp()}
+      <span className={cn("min-w-0 leading-tight", wordmark === "lg" && "hidden lg:block")}>
         <span
           className={cn(
             wordSize,

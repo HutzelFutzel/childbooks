@@ -6,7 +6,7 @@ import { cn } from "../lib/cn";
 export interface ContactMascotProps {
   /** Optional explicit URL from server rendering (falls back to store, then SVG placeholder). */
   mascotUrl?: string | null;
-  size?: "md" | "lg" | "xl";
+  size?: "sm" | "md" | "lg" | "xl";
   className?: string;
 }
 
@@ -29,7 +29,9 @@ export function ContactMascot({ mascotUrl, size = "md", className }: ContactMasc
       ? "size-24 sm:size-28"
       : size === "lg"
         ? "size-20 sm:size-22"
-        : "size-16 sm:size-18";
+        : size === "sm"
+          ? "size-11"
+          : "size-16 sm:size-18";
 
   return (
     <div

@@ -10,6 +10,7 @@ import { useRef } from "react";
 import { motion } from "framer-motion";
 import { Eye, SlidersHorizontal } from "lucide-react";
 import { cn } from "../../lib/cn";
+import { segmentItem, segmentThumb, segmentTrack } from "../../layout/chrome";
 import { useGuideT } from "../intl";
 import { frameMove } from "../motion";
 
@@ -43,10 +44,7 @@ export function ModeSwitch({
       role="radiogroup"
       aria-label={t("bookMode")}
       onKeyDown={onKeyDown}
-      className={cn(
-        "relative inline-flex h-8 shrink-0 items-center rounded-lg bg-ink-900/[0.055] p-0.5 ring-1 ring-inset ring-ink-900/[0.08]",
-        className,
-      )}
+      className={cn(segmentTrack, className)}
     >
       {MODES.map((id) => {
         const active = id === mode;
@@ -63,7 +61,8 @@ export function ModeSwitch({
             tabIndex={active ? 0 : -1}
             onClick={() => !active && onChange(id)}
             className={cn(
-              "relative inline-flex h-7 items-center gap-1 rounded-[6px] px-2 text-xs font-semibold tracking-[-0.01em] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-400 sm:px-2.5",
+              segmentItem,
+              "w-9 justify-center px-0 sm:w-auto sm:px-3",
               active ? "text-ink-900" : "text-ink-500 hover:text-ink-800",
             )}
           >
@@ -72,17 +71,17 @@ export function ModeSwitch({
                 aria-hidden
                 layoutId="guide-mode-pill"
                 transition={frameMove}
-                className="absolute inset-0 rounded-[6px] bg-white shadow-[0_1px_2px_rgba(20,22,58,0.12),0_0_0_1px_rgba(20,22,58,0.08)]"
+                className={segmentThumb}
               />
             )}
             <Icon
               className={cn(
-                "relative size-3 shrink-0",
-                active ? "text-ink-900" : "text-ink-400",
+                "relative size-3.5 shrink-0",
+                active ? "text-brand-600" : "text-ink-400",
               )}
               aria-hidden
             />
-            <span className="relative">{t(id === "preview" ? "modePreview" : "modeEdit")}</span>
+            <span className="relative max-sm:sr-only">{t(id === "preview" ? "modePreview" : "modeEdit")}</span>
           </button>
         );
       })}

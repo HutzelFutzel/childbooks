@@ -231,6 +231,8 @@ interface ProjectsState {
    * tells the user their latest changes aren't stored yet.
    */
   saveFailedProjectId: string | null;
+  /** Saves being sent right now (drives the app bar's "Saving…" / "Saved"). */
+  savesRunning: number;
   /**
    * Why it failed. Only a `transient` failure (offline, storage hiccup) is
    * retried on a timer; the others would fail the same way every time, so
@@ -356,6 +358,7 @@ export const useProjectsStore = create<ProjectsState>((set, get) => ({
   staleProjectId: null,
   bookConflict: null,
   saveFailedProjectId: null,
+  savesRunning: 0,
   saveFailureReason: null,
   saveFailureAttempts: 0,
   recoveredNotice: null,
@@ -1319,10 +1322,12 @@ function persistLatest(get: ProjectsGet, set: ProjectsSet, id: string): Promise<
     // This attempt replaces any retry that was waiting on its timer.
     clearSaveRetry(id);
     savesInFlight += 1;
+    set((s) => ({ savesRunning: s.savesRunning + 1 }));
     try {
       await saveBook(get, set, id, current);
     } finally {
       savesInFlight -= 1;
+      set((s) => ({ savesRunning: Math.max(0, s.savesRunning - 1) }));
     }
   });
   saveChain = next.catch(() => {});

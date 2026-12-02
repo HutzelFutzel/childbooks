@@ -3,22 +3,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { MotionConfig } from "framer-motion";
-import { ArrowLeft, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { Button } from "@/ui/components/Button";
 import { cn } from "@/ui/lib/cn";
 import { useDevBanner } from "@/ui/layout/DevBannerProvider";
-import { AuthMenu } from "@/ui/auth/AuthMenu";
+import { AccountDock } from "@/ui/layout/AccountDock";
+import { CoverChip, SaveState } from "@/ui/layout/BookCrumb";
 import { AuthDialog } from "@/ui/auth/AuthDialog";
 import { GuestMigrationDialog } from "@/ui/auth/GuestMigrationDialog";
 import { VerifyEmailBanner } from "@/ui/auth/VerifyEmailBanner";
 import { Dashboard } from "@/ui/dashboard/Dashboard";
 import { TopBar } from "@/ui/layout/TopBar";
+import { forgetLastBook, readLastBook, rememberLastBook } from "@/ui/layout/lastBook";
 import { LowSparksBanner } from "@/ui/layout/LowSparksBanner";
 import { JobProgress } from "@/ui/layout/JobProgress";
 import { ProjectConflictBanner, RecoveredChangesNotice, SaveFailureBanner } from "@/ui/layout/ProjectConflictBanner";
 import { OrdersDialog } from "@/ui/checkout/OrdersDialog";
 import { ContactDialog } from "@/ui/contact/ContactDialog";
-import { HelpButton } from "@/ui/contact/HelpButton";
 import { SettingsDialog } from "@/ui/settings/SettingsDialog";
 import { SparksShortfallDialog } from "@/ui/layout/SparksShortfallDialog";
 import { ProjectWorkspace } from "@/ui/project/ProjectWorkspace";
@@ -36,7 +37,6 @@ import { useSparksStore } from "@/state/sparksStore";
 import { rememberResumeDraw } from "@/state/chatStudio";
 import { usePriceOverridesStore } from "@/state/priceOverridesStore";
 import { useSubscriptionStore } from "@/state/subscriptionStore";
-import { SparksBadge } from "@/ui/layout/SparksBadge";
 import { PlansDialog } from "@/ui/billing/PlansDialog";
 import { useAccountUiStore } from "@/state/accountUiStore";
 import { useCheckoutUiStore, type PurchaseKind } from "@/state/checkoutUiStore";
@@ -493,6 +493,19 @@ export default function StudioApp() {
   // The Chat studio shows work and Sparks in the conversation itself.
   const chatStudio = inProject;
 
+  // Remember the open book on this device so marketing chrome can offer
+  // "Continue <title>"; forget it once the library shows it is gone.
+  useEffect(() => {
+    if (inProject && uid && currentId && currentTitle) {
+      rememberLastBook({ uid, id: currentId, title: currentTitle });
+    }
+  }, [inProject, uid, currentId, currentTitle]);
+  useEffect(() => {
+    if (!uid || !projectsLoaded || projectsOwnerUid !== uid) return;
+    const last = readLastBook(uid);
+    if (last && !projects.some((project) => project.id === last.id)) forgetLastBook();
+  }, [uid, projectsLoaded, projectsOwnerUid, projects]);
+
   const navigateLibrary = useCallback(() => {
     void flushProjectSaves().finally(() => {
       router.push("/studio", { scroll: false });
@@ -523,25 +536,20 @@ export default function StudioApp() {
       <SessionTracker />
       <TopBar
         center={chatStudio ? undefined : <JobProgress />}
-        contextLabel={inProject ? currentTitle : undefined}
-        right={
-          <>
-            {accessLevel !== "loading" && sparksEnabled && !chatStudio && <SparksBadge />}
-            <HelpButton />
-            <AuthMenu />
-          </>
+        crumbs={
+          inProject
+            ? [
+                { label: "Library", onClick: navigateLibrary },
+                {
+                  label: currentTitle || "Untitled Story",
+                  leading: currentId ? <CoverChip projectId={currentId} /> : undefined,
+                  trailing: currentId ? <SaveState projectId={currentId} /> : undefined,
+                },
+              ]
+            : [{ label: "Library" }]
         }
-        left={
-          inProject ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              leftIcon={<ArrowLeft className="size-4" />}
-              onClick={navigateLibrary}
-            >
-              Library
-            </Button>
-          ) : null
+        right={
+          <AccountDock sparks={accessLevel !== "loading" && sparksEnabled} quietSparks={chatStudio} />
         }
       />
 
@@ -589,9 +597,6 @@ export default function StudioApp() {
       )}
       <SettingsDialog />
       <SparksShortfallDialog />
-      {/* The pill is hidden in a project, but the guide still opens the wallet
-          ("See all packs", a shortfall): keep the dialog itself mounted. */}
-      {accessLevel !== "loading" && sparksEnabled && chatStudio && <SparksBadge walletOnly />}
       <PurchaseConfirmation />
     </div>
     </MotionConfig>
