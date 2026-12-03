@@ -23,7 +23,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { describePages, interiorUnitIds, pagesNamedIn } from "../../core/book/pageRefs";
 import { COVER_BACK_ID, COVER_FRONT_ID } from "../../core/types";
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "framer-motion";
-import { ArrowRight, Loader2, MessageCircle, MessagesSquare, Sparkles, X } from "lucide-react";
+import { ArrowRight, Loader2, MessageCircle, MessagesSquare, X } from "lucide-react";
 import { cardPlaceholderKind, ENTER_NEVER_ACCEPTS, guideActivity, type GuideActivity } from "../../core/guide/activity";
 import { currentPortrait } from "../../core/guide/portrait";
 import { authoringOf } from "../../core/guide/projectState";
@@ -78,6 +78,8 @@ import { IdeaMenu } from "./chat/IdeaMenu";
 import { ChatErrorLine } from "./chat/ChatErrorLine";
 import { ConflictCard } from "./chat/ConflictCard";
 import { GuideAvatar } from "./chat/GuideAvatar";
+import { GuideCharacter } from "./chat/GuideCharacter";
+import { poseForActivity } from "../../core/guide/poses";
 import { OpeningScene } from "./chat/OpeningScene";
 import { GuideIntl, useGuideLabel, useGuideList, useGuideT } from "./intl";
 import { useHandOverStory } from "./useHandOverStory";
@@ -1358,7 +1360,11 @@ function ActivityStatus({
         animate={{ opacity: 1, y: 0 }}
         className="flex items-center gap-2.5 rounded-xl bg-white/90 px-3 py-2 text-xs shadow-2xs ring-1 ring-ink-900/8"
       >
-        <Loader2 className="size-3.5 shrink-0 animate-spin text-magic-600 motion-reduce:animate-none" aria-hidden />
+        {effectiveActivity ? (
+          <GuideCharacter pose={poseForActivity(effectiveActivity)} size="xs" className="-my-1" />
+        ) : (
+          <Loader2 className="size-3.5 shrink-0 animate-spin text-magic-600 motion-reduce:animate-none" aria-hidden />
+        )}
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-2">
             <span className="truncate font-medium text-ink-800">{text}</span>
@@ -1405,17 +1411,9 @@ function ActivityStatus({
       aria-live="polite"
       initial={{ opacity: 0, y: 4 }}
       animate={{ opacity: 1, y: 0 }}
-      className="flex items-start gap-3 rounded-2xl bg-white/95 px-3.5 py-2.5 shadow-soft ring-1 ring-magic-200/80"
+      className="flex items-center gap-3 rounded-2xl bg-white/95 px-3.5 py-2.5 shadow-soft ring-1 ring-magic-200/80"
     >
-      <span
-        className="relative mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-magic-50 ring-1 ring-magic-200/70"
-        aria-hidden
-      >
-        {!reduce && (
-          <span className="absolute -inset-0.5 animate-spin rounded-full border-2 border-magic-200 border-t-magic-500 [animation-duration:2.2s]" />
-        )}
-        <Sparkles className="size-3.5 text-magic-700" />
-      </span>
+      <GuideCharacter pose={poseForActivity(effectiveActivity)} size="sm" className="-my-1" />
       <span className="min-w-0 flex-1">
         <span className="block truncate font-display text-[13.5px] font-medium tracking-tight text-ink-900">
           {text}

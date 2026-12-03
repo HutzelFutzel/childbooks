@@ -24,6 +24,7 @@ import { useBlobUrl } from "../../hooks/useBlobUrl";
 import { cn } from "../../lib/cn";
 import { CharacterAvatar } from "../book/CharacterAvatar";
 import { GuideAvatar, useGuideIdentity } from "./GuideAvatar";
+import { GuideCharacter } from "./GuideCharacter";
 import { StoryFitCard } from "./StoryFitCard";
 import { lineRise } from "../motion";
 import { useGuideLabel, useGuideT } from "../intl";
@@ -262,7 +263,7 @@ function TypingDots() {
   const t = useGuideT("chrome");
   return (
     <div className="flex items-center gap-3" role="status" aria-label={t("guideTyping")}>
-      <GuideAvatar size="sm" />
+      <GuideCharacter pose="thinking" size="sm" />
       <div className="inline-flex items-center gap-1.5 rounded-2xl rounded-tl-md bg-white px-3.5 py-2.5 shadow-soft ring-1 ring-ink-900/8">
         {[0, 1, 2].map((dot) => (
           <motion.span
