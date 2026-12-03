@@ -1,6 +1,7 @@
 # Textures
 
-All textures are crops of CC0 scans by Jenelle van Heerden, from Poly Haven.
+All textures are crops of CC0 scans from Poly Haven (wood: Jenelle van Heerden;
+book cloth: Rob Tuytel).
 License: CC0 1.0 (public domain). Free for commercial use, no attribution
 required.
 
@@ -15,3 +16,8 @@ required.
   `-h` has the grain running horizontally (top/bottom bars), `-v` vertically
   (side bars); both come from the same slice of the scan.
   Used by `src/ui/components/PhotoFrame.tsx`.
+- `book-linen.jpg`: the **Book Pattern** colour map (`col1`, 2k), scaled to
+  1024², converted to neutral light grey and contrast-normalised so it can be
+  multiply-tinted to any cloth colour. Still tiles seamlessly.
+  https://polyhaven.com/a/book_pattern
+  Used by `src/ui/library/LinenCover.tsx`.
