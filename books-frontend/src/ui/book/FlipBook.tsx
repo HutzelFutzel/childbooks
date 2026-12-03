@@ -315,6 +315,24 @@ export function FlipBook({
   }, [turnStyle]);
   /** Turns without animation: asked for by the reader, or forced by a device that cannot keep up. */
   const instant = reduceMotion || quality === "minimal";
+  /** How inside pages turn right now, and if not with a curl, why — on the element, and in development the console. */
+  const turnMode = reduceMotion
+    ? "off:reduce-motion"
+    : quality !== "full"
+      ? `off:quality-${quality}`
+      : turnStyle !== "curl"
+        ? "off:stiff-pages"
+        : "curl";
+  useEffect(() => {
+    if (process.env.NODE_ENV === "production" || turnMode === "curl") return;
+    const why: Record<string, string> = {
+      "off:reduce-motion": "the system asks for reduced motion (macOS: Accessibility › Display › Reduce motion), so pages change without animation",
+      "off:quality-lite": "turns stuttered on this device, so pages turn stiffly (add ?flipbook=full to the address to override)",
+      "off:quality-minimal": "turns stuttered on this device, so pages change without animation (add ?flipbook=full to override)",
+      "off:stiff-pages": "stiff pages were chosen",
+    };
+    console.info(`[FlipBook] page curl is off: ${why[turnMode] ?? turnMode}`);
+  }, [turnMode]);
   /** Whether each of the last few turns stuttered. */
   const recent = useRef<boolean[]>([]);
   const turnsJudged = useRef(0);
@@ -1108,6 +1126,7 @@ export function FlipBook({
       role="region"
       aria-roledescription="book"
       aria-label={label}
+      data-turn={turnMode}
       className={cn("relative flex size-full items-center justify-center select-none", className)}
       style={{ touchAction: dragEnabled ? "pan-y pinch-zoom" : undefined, overflowX: single ? "clip" : undefined }}
       onPointerDown={onPointerDown}
