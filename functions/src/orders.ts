@@ -32,10 +32,11 @@ import { markFulfillmentRejected } from "./payments";
 import { productKey, recordFinanceEvent, toUsd } from "./finance";
 import { getProductsConfig } from "./products";
 import { normalizeCountry, UNKNOWN_COUNTRY } from "../../books-frontend/src/core/analytics/markets";
-import type {
-  FulfillmentOrder,
-  Money,
-  OrderDraft,
+import {
+  orderLines,
+  type FulfillmentOrder,
+  type Money,
+  type OrderDraft,
 } from "../../books-frontend/src/core/fulfillment/types";
 
 function db() {
@@ -143,11 +144,20 @@ function neutralRecipient(draft: OrderDraft) {
   });
 }
 
+/** Every copy on the draft, and its versions when it has more than one (files left out). */
+function draftVersions(draft: OrderDraft) {
+  const lines = orderLines(draft);
+  return {
+    copies: lines.reduce((sum, l) => sum + l.copies, 0),
+    ...(lines.length > 1 ? { items: lines.map((l) => ({ productSku: l.productSku, copies: l.copies })) } : {}),
+  };
+}
+
 /** The create request, minus the (large, binary) print assets. */
 function sanitizeDraft(draft: OrderDraft) {
   return stripUndefined({
     productSku: draft.productSku,
-    copies: draft.copies,
+    ...draftVersions(draft),
     recipient: neutralRecipient(draft),
     shippingMethod: draft.shippingMethod,
     destinationCountry: draft.destinationCountry,
@@ -201,7 +211,7 @@ export async function persistCreatedOrder(args: PersistCreatedOrderArgs): Promis
     id: orderId,
     projectId: draft.merchantReference ?? null,
     productSku: draft.productSku,
-    copies: draft.copies,
+    ...draftVersions(draft),
     shippingMethod: draft.shippingMethod,
     recipient: neutralRecipient(draft),
     stage: order.stage,
@@ -260,7 +270,7 @@ export async function persistCreatedOrder(args: PersistCreatedOrderArgs): Promis
         env,
         projectId: draft.merchantReference ?? null,
         sku: draft.productSku,
-        copies: draft.copies,
+        copies: draftVersions(draft).copies,
         shippingMethod: draft.shippingMethod,
         destinationCountry: normalizeCountry(draft.destinationCountry) ?? null,
         recipientName: draft.recipient.name,
@@ -298,7 +308,7 @@ export async function persistCreatedOrder(args: PersistCreatedOrderArgs): Promis
     ownerUid: uid,
     projectId: draft.merchantReference ?? null,
     sku: draft.productSku,
-    copies: draft.copies,
+    copies: draftVersions(draft).copies,
     destinationCountry: draft.destinationCountry,
     charges: order.charges,
     taxCharged: order.taxCharged,

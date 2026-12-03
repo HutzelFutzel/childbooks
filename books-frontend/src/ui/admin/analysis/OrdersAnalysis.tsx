@@ -741,7 +741,34 @@ function PrintFilesPanel({ detail }: { detail: OrderDetail }) {
           )}
         </>
       )}
-      {files?.interior && (
+      {payment?.versions && payment.versions.length > 1 ? (
+        <ul className="mt-2 space-y-1">
+          {payment.versions.map((v, i) => {
+            const vf = v.placedFiles ?? v.checkoutFiles;
+            return (
+              <li key={i} className="text-xs text-ink-500">
+                <span className="font-mono text-ink-700">{v.productSku}</span> · {v.copies}×, {v.pageCount} pp ·{" "}
+                {v.placedFiles ? "sent to printer" : "checkout files"}:{" "}
+                {vf?.interior ? (
+                  <a href={vf.interior} target="_blank" rel="noreferrer" className="text-brand-600 underline">
+                    interior
+                  </a>
+                ) : (
+                  "interior pending"
+                )}
+                {" · "}
+                {vf?.cover ? (
+                  <a href={vf.cover} target="_blank" rel="noreferrer" className="text-brand-600 underline">
+                    cover
+                  </a>
+                ) : (
+                  "cover pending"
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      ) : files?.interior && (
         <p className="mt-2 text-xs text-ink-500">
           {payment?.placedFiles ? "Sent to printer" : "Checkout files"}:{" "}
           <a href={files.interior} target="_blank" rel="noreferrer" className="text-brand-600 underline">

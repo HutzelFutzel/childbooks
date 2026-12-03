@@ -7,9 +7,12 @@
  *   yarn setSecrets status     # show which secrets are set vs missing
  *   node scripts/set-secrets.mjs --yes   # sync without the confirmation prompt
  *
- * SINGLE SOURCE OF TRUTH: the secret NAMES are parsed straight out of
- * functions/src/secrets.ts (every `defineSecret("…")`), so adding a secret there
- * is automatically picked up here — nothing to keep in sync by hand.
+ * SINGLE SOURCE OF TRUTH: the secret NAMES are parsed straight out of the
+ * registry in functions/src/secretRegistry.ts, so adding a secret there is
+ * automatically picked up here — nothing to keep in sync by hand.
+ *
+ * Day-to-day, secrets are changed in the admin dashboard (System health →
+ * Secrets); this script is for seeding a fresh project from .env.local.
  *
  * It never prints secret VALUES. `status` checks existence by exit code only.
  */
@@ -20,7 +23,7 @@ import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const SECRETS_TS = join(ROOT, "functions/src/secrets.ts");
+const SECRETS_TS = join(ROOT, "functions/src/secretRegistry.ts");
 const ENV_LOCAL = join(ROOT, "functions/.env.local");
 
 const C = {
@@ -44,19 +47,19 @@ export function projectId() {
  * workflows don't need your AI/Stripe/Lulu/app-Slack keys, so copying them into
  * a second store would only widen the leak surface. `.env.local` stays the
  * single source of truth; `yarn setSecrets` fans this allowlist out to GitHub
- * too. (Note: SLACK_CI_WEBHOOK_URL is intentionally NOT a `defineSecret` in
- * secrets.ts — CI/CD doesn't run inside a Cloud Function, so it has no reason
- * to live in Secret Manager or be bound to `api`.)
+ * too. (Note: SLACK_CI_WEBHOOK_URL is intentionally NOT in the secret
+ * registry — CI/CD doesn't run inside a Cloud Function, so it has no reason
+ * to live in Secret Manager.)
  *
  * RELEASE_NOTES_TOKEN is the one secret that belongs in BOTH stores: the
  * `rollout-watch` workflow sends it and the `api` function checks it, so it is
- * also a `defineSecret` in secrets.ts and gets pushed to Secret Manager too.
+ * also in the secret registry and gets pushed to Secret Manager too.
  */
 export const GITHUB_ACTION_SECRETS = ["SLACK_CI_WEBHOOK_URL", "RELEASE_NOTES_TOKEN"];
 
 /**
- * Every secret name declared in functions/src/secrets.ts. Parsed from the
- * `defineSecret("NAME")` calls so this list can never drift from the code.
+ * Every secret name in functions/src/secretRegistry.ts (the keys of
+ * `SECRET_DEFS`), parsed so this list can never drift from the code.
  */
 export function secretNames() {
   let src;
@@ -65,11 +68,14 @@ export function secretNames() {
   } catch (err) {
     throw new Error(`Could not read ${SECRETS_TS}: ${err?.message ?? err}`);
   }
-  const names = [...src.matchAll(/defineSecret\(\s*["']([A-Z0-9_]+)["']\s*\)/g)].map((m) => m[1]);
+  const start = src.indexOf("export const SECRET_DEFS");
+  const end = src.indexOf("} as const satisfies", start);
+  const body = start >= 0 && end > start ? src.slice(start, end) : "";
+  const names = [...body.matchAll(/^  ([A-Z0-9_]+): \{/gm)].map((m) => m[1]);
   const unique = [...new Set(names)];
   if (unique.length === 0) {
     throw new Error(
-      `Found no defineSecret("…") declarations in ${SECRETS_TS}. Refusing to continue ` +
+      `Found no SECRET_DEFS entries in ${SECRETS_TS}. Refusing to continue ` +
         "(the file may have moved or its format changed).",
     );
   }
@@ -84,7 +90,8 @@ export function groupOf(name) {
   if (name.startsWith("SLACK_")) return "Slack";
   if (name.startsWith("RELEASE_NOTES_")) return "CI/CD";
   if (name.startsWith("ZEPTOMAIL_")) return "Email (ZeptoMail)";
-  return "AI providers";
+  if (name === "OPENAI_API_KEY" || name === "GOOGLE_API_KEY") return "AI providers";
+  return "Internal tokens";
 }
 
 /** Minimal dotenv reader for functions/.env.local. */

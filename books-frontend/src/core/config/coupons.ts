@@ -878,6 +878,12 @@ export interface CouponPurchaseFacts {
   currency: string;
   /** Catalog product / plan / pack id, when known. */
   productId?: string | null;
+  /**
+   * Every catalog product on the order, when it holds more than one (a print
+   * order mixing a hardcover and a paperback). A code scoped to products must
+   * cover ALL of them: its percentage comes off the whole books line.
+   */
+  productIds?: string[] | null;
   /** Destination or billing country, when known. */
   country?: string | null;
   /**
@@ -1072,8 +1078,9 @@ export function validateCoupon(args: {
     return reject("item_not_eligible");
   }
   if (r.productIds.length > 0) {
-    if (!purchase.productId) return reject("product_not_eligible");
-    if (!r.productIds.includes(purchase.productId)) return reject("product_not_eligible");
+    const onOrder = purchase.productIds?.length ? purchase.productIds : purchase.productId ? [purchase.productId] : [];
+    if (onOrder.length === 0) return reject("product_not_eligible");
+    if (!onOrder.every((id) => r.productIds.includes(id))) return reject("product_not_eligible");
   }
   if (r.currencies.length > 0 && !r.currencies.includes(purchase.currency.toUpperCase())) {
     return reject("currency_not_eligible");

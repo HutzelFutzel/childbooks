@@ -454,6 +454,16 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // Secret change history (names, versions, fingerprints — never values) and
+    // the counter that tells every function instance to reload secrets. Both
+    // are server-only; the admin Secrets page reads them via /admin/secrets.
+    match /secretAudit/{doc} {
+      allow read, write: if false;
+    }
+    match /secretState/{doc} {
+      allow read, write: if false;
+    }
+
     // Everything else is denied to direct client access.
     match /{document=**} {
       allow read, write: if false;

@@ -8,7 +8,7 @@
  *   - BEST-EFFORT: every failure (missing config, network, timeout) is caught
  *     and swallowed — this function never throws.
  *
- * Config (Cloud Secret Manager, injected into process.env; see secrets.ts):
+ * Config (Cloud Secret Manager, read at runtime via `getSecret`; see secretRegistry.ts):
  *   - SLACK_WEBHOOK_URL          required for any ping — #growth.
  *   - SLACK_OPS_WEBHOOK_URL      optional — #ops.
  *   - SLACK_CONTACT_WEBHOOK_URL  optional — #contact.
@@ -17,6 +17,8 @@
  * single webhook / single channel works out of the box, and you can split
  * channels out later just by setting the matching secret.
  */
+import type { SecretName } from "./secretRegistry";
+import { getSecret } from "./secretStore";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
 import { ensureAdmin } from "./storage";
@@ -41,7 +43,7 @@ import {
 export type NotifyChannel = SlackChannel;
 
 /** The Secret Manager name holding each channel's webhook URL. */
-export const CHANNEL_WEBHOOK_SECRET: Record<NotifyChannel, string> = {
+export const CHANNEL_WEBHOOK_SECRET: Record<NotifyChannel, SecretName> = {
   growth: "SLACK_WEBHOOK_URL",
   ops: "SLACK_OPS_WEBHOOK_URL",
   contact: "SLACK_CONTACT_WEBHOOK_URL",
@@ -58,8 +60,8 @@ export type NotifyResult =
  * channel without its own URL falls back to #growth's, so a single webhook
  * covers everything until you're ready to split channels out.
  */
-function webhookFor(channel: NotifyChannel): string | undefined {
-  return process.env[CHANNEL_WEBHOOK_SECRET[channel]] || process.env.SLACK_WEBHOOK_URL || undefined;
+export function webhookFor(channel: NotifyChannel): string | undefined {
+  return getSecret(CHANNEL_WEBHOOK_SECRET[channel]) || getSecret("SLACK_WEBHOOK_URL") || undefined;
 }
 
 const SLACK_POST_TIMEOUT_MS = 5_000;

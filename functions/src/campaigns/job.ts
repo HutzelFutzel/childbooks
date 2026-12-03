@@ -19,7 +19,6 @@
 import { onSchedule } from "../runtimeTriggers";
 import { logger } from "firebase-functions/v2";
 import { ensureAdmin } from "../storage";
-import { ALL_SECRETS } from "../secrets";
 import { TRIGGER_META } from "../../../books-frontend/src/core/config/campaigns";
 import { getCampaignsConfig } from "../appConfig";
 import { expireSparkLots } from "../sparks";
@@ -33,7 +32,6 @@ export const sweepCampaigns = onSchedule(
   {
     schedule: "every 24 hours",
     timeoutSeconds: 540,
-    secrets: ALL_SECRETS,
   },
   async () => {
     ensureAdmin();

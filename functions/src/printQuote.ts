@@ -59,7 +59,11 @@ export interface PrintQuoteRecord {
   inputHash: string;
   inputs: QuoteInputs;
   currency: string;
+  /** The first version's product. */
   productId: string;
+  /** Every product on an order that mixes versions; absent otherwise. */
+  productIds?: string[];
+  /** The first version's print SKU (`inputs.items` has them all). */
   printSku: string;
   lines: QuoteLines;
   /** The plan perk in the lines, as points off the sticker. Checkout re-applies exactly this. */

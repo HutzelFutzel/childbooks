@@ -25,6 +25,7 @@
  * Firebase session) and MUST be registered before the auth guards in app.ts.
  * The read routes are admin-only and registered under the guarded `/admin`.
  */
+import { getSecret } from "./secretStore";
 import express, { type Express, type Request, type Response } from "express";
 import { createHash } from "node:crypto";
 import { getFirestore } from "firebase-admin/firestore";
@@ -70,8 +71,8 @@ function todayKey(): string {
  * UTC midnight; the pepper (optional env secret) hardens it against rainbow
  * attacks. The raw IP/UA are consumed here and never stored.
  */
-function dailyHash(ip: string, ua: string, date: string): string {
-  const pepper = process.env.ANALYTICS_SALT || "cb-blog-analytics-v1";
+export function dailyHash(ip: string, ua: string, date: string): string {
+  const pepper = getSecret("ANALYTICS_SALT") || "cb-blog-analytics-v1";
   return createHash("sha256").update(`${date}|${pepper}|${ip}|${ua}`).digest("hex").slice(0, 24);
 }
 

@@ -168,7 +168,7 @@ export const CONFIG_TAB_META: Record<ConfigTabId, TabMeta> = {
   system: {
     label: "System health",
     icon: <HeartPulse className="size-4" />,
-    description: "Runtime health checks, webhooks, and the sandbox/live billing switch.",
+    description: "Runtime health checks, secrets & API keys, webhooks, and the sandbox/live billing switch.",
   },
 };
 

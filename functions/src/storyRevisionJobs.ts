@@ -11,7 +11,6 @@ import { meterAndSettle } from "./actionRun";
 import { apiKeyFor, resolveTextAction } from "./modelResolve";
 import { ensureAffordAction, InsufficientSparks } from "./sparks";
 import { ensureAdmin } from "./storage";
-import { ALL_SECRETS } from "./secrets";
 import { newSpendLedger, runWithSpendLedger, withUsage } from "./usage";
 import { log } from "./logs";
 import { reportProviderOutage } from "./providerOutage";
@@ -384,7 +383,6 @@ async function runRevision(uid: string, jobId: string): Promise<void> {
 
 export const runStoryRevisionJob = onTaskDispatched<{ uid: string; jobId: string }>(
   {
-    secrets: ALL_SECRETS,
     memory: "512MiB",
     timeoutSeconds: 240,
     concurrency: 10,
