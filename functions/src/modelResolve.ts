@@ -57,20 +57,25 @@ export async function resolveTextAction(action: TextActionId): Promise<ModelSele
  * A cheap text model for utility tasks like cost extraction. Prefers Google's
  * "fast" slot, then any filled text slot on an available provider. Independent
  * of action bindings so it works even before bindings are fully configured.
+ * Returns every candidate in that order, so a utility task can move on when one
+ * model is overloaded (a provider 503 "high demand").
  */
-export async function resolveSuggestionModel(): Promise<ModelSelection> {
+export async function resolveSuggestionModels(): Promise<ModelSelection[]> {
   const cfg = await getModelConfig();
   const a = availability();
-  const googleFast = cfg.slots.text.google?.fast?.trim();
-  if (a.google && googleFast) return { provider: "google", id: googleFast };
+  const out: ModelSelection[] = [];
+  const add = (provider: ProviderId, id: string | undefined) => {
+    const trimmed = id?.trim();
+    if (!trimmed || !a[provider]) return;
+    if (out.some((m) => m.provider === provider && m.id === trimmed)) return;
+    out.push({ provider, id: trimmed });
+  };
+  add("google", cfg.slots.text.google?.fast);
   for (const p of ALL_PROVIDERS) {
-    if (!a[p]) continue;
-    for (const s of TEXT_SPEEDS) {
-      const id = cfg.slots.text[p]?.[s]?.trim();
-      if (id) return { provider: p, id };
-    }
+    for (const s of TEXT_SPEEDS) add(p, cfg.slots.text[p]?.[s]);
   }
-  throw new ServiceUnavailable(UNAVAILABLE);
+  if (out.length === 0) throw new ServiceUnavailable(UNAVAILABLE);
+  return out;
 }
 
 /**

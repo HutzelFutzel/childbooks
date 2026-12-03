@@ -176,7 +176,8 @@ import { coerceVariantSelection } from "../../books-frontend/src/core/config/var
 import { skuForVariant } from "../../books-frontend/src/core/fulfillment/lulu/skuAxes";
 import type { ProductDefinition, ProviderEnv } from "../../books-frontend/src/core/config/products";
 import { verificationFor } from "../../books-frontend/src/core/config/products";
-import { apiKeyFor, resolveSuggestionModel } from "./modelResolve";
+import { apiKeyFor, resolveSuggestionModels } from "./modelResolve";
+import { ProviderError } from "../../books-frontend/src/core/errors";
 import { recordUsage, withUsage } from "./usage";
 import { getTextProvider } from "../../books-frontend/src/core/providers";
 import type { ProviderId } from "../../books-frontend/src/core/config/options";
@@ -303,7 +304,7 @@ async function extractCostsForProvider(
 ): Promise<{ results: CostSuggestionResult[]; events: Awaited<ReturnType<typeof withUsage>>["events"] }> {
   const page = await fetchPricingPage(PRICING_URLS[provider]);
   const excerpt = focusExcerptMany(page, ids);
-  const model = await resolveSuggestionModel();
+  const models = await resolveSuggestionModels();
 
   const columnHint =
     provider === "openai"
@@ -325,21 +326,43 @@ async function extractCostsForProvider(
     .map((id) => `- ${id}`)
     .join("\n")}\n\nPricing excerpt:\n${excerpt}`;
 
-  const { value, events } = await withUsage(() =>
-    getTextProvider(model.provider).generateStructured(
-      { apiKey: apiKeyFor(model.provider) },
-      {
-        model: model.id,
-        temperature: 0,
-        schema: batchCostSuggestionSchema,
-        schemaName: "ModelCostSuggestions",
-        messages: [
-          { role: "system", content: sys },
-          { role: "user", content: user },
-        ],
-      },
-    ),
-  );
+  const extractWith = (model: (typeof models)[number]) =>
+    withUsage(() =>
+      getTextProvider(model.provider).generateStructured(
+        { apiKey: apiKeyFor(model.provider) },
+        {
+          model: model.id,
+          temperature: 0,
+          schema: batchCostSuggestionSchema,
+          schemaName: "ModelCostSuggestions",
+          messages: [
+            { role: "system", content: sys },
+            { role: "user", content: user },
+          ],
+        },
+      ),
+    );
+
+  // The reader is a utility model, not the one being validated. When it is
+  // overloaded or rate-limited, fall through to the next configured text model
+  // instead of failing every "Validate & fetch".
+  let extracted: Awaited<ReturnType<typeof extractWith>> | null = null;
+  let lastError: unknown = null;
+  for (const model of models) {
+    try {
+      extracted = await extractWith(model);
+      break;
+    } catch (err) {
+      lastError = err;
+      const busy =
+        err instanceof ProviderError &&
+        (err.retryable || err.kind === "timeout" || (err.status ?? 0) >= 500);
+      if (!busy) throw err;
+      console.warn(`[cost-suggest] ${model.provider}/${model.id} unavailable, trying next model: ${err.message}`);
+    }
+  }
+  if (!extracted) throw lastError;
+  const { value, events } = extracted;
 
   // Index extracted rows by requested id (fall back to canonical id) so we can
   // return results in the caller's requested order, regardless of LLM ordering.
