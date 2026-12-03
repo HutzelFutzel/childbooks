@@ -270,6 +270,8 @@ interface ChatStudioState {
   extractionRunning: boolean;
   /** Last own-words extraction failure. Kept visible until retry or story change. */
   extractionError: string | null;
+  /** Which step that failure came from: reading the story, or planning its pages. */
+  extractionStage: "reading" | "planning";
   /** A message that might be a story or an idea, waiting for the reader to say. */
   pendingManuscript: string | null;
   /** Chat skills: a confirmation, a question, a remedy or an offer the reader asked for. */
@@ -294,7 +296,7 @@ interface ChatStudioState {
   /** Work the story into the book for whoever it still owes a place, when what it needs of them is known. */
   settleStory: () => Promise<void>;
   setExtractionRunning: (running: boolean) => void;
-  setExtractionError: (error: string | null) => void;
+  setExtractionError: (error: string | null, stage?: "reading" | "planning") => void;
   retryExtraction: () => Promise<void>;
   /** Save the reader's words as the manuscript. Never drafts over them. */
   keepManuscript: (text: string) => Promise<void>;
@@ -1053,6 +1055,7 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
     analysisRunning: false,
     extractionRunning: false,
     extractionError: null,
+    extractionStage: "reading",
     pendingManuscript: null,
     agentWell: null,
     agentPending: null,
@@ -1188,7 +1191,7 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
     setAnalysisRunning: (running) => set({ analysisRunning: running }),
     settleStory: () => settleStoryOwed(),
     setExtractionRunning: (running) => set({ extractionRunning: running }),
-    setExtractionError: (error) => set({ extractionError: error }),
+    setExtractionError: (error, stage = "reading") => set({ extractionError: error, extractionStage: stage }),
     retryExtraction: async () => {
       const projectId = get().projectId;
       if (!projectId || get().extractionRunning) return;

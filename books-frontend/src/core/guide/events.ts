@@ -91,3 +91,30 @@ export function cleanEventDetail(input: unknown): GuideEventDetail {
   }
   return out;
 }
+
+/**
+ * Why a step failed, as a detail record safe to log: the stage, the error's
+ * kind and status, never its words (a provider message can quote the story).
+ * A job's stored error is only a string, so it is sorted by what it says.
+ */
+export function failureDetail(where: string, error: unknown): GuideEventDetail {
+  const detail: GuideEventDetail = { where };
+  if (error && typeof error === "object" && "kind" in error && typeof error.kind === "string") {
+    detail.cause = error.kind;
+    if ("status" in error && typeof error.status === "number") detail.status = error.status;
+    return detail;
+  }
+  const text = error instanceof Error ? `${error.name} ${error.message}` : String(error ?? "");
+  detail.cause = /stopped responding|stalled/i.test(text)
+    ? "stalled"
+    : /timed? ?out|deadline/i.test(text)
+      ? "timeout"
+      : /rate|too many|busy|overload/i.test(text)
+        ? "rate_limit"
+        : /network|fetch|offline/i.test(text)
+          ? "network"
+          : /parse|json|invalid/i.test(text)
+            ? "parse"
+            : "other";
+  return detail;
+}

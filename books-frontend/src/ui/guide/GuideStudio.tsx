@@ -22,8 +22,8 @@ import { useBookBusy } from "../../state/useBookBusy";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { describePages, interiorUnitIds, pagesNamedIn } from "../../core/book/pageRefs";
 import { COVER_BACK_ID, COVER_FRONT_ID } from "../../core/types";
-import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "framer-motion";
-import { ArrowRight, Loader2, MessageCircle, MessagesSquare, Sparkles, X } from "lucide-react";
+import { AnimatePresence, LayoutGroup, motion } from "framer-motion";
+import { ArrowRight, Loader2, MessageCircle, MessagesSquare, X } from "lucide-react";
 import { cardPlaceholderKind, ENTER_NEVER_ACCEPTS, guideActivity, type GuideActivity } from "../../core/guide/activity";
 import { currentPortrait } from "../../core/guide/portrait";
 import { authoringOf } from "../../core/guide/projectState";
@@ -78,6 +78,10 @@ import { IdeaMenu } from "./chat/IdeaMenu";
 import { ChatErrorLine } from "./chat/ChatErrorLine";
 import { ConflictCard } from "./chat/ConflictCard";
 import { GuideAvatar } from "./chat/GuideAvatar";
+import { GuideCharacter } from "./chat/GuideCharacter";
+import { WorkingCard } from "./chat/WorkingCard";
+import { poseForActivity, type GuidePose } from "../../core/guide/poses";
+import { JourneyStrip, useChapterArrival } from "./chat/JourneyStrip";
 import { OpeningScene } from "./chat/OpeningScene";
 import { GuideIntl, useGuideLabel, useGuideList, useGuideT } from "./intl";
 import { useHandOverStory } from "./useHandOverStory";
@@ -414,6 +418,34 @@ function ChatShell({
     pages: journey.pages,
   });
 
+  // Work the parent waits on shows in the thread; drawing runs in the
+  // background and keeps its compact row above the field. A message in flight
+  // is the typing indicator, not a card.
+  const foregroundActivity =
+    activity &&
+    activity.id !== "understanding" &&
+    activity.id !== "drawingPages" &&
+    activity.id !== "drawingPeople" &&
+    activity.id !== "preparingBook"
+      ? activity
+      : null;
+
+  // What the guide is doing, for the character on the journey strip: an error
+  // outranks everything, a new chapter gets a cheer, work shows as work, and a
+  // parent typing gets the guide's attention.
+  const chatError = useChatStudio((s) => s.error);
+  const arrived = useChapterArrival(journey.phase);
+  const guidePose: GuidePose = chatError
+    ? "oops"
+    : arrived
+      ? "celebrating"
+      : activity
+        ? poseForActivity(activity)
+        : memory.draft.trim()
+          ? "listening"
+          : "idle";
+  const journeyStrip = opening ? null : <JourneyStrip phase={journey.phase} pose={guidePose} className="shrink-0" />;
+
   // The book turns to what the conversation just discussed. An edit on the
   // book changes the card without a new line, and leaves the open tab alone.
   const blockedWell = useChatStudio((s) => s.agentWell);
@@ -605,6 +637,8 @@ function ChatShell({
       onOpenCast={() => store().setView("cast")}
       onOpenUnit={(unitId, target) => openUnit(unitId, target)}
       away={awayRow}
+      working={foregroundActivity ? <WorkingCard key={foregroundActivity.id} activity={foregroundActivity} /> : null}
+      pose={guidePose}
       scrollKey={project.id}
       task={selectionOnStage ? null : well}
       taskKey={opening ? "entry" : `${talk.wellId ?? "none"}|${talk.besideId ?? ""}:${chip?.kind === "person" ? chip.castId : ""}`}
@@ -726,6 +760,7 @@ function ChatShell({
             transition={layoutMove}
             className="mx-auto flex min-h-0 w-full max-w-[42rem] flex-1 flex-col px-2 sm:px-4"
           >
+            {journeyStrip}
             <div className="flex min-h-0 flex-1 flex-col justify-end">
               {opening && <OpeningScene />}
               {thread}
@@ -781,6 +816,7 @@ function ChatShell({
               )}
             >
               <ChatHead project={project} journey={journey} />
+              {journeyStrip}
               {thread}
               <div className="shrink-0 px-4 pt-2 pb-5">{center}</div>
             </motion.aside>
@@ -814,7 +850,10 @@ function ChatShell({
         )}
 
         <Drawer open={sheet && layout === "mobile"} onClose={() => setSheet(false)} side="bottom" title={t("conversation")}>
-          <div className="flex max-h-[70vh] min-h-[40vh] flex-col">{thread}</div>
+          <div className="flex max-h-[70vh] min-h-[40vh] flex-col">
+            {journeyStrip}
+            {thread}
+          </div>
         </Drawer>
 
         <AnimatePresence>
@@ -1292,7 +1331,6 @@ function ActivityStatus({
 }) {
   const t = useGuideT("chrome");
   const list = useGuideList();
-  const reduce = useReducedMotion();
   const busy = useBookBusy(project);
   const phrase = useBusyPhrase();
   const id = activity?.id ?? null;
@@ -1358,7 +1396,11 @@ function ActivityStatus({
         animate={{ opacity: 1, y: 0 }}
         className="flex items-center gap-2.5 rounded-xl bg-white/90 px-3 py-2 text-xs shadow-2xs ring-1 ring-ink-900/8"
       >
-        <Loader2 className="size-3.5 shrink-0 animate-spin text-magic-600 motion-reduce:animate-none" aria-hidden />
+        {effectiveActivity ? (
+          <GuideCharacter pose={poseForActivity(effectiveActivity)} size="xs" className="-my-1" />
+        ) : (
+          <Loader2 className="size-3.5 shrink-0 animate-spin text-magic-600 motion-reduce:animate-none" aria-hidden />
+        )}
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-2">
             <span className="truncate font-medium text-ink-800">{text}</span>
@@ -1395,48 +1437,9 @@ function ActivityStatus({
     );
   }
 
-  // Foreground generation (writing story, revising story, reading story, planning pages):
-  // the reader is waiting on the next conversational step.
-  const text = t(effectiveActivity.id);
-  const hint = slow ? t("stillWorking") : null;
-  return (
-    <motion.div
-      role="status"
-      aria-live="polite"
-      initial={{ opacity: 0, y: 4 }}
-      animate={{ opacity: 1, y: 0 }}
-      className="flex items-start gap-3 rounded-2xl bg-white/95 px-3.5 py-2.5 shadow-soft ring-1 ring-magic-200/80"
-    >
-      <span
-        className="relative mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-magic-50 ring-1 ring-magic-200/70"
-        aria-hidden
-      >
-        {!reduce && (
-          <span className="absolute -inset-0.5 animate-spin rounded-full border-2 border-magic-200 border-t-magic-500 [animation-duration:2.2s]" />
-        )}
-        <Sparkles className="size-3.5 text-magic-700" />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block truncate font-display text-[13.5px] font-medium tracking-tight text-ink-900">
-          {text}
-        </span>
-        {hint && (
-          <span className="mt-0.5 block text-xs leading-snug font-normal text-ink-500">{hint}</span>
-        )}
-        <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-magic-100">
-          {reduce ? (
-            <span className="block h-full w-1/3 rounded-full bg-magic-400" />
-          ) : (
-            <motion.span
-              className="block h-full w-1/3 rounded-full bg-magic-500"
-              animate={{ x: ["-120%", "320%"] }}
-              transition={{ duration: 1.6, repeat: Infinity, ease: "easeInOut" }}
-            />
-          )}
-        </span>
-      </span>
-    </motion.div>
-  );
+  // Foreground work (reading, writing, planning) is shown in the thread as the
+  // guide's working card (`WorkingCard`), where the answer will appear.
+  return null;
 }
 
 function AwayRow({ text, onDismiss }: { text: string; onDismiss: () => void }) {

@@ -68,6 +68,13 @@ export type BrandAssetSlot =
   | "defaultCoverBackPortrait"
   | "backCoverLogo"
   | "guideAvatar"
+  | "guidePoseIdle"
+  | "guidePoseListening"
+  | "guidePoseThinking"
+  | "guidePoseWriting"
+  | "guidePoseDrawing"
+  | "guidePoseCelebrating"
+  | "guidePoseOops"
   | "contactMascot"
   | "footerMascotRight";
 
@@ -85,6 +92,13 @@ export const BRAND_ASSET_SLOTS: BrandAssetSlot[] = [
   "defaultCoverBackPortrait",
   "backCoverLogo",
   "guideAvatar",
+  "guidePoseIdle",
+  "guidePoseListening",
+  "guidePoseThinking",
+  "guidePoseWriting",
+  "guidePoseDrawing",
+  "guidePoseCelebrating",
+  "guidePoseOops",
   "contactMascot",
   "footerMascotRight",
 ];
@@ -133,6 +147,18 @@ export interface BrandingConfig {
   backCoverLogo: BrandAsset | null;
   /** Profile picture of the guide character in the Chat studio. */
   guideAvatar: BrandAsset | null;
+  /**
+   * Full-body poses of the guide character, one per state of the Chat studio
+   * (see `core/guide/poses.ts` for what each one shows and the image spec).
+   * Any pose left empty falls back to the idle pose, then to the avatar.
+   */
+  guidePoseIdle: BrandAsset | null;
+  guidePoseListening: BrandAsset | null;
+  guidePoseThinking: BrandAsset | null;
+  guidePoseWriting: BrandAsset | null;
+  guidePoseDrawing: BrandAsset | null;
+  guidePoseCelebrating: BrandAsset | null;
+  guidePoseOops: BrandAsset | null;
   /**
    * Mascot illustration shown on the Contact modal & `/contact` correspondence
    * card (defaults to the built-in Hugo hedgehog SVG placeholder when null).
@@ -187,6 +213,13 @@ export function createDefaultBrandingConfig(): BrandingConfig {
     defaultCoverBackPortrait: null,
     backCoverLogo: null,
     guideAvatar: null,
+    guidePoseIdle: null,
+    guidePoseListening: null,
+    guidePoseThinking: null,
+    guidePoseWriting: null,
+    guidePoseDrawing: null,
+    guidePoseCelebrating: null,
+    guidePoseOops: null,
     contactMascot: null,
     footerMascotRight: null,
     backCoverLogoSizeCm: DEFAULT_BACK_COVER_LOGO_SIZE_CM,
@@ -301,6 +334,13 @@ export function normalizeBrandingConfig(input: unknown): BrandingConfig {
     defaultCoverBackPortrait: normalizeAsset(b.defaultCoverBackPortrait),
     backCoverLogo: normalizeAsset(b.backCoverLogo),
     guideAvatar: normalizeAsset(b.guideAvatar),
+    guidePoseIdle: normalizeAsset(b.guidePoseIdle),
+    guidePoseListening: normalizeAsset(b.guidePoseListening),
+    guidePoseThinking: normalizeAsset(b.guidePoseThinking),
+    guidePoseWriting: normalizeAsset(b.guidePoseWriting),
+    guidePoseDrawing: normalizeAsset(b.guidePoseDrawing),
+    guidePoseCelebrating: normalizeAsset(b.guidePoseCelebrating),
+    guidePoseOops: normalizeAsset(b.guidePoseOops),
     contactMascot: normalizeAsset(b.contactMascot),
     footerMascotRight: normalizeAsset(b.footerMascotRight),
     backCoverLogoSizeCm: clamp(
