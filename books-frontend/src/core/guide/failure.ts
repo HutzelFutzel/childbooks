@@ -49,3 +49,16 @@ export function worthAskingAgain(failure: GuideFailure): boolean {
 export function answerAgainReminder(failure: GuideFailure): string {
   return `Your previous answer could not be used (${failure.detail.slice(0, 200)}). Answer again with ONLY the JSON object the schema describes, and nothing else.`;
 }
+
+/**
+ * Past this many characters a message is long enough that sending less at once is something
+ * the reader can do about a turn that could not be read. Shorter messages fail for reasons
+ * that are ours alone, and the reader is never asked to change what they wrote.
+ */
+export const LONG_MESSAGE_CHARS = 1500;
+
+/** Whether the reader could help a failed turn by sending less at once. */
+export function readerCanShorten(failure: GuideFailure | undefined, message: string): boolean {
+  if (!failure || failure.kind === "stopped" || failure.kind === "provider") return false;
+  return message.trim().length > LONG_MESSAGE_CHARS;
+}
