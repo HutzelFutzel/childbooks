@@ -6,19 +6,18 @@
  * change is about. Double-click (or the small open control) opens page focus
  * for direct edits.
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
-import { ChevronLeft, ChevronRight, Maximize2, Pencil, Plus, SquareDashedMousePointer } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { AnimatePresence } from "framer-motion";
+import { BookOpen, ChevronLeft, ChevronRight, Maximize2, Pencil, Plus, SquareDashedMousePointer } from "lucide-react";
 import { sameTarget } from "../../../core/guide/target";
 import { pageNumberOf } from "../../../core/book/pageRefs";
 import { COVER_BACK_ID, COVER_FRONT_ID, type Project } from "../../../core/types";
 import { getCursor } from "../../../core/versioning";
-import { prefetchBlob } from "../../../state/blobs";
 import { illustrationActionFor, redrawUnits, startRedraw } from "../../../state/chatGeneration";
 import { useChatStudio } from "../../../state/chatStudio";
 import { useJobsStore } from "../../../state/jobsStore";
-import { PreviewSpread } from "../../studio/BookPreview";
-import { dispAspect, displayEntries, type DisplaySpread } from "../../studio/spreadModel";
+import { BookFlipView, BookReader, usePrefetchAround } from "../../studio/BookPreview";
+import { type DisplaySpread } from "../../studio/spreadModel";
 import { addPicturePage } from "../../studio/pagePlanOps";
 import { RecentlyRemoved } from "../../studio/RecentlyRemoved";
 import { useStudio } from "../../studio/StudioContext";
@@ -73,57 +72,21 @@ export function PagesView({
   const openPageEditor = useStudioPanelStore((s) => s.openPageEditor);
   const closePanel = useStudioPanelStore((s) => s.closeToolPanel);
 
-  // Prefetch adjacent spreads' web blobs so turning a page renders from memory.
-  useEffect(() => {
-    for (const neighborIdx of [at - 1, at + 1]) {
-      const neighbor = displays[neighborIdx];
-      if (!neighbor) continue;
-      for (const { entry } of displayEntries(neighbor)) {
-        const tree = project.illustrations?.[entry.page.id];
-        const blobId = (tree ? getCursor(tree).content.blobId : undefined) ?? entry.page.blobId;
-        prefetchBlob(blobId, "web");
-      }
-    }
-  }, [at, displays, project.illustrations]);
-
-  const stageRef = useRef<HTMLDivElement>(null);
-  const aspect = disp ? dispAspect(disp) : 1;
-  const [fitBox, setFitBox] = useState<{ w: number; h: number } | null>(null);
-
-  useLayoutEffect(() => {
-    const host = stageRef.current;
-    if (!host) return;
-    const update = () => {
-      const style = window.getComputedStyle(host);
-      const padX = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
-      const padY = (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0);
-      const pw = host.clientWidth - padX;
-      const ph = host.clientHeight - padY;
-      if (pw <= 0 || ph <= 0) return;
-      let w = pw;
-      let h = w / aspect;
-      if (h > ph) {
-        h = ph;
-        w = h * aspect;
-      }
-      setFitBox({ w: Math.max(1, Math.floor(w)), h: Math.max(1, Math.floor(h)) });
-    };
-    update();
-    const ro = new ResizeObserver(update);
-    ro.observe(host);
-    return () => ro.disconnect();
-  }, [aspect]);
+  // The pictures of the spreads either side, fetched ahead so a turn never waits on them.
+  usePrefetchAround(displays, at, 2);
+  const [reading, setReading] = useState(false);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
       if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
+      if (reading) return;
       if (event.key === "ArrowLeft") onIndex(Math.max(0, at - 1));
       if (event.key === "ArrowRight") onIndex(Math.min(total - 1, at + 1));
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [at, total, onIndex]);
+  }, [at, total, onIndex, reading]);
 
   if (!disp) return null;
   const units = dispUnitIds(disp);
@@ -155,25 +118,18 @@ export function PagesView({
   return (
     <div className="@container relative flex h-full">
     <div className="flex h-full min-w-0 flex-1 flex-col">
-      <div
-        ref={stageRef}
-        className="relative flex min-h-0 flex-1 items-center justify-center p-1 sm:p-1.5"
-      >
+      <div className="relative flex min-h-0 flex-1 items-center justify-center p-1 sm:p-1.5">
         <Arrow side="left" disabled={at === 0} label={t("previousPage")} onClick={() => onIndex(at - 1)} />
-        <div
-          className="relative max-h-full max-w-full"
-          style={fitBox ? { width: fitBox.w, height: fitBox.h } : { width: "100%", aspectRatio: String(aspect) }}
-        >
-          <AnimatePresence initial={false}>
-            <motion.div
-              key={disp.id}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.12 }}
-              className="relative size-full"
-            >
-              <PreviewSpread disp={disp} />
+        <BookFlipView
+          displays={displays}
+          index={at}
+          onIndex={onIndex}
+          dragEnabled={marking === null}
+          cornerHints={false}
+          inset={14}
+          label="Book"
+          overlay={
+            <div key={disp.id} className="absolute inset-0">
               <div className="absolute inset-0">
                 {units.map((unitId) => {
                   const target = unitTarget(project, unitId);
@@ -284,9 +240,9 @@ export function PagesView({
                   </div>
                 ) : null,
               )}
-            </motion.div>
-          </AnimatePresence>
-        </div>
+            </div>
+          }
+        />
         <Arrow side="right" disabled={at >= total - 1} label={t("nextPage")} onClick={() => onIndex(at + 1)} />
       </div>
       {canEditPages ? (
@@ -332,8 +288,21 @@ export function PagesView({
         at={at}
         onIndex={onIndex}
         label={disp.label}
+        onRead={() => setReading(true)}
       />
     </div>
+    <AnimatePresence>
+      {reading ? (
+        <BookReader
+          displays={displays}
+          startIndex={at}
+          onClose={(i) => {
+            setReading(false);
+            if (i !== at) onIndex(i);
+          }}
+        />
+      ) : null}
+    </AnimatePresence>
     {sheetOpen ? (
       <PageSheet
         project={project}
@@ -424,7 +393,9 @@ function Strip({
   at,
   onIndex,
   label,
+  onRead,
 }: {
+  onRead: () => void;
   displays: readonly DisplaySpread[];
   project: Project;
   stale: ReadonlySet<string>;
@@ -439,8 +410,17 @@ function Strip({
     project.authoringState?.drawBook?.phase === "pages";
 
   return (
-    <div className="flex shrink-0 items-center justify-center px-4 pb-2.5 pt-0.5">
-      <div className="inline-flex max-w-full items-center gap-2.5 rounded-full bg-white/85 px-3.5 py-1 shadow-2xs ring-1 ring-ink-900/8 backdrop-blur-sm">
+    <div className="flex shrink-0 items-center justify-center gap-2 px-4 pb-2.5 pt-0.5">
+      <button
+        type="button"
+        onClick={onRead}
+        title="Read it like a book, full screen"
+        className="inline-flex h-6.5 shrink-0 items-center gap-1.5 rounded-full bg-white/85 px-3 text-[11px] font-semibold text-ink-700 shadow-2xs ring-1 ring-ink-900/8 backdrop-blur-sm transition hover:bg-white hover:text-ink-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-500"
+      >
+        <BookOpen className="size-3.5" aria-hidden />
+        Read
+      </button>
+      <div className="inline-flex max-w-full min-w-0 items-center gap-2.5 rounded-full bg-white/85 px-3.5 py-1 shadow-2xs ring-1 ring-ink-900/8 backdrop-blur-sm">
         <div className="flex items-center gap-1 overflow-x-auto [scrollbar-width:none]">
           {displays.map((d, i) => {
             const ids = dispUnitIds(d);
