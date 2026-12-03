@@ -5,7 +5,7 @@
  * live jobs. Nothing here is stored: a refresh, a second device or a job that
  * finished while the page was closed all land in the same place.
  */
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { authoringOf } from "../../core/guide/projectState";
 import { BOOK_CHOICE_KINDS, deriveJourney, styleChoiceOpen, type Journey, type WellItem } from "../../core/guide/journey";
 import { composerForChoice } from "../../core/guide/activity";
@@ -24,14 +24,19 @@ import {
 import { useChatStudio, type PendingTarget, type RedrawRequest } from "../../state/chatStudio";
 import type { AgentWell } from "../../state/guideAgent";
 import { useJobsStore } from "../../state/jobsStore";
+import { failureDetail } from "../../core/guide/events";
+import { reportGuideEventRemote } from "../../platform/aiClient";
 import { usePortraitStartStore } from "../../state/portraitAutoStart";
 import type { AgentWellItem } from "./chat/AgentWells";
 import { useStoryRevisionOpen } from "./useRevisionActivity";
 
+/** Page-plan jobs whose failure was already recorded this session. */
+const reportedPlans = new Set<string>();
+
 /** Everything the well can hold: the journey's item, or a change waiting on the reader. */
 export type ChatWell =
   | WellItem
-  | { kind: "extractionRetry"; error: string }
+  | { kind: "extractionRetry"; error: string; stage: "reading" | "planning" }
   | { kind: "styleChoice" }
   | { kind: "drawingAssign"; people: { id: string; name: string }[] }
   | { kind: "whichName"; pending: PendingTarget }
@@ -101,10 +106,25 @@ export function useChatJourney(project: Project): ChatJourney {
   const extractionRunning = useChatStudio((s) => s.extractionRunning);
   const analysisRunning = useChatStudio((s) => s.analysisRunning);
   const extractionError = useChatStudio((s) => s.extractionError);
+  const extractionStage = useChatStudio((s) => s.extractionStage);
   const pendingManuscript = useChatStudio((s) => s.pendingManuscript);
   const starting = useChatStudio((s) => s.starting);
   const agentWell = useChatStudio((s) => s.agentWell);
   const storyRevising = useStoryRevisionOpen(project.id);
+
+  // A page plan that ends in an error is recorded once, so a failure the reader
+  // sees can be found again in the studio log without the server's logs.
+  const failedPlanId = screenplayJob?.status === "error" ? screenplayJob.id : null;
+  const failedPlanError = screenplayJob?.status === "error" ? screenplayJob.error : undefined;
+  useEffect(() => {
+    if (!failedPlanId || failedPlanId.startsWith("starting-") || reportedPlans.has(failedPlanId)) return;
+    reportedPlans.add(failedPlanId);
+    reportGuideEventRemote({
+      projectId: project.id,
+      kind: "error",
+      detail: { ...failureDetail("plan", failedPlanError ?? ""), job: failedPlanId },
+    });
+  }, [failedPlanId, failedPlanError, project.id]);
 
   const result = useMemo(() => {
     const hardcover = hardcoverFor(project);
@@ -201,7 +221,11 @@ export function useChatJourney(project: Project): ChatJourney {
           : redraw
             ? { kind: "redraw", request: redraw }
             : pipelineError && !journey.locked
-              ? { kind: "extractionRetry", error: pipelineError }
+              ? {
+                  kind: "extractionRetry",
+                  error: pipelineError,
+                  stage: extractionError ? extractionStage : "planning",
+                }
               : null;
     const chatWell: ChatWell | null = reply ?? pool[0] ?? null;
     const composerFor = (wellKind: string | null): boolean =>
@@ -228,7 +252,7 @@ export function useChatJourney(project: Project): ChatJourney {
     };
     // screenplayJob is read inside planRunning.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [project, policies, brief, audience, activeUnitIds, portraitsDeciding, failedUnits, screenplayJob, accessLevel, pendingTarget, redraw, printIssue, extractionRunning, analysisRunning, extractionError, pendingManuscript, starting, agentWell, held, storyRevising]);
+  }, [project, policies, brief, audience, activeUnitIds, portraitsDeciding, failedUnits, screenplayJob, accessLevel, pendingTarget, redraw, printIssue, extractionRunning, analysisRunning, extractionError, extractionStage, pendingManuscript, starting, agentWell, held, storyRevising]);
   return result;
 }
 

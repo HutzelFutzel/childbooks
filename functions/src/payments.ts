@@ -198,6 +198,47 @@ export interface FulfillmentPlan {
   } | null;
   /** Spine foil lines for a linen-wrap book, already fit to the provider's limits. */
   foilStamp?: { title: string; author?: string } | null;
+  /**
+   * Every version of the book on the order, when there is more than one (a
+   * hardcover and a paperback). They print and ship as ONE job. When present it
+   * is authoritative; the top-level SKU, variant, copies, pages, files, print
+   * preparation and foil then repeat the first version, so a reader that only
+   * knows single-version orders still sees a real book rather than nothing.
+   * Single-version orders leave it out. Read {@link planItems}.
+   */
+  items?: FulfillmentPlanItem[] | null;
+}
+
+/** One version of the book on an order. */
+export interface FulfillmentPlanItem {
+  productSku: string;
+  variant?: FulfillmentPlan["variant"];
+  copies: number;
+  pageCount: number;
+  sourceFileUrls: { interior?: string; cover?: string };
+  printPrep?: FulfillmentPlan["printPrep"];
+  foilStamp?: FulfillmentPlan["foilStamp"];
+}
+
+/** The versions on an order, whichever shape its plan was written in. */
+export function planItems(plan: FulfillmentPlan): FulfillmentPlanItem[] {
+  if (plan.items && plan.items.length > 0) return plan.items;
+  return [
+    {
+      productSku: plan.productSku,
+      variant: plan.variant ?? null,
+      copies: plan.copies,
+      pageCount: plan.pageCount,
+      sourceFileUrls: plan.sourceFileUrls,
+      printPrep: plan.printPrep ?? null,
+      foilStamp: plan.foilStamp ?? null,
+    },
+  ];
+}
+
+/** Every copy on the order, across its versions. */
+export function planCopies(plan: FulfillmentPlan): number {
+  return planItems(plan).reduce((sum, item) => sum + item.copies, 0);
 }
 
 /**
@@ -381,6 +422,8 @@ export interface AdminPaymentRecord {
   paidAt: number | null;
   /** The files the printer was actually given, when they differ from the plan's (print-resolution ones). */
   placedFileUrls: { interior?: string; cover?: string } | null;
+  /** Every version's placed files, in order, for an order of several versions (`placedFileUrls` is the first's). */
+  placedItemFileUrls: { interior?: string; cover?: string }[] | null;
   /** An admin's test order — see {@link CreatePendingPaymentArgs.testOrder}. */
   testOrder: boolean;
 }
@@ -419,6 +462,9 @@ export async function getAdminPayment(paymentId: string): Promise<AdminPaymentRe
       d.placedFileUrls && typeof d.placedFileUrls === "object"
         ? (d.placedFileUrls as { interior?: string; cover?: string })
         : null,
+    placedItemFileUrls: Array.isArray(d.placedItemFileUrls)
+      ? (d.placedItemFileUrls as { interior?: string; cover?: string }[])
+      : null,
     testOrder: d.testOrder === true,
   };
 }
@@ -882,6 +928,8 @@ export interface UpdatePaymentArgs {
   fulfillmentState?: FulfillmentState;
   /** Admin-only: the files the printer was given (see {@link AdminPaymentRecord.placedFileUrls}). */
   placedFileUrls?: { interior?: string; cover?: string };
+  /** Admin-only: every version's placed files, for an order of several versions. */
+  placedItemFileUrls?: { interior?: string; cover?: string }[];
   event?: string;
 }
 
@@ -915,6 +963,7 @@ export async function updatePayment(args: UpdatePaymentArgs): Promise<void> {
   if (args.netAmount !== undefined) adminPatch.netAmount = args.netAmount;
   if (args.billingCountry) adminPatch.billingCountry = args.billingCountry;
   if (args.placedFileUrls) adminPatch.placedFileUrls = args.placedFileUrls;
+  if (args.placedItemFileUrls) adminPatch.placedItemFileUrls = args.placedItemFileUrls;
   if (args.event) adminPatch.events = FieldValue.arrayUnion({ at: Date.now(), type: args.event });
 
   await Promise.all([

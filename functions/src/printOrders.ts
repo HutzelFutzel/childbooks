@@ -28,7 +28,7 @@ import { ensureAdmin } from "./storage";
 import { raiseAlert, resolveAlert } from "./alerts";
 import { notifySlack } from "./notify";
 import { serverConfig } from "./config";
-import type { AdminPaymentRecord } from "./payments";
+import { planCopies, type AdminPaymentRecord } from "./payments";
 import {
   ATTENTION_REASON_ACTION,
   ATTENTION_REASON_LABEL,
@@ -399,7 +399,8 @@ export function patchFromPayment(payment: AdminPaymentRecord): PrintOrderPatch {
   if (plan) {
     patch.projectId = plan.merchantReference ?? null;
     patch.sku = plan.productSku;
-    patch.copies = plan.copies;
+    // Every copy on the order, across its versions (`sku` and `pages` are the first version's).
+    patch.copies = planCopies(plan);
     patch.pages = plan.pageCount;
     patch.shippingMethod = plan.shippingMethod;
     patch.destinationCountry = plan.destinationCountry?.toUpperCase() ?? null;

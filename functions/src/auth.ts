@@ -15,6 +15,7 @@ import { getFirestore } from "firebase-admin/firestore";
 import type { NextFunction, Request, Response } from "express";
 import { ensureAdmin } from "./storage";
 import { refreshRuntimeEnv } from "./runtimeConfig";
+import { loadSecrets } from "./secretStore";
 import { patchLogContext } from "./logs";
 
 /**
@@ -89,9 +90,9 @@ export async function attachUser(
   next: NextFunction,
 ): Promise<void> {
   ensureAdmin();
-  // Warm the sandbox↔live override cache (TTL-throttled) so the synchronous
-  // serverConfig() consulted by downstream handlers reflects the active env.
-  await refreshRuntimeEnv().catch(() => {});
+  // Warm the sandbox↔live override and the secret cache (both TTL-throttled) so
+  // the synchronous serverConfig()/getSecret() downstream see current values.
+  await Promise.all([refreshRuntimeEnv().catch(() => {}), loadSecrets()]);
   const token = extractToken(req);
   if (token) {
     try {

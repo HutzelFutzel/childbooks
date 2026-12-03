@@ -14,7 +14,7 @@
  *
  * Offline and deterministic: pure functions over synthesized transcripts.
  */
-import { ATTENTION_WELLS, WELL_INTRO_LINES, floorIsOpen, isQuietMessage, latestTurn, wellForKeys, wellStage } from "../books-frontend/src/core/guide/conversation";
+import { ATTENTION_WELLS, WELL_INTRO_LINES, floorIsOpen, lastAskedWell, isQuietMessage, latestTurn, wellForKeys, wellStage } from "../books-frontend/src/core/guide/conversation";
 import { DEFAULT_GUIDE_COPY, GUIDE_COPY_HELP, type GuideLineKey } from "../books-frontend/src/core/guide/copy";
 import type { GuideMessage } from "../books-frontend/src/core/guide/session";
 import { arbitrateGuideLines, type GuideLineCandidate } from "../books-frontend/src/core/guide/speech";
@@ -140,6 +140,33 @@ const stage = (messages: GuideMessage[], over: Partial<Parameters<typeof wellSta
     { key: "askLook", priority: "question" },
   ]);
   check(blocked.length === 1 && blocked[0] === "storyFailed", "A blocking line isn't said alone.");
+}
+
+// --- A retry that fails again says something new ------------------------------------------------
+
+{
+  const failed = guide("I couldn't finish reading the story.", { keys: ["readFailed"], well: "extractionRetry" });
+  const tapped = reader("Try again", { keys: ["tap"] });
+  check(lastAskedWell([failed, tapped]) === "extractionRetry", "A failed retry isn't seen as the same card coming back.");
+  const format = guide("What shape?", { keys: ["askFormat"], well: "formatChoice" });
+  check(
+    lastAskedWell([failed, tapped, format]) === "formatChoice",
+    "A failure after another card was asked reads as a repeat.",
+  );
+  check(lastAskedWell([guide("Hi"), reader("hello")]) === undefined, "A chat with no card asked reports one.");
+  for (const [first, again] of [
+    ["readFailed", "readFailedAgain"],
+    ["storyFailed", "storyFailedAgain"],
+    ["planFailed", "planFailedAgain"],
+  ] as const) {
+    check(WELL_INTRO_LINES[first] === WELL_INTRO_LINES[again], `${again} doesn't introduce the same card as ${first}.`);
+    check(DEFAULT_GUIDE_COPY[first] !== DEFAULT_GUIDE_COPY[again], `${again} repeats ${first} word for word.`);
+  }
+  // A page plan that failed is not worded as a story that couldn't be read.
+  check(
+    !/read/i.test(DEFAULT_GUIDE_COPY.planFailed) && !/read/i.test(DEFAULT_GUIDE_COPY.planFailedAgain),
+    "A failed page plan is described as a failed reading.",
+  );
 }
 
 notes.push("Conversation: cards shown and announced against synthesized transcripts");

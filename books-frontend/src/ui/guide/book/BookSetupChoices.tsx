@@ -66,10 +66,10 @@ export function BookFormatChoice({
               aria-pressed={active}
               onClick={() => onChoose(`${shapeName}, ${dimensions}`, () => chooseBookFormat(keep.sku, keep.aspect))}
               className={cn(
-                "flex min-h-24 items-center gap-3 rounded-xl border px-3 py-3 text-left text-xs transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-400 focus-visible:ring-offset-2",
+                "group flex min-h-24 items-center gap-3 rounded-2xl px-3 py-3 text-left text-xs transition duration-150 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-magic-400 focus-visible:ring-offset-2",
                 active
-                  ? "border-magic-500 bg-magic-50/50 text-ink-900 shadow-soft"
-                  : "border-ink-200 bg-ink-50/40 text-ink-600 hover:-translate-y-0.5 hover:border-ink-400 hover:bg-white",
+                  ? "bg-magic-50 text-ink-900 ring-2 ring-magic-500"
+                  : "bg-[linear-gradient(180deg,#fff_0%,#fdfbf7_100%)] text-ink-600 shadow-[0_1px_2px_rgba(20,22,58,0.05)] ring-1 ring-ink-900/10 hover:-translate-y-0.5 hover:shadow-[0_8px_18px_-10px_rgba(124,58,237,0.4)] hover:ring-magic-300",
               )}
             >
               <span
@@ -78,8 +78,8 @@ export function BookFormatChoice({
               >
                 <span
                   className={cn(
-                    "block rounded-xs border-2 bg-white shadow-sm",
-                    active ? "border-magic-600" : "border-ink-400",
+                    "block rounded-r-[3px] rounded-l-[1px] border-[1.5px] bg-linear-to-br from-white to-[#f6f1e7] shadow-[2px_3px_0_rgba(20,22,58,0.08)] transition",
+                    active ? "border-magic-600" : "border-ink-400 group-hover:border-magic-400",
                   )}
                   style={{ width, height }}
                 />
@@ -144,13 +144,13 @@ export function PageLayoutChoice({
                 onChoose(option.label, () => chooseBookLayout(option.id, option.defaultMode))
               }
               className={cn(
-                "overflow-hidden rounded-xl border text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-400 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-45",
+                "overflow-hidden rounded-2xl text-left transition duration-150 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-magic-400 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-45",
                 selected
-                  ? "border-magic-500 bg-magic-50/40 shadow-soft"
-                  : "border-ink-200 bg-white hover:-translate-y-0.5 hover:border-ink-400",
+                  ? "bg-magic-50/60 ring-2 ring-magic-500"
+                  : "bg-white shadow-[0_1px_2px_rgba(20,22,58,0.05)] ring-1 ring-ink-900/10 hover:-translate-y-0.5 hover:shadow-[0_8px_18px_-10px_rgba(124,58,237,0.4)] hover:ring-magic-300",
               )}
             >
-              <span className="block h-32 overflow-hidden border-b border-ink-100 bg-ink-50">
+              <span className="block h-32 overflow-hidden border-b border-ink-900/6 bg-[#fbf8f2]">
                 {example ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
@@ -199,8 +199,8 @@ export function BookSetupSummary({ project }: { project: Project }) {
   const words = coverCardLines(project);
   const settled = coverWordsSettled(project);
   return (
-    <div className="w-full divide-y divide-ink-100/90">
-      <div className="grid w-full grid-cols-1 divide-y divide-ink-100/90 sm:grid-cols-2 sm:divide-x sm:divide-y-0">
+    <div className="w-full divide-y divide-ink-900/6">
+      <div className="grid w-full grid-cols-1 divide-y divide-ink-900/6 sm:grid-cols-2 sm:divide-x sm:divide-y-0">
         <SetupRow
           label={t("bookFormat")}
           value={`${Math.round(product.trim.widthIn * 10) / 10} × ${Math.round(product.trim.heightIn * 10) / 10}″`}
@@ -249,7 +249,7 @@ function SetupRow({
         <button
           type="button"
           onClick={onChange}
-          className="shrink-0 rounded-full bg-ink-50 px-2.5 py-1 text-xs font-medium text-ink-700 ring-1 ring-ink-200/80 transition hover:bg-ink-100 hover:text-ink-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-400"
+          className="shrink-0 rounded-full bg-white px-3 py-1.5 text-xs font-medium text-magic-700 ring-1 ring-magic-200 transition hover:bg-magic-50 hover:ring-magic-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-magic-400"
         >
           {change}
         </button>

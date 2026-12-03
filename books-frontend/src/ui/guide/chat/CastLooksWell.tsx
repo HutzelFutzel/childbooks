@@ -177,7 +177,7 @@ export function CastLooksWell({
           {onClose && <button
             type="button"
             onClick={onClose}
-            className="shrink-0 rounded-md px-1.5 py-1 text-xs font-medium text-ink-600 underline decoration-ink-300 underline-offset-2 transition hover:text-ink-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-400"
+            className="shrink-0 rounded-md px-1.5 py-1 text-xs font-medium text-ink-600 underline decoration-ink-300 underline-offset-2 transition hover:text-ink-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-magic-400"
           >
             {sheet("close")}
           </button>}
@@ -190,12 +190,14 @@ export function CastLooksWell({
         <button
           type="button"
           onClick={() => surprise([castId])}
-          className="group flex w-full items-start gap-3 rounded-xl bg-magic-50 px-3.5 py-3 text-left ring-1 ring-magic-200 transition hover:ring-magic-400 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-magic-500"
+          className="group relative flex w-full items-start gap-3 overflow-hidden rounded-2xl bg-linear-to-br from-magic-50 via-white to-amber-50/60 px-3.5 py-3 text-left shadow-[0_6px_18px_-10px_rgba(124,58,237,0.45)] ring-1 ring-magic-200 transition duration-150 hover:-translate-y-px hover:shadow-[0_10px_24px_-10px_rgba(124,58,237,0.5)] hover:ring-magic-400 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-magic-500"
         >
-          <Sparkles className="mt-0.5 size-4 shrink-0 text-magic-600" aria-hidden />
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-linear-to-b from-magic-500 to-magic-600 text-white shadow-[0_4px_10px_-4px_rgba(124,58,237,0.7)] transition group-hover:rotate-12">
+            <Sparkles className="size-4" aria-hidden />
+          </span>
           <span className="min-w-0 flex-1">
             <span className="flex flex-wrap items-center gap-2">
-              <span className="text-sm font-semibold text-ink-900">{t("surprise", { name })}</span>
+              <span className="font-display text-[14.5px] font-semibold tracking-tight text-ink-900">{t("surprise", { name })}</span>
               <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-magic-700 ring-1 ring-magic-200">
                 {t("recommended")}
               </span>
@@ -211,7 +213,7 @@ export function CastLooksWell({
             <button
               type="button"
               onClick={() => surprise(storyIds)}
-              className="rounded-full px-1 py-1 text-xs font-medium text-ink-600 underline decoration-ink-300 underline-offset-2 transition hover:text-ink-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-400"
+              className="rounded-full px-1 py-1 text-xs font-medium text-ink-600 underline decoration-ink-300 underline-offset-2 transition hover:text-ink-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-magic-400"
             >
               {t("surpriseAll", { count: idsCount(storyIds) })}
             </button>
@@ -221,7 +223,7 @@ export function CastLooksWell({
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <p className="px-0.5 text-xs font-medium text-ink-500">{t("ownRow")}</p>
+        <p className="px-0.5 text-[10px] font-semibold tracking-[0.12em] text-ink-400 uppercase">{t("ownRow")}</p>
         <div className="grid w-full grid-cols-1 gap-1.5 sm:grid-cols-2">
           {options.map((option) => {
             const active = panel === option.id;
@@ -233,11 +235,20 @@ export function CastLooksWell({
                 aria-expanded={active}
                 onClick={() => setPanel(active ? null : option.id)}
                 className={cn(
-                  "flex items-start gap-2 rounded-lg px-2.5 py-2 text-left ring-1 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-400",
-                  active ? "bg-ink-50 ring-ink-500" : "bg-white ring-ink-200 hover:ring-ink-400",
+                  "group flex items-start gap-2.5 rounded-xl px-2.5 py-2.5 text-left transition duration-150 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-magic-400",
+                  active
+                    ? "bg-magic-50 ring-2 ring-magic-500"
+                    : "bg-[linear-gradient(180deg,#fff_0%,#fdfbf7_100%)] ring-1 ring-ink-900/10 hover:ring-magic-300",
                 )}
               >
-                <Icon className="mt-0.5 size-3.5 shrink-0 text-ink-500" aria-hidden />
+                <span
+                  className={cn(
+                    "flex size-7 shrink-0 items-center justify-center rounded-lg ring-1 transition",
+                    active ? "bg-magic-600 text-white ring-magic-600" : "bg-[#fbf8f2] text-ink-500 ring-amber-900/8 group-hover:text-magic-600",
+                  )}
+                >
+                  <Icon className="size-3.5" aria-hidden />
+                </span>
                 <span className="min-w-0">
                   <span className="block text-[13px] font-medium leading-tight text-ink-800">{option.title}</span>
                   <span className="mt-0.5 block text-[11px] leading-snug text-ink-500">{option.hint}</span>
@@ -286,7 +297,7 @@ export function CastLooksWell({
       <button
         type="button"
         onClick={focusComposer}
-        className="flex w-full items-center gap-2 rounded-xl bg-ink-900/3 px-3 py-2 text-left text-xs leading-snug text-ink-500 ring-1 ring-inset ring-ink-900/5 transition hover:bg-ink-900/5 hover:text-ink-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-400"
+        className="flex w-full items-center gap-2 rounded-xl border border-dashed border-ink-900/12 px-3 py-2 text-left text-xs leading-snug text-ink-500 transition hover:border-magic-300 hover:bg-magic-50/40 hover:text-ink-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-magic-400"
       >
         <MessageSquareText className="size-3.5 shrink-0 text-ink-400" aria-hidden />
         <span>{t("describeBelowHint", { name })}</span>
@@ -354,9 +365,9 @@ function PortraitFailed({ castId, name, onAddPhoto }: { castId: string; name: st
   return (
     <div
       role="status"
-      className="flex items-start gap-2 rounded-xl bg-amber-50 px-3 py-2.5 text-xs leading-snug text-amber-900 ring-1 ring-amber-200"
+      className="flex items-start gap-2 rounded-xl bg-[linear-gradient(180deg,#fff8f8_0%,#fff1f2_100%)] px-3 py-2.5 text-xs leading-snug text-ink-800 ring-1 ring-inset ring-rose-200/70"
     >
-      <AlertCircle className="mt-px size-3.5 shrink-0 text-amber-600" aria-hidden />
+      <AlertCircle className="mt-px size-3.5 shrink-0 text-rose-500" aria-hidden />
       {notVisible ? (
         <span>{t("portraitFailedNotVisible", { name })}</span>
       ) : (
@@ -369,7 +380,7 @@ function PortraitFailed({ castId, name, onAddPhoto }: { castId: string; name: st
             <button
               type="button"
               onClick={onAddPhoto}
-              className="font-medium underline decoration-amber-400 underline-offset-2 hover:text-amber-950"
+              className="font-medium underline decoration-rose-300 underline-offset-2 hover:text-ink-900"
             >
               {t("addPhotoAgain")}
             </button>

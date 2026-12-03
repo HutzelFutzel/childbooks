@@ -19,6 +19,8 @@ import {
 import { Button } from "../../components/Button";
 import { cn } from "../../lib/cn";
 import { PrinterWebhookCard } from "./PrinterWebhookCard";
+import { SecretsPanel } from "./SecretsPanel";
+import { useAdminAccess } from "../../../state/adminAccessStore";
 
 const ICON = {
   pass: <CheckCircle2 className="size-4 shrink-0 text-emerald-500" />,
@@ -36,6 +38,7 @@ export function SystemHealthTab() {
   const loading = useAdminHealth((s) => s.loading);
   const error = useAdminHealth((s) => s.error);
   const check = useAdminHealth((s) => s.check);
+  const canManageSecrets = useAdminAccess((s) => s.can("secrets"));
 
   // Run once when the tab opens so the admin sees status without an extra click.
   useEffect(() => {
@@ -106,11 +109,12 @@ export function SystemHealthTab() {
         {report && (
           <p className="mt-3 text-xs text-ink-400">
             Last run {new Date(report.generatedAt).toLocaleTimeString()}. Secrets are checked, never
-            shown — set them with{" "}
-            <code className="rounded bg-ink-50 px-1 py-0.5">firebase functions:secrets:set</code>.
+            shown — change them on the Secrets &amp; API keys card below.
           </p>
         )}
       </div>
+
+      {canManageSecrets && <SecretsPanel />}
 
       <PrinterWebhookCard />
 
@@ -172,7 +176,7 @@ function ModeCard() {
               {runtime && !runtime.liveSecretsBound && (
                 <>
                   {" "}
-                  Live secrets are not deployed — redeploy with <code className="rounded bg-ink-50 px-1 py-0.5">LIVE_ENABLED=true</code>.
+                  Live Stripe/Lulu keys are missing — set them on the Secrets &amp; API keys card below.
                 </>
               )}
             </p>
@@ -252,6 +256,19 @@ function GroupCard({ group }: { group: HealthGroup }) {
         {group.ok ? ICON.pass : ICON.fail}
         <p className="text-sm font-semibold text-ink-800">{group.label}</p>
       </div>
+      {group.id === "secrets" && (
+        <p className="-mt-1 mb-3 text-xs text-ink-500">
+          Read-only status.{" "}
+          <button
+            type="button"
+            className="font-medium text-ink-700 underline underline-offset-2 hover:text-ink-900"
+            onClick={() => document.getElementById("secrets-card")?.scrollIntoView({ behavior: "smooth" })}
+          >
+            Change keys on the Secrets &amp; API keys card
+          </button>
+          .
+        </p>
+      )}
       <ul className="space-y-2">
         {group.checks.map((c) => (
           <CheckRow key={c.id} check={c} />

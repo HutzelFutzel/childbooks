@@ -300,6 +300,14 @@ interface ProjectsState {
   pendingEntryId: string | null;
   /** Drop {@link pendingEntryId} once the route has caught up, or on leaving. */
   clearPendingEntry: () => void;
+  /**
+   * A book that was opened with "New book" but holds nothing yet. It lives only
+   * in memory: it is stored (and appears in the library) once the reader gives it
+   * its first piece of information, and is dropped if they leave before that.
+   */
+  draftId: string | null;
+  /** Store the draft book now, even though the book itself is still empty (the reader wrote in its chat). */
+  keepDraft: (id: string) => void;
   /** Manually retry persisting a project whose save failed. */
   retrySave: (id: string) => Promise<void>;
 
@@ -312,7 +320,11 @@ interface ProjectsState {
   loadSingleProject: (id: string) => Promise<Project | null>;
   /** Re-fetch a project from storage, replacing the in-memory copy and clearing its stale flag. */
   reloadProject: (id: string) => Promise<void>;
-  /** Create a project; `open` (default true) also makes it the current one. */
+  /**
+   * Start a project; `open` (default true) also makes it the current one. The
+   * book is a draft in memory until it is given its first information (see
+   * {@link ProjectsState.draftId}).
+   */
   createProject: (title?: string, open?: boolean) => Promise<string>;
   duplicateProject: (id: string) => Promise<string | null>;
   openProject: (id: string) => void;
@@ -408,6 +420,7 @@ export const useProjectsStore = create<ProjectsState>((set, get) => ({
   saveFailureAttempts: 0,
   recoveredNotice: null,
   pendingEntryId: null,
+  draftId: null,
 
   dismissRecovered() {
     if (get().recoveredNotice) set({ recoveredNotice: null });
@@ -421,8 +434,16 @@ export const useProjectsStore = create<ProjectsState>((set, get) => ({
     if (get().pendingEntryId) set({ pendingEntryId: null });
   },
 
+  keepDraft(id) {
+    const draft = drafts.get(id);
+    if (!draft || draft.keep) return;
+    draft.keep = true;
+    void schedulePersist(get, set, id);
+  },
+
   async load() {
     const generation = ++projectLoadGeneration;
+    drafts.clear();
     set({
       projects: [],
       currentId: null,
@@ -432,6 +453,7 @@ export const useProjectsStore = create<ProjectsState>((set, get) => ({
       saveFailureReason: null,
       saveFailureAttempts: 0,
       pendingEntryId: null,
+      draftId: null,
     });
     const { projects } = await getRepos();
     const list = await listWithDeadline(() => projects.list());
@@ -533,23 +555,23 @@ export const useProjectsStore = create<ProjectsState>((set, get) => ({
       furthestStage: "setup",
       config: createDefaultConfig(defaultLocale),
     };
-    const { projects } = await getRepos();
-    const saved = await projects.save(project);
-    // Register the book with the backend now, so a project that's started and
-    // abandoned still appears in analysis instead of only counting once it
-    // makes its first (paid) AI call. A guest's first book is also counted for
-    // the link they came through (counts only, server-side).
-    touchProjectRemote({
-      projectId: saved.id,
-      stage: saved.stage,
-      title: saved.title,
-      arrival: guestArrivalSummary(),
+    // Nothing is stored yet: clicking "New book" and leaving again must not leave
+    // an empty book in the library. The book is written (and registered with the
+    // backend) on its first save that carries information; see `persistLatest`.
+    // Only one empty draft is kept at a time.
+    const previous = get().draftId;
+    if (previous) dropDraft(get, set, previous);
+    drafts.set(project.id, {
+      pristine: draftFingerprint(applyWrite(project, (p) => reconcilePendingLooks(p))),
+      keep: false,
+      afterStored: new Map(),
     });
     set((state) => ({
-      projects: [saved, ...state.projects],
-      ...(open ? { currentId: saved.id, pendingEntryId: saved.id } : {}),
+      projects: [project, ...state.projects],
+      draftId: project.id,
+      ...(open ? { currentId: project.id, pendingEntryId: project.id } : {}),
     }));
-    return saved.id;
+    return project.id;
   },
 
   async duplicateProject(id) {
@@ -584,10 +606,18 @@ export const useProjectsStore = create<ProjectsState>((set, get) => ({
   },
 
   closeProject() {
+    // Leaving a book that never got any information drops it; nothing was stored.
+    const draftId = get().draftId;
+    if (draftId && !draftHasContent(get, draftId)) dropDraft(get, set, draftId);
     set({ currentId: null, pendingEntryId: null });
   },
 
   async deleteProject(id) {
+    // A draft was never stored: there is nothing to remove anywhere but here.
+    if (drafts.has(id)) {
+      dropDraft(get, set, id);
+      return;
+    }
     // GC every image blob this project owns BEFORE dropping it, so deleting a
     // book doesn't leak its generated images in Storage forever. Version-tree
     // blobs are project-exclusive, so this is always safe; global uploaded
@@ -1357,6 +1387,92 @@ async function keepLocalCopy(project: Project, base: Project | undefined): Promi
   }
 }
 
+/**
+ * Books started but not stored yet (see {@link ProjectsState.draftId}). `pristine`
+ * is how the book looked when it was started; it is stored once it differs, or
+ * once `keep` says the reader has started on it anyway.
+ */
+interface DraftBook {
+  pristine: string;
+  keep: boolean;
+  /** Writes that belong beside the book (its chat), held until the book itself is stored. One per key. */
+  afterStored: Map<string, () => void>;
+}
+const drafts = new Map<string, DraftBook>();
+
+/**
+ * What a draft holds, without what opening it writes by itself: the save
+ * bookkeeping, the design layer seeded for it, and when the chat last saw it.
+ */
+function draftFingerprint(project: Project): string {
+  const { updatedAt, createdAt, rev, design, authoringState, ...rest } = project;
+  const { seenAt, sparksNoticeAt, lockedAt, ...authoring } = authoringState ?? {};
+  return JSON.stringify({ ...rest, authoring });
+}
+
+function draftHasContent(get: ProjectsGet, id: string): boolean {
+  const draft = drafts.get(id);
+  if (!draft) return true;
+  if (draft.keep) return true;
+  const book = get().projects.find((p) => p.id === id);
+  return Boolean(book) && draftFingerprint(book!) !== draft.pristine;
+}
+
+function isEmptyDraft(get: ProjectsGet, id: string): boolean {
+  return drafts.has(id) && !draftHasContent(get, id);
+}
+
+/** Forget a draft that was never stored, and the book with it. */
+function dropDraft(get: ProjectsGet, set: ProjectsSet, id: string): void {
+  drafts.delete(id);
+  const timer = saveDebounceTimers.get(id);
+  if (timer) clearTimeout(timer);
+  saveDebounceTimers.delete(id);
+  pendingPersist.delete(id);
+  const waiters = persistWaiters.get(id) ?? [];
+  persistWaiters.delete(id);
+  for (const resolve of waiters) resolve();
+  set((state) => ({
+    projects: state.projects.filter((p) => p.id !== id),
+    draftId: state.draftId === id ? null : state.draftId,
+    currentId: state.currentId === id ? null : state.currentId,
+    pendingEntryId: state.pendingEntryId === id ? null : state.pendingEntryId,
+  }));
+}
+
+/** The draft's first save landed: it is a book now, in the library and known to the backend. */
+function settleDraft(get: ProjectsGet, set: ProjectsSet, id: string, stored: Project): void {
+  const draft = drafts.get(id);
+  if (!draft) return;
+  drafts.delete(id);
+  if (get().draftId === id) set(() => ({ draftId: null }));
+  // Registered with the backend from the first save, so a book that's started
+  // and abandoned still appears in analysis instead of only counting once it
+  // makes its first (paid) AI call. A guest's first book is also counted for
+  // the link they came through (counts only, server-side).
+  touchProjectRemote({
+    projectId: id,
+    stage: stored.stage,
+    title: stored.title,
+    arrival: guestArrivalSummary(),
+  });
+  for (const write of draft.afterStored.values()) write();
+}
+
+/**
+ * Run `write` once the book is stored: now for a stored book, after its first
+ * save for a draft (and never, if the draft is left empty). A later `write` for
+ * the same `key` replaces one still waiting. For data kept beside a book, such
+ * as its chat, which must not outlive a book that never was. Resolves when a
+ * write that ran now is done, and at once for one that waits.
+ */
+export function whenProjectStored(id: string, key: string, write: () => Promise<void>): Promise<void> {
+  const draft = drafts.get(id);
+  if (!draft) return write();
+  draft.afterStored.set(key, () => void write());
+  return Promise.resolve();
+}
+
 function persistLatest(get: ProjectsGet, set: ProjectsSet, id: string): Promise<void> {
   const next = saveChain.then(async () => {
     // A conflicted project is frozen from auto-save until the user reloads it,
@@ -1364,6 +1480,10 @@ function persistLatest(get: ProjectsGet, set: ProjectsSet, id: string): Promise<
     if (get().staleProjectId === id || get().bookConflict?.projectId === id) return;
     const current = get().projects.find((p) => p.id === id);
     if (!current) return;
+    // A new book is stored only once it holds something. Opening it writes
+    // bookkeeping of its own (a design layer, "last seen"), which doesn't count.
+    const draft = drafts.get(id);
+    if (draft && !draft.keep && draftFingerprint(current) === draft.pristine) return;
     // This attempt replaces any retry that was waiting on its timer.
     clearSaveRetry(id);
     savesInFlight += 1;
@@ -1411,6 +1531,7 @@ async function saveBook(get: ProjectsGet, set: ProjectsSet, id: string, current:
     }));
     clearSaveRetry(id);
     reportSaveRecovered(id);
+    settleDraft(get, set, id, latest);
     // The cloud has everything up to this edit. A newer edit already waiting in memory keeps the
     // local copy until its own save lands.
     const newest = get().projects.find((p) => p.id === id);
@@ -1485,6 +1606,19 @@ async function recoverUnsaved(
       }
       if (decision.kind === "orphan") {
         handledRecords.add(key);
+        // A new book whose first save never landed: it was never in the cloud, so it comes back as a
+        // new book (stored, and registered, by its first save) rather than as one deleted elsewhere.
+        if (!record.base && record.baseRev === 0 && !get().projects.some((p) => p.id === record.projectId)) {
+          const whole = repairPageWords(record.project);
+          drafts.set(record.projectId, { pristine: "", keep: true, afterStored: new Map() });
+          set((state) => ({
+            projects: [whole, ...state.projects],
+            recoveredNotice: { projectId: record.projectId, title: whole.title, kind: "restored", conflicts: 0 },
+          }));
+          logClient("info", { domain: "studio", event: "project.outbox.restored", message: "A new book that was never stored was found on this device and put back.", projectId: record.projectId, context });
+          void persistLatest(get, set, record.projectId);
+          continue;
+        }
         if (Date.now() - record.savedAt > ORPHAN_KEEP_MS) {
           void forgetBook(record.projectId);
         } else {
@@ -1547,7 +1681,7 @@ function installSaveListeners(): void {
     if (failed) ids.add(failed);
     for (const id of ids) {
       const book = get().projects.find((p) => p.id === id);
-      if (book && get().staleProjectId !== id) void rememberUnsaved(book, savedBase.get(id));
+      if (book && get().staleProjectId !== id && !isEmptyDraft(get, id)) void rememberUnsaved(book, savedBase.get(id));
     }
   };
 
@@ -1658,6 +1792,14 @@ function mutateCurrent(
   return mutateProject(get, set, id, mutator);
 }
 
+/** The book as one write leaves it: `mutator` applied, and everything that has to agree reconciled. */
+function applyWrite(target: Project, mutator: (p: Project) => Project): Project {
+  // Whoever wrote, a page's words and its text box leave this write saying the same thing.
+  const written = reconcileCoverWords(target, reconcilePageWords(target, mutator(target)));
+  // Strictly later than the copy it replaces, so "is this the newest edit?" never ties.
+  return { ...reconcileCoverLettering(written), updatedAt: Math.max(Date.now(), target.updatedAt + 1) };
+}
+
 /** Atomically apply `mutator` to the project with the given id. */
 function mutateProject(
   get: ProjectsGet,
@@ -1670,10 +1812,7 @@ function mutateProject(
     const target = state.projects.find((p) => p.id === id);
     if (!target) return {};
     found = true;
-    // Whoever wrote, a page's words and its text box leave this write saying the same thing.
-    const written = reconcileCoverWords(target, reconcilePageWords(target, mutator(target)));
-    // Strictly later than the copy it replaces, so "is this the newest edit?" never ties.
-    const updated: Project = { ...reconcileCoverLettering(written), updatedAt: Math.max(Date.now(), target.updatedAt + 1) };
+    const updated = applyWrite(target, mutator);
     return {
       projects: state.projects.map((p) => (p.id === id ? updated : p)),
     };

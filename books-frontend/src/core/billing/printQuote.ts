@@ -59,14 +59,52 @@ export type QuoteDiscountPlan =
       shippingMinor: number;
     };
 
-/** Every number on the order, as integers. What is shown is what is charged. */
-export interface QuoteLines {
-  currency: string;
+/**
+ * One version of the book on an order that mixes several (a hardcover and a
+ * paperback, say). Absent from single-version orders, whose numbers are the
+ * order-level ones exactly as before.
+ */
+export interface QuoteItemLine {
+  /** The composed print SKU this line prints. */
+  printSku: string;
   copies: number;
-  /** One copy's STICKER price: every discount, a plan perk included, is taken off this. */
+  /** One copy's sticker price for THIS version. */
   listUnitMinor: number;
   /** `listUnitMinor × copies`. */
   listItemsMinor: number;
+  /**
+   * This line's share of the order's charged books total. The discounts are
+   * worked out once, on the whole books line, and the result is split across the
+   * versions by their sticker share — so the lines always add up to exactly
+   * `itemsMinor` and no version is discounted by a rounding the others aren't.
+   */
+  itemsMinor: number;
+}
+
+/** What the arithmetic needs to know about one version of the book. */
+export interface QuoteItemInput {
+  printSku: string;
+  copies: number;
+  listUnitMinor: number;
+}
+
+/** Every number on the order, as integers. What is shown is what is charged. */
+export interface QuoteLines {
+  currency: string;
+  /** Every copy on the order, across all versions. */
+  copies: number;
+  /**
+   * One copy's STICKER price: every discount, a plan perk included, is taken off
+   * this. 0 when the order mixes versions at different prices — read `items`.
+   */
+  listUnitMinor: number;
+  /** `listUnitMinor × copies`, or the sum of `items` when the order mixes versions. */
+  listItemsMinor: number;
+  /**
+   * The versions, when there is more than one. Their copies, sticker and charged
+   * totals add up to the order's; a single-version order leaves this out.
+   */
+  items?: QuoteItemLine[];
   /** Shipping before any offer. */
   listShippingMinor: number;
   /** Everything taken off, books and (for at-cost) shipping: the sum of `discounts`. */
@@ -106,21 +144,39 @@ function isMinor(n: unknown): n is number {
  */
 export function composeQuoteLines(input: {
   currency: string;
-  copies: number;
-  /** One copy's sticker price, before any perk. */
-  listUnitMinor: number;
+  /** Single-version orders: how many copies. Ignored when `items` is given. */
+  copies?: number;
+  /** Single-version orders: one copy's sticker price, before any perk. Ignored when `items` is given. */
+  listUnitMinor?: number;
+  /**
+   * The versions on the order. One item is the same as passing `copies` and
+   * `listUnitMinor`; two or more put an `items` breakdown on the result.
+   */
+  items?: QuoteItemInput[];
   listShippingMinor: number;
   perks?: StackEntry[];
   discount: QuoteDiscountPlan | null;
   taxBehavior: QuoteTaxBehavior;
   taxMinor: number;
 }): QuoteLines {
-  const { currency, copies, listUnitMinor, listShippingMinor, taxBehavior, taxMinor } = input;
-  if (!Number.isSafeInteger(copies) || copies < 1) throw new QuoteArithmeticError("copies must be a positive integer");
-  if (!isMinor(listUnitMinor) || !isMinor(listShippingMinor) || !isMinor(taxMinor)) {
+  const { currency, listShippingMinor, taxBehavior, taxMinor } = input;
+  const itemInputs: QuoteItemInput[] =
+    input.items && input.items.length > 0
+      ? input.items
+      : [{ printSku: "", copies: input.copies ?? NaN, listUnitMinor: input.listUnitMinor ?? NaN }];
+  for (const item of itemInputs) {
+    if (!Number.isSafeInteger(item.copies) || item.copies < 1) {
+      throw new QuoteArithmeticError("copies must be a positive integer");
+    }
+    if (!isMinor(item.listUnitMinor)) throw new QuoteArithmeticError("amounts must be non-negative integers in minor units");
+  }
+  if (!isMinor(listShippingMinor) || !isMinor(taxMinor)) {
     throw new QuoteArithmeticError("amounts must be non-negative integers in minor units");
   }
-  const listItemsMinor = listUnitMinor * copies;
+  const mixed = itemInputs.length > 1;
+  const copies = itemInputs.reduce((sum, item) => sum + item.copies, 0);
+  const listUnitMinor = mixed ? 0 : itemInputs[0].listUnitMinor;
+  const listItemsMinor = itemInputs.reduce((sum, item) => sum + item.listUnitMinor * item.copies, 0);
   const perks = input.perks ?? [];
   const plan = input.discount;
 
@@ -166,11 +222,13 @@ export function composeQuoteLines(input: {
     throw new QuoteArithmeticError("inclusive tax cannot exceed the subtotal");
   }
   const totalMinor = taxBehavior === "exclusive" ? subtotalMinor + taxMinor : subtotalMinor;
+  const items = mixed ? splitItems(itemInputs, itemsMinor, currency) : undefined;
   const lines: QuoteLines = {
     currency: currency.toUpperCase(),
     copies,
     listUnitMinor,
     listItemsMinor,
+    ...(items ? { items } : {}),
     listShippingMinor,
     discountMinor: listItemsMinor + listShippingMinor - subtotalMinor,
     discounts,
@@ -184,6 +242,39 @@ export function composeQuoteLines(input: {
   const problems = quoteProblems(lines);
   if (problems.length > 0) throw new QuoteArithmeticError(problems.join("; "));
   return lines;
+}
+
+/**
+ * Split `totalMinor` into whole steps of the currency, in proportion to
+ * `weights`, so the parts add up to exactly the total. Largest remainder, ties
+ * to the earlier part: the same inputs always split the same way.
+ */
+export function allocateMinor(totalMinor: number, weights: readonly number[], currency: string): number[] {
+  if (weights.length === 0) return [];
+  const step = minorStep(currency);
+  const units = Math.round(totalMinor / step);
+  const weightSum = weights.reduce((sum, w) => sum + Math.max(0, w), 0);
+  if (weightSum <= 0) return weights.map((_, i) => (i === 0 ? units * step : 0));
+  const exact = weights.map((w) => (units * Math.max(0, w)) / weightSum);
+  const parts = exact.map((x) => Math.floor(x));
+  let left = units - parts.reduce((sum, p) => sum + p, 0);
+  const order = exact
+    .map((x, i) => ({ i, frac: x - Math.floor(x) }))
+    .sort((a, b) => b.frac - a.frac || a.i - b.i);
+  for (let k = 0; left > 0 && k < order.length; k++, left--) parts[order[k].i] += 1;
+  return parts.map((p) => p * step);
+}
+
+function splitItems(inputs: QuoteItemInput[], itemsMinor: number, currency: string): QuoteItemLine[] {
+  const list = inputs.map((item) => item.listUnitMinor * item.copies);
+  const charged = allocateMinor(itemsMinor, list, currency);
+  return inputs.map((item, i) => ({
+    printSku: item.printSku,
+    copies: item.copies,
+    listUnitMinor: item.listUnitMinor,
+    listItemsMinor: list[i],
+    itemsMinor: charged[i],
+  }));
 }
 
 /** What the buyer's own offers took off — everything that isn't a standing perk. */
@@ -215,7 +306,11 @@ export function quoteProblems(l: QuoteLines): string[] {
   }
   if (out.length > 0) return out;
   const step = minorStep(l.currency);
-  if (l.listItemsMinor !== l.listUnitMinor * l.copies) out.push("list items ≠ unit × copies");
+  if (l.items !== undefined) {
+    out.push(...itemProblems(l, step));
+  } else if (l.listItemsMinor !== l.listUnitMinor * l.copies) {
+    out.push("list items ≠ unit × copies");
+  }
   if (l.itemsMinor + l.shippingMinor !== l.subtotalMinor) out.push("items + shipping ≠ subtotal");
   if (l.listItemsMinor + l.listShippingMinor - l.discountMinor !== l.subtotalMinor) {
     out.push("list − discount ≠ subtotal");
@@ -248,6 +343,39 @@ export function quoteProblems(l: QuoteLines): string[] {
   return out;
 }
 
+function itemProblems(l: QuoteLines, step: number): string[] {
+  const out: string[] = [];
+  const items = l.items;
+  if (!Array.isArray(items) || items.length < 2) return ["an order with versions must list at least two"];
+  let copies = 0;
+  let list = 0;
+  let charged = 0;
+  for (const item of items) {
+    if (
+      !Number.isSafeInteger(item?.copies) ||
+      item.copies < 1 ||
+      !isMinor(item.listUnitMinor) ||
+      !isMinor(item.listItemsMinor) ||
+      !isMinor(item.itemsMinor)
+    ) {
+      return ["a version line is not made of non-negative integers"];
+    }
+    if (typeof item.printSku !== "string" || !item.printSku.trim()) out.push("a version line has no print SKU");
+    if (item.listItemsMinor !== item.listUnitMinor * item.copies) out.push("a version's list items ≠ unit × copies");
+    if (step > 1 && (item.listUnitMinor % step !== 0 || item.itemsMinor % step !== 0)) {
+      out.push(`a version line is not a multiple of ${step} in ${l.currency}`);
+    }
+    copies += item.copies;
+    list += item.listItemsMinor;
+    charged += item.itemsMinor;
+  }
+  if (copies !== l.copies) out.push("version copies ≠ order copies");
+  if (list !== l.listItemsMinor) out.push("version list items ≠ order list items");
+  if (charged !== l.itemsMinor) out.push("version charges ≠ order items");
+  if (l.listUnitMinor !== 0) out.push("a mixed order has no single unit price");
+  return out;
+}
+
 /** The books line as Stripe will be asked to charge it. */
 export interface BookChargeLine {
   quantity: number;
@@ -269,6 +397,12 @@ export function bookChargeLine(itemsMinor: number, copies: number): BookChargeLi
   return { quantity: 1, unitAmountMinor: itemsMinor, collapsed: true };
 }
 
+/** One books line per version, each charged exactly its share (see {@link QuoteItemLine}). */
+export function bookChargeLines(l: QuoteLines): (BookChargeLine & { printSku: string | null; copies: number })[] {
+  if (!l.items) return [{ ...bookChargeLine(l.itemsMinor, l.copies), printSku: null, copies: l.copies }];
+  return l.items.map((item) => ({ ...bookChargeLine(item.itemsMinor, item.copies), printSku: item.printSku, copies: item.copies }));
+}
+
 // ---- Identity ---------------------------------------------------------------
 
 /**
@@ -278,11 +412,17 @@ export function bookChargeLine(itemsMinor: number, copies: number): BookChargeLi
  * was shown.
  */
 export interface QuoteInputs {
-  /** The composed print SKU (it already encodes the chosen variant). */
+  /** The composed print SKU (it already encodes the chosen variant). The first version's, on a mixed order. */
   printSku: string;
   copies: number;
   /** The page count that is printed, after the binding's own rounding. */
   pages: number;
+  /**
+   * Every version, when the order has more than one (the top-level fields then
+   * repeat the first). Left out of single-version orders, so their identity is
+   * exactly what it always was.
+   */
+  items?: QuoteInputItem[];
   shippingMethod: string;
   destinationCountry: string;
   address: {
@@ -294,6 +434,17 @@ export interface QuoteInputs {
   };
   /** The normalised code that was APPLIED, or null. A rejected code is not part of a quote. */
   couponCode: string | null;
+}
+
+export interface QuoteInputItem {
+  printSku: string;
+  copies: number;
+  pages: number;
+}
+
+/** The versions a quote was made for, whichever shape it was stored in. */
+export function quoteInputItems(i: QuoteInputs): QuoteInputItem[] {
+  return i.items && i.items.length > 0 ? i.items : [{ printSku: i.printSku, copies: i.copies, pages: i.pages }];
 }
 
 function clean(value: string | null | undefined): string {
@@ -314,6 +465,9 @@ export function canonicalQuoteInputs(i: QuoteInputs): string {
     clean(i.address.state),
     clean(i.address.postalCode),
     i.couponCode ? clean(i.couponCode).toUpperCase() : "",
+    ...(i.items && i.items.length > 1
+      ? [i.items.map((item) => [clean(item.printSku), item.copies, item.pages])]
+      : []),
   ]);
 }
 

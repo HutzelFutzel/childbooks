@@ -21,6 +21,7 @@ import type {
   FulfillmentOrder,
   FulfillmentProvider,
   OrderDraft,
+  OrderLine,
   OrderPreview,
   PrintAsset,
   Quote,
@@ -30,6 +31,7 @@ import type {
   ShippingOptionsRequest,
   TierOutcome,
 } from "../types";
+import { orderLines, pricedLines } from "../types";
 import { NO_OPTION } from "../../config/variants";
 import { foilStampText } from "./foilStamp";
 import { LULU_BOOK_PRODUCTS } from "./products";
@@ -40,6 +42,7 @@ import {
   mapOrder,
   mapShippingOptions,
   mapWebhook,
+  type LuluCostLineItem,
   type LuluCostRequest,
   type LuluPrintJobRequest,
   type LuluShippingAddress,
@@ -71,11 +74,11 @@ export interface LuluProviderDeps {
  * to Lulu's limits here because a line it can't strike fails the whole job.
  */
 function foilStampFields(
-  draft: OrderDraft,
+  line: Pick<OrderLine, "productSku" | "foilStamp">,
 ): Pick<LuluPrintJobRequest["line_items"][number]["printable_normalization"], "foil_stamp_title_text" | "foil_stamp_author_text"> {
-  const foil = variantFromSku(draft.productSku)?.foil;
+  const foil = variantFromSku(line.productSku)?.foil;
   if (!foil || foil === NO_OPTION) return {};
-  const text = foilStampText(draft.foilStamp);
+  const text = foilStampText(line.foilStamp);
   if (!text) return {};
   return {
     ...(text.title ? { foil_stamp_title_text: text.title } : {}),
@@ -92,13 +95,31 @@ function printJobRequest(
   draft: OrderDraft,
   files: { interior?: LuluSourceFile; cover?: LuluSourceFile },
 ): { body: LuluPrintJobRequest; interior: LuluSourceFile; cover: LuluSourceFile } {
-  const { interior, cover } = files;
-  if (!interior || !cover) {
+  // A single-version draft prints the files passed in (hosted or just
+  // uploaded); a draft with several versions carries each version's own files.
+  const lines = draft.items && draft.items.length > 0
+    ? draft.items.map((line) => ({
+        line,
+        interior: line.sourceFileUrls?.interior ? { source_url: line.sourceFileUrls.interior } : undefined,
+        cover: line.sourceFileUrls?.cover ? { source_url: line.sourceFileUrls.cover } : undefined,
+      }))
+    : [{ line: orderLines(draft)[0], interior: files.interior, cover: files.cover }];
+  for (const { line } of lines) {
+    if (!Number.isSafeInteger(line.copies) || line.copies < 1 || !line.productSku?.trim()) {
+      throw new FulfillmentError("Every version on a print job needs a SKU and at least one copy.", {
+        kind: "validation",
+        provider: "lulu",
+      });
+    }
+  }
+  if (lines.some((l) => !l.interior || !l.cover)) {
     throw new FulfillmentError(
       "Lulu orders require both an interior and a cover print file.",
       { kind: "validation", provider: "lulu" },
     );
   }
+  const interior = lines[0].interior!;
+  const cover = lines[0].cover!;
 
   // Checked here as well as at checkout because this runs AFTER payment:
   // Lulu only enforces the recipient tax id on job creation (a cost
@@ -128,19 +149,19 @@ function printJobRequest(
   const body: LuluPrintJobRequest = {
     contact_email: contactEmail,
     external_id: idempotencyKey || draft.merchantReference,
-    line_items: [
-      {
-        external_id: idempotencyKey ? `${idempotencyKey}:item` : draft.merchantReference,
-        title: draft.merchantReference ?? "Childbook",
-        quantity: draft.copies,
-        printable_normalization: {
-          pod_package_id: draft.productSku,
-          interior,
-          cover,
-          ...foilStampFields(draft),
-        },
+    // The first version keeps the id a single-version job has always had, so a
+    // recovery search for an older order still finds its line.
+    line_items: lines.map(({ line, interior: lineInterior, cover: lineCover }, i) => ({
+      external_id: idempotencyKey ? `${idempotencyKey}:item${i === 0 ? "" : `:${i + 1}`}` : draft.merchantReference,
+      title: draft.merchantReference ?? "Childbook",
+      quantity: line.copies,
+      printable_normalization: {
+        pod_package_id: line.productSku,
+        interior: lineInterior!,
+        cover: lineCover!,
+        ...foilStampFields(line),
       },
-    ],
+    })),
     shipping_address: {
       name: draft.recipient.name,
       street1: draft.recipient.address.line1,
@@ -436,15 +457,21 @@ export function createLuluProvider(deps: LuluProviderDeps): FulfillmentProvider 
    * gets written down as "this speed doesn't reach Australia".
    */
   async function quoteTiers(req: QuoteRequest): Promise<TierOutcome[]> {
-    const product =
-      LULU_BOOK_PRODUCTS.find((p) => p.sku === req.productSku) ??
-      LULU_BOOK_PRODUCTS.find((p) => sameFormat(p.sku, req.productSku));
-    // Price the real (normalized) page count when the caller provides it;
-    // otherwise fall back to the product minimum as a coarse estimate.
-    const pageCount = Math.max(
-      product?.minPages ?? 4,
-      Math.round(req.pageCount ?? product?.minPages ?? 32),
-    );
+    // Every version on the order goes into ONE cost calculation, so shipping is
+    // priced for the parcel they share and each version's print cost comes back
+    // as its own line.
+    const lineItems: LuluCostLineItem[] = pricedLines(req).map((line) => {
+      const product =
+        LULU_BOOK_PRODUCTS.find((p) => p.sku === line.productSku) ??
+        LULU_BOOK_PRODUCTS.find((p) => sameFormat(p.sku, line.productSku));
+      // Price the real (normalized) page count when the caller provides it;
+      // otherwise fall back to the product minimum as a coarse estimate.
+      const pageCount = Math.max(
+        product?.minPages ?? 4,
+        Math.round(line.pageCount ?? product?.minPages ?? 32),
+      );
+      return { page_count: pageCount, pod_package_id: line.productSku, quantity: line.copies };
+    });
 
     // Lulu's cost endpoint validates the FULL shipping address (street, city,
     // state, postcode, phone) even for a price check. Fields that don't affect
@@ -478,7 +505,7 @@ export function createLuluProvider(deps: LuluProviderDeps): FulfillmentProvider 
       const method = shippingMethodForLevel(level);
       if (!method) continue;
       const body: LuluCostRequest = {
-        line_items: [{ page_count: pageCount, pod_package_id: req.productSku, quantity: req.copies }],
+        line_items: lineItems,
         shipping_address: shippingAddress,
         shipping_level: level,
       };
@@ -583,13 +610,11 @@ export function createLuluProvider(deps: LuluProviderDeps): FulfillmentProvider 
     async shippingOptions(req: ShippingOptionsRequest): Promise<ShippingOption[]> {
       const body: LuluShippingOptionsRequest = {
         currency: req.currency,
-        line_items: [
-          {
-            page_count: Math.max(1, Math.round(req.pageCount)),
-            pod_package_id: req.productSku,
-            quantity: Math.max(1, Math.round(req.copies)),
-          },
-        ],
+        line_items: pricedLines(req).map((line) => ({
+          page_count: Math.max(1, Math.round(line.pageCount ?? 1)),
+          pod_package_id: line.productSku,
+          quantity: Math.max(1, Math.round(line.copies)),
+        })),
         shipping_address: {
           country: req.destinationCountry.trim().toUpperCase(),
           state: req.destinationState?.trim() || undefined,

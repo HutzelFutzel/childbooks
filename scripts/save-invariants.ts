@@ -20,7 +20,7 @@ import { NotSignedInError, StoredValueTooLargeError, type KeyValueStore } from "
 import { configureOutbox } from "../books-frontend/src/platform/localOutbox";
 import { useStorageBackendForChecks } from "../books-frontend/src/platform/storage";
 import { resetReposForChecks } from "../books-frontend/src/state/repos";
-import { flushProjectSaves, useProjectsStore } from "../books-frontend/src/state/projectsStore";
+import { flushProjectSaves, useProjectsStore, whenProjectStored } from "../books-frontend/src/state/projectsStore";
 import type { Project } from "../books-frontend/src/core/types";
 
 let passed = 0;
@@ -378,6 +378,87 @@ async function edit(title: string): Promise<void> {
   check(store.getState().saveFailedProjectId === "nostore", "a failure is still shown");
   await store.getState().retrySave("nostore");
   configureOutbox({ store: outbox, uid: UID });
+}
+
+// ---------------------------------------------------------------------------------------------
+section("a new book is stored once it holds something");
+
+{
+  await outbox.deleteUser(UID);
+  await store.getState().load();
+  const before = docs.size;
+  const id = await store.getState().createProject(undefined, true);
+  check(store.getState().draftId === id && store.getState().currentId === id, "a new book opens at once, as a draft");
+  check(!stored(id) && docs.size === before, "and nothing is written when it is started");
+
+  // What opening a book writes by itself: its design layer, and when the chat last saw it.
+  await store.getState().patchCurrent((p) => ({ ...p, design: { version: 1, pages: {} } as unknown as Project["design"] }));
+  await store.getState().patchCurrent((p) => ({ ...p, authoringState: { ...p.authoringState, seenAt: 1, sparksNoticeAt: 1 } }));
+  await flushProjectSaves();
+  await tick();
+  check(!stored(id), "opening it (design layer, chat bookkeeping) does not store it");
+  check((await outbox.get(UID, id)) === null, "nor keep it on the device");
+
+  let besideTheBook = 0;
+  await whenProjectStored(id, "guide", async () => {
+    besideTheBook += 1;
+  });
+  check(besideTheBook === 0, "what belongs beside a draft waits for the book");
+
+  store.getState().closeProject();
+  check(!store.getState().projects.some((p) => p.id === id) && store.getState().draftId === null, "leaving it empty drops it");
+  check(!stored(id), "and it was never stored");
+}
+
+{
+  const id = await store.getState().createProject(undefined, true);
+  let besideTheBook = 0;
+  await whenProjectStored(id, "guide", async () => {
+    besideTheBook += 1;
+  });
+  await whenProjectStored(id, "guide", async () => {
+    besideTheBook += 1;
+  });
+  const done = store.getState().updateConfig({ storyText: "Once upon a time" });
+  await flushProjectSaves();
+  await done;
+  await tick();
+  check(stored(id)?.config.storyText === "Once upon a time", "its first information stores it");
+  check(store.getState().draftId === null, "and it is a book in the library from then on");
+  check(besideTheBook === 1, "what waited beside it is written once, after the book");
+  let later = 0;
+  await whenProjectStored(id, "guide", async () => {
+    later += 1;
+  });
+  check(later === 1, "and from then on at once");
+  store.getState().closeProject();
+  check(store.getState().projects.some((p) => p.id === id), "leaving a stored book keeps it");
+}
+
+{
+  const first = await store.getState().createProject(undefined, true);
+  const second = await store.getState().createProject(undefined, true);
+  check(!store.getState().projects.some((p) => p.id === first) && store.getState().draftId === second, "starting another book drops the empty one");
+  store.getState().keepDraft(second);
+  await flushProjectSaves();
+  await tick();
+  check(Boolean(stored(second)), "a reader writing in its chat stores the book, empty as it still is");
+  store.getState().closeProject();
+}
+
+{
+  // The tab closed before a new book's first save landed: it comes back as a new book.
+  await outbox.deleteUser(UID);
+  const unborn = bookOf("unborn", { title: "Never stored", rev: undefined });
+  await outbox.put(recordOf(unborn, { savedAt: 106 }));
+  await store.getState().load();
+  await tick();
+  await flushProjectSaves();
+  await tick();
+  check(stored("unborn")?.title === "Never stored", "a new book whose first save never landed is put back and stored");
+  check(store.getState().recoveredNotice?.projectId === "unborn", "and the reader is told");
+  store.getState().dismissRecovered();
+  await outbox.deleteUser(UID);
 }
 
 console.log(`\n  ${passed} checks passed`);

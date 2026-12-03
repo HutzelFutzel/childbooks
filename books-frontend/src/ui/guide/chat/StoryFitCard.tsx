@@ -15,11 +15,12 @@ import { storyTextHash } from "../../../core/story/revision";
 import { useChatStudio } from "../../../state/chatStudio";
 import { cn } from "../../lib/cn";
 import { useGuideT } from "../intl";
+import { WellButton } from "./wellKit";
 
 const VERDICTS = {
-  good: { icon: CheckCircle2, tone: "bg-emerald-50/80 text-emerald-900 ring-emerald-100", iconTone: "text-emerald-600" },
-  minor: { icon: Lightbulb, tone: "bg-amber-50/80 text-amber-900 ring-amber-100", iconTone: "text-amber-600" },
-  mismatch: { icon: Feather, tone: "bg-sky-50/80 text-sky-900 ring-sky-100", iconTone: "text-sky-600" },
+  good: { icon: CheckCircle2, edge: "from-emerald-300 to-emerald-500", badge: "bg-emerald-50 text-emerald-600 ring-emerald-900/10" },
+  minor: { icon: Lightbulb, edge: "from-amber-300 to-amber-500", badge: "bg-amber-50 text-amber-600 ring-amber-900/10" },
+  mismatch: { icon: Feather, edge: "from-sky-300 to-sky-500", badge: "bg-sky-50 text-sky-600 ring-sky-900/10" },
 } as const;
 
 export function StoryFitCard({
@@ -43,15 +44,23 @@ export function StoryFitCard({
   const hasBody = fit.notes.length > 0 || fit.dimensions.length > 0;
 
   return (
-    <div className={cn("flex max-w-[58ch] flex-col gap-2 rounded-2xl px-4 py-3 ring-1", verdict.tone, !current && "opacity-70")}>
+    <div
+      className={cn(
+        "relative flex max-w-[58ch] flex-col gap-2.5 overflow-hidden rounded-2xl bg-[linear-gradient(180deg,#fff_0%,#fffdf9_100%)] py-3 pr-4 pl-4.5 text-ink-800 shadow-soft ring-1 ring-ink-900/8",
+        !current && "opacity-70",
+      )}
+    >
+      <span aria-hidden className={cn("absolute inset-y-3 left-0 w-[3px] rounded-r-full bg-linear-to-b", verdict.edge)} />
       <div className="flex items-start gap-2.5">
-        <Icon className={cn("mt-0.5 size-4 shrink-0", verdict.iconTone)} aria-hidden />
-        <div className="min-w-0 space-y-1.5">
-          <p className="text-sm font-semibold">{t(`verdict_${fit.verdict}`)}</p>
+        <span className={cn("flex size-7 shrink-0 items-center justify-center rounded-full ring-1", verdict.badge)}>
+          <Icon className="size-3.5" aria-hidden />
+        </span>
+        <div className="min-w-0 space-y-1.5 pt-0.5">
+          <p className="font-display text-[14.5px] font-semibold tracking-tight text-ink-900">{t(`verdict_${fit.verdict}`)}</p>
           {hasBody && (
             <>
               {fit.notes.length > 0 && (
-                <ul className="list-disc space-y-0.5 pl-4 text-[13px] leading-relaxed opacity-90">
+                <ul className="list-disc space-y-0.5 pl-4 text-[13px] leading-relaxed text-ink-700 marker:text-ink-300">
                   {fit.notes.map((note) => (
                     <li key={note}>{note}</li>
                   ))}
@@ -60,7 +69,7 @@ export function StoryFitCard({
               {fit.dimensions.length > 0 && (
                 <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                   {fit.dimensions.map((d) => (
-                    <span key={d.label} className="rounded-full bg-white/70 px-2 py-0.5 text-[11px] font-medium">
+                    <span key={d.label} className="rounded-full bg-[#fbf8f2] px-2 py-0.5 text-[11px] font-medium text-ink-700 ring-1 ring-inset ring-amber-900/8">
                       {d.label}: {d.fit === "lighter" ? t("lighterThanUsual") : t("richerThanUsual")}
                     </span>
                   ))}
@@ -68,25 +77,26 @@ export function StoryFitCard({
               )}
             </>
           )}
-          <p className="text-[11px] font-medium opacity-70">
+          <p className="text-[11px] font-medium text-ink-400">
             {current ? t("friendlyTake") : t("noteEarlierVersion")}
           </p>
         </div>
       </div>
       {canAdjust && (
-        <button
-          type="button"
+        <WellButton
+          kind="option"
+          size="sm"
+          className="w-fit"
           disabled={sending}
+          icon={<Wand2 className="size-3.5 text-magic-600" aria-hidden />}
           onClick={() =>
             void tap(t("fitAdjust", { band: fit.band }), () =>
               runSkill({ id: "reviseStory", args: { instruction: t("fitAdjustInstruction", { band: fit.band }) } }),
             )
           }
-          className="inline-flex min-h-9 w-fit items-center gap-1.5 rounded-full bg-white px-3.5 text-[13px] font-medium text-ink-900 ring-1 ring-ink-200 shadow-soft transition hover:ring-ink-400 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-400 disabled:opacity-60"
         >
-          <Wand2 className="size-3.5 text-magic-600" aria-hidden />
           {t("fitAdjust", { band: fit.band })}
-        </button>
+        </WellButton>
       )}
     </div>
   );

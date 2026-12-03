@@ -20,6 +20,7 @@ import {
   STAGE_DETAIL,
   STAGE_STATUS,
   fulfillmentStatusOf,
+  orderContents,
   orderHealth,
   orderNeedsAttention,
   orderStatusDetail,
@@ -323,7 +324,7 @@ function OrderCard({
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="truncate text-sm font-semibold text-ink-800">
-            {productLabel(order.productSku)}
+            {orderContents(order, productLabel)}
           </p>
           <p className="mt-0.5 text-xs text-ink-500">
             {formatDate(order.createdAt)} · {order.copies} {order.copies === 1 ? "copy" : "copies"} ·{" "}

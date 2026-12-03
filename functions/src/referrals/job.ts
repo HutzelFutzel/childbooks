@@ -9,14 +9,12 @@
 import { onSchedule } from "../runtimeTriggers";
 import { logger } from "firebase-functions/v2";
 import { ensureAdmin } from "../storage";
-import { ALL_SECRETS } from "../secrets";
 import { sweepInvitations } from "./maintenance";
 
 export const sweepReferralInvitations = onSchedule(
   {
     schedule: "every 60 minutes",
     timeoutSeconds: 300,
-    secrets: ALL_SECRETS,
   },
   async () => {
     ensureAdmin();

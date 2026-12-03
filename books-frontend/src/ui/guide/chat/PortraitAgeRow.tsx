@@ -6,6 +6,7 @@ import type { Project, StoryCastMember } from "../../../core/types";
 import { CharacterAvatar } from "../book/CharacterAvatar";
 import { setCastMemberAge } from "../bookActions";
 import { useGuideT } from "../intl";
+import { WellField } from "./wellKit";
 
 export function PortraitAgeRow({
   project,
@@ -63,9 +64,9 @@ export function PortraitAgeRow({
           {t("estimated")}
         </span>
       )}
-      <label className="flex items-center rounded-lg border border-ink-200 bg-white px-2 py-1 shadow-xs focus-within:border-ink-400 focus-within:ring-2 focus-within:ring-ink-200">
-        <span className="sr-only">{t("ageFor", { name: member.name })}</span>
-        <input
+        <WellField
+          label={t("ageFor", { name: member.name })}
+          suffix={months ? t("monthsShort") : t("yearsShort")}
           type="number"
           min={0}
           max={months ? 36 : 120}
@@ -76,12 +77,8 @@ export function PortraitAgeRow({
           onKeyDown={(event) => {
             if (event.key === "Enter") event.currentTarget.blur();
           }}
-          className="w-8 bg-transparent text-right text-sm font-semibold tabular-nums text-ink-900 outline-none"
+          className="w-8 text-right font-semibold tabular-nums"
         />
-        <span className="ml-1 text-[10px] text-ink-400">
-          {months ? t("monthsShort") : t("yearsShort")}
-        </span>
-      </label>
     </div>
   );
 }

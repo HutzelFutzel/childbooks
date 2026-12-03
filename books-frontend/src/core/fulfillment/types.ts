@@ -143,12 +143,56 @@ export interface OrderDraft {
   callbackUrl?: string;
   /** Spine foil lines for a linen-wrap book; ignored by every other binding. */
   foilStamp?: { title: string; author?: string };
+  /**
+   * Every version of the book on this order, when there is more than one (a
+   * hardcover and a paperback, say). All of them go to the printer as one
+   * job to one address (it may still send them in separate boxes). When present this is authoritative and the top-level SKU, copies, files
+   * and foil describe only the first version; read {@link orderLines}.
+   */
+  items?: OrderLine[];
+}
+
+/** One version of the book on an order, with its own files. */
+export interface OrderLine {
+  productSku: string;
+  copies: number;
+  /** Interior page count the files were made for, when known. */
+  pageCount?: number;
+  sourceFileUrls?: { interior?: string; cover?: string };
+  foilStamp?: { title: string; author?: string };
+}
+
+/** The versions on an order, whichever shape it was written in. */
+export function orderLines(draft: OrderDraft): OrderLine[] {
+  if (draft.items && draft.items.length > 0) return draft.items;
+  return [
+    {
+      productSku: draft.productSku,
+      copies: draft.copies,
+      sourceFileUrls: draft.sourceFileUrls,
+      foilStamp: draft.foilStamp,
+    },
+  ];
+}
+
+/** One version of the book to price: no files, just what it is and how many. */
+export interface PricedLine {
+  productSku: string;
+  copies: number;
+  pageCount: number;
 }
 
 /** A lightweight request for a price/shipping quote (no print files needed). */
 export interface QuoteRequest {
   productSku: string;
   copies: number;
+  /**
+   * Every version on the order, when there is more than one. Priced as ONE
+   * shipment, which is the point: shipping is quoted once for the whole job, and
+   * the quote reports each version's print cost separately (`Quote.lineItems`).
+   * The top-level SKU, copies and page count then describe the first.
+   */
+  items?: PricedLine[];
   destinationCountry: string;
   currency?: string;
   shippingMethod?: ShippingMethod;
@@ -190,6 +234,8 @@ export interface Quote {
   shippingMethod: string;
   /** Total cost of the items. */
   items: Money;
+  /** Each version's print cost (all its copies), in request order, when the provider breaks it out. */
+  lineItems?: Money[];
   /** Total cost of shipping. */
   shipping: Money;
   shipments: QuoteShipment[];
@@ -269,6 +315,8 @@ export interface ShippingOptionsRequest {
   productSku: string;
   pageCount: number;
   copies: number;
+  /** Every version on the order, when there is more than one (see {@link QuoteRequest.items}). */
+  items?: PricedLine[];
   destinationCountry: string;
   /** ISO-3166-2 subdivision. Required by some countries for an accurate answer. */
   destinationState?: string;
@@ -351,7 +399,10 @@ export interface OrderRecord {
   /** The local project this order was placed for, if known. */
   projectId: string | null;
   productSku: string;
+  /** Every copy on the order, across its versions. */
   copies: number;
+  /** The versions (print SKU and copies), only when the order has more than one. */
+  items?: { productSku: string; copies: number }[];
   shippingMethod: ShippingMethod;
   recipient: {
     name: string;
@@ -549,4 +600,15 @@ export interface FulfillmentProvider {
   listStatusWebhooks?(): Promise<StatusWebhook[]>;
   deleteStatusWebhook?(id: string): Promise<void>;
   testStatusWebhook?(id: string): Promise<void>;
+}
+
+/** The versions a price request is for, whichever shape it was written in. */
+export function pricedLines(req: {
+  productSku: string;
+  copies: number;
+  pageCount?: number;
+  items?: PricedLine[];
+}): { productSku: string; copies: number; pageCount: number | undefined }[] {
+  if (req.items && req.items.length > 0) return req.items;
+  return [{ productSku: req.productSku, copies: req.copies, pageCount: req.pageCount }];
 }

@@ -1,8 +1,10 @@
 /**
- * A message that is only who is in the book: "shiloh, 2", "Maya 5 and Leo 3".
+ * A message that is only who is in the book: "shiloh, 2", "Maya 5 and Leo 3",
+ * "my twins Mia and Noah, 4".
  *
  * A bare number belongs to the person just named. It is an age, never another
- * child. A sentence, a question, or "both 5" stays with the interpreter.
+ * child, except after "twins" or "triplets": then the one age is everyone's.
+ * A sentence, a question, or "both 5" stays with the interpreter.
  */
 import { properName } from "./nameText";
 
@@ -68,6 +70,15 @@ const STOP = new Set([
   "skip",
 ]);
 
+/**
+ * "my twins", "our kids", "meine Zwillinge": who the list is, said before the names.
+ * Only a group word counts ("my son Leo" is one person and may be a sentence).
+ */
+const LEAD =
+  /^(?:(?:my|our|meine|unsere)\s+)?(twins|triplets|quadruplets|kids|children|boys|girls|sons|daughters|zwillinge|drillinge|kinder)\b\s*[:,-]?\s*/iu;
+/** Group words that mean everyone in the list is the same age. */
+const SAME_AGE = /^(twins|triplets|quadruplets|zwillinge|drillinge)$/iu;
+
 const SPLIT = /\s*(?:,|;|&|\band\b|\bund\b)\s*/iu;
 const AGE_ONLY = /^(\d{1,3})\s*(years?|yrs?|yo|jahre?|jahren|months?|monate?|mos?)?$/iu;
 const NAMED =
@@ -77,7 +88,10 @@ const NAMED =
 export function statedCast(message: string): StatedPerson[] | null {
   const text = message.trim();
   if (!text || text.length > 160 || /[?!.]/.test(text)) return null;
-  const parts = text.split(SPLIT).map((part) => part.trim()).filter(Boolean);
+  const lead = text.match(LEAD);
+  const sameAge = Boolean(lead && SAME_AGE.test(lead[1]!));
+  const listText = lead ? text.slice(lead[0].length) : text;
+  const parts = listText.split(SPLIT).map((part) => part.trim()).filter(Boolean);
   if (parts.length === 0 || parts.length > 12) return null;
 
   const people: StatedPerson[] = [];
@@ -103,7 +117,23 @@ export function statedCast(message: string): StatedPerson[] | null {
     people.push(person);
   }
   if (people.length === 0 || !sawAge) return null;
+  if (sameAge) {
+    // "my twins Mia and Noah, 4": one age, said once, for all of them. Two different ages
+    // under "twins" is not something to guess at.
+    const ages = new Set(people.filter(hasAge).map((p) => `${p.age ?? ""}/${p.ageMonths ?? ""}`));
+    if (people.length < 2 || ages.size !== 1) return null;
+    const shared = people.find(hasAge)!;
+    for (const person of people) {
+      if (hasAge(person)) continue;
+      if (shared.age !== undefined) person.age = shared.age;
+      if (shared.ageMonths !== undefined) person.ageMonths = shared.ageMonths;
+    }
+  }
   return people;
+}
+
+function hasAge(person: StatedPerson): boolean {
+  return person.age !== undefined || person.ageMonths !== undefined;
 }
 
 function isName(raw: string): boolean {
