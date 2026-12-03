@@ -107,12 +107,29 @@ const SINGLE_WHEN = 0.62;
  * no moving shadows. "minimal": a quick fade between spreads.
  */
 type Quality = "full" | "lite" | "minimal";
-const QUALITY_KEY = "flipbook-quality";
+const QUALITY_KEY = "flipbook-quality-v2";
 const LOWER: Record<Quality, Quality> = { full: "lite", lite: "minimal", minimal: "minimal" };
 /** Shared by every book on the page: once the device has shown it struggles, all books turn lighter. */
 let sessionQuality: Quality | null = null;
+/**
+ * Frame rates are only judged in production builds: a development build runs React in its slow checking mode,
+ * so every device would look weak.
+ */
+const MEASURE = process.env.NODE_ENV === "production";
+
+/** A quality pinned with `?flipbook=full|lite|minimal` in the address, for testing on a device. */
+function pinnedQuality(): Quality | null {
+  try {
+    const value = new URLSearchParams(window.location.search).get("flipbook");
+    return value === "full" || value === "lite" || value === "minimal" ? value : null;
+  } catch {
+    return null;
+  }
+}
 
 function startingQuality(): Quality {
+  const pinned = pinnedQuality();
+  if (pinned) return pinned;
   if (sessionQuality) return sessionQuality;
   try {
     const stored = window.sessionStorage.getItem(QUALITY_KEY);
@@ -136,13 +153,15 @@ function rememberQuality(next: Quality) {
 
 /** Whether a turn's frames came too slowly: mostly under ~36 fps, or many long stalls. */
 function stuttered(deltas: number[]): boolean {
-  // The first frame carries set-up; a gap of a second or more is a hidden tab, not jank. A turn drawn in only a
-  // couple of frames is the worst case of all, so few frames still count.
-  const frames = (deltas.length > 4 ? deltas.slice(1) : deltas).filter((d) => d < 1000);
+  // The first frames carry set-up; a gap of a second or more is a hidden tab, not jank. A turn drawn in only a
+  // couple of frames is the worst case of all, so few frames still count. The median ignores a stray hitch
+  // (a picture decoding, a garbage collection); only a turn that is slow throughout counts.
+  const frames = (deltas.length > 6 ? deltas.slice(3) : deltas).filter((d) => d < 1000);
   if (frames.length < 2) return false;
-  const mean = frames.reduce((a, b) => a + b, 0) / frames.length;
-  const stalls = frames.filter((d) => d > 45).length / frames.length;
-  return mean > 28 || stalls > 0.3;
+  const sorted = [...frames].sort((a, b) => a - b);
+  const median = sorted[Math.floor(sorted.length / 2)]!;
+  const stalls = frames.filter((d) => d > 50).length / frames.length;
+  return median > 34 || stalls > 0.4;
 }
 
 const key = (spread: number, side: BookSide) => `${spread}:${side}`;
@@ -283,13 +302,32 @@ export function FlipBook({
   const qualityRef = useRef<Quality>(quality);
   qualityRef.current = quality;
   useEffect(() => setQuality(startingQuality()), []);
+  // Choosing soft pages again is a request for the curl: start afresh at full quality.
+  const styleSeen = useRef(turnStyle);
+  useEffect(() => {
+    if (styleSeen.current === turnStyle) return;
+    styleSeen.current = turnStyle;
+    if (turnStyle === "curl" && !pinnedQuality()) {
+      recent.current = [];
+      rememberQuality("full");
+      setQuality("full");
+    }
+  }, [turnStyle]);
   /** Turns without animation: asked for by the reader, or forced by a device that cannot keep up. */
   const instant = reduceMotion || quality === "minimal";
   /** Whether each of the last few turns stuttered. */
   const recent = useRef<boolean[]>([]);
-  const judge = useCallback((deltas: number[]) => {
-    recent.current = [...recent.current, stuttered(deltas)].slice(-3);
-    if (recent.current.filter(Boolean).length >= 2 && qualityRef.current !== "minimal") {
+  const turnsJudged = useRef(0);
+  /**
+   * Step down when three of the last four fair turns stuttered. A turn is fair when its pages were already
+   * drawn; the first turn after opening is never judged (it carries the book's own set-up).
+   */
+  const judge = useCallback((deltas: number[], fair: boolean) => {
+    if (!MEASURE || !fair || pinnedQuality()) return;
+    turnsJudged.current += 1;
+    if (turnsJudged.current === 1) return;
+    recent.current = [...recent.current, stuttered(deltas)].slice(-4);
+    if (recent.current.filter(Boolean).length >= 3 && qualityRef.current !== "minimal") {
       const next = LOWER[qualityRef.current];
       recent.current = [];
       rememberQuality(next);
@@ -595,7 +633,7 @@ export function FlipBook({
 
   /** Run `p` to `to`; on arrival the turn ends on spread `a` (p 0) or `b` (p 1). */
   const runTo = useCallback(
-    (to: number, duration: number, ease: string, delay = 0) => {
+    (to: number, duration: number, ease: string, delay = 0, fair = true) => {
       tween.current?.kill();
       const deltas: number[] = [];
       let lastFrame = 0;
@@ -615,7 +653,7 @@ export function FlipBook({
           const f = flipRef.current;
           if (!f) return;
           if (f.peek && to > 0 && to < 1) return; // a peek holds until the pointer leaves
-          judge(deltas);
+          judge(deltas, fair);
           land(to);
         },
       });
@@ -658,7 +696,8 @@ export function FlipBook({
     const next = pending.current;
     if (flip && next) {
       pending.current = null;
-      runTo(next.to, next.duration, next.ease, next.delay);
+      // A turn that had to wait for a spread to be drawn says nothing fair about the device.
+      runTo(next.to, next.duration, next.ease, next.delay, next.delay === 0);
     }
   }, [flip, shown, side, box, apply, runTo]);
 
@@ -963,7 +1002,7 @@ export function FlipBook({
         onComplete: () => {
           tween.current = null;
           progress.current.p = end;
-          judge(deltas);
+          judge(deltas, true);
           land(end);
         },
       });
