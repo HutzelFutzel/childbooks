@@ -75,6 +75,13 @@ export type BrandAssetSlot =
   | "guidePoseDrawing"
   | "guidePoseCelebrating"
   | "guidePoseOops"
+  | "guidePoseMotionIdle"
+  | "guidePoseMotionListening"
+  | "guidePoseMotionThinking"
+  | "guidePoseMotionWriting"
+  | "guidePoseMotionDrawing"
+  | "guidePoseMotionCelebrating"
+  | "guidePoseMotionOops"
   | "contactMascot"
   | "footerMascotRight";
 
@@ -99,6 +106,13 @@ export const BRAND_ASSET_SLOTS: BrandAssetSlot[] = [
   "guidePoseDrawing",
   "guidePoseCelebrating",
   "guidePoseOops",
+  "guidePoseMotionIdle",
+  "guidePoseMotionListening",
+  "guidePoseMotionThinking",
+  "guidePoseMotionWriting",
+  "guidePoseMotionDrawing",
+  "guidePoseMotionCelebrating",
+  "guidePoseMotionOops",
   "contactMascot",
   "footerMascotRight",
 ];
@@ -159,6 +173,14 @@ export interface BrandingConfig {
   guidePoseDrawing: BrandAsset | null;
   guidePoseCelebrating: BrandAsset | null;
   guidePoseOops: BrandAsset | null;
+  /** Optional animated WebP loops of the poses; the still pose is the fallback. */
+  guidePoseMotionIdle: BrandAsset | null;
+  guidePoseMotionListening: BrandAsset | null;
+  guidePoseMotionThinking: BrandAsset | null;
+  guidePoseMotionWriting: BrandAsset | null;
+  guidePoseMotionDrawing: BrandAsset | null;
+  guidePoseMotionCelebrating: BrandAsset | null;
+  guidePoseMotionOops: BrandAsset | null;
   /**
    * Mascot illustration shown on the Contact modal & `/contact` correspondence
    * card (defaults to the built-in Hugo hedgehog SVG placeholder when null).
@@ -220,6 +242,13 @@ export function createDefaultBrandingConfig(): BrandingConfig {
     guidePoseDrawing: null,
     guidePoseCelebrating: null,
     guidePoseOops: null,
+    guidePoseMotionIdle: null,
+    guidePoseMotionListening: null,
+    guidePoseMotionThinking: null,
+    guidePoseMotionWriting: null,
+    guidePoseMotionDrawing: null,
+    guidePoseMotionCelebrating: null,
+    guidePoseMotionOops: null,
     contactMascot: null,
     footerMascotRight: null,
     backCoverLogoSizeCm: DEFAULT_BACK_COVER_LOGO_SIZE_CM,
@@ -341,6 +370,13 @@ export function normalizeBrandingConfig(input: unknown): BrandingConfig {
     guidePoseDrawing: normalizeAsset(b.guidePoseDrawing),
     guidePoseCelebrating: normalizeAsset(b.guidePoseCelebrating),
     guidePoseOops: normalizeAsset(b.guidePoseOops),
+    guidePoseMotionIdle: normalizeAsset(b.guidePoseMotionIdle),
+    guidePoseMotionListening: normalizeAsset(b.guidePoseMotionListening),
+    guidePoseMotionThinking: normalizeAsset(b.guidePoseMotionThinking),
+    guidePoseMotionWriting: normalizeAsset(b.guidePoseMotionWriting),
+    guidePoseMotionDrawing: normalizeAsset(b.guidePoseMotionDrawing),
+    guidePoseMotionCelebrating: normalizeAsset(b.guidePoseMotionCelebrating),
+    guidePoseMotionOops: normalizeAsset(b.guidePoseMotionOops),
     contactMascot: normalizeAsset(b.contactMascot),
     footerMascotRight: normalizeAsset(b.footerMascotRight),
     backCoverLogoSizeCm: clamp(

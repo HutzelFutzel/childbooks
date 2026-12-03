@@ -43,6 +43,21 @@ export const GUIDE_POSE_SLOT: Record<GuidePose, BrandAssetSlot> = {
   oops: "guidePoseOops",
 };
 
+/**
+ * Optional animated loops of the same poses (animated WebP). Where one exists
+ * the studio plays it at medium sizes and up; the still pose stays the
+ * fallback while it loads, at small sizes and for readers who turn motion off.
+ */
+export const GUIDE_POSE_MOTION_SLOT: Record<GuidePose, BrandAssetSlot> = {
+  idle: "guidePoseMotionIdle",
+  listening: "guidePoseMotionListening",
+  thinking: "guidePoseMotionThinking",
+  writing: "guidePoseMotionWriting",
+  drawing: "guidePoseMotionDrawing",
+  celebrating: "guidePoseMotionCelebrating",
+  oops: "guidePoseMotionOops",
+};
+
 /** The pose canvas. Width ÷ height; images are drawn `object-contain` in it. */
 export const GUIDE_POSE_CANVAS = { width: 1024, height: 1280 } as const;
 export const GUIDE_POSE_ASPECT = GUIDE_POSE_CANVAS.width / GUIDE_POSE_CANVAS.height;
@@ -50,6 +65,8 @@ export const GUIDE_POSE_ASPECT = GUIDE_POSE_CANVAS.width / GUIDE_POSE_CANVAS.hei
 export const GUIDE_POSE_GROUND = 0.92;
 /** Upload budget; larger files still work but slow the first paint of the chat. */
 export const GUIDE_POSE_MAX_BYTES = 400 * 1024;
+/** Budget for one animated loop: it is only fetched when its pose is shown. */
+export const GUIDE_POSE_MOTION_MAX_BYTES = 600 * 1024;
 
 export interface GuidePoseMeta {
   label: string;
@@ -57,6 +74,8 @@ export interface GuidePoseMeta {
   when: string;
   /** What the image shows, added to the shared prompt. */
   prompt: string;
+  /** What the animated loop does, for whoever animates it. */
+  motion: string;
 }
 
 export const GUIDE_POSE_META: Record<GuidePose, GuidePoseMeta> = {
@@ -65,42 +84,49 @@ export const GUIDE_POSE_META: Record<GuidePose, GuidePoseMeta> = {
     when: "Opening screen, waiting for the parent's answer. Fallback for every other pose.",
     prompt:
       "Pose: standing relaxed and friendly, both feet planted, paws loosely clasped in front of the belly. Warm closed-mouth smile, eyes looking at the viewer. This is the base pose: every other pose keeps the same feet position, size and framing.",
+    motion: "Gentle breathing, one slow blink, a small look to the side and back. Calm; nothing that pulls attention from the conversation.",
   },
   listening: {
     label: "Listening",
     when: "While the parent is typing a message.",
     prompt:
       "Pose: leaning slightly toward the viewer's right, head tilted about 10 degrees, one paw cupped near the ear, the other paw resting on the belly. Curious, attentive eyes and a small smile. Feet stay planted.",
+    motion: "Head tilts a little further and back, ear paw twitches once, one blink. Attentive, still.",
   },
   thinking: {
     label: "Thinking",
     when: "Reading the parent's message, reading the story, planning pages, estimating.",
     prompt:
       "Pose: one paw on the chin, the other paw on the hip, eyes looking up and to the viewer's left, a small pondering mouth. Calm and clever, not worried. No thought bubble.",
+    motion: "Taps the chin twice, eyes drift up and back, a slow blink. Unhurried.",
   },
   writing: {
     label: "Writing",
     when: "Writing or revising the story.",
     prompt:
       "Pose: holding a short pencil in one paw and a small open notebook in the other at chest height, looking down at the notebook, concentrated and happy, tip of the tongue optional. Notebook and pencil stay close to the body, inside the safe area.",
+    motion: "The pencil moves in short strokes across the notebook, eyes follow it, a small nod at the end of a line.",
   },
   drawing: {
     label: "Drawing",
     when: "Drawing portraits, preparing the book, drawing pages.",
     prompt:
       "Pose: holding a paintbrush raised toward the viewer's right as if painting on an invisible canvas, the other paw holding a small round palette at the hip, delighted focused look. No easel, no canvas, no paint splashes. The raised arm stays inside the safe area.",
+    motion: "Two or three brush strokes in the air, a quick look at the palette, a pleased little nod.",
   },
   celebrating: {
     label: "Celebrating",
     when: "Milestones: story approved, portraits done, book finished.",
     prompt:
       "Pose: both arms raised in a happy cheer, big open smile, eyes squeezed shut with joy. Both feet still on the ground line (the app adds the jump). No confetti, no stars.",
+    motion: "A small hop with both arms up, landing back on the ground line; scarf ends bounce. The loop ends in the start pose.",
   },
   oops: {
     label: "Oops",
     when: "Something went wrong or is blocked.",
     prompt:
       "Pose: one paw scratching the back of the head, sheepish apologetic smile, eyebrows raised, a small shrug. Friendly and reassuring, never sad, scared or angry. No sweat drops or symbols.",
+    motion: "Scratches the back of the head twice, sheepish shrug, small smile. Never sad.",
   },
 };
 
@@ -128,6 +154,25 @@ export const GUIDE_POSE_FILE_SPEC = [
   `Feet on the ground line at ${Math.round(GUIDE_POSE_GROUND * 100)}% of the height, character centered`,
   "No shadow, sparkles or text: the studio animates those",
 ] as const;
+
+/** The export rules for the animated loops. */
+export const GUIDE_POSE_MOTION_SPEC = [
+  "Animated WebP with a transparent background (not GIF: GIF has hard, jagged edges and banding)",
+  "The same 1024×1280 canvas, centering and ground line as the still pose; the first frame matches it",
+  "A seamless loop of 1–3 seconds at 12–15 fps",
+  `Under ${Math.round(GUIDE_POSE_MOTION_MAX_BYTES / 1024)} KB per file; export at 512×640 if it is too large`,
+  "Played at medium sizes and up; small sizes and reduced motion keep the still pose",
+] as const;
+
+/** Uploaded animated loops by pose; a missing loop is absent. */
+export function guidePoseMotionUrls(branding: BrandingConfig): Partial<Record<GuidePose, string>> {
+  const out: Partial<Record<GuidePose, string>> = {};
+  for (const pose of GUIDE_POSES) {
+    const url = branding[GUIDE_POSE_MOTION_SLOT[pose]]?.imageUrl;
+    if (url) out[pose] = url;
+  }
+  return out;
+}
 
 /** Uploaded pose URLs by pose; a missing pose is absent. */
 export function guidePoseUrls(branding: BrandingConfig): Partial<Record<GuidePose, string>> {

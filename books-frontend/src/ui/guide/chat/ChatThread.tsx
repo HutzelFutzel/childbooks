@@ -165,7 +165,7 @@ export function ChatThread({
     const spoken = group.messages.some((message) => !isQuietMessage(message));
     return (
       <motion.div key={group.key} layout="position" className="flex items-start gap-3">
-        <span aria-hidden className="relative z-[1] flex w-10 shrink-0 justify-center">
+        <span aria-hidden className="relative z-[1] flex w-14 shrink-0 justify-center">
           {spoken && group.key === latestGuideKey && !guideElsewhere ? (
             <GuideCharacter pose={pose} size="sm" className="-mt-1" />
           ) : (
@@ -235,7 +235,7 @@ export function ChatThread({
           {/* The thread the guide's turns hang from. */}
           <span
             aria-hidden
-            className="pointer-events-none absolute top-3 bottom-3 left-[19.5px] border-l-[1.5px] border-dashed border-ink-900/10"
+            className="pointer-events-none absolute top-3 bottom-3 left-[27.5px] border-l-[1.5px] border-dashed border-ink-900/10"
           />
           {away}
           <AnimatePresence initial={false}>
@@ -404,7 +404,7 @@ function TypingDots() {
   const t = useGuideT("chrome");
   return (
     <div className="flex items-center gap-3" role="status" aria-label={t("guideTyping")}>
-      <span className="relative z-[1] flex w-10 shrink-0 justify-center">
+      <span className="relative z-[1] flex w-14 shrink-0 justify-center">
         <GuideCharacter pose="thinking" size="sm" />
       </span>
       <div className="inline-flex items-center gap-1.5 rounded-2xl rounded-tl-md bg-white px-3.5 py-2.5 shadow-soft ring-1 ring-ink-900/8">

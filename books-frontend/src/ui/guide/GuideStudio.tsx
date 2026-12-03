@@ -23,7 +23,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { describePages, interiorUnitIds, pagesNamedIn } from "../../core/book/pageRefs";
 import { COVER_BACK_ID, COVER_FRONT_ID } from "../../core/types";
 import { AnimatePresence, LayoutGroup, motion } from "framer-motion";
-import { ArrowRight, Loader2, MessageCircle, MessagesSquare, X } from "lucide-react";
+import { ArrowRight, Loader2, MessageCircle, MessagesSquare, PenLine, Wand2, X } from "lucide-react";
 import { cardPlaceholderKind, ENTER_NEVER_ACCEPTS, guideActivity, type GuideActivity } from "../../core/guide/activity";
 import { currentPortrait } from "../../core/guide/portrait";
 import { authoringOf } from "../../core/guide/projectState";
@@ -901,29 +901,55 @@ function EntryShortcuts({
   onChoose: (entry: "guided" | "own") => void;
 }) {
   const t = useGuideT("chrome");
+  const tile =
+    "group relative flex min-h-[4.5rem] items-center gap-3.5 overflow-hidden rounded-2xl px-4 py-3.5 text-left transition duration-200 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-magic-400 focus-visible:ring-offset-2";
   return (
-    <section
-      className="rounded-2xl bg-linear-to-b from-white to-ink-50/40 p-3.5 shadow-[0_12px_32px_-12px_rgba(20,22,58,0.12),0_1px_3px_rgba(20,22,58,0.06)] ring-1 ring-ink-900/10 sm:p-4"
-      aria-label={t("chooseHowToStart")}
-    >
-      <div className="grid gap-2.5 sm:grid-cols-2">
-        <button
-          type="button"
-          onClick={() => onChoose("guided")}
-          className="group flex min-h-16 flex-col items-start justify-center gap-0.5 rounded-xl bg-linear-to-b from-ink-800 to-ink-900 px-4 py-3.5 text-left text-white shadow-[0_2px_8px_-2px_rgba(20,22,58,0.28),inset_0_1px_0_rgba(255,255,255,0.16)] ring-1 ring-ink-900 transition hover:-translate-y-0.5 hover:from-ink-700 hover:to-ink-800 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-400 focus-visible:ring-offset-2"
-        >
-          <span className="font-display text-sm font-semibold tracking-tight">{guideLabel}</span>
-          <span className="text-xs leading-snug text-white/75">{t("guideMeHint")}</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => onChoose("own")}
-          className="group flex min-h-16 flex-col items-start justify-center gap-0.5 rounded-xl bg-white px-4 py-3.5 text-left text-ink-900 shadow-[0_1px_3px_rgba(20,22,58,0.06)] ring-1 ring-ink-200 transition hover:-translate-y-0.5 hover:ring-ink-400 hover:shadow-soft active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-400 focus-visible:ring-offset-2"
-        >
-          <span className="font-display text-sm font-semibold tracking-tight">{ownLabel}</span>
+    <section aria-label={t("chooseHowToStart")} className="grid gap-2.5 sm:grid-cols-2">
+      <button
+        type="button"
+        onClick={() => onChoose("guided")}
+        className={cn(
+          tile,
+          "bg-linear-to-b from-ink-800 to-ink-900 text-white shadow-[0_14px_32px_-14px_rgba(20,22,58,0.6),inset_0_1px_0_rgba(255,255,255,0.14)] ring-1 ring-ink-900 hover:-translate-y-0.5 hover:shadow-[0_18px_36px_-14px_rgba(76,29,149,0.55),inset_0_1px_0_rgba(255,255,255,0.14)]",
+        )}
+      >
+        {/* A violet glow that wakes up on hover */}
+        <span
+          aria-hidden
+          className="pointer-events-none absolute -top-10 -right-8 size-32 rounded-full bg-magic-500/25 blur-2xl transition-opacity duration-300 group-hover:opacity-100 sm:opacity-60"
+        />
+        <span className="relative flex size-10 shrink-0 items-center justify-center rounded-full bg-linear-to-b from-magic-400 to-magic-600 shadow-[0_6px_14px_-6px_rgba(124,58,237,0.9),inset_0_1px_0_rgba(255,255,255,0.3)]">
+          <Wand2 className="size-[18px] text-white transition-transform duration-300 group-hover:-rotate-12" aria-hidden />
+        </span>
+        <span className="relative flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="font-display text-[15px] font-semibold tracking-tight">{guideLabel}</span>
+          <span className="text-xs leading-snug text-white/70">{t("guideMeHint")}</span>
+        </span>
+        <ArrowRight
+          className="relative size-4 shrink-0 text-white/60 transition duration-200 group-hover:translate-x-0.5 group-hover:text-white"
+          aria-hidden
+        />
+      </button>
+      <button
+        type="button"
+        onClick={() => onChoose("own")}
+        className={cn(
+          tile,
+          "bg-[linear-gradient(180deg,#fff_0%,#fdfbf7_100%)] text-ink-900 shadow-[0_10px_28px_-16px_rgba(20,22,58,0.3)] ring-1 ring-ink-900/10 hover:-translate-y-0.5 hover:ring-magic-300 hover:shadow-[0_14px_30px_-14px_rgba(124,58,237,0.35)]",
+        )}
+      >
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-amber-50 ring-1 ring-amber-900/10">
+          <PenLine className="size-[18px] text-amber-600 transition-transform duration-300 group-hover:-rotate-12" aria-hidden />
+        </span>
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="font-display text-[15px] font-semibold tracking-tight">{ownLabel}</span>
           <span className="text-xs leading-snug text-ink-500">{t("ownWordsHintEntry")}</span>
-        </button>
-      </div>
+        </span>
+        <ArrowRight
+          className="size-4 shrink-0 text-ink-300 transition duration-200 group-hover:translate-x-0.5 group-hover:text-magic-600"
+          aria-hidden
+        />
+      </button>
     </section>
   );
 }

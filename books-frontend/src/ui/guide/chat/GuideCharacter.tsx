@@ -14,12 +14,13 @@
  * it looks, so a richer character (e.g. a Rive file) can replace the inside
  * later without touching the chat.
  */
-import { useLayoutEffect, useMemo, useRef } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useReducedMotion } from "framer-motion";
 import { useAppConfigStore } from "../../../state/appConfigStore";
 import {
   GUIDE_POSE_GROUND,
   GUIDE_POSE_ASPECT,
+  guidePoseMotionUrls,
   guidePoseUrls,
   type GuidePose,
 } from "../../../core/guide/poses";
@@ -32,19 +33,27 @@ export type GuideCharacterSize = "xs" | "sm" | "md" | "lg" | "hero";
 
 /** Height of the pose canvas, and diameter of the avatar fallback, in px. */
 const SIZES: Record<GuideCharacterSize, { pose: number; avatar: number }> = {
-  xs: { pose: 36, avatar: 24 },
-  sm: { pose: 48, avatar: 32 },
-  md: { pose: 72, avatar: 40 },
-  lg: { pose: 112, avatar: 56 },
-  hero: { pose: 148, avatar: 56 },
+  xs: { pose: 44, avatar: 28 },
+  sm: { pose: 72, avatar: 40 },
+  md: { pose: 104, avatar: 52 },
+  lg: { pose: 140, avatar: 64 },
+  hero: { pose: 210, avatar: 80 },
 };
 
-/** The configured pose URLs (stable per branding change). */
-export function useGuidePoses(): { urls: Partial<Record<GuidePose, string>>; hasPoses: boolean } {
+/** Below this the loop is noise: the still pose and the app's own motion read better. */
+const MOTION_SIZES: ReadonlySet<GuideCharacterSize> = new Set(["sm", "md", "lg", "hero"]);
+
+/** The configured pose URLs and animated loops (stable per branding change). */
+export function useGuidePoses(): {
+  urls: Partial<Record<GuidePose, string>>;
+  motion: Partial<Record<GuidePose, string>>;
+  hasPoses: boolean;
+} {
   const branding = useAppConfigStore((s) => s.branding);
   return useMemo(() => {
     const urls = guidePoseUrls(branding);
-    return { urls, hasPoses: Object.keys(urls).length > 0 };
+    const motion = guidePoseMotionUrls(branding);
+    return { urls, motion, hasPoses: Object.keys(urls).length > 0 || Object.keys(motion).length > 0 };
   }, [branding]);
 }
 
@@ -54,6 +63,7 @@ export function GuideCharacter({
   className,
   label,
   urls: urlsOverride,
+  motion: motionOverride,
 }: {
   pose: GuidePose;
   size?: GuideCharacterSize;
@@ -62,19 +72,35 @@ export function GuideCharacter({
   label?: string;
   /** Explicit pose URLs (admin preview); defaults to the configured ones. */
   urls?: Partial<Record<GuidePose, string>>;
+  /** Explicit animated loops (admin preview); defaults to the configured ones. */
+  motion?: Partial<Record<GuidePose, string>>;
 }) {
-  const configured = useGuidePoses().urls;
-  const urls = urlsOverride ?? configured;
+  const configured = useGuidePoses();
+  const urls = urlsOverride ?? configured.urls;
+  const loops = motionOverride ?? configured.motion;
   const reduce = useReducedMotion() ?? false;
   const root = useRef<HTMLSpanElement>(null);
   const mounted = useRef(false);
 
-  // Missing pose → idle → any uploaded pose → the avatar.
-  const activeUrl = urls[pose] ?? urls.idle ?? Object.values(urls)[0] ?? null;
-  const mode: "pose" | "avatar" = activeUrl ? "pose" : "avatar";
+  // The animated loop for this pose, where one exists and the size can carry it.
+  const loopUrl = !reduce && MOTION_SIZES.has(size) ? loops[pose] ?? null : null;
+  // Loops are fetched only once their pose is shown, and kept mounted after.
+  const [seenLoops, setSeenLoops] = useState<string[]>([]);
+  const [loadedLoops, setLoadedLoops] = useState<string[]>([]);
+  if (loopUrl && !seenLoops.includes(loopUrl)) setSeenLoops([...seenLoops, loopUrl]);
+  const looping = Boolean(loopUrl && loadedLoops.includes(loopUrl));
+
+  // Missing pose → idle → any uploaded pose → (a loop) → the avatar. A loop
+  // still loading shows its still pose first, then crossfades in.
+  const stillUrl = urls[pose] ?? urls.idle ?? Object.values(urls)[0] ?? null;
+  const activeUrl = looping ? loopUrl : stillUrl;
+  const mode: "pose" | "avatar" = activeUrl || loopUrl ? "pose" : "avatar";
   // Every uploaded pose stays mounted (stacked, invisible), so a switch is a
   // crossfade of an already-loaded image rather than a blank frame.
-  const layers = useMemo(() => [...new Set(Object.values(urls).filter(Boolean) as string[])], [urls]);
+  const layers = useMemo(
+    () => [...new Set([...(Object.values(urls).filter(Boolean) as string[]), ...seenLoops])],
+    [urls, seenLoops],
+  );
 
   const dims = SIZES[size];
   const height = mode === "pose" ? dims.pose : dims.avatar;
@@ -109,6 +135,12 @@ export function GuideCharacter({
           { scaleX: 1.05, scaleY: 0.93 },
           { scaleX: 1, scaleY: 1, duration: DURATION.slow, ease: GSAP_POP },
         );
+      }
+
+      // A drawn loop carries its own motion; the app's would fight it.
+      if (looping) {
+        gsap.set(props, { opacity: 0 });
+        return;
       }
 
       // Breathing, from the feet up, all the time.
@@ -219,7 +251,7 @@ export function GuideCharacter({
       }
     }, el);
     return () => ctx.revert();
-  }, [pose, activeUrl, mode, reduce, height, layers]);
+  }, [pose, activeUrl, mode, reduce, height, layers, looping]);
 
   return (
     <span
@@ -251,6 +283,11 @@ export function GuideCharacter({
                   draggable={false}
                   data-pose-layer={url}
                   decoding="async"
+                  onLoad={
+                    seenLoops.includes(url) && !loadedLoops.includes(url)
+                      ? () => setLoadedLoops((loaded) => (loaded.includes(url) ? loaded : [...loaded, url]))
+                      : undefined
+                  }
                   className="absolute inset-0 size-full object-contain opacity-0"
                 />
               ))
