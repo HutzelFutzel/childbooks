@@ -308,8 +308,31 @@ function BackCoverLogo({
 const SPINE_NARROW_IN = 0.4;
 
 /**
- * The printed spine: a coloured band with the title running down it, rendered
- * in the book's own typeface.
+ * Spine type settings, shared with the renderer's title measurement so the
+ * size it picks is the size that is drawn.
+ */
+export const SPINE_TYPE = {
+  /** Title letter spacing, in ems. */
+  titleTrackingEm: 0.02,
+  /** Author size relative to the title. */
+  authorScale: 0.72,
+  /** Author letter spacing (small caps want air), in author ems. */
+  authorTrackingEm: 0.08,
+  /** Room the dot between title and author takes, in title ems. */
+  separatorEm: 1.6,
+  /** Share of the title area the line may run along. */
+  lengthShare: 0.86,
+} as const;
+
+/** The largest spine title size a spine of this width carries. */
+export function spineTitleMaxSizePx(widthPx: number): number {
+  return widthPx * (widthPx / EXPORT_DPI < SPINE_NARROW_IN ? 0.5 : 0.42);
+}
+
+/**
+ * The printed spine: the cover art on either side of it, blurred and washed
+ * with the spine's colour, with the title running down it in the book's title
+ * typeface.
  *
  * It's a DOM element rather than something drawn onto a canvas so it goes
  * through the same font pipeline as every other page — the spine used to be
@@ -324,7 +347,9 @@ export function PrintSpine({
   text,
   author,
   fontFamily,
+  fontSizePx,
   background,
+  backgroundImage,
   color,
   brandColor,
   brandBandCm = SPINE_BRAND_BAND_CM,
@@ -338,7 +363,11 @@ export function PrintSpine({
   /** Author line set after the title. Only passed when the spine is wide enough for two. */
   author?: string;
   fontFamily: string;
+  /** Title size measured to fit; defaults to the largest the width carries. */
+  fontSizePx?: number;
   background: string;
+  /** Painted spine (see `spineArtFrom`); `background` shows if it can't. */
+  backgroundImage?: string;
   color: string;
   /** Primary brand color (Marketing → Branding) for the bottom spine band. */
   brandColor?: string | null;
@@ -369,8 +398,24 @@ export function PrintSpine({
         WebkitPrintColorAdjust: "exact",
       }}
     >
+      {backgroundImage && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={backgroundImage}
+          alt=""
+          style={{
+            position: "absolute",
+            inset: 0,
+            width: "100%",
+            height: "100%",
+            objectFit: "fill",
+            pointerEvents: "none",
+          }}
+        />
+      )}
       {text.trim() && layout.titleAreaHeightPx > 0 && (
         <div
+          data-spine-title
           style={{
             position: "absolute",
             top: layout.titleCenterYPx,
@@ -379,26 +424,59 @@ export function PrintSpine({
             // spines. Centered in the usable area above the bottom brand band.
             transform: "translate(-50%, -50%) rotate(90deg)",
             transformOrigin: "center",
-            width: layout.titleAreaHeightPx * 0.86,
+            width: layout.titleAreaHeightPx * SPINE_TYPE.lengthShare,
             textAlign: "center",
             whiteSpace: "nowrap",
+            // The size is measured to fit (see the render stage); this only
+            // guards against a font that measured differently than it drew.
             overflow: "hidden",
-            textOverflow: "clip",
             fontFamily,
             // A heavy weight survives a thin spine and the binding's small
-            // shifts; a thin one disappears. Narrow spines get the larger share
-            // of their width because they have the least to spare.
+            // shifts; a thin one disappears.
             fontWeight: 700,
-            fontSize: widthPx * (widthPx / EXPORT_DPI < SPINE_NARROW_IN ? 0.5 : 0.42),
+            fontSize: fontSizePx ?? spineTitleMaxSizePx(widthPx),
+            letterSpacing: `${SPINE_TYPE.titleTrackingEm}em`,
             lineHeight: 1,
             color,
           }}
         >
           {text}
           {author && (
-            <span style={{ fontWeight: 400, fontSize: "0.72em", opacity: 0.88, marginLeft: "1.1em" }}>
-              {author}
-            </span>
+            <>
+              <span
+                aria-hidden
+                style={{
+                  display: "inline-block",
+                  width: `${SPINE_TYPE.separatorEm}em`,
+                  textAlign: "center",
+                  letterSpacing: 0,
+                  fontSize: "1em",
+                  opacity: 0.7,
+                }}
+              >
+                <span
+                  style={{
+                    display: "inline-block",
+                    width: "0.22em",
+                    height: "0.22em",
+                    borderRadius: "50%",
+                    background: "currentColor",
+                    verticalAlign: "middle",
+                  }}
+                />
+              </span>
+              <span
+                style={{
+                  fontWeight: 400,
+                  fontSize: `${SPINE_TYPE.authorScale}em`,
+                  fontVariant: "small-caps",
+                  letterSpacing: `${SPINE_TYPE.authorTrackingEm}em`,
+                  opacity: 0.9,
+                }}
+              >
+                {author}
+              </span>
+            </>
           )}
         </div>
       )}

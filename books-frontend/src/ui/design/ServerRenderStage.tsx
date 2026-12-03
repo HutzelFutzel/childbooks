@@ -24,15 +24,17 @@ import { useEffect, useRef, useState } from "react";
 import { EXPORT_DPI } from "../../core/config/options";
 import { coverLinesOf } from "../../core/book/coverLines";
 import { coverSpineWidthIn } from "../../core/print/geometry";
+import { fitSpineTitleSize } from "../../core/print/coverColors";
+import { computeSpineBrandLayout } from "../../core/book/format";
 import { renderFingerprint } from "../../core/print/fingerprint";
 import { getCursor } from "../../core/versioning";
 import { COVER_BACK_ID, COVER_FRONT_ID, type BookDesign, type Project } from "../../core/types";
 import { backendUrl } from "../../platform/backend";
-import { fontStack } from "../typography/fonts";
-import { loadArtworkFromUrls, spineColorsFrom, type LoadedArtwork } from "./artwork";
+import { fontStack, loadFontReady } from "../typography/fonts";
+import { loadArtworkFromUrls, spineArtFrom, spineColorsFrom, type LoadedArtwork } from "./artwork";
 import { waitForStageReady } from "./bookExport";
 import { buildDesignPages } from "./designInit";
-import { PrintBook, PrintSpine } from "./PrintBook";
+import { PrintBook, PrintSpine, SPINE_TYPE, spineTitleMaxSizePx } from "./PrintBook";
 import {
   artworkBlobIds,
   buildCoverPlan,
@@ -94,7 +96,11 @@ interface RenderState {
     text: string;
     author: string;
     fontFamily: string;
+    /** Title size measured to fit the spine's length. */
+    fontSizePx?: number;
     background: string;
+    /** The spine painted from the cover art, when there is art to paint it from. */
+    backgroundImage?: string;
     color: string;
     brandColor: string | null;
   };
@@ -206,7 +212,9 @@ export function ServerRenderStage() {
           text={state.spine.text}
           author={state.spine.author}
           fontFamily={state.spine.fontFamily}
+          fontSizePx={state.spine.fontSizePx}
           background={state.spine.background}
+          backgroundImage={state.spine.backgroundImage}
           color={state.spine.color}
           brandColor={state.spine.brandColor}
         />
@@ -312,6 +320,9 @@ async function prepare(): Promise<RenderState> {
   const captures: CaptureSpec[] = [];
   let spineRequest: RenderState["spine"] | undefined;
   let spineFromBlobId: string | undefined;
+  let spineBackBlobId: string | undefined;
+  // The spine is the one line of type seen on a shelf: set it like the cover title.
+  const spineFont = design.defaultTitleFontFamily ?? design.defaultFontFamily;
 
   for (const doc of payload.documents) {
     if (doc.kind === "ebook") {
@@ -350,12 +361,13 @@ async function prepare(): Promise<RenderState> {
           bleedPx: cover.geometry.bleedPx,
           text,
           author: text && spineWidthIn >= MIN_AUTHOR_SPINE_IN ? coverLinesOf(project).author : "",
-          fontFamily: fontStack(design.defaultFontFamily),
+          fontFamily: fontStack(spineFont),
           background: "#e8e2d6",
           color: "#1f2933",
           brandColor: payload.brandPrimaryColor ?? null,
         };
         spineFromBlobId = pages.find((p) => p.id === COVER_FRONT_ID)?.blobId;
+        spineBackBlobId = pages.find((p) => p.id === COVER_BACK_ID)?.blobId;
         captures.push({
           id: SPINE_CAPTURE_ID,
           role: "spine",
@@ -386,9 +398,27 @@ async function prepare(): Promise<RenderState> {
     throw new Error("One of this book's image shapes could not be loaded.");
   }
 
-  if (spineRequest && spineFromBlobId) {
-    const colors = await spineColorsFrom(artwork.artwork[spineFromBlobId]);
-    spineRequest = { ...spineRequest, background: colors.background, color: colors.text };
+  if (spineRequest) {
+    const painted = await spineArtFrom({
+      frontUrl: spineFromBlobId ? artwork.artwork[spineFromBlobId] : undefined,
+      backUrl: spineBackBlobId ? artwork.artwork[spineBackBlobId] : undefined,
+      widthPx: spineRequest.widthPx,
+      heightPx: spineRequest.heightPx,
+    });
+    if (painted) {
+      spineRequest = {
+        ...spineRequest,
+        background: painted.background,
+        backgroundImage: painted.url,
+        color: painted.text,
+      };
+    } else if (spineFromBlobId) {
+      const colors = await spineColorsFrom(artwork.artwork[spineFromBlobId]);
+      spineRequest = { ...spineRequest, background: colors.background, color: colors.text };
+    }
+    if (spineRequest.text) {
+      spineRequest = { ...spineRequest, fontSizePx: await fitSpineTitle(spineRequest, spineFont) };
+    }
   }
 
   return {
@@ -402,6 +432,50 @@ async function prepare(): Promise<RenderState> {
     backCoverLogoSizeCm: payload.backCoverLogoSizeCm,
     spine: spineRequest,
   };
+}
+
+/**
+ * The spine title's size: as large as the spine's width carries, shrunk just
+ * enough that title, dot and author fit along the spine. Measured in the real
+ * face once it has loaded, the same way `PrintSpine` sets it, so a long title
+ * is made smaller rather than cut off mid-word.
+ */
+async function fitSpineTitle(
+  spine: NonNullable<RenderState["spine"]>,
+  family: string,
+): Promise<number> {
+  const maxSizePx = spineTitleMaxSizePx(spine.widthPx);
+  try {
+    await loadFontReady(family);
+    await document.fonts?.load(`700 100px ${spine.fontFamily}`, spine.text);
+    if (spine.author) await document.fonts?.load(`small-caps 400 72px ${spine.fontFamily}`, spine.author);
+    const ctx = document.createElement("canvas").getContext("2d");
+    if (!ctx) return maxSizePx;
+    const T = SPINE_TYPE;
+    ctx.font = `700 100px ${spine.fontFamily}`;
+    let length = ctx.measureText(spine.text).width + T.titleTrackingEm * 100 * spine.text.length;
+    if (spine.author) {
+      const authorPx = 100 * T.authorScale;
+      ctx.font = `small-caps 400 ${authorPx}px ${spine.fontFamily}`;
+      length +=
+        T.separatorEm * 100 +
+        ctx.measureText(spine.author).width +
+        T.authorTrackingEm * authorPx * spine.author.length;
+    }
+    const layout = computeSpineBrandLayout({
+      heightPx: spine.heightPx,
+      bleedPx: spine.bleedPx,
+      dpi: EXPORT_DPI,
+    });
+    return fitSpineTitleSize({
+      maxSizePx,
+      // A hair of slack for rounding between canvas and DOM text.
+      availableLengthPx: layout.titleAreaHeightPx * T.lengthShare * 0.98,
+      measuredAt100: length,
+    });
+  } catch {
+    return maxSizePx;
+  }
 }
 
 /** Describe one target for the renderer. */
