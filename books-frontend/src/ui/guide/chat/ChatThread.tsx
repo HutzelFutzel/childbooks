@@ -25,6 +25,7 @@ import { cn } from "../../lib/cn";
 import { CharacterAvatar } from "../book/CharacterAvatar";
 import { GuideAvatar, useGuideIdentity } from "./GuideAvatar";
 import { GuideCharacter } from "./GuideCharacter";
+import { RevealText } from "./RevealText";
 import { StoryFitCard } from "./StoryFitCard";
 import { lineRise } from "../motion";
 import { useGuideLabel, useGuideT } from "../intl";
@@ -40,6 +41,7 @@ export function ChatThread({
   onOpenCast,
   onOpenUnit,
   away,
+  working,
   className,
   scrollKey,
   task,
@@ -56,6 +58,8 @@ export function ChatThread({
   onOpenCast: () => void;
   onOpenUnit: (unitId: string, view: BookViewId) => void;
   away?: React.ReactNode;
+  /** The guide's working card, when the parent is waiting on a job. Replaces the typing dots. */
+  working?: React.ReactNode;
   className?: string;
   /** Scroll position is kept per key, so leaving page focus restores it. */
   scrollKey: string;
@@ -206,7 +210,7 @@ export function ChatThread({
               );
             })}
           </AnimatePresence>
-          {(typing || sending) && <TypingDots />}
+          {working ?? ((typing || sending) && <TypingDots />)}
         </div>
         {/* A card on screen stays while the guide phrases a line above it; a
             new one waits for that line (`wellStage`). Each card keeps its own
@@ -303,9 +307,11 @@ function GuideLine({
         <GuideNotice text={messageText(message, locale)} />
       ) : (
         !receiptOnly && (
-          <p className="max-w-[58ch] font-display text-[15.5px] leading-7 text-ink-900 [text-wrap:pretty]">
-            {messageText(message, locale)}
-          </p>
+          <RevealText
+            text={messageText(message, locale)}
+            at={message.at}
+            className="max-w-[58ch] font-display text-[15.5px] leading-7 text-ink-900 [text-wrap:pretty]"
+          />
         )
       )}
       {message.keys?.includes("foundCast") ? (
