@@ -23,12 +23,13 @@ import {
 import { authoringOf, withAuthoring } from "../core/guide/projectState";
 import { isRealStoryChange } from "../core/guide/storyChange";
 import { guideCopy } from "../core/guide/copy";
+import { failureDetail } from "../core/guide/events";
 import { isOlderBasis, planBasis, planBasisMatches, stamp } from "../core/guide/planBasis";
 import { getCursor } from "../core/versioning";
 import { withInventedTitle, withManuscriptHeading } from "../ui/guide/bookTitle";
 import { readManuscript, withoutHeading } from "../core/story/manuscriptShape";
 import type { Project } from "../core/types";
-import { analyzeStoryRemote, guideExtractCastRemote } from "../platform/aiClient";
+import { analyzeStoryRemote, guideExtractCastRemote, reportGuideEventRemote } from "../platform/aiClient";
 import { createScreenplayJob } from "../platform/jobs";
 import { useAppConfigStore } from "./appConfigStore";
 import { useChatStudio } from "./chatStudio";
@@ -93,6 +94,7 @@ export async function runExtraction(projectId: string): Promise<void> {
     // journey because analysis waits for a current extraction. Keep the story
     // intact and put retry/manual recovery in the composer well.
     useChatStudio.getState().setExtractionError(describeError(err));
+    reportGuideEventRemote({ projectId, kind: "error", detail: failureDetail("extraction", err) });
   } finally {
     if (token === extractionToken) useChatStudio.getState().setExtractionRunning(false);
   }
@@ -174,6 +176,7 @@ export async function advanceStoryPipeline(
 ): Promise<void> {
   const chat = useChatStudio.getState();
   chat.setExtractionError(null);
+  let stage = "extraction";
   try {
     const before = live(projectId);
     if (!before) return;
@@ -187,6 +190,7 @@ export async function advanceStoryPipeline(
       needsAnalysis(current) &&
       !useChatStudio.getState().analysisRunning
     ) {
+      stage = "analysis";
       chat.setAnalysisRunning(true);
       try {
         await runAnalysis(projectId);
@@ -194,10 +198,12 @@ export async function advanceStoryPipeline(
         chat.setAnalysisRunning(false);
       }
     }
+    stage = "plan";
     await ensurePlan(projectId, { retry: options.retryPlan });
   } catch (err) {
     chat.setAnalysisRunning(false);
-    chat.setExtractionError(describeError(err));
+    chat.setExtractionError(describeError(err), stage === "plan" ? "planning" : "reading");
+    reportGuideEventRemote({ projectId, kind: "error", detail: failureDetail(stage, err) });
   }
 }
 

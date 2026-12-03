@@ -157,10 +157,16 @@ const stage = (messages: GuideMessage[], over: Partial<Parameters<typeof wellSta
   for (const [first, again] of [
     ["readFailed", "readFailedAgain"],
     ["storyFailed", "storyFailedAgain"],
+    ["planFailed", "planFailedAgain"],
   ] as const) {
     check(WELL_INTRO_LINES[first] === WELL_INTRO_LINES[again], `${again} doesn't introduce the same card as ${first}.`);
     check(DEFAULT_GUIDE_COPY[first] !== DEFAULT_GUIDE_COPY[again], `${again} repeats ${first} word for word.`);
   }
+  // A page plan that failed is not worded as a story that couldn't be read.
+  check(
+    !/read/i.test(DEFAULT_GUIDE_COPY.planFailed) && !/read/i.test(DEFAULT_GUIDE_COPY.planFailedAgain),
+    "A failed page plan is described as a failed reading.",
+  );
 }
 
 notes.push("Conversation: cards shown and announced against synthesized transcripts");

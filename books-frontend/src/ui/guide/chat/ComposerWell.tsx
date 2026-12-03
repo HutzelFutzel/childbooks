@@ -392,19 +392,22 @@ function WellBody({
             <Quiet onClick={() => void tap(t("tryReadingStory"), retryExtraction)} onDefault={onDefault}>
               {t("tryReadingStory")}
             </Quiet>
-            <Quiet
-              subtle
-              onClick={() => {
-                const hasCast = (briefOf(project.config).cast?.length ?? 0) > 0;
-                if (hasCast) onView("cast");
-                else void addCastMemberManually().then(() => onView("cast"));
-              }}
-            >
-              {(briefOf(project.config).cast?.length ?? 0) > 0
-                ? label("reviewPeople")
-                : t("addPeopleManually")}
-            </Quiet>
+            {well.stage === "reading" && (
+              <Quiet
+                subtle
+                onClick={() => {
+                  const hasCast = (briefOf(project.config).cast?.length ?? 0) > 0;
+                  if (hasCast) onView("cast");
+                  else void addCastMemberManually().then(() => onView("cast"));
+                }}
+              >
+                {(briefOf(project.config).cast?.length ?? 0) > 0
+                  ? label("reviewPeople")
+                  : t("addPeopleManually")}
+              </Quiet>
+            )}
           </div>
+          {well.error && <p className="max-w-prose text-xs leading-snug text-ink-500">{well.error}</p>}
         </div>
       );
     case "castFix":

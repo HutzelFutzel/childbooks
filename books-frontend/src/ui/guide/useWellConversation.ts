@@ -105,6 +105,9 @@ export function wellIntro(
     case "drawingAssign":
       return [{ key: "askDrawingOwner", priority: "question" }];
     case "extractionRetry":
+      if (well.stage === "planning") {
+        return [{ key: context.repeated("extractionRetry") ? "planFailedAgain" : "planFailed", priority: "blocking" }];
+      }
       return [{ key: context.repeated("extractionRetry") ? "readFailedAgain" : "readFailed", priority: "blocking" }];
     case "bookUpdate":
       return [{ key: "askBookUpdate", priority: "question" }];

@@ -167,6 +167,8 @@ export const GUIDE_LINE_KEYS = [
   "askDrawingOwner",
   "readFailed",
   "readFailedAgain",
+  "planFailed",
+  "planFailedAgain",
   "askBookUpdate",
   "askBookFinish",
   "bookUnfinished",
@@ -413,6 +415,9 @@ export const DEFAULT_GUIDE_COPY: Record<GuideCopyKey, string> = {
   readFailed: "I couldn't finish reading the story. Your words are safe. Want me to try again?",
   readFailedAgain:
     "Still no luck reading it, sorry. Something seems busy on my side. Your words are safe: try again in a moment, or add the characters yourself.",
+  planFailed: "I couldn't finish planning the pages. Your story is safe. Want me to try again?",
+  planFailedAgain:
+    "Planning the pages didn't work again, sorry. Something seems busy on my side. Your story is safe: try again in a moment.",
   askBookUpdate: "Some pictures no longer match the book. Want me to update them?",
   askBookFinish: "A few pictures still need drawing. Want me to finish them?",
   bookUnfinished: "I couldn't finish every picture. Nothing was charged for the ones that didn't come out.",
@@ -653,6 +658,8 @@ export const GUIDE_COPY_HELP: Partial<Record<GuideCopyKey, string>> = {
   readFailed: "Said right before the retry button when reading a pasted story failed.",
   readFailedAgain:
     "Said instead of readFailed when the retry failed too (the last card the guide asked about was this one), so it never repeats itself word for word.",
+  planFailed: "Said right before the retry button when planning the book's pages failed (the story was read fine).",
+  planFailedAgain: "Said instead of planFailed when the retry failed too, so it never repeats itself word for word.",
   askBookUpdate: "Said right before the button that redraws pictures that no longer match the book.",
   askBookFinish: "Said right before the button that draws the pictures a run left undrawn.",
   bookUnfinished:

@@ -62,6 +62,8 @@ export const WELL_INTRO_LINES: Partial<Record<GuideLineKey, string>> = {
   askDrawingOwner: "drawingAssign",
   readFailed: "extractionRetry",
   readFailedAgain: "extractionRetry",
+  planFailed: "extractionRetry",
+  planFailedAgain: "extractionRetry",
   askBookUpdate: "bookUpdate",
   askBookFinish: "bookFinish",
   bookUnfinished: "bookFinish",
