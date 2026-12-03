@@ -67,17 +67,22 @@ export const SECRET_DEFS = {
     label: "OpenAI API key",
     hint: "platform.openai.com → API keys.",
     required: true,
-    format: /^sk-[A-Za-z0-9_\-]{20,}$/,
-    formatHint: "Starts with sk-",
+    // Loose on purpose: OpenAI has changed key shapes before (sk-proj-…, sk-svcacct-…).
+    // The live call to /v1/models before saving is the real check.
+    format: /^sk-\S{20,}$/,
+    formatHint: "Starts with “sk-”",
     test: "openai",
   },
   GOOGLE_API_KEY: {
     group: "ai",
     label: "Google Gemini API key",
-    hint: "aistudio.google.com → Get API key.",
+    hint: "aistudio.google.com → Get API key. Checked with a live call to Gemini before saving.",
     required: true,
-    format: /^AIza[A-Za-z0-9_\-]{30,}$/,
-    formatHint: "Starts with AIza",
+    // No prefix check: Google issues Gemini keys in more than one shape, and a
+    // prefix rule rejected a valid key in production. The live call to the
+    // Gemini models endpoint before saving is the real check.
+    format: /^\S{20,}$/,
+    formatHint: "The whole key: at least 20 characters, no spaces",
     test: "gemini",
   },
 
