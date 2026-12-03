@@ -2,22 +2,26 @@
 
 /**
  * The first thing a parent sees: the guide standing beside the book they are
- * about to make. The book is the same cloth hardcover the order dialog shows,
- * with "Your story" debossed on it, so the promise on screen one is the object
- * that arrives at the door. A soft spotlight, a drawn swoosh from the guide to
+ * about to make. The book is the same linen hardcover the library shelf shows,
+ * with "Your story" stamped in foil, so the promise on screen one is the book
+ * that will stand on their shelf. A soft spotlight, a drawn swoosh from the guide to
  * the book and a few doodles give it the warmth of a sketchbook page.
  *
  * Decorative only: the conversation below carries the words.
  */
 import { useLayoutEffect, useRef } from "react";
 import { useReducedMotion } from "framer-motion";
-import { BookMockup } from "../../components/BookMockup";
+import { BookCover } from "../../components/BookCover";
+import { clothFor } from "../../library/libraryLayout";
+import { LinenCover } from "../../library/LinenCover";
 import { gsap } from "../../lib/gsap";
 import { useGuideT } from "../intl";
 import { GuideAvatar } from "./GuideAvatar";
 import { GuideCharacter, useGuidePoses } from "./GuideCharacter";
 
-const BOOK_WIDTH = 132;
+const BOOK_WIDTH = 138;
+/** The same linen and foil every visit: the opening's book is always the same blank volume. */
+const OPENING_CLOTH = clothFor("opening-book");
 
 export function OpeningScene() {
   const t = useGuideT("chrome");
@@ -98,7 +102,17 @@ export function OpeningScene() {
 
         {/* The book */}
         <div data-book className="absolute right-6 bottom-6 sm:right-10" style={{ width: BOOK_WIDTH }}>
-          <BookMockup aspect={1} width={BOOK_WIDTH} title={t("openingCoverTitle")} variant="flat" />
+          <BookCover
+            format="square"
+            media={
+              <LinenCover
+                title={t("openingCoverTitle")}
+                format="square"
+                cloth={OPENING_CLOTH.cloth}
+                foil={OPENING_CLOTH.foil}
+              />
+            }
+          />
         </div>
 
         {/* The guide */}
