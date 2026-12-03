@@ -2,7 +2,7 @@
 
 /**
  * The frame every chat card shares: a sheet of paper on the desk with a folded
- * corner, a coloured edge that says what kind of moment it is (a choice, a
+ * corner, a colored edge that says what kind of moment it is (a choice, a
  * ready action, something that needs attention), and the guide's question on
  * top. Cards only fill the body; the frame stays the same everywhere, so the
  * conversation reads as one product.
@@ -56,7 +56,7 @@ export const WellCard = forwardRef<
               CORNER[tone],
             )}
           />
-          {/* The coloured edge */}
+          {/* The colored edge */}
           <span className={cn("absolute inset-y-3 left-0 w-[3px] rounded-r-full bg-linear-to-b", EDGE[tone])} />
         </span>
         <div className="relative py-3.5 pr-3.5 pl-[18px] sm:py-4 sm:pr-4 sm:pl-5">{children}</div>

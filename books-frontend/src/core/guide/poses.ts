@@ -106,9 +106,9 @@ export const GUIDE_POSE_META: Record<GuidePose, GuidePoseMeta> = {
 
 /** Shared rules for every pose, prepended to each pose prompt. */
 export const GUIDE_POSE_BASE_PROMPT = [
-  "Character sheet image of Hugo, the guide of a children's picture-book studio: a small, round, friendly hedgehog with a cream face and belly, soft dark blue-grey quills, rosy cheeks, big shiny dark eyes and a red-orange knitted scarf. Use the attached reference image as the single source of truth for his look; match proportions, colours and scarf exactly.",
-  "Style: warm storybook illustration, soft watercolour texture with fine pencil outlines, gentle light from the upper left, matching the reference.",
-  "Framing: full body from the tips of the quills to the feet, nothing cropped. Portrait canvas 1024×1280 px (4:5). Character centred horizontally, about 75–80% of the canvas height, feet resting on an invisible ground line at 92% of the height (about y=1178 px), at least 10% empty space on the left and right. Three-quarter view, body and face turned slightly toward the viewer's right.",
+  "Character sheet image of Hugo, the guide of a children's picture-book studio: a small, round, friendly hedgehog with a cream face and belly, soft dark blue-gray quills, rosy cheeks, big shiny dark eyes and a red-orange knitted scarf. Use the attached reference image as the single source of truth for his look; match proportions, colors and scarf exactly.",
+  "Style: warm storybook illustration, soft watercolor texture with fine pencil outlines, gentle light from the upper left, matching the reference.",
+  "Framing: full body from the tips of the quills to the feet, nothing cropped. Portrait canvas 1024×1280 px (4:5). Character centered horizontally, about 75–80% of the canvas height, feet resting on an invisible ground line at 92% of the height (about y=1178 px), at least 10% empty space on the left and right. Three-quarter view, body and face turned slightly toward the viewer's right.",
   "Same size, same scale and same feet position as the idle pose. Do not zoom in or out for emotion.",
   "Background: fully transparent (alpha). No floor, no cast shadow, no scenery, no frame, no vignette.",
   "Clean, crisp outer edges with no white halo or glow. Simple shapes and a clear expression that still reads when the image is shown 48 px tall.",
@@ -125,7 +125,7 @@ export const GUIDE_POSE_FILE_SPEC = [
   "1024×1280 px (4:5 portrait), the same canvas for every pose",
   "Transparent background, WebP (quality ≈ 90) or PNG with alpha",
   `Under ${Math.round(GUIDE_POSE_MAX_BYTES / 1024)} KB per file`,
-  `Feet on the ground line at ${Math.round(GUIDE_POSE_GROUND * 100)}% of the height, character centred`,
+  `Feet on the ground line at ${Math.round(GUIDE_POSE_GROUND * 100)}% of the height, character centered`,
   "No shadow, sparkles or text: the studio animates those",
 ] as const;
 

@@ -11,7 +11,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type FocusEvent } from "react";
 import { CARD_GRACE_MS, pickCards, placeCard } from "../../core/guide/cardDeck";
 import { briefOf, namedCast } from "../../core/story/brief";
-import { ATTENTION_WELLS, wellStage, type WellStage } from "../../core/guide/conversation";
+import { ATTENTION_WELLS, lastAskedWell, wellStage, type WellStage } from "../../core/guide/conversation";
 import type { GuideLineCandidate } from "../../core/guide/speech";
 import type { Project } from "../../core/types";
 import { agentWellTopic } from "../../state/guideAgent";
@@ -42,7 +42,12 @@ export function wellTopic(well: ChatWell): string {
 /** The line that asks for a well's buttons. Null: the well needs no words. */
 export function wellIntro(
   well: ChatWell,
-  context: { said: (mark: string) => boolean; hardcover: ChatJourney["hardcover"] },
+  context: {
+    said: (mark: string) => boolean;
+    /** The last card the guide asked about was this kind: this ask is a repeat (a retry that failed again). */
+    repeated: (kind: string) => boolean;
+    hardcover: ChatJourney["hardcover"];
+  },
 ): GuideLineCandidate[] | null {
   switch (well.kind) {
     case "storyDone":
@@ -82,7 +87,7 @@ export function wellIntro(
     case "castFix":
       return [{ key: "castFix", priority: "blocking" }];
     case "storyRetry":
-      return [{ key: "storyFailed", priority: "blocking" }];
+      return [{ key: context.repeated("storyRetry") ? "storyFailedAgain" : "storyFailed", priority: "blocking" }];
     case "audienceConfirm":
       return [readingAgeAskLine(well)];
     case "storyBrief":
@@ -100,7 +105,7 @@ export function wellIntro(
     case "drawingAssign":
       return [{ key: "askDrawingOwner", priority: "question" }];
     case "extractionRetry":
-      return [{ key: "readFailed", priority: "blocking" }];
+      return [{ key: context.repeated("extractionRetry") ? "readFailedAgain" : "readFailed", priority: "blocking" }];
     case "bookUpdate":
       return [{ key: "askBookUpdate", priority: "question" }];
     case "bookFinish":
@@ -230,7 +235,11 @@ export function useWellConversation(project: Project, journey: ChatJourney, hold
     urgent: ATTENTION_WELLS,
   });
 
-  const context = { said, hardcover: journey.hardcover };
+  const context = {
+    said,
+    repeated: (kind: string) => lastAskedWell(messages) === kind,
+    hardcover: journey.hardcover,
+  };
   const stageOf = (well: ChatWell, onScreen: boolean): { stage: WellStage; topic: string; intro: GuideLineCandidate[] | null } => {
     const topic = wellTopic(well);
     const intro = wellIntro(well, context);

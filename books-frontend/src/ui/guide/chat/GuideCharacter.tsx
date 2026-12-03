@@ -338,7 +338,7 @@ function PoseProps({ pose, mode }: { pose: GuidePose; mode: "pose" | "avatar" })
   );
 }
 
-/** A four-point storybook sparkle centred on (x, y). */
+/** A four-point storybook sparkle centered on (x, y). */
 function Spark({
   x,
   y,

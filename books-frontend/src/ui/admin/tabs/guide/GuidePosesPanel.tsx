@@ -107,7 +107,7 @@ export function GuidePosesSection({ readOnly, guideName }: { readOnly: boolean; 
           </details>
           <ImpactNote>
             Generate the idle pose first, then attach it as the reference for every other pose so size, scarf and
-            feet line stay identical. The dashed lines on each card below show the centre and the ground line.
+            feet line stay identical. The dashed lines on each card below show the center and the ground line.
           </ImpactNote>
         </div>
       </div>
@@ -215,7 +215,7 @@ function PoseCard({
             {fallback ? "Uses the idle pose" : "Placeholder"}
           </span>
         )}
-        {/* Alignment guides: centre and ground line */}
+        {/* Alignment guides: center and ground line */}
         <span aria-hidden className="absolute inset-y-0 left-1/2 border-l border-dashed border-magic-400/50" />
         <span
           aria-hidden

@@ -45,7 +45,7 @@ export function flyFromPress(bubble: HTMLElement | null): void {
   const to = bubble.getBoundingClientRect();
   if (!to.width || !to.height) return;
   // One scale for both axes, so the words never stretch; the bubble starts at
-  // the option's left edge, vertically centred on it.
+  // the option's left edge, vertically centered on it.
   const scale = Math.min(1.4, Math.max(0.8, press.rect.height / to.height));
   gsap.fromTo(
     bubble,
