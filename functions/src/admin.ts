@@ -293,8 +293,12 @@ function focusExcerptMany(text: string, needles: string[], radius = 1200, maxTot
   return parts.join("\n…\n");
 }
 
-const COST_EXTRACT_ATTEMPT_MS = 60_000;
-const COST_EXTRACT_TOTAL_MS = 120_000;
+const COST_EXTRACT_ATTEMPT_MS = 30_000;
+const COST_EXTRACT_TOTAL_MS = 90_000;
+/** How long a reader that was busy or timed out is tried last. */
+const READER_COOLDOWN_MS = 5 * 60 * 1000;
+const readerBusyUntil = new Map<string, number>();
+const readerKey = (m: { provider: string; id: string }) => `${m.provider}/${m.id}`;
 
 /**
  * Extract costs for a set of model ids from one provider in a SINGLE LLM call.
@@ -310,7 +314,10 @@ async function extractCostsForProvider(
   // Read with the same provider's models first: its API just answered the
   // catalog lookup, and another provider's outage should not block it.
   const all = await resolveSuggestionModels();
-  const models = [...all.filter((m) => m.provider === provider), ...all.filter((m) => m.provider !== provider)];
+  const ordered = [...all.filter((m) => m.provider === provider), ...all.filter((m) => m.provider !== provider)];
+  // A reader that just failed goes last, so the next validation doesn't wait on it again.
+  const cooling = (m: (typeof all)[number]) => (readerBusyUntil.get(readerKey(m)) ?? 0) > Date.now();
+  const models = [...ordered.filter((m) => !cooling(m)), ...ordered.filter(cooling)];
 
   const columnHint =
     provider === "openai"
@@ -359,7 +366,9 @@ async function extractCostsForProvider(
   const deadline = Date.now() + COST_EXTRACT_TOTAL_MS;
   let extracted: Awaited<ReturnType<typeof extractWith>> | null = null;
   let lastError: unknown = null;
-  for (const model of models) {
+  const queue = [...models];
+  while (queue.length > 0) {
+    const model = queue.shift()!;
     const remaining = deadline - Date.now();
     if (remaining < 10_000) break;
     try {
@@ -376,6 +385,14 @@ async function extractCostsForProvider(
         (pe?.retryable === true || pe?.kind === "timeout" || (pe?.status ?? 0) >= 500);
       if (!busy) throw err;
       console.warn(`[cost-suggest] ${model.provider}/${model.id} unavailable, trying next model: ${pe?.message}`);
+      readerBusyUntil.set(readerKey(model), Date.now() + READER_COOLDOWN_MS);
+      // A timeout usually means the whole provider is struggling: try the
+      // other provider's models before this one's remaining ones.
+      if (pe?.kind === "timeout") {
+        const others = queue.filter((m) => m.provider !== model.provider);
+        const same = queue.filter((m) => m.provider === model.provider);
+        queue.splice(0, queue.length, ...others, ...same);
+      }
     }
   }
   if (!extracted) {
