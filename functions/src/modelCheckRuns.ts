@@ -24,7 +24,6 @@ import { FieldPath, getFirestore } from "firebase-admin/firestore";
 import { getFunctions } from "firebase-admin/functions";
 import { logger } from "firebase-functions/v2";
 import { onTaskDispatched } from "./runtimeTriggers";
-import { ALL_SECRETS } from "./secrets";
 import { ensureAdmin } from "./storage";
 import {
   getGenerationTuningConfig,
@@ -326,7 +325,6 @@ async function finishRun(uid: string, target: ModelCheckTarget, runId: string): 
 }
 
 const taskOptions = {
-  secrets: ALL_SECRETS,
   memory: "1GiB" as const,
   // One provider call (an image call is capped at 280 s) plus bookkeeping.
   timeoutSeconds: 540,

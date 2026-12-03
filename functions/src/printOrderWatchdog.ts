@@ -21,7 +21,6 @@ import { onSchedule } from "./runtimeTriggers";
 import { logger } from "firebase-functions/v2";
 import { getFirestore } from "firebase-admin/firestore";
 import { ensureAdmin } from "./storage";
-import { ALL_SECRETS } from "./secrets";
 import { serverConfig } from "./config";
 import { raiseAlert, resolveAlert } from "./alerts";
 import { defaultWebhookUrl, fulfillmentProvider, luluCredentialsPresent } from "./lulu";
@@ -362,7 +361,6 @@ export const orderWatchdog = onSchedule(
   {
     schedule: "every 15 minutes",
     timeoutSeconds: 300,
-    secrets: ALL_SECRETS,
   },
   async () => {
     ensureAdmin();

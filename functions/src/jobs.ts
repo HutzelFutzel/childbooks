@@ -102,7 +102,6 @@ import {
   normalizeGenerationTuningConfig,
   type GenerationTuningConfig,
 } from "../../books-frontend/src/core/config/generationTuning";
-import { ALL_SECRETS } from "./secrets";
 import { BlobMissingError, downloadBlob, downloadPublicBase64, ensureAdmin, uploadBlob } from "./storage";
 import { applyCustomStyleToProject } from "./customStyles";
 import { captureStyleCover } from "./styleShowcase";
@@ -2286,7 +2285,6 @@ async function renderTask(
 export const onGenerationJob = onDocumentCreated(
   {
     document: "users/{uid}/jobs/{jobId}",
-    secrets: ALL_SECRETS,
     timeoutSeconds: 120,
     memory: "512MiB",
   },
@@ -2765,7 +2763,6 @@ function dispatch(req: { data: TaskPayload; id?: string; retryCount?: number }):
  */
 export const runFanTask = onTaskDispatched<TaskPayload>(
   {
-    secrets: ALL_SECRETS,
     memory: "2GiB",
     // Above the longest attempt (a cover's eight minutes) with room to save it,
     // and under the queue's ten-minute dispatch deadline.
@@ -2792,7 +2789,6 @@ export const runFanTask = onTaskDispatched<TaskPayload>(
  */
 export const runQuickTask = onTaskDispatched<TaskPayload>(
   {
-    secrets: ALL_SECRETS,
     memory: "2GiB",
     timeoutSeconds: 540,
     concurrency: WORKER_CONCURRENCY,
@@ -2816,7 +2812,6 @@ export const runQuickTask = onTaskDispatched<TaskPayload>(
  */
 export const runTextTask = onTaskDispatched<TaskPayload>(
   {
-    secrets: ALL_SECRETS,
     memory: "512MiB",
     timeoutSeconds: 300,
     concurrency: TEXT_WORKER_CONCURRENCY,
@@ -3130,7 +3125,6 @@ async function resumeJob(ref: DocumentReference, uid: string, job: AnyJob): Prom
 export const reapStuckJobs = onSchedule(
   {
     schedule: "every 1 minutes",
-    secrets: ALL_SECRETS,
     timeoutSeconds: 300,
     memory: "512MiB",
   },

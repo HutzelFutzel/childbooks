@@ -31,9 +31,10 @@ name: Deploy
 #     This is the ONLY thing standing between a bad commit and the live site,
 #     since App Hosting rolls out `main` regardless of what happens here.
 #
-# Secrets (OpenAI/Gemini/Lulu/Stripe keys) are NOT set here — set them once with
-# `yarn setSecrets` / `firebase functions:secrets:set`. A deploy binds the latest
-# versions; `check-env` fails the run if a required one is missing.
+# Secrets (OpenAI/Gemini/Lulu/Stripe keys) are NOT set here and are not bound
+# by a deploy: the functions read them from Secret Manager at runtime. Set or
+# change them in the admin dashboard (System health → Secrets); `yarn
+# secrets:bootstrap` once per project grants the runtime access.
 
 on:
   push:

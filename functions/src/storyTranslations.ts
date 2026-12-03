@@ -35,7 +35,6 @@ import { logger } from "firebase-functions/v2";
 import { z } from "zod";
 import { onSchedule, onTaskDispatched } from "./runtimeTriggers";
 import { ensureAdmin } from "./storage";
-import { ALL_SECRETS } from "./secrets";
 import type { AuthedRequest } from "./auth";
 import { apiKeyFor, resolveTextAction } from "./modelResolve";
 import { recordUsage, withUsage } from "./usage";
@@ -503,7 +502,6 @@ async function runTranslation(task: TranslationTask): Promise<void> {
 
 export const runStoryTranslation = onTaskDispatched<TranslationTask>(
   {
-    secrets: ALL_SECRETS,
     memory: "256MiB",
     timeoutSeconds: 120,
     retryConfig: { maxAttempts: 3, minBackoffSeconds: 10, maxBackoffSeconds: 120 },

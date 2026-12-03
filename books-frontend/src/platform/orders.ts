@@ -133,6 +133,18 @@ function mapHistory(value: unknown): OrderStatusEntry[] {
   });
 }
 
+function mapItems(value: unknown): Pick<OrderRecord, "items"> {
+  if (!Array.isArray(value) || value.length < 2) return {};
+  const items = value
+    .map((v) => (v ?? {}) as Record<string, unknown>)
+    .filter((v) => typeof v.productSku === "string")
+    .map((v) => ({
+      productSku: v.productSku as string,
+      copies: typeof v.copies === "number" ? v.copies : 1,
+    }));
+  return items.length > 1 ? { items } : {};
+}
+
 function mapOrder(id: string, data: Record<string, unknown>): OrderRecord {
   const files = (data.fileUrls ?? {}) as Record<string, unknown>;
   const recipient = (data.recipient ?? {}) as Record<string, unknown>;
@@ -141,6 +153,7 @@ function mapOrder(id: string, data: Record<string, unknown>): OrderRecord {
     projectId: asStringOrNull(data.projectId),
     productSku: asString(data.productSku),
     copies: typeof data.copies === "number" ? data.copies : 1,
+    ...mapItems(data.items),
     shippingMethod: asString(data.shippingMethod, "Standard") as ShippingMethod,
     recipient: {
       name: asString(recipient.name),

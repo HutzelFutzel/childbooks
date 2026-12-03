@@ -33,8 +33,13 @@ import type {
 import { fulfillmentProvider } from "./lulu";
 
 export interface LiveCost {
-  /** Per-unit production cost, in the product's `cost.currency`. */
+  /** Per-unit production cost, in the product's `cost.currency`. The first version's, on a mixed order. */
   unitCost?: number;
+  /**
+   * Per-unit production cost of each version, in request order and in each
+   * version's own `costCurrency`. Only for requests with `lines`.
+   */
+  lineUnitCosts?: number[];
   /** Total shipping cost for the whole order, in the product's `cost.currency`. */
   shippingCost?: number;
   /** The currency the provider quoted in, before conversion (diagnostics only). */
@@ -86,6 +91,11 @@ export interface LiveCostRequest {
    * id sent to the provider changes.
    */
   sku?: string;
+  /**
+   * Every version on the order, when there is more than one. They are priced as
+   * one shipment; `sku`, `pages` and `copies` then describe the first.
+   */
+  lines?: { sku: string; copies: number; pages: number; costCurrency: string }[];
 }
 
 function amount(value: string | undefined): number {
@@ -116,6 +126,9 @@ export async function fetchLiveCost(req: LiveCostRequest): Promise<LiveCost> {
       productSku: sku,
       copies: Math.max(1, copies),
       pageCount: pages,
+      ...(req.lines && req.lines.length > 1
+        ? { items: req.lines.map((l) => ({ productSku: l.sku, copies: Math.max(1, l.copies), pageCount: l.pages })) }
+        : {}),
       destinationCountry: req.destinationCountry,
       destinationState: req.destinationState,
       destinationLine1: req.destinationLine1,
@@ -159,6 +172,29 @@ export async function fetchLiveCost(req: LiveCostRequest): Promise<LiveCost> {
       quotedCurrency: quote.items.currency,
       addressValidation,
       error: `Provider quoted in ${unconvertible}, which has no FX rate in the catalog's pricing settings.`,
+    };
+  }
+
+  if (req.lines && req.lines.length > 1) {
+    const perLine = quote.lineItems ?? [];
+    if (perLine.length !== req.lines.length || perLine.some((m) => !canConvertCurrency(settings, m.currency))) {
+      return {
+        quotedCurrency: quote.items.currency,
+        addressValidation,
+        error: "Provider did not price every version of the order separately.",
+      };
+    }
+    const lineUnitCosts = req.lines.map(
+      (l, i) =>
+        convertCostAmount(settings, amount(perLine[i].amount), perLine[i].currency, l.costCurrency) /
+        Math.max(1, l.copies),
+    );
+    return {
+      quotedCurrency: quote.items.currency,
+      addressValidation,
+      unitCost: lineUnitCosts[0],
+      lineUnitCosts,
+      shippingCost: convertCostAmount(settings, amount(quote.shipping.amount), quote.shipping.currency, target),
     };
   }
 
