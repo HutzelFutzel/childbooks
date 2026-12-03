@@ -101,19 +101,27 @@ export function PaidAction({
       >
         {starting && <Loader2 className="size-4 animate-spin" />}
         {label}
-      </button>
-      <p className="flex items-center gap-1.5 text-xs text-ink-500">
-        <Sparkles className="size-3 text-ink-400" aria-hidden />
-        {slot?.status === "error" ? (
-          <button type="button" onClick={() => void ensureQuote(key, purpose, units)} className="underline underline-offset-2">
-            {t("estimateFailed")}
-          </button>
-        ) : quote ? (
-          <span className="font-medium text-ink-800">{t("sparks", { sparks: quote.maximumSparks })}</span>
-        ) : (
-          <span>{t("estimating")}</span>
+        {/* The price lives on the button it buys, once. */}
+        {quote && (
+          <span className="-mr-2 ml-0.5 inline-flex items-center gap-1 rounded-full bg-white/22 px-2 py-0.5 text-[12.5px] font-semibold tabular-nums ring-1 ring-inset ring-white/30">
+            <Sparkles className="size-3" aria-hidden />
+            <span className="sr-only">{t("sparks", { sparks: quote.maximumSparks })}</span>
+            <span aria-hidden>{quote.maximumSparks}</span>
+          </span>
         )}
-      </p>
+      </button>
+      {!quote && (
+        <p className="flex items-center gap-1.5 text-xs text-ink-500">
+          <Sparkles className="size-3 text-ink-400" aria-hidden />
+          {slot?.status === "error" ? (
+            <button type="button" onClick={() => void ensureQuote(key, purpose, units)} className="underline underline-offset-2">
+              {t("estimateFailed")}
+            </button>
+          ) : (
+            <span>{t("estimating")}</span>
+          )}
+        </p>
+      )}
     </div>
   );
 }

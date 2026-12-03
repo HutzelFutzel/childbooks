@@ -1,0 +1,64 @@
+"use client";
+
+/**
+ * The frame every chat card shares: a sheet of paper on the desk with a folded
+ * corner, a coloured edge that says what kind of moment it is (a choice, a
+ * ready action, something that needs attention), and the guide's question on
+ * top. Cards only fill the body; the frame stays the same everywhere, so the
+ * conversation reads as one product.
+ */
+import { forwardRef, type ReactNode } from "react";
+import { motion, type HTMLMotionProps } from "framer-motion";
+import { cn } from "../../lib/cn";
+import { notePress } from "./choiceFlight";
+
+export type WellTone = "choose" | "ready" | "attention";
+
+const EDGE: Record<WellTone, string> = {
+  choose: "from-magic-400 to-magic-300",
+  ready: "from-brand-400 to-amber-300",
+  attention: "from-amber-400 to-amber-300",
+};
+
+const CORNER: Record<WellTone, string> = {
+  choose: "from-magic-200 to-magic-100",
+  ready: "from-brand-200 to-brand-100",
+  attention: "from-amber-200 to-amber-100",
+};
+
+export const WellCard = forwardRef<
+  HTMLElement,
+  Omit<HTMLMotionProps<"section">, "children"> & { tone?: WellTone; children?: ReactNode }
+>(
+  function WellCard({ tone = "choose", className, children, ...rest }, ref) {
+    return (
+      <motion.section
+        ref={ref}
+        data-well-card
+        data-tone={tone}
+        onPointerDownCapture={notePress}
+        onKeyDownCapture={notePress}
+        className={cn(
+          "relative w-full overflow-hidden rounded-[20px] rounded-tr-none bg-[linear-gradient(180deg,#fff_0%,#fffdf9_100%)] py-3.5 pr-3.5 pl-[18px] sm:py-4 sm:pr-4 sm:pl-5",
+          "shadow-[0_18px_40px_-18px_rgba(20,22,58,0.18),0_4px_10px_-4px_rgba(20,22,58,0.06),0_0_0_1px_rgba(20,22,58,0.07),inset_0_1px_0_rgba(255,255,255,0.95)]",
+          className,
+        )}
+        {...rest}
+      >
+        {/* The coloured edge */}
+        <span aria-hidden className={cn("absolute inset-y-3 left-0 w-[3px] rounded-r-full bg-linear-to-b", EDGE[tone])} />
+        {/* The folded corner */}
+        <span aria-hidden className="pointer-events-none absolute top-0 right-0 size-5">
+          <span className="absolute inset-0 bg-canvas [clip-path:polygon(0_0,100%_0,100%_100%)]" />
+          <span
+            className={cn(
+              "absolute inset-0 rounded-bl-[6px] bg-linear-to-br shadow-[-1px_1px_2px_rgba(20,22,58,0.12)] [clip-path:polygon(0_0,0_100%,100%_100%)]",
+              CORNER[tone],
+            )}
+          />
+        </span>
+        {children}
+      </motion.section>
+    );
+  },
+);

@@ -26,6 +26,7 @@ import { CharacterAvatar } from "../book/CharacterAvatar";
 import { GuideAvatar, useGuideIdentity } from "./GuideAvatar";
 import { GuideCharacter } from "./GuideCharacter";
 import { RevealText } from "./RevealText";
+import { flyFromPress } from "./choiceFlight";
 import { StoryFitCard } from "./StoryFitCard";
 import { lineRise } from "../motion";
 import { useGuideLabel, useGuideT } from "../intl";
@@ -496,6 +497,13 @@ function ReaderLine({
     });
   };
   const thumbs = useMessageThumbs((s) => s.byMessage[message.id]);
+  // A tapped answer flies in from the option that was pressed.
+  const bubble = useRef<HTMLParagraphElement>(null);
+  useLayoutEffect(() => {
+    if (tapped) flyFromPress(bubble.current);
+    // Only on arrival.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   return (
     <div className="group flex flex-col items-end gap-1">
       {thumbs && thumbs.length > 0 && (
@@ -517,6 +525,7 @@ function ReaderLine({
       )}
       {message.pageRefs && message.pageRefs.length > 0 && <PageRefChips refs={message.pageRefs} />}
       <p
+        ref={bubble}
         className={cn(
           "max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-linear-to-b from-ink-800 to-ink-900 px-3.5 py-2 text-sm leading-relaxed text-white shadow-[0_2px_8px_-2px_rgba(20,22,58,0.22),inset_0_1px_0_rgba(255,255,255,0.12)] ring-1 ring-ink-900",
           message.failed && "ring-2 ring-red-400",
@@ -525,7 +534,7 @@ function ReaderLine({
       >
         {message.text}
       </p>
-      <div className="flex items-center gap-0.5 text-ink-400 opacity-70 transition-opacity group-hover:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100">
+      <div className={cn("flex items-center gap-0.5 text-ink-400 opacity-0 transition-opacity duration-200 group-hover:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-60", message.failed && "opacity-100")}>
         {message.failed && (
           <button type="button" onClick={onRetry} className="rounded-md px-1.5 py-1 text-xs font-medium text-red-600 hover:bg-red-50">
             {t("sendFailed")} ↻

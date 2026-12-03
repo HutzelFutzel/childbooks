@@ -80,6 +80,7 @@ import { useStudio } from "../../studio/StudioContext";
 import { CharacterAvatar } from "../book/CharacterAvatar";
 import { CastAgesWell } from "./CastAgesWell";
 import { PaidAction } from "./PaidAction";
+import { WellCard, type WellTone } from "./WellCard";
 import { AgentWellBody, agentWellTitle, isAgentWellItem } from "./AgentWells";
 import { StoryBriefWell } from "./StoryBriefWell";
 import { CastLooksWell } from "./CastLooksWell";
@@ -138,16 +139,15 @@ export function ComposerWell({
   ) : null;
   if (!shown) {
     return (
-      <motion.section
+      <WellCard
         key={`person:${selected!.id}`}
         variants={wellIn}
         initial={initial}
         animate="show"
         exit="exit"
-        className="w-full rounded-2xl bg-linear-to-b from-white to-ink-50/35 p-3.5 shadow-[0_12px_32px_-12px_rgba(20,22,58,0.12),0_1px_3px_rgba(20,22,58,0.06),inset_0_1px_0_rgba(255,255,255,0.9)] ring-1 ring-ink-900/10 sm:p-4"
       >
         {personEditor}
-      </motion.section>
+      </WellCard>
     );
   }
   // Ordering is the way out of the conversation, not a question in it: one quiet line with one button,
@@ -167,13 +167,13 @@ export function ComposerWell({
     );
   }
   return (
-    <motion.section
+    <WellCard
       key={id ?? undefined}
       variants={wellIn}
       initial={initial}
       animate="show"
       exit="exit"
-      className="w-full rounded-2xl bg-linear-to-b from-white to-ink-50/35 p-3.5 shadow-[0_12px_32px_-12px_rgba(20,22,58,0.12),0_1px_3px_rgba(20,22,58,0.06),inset_0_1px_0_rgba(255,255,255,0.9)] ring-1 ring-ink-900/10 sm:p-4"
+      tone={wellTone(shown)}
     >
       <TaskHeader well={shown} />
       <div className="mt-3 flex flex-col gap-3">
@@ -211,7 +211,7 @@ export function ComposerWell({
           />
         )}
       </div>
-    </motion.section>
+    </WellCard>
   );
 }
 
@@ -229,6 +229,23 @@ function useArrival(projectId: string, id: string | null): "hidden" | false {
   return seen ? false : "hidden";
 }
 
+const ATTENTION_KINDS = new Set([
+  "agentBlocked",
+  "agentConfirm",
+  "extractionRetry",
+  "storyRetry",
+  "bookPrepFix",
+  "pageFix",
+  "printFix",
+  "bookFinish",
+]);
+const READY_KINDS = new Set(["portraits", "drawBook", "bookUpdate", "account", "order"]);
+
+/** What kind of moment a card is, for its coloured edge and status. */
+function wellTone(well: ChatWell): WellTone {
+  return ATTENTION_KINDS.has(well.kind) ? "attention" : READY_KINDS.has(well.kind) ? "ready" : "choose";
+}
+
 function TaskHeader({ well }: { well: ChatWell }) {
   const t = useGuideT("chrome");
   const tAgent = useGuideT("agent");
@@ -242,23 +259,9 @@ function TaskHeader({ well }: { well: ChatWell }) {
         ? tLooks("title", { name: well.name })
         : "";
   const optional = well.kind === "storyBrief" || well.kind === "coverWords" || well.kind === "pictureNotes";
-  const attention = [
-    "agentBlocked",
-    "agentConfirm",
-    "extractionRetry",
-    "storyRetry",
-    "bookPrepFix",
-    "pageFix",
-    "printFix",
-    "bookFinish",
-  ].includes(well.kind);
-  const ready = [
-    "portraits",
-    "drawBook",
-    "bookUpdate",
-    "account",
-    "order",
-  ].includes(well.kind);
+  const tone = wellTone(well);
+  const attention = tone === "attention";
+  const ready = tone === "ready";
   const title = agentTitle
     ? agentTitle
     : well.kind === "styleChoice"
@@ -306,8 +309,8 @@ function TaskHeader({ well }: { well: ChatWell }) {
         ? MousePointer2
         : Sparkles;
   return (
-    <header className="flex items-center justify-between gap-3 border-b border-ink-100/90 pb-2.5">
-      <span className="font-display text-sm font-semibold tracking-tight text-ink-900">
+    <header className="flex items-center justify-between gap-3 pr-4 pb-0.5">
+      <span className="font-display text-[15px] font-semibold tracking-[-0.01em] text-ink-900">
         {title}
       </span>
       <span
