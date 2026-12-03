@@ -25,6 +25,7 @@ import {
 } from "../../../core/guide/poses";
 import { gsap } from "../../lib/gsap";
 import { cn } from "../../lib/cn";
+import { DURATION, GSAP_EASE, GSAP_POP } from "../motion";
 import { GuideAvatar } from "./GuideAvatar";
 
 export type GuideCharacterSize = "xs" | "sm" | "md" | "lg" | "hero";
@@ -90,7 +91,7 @@ export function GuideCharacter({
     el.querySelectorAll<HTMLElement>("[data-pose-layer]").forEach((img) => {
       const on = img.dataset.poseLayer === activeUrl;
       if (first || reduce) gsap.set(img, { opacity: on ? 1 : 0 });
-      else gsap.to(img, { opacity: on ? 1 : 0, duration: 0.28, ease: "power1.out", overwrite: "auto" });
+      else gsap.to(img, { opacity: on ? 1 : 0, duration: DURATION.base, ease: GSAP_EASE, overwrite: "auto" });
     });
 
     const ctx = gsap.context(() => {
@@ -106,7 +107,7 @@ export function GuideCharacter({
         gsap.fromTo(
           "[data-squash]",
           { scaleX: 1.05, scaleY: 0.93 },
-          { scaleX: 1, scaleY: 1, duration: 0.5, ease: "back.out(3)" },
+          { scaleX: 1, scaleY: 1, duration: DURATION.slow, ease: GSAP_POP },
         );
       }
 

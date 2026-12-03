@@ -8,6 +8,7 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
 import { useReducedMotion } from "framer-motion";
 import { gsap } from "../../lib/gsap";
+import { DURATION, GSAP_EASE } from "../motion";
 
 /** A line older than this when it mounts is history, not news. */
 const FRESH_MS = 6_000;
@@ -30,7 +31,7 @@ export function RevealText({ text, at, className }: { text: string; at: number; 
     const tween = gsap.fromTo(
       targets,
       { opacity: 0, y: 3, filter: "blur(2px)" },
-      { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.32, ease: "power2.out", stagger: each, clearProps: "all" },
+      { opacity: 1, y: 0, filter: "blur(0px)", duration: DURATION.base, ease: GSAP_EASE, stagger: each, clearProps: "all" },
     );
     return () => {
       tween.kill();

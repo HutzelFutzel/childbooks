@@ -19,6 +19,7 @@ import { ArrowUp, Loader2, PenLine, X } from "lucide-react";
 import { cn } from "../../lib/cn";
 import { gsap, prefersReducedMotion } from "../../lib/gsap";
 import { noteSend } from "./choiceFlight";
+import { DURATION, GSAP_POP } from "../motion";
 import { useGuideT } from "../intl";
 
 export function Composer({
@@ -127,7 +128,7 @@ export function Composer({
     // The words fly up into the thread; the button gives a small pop.
     noteSend(field.current);
     if (sendButton.current && !prefersReducedMotion()) {
-      gsap.fromTo(sendButton.current, { scale: 0.82 }, { scale: 1, duration: 0.45, ease: "back.out(3)", clearProps: "transform" });
+      gsap.fromTo(sendButton.current, { scale: 0.82 }, { scale: 1, duration: DURATION.slow, ease: GSAP_POP, clearProps: "transform" });
     }
     onSend(text);
   };
@@ -177,7 +178,7 @@ export function Composer({
                   initial={{ opacity: 0, scale: 0.9 }}
                   animate={{ opacity: 1, scale: 1 }}
                   exit={{ opacity: 0, scale: 0.9 }}
-                  transition={{ duration: 0.15 }}
+                  transition={{ duration: DURATION.fast }}
                   className={cn(
                     "inline-flex max-w-[9rem] items-center gap-1 rounded-full py-0.5 text-xs font-medium",
                     chipTone === "pinned"
@@ -206,7 +207,7 @@ export function Composer({
                   initial={{ opacity: 0, scale: 0.9 }}
                   animate={{ opacity: 1, scale: 1 }}
                   exit={{ opacity: 0, scale: 0.9 }}
-                  transition={{ duration: 0.15 }}
+                  transition={{ duration: DURATION.fast }}
                   title={quote}
                   className="inline-flex max-w-[11rem] items-center gap-1 rounded-full bg-magic-50 py-0.5 pr-1 pl-2.5 text-xs font-medium text-magic-700 ring-1 ring-magic-300"
                 >
@@ -230,7 +231,7 @@ export function Composer({
                   initial={{ opacity: 0, scale: 0.9 }}
                   animate={{ opacity: 1, scale: 1 }}
                   exit={{ opacity: 0, scale: 0.9 }}
-                  transition={{ duration: 0.15 }}
+                  transition={{ duration: DURATION.fast }}
                   className="inline-flex max-w-[9rem] items-center gap-1 rounded-full bg-magic-50 px-2.5 py-0.5 text-xs font-medium text-magic-700 ring-1 ring-magic-200"
                 >
                   <PenLine className="size-3 shrink-0" aria-hidden />

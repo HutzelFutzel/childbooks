@@ -9,6 +9,7 @@
  * time is simply forgotten.
  */
 import { gsap, prefersReducedMotion } from "../../lib/gsap";
+import { DURATION, GSAP_EASE_TRAVEL } from "../motion";
 
 interface Press {
   rect: DOMRect;
@@ -60,8 +61,8 @@ export function flyFromPress(bubble: HTMLElement | null): void {
       y: 0,
       scale: 1,
       opacity: 1,
-      duration: 0.5,
-      ease: "power3.inOut",
+      duration: DURATION.slow,
+      ease: GSAP_EASE_TRAVEL,
       clearProps: "transform,opacity",
     },
   );
