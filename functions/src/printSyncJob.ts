@@ -13,7 +13,6 @@
 import { onSchedule } from "./runtimeTriggers";
 import { logger } from "firebase-functions/v2";
 import { ensureAdmin } from "./storage";
-import { ALL_SECRETS } from "./secrets";
 import { reconcileOpenPrintOrders } from "./printSync";
 import { recordHeartbeat } from "./printOrders";
 import { checkHeartbeats } from "./printOrderWatchdog";
@@ -22,7 +21,6 @@ export const syncPrintOrders = onSchedule(
   {
     schedule: "every 15 minutes",
     timeoutSeconds: 300,
-    secrets: ALL_SECRETS,
   },
   async () => {
     ensureAdmin();

@@ -16,6 +16,7 @@ import { useAppConfigStore } from "../../../state/appConfigStore";
 import { useAuthStore } from "../../../state/authStore";
 import { useChatStudio } from "../../../state/chatStudio";
 import { cn } from "../../lib/cn";
+import { WellButton } from "./wellKit";
 import { confirmCoverWords, setAuthor, setSubtitle } from "../bookActions";
 import { useGuideLabel, useGuideT } from "../intl";
 
@@ -76,21 +77,16 @@ export function CoverWordsWell({
       <button
         type="button"
         onClick={focusComposer}
-        className="flex w-full items-center gap-2 rounded-xl bg-ink-900/3 px-3 py-2 text-left text-xs leading-snug text-ink-500 ring-1 ring-inset ring-ink-900/5 transition hover:bg-ink-900/5 hover:text-ink-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-400"
+        className="flex w-full items-center gap-2 rounded-xl border border-dashed border-ink-900/12 px-3 py-2 text-left text-xs leading-snug text-ink-500 transition hover:border-magic-300 hover:bg-magic-50/40 hover:text-ink-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-magic-400"
       >
         <MessageSquareText className="size-3.5 shrink-0 text-ink-400" aria-hidden />
         <span>{t("coverTypeBelowHint")}</span>
       </button>
 
-      <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-2 border-t border-ink-100 pt-3">
-        <button
-          type="button"
-          onClick={() => latest.current()}
-          className="inline-flex min-h-11 items-center gap-2 rounded-full bg-linear-to-b from-ink-800 to-ink-900 px-5 text-[15px] font-semibold text-white shadow-[0_2px_8px_-2px_rgba(20,22,58,0.28),inset_0_1px_0_rgba(255,255,255,0.16)] ring-1 ring-ink-900 transition hover:-translate-y-0.5 hover:from-ink-700 hover:to-ink-800 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-400 focus-visible:ring-offset-2"
-        >
-          <Check className="size-4" aria-hidden />
+      <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-2 border-t border-dashed border-ink-900/10 pt-3">
+        <WellButton kind="commit" onClick={() => latest.current()} icon={<Check className="size-4" aria-hidden />}>
           {label("coverLooksGood")}
-        </button>
+        </WellButton>
         <span className="text-xs leading-snug text-ink-500">{painted ? t("coverPainted") : t("coverSet")}</span>
       </div>
     </div>
@@ -104,7 +100,9 @@ function CoverPreview({
   lines: { title: string; subtitle: string; author: string };
 }) {
   return (
-    <div className="flex w-full flex-col items-center gap-1 rounded-xl bg-linear-to-b from-[#f6f1e7] to-[#ece4d3] px-4 pt-5 pb-4 text-center ring-1 ring-ink-900/8">
+    <div className="relative mx-auto flex w-full max-w-72 flex-col items-center gap-1 overflow-hidden rounded-r-xl rounded-l-[4px] bg-linear-to-b from-[#f6f1e7] to-[#ece4d3] px-5 pt-6 pb-5 text-center shadow-[0_10px_24px_-14px_rgba(20,22,58,0.45)] ring-1 ring-ink-900/8">
+      {/* The spine: a soft fold down the left edge, so the preview reads as a book. */}
+      <span aria-hidden className="absolute inset-y-0 left-0 w-2.5 bg-linear-to-r from-ink-900/12 via-ink-900/4 to-transparent" />
       <span className="max-w-full font-display text-xl leading-tight font-semibold text-balance text-ink-900">
         {lines.title}
       </span>
@@ -135,8 +133,8 @@ function IdeaRow({
   const shown = chosen && !ideas.includes(chosen) ? [chosen, ...ideas] : ideas;
   const chip = (on: boolean) =>
     cn(
-      "max-w-full truncate rounded-full px-3 py-1.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-400",
-      on ? "bg-ink-900 text-white shadow-2xs" : "bg-white text-ink-700 ring-1 ring-ink-200 hover:text-ink-900 hover:ring-ink-400",
+      "max-w-full truncate rounded-full px-3 py-1.5 text-xs font-medium transition duration-150 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-magic-400",
+      on ? "bg-magic-50 text-magic-900 ring-2 ring-magic-500" : "bg-white text-ink-700 ring-1 ring-ink-900/12 hover:text-ink-900 hover:ring-magic-300",
     );
   return (
     <div className="flex flex-col gap-1.5">

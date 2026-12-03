@@ -80,6 +80,8 @@ import { useStudio } from "../../studio/StudioContext";
 import { CharacterAvatar } from "../book/CharacterAvatar";
 import { CastAgesWell } from "./CastAgesWell";
 import { PaidAction } from "./PaidAction";
+import { WellCard, type WellTone } from "./WellCard";
+import { WELL_FIELD_CLASS, WellButton, WellChip, WellNote, WellPanel, WellTile } from "./wellKit";
 import { AgentWellBody, agentWellTitle, isAgentWellItem } from "./AgentWells";
 import { StoryBriefWell } from "./StoryBriefWell";
 import { CastLooksWell } from "./CastLooksWell";
@@ -138,16 +140,15 @@ export function ComposerWell({
   ) : null;
   if (!shown) {
     return (
-      <motion.section
+      <WellCard
         key={`person:${selected!.id}`}
         variants={wellIn}
         initial={initial}
         animate="show"
         exit="exit"
-        className="w-full rounded-2xl bg-linear-to-b from-white to-ink-50/35 p-3.5 shadow-[0_12px_32px_-12px_rgba(20,22,58,0.12),0_1px_3px_rgba(20,22,58,0.06),inset_0_1px_0_rgba(255,255,255,0.9)] ring-1 ring-ink-900/10 sm:p-4"
       >
         {personEditor}
-      </motion.section>
+      </WellCard>
     );
   }
   // Ordering is the way out of the conversation, not a question in it: one quiet line with one button,
@@ -167,13 +168,13 @@ export function ComposerWell({
     );
   }
   return (
-    <motion.section
+    <WellCard
       key={id ?? undefined}
       variants={wellIn}
       initial={initial}
       animate="show"
       exit="exit"
-      className="w-full rounded-2xl bg-linear-to-b from-white to-ink-50/35 p-3.5 shadow-[0_12px_32px_-12px_rgba(20,22,58,0.12),0_1px_3px_rgba(20,22,58,0.06),inset_0_1px_0_rgba(255,255,255,0.9)] ring-1 ring-ink-900/10 sm:p-4"
+      tone={wellTone(shown)}
     >
       <TaskHeader well={shown} />
       <div className="mt-3 flex flex-col gap-3">
@@ -211,7 +212,7 @@ export function ComposerWell({
           />
         )}
       </div>
-    </motion.section>
+    </WellCard>
   );
 }
 
@@ -229,6 +230,23 @@ function useArrival(projectId: string, id: string | null): "hidden" | false {
   return seen ? false : "hidden";
 }
 
+const ATTENTION_KINDS = new Set([
+  "agentBlocked",
+  "agentConfirm",
+  "extractionRetry",
+  "storyRetry",
+  "bookPrepFix",
+  "pageFix",
+  "printFix",
+  "bookFinish",
+]);
+const READY_KINDS = new Set(["portraits", "drawBook", "bookUpdate", "account", "order"]);
+
+/** What kind of moment a card is, for its coloured edge and status. */
+function wellTone(well: ChatWell): WellTone {
+  return ATTENTION_KINDS.has(well.kind) ? "attention" : READY_KINDS.has(well.kind) ? "ready" : "choose";
+}
+
 function TaskHeader({ well }: { well: ChatWell }) {
   const t = useGuideT("chrome");
   const tAgent = useGuideT("agent");
@@ -242,23 +260,9 @@ function TaskHeader({ well }: { well: ChatWell }) {
         ? tLooks("title", { name: well.name })
         : "";
   const optional = well.kind === "storyBrief" || well.kind === "coverWords" || well.kind === "pictureNotes";
-  const attention = [
-    "agentBlocked",
-    "agentConfirm",
-    "extractionRetry",
-    "storyRetry",
-    "bookPrepFix",
-    "pageFix",
-    "printFix",
-    "bookFinish",
-  ].includes(well.kind);
-  const ready = [
-    "portraits",
-    "drawBook",
-    "bookUpdate",
-    "account",
-    "order",
-  ].includes(well.kind);
+  const tone = wellTone(well);
+  const attention = tone === "attention";
+  const ready = tone === "ready";
   const title = agentTitle
     ? agentTitle
     : well.kind === "styleChoice"
@@ -306,32 +310,31 @@ function TaskHeader({ well }: { well: ChatWell }) {
         ? MousePointer2
         : Sparkles;
   return (
-    <header className="flex items-center justify-between gap-3 border-b border-ink-100/90 pb-2.5">
-      <span className="font-display text-sm font-semibold tracking-tight text-ink-900">
-        {title}
-      </span>
-      <span
-        className={cn(
-          "inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-semibold tracking-wide ring-1 ring-inset",
-          attention
-            ? "bg-amber-50 text-amber-800 ring-amber-200/80"
-            : ready
-              ? "bg-emerald-50 text-emerald-700 ring-emerald-200/80"
-              : "bg-magic-50 text-magic-700 ring-magic-300/60",
-        )}
-      >
-        <Icon className="size-3" aria-hidden />
-        {attention
-          ? t("statusNeedsAttention")
-          : ready
+    <header className="flex flex-col gap-0.5 pr-6">
+      {/* What kind of answer it wants, as a quiet label over the question. An
+          attention card's title already says so. */}
+      {!attention && (
+        <span
+          className={cn(
+            "inline-flex items-center gap-1 text-[10.5px] font-semibold tracking-[0.06em] uppercase",
+            ready ? "text-brand-600" : "text-magic-600",
+          )}
+        >
+          <Icon className="size-3" aria-hidden />
+          {ready
             ? t("statusReady")
             : well.kind === "coverWords" || well.kind === "pictureNotes" || (well.kind === "audienceConfirm" && well.optional)
               ? t("statusOptional")
               : well.kind === "storyDone"
                 ? t("statusWhenReady")
-              : optional
-                ? tBrief("status")
-                : t("statusChooseOne")}
+                : optional
+                  ? tBrief("status")
+                  : t("statusChooseOne")}
+        </span>
+      )}
+      <span className="flex items-center gap-1.5 font-display text-[15px] font-semibold tracking-[-0.01em] text-ink-900">
+        {attention && <Icon className="size-4 shrink-0 text-amber-600" aria-hidden />}
+        {title}
       </span>
     </header>
   );
@@ -390,19 +393,22 @@ function WellBody({
             <Quiet onClick={() => void tap(t("tryReadingStory"), retryExtraction)} onDefault={onDefault}>
               {t("tryReadingStory")}
             </Quiet>
-            <Quiet
-              subtle
-              onClick={() => {
-                const hasCast = (briefOf(project.config).cast?.length ?? 0) > 0;
-                if (hasCast) onView("cast");
-                else void addCastMemberManually().then(() => onView("cast"));
-              }}
-            >
-              {(briefOf(project.config).cast?.length ?? 0) > 0
-                ? label("reviewPeople")
-                : t("addPeopleManually")}
-            </Quiet>
+            {well.stage === "reading" && (
+              <Quiet
+                subtle
+                onClick={() => {
+                  const hasCast = (briefOf(project.config).cast?.length ?? 0) > 0;
+                  if (hasCast) onView("cast");
+                  else void addCastMemberManually().then(() => onView("cast"));
+                }}
+              >
+                {(briefOf(project.config).cast?.length ?? 0) > 0
+                  ? label("reviewPeople")
+                  : t("addPeopleManually")}
+              </Quiet>
+            )}
           </div>
+          {well.error && <p className="max-w-prose text-xs leading-snug text-ink-500">{well.error}</p>}
         </div>
       );
     case "castFix":
@@ -490,7 +496,7 @@ function WellBody({
             return (
               <Quiet
                 key={choice}
-                subtle={choice === "different"}
+                kind="option"
                 onClick={() =>
                   void tap(text, () => decideTwinsLook(well.ids, choice), {
                     undoable: true,
@@ -507,7 +513,7 @@ function WellBody({
     case "drawBook": {
       return (
         <div className="flex w-full flex-col items-start gap-3">
-          <div className="w-full divide-y divide-ink-100/90 overflow-hidden rounded-xl border border-ink-100 bg-white/95 shadow-2xs">
+          <WellPanel>
             <BookLookRow project={project} onChange={() => onView("style")} />
             <PeopleRow
               project={project}
@@ -521,7 +527,7 @@ function WellBody({
               onReview={() => onView("cast")}
             />
             <BookSetupSummary project={project} />
-          </div>
+          </WellPanel>
           <DrawBookAction
             project={project}
             label={label("createIllustratedBook")}
@@ -533,11 +539,11 @@ function WellBody({
     case "bookUpdate":
       return (
         <div className="flex w-full flex-col items-start gap-2">
-          <p className="px-1 text-sm leading-snug text-ink-600">
+          <WellNote className="px-1">
             {well.names.length > 0
               ? t("characterLookChanged", { names: well.names.join(", ") })
               : t("bookNeedsUpdate")}
-          </p>
+          </WellNote>
           <BookUpdateAction
             project={project}
             label={t("updateThroughoutBook")}
@@ -548,11 +554,11 @@ function WellBody({
     case "bookFinish":
       return (
         <div className="flex w-full flex-col items-start gap-2">
-          <p className="px-1 text-sm leading-snug text-ink-600">
+          <WellNote className="px-1">
             {well.error
               ? t("bookRefused", { error: well.error })
               : t("bookMissing", { count: well.missing })}
-          </p>
+          </WellNote>
           {/* Always a way forward. A run the server gave up on (`settled`) still
               leaves pictures undrawn, and the reader must be able to ask again;
               only what comes out is ever charged. */}
@@ -564,11 +570,11 @@ function WellBody({
     case "bookPrepFix":
       return (
         <div className="flex w-full flex-col items-start gap-2">
-          <p className="px-1 text-sm leading-snug text-ink-600">
+          <WellNote className="px-1">
             {t("preparationFailed", {
               names: well.names.join(", ") || t("bookPreparation"),
             })}
-          </p>
+          </WellNote>
           <BookPrepRetryAction
             unitIds={well.unitIds}
             label={label("tryAgain")}
@@ -592,7 +598,7 @@ function WellBody({
       return (
         <div className="flex flex-wrap gap-2">
           {well.pending.people.map((person) => (
-            <Quiet key={person.id} onClick={() => void tap(person.name, () => chooseTargetPerson(person))}>
+            <Quiet key={person.id} kind="option" onClick={() => void tap(person.name, () => chooseTargetPerson(person))}>
               <CharacterAvatar
                 project={project}
                 characterId={person.id}
@@ -676,7 +682,7 @@ function StyleChoiceWell({ project }: { project: Project }) {
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder={t("searchStyles")}
-            className="h-10 w-full rounded-xl bg-ink-50 pr-3 pl-10 text-sm text-ink-900 ring-1 ring-ink-200 outline-none placeholder:text-ink-400 focus:bg-white focus:ring-2 focus:ring-ink-400"
+            className={cn("h-10 w-full pr-3 pl-10", WELL_FIELD_CLASS)}
           />
         </label>
       )}
@@ -717,7 +723,7 @@ function StylePlate({ style, swatch }: { style: ArtStyleDefinition; swatch: stri
   return (
     <span
       className={cn(
-        "block aspect-4/5 overflow-hidden rounded-xl bg-linear-to-br shadow-soft ring-1 ring-ink-900/10 transition group-hover:-translate-y-0.5 group-hover:shadow-lifted group-hover:ring-ink-400 group-focus-visible:ring-2 group-focus-visible:ring-ink-500",
+        "block aspect-4/5 overflow-hidden rounded-xl bg-linear-to-br shadow-soft ring-1 ring-ink-900/10 transition group-hover:-translate-y-0.5 group-hover:shadow-lifted group-hover:ring-2 group-hover:ring-magic-300 group-focus-visible:ring-2 group-focus-visible:ring-magic-500",
         !image && swatch,
       )}
     >
@@ -745,7 +751,7 @@ function DrawingAssignWell({
     <div className="flex w-full flex-col items-start gap-2">
       <div className="flex flex-wrap gap-2">
         {people.map((person) => (
-          <Quiet key={person.id} onClick={() => choose(person.name, () => assignStagedDrawing(person.id))}>
+          <Quiet key={person.id} kind="option" onClick={() => choose(person.name, () => assignStagedDrawing(person.id))}>
             <CharacterAvatar
               project={project}
               characterId={person.id}
@@ -755,7 +761,7 @@ function DrawingAssignWell({
             {person.name}
           </Quiet>
         ))}
-        <Quiet onClick={() => choose(t("someoneElse"), () => makeStagedDrawingNewCast().then(() => onView("cast")))}>
+        <Quiet kind="option" onClick={() => choose(t("someoneElse"), () => makeStagedDrawingNewCast().then(() => onView("cast")))}>
           {t("someoneElse")}
         </Quiet>
         <Quiet subtle onClick={() => choose(t("styleOnly"), keepStagedDrawingForStyleOnly)}>
@@ -771,27 +777,21 @@ function Quiet({
   onClick,
   children,
   subtle,
+  kind,
   onDefault,
 }: {
   onClick: () => void;
   children: React.ReactNode;
   subtle?: boolean;
+  /** One of several answers rather than the card's one action. */
+  kind?: "option";
   onDefault?: (run: (() => void) | null) => void;
 }) {
   useDefault(onDefault, onClick);
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cn(
-        "inline-flex min-h-10 items-center gap-1.5 rounded-full px-4 text-sm font-medium transition active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-400 focus-visible:ring-offset-2",
-        subtle
-          ? "text-ink-600 hover:bg-ink-100/80 hover:text-ink-900"
-          : "bg-white text-ink-900 shadow-[0_1px_3px_rgba(20,22,58,0.06),inset_0_1px_0_rgba(255,255,255,0.9)] ring-1 ring-ink-200 hover:-translate-y-0.5 hover:ring-ink-400 hover:shadow-soft",
-      )}
-    >
+    <WellButton kind={subtle ? "quiet" : kind ?? "commit"} onClick={onClick}>
       {children}
-    </button>
+    </WellButton>
   );
 }
 
@@ -849,16 +849,12 @@ function PictureNotesWell({ onDefault }: { onDefault: (run: (() => void) | null)
             keep();
           }
         }}
-        className="w-full resize-none rounded-xl bg-white px-3 py-2 text-sm leading-snug text-ink-900 ring-1 ring-ink-200 outline-none placeholder:text-ink-400 focus:ring-2 focus:ring-ink-400"
+        className={cn("w-full resize-none px-3 py-2 leading-snug", WELL_FIELD_CLASS)}
       />
       <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="submit"
-          disabled={!text.trim()}
-          className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-ink-900 px-4 text-sm font-semibold text-white shadow-soft transition hover:bg-ink-800 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-400 focus-visible:ring-offset-2 disabled:opacity-40"
-        >
+        <WellButton type="submit" kind="commit" disabled={!text.trim()}>
           {label("keepPictureNotes")}
-        </button>
+        </WellButton>
         <Quiet subtle onClick={skip}>
           {label("skip")}
         </Quiet>
@@ -895,15 +891,7 @@ function HardcoverChoice({
   return (
     <div className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2">
       {options.map((option) => (
-        <button
-          key={option.id}
-          type="button"
-          onClick={option.run}
-          className="flex flex-col items-start rounded-xl border border-ink-200 bg-ink-50/40 px-3 py-2.5 text-left transition hover:-translate-y-0.5 hover:border-ink-400 hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-400 focus-visible:ring-offset-2"
-        >
-          <span className="font-display text-sm font-semibold text-ink-900">{option.title}</span>
-          <span className="mt-0.5 text-xs leading-snug text-ink-500">{option.hint}</span>
-        </button>
+        <WellTile key={option.id} title={option.title} hint={option.hint} onClick={option.run} />
       ))}
     </div>
   );
@@ -951,7 +939,7 @@ function AudienceConfirm({
     <div className="flex w-full flex-col items-start gap-3">
       <div className="flex flex-wrap gap-2">
         <Quiet onClick={yes}>{t("audienceYes", { band: bandText(suggested) })}</Quiet>
-        {turningBand ? <Quiet onClick={() => pick(turningBand, bandText(turningBand))}>{bandText(turningBand)}</Quiet> : null}
+        {turningBand ? <Quiet kind="option" onClick={() => pick(turningBand, bandText(turningBand))}>{bandText(turningBand)}</Quiet> : null}
         {differ ? (
           <Quiet subtle onClick={() => void tap(t("audienceKeep", { band: bandText(current) }), keepOwnAudience, { undoable: true })}>
             {t("audienceKeep", { band: bandText(current) })}
@@ -968,14 +956,9 @@ function AudienceConfirm({
           <span className="px-1 text-xs text-ink-500">{t("audienceOther")}</span>
           <div className="flex flex-wrap gap-1.5">
             {others.map((band) => (
-              <button
-                key={band.id}
-                type="button"
-                onClick={() => pick(band, bandText(band))}
-                className="inline-flex min-h-9 items-center rounded-full border border-ink-200 bg-white px-3 text-[13px] font-medium text-ink-700 transition hover:border-ink-400 hover:text-ink-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-400 focus-visible:ring-offset-2"
-              >
+              <WellChip key={band.id} onClick={() => pick(band, bandText(band))}>
                 {bandText(band)}
-              </button>
+              </WellChip>
             ))}
           </div>
         </div>
@@ -1052,16 +1035,18 @@ function PortraitsAction({
   );
   return (
     <div className="flex w-full flex-col gap-3">
-      {cast.length > 0 && <div className="rounded-xl border border-ink-100 bg-white/80 p-3 shadow-xs">
-        <p className="mb-2.5 text-[10px] font-semibold tracking-[0.12em] text-ink-400 uppercase">
-          {t("ageForPortrait")}
-        </p>
-        <div className="flex flex-col gap-2">
-          {cast.map((member) => (
-            <PortraitAgeRow key={member.id} project={project} member={member} />
-          ))}
-        </div>
-      </div>}
+      {cast.length > 0 && (
+        <WellPanel className="p-3">
+          <p className="mb-2.5 text-[10px] font-semibold tracking-[0.12em] text-ink-400 uppercase">
+            {t("ageForPortrait")}
+          </p>
+          <div className="flex flex-col gap-2">
+            {cast.map((member) => (
+              <PortraitAgeRow key={member.id} project={project} member={member} />
+            ))}
+          </div>
+        </WellPanel>
+      )}
       <PaidAction
         purpose="portraits"
         units={units}
@@ -1164,10 +1149,10 @@ function PeopleRow({
                 aria-pressed={picked}
                 onClick={() => onSelect(member)}
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-full py-0.5 pr-2.5 pl-0.5 text-xs font-medium text-ink-800 ring-1 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-400",
+                  "inline-flex items-center gap-1.5 rounded-full py-0.5 pr-2.5 pl-0.5 text-xs font-medium text-ink-800 ring-1 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-magic-400",
                   picked
-                    ? "bg-magic-50 text-magic-900 ring-magic-300"
-                    : "bg-ink-50/70 ring-ink-200/70 hover:bg-ink-100/70 hover:ring-ink-300",
+                    ? "bg-magic-50 text-magic-900 ring-2 ring-magic-500"
+                    : "bg-white ring-ink-900/10 hover:ring-magic-300",
                 )}
               >
                 <CharacterAvatar
@@ -1190,7 +1175,7 @@ function PeopleRow({
       <button
         type="button"
         onClick={onReview}
-        className="shrink-0 rounded-full bg-ink-50 px-2.5 py-1 text-xs font-medium text-ink-700 ring-1 ring-ink-200/80 transition hover:bg-ink-100 hover:text-ink-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-400"
+        className="shrink-0 rounded-full bg-white px-3 py-1.5 text-xs font-medium text-magic-700 ring-1 ring-magic-200 transition hover:bg-magic-50 hover:ring-magic-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-magic-400"
       >
         {label("reviewPeople")}
       </button>
@@ -1243,7 +1228,7 @@ function BookLookRow({ project, onChange }: { project: Project; onChange: () => 
       <button
         type="button"
         onClick={onChange}
-        className="shrink-0 rounded-full bg-ink-50 px-2.5 py-1 text-xs font-medium text-ink-700 ring-1 ring-ink-200/80 transition hover:bg-ink-100 hover:text-ink-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-400"
+        className="shrink-0 rounded-full bg-white px-3 py-1.5 text-xs font-medium text-magic-700 ring-1 ring-magic-200 transition hover:bg-magic-50 hover:ring-magic-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-magic-400"
       >
         {t("changeLook")}
       </button>
@@ -1301,7 +1286,7 @@ function PrintFixAction({
   if (code === "page-has-no-artwork") {
     return (
       <div className="flex w-full flex-col items-start gap-2">
-        <p className="px-1 text-sm leading-snug text-ink-600">{t("printBlank", { where })}</p>
+        <WellNote className="px-1">{t("printBlank", { where })}</WellNote>
         <PageRetryAction unitId={unitId} label={t("drawThisPage")} onDefault={onDefault} />
       </div>
     );
@@ -1315,7 +1300,7 @@ function PrintFixAction({
   };
   return (
     <div className="flex w-full flex-col items-start gap-2">
-      <p className="px-1 text-sm leading-snug text-ink-600">{t("printTextEdge", { where })}</p>
+      <WellNote className="px-1">{t("printTextEdge", { where })}</WellNote>
       <div className="flex flex-wrap gap-2">
         <Quiet
           onClick={() => void tap(t("moveTextInward"), moveInward, { undoable: true })}
@@ -1401,7 +1386,7 @@ function OrderAction({
       className={cn(
         "inline-flex items-center gap-2 rounded-full transition active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:ring-offset-2",
         quiet
-          ? "min-h-9 bg-white px-4 text-sm font-medium text-ink-800 ring-1 ring-ink-200 hover:ring-ink-400"
+          ? "min-h-9 bg-white px-4 text-sm font-medium text-ink-800 ring-1 ring-ink-900/12 hover:ring-magic-300"
           : "min-h-11 bg-brand-500 px-5 text-[15px] font-semibold text-white shadow-soft hover:bg-brand-600",
       )}
     >

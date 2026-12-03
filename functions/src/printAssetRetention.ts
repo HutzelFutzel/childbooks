@@ -23,7 +23,6 @@ import { onSchedule } from "./runtimeTriggers";
 import { logger } from "firebase-functions/v2";
 import { getStorage } from "firebase-admin/storage";
 import { ensureAdmin, storageBucketName } from "./storage";
-import { ALL_SECRETS } from "./secrets";
 import { getAdminPayment } from "./payments";
 import { listOpenOrders } from "./printOrders";
 
@@ -61,11 +60,16 @@ async function pathsInUse(): Promise<Set<string>> {
   for (const order of await listOpenOrders()) {
     if (!order.paymentId) continue;
     const payment = await getAdminPayment(order.paymentId).catch(() => null);
+    const versionFiles = [
+      ...(payment?.fulfillment?.items ?? []).map((i) => i.sourceFileUrls),
+      ...(payment?.placedItemFileUrls ?? []),
+    ];
     for (const url of [
       payment?.fulfillment?.sourceFileUrls?.interior,
       payment?.fulfillment?.sourceFileUrls?.cover,
       payment?.placedFileUrls?.interior,
       payment?.placedFileUrls?.cover,
+      ...versionFiles.flatMap((f) => [f?.interior, f?.cover]),
     ]) {
       const path = objectPathFromUrl(url ?? null);
       if (path) keep.add(path);
@@ -109,7 +113,7 @@ export async function cleanupPrintAssets(now = Date.now()): Promise<{ scanned: n
 }
 
 export const cleanupPrintAssetsJob = onSchedule(
-  { schedule: "every day 05:10", timeZone: "UTC", memory: "512MiB", timeoutSeconds: 540, secrets: ALL_SECRETS },
+  { schedule: "every day 05:10", timeZone: "UTC", memory: "512MiB", timeoutSeconds: 540 },
   async () => {
     try {
       const { scanned, deleted } = await cleanupPrintAssets();

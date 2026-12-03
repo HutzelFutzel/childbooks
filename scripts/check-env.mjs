@@ -7,7 +7,7 @@
  *   1. apphosting.yaml declares every NEXT_PUBLIC_* variable the frontend
  *      build needs, with non-empty values (Next inlines them at build time —
  *      a missing one ships a silently broken bundle).
- *   2. Every secret declared in functions/src/secrets.ts exists in Cloud
+ *   2. Every secret in functions/src/secretRegistry.ts exists in Cloud
  *      Secret Manager for the active project (via `firebase functions:secrets:access`,
  *      existence by exit code only). Skipped with --no-secrets or when the
  *      firebase CLI isn't authenticated.
@@ -136,7 +136,7 @@ if (SKIP_SECRETS) {
     if (r.status === 0) {
       ok(`${name} exists in Secret Manager.`);
     } else if (!isPlaceholder(envLocal[name])) {
-      warn(`${name} is missing in Secret Manager (a local value exists — run \`yarn setSecrets\`).`);
+      warn(`${name} is missing in Secret Manager (set it in Admin → System → Secrets, or \`yarn setSecrets\` from .env.local).`);
     } else {
       warn(`${name} is not set in Secret Manager (features depending on it will be disabled).`);
     }

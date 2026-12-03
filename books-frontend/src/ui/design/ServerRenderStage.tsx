@@ -279,7 +279,11 @@ function credentials(): { uid: string; job: string; token: string } {
 async function prepare(): Promise<RenderState> {
   const { uid, job, token } = credentials();
   const base = `/internal/render/${encodeURIComponent(uid)}/${encodeURIComponent(job)}`;
-  const res = await fetch(backendUrl(`${base}?token=${encodeURIComponent(token)}`));
+  // A job with several covers is drawn in passes, one cover each; the worker
+  // says which one this load is for, and the backend answers with its documents.
+  const pass = new URLSearchParams(window.location.search).get("pass");
+  const passQuery = pass && /^\d+$/.test(pass) ? `&pass=${pass}` : "";
+  const res = await fetch(backendUrl(`${base}?token=${encodeURIComponent(token)}${passQuery}`));
   if (!res.ok) throw new Error("This render link is no longer valid.");
   const payload = (await res.json()) as {
     fingerprint: string;

@@ -9,6 +9,7 @@
 import { useChatStudio } from "../../../state/chatStudio";
 import { useWellDraft } from "../../../state/wellDrafts";
 import { useGuideT } from "../intl";
+import { WellButton, WellField, WellPanel } from "./wellKit";
 
 export function CastAgesWell({
   people,
@@ -51,13 +52,20 @@ export function CastAgesWell({
   };
 
   return (
-    <div className="flex w-full flex-col gap-2">
+    <div className="flex w-full flex-col gap-3">
+      <WellPanel>
       {parsed.map((person, index) => (
-        <div key={person.id} className="flex items-center gap-2.5">
+        <div key={person.id} className="flex items-center gap-3 px-3 py-2">
+          <span
+            aria-hidden
+            className="flex size-7 shrink-0 items-center justify-center rounded-full bg-amber-100 font-display text-[12px] font-semibold text-amber-900 ring-1 ring-amber-900/10"
+          >
+            {person.name.trim().charAt(0).toLocaleUpperCase()}
+          </span>
           <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink-800">{person.name}</span>
-          <label className="flex items-center rounded-lg border border-ink-200 bg-white px-2 py-1 shadow-xs focus-within:border-ink-400 focus-within:ring-2 focus-within:ring-ink-200">
-            <span className="sr-only">{t("ageFor", { name: person.name })}</span>
-            <input
+            <WellField
+              label={t("ageFor", { name: person.name })}
+              suffix={t("yearsShort")}
               type="number"
               min={0}
               max={120}
@@ -72,20 +80,14 @@ export function CastAgesWell({
                   confirm();
                 }
               }}
-              className="w-10 bg-transparent text-right text-sm font-semibold tabular-nums text-ink-900 outline-none"
+              className="w-9 text-right font-semibold tabular-nums"
             />
-            <span className="ml-1 text-[10px] text-ink-400">{t("yearsShort")}</span>
-          </label>
         </div>
       ))}
-      <button
-        type="button"
-        disabled={!ready}
-        onClick={confirm}
-        className="mt-1 inline-flex min-h-9 items-center self-start rounded-full bg-ink-900 px-3.5 text-[13px] font-medium text-white transition hover:bg-ink-800 disabled:cursor-not-allowed disabled:bg-ink-200 disabled:text-ink-500"
-      >
+      </WellPanel>
+      <WellButton kind="commit" disabled={!ready} onClick={confirm} className="self-start">
         {t("useTheseAges")}
-      </button>
+      </WellButton>
     </div>
   );
 }

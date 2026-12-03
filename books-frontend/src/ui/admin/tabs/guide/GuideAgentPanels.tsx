@@ -45,6 +45,7 @@ import { cn } from "../../../lib/cn";
 import { ImpactNote, Section } from "../products/parts";
 import { useAppConfigStore } from "../../../../state/appConfigStore";
 import { GuideAvatar } from "../../../guide/chat/GuideAvatar";
+import { GuidePosesSection } from "./GuidePosesPanel";
 
 type Change = (next: GuideAgentConfig) => void;
 
@@ -1061,6 +1062,7 @@ export function GuidePersonaPanel({ agent, onChange, readOnly }: PanelProps) {
           <ImpactNote>The persona is off: none of this is used and the configured English wording shows as written.</ImpactNote>
         )}
       </Section>
+      <GuidePosesSection readOnly={readOnly} guideName={persona.name.trim() || "Guide"} />
     </div>
   );
 }

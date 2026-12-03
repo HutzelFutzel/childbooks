@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { MotionConfig } from "framer-motion";
-import { Loader2 } from "lucide-react";
 import { Button } from "@/ui/components/Button";
 import { cn } from "@/ui/lib/cn";
 import { useDevBanner } from "@/ui/layout/DevBannerProvider";
@@ -13,6 +12,8 @@ import { AuthDialog } from "@/ui/auth/AuthDialog";
 import { GuestMigrationDialog } from "@/ui/auth/GuestMigrationDialog";
 import { VerifyEmailBanner } from "@/ui/auth/VerifyEmailBanner";
 import { Dashboard } from "@/ui/dashboard/Dashboard";
+import { StorybookLoader } from "@/ui/library/StorybookLoader";
+import { clientLog } from "@/platform/clientLogger";
 import { TopBar } from "@/ui/layout/TopBar";
 import { forgetLastBook, readLastBook, rememberLastBook } from "@/ui/layout/lastBook";
 import { LowSparksBanner } from "@/ui/layout/LowSparksBanner";
@@ -52,6 +53,9 @@ import {
   studioPath,
 } from "@/ui/studio/studioRoutes";
 import { useChatStudio } from "@/state/chatStudio";
+
+/** Past this, a library that still hasn't arrived counts as failed and offers "Try again". */
+const LIBRARY_LOAD_TIMEOUT_MS = 20_000;
 
 export default function StudioApp() {
   const router = useRouter();
@@ -139,17 +143,49 @@ export default function StudioApp() {
         })
         .catch(() => {});
     }
+    let settled = false;
+    const startedAt = Date.now();
+    // A load that neither resolves nor rejects (a request the network never
+    // answers, a local database that never opens) would otherwise leave the
+    // spinner up for good — and a refresh lands in the same stall. Give up
+    // after a while, say which step hung, and offer "Try again".
+    const watchdog = window.setTimeout(() => {
+      if (settled || useAuthStore.getState().user?.uid !== loadingUid) return;
+      const listed = useProjectsStore.getState().loaded;
+      clientLog.error({
+        domain: "studio",
+        event: "library.load.stalled",
+        message: "The library did not finish loading in time.",
+        context: { step: listed ? "recover-unsaved" : "list-books", waitedMs: Date.now() - startedAt },
+      });
+      setLibraryLoadFailed(true);
+    }, LIBRARY_LOAD_TIMEOUT_MS);
     void loadProjects()
       .then(() => {
+        settled = true;
         if (useAuthStore.getState().user?.uid === loadingUid) {
           setProjectsOwnerUid(loadingUid);
+          // It got there after all: drop a stall message the watchdog put up.
+          setLibraryLoadFailed(false);
         }
       })
-      .catch(() => {
+      .catch((error: unknown) => {
+        settled = true;
         // Without this the studio would sit on "Loading your library…" forever.
-        if (useAuthStore.getState().user?.uid === loadingUid) setLibraryLoadFailed(true);
-      });
+        if (useAuthStore.getState().user?.uid === loadingUid) {
+          clientLog.error({
+            domain: "studio",
+            event: "library.load.failed",
+            message: "The library could not be loaded.",
+            error,
+            context: { waitedMs: Date.now() - startedAt },
+          });
+          setLibraryLoadFailed(true);
+        }
+      })
+      .finally(() => window.clearTimeout(watchdog));
     void loadSettings().catch(() => {});
+    return () => window.clearTimeout(watchdog);
   }, [uid, loadAttempt, closeProject, loadProjects, loadSingleProject, loadSettings]);
 
   // The route is the source of truth for both the active book and workflow
@@ -569,14 +605,7 @@ export default function StudioApp() {
             <Button onClick={() => setLoadAttempt((n) => n + 1)}>Try again</Button>
           </div>
         ) : resolvingRoute ? (
-          <div
-            className="flex flex-1 flex-col items-center justify-center gap-3"
-            role="status"
-            aria-live="polite"
-          >
-            <Loader2 className="size-7 animate-spin text-brand-400" />
-            <p className="text-sm font-medium text-ink-500">{resolvingLabel}</p>
-          </div>
+          <StorybookLoader label={resolvingLabel} />
         ) : inProject ? (
           <ProjectWorkspace />
         ) : (
