@@ -145,8 +145,8 @@ export interface OrderDraft {
   foilStamp?: { title: string; author?: string };
   /**
    * Every version of the book on this order, when there is more than one (a
-   * hardcover and a paperback, say). All of them print and ship together as one
-   * job. When present this is authoritative and the top-level SKU, copies, files
+   * hardcover and a paperback, say). All of them go to the printer as one
+   * job to one address (it may still send them in separate boxes). When present this is authoritative and the top-level SKU, copies, files
    * and foil describe only the first version; read {@link orderLines}.
    */
   items?: OrderLine[];
@@ -188,7 +188,7 @@ export interface QuoteRequest {
   copies: number;
   /**
    * Every version on the order, when there is more than one. Priced as ONE
-   * shipment, which is the point: shipping is quoted for the whole parcel, and
+   * shipment, which is the point: shipping is quoted once for the whole job, and
    * the quote reports each version's print cost separately (`Quote.lineItems`).
    * The top-level SKU, copies and page count then describe the first.
    */

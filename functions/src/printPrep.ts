@@ -717,7 +717,7 @@ async function gateOn(doc: PrintPrepDoc, standard: PlacementFiles): Promise<Plac
     const versions = prepVersions(doc);
     if (versions.length > 1) {
       // Print-resolution files for some versions and not others would print
-      // one book two ways in one parcel: all of them, or the standard files.
+      // one book two ways on one order: all of them, or the standard files.
       if (doc.versionFiles?.length !== versions.length) return standard;
       return { wait: false, files: doc.files, itemFiles: doc.versionFiles, printResolution: true };
     }

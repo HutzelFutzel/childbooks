@@ -24,7 +24,8 @@ export interface VersionRow {
 
 /**
  * The versions on one order — a hardcover for the shelf and a paperback for the
- * bag — as a short list under the pickers.
+ * bag — as a short list under the pickers. One order, one shipping charge;
+ * the printer may still send the versions in separate boxes.
  *
  * The pickers above always edit ONE version; this list is the rest of the order.
  * With a single version it is just a quiet offer to add another, so the common
@@ -57,7 +58,7 @@ export function OrderVersions({
             In this order
           </p>
           <p className="text-xs text-ink-500">
-            Printed together and shipped in one parcel. Pick a version to change it above.
+            One order, one shipping charge, all to the same address. Pick a version to change it above.
           </p>
         </div>
       )}
@@ -186,8 +187,8 @@ export function OrderVersions({
           <span className="block text-xs text-ink-500">
             {addBlockedReason ??
               (several
-                ? "Another binding or finish of the same book, in the same parcel."
-                : "A hardcover and a paperback? Order both together, shipped in one parcel.")}
+                ? "Another binding or finish of the same book, with no extra shipping charge."
+                : "A hardcover and a paperback? Order both together and pay shipping once.")}
           </span>
         </span>
       </button>

@@ -297,7 +297,7 @@ export async function fetchShippingOptions(input: {
   productSku: string;
   variant?: VariantSelection;
   copies: number;
-  /** Every version on the order, when there is more than one: they ship as one parcel. */
+  /** Every version on the order, when there is more than one: shipping is charged once for all of them. */
   items?: OrderVersionInput[];
   pageCount: number;
   methods: ShippingMethod[];

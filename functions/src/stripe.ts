@@ -1102,7 +1102,7 @@ interface RetailLine {
 }
 
 interface RetailPriceArgs {
-  /** Every version on the order; one for an ordinary order. They ship as one parcel. */
+  /** Every version on the order; one for an ordinary order. Shipping is charged once for all of them. */
   lines: RetailLine[];
   settings: PricingSettings;
   activePlan: Awaited<ReturnType<typeof resolveActivePlan>>;
@@ -1311,7 +1311,7 @@ function assertFormatVerified(product: ProductDefinition, pages: number): void {
 
 /**
  * {@link priceRetailOrder} for an order of several versions. The same rules,
- * applied to every version, with ONE live quote for the whole parcel: each
+ * applied to every version, with ONE live quote for the whole print job: each
  * version's print cost comes back separately and shipping is priced once, for
  * every copy together — which is the reason to put them on one order at all.
  */
@@ -3061,7 +3061,7 @@ export function registerStripeUserRoutes(app: Express): void {
         productSku?: string;
         variant?: VariantSelection;
         copies?: number;
-        /** Every version on the order, when there is more than one: they ship as one parcel. */
+        /** Every version on the order, when there is more than one: shipping is charged once for all of them. */
         items?: unknown;
         pageCount?: number;
         methods?: unknown;

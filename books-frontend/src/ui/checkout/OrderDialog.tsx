@@ -1813,7 +1813,7 @@ export function OrderCheckout({
                 </div>
 
                 {/* The rest of the order: other bindings or finishes of the same
-                    book, in the same parcel. With one version it's just the offer. */}
+                    book, on one shipping charge. With one version it's just the offer. */}
                 <OrderVersions
                   rows={versionRows}
                   canAdd={!addBlockedReason && !busy}
