@@ -4,54 +4,149 @@
  * A book you turn like a real one.
  *
  * The book is modelled as it is bound: facing spreads, with a leaf between each
- * pair. Turning from spread `a` to spread `b` lifts one leaf about the spine —
- * its front is `a`'s right page and its back is `b`'s left page — while `a`'s left
- * page and `b`'s right page lie still underneath. Covers are boards: a closed book
- * shows only its cover, centred, and slides open as the board turns.
+ * pair. Turning from spread `a` to spread `b` lifts one leaf about the spine — its
+ * front is `a`'s right page and its back is `b`'s left page — while `a`'s left page
+ * and `b`'s right page lie still underneath. Covers are boards: a closed book shows
+ * only its cover, centred, and slides open as the board turns.
+ *
+ * Two ways a leaf can turn:
+ *   - "curl" (paper): the leaf folds along a line, its corner travelling to the
+ *     other side, as a page does when you pick it up by the corner. The fold is
+ *     exact geometry — the part beyond the fold line is reflected across it, so the
+ *     back of the page shows the next page's left side the right way round — drawn
+ *     with clip-paths and one 2D matrix, with light along the fold and a shadow on
+ *     the page it uncovers.
+ *   - "hinge" (board): the leaf swings rigidly about the spine in 3D. Covers always
+ *     turn this way; a board does not bend.
+ *
+ * Two layouts:
+ *   - "spread": both pages of the open spread, as a book lies open on a table.
+ *   - "single": one page at a time, for narrow or portrait screens. Moving from a
+ *     left page to its right page slides along the spread; moving on from a right
+ *     page turns the leaf. "auto" picks single when a page would be much larger
+ *     alone than beside its partner.
  *
  * Performance is the point of the design:
  *   - Every page of the spread on screen and of the spreads either side stays
  *     mounted (hidden when not in view), so a turn never waits for a page to be
  *     drawn; a page changes role (still / turning / hidden) without remounting.
- *   - A turn is one number, `p` (0 = the leaf lies right, 1 = it lies left),
- *     driven by GSAP or by the finger. Each frame writes transforms and opacities
- *     straight to a handful of elements — no React render per frame — and
- *     everything that moves is compositor-only (3D transforms, opacity), apart
- *     from the two small cast-shadow gradients.
- *   - Faces are hidden with `visibility` past the edge-on point rather than
- *     trusting `backface-visibility` alone, which some engines ignore for
- *     composited children such as canvases.
+ *   - A turn is one number, `p` (0 = the leaf lies right, 1 = it lies left), or a
+ *     corner point while a finger holds the page, driven by GSAP or the pointer.
+ *     Each frame writes styles straight to a handful of elements — no React render
+ *     per frame.
+ *   - Faces are hidden with `visibility` rather than trusting `backface-visibility`
+ *     alone, which some engines ignore for composited children such as canvases.
  *
  * The engine knows nothing about what is printed on a page: `renderPage` draws a
- * spread's left or right page (or `null` where there is no paper — beside a
- * closed cover). Navigation is controlled: the parent owns `index`; a drag or a
- * corner tap that completes a turn reports the new spread through `onIndex`.
+ * spread's left or right page (or `null` where there is no paper — beside a closed
+ * cover). Navigation is controlled: the parent owns `index` (the spread); a turn
+ * made by hand reports the new spread through `onIndex`. Arrows and keys should
+ * call the handle's `step`, which walks pages in single layout and spreads otherwise.
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+} from "react";
 import gsap from "gsap";
 import { cn } from "../lib/cn";
 
 export type BookSide = "left" | "right";
+export type TurnStyle = "curl" | "hinge";
+export type BookLayout = "auto" | "spread" | "single";
+
+export interface FlipBookHandle {
+  /** The next (1) or previous (-1) page in single layout; the next or previous spread otherwise. */
+  step: (dir: 1 | -1) => void;
+}
 
 /** A turn in progress: the leaf between spreads `a` < `b`. */
 interface Flip {
   a: number;
   b: number;
+  /** The page in view on `a` at p 0, and on `b` at p 1 (single layout). */
+  sideA: BookSide;
+  sideB: BookSide;
+  /** Paper folding (curl) or a board swinging (hinge). */
+  curl: boolean;
+  /** Which corner a curl is lifted by. */
+  grab: "top" | "bottom";
   /** A hover peek at the corner rather than a turn. */
   peek?: boolean;
   /** Turned by hand (drag, corner): its end is news to the parent. */
   manual?: boolean;
 }
 
-/** Fraction of the book width a closed cover is slid by, so it sits centred. */
-const CLOSED_SHIFT = 25;
+type Pt = [number, number];
+
+/** Fraction of the book width a closed cover (or, in single layout, a page) is slid by. */
+const HALF_SHIFT = 25;
 const TURN_SECONDS = 0.82;
 const DRAG_THRESHOLD = 8;
+/** How far a curl's corner rises on its way over, as a fraction of the page height. */
+const CURL_ARC = 0.3;
+/** Single layout when a page alone would be this much larger than beside its partner. */
+const SINGLE_WHEN = 0.62;
 
 const key = (spread: number, side: BookSide) => `${spread}:${side}`;
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const smooth = (t: number) => t * t * (3 - 2 * t);
+const px = (v: number) => `${v.toFixed(2)}px`;
+
+/** The part of `poly` on one side of the line through `m` with normal `n` (Sutherland–Hodgman, one edge). */
+function clipHalf(poly: Pt[], m: Pt, n: Pt, positive: boolean): Pt[] {
+  const sign = positive ? 1 : -1;
+  const d = (p: Pt) => ((p[0] - m[0]) * n[0] + (p[1] - m[1]) * n[1]) * sign;
+  const out: Pt[] = [];
+  for (let i = 0; i < poly.length; i++) {
+    const p = poly[i]!;
+    const q = poly[(i + 1) % poly.length]!;
+    const dp = d(p);
+    const dq = d(q);
+    if (dp >= 0) out.push(p);
+    if (dp >= 0 !== dq >= 0) {
+      const t = dp / (dp - dq);
+      out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]);
+    }
+  }
+  return out;
+}
+
+const polygon = (pts: Pt[]) =>
+  pts.length < 3 ? "polygon(0px 0px, 0px 0px, 0px 0px)" : `polygon(${pts.map((p) => `${px(p[0])} ${px(p[1])}`).join(", ")})`;
+
+/** Keep a held corner where a page bound at the spine can reach. Coordinates: spine at x 0, page to the right. */
+function reachable(c: Pt, w: number, h: number, grab: "top" | "bottom"): Pt {
+  const near: Pt = grab === "bottom" ? [0, h] : [0, 0];
+  const far: Pt = grab === "bottom" ? [0, 0] : [0, h];
+  let [x, y] = c;
+  let d = Math.hypot(x - near[0], y - near[1]);
+  if (d > w) {
+    x = near[0] + ((x - near[0]) * w) / d;
+    y = near[1] + ((y - near[1]) * w) / d;
+  }
+  const diag = Math.hypot(w, h);
+  d = Math.hypot(x - far[0], y - far[1]);
+  if (d > diag) {
+    x = far[0] + ((x - far[0]) * diag) / d;
+    y = far[1] + ((y - far[1]) * diag) / d;
+  }
+  return [x, y];
+}
+
+/** Lay a shading strip along a line: starting at `at`, running in direction `dir`, `width` wide. */
+function placeStrip(el: HTMLElement, at: Pt, dir: Pt, width: number, span: number) {
+  el.style.width = px(width);
+  el.style.height = px(span);
+  el.style.transform = `translate(${px(at[0])}, ${px(at[1])}) rotate(${Math.atan2(dir[1], dir[0]).toFixed(4)}rad) translate(0px, ${px(-span / 2)})`;
+}
 
 function usePrefersReducedMotion(): boolean {
   const [reduced, setReduced] = useState(false);
@@ -70,21 +165,27 @@ export interface FlipBookProps {
   count: number;
   /** The spread that should be open. Changing it turns the pages. */
   index: number;
-  /** A turn the reader made by hand (drag, swipe, corner) has finished on this spread. */
+  /** A turn the reader made (drag, swipe, corner, `step`) has gone to this spread. */
   onIndex: (index: number) => void;
   /** Width ÷ height of one page. */
   pageAspect: number;
   /** One page of a spread; `null` where there is no paper (beside a closed cover). */
   renderPage: (spread: number, side: BookSide) => ReactNode | null;
+  /** Pages single layout passes over (the plain inside of a cover board). */
+  skipInSingle?: (spread: number, side: BookSide) => boolean;
   /** Spread 0 is the front cover alone: the book opens from closed. */
   closedFront?: boolean;
   /** The last spread is the back cover alone: the book closes at the end. */
   closedBack?: boolean;
+  /** Paper pages curl from the corner, or swing stiffly like card. Covers always swing. */
+  turnStyle?: TurnStyle;
+  /** Both pages, one page, or whichever suits the space. */
+  layout?: BookLayout;
   /** Drawn over the open spread once it has settled (hidden while a page turns). */
   overlay?: ReactNode;
   /** Drag or swipe to turn. Turn it off while the pages need the pointer for something else. */
   dragEnabled?: boolean;
-  /** Dog-ear corners that lift on hover and turn on a tap. */
+  /** Dog-ear corners that lift on hover and turn on a tap (spread layout). */
   cornerHints?: boolean;
   /** Pages show the paper block's thickness at their outer edges. */
   showThickness?: boolean;
@@ -95,6 +196,9 @@ export interface FlipBookProps {
   className?: string;
   /** What the book is, for assistive technology. */
   label?: string;
+  /** Told whether one page or the spread is on show. */
+  onLayout?: (single: boolean) => void;
+  ref?: Ref<FlipBookHandle>;
 }
 
 export function FlipBook({
@@ -103,8 +207,11 @@ export function FlipBook({
   onIndex,
   pageAspect,
   renderPage,
+  skipInSingle,
   closedFront = false,
   closedBack = false,
+  turnStyle = "curl",
+  layout = "auto",
   overlay,
   dragEnabled = true,
   cornerHints = true,
@@ -113,31 +220,50 @@ export function FlipBook({
   inset = 12,
   className,
   label = "Book",
+  onLayout,
+  ref,
 }: FlipBookProps) {
   const last = Math.max(0, count - 1);
   const target = Math.min(Math.max(0, index), last);
   const reduceMotion = usePrefersReducedMotion();
 
   const [shown, setShown] = useState(target);
+  const [side, setSideState] = useState<BookSide>("right");
   const [flip, setFlipState] = useState<Flip | null>(null);
   const flipRef = useRef<Flip | null>(null);
   const setFlip = useCallback((next: Flip | null) => {
     flipRef.current = next;
     setFlipState(next);
   }, []);
+  const sideRef = useRef<BookSide>(side);
+  const setSide = useCallback((next: BookSide) => {
+    sideRef.current = next;
+    setSideState(next);
+  }, []);
 
   const progress = useRef({ p: 0 });
+  /** Where a held (or released) curl's corner is, overriding `p`'s path. */
+  const corner = useRef<Pt | null>(null);
   /** A finger or mouse is turning a page. */
   const dragging = useRef(false);
   const tween = useRef<gsap.core.Tween | null>(null);
+  const panTween = useRef<gsap.core.Tween | null>(null);
   /** A tween to start once the flip's pages are in place (set before `setFlip`). */
   const pending = useRef<{ to: number; duration: number; ease: string; delay: number } | null>(null);
+  /** The page to land on for the next turn the parent asks for (set by `step`). */
+  const pendingSide = useRef<BookSide | null>(null);
+  /** Where the book is going: the last spread and page asked for. */
+  const dest = useRef<{ spread: number; side: BookSide }>({ spread: target, side });
   const shownRef = useRef(shown);
   shownRef.current = shown;
   const countRef = useRef(count);
   countRef.current = count;
   const onIndexRef = useRef(onIndex);
   onIndexRef.current = onIndex;
+  const renderRef = useRef(renderPage);
+  renderRef.current = renderPage;
+  const skipRef = useRef(skipInSingle);
+  skipRef.current = skipInSingle;
 
   // Elements written to every frame.
   const rootRef = useRef<HTMLDivElement>(null);
@@ -145,6 +271,8 @@ export function FlipBook({
   const baseRef = useRef<HTMLDivElement>(null);
   const shadowLeftRef = useRef<HTMLDivElement>(null);
   const shadowRightRef = useRef<HTMLDivElement>(null);
+  const curlShadowRef = useRef<HTMLDivElement>(null);
+  const shiftNow = useRef(0);
   const slots = useRef(new Map<string, HTMLDivElement>());
   const slotRef = (k: string) => (el: HTMLDivElement | null) => {
     if (el) slots.current.set(k, el);
@@ -152,41 +280,53 @@ export function FlipBook({
   };
 
   // ---- Geometry: the book is two pages wide, fitted into the space it is given.
-  const [box, setBox] = useState<{ w: number; h: number } | null>(null);
+  const [box, setBox] = useState<{ w: number; h: number; single: boolean } | null>(null);
+  const boxRef = useRef(box);
+  boxRef.current = box;
+  const single = box?.single ?? false;
+  const singleRef = useRef(single);
+  singleRef.current = single;
   useLayoutEffect(() => {
     const host = rootRef.current;
     if (!host) return;
-    const aspect = Math.max(0.05, pageAspect * 2);
+    const pa = Math.max(0.05, pageAspect);
     const update = () => {
-      const pw = host.clientWidth - inset * 2;
-      const ph = host.clientHeight - inset * 2;
-      if (pw <= 0 || ph <= 0) return;
-      let w = pw;
-      let h = w / aspect;
-      if (h > ph) {
-        h = ph;
-        w = h * aspect;
-      }
-      setBox((prev) => {
-        const next = { w: Math.max(1, Math.floor(w)), h: Math.max(1, Math.floor(h)) };
-        return prev && prev.w === next.w && prev.h === next.h ? prev : next;
-      });
+      const cw = host.clientWidth - inset * 2;
+      const ch = host.clientHeight - inset * 2;
+      if (cw <= 0 || ch <= 0) return;
+      const pageInSpread = Math.min(cw / 2, ch * pa);
+      const pageAlone = Math.min(cw, ch * pa);
+      const one = layout === "single" || (layout === "auto" && pageInSpread < pageAlone * SINGLE_WHEN);
+      const pw = one ? pageAlone : pageInSpread;
+      const next = { w: Math.max(2, Math.floor(pw) * 2), h: Math.max(1, Math.floor(pw / pa)), single: one };
+      setBox((prev) => (prev && prev.w === next.w && prev.h === next.h && prev.single === next.single ? prev : next));
     };
     update();
     const observer = new ResizeObserver(update);
     observer.observe(host);
     return () => observer.disconnect();
-  }, [pageAspect, inset]);
+  }, [pageAspect, inset, layout]);
+  useEffect(() => {
+    onLayout?.(single);
+  }, [single, onLayout]);
 
   const closedAt = useCallback(
     (spread: number): "front" | "back" | null =>
       closedFront && spread === 0 ? "front" : closedBack && spread === countRef.current - 1 && spread > 0 ? "back" : null,
     [closedFront, closedBack],
   );
-  const shiftOf = useCallback(
-    (spread: number) => {
+  /** The pages single layout shows for a spread, in reading order. */
+  const pagesOf = useCallback((spread: number): BookSide[] => {
+    const paper = (["left", "right"] as const).filter((s) => renderRef.current(spread, s) != null);
+    const shown_ = paper.filter((s) => !skipRef.current?.(spread, s));
+    return shown_.length > 0 ? shown_ : paper.length > 0 ? paper : ["right"];
+  }, []);
+  /** How far the book slides so the right thing is centred, in % of its width. */
+  const shiftFor = useCallback(
+    (spread: number, page: BookSide) => {
+      if (singleRef.current) return page === "left" ? HALF_SHIFT : -HALF_SHIFT;
       const closed = closedAt(spread);
-      return closed === "front" ? -CLOSED_SHIFT : closed === "back" ? CLOSED_SHIFT : 0;
+      return closed === "front" ? -HALF_SHIFT : closed === "back" ? HALF_SHIFT : 0;
     },
     [closedAt],
   );
@@ -199,69 +339,187 @@ export function FlipBook({
     [closedAt],
   );
 
-  // ---- One frame of a turn.
+  const setShift = (x: number) => {
+    shiftNow.current = x;
+    if (shifterRef.current) shifterRef.current.style.transform = `translate3d(${x.toFixed(3)}%,0,0)`;
+  };
+
+  // ---- One frame.
   const apply = useCallback(
     (p: number) => {
       const f = flipRef.current;
-      const shifter = shifterRef.current;
       const base = baseRef.current;
+      const hide = (el: HTMLElement | null) => el && (el.style.opacity = "0");
       if (!f) {
-        // Settled: the book where it rests.
+        // Settled: the book where it rests, every turning effect off.
         const spread = shownRef.current;
         const [l, r] = regionOf(spread);
-        if (shifter) shifter.style.transform = `translate3d(${shiftOf(spread)}%,0,0)`;
+        setShift(shiftFor(spread, sideRef.current));
         if (base) base.style.transform = `translate3d(${l}%,0,0) scaleX(${(r - l) / 100})`;
-        if (shadowLeftRef.current) shadowLeftRef.current.style.opacity = "0";
-        if (shadowRightRef.current) shadowRightRef.current.style.opacity = "0";
+        hide(shadowLeftRef.current);
+        hide(shadowRightRef.current);
+        hide(curlShadowRef.current);
+        for (const el of slots.current.values()) {
+          el.style.clipPath = "";
+          el.style.transformOrigin = "";
+          el.querySelectorAll<HTMLElement>("[data-shade],[data-fold]").forEach(hide);
+        }
         return;
       }
-      const theta = -180 * p;
-      const lift = Math.sin(Math.PI * p); // 0 flat, 1 upright
-      const cos = Math.cos(Math.PI * p); // projection of the leaf: 1 right, -1 left
-      const front = slots.current.get(key(f.a, "right"));
-      const back = slots.current.get(key(f.b, "left"));
-      if (front) {
-        front.style.transform = `rotateY(${theta}deg)`;
-        front.style.visibility = p < 0.5 ? "visible" : "hidden";
-        const shade = front.querySelector<HTMLElement>("[data-shade]");
-        if (shade) shade.style.opacity = String((1 - Math.max(0, cos)) * 0.9 + lift * 0.1);
-      }
-      if (back) {
-        back.style.transform = `rotateY(${theta + 180}deg)`;
-        back.style.visibility = p >= 0.5 ? "visible" : "hidden";
-        const shade = back.querySelector<HTMLElement>("[data-shade]");
-        if (shade) shade.style.opacity = String((1 - Math.max(0, -cos)) * 0.9 + lift * 0.1);
-      }
-      // The lifted leaf throws a shadow just past its edge on the page it is leaving.
-      const reach = Math.abs(cos);
-      const spread = Math.min(1, reach + 0.28 * lift);
-      const edge = spread > 0 ? (reach / spread) * 100 : 0;
-      const strength = (0.16 + 0.22 * lift).toFixed(3);
-      const gradient = (dir: "right" | "left") =>
-        `linear-gradient(to ${dir}, rgba(15,14,30,${(0.08 * lift).toFixed(3)}) 0%, rgba(15,14,30,${strength}) ${edge.toFixed(1)}%, rgba(15,14,30,0) 100%)`;
-      const right = shadowRightRef.current;
-      const left = shadowLeftRef.current;
-      if (right) {
-        right.style.opacity = p < 0.5 ? String(lift) : "0";
-        right.style.transform = `scaleX(${spread})`;
-        right.style.background = gradient("right");
-      }
-      if (left) {
-        left.style.opacity = p >= 0.5 ? String(lift) : "0";
-        left.style.transform = `scaleX(${spread})`;
-        left.style.background = gradient("left");
-      }
-      // A cover board opening or closing slides the whole book to stay centred.
+      const b = boxRef.current;
       const t = smooth(p);
-      if (shifter) shifter.style.transform = `translate3d(${lerp(shiftOf(f.a), shiftOf(f.b), t)}%,0,0)`;
+      const cos = Math.cos(Math.PI * p); // projection of a hinged leaf: 1 right, -1 left
+      setShift(lerp(shiftFor(f.a, f.sideA), shiftFor(f.b, f.sideB), t));
       if (base) {
         // Paper beside a closed cover appears only as far as the board has swung over.
         const l = closedAt(f.a) === "front" ? 50 - 50 * Math.max(0, -cos) : 0;
         const r = closedAt(f.b) === "back" ? 50 + 50 * Math.max(0, cos) : 100;
         base.style.transform = `translate3d(${l}%,0,0) scaleX(${(r - l) / 100})`;
       }
+      const front = slots.current.get(key(f.a, "right"));
+      const back = slots.current.get(key(f.b, "left"));
+
+      if (!f.curl || !b) {
+        // ---- A board swinging about the spine.
+        hide(curlShadowRef.current);
+        const theta = -180 * p;
+        const lift = Math.sin(Math.PI * p); // 0 flat, 1 upright
+        if (front) {
+          front.style.transform = `rotateY(${theta}deg)`;
+          front.style.visibility = p < 0.5 ? "visible" : "hidden";
+          const shade = front.querySelector<HTMLElement>("[data-shade]");
+          if (shade) shade.style.opacity = String((1 - Math.max(0, cos)) * 0.9 + lift * 0.1);
+        }
+        if (back) {
+          back.style.transform = `rotateY(${theta + 180}deg)`;
+          back.style.visibility = p >= 0.5 ? "visible" : "hidden";
+          const shade = back.querySelector<HTMLElement>("[data-shade]");
+          if (shade) shade.style.opacity = String((1 - Math.max(0, -cos)) * 0.9 + lift * 0.1);
+        }
+        // The lifted leaf throws a shadow just past its edge on the page it is leaving.
+        const reach = Math.abs(cos);
+        const extent = Math.min(1, reach + 0.28 * lift);
+        const edge = extent > 0 ? (reach / extent) * 100 : 0;
+        const strength = (0.16 + 0.22 * lift).toFixed(3);
+        const gradient = (dir: "right" | "left") =>
+          `linear-gradient(to ${dir}, rgba(15,14,30,${(0.08 * lift).toFixed(3)}) 0%, rgba(15,14,30,${strength}) ${edge.toFixed(1)}%, rgba(15,14,30,0) 100%)`;
+        const right = shadowRightRef.current;
+        const left = shadowLeftRef.current;
+        if (right) {
+          right.style.opacity = p < 0.5 ? String(lift) : "0";
+          right.style.transform = `scaleX(${extent})`;
+          right.style.background = gradient("right");
+        }
+        if (left) {
+          left.style.opacity = p >= 0.5 ? String(lift) : "0";
+          left.style.transform = `scaleX(${extent})`;
+          left.style.background = gradient("left");
+        }
+        return;
+      }
+
+      // ---- Paper: the leaf folds along a line, its corner carried across.
+      // Page coordinates: the spine at x 0, the leaf lying to the right, y down.
+      hide(shadowLeftRef.current);
+      hide(shadowRightRef.current);
+      const w = b.w / 2;
+      const h = b.h;
+      const ay = f.grab === "bottom" ? h : 0;
+      const home: Pt = [w, ay];
+      const rise = (f.grab === "bottom" ? -1 : 1) * Math.sin(Math.PI * p) * h * CURL_ARC;
+      const c = reachable(corner.current ?? [w - 2 * w * p, ay + rise], w, h, f.grab);
+      const dx = home[0] - c[0];
+      const dy = home[1] - c[1];
+      const len = Math.hypot(dx, dy);
+      const span = 3 * (w + h);
+      if (len < 0.5) {
+        if (front) {
+          front.style.clipPath = "";
+          front.style.transform = "none";
+          front.style.visibility = "visible";
+        }
+        if (back) back.style.visibility = "hidden";
+        hide(curlShadowRef.current);
+        return;
+      }
+      // The fold is the line every point of which is as far from the corner's home as from where it is now.
+      const n: Pt = [dx / len, dy / len]; // towards the corner's home: the folded-over side
+      const m: Pt = [(home[0] + c[0]) / 2, (home[1] + c[1]) / 2];
+      const rect: Pt[] = [
+        [0, 0],
+        [w, 0],
+        [w, h],
+        [0, h],
+      ];
+      const stays = clipHalf(rect, m, n, false);
+      const flap = clipHalf(rect, m, n, true);
+      // How far over the page is (0 lying right … 1 lying left), and how strongly to light the fold.
+      const over = clamp01((w - c[0]) / (2 * w));
+      const strength = Math.pow(Math.sin(Math.PI * over), 0.6) * clamp01(len / (0.12 * w));
+
+      if (front) {
+        front.style.transform = "none";
+        front.style.clipPath = polygon(stays);
+        front.style.visibility = stays.length >= 3 ? "visible" : "hidden";
+        const fold = front.querySelector<HTMLElement>("[data-fold]");
+        if (fold) {
+          fold.style.opacity = String(strength);
+          fold.style.background =
+            "linear-gradient(to right, rgba(15,14,30,0.30), rgba(15,14,30,0.10) 35%, rgba(15,14,30,0) 100%)";
+          placeStrip(fold, m, [-n[0], -n[1]], w * 0.16, span);
+        }
+      }
+      if (back) {
+        // The back of the leaf is the next left page. Its point (u, y) sits on the leaf at (w − u, y) and is
+        // folded across the line: two reflections, so a rotation — the page reads the right way round.
+        const [nx, ny] = n;
+        const nm = nx * m[0] + ny * m[1];
+        const a = -(1 - 2 * nx * nx);
+        const bb = 2 * nx * ny;
+        const cc = -2 * nx * ny;
+        const d = 1 - 2 * ny * ny;
+        const e = (1 - 2 * nx * nx) * w + 2 * nm * nx + w; // + w: the element starts at the book's left edge
+        const ff = -2 * nx * ny * w + 2 * nm * ny;
+        back.style.transformOrigin = "0 0";
+        back.style.transform = `matrix(${a.toFixed(5)}, ${bb.toFixed(5)}, ${cc.toFixed(5)}, ${d.toFixed(5)}, ${e.toFixed(2)}, ${ff.toFixed(2)})`;
+        back.style.clipPath = polygon(flap.map(([x, y]) => [w - x, y] as Pt));
+        back.style.visibility = flap.length >= 3 ? "visible" : "hidden";
+        const fold = back.querySelector<HTMLElement>("[data-fold]");
+        if (fold) {
+          fold.style.opacity = String(strength);
+          fold.style.background =
+            "linear-gradient(to right, rgba(15,14,30,0.22) 0%, rgba(255,255,255,0.30) 9%, rgba(255,255,255,0.10) 30%, rgba(255,255,255,0) 100%)";
+          placeStrip(fold, [w - m[0], m[1]], [-nx, ny], w * 0.55, span);
+        }
+      }
+      // The lifted paper shades the page it uncovers, darkest along the fold.
+      const under = curlShadowRef.current;
+      if (under) {
+        under.style.opacity = String(strength);
+        under.style.background =
+          "linear-gradient(to right, rgba(15,14,30,0.42), rgba(15,14,30,0.16) 30%, rgba(15,14,30,0) 100%)";
+        placeStrip(under, m, n, w * (0.12 + 0.2 * strength), span);
+      }
     },
-    [regionOf, shiftOf, closedAt],
+    [regionOf, shiftFor, closedAt],
+  );
+
+  /** A turn has come to rest at p 0 (on `a`) or p 1 (on `b`). */
+  const land = useCallback(
+    (end: number) => {
+      const f = flipRef.current;
+      if (!f) return;
+      const landed = end >= 1 ? f.b : f.a;
+      const before = shownRef.current;
+      corner.current = null;
+      setSide(end >= 1 ? f.sideB : f.sideA);
+      setFlip(null);
+      setShown(landed);
+      dest.current = { spread: landed, side: end >= 1 ? f.sideB : f.sideA };
+      // A turn the parent asked for is already its index; only a hand-made one is reported.
+      if (f.manual && landed !== before) onIndexRef.current(landed);
+    },
+    [setFlip, setSide],
   );
 
   /** Run `p` to `to`; on arrival the turn ends on spread `a` (p 0) or `b` (p 1). */
@@ -279,27 +537,40 @@ export function FlipBook({
           const f = flipRef.current;
           if (!f) return;
           if (f.peek && to > 0 && to < 1) return; // a peek holds until the pointer leaves
-          const landed = to >= 1 ? f.b : f.a;
-          const before = shownRef.current;
-          setFlip(null);
-          setShown(landed);
-          // A turn the parent asked for is already its index; only a hand-made one is reported.
-          if (f.manual && landed !== before) onIndexRef.current(landed);
+          land(to);
         },
       });
     },
-    [apply, setFlip],
+    [apply, land],
   );
 
   /** Begin a turn between `from` and `to`, with `p` placed where `from` lies. */
   const begin = useCallback(
-    (from: number, to: number, how: "auto" | "manual" | "peek" = "auto") => {
+    (
+      from: number,
+      to: number,
+      how: "auto" | "manual" | "peek",
+      fromSide: BookSide,
+      toSide: BookSide,
+      grab: "top" | "bottom" = "bottom",
+    ) => {
       const a = Math.min(from, to);
       const b = Math.max(from, to);
-      progress.current.p = from < to ? 0 : 1;
-      setFlip({ a, b, ...(how === "peek" ? { peek: true } : how === "manual" ? { manual: true } : {}) });
+      const forward = from < to;
+      corner.current = null;
+      progress.current.p = forward ? 0 : 1;
+      setFlip({
+        a,
+        b,
+        sideA: forward ? fromSide : toSide,
+        sideB: forward ? toSide : fromSide,
+        // A board does not bend: a turn that moves a cover always swings.
+        curl: turnStyle === "curl" && !closedAt(a) && !closedAt(b),
+        grab,
+        ...(how === "peek" ? { peek: true } : how === "manual" ? { manual: true } : {}),
+      });
     },
-    [setFlip],
+    [setFlip, closedAt, turnStyle],
   );
 
   // Pages placed for a new flip (or settled): draw the current frame, start what is pending.
@@ -310,50 +581,135 @@ export function FlipBook({
       pending.current = null;
       runTo(next.to, next.duration, next.ease, next.delay);
     }
-  }, [flip, shown, box, apply, runTo]);
+  }, [flip, shown, side, box, apply, runTo]);
+
+  // In single layout the page in view must be one it shows.
+  useLayoutEffect(() => {
+    if (!single || flipRef.current) return;
+    const pages = pagesOf(shownRef.current);
+    if (!pages.includes(sideRef.current)) setSide(pages[0]!);
+  }, [single, shown, pagesOf, setSide]);
 
   // ---- The parent asked for another spread: turn to it.
   const mounted = useRef(new Set<number>());
   useEffect(() => {
     if (flip) {
       if (flip.peek && target !== shown) {
-        // A peek becomes the turn it was hinting at, or gives way to a jump.
+        // A peek gives way to a turn asked for elsewhere.
         tween.current?.kill();
         tween.current = null;
+        corner.current = null;
         setFlip(null);
         return;
       }
       // Asked for another spread mid-turn: finish this one quickly, the next one follows.
-      const dest = progress.current.p > 0.5 || pending.current?.to === 1 ? flip.b : flip.a;
-      const heading = tween.current ? ((tween.current.vars as { p?: number }).p === 1 ? flip.b : flip.a) : dest;
-      if (target !== heading && tween.current) tween.current.timeScale(2.6);
+      const heading = tween.current ? ((tween.current.vars as { p?: number }).p === 1 ? flip.b : flip.a) : null;
+      if (heading !== null && target !== heading && tween.current) tween.current.timeScale(2.6);
       return;
     }
     if (target === shown || dragging.current) return;
+    panTween.current?.kill();
+    panTween.current = null;
+    const forward = target > shown;
+    const pages = pagesOf(target);
+    const toSide = pendingSide.current ?? (forward ? pages[0]! : singleRef.current ? pages[pages.length - 1]! : pages[0]!);
+    pendingSide.current = null;
+    dest.current = { spread: target, side: toSide };
     if (reduceMotion) {
+      setSide(toSide);
       setShown(target);
-      const el = shifterRef.current;
+      const el = rootRef.current;
       if (el) gsap.fromTo(el, { opacity: 0.4 }, { opacity: 1, duration: 0.18, ease: "power1.out" });
       return;
     }
     const far = Math.abs(target - shown) > 1;
     const fresh = !mounted.current.has(target);
     pending.current = {
-      to: target > shown ? 1 : 0,
+      to: forward ? 1 : 0,
       duration: far ? TURN_SECONDS * 0.85 : TURN_SECONDS,
       ease: "power2.inOut",
       // A spread that was not mounted yet gets two frames to draw before it is revealed.
       delay: fresh ? 0.05 : 0,
     };
-    begin(shown, target);
-  }, [target, shown, flip, reduceMotion, begin, setFlip]);
+    begin(shown, target, "auto", sideRef.current, toSide);
+  }, [target, shown, flip, reduceMotion, begin, setFlip, setSide, pagesOf]);
+
+  // The parent moved on its own (dots, a jump): steps count from there.
+  useEffect(() => {
+    if (dest.current.spread !== target) dest.current = { spread: target, side: pagesOf(target)[0]! };
+  }, [target, pagesOf]);
 
   // A shorter book: never rest past its end.
   useEffect(() => {
     if (shown > last && !flipRef.current) setShown(last);
   }, [shown, last]);
 
-  useEffect(() => () => void tween.current?.kill(), []);
+  useEffect(
+    () => () => {
+      tween.current?.kill();
+      panTween.current?.kill();
+    },
+    [],
+  );
+
+  // ---- Sliding along a spread (single layout).
+  const panTo = useCallback(
+    (to: BookSide, duration = 0.5) => {
+      panTween.current?.kill();
+      dest.current = { spread: shownRef.current, side: to };
+      const goal = { x: shiftNow.current };
+      const end = to === "left" ? HALF_SHIFT : -HALF_SHIFT;
+      if (reduceMotion) {
+        setSide(to);
+        return;
+      }
+      panTween.current = gsap.to(goal, {
+        x: end,
+        duration,
+        ease: "power3.out",
+        onUpdate: () => setShift(goal.x),
+        onComplete: () => {
+          panTween.current = null;
+          setSide(to);
+        },
+      });
+    },
+    [reduceMotion, setSide],
+  );
+
+  // ---- Arrows and keys.
+  useImperativeHandle(
+    ref,
+    () => ({
+      step: (dir: 1 | -1) => {
+        const at = dest.current;
+        if (!singleRef.current) {
+          const to = Math.min(Math.max(0, at.spread + dir), countRef.current - 1);
+          if (to !== at.spread) {
+            dest.current = { spread: to, side: at.side };
+            onIndexRef.current(to);
+          }
+          return;
+        }
+        const pages = pagesOf(at.spread);
+        const i = Math.max(0, pages.indexOf(at.side));
+        const next = pages[i + dir];
+        if (next && at.spread === shownRef.current && !flipRef.current) {
+          panTo(next);
+          return;
+        }
+        if (next) return; // mid-turn: the turn lands first
+        const to = at.spread + dir;
+        if (to < 0 || to >= countRef.current) return;
+        const toPages = pagesOf(to);
+        const toSide = dir > 0 ? toPages[0]! : toPages[toPages.length - 1]!;
+        pendingSide.current = toSide;
+        dest.current = { spread: to, side: toSide };
+        onIndexRef.current(to);
+      },
+    }),
+    [pagesOf, panTo],
+  );
 
   // ---- Turning by hand.
   const gesture = useRef<{
@@ -361,6 +717,12 @@ export function FlipBook({
     x: number;
     y: number;
     dir: 0 | 1 | -1;
+    mode: "turn" | "pan" | "none";
+    /** Curl: the corner where the hold began, and the book's spine and top on screen. */
+    from?: Pt;
+    spineX?: number;
+    top?: number;
+    panFrom?: number;
     samples: { x: number; t: number }[];
   } | null>(null);
   const suppressClick = useRef(false);
@@ -368,10 +730,11 @@ export function FlipBook({
   const pageWidth = () => (box ? box.w / 2 : 300);
 
   const onPointerDown = (event: React.PointerEvent) => {
-    if (!dragEnabled || event.button !== 0 || count < 2) return;
+    if (!dragEnabled || event.button !== 0 || count < 1) return;
     const f = flipRef.current;
     if (f && !f.peek) return; // a turn is already under way
-    gesture.current = { id: event.pointerId, x: event.clientX, y: event.clientY, dir: 0, samples: [] };
+    if (panTween.current) return;
+    gesture.current = { id: event.pointerId, x: event.clientX, y: event.clientY, dir: 0, mode: "none", samples: [] };
   };
 
   const onPointerMove = (event: React.PointerEvent) => {
@@ -379,33 +742,74 @@ export function FlipBook({
     if (!g || g.id !== event.pointerId) return;
     const dx = event.clientX - g.x;
     const dy = event.clientY - g.y;
+    const b = boxRef.current;
     if (g.dir === 0) {
       if (Math.abs(dx) < DRAG_THRESHOLD || Math.abs(dx) < Math.abs(dy) * 1.2) {
         if (Math.abs(dy) > DRAG_THRESHOLD * 2) gesture.current = null; // a scroll, not a turn
         return;
       }
       const dir = dx < 0 ? 1 : -1;
-      const to = shownRef.current + dir;
-      if (to < 0 || to >= countRef.current) {
+      const here = shownRef.current;
+      // Single layout: the other page of this spread is a slide away, not a turn.
+      if (singleRef.current) {
+        const pages = pagesOf(here);
+        const next = pages[Math.max(0, pages.indexOf(sideRef.current)) + dir];
+        if (next) {
+          g.dir = dir;
+          g.mode = "pan";
+          g.panFrom = shiftNow.current;
+          dragging.current = true;
+          (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
+          return;
+        }
+      }
+      const to = here + dir;
+      if (to < 0 || to >= countRef.current || !b) {
         gesture.current = null;
         return;
       }
       g.dir = dir;
+      g.mode = "turn";
       dragging.current = true;
       (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
       tween.current?.kill();
       tween.current = null;
-      const f = flipRef.current;
-      const matches = f && f.peek && f.a === Math.min(shownRef.current, to) && f.b === Math.max(shownRef.current, to);
       if (!reduceMotion) {
-        if (matches) setFlip({ a: f.a, b: f.b, manual: true });
-        else begin(shownRef.current, to, "manual");
+        const rect = shifterRef.current?.getBoundingClientRect();
+        const spineX = (rect?.left ?? 0) + b.w / 2;
+        const top = rect?.top ?? 0;
+        const grab: "top" | "bottom" = g.y - top < b.h * 0.5 ? "top" : "bottom";
+        const toPages = pagesOf(to);
+        const toSide = dir > 0 ? toPages[0]! : singleRef.current ? toPages[toPages.length - 1]! : toPages[0]!;
+        const f = flipRef.current;
+        const matches = f && f.peek && f.a === Math.min(here, to) && f.b === Math.max(here, to);
+        if (matches) setFlip({ ...f, peek: undefined, manual: true, grab: f.curl ? grab : f.grab });
+        else begin(here, to, "manual", sideRef.current, toSide, grab);
+        g.spineX = spineX;
+        g.top = top;
+        const w = b.w / 2;
+        const ay = grab === "bottom" ? b.h : 0;
+        g.from = [dir > 0 ? w : -w, ay];
+        dest.current = { spread: to, side: toSide };
       }
     }
     g.samples.push({ x: event.clientX, t: event.timeStamp });
     if (g.samples.length > 6) g.samples.shift();
     if (reduceMotion) return;
-    // The page follows the finger: a full page-and-a-half of travel turns it all the way.
+    if (g.mode === "pan" && b) {
+      setShift(Math.max(-HALF_SHIFT, Math.min(HALF_SHIFT, (g.panFrom ?? 0) + (dx / b.w) * 100)));
+      return;
+    }
+    const f = flipRef.current;
+    if (f?.curl && g.from && b) {
+      // The held corner follows the finger.
+      const c = reachable([g.from[0] + dx * 1.25, g.from[1] + dy], b.w / 2, b.h, f.grab);
+      corner.current = c;
+      progress.current.p = clamp01((b.w / 2 - c[0]) / b.w);
+      apply(progress.current.p);
+      return;
+    }
+    // A stiff page follows the finger: a page-and-a-half of travel turns it all the way.
     const travel = clamp01((-dx * g.dir) / (pageWidth() * 1.5));
     const p = g.dir > 0 ? travel : 1 - travel;
     progress.current.p = p;
@@ -424,26 +828,72 @@ export function FlipBook({
     const lastSample = g.samples[g.samples.length - 1];
     const dt = first && lastSample ? Math.max(1, lastSample.t - first.t) : 1;
     const velocity = first && lastSample ? ((first.x - lastSample.x) * g.dir) / dt : 0; // px/ms toward the turn
+    const moved = (g.x - event.clientX) * g.dir;
+
+    if (g.mode === "pan") {
+      const pages = pagesOf(shownRef.current);
+      const next = pages[Math.max(0, pages.indexOf(sideRef.current)) + g.dir]!;
+      const go = !cancelled && (velocity > 0.25 || moved > pageWidth() * 0.3);
+      if (reduceMotion) {
+        if (go) panTo(next);
+        return;
+      }
+      panTo(go ? next : sideRef.current, 0.35);
+      return;
+    }
     if (reduceMotion) {
-      const moved = (g.x - event.clientX) * g.dir;
-      if (!cancelled && (moved > 40 || velocity > 0.3)) onIndexRef.current(shownRef.current + g.dir);
+      if (!cancelled && (moved > 40 || velocity > 0.3)) {
+        const to = shownRef.current + g.dir;
+        const pages = pagesOf(to);
+        pendingSide.current = g.dir > 0 ? pages[0]! : pages[pages.length - 1]!;
+        onIndexRef.current(to);
+      }
       return;
     }
     const travel = g.dir > 0 ? progress.current.p : 1 - progress.current.p;
-    const commit = !cancelled && (velocity > 0.25 ? travel > 0.04 : velocity < -0.25 ? false : travel > 0.45);
+    const commit = !cancelled && (velocity > 0.25 ? travel > 0.03 : velocity < -0.25 ? false : travel > 0.4);
     const end = commit ? (g.dir > 0 ? 1 : 0) : g.dir > 0 ? 0 : 1;
+    if (!commit) dest.current = { spread: shownRef.current, side: sideRef.current };
     const remaining = Math.abs(end - progress.current.p);
     const speed = Math.max(0.6, Math.min(2.2, Math.abs(velocity) * 1.6));
-    runTo(end, Math.max(0.16, (TURN_SECONDS * remaining) / speed), "power2.out");
+    const duration = Math.max(0.18, (TURN_SECONDS * remaining) / speed);
+    const f = flipRef.current;
+    const b = boxRef.current;
+    if (f?.curl && corner.current && b) {
+      // Let go of the corner: it carries on to where the page lies flat.
+      const w = b.w / 2;
+      const held = { x: corner.current[0], y: corner.current[1] };
+      const ay = f.grab === "bottom" ? b.h : 0;
+      tween.current?.kill();
+      tween.current = gsap.to(held, {
+        x: w - 2 * w * end,
+        y: ay,
+        duration,
+        ease: "power2.out",
+        onUpdate: () => {
+          corner.current = [held.x, held.y];
+          progress.current.p = clamp01((w - held.x) / (2 * w));
+          apply(progress.current.p);
+        },
+        onComplete: () => {
+          tween.current = null;
+          progress.current.p = end;
+          land(end);
+        },
+      });
+      return;
+    }
+    runTo(end, duration, "power2.out");
   };
 
   // ---- Corners: lift a little on hover, turn on a tap.
   const peek = (dir: 1 | -1) => {
-    if (reduceMotion || flipRef.current || dragging.current) return;
+    if (reduceMotion || flipRef.current || dragging.current || singleRef.current) return;
     const to = shownRef.current + dir;
     if (to < 0 || to >= countRef.current) return;
+    const pages = pagesOf(to);
     pending.current = { to: dir > 0 ? 0.05 : 0.95, duration: 0.42, ease: "power2.out", delay: 0 };
-    begin(shownRef.current, to, "peek");
+    begin(shownRef.current, to, "peek", sideRef.current, pages[0]!);
   };
   const unpeek = () => {
     const f = flipRef.current;
@@ -467,10 +917,12 @@ export function FlipBook({
     if (to < 0 || to >= countRef.current) return;
     const f = flipRef.current;
     if (f?.peek) {
-      setFlip({ a: f.a, b: f.b, manual: true });
+      setFlip({ ...f, peek: undefined, manual: true });
+      dest.current = { spread: to, side: dir > 0 ? f.sideB : f.sideA };
       runTo(dir > 0 ? 1 : 0, TURN_SECONDS * 0.9, "power2.inOut");
       return;
     }
+    dest.current = { spread: to, side: sideRef.current };
     onIndexRef.current(to);
   };
 
@@ -489,15 +941,15 @@ export function FlipBook({
   }, [window_]);
 
   type Role = "left" | "right" | "front" | "back" | "hidden";
-  const roleOf = (spread: number, side: BookSide): Role => {
+  const roleOf = (spread: number, page: BookSide): Role => {
     if (flip) {
-      if (spread === flip.a && side === "right") return "front";
-      if (spread === flip.b && side === "left") return "back";
-      if (spread === flip.a && side === "left") return "left";
-      if (spread === flip.b && side === "right") return "right";
+      if (spread === flip.a && page === "right") return "front";
+      if (spread === flip.b && page === "left") return "back";
+      if (spread === flip.a && page === "left") return "left";
+      if (spread === flip.b && page === "right") return "right";
       return "hidden";
     }
-    if (spread === shown) return side;
+    if (spread === shown) return page;
     return "hidden";
   };
 
@@ -515,7 +967,7 @@ export function FlipBook({
       aria-roledescription="book"
       aria-label={label}
       className={cn("relative flex size-full items-center justify-center select-none", className)}
-      style={{ touchAction: dragEnabled ? "pan-y pinch-zoom" : undefined }}
+      style={{ touchAction: dragEnabled ? "pan-y pinch-zoom" : undefined, overflowX: single ? "clip" : undefined }}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={(e) => endGesture(e, false)}
@@ -528,7 +980,7 @@ export function FlipBook({
       }}
     >
       {box && (
-        <div ref={shifterRef} className="relative will-change-transform" style={{ width: box.w, height: box.h }}>
+        <div ref={shifterRef} className="relative shrink-0 will-change-transform" style={{ width: box.w, height: box.h }}>
           <div
             className="absolute inset-0"
             style={{ perspective: `${Math.round(box.w * 2.4)}px`, perspectiveOrigin: "50% 45%" }}
@@ -550,17 +1002,17 @@ export function FlipBook({
             <PageEdges side="right" px={thickness(leavesRight)} />
 
             {window_.flatMap((spread) =>
-              (["left", "right"] as const).map((side) => {
-                const content = renderPage(spread, side);
+              (["left", "right"] as const).map((page) => {
+                const content = renderPage(spread, page);
                 if (content === null || content === undefined) return null;
-                const role = roleOf(spread, side);
+                const role = roleOf(spread, page);
                 const turning = role === "front" || role === "back";
-                const onLeft = side === "left";
+                const onLeft = page === "left";
                 const cover = closedAt(spread) !== null;
                 return (
                   <div
-                    key={key(spread, side)}
-                    ref={slotRef(key(spread, side))}
+                    key={key(spread, page)}
+                    ref={slotRef(key(spread, page))}
                     aria-hidden={role === "hidden" || undefined}
                     className={cn(
                       "absolute top-0 h-full w-1/2 overflow-hidden bg-white",
@@ -593,7 +1045,7 @@ export function FlipBook({
                           : `linear-gradient(to ${onLeft ? "left" : "right"}, rgba(15,14,30,0.26), rgba(15,14,30,0.10) 30%, rgba(15,14,30,0.03) 60%, rgba(15,14,30,0) 100%)`,
                       }}
                     />
-                    {/* Light on the turning leaf: darker as it stands up from the page. */}
+                    {/* Light on a swinging board: darker as it stands up from the page. */}
                     <div
                       data-shade
                       aria-hidden
@@ -605,12 +1057,14 @@ export function FlipBook({
                           : "linear-gradient(to left, rgba(15,14,30,0.20) 0%, rgba(255,255,255,0.10) 18%, rgba(15,14,30,0.04) 45%, rgba(15,14,30,0.28) 100%)",
                       }}
                     />
+                    {/* Light along a curl's fold (placed each frame). */}
+                    <div data-fold aria-hidden className="pointer-events-none absolute top-0 left-0 origin-top-left" style={{ opacity: 0 }} />
                   </div>
                 );
               }),
             )}
 
-            {/* Shadows thrown by a lifted leaf onto the page below it. */}
+            {/* Shadows thrown by a swinging board onto the page below it. */}
             <div
               ref={shadowRightRef}
               aria-hidden
@@ -623,6 +1077,10 @@ export function FlipBook({
               className="pointer-events-none absolute inset-y-0 left-0 w-1/2 origin-right"
               style={{ zIndex: 2, opacity: 0 }}
             />
+            {/* The shadow of curling paper on the page it uncovers. */}
+            <div aria-hidden className="pointer-events-none absolute inset-y-0 left-1/2 w-1/2 overflow-hidden" style={{ zIndex: 2 }}>
+              <div ref={curlShadowRef} className="absolute top-0 left-0 origin-top-left" style={{ opacity: 0 }} />
+            </div>
           </div>
 
           {overlay && (
@@ -637,7 +1095,7 @@ export function FlipBook({
             </div>
           )}
 
-          {cornerHints && !reduceMotion && (
+          {cornerHints && !reduceMotion && !single && (
             <>
               {shown < last && (
                 <Corner side="right" region={[regionL, regionR]} onEnter={() => peek(1)} onLeave={unpeek} onTurn={() => turnFromCorner(1)} />
@@ -654,7 +1112,7 @@ export function FlipBook({
 }
 
 /** The stacked edges of the pages not on show, beside the outer edge of a page. */
-function PageEdges({ side, px }: { side: BookSide; px: number }) {
+function PageEdges({ side, px: width }: { side: BookSide; px: number }) {
   return (
     <div
       aria-hidden
@@ -663,7 +1121,7 @@ function PageEdges({ side, px }: { side: BookSide; px: number }) {
         side === "left" ? "right-full rounded-l-[3px]" : "left-full rounded-r-[3px]",
       )}
       style={{
-        width: px,
+        width,
         background:
           "repeating-linear-gradient(to right, #ece7dc 0px, #ece7dc 1px, #fbf8f2 1px, #fbf8f2 2px)",
         boxShadow: "0 1px 0 rgba(15,14,30,0.12), inset 0 0 0 0.5px rgba(15,14,30,0.10)",

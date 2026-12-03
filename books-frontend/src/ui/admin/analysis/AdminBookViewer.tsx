@@ -13,7 +13,7 @@
  * This file pulls in the page renderer (Konva and friends), so it is loaded on
  * demand by the preview modal rather than with the rest of the admin.
  */
-import { Component, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AlertTriangle, ChevronLeft, ChevronRight, Info } from "lucide-react";
 import type { BookPreview } from "../../../core/analytics/library";
 import { bookPictureSource, prefetchBookPicture } from "../../../state/adminLibraryStore";
@@ -21,6 +21,7 @@ import { useAppConfigStore } from "../../../state/appConfigStore";
 import { BlobSourceProvider } from "../../hooks/useBlobUrl";
 import { cn } from "../../lib/cn";
 import { BookFlipView } from "../../studio/BookPreview";
+import type { FlipBookHandle } from "../../book/FlipBook";
 import { PreviewSourceProvider } from "../../studio/previewSource";
 import { displayEntries } from "../../studio/spreadModel";
 import { prepareBookView } from "./bookViewModel";
@@ -60,6 +61,7 @@ function Viewer({ book }: { book: BookPreview }) {
   const [index, setIndex] = useState(0);
   const at = Math.min(index, Math.max(0, count - 1));
   const disp = displays[at];
+  const bookRef = useRef<FlipBookHandle>(null);
   const go = (next: number) => {
     if (next < 0 || next >= count || next === at) return;
     setIndex(next);
@@ -69,8 +71,8 @@ function Viewer({ book }: { book: BookPreview }) {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
       if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
-      if (event.key === "ArrowLeft") setIndex((i) => Math.max(0, Math.min(i, count - 1) - 1));
-      if (event.key === "ArrowRight") setIndex((i) => Math.min(count - 1, Math.min(i, count - 1) + 1));
+      if (event.key === "ArrowLeft") bookRef.current?.step(-1);
+      if (event.key === "ArrowRight") bookRef.current?.step(1);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -104,11 +106,11 @@ function Viewer({ book }: { book: BookPreview }) {
           </div>
 
           <div className="relative flex items-center gap-2 rounded-2xl bg-ink-900/90 p-2 sm:p-3">
-            <Arrow dir="left" disabled={at === 0} onClick={() => go(at - 1)} />
+            <Arrow dir="left" disabled={at === 0} onClick={() => (bookRef.current ? bookRef.current.step(-1) : go(at - 1))} />
             <div className="flex h-[min(58vh,560px)] min-h-[240px] min-w-0 flex-1 items-center justify-center">
-              <BookFlipView displays={displays} index={at} onIndex={go} tone="dark" inset={10} label={book.title || "Book"} />
+              <BookFlipView ref={bookRef} displays={displays} index={at} onIndex={go} tone="dark" inset={10} label={book.title || "Book"} />
             </div>
-            <Arrow dir="right" disabled={at >= count - 1} onClick={() => go(at + 1)} />
+            <Arrow dir="right" disabled={at >= count - 1} onClick={() => (bookRef.current ? bookRef.current.step(1) : go(at + 1))} />
           </div>
 
           <div className="flex max-w-full items-center justify-start gap-1 overflow-x-auto pb-1 sm:justify-center">

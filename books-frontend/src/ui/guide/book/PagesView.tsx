@@ -6,7 +6,7 @@
  * change is about. Double-click (or the small open control) opens page focus
  * for direct edits.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence } from "framer-motion";
 import { BookOpen, ChevronLeft, ChevronRight, Maximize2, Pencil, Plus, SquareDashedMousePointer } from "lucide-react";
 import { sameTarget } from "../../../core/guide/target";
@@ -17,6 +17,7 @@ import { illustrationActionFor, redrawUnits, startRedraw } from "../../../state/
 import { useChatStudio } from "../../../state/chatStudio";
 import { useJobsStore } from "../../../state/jobsStore";
 import { BookFlipView, BookReader, usePrefetchAround } from "../../studio/BookPreview";
+import type { FlipBookHandle } from "../../book/FlipBook";
 import { type DisplaySpread } from "../../studio/spreadModel";
 import { addPicturePage } from "../../studio/pagePlanOps";
 import { RecentlyRemoved } from "../../studio/RecentlyRemoved";
@@ -75,17 +76,21 @@ export function PagesView({
   // The pictures of the spreads either side, fetched ahead so a turn never waits on them.
   usePrefetchAround(displays, at, 2);
   const [reading, setReading] = useState(false);
+  // Arrows and keys go page by page when the book shows one page at a time.
+  const bookRef = useRef<FlipBookHandle>(null);
+  const step = (dir: 1 | -1) => (bookRef.current ? bookRef.current.step(dir) : onIndex(at + dir));
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
       if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
       if (reading) return;
-      if (event.key === "ArrowLeft") onIndex(Math.max(0, at - 1));
-      if (event.key === "ArrowRight") onIndex(Math.min(total - 1, at + 1));
+      if (event.key === "ArrowLeft") step(-1);
+      if (event.key === "ArrowRight") step(1);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `step` reads the latest `at`
   }, [at, total, onIndex, reading]);
 
   if (!disp) return null;
@@ -119,8 +124,9 @@ export function PagesView({
     <div className="@container relative flex h-full">
     <div className="flex h-full min-w-0 flex-1 flex-col">
       <div className="relative flex min-h-0 flex-1 items-center justify-center p-1 sm:p-1.5">
-        <Arrow side="left" disabled={at === 0} label={t("previousPage")} onClick={() => onIndex(at - 1)} />
+        <Arrow side="left" disabled={at === 0} label={t("previousPage")} onClick={() => step(-1)} />
         <BookFlipView
+          ref={bookRef}
           displays={displays}
           index={at}
           onIndex={onIndex}
@@ -243,7 +249,7 @@ export function PagesView({
             </div>
           }
         />
-        <Arrow side="right" disabled={at >= total - 1} label={t("nextPage")} onClick={() => onIndex(at + 1)} />
+        <Arrow side="right" disabled={at >= total - 1} label={t("nextPage")} onClick={() => step(1)} />
       </div>
       {canEditPages ? (
         <div className="flex shrink-0 flex-wrap items-center justify-center gap-1.5 px-4 pb-1">

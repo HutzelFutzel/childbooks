@@ -19,7 +19,7 @@ import { prefetchBlob } from "../../state/blobs";
 import { PageStage } from "../design/PageStage";
 import { useBlobUrl } from "../hooks/useBlobUrl";
 import { defaultIllustrationFocus, type DesignPage } from "../design/designInit";
-import { Endpaper, FlipBook, type BookSide, type FlipBookProps } from "../book/FlipBook";
+import { Endpaper, FlipBook, type BookSide, type FlipBookHandle, type FlipBookProps, type TurnStyle } from "../book/FlipBook";
 import { cn } from "../lib/cn";
 import { useStudio } from "./StudioContext";
 import { usePreviewSource } from "./previewSource";
@@ -156,8 +156,13 @@ export const SpreadPage = memo(function SpreadPage({ disp, side }: { disp: Displ
 
 export type BookFlipViewProps = Omit<
   FlipBookProps,
-  "count" | "renderPage" | "pageAspect" | "closedFront" | "closedBack"
+  "count" | "renderPage" | "pageAspect" | "closedFront" | "closedBack" | "skipInSingle"
 > & { displays: readonly DisplaySpread[] };
+
+/** Single-page reading passes over the plain inside of a cover board. */
+function insideOfBoard(disp: DisplaySpread | undefined, side: BookSide): boolean {
+  return !!disp && !disp.cover && disp.kind === "pair" && disp[side].kind === "edge";
+}
 
 /** The display spreads in the page-turning book. */
 export function BookFlipView({ displays, ...rest }: BookFlipViewProps) {
@@ -169,9 +174,14 @@ export function BookFlipView({ displays, ...rest }: BookFlipViewProps) {
     },
     [displays],
   );
+  const skipInSingle = useCallback(
+    (spread: number, side: BookSide) => insideOfBoard(displays[spread], side),
+    [displays],
+  );
   return (
     <FlipBook
       {...rest}
+      skipInSingle={skipInSingle}
       count={displays.length}
       pageAspect={bookPageAspect(displays)}
       renderPage={renderPage}
@@ -203,6 +213,16 @@ export function usePrefetchAround(displays: readonly DisplaySpread[], at: number
 // Full-screen reading
 // ---------------------------------------------------------------------------
 
+const TURN_STYLE_KEY = "book-reader-turn-style";
+
+function readTurnStyle(): TurnStyle {
+  try {
+    return window.localStorage.getItem(TURN_STYLE_KEY) === "hinge" ? "hinge" : "curl";
+  } catch {
+    return "curl";
+  }
+}
+
 /** The book alone on a dark table: turn it by dragging, tapping a corner, or the keys. */
 export function BookReader({
   displays,
@@ -227,14 +247,25 @@ export function BookReader({
   onCloseRef.current = onClose;
 
   const go = useCallback((next: number) => setIndex(Math.min(Math.max(0, next), Math.max(0, count - 1))), [count]);
+  const bookRef = useRef<FlipBookHandle>(null);
+  const step = useCallback((dir: 1 | -1) => (bookRef.current ? bookRef.current.step(dir) : go(atRef.current + dir)), [go]);
+  const [turnStyle, setTurnStyle] = useState<TurnStyle>(() => readTurnStyle());
+  const chooseStyle = (next: TurnStyle) => {
+    setTurnStyle(next);
+    try {
+      window.localStorage.setItem(TURN_STYLE_KEY, next);
+    } catch {
+      // private mode: the choice lasts this visit
+    }
+  };
 
   useEffect(() => {
     const returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     closeRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onCloseRef.current(atRef.current);
-      else if (e.key === "ArrowRight" || e.key === "PageDown" || e.key === " ") go(atRef.current + 1);
-      else if (e.key === "ArrowLeft" || e.key === "PageUp") go(atRef.current - 1);
+      else if (e.key === "ArrowRight" || e.key === "PageDown" || e.key === " ") step(1);
+      else if (e.key === "ArrowLeft" || e.key === "PageUp") step(-1);
       else if (e.key === "Home") go(0);
       else if (e.key === "End") go(count - 1);
       else if (e.key === "Tab") {
@@ -266,7 +297,7 @@ export function BookReader({
       document.body.style.overflow = overflow;
       returnFocus?.focus();
     };
-  }, [count, go]);
+  }, [count, go, step]);
 
   usePrefetchAround(displays, at, 2);
 
@@ -313,6 +344,29 @@ export function BookReader({
         <span className="truncate text-xs text-white/55" aria-live="polite">
           {disp?.label}
         </span>
+        <div className="flex shrink-0 items-center gap-1">
+        <div role="radiogroup" aria-label="Pages" className="hidden items-center rounded-lg bg-white/10 p-0.5 text-[11px] font-medium sm:flex">
+          {(
+            [
+              ["curl", "Soft pages"],
+              ["hinge", "Stiff pages"],
+            ] as const
+          ).map(([value, text]) => (
+            <button
+              key={value}
+              type="button"
+              role="radio"
+              aria-checked={turnStyle === value}
+              onClick={() => chooseStyle(value)}
+              className={cn(
+                "rounded-md px-2.5 py-1 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white",
+                turnStyle === value ? "bg-white text-ink-900" : "text-white/70 hover:text-white",
+              )}
+            >
+              {text}
+            </button>
+          ))}
+        </div>
         <button
           ref={closeRef}
           type="button"
@@ -322,19 +376,22 @@ export function BookReader({
         >
           <X className="size-5" />
         </button>
+        </div>
       </div>
 
       <div className="relative flex min-h-0 flex-1 items-center justify-center px-2 sm:px-16">
         <BookFlipView
+          ref={bookRef}
           displays={displays}
           index={at}
           onIndex={go}
           tone="dark"
           inset={20}
+          turnStyle={turnStyle}
           label="Book"
         />
-        <ReaderArrow side="left" disabled={at === 0} onClick={() => go(at - 1)} />
-        <ReaderArrow side="right" disabled={at >= count - 1} onClick={() => go(at + 1)} />
+        <ReaderArrow side="left" disabled={at === 0} onClick={() => step(-1)} />
+        <ReaderArrow side="right" disabled={at >= count - 1} onClick={() => step(1)} />
       </div>
 
       <div className="flex shrink-0 flex-col items-center gap-2 px-4 pt-1 pb-[max(1rem,env(safe-area-inset-bottom))]">
