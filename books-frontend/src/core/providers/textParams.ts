@@ -151,15 +151,19 @@ export function resetLearnedTextCapabilities(): void {
 
 // ---- Wire mapping --------------------------------------------------------------------------
 
-/** Gemini 3 thinking levels. Our upper levels have no Gemini equivalent beyond `high`. */
+/**
+ * Gemini 3+ thinking levels. `xhigh` exists on Gemini 4 Neon and Hydrogen; a
+ * model without it never gets it, because the level is clamped to the model's
+ * own list first. Nothing above `xhigh` exists.
+ */
 const GEMINI_LEVEL: Record<ReasoningEffort, string> = {
   none: "minimal",
   minimal: "minimal",
   low: "low",
   medium: "medium",
   high: "high",
-  xhigh: "high",
-  max: "high",
+  xhigh: "xhigh",
+  max: "xhigh",
 };
 
 /** Gemini 2.5 thinking budgets in tokens (24 576 is the Flash ceiling). */

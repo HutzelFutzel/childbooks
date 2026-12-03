@@ -130,6 +130,19 @@ const hasTemperature = (model: string, params: TextCallParams) => "temperature" 
   check((budget("gemini-2.5-pro", "none") ?? 0) > 0, "Gemini 2.5 Pro was sent a zero thinking budget.");
   check(google("gemini-2.0-flash", { reasoning: "high" }).thinkingConfig === undefined, "A model without thinking was sent a thinking setting.");
   check(google("gemini-3.8-flash", { reasoning: "low", temperature: 0.7 }).temperature === 0.7, "Gemini lost its temperature.");
+
+  // Gemini 4: `low` is the floor (`minimal` is an error), sampling is removed,
+  // and only Neon and Hydrogen take `xhigh`.
+  check(level("gemini-4-hydrogen", "none") === "low", "`minimal` reached Gemini 4 Hydrogen.");
+  check(level("gemini-4-carbon", "minimal") === "low", "`minimal` reached Gemini 4 Carbon.");
+  check(level("gemini-4-neon", "xhigh") === "xhigh", "Gemini 4 Neon lost `xhigh`.");
+  check(level("gemini-4-hydrogen", "max") === "xhigh", "Gemini 4 Hydrogen was not sent its highest level.");
+  check(level("gemini-4-argon", "xhigh") === "high", "`xhigh` reached Gemini 4 Argon.");
+  check(level("gemini-3.1-pro-preview", "xhigh") === "high", "`xhigh` reached Gemini 3.");
+  check(
+    !("temperature" in google("gemini-4-hydrogen", { reasoning: "low", temperature: 0.7 })),
+    "temperature reached Gemini 4.",
+  );
 }
 
 // --- What nobody wrote down is learned from the API, once ------------------------------------------
@@ -321,5 +334,5 @@ if (failures.length) {
   for (const f of failures) console.error(`  - ${f}`);
   process.exitCode = 1;
 } else {
-  console.log(`✓ Text-model compatibility: ${cases} checks hold (GPT-4 → GPT-7, Gemini 2.5 → 3.8, GPT Image 2.6, publish gate)`);
+  console.log(`✓ Text-model compatibility: ${cases} checks hold (GPT-4 → GPT-7, Gemini 2.5 → 4, GPT Image 2.6, publish gate)`);
 }
