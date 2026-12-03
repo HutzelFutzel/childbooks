@@ -41,6 +41,14 @@ export interface OrderPaymentView {
   printPrepEligible?: boolean;
   checkoutFiles?: { interior?: string; cover?: string } | null;
   placedFiles?: { interior?: string; cover?: string } | null;
+  /** Only for an order of several versions: each version's own files. */
+  versions?: {
+    productSku: string;
+    copies: number;
+    pageCount: number;
+    checkoutFiles: { interior?: string; cover?: string } | null;
+    placedFiles: { interior?: string; cover?: string } | null;
+  }[];
   /** Who and where the order ships to, as it will be sent to the printer. */
   recipient?: OrderRecipientView | null;
   /** An admin's test order: nothing was charged. */

@@ -10,12 +10,15 @@
 import assert from "node:assert/strict";
 import {
   QuoteArithmeticError,
+  allocateMinor,
   bookChargeLine,
+  bookChargeLines,
   canonicalDigitalInputs,
   canonicalQuoteInputs,
   composeQuoteLines,
   fromMinorUnits,
   minorStep,
+  quoteInputItems,
   quoteProblems,
   toMinorUnits,
   type DigitalQuoteInputs,
@@ -260,6 +263,126 @@ for (const [label, other] of [
   ["kind", { ...digital, kind: "ebook" as const }],
 ] as const) {
   check(canonicalDigitalInputs(digital) !== canonicalDigitalInputs(other), `a different ${label} is a different purchase`);
+}
+
+// ---------------------------------------------------------------------------------------------
+section("an order of several versions: one books line, split to the cent, one shipment");
+
+{
+  // A hardcover and a paperback: €41.99 × 2 and €24.99 × 1, €11.68 shipping, 10% off.
+  const mixed = composeQuoteLines({
+    currency: "EUR",
+    items: [
+      { printSku: "HC", copies: 2, listUnitMinor: 4199 },
+      { printSku: "PB", copies: 1, listUnitMinor: 2499 },
+    ],
+    listShippingMinor: 1168,
+    discount: { kind: "percent", percentOff: 10 },
+    taxBehavior: "inclusive",
+    taxMinor: 0,
+  });
+  check(mixed.copies === 3 && mixed.listItemsMinor === 10897, "three copies, €108.97 of books");
+  check(mixed.listUnitMinor === 0, "a mixed order has no single unit price");
+  check(mixed.discountMinor === 1090 && mixed.itemsMinor === 9807, "10% is taken once, off the whole books line");
+  check(mixed.items?.length === 2 && mixed.items[0].itemsMinor + mixed.items[1].itemsMinor === mixed.itemsMinor, "the versions add up to the books line");
+  check(mixed.shippingMinor === 1168, "shipping is charged once for the parcel");
+  check(quoteProblems(mixed).length === 0, "the mixed order is sound");
+  const charges = bookChargeLines(mixed);
+  check(charges.length === 2 && charges.reduce((sum, c) => sum + c.quantity * c.unitAmountMinor, 0) === mixed.itemsMinor, "Stripe's lines multiply out to the books charge");
+
+  // One version through `items` is exactly the single-version order.
+  const viaItems = composeQuoteLines({ ...base, items: [{ printSku: "HC", copies: 2, listUnitMinor: 4199 }], discount: { kind: "percent", percentOff: 50 } });
+  check(JSON.stringify(viaItems) === JSON.stringify(half), "one version via items is byte-for-byte the classic order");
+
+  // Damage is caught.
+  const broken = { ...mixed, items: mixed.items!.map((it, i) => (i === 0 ? { ...it, itemsMinor: it.itemsMinor + 1 } : it)) };
+  check(quoteProblems(broken).length > 0, "a version line that doesn't add up is refused");
+  check(quoteProblems({ ...mixed, items: [mixed.items![0]] }).length > 0, "a version list of one is refused");
+}
+
+{
+  const random = rng(31337);
+  const currencies = ["EUR", "USD", "GBP", "JPY", "ISK", "HUF", "CHF"];
+  for (let i = 0; i < 3000; i++) {
+    const currency = currencies[Math.floor(random() * currencies.length)];
+    const step = minorStep(currency);
+    const count = 2 + Math.floor(random() * 4);
+    const items = Array.from({ length: count }, (_, k) => ({
+      printSku: `SKU${k}`,
+      copies: 1 + Math.floor(random() * 6),
+      listUnitMinor: (100 + Math.floor(random() * 9000)) * step,
+    }));
+    const listShippingMinor = Math.floor(random() * 3000) * step;
+    const listItems = items.reduce((sum, it) => sum + it.copies * it.listUnitMinor, 0);
+    const roll = random();
+    const discount =
+      roll < 0.25
+        ? null
+        : roll < 0.55
+          ? { kind: "percent" as const, percentOff: Math.round(random() * 1000) / 10, capMinor: random() < 0.3 ? Math.floor(random() * listItems / step) * step : null }
+          : roll < 0.8
+            ? {
+                kind: "stack" as const,
+                entries: [
+                  { source: "plan" as const, label: "Plan", percentOff: Math.round(random() * 300) / 10, capMinor: null },
+                  { source: "coupon" as const, label: "Code", percentOff: Math.round(random() * 400) / 10, capMinor: null },
+                ],
+              }
+            : {
+                kind: "atCost" as const,
+                itemsMinor: Math.floor((random() * listItems) / step) * step,
+                shippingMinor: Math.floor((random() * listShippingMinor) / step) * step,
+              };
+    const taxBehavior = random() < 0.5 ? ("inclusive" as const) : ("exclusive" as const);
+    const lines = composeQuoteLines({ currency, items, listShippingMinor, discount, taxBehavior, taxMinor: 0 });
+    check(quoteProblems(lines).length === 0, `mixed case ${i} is sound: ${quoteProblems(lines).join("; ")}`);
+    const charged = bookChargeLines(lines);
+    check(
+      charged.length === count && charged.reduce((sum, c) => sum + c.quantity * c.unitAmountMinor, 0) === lines.itemsMinor,
+      `mixed case ${i}: Stripe's lines are the books charge`,
+    );
+    check(lines.items!.every((it) => it.itemsMinor % step === 0), `mixed case ${i}: every version is in whole ${currency} steps`);
+  }
+}
+
+{
+  const random = rng(99);
+  for (let i = 0; i < 2000; i++) {
+    const currency = ["EUR", "JPY", "HUF"][i % 3];
+    const step = minorStep(currency);
+    const total = Math.floor(random() * 100000) * step;
+    const weights = Array.from({ length: 1 + Math.floor(random() * 5) }, () => Math.floor(random() * 10000));
+    const parts = allocateMinor(total, weights, currency);
+    check(parts.reduce((a, b) => a + b, 0) === total, `split ${i} adds up`);
+    check(parts.every((p) => p >= 0 && p % step === 0), `split ${i} is whole steps`);
+    const weightSum = weights.reduce((a, b) => a + b, 0);
+    if (weightSum > 0) {
+      check(
+        parts.every((p, k) => Math.abs(p - (total * weights[k]) / weightSum) < step),
+        `split ${i} is within one step of proportional`,
+      );
+    }
+    check(JSON.stringify(allocateMinor(total, weights, currency)) === JSON.stringify(parts), `split ${i} is deterministic`);
+  }
+}
+
+{
+  const one: QuoteInputs = {
+    printSku: "HC",
+    copies: 2,
+    pages: 32,
+    shippingMethod: "Standard",
+    destinationCountry: "DE",
+    address: { line1: "A 1", line2: "", city: "Berlin", state: "", postalCode: "10115" },
+    couponCode: null,
+  };
+  const two: QuoteInputs = { ...one, items: [{ printSku: "HC", copies: 2, pages: 32 }, { printSku: "PB", copies: 1, pages: 32 }] };
+  check(canonicalQuoteInputs(one) !== canonicalQuoteInputs(two), "adding a version is a different order");
+  check(
+    canonicalQuoteInputs(two) !== canonicalQuoteInputs({ ...two, items: [two.items![0], { ...two.items![1], copies: 2 }] }),
+    "a version's copies are part of the order",
+  );
+  check(quoteInputItems(one).length === 1 && quoteInputItems(two).length === 2, "the versions read back from either shape");
 }
 
 console.log(`\n${passed} checks passed.`);

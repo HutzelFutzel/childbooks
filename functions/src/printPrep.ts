@@ -57,7 +57,8 @@ import { serverConfig } from "./config";
 import { recordFinanceEvent } from "./finance";
 import { log, withLogContext } from "./logs";
 import { recordProjectPrintPrepCost } from "./projects";
-import { getAdminPayment, type AdminPaymentRecord } from "./payments";
+import { getAdminPayment, planItems, type AdminPaymentRecord, type FulfillmentPlanItem } from "./payments";
+import { sharedInteriorPages } from "./checkoutFiles";
 import { padInteriorToPages, preflightPrintFiles } from "./printPreflight";
 import {
   JOB_HEARTBEATS,
@@ -232,11 +233,34 @@ export interface PrintPrepDoc {
   tiers: Record<string, number>;
   costUsd: number;
   files: { interior: string; cover: string } | null;
+  /**
+   * Every version of the book on the order, when there is more than one (a
+   * hardcover and a paperback). They share the interior and the upscaled
+   * pictures; each has its own cover and printed length. The top-level
+   * `coverKey`, `pages`, `printSku` and `baseSku` repeat the first.
+   */
+  versions?: PrepVersion[] | null;
+  /** The print-resolution files of every version, in order, once ready (with `versions`). */
+  versionFiles?: { interior: string; cover: string }[] | null;
   stepErrors: number;
   leaseUntil: number;
   /** A wake-up arrived while a step held the lease; run again when it releases. */
   wakeAgain: boolean;
   timeline: { at: number; message: string }[];
+}
+
+/** One version of the book a run prepares files for. */
+export interface PrepVersion {
+  coverKey: string;
+  pages: number;
+  printSku: string;
+  baseSku: string;
+}
+
+/** The versions a run prepares, whichever shape it was written in. */
+export function prepVersions(doc: Pick<PrintPrepDoc, "versions" | "coverKey" | "pages" | "printSku" | "baseSku">): PrepVersion[] {
+  if (doc.versions && doc.versions.length > 0) return doc.versions;
+  return [{ coverKey: doc.coverKey, pages: doc.pages, printSku: doc.printSku, baseSku: doc.baseSku }];
 }
 
 /** The run was settled by someone else mid-step; stop quietly. */
@@ -464,7 +488,13 @@ async function settlePrintPrep(
   paymentId: string,
   outcome: Outcome,
   reason: string | null,
-  opts: { place: boolean; files?: { interior: string; cover: string }; by?: string },
+  opts: {
+    place: boolean;
+    files?: { interior: string; cover: string };
+    /** Every version's files, for a run with `versions`. */
+    versionFiles?: { interior: string; cover: string }[];
+    by?: string;
+  },
 ): Promise<boolean> {
   const now = Date.now();
   const doc = await db().runTransaction(async (tx) => {
@@ -485,6 +515,7 @@ async function settlePrintPrep(
       updatedAt: now,
       reason: reason ? reason.slice(0, 500) : null,
       files: opts.files ?? null,
+      versionFiles: opts.versionFiles ?? null,
       leaseUntil: 0,
       wakeAgain: false,
       timeline: [...(cur.timeline ?? []), { at: now, message: message.slice(0, 300) }].slice(-TIMELINE_MAX),
@@ -614,7 +645,14 @@ function countTiers(images: PrintPrepImageDoc[]): Record<string, number> {
 
 export type PlacementFiles =
   | { wait: true }
-  | { wait: false; files: { interior?: string; cover?: string }; printResolution: boolean };
+  | {
+      wait: false;
+      /** The first (or only) version's files. */
+      files: { interior?: string; cover?: string };
+      /** Every version's files, in order, for an order of several versions. */
+      itemFiles?: { interior?: string; cover?: string }[];
+      printResolution: boolean;
+    };
 
 /**
  * Which files to place an order with — or to wait, because print-resolution
@@ -624,9 +662,17 @@ export type PlacementFiles =
  */
 export async function printFilesForPlacement(payment: AdminPaymentRecord): Promise<PlacementFiles> {
   const plan = payment.fulfillment;
-  const standard: PlacementFiles = { wait: false, files: plan?.sourceFileUrls ?? {}, printResolution: false };
+  const items = plan ? planItems(plan) : [];
+  const standard: PlacementFiles = {
+    wait: false,
+    files: plan?.sourceFileUrls ?? {},
+    ...(items.length > 1 ? { itemFiles: items.map((i) => i.sourceFileUrls ?? {}) } : {}),
+    printResolution: false,
+  };
   try {
     if (!plan?.printPrep) return standard;
+    // Every version must be re-renderable from the same book, or none is prepared.
+    if (items.some((i) => !i.printPrep || i.printPrep.fingerprint !== plan.printPrep!.fingerprint)) return standard;
     // A replacement job goes out with the files that were verified at checkout.
     if (payment.rejectedOrderIds.length > 0) return standard;
 
@@ -659,9 +705,8 @@ export async function printFilesForPlacement(payment: AdminPaymentRecord): Promi
 /** The order was paid before its files existed: they are rendered after payment (status `pages`). */
 function standardFilesPending(payment: AdminPaymentRecord): boolean {
   const plan = payment.fulfillment;
-  return Boolean(
-    plan?.printPrep?.documents?.length && (!plan.sourceFileUrls?.interior || !plan.sourceFileUrls?.cover),
-  );
+  if (!plan?.printPrep?.documents?.length) return false;
+  return planItems(plan).some((i) => !i.sourceFileUrls?.interior || !i.sourceFileUrls?.cover);
 }
 
 /** How long the standard files may take after payment before the order is flagged instead. */
@@ -669,6 +714,13 @@ const PAGES_DEADLINE_MS = 30 * 60_000;
 
 async function gateOn(doc: PrintPrepDoc, standard: PlacementFiles): Promise<PlacementFiles> {
   if (doc.status === "ready" && doc.files) {
+    const versions = prepVersions(doc);
+    if (versions.length > 1) {
+      // Print-resolution files for some versions and not others would print
+      // one book two ways on one order: all of them, or the standard files.
+      if (doc.versionFiles?.length !== versions.length) return standard;
+      return { wait: false, files: doc.files, itemFiles: doc.versionFiles, printResolution: true };
+    }
     return { wait: false, files: doc.files, printResolution: true };
   }
   if (!doc.active) return standard;
@@ -689,6 +741,16 @@ async function settlePastDeadline(doc: PrintPrepDoc, place: boolean): Promise<vo
 
 async function startPrintPrep(payment: AdminPaymentRecord, settings: PrintPrepSettings): Promise<boolean> {
   const recipe = payment.fulfillment!.printPrep!;
+  const items = planItems(payment.fulfillment!);
+  const versions: PrepVersion[] | null =
+    items.length > 1
+      ? items.map((i) => ({
+          coverKey: i.printPrep!.coverKey,
+          pages: i.printPrep!.pages,
+          printSku: i.printPrep!.printSku,
+          baseSku: i.printPrep!.baseSku,
+        }))
+      : null;
   const now = Date.now();
   const startedAt = Math.min(now, payment.paidAt ?? now);
   const pages = standardFilesPending(payment);
@@ -727,6 +789,8 @@ async function startPrintPrep(payment: AdminPaymentRecord, settings: PrintPrepSe
     tiers: {},
     costUsd: 0,
     files: null,
+    versions,
+    versionFiles: null,
     stepErrors: 0,
     leaseUntil: 0,
     wakeAgain: false,
@@ -838,10 +902,63 @@ async function step(doc: PrintPrepDoc): Promise<void> {
 }
 
 function documentsFor(doc: PrintPrepDoc, requests: Record<string, DocumentRequest>): DocumentRequest[] | null {
-  const cover = requests[doc.coverKey];
-  if (!cover) return null;
-  const interior: DocumentRequest = requests[doc.interiorKey] ?? { kind: "interior", padToPages: doc.pages };
-  return [interior, cover];
+  const versions = prepVersions(doc);
+  const covers: DocumentRequest[] = [];
+  for (const v of versions) {
+    const cover = requests[v.coverKey];
+    if (!cover) return null;
+    covers.push(cover);
+  }
+  // One version: the interior as it was rendered for the order. Several: the
+  // shared interior at the shortest version's length, padded per version later.
+  const interior: DocumentRequest =
+    versions.length > 1
+      ? { kind: "interior", padToPages: sharedInteriorPages(versions) }
+      : (requests[doc.interiorKey] ?? { kind: "interior", padToPages: doc.pages });
+  return [interior, ...covers];
+}
+
+/**
+ * Pad the shared interior to each version's length and put every version
+ * through the print check. The files per version in order, or the first
+ * version's problems that failed.
+ */
+async function checkVersionFiles(
+  doc: PrintPrepDoc,
+  interiorRaw: string,
+  covers: string[],
+): Promise<{ ok: true; files: { interior: string; cover: string }[] } | { ok: false; problems: string[] }> {
+  const versions = prepVersions(doc);
+  const files: { interior: string; cover: string }[] = [];
+  for (const [i, v] of versions.entries()) {
+    const interior = await padInteriorToPages(interiorRaw, v.pages);
+    const problems = await preflightPrintFiles({
+      interiorUrl: interior,
+      coverUrl: covers[i],
+      printSku: v.printSku,
+      baseSku: v.baseSku,
+      pages: v.pages,
+    });
+    if (problems.length > 0) {
+      return { ok: false, problems: versions.length > 1 ? problems.map((p) => `${v.printSku}: ${p}`) : problems };
+    }
+    files.push({ interior, cover: covers[i] });
+  }
+  return { ok: true, files };
+}
+
+/** Write the standard files every version now has onto the order's plan. */
+async function recordStandardFiles(doc: PrintPrepDoc, files: { interior: string; cover: string }[]): Promise<void> {
+  const fulfillment: Record<string, unknown> = { sourceFileUrls: files[0] };
+  if (files.length > 1) {
+    const payment = await getAdminPayment(doc.paymentId);
+    const items: FulfillmentPlanItem[] = payment?.fulfillment ? planItems(payment.fulfillment) : [];
+    if (items.length !== files.length) throw new Error("the order's versions changed under print preparation");
+    fulfillment.items = items.map((item, i) => ({ ...item, sourceFileUrls: files[i] }));
+  }
+  await db()
+    .doc(`payments/${doc.paymentId}`)
+    .set(clean({ fulfillment }), { merge: true });
 }
 
 /**
@@ -857,11 +974,11 @@ async function pagesStep(doc: PrintPrepDoc, settings: PrintPrepSettings): Promis
     return;
   }
   // Rendered by this run, or by an order of the same version in the meantime.
-  const [interiorRaw, cover] = await Promise.all([
+  const [interiorRaw, ...covers] = await Promise.all([
     cachedDocumentUrl(doc.uid, doc.fingerprint, doc.interiorKey),
-    cachedDocumentUrl(doc.uid, doc.fingerprint, doc.coverKey),
+    ...prepVersions(doc).map((v) => cachedDocumentUrl(doc.uid, doc.fingerprint, v.coverKey)),
   ]);
-  if (!interiorRaw || !cover) {
+  if (!interiorRaw || covers.some((c) => !c)) {
     const job = doc.renderJobId ? await readPrintRenderJob(doc.uid, doc.renderJobId) : null;
     const alive = job && (job.status === "pending" || job.status === "running") && Date.now() - job.updatedAt < RENDER_STALL_MS;
     if (alive) return;
@@ -891,24 +1008,15 @@ async function pagesStep(doc: PrintPrepDoc, settings: PrintPrepSettings): Promis
     return;
   }
 
-  const interior = await padInteriorToPages(interiorRaw, doc.pages);
-  const problems = await preflightPrintFiles({
-    interiorUrl: interior,
-    coverUrl: cover,
-    printSku: doc.printSku,
-    baseSku: doc.baseSku,
-    pages: doc.pages,
-  });
-  if (problems.length > 0) {
-    await settlePrintPrep(doc.paymentId, "failed", `the print files failed the print check: ${problems.join("; ")}`, {
+  const checked = await checkVersionFiles(doc, interiorRaw, covers as string[]);
+  if (!checked.ok) {
+    await settlePrintPrep(doc.paymentId, "failed", `the print files failed the print check: ${checked.problems.join("; ")}`, {
       place: true,
     });
     return;
   }
   // From here on they are the order's standard files, exactly as if checkout had found them.
-  await db()
-    .doc(`payments/${doc.paymentId}`)
-    .set({ fulfillment: { sourceFileUrls: { interior, cover } } }, { merge: true });
+  await recordStandardFiles(doc, checked.files);
   if (!settings.enabled) {
     await settlePrintPrep(doc.paymentId, "skipped", "print preparation is switched off", { place: true });
     return;
@@ -1124,32 +1232,29 @@ async function renderingStep(doc: PrintPrepDoc): Promise<void> {
 async function verifyingStep(doc: PrintPrepDoc): Promise<void> {
   const fp = doc.hiresFingerprint;
   if (!fp) throw new Error("the run has no print-resolution render");
-  const [interiorRaw, cover] = await Promise.all([
+  const [interiorRaw, ...covers] = await Promise.all([
     cachedDocumentUrl(doc.uid, fp, doc.interiorKey),
-    cachedDocumentUrl(doc.uid, fp, doc.coverKey),
+    ...prepVersions(doc).map((v) => cachedDocumentUrl(doc.uid, fp, v.coverKey)),
   ]);
-  if (!interiorRaw || !cover) {
+  if (!interiorRaw || covers.some((c) => !c)) {
     await settlePrintPrep(doc.paymentId, "fallback", "the print-resolution render finished without its documents", {
       place: true,
     });
     return;
   }
-  // The same two calls the checkout made on the standard files.
-  const interior = await padInteriorToPages(interiorRaw, doc.pages);
-  const problems = await preflightPrintFiles({
-    interiorUrl: interior,
-    coverUrl: cover,
-    printSku: doc.printSku,
-    baseSku: doc.baseSku,
-    pages: doc.pages,
-  });
-  if (problems.length > 0) {
-    await settlePrintPrep(doc.paymentId, "fallback", `the print-resolution files failed the print check: ${problems.join("; ")}`, {
+  // The same two calls the checkout made on the standard files, for every version.
+  const checked = await checkVersionFiles(doc, interiorRaw, covers as string[]);
+  if (!checked.ok) {
+    await settlePrintPrep(doc.paymentId, "fallback", `the print-resolution files failed the print check: ${checked.problems.join("; ")}`, {
       place: true,
     });
     return;
   }
-  await settlePrintPrep(doc.paymentId, "ready", null, { place: true, files: { interior, cover } });
+  await settlePrintPrep(doc.paymentId, "ready", null, {
+    place: true,
+    files: checked.files[0],
+    ...(checked.files.length > 1 ? { versionFiles: checked.files } : {}),
+  });
 }
 
 // ---- One picture ----------------------------------------------------------------------
