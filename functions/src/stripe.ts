@@ -32,6 +32,7 @@ import {
 import { parseDocuments } from "./renderJobs";
 import { snapshotBookForOrder } from "./orderSnapshots";
 import { padInteriorToPages, preflightPrintFiles } from "./printPreflight";
+import { documentsForVersions } from "./checkoutFiles";
 import {
   orderProducts,
   resolveOrderLines,
@@ -1541,6 +1542,22 @@ interface BuildQuoteArgs {
 }
 
 /**
+ * The versions part of a quote's identity: the first version at the top level
+ * (exactly what a single-version order always had) and, for an order of
+ * several, every version under `items`. One definition for the quote and the
+ * checkout that must match it.
+ */
+function versionQuoteInputs(lines: readonly RetailLine[]): Pick<QuoteInputs, "printSku" | "copies" | "pages" | "items"> {
+  const first = lines[0];
+  return {
+    printSku: first.printSku,
+    copies: first.copies,
+    pages: first.pages,
+    ...(lines.length > 1 ? { items: lines.map((l) => ({ printSku: l.printSku, copies: l.copies, pages: l.pages })) } : {}),
+  };
+}
+
+/**
  * Decide what this order costs — once — and write it down.
  *
  * Everything a customer can be shown or charged for a print order comes from
@@ -1654,10 +1671,7 @@ async function buildPrintQuote(args: BuildQuoteArgs): Promise<PrintQuoteRecord> 
       ? { reason: "no_headroom" as CouponRejectionReason, message: describeRejection("no_headroom") }
       : null;
   const inputs: QuoteInputs = {
-    printSku,
-    copies: mixed ? orderLines[0].copies : copies,
-    pages,
-    ...(mixed ? { items: orderLines.map((l) => ({ printSku: l.printSku, copies: l.copies, pages: l.pages })) } : {}),
+    ...versionQuoteInputs(orderLines),
     shippingMethod: args.shippingMethod,
     destinationCountry,
     address: {
@@ -2618,14 +2632,14 @@ export function registerStripeUserRoutes(app: Express): void {
         return;
       }
       const orderLines = resolvedLines.lines;
-      // An order of several versions needs every version's print files made and
-      // prepared for print, and both of those are still one book per order. The
-      // quote already prices them together; paying waits for the files side.
-      if (orderLines.length > 1) {
-        clientError(res, "Ordering several versions of a book together isn't available yet. Please order them one at a time.");
+      const mixed = orderLines.length > 1;
+      // Several versions print from the server's render of the book: each needs
+      // its own cover, which only the render can lay out. Uploaded files are one
+      // interior and one cover, so they can only ever be a single version.
+      if (mixed && (!body.fingerprint || body.assets?.length)) {
+        clientError(res, "Your book needs to be prepared for printing again. Please close this and try ordering once more.");
         return;
       }
-      const { product, variant, printSku, copies, pages } = orderLines[0];
 
       // Resolve the buyer's plan once — it drives both the access gate and the
       // subscriber print discount below.
@@ -2657,16 +2671,18 @@ export function registerStripeUserRoutes(app: Express): void {
       ) as CurrencyCode;
       // Checked before the uploads below purely to save the round trip;
       // `createPrintCheckout` re-checks and is the binding one.
-      const refusal = await shippingRefusal(product, {
-        country: destinationCountry,
-        region: recipient.address.stateOrCounty ?? undefined,
-        method: body.shippingMethod,
-        stage: "order",
-        taxId: recipient.address.taxId,
-      });
-      if (refusal) {
-        clientError(res, refusal);
-        return;
+      for (const orderProduct of orderProducts(orderLines)) {
+        const refusal = await shippingRefusal(orderProduct, {
+          country: destinationCountry,
+          region: recipient.address.stateOrCounty ?? undefined,
+          method: body.shippingMethod,
+          stage: "order",
+          taxId: recipient.address.taxId,
+        });
+        if (refusal) {
+          clientError(res, refusal);
+          return;
+        }
       }
 
       // The price is a quote the customer was shown. Prove this order is the one
@@ -2674,9 +2690,7 @@ export function registerStripeUserRoutes(app: Express): void {
       // stale or foreign quote is a 409 that makes the dialog show a fresh price,
       // not a payment page for an amount nobody approved.
       const quoteInputs: QuoteInputs = {
-        printSku,
-        copies,
-        pages,
+        ...versionQuoteInputs(orderLines),
         shippingMethod: body.shippingMethod,
         destinationCountry,
         address: {
@@ -2703,33 +2717,40 @@ export function registerStripeUserRoutes(app: Express): void {
       // A cached render is preferred over anything the client sent: it was
       // assembled server-side from the same rasters the digital edition uses,
       // so reusing it is both cheaper and the only way the two editions stay
-      // identical for a book that hasn't changed.
-      let sourceFileUrls: { interior?: string; cover?: string } = {};
+      // identical for a book that hasn't changed. One interior serves every
+      // version; each version has its own cover (see `checkoutFiles`).
+      const interiorKey = documentKey("interior");
+      const coverKeyOf = (l: { printSku: string; pages: number }) => documentKey("cover", { sku: l.printSku, pages: l.pages });
+      let cachedInterior: string | null = null;
+      let cachedCovers: (string | null)[] = orderLines.map(() => null);
       if (body.fingerprint) {
-        const [interior, cover] = await Promise.all([
-          cachedDocumentUrl(uid, body.fingerprint, documentKey("interior")),
-          cachedDocumentUrl(uid, body.fingerprint, documentKey("cover", { sku: printSku, pages })),
+        [cachedInterior, ...cachedCovers] = await Promise.all([
+          cachedDocumentUrl(uid, body.fingerprint, interiorKey),
+          ...orderLines.map((l) => cachedDocumentUrl(uid, body.fingerprint!, coverKeyOf(l))),
         ]);
-        if (interior) sourceFileUrls.interior = interior;
-        if (cover) sourceFileUrls.cover = cover;
       }
       const serverRendered = Boolean(body.fingerprint) && !(body.assets?.length);
 
       // Files that don't exist yet aren't waited for: the customer pays now and
       // print preparation renders them after payment (its `pages` stage) from
-      // the request below. Files that DO exist are still checked before charging.
+      // the request below — every version's, in one render. Files that DO exist
+      // are still checked before charging.
       let filesAfterPayment: DocumentRequest[] | null = null;
-      if (serverRendered && !(sourceFileUrls.interior && sourceFileUrls.cover)) {
-        const requested = parseDocuments(body.documents);
-        const interior = requested.find((d) => d.kind === "interior");
-        const cover = requested.find((d) => d.kind === "cover");
-        if (!interior || interior.padToPages !== pages || !cover || cover.sku !== printSku || cover.padToPages !== pages) {
+      if (serverRendered && !(cachedInterior && cachedCovers.every(Boolean))) {
+        filesAfterPayment = documentsForVersions(orderLines, parseDocuments(body.documents));
+        if (!filesAfterPayment) {
           clientError(res, "Your book needs to be prepared for printing again. Please close this and try ordering once more.");
           return;
         }
-        filesAfterPayment = [interior, cover];
-        sourceFileUrls = {};
       }
+      const lineFiles: { interior?: string; cover?: string }[] = orderLines.map((_, i) =>
+        filesAfterPayment
+          ? {}
+          : {
+              ...(cachedInterior ? { interior: cachedInterior } : {}),
+              ...(cachedCovers[i] ? { cover: cachedCovers[i]! } : {}),
+            },
+      );
 
       // Every later render of this order reads the book as it is now, so an
       // edit after paying changes the next order and never this one.
@@ -2751,19 +2772,22 @@ export function registerStripeUserRoutes(app: Express): void {
       }
 
       // Only files the server rendered can be re-rendered at print resolution.
-      const printPrep =
-        serverRendered && (filesAfterPayment || (sourceFileUrls.interior && sourceFileUrls.cover))
+      // The render request rides on the first version: print preparation renders
+      // every version's documents together.
+      const printPreps = orderLines.map((l, i) =>
+        serverRendered && (filesAfterPayment || (lineFiles[i].interior && lineFiles[i].cover))
           ? {
               fingerprint: body.fingerprint!,
-              interiorKey: documentKey("interior"),
-              coverKey: documentKey("cover", { sku: printSku, pages }),
-              pages,
-              printSku,
-              baseSku: product.provider.sku,
+              interiorKey,
+              coverKey: coverKeyOf(l),
+              pages: l.pages,
+              printSku: l.printSku,
+              baseSku: l.product.provider.sku,
               snapshotId,
-              documents: filesAfterPayment,
+              documents: i === 0 ? filesAfterPayment : null,
             }
-          : null;
+          : null,
+      );
 
       const host = createAdminAssetHost();
       for (const a of body.assets ?? []) {
@@ -2771,10 +2795,10 @@ export function registerStripeUserRoutes(app: Express): void {
         const ext = (a.contentType ?? "").includes("pdf") ? "pdf" : "png";
         const blob = new Blob([buf], { type: a.contentType || "application/octet-stream" });
         const { url } = await host.upload(blob, `${a.printArea}.${ext}`);
-        if (a.printArea === "cover") sourceFileUrls.cover = url;
-        else sourceFileUrls.interior = url;
+        if (a.printArea === "cover") lineFiles[0].cover = url;
+        else lineFiles[0].interior = url;
       }
-      if (!filesAfterPayment && (!sourceFileUrls.interior || !sourceFileUrls.cover)) {
+      if (!filesAfterPayment && lineFiles.some((f) => !f.interior || !f.cover)) {
         // Reached when a cached render was expected but has since been evicted
         // (or never finished assembling). Say so: the fix is to render again,
         // which is what re-opening the order dialog does.
@@ -2791,57 +2815,53 @@ export function registerStripeUserRoutes(app: Express): void {
       // render is dropped so the retry assembles a fresh one rather than
       // hitting the same file forever.
       // A file one or two sheets short is finished here rather than refused —
-      // the blank pages the customer was told about are added at the end.
-      if (sourceFileUrls.interior) sourceFileUrls.interior = await padInteriorToPages(sourceFileUrls.interior, pages);
-      const fileProblems =
-        filesAfterPayment || !sourceFileUrls.interior || !sourceFileUrls.cover
-          ? []
-          : await preflightPrintFiles({
-              interiorUrl: sourceFileUrls.interior,
-              coverUrl: sourceFileUrls.cover,
-              printSku,
-              baseSku: product.provider.sku,
-              pages,
-            });
-      if (fileProblems.length > 0) {
-        console.error(`[stripe] checkout blocked — print files don't match the order (${printSku}, ${pages}p): ${fileProblems.join("; ")}`);
-        if (body.fingerprint) {
-          await Promise.all([
-            invalidateCachedDocument(uid, body.fingerprint, documentKey("interior")),
-            invalidateCachedDocument(uid, body.fingerprint, documentKey("cover", { sku: printSku, pages })),
-          ]);
+      // the blank pages the customer was told about are added at the end, for
+      // each version to its own length.
+      if (!filesAfterPayment) {
+        for (const [i, l] of orderLines.entries()) {
+          const files = lineFiles[i];
+          files.interior = await padInteriorToPages(files.interior!, l.pages);
+          const fileProblems = await preflightPrintFiles({
+            interiorUrl: files.interior,
+            coverUrl: files.cover!,
+            printSku: l.printSku,
+            baseSku: l.product.provider.sku,
+            pages: l.pages,
+          });
+          if (fileProblems.length === 0) continue;
+          console.error(`[stripe] checkout blocked — print files don't match the order (${l.printSku}, ${l.pages}p): ${fileProblems.join("; ")}`);
+          if (body.fingerprint) {
+            await Promise.all([
+              invalidateCachedDocument(uid, body.fingerprint, interiorKey),
+              invalidateCachedDocument(uid, body.fingerprint, coverKeyOf(l)),
+            ]);
+          }
+          void raiseAlert({
+            severity: "warning",
+            kind: "print_files_mismatch",
+            ref: `${uid}_${l.printSku}_${l.pages}_${Date.now().toString(36)}`,
+            message: `A customer's print files failed pre-payment verification (${l.printSku}, ${l.pages} pages): ${fileProblems[0]}`,
+            meta: { uid, printSku: l.printSku, pages: l.pages, problems: fileProblems },
+          }).catch(() => undefined);
+          clientError(
+            res,
+            "Your book needs to be prepared for printing again. Please close this and try ordering once more.",
+          );
+          return;
         }
-        void raiseAlert({
-          severity: "warning",
-          kind: "print_files_mismatch",
-          ref: `${uid}_${printSku}_${pages}_${Date.now().toString(36)}`,
-          message: `A customer's print files failed pre-payment verification (${printSku}, ${pages} pages): ${fileProblems[0]}`,
-          meta: { uid, printSku, pages, problems: fileProblems },
-        }).catch(() => undefined);
-        clientError(
-          res,
-          "Your book needs to be prepared for printing again. Please close this and try ordering once more.",
-        );
-        return;
       }
 
       const result = await createPrintCheckout({
         uid,
         email: recipient.email ?? req.authToken?.email ?? null,
         device: checkoutDevice(req),
-        lines: [
-          {
-            product,
-            variant,
-            printSku,
-            copies,
-            pages,
-            sourceFileUrls,
-            filesAfterPayment: filesAfterPayment != null,
-            printPrep,
-            foilStamp: body.foilStamp ?? null,
-          },
-        ],
+        lines: orderLines.map((l, i) => ({
+          ...l,
+          sourceFileUrls: lineFiles[i],
+          filesAfterPayment: filesAfterPayment != null,
+          printPrep: printPreps[i],
+          foilStamp: body.foilStamp ?? null,
+        })),
         settings,
         quote: loaded.quote,
         currency,
@@ -3498,49 +3518,63 @@ export function registerStripeUserRoutes(app: Express): void {
         return;
       }
       const plan = previous.fulfillment;
+      const previousItems = plan ? planItems(plan) : [];
       if (
+        !plan ||
         previous.kind !== "order" ||
         previous.status !== "paid" ||
-        !plan?.sourceFileUrls?.interior ||
-        !plan.sourceFileUrls.cover ||
-        // Several versions on one order reorder from the studio, where each
-        // version's files are prepared again (see `/checkout`).
-        planItems(plan).length > 1
+        previousItems.length === 0 ||
+        previousItems.some((i) => !i.sourceFileUrls?.interior || !i.sourceFileUrls.cover)
       ) {
         clientError(res, "This order can't be reordered. Please place it again from the studio.");
         return;
       }
+      const mixed = previousItems.length > 1;
       const [config, settings] = await Promise.all([getProductsConfig(), getPricingSettings()]);
-      // plan.productSku is the composed print SKU; resolve back to the format
-      // product and keep the original variant so the reorder reprints the same book.
-      const resolved = resolvePrintOrder({
-        products: config.products,
-        productSku: plan.productSku,
-        variant: (plan.variant as VariantSelection | null | undefined) ?? undefined,
-        activeOnly: true,
-      });
-      if (!resolved) {
-        clientError(res, "This product isn't available for ordering anymore.");
-        return;
-      }
-      const { product, variant, printSku } = resolved;
       const activePlan = await resolveActivePlan(uid);
-      const copies = Math.max(
-        product.conditions.copies.min,
-        Math.min(product.conditions.copies.max, Math.floor(rawCopies || plan.copies || 1)),
-      );
-      // The files the first order was printed with, when they were print-resolution
-      // ones (they differ from the checked-out files only then). Otherwise the
-      // reorder gets its own chance at preparation, if the recipe still applies.
-      const placed = previous.placedFileUrls;
-      const reusePrinted =
-        Boolean(placed?.interior && placed.cover) &&
-        (placed!.interior !== plan.sourceFileUrls.interior || placed!.cover !== plan.sourceFileUrls.cover);
-      const reorderFiles = reusePrinted ? placed! : plan.sourceFileUrls;
-      const reorderPrep =
-        !reusePrinted && plan.printPrep && plan.printPrep.printSku === printSku && plan.printPrep.pages === plan.pageCount
-          ? plan.printPrep
-          : null;
+      // Each version's composed print SKU resolves back to its format product,
+      // keeping the original variant so the reorder reprints the same book. A
+      // single-version reorder may change how many copies; several keep theirs.
+      const reorderLines: CheckoutLine[] = [];
+      for (const [i, item] of previousItems.entries()) {
+        const resolved = resolvePrintOrder({
+          products: config.products,
+          productSku: item.productSku,
+          variant: (item.variant as VariantSelection | null | undefined) ?? undefined,
+          activeOnly: true,
+        });
+        if (!resolved) {
+          clientError(res, "This product isn't available for ordering anymore.");
+          return;
+        }
+        const { product, variant, printSku } = resolved;
+        const copies = Math.max(
+          product.conditions.copies.min,
+          Math.min(product.conditions.copies.max, Math.floor((mixed ? item.copies : rawCopies) || item.copies || 1)),
+        );
+        // The files the first order was printed with, when they were print-resolution
+        // ones (they differ from the checked-out files only then). Otherwise the
+        // reorder gets its own chance at preparation, if the recipe still applies.
+        const placed = mixed ? previous.placedItemFileUrls?.[i] : previous.placedFileUrls;
+        const reusePrinted =
+          Boolean(placed?.interior && placed.cover) &&
+          (placed!.interior !== item.sourceFileUrls.interior || placed!.cover !== item.sourceFileUrls.cover);
+        reorderLines.push({
+          product,
+          variant,
+          printSku,
+          copies,
+          pages: item.pageCount,
+          sourceFileUrls: reusePrinted ? placed! : item.sourceFileUrls,
+          printPrep:
+            !reusePrinted && item.printPrep && item.printPrep.printSku === printSku && item.printPrep.pages === item.pageCount
+              ? item.printPrep
+              : null,
+          foilStamp: item.foilStamp ?? null,
+        });
+      }
+      // The versions of one book are prepared together or not at all.
+      if (mixed && reorderLines.some((l) => !l.printPrep)) for (const l of reorderLines) l.printPrep = null;
       // Re-derived rather than replayed: the stored currency can be one the
       // catalog has since stopped supporting, which would fail the reorder on
       // a price the customer never chose in the first place.
@@ -3555,7 +3589,7 @@ export function registerStripeUserRoutes(app: Express): void {
       // page then shows exactly that, tax included.
       const quote = await buildPrintQuote({
         uid,
-        lines: [{ product, variant, printSku, copies, pages: plan.pageCount }],
+        lines: reorderLines,
         settings,
         activePlan,
         currency,
@@ -3575,18 +3609,7 @@ export function registerStripeUserRoutes(app: Express): void {
         uid,
         email: plan.recipient.email ?? req.authToken?.email ?? null,
         device: checkoutDevice(req),
-        lines: [
-          {
-            product,
-            variant,
-            printSku,
-            copies,
-            pages: plan.pageCount,
-            sourceFileUrls: reorderFiles,
-            printPrep: reorderPrep,
-            foilStamp: plan.foilStamp ?? null,
-          },
-        ],
+        lines: reorderLines,
         settings,
         quote,
         currency,
@@ -4358,7 +4381,7 @@ export async function sendConfirmationIfPlaced(paymentId: string): Promise<void>
  */
 export function draftItemsFromPlan(
   plan: FulfillmentPlan,
-  placementFiles: { interior?: string; cover?: string },
+  placement: { files: { interior?: string; cover?: string }; itemFiles?: { interior?: string; cover?: string }[] },
 ): Pick<OrderDraft, "items"> {
   const items = planItems(plan);
   if (items.length < 2) return {};
@@ -4367,7 +4390,7 @@ export function draftItemsFromPlan(
       productSku: item.productSku,
       copies: item.copies,
       pageCount: item.pageCount,
-      sourceFileUrls: i === 0 ? placementFiles : item.sourceFileUrls,
+      sourceFileUrls: placement.itemFiles?.[i] ?? (i === 0 ? placement.files : item.sourceFileUrls),
       foilStamp: item.foilStamp ?? undefined,
     })),
   };
@@ -4399,7 +4422,7 @@ export async function fulfillPaidOrder(paymentId: string): Promise<void> {
   const draft: OrderDraft = {
     productSku: plan.productSku,
     copies: plan.copies,
-    ...draftItemsFromPlan(plan, files.files),
+    ...draftItemsFromPlan(plan, files),
     recipient: draftRecipient(plan.recipient),
     shippingMethod: plan.shippingMethod as ShippingMethod,
     assets: [],
@@ -4481,6 +4504,7 @@ export async function fulfillPaidOrder(paymentId: string): Promise<void> {
           event: "order.recovered",
           fulfillmentState: "placed",
           placedFileUrls: files.files,
+          ...(files.itemFiles ? { placedItemFileUrls: files.itemFiles } : {}),
         });
         return;
       }
@@ -4543,6 +4567,7 @@ export async function fulfillPaidOrder(paymentId: string): Promise<void> {
       event: files.printResolution ? "order.placed.print_resolution" : "order.placed",
       fulfillmentState: "placed",
       placedFileUrls: files.files,
+      ...(files.itemFiles ? { placedItemFileUrls: files.itemFiles } : {}),
     });
     // A correction appearing HERE usually means something slipped through — the
     // provider may hold the job for manual confirmation while the customer is

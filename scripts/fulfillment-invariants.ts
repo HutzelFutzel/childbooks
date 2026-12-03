@@ -48,6 +48,7 @@ import type { UserPaymentRecord } from "../books-frontend/src/platform/payments"
 import { capabilityForFormat, normalizeProductCapability } from "../books-frontend/src/core/config/productCapability";
 import { normalizeMarketCapability } from "../books-frontend/src/core/config/marketCapability";
 import { createLuluProvider } from "../books-frontend/src/core/fulfillment/lulu/provider";
+import { documentsForVersions, sharedInteriorPages } from "../functions/src/checkoutFiles";
 import { computeOrderAnalytics } from "../books-frontend/src/core/orders/analytics";
 import { FulfillmentError, customerFixableDetail } from "../books-frontend/src/core/fulfillment/errors";
 import type { OrderDraft } from "../books-frontend/src/core/fulfillment/types";
@@ -699,6 +700,44 @@ function fakeProvider(results: Record<string, unknown>[]) {
   });
   const optionsBody = requests.find((r) => r.url.includes("/shipping-options/"))!.body!;
   assert.equal((optionsBody.line_items as unknown[]).length, 2, "Delivery speeds are asked about the whole parcel.");
+}
+
+// ---- Which documents an order of several versions prints from --------------------
+{
+  const cover = (sku: string, pages: number) => ({
+    kind: "cover" as const,
+    sku,
+    padToPages: pages,
+    cover: { widthIn: 17, heightIn: 11, panelWidthIn: 8.5 },
+  });
+  const one = [{ printSku: "HC", pages: 32 }];
+  const single = documentsForVersions(one, [{ kind: "interior", padToPages: 32 }, cover("HC", 32)]);
+  assert.deepEqual(single?.map((d) => d.kind), ["interior", "cover"], "One version is the interior and cover it always was.");
+  assert.equal(documentsForVersions(one, [{ kind: "interior", padToPages: 30 }, cover("HC", 32)]), null, "An interior for another length is refused.");
+  assert.equal(documentsForVersions(one, [{ kind: "interior", padToPages: 32 }, cover("HC", 30)]), null, "A cover for another length is refused.");
+
+  const two = [
+    { printSku: "HC", pages: 32 },
+    { printSku: "SS", pages: 28 },
+  ];
+  assert.equal(sharedInteriorPages(two), 28, "The shared interior is made at the shortest version's length…");
+  const docs = documentsForVersions(two, [
+    { kind: "interior", padToPages: 32 },
+    { kind: "interior", padToPages: 28 },
+    cover("HC", 32),
+    cover("SS", 28),
+  ]);
+  assert.deepEqual(
+    docs?.map((d) => (d.kind === "cover" ? `cover:${d.sku}` : `interior:${(d as { padToPages: number }).padToPages}`)),
+    ["interior:28", "cover:HC", "cover:SS"],
+    "…and every version gets its own cover, in order.",
+  );
+  assert.equal(
+    documentsForVersions(two, [{ kind: "interior", padToPages: 28 }, cover("HC", 32)]),
+    null,
+    "A version without its cover means the book is prepared again, not printed half-made.",
+  );
+  assert.equal(documentsForVersions([], []), null, "No versions, nothing to print.");
 }
 
 console.log("fulfillment invariants: ok");

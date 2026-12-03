@@ -422,6 +422,8 @@ export interface AdminPaymentRecord {
   paidAt: number | null;
   /** The files the printer was actually given, when they differ from the plan's (print-resolution ones). */
   placedFileUrls: { interior?: string; cover?: string } | null;
+  /** Every version's placed files, in order, for an order of several versions (`placedFileUrls` is the first's). */
+  placedItemFileUrls: { interior?: string; cover?: string }[] | null;
   /** An admin's test order — see {@link CreatePendingPaymentArgs.testOrder}. */
   testOrder: boolean;
 }
@@ -460,6 +462,9 @@ export async function getAdminPayment(paymentId: string): Promise<AdminPaymentRe
       d.placedFileUrls && typeof d.placedFileUrls === "object"
         ? (d.placedFileUrls as { interior?: string; cover?: string })
         : null,
+    placedItemFileUrls: Array.isArray(d.placedItemFileUrls)
+      ? (d.placedItemFileUrls as { interior?: string; cover?: string }[])
+      : null,
     testOrder: d.testOrder === true,
   };
 }
@@ -923,6 +928,8 @@ export interface UpdatePaymentArgs {
   fulfillmentState?: FulfillmentState;
   /** Admin-only: the files the printer was given (see {@link AdminPaymentRecord.placedFileUrls}). */
   placedFileUrls?: { interior?: string; cover?: string };
+  /** Admin-only: every version's placed files, for an order of several versions. */
+  placedItemFileUrls?: { interior?: string; cover?: string }[];
   event?: string;
 }
 
@@ -956,6 +963,7 @@ export async function updatePayment(args: UpdatePaymentArgs): Promise<void> {
   if (args.netAmount !== undefined) adminPatch.netAmount = args.netAmount;
   if (args.billingCountry) adminPatch.billingCountry = args.billingCountry;
   if (args.placedFileUrls) adminPatch.placedFileUrls = args.placedFileUrls;
+  if (args.placedItemFileUrls) adminPatch.placedItemFileUrls = args.placedItemFileUrls;
   if (args.event) adminPatch.events = FieldValue.arrayUnion({ at: Date.now(), type: args.event });
 
   await Promise.all([
