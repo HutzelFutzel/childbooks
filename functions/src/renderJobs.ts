@@ -61,6 +61,8 @@ import {
 import { markFirstBookCompleted } from "./referrals";
 import { readOrderSnapshot } from "./orderSnapshots";
 import { log, type LogHelperArgs } from "./logs";
+import { MAX_ORDER_VERSIONS } from "../../books-frontend/src/core/orders/orderLines";
+import { renderPasses } from "./checkoutFiles";
 
 /** How long a job's page token stays usable. Renders take a minute, not an hour. */
 const TOKEN_TTL_MS = 30 * 60_000;
@@ -372,9 +374,13 @@ export function registerRenderJobRoutes(app: Express): void {
         }
         maskUrls[id] = url;
       }
+      // A job with several covers is drawn in passes (see `renderPasses`); the
+      // page asks for the one it is drawing.
+      const passes = renderPasses(job.documents);
+      const pass = Number(req.query.pass);
       res.json({
         fingerprint: job.fingerprint,
-        documents: job.documents,
+        documents: Number.isInteger(pass) && pass >= 0 && pass < passes.length ? passes[pass] : passes[0],
         project,
         imageMaskUrls: maskUrls,
         backCoverLogoUrl: logo?.imageUrl ?? null,
@@ -431,10 +437,18 @@ export function registerRenderJobRoutes(app: Express): void {
 }
 
 /** Keep only document requests we recognise, with the numbers they need. */
+/**
+ * The most documents one render takes: the ebook, the shared interior and a
+ * cover for every version an order may hold. An order of four versions sends
+ * five documents; a lower cap cut its last cover off, and checkout then asked
+ * the customer to prepare the book again on every attempt.
+ */
+const MAX_DOCUMENTS = 2 + MAX_ORDER_VERSIONS;
+
 export function parseDocuments(input: unknown): DocumentRequest[] {
   if (!Array.isArray(input)) return [];
   const out: DocumentRequest[] = [];
-  for (const raw of input.slice(0, 4)) {
+  for (const raw of input.slice(0, MAX_DOCUMENTS)) {
     const d = raw as Record<string, unknown>;
     if (d?.kind === "ebook") out.push({ kind: "ebook" });
     else if (d?.kind === "interior") {
@@ -536,7 +550,9 @@ async function renderJob(uid: string, jobId: string): Promise<void> {
     page.on("pageerror", (err) => logger.warn("[render] page error", { jobId, err: String(err) }));
 
     const url = `${appBaseUrl()}/internal/render?uid=${encodeURIComponent(uid)}&job=${encodeURIComponent(jobId)}&token=${encodeURIComponent(job.token)}`;
-    await page.goto(url, { waitUntil: "domcontentloaded", timeout: 120_000 });
+    const passes = renderPasses(job.documents);
+    const passUrl = (pass: number) => (passes.length > 1 ? `${url}&pass=${pass}` : url);
+    await page.goto(passUrl(0), { waitUntil: "domcontentloaded", timeout: 120_000 });
 
     await progress("Loading your artwork…");
     const state = await waitForRenderPage(page);
@@ -577,60 +593,82 @@ async function renderJob(uid: string, jobId: string): Promise<void> {
     }
     const outFp = job.storeAs ?? job.fingerprint;
 
-    // One whole page has to fit on screen: Chrome photographs what it can lay
-    // out, and a page taller than the viewport would otherwise be captured in
-    // pieces or scaled.
-    await page.setViewport({
-      width: Math.min(MAX_VIEWPORT_PX, Math.ceil(state.viewport?.width ?? 1200)),
-      height: Math.min(MAX_VIEWPORT_PX, Math.ceil(state.viewport?.height ?? 1200)),
-      deviceScaleFactor: 1,
-    });
-
-    await progress(`Rendering 1 of ${captures.length}…`, 0, captures.length);
-    for (let i = 0; i < captures.length; i++) {
-      if (Date.now() - started > RENDER_TIMEOUT_MS) {
-        throw new Error("Rendering this book took too long.");
+    let rendered = 0;
+    for (let pass = 0; pass < passes.length; pass++) {
+      let passState = state;
+      if (pass > 0) {
+        await page.goto(passUrl(pass), { waitUntil: "domcontentloaded", timeout: 120_000 });
+        passState = await waitForRenderPage(page);
+        if (passState.error) throw new Error(passState.error);
       }
-      const spec = captures[i];
-      const bytes = await capturePage(page, spec, backCoverLogoSizeCm);
-      await saveRasters(uid, outFp, job.projectId, [
-        {
-          id: spec.id,
-          role: spec.role,
-          index: spec.index,
-          label: spec.label,
-          widthIn: spec.widthIn,
-          heightIn: spec.heightIn,
-          base64: bytes.toString("base64"),
-          mimeType: "image/jpeg",
-        },
-      ]);
-      await progress(`Rendering ${Math.min(i + 2, captures.length)} of ${captures.length}…`, i + 1);
+      const passCaptures = passState.captures ?? [];
+
+      // One whole page has to fit on screen: Chrome photographs what it can lay
+      // out, and a page taller than the viewport would otherwise be captured in
+      // pieces or scaled.
+      await page.setViewport({
+        width: Math.min(MAX_VIEWPORT_PX, Math.ceil(passState.viewport?.width ?? 1200)),
+        height: Math.min(MAX_VIEWPORT_PX, Math.ceil(passState.viewport?.height ?? 1200)),
+        deviceScaleFactor: 1,
+      });
+
+      await progress(`Rendering 1 of ${passCaptures.length}…`, 0, passCaptures.length);
+      for (let i = 0; i < passCaptures.length; i++) {
+        if (Date.now() - started > RENDER_TIMEOUT_MS) {
+          throw new Error("Rendering this book took too long.");
+        }
+        const spec = passCaptures[i];
+        const bytes = await capturePage(page, spec, backCoverLogoSizeCm);
+        await saveRasters(uid, outFp, job.projectId, [
+          {
+            id: spec.id,
+            role: spec.role,
+            index: spec.index,
+            label: spec.label,
+            widthIn: spec.widthIn,
+            heightIn: spec.heightIn,
+            base64: bytes.toString("base64"),
+            mimeType: "image/jpeg",
+          },
+        ]);
+        await progress(`Rendering ${Math.min(i + 2, passCaptures.length)} of ${passCaptures.length}…`, i + 1);
+      }
+      rendered += passCaptures.length;
+
+      // Several covers: this pass's cover is assembled now, while the pictures
+      // it was drawn from are still the ones in the cache.
+      if (passes.length > 1) {
+        await progress(pass === passes.length - 1 ? "Assembling your book…" : "Preparing the next cover…");
+        for (const doc of passes[pass]) await assembleDocument(uid, outFp, doc);
+      }
     }
+    const captureCount = rendered;
 
     await browser.close();
     browser = undefined;
 
-    await progress("Assembling your book…");
-    for (const doc of job.documents) {
-      await assembleDocument(uid, outFp, doc);
+    if (passes.length === 1) {
+      await progress("Assembling your book…");
+      for (const doc of job.documents) {
+        await assembleDocument(uid, outFp, doc);
+      }
     }
 
     await ref.set(
-      { status: "done", step: "Your book is ready.", done: captures.length, updatedAt: Date.now() },
+      { status: "done", step: "Your book is ready.", done: captureCount, updatedAt: Date.now() },
       { merge: true },
     );
-    logger.info("[render] finished", { jobId, pages: captures.length, ms: Date.now() - started });
+    logger.info("[render] finished", { jobId, pages: captureCount, ms: Date.now() - started });
     void log.info({
       source: "worker",
       domain: "studio",
       event: "render.book.completed",
-      message: `Rendered ${captures.length} book page(s) and assembled ${job.documents.length} PDF document(s) in ${Math.round((Date.now() - started) / 1000)}s.`,
+      message: `Rendered ${captureCount} book page(s) and assembled ${job.documents.length} PDF document(s) in ${Math.round((Date.now() - started) / 1000)}s.`,
       uid,
       projectId: job.projectId,
       jobId,
       context: {
-        pages: captures.length,
+        pages: captureCount,
         documents: job.documents.map((d) => d.kind),
         durationMs: Date.now() - started,
         purpose: job.purpose ?? "customer",

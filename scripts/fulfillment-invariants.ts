@@ -48,7 +48,7 @@ import type { UserPaymentRecord } from "../books-frontend/src/platform/payments"
 import { capabilityForFormat, normalizeProductCapability } from "../books-frontend/src/core/config/productCapability";
 import { normalizeMarketCapability } from "../books-frontend/src/core/config/marketCapability";
 import { createLuluProvider } from "../books-frontend/src/core/fulfillment/lulu/provider";
-import { documentsForVersions, sharedInteriorPages } from "../functions/src/checkoutFiles";
+import { documentsForVersions, renderPasses, sharedInteriorPages } from "../functions/src/checkoutFiles";
 import { mergeVersions, withActive } from "../books-frontend/src/ui/checkout/versionCart";
 import { computeOrderAnalytics } from "../books-frontend/src/core/orders/analytics";
 import { FulfillmentError, customerFixableDetail } from "../books-frontend/src/core/fulfillment/errors";
@@ -739,6 +739,17 @@ function fakeProvider(results: Record<string, unknown>[]) {
     "A version without its cover means the book is prepared again, not printed half-made.",
   );
   assert.equal(documentsForVersions([], []), null, "No versions, nothing to print.");
+
+  // Covers are drawn from the same page ids at their own sizes, so several are
+  // drawn one pass each and never share a pass.
+  const kinds = (passes: { kind: string; sku?: string }[][]) => passes.map((p) => p.map((d) => d.sku ?? d.kind));
+  assert.deepEqual(kinds(renderPasses([{ kind: "interior" }, { kind: "cover", sku: "HC" }])), [["interior", "HC"]], "One cover: one pass, as always.");
+  assert.deepEqual(kinds(renderPasses([{ kind: "ebook" }])), [["ebook"]], "No cover: one pass.");
+  assert.deepEqual(
+    kinds(renderPasses([{ kind: "interior" }, { kind: "cover", sku: "HC" }, { kind: "cover", sku: "SS" }, { kind: "cover", sku: "PB" }])),
+    [["interior", "HC"], ["SS"], ["PB"]],
+    "Several covers: a pass each, the first drawing everything else too.",
+  );
 }
 
 // ---- The order dialog's versions: the shape checkout resolves -------------------

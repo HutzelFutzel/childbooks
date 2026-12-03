@@ -46,3 +46,19 @@ export function documentsForVersions(
   }
   return [interior, ...covers];
 }
+
+/**
+ * How a render job draws its documents: in one pass, unless it has several
+ * covers. Every cover is drawn from the same page ids (front, back, spine) at
+ * its own size — a hardcover's boards wrap further than a paperback's, and its
+ * spine is wider — so two covers in one pass would overwrite each other's
+ * pictures and every version would be printed with the last one's. With
+ * several, each cover gets its own pass (the first also draws everything
+ * else), and is assembled before the next pass replaces its pictures.
+ */
+export function renderPasses<T extends { kind: string }>(documents: readonly T[]): T[][] {
+  const covers = documents.filter((d) => d.kind === "cover");
+  if (covers.length < 2) return [documents.slice()];
+  const rest = documents.filter((d) => d.kind !== "cover");
+  return covers.map((cover, i) => (i === 0 ? [...rest, cover] : [cover]));
+}

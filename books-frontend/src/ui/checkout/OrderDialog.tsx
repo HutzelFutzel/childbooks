@@ -1771,7 +1771,7 @@ export function OrderCheckout({
 
                 <div>
                   <p className="text-[13px] font-semibold text-ink-800" id="copies-label">
-                    Copies
+                    {versions.length > 1 ? "Copies of this version" : "Copies"}
                   </p>
                   <div
                     role="group"
