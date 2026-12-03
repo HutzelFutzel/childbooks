@@ -13,11 +13,12 @@ import { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
+  Eye,
+  EyeOff,
   History,
   KeyRound,
   Pencil,
   RefreshCw,
-  RotateCcw,
   ShieldCheck,
   Sparkles,
   Undo2,
@@ -381,6 +382,7 @@ function EditSecretModal({ secret: s, onClose }: { secret: SecretItem; onClose: 
   const [value, setValue] = useState("");
   /** A value generated here is shown once so it can be copied to the other side (e.g. a webhook URL). */
   const [generated, setGenerated] = useState(false);
+  const [revealed, setRevealed] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; message: string; test?: SecretTestResult } | null>(null);
   const [reauthStep, setReauthStep] = useState(false);
   const [password, setPassword] = useState("");
@@ -460,7 +462,8 @@ function EditSecretModal({ secret: s, onClose }: { secret: SecretItem; onClose: 
             <div className="flex gap-2">
               <Input
                 id="secret-value"
-                type={generated ? "text" : "password"}
+                type={generated || revealed ? "text" : "password"}
+                className="font-mono"
                 autoComplete="off"
                 spellCheck={false}
                 value={value}
@@ -470,6 +473,18 @@ function EditSecretModal({ secret: s, onClose }: { secret: SecretItem; onClose: 
                 }}
                 placeholder={s.set ? "Leave the current value by cancelling" : ""}
               />
+              {!generated && (
+                <Button
+                  variant="secondary"
+                  onClick={() => setRevealed((r) => !r)}
+                  aria-label={revealed ? "Hide value" : "Show value"}
+                  aria-pressed={revealed}
+                  title={revealed ? "Hide value" : "Show value"}
+                  leftIcon={revealed ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                >
+                  {revealed ? "Hide" : "Show"}
+                </Button>
+              )}
               {s.generatable && (
                 <Button
                   variant="secondary"
@@ -519,7 +534,7 @@ function EditSecretModal({ secret: s, onClose }: { secret: SecretItem; onClose: 
               result.ok ? "bg-emerald-50 text-emerald-800 ring-emerald-100" : "bg-red-50 text-red-700 ring-red-100",
             )}
           >
-            {result.ok ? <CheckCircle2 className="mt-0.5 size-4 shrink-0" /> : <RotateCcw className="mt-0.5 size-4 shrink-0" />}
+            {result.ok ? <CheckCircle2 className="mt-0.5 size-4 shrink-0" /> : <XCircle className="mt-0.5 size-4 shrink-0" />}
             {result.message}
           </div>
         )}

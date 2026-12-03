@@ -50,6 +50,7 @@ import {
   restoreSecretVersion,
   setSecretValue,
   testStoredSecret,
+  validateValue,
   type SecretActor,
   type SecretAuditEntry,
   type SecretsAdminDeps,
@@ -690,6 +691,9 @@ async function adminInvariants(): Promise<void> {
     await rejects("admin set: an unregistered name is refused", () => setSecretValue(fresh, "GCP_SERVICE_ACCOUNT_KEY", "x", h.deps), "unknown_secret");
     await rejects("admin set: a prototype key is not a secret name", () => setSecretValue(fresh, "__proto__", "x", h.deps), "unknown_secret");
     await rejects("admin set: an empty value is refused", () => setSecretValue(fresh, "OPENAI_API_KEY", "   ", h.deps), "invalid_value");
+    await rejects("admin set: a zero-width space pasted with the key is refused", () => setSecretValue(fresh, "OPENAI_API_KEY", "sk-aaaaaaaaaaaaaaaaaaaaaa\u200b", h.deps), "invalid_value");
+    check("format: a Gemini key without the AIza prefix passes the format check", validateValue("GOOGLE_API_KEY", "GOOGx9_k-ExampleExampleExample12") === "GOOGx9_k-ExampleExampleExample12");
+    check("format: an OpenAI project key (sk-proj-…) passes the format check", validateValue("OPENAI_API_KEY", "sk-proj-Ab_cd-EF12345678901234567890") === "sk-proj-Ab_cd-EF12345678901234567890");
     await rejects("admin set: a multi-line value is refused", () => setSecretValue(fresh, "OPENAI_API_KEY", "sk-aaaaaaaaaaaaaaaaaaaaaa\nsk-b", h.deps), "invalid_value");
     await rejects(
       "admin set: a test key in the live Stripe slot is refused",

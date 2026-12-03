@@ -137,6 +137,15 @@ export function validateValue(name: SecretName, raw: unknown): string {
   if (/\s/.test(value)) {
     throw new SecretAdminError(400, "invalid_value", "The value contains spaces or line breaks — paste just the key.");
   }
+  // Invisible characters (zero-width space, BOM, soft hyphen, …) sneak in when
+  // copying from web pages and would make a correct key fail at the provider.
+  if (/[\u00AD\u200B-\u200F\u2028-\u202F\u2060-\u206F\uFEFF]|[^\x20-\x7E]/.test(value)) {
+    throw new SecretAdminError(
+      400,
+      "invalid_value",
+      "The value contains invisible or non-ASCII characters (often picked up when copying) — retype or re-copy it.",
+    );
+  }
   const d: SecretDef = SECRET_DEFS[name];
   if (d.format && !d.format.test(value)) {
     throw new SecretAdminError(
