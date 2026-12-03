@@ -64,7 +64,7 @@ function sourceFiles(relativeDir: string): string[] {
     ["StudioProvider", "use the shared studio context"],
     ["StoryManuscript", "open the shared story editor"],
     ["BookCanvas", "open the shared pages editor"],
-    ["PreviewSpread", "show pages with the shared preview"],
+    ["studio/BookPreview", "show pages with the shared preview"],
   ] as const) {
     cases += 1;
     if (!all.includes(needle)) fail(`ui/guide does not ${description}.`);
