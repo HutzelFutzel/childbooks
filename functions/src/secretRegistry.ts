@@ -45,7 +45,12 @@ export interface SecretDef {
   required: boolean;
   /** Set for per-environment credentials; only required while that env is active. */
   envSlot?: SecretEnvSlot;
-  /** Values must match this to be saved (cheap guard against pasting the wrong thing). */
+  /**
+   * Values must match this to be saved. Only for secrets the provider can't
+   * check for us (test: "none") and for URLs we call (Slack). A key with a live
+   * provider test has NO format: the provider decides, and key shapes change
+   * (a Gemini "AIza" prefix rule once rejected a valid "AQ." key).
+   */
   format?: RegExp;
   formatHint?: string;
   test: SecretTestKind;
@@ -67,10 +72,6 @@ export const SECRET_DEFS = {
     label: "OpenAI API key",
     hint: "platform.openai.com → API keys.",
     required: true,
-    // Loose on purpose: OpenAI has changed key shapes before (sk-proj-…, sk-svcacct-…).
-    // The live call to /v1/models before saving is the real check.
-    format: /^sk-\S{20,}$/,
-    formatHint: "Starts with “sk-”",
     test: "openai",
   },
   GOOGLE_API_KEY: {
@@ -78,11 +79,6 @@ export const SECRET_DEFS = {
     label: "Google Gemini API key",
     hint: "aistudio.google.com → Get API key. Checked with a live call to Gemini before saving.",
     required: true,
-    // No prefix check: Google issues Gemini keys in more than one shape, and a
-    // prefix rule rejected a valid key in production. The live call to the
-    // Gemini models endpoint before saving is the real check.
-    format: /^\S{20,}$/,
-    formatHint: "The whole key: at least 20 characters, no spaces",
     test: "gemini",
   },
 
@@ -93,8 +89,6 @@ export const SECRET_DEFS = {
     hint: "Stripe dashboard (test mode / sandbox) → Developers → API keys.",
     required: true,
     envSlot: "sandbox",
-    format: /^(sk|rk)_test_[A-Za-z0-9]{10,}$/,
-    formatHint: "Starts with sk_test_ or rk_test_",
     test: "stripe_secret_key",
   },
   STRIPE_SANDBOX_WEBHOOK_SECRET: {
@@ -113,8 +107,6 @@ export const SECRET_DEFS = {
     hint: "Stripe dashboard (live mode) → Developers → API keys.",
     required: true,
     envSlot: "live",
-    format: /^(sk|rk)_live_[A-Za-z0-9]{10,}$/,
-    formatHint: "Starts with sk_live_ or rk_live_",
     test: "stripe_secret_key",
     warning: "Every live payment is charged to the Stripe account this key belongs to.",
   },
@@ -136,7 +128,6 @@ export const SECRET_DEFS = {
     hint: "developers.sandbox.lulu.com → API keys.",
     required: true,
     envSlot: "sandbox",
-    format: /^\S{8,}$/,
     test: "lulu_client_key",
   },
   LULU_SANDBOX_CLIENT_SECRET: {
@@ -145,7 +136,6 @@ export const SECRET_DEFS = {
     hint: "developers.sandbox.lulu.com → API keys.",
     required: true,
     envSlot: "sandbox",
-    format: /^\S{8,}$/,
     test: "lulu_client_secret",
   },
   LULU_LIVE_CLIENT_KEY: {
@@ -154,7 +144,6 @@ export const SECRET_DEFS = {
     hint: "developers.lulu.com → API keys.",
     required: true,
     envSlot: "live",
-    format: /^\S{8,}$/,
     test: "lulu_client_key",
   },
   LULU_LIVE_CLIENT_SECRET: {
@@ -163,7 +152,6 @@ export const SECRET_DEFS = {
     hint: "developers.lulu.com → API keys.",
     required: true,
     envSlot: "live",
-    format: /^\S{8,}$/,
     test: "lulu_client_secret",
   },
 
@@ -230,7 +218,6 @@ export const SECRET_DEFS = {
     label: "Rewardful API secret",
     hint: "Rewardful → Company settings → API secret.",
     required: false,
-    format: /^\S{16,}$/,
     test: "rewardful_api",
   },
   REWARDFUL_WEBHOOK_TOKEN: {

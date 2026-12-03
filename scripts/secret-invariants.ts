@@ -692,14 +692,16 @@ async function adminInvariants(): Promise<void> {
     await rejects("admin set: a prototype key is not a secret name", () => setSecretValue(fresh, "__proto__", "x", h.deps), "unknown_secret");
     await rejects("admin set: an empty value is refused", () => setSecretValue(fresh, "OPENAI_API_KEY", "   ", h.deps), "invalid_value");
     await rejects("admin set: a zero-width space pasted with the key is refused", () => setSecretValue(fresh, "OPENAI_API_KEY", "sk-aaaaaaaaaaaaaaaaaaaaaa\u200b", h.deps), "invalid_value");
-    check("format: a Gemini key without the AIza prefix passes the format check", validateValue("GOOGLE_API_KEY", "GOOGx9_k-ExampleExampleExample12") === "GOOGx9_k-ExampleExampleExample12");
-    check("format: an OpenAI project key (sk-proj-…) passes the format check", validateValue("OPENAI_API_KEY", "sk-proj-Ab_cd-EF12345678901234567890") === "sk-proj-Ab_cd-EF12345678901234567890");
-    await rejects("admin set: a multi-line value is refused", () => setSecretValue(fresh, "OPENAI_API_KEY", "sk-aaaaaaaaaaaaaaaaaaaaaa\nsk-b", h.deps), "invalid_value");
-    await rejects(
-      "admin set: a test key in the live Stripe slot is refused",
-      () => setSecretValue(fresh, "STRIPE_LIVE_SECRET_KEY", sentinel("STRIPE_SANDBOX_SECRET_KEY"), h.deps),
-      "invalid_value",
+    check("format: a Gemini key in the newer AQ. shape is accepted", validateValue("GOOGLE_API_KEY", "AQ.Ab8RN6Example_Example-Example") === "AQ.Ab8RN6Example_Example-Example");
+    check("format: an OpenAI project key (sk-proj-…) is accepted", validateValue("OPENAI_API_KEY", "sk-proj-Ab_cd-EF12345678901234567890") === "sk-proj-Ab_cd-EF12345678901234567890");
+    check(
+      "format: keys with a live provider test have no format rule (the provider decides)",
+      SECRET_NAMES.every((n) => {
+        const d: { test: string; format?: RegExp } = SECRET_DEFS[n];
+        return d.test === "none" || d.test === "slack_webhook" || !d.format;
+      }),
     );
+    await rejects("admin set: a multi-line value is refused", () => setSecretValue(fresh, "OPENAI_API_KEY", "sk-aaaaaaaaaaaaaaaaaaaaaa\nsk-b", h.deps), "invalid_value");
     await rejects(
       "admin set: re-saving the current value is refused",
       () => setSecretValue(fresh, "STRIPE_LIVE_SECRET_KEY", sentinel("STRIPE_LIVE_SECRET_KEY"), h.deps),
@@ -709,7 +711,7 @@ async function adminInvariants(): Promise<void> {
     check("admin set: refused writes never run the provider test before the gates", h.tested.length === 0);
 
     try {
-      await setSecretValue(fresh, "STRIPE_LIVE_SECRET_KEY", "sk_test_abcdefghijklmnop", h.deps);
+      await setSecretValue(fresh, "STRIPE_LIVE_WEBHOOK_SECRET", "nothook_abcdefghijklmnop", h.deps);
     } catch (err) {
       check("admin set: format errors don't echo the value", !(err as Error).message.includes("abcdefghijklmnop"));
     }
