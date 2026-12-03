@@ -33,6 +33,8 @@ export interface LiveTask {
   status: JobStatus;
   updatedAt: number;
   heartbeatAt?: number;
+  /** When the server last re-sent a waiting task: it is still looking after it. */
+  queuedAt?: number;
 }
 
 /** The slice of a job document liveness needs. */
@@ -49,7 +51,7 @@ const isOpen = (status: JobStatus) => status !== "done" && status !== "error";
 
 /** The last moment this task showed any sign of life. */
 export function lastSignOfLife(task: LiveTask): number {
-  return Math.max(task.updatedAt ?? 0, task.heartbeatAt ?? 0);
+  return Math.max(task.updatedAt ?? 0, task.heartbeatAt ?? 0, task.queuedAt ?? 0);
 }
 
 /** Past its job's deadline by more than the reaper needs to close it. */

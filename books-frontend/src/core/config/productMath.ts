@@ -372,13 +372,12 @@ export function computeMargin(
     typeof scenario.liveShippingCost === "number"
       ? scenario.liveShippingCost
       : estimateShippingCost(shipping, scenario);
-  const shippingCost = round2(shippingCostCostCcy * costToCurrency);
-  const shippingCharged = round2(
-    resolveShippingCharged(shippingSettings, settings, shippingCost, {
-      currency,
-      copies,
-      method: scenario.shippingMethod,
-    }),
+  const { shippingCost, shippingCharged } = chargedShippingFor(
+    product,
+    settings,
+    shippingSettings,
+    shippingCostCostCcy,
+    { currency, copies, method: scenario.shippingMethod },
   );
 
   // Tax applies to the goods + shipping; Stripe processes the gross.
@@ -431,6 +430,137 @@ export function computeMargin(
     breakEvenDiscountPct,
     maxDiscountPct: settings.maxDiscountPct,
     underwaterAtMaxDiscount: settings.maxDiscountPct > breakEvenDiscountPct,
+  };
+}
+
+/** One version of the book on an order that mixes several. */
+export interface CartLineScenario {
+  product: ProductDefinition;
+  /** `currency` must be the same on every line. `liveShippingCost` is ignored here: shipping is the cart's. */
+  scenario: PriceScenario;
+}
+
+/** {@link MarginBreakdown}'s order-level economics, for an order of several versions. */
+export interface CartMarginBreakdown {
+  currency: CurrencyCode;
+  /** Every copy on the order. */
+  copies: number;
+  /** Each version's sticker price per copy, in line order. */
+  pricePerUnit: number[];
+  taxBehavior: TaxBehavior;
+  taxRatePct: number;
+  netRevenue: number;
+  shippingCharged: number;
+  productionCost: number;
+  shippingCost: number;
+  paymentFee: number;
+  netProfit: number;
+  breakEvenDiscountPct: number;
+}
+
+/**
+ * {@link computeMargin} for an order that mixes versions (a hardcover and a
+ * paperback). Each version brings its own sticker and print cost; they share ONE
+ * shipment, so shipping — cost and charge — is worked out once, for every copy
+ * together, under the first line's product policy. A per-order surcharge is
+ * counted once per product, not once per line.
+ *
+ * The break-even discount is the deepest share of the WHOLE books line the order
+ * can give away and still cover everything: discounts are taken off the books
+ * total, so that's the number that bounds them. On a single line every figure
+ * equals `computeMargin`'s (checked by the pricing invariants).
+ */
+export function computeCartMargin(
+  lines: CartLineScenario[],
+  shipping: {
+    product: ProductDefinition;
+    /** Total shipping cost for the whole parcel from a live quote (in `shipping.product`'s cost currency). */
+    liveShippingCost?: number;
+    destinationCountry?: string;
+    shippingMethod?: ShippingMethod;
+  },
+  settings: PricingSettings,
+  shippingSettings: ShippingSettings,
+): CartMarginBreakdown {
+  if (lines.length === 0) throw new Error("An order needs at least one version.");
+  const currency = lines[0].scenario.currency;
+  if (lines.some((l) => l.scenario.currency !== currency)) throw new Error("Every version must be priced in one currency.");
+  const copies = lines.reduce((sum, l) => sum + Math.max(1, l.scenario.copies), 0);
+
+  const taxPol = settings.tax.perCurrency[currency] ?? { behavior: "exclusive" as const, assumedRatePct: 0 };
+  const rate = Math.max(0, taxPol.assumedRatePct) / 100;
+
+  const pricePerUnit = lines.map((l) => computeRetailPrice(l.product, l.scenario, settings));
+  const netRevenue = round2(
+    lines.reduce((sum, l, i) => {
+      const unit = taxPol.behavior === "inclusive" ? round2(pricePerUnit[i] / (1 + rate)) : pricePerUnit[i];
+      return sum + unit * Math.max(1, l.scenario.copies);
+    }, 0),
+  );
+
+  // Production: each line's unit cost and per-copy surcharges, plus each
+  // product's per-order surcharges exactly once.
+  const perOrderCounted = new Set<string>();
+  let productionCost = 0;
+  for (const l of lines) {
+    const lineCopies = Math.max(1, l.scenario.copies);
+    const toCurrency = convertCostAmount(settings, 1, l.product.cost.currency, currency);
+    let perCopy = resolveUnitCost(l.product.cost, l.scenario);
+    let perOrder = 0;
+    for (const s of l.product.cost.surcharges) {
+      if (s.kind === "perUnit") perCopy += s.amount;
+      else if (!perOrderCounted.has(l.product.id)) perOrder += s.amount;
+    }
+    perOrderCounted.add(l.product.id);
+    productionCost += (perCopy * lineCopies + perOrder) * toCurrency;
+  }
+  productionCost = round2(productionCost);
+
+  const shippingScenario = {
+    copies,
+    destinationCountry: shipping.destinationCountry,
+    shippingMethod: shipping.shippingMethod,
+  };
+  const shippingCostCostCcy =
+    typeof shipping.liveShippingCost === "number"
+      ? shipping.liveShippingCost
+      : estimateShippingCost(shipping.product.shipping, shippingScenario);
+  const { shippingCost, shippingCharged } = chargedShippingFor(
+    shipping.product,
+    settings,
+    shippingSettings,
+    shippingCostCostCcy,
+    { currency, copies, method: shipping.shippingMethod },
+  );
+
+  // The same economics as `computeMargin`, on the order's totals.
+  const taxableBase = netRevenue + shippingCharged;
+  const grossCustomerPays = round2(taxableBase + round2(taxableBase * rate));
+  const fee = feeFor(settings, currency);
+  const fp = feePercent(fee);
+  const paymentFee = round2(grossCustomerPays * fp + fee.fixed);
+  const netProfit = round2(taxableBase - (productionCost + shippingCost + paymentFee));
+  const fixedCosts = productionCost + shippingCost + fee.fixed;
+  const denom = 1 - (1 + rate) * fp;
+  const breakEvenRevenue = denom > 0 ? fixedCosts / denom : Infinity;
+  const breakEvenDiscountPct =
+    netRevenue > 0 && Number.isFinite(breakEvenRevenue)
+      ? round2(Math.max(0, Math.min(100, (1 - (breakEvenRevenue - shippingCharged) / netRevenue) * 100)))
+      : 0;
+
+  return {
+    currency,
+    copies,
+    pricePerUnit,
+    taxBehavior: taxPol.behavior,
+    taxRatePct: taxPol.assumedRatePct,
+    netRevenue,
+    shippingCharged,
+    productionCost,
+    shippingCost,
+    paymentFee,
+    netProfit,
+    breakEvenDiscountPct,
   };
 }
 
@@ -830,6 +960,33 @@ export function hasUsableShippingCost(
   }
   if (typeof liveShippingCost === "number") return true;
   return estimateShippingCost(shipping, scenario) > 0;
+}
+
+/**
+ * What we pay to ship and what the customer is charged for it, in the
+ * presentment currency, from a shipping cost in the product's `cost.currency`.
+ *
+ * The one conversion both the margin math and checkout's delivery-speed preview
+ * use, so a speed's price in the picker and the shipping line of its order quote
+ * are the same arithmetic on the same provider figure.
+ */
+export function chargedShippingFor(
+  product: ProductDefinition,
+  settings: PricingSettings,
+  shippingSettings: ShippingSettings,
+  shippingCostInCostCurrency: number,
+  ctx: { currency: CurrencyCode; copies: number; method?: ShippingMethod },
+): { shippingCost: number; shippingCharged: number } {
+  const costToCurrency = convertCostAmount(settings, 1, product.cost.currency, ctx.currency);
+  const shippingCost = round2(shippingCostInCostCurrency * costToCurrency);
+  const shippingCharged = round2(
+    resolveShippingCharged(shippingSettings, settings, shippingCost, {
+      currency: ctx.currency,
+      copies: Math.max(1, ctx.copies),
+      method: ctx.method,
+    }),
+  );
+  return { shippingCost, shippingCharged };
 }
 
 /**

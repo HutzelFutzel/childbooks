@@ -31,6 +31,7 @@
  * No usage/cost is recorded: `recordUsage` attributes spend to a user, and this
  * call belongs to no user. It's one text call per deploy.
  */
+import { getSecret } from "./secretStore";
 import express, { type Express, type Request, type Response } from "express";
 import { timingSafeEqual } from "node:crypto";
 import { getFirestore } from "firebase-admin/firestore";
@@ -238,8 +239,8 @@ function tokenMatches(provided: string, expected: string): boolean {
  * set up and there is nothing to authenticate against — 503 so it reads as
  * "unconfigured" rather than "wrong key".
  */
-function authorized(req: Request, res: Response): boolean {
-  const expected = (process.env.RELEASE_NOTES_TOKEN ?? "").trim();
+export function authorized(req: Request, res: Response): boolean {
+  const expected = getSecret("RELEASE_NOTES_TOKEN");
   if (!expected) {
     res.status(503).json({ error: { message: "Release notes are not configured." } });
     return false;

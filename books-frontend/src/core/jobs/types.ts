@@ -67,6 +67,12 @@ export interface JobLease {
    */
   expanded?: boolean;
   /**
+   * Server-written at expansion: `"quick"` puts this job's image tasks on the
+   * quick lane (portraits, small redraws) instead of behind whole books. Absent
+   * means the default queue for its kind.
+   */
+  lane?: "quick";
+  /**
    * Server-written: the Spark estimate each task in this batch was checked
    * against at expand time. Recorded next to the eventual charge on the action
    * run, so a quote that systematically undershoots is visible instead of only
@@ -508,6 +514,8 @@ export interface TaskDoc {
   firstClaimedAt?: number;
   /** Server-written: last time the owning worker proved it was alive. */
   heartbeatAt?: number;
+  /** Server-written: when the reaper last sent this waiting task to the queue again. */
+  queuedAt?: number;
   /**
    * Server-written: provider spend (USD) and image calls of attempts that
    * produced nothing. Carried into the price window when the task delivers, so

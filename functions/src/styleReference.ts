@@ -20,7 +20,6 @@ import { meterAndSettle } from "./actionRun";
 import { reportProviderOutage } from "./providerOutage";
 import { getGenerationTuningConfig, loadModelCapabilities, loadPromptContext } from "./appConfig";
 import { apiKeyFor, requireTier, resolveImageModels } from "./modelResolve";
-import { ALL_SECRETS } from "./secrets";
 import { downloadBlob, ensureAdmin } from "./storage";
 import { withRetry } from "../../books-frontend/src/core/pipeline/retry";
 import { withStep, withUsage } from "./usage";
@@ -192,7 +191,6 @@ const STYLE_REFERENCE_MAX_ATTEMPTS = 3;
 
 export const runStyleReference = onTaskDispatched<{ uid: string; styleId: string; revision: number }>(
   {
-    secrets: ALL_SECRETS,
     memory: "1GiB",
     timeoutSeconds: 300,
     concurrency: 2,

@@ -128,6 +128,9 @@ const inFlight = new Set<string>();
  */
 const MAX_AUTO_SCREENPLAY_RETRIES = 1;
 
+/** Waits before applying finished results again after a failed attempt (inside {@link APPLYING_MS} at first). */
+const RECONCILE_RETRY_MS = [3_000, 10_000, 30_000, 60_000, 60_000, 120_000, 300_000];
+
 /** How long a finished task still counts as drawing while its result is applied. */
 const APPLYING_MS = 2 * 60_000;
 
@@ -319,185 +322,199 @@ function taskResultIsPresent(task: TaskDoc, project: Project): boolean {
 /**
  * Fold any done-but-unapplied task results into the project. Each task doc is
  * self-describing (carries its `kind` + payload), so reconciliation works off
- * the task subcollection alone — no job doc needed.
+ * the task subcollection alone — no job doc needed. Each task is applied on
+ * its own: one that fails (a write or a receipt that didn't go through) no
+ * longer stops the rest, and is reported so the caller can try
+ * again — otherwise a finished, paid picture sat unapplied until the server
+ * happened to write something else, and the book offered to draw it again.
  */
 async function reconcileTasks(tasks: TaskDoc[], projectId: string): Promise<void> {
+  let firstError: unknown = null;
   for (const task of tasks) {
-    if (task.status !== "done" || !task.result || task.appliedAt) continue;
-
-    // Tasks created before reconciliation receipts existed are historical in
-    // almost every case. Mark known/already-obsolete results as consumed rather
-    // than resurrecting versions deleted or pruned before this release. A
-    // legacy task newer than the project may have finished during deployment,
-    // so it still gets one normal reconciliation pass.
-    if (task.reconciliationVersion !== 1) {
-      const project = liveProject(projectId);
-      if (!project) return;
-      if (taskResultIsPresent(task, project) || task.updatedAt <= project.updatedAt) {
-        await markTaskApplied(task.jobId, task.id);
-        continue;
-      }
+    try {
+      if (!(await reconcileTask(task, projectId))) return;
+    } catch (err) {
+      firstError ??= err;
     }
-
-    if (task.kind === "screenplay") {
-      const key = `${task.jobId}:${task.id}`;
-      if (inFlight.has(key)) continue;
-
-      const project = liveProject(projectId);
-      if (!project) return;
-      // A rerun the Chat asked for replaces the plan it was requested
-      // against, as a new version, while the pages are still unlocked.
-      const requested = authoringOf(project).planRequestedFor;
-      if (project.screenplay && requested === task.jobId && !authoringOf(project).lockedAt) {
-        inFlight.add(key);
-        try {
-          await useProjectsStore.getState().patchCurrent((live) =>
-            live.id !== project.id || !live.screenplay
-              ? live
-              : withAuthoring(
-                  {
-                    ...live,
-                    screenplay: addVersion(live.screenplay, task.result as ScreenplayDoc, { label: "Story changed" }),
-                  },
-                  { planRequestedFor: undefined },
-                ),
-          );
-          await markTaskApplied(task.jobId, task.id);
-        } finally {
-          inFlight.delete(key);
-        }
-        continue;
-      }
-      // Initial screenplay attempts are idempotent: if two tabs managed to
-      // finish, the first reconciled document wins instead of creating an
-      // unexplained revision.
-      if (project.screenplay) {
-        await markTaskApplied(task.jobId, task.id);
-        continue;
-      }
-
-      inFlight.add(key);
-      try {
-        const versions = createVersionTree(task.result as ScreenplayDoc, { label: "Initial" });
-        await useProjectsStore.getState().setScreenplay(versions);
-        await markTaskApplied(task.jobId, task.id);
-      } finally {
-        inFlight.delete(key);
-      }
-      continue;
-    }
-
-    if (task.kind === "anchors") {
-      const render = task.result as AnchorRender;
-      const key = `${task.jobId}:${task.id}`;
-      if (inFlight.has(key)) continue;
-
-      const project = liveProject(projectId);
-      if (!project) return;
-      const anchor = project.anchors?.find((a) => a.id === task.id);
-      if (!anchor || anchorHasBlob(project, task.id, render.blobId)) {
-        await markTaskApplied(task.jobId, task.id);
-        continue;
-      }
-
-      inFlight.add(key);
-      try {
-        const versions = applyAnchorRender(anchor.versions, render);
-        const usedPhotoCreatedAt = render.consumedLikenessCreatedAt;
-        await useProjectsStore.getState().patchCurrent((current) => ({
-          ...current,
-          config:
-            usedPhotoCreatedAt !== undefined && current.config.storyBrief?.cast
-              ? {
-                  ...current.config,
-                  storyBrief: {
-                    ...current.config.storyBrief,
-                    cast: current.config.storyBrief.cast.map((member) =>
-                      member.likenessPhoto?.createdAt === usedPhotoCreatedAt
-                        ? { ...member, likenessPhoto: undefined }
-                        : member,
-                    ),
-                  },
-                }
-              : current.config,
-          anchors: current.anchors?.map((candidate) =>
-            candidate.id === task.id
-              ? {
-                  ...candidate,
-                  versions,
-                  ...(usedPhotoCreatedAt !== undefined &&
-                  candidate.likenessPhoto?.createdAt === usedPhotoCreatedAt
-                    ? { likenessPhoto: undefined }
-                    : {}),
-                }
-              : candidate,
-          ),
-        }));
-        await markTaskApplied(task.jobId, task.id);
-      } finally {
-        inFlight.delete(key);
-      }
-      continue;
-    }
-
-    if (task.kind === "portrait") {
-      const key = `${task.jobId}:${task.id}`;
-      if (inFlight.has(key) || !task.inputs) continue;
-      const project = liveProject(projectId);
-      if (!project) return;
-      const result = task.result as {
-        blobId: string;
-        mimeType: string;
-        imageTier?: ImageTier;
-        imageModel?: ModelSelection;
-        render?: ImageRenderRecord;
-      };
-      const image = {
-        blobId: result.blobId,
-        mimeType: result.mimeType,
-        inputs: task.inputs as PortraitInputs,
-        createdAt: task.updatedAt,
-        ...(result.imageTier ? { imageTier: result.imageTier } : {}),
-        ...(result.imageModel ? { imageModel: result.imageModel } : {}),
-        ...(result.render ? { render: result.render } : {}),
-      };
-      inFlight.add(key);
-      try {
-        // A portrait made for an older version of the person or the style is
-        // dropped here rather than shown: `withPortrait` refuses it.
-        if (withPortrait(project, image).committed) {
-          await useProjectsStore.getState().patchCurrent((current) =>
-            withoutUsedPhotos(withPortraitAnchorReferences(withPortrait(current, image).project), task.id, image.inputs),
-          );
-        }
-        await markTaskApplied(task.jobId, task.id);
-      } finally {
-        inFlight.delete(key);
-      }
-      continue;
-    }
-
-    if (task.kind === "refresh") {
-      const render = task.result as IllustrationRender;
-      const keep = await applyTask(task, render.blobId, projectId, async (project, spread) => {
-        // The worker produced a full render (provenance + label + parent); fold
-        // it into the live tree as the project owner (single writer).
-        const tree = applyIllustrationRender(project.illustrations?.[spread.id], render);
-        await useProjectsStore.getState().setIllustration(spread.id, tree);
-      }, (live) => withRemovedPicture(live, task.id, (kept) => applyIllustrationRender(kept, render)));
-      if (!keep) return;
-      continue;
-    }
-
-    // image
-    const result = task.result as { blobId: string; mimeType: string };
-    const prompt = task.request?.prompt ?? "";
-    const referenceUses = task.referenceUses;
-    const keep = await applyTask(task, result.blobId, projectId, async (project, spread) => {
-      await applyIllustrationResult(project, spread, result, prompt, referenceUses);
-    });
-    if (!keep) return;
   }
+  if (firstError) throw firstError;
+}
+
+/** Apply one task's result. False when the project switched away and reconciling should stop. */
+async function reconcileTask(task: TaskDoc, projectId: string): Promise<boolean> {
+  if (task.status !== "done" || !task.result || task.appliedAt) return true;
+
+  // Tasks created before reconciliation receipts existed are historical in
+  // almost every case. Mark known/already-obsolete results as consumed rather
+  // than resurrecting versions deleted or pruned before this release. A
+  // legacy task newer than the project may have finished during deployment,
+  // so it still gets one normal reconciliation pass.
+  if (task.reconciliationVersion !== 1) {
+    const project = liveProject(projectId);
+    if (!project) return false;
+    if (taskResultIsPresent(task, project) || task.updatedAt <= project.updatedAt) {
+      await markTaskApplied(task.jobId, task.id);
+      return true;
+    }
+  }
+
+  if (task.kind === "screenplay") {
+    const key = `${task.jobId}:${task.id}`;
+    if (inFlight.has(key)) return true;
+
+    const project = liveProject(projectId);
+    if (!project) return false;
+    // A rerun the Chat asked for replaces the plan it was requested
+    // against, as a new version, while the pages are still unlocked.
+    const requested = authoringOf(project).planRequestedFor;
+    if (project.screenplay && requested === task.jobId && !authoringOf(project).lockedAt) {
+      inFlight.add(key);
+      try {
+        await useProjectsStore.getState().patchCurrent((live) =>
+          live.id !== project.id || !live.screenplay
+            ? live
+            : withAuthoring(
+                {
+                  ...live,
+                  screenplay: addVersion(live.screenplay, task.result as ScreenplayDoc, { label: "Story changed" }),
+                },
+                { planRequestedFor: undefined },
+              ),
+        );
+        await markTaskApplied(task.jobId, task.id);
+      } finally {
+        inFlight.delete(key);
+      }
+      return true;
+    }
+    // Initial screenplay attempts are idempotent: if two tabs managed to
+    // finish, the first reconciled document wins instead of creating an
+    // unexplained revision.
+    if (project.screenplay) {
+      await markTaskApplied(task.jobId, task.id);
+      return true;
+    }
+
+    inFlight.add(key);
+    try {
+      const versions = createVersionTree(task.result as ScreenplayDoc, { label: "Initial" });
+      await useProjectsStore.getState().setScreenplay(versions);
+      await markTaskApplied(task.jobId, task.id);
+    } finally {
+      inFlight.delete(key);
+    }
+    return true;
+  }
+
+  if (task.kind === "anchors") {
+    const render = task.result as AnchorRender;
+    const key = `${task.jobId}:${task.id}`;
+    if (inFlight.has(key)) return true;
+
+    const project = liveProject(projectId);
+    if (!project) return false;
+    const anchor = project.anchors?.find((a) => a.id === task.id);
+    if (!anchor || anchorHasBlob(project, task.id, render.blobId)) {
+      await markTaskApplied(task.jobId, task.id);
+      return true;
+    }
+
+    inFlight.add(key);
+    try {
+      const versions = applyAnchorRender(anchor.versions, render);
+      const usedPhotoCreatedAt = render.consumedLikenessCreatedAt;
+      await useProjectsStore.getState().patchCurrent((current) => ({
+        ...current,
+        config:
+          usedPhotoCreatedAt !== undefined && current.config.storyBrief?.cast
+            ? {
+                ...current.config,
+                storyBrief: {
+                  ...current.config.storyBrief,
+                  cast: current.config.storyBrief.cast.map((member) =>
+                    member.likenessPhoto?.createdAt === usedPhotoCreatedAt
+                      ? { ...member, likenessPhoto: undefined }
+                      : member,
+                  ),
+                },
+              }
+            : current.config,
+        anchors: current.anchors?.map((candidate) =>
+          candidate.id === task.id
+            ? {
+                ...candidate,
+                versions,
+                ...(usedPhotoCreatedAt !== undefined &&
+                candidate.likenessPhoto?.createdAt === usedPhotoCreatedAt
+                  ? { likenessPhoto: undefined }
+                  : {}),
+              }
+            : candidate,
+        ),
+      }));
+      await markTaskApplied(task.jobId, task.id);
+    } finally {
+      inFlight.delete(key);
+    }
+    return true;
+  }
+
+  if (task.kind === "portrait") {
+    const key = `${task.jobId}:${task.id}`;
+    if (inFlight.has(key) || !task.inputs) return true;
+    const project = liveProject(projectId);
+    if (!project) return false;
+    const result = task.result as {
+      blobId: string;
+      mimeType: string;
+      imageTier?: ImageTier;
+      imageModel?: ModelSelection;
+      render?: ImageRenderRecord;
+    };
+    const image = {
+      blobId: result.blobId,
+      mimeType: result.mimeType,
+      inputs: task.inputs as PortraitInputs,
+      createdAt: task.updatedAt,
+      ...(result.imageTier ? { imageTier: result.imageTier } : {}),
+      ...(result.imageModel ? { imageModel: result.imageModel } : {}),
+      ...(result.render ? { render: result.render } : {}),
+    };
+    inFlight.add(key);
+    try {
+      // A portrait made for an older version of the person or the style is
+      // dropped here rather than shown: `withPortrait` refuses it.
+      if (withPortrait(project, image).committed) {
+        await useProjectsStore.getState().patchCurrent((current) =>
+          withoutUsedPhotos(withPortraitAnchorReferences(withPortrait(current, image).project), task.id, image.inputs),
+        );
+      }
+      await markTaskApplied(task.jobId, task.id);
+    } finally {
+      inFlight.delete(key);
+    }
+    return true;
+  }
+
+  if (task.kind === "refresh") {
+    const render = task.result as IllustrationRender;
+    const keep = await applyTask(task, render.blobId, projectId, async (project, spread) => {
+      // The worker produced a full render (provenance + label + parent); fold
+      // it into the live tree as the project owner (single writer).
+      const tree = applyIllustrationRender(project.illustrations?.[spread.id], render);
+      await useProjectsStore.getState().setIllustration(spread.id, tree);
+    }, (live) => withRemovedPicture(live, task.id, (kept) => applyIllustrationRender(kept, render)));
+    return keep;
+  }
+
+  // image
+  const result = task.result as { blobId: string; mimeType: string };
+  const prompt = task.request?.prompt ?? "";
+  const referenceUses = task.referenceUses;
+  const keep = await applyTask(task, result.blobId, projectId, async (project, spread) => {
+    await applyIllustrationResult(project, spread, result, prompt, referenceUses);
+  });
+  return keep;
 }
 
 /**
@@ -625,6 +642,20 @@ export const useJobsStore = create<JobsState>((set, get) => ({
       }
     });
 
+    // Apply finished results. A failed attempt is tried again on a timer: the
+    // server has nothing more to say about a finished task, so waiting for the
+    // next snapshot could leave a paid picture out of the book until a reload.
+    let reconcileRetry: ReturnType<typeof setTimeout> | null = null;
+    const reconcile = (attempt: number): void => {
+      if (reconcileRetry) clearTimeout(reconcileRetry);
+      reconcileRetry = null;
+      void reconcileTasks(tasksSnap, projectId).catch((err) => {
+        console.error("[jobs] task reconciliation failed.", err);
+        if (get().projectId !== projectId || attempt >= RECONCILE_RETRY_MS.length) return;
+        reconcileRetry = setTimeout(() => reconcile(attempt + 1), RECONCILE_RETRY_MS[attempt]);
+      });
+    };
+
     // Task docs drive per-unit "updating" state and result reconciliation. Live
     // generation paths also apply their own results; this covers tasks that
     // finished while the studio was closed (idempotent either way).
@@ -653,11 +684,7 @@ export const useJobsStore = create<JobsState>((set, get) => ({
             ? { ...state.screenplayJob, status: "error", error: failedScreenplay.error }
             : state.screenplayJob,
       }));
-      if (tasks.some((t) => t.status === "done" && !t.appliedAt)) {
-        void reconcileTasks(tasks, projectId).catch((err) => {
-          console.error("[jobs] task reconciliation failed.", err);
-        });
-      }
+      if (tasks.some((t) => t.status === "done" && !t.appliedAt)) reconcile(0);
     });
 
     // The clock moves even when the server says nothing, and a job that went
@@ -696,6 +723,7 @@ export const useJobsStore = create<JobsState>((set, get) => ({
       unsubTasks();
       clearInterval(liveness);
       if (applyingTimer) clearTimeout(applyingTimer);
+      if (reconcileRetry) clearTimeout(reconcileRetry);
     };
     set({ unsub });
   },

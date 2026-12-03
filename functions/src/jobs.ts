@@ -102,7 +102,6 @@ import {
   normalizeGenerationTuningConfig,
   type GenerationTuningConfig,
 } from "../../books-frontend/src/core/config/generationTuning";
-import { ALL_SECRETS } from "./secrets";
 import { BlobMissingError, downloadBlob, downloadPublicBase64, ensureAdmin, uploadBlob } from "./storage";
 import { applyCustomStyleToProject } from "./customStyles";
 import { captureStyleCover } from "./styleShowcase";
@@ -172,6 +171,7 @@ import {
   type BookTask,
   type ImageRenderRequest,
   type JobKind,
+  type JobLease,
   type JobProgress,
   type JobStatus,
   type JobTask,
@@ -200,9 +200,37 @@ const FAN_QUEUE = "runFanTask";
  */
 const TEXT_QUEUE = "runTextTask";
 
-/** Which queue a job kind's tasks belong on. */
-function queueForKind(kind: JobKind): string {
-  return kind === "screenplay" ? TEXT_QUEUE : FAN_QUEUE;
+/**
+ * Interactive image work runs on its OWN queue ({@link runQuickTask}).
+ *
+ * The image queue is first come, first served across every user, and one "draw
+ * the book" job puts twenty-odd multi-minute renders in it at once. A parent
+ * waiting on a single portrait or a one-page redraw sat behind all of them —
+ * often for longer than the render itself takes. Small jobs (see
+ * {@link QUICK_LANE_MAX_TASKS}) are decided at expansion and stay on this lane
+ * for their retries and dependents too.
+ */
+const QUICK_QUEUE = "runQuickTask";
+
+/** At most this many tasks and a non-book image job is interactive enough for the quick lane. */
+const QUICK_LANE_MAX_TASKS = Number(process.env.QUICK_LANE_MAX_TASKS) || 3;
+
+/** The fields that decide which queue a job's tasks go on. */
+type QueueRoute = { kind: JobKind; lane?: JobLease["lane"] };
+
+/** Lane for a freshly expanded job: portraits and small redraws go on the quick lane. */
+function laneFor(kind: JobKind, taskCount: number): JobLease["lane"] {
+  if (kind === "portrait") return "quick";
+  if ((kind === "image" || kind === "refresh" || kind === "anchors") && taskCount <= QUICK_LANE_MAX_TASKS) {
+    return "quick";
+  }
+  return undefined;
+}
+
+/** Which queue a job's tasks belong on. Jobs from before lanes existed have none and stay on the image queue. */
+function queueFor(route: QueueRoute): string {
+  if (route.kind === "screenplay") return TEXT_QUEUE;
+  return route.lane === "quick" ? QUICK_QUEUE : FAN_QUEUE;
 }
 
 /**
@@ -293,6 +321,12 @@ const WORKER_CONCURRENCY = Number(process.env.FAN_WORKER_CONCURRENCY) || 2;
 const MAX_CONCURRENT_DISPATCHES = Number(process.env.FAN_MAX_CONCURRENT) || 10;
 const MAX_DISPATCHES_PER_SEC = Number(process.env.FAN_MAX_PER_SEC) || 5;
 const TASK_MAX_ATTEMPTS = Number(process.env.FAN_MAX_ATTEMPTS) || 3;
+/**
+ * Quick-lane cap ({@link runQuickTask}). Small on purpose: it adds to the image
+ * queue's {@link MAX_CONCURRENT_DISPATCHES} against the same provider key, and a
+ * handful is plenty for one-off portraits and redraws.
+ */
+const QUICK_MAX_CONCURRENT_DISPATCHES = Number(process.env.QUICK_MAX_CONCURRENT) || 3;
 
 /**
  * Whether a portrait edit first asks a vision model which part to change, to repaint only there.
@@ -520,10 +554,10 @@ async function enqueueTasks(
   uid: string,
   jobId: string,
   taskIds: string[],
-  kind: JobKind,
+  route: QueueRoute,
 ): Promise<void> {
   if (taskIds.length === 0) return;
-  const queue = getFunctions().taskQueue(queueForKind(kind));
+  const queue = getFunctions().taskQueue(queueFor(route));
   const send = (taskId: string) =>
     queue.enqueue({ uid, jobId, taskId }).catch((err) => {
       logger.error("[fan] enqueue failed", { jobId, taskId, err: String(err) });
@@ -793,6 +827,7 @@ async function expandJob(ref: DocumentReference, uid: string, job: AnyJob): Prom
   const frozen = tier ? { generationTuning: await getGenerationTuningConfig() } : undefined;
 
   const dependsMap = buildDependsOn(job);
+  const lane = laneFor(job.kind, specs.length);
   const col = tasksCol(uid, ref.id);
   const now = Date.now();
   const batch = db().batch();
@@ -821,6 +856,7 @@ async function expandJob(ref: DocumentReference, uid: string, job: AnyJob): Prom
     deadlineAt:
       now + Math.min(JOB_DEADLINE_MAX_MS, JOB_DEADLINE_BASE_MS + JOB_DEADLINE_PER_TASK_MS * specs.length),
     progress: { total: specs.length, completed: 0, failed: 0 },
+    ...(lane ? { lane } : {}),
     // Persist image billing/model choices only for image-bearing jobs.
     ...(tier ? { tier } : {}),
     ...(quotedByAction ? { quotedByAction } : {}),
@@ -836,7 +872,7 @@ async function expandJob(ref: DocumentReference, uid: string, job: AnyJob): Prom
   // Dispatch roots (no dependencies). Dependents are enqueued as their deps
   // complete — or by the reaper if a completion's dispatch is lost.
   const roots = specs.filter((s) => (dependsMap.get(s.id) ?? []).length === 0).map((s) => s.id);
-  await enqueueTasks(uid, ref.id, roots, job.kind);
+  await enqueueTasks(uid, ref.id, roots, { kind: job.kind, lane });
 }
 
 // ---------------------------------------------------------------------------
@@ -1090,12 +1126,12 @@ async function finalizeIfComplete(
       }
     }
     tx.update(ref, patch);
-    return step ? { step, kind: job.kind } : null;
+    return step ? { step, route: { kind: job.kind, lane: job.lane } } : null;
   });
   const uid = ref.parent.parent?.id;
   if (!next || !uid) return;
   if (next.step === "retry") {
-    await retryFailedTasks(ref, uid, next.kind);
+    await retryFailedTasks(ref, uid, next.route);
   } else {
     await afterJobFinished(ref, uid);
     // Drop the embedded project/models snapshot once the job is terminal and
@@ -1169,7 +1205,7 @@ function recoveryApplies(job: AnyJob): boolean {
  * If this dies halfway, the reaper finds the job with nothing left to run and
  * finalizes it as it stands.
  */
-async function retryFailedTasks(ref: DocumentReference, uid: string, kind: JobKind): Promise<void> {
+async function retryFailedTasks(ref: DocumentReference, uid: string, route: QueueRoute): Promise<void> {
   const all = (await tasksCol(uid, ref.id).get()).docs.map((d) => d.data() as TaskDoc);
   const failed = all.filter((t) => t.status === "error");
   const worthRetrying = failed.filter((t) => !t.errorFinal);
@@ -1221,7 +1257,7 @@ async function retryFailedTasks(ref: DocumentReference, uid: string, kind: JobKi
   const ready = canRetry
     .filter((t) => t.dependsOn.every((id) => !retrying.has(id) && statusById.get(id) === "done"))
     .map((t) => t.id);
-  await enqueueTasks(uid, ref.id, ready, kind);
+  await enqueueTasks(uid, ref.id, ready, route);
 }
 
 /**
@@ -1262,7 +1298,7 @@ async function enqueueReadyDependents(
   uid: string,
   jobId: string,
   doneTaskId: string,
-  kind: JobKind,
+  route: QueueRoute,
 ): Promise<void> {
   const q = await tasksCol(uid, jobId).where("dependsOn", "array-contains", doneTaskId).get();
   const candidates = q.docs
@@ -1274,7 +1310,7 @@ async function enqueueReadyDependents(
     const allDone = c.dependsOn.every((id) => deps.find((d) => d.id === id)?.status === "done");
     if (allDone) ready.push(c.id);
   }
-  await enqueueTasks(uid, jobId, ready, kind);
+  await enqueueTasks(uid, jobId, ready, route);
 }
 
 
@@ -2249,7 +2285,6 @@ async function renderTask(
 export const onGenerationJob = onDocumentCreated(
   {
     document: "users/{uid}/jobs/{jobId}",
-    secrets: ALL_SECRETS,
     timeoutSeconds: 120,
     memory: "512MiB",
   },
@@ -2706,7 +2741,7 @@ async function runClaimedTask(run: ClaimedRun): Promise<void> {
   await finalizeIfComplete(ref, "success").catch((err) => {
     logger.error("[fan] progress update failed (render kept)", { jobId, taskId, err: String(err) });
   });
-  await enqueueReadyDependents(uid, jobId, taskId, job.kind).catch((err) => {
+  await enqueueReadyDependents(uid, jobId, taskId, job).catch((err) => {
     logger.error("[fan] dependent dispatch failed", { jobId, taskId, err: String(err) });
   });
 }
@@ -2728,7 +2763,6 @@ function dispatch(req: { data: TaskPayload; id?: string; retryCount?: number }):
  */
 export const runFanTask = onTaskDispatched<TaskPayload>(
   {
-    secrets: ALL_SECRETS,
     memory: "2GiB",
     // Above the longest attempt (a cover's eight minutes) with room to save it,
     // and under the queue's ten-minute dispatch deadline.
@@ -2748,13 +2782,36 @@ export const runFanTask = onTaskDispatched<TaskPayload>(
 );
 
 /**
+ * QUICK IMAGE WORKER — portraits and small redraws (see {@link QUICK_QUEUE}), so
+ * they never wait behind whole books queued on {@link runFanTask}. Same body and
+ * limits per render; its own small cap is added on top of the image queue's, so
+ * keep the two together under what the provider key tolerates.
+ */
+export const runQuickTask = onTaskDispatched<TaskPayload>(
+  {
+    memory: "2GiB",
+    timeoutSeconds: 540,
+    concurrency: WORKER_CONCURRENCY,
+    retryConfig: {
+      maxAttempts: TASK_MAX_ATTEMPTS,
+      minBackoffSeconds: 5,
+      maxBackoffSeconds: 60,
+    },
+    rateLimits: {
+      maxConcurrentDispatches: QUICK_MAX_CONCURRENT_DISPATCHES,
+      maxDispatchesPerSecond: MAX_DISPATCHES_PER_SEC,
+    },
+  },
+  dispatch,
+);
+
+/**
  * TEXT WORKER — screenplay drafting on its own queue, so a cheap 30s text call
  * never waits behind a batch of multi-minute image renders. Text has no shared
  * rate limit with images and needs a fraction of the memory, so it runs wider.
  */
 export const runTextTask = onTaskDispatched<TaskPayload>(
   {
-    secrets: ALL_SECRETS,
     memory: "512MiB",
     timeoutSeconds: 300,
     concurrency: TEXT_WORKER_CONCURRENCY,
@@ -2847,7 +2904,7 @@ async function finishOrRetry(ref: DocumentReference, uid: string, job: AnyJob): 
       recoveryPasses: recoveryPassesUsed(job) + 1,
       updatedAt: Date.now(),
     });
-    await retryFailedTasks(ref, uid, job.kind);
+    await retryFailedTasks(ref, uid, job);
     return;
   }
   await forceFinalize(ref, uid);
@@ -3005,7 +3062,10 @@ async function resumeJob(ref: DocumentReference, uid: string, job: AnyJob): Prom
     if (!t.dependsOn.every((id) => statusById.get(id) === "done")) return false;
     // A worker that stopped heartbeating, or a queue message that was lost.
     if (t.status === "running") return !t.claimedUntil || t.claimedUntil < now;
-    return now - (t.updatedAt ?? 0) > PENDING_REQUEUE_MS;
+    // Counted from the last re-send too: re-enqueueing does not touch `updatedAt`,
+    // so without it a task merely waiting its turn in a busy queue was sent again on
+    // every sweep, adding load to the queue it was waiting in.
+    return now - Math.max(t.updatedAt ?? 0, t.queuedAt ?? 0) > PENDING_REQUEUE_MS;
   });
 
   if (ready.length > 0) {
@@ -3013,7 +3073,16 @@ async function resumeJob(ref: DocumentReference, uid: string, job: AnyJob): Prom
       await failRemaining(ref, uid);
       return;
     }
-    await enqueueTasks(uid, ref.id, ready.map((t) => t.id), job.kind);
+    await enqueueTasks(uid, ref.id, ready.map((t) => t.id), job);
+    // Stamped after the send, so a lost write only costs an early re-send. The
+    // studio reads it as a sign of life: a queued task the server keeps
+    // re-sending is waiting, not lost (see `core/jobs/liveness`).
+    const queued = ready.filter((t) => t.status === "pending");
+    if (queued.length > 0) {
+      const batch = db().batch();
+      for (const t of queued) batch.update(tasksCol(uid, ref.id).doc(t.id), { queuedAt: now });
+      await batch.commit().catch((err) => logger.warn("[reap] could not stamp re-sent tasks", { jobId: ref.id, err: String(err) }));
+    }
     return;
   }
 
@@ -3056,7 +3125,6 @@ async function resumeJob(ref: DocumentReference, uid: string, job: AnyJob): Prom
 export const reapStuckJobs = onSchedule(
   {
     schedule: "every 1 minutes",
-    secrets: ALL_SECRETS,
     timeoutSeconds: 300,
     memory: "512MiB",
   },

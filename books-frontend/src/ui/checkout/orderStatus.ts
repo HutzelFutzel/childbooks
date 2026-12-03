@@ -168,3 +168,15 @@ export function orderHealth(
   if (payment?.fulfillmentState === "retrying" || order?.stage === "onHold") return "working";
   return "ok";
 }
+
+/**
+ * What an order holds, in a few words: the product, or for an order of several
+ * versions each one with its copies ("2 × Hardcover + 1 × Paperback").
+ */
+export function orderContents(
+  order: Pick<OrderRecord, "productSku" | "items">,
+  label: (sku: string) => string,
+): string {
+  if (!order.items || order.items.length < 2) return label(order.productSku);
+  return order.items.map((item) => `${item.copies} × ${label(item.productSku)}`).join(" + ");
+}

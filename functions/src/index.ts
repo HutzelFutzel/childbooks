@@ -10,7 +10,6 @@ import { onRequest } from "firebase-functions/v2/https";
 import { setGlobalOptions } from "firebase-functions/v2";
 import { createApp } from "./app";
 import { ensureAdmin } from "./storage";
-import { ALL_SECRETS } from "./secrets";
 
 // Initialize the Admin SDK at module load (cold start), BEFORE any function
 // runs. Firestore triggers (onGenerationJob) need an initialized default app to
@@ -27,7 +26,7 @@ setGlobalOptions({ region: "us-central1", maxInstances: 40 });
 // renders one unit, and the scheduled reaper that re-drives stalled jobs.
 // `runTextTask` is a SEPARATE queue on purpose: screenplay drafting must not
 // wait behind a batch of multi-minute image renders on the fan-out queue.
-export { onGenerationJob, runFanTask, runTextTask, reapStuckJobs } from "./jobs";
+export { onGenerationJob, runFanTask, runQuickTask, runTextTask, reapStuckJobs } from "./jobs";
 
 // Saved custom art styles: the neutral sample portrait drawn for a style once a
 // book uses it (its own queue, never billed), and the daily removal of candidate
@@ -116,15 +115,9 @@ export const api = onRequest(
     memory: "1GiB",
     cpu: 1,
     concurrency: 40,
-    // Bind every secret unconditionally (same as the job/scheduled functions
-    // below) rather than gating on a LIVE_ENABLED flag. Firebase's deploy
-    // "discovery" step loads this file and evaluates the `secrets: [...]`
-    // array BEFORE any parameter/secret values are resolved — so any
-    // conditional logic here that depends on a param's `.value()` (booleans
-    // included, not just secrets) silently sees only its compile-time
-    // default, never the real `.env.<projectId>` value. See git history /
-    // secrets.ts for the two approaches that were tried and didn't work.
-    secrets: ALL_SECRETS,
+    // No deploy-time secret binding: secrets are read from Secret Manager at
+    // runtime (secretStore.ts), so a deploy needs none of them to exist and a
+    // key changed in the admin dashboard applies without a redeploy.
     cors: true,
   },
   createApp(),

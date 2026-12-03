@@ -28,7 +28,7 @@ import { fetchDownloadLink } from "../../platform/downloads";
 import { QuoteCouponField } from "./QuoteCouponField";
 import { OfferPreviewNote } from "./OfferPreviewNote";
 import { useCheckoutUiStore } from "../../state/checkoutUiStore";
-import { flushProjectSaves } from "../../state/projectsStore";
+import { bookSaveProblem, flushProjectSaves } from "../../state/projectsStore";
 import { Button } from "../components/Button";
 import { BookMockup } from "../components/BookMockup";
 import { Card, CardBody, CardHeader, CardTitle } from "../components/Card";
@@ -180,6 +180,8 @@ export function EbookCheckout({
       // The server renders the SAVED book, so the last edit has to be on disk
       // before it looks — otherwise it renders the version before this one.
       await flushProjectSaves();
+      const unsaved = bookSaveProblem(project.id);
+      if (unsaved) throw new Error(unsaved);
       const availability = await fetchRenderAvailability(fingerprint);
       if (!availability.ebook) {
         await renderBook({

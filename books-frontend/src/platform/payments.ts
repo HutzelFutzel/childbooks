@@ -167,6 +167,12 @@ export interface CheckoutInput {
    * printing. The returned `url` is then the confirmation page, not Stripe's.
    */
   testOrder?: boolean;
+  /**
+   * Every version on the order, when there is more than one (a hardcover and a
+   * paperback). Overrides the draft's product, `variant` and copies; the order
+   * then prints from the server's render, never from uploaded files.
+   */
+  items?: OrderVersionInput[];
 }
 
 /**
@@ -188,6 +194,7 @@ export async function startOrderCheckout(
     couponCode,
     foilStamp,
     testOrder,
+    items,
   } = input;
   const assets = await Promise.all(draft.assets.map(assetToWire));
   const body = {
@@ -211,6 +218,7 @@ export async function startOrderCheckout(
     couponCode,
     foilStamp,
     testOrder,
+    ...(items && items.length > 1 ? { items } : {}),
   };
   const res = await backendFetch("/checkout", {
     method: "POST",
@@ -223,6 +231,14 @@ export async function startOrderCheckout(
   return { url: json.url, paymentId: json.paymentId ?? "" };
 }
 
+/** One version of the book on an order (a hardcover, a paperback) for the order endpoints. */
+export interface OrderVersionInput {
+  /** Format base SKU; the server composes the print SKU from `variant`. */
+  productSku: string;
+  variant?: VariantSelection;
+  copies: number;
+}
+
 /**
  * The server's quote for a print order — every number the dialog shows, and the
  * thing checkout charges. The browser adds nothing to it and subtracts nothing
@@ -232,6 +248,12 @@ export async function fetchPrintQuote(input: {
   productSku: string;
   variant?: VariantSelection;
   copies: number;
+  /**
+   * Every version on the order, when there is more than one. Overrides
+   * `productSku` / `variant` / `copies` (send the first version there too). The
+   * quote then carries `lines.items`, one per version, and shipping for them all.
+   */
+  items?: OrderVersionInput[];
   pageCount: number;
   shippingMethod: ShippingMethod;
   destinationCountry: string;
@@ -255,6 +277,43 @@ export async function fetchPrintQuote(input: {
   });
   if (!res.ok) throw new Error(await errorMessage(res, "We couldn't price this destination."));
   return (await res.json()) as PrintQuoteView;
+}
+
+/** One delivery speed priced for a specific address. */
+export type ShippingOptionQuote =
+  | { method: ShippingMethod; available: true; shippingMinor: number }
+  /** The provider or our policy won't ship this speed here; `message` says why. */
+  | { method: ShippingMethod; available: false; message: string }
+  /** Pricing this speed failed for a transient reason: fall back to the estimate. */
+  | { method: ShippingMethod; available: null; message: null };
+
+/**
+ * What each delivery speed costs to this destination, in one provider call and
+ * priced the way the full quote prices it — so the picker shows what the order
+ * will be charged. Needs no street: the street doesn't move a shipping price.
+ * A preview only: nothing is saved, and checkout still charges the full quote.
+ */
+export async function fetchShippingOptions(input: {
+  productSku: string;
+  variant?: VariantSelection;
+  copies: number;
+  /** Every version on the order, when there is more than one: shipping is charged once for all of them. */
+  items?: OrderVersionInput[];
+  pageCount: number;
+  methods: ShippingMethod[];
+  destinationCountry: string;
+  /** Sent because the provider takes it; the price is set by postcode and state. */
+  city?: string;
+  state?: string;
+  postalCode: string;
+}): Promise<{ currency: string; options: ShippingOptionQuote[] }> {
+  const res = await backendFetch("/checkout/shipping-options", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) throw new Error(await errorMessage(res, "We couldn't price delivery to this destination."));
+  return (await res.json()) as { currency: string; options: ShippingOptionQuote[] };
 }
 
 /**

@@ -174,6 +174,12 @@ import { useBookHistory } from "./bookHistory";
 const TRANSCRIPT_WINDOW = 8;
 /** Longest a line waits for its phrasing before the configured sentence is shown instead. */
 const REVEAL_BUDGET_MS = 3500;
+/**
+ * Longest a typed turn may take to be read. Above a long pasted story's reading,
+ * well below the API's five-minute limit: past it the message is marked failed
+ * with its retry, and the composer is free again.
+ */
+const TURN_TIMEOUT_MS = 120_000;
 /** A quote closer than this to expiry is renewed before a job is started against it. */
 const QUOTE_START_MARGIN_MS = 10 * 60_000;
 
@@ -455,8 +461,30 @@ function landedNothing(
   return (intent === "answer" || intent === "revise") && applied.length === 0 && unchanged.length === 0;
 }
 
+/**
+ * Change the book in memory now; the save follows on its own.
+ *
+ * The store applies the change synchronously and queues the save (debounced,
+ * retried, kept on this device until the cloud has it). Waiting for that save
+ * here cost every turn a debounce plus a whole-book transaction per change, one
+ * after another, while the composer showed "sending". Nothing in the
+ * conversation reads the book back from the server; anything that hands the
+ * saved book to the server waits with `flushProjectSaves` itself. A mutator that
+ * throws still rejects, as before.
+ */
 function patchBook(mutator: (project: Project) => Project): Promise<void> {
-  return useProjectsStore.getState().patchCurrent(mutator);
+  let failure: { error: unknown } | null = null;
+  const saved = useProjectsStore.getState().patchCurrent((project) => {
+    try {
+      return mutator(project);
+    } catch (error) {
+      failure = { error };
+      return project;
+    }
+  });
+  saved.catch(() => undefined);
+  const thrown = failure as { error: unknown } | null;
+  return thrown ? Promise.reject(thrown.error) : Promise.resolve();
 }
 
 /** The language the app is shown in: the browser's, limited to published locales. */
@@ -594,7 +622,20 @@ async function draftStory(): Promise<void> {
     // A newer detail landed while this was writing: its run replaces this one.
     const now = briefOf(current.config);
     const nowSignature = storyBriefSignature(now, current.config.ageRangeId, current.config.readingModeId, current.config.contentLocale);
-    if (nowSignature !== signature) return;
+    if (nowSignature !== signature) {
+      // Not every change comes by the chat (an age typed on a plate, a kind on the cast),
+      // so nothing else may restart the draft: this run hands over to one from the
+      // latest facts, or ends, rather than leave the story "writing" for good.
+      const ownWords = journeyEntry(current) === "own" || now.mode === "own";
+      if (!ownWords && isBriefReady(now)) {
+        void draftStory();
+        return;
+      }
+      await patchBook((p) =>
+        authoringOf(p).storyRun?.startedAt === startedAt ? withAuthoring(p, { storyRun: undefined }) : p,
+      );
+      return;
+    }
     await patchBook((p) =>
       withLanguageRemembered(
         withAuthoring(
@@ -702,12 +743,25 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
     phrasing.set(messageId, (phrasing.get(messageId) ?? 0) + 1);
   };
   const releaseLine = (messageId: string, patch?: Partial<GuideMessage>): void => {
-    // Late phrasing is dropped: the reader already has the configured line.
-    if (!isPending(messageId)) return;
+    if (!isPending(messageId)) {
+      phrasing.delete(messageId);
+      // Late phrasing is dropped in an English chat: the reader already has the
+      // configured line, in their language. In any other chat that line is the
+      // English meaning, so the phrasing still replaces it, once.
+      if (patch && showsConfiguredMeaning(messageId)) patchMessage(messageId, patch);
+      return;
+    }
     if (patch) patchMessage(messageId, patch);
     const left = (phrasing.get(messageId) ?? 1) - 1;
     if (left <= 0) reveal(messageId);
     else phrasing.set(messageId, left);
+  };
+  /** A guide line still showing its configured (English) meaning in a chat that speaks another language. */
+  const showsConfiguredMeaning = (messageId: string): boolean => {
+    const project = live();
+    if (!project || !needsGuideSpeech(chatLocaleOf(project))) return false;
+    const message = get().session.messages.find((m) => m.id === messageId);
+    return Boolean(message && message.role === "guide" && !message.localized && !refined.has(messageId));
   };
   const appendHeld = (message: GuideMessage, held: boolean): void => {
     append(held ? { ...message, pending: true } : message);
@@ -969,8 +1023,10 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
             .filter((m) => !missingDetails(m).includes("age"))
             .map((m) => m.name.trim()),
         });
-        if (accepted && isPending(messageId)) refined.add(messageId);
-        releaseLine(messageId, accepted ? { text: result.text, localized: undefined } : undefined);
+        const patch = accepted ? { text: result.text, localized: undefined } : undefined;
+        releaseLine(messageId, patch);
+        // After the release: a late one is applied only while the line still shows the configured meaning.
+        if (accepted) refined.add(messageId);
       })
       .catch(() => releaseLine(messageId));
   };
@@ -1242,7 +1298,10 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
         if (!journeyEntry(project) && !get().said("opening")) {
           get().say([{ key: "opening", priority: "question" }]);
           if (!state.sparksNoticeAt) {
-            append(guideMessage("guide", guideCopy(wording(), "sparksNotice"), { keys: ["sparksNotice"] }));
+            const notice = guideMessage("guide", guideCopy(wording(), "sparksNotice"), { keys: ["sparksNotice"] });
+            append(notice);
+            // Like every other line, said in the chat's language (it arrives once phrased).
+            localize(notice.id, notice.text, []);
             await patchBook((b) => withAuthoring(b, { sparksNoticeAt: Date.now() }));
           }
           const openingSession = get().session;
@@ -1329,145 +1388,150 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
       if (mark) rememberMarkFor(line.id, mark);
       append(line);
       set({ sending: true, error: null, agentWell: null });
-
-      // A typed answer to the one open confirmation card.
-      if (openWell?.kind === "agentConfirm") {
-        const typed = typedConfirmation(message);
-        const reversible = openWell.confirm.impact.level !== "irreversible" && !openWell.confirm.choices;
-        if (typed === "no") {
-          track("typed", { route: "confirmNo" });
-          set({ sending: false });
-          await speak([{ key: "confirmCancelled", priority: "result" }]);
-          return;
-        }
-        if (typed === "yes" && reversible && agentConfig().turn.typedYes) {
-          track("typed", { route: "confirmYes" });
-          set({ agentWell: openWell, sending: false });
-          await get().confirmAgent(null);
-          return;
-        }
-      }
-
-      const locked = Boolean(authoringOf(project).lockedAt);
-      if (
-        TYPED_START.test(message) &&
-        storyBriefWell(project, policies(), { clarificationOpen: Boolean(get().pendingTarget), brief: briefConfig() })
-      ) {
-        track("typed", { route: "startStory" });
-        set({ sending: false });
-        await get().startStory();
-        return;
-      }
-      if (!locked && !project.config.storyText.trim()) {
-        const kind = classifyOpeningText(message);
-        if (kind === "manuscript") {
-          track("typed", { route: "manuscript", chars: message.length });
-          await get().keepManuscript(message);
-          return;
-        }
-        if (kind === "ambiguous") {
-          track("typed", { route: "manuscriptAsk", chars: message.length });
-          set({ sending: false, pendingManuscript: message });
-          get().say([{ key: "manuscriptAsk", priority: "question" }]);
-          return;
-        }
-        if (kind === "ownIntent" && !journeyEntry(project)) {
-          track("typed", { route: "ownIntent" });
-          await patchBook((book) => {
-            const brief = book.config.storyBrief ?? createDefaultStoryBrief("own");
-            return withPinnedChatLocale(
-              {
-                ...book,
-                config: {
-                  ...book.config,
-                  storyBrief: { ...brief, mode: "own" as const },
-                  styleReady: book.config.styleReady ?? false,
-                },
-              },
-              { entry: "own" },
-            );
-          });
-          get().say([{ key: "ownWordsOpen", priority: "question" }]);
-          set({ sending: false });
-          return;
-        }
-      }
-
-      // A change to a picture: aimed with the chip, or named in the sentence
-      // once there is something drawn to change.
-      const chip = get().chip;
-      const cast = namedCast(briefOf(project.config)).map((m) => ({ id: m.id, name: m.name.trim() }));
-      // Before the pages are drawn, a selected picture means "change this one".
-      // Once the book is finished a sentence can be about the words as much as
-      // the picture, so the interpreter reads it first; a picture change that
-      // no skill covers still reaches the redraw below (`interpretMessage`).
-      // A spot marked on a picture is the clearest aim there is: "remove that boy" is a change to that picture,
-      // whatever skill the interpreter might have matched it to (it would call it a change to the cast).
-      const spot = get().pictureRegion;
-      if (
-        locked &&
-        spot &&
-        chip &&
-        chip.kind !== "person" &&
-        chip.unitId === spot.unitId &&
-        !/\?\s*$/.test(message.trim()) &&
-        !/^\s*(undo|redo)\b/i.test(message) &&
-        pagesNamedIn(message, project).ids.every((id) => id === spot.unitId)
-      ) {
-        track("typed", { route: "pictureSpot" });
-        await routePictureChange(message, project, cast);
-        set({ sending: false });
-        return;
-      }
-      // A selected person is the aim, not the request: "make him 2 years old" is
-      // a change of age, "make the boots red" a change of look, and only the
-      // interpreter, which reads every language, can tell them apart. So a
-      // person's sentence is read first (`interpretMessage`, told who is
-      // selected), and goes straight to a redraw only when skills are off.
-      const readsFirst = chip?.kind === "person" && agentConfig().enabled;
-      if (chip && !locked && !readsFirst) {
-        track("typed", { route: "pictureChip" });
-        await routePictureChange(message, project, cast);
-        set({ sending: false });
-        return;
-      }
-
-      // A clear edit starts while the interpreter is still reading the message.
-      // If that reading says it was not an edit, the queued revision is dropped.
-      // Not while a person is selected: the sentence is about them.
-      const selection = mark ? selectionForMark(mark, project.config.storyText) : null;
-      const eager =
-        !locked &&
-        !openWell &&
-        !readsFirst &&
-        project.config.storyText.trim().length >= 20 &&
-        (!mark || selection) &&
-        isEagerStoryEdit(message, Boolean(mark));
-      if (eager) void beginEagerStoryRevision(project, message, selection ?? undefined).catch(() => {});
+      // Every road below ends here: whatever throws, the message is marked failed (with its
+      // retry) and the composer is given back. A turn that left `sending` set would
+      // silently refuse every later message until a reload.
       try {
-        await interpretMessage(message, history, project, { cast, mark });
+        // A typed answer to the one open confirmation card.
+        if (openWell?.kind === "agentConfirm") {
+          const typed = typedConfirmation(message);
+          const reversible = openWell.confirm.impact.level !== "irreversible" && !openWell.confirm.choices;
+          if (typed === "no") {
+            track("typed", { route: "confirmNo" });
+            set({ sending: false });
+            await speak([{ key: "confirmCancelled", priority: "result" }]);
+            return;
+          }
+          if (typed === "yes" && reversible && agentConfig().turn.typedYes) {
+            track("typed", { route: "confirmYes" });
+            set({ agentWell: openWell, sending: false });
+            await get().confirmAgent(null);
+            return;
+          }
+        }
+
+        const locked = Boolean(authoringOf(project).lockedAt);
+        if (
+          TYPED_START.test(message) &&
+          storyBriefWell(project, policies(), { clarificationOpen: Boolean(get().pendingTarget), brief: briefConfig() })
+        ) {
+          track("typed", { route: "startStory" });
+          set({ sending: false });
+          await get().startStory();
+          return;
+        }
+        if (!locked && !project.config.storyText.trim()) {
+          const kind = classifyOpeningText(message);
+          if (kind === "manuscript") {
+            track("typed", { route: "manuscript", chars: message.length });
+            await get().keepManuscript(message);
+            return;
+          }
+          if (kind === "ambiguous") {
+            track("typed", { route: "manuscriptAsk", chars: message.length });
+            set({ sending: false, pendingManuscript: message });
+            get().say([{ key: "manuscriptAsk", priority: "question" }]);
+            return;
+          }
+          if (kind === "ownIntent" && !journeyEntry(project)) {
+            track("typed", { route: "ownIntent" });
+            await patchBook((book) => {
+              const brief = book.config.storyBrief ?? createDefaultStoryBrief("own");
+              return withPinnedChatLocale(
+                {
+                  ...book,
+                  config: {
+                    ...book.config,
+                    storyBrief: { ...brief, mode: "own" as const },
+                    styleReady: book.config.styleReady ?? false,
+                  },
+                },
+                { entry: "own" },
+              );
+            });
+            get().say([{ key: "ownWordsOpen", priority: "question" }]);
+            set({ sending: false });
+            return;
+          }
+        }
+
+        // A change to a picture: aimed with the chip, or named in the sentence
+        // once there is something drawn to change.
+        const chip = get().chip;
+        const cast = namedCast(briefOf(project.config)).map((m) => ({ id: m.id, name: m.name.trim() }));
+        // Before the pages are drawn, a selected picture means "change this one".
+        // Once the book is finished a sentence can be about the words as much as
+        // the picture, so the interpreter reads it first; a picture change that
+        // no skill covers still reaches the redraw below (`interpretMessage`).
+        // A spot marked on a picture is the clearest aim there is: "remove that boy" is a change to that picture,
+        // whatever skill the interpreter might have matched it to (it would call it a change to the cast).
+        const spot = get().pictureRegion;
+        if (
+          locked &&
+          spot &&
+          chip &&
+          chip.kind !== "person" &&
+          chip.unitId === spot.unitId &&
+          !/\?\s*$/.test(message.trim()) &&
+          !/^\s*(undo|redo)\b/i.test(message) &&
+          pagesNamedIn(message, project).ids.every((id) => id === spot.unitId)
+        ) {
+          track("typed", { route: "pictureSpot" });
+          await routePictureChange(message, project, cast);
+          set({ sending: false });
+          return;
+        }
+        // A selected person is the aim, not the request: "make him 2 years old" is
+        // a change of age, "make the boots red" a change of look, and only the
+        // interpreter, which reads every language, can tell them apart. So a
+        // person's sentence is read first (`interpretMessage`, told who is
+        // selected), and goes straight to a redraw only when skills are off.
+        const readsFirst = chip?.kind === "person" && agentConfig().enabled;
+        if (chip && !locked && !readsFirst) {
+          track("typed", { route: "pictureChip" });
+          await routePictureChange(message, project, cast);
+          set({ sending: false });
+          return;
+        }
+
+        // A clear edit starts while the interpreter is still reading the message.
+        // If that reading says it was not an edit, the queued revision is dropped.
+        // Not while a person is selected: the sentence is about them.
+        const selection = mark ? selectionForMark(mark, project.config.storyText) : null;
+        const eager =
+          !locked &&
+          !openWell &&
+          !readsFirst &&
+          project.config.storyText.trim().length >= 20 &&
+          (!mark || selection) &&
+          isEagerStoryEdit(message, Boolean(mark));
+        if (eager) void beginEagerStoryRevision(project, message, selection ?? undefined).catch(() => {});
+        try {
+          await interpretMessage(message, history, project, { cast, mark });
+        } finally {
+          if (eager) await cancelEagerStoryRevision();
+        }
       } catch (err) {
         track("error", { where: "turn" });
         set((state) => ({
-          sending: false,
           error: describeError(err),
           session: {
             ...state.session,
-            messages: state.session.messages.map((entry, index) =>
-              index === state.session.messages.length - 1 && entry.role === "reader" ? { ...entry, failed: true } : entry,
-            ),
+            messages: state.session.messages.map((entry) => (entry.id === line.id ? { ...entry, failed: true } : entry)),
           },
         }));
         persist();
       } finally {
-        if (eager) await cancelEagerStoryRevision();
+        set({ sending: false });
       }
     }),
 
     retry: async () => {
       const { session } = get();
-      const last = session.messages[session.messages.length - 1];
-      if (!last || last.role !== "reader" || !last.failed) return;
+      // The newest message that failed to send. A guide line can follow it (the turn
+      // said something before it failed), so it is not always the last one.
+      const last = session.messages.findLast((m) => m.role === "reader" && m.failed);
+      if (!last) return;
       // A message that was about a marked passage is sent again about that same
       // passage, or not at all: never as a request about the whole story.
       const mark = last.quote ? (failedMarks.get(last.id) ?? null) : null;
@@ -1477,7 +1541,10 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
       }
       failedMarks.delete(last.id);
       track("retry");
-      set((state) => ({ session: { ...state.session, messages: state.session.messages.slice(0, -1) }, error: null }));
+      set((state) => ({
+        session: { ...state.session, messages: state.session.messages.filter((m) => m.id !== last.id) },
+        error: null,
+      }));
       await get().send(last.text, { mark: mark ?? null });
     },
 
@@ -1791,7 +1858,11 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
           keepQuote(project.id, key, fresh);
           set((state) => ({ quotes: { ...state.quotes, [key]: { key, status: "ready", quote: fresh } } }));
           // The price shown is the price charged: a different number waits for another tap.
-          if (fresh.maximumSparks !== quote.maximumSparks) return;
+          if (fresh.maximumSparks !== quote.maximumSparks) {
+            // Said, or the tap looks like it did nothing while the number quietly changed.
+            set({ error: `The estimate changed to about ${fresh.maximumSparks} Sparks. Tap again to go ahead at that price.` });
+            return;
+          }
           quote = fresh;
         }
         const started = await start(quote);
@@ -2012,14 +2083,20 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
     const firstTurn = !journeyEntry(project);
     let inferredEntry: GuideEntry | null = null;
     const pendingBefore = get().agentPending;
+    // Bounded here: the server's own limit is minutes, and the composer waits on this.
     const outcome = await sendGuideTurn(
       message,
       history,
-      undefined,
+      AbortSignal.timeout(TURN_TIMEOUT_MS),
       pendingBefore?.expects,
       options.mark?.text,
       describeSelectedPerson(get().chip),
-    );
+    ).catch((err: unknown) => {
+      if (err instanceof DOMException && (err.name === "TimeoutError" || err.name === "AbortError")) {
+        throw new Error("That took too long to read, so nothing was changed. Try sending it again.");
+      }
+      throw err;
+    });
     set({ agentPending: null });
     placedNow = placedLooks(project, live() ?? project);
     const agent = agentConfig();
@@ -2971,6 +3048,29 @@ export function rememberResumeDraw(quoteId: string): void {
     window.sessionStorage.setItem(RESUME_DRAW_KEY, JSON.stringify({ quoteId, at: Date.now() }));
   } catch {
     // Storage blocked: the reader taps the button themselves.
+  }
+}
+
+/**
+ * How long after a paid return the well waits for the Sparks before offering the
+ * pack again. The credit comes by the payment webhook, usually in seconds.
+ */
+export const SPARKS_ARRIVING_MS = 3 * 60_000;
+
+/**
+ * When the Sparks bought for this quote were paid for, while they may still be on
+ * their way (not consumed). Read only: the button shows "arriving" instead of
+ * offering the same pack again, which invited a second purchase.
+ */
+export function sparksPaidAt(quoteId: string): number | null {
+  try {
+    const raw = window.sessionStorage.getItem(RESUME_DRAW_KEY);
+    if (!raw) return null;
+    const entry = JSON.parse(raw) as { quoteId?: string; at?: number };
+    if (entry.quoteId !== quoteId || typeof entry.at !== "number") return null;
+    return Date.now() - entry.at < SPARKS_ARRIVING_MS ? entry.at : null;
+  } catch {
+    return null;
   }
 }
 

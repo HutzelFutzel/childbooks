@@ -12,8 +12,8 @@
  * admin writes a new value, so the toggling instance sees it immediately; other
  * instances converge within {@link CACHE_TTL_MS}.
  *
- * NOTE: switching to "live" only works if the live secrets are actually bound
- * (deployed with `LIVE_ENABLED=true`). The go-live readiness check enforces this
+ * NOTE: switching to "live" only works once the live Stripe + Lulu secrets are
+ * set (Admin → System → Secrets). The go-live readiness check enforces this
  * before the toggle is allowed to flip.
  */
 import { getFirestore } from "firebase-admin/firestore";

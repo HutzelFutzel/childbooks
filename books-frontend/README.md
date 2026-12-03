@@ -93,15 +93,15 @@ yarn build:functions  # just the backend bundle
 - **Backend functions + rules** → from the repo root:
 
 ```bash
-firebase functions:secrets:set OPENAI_API_KEY      # one-time, per secret
-firebase functions:secrets:set GOOGLE_API_KEY
-firebase functions:secrets:set LULU_SANDBOX_CLIENT_KEY
-firebase functions:secrets:set LULU_SANDBOX_CLIENT_SECRET
-firebase functions:secrets:set LULU_LIVE_CLIENT_KEY
-firebase functions:secrets:set LULU_LIVE_CLIENT_SECRET
+yarn secrets:bootstrap   # one-time per project: create secrets + grant the runtime access
 yarn deploy:functions
 yarn deploy:rules
 ```
+
+  Then set every API key in the admin dashboard under **System health →
+  Secrets & API keys** (T1 owners). Keys live in Cloud Secret Manager, are
+  read at runtime and apply within about a minute — no redeploy. To seed a
+  fresh project from `functions/.env.local` instead, run `yarn setSecrets`.
 
 ## Accounts & data (Auth + Firestore)
 

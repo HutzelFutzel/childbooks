@@ -36,6 +36,7 @@ import {
   correctFulfillmentRecipient,
   getAdminPayment,
   markFulfillmentCancelled,
+  planItems,
   markFulfillmentRejected,
   rearmFulfillment,
   type RecipientCorrection,
@@ -296,6 +297,19 @@ export function registerPrintOrderAdminRoutes(app: Express): void {
               printPrepEligible: Boolean(payment.fulfillment?.printPrep),
               checkoutFiles: payment.fulfillment?.sourceFileUrls ?? null,
               placedFiles: payment.placedFileUrls,
+              // An order of several versions: each one's own files (one shared
+              // interior, a cover each), as checkout took them and as placed.
+              ...(payment.fulfillment?.items && payment.fulfillment.items.length > 1
+                ? {
+                    versions: planItems(payment.fulfillment).map((item, i) => ({
+                      productSku: item.productSku,
+                      copies: item.copies,
+                      pageCount: item.pageCount,
+                      checkoutFiles: item.sourceFileUrls ?? null,
+                      placedFiles: payment.placedItemFileUrls?.[i] ?? null,
+                    })),
+                  }
+                : {}),
               recipient: payment.fulfillment?.recipient ?? null,
               testOrder: payment.testOrder,
             }
