@@ -66,7 +66,8 @@ export function CompositedPage({
   surfaceWidthPx,
   surfaceHeightPx,
   bleedPx = 0,
-  bleedMode = "mirror",
+  bleedMode = "fit",
+  fitBleedPx,
   bleedSides,
   illustrationBlobId,
   illustrationUrl,
@@ -82,6 +83,13 @@ export function CompositedPage({
   surfaceHeightPx: number;
   bleedPx?: number;
   bleedMode?: PrintBleedMode;
+  /**
+   * In fit mode, how far edge illustrations may grow past the trim. Defaults
+   * to the whole bleed. A hardcover's wrap is several times the real bleed and
+   * folds out of sight, so its covers grow only by the real bleed and the
+   * server softly fills the rest, instead of cropping the cover art hard.
+   */
+  fitBleedPx?: number;
   /** Physical outside edges for this target; cover spine edges are excluded. */
   bleedSides?: { top: boolean; right: boolean; bottom: boolean; left: boolean };
   illustrationBlobId?: string;
@@ -149,6 +157,7 @@ export function CompositedPage({
     return imageOnRight(image) ? rightUrl : url;
   };
   const fitIllustrationsToBleed = bleedPx > 0 && bleedMode === "fit";
+  const fitPx = Math.max(0, Math.min(bleedPx, fitBleedPx ?? bleedPx));
   const physicalBleedSides = bleedSides ?? {
     top: true,
     right: true,
@@ -182,19 +191,19 @@ export function CompositedPage({
     const tolerance = 0.001;
     const insets = {
       top:
-        physicalBleedSides.top && image.rect.y <= tolerance ? bleedPx : 0,
+        physicalBleedSides.top && image.rect.y <= tolerance ? fitPx : 0,
       right:
         physicalBleedSides.right &&
         image.rect.x + image.rect.w >= pageEnd - tolerance
-          ? bleedPx
+          ? fitPx
           : 0,
       bottom:
         physicalBleedSides.bottom &&
         image.rect.y + image.rect.h >= 1 - tolerance
-          ? bleedPx
+          ? fitPx
           : 0,
       left:
-        physicalBleedSides.left && image.rect.x <= pageStart + tolerance ? bleedPx : 0,
+        physicalBleedSides.left && image.rect.x <= pageStart + tolerance ? fitPx : 0,
     };
     return insets.top + insets.right + insets.bottom + insets.left > 0
       ? insets
@@ -202,10 +211,10 @@ export function CompositedPage({
   };
   const legacyBleed = fitIllustrationsToBleed
     ? {
-        top: physicalBleedSides.top ? bleedPx : 0,
-        right: physicalBleedSides.right ? bleedPx : 0,
-        bottom: physicalBleedSides.bottom ? bleedPx : 0,
-        left: physicalBleedSides.left ? bleedPx : 0,
+        top: physicalBleedSides.top ? fitPx : 0,
+        right: physicalBleedSides.right ? fitPx : 0,
+        bottom: physicalBleedSides.bottom ? fitPx : 0,
+        left: physicalBleedSides.left ? fitPx : 0,
       }
     : { top: 0, right: 0, bottom: 0, left: 0 };
   const legacyW = W + legacyBleed.left + legacyBleed.right;

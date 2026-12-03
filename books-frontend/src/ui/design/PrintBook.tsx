@@ -34,6 +34,12 @@ export interface PrintTarget {
   /** Bleed inset on each edge. The trim box sits inside it. */
   bleedPx: number;
   /**
+   * In "fit" mode, how far edge art may grow past the trim, when less than
+   * `bleedPx`: a hardcover's wrap folds out of sight, so its cover art grows
+   * only by the real bleed and the rest is filled softly by the server.
+   */
+  fitBleedPx?: number;
+  /**
    * Safety margin inside the trim for this surface, when it differs from the
    * default — a hardcover's cover needs more than a paperback's.
    */
@@ -195,7 +201,8 @@ function PrintTargetView({
           surfaceWidthPx={target.surfaceWidthPx}
           surfaceHeightPx={target.surfaceHeightPx}
           bleedPx={target.bleedPx}
-          bleedMode={design.printSettings?.bleedMode ?? "mirror"}
+          bleedMode={design.printSettings?.bleedMode ?? "fit"}
+          fitBleedPx={target.fitBleedPx}
           bleedSides={{
             top: true,
             right: target.id !== COVER_BACK_ID,

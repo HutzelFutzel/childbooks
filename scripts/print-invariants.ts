@@ -388,6 +388,27 @@ const saddle = LULU_BOOK_PRODUCTS.find((p) => p.binding === "saddle-stitch") as 
     JSON.stringify({ plannedBack, plannedFront }),
   );
 
+  // A hardcover's wrap is several times the real bleed and folds out of sight.
+  // Growing the cover art across all of it crops the front hard; reflecting it
+  // shows upside-down titles. Fit grows art by the real bleed only.
+  const wrapped = buildCoverPlan(
+    project,
+    [coverPage(COVER_BACK_ID), coverPage(COVER_FRONT_ID)],
+    DPI,
+    { coverHeightIn: square.trim.heightIn + 1.5 },
+  ).targets;
+  const wrappedFront = wrapped.find((target) => target.id === COVER_FRONT_ID);
+  check(
+    "a wrapped cover's art grows by the real bleed, not the whole wrap",
+    Boolean(
+      wrappedFront &&
+        wrappedFront.fitBleedPx != null &&
+        near(wrappedFront.fitBleedPx, square.bleedIn * DPI) &&
+        wrappedFront.fitBleedPx < wrappedFront.bleedPx,
+    ),
+    JSON.stringify({ fit: wrappedFront?.fitBleedPx, bleed: wrappedFront?.bleedPx }),
+  );
+
   // Lulu returns a total cover width; the panels and the spine must tile it
   // exactly, or the artwork lands off the fold.
   const spineIn = 0.5;
@@ -1167,7 +1188,7 @@ async function pageOperators(bytes: Uint8Array): Promise<string> {
 
   const fittedBleed: BookDesign = {
     ...design,
-    printSettings: { bleedMode: "fit" },
+    printSettings: { bleedMode: design.printSettings?.bleedMode === "mirror" ? "fit" : "mirror" },
   };
   check(
     "changing the bleed method invalidates the render",

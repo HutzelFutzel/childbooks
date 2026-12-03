@@ -547,8 +547,9 @@ export interface BookDesign {
   /** Book-wide physical print choices. Screen editions ignore these settings. */
   printSettings?: {
     /**
-     * `fit` frames edge illustrations across trim + bleed; `mirror` preserves
-     * the approved trim crop and reflects its edge into the sacrificial strip.
+     * `fit` (the default) frames edge illustrations across trim + bleed;
+     * `mirror` preserves the approved trim crop and softly extends its edge
+     * into the sacrificial strip. Missing means `fit`.
      */
     bleedMode?: PrintBleedMode;
   };
@@ -564,7 +565,7 @@ export function createDefaultDesign(
     version: DESIGN_VERSION,
     defaultFontFamily: fontFamily,
     defaultFontSizePct: fontSizePct,
-    printSettings: { bleedMode: "mirror" },
+    printSettings: { bleedMode: "fit" },
     pages: {},
   };
 }
