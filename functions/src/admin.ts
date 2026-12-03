@@ -293,6 +293,9 @@ function focusExcerptMany(text: string, needles: string[], radius = 1200, maxTot
   return parts.join("\n…\n");
 }
 
+const COST_EXTRACT_ATTEMPT_MS = 60_000;
+const COST_EXTRACT_TOTAL_MS = 120_000;
+
 /**
  * Extract costs for a set of model ids from one provider in a SINGLE LLM call.
  * Returns one result per requested id (found=false when absent) plus the metered
@@ -326,7 +329,7 @@ async function extractCostsForProvider(
     .map((id) => `- ${id}`)
     .join("\n")}\n\nPricing excerpt:\n${excerpt}`;
 
-  const extractWith = (model: (typeof models)[number]) =>
+  const extractWith = (model: (typeof models)[number], timeoutMs: number) =>
     withUsage(() =>
       getTextProvider(model.provider).generateStructured(
         { apiKey: apiKeyFor(model.provider) },
@@ -341,16 +344,23 @@ async function extractCostsForProvider(
           ],
         },
       ),
+      // Reading one excerpt is light work: no long thinking, and a bounded wait.
+      { reasoning: "low", timeoutMs },
     );
 
   // The reader is a utility model, not the one being validated. When it is
   // overloaded or rate-limited, fall through to the next configured text model
   // instead of failing every "Validate & fetch".
+  // Each attempt and the whole walk are capped, so the admin's request always
+  // ends well inside the function's own 300s limit.
+  const deadline = Date.now() + COST_EXTRACT_TOTAL_MS;
   let extracted: Awaited<ReturnType<typeof extractWith>> | null = null;
   let lastError: unknown = null;
   for (const model of models) {
+    const remaining = deadline - Date.now();
+    if (remaining < 10_000) break;
     try {
-      extracted = await extractWith(model);
+      extracted = await extractWith(model, Math.min(COST_EXTRACT_ATTEMPT_MS, remaining));
       break;
     } catch (err) {
       lastError = err;
@@ -361,7 +371,10 @@ async function extractCostsForProvider(
       console.warn(`[cost-suggest] ${model.provider}/${model.id} unavailable, trying next model: ${err.message}`);
     }
   }
-  if (!extracted) throw lastError;
+  if (!extracted) {
+    const why = lastError instanceof Error ? ` Last error: ${lastError.message}` : "";
+    throw new Error(`No configured text model could read the pricing page right now. Please try again shortly.${why}`);
+  }
   const { value, events } = extracted;
 
   // Index extracted rows by requested id (fall back to canonical id) so we can

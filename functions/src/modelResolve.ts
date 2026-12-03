@@ -71,8 +71,10 @@ export async function resolveSuggestionModels(): Promise<ModelSelection[]> {
     out.push({ provider, id: trimmed });
   };
   add("google", cfg.slots.text.google?.fast);
-  for (const p of ALL_PROVIDERS) {
-    for (const s of TEXT_SPEEDS) add(p, cfg.slots.text[p]?.[s]);
+  // Speed first, across providers: a fallback should be another quick model,
+  // not a slow reasoning one.
+  for (const s of TEXT_SPEEDS) {
+    for (const p of ALL_PROVIDERS) add(p, cfg.slots.text[p]?.[s]);
   }
   if (out.length === 0) throw new ServiceUnavailable(UNAVAILABLE);
   return out;
