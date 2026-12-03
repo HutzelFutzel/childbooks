@@ -113,7 +113,13 @@ function DashboardEmpty({
 
 export function Dashboard() {
   const router = useRouter();
-  const projects = useProjectsStore((s) => s.projects);
+  const allProjects = useProjectsStore((s) => s.projects);
+  const draftId = useProjectsStore((s) => s.draftId);
+  // A book that was started but given nothing yet is not stored, so it isn't in the library either.
+  const projects = useMemo(
+    () => (draftId ? allProjects.filter((p) => p.id !== draftId) : allProjects),
+    [allProjects, draftId],
+  );
   const projectsLoaded = useProjectsStore((s) => s.loaded);
   const createProject = useProjectsStore((s) => s.createProject);
   const deleteProject = useProjectsStore((s) => s.deleteProject);
