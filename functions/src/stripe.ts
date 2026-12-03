@@ -91,7 +91,12 @@ import {
   verificationCoversPages,
   verificationFor,
 } from "../../books-frontend/src/core/config/products";
-import { NO_OPTION, type VariantSelection } from "../../books-frontend/src/core/config/variants";
+import {
+  NO_OPTION,
+  variantOptionDef,
+  variantOptionLabel,
+  type VariantSelection,
+} from "../../books-frontend/src/core/config/variants";
 import { foilStampText } from "../../books-frontend/src/core/fulfillment/lulu/foilStamp";
 import { phoneProblem, taxIdProblem } from "../../books-frontend/src/core/fulfillment/recipientFormat";
 import {
@@ -2414,8 +2419,15 @@ async function createPrintCheckout(args: PrintCheckoutArgs): Promise<PrintChecko
     // The books are charged as exactly `itemsMinor`: equal whole-cent units when
     // the copies divide it evenly, otherwise one line for the lot. Never a
     // rounded per-copy price, which is how a Stripe total drifts from a quote.
+    // Two versions of one product (a matte and a gloss hardcover) would read as
+    // the same thing twice on the payment page, so those say which is which.
+    const sharedProduct = (productId: string) =>
+      bookLines.filter((b) => b.line.product.id === productId).length > 1;
     const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = bookLines.map((bookLine) => {
       const lineProduct = bookLine.line.product;
+      const name = sharedProduct(lineProduct.id)
+        ? `${lineProduct.presentation.name} (${versionNote(bookLine.line.variant)})`
+        : lineProduct.presentation.name;
       return {
         quantity: bookLine.quantity,
         price_data: {
@@ -2423,9 +2435,7 @@ async function createPrintCheckout(args: PrintCheckoutArgs): Promise<PrintChecko
           unit_amount: bookLine.unitAmountMinor,
           tax_behavior: hasTax ? taxBehavior : undefined,
           product_data: {
-            name: bookLine.collapsed
-              ? `${lineProduct.presentation.name} × ${bookLine.copies}`
-              : lineProduct.presentation.name,
+            name: bookLine.collapsed ? `${name} × ${bookLine.copies}` : name,
             // The reward is spelled out on the line item, because a price that's
             // quietly lower than the storefront's reads as a bug to the buyer.
             description:
@@ -6303,4 +6313,17 @@ function sparkReturnPath(body: unknown): string {
   return typeof projectId === "string" && /^[A-Za-z0-9_-]{1,120}$/.test(projectId)
     ? `/studio/${encodeURIComponent(projectId)}`
     : "/studio";
+}
+
+/** What sets one version of a product apart, in the customer's words: "Matte · Navy linen". */
+function versionNote(variant: VariantSelection): string {
+  const linen = variant.linen && variant.linen !== NO_OPTION ? variantOptionDef("linen", variant.linen) : undefined;
+  const foil = variant.foil && variant.foil !== NO_OPTION ? variantOptionDef("foil", variant.foil) : undefined;
+  return [
+    variantOptionLabel("finish", variant.finish),
+    linen ? `${linen.label} linen` : "",
+    foil ? `${foil.label} foil` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }

@@ -399,7 +399,10 @@ export interface OrderRecord {
   /** The local project this order was placed for, if known. */
   projectId: string | null;
   productSku: string;
+  /** Every copy on the order, across its versions. */
   copies: number;
+  /** The versions (print SKU and copies), only when the order has more than one. */
+  items?: { productSku: string; copies: number }[];
   shippingMethod: ShippingMethod;
   recipient: {
     name: string;

@@ -49,6 +49,7 @@ import { capabilityForFormat, normalizeProductCapability } from "../books-fronte
 import { normalizeMarketCapability } from "../books-frontend/src/core/config/marketCapability";
 import { createLuluProvider } from "../books-frontend/src/core/fulfillment/lulu/provider";
 import { documentsForVersions, sharedInteriorPages } from "../functions/src/checkoutFiles";
+import { mergeVersions, withActive } from "../books-frontend/src/ui/checkout/versionCart";
 import { computeOrderAnalytics } from "../books-frontend/src/core/orders/analytics";
 import { FulfillmentError, customerFixableDetail } from "../books-frontend/src/core/fulfillment/errors";
 import type { OrderDraft } from "../books-frontend/src/core/fulfillment/types";
@@ -738,6 +739,28 @@ function fakeProvider(results: Record<string, unknown>[]) {
     "A version without its cover means the book is prepared again, not printed half-made.",
   );
   assert.equal(documentsForVersions([], []), null, "No versions, nothing to print.");
+}
+
+// ---- The order dialog's versions: the shape checkout resolves -------------------
+{
+  const v = (id: string, printSku: string, copies: number) => ({
+    id,
+    productSku: printSku.slice(0, 2),
+    variant: {} as never,
+    copies,
+    printSku,
+  });
+  const merged = mergeVersions([v("a", "HC-matte", 1), v("b", "PB-gloss", 2), v("c", "HC-matte", 3)]);
+  assert.deepEqual(
+    merged.map((m) => [m.printSku, m.copies]),
+    [
+      ["HC-matte", 4],
+      ["PB-gloss", 2],
+    ],
+    "The same print SKU twice is one version with the copies added, first-seen order (as resolveOrderLines).",
+  );
+  assert.deepEqual(withActive(["a", "c"], "b", 1), ["a", "b", "c"], "The edited version keeps its place.");
+  assert.deepEqual(withActive(["a"], "b", 9), ["a", "b"], "A slot past the end is the end.");
 }
 
 console.log("fulfillment invariants: ok");

@@ -167,6 +167,12 @@ export interface CheckoutInput {
    * printing. The returned `url` is then the confirmation page, not Stripe's.
    */
   testOrder?: boolean;
+  /**
+   * Every version on the order, when there is more than one (a hardcover and a
+   * paperback). Overrides the draft's product, `variant` and copies; the order
+   * then prints from the server's render, never from uploaded files.
+   */
+  items?: OrderVersionInput[];
 }
 
 /**
@@ -188,6 +194,7 @@ export async function startOrderCheckout(
     couponCode,
     foilStamp,
     testOrder,
+    items,
   } = input;
   const assets = await Promise.all(draft.assets.map(assetToWire));
   const body = {
@@ -211,6 +218,7 @@ export async function startOrderCheckout(
     couponCode,
     foilStamp,
     testOrder,
+    ...(items && items.length > 1 ? { items } : {}),
   };
   const res = await backendFetch("/checkout", {
     method: "POST",
