@@ -140,7 +140,7 @@ import { forgetThumbs, rememberThumbs } from "./messageThumbs";
 import { isEagerStoryEdit } from "../core/story/revision";
 import { markExcerpt, selectionForMark, type StoryMark } from "../core/story/storyMark";
 import { takeMark } from "./storyMark";
-import { useProjectsStore } from "./projectsStore";
+import { useProjectsStore, whenProjectStored } from "./projectsStore";
 import { beginEagerStoryRevision, cancelEagerStoryRevision, startStoryRevision } from "../platform/storyRevisions";
 import { getRepos } from "./repos";
 import {
@@ -270,6 +270,8 @@ interface ChatStudioState {
   extractionRunning: boolean;
   /** Last own-words extraction failure. Kept visible until retry or story change. */
   extractionError: string | null;
+  /** Which step that failure came from: reading the story, or planning its pages. */
+  extractionStage: "reading" | "planning";
   /** A message that might be a story or an idea, waiting for the reader to say. */
   pendingManuscript: string | null;
   /** Chat skills: a confirmation, a question, a remedy or an offer the reader asked for. */
@@ -294,7 +296,7 @@ interface ChatStudioState {
   /** Work the story into the book for whoever it still owes a place, when what it needs of them is known. */
   settleStory: () => Promise<void>;
   setExtractionRunning: (running: boolean) => void;
-  setExtractionError: (error: string | null) => void;
+  setExtractionError: (error: string | null, stage?: "reading" | "planning") => void;
   retryExtraction: () => Promise<void>;
   /** Save the reader's words as the manuscript. Never drafts over them. */
   keepManuscript: (text: string) => Promise<void>;
@@ -689,6 +691,18 @@ function storyRunSuperseded(project: Project): boolean {
 // --- Store --------------------------------------------------------------------
 
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
+
+/**
+ * Store a book's transcript. A new book's is held until the book itself is
+ * stored, so a book that is left empty leaves no conversation behind either.
+ */
+function saveTranscript(projectId: string, session: GuideSession): Promise<void> {
+  return whenProjectStored(projectId, "guide", () =>
+    getRepos()
+      .then((repos) => repos.guide.save(projectId, session))
+      .catch(() => {}),
+  );
+}
 /** React Strict Mode and fast remounts may ask to open the same book twice. */
 const openTasks = new Map<string, Promise<void>>();
 /**
@@ -708,14 +722,15 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
     saveTimer = setTimeout(() => {
       const { projectId, session } = get();
       if (!projectId) return;
-      void getRepos()
-        .then((repos) => repos.guide.save(projectId, session))
-        .catch(() => {});
+      void saveTranscript(projectId, session);
     }, 300);
   };
 
   const append = (message: GuideMessage): void => {
     set((state) => ({ session: appendGuideMessage(state.session, message) }));
+    // The reader writing in a new book's chat is its first information: the book is stored from here.
+    const projectId = get().projectId;
+    if (message.role === "reader" && projectId) useProjectsStore.getState().keepDraft(projectId);
     persist();
   };
 
@@ -1053,6 +1068,7 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
     analysisRunning: false,
     extractionRunning: false,
     extractionError: null,
+    extractionStage: "reading",
     pendingManuscript: null,
     agentWell: null,
     agentPending: null,
@@ -1188,7 +1204,7 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
     setAnalysisRunning: (running) => set({ analysisRunning: running }),
     settleStory: () => settleStoryOwed(),
     setExtractionRunning: (running) => set({ extractionRunning: running }),
-    setExtractionError: (error) => set({ extractionError: error }),
+    setExtractionError: (error, stage = "reading") => set({ extractionError: error, extractionStage: stage }),
     retryExtraction: async () => {
       const projectId = get().projectId;
       if (!projectId || get().extractionRunning) return;
@@ -1308,7 +1324,7 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
           // The opening is navigation, not a draft. Save it before another mount
           // can load the old empty transcript and say it again.
           if (saveTimer) clearTimeout(saveTimer);
-          await repos.guide.save(projectId, openingSession).catch(() => {});
+          await saveTranscript(projectId, openingSession);
         }
         if (state.seenAt) set({ away: awaySummary(project, state.seenAt) });
         await patchBook((b) => (b.id === projectId ? withAuthoring(b, { seenAt: Date.now() }) : b));

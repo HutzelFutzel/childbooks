@@ -13,7 +13,6 @@
 import { onSchedule } from "../runtimeTriggers";
 import { logger } from "firebase-functions/v2";
 import { ensureAdmin } from "../storage";
-import { ALL_SECRETS } from "../secrets";
 import { raiseAlert } from "../alerts";
 import { rewardfulConfigured } from "./api";
 import { reconcileAffiliates } from "./sync";
@@ -23,7 +22,6 @@ export const syncAffiliates = onSchedule(
     schedule: "45 3 * * *",
     timeZone: "UTC",
     timeoutSeconds: 540,
-    secrets: ALL_SECRETS,
   },
   async () => {
     ensureAdmin();

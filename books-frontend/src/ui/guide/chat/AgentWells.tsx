@@ -23,6 +23,7 @@ import { useSparksUiStore } from "../../../state/sparksUiStore";
 import { cn } from "../../lib/cn";
 import { notify } from "../../lib/notify";
 import { useGuideLabel, useGuideT } from "../intl";
+import { WellButton, WellNote } from "./wellKit";
 
 export type AgentWellItem = Extract<AgentWell, { kind: "agentConfirm" | "agentAsk" | "agentBlocked" | "sparksOffer" | "undoConflict" }>;
 
@@ -54,21 +55,14 @@ function Choice({
     return () => onDefault(null);
   }, [onDefault]);
   return (
-    <button
-      type="button"
+    <WellButton
+      kind={subtle ? "quiet" : primary ? "commit" : "option"}
       onClick={onClick}
       disabled={disabled}
-      className={cn(
-        "inline-flex min-h-10 items-center gap-1.5 rounded-full px-4 text-sm font-medium transition active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-400 focus-visible:ring-offset-2 disabled:opacity-60",
-        subtle
-          ? "text-ink-600 hover:bg-ink-100 hover:text-ink-900"
-          : primary
-            ? "bg-ink-900 text-white shadow-soft hover:bg-ink-800"
-            : "bg-white text-ink-900 ring-1 ring-ink-200 shadow-soft hover:ring-ink-400",
-      )}
+      className="disabled:opacity-60"
     >
       {children}
-    </button>
+    </WellButton>
   );
 }
 
@@ -164,7 +158,7 @@ function UndoConflictCard({ well }: { well: Extract<AgentWell, { kind: "undoConf
   const sending = useChatStudio((s) => s.sending);
   return (
     <div className="flex w-full flex-col items-start gap-3">
-      <ul className="list-disc space-y-1 pl-5 text-sm leading-snug text-ink-700">
+      <ul className="w-full list-disc space-y-1 rounded-xl bg-[#fbf8f2]/70 py-2.5 pr-3.5 pl-8 text-sm leading-snug text-ink-700 ring-1 ring-inset ring-amber-900/8 marker:text-amber-500">
         <li>{t("impactOverwritesNewer", { pages: well.pages, count: well.count })}</li>
       </ul>
       <div className="flex flex-wrap gap-2">
@@ -209,11 +203,11 @@ function ConfirmCard({
   return (
     <div className="flex w-full flex-col items-start gap-3">
       {impact.effects.length > 0 && (
-        <ul className="list-disc space-y-1 pl-5 text-sm leading-snug text-ink-700">
+        <ul className="w-full list-disc space-y-1 rounded-xl bg-[#fbf8f2]/70 py-2.5 pr-3.5 pl-8 text-sm leading-snug text-ink-700 ring-1 ring-inset ring-amber-900/8 marker:text-amber-500">
           {impact.effects.map((effect, index) => (
             <ImpactLine key={`${effect.kind}:${index}`} effect={effect} />
           ))}
-          {impact.level === "irreversible" && <li className="font-medium text-ink-900">{t("cannotUndo")}</li>}
+          {impact.level === "irreversible" && <li className="font-medium text-rose-700 marker:text-rose-500">{t("cannotUndo")}</li>}
         </ul>
       )}
       <div className="flex flex-wrap gap-2">
@@ -242,7 +236,7 @@ function ConfirmCard({
           {label("cancel")}
         </Choice>
       </div>
-      <p className="text-xs text-ink-500">{t("expires", { minutes })}</p>
+      <p className="px-0.5 text-xs text-ink-400">{t("expires", { minutes })}</p>
     </div>
   );
 }
@@ -340,7 +334,7 @@ function SparksOffer() {
     );
   }
   if (active.length === 0) {
-    return <p className="px-1 text-sm text-ink-600">{t("noPacks")}</p>;
+    return <WellNote className="px-1">{t("noPacks")}</WellNote>;
   }
   return (
     <div className="flex w-full flex-col items-start gap-2">

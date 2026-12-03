@@ -17,6 +17,7 @@
  * have `providerData.length > 0` and are never selected here. Recently-active
  * guests (mid-conversion) are skipped by the age threshold.
  */
+import { integrations } from "./integrationSettings";
 import { onSchedule } from "./runtimeTriggers";
 import { logger } from "firebase-functions/v2";
 import { getAuth, type UserRecord } from "firebase-admin/auth";
@@ -30,9 +31,8 @@ const MAX_DELETIONS_PER_RUN = 2000;
 /** Auth batch-delete accepts at most 1000 uids per call. */
 const DELETE_BATCH = 1000;
 
-function maxAgeMs(): number {
-  const days = Number(process.env.ANON_CLEANUP_MAX_AGE_DAYS);
-  return (Number.isFinite(days) && days > 0 ? days : 30) * DAY_MS;
+async function maxAgeMs(): Promise<number> {
+  return (await integrations()).anonCleanupMaxAgeDays * DAY_MS;
 }
 
 /** Epoch ms of the user's most recent activity (sign-in / token refresh). */
@@ -90,7 +90,7 @@ export const cleanupAnonymousUsers = onSchedule(
   },
   async () => {
     ensureAdmin();
-    const cutoffMs = Date.now() - maxAgeMs();
+    const cutoffMs = Date.now() - (await maxAgeMs());
     const stale: string[] = [];
 
     // Page through every account and collect stale guests (bounded per run).

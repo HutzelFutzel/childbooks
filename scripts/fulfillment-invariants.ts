@@ -48,6 +48,8 @@ import type { UserPaymentRecord } from "../books-frontend/src/platform/payments"
 import { capabilityForFormat, normalizeProductCapability } from "../books-frontend/src/core/config/productCapability";
 import { normalizeMarketCapability } from "../books-frontend/src/core/config/marketCapability";
 import { createLuluProvider } from "../books-frontend/src/core/fulfillment/lulu/provider";
+import { documentsForVersions, renderPasses, sharedInteriorPages } from "../functions/src/checkoutFiles";
+import { mergeVersions, withActive } from "../books-frontend/src/ui/checkout/versionCart";
 import { computeOrderAnalytics } from "../books-frontend/src/core/orders/analytics";
 import { FulfillmentError, customerFixableDetail } from "../books-frontend/src/core/fulfillment/errors";
 import type { OrderDraft } from "../books-frontend/src/core/fulfillment/types";
@@ -572,6 +574,204 @@ function fakeProvider(results: Record<string, unknown>[]) {
   assert.equal(real.state, "placed", "Without the flag the same job is a real one.");
   const report = computeOrderAnalytics([placed, real], { now: 2, windowDays: 30, country: null, usdRate: () => 1 });
   assert.equal(Object.values(report.pipeline).reduce((a, b) => a + b, 0), 1, "Order analytics count the real order only.");
+}
+
+// ---- Several versions on one job: one print job, one line each, one shipment ------
+{
+  const LINEN_SKU = "0850X1100FCPRELW080CW444GNG";
+  const PAPER_SKU = "0850X1100FCPREPB080CW444GXX";
+  const requests: { method: string; url: string; body?: Record<string, unknown> }[] = [];
+  const provider = createLuluProvider({
+    httpFetch: async (url, init) => {
+      const u = String(url);
+      const method = (init as { method?: string } | undefined)?.method ?? "GET";
+      const body = (init as { body?: string } | undefined)?.body;
+      requests.push({ method, url: u, body: body && !u.includes("/token") ? JSON.parse(body) : undefined });
+      const ok = (b: unknown) =>
+        ({ ok: true, status: 200, headers: new Headers(), json: async () => b, text: async () => JSON.stringify(b) }) as unknown as Response;
+      if (u.includes("/token")) return ok({ access_token: "t", expires_in: 3600 });
+      if (u.includes("/print-jobs/?search=")) return ok({ results: [] });
+      if (u.endsWith("/print-jobs/") && method === "POST") return ok(job(9, "pay_9", "CREATED"));
+      if (u.includes("/print-job-cost-calculations/")) {
+        return ok({
+          currency: "USD",
+          line_item_costs: [
+            { total_cost_excl_tax: "30.00", currency: "USD" },
+            { total_cost_excl_tax: "8.50", currency: "USD" },
+          ],
+          shipping_cost: { total_cost_excl_tax: "6.99", currency: "USD" },
+        });
+      }
+      if (u.includes("/shipping-options/")) return ok([]);
+      throw new Error(`unexpected request ${method} ${u}`);
+    },
+    assetHost: { id: "fake", upload: async () => ({ url: "https://files.example/x.pdf" }) },
+    clientKey: () => "key",
+    clientSecret: () => "secret",
+    env: "sandbox",
+  });
+  const draft: OrderDraft = {
+    productSku: LINEN_SKU,
+    copies: 2,
+    recipient: {
+      name: "Ada",
+      email: "ada@example.com",
+      phoneNumber: "+1555000111",
+      address: { line1: "1 Main St", townOrCity: "Springfield", postalOrZipCode: "12345", countryCode: "US", stateOrCounty: "IL" },
+    },
+    shippingMethod: "Budget",
+    assets: [],
+    sourceFileUrls: { interior: "https://files.example/i.pdf", cover: "https://files.example/c-linen.pdf" },
+    destinationCountry: "US",
+    currency: "USD",
+    merchantReference: "book_9",
+    idempotencyKey: "pay_9",
+    foilStamp: { title: "Moon", author: "Mia" },
+    items: [
+      {
+        productSku: LINEN_SKU,
+        copies: 2,
+        sourceFileUrls: { interior: "https://files.example/i.pdf", cover: "https://files.example/c-linen.pdf" },
+        foilStamp: { title: "Moon", author: "Mia" },
+      },
+      {
+        productSku: PAPER_SKU,
+        copies: 1,
+        sourceFileUrls: { interior: "https://files.example/i.pdf", cover: "https://files.example/c-paper.pdf" },
+      },
+    ],
+  };
+  await provider.createOrder(draft);
+  const posted = requests.find((r) => r.method === "POST" && r.url.endsWith("/print-jobs/"))!.body!;
+  const items = posted.line_items as { external_id: string; quantity: number; printable_normalization: Record<string, unknown> }[];
+  assert.equal(items.length, 2, "Two versions are two lines of ONE print job.");
+  assert.deepEqual(items.map((i) => i.quantity), [2, 1], "Each line carries its own copies.");
+  assert.deepEqual(items.map((i) => i.printable_normalization.pod_package_id), [LINEN_SKU, PAPER_SKU], "…and its own package.");
+  assert.deepEqual(
+    items.map((i) => (i.printable_normalization.cover as { source_url: string }).source_url),
+    ["https://files.example/c-linen.pdf", "https://files.example/c-paper.pdf"],
+    "…and its own cover.",
+  );
+  assert.deepEqual(items.map((i) => i.external_id), ["pay_9:item", "pay_9:item:2"], "The first line keeps the id a single-version job has.");
+  assert.equal(items[0].printable_normalization.foil_stamp_title_text, "Moon", "Foil goes on the linen line…");
+  assert.ok(!("foil_stamp_title_text" in items[1].printable_normalization), "…and nowhere else.");
+  assert.equal(posted.shipping_level, "MAIL", "One shipment for the whole order.");
+
+  assert.throws(
+    () =>
+      provider.previewOrder!({
+        ...draft,
+        items: [draft.items![0], { ...draft.items![1], sourceFileUrls: { interior: "https://files.example/i.pdf" } }],
+      }),
+    (err: unknown) => err instanceof FulfillmentError && err.kind === "validation",
+    "A version without its cover is refused before anything is sent.",
+  );
+
+  const [quote] = await provider.quote({
+    productSku: LINEN_SKU,
+    copies: 2,
+    pageCount: 32,
+    items: [
+      { productSku: LINEN_SKU, copies: 2, pageCount: 32 },
+      { productSku: PAPER_SKU, copies: 1, pageCount: 32 },
+    ],
+    destinationCountry: "US",
+    destinationPostalCode: "12345",
+    shippingMethod: "Budget",
+  });
+  const costBody = requests.find((r) => r.url.includes("/print-job-cost-calculations/"))!.body!;
+  assert.deepEqual(
+    (costBody.line_items as { pod_package_id: string; quantity: number }[]).map((l) => [l.pod_package_id, l.quantity]),
+    [[LINEN_SKU, 2], [PAPER_SKU, 1]],
+    "Pricing asks for every version in one calculation.",
+  );
+  assert.deepEqual(quote.lineItems?.map((m) => m.amount), ["30.00", "8.50"], "…and reads each version's print cost back.");
+  assert.equal(quote.items.amount, "38.50", "The items total is still their sum.");
+
+  await provider.shippingOptions!({
+    productSku: LINEN_SKU,
+    pageCount: 32,
+    copies: 2,
+    items: [
+      { productSku: LINEN_SKU, copies: 2, pageCount: 32 },
+      { productSku: PAPER_SKU, copies: 1, pageCount: 32 },
+    ],
+    destinationCountry: "US",
+    destinationPostalCode: "12345",
+  });
+  const optionsBody = requests.find((r) => r.url.includes("/shipping-options/"))!.body!;
+  assert.equal((optionsBody.line_items as unknown[]).length, 2, "Delivery speeds are asked about the whole parcel.");
+}
+
+// ---- Which documents an order of several versions prints from --------------------
+{
+  const cover = (sku: string, pages: number) => ({
+    kind: "cover" as const,
+    sku,
+    padToPages: pages,
+    cover: { widthIn: 17, heightIn: 11, panelWidthIn: 8.5 },
+  });
+  const one = [{ printSku: "HC", pages: 32 }];
+  const single = documentsForVersions(one, [{ kind: "interior", padToPages: 32 }, cover("HC", 32)]);
+  assert.deepEqual(single?.map((d) => d.kind), ["interior", "cover"], "One version is the interior and cover it always was.");
+  assert.equal(documentsForVersions(one, [{ kind: "interior", padToPages: 30 }, cover("HC", 32)]), null, "An interior for another length is refused.");
+  assert.equal(documentsForVersions(one, [{ kind: "interior", padToPages: 32 }, cover("HC", 30)]), null, "A cover for another length is refused.");
+
+  const two = [
+    { printSku: "HC", pages: 32 },
+    { printSku: "SS", pages: 28 },
+  ];
+  assert.equal(sharedInteriorPages(two), 28, "The shared interior is made at the shortest version's length…");
+  const docs = documentsForVersions(two, [
+    { kind: "interior", padToPages: 32 },
+    { kind: "interior", padToPages: 28 },
+    cover("HC", 32),
+    cover("SS", 28),
+  ]);
+  assert.deepEqual(
+    docs?.map((d) => (d.kind === "cover" ? `cover:${d.sku}` : `interior:${(d as { padToPages: number }).padToPages}`)),
+    ["interior:28", "cover:HC", "cover:SS"],
+    "…and every version gets its own cover, in order.",
+  );
+  assert.equal(
+    documentsForVersions(two, [{ kind: "interior", padToPages: 28 }, cover("HC", 32)]),
+    null,
+    "A version without its cover means the book is prepared again, not printed half-made.",
+  );
+  assert.equal(documentsForVersions([], []), null, "No versions, nothing to print.");
+
+  // Covers are drawn from the same page ids at their own sizes, so several are
+  // drawn one pass each and never share a pass.
+  const kinds = (passes: { kind: string; sku?: string }[][]) => passes.map((p) => p.map((d) => d.sku ?? d.kind));
+  assert.deepEqual(kinds(renderPasses([{ kind: "interior" }, { kind: "cover", sku: "HC" }])), [["interior", "HC"]], "One cover: one pass, as always.");
+  assert.deepEqual(kinds(renderPasses([{ kind: "ebook" }])), [["ebook"]], "No cover: one pass.");
+  assert.deepEqual(
+    kinds(renderPasses([{ kind: "interior" }, { kind: "cover", sku: "HC" }, { kind: "cover", sku: "SS" }, { kind: "cover", sku: "PB" }])),
+    [["interior", "HC"], ["SS"], ["PB"]],
+    "Several covers: a pass each, the first drawing everything else too.",
+  );
+}
+
+// ---- The order dialog's versions: the shape checkout resolves -------------------
+{
+  const v = (id: string, printSku: string, copies: number) => ({
+    id,
+    productSku: printSku.slice(0, 2),
+    variant: {} as never,
+    copies,
+    printSku,
+  });
+  const merged = mergeVersions([v("a", "HC-matte", 1), v("b", "PB-gloss", 2), v("c", "HC-matte", 3)]);
+  assert.deepEqual(
+    merged.map((m) => [m.printSku, m.copies]),
+    [
+      ["HC-matte", 4],
+      ["PB-gloss", 2],
+    ],
+    "The same print SKU twice is one version with the copies added, first-seen order (as resolveOrderLines).",
+  );
+  assert.deepEqual(withActive(["a", "c"], "b", 1), ["a", "b", "c"], "The edited version keeps its place.");
+  assert.deepEqual(withActive(["a"], "b", 9), ["a", "b"], "A slot past the end is the end.");
 }
 
 console.log("fulfillment invariants: ok");

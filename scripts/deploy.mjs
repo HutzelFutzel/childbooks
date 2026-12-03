@@ -16,9 +16,10 @@
  * NOT handled here. Pass `--web` to also build + deploy it from the CLI.
  *
  * Secrets: when run interactively, offers to sync any real values from
- * functions/.env.local to Secret Manager first (so a freshly-added key is bound
- * by this deploy). Skip with `--no-secrets`, or force it with `--secrets`.
- * Otherwise set them with `yarn setSecrets` / `firebase functions:secrets:set`.
+ * functions/.env.local to Secret Manager first. Skip with `--no-secrets`, or
+ * force it with `--secrets`. Deploys don't bind secrets — the functions read
+ * them at runtime, and day-to-day changes are made in the admin dashboard
+ * (System health → Secrets).
  *
  * Flags:
  *   --web         also build + deploy the frontend (firebase deploy --only apphosting)

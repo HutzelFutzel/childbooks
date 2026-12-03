@@ -56,7 +56,7 @@ import { Button } from "../components/Button";
 import { Celebrate } from "../components/Celebrate";
 import { cn } from "../lib/cn";
 import { notify } from "../lib/notify";
-import { PREP_STAGE_LABEL, STAGE_STATUS, fulfillmentStatusOf, orderHealth, orderStatusDetail } from "./orderStatus";
+import { PREP_STAGE_LABEL, STAGE_STATUS, fulfillmentStatusOf, orderContents, orderHealth, orderStatusDetail } from "./orderStatus";
 import { SurveyCard } from "./SurveyCard";
 
 function money(amount: number | string, currency: string): string {
@@ -460,9 +460,9 @@ function OrderBody({ paymentId }: { paymentId: string | null }) {
               {order && (
                 <>
                   {" · "}
-                  {order.copies} {order.copies === 1 ? "copy" : "copies"}
-                  {" · "}
-                  {productLabel(order.productSku)}
+                  {order.items
+                    ? orderContents(order, productLabel)
+                    : `${order.copies} ${order.copies === 1 ? "copy" : "copies"} · ${productLabel(order.productSku)}`}
                 </>
               )}
             </p>

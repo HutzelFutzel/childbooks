@@ -28,24 +28,24 @@ const BOOKS: {
     imageSlot: "books.cover1",
     pillarTitleSlot: "books.pillar1.title",
     pillarBodySlot: "books.pillar1.body",
-    defaultPillarTitle: "Timeless themes",
-    defaultPillarBody: "Bravery, kindness, friendship, and more.",
+    defaultPillarTitle: "Friends come along",
+    defaultPillarBody: "Best friends, cousins, classmates: add anyone your child would want by their side.",
     format: "square",
   },
   {
     imageSlot: "books.cover2",
     pillarTitleSlot: "books.pillar2.title",
     pillarBodySlot: "books.pillar2.body",
-    defaultPillarTitle: "Personalized for your child",
-    defaultPillarBody: "Their name, appearance, and a story made just for them.",
+    defaultPillarTitle: "Made for any occasion",
+    defaultPillarBody: "A birthday, a first day of school, a new baby, or just because. From Grandma, from you, from anyone.",
     format: "square",
   },
   {
     imageSlot: "books.cover3",
     pillarTitleSlot: "books.pillar3.title",
     pillarBodySlot: "books.pillar3.body",
-    defaultPillarTitle: "Beautifully illustrated",
-    defaultPillarBody: "Professional, consistent artwork throughout every page.",
+    defaultPillarTitle: "The whole family in the picture",
+    defaultPillarBody: "Mom, Dad, siblings, grandparents: each one drawn to look like themselves, on every page.",
     format: "square",
   },
 ];
@@ -166,7 +166,7 @@ export function OurBooks({ images, text }: { images: SiteImagesMap; text: SiteTe
               slotId="books.heading"
               as="h2"
               multiline
-              defaultValue={"Different stories.\nThe same magic ingredients."}
+              defaultValue={"Their big moments.\nTheir favorite people."}
               serverValue={text["books.heading"]}
               className="text-editorial-h2 text-balance whitespace-pre-line font-bold text-ink-900"
             />
@@ -176,7 +176,7 @@ export function OurBooks({ images, text }: { images: SiteImagesMap; text: SiteTe
               slotId="books.subhead"
               as="p"
               multiline
-              defaultValue="Heart-warming adventures, beautifully illustrated, and personalized for your child."
+              defaultValue="Birthdays, first days, family holidays, or any moment worth remembering. Your child stars in the story, with friends and family alongside and a dedication from you on the cover."
               serverValue={text["books.subhead"]}
               className="text-editorial-body max-w-md text-ink-700 md:ml-auto"
             />

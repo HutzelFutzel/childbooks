@@ -4,7 +4,7 @@
  * The book as its owner sees it: facing spreads in the book's own fonts and
  * layout, turned one at a time. Read-only.
  *
- * Pages are drawn by the studio's Book preview (`PreviewSpread` — the same
+ * Pages are drawn by the studio's Book preview (`BookFlipView` — the same
  * renderer that shows a reader the printed result), fed from the trimmed copy the
  * server sends. Pictures arrive through the admin's authenticated session instead
  * of the owner's storage (`BlobSourceProvider`), and only the spreads next to the
@@ -13,17 +13,17 @@
  * This file pulls in the page renderer (Konva and friends), so it is loaded on
  * demand by the preview modal rather than with the rest of the admin.
  */
-import { Component, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AlertTriangle, ChevronLeft, ChevronRight, Info } from "lucide-react";
 import type { BookPreview } from "../../../core/analytics/library";
 import { bookPictureSource, prefetchBookPicture } from "../../../state/adminLibraryStore";
 import { useAppConfigStore } from "../../../state/appConfigStore";
 import { BlobSourceProvider } from "../../hooks/useBlobUrl";
 import { cn } from "../../lib/cn";
-import { PreviewSpread } from "../../studio/BookPreview";
+import { BookFlipView } from "../../studio/BookPreview";
+import type { FlipBookHandle } from "../../book/FlipBook";
 import { PreviewSourceProvider } from "../../studio/previewSource";
-import { dispAspect, displayEntries } from "../../studio/spreadModel";
+import { displayEntries } from "../../studio/spreadModel";
 import { prepareBookView } from "./bookViewModel";
 
 /** A page that cannot be drawn must not take the whole preview down with it. */
@@ -61,11 +61,9 @@ function Viewer({ book }: { book: BookPreview }) {
   const [index, setIndex] = useState(0);
   const at = Math.min(index, Math.max(0, count - 1));
   const disp = displays[at];
-  const [dir, setDir] = useState(1);
-
+  const bookRef = useRef<FlipBookHandle>(null);
   const go = (next: number) => {
     if (next < 0 || next >= count || next === at) return;
-    setDir(next > at ? 1 : -1);
     setIndex(next);
   };
 
@@ -73,14 +71,8 @@ function Viewer({ book }: { book: BookPreview }) {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
       if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
-      if (event.key === "ArrowLeft") {
-        setDir(-1);
-        setIndex((i) => Math.max(0, Math.min(i, count - 1) - 1));
-      }
-      if (event.key === "ArrowRight") {
-        setDir(1);
-        setIndex((i) => Math.min(count - 1, Math.min(i, count - 1) + 1));
-      }
+      if (event.key === "ArrowLeft") bookRef.current?.step(-1);
+      if (event.key === "ArrowRight") bookRef.current?.step(1);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -89,7 +81,7 @@ function Viewer({ book }: { book: BookPreview }) {
   // The spreads on either side, fetched ahead so turning a page does not wait.
   useEffect(() => {
     if (!model) return;
-    for (const neighbour of [at - 1, at + 1]) {
+    for (const neighbour of [at - 1, at + 1, at - 2, at + 2]) {
       const next = displays[neighbour];
       if (!next) continue;
       for (const { entry } of displayEntries(next)) {
@@ -97,31 +89,6 @@ function Viewer({ book }: { book: BookPreview }) {
       }
     }
   }, [at, displays, model, book.key]);
-
-  // Fit the spread inside the stage, keeping its shape.
-  const stageRef = useRef<HTMLDivElement>(null);
-  const aspect = disp ? dispAspect(disp) : 1;
-  const [fit, setFit] = useState<{ w: number; h: number } | null>(null);
-  useLayoutEffect(() => {
-    const host = stageRef.current;
-    if (!host) return;
-    const update = () => {
-      const pw = host.clientWidth;
-      const ph = host.clientHeight;
-      if (pw <= 0 || ph <= 0) return;
-      let w = pw;
-      let h = w / aspect;
-      if (h > ph) {
-        h = ph;
-        w = h * aspect;
-      }
-      setFit({ w: Math.max(1, Math.floor(w)), h: Math.max(1, Math.floor(h)) });
-    };
-    update();
-    const observer = new ResizeObserver(update);
-    observer.observe(host);
-    return () => observer.disconnect();
-  }, [aspect]);
 
   if (!model || !previewSource || !disp) {
     return <p className="py-10 text-center text-sm text-ink-500">This book has no pages to show yet.</p>;
@@ -139,25 +106,11 @@ function Viewer({ book }: { book: BookPreview }) {
           </div>
 
           <div className="relative flex items-center gap-2 rounded-2xl bg-ink-900/90 p-2 sm:p-3">
-            <Arrow dir="left" disabled={at === 0} onClick={() => go(at - 1)} />
-            <div
-              ref={stageRef}
-              className="flex h-[min(58vh,560px)] min-h-[240px] min-w-0 flex-1 items-center justify-center"
-            >
-              <AnimatePresence mode="wait" initial={false} custom={dir}>
-                <motion.div
-                  key={disp.id}
-                  style={fit ? { width: fit.w, height: fit.h } : { width: "100%" }}
-                  initial={{ opacity: 0, x: dir * 24 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={{ opacity: 0, x: dir * -24 }}
-                  transition={{ duration: 0.18, ease: "easeOut" }}
-                >
-                  <PreviewSpread disp={disp} />
-                </motion.div>
-              </AnimatePresence>
+            <Arrow dir="left" disabled={at === 0} onClick={() => (bookRef.current ? bookRef.current.step(-1) : go(at - 1))} />
+            <div className="flex h-[min(58vh,560px)] min-h-[240px] min-w-0 flex-1 items-center justify-center">
+              <BookFlipView ref={bookRef} displays={displays} index={at} onIndex={go} tone="dark" inset={10} label={book.title || "Book"} />
             </div>
-            <Arrow dir="right" disabled={at >= count - 1} onClick={() => go(at + 1)} />
+            <Arrow dir="right" disabled={at >= count - 1} onClick={() => (bookRef.current ? bookRef.current.step(1) : go(at + 1))} />
           </div>
 
           <div className="flex max-w-full items-center justify-start gap-1 overflow-x-auto pb-1 sm:justify-center">

@@ -60,7 +60,7 @@ export function IdeaChips({
     const vars = { name: questionName || "Maya" };
     return (
       <div className="flex flex-wrap items-center gap-1.5" aria-label={tAgent("examplesLabel")}>
-        <Lightbulb className="size-3.5 text-ink-400" aria-hidden />
+        <Lightbulb className="size-3.5 text-amber-500" aria-hidden />
         {answers.examples.slice(0, config.ideas.max).map((example) => {
           const text = tExamples(example.key, vars);
           return (
@@ -71,7 +71,7 @@ export function IdeaChips({
                 useIdeaUse.getState().use(example.id);
                 onPick(text);
               }}
-              className="rounded-full bg-white/70 px-3 py-1 text-xs text-ink-600 ring-1 ring-ink-200 transition hover:bg-white hover:text-ink-900 hover:ring-ink-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-400"
+              className="rounded-full bg-[#fdf8ee] px-3 py-1.5 text-xs text-ink-700 ring-1 ring-amber-900/10 transition duration-150 hover:-translate-y-px hover:bg-white hover:text-ink-900 hover:shadow-[0_4px_10px_-6px_rgba(124,58,237,0.4)] hover:ring-magic-300 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-magic-400"
             >
               {text}
             </button>
@@ -83,7 +83,7 @@ export function IdeaChips({
   if (ideas.length === 0) return null;
   return (
     <div className="flex flex-wrap items-center gap-1.5" aria-label={tAgent("ideasLabel")}>
-      <Lightbulb className="size-3.5 text-ink-400" aria-hidden />
+      <Lightbulb className="size-3.5 text-amber-500" aria-hidden />
       {ideas.map((idea) => {
         const text = t(idea.id, { name: idea.vars?.name ?? "" });
         const fills = text.endsWith("…");
@@ -96,13 +96,13 @@ export function IdeaChips({
           return (
             <span
               key={idea.id}
-              className="inline-flex items-center rounded-full bg-magic-50 text-xs text-magic-800 ring-1 ring-magic-300 transition hover:bg-magic-100"
+              className="inline-flex items-center rounded-full bg-linear-to-r from-magic-50 to-white text-xs text-magic-800 shadow-[0_4px_12px_-6px_rgba(124,58,237,0.45)] ring-1 ring-magic-300 transition hover:ring-magic-400"
             >
               <button
                 type="button"
                 onClick={choose}
                 title={t("nextSuggested")}
-                className="inline-flex items-center gap-1.5 rounded-full py-1 pr-1.5 pl-2.5 font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-magic-400"
+                className="inline-flex items-center gap-1.5 rounded-full py-1.5 pr-1.5 pl-2.5 font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-magic-400"
               >
                 <Sparkles className="size-3" aria-hidden />
                 {text}
@@ -124,7 +124,7 @@ export function IdeaChips({
             key={idea.id}
             type="button"
             onClick={choose}
-            className="rounded-full bg-white/70 px-3 py-1 text-xs text-ink-600 ring-1 ring-ink-200 transition hover:bg-white hover:text-ink-900 hover:ring-ink-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-400"
+            className="rounded-full bg-[#fdf8ee] px-3 py-1.5 text-xs text-ink-700 ring-1 ring-amber-900/10 transition duration-150 hover:-translate-y-px hover:bg-white hover:text-ink-900 hover:shadow-[0_4px_10px_-6px_rgba(124,58,237,0.4)] hover:ring-magic-300 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-magic-400"
           >
             {text}
           </button>

@@ -62,10 +62,18 @@
   /* Magic: fixed violet, deliberately NOT themeable by admin branding —
      reserved exclusively for AI/generation moments (overlays, spark chips,
      shimmer) so users learn "violet glow = magic is happening". */
+  /* The full violet ramp: components use every step (50–900); with only the
+     odd ones defined, the even ones silently rendered nothing. */
+  --color-magic-50: #f5f3ff;
   --color-magic-100: #ede9fe;
+  --color-magic-200: #ddd6fe;
   --color-magic-300: #c4b5fd;
+  --color-magic-400: #a78bfa;
   --color-magic-500: #8b5cf6;
+  --color-magic-600: #7c3aed;
   --color-magic-700: #6d28d9;
+  --color-magic-800: #5b21b6;
+  --color-magic-900: #4c1d95;
 
   --radius-xl2: 1.25rem;
 
