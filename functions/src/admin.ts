@@ -307,7 +307,10 @@ async function extractCostsForProvider(
 ): Promise<{ results: CostSuggestionResult[]; events: Awaited<ReturnType<typeof withUsage>>["events"] }> {
   const page = await fetchPricingPage(PRICING_URLS[provider]);
   const excerpt = focusExcerptMany(page, ids);
-  const models = await resolveSuggestionModels();
+  // Read with the same provider's models first: its API just answered the
+  // catalog lookup, and another provider's outage should not block it.
+  const all = await resolveSuggestionModels();
+  const models = [...all.filter((m) => m.provider === provider), ...all.filter((m) => m.provider !== provider)];
 
   const columnHint =
     provider === "openai"
@@ -364,11 +367,15 @@ async function extractCostsForProvider(
       break;
     } catch (err) {
       lastError = err;
+      // Matched by name as well as class, so a second copy of the errors module
+      // in the bundle cannot turn a busy provider back into a hard failure.
+      const pe = err as Partial<ProviderError> | null;
+      const isProviderError = err instanceof ProviderError || pe?.name === "ProviderError";
       const busy =
-        err instanceof ProviderError &&
-        (err.retryable || err.kind === "timeout" || (err.status ?? 0) >= 500);
+        isProviderError &&
+        (pe?.retryable === true || pe?.kind === "timeout" || (pe?.status ?? 0) >= 500);
       if (!busy) throw err;
-      console.warn(`[cost-suggest] ${model.provider}/${model.id} unavailable, trying next model: ${err.message}`);
+      console.warn(`[cost-suggest] ${model.provider}/${model.id} unavailable, trying next model: ${pe?.message}`);
     }
   }
   if (!extracted) {
