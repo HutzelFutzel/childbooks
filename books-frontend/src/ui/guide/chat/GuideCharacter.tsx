@@ -33,11 +33,11 @@ export type GuideCharacterSize = "xs" | "sm" | "md" | "lg" | "hero";
 
 /** Height of the pose canvas, and diameter of the avatar fallback, in px. */
 const SIZES: Record<GuideCharacterSize, { pose: number; avatar: number }> = {
-  xs: { pose: 44, avatar: 28 },
-  sm: { pose: 72, avatar: 40 },
-  md: { pose: 104, avatar: 52 },
-  lg: { pose: 140, avatar: 64 },
-  hero: { pose: 210, avatar: 80 },
+  xs: { pose: 52, avatar: 30 },
+  sm: { pose: 96, avatar: 48 },
+  md: { pose: 132, avatar: 60 },
+  lg: { pose: 168, avatar: 72 },
+  hero: { pose: 260, avatar: 96 },
 };
 
 /** Below this the loop is noise: the still pose and the app's own motion read better. */

@@ -19,7 +19,7 @@ import { useGuideT } from "../intl";
 import { GuideAvatar } from "./GuideAvatar";
 import { GuideCharacter, useGuidePoses } from "./GuideCharacter";
 
-const BOOK_WIDTH = 138;
+const BOOK_WIDTH = 156;
 /** The same linen and foil every visit: the opening's book is always the same blank volume. */
 const OPENING_CLOTH = clothFor("opening-book");
 
@@ -62,7 +62,7 @@ export function OpeningScene() {
 
   return (
     <div aria-hidden className="flex flex-1 items-end justify-center overflow-hidden px-6 pt-6 pb-4">
-      <div ref={root} className="relative h-[236px] w-[340px] shrink-0 origin-bottom max-[400px]:scale-[0.86] sm:h-[250px] sm:w-[380px]">
+      <div ref={root} className="relative h-[284px] w-[380px] shrink-0 origin-bottom max-[420px]:scale-[0.8] sm:h-[300px] sm:w-[430px]">
         {/* Spotlight and floor */}
         <span
           data-glow

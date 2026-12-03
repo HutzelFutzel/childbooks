@@ -106,8 +106,8 @@ export function JourneyStrip({
   if (current < 0) return null;
 
   return (
-    <nav aria-label={t("journey")} className={cn("relative px-4 pt-12 pb-2", className)}>
-      <div ref={walker} className="pointer-events-none absolute top-0 left-4 z-10 flex h-[41px] items-end will-change-transform">
+    <nav aria-label={t("journey")} className={cn("relative px-4 pt-14 pb-2", className)}>
+      <div ref={walker} className="pointer-events-none absolute top-0 left-4 z-10 flex h-[48px] items-end will-change-transform">
         <GuideCharacter pose={pose} size="xs" />
       </div>
       <ol ref={track} className="relative flex items-start justify-between">
