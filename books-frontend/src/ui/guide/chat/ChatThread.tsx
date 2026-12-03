@@ -9,7 +9,7 @@
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Check, Copy, Info, PencilLine, Redo2, RotateCcw, Sparkles } from "lucide-react";
+import { Check, ChevronDown, Copy, Info, PencilLine, Redo2, RotateCcw, Sparkles } from "lucide-react";
 import { isQuietMessage } from "../../../core/guide/conversation";
 import { bookViewOf, type BookViewId } from "../../../core/guide/journey";
 import type { GuideMessage, ReceiptThumb } from "../../../core/guide/session";
@@ -104,15 +104,6 @@ export function ChatThread({
   const { name: guideName } = useGuideIdentity();
   const shownCount = groups.reduce((sum, group) => sum + group.messages.length, 0);
   const latestFitId = useMemo(() => messages.findLast((message) => message.fit)?.id, [messages]);
-  const firstSpokenGroupKey = useMemo(
-    () =>
-      groups.find(
-        (group) =>
-          group.role === "guide" && group.messages.some((message) => !isQuietMessage(message)),
-      )?.key,
-    [groups],
-  );
-
   // A new line scrolls when the reader is already at the bottom. Choosing a
   // person opens their section under the latest line, so that click scrolls too.
   const seenTask = useRef<string | null>(null);
@@ -131,6 +122,72 @@ export function ChatThread({
     pinned.current = true;
     scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: "smooth" });
   }, [taskKey]);
+
+  // Finished chapters fold into one line each, so the thread reads as the
+  // book's story so far; the current chapter is always open.
+  const segments = useMemo(() => chapterSegments(groups), [groups]);
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
+  // The guide's name sits on the first of its lines that is on screen.
+  const firstSpokenGroupKey = useMemo(
+    () =>
+      segments
+        .flatMap((segment, index) =>
+          index === segments.length - 1 || !segment.closes || expanded.has(segment.key) ? segment.groups : [],
+        )
+        .find((group) => group.role === "guide" && group.messages.some((message) => !isQuietMessage(message)))?.key,
+    [segments, expanded],
+  );
+
+  const renderGroup = (group: ThreadGroup) => {
+    if (group.role === "reader") {
+      return (
+        <motion.div key={group.key} variants={lineRise} initial="hidden" animate="show" layout="position">
+          <ReaderLine
+            message={group.messages[0]!}
+            editable={!project.authoringState?.lockedAt}
+            onUndo={onUndo}
+            onEdit={onEdit}
+            onRetry={onRetry}
+          />
+        </motion.div>
+      );
+    }
+    const spoken = group.messages.some((message) => !isQuietMessage(message));
+    return (
+      <motion.div
+        key={group.key}
+        layout="position"
+        className={cn("flex items-start gap-3", !spoken && "pl-11")}
+      >
+        {spoken && <GuideAvatar size="sm" className="mt-0.5" />}
+        <div className="flex min-w-0 flex-1 flex-col gap-2">
+          {spoken && group.key === firstSpokenGroupKey && (
+            <span className="font-display text-xs font-semibold tracking-tight text-ink-500">
+              {guideName}
+            </span>
+          )}
+          {group.messages.map((message) => (
+            <motion.div key={message.id} variants={lineRise} initial="hidden" animate="show">
+              {isQuietMessage(message) &&
+              !message.keys?.includes("foundCast") &&
+              !message.receipt?.thumbs?.length ? (
+                <GuideNotice text={messageText(message, locale)} sparks={message.keys?.includes("sparksNotice")} />
+              ) : (
+                <GuideLine
+                  message={message}
+                  project={project}
+                  locale={locale}
+                  fitActionable={message.id === latestFitId}
+                  onOpenCast={onOpenCast}
+                  onOpenUnit={onOpenUnit}
+                />
+              )}
+            </motion.div>
+          ))}
+        </div>
+      </motion.div>
+    );
+  };
 
   return (
     // `layoutScroll`: the lines below animate their position, and framer must account for this
@@ -160,55 +217,28 @@ export function ChatThread({
         <div className="mx-auto flex w-full max-w-[65ch] flex-col gap-5">
           {away}
           <AnimatePresence initial={false}>
-            {groups.map((group) => {
-              if (group.role === "reader") {
-                return (
-                  <motion.div key={group.key} variants={lineRise} initial="hidden" animate="show" layout="position">
-                    <ReaderLine
-                      message={group.messages[0]!}
-                      editable={!project.authoringState?.lockedAt}
-                      onUndo={onUndo}
-                      onEdit={onEdit}
-                      onRetry={onRetry}
-                    />
-                  </motion.div>
-                );
-              }
-              const spoken = group.messages.some((message) => !isQuietMessage(message));
-              return (
-                <motion.div
-                  key={group.key}
-                  layout="position"
-                  className={cn("flex items-start gap-3", !spoken && "pl-11")}
-                >
-                  {spoken && <GuideAvatar size="sm" className="mt-0.5" />}
-                  <div className="flex min-w-0 flex-1 flex-col gap-2">
-                    {spoken && group.key === firstSpokenGroupKey && (
-                      <span className="font-display text-xs font-semibold tracking-tight text-ink-500">
-                        {guideName}
-                      </span>
-                    )}
-                    {group.messages.map((message) => (
-                      <motion.div key={message.id} variants={lineRise} initial="hidden" animate="show">
-                        {isQuietMessage(message) &&
-                        !message.keys?.includes("foundCast") &&
-                        !message.receipt?.thumbs?.length ? (
-                          <GuideNotice text={messageText(message, locale)} sparks={message.keys?.includes("sparksNotice")} />
-                        ) : (
-                          <GuideLine
-                            message={message}
-                            project={project}
-                            locale={locale}
-                            fitActionable={message.id === latestFitId}
-                            onOpenCast={onOpenCast}
-                            onOpenUnit={onOpenUnit}
-                          />
-                        )}
-                      </motion.div>
-                    ))}
-                  </div>
-                </motion.div>
-              );
+            {/* One flat list: nested arrays would re-key every line when a chapter closes. */}
+            {segments.flatMap((segment, index) => {
+              const last = index === segments.length - 1;
+              if (last || !segment.closes) return segment.groups.map(renderGroup);
+              const open = expanded.has(segment.key);
+              return [
+                ...(open ? segment.groups.map(renderGroup) : []),
+                <ChapterDivider
+                  key={`chapter:${segment.key}`}
+                  chapter={segment.closes}
+                  count={segment.groups.reduce((sum, group) => sum + group.messages.length, 0)}
+                  open={open}
+                  onToggle={() =>
+                    setExpanded((current) => {
+                      const next = new Set(current);
+                      if (next.has(segment.key)) next.delete(segment.key);
+                      else next.add(segment.key);
+                      return next;
+                    })
+                  }
+                />,
+              ];
             })}
           </AnimatePresence>
           {working ?? ((typing || sending) && <TypingDots />)}
@@ -222,6 +252,85 @@ export function ChatThread({
           </div>
         )}
       </div>
+    </motion.div>
+  );
+}
+
+/**
+ * The guide lines that open a chapter, and the chapter they close. Stored on
+ * the message (`keys`), so the folding survives a reload.
+ */
+const CHAPTER_CLOSERS: Record<string, ChapterKey> = {
+  storyReady: "chapterIntake",
+  storyHandedOver: "chapterIntake",
+  pagesStarted: "chapterStory",
+  pagesDone: "chapterPages",
+};
+type ChapterKey = "chapterIntake" | "chapterStory" | "chapterPages";
+
+/** A run of turns ending where the next chapter opened. Short chapters don't fold. */
+interface ThreadSegment {
+  key: string;
+  groups: ThreadGroup[];
+  closes: ChapterKey | null;
+}
+
+const MIN_FOLD_GROUPS = 3;
+
+function chapterSegments(groups: readonly ThreadGroup[]): ThreadSegment[] {
+  const segments: ThreadSegment[] = [];
+  const closed = new Set<ChapterKey>();
+  let current: ThreadGroup[] = [];
+  for (const group of groups) {
+    const closer =
+      group.role === "guide"
+        ? group.messages.flatMap((message) => message.keys ?? []).map((key) => CHAPTER_CLOSERS[key]).find(Boolean)
+        : undefined;
+    if (closer && !closed.has(closer) && current.length > 0) {
+      closed.add(closer);
+      segments.push({
+        key: current[0]!.key,
+        groups: current,
+        closes: current.length >= MIN_FOLD_GROUPS ? closer : null,
+      });
+      current = [];
+    }
+    current.push(group);
+  }
+  segments.push({ key: current[0]?.key ?? "end", groups: current, closes: null });
+  return segments;
+}
+
+/** A finished chapter, folded to one line: "✓ Your family · 14 messages". */
+function ChapterDivider({
+  chapter,
+  count,
+  open,
+  onToggle,
+}: {
+  chapter: ChapterKey;
+  count: number;
+  open: boolean;
+  onToggle: () => void;
+}) {
+  const t = useGuideT("chrome");
+  return (
+    <motion.div variants={lineRise} initial="hidden" animate="show" layout="position" className="flex items-center gap-3">
+      <span aria-hidden className="h-px flex-1 bg-linear-to-r from-transparent to-ink-900/10" />
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={open}
+        className="group inline-flex items-center gap-2 rounded-full bg-white/80 py-1 pr-2.5 pl-1 text-xs text-ink-600 shadow-[0_1px_2px_rgba(20,22,58,0.06)] ring-1 ring-ink-900/8 transition hover:bg-white hover:text-ink-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-magic-400"
+      >
+        <span className="flex size-5 items-center justify-center rounded-full bg-amber-400 text-white">
+          <Check className="size-3" strokeWidth={3.5} aria-hidden />
+        </span>
+        <span className="font-display font-medium text-ink-800">{t(chapter)}</span>
+        <span className="text-ink-400">· {t("chapterMessages", { count })}</span>
+        <ChevronDown className={cn("size-3.5 text-ink-400 transition-transform duration-300", open && "rotate-180")} aria-hidden />
+      </button>
+      <span aria-hidden className="h-px flex-1 bg-linear-to-l from-transparent to-ink-900/10" />
     </motion.div>
   );
 }
@@ -497,10 +606,10 @@ function ReaderLine({
     });
   };
   const thumbs = useMessageThumbs((s) => s.byMessage[message.id]);
-  // A tapped answer flies in from the option that was pressed.
+  // An answer flies in from where it was given: the option pressed, or the field typed in.
   const bubble = useRef<HTMLParagraphElement>(null);
   useLayoutEffect(() => {
-    if (tapped) flyFromPress(bubble.current);
+    flyFromPress(bubble.current);
     // Only on arrival.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

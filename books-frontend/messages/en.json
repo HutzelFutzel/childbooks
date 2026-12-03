@@ -779,6 +779,7 @@
       "chapterOrder": "Book",
       "chapterDone": "{chapter}, done",
       "chapterNow": "{chapter}, now",
+      "chapterMessages": "{count, plural, one {# message} other {# messages}}",
       "workingStill": "Still working, nearly there",
       "searchStyles": "Search book looks",
       "noStyleMatches": "No looks match that.",

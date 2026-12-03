@@ -779,6 +779,7 @@
       "chapterOrder": "Buch",
       "chapterDone": "{chapter}, fertig",
       "chapterNow": "{chapter}, jetzt",
+      "chapterMessages": "{count, plural, one {# Nachricht} other {# Nachrichten}}",
       "workingStill": "Ich arbeite noch, gleich geschafft",
       "searchStyles": "Buchstile durchsuchen",
       "noStyleMatches": "Dazu passt kein Stil.",

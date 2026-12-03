@@ -28,6 +28,14 @@ export function notePress(event: React.PointerEvent | React.KeyboardEvent) {
   lastPress = { rect: option.getBoundingClientRect(), at: Date.now() };
 }
 
+/** A typed message leaving the field: its words fly up from where they were written. */
+export function noteSend(field: HTMLElement | null) {
+  if (!field) return;
+  const rect = field.getBoundingClientRect();
+  // The first line of text, not the whole (possibly tall) field.
+  lastPress = { rect: new DOMRect(rect.left, rect.top, rect.width, Math.min(rect.height, 40)), at: Date.now() };
+}
+
 /** Fly a freshly mounted reply bubble in from the option that was pressed. */
 export function flyFromPress(bubble: HTMLElement | null): void {
   const press = lastPress;
