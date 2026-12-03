@@ -35,6 +35,7 @@ import { useBlobUrl } from "../../hooks/useBlobUrl";
 import { cn } from "../../lib/cn";
 import { chooseDerivedStyle, updateCastMember } from "../bookActions";
 import { useGuideList, useGuideT } from "../intl";
+import { WellButton } from "./wellKit";
 
 export type StartEstimate = { names: string[]; maxSparks: number } | null;
 
@@ -56,7 +57,7 @@ export function StartNote({ estimate, className }: { estimate: StartEstimate; cl
 }
 
 export function PanelShell({ children }: { children: React.ReactNode }) {
-  return <div className="flex flex-col gap-2.5 rounded-xl border border-ink-100 bg-ink-50/60 p-3">{children}</div>;
+  return <div className="flex flex-col gap-2.5 rounded-xl bg-[#fbf8f2]/80 p-3 ring-1 ring-inset ring-amber-900/8">{children}</div>;
 }
 
 /** The portrait was drawn from photos that have since been deleted, as the consent promises. */
@@ -76,9 +77,9 @@ function uploadError(err: unknown): string {
 function UploadFailed({ reason }: { reason: string }) {
   const t = useGuideT("looks");
   return (
-    <p role="alert" className="text-xs leading-snug text-red-600">
+    <p role="alert" className="text-xs leading-snug text-rose-700">
       {t("uploadFailed")}
-      {reason && <span className="mt-0.5 block text-[11px] text-red-500">{reason}</span>}
+      {reason && <span className="mt-0.5 block text-[11px] text-ink-500">{reason}</span>}
     </p>
   );
 }
@@ -95,19 +96,13 @@ function PrimaryButton({
   children: React.ReactNode;
 }) {
   return (
-    <button
-      type="button"
-      disabled={busy || disabled}
-      onClick={onClick}
-      className="inline-flex min-h-10 items-center gap-2 self-start rounded-full bg-ink-900 px-4 text-sm font-semibold text-white shadow-soft transition hover:bg-ink-800 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-400 focus-visible:ring-offset-2 disabled:opacity-50"
-    >
-      {busy && <Loader2 className="size-4 animate-spin" aria-hidden />}
+    <WellButton kind="commit" busy={busy} disabled={disabled} onClick={onClick} className="self-start">
       {children}
-    </button>
+    </WellButton>
   );
 }
 
-const TILE = "relative flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-xl";
+const TILE = "relative flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-xl shadow-[0_2px_6px_-3px_rgba(20,22,58,0.2)]";
 
 /** A local preview as an object URL that goes away with the tile. */
 function useObjectUrl(blob: Blob | undefined): string | null {
@@ -156,9 +151,9 @@ function EmptyTile({
       title={label}
       className={cn(
         TILE,
-        "border border-dashed border-ink-300 bg-white/70 text-ink-500 transition",
+        "border-[1.5px] border-dashed border-ink-900/15 bg-white/80 text-ink-400 transition duration-150",
         onClick && !disabled
-          ? "hover:border-ink-500 hover:text-ink-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-400"
+          ? "hover:border-magic-400 hover:bg-magic-50/50 hover:text-magic-600 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-magic-400"
           : "opacity-50",
       )}
     >
@@ -188,7 +183,7 @@ function PhotoTile({
   const url = local ?? stored.url;
   const expired = likenessPhotoExpired(slot.ref);
   return (
-    <div className={cn(TILE, "bg-white ring-1 ring-ink-200")}>
+    <div className={cn(TILE, "bg-white ring-1 ring-ink-900/10")}>
       {url && !expired ? (
         <img src={url} alt={t("photoSlot", { n: index + 1 })} className="size-full object-cover" />
       ) : stored.loading && !expired ? (
@@ -324,7 +319,7 @@ export function PhotoPanel({
     }
     if (i < slots.length + pending) {
       return (
-        <div key={`wait-${i}`} className={cn(TILE, "border border-dashed border-ink-300 bg-white/70")} aria-busy>
+        <div key={`wait-${i}`} className={cn(TILE, "border-[1.5px] border-dashed border-magic-300 bg-magic-50/40")} aria-busy>
           <Loader2 className="size-4 animate-spin text-ink-400" aria-hidden />
         </div>
       );
@@ -578,7 +573,7 @@ export function DrawingPanel({
       />
       <div className="flex flex-wrap items-center gap-3">
         {has ? (
-          <div className={cn(TILE, "size-24 bg-white ring-1 ring-ink-200")}>
+          <div className={cn(TILE, "size-24 bg-white ring-1 ring-ink-900/10")}>
             {url ? (
               <img src={url} alt={t("pictureAlt", { name })} className="size-full object-cover" />
             ) : (
@@ -587,7 +582,7 @@ export function DrawingPanel({
             {busy === null && <RemoveButton label={t("removePicture")} onClick={remove} />}
           </div>
         ) : busy ? (
-          <div className={cn(TILE, "size-24 border border-dashed border-ink-300 bg-white/70")} aria-busy>
+          <div className={cn(TILE, "size-24 border-[1.5px] border-dashed border-magic-300 bg-magic-50/40")} aria-busy>
             <Loader2 className="size-4 animate-spin text-ink-400" aria-hidden />
           </div>
         ) : (
