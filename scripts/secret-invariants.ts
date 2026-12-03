@@ -42,6 +42,7 @@ import { triggerRevalidate } from "../functions/src/blog";
 import { dailyHash } from "../functions/src/blogStats";
 import { primeIntegrationSettings, resolveIntegrations } from "../functions/src/integrationSettings";
 import { testSecret } from "../functions/src/secretTests";
+import { secretHealthChecks } from "../functions/src/secretHealth";
 import {
   REAUTH_WINDOW_MS,
   SecretAdminError,
@@ -309,6 +310,20 @@ async function storeInvariants(): Promise<void> {
     check("status: never contains a value", leaks(JSON.stringify(store.status())).length === 0);
     check("status: fingerprint identifies the value", st?.fingerprint === fingerprint(secret));
     check("status: refresh() never throws", true);
+  }
+
+  // Health: a read failure is never reported as merely "not set".
+  {
+    const fb = fakeBackend({});
+    fb.fail(new Error("Secret Manager 403 PERMISSION_DENIED"));
+    const store = createSecretStore({ mode: "cloud", env: {}, backend: fb.backend, onError: () => {} });
+    await store.refresh();
+    setSecretStore(store);
+    const byId = new Map(secretHealthChecks("sandbox").map((c) => [c.id, c]));
+    check("health: unreadable required secret fails with the read error", byId.get("secret-OPENAI_API_KEY")?.status === "fail" && /403/.test(byId.get("secret-OPENAI_API_KEY")?.message ?? ""));
+    check("health: unreadable optional secret warns instead of passing", byId.get("secret-ZEPTOMAIL_TOKEN")?.status === "warn");
+    check("health: the fix points at the IAM bootstrap", /secrets:bootstrap/.test(byId.get("secret-OPENAI_API_KEY")?.fix ?? ""));
+    setSecretStore(null);
   }
 }
 

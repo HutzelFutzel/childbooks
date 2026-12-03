@@ -40,19 +40,24 @@ export function secretHealthChecks(activeEnv: SecretEnvSlot): HealthCheck[] {
       const id = `secret-${s.name}`;
       const neededNow = d.required && (!d.envSlot || d.envSlot === activeEnv);
 
+      // A read error comes first: otherwise "not set" would hide that the value
+      // may well exist but can't be read (e.g. a missing IAM grant).
+      if (s.error) {
+        const serving = !s.set
+          ? "no value is available"
+          : `serving the ${s.source === "env" ? "deploy-time" : "last loaded"} value`;
+        return {
+          id,
+          label: d.label,
+          status: !s.set && neededNow ? "fail" : "warn",
+          message: `Secret Manager read failed (${s.error}); ${serving}.`,
+          fix: "Run `yarn secrets:bootstrap` so the functions' service account can read secrets.",
+        };
+      }
       if (!s.set) {
         if (neededNow) return { id, label: d.label, status: "fail", message: `${s.name} is not set.`, fix: FIX_SET };
         const why = d.required ? `only needed in ${d.envSlot} mode` : "optional — its feature stays off";
         return { id, label: d.label, status: "pass", message: `Not set (${why}).` };
-      }
-      if (s.error) {
-        return {
-          id,
-          label: d.label,
-          status: "warn",
-          message: `Secret Manager read failed (${s.error}); serving the ${s.source === "env" ? "deploy-time" : "last loaded"} value.`,
-          fix: "Run `yarn secrets:bootstrap` so the functions' service account can read secrets.",
-        };
       }
       if (cloud && s.parity === "env_only") {
         return {
