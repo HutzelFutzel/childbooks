@@ -23,9 +23,10 @@ import { useMessageThumbs } from "../../../state/messageThumbs";
 import { useBlobUrl } from "../../hooks/useBlobUrl";
 import { cn } from "../../lib/cn";
 import { CharacterAvatar } from "../book/CharacterAvatar";
-import { GuideAvatar, useGuideIdentity } from "./GuideAvatar";
+import { useGuideIdentity } from "./GuideAvatar";
 import { GuideCharacter } from "./GuideCharacter";
 import { RevealText } from "./RevealText";
+import type { GuidePose } from "../../../core/guide/poses";
 import { flyFromPress } from "./choiceFlight";
 import { StoryFitCard } from "./StoryFitCard";
 import { lineRise } from "../motion";
@@ -43,6 +44,7 @@ export function ChatThread({
   onOpenUnit,
   away,
   working,
+  pose = "idle",
   className,
   scrollKey,
   task,
@@ -61,6 +63,8 @@ export function ChatThread({
   away?: React.ReactNode;
   /** The guide's working card, when the parent is waiting on a job. Replaces the typing dots. */
   working?: React.ReactNode;
+  /** What the guide is doing, for the character on its latest turn. */
+  pose?: GuidePose;
   className?: string;
   /** Scroll position is kept per key, so leaving page focus restores it. */
   scrollKey: string;
@@ -138,6 +142,12 @@ export function ChatThread({
     [segments, expanded],
   );
 
+  // The guide appears once, on its latest turn; earlier turns hang off the
+  // thread as small knots. While the typing dots or a working card show the
+  // guide, its latest line is a knot too.
+  const latestGuideKey = groups.findLast((group) => group.role === "guide")?.key;
+  const guideElsewhere = Boolean(working) || typing || sending;
+
   const renderGroup = (group: ThreadGroup) => {
     if (group.role === "reader") {
       return (
@@ -154,12 +164,19 @@ export function ChatThread({
     }
     const spoken = group.messages.some((message) => !isQuietMessage(message));
     return (
-      <motion.div
-        key={group.key}
-        layout="position"
-        className={cn("flex items-start gap-3", !spoken && "pl-11")}
-      >
-        {spoken && <GuideAvatar size="sm" className="mt-0.5" />}
+      <motion.div key={group.key} layout="position" className="flex items-start gap-3">
+        <span aria-hidden className="relative z-[1] flex w-10 shrink-0 justify-center">
+          {spoken && group.key === latestGuideKey && !guideElsewhere ? (
+            <GuideCharacter pose={pose} size="sm" className="-mt-1" />
+          ) : (
+            <span
+              className={cn(
+                "mt-[9px] block rounded-full bg-canvas",
+                spoken ? "size-2.5 ring-2 ring-amber-300" : "size-2 ring-[1.5px] ring-ink-900/15",
+              )}
+            />
+          )}
+        </span>
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           {spoken && group.key === firstSpokenGroupKey && (
             <span className="font-display text-xs font-semibold tracking-tight text-ink-500">
@@ -214,7 +231,12 @@ export function ChatThread({
       aria-live="polite"
     >
       <div className="mx-auto flex w-full flex-col gap-3">
-        <div className="mx-auto flex w-full max-w-[65ch] flex-col gap-5">
+        <div className="relative mx-auto flex w-full max-w-[65ch] flex-col gap-4">
+          {/* The thread the guide's turns hang from. */}
+          <span
+            aria-hidden
+            className="pointer-events-none absolute top-3 bottom-3 left-[19.5px] border-l-[1.5px] border-dashed border-ink-900/10"
+          />
           {away}
           <AnimatePresence initial={false}>
             {/* One flat list: nested arrays would re-key every line when a chapter closes. */}
@@ -362,7 +384,12 @@ function threadGroups(messages: readonly GuideMessage[]): { groups: ThreadGroup[
 /** News the guide reports without taking the floor, and the Sparks note. */
 function GuideNotice({ text, sparks }: { text: string; sparks?: boolean }) {
   return (
-    <p className="inline-flex w-fit max-w-full items-center gap-2 rounded-full bg-ink-900/[0.035] px-3 py-1 text-[12.5px] leading-snug text-ink-500 ring-1 ring-inset ring-ink-900/[0.06]">
+    <p
+      className={cn(
+        "inline-flex w-fit max-w-full items-center gap-2 rounded-full py-1 pr-3 pl-2 text-[12.5px] leading-snug",
+        sparks ? "bg-amber-50 text-amber-900 ring-1 ring-inset ring-amber-200/70" : "bg-white/70 text-ink-600 ring-1 ring-inset ring-ink-900/6",
+      )}
+    >
       {sparks ? (
         <Sparkles className="size-3.5 shrink-0 text-amber-500" aria-hidden />
       ) : (
@@ -377,7 +404,9 @@ function TypingDots() {
   const t = useGuideT("chrome");
   return (
     <div className="flex items-center gap-3" role="status" aria-label={t("guideTyping")}>
-      <GuideCharacter pose="thinking" size="sm" />
+      <span className="relative z-[1] flex w-10 shrink-0 justify-center">
+        <GuideCharacter pose="thinking" size="sm" />
+      </span>
       <div className="inline-flex items-center gap-1.5 rounded-2xl rounded-tl-md bg-white px-3.5 py-2.5 shadow-soft ring-1 ring-ink-900/8">
         {[0, 1, 2].map((dot) => (
           <motion.span
@@ -636,11 +665,17 @@ function ReaderLine({
       <p
         ref={bubble}
         className={cn(
-          "max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-linear-to-b from-ink-800 to-ink-900 px-3.5 py-2 text-sm leading-relaxed text-white shadow-[0_2px_8px_-2px_rgba(20,22,58,0.22),inset_0_1px_0_rgba(255,255,255,0.12)] ring-1 ring-ink-900",
+          "max-w-[85%] whitespace-pre-wrap",
+          tapped
+            ? // A tap is a choice made, not a sentence said: a light receipt.
+              "inline-flex items-center gap-1.5 rounded-full bg-magic-50 py-1.5 pr-3.5 pl-2.5 text-[14px] leading-snug font-medium text-magic-800 ring-1 ring-inset ring-magic-200/80"
+            : // Typed words: the parent's note on the desk.
+              "rounded-[20px] rounded-br-[6px] bg-white px-4 py-2.5 text-[15px] leading-relaxed text-ink-900 shadow-[0_8px_20px_-10px_rgba(20,22,58,0.22),0_1px_2px_rgba(20,22,58,0.05)] ring-1 ring-ink-900/8",
           message.failed && "ring-2 ring-red-400",
           undone && "opacity-55",
         )}
       >
+        {tapped && <Check className="size-3.5 shrink-0 text-magic-600" strokeWidth={3} aria-hidden />}
         {message.text}
       </p>
       <div className={cn("flex items-center gap-0.5 text-ink-400 opacity-0 transition-opacity duration-200 group-hover:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-60", message.failed && "opacity-100")}>

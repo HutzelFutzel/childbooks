@@ -638,6 +638,7 @@ function ChatShell({
       onOpenUnit={(unitId, target) => openUnit(unitId, target)}
       away={awayRow}
       working={foregroundActivity ? <WorkingCard key={foregroundActivity.id} activity={foregroundActivity} /> : null}
+      pose={guidePose}
       scrollKey={project.id}
       task={selectionOnStage ? null : well}
       taskKey={opening ? "entry" : `${talk.wellId ?? "none"}|${talk.besideId ?? ""}:${chip?.kind === "person" ? chip.castId : ""}`}

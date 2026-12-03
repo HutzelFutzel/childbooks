@@ -309,32 +309,31 @@ function TaskHeader({ well }: { well: ChatWell }) {
         ? MousePointer2
         : Sparkles;
   return (
-    <header className="flex items-center justify-between gap-3 pr-4 pb-0.5">
-      <span className="font-display text-[15px] font-semibold tracking-[-0.01em] text-ink-900">
-        {title}
-      </span>
-      <span
-        className={cn(
-          "inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-semibold tracking-wide ring-1 ring-inset",
-          attention
-            ? "bg-amber-50 text-amber-800 ring-amber-200/80"
-            : ready
-              ? "bg-emerald-50 text-emerald-700 ring-emerald-200/80"
-              : "bg-magic-50 text-magic-700 ring-magic-300/60",
-        )}
-      >
-        <Icon className="size-3" aria-hidden />
-        {attention
-          ? t("statusNeedsAttention")
-          : ready
+    <header className="flex flex-col gap-0.5 pr-6">
+      {/* What kind of answer it wants, as a quiet label over the question. An
+          attention card's title already says so. */}
+      {!attention && (
+        <span
+          className={cn(
+            "inline-flex items-center gap-1 text-[10.5px] font-semibold tracking-[0.06em] uppercase",
+            ready ? "text-brand-600" : "text-magic-600",
+          )}
+        >
+          <Icon className="size-3" aria-hidden />
+          {ready
             ? t("statusReady")
             : well.kind === "coverWords" || well.kind === "pictureNotes" || (well.kind === "audienceConfirm" && well.optional)
               ? t("statusOptional")
               : well.kind === "storyDone"
                 ? t("statusWhenReady")
-              : optional
-                ? tBrief("status")
-                : t("statusChooseOne")}
+                : optional
+                  ? tBrief("status")
+                  : t("statusChooseOne")}
+        </span>
+      )}
+      <span className="flex items-center gap-1.5 font-display text-[15px] font-semibold tracking-[-0.01em] text-ink-900">
+        {attention && <Icon className="size-4 shrink-0 text-amber-600" aria-hidden />}
+        {title}
       </span>
     </header>
   );
