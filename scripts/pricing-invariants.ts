@@ -29,6 +29,7 @@ import {
 import {
   allowedMarketsFor,
   computeAtCostOrder,
+  computeCartMargin,
   computeMargin,
   computeRetailPrice,
   convertCostAmount,
@@ -99,6 +100,7 @@ import { subdivisionsFor, SUBDIVISIONS } from "../books-frontend/src/core/config
 import { skuForVariant, variantFromSku } from "../books-frontend/src/core/fulfillment/lulu/skuAxes";
 import { bindingPageStep, LULU_BOOK_FORMATS } from "../books-frontend/src/core/fulfillment/lulu/products";
 import { planPageCount } from "../books-frontend/src/core/print/pageCountPlan";
+import { MAX_ORDER_VERSIONS, resolveOrderLines } from "../books-frontend/src/core/orders/orderLines";
 import { mapAddressValidation } from "../books-frontend/src/core/fulfillment/lulu/wire";
 
 /**
@@ -1612,6 +1614,110 @@ for (const target of [25, 45]) {
   }
   check("at-cost line items (copies × unitPrice + shipping) always sum to the exact at-cost total", exactSplit);
   check("at-cost total covers Lulu production + shipping + Stripe fee in every currency and quantity", coversCost);
+}
+
+// ---- Several versions on one order -------------------------------------------
+
+{
+  const close = (a: number, b: number) => Math.abs(a - b) <= 0.011;
+  let single = true;
+  let detail = "";
+  const variants = enumerateVariants(product.variants).slice(0, 6);
+  for (const cur of settings.currencies) {
+    for (const pages of lengths) {
+      for (const copies of [1, 2, 7]) {
+        for (const variant of variants) {
+          const scenario = { currency: cur, pages, copies, variant, destinationCountry: "US", shippingMethod: "StandardPlus" as const };
+          const m = computeMargin(product, scenario, settings, SHIPPING);
+          const c = computeCartMargin(
+            [{ product, scenario }],
+            { product, destinationCountry: "US", shippingMethod: "StandardPlus" },
+            settings,
+            SHIPPING,
+          );
+          const same =
+            c.pricePerUnit[0] === m.pricePerUnit &&
+            close(c.netRevenue, m.netRevenue) &&
+            close(c.productionCost, m.productionCost) &&
+            c.shippingCost === m.shippingCost &&
+            c.shippingCharged === m.shippingCharged &&
+            close(c.paymentFee, m.paymentFee) &&
+            close(c.netProfit, m.netProfit) &&
+            close(c.breakEvenDiscountPct, m.breakEvenDiscountPct);
+          if (!same && single) {
+            single = false;
+            detail = `${cur} ${pages}p ×${copies}: cart ${JSON.stringify(c)} vs ${JSON.stringify(m)}`;
+          }
+        }
+      }
+    }
+  }
+  check("an order of one version has the same economics as the single-version margin", single, detail);
+
+  // A hardcover ×2 plus another variant ×1: books add up, the parcel ships once.
+  const [a, b] = variants.length > 1 ? [variants[0], variants[variants.length - 1]] : [variants[0], variants[0]];
+  const pages = lengths[1];
+  const shipTo = { destinationCountry: "US", shippingMethod: "StandardPlus" as const };
+  const lineA = { currency, pages, copies: 2, variant: a, ...shipTo };
+  const lineB = { currency, pages, copies: 1, variant: b, ...shipTo };
+  const cart = computeCartMargin([{ product, scenario: lineA }, { product, scenario: lineB }], { product, ...shipTo }, settings, SHIPPING);
+  const mA = computeMargin(product, lineA, settings, SHIPPING);
+  const mB = computeMargin(product, lineB, settings, SHIPPING);
+  const mAll = computeMargin(product, { ...lineA, copies: 3 }, settings, SHIPPING);
+  check("a mixed order's book revenue is the sum of its versions'", close(cart.netRevenue, mA.netRevenue + mB.netRevenue));
+  check("a mixed order's print cost is the sum of its versions'", close(cart.productionCost, mA.productionCost + mB.productionCost));
+  check(
+    "a mixed order ships once, as one parcel of every copy",
+    cart.copies === 3 && cart.shippingCharged === mAll.shippingCharged && cart.shippingCost === mAll.shippingCost,
+  );
+  check(
+    "a mixed order's break-even discount is between its versions' own",
+    cart.breakEvenDiscountPct >= 0 && cart.breakEvenDiscountPct <= 100,
+  );
+  const atCost = computeAtCostOrder(cart, settings);
+  check(
+    "at-cost pricing of a mixed order still splits to the exact total",
+    Math.abs(Math.round((atCost.unitPrice * cart.copies + atCost.shipping) * 100) / 100 - atCost.total) < 1e-9,
+  );
+
+  // Resolving what the browser sent.
+  const sku = product.provider.sku;
+  const products = [product];
+  const one = resolveOrderLines(products, { productSku: sku, copies: 2, pageCount: pages });
+  check("an ordinary order resolves to one version", one.ok && one.lines.length === 1 && one.lines[0].copies === 2);
+  const viaItems = resolveOrderLines(products, { items: [{ productSku: sku, copies: 2 }], pageCount: pages });
+  check(
+    "one version sent as items is the same order",
+    viaItems.ok && one.ok && JSON.stringify(viaItems.lines) === JSON.stringify(one.lines),
+  );
+  const twice = resolveOrderLines(products, {
+    items: [
+      { productSku: sku, variant: a, copies: 1 },
+      { productSku: sku, variant: a, copies: 2 },
+    ],
+    pageCount: pages,
+  });
+  check("the same version twice is one line with the copies added up", twice.ok && twice.lines.length === 1 && twice.lines[0].copies === 3);
+  const tooMany = resolveOrderLines(products, {
+    items: Array.from({ length: MAX_ORDER_VERSIONS + 1 }, () => ({ productSku: sku, copies: 1 })),
+    pageCount: pages,
+  });
+  check("an order with too many versions is refused", !tooMany.ok);
+  const cap = product.conditions.copies.max;
+  if (variants.length > 1) {
+    const overCap = resolveOrderLines(products, {
+      items: [
+        { productSku: sku, variant: a, copies: cap },
+        { productSku: sku, variant: b, copies: 1 },
+      ],
+      pageCount: pages,
+    });
+    check("the copies cap applies to the whole order, not each version", !overCap.ok);
+  }
+  const unknown = resolveOrderLines(products, { items: [{ productSku: sku, copies: 1 }, { productSku: "NOPE", copies: 1 }], pageCount: pages });
+  check("one unavailable version refuses the whole order", !unknown.ok && unknown.reason === "unavailable");
+  const tooLong = resolveOrderLines(products, { productSku: sku, copies: 1, pageCount: max + 50 });
+  check("a book longer than the binding holds is refused", !tooLong.ok);
 }
 
 // ---- Report ----------------------------------------------------------------

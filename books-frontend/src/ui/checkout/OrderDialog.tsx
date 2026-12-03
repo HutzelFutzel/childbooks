@@ -111,6 +111,14 @@ import { busyReason } from "../../core/guide/bookBusy";
 import { useBookBusy } from "../../state/useBookBusy";
 import { FormatPicker } from "./FormatPicker";
 import { VariantPicker } from "./VariantPicker";
+import { OrderVersions, type VersionRow } from "./OrderVersions";
+import {
+  MAX_ORDER_VERSIONS,
+  mergeVersions,
+  withActive,
+  type MergedVersion,
+  type OrderVersion,
+} from "./versionCart";
 import {
   AddressSuggestion,
   addressSignature,
@@ -242,12 +250,24 @@ export function OrderCheckout({
   const [clothChoice, setClothChoice] = useState<Pick<VariantSelection, "linen" | "foil"> | null>(null);
   // Changing the binding can change which finishes and cloths exist. Preserve
   // the visible choices while re-applying the fixed picture-book interior spec.
+  //
+  // Except straight after another version of the order was loaded into the
+  // pickers: that version's own choices are what should come up once its
+  // binding is in, not the last ones made on a different version.
+  const pendingLoad = useRef<{ sku: string; variant: VariantSelection } | null>(null);
   useEffect(() => {
+    const load = pendingLoad.current;
+    if (load && load.sku !== product.sku) return; // its binding isn't in yet
+    pendingLoad.current = null;
     setVariant(
       (prev) =>
-        simplifiedPrintVariant(variantPolicy, { ...defaultVariant, finish: prev.finish, ...clothChoice }) ??
-        defaultVariant,
+        simplifiedPrintVariant(
+          variantPolicy,
+          load ? load.variant : { ...defaultVariant, finish: prev.finish, ...clothChoice },
+        ) ?? defaultVariant,
     );
+    // product.sku is read for the pending load only; variantPolicy follows it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [variantPolicy, defaultVariant, clothChoice]);
   const spineDefaults = useMemo<SpineLines>(() => {
     const lines = coverLinesOf(project);
@@ -256,10 +276,6 @@ export function OrderCheckout({
   // Null until the customer edits the spine: until then it follows the book.
   const [spineEdit, setSpineEdit] = useState<SpineLines | null>(null);
   const spineLines = spineEdit ?? spineDefaults;
-  const foilStamp = useMemo(
-    () => (variant.foil !== NO_OPTION ? foilStampText(spineLines) : null),
-    [variant.foil, spineLines],
-  );
   const chooseVariant = (next: VariantSelection) => {
     const chosen = simplifiedPrintVariant(variantPolicy, next) ?? defaultVariant;
     if (chosen.linen !== NO_OPTION) setClothChoice({ linen: chosen.linen, foil: chosen.foil });
@@ -270,16 +286,21 @@ export function OrderCheckout({
     () => skuForVariant(product.sku, variant) ?? product.sku,
     [product.sku, variant],
   );
-  const accessGate = useMemo(() => {
-    if (!catalogProduct) return { ok: true as const, mode: "public" as const };
-    const access = productAccessOf(catalogProduct.conditions);
-    if (access.mode === "public") return { ok: true as const, mode: access.mode };
+  // Whether this customer's plan may order a catalog entry. One rule for the
+  // version being edited and every other version on the order.
+  const accessFor = useMemo(() => {
     const sub = activeSubscription(subscriptions);
     const plan = sub ? findPublicPlanByPriceId(publicPlans, sub.priceId) : null;
     const planId = plan?.id ?? publicPlans.find((p) => p.isFree)?.id ?? "free";
     const isSubscribed = Boolean(plan && !plan.isFree);
-    return { ok: planMeetsAccess(access, { planId, isSubscribed }), mode: access.mode };
-  }, [catalogProduct, publicPlans, subscriptions]);
+    return (entry: typeof catalogProduct) => {
+      if (!entry) return { ok: true as const, mode: "public" as const };
+      const access = productAccessOf(entry.conditions);
+      if (access.mode === "public") return { ok: true as const, mode: access.mode };
+      return { ok: planMeetsAccess(access, { planId, isSubscribed }), mode: access.mode };
+    };
+  }, [publicPlans, subscriptions]);
+  const accessGate = useMemo(() => accessFor(catalogProduct), [accessFor, catalogProduct]);
 
   const savedAddresses = useProfileStore((s) => s.addresses);
   const addressesLoading = useProfileStore((s) => s.loading);
@@ -331,6 +352,204 @@ export function OrderCheckout({
   // message instead of after the (slow) print-file render.
   const maxCopies = catalogProduct?.conditions.copies.max ?? Number.POSITIVE_INFINITY;
 
+  // ---- The versions on this order ------------------------------------------
+  // The pickers edit ONE version (the format in the project config, `variant`
+  // and `copies`). Any others the customer added sit in `otherVersions`, and
+  // `activeSlot` is where the one being edited belongs among them, so the list
+  // keeps its order while they move between versions.
+  const [copies, setCopies] = useState(1);
+  const [otherVersions, setOtherVersions] = useState<OrderVersion[]>([]);
+  const [activeSlot, setActiveSlot] = useState(0);
+  const [activeId, setActiveId] = useState("v0");
+  const versionSeq = useRef(0);
+  const nextVersionId = () => `v${++versionSeq.current}`;
+
+  /** Label, files and limits of one version, worked out the way checkout will. */
+  const describeVersion = (v: OrderVersion) => {
+    const format = formats.find((f) => f.sku === v.productSku);
+    const entry = findPublicProductForSku(publicProducts, v.productSku);
+    const plan = format ? planPageCount(contentPages, limitsOf(format, entry)) : null;
+    const linen = v.variant.linen !== NO_OPTION ? variantOptionDef("linen", v.variant.linen) : undefined;
+    const label = [
+      format ? bindingNoun(format.binding) : "Unavailable binding",
+      variantOptionLabel("finish", v.variant.finish),
+      linen ? `${linen.label} linen` : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    return {
+      ...v,
+      format,
+      entry,
+      label,
+      printSku: skuForVariant(v.productSku, v.variant) ?? v.productSku,
+      pages: plan?.printed ?? 0,
+      tooLong: plan?.status === "too-long",
+      maxCopies: entry?.conditions.copies.max ?? Number.POSITIVE_INFINITY,
+    };
+  };
+  const activeVersion = useMemo<OrderVersion>(
+    () => ({ id: activeId, productSku: product.sku, variant, copies }),
+    [activeId, product.sku, variant, copies],
+  );
+  const versions = useMemo(
+    () => withActive(otherVersions, activeVersion, activeSlot).map(describeVersion),
+    // describeVersion reads only the inputs listed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [otherVersions, activeVersion, activeSlot, formats, publicProducts, contentPages],
+  );
+  // Any version with a foiled spine takes the spine lines (the others ignore
+  // them), so they're asked while one is on the order, not only while it's in
+  // the pickers.
+  const spineFoil =
+    variant.foil !== NO_OPTION
+      ? variant.foil
+      : (otherVersions.find((v) => v.variant.foil !== NO_OPTION)?.variant.foil ?? NO_OPTION);
+  const foilStamp = useMemo(
+    () => (spineFoil !== NO_OPTION ? foilStampText(spineLines) : null),
+    [spineFoil, spineLines],
+  );
+  // What is sent: the same print SKU twice is one version, as the server takes it.
+  const orderItems = useMemo<MergedVersion[]>(
+    () => mergeVersions(versions.filter((v) => v.format)),
+    [versions],
+  );
+  const mixedOrder = orderItems.length > 1;
+  const totalCopies = versions.reduce((sum, v) => sum + v.copies, 0);
+  const otherCopies = totalCopies - copies;
+  // Printed and shipped as one job, so the strictest product sets the order's ceiling.
+  const orderCopyCap = Math.min(...versions.map((v) => v.maxCopies));
+  const activeMaxCopies = Math.max(1, Math.min(maxCopies, orderCopyCap - otherCopies));
+  // The order as the price, delivery and checkout endpoints take it.
+  const orderKey = JSON.stringify(
+    mixedOrder
+      ? orderItems.map(({ productSku, variant: v, copies: c }) => [productSku, v, c])
+      : [product.sku, variant, totalCopies],
+  );
+  const orderRequest = useMemo(
+    () =>
+      mixedOrder
+        ? {
+            productSku: orderItems[0].productSku,
+            variant: orderItems[0].variant,
+            copies: totalCopies,
+            items: orderItems.map(({ productSku, variant: v, copies: c }) => ({ productSku, variant: v, copies: c })),
+          }
+        : { productSku: product.sku, variant, copies: totalCopies },
+    // orderKey covers every input.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [orderKey],
+  );
+
+  // The page count the endpoints are sent. One version: its printed length, as
+  // always. Several: the book's own length, which each binding then rounds up
+  // its own way — rounding it for one binding first could round it twice.
+  const orderPageCount = mixedOrder ? contentPages : pageCount;
+
+  /** Put another version into the pickers, keeping the list's order. */
+  function loadVersion(v: OrderVersion) {
+    setActiveId(v.id);
+    setCopies(v.copies);
+    if (v.variant.linen !== NO_OPTION) setClothChoice({ linen: v.variant.linen, foil: v.variant.foil });
+    if (v.productSku === product.sku) {
+      setVariant(v.variant);
+    } else {
+      pendingLoad.current = { sku: v.productSku, variant: v.variant };
+      void updateConfig({ productSku: v.productSku });
+    }
+  }
+
+  function editVersion(id: string) {
+    const index = versions.findIndex((v) => v.id === id);
+    const target = versions[index];
+    if (!target || target.id === activeId || !target.format) return;
+    const list = withActive(otherVersions, activeVersion, activeSlot);
+    setOtherVersions(list.filter((v) => v.id !== id));
+    setActiveSlot(index);
+    loadVersion(target);
+  }
+
+  function removeVersion(id: string) {
+    const list = withActive(otherVersions, activeVersion, activeSlot);
+    if (list.length < 2) return;
+    if (id !== activeId) {
+      const index = list.findIndex((v) => v.id === id);
+      setOtherVersions(otherVersions.filter((v) => v.id !== id));
+      if (index < activeSlot) setActiveSlot((s) => s - 1);
+      return;
+    }
+    // Removing the one being edited: its neighbour takes its place in the pickers.
+    const rest = list.filter((v) => v.id !== id);
+    const nextIndex = Math.min(activeSlot, rest.length - 1);
+    const next = rest[nextIndex];
+    setOtherVersions(rest.filter((v) => v.id !== next.id));
+    setActiveSlot(nextIndex);
+    loadVersion(next);
+  }
+
+  function setVersionCopies(id: string, n: number) {
+    if (id === activeId) {
+      setCopies(n);
+      return;
+    }
+    setOtherVersions((list) => list.map((v) => (v.id === id ? { ...v, copies: Math.max(1, n) } : v)));
+  }
+
+  /**
+   * Keep what's in the pickers as a version of the order and start another —
+   * on a different binding that takes this book where there is one, since that
+   * is what a second version is usually for.
+   */
+  function addVersion() {
+    const list = withActive(otherVersions, activeVersion, activeSlot);
+    if (list.length >= MAX_ORDER_VERSIONS || totalCopies >= orderCopyCap) return;
+    setOtherVersions(list);
+    setActiveSlot(list.length);
+    setActiveId(nextVersionId());
+    setCopies(1);
+    const used = new Set(list.map((v) => v.productSku));
+    const nextFormat = formats.find(
+      (f) =>
+        !used.has(f.sku) &&
+        planPageCount(contentPages, limitsOf(f, findPublicProductForSku(publicProducts, f.sku))).status !== "too-long",
+    );
+    if (nextFormat) void updateConfig({ productSku: nextFormat.sku });
+  }
+
+  const versionRows: VersionRow[] = versions.map((v) => {
+    const active = v.id === activeId;
+    const duplicate = versions.find((o) => o.id !== v.id && o.format && o.printSku === v.printSku);
+    const problem = !v.format
+      ? "Not available for this destination — remove it or pick another."
+      : v.tooLong
+        ? "Your book is too long for this binding."
+        : !accessFor(v.entry).ok
+          ? "Needs an eligible membership."
+          : null;
+    return {
+      id: v.id,
+      label: v.label,
+      copies: v.copies,
+      active,
+      maxCopies: active ? activeMaxCopies : Math.min(v.maxCopies, orderCopyCap - (totalCopies - v.copies)),
+      problem,
+      note: duplicate ? "Same as another version — their copies are printed together." : null,
+      editable: Boolean(v.format),
+    };
+  });
+  const addBlockedReason =
+    versions.length >= MAX_ORDER_VERSIONS
+      ? `An order can hold up to ${MAX_ORDER_VERSIONS} versions.`
+      : Number.isFinite(orderCopyCap) && totalCopies >= orderCopyCap
+        ? `An order can hold up to ${orderCopyCap} books.`
+        : null;
+  // The other versions' problems, for the gate below. The one in the pickers is
+  // checked by the existing rules, which already word its problems.
+  const otherVersionProblem = (() => {
+    const index = versionRows.findIndex((r) => !r.active && r.problem);
+    return index < 0 ? null : `Version ${index + 1} (${versionRows[index].label}): ${versionRows[index].problem}`;
+  })();
+
   // Countries this product can actually be shipped to, from the same function
   // the server enforces with — so the picker can't offer a destination checkout
   // will refuse.
@@ -365,7 +584,6 @@ export function OrderCheckout({
   // customer has been charged.
   const [taxId, setTaxId] = useState("");
   const [formatTouched, setFormatTouched] = useState({ phone: false, taxId: false });
-  const [copies, setCopies] = useState(1);
   // Corrected to something this destination actually offers as soon as the
   // catalog and the country are both known. A fixed default was wrong for most
   // countries — the printer runs a different set of services in each — and the
@@ -522,13 +740,13 @@ export function OrderCheckout({
           // Absent when the route was never measured. The order still prices —
           // checkout live-quotes it — so the option is offered without a
           // number rather than withheld.
-          price: terms ? terms.base + terms.perCopy * copies : null,
+          price: terms ? terms.base + terms.perCopy * totalCopies : null,
           transit: transitLabel(row.transitDaysMin, row.transitDaysMax),
           days: row.transitDaysMax ?? row.transitDaysMin ?? null,
         };
       })
       .sort((a, b) => (a.price ?? Infinity) - (b.price ?? Infinity));
-  }, [catalogProduct, country, currency, copies]);
+  }, [catalogProduct, country, currency, totalCopies]);
 
   // Extra fields this destination's carrier demands. Both are hard refusals at
   // the provider rather than style notes, so they're required, not advisory.
@@ -566,10 +784,8 @@ export function OrderCheckout({
   // Only then may it be shown as the total or paid; while it isn't, the dialog is
   // waiting for the server and says so.
   const priceSig = JSON.stringify([
-    product.sku,
-    variant,
-    copies,
-    pageCount,
+    orderKey,
+    orderPageCount,
     shipping,
     country,
     line1.trim(),
@@ -661,10 +877,8 @@ export function OrderCheckout({
   // re-runs on those anyway, because that's where the address is checked.
   const offeredMethods = useMemo(() => tableChoices.map((o) => o.value), [tableChoices]);
   const ratesSig = JSON.stringify([
-    product.sku,
-    variant,
-    copies,
-    pageCount,
+    orderKey,
+    orderPageCount,
     country,
     region.trim(),
     postal.trim().toUpperCase(),
@@ -679,10 +893,8 @@ export function OrderCheckout({
     const t = setTimeout(async () => {
       try {
         const res = await fetchShippingOptions({
-          productSku: product.sku,
-          variant,
-          copies,
-          pageCount,
+          ...orderRequest,
+          pageCount: orderPageCount,
           methods: offeredMethods,
           destinationCountry: country,
           city,
@@ -835,10 +1047,8 @@ export function OrderCheckout({
         // integers that add up. It is shown as it is and charged by its id, so
         // this is — to the cent — what Stripe will take.
         const priced = await fetchPrintQuote({
-          productSku: product.sku,
-          variant,
-          copies,
-          pageCount,
+          ...orderRequest,
+          pageCount: orderPageCount,
           couponCode: codeRef.current || undefined,
           shippingMethod: shipping,
           destinationCountry: country,
@@ -881,9 +1091,7 @@ export function OrderCheckout({
     }, 500);
     return () => clearTimeout(t);
   }, [
-    product.sku,
-    variant,
-    copies,
+    orderRequest,
     country,
     line1,
     line2,
@@ -892,7 +1100,7 @@ export function OrderCheckout({
     postal,
     shipping,
     canQuote,
-    pageCount,
+    orderPageCount,
     quoteRetry,
     codeVersion,
   ]);
@@ -951,6 +1159,10 @@ export function OrderCheckout({
     if (copies > maxCopies) {
       return `You can order up to ${maxCopies} copies at a time.`;
     }
+    if (otherVersionProblem) return otherVersionProblem;
+    if (totalCopies > orderCopyCap) {
+      return `You can order up to ${orderCopyCap} books in one order.`;
+    }
     return null;
   }, [
     incompleteUnits,
@@ -959,6 +1171,9 @@ export function OrderCheckout({
     maxCopies,
     product.binding,
     alternative,
+    otherVersionProblem,
+    totalCopies,
+    orderCopyCap,
   ]);
 
   // Checked as typed but only SHOWN once the field is left (or a saved address
@@ -979,7 +1194,7 @@ export function OrderCheckout({
       country &&
       (!regionRequired || region.trim()) &&
       (!taxIdRequired || taxId.trim()) &&
-      copies >= 1,
+      totalCopies >= 1,
   );
   // What prints is the saved book: a picture that is still being drawn would print as it was.
   const drawing = useBookBusy(project);
@@ -1092,32 +1307,44 @@ export function OrderCheckout({
 
   /**
    * What the server renders for this order, if it hasn't already: the interior
-   * and the wraparound cover for the chosen binding and length. Nothing is
+   * and a wraparound cover for every version's binding and length. Nothing is
    * rendered here — a book that isn't rendered yet is paid for straight away
    * and rendered after payment, from a copy taken at checkout.
+   *
+   * One interior serves every version: it is assembled at the shortest
+   * version's length and topped up with blank pages for the longer ones
+   * (`functions/src/checkoutFiles.ts`). With one version that is simply its own.
    */
   async function printDocuments(): Promise<AssembleRequest[]> {
-    const dims = await provider.getCoverDimensionsMm(printSku, pageCount);
-    // The panels are the book's own trim plus its outer bleed; the spine is
-    // whatever the provider's cover width leaves between them. Same split
-    // the renderer draws to, so the artwork lands where the fold is cut.
-    const { panelWidthIn, flapWidthIn } = buildCoverPlan(project, pages, undefined, {
-      coverHeightIn: dims.heightMm / MM_PER_IN,
-    });
-    return [
-      { kind: "interior", padToPages: pageCount },
-      {
-        kind: "cover",
-        sku: printSku,
-        padToPages: pageCount,
-        cover: {
-          widthIn: dims.widthMm / MM_PER_IN,
-          heightIn: dims.heightMm / MM_PER_IN,
-          panelWidthIn,
-          ...(flapWidthIn > 0 ? { flapWidthIn } : {}),
-        },
-      },
-    ];
+    const targets = mixedOrder
+      ? orderItems.map((item) => ({
+          printSku: item.printSku,
+          pages: versions.find((v) => v.printSku === item.printSku)?.pages ?? pageCount,
+        }))
+      : [{ printSku, pages: pageCount }];
+    const covers = await Promise.all(
+      targets.map(async (t): Promise<AssembleRequest> => {
+        const dims = await provider.getCoverDimensionsMm(t.printSku, t.pages);
+        // The panels are the book's own trim plus its outer bleed; the spine is
+        // whatever the provider's cover width leaves between them. Same split
+        // the renderer draws to, so the artwork lands where the fold is cut.
+        const { panelWidthIn, flapWidthIn } = buildCoverPlan(project, pages, undefined, {
+          coverHeightIn: dims.heightMm / MM_PER_IN,
+        });
+        return {
+          kind: "cover",
+          sku: t.printSku,
+          padToPages: t.pages,
+          cover: {
+            widthIn: dims.widthMm / MM_PER_IN,
+            heightIn: dims.heightMm / MM_PER_IN,
+            panelWidthIn,
+            ...(flapWidthIn > 0 ? { flapWidthIn } : {}),
+          },
+        };
+      }),
+    );
+    return [{ kind: "interior", padToPages: Math.min(...targets.map((t) => t.pages)) }, ...covers];
   }
 
   async function beginRender() {
@@ -1172,13 +1399,13 @@ export function OrderCheckout({
       setPhase("submitting");
       setStatus(testOrder ? "Placing test order…" : "Redirecting to secure checkout…");
       const draft = buildOrderDraft({
-        product,
-        copies,
+        product: mixedOrder ? (versions.find((v) => v.printSku === orderItems[0].printSku)?.format ?? product) : product,
+        copies: totalCopies,
         recipient: recipient(),
         shippingMethod: shipping,
         // No blobs: the print files are assembled server-side and found by
         // fingerprint (or rendered after payment from `documents`).
-        pageCount,
+        pageCount: orderPageCount,
         destinationCountry: country,
         currency,
         merchantReference: project.id,
@@ -1207,8 +1434,9 @@ export function OrderCheckout({
       // charge matches what the customer was quoted.
       const { url } = await startOrderCheckout({
         draft,
-        pageCount,
-        variant,
+        pageCount: orderPageCount,
+        variant: orderRequest.variant,
+        items: mixedOrder ? orderRequest.items : undefined,
         fingerprint,
         documents,
         addressConfirmed:
@@ -1328,6 +1556,8 @@ export function OrderCheckout({
         ]
       : []),
   ];
+  // Each printed SKU in the customer's words, for the price lines of a mixed quote.
+  const versionLabels = new Map(versions.map((v) => [v.printSku, v.label]));
   const bookSummary = [bindingLabel, variantOptionLabel("finish", variant.finish), linenDef ? `${linenDef.label} linen` : ""]
     .filter(Boolean)
     .join(" · ");
@@ -1442,7 +1672,9 @@ export function OrderCheckout({
                   title="Your book"
                   hint="How it's bound, how the cover feels, and how many you need."
                   done={bookDone}
-                  summary={bookSummary}
+                  summary={
+                    mixedOrder ? `${versions.length} versions · ${totalCopies} books` : bookSummary
+                  }
                 />
 
                 {/* Subscription gate — this product is restricted to certain plans. */}
@@ -1519,12 +1751,12 @@ export function OrderCheckout({
                 />
 
                 <AnimatePresence initial={false}>
-                  {variant.foil !== NO_OPTION && (
+                  {spineFoil !== NO_OPTION && (
                     <Collapse key="spine" stacked>
                       <SpineStampFields
                         value={spineLines}
                         defaults={spineDefaults}
-                        foilLabel={variantOptionLabel("foil", variant.foil)}
+                        foilLabel={variantOptionLabel("foil", spineFoil)}
                         onChange={(next) =>
                           setSpineEdit(
                             next.title === spineDefaults.title && next.author === spineDefaults.author
@@ -1539,7 +1771,7 @@ export function OrderCheckout({
 
                 <div>
                   <p className="text-[13px] font-semibold text-ink-800" id="copies-label">
-                    Copies
+                    {versions.length > 1 ? "Copies of this version" : "Copies"}
                   </p>
                   <div
                     role="group"
@@ -1564,17 +1796,43 @@ export function OrderCheckout({
                     <button
                       type="button"
                       aria-label="One more copy"
-                      disabled={copies >= maxCopies}
-                      onClick={() => setCopies((c) => Math.min(c + 1, maxCopies))}
+                      disabled={copies >= activeMaxCopies}
+                      onClick={() => setCopies((c) => Math.min(c + 1, activeMaxCopies))}
                       className="flex size-9 items-center justify-center rounded-xl text-ink-600 transition hover:bg-ink-100 active:scale-90 disabled:opacity-30 disabled:hover:bg-transparent motion-reduce:transition-none"
                     >
                       <Plus className="size-4" />
                     </button>
                   </div>
                   {Number.isFinite(maxCopies) && (
-                    <p className="mt-1.5 text-[11px] text-ink-500">Up to {maxCopies} at a time.</p>
+                    <p className="mt-1.5 text-[11px] text-ink-500">
+                      {mixedOrder && Number.isFinite(orderCopyCap)
+                        ? `Up to ${orderCopyCap} books across the whole order.`
+                        : `Up to ${maxCopies} at a time.`}
+                    </p>
                   )}
                 </div>
+
+                {/* The rest of the order: other bindings or finishes of the same
+                    book, in the same parcel. With one version it's just the offer. */}
+                <OrderVersions
+                  rows={versionRows}
+                  canAdd={!addBlockedReason && !busy}
+                  addBlockedReason={addBlockedReason}
+                  onAdd={() => {
+                    addVersion();
+                    document
+                      .getElementById("order-book-section")
+                      ?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+                  }}
+                  onEdit={(id) => {
+                    editVersion(id);
+                    document
+                      .getElementById("order-book-section")
+                      ?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+                  }}
+                  onRemove={removeVersion}
+                  onCopies={setVersionCopies}
+                />
 
                 {/* Print preflight — things that print "correctly" and still come
                     out wrong: text the trim will clip, a line that disappears
@@ -2076,9 +2334,11 @@ export function OrderCheckout({
                         {product.trim.widthIn}×{product.trim.heightIn}″
                       </span>
                       <span aria-hidden>·</span>
-                      <AnimatedSwap value={`${pageCount} printed pages`} />
+                      <AnimatedSwap
+                        value={mixedOrder ? `${versions.length} versions` : `${pageCount} printed pages`}
+                      />
                       <span aria-hidden>·</span>
-                      <AnimatedSwap value={`${copies} ${copies === 1 ? "copy" : "copies"}`} />
+                      <AnimatedSwap value={`${totalCopies} ${totalCopies === 1 ? "copy" : "copies"}`} />
                     </p>
                   </div>
                 </div>
@@ -2087,13 +2347,33 @@ export function OrderCheckout({
               <CardBody className="space-y-5 pt-1">
                 {/* What was chosen, each with the picture of it — so the last look
                     before paying is the same cloth, foil and binding they picked. */}
+                {/* With several versions, the list of them instead: the pictures
+                    describe one version, and which one would be a guess. */}
                 <div className="divide-y divide-ink-100">
                   <AnimatePresence initial={false}>
-                    {specRows.map((row) => (
-                      <Collapse key={row.key}>
-                        <SpecRow row={row} />
-                      </Collapse>
-                    ))}
+                    {mixedOrder
+                      ? versions.map((v, i) => (
+                          <Collapse key={`version-${v.id}`}>
+                            <div className="flex items-center gap-3 py-2.5">
+                              <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-ink-100 text-sm font-semibold text-ink-600 ring-1 ring-inset ring-ink-200">
+                                {i + 1}
+                              </span>
+                              <span className="min-w-0 flex-1">
+                                <span className="block text-[10px] font-semibold uppercase tracking-wider text-ink-400">
+                                  {v.copies} {v.copies === 1 ? "copy" : "copies"}
+                                </span>
+                                <span className="block truncate text-[13px] font-medium capitalize text-ink-800">
+                                  {v.label}
+                                </span>
+                              </span>
+                            </div>
+                          </Collapse>
+                        ))
+                      : specRows.map((row) => (
+                          <Collapse key={row.key}>
+                            <SpecRow row={row} />
+                          </Collapse>
+                        ))}
                   </AnimatePresence>
                 </div>
 
@@ -2107,7 +2387,7 @@ export function OrderCheckout({
                           quoting && "opacity-45",
                         )}
                       >
-                        <QuoteLines quote={quote} />
+                        <QuoteLines quote={quote} versionLabels={versionLabels} />
                       </div>
                       <AnimatePresence initial={false}>
                         {quoting && (
@@ -2594,7 +2874,14 @@ function money(amount: string, currency: string): string {
   }
 }
 
-function QuoteLines({ quote }: { quote: PrintQuoteView }) {
+function QuoteLines({
+  quote,
+  versionLabels,
+}: {
+  quote: PrintQuoteView;
+  /** Print SKU → what the customer calls that version. */
+  versionLabels: Map<string, string>;
+}) {
   const { lines } = quote;
   const currency = lines.currency || "USD";
   // Display only: every figure below is an integer the server already settled, and
@@ -2603,10 +2890,28 @@ function QuoteLines({ quote }: { quote: PrintQuoteView }) {
   const exclusive = lines.taxBehavior === "exclusive";
   return (
     <div className="space-y-1.5 text-ink-700">
-      <Row
-        label={`Books (${lines.copies} × ${money(String(major(lines.listUnitMinor)), currency)})`}
-        value={<AnimatedMoney value={major(lines.listItemsMinor)} currency={currency} />}
-      />
+      {/* A mixed order has no one unit price: a line per version, at its own. */}
+      {lines.items && lines.items.length > 1 ? (
+        lines.items.map((item) => {
+          const label = versionLabels.get(item.printSku) ?? "Book";
+          return (
+            <Row
+              key={item.printSku}
+              label={
+                <span className="capitalize">
+                  {label} ({item.copies} × {money(String(major(item.listUnitMinor)), currency)})
+                </span>
+              }
+              value={<AnimatedMoney value={major(item.listItemsMinor)} currency={currency} />}
+            />
+          );
+        })
+      ) : (
+        <Row
+          label={`Books (${lines.copies} × ${money(String(major(lines.listUnitMinor)), currency)})`}
+          value={<AnimatedMoney value={major(lines.listItemsMinor)} currency={currency} />}
+        />
+      )}
       {/* One row per discount, each a share of the same sticker price above, so a
           member perk and a code read as two numbers a buyer can check. */}
       <AnimatePresence initial={false}>
@@ -2657,10 +2962,10 @@ function totalLabel(quote: PrintQuoteView | null): string {
   return quote ? "Total" : "Estimated total";
 }
 
-function Row({ label, value }: { label: string; value: ReactNode }) {
+function Row({ label, value }: { label: ReactNode; value: ReactNode }) {
   return (
-    <div className="flex items-center justify-between">
-      <span className="text-ink-600">{label}</span>
+    <div className="flex items-center justify-between gap-3">
+      <span className="min-w-0 text-ink-600">{label}</span>
       <span className="text-ink-700">{value}</span>
     </div>
   );

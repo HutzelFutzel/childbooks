@@ -278,6 +278,21 @@ refuses(
   "product_not_eligible",
 );
 refuses(
+  "an order mixing versions where one product is outside a product-gated coupon",
+  {
+    coupon: coupon({ restrictions: { ...createRestrictions(), productIds: ["p-1"] } }),
+    purchase: purchase({ productId: "p-1", productIds: ["p-1", "p-2"] }),
+  },
+  "product_not_eligible",
+);
+{
+  const mixed = verdict({
+    coupon: coupon({ restrictions: { ...createRestrictions(), productIds: ["p-1", "p-2"] } }),
+    purchase: purchase({ productId: "p-1", productIds: ["p-1", "p-2"] }),
+  });
+  check("accepts an order mixing versions when the coupon covers every product on it", mixed.ok, mixed.ok ? "" : mixed.reason);
+}
+refuses(
   "an unknown plan against a plan-gated coupon",
   {
     coupon: coupon({ restrictions: { ...createRestrictions(), planIds: ["studio"] } }),

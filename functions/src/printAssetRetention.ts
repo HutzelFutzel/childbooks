@@ -60,11 +60,16 @@ async function pathsInUse(): Promise<Set<string>> {
   for (const order of await listOpenOrders()) {
     if (!order.paymentId) continue;
     const payment = await getAdminPayment(order.paymentId).catch(() => null);
+    const versionFiles = [
+      ...(payment?.fulfillment?.items ?? []).map((i) => i.sourceFileUrls),
+      ...(payment?.placedItemFileUrls ?? []),
+    ];
     for (const url of [
       payment?.fulfillment?.sourceFileUrls?.interior,
       payment?.fulfillment?.sourceFileUrls?.cover,
       payment?.placedFileUrls?.interior,
       payment?.placedFileUrls?.cover,
+      ...versionFiles.flatMap((f) => [f?.interior, f?.cover]),
     ]) {
       const path = objectPathFromUrl(url ?? null);
       if (path) keep.add(path);
