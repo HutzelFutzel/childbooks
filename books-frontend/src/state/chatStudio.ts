@@ -2171,6 +2171,9 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
       namedCast(briefOf(after.config)).length === 0 && !after.config.storyText.trim() && !authoringOf(after).lockedAt
         ? statedCast(message)
         : null;
+    // The whole message was a list of people and it was written: understood in full,
+    // whatever became of the interpreter's own reading.
+    let listWritten = false;
     if (listed) {
       const beforeFacts = Object.keys(outcome.before).length > 0 ? outcome.before : captureGuideFacts(after);
       let wrote = false;
@@ -2190,6 +2193,7 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
         return wrote ? result.project : book;
       });
       if (wrote) {
+        listWritten = true;
         if (!outcome.applied.includes("heroes")) outcome.applied = [...outcome.applied, "heroes"];
         if (
           listed.some((person) => person.age !== undefined || person.ageMonths !== undefined) &&
@@ -2420,7 +2424,7 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
     // lines that follow ask about the rest.
     const answer: GuideLineCandidate | null = addedPeople
       ? null
-      : outcome.failure
+      : outcome.failure && !listWritten
       ? { key: keptWords ? "turnUnreadKept" : "turnUnread", priority: "answer" }
       : outcome.confirm
       ? { key: "reply", priority: "blocking", text: outcome.confirm }
