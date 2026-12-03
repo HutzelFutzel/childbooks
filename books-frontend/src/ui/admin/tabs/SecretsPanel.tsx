@@ -91,7 +91,7 @@ export function SecretsPanel() {
   const missingRequired = secrets.filter((s) => s.required && !s.set).length;
 
   return (
-    <div className="rounded-2xl border border-ink-100 bg-white p-4">
+    <div id="secrets-card" className="scroll-mt-4 rounded-2xl border border-ink-100 bg-white p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
           <span className="flex size-9 items-center justify-center rounded-xl bg-ink-50 text-ink-600">
@@ -130,8 +130,8 @@ export function SecretsPanel() {
       {mode === "emulator" && (
         <div className="mt-3 flex items-start gap-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800 ring-1 ring-amber-100">
           <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-          Local emulator: secrets come from <code className="rounded bg-white/60 px-1">functions/.env.local</code> and
-          can't be changed here.
+          Local emulator: secrets come from <code className="rounded bg-white/60 px-1">functions/.env.local</code> — edit
+          that file and restart the emulator. Change and roll back work on the deployed app; Test works here too.
         </div>
       )}
 
@@ -359,11 +359,16 @@ function SecretRow({ secret: s, canEdit, onEdit }: { secret: SecretItem; canEdit
               v{prevVersion}
             </Button>
           )}
-          {canEdit && (
-            <Button variant="secondary" size="sm" onClick={onEdit} leftIcon={<Pencil className="size-4" />}>
-              {s.set ? "Change" : "Set"}
-            </Button>
-          )}
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={onEdit}
+            disabled={!canEdit}
+            title={canEdit ? undefined : "Local emulator: edit functions/.env.local and restart. Changing keys here works on the deployed app."}
+            leftIcon={<Pencil className="size-4" />}
+          >
+            {s.set ? "Change" : "Set"}
+          </Button>
         </div>
       </div>
     </li>

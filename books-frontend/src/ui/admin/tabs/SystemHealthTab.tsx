@@ -256,6 +256,19 @@ function GroupCard({ group }: { group: HealthGroup }) {
         {group.ok ? ICON.pass : ICON.fail}
         <p className="text-sm font-semibold text-ink-800">{group.label}</p>
       </div>
+      {group.id === "secrets" && (
+        <p className="-mt-1 mb-3 text-xs text-ink-500">
+          Read-only status.{" "}
+          <button
+            type="button"
+            className="font-medium text-ink-700 underline underline-offset-2 hover:text-ink-900"
+            onClick={() => document.getElementById("secrets-card")?.scrollIntoView({ behavior: "smooth" })}
+          >
+            Change keys on the Secrets &amp; API keys card
+          </button>
+          .
+        </p>
+      )}
       <ul className="space-y-2">
         {group.checks.map((c) => (
           <CheckRow key={c.id} check={c} />

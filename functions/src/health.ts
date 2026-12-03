@@ -309,7 +309,7 @@ export async function systemHealth(): Promise<SystemHealthReport> {
     { id: "stripe", label: "Payments (Stripe)", ok: stripe.ok, checks: stripe.checks },
     { id: "storage", label: "Storage", ok: groupOk(storageChecks), checks: storageChecks },
     { id: "config", label: "Configuration", ok: groupOk(config), checks: config },
-    { id: "secrets", label: "Secrets", ok: groupOk(secretChecks), checks: secretChecks },
+    { id: "secrets", label: "Secrets status", ok: groupOk(secretChecks), checks: secretChecks },
   ];
 
   return {
