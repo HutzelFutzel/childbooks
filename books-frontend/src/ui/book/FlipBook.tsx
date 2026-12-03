@@ -36,6 +36,14 @@
  *     per frame.
  *   - Faces are hidden with `visibility` rather than trusting `backface-visibility`
  *     alone, which some engines ignore for composited children such as canvases.
+ *   - Elements are promoted to their own GPU layers only while a page turns, and the
+ *     spreads beside a new one are mounted when the browser is idle, not on the
+ *     frame a turn lands.
+ *   - The book watches its own frame rate. When turns stutter (a weak phone, a
+ *     laptop without GPU compositing, where every visible page canvas is copied
+ *     each frame) it steps down — to stiff pages with lighter effects, then to a
+ *     quick fade — and remembers that for the rest of the visit. Very weak devices
+ *     (≤ 2 GB, ≤ 2 cores, data saver) start one step down.
  *
  * The engine knows nothing about what is printed on a page: `renderPage` draws a
  * spread's left or right page (or `null` where there is no paper — beside a closed
@@ -94,6 +102,49 @@ const CURL_ARC = 0.3;
 /** Single layout when a page alone would be this much larger than beside its partner. */
 const SINGLE_WHEN = 0.62;
 
+/**
+ * How much a turn may cost. "full": the style asked for, every effect. "lite": stiff pages, shorter turns,
+ * no moving shadows. "minimal": a quick fade between spreads.
+ */
+type Quality = "full" | "lite" | "minimal";
+const QUALITY_KEY = "flipbook-quality";
+const LOWER: Record<Quality, Quality> = { full: "lite", lite: "minimal", minimal: "minimal" };
+/** Shared by every book on the page: once the device has shown it struggles, all books turn lighter. */
+let sessionQuality: Quality | null = null;
+
+function startingQuality(): Quality {
+  if (sessionQuality) return sessionQuality;
+  try {
+    const stored = window.sessionStorage.getItem(QUALITY_KEY);
+    if (stored === "lite" || stored === "minimal") return (sessionQuality = stored);
+  } catch {
+    // storage blocked: judge the device afresh
+  }
+  const nav = navigator as Navigator & { deviceMemory?: number; connection?: { saveData?: boolean } };
+  const weak = (nav.deviceMemory ?? 8) <= 2 || (nav.hardwareConcurrency ?? 8) <= 2 || nav.connection?.saveData === true;
+  return (sessionQuality = weak ? "lite" : "full");
+}
+
+function rememberQuality(next: Quality) {
+  sessionQuality = next;
+  try {
+    window.sessionStorage.setItem(QUALITY_KEY, next);
+  } catch {
+    // storage blocked: it lasts as long as the page
+  }
+}
+
+/** Whether a turn's frames came too slowly: mostly under ~36 fps, or many long stalls. */
+function stuttered(deltas: number[]): boolean {
+  // The first frame carries set-up; a gap of a second or more is a hidden tab, not jank. A turn drawn in only a
+  // couple of frames is the worst case of all, so few frames still count.
+  const frames = (deltas.length > 4 ? deltas.slice(1) : deltas).filter((d) => d < 1000);
+  if (frames.length < 2) return false;
+  const mean = frames.reduce((a, b) => a + b, 0) / frames.length;
+  const stalls = frames.filter((d) => d > 45).length / frames.length;
+  return mean > 28 || stalls > 0.3;
+}
+
 const key = (spread: number, side: BookSide) => `${spread}:${side}`;
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -143,8 +194,10 @@ function reachable(c: Pt, w: number, h: number, grab: "top" | "bottom"): Pt {
 
 /** Lay a shading strip along a line: starting at `at`, running in direction `dir`, `width` wide. */
 function placeStrip(el: HTMLElement, at: Pt, dir: Pt, width: number, span: number) {
-  el.style.width = px(width);
-  el.style.height = px(span);
+  const w = px(width);
+  const h = px(span);
+  if (el.style.width !== w) el.style.width = w;
+  if (el.style.height !== h) el.style.height = h;
   el.style.transform = `translate(${px(at[0])}, ${px(at[1])}) rotate(${Math.atan2(dir[1], dir[0]).toFixed(4)}rad) translate(0px, ${px(-span / 2)})`;
 }
 
@@ -226,6 +279,23 @@ export function FlipBook({
   const last = Math.max(0, count - 1);
   const target = Math.min(Math.max(0, index), last);
   const reduceMotion = usePrefersReducedMotion();
+  const [quality, setQuality] = useState<Quality>("full");
+  const qualityRef = useRef<Quality>(quality);
+  qualityRef.current = quality;
+  useEffect(() => setQuality(startingQuality()), []);
+  /** Turns without animation: asked for by the reader, or forced by a device that cannot keep up. */
+  const instant = reduceMotion || quality === "minimal";
+  /** Whether each of the last few turns stuttered. */
+  const recent = useRef<boolean[]>([]);
+  const judge = useCallback((deltas: number[]) => {
+    recent.current = [...recent.current, stuttered(deltas)].slice(-3);
+    if (recent.current.filter(Boolean).length >= 2 && qualityRef.current !== "minimal") {
+      const next = LOWER[qualityRef.current];
+      recent.current = [];
+      rememberQuality(next);
+      setQuality(next);
+    }
+  }, []);
 
   const [shown, setShown] = useState(target);
   const [side, setSideState] = useState<BookSide>("right");
@@ -274,6 +344,16 @@ export function FlipBook({
   const curlShadowRef = useRef<HTMLDivElement>(null);
   const shiftNow = useRef(0);
   const slots = useRef(new Map<string, HTMLDivElement>());
+  /** Each page's effect layers, looked up once rather than every frame. */
+  const parts = useRef(new WeakMap<HTMLElement, { shade: HTMLElement | null; fold: HTMLElement | null }>());
+  const partsOf = (el: HTMLElement) => {
+    let found = parts.current.get(el);
+    if (!found) {
+      found = { shade: el.querySelector<HTMLElement>("[data-shade]"), fold: el.querySelector<HTMLElement>("[data-fold]") };
+      parts.current.set(el, found);
+    }
+    return found;
+  };
   const slotRef = (k: string) => (el: HTMLDivElement | null) => {
     if (el) slots.current.set(k, el);
     else slots.current.delete(k);
@@ -362,7 +442,9 @@ export function FlipBook({
         for (const el of slots.current.values()) {
           el.style.clipPath = "";
           el.style.transformOrigin = "";
-          el.querySelectorAll<HTMLElement>("[data-shade],[data-fold]").forEach(hide);
+          const { shade, fold } = partsOf(el);
+          hide(shade);
+          hide(fold);
         }
         return;
       }
@@ -384,36 +466,31 @@ export function FlipBook({
         hide(curlShadowRef.current);
         const theta = -180 * p;
         const lift = Math.sin(Math.PI * p); // 0 flat, 1 upright
+        const effects = qualityRef.current === "full";
         if (front) {
-          front.style.transform = `rotateY(${theta}deg)`;
+          front.style.transform = `rotateY(${theta.toFixed(2)}deg)`;
           front.style.visibility = p < 0.5 ? "visible" : "hidden";
-          const shade = front.querySelector<HTMLElement>("[data-shade]");
-          if (shade) shade.style.opacity = String((1 - Math.max(0, cos)) * 0.9 + lift * 0.1);
+          const { shade } = partsOf(front);
+          if (shade) shade.style.opacity = effects ? ((1 - Math.max(0, cos)) * 0.9 + lift * 0.1).toFixed(3) : "0";
         }
         if (back) {
-          back.style.transform = `rotateY(${theta + 180}deg)`;
+          back.style.transform = `rotateY(${(theta + 180).toFixed(2)}deg)`;
           back.style.visibility = p >= 0.5 ? "visible" : "hidden";
-          const shade = back.querySelector<HTMLElement>("[data-shade]");
-          if (shade) shade.style.opacity = String((1 - Math.max(0, -cos)) * 0.9 + lift * 0.1);
+          const { shade } = partsOf(back);
+          if (shade) shade.style.opacity = effects ? ((1 - Math.max(0, -cos)) * 0.9 + lift * 0.1).toFixed(3) : "0";
         }
-        // The lifted leaf throws a shadow just past its edge on the page it is leaving.
-        const reach = Math.abs(cos);
-        const extent = Math.min(1, reach + 0.28 * lift);
-        const edge = extent > 0 ? (reach / extent) * 100 : 0;
-        const strength = (0.16 + 0.22 * lift).toFixed(3);
-        const gradient = (dir: "right" | "left") =>
-          `linear-gradient(to ${dir}, rgba(15,14,30,${(0.08 * lift).toFixed(3)}) 0%, rgba(15,14,30,${strength}) ${edge.toFixed(1)}%, rgba(15,14,30,0) 100%)`;
+        // The lifted leaf throws a shadow just past its edge on the page it is leaving. Only its reach and
+        // strength move (transform, opacity), so it is never repainted.
+        const extent = Math.min(1, Math.abs(cos) + 0.28 * lift);
         const right = shadowRightRef.current;
         const left = shadowLeftRef.current;
         if (right) {
-          right.style.opacity = p < 0.5 ? String(lift) : "0";
-          right.style.transform = `scaleX(${extent})`;
-          right.style.background = gradient("right");
+          right.style.opacity = effects && p < 0.5 ? lift.toFixed(3) : "0";
+          right.style.transform = `scaleX(${extent.toFixed(4)})`;
         }
         if (left) {
-          left.style.opacity = p >= 0.5 ? String(lift) : "0";
-          left.style.transform = `scaleX(${extent})`;
-          left.style.background = gradient("left");
+          left.style.opacity = effects && p >= 0.5 ? lift.toFixed(3) : "0";
+          left.style.transform = `scaleX(${extent.toFixed(4)})`;
         }
         return;
       }
@@ -461,11 +538,9 @@ export function FlipBook({
         front.style.transform = "none";
         front.style.clipPath = polygon(stays);
         front.style.visibility = stays.length >= 3 ? "visible" : "hidden";
-        const fold = front.querySelector<HTMLElement>("[data-fold]");
+        const { fold } = partsOf(front);
         if (fold) {
-          fold.style.opacity = String(strength);
-          fold.style.background =
-            "linear-gradient(to right, rgba(15,14,30,0.30), rgba(15,14,30,0.10) 35%, rgba(15,14,30,0) 100%)";
+          fold.style.opacity = strength.toFixed(3);
           placeStrip(fold, m, [-n[0], -n[1]], w * 0.16, span);
         }
       }
@@ -484,20 +559,16 @@ export function FlipBook({
         back.style.transform = `matrix(${a.toFixed(5)}, ${bb.toFixed(5)}, ${cc.toFixed(5)}, ${d.toFixed(5)}, ${e.toFixed(2)}, ${ff.toFixed(2)})`;
         back.style.clipPath = polygon(flap.map(([x, y]) => [w - x, y] as Pt));
         back.style.visibility = flap.length >= 3 ? "visible" : "hidden";
-        const fold = back.querySelector<HTMLElement>("[data-fold]");
+        const { fold } = partsOf(back);
         if (fold) {
-          fold.style.opacity = String(strength);
-          fold.style.background =
-            "linear-gradient(to right, rgba(15,14,30,0.22) 0%, rgba(255,255,255,0.30) 9%, rgba(255,255,255,0.10) 30%, rgba(255,255,255,0) 100%)";
+          fold.style.opacity = strength.toFixed(3);
           placeStrip(fold, [w - m[0], m[1]], [-nx, ny], w * 0.55, span);
         }
       }
       // The lifted paper shades the page it uncovers, darkest along the fold.
       const under = curlShadowRef.current;
       if (under) {
-        under.style.opacity = String(strength);
-        under.style.background =
-          "linear-gradient(to right, rgba(15,14,30,0.42), rgba(15,14,30,0.16) 30%, rgba(15,14,30,0) 100%)";
+        under.style.opacity = strength.toFixed(3);
         placeStrip(under, m, n, w * (0.12 + 0.2 * strength), span);
       }
     },
@@ -526,22 +597,30 @@ export function FlipBook({
   const runTo = useCallback(
     (to: number, duration: number, ease: string, delay = 0) => {
       tween.current?.kill();
+      const deltas: number[] = [];
+      let lastFrame = 0;
       tween.current = gsap.to(progress.current, {
         p: to,
-        duration,
+        duration: qualityRef.current === "lite" ? duration * 0.7 : duration,
         ease,
         delay,
-        onUpdate: () => apply(progress.current.p),
+        onUpdate: () => {
+          const now = performance.now();
+          if (lastFrame) deltas.push(now - lastFrame);
+          lastFrame = now;
+          apply(progress.current.p);
+        },
         onComplete: () => {
           tween.current = null;
           const f = flipRef.current;
           if (!f) return;
           if (f.peek && to > 0 && to < 1) return; // a peek holds until the pointer leaves
+          judge(deltas);
           land(to);
         },
       });
     },
-    [apply, land],
+    [apply, land, judge],
   );
 
   /** Begin a turn between `from` and `to`, with `p` placed where `from` lies. */
@@ -565,7 +644,7 @@ export function FlipBook({
         sideA: forward ? fromSide : toSide,
         sideB: forward ? toSide : fromSide,
         // A board does not bend: a turn that moves a cover always swings.
-        curl: turnStyle === "curl" && !closedAt(a) && !closedAt(b),
+        curl: turnStyle === "curl" && qualityRef.current === "full" && !closedAt(a) && !closedAt(b),
         grab,
         ...(how === "peek" ? { peek: true } : how === "manual" ? { manual: true } : {}),
       });
@@ -615,11 +694,12 @@ export function FlipBook({
     const toSide = pendingSide.current ?? (forward ? pages[0]! : singleRef.current ? pages[pages.length - 1]! : pages[0]!);
     pendingSide.current = null;
     dest.current = { spread: target, side: toSide };
-    if (reduceMotion) {
+    if (instant) {
       setSide(toSide);
       setShown(target);
+      // A gentle fade for readers who asked for less motion; a device that cannot keep up just changes page.
       const el = rootRef.current;
-      if (el) gsap.fromTo(el, { opacity: 0.4 }, { opacity: 1, duration: 0.18, ease: "power1.out" });
+      if (el && reduceMotion) gsap.fromTo(el, { opacity: 0.4 }, { opacity: 1, duration: 0.18, ease: "power1.out" });
       return;
     }
     const far = Math.abs(target - shown) > 1;
@@ -632,7 +712,7 @@ export function FlipBook({
       delay: fresh ? 0.05 : 0,
     };
     begin(shown, target, "auto", sideRef.current, toSide);
-  }, [target, shown, flip, reduceMotion, begin, setFlip, setSide, pagesOf]);
+  }, [target, shown, flip, instant, reduceMotion, begin, setFlip, setSide, pagesOf]);
 
   // The parent moved on its own (dots, a jump): steps count from there.
   useEffect(() => {
@@ -659,7 +739,7 @@ export function FlipBook({
       dest.current = { spread: shownRef.current, side: to };
       const goal = { x: shiftNow.current };
       const end = to === "left" ? HALF_SHIFT : -HALF_SHIFT;
-      if (reduceMotion) {
+      if (instant) {
         setSide(to);
         return;
       }
@@ -674,7 +754,7 @@ export function FlipBook({
         },
       });
     },
-    [reduceMotion, setSide],
+    [instant, setSide],
   );
 
   // ---- Arrows and keys.
@@ -774,7 +854,7 @@ export function FlipBook({
       (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
       tween.current?.kill();
       tween.current = null;
-      if (!reduceMotion) {
+      if (!instant) {
         const rect = shifterRef.current?.getBoundingClientRect();
         const spineX = (rect?.left ?? 0) + b.w / 2;
         const top = rect?.top ?? 0;
@@ -795,7 +875,7 @@ export function FlipBook({
     }
     g.samples.push({ x: event.clientX, t: event.timeStamp });
     if (g.samples.length > 6) g.samples.shift();
-    if (reduceMotion) return;
+    if (instant) return;
     if (g.mode === "pan" && b) {
       setShift(Math.max(-HALF_SHIFT, Math.min(HALF_SHIFT, (g.panFrom ?? 0) + (dx / b.w) * 100)));
       return;
@@ -834,14 +914,14 @@ export function FlipBook({
       const pages = pagesOf(shownRef.current);
       const next = pages[Math.max(0, pages.indexOf(sideRef.current)) + g.dir]!;
       const go = !cancelled && (velocity > 0.25 || moved > pageWidth() * 0.3);
-      if (reduceMotion) {
+      if (instant) {
         if (go) panTo(next);
         return;
       }
       panTo(go ? next : sideRef.current, 0.35);
       return;
     }
-    if (reduceMotion) {
+    if (instant) {
       if (!cancelled && (moved > 40 || velocity > 0.3)) {
         const to = shownRef.current + g.dir;
         const pages = pagesOf(to);
@@ -865,12 +945,17 @@ export function FlipBook({
       const held = { x: corner.current[0], y: corner.current[1] };
       const ay = f.grab === "bottom" ? b.h : 0;
       tween.current?.kill();
+      const deltas: number[] = [];
+      let lastFrame = 0;
       tween.current = gsap.to(held, {
         x: w - 2 * w * end,
         y: ay,
         duration,
         ease: "power2.out",
         onUpdate: () => {
+          const now = performance.now();
+          if (lastFrame) deltas.push(now - lastFrame);
+          lastFrame = now;
           corner.current = [held.x, held.y];
           progress.current.p = clamp01((w - held.x) / (2 * w));
           apply(progress.current.p);
@@ -878,6 +963,7 @@ export function FlipBook({
         onComplete: () => {
           tween.current = null;
           progress.current.p = end;
+          judge(deltas);
           land(end);
         },
       });
@@ -888,7 +974,7 @@ export function FlipBook({
 
   // ---- Corners: lift a little on hover, turn on a tap.
   const peek = (dir: 1 | -1) => {
-    if (reduceMotion || flipRef.current || dragging.current || singleRef.current) return;
+    if (instant || flipRef.current || dragging.current || singleRef.current) return;
     const to = shownRef.current + dir;
     if (to < 0 || to >= countRef.current) return;
     const pages = pagesOf(to);
@@ -927,15 +1013,32 @@ export function FlipBook({
   };
 
   // ---- Which pages are mounted, and what each is doing.
+  // The spreads beside a newly opened one are mounted once the browser is idle, so drawing them never
+  // lands on the frame a turn finishes (or the first frames of the next one).
+  const [near, setNear] = useState(shown);
+  useEffect(() => {
+    if (near === shown) return;
+    const w = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (w.requestIdleCallback) {
+      const id = w.requestIdleCallback(() => setNear(shown), { timeout: 400 });
+      return () => w.cancelIdleCallback?.(id);
+    }
+    const id = window.setTimeout(() => setNear(shown), 120);
+    return () => window.clearTimeout(id);
+  }, [shown, near]);
+
   const window_ = useMemo(() => {
     const set = new Set<number>();
-    for (const s of [shown - 1, shown, shown + 1]) if (s >= 0 && s <= last) set.add(s);
+    for (const s of [near - 1, near, near + 1, shown]) if (s >= 0 && s <= last) set.add(s);
     if (flip) {
       set.add(flip.a);
       set.add(flip.b);
     }
     return [...set].sort((x, y) => x - y);
-  }, [shown, flip, last]);
+  }, [shown, near, flip, last]);
   useEffect(() => {
     mounted.current = new Set(window_);
   }, [window_]);
@@ -980,7 +1083,12 @@ export function FlipBook({
       }}
     >
       {box && (
-        <div ref={shifterRef} className="relative shrink-0 will-change-transform" style={{ width: box.w, height: box.h }}>
+        <div
+          ref={shifterRef}
+          data-quality={quality}
+          className={cn("relative shrink-0", (flip || single) && "will-change-transform")}
+          style={{ width: box.w, height: box.h }}
+        >
           <div
             className="absolute inset-0"
             style={{ perspective: `${Math.round(box.w * 2.4)}px`, perspectiveOrigin: "50% 45%" }}
@@ -989,7 +1097,7 @@ export function FlipBook({
             <div
               ref={baseRef}
               aria-hidden
-              className="absolute inset-0 origin-left rounded-[3px]"
+              className={cn("absolute inset-0 origin-left rounded-[3px]", flip && !flip.curl && "will-change-transform")}
               style={{
                 boxShadow: dark
                   ? "0 30px 60px -18px rgba(0,0,0,0.65), 0 8px 18px -6px rgba(0,0,0,0.45)"
@@ -1058,7 +1166,18 @@ export function FlipBook({
                       }}
                     />
                     {/* Light along a curl's fold (placed each frame). */}
-                    <div data-fold aria-hidden className="pointer-events-none absolute top-0 left-0 origin-top-left" style={{ opacity: 0 }} />
+                    <div
+                      data-fold
+                      aria-hidden
+                      className="pointer-events-none absolute top-0 left-0 origin-top-left"
+                      style={{
+                        opacity: 0,
+                        background:
+                          role === "back"
+                            ? "linear-gradient(to right, rgba(15,14,30,0.22) 0%, rgba(255,255,255,0.30) 9%, rgba(255,255,255,0.10) 30%, rgba(255,255,255,0) 100%)"
+                            : "linear-gradient(to right, rgba(15,14,30,0.30), rgba(15,14,30,0.10) 35%, rgba(15,14,30,0) 100%)",
+                      }}
+                    />
                   </div>
                 );
               }),
@@ -1068,18 +1187,33 @@ export function FlipBook({
             <div
               ref={shadowRightRef}
               aria-hidden
-              className="pointer-events-none absolute inset-y-0 left-1/2 w-1/2 origin-left"
-              style={{ zIndex: 2, opacity: 0 }}
+              className={cn("pointer-events-none absolute inset-y-0 left-1/2 w-1/2 origin-left", flip && "will-change-[transform,opacity]")}
+              style={{
+                zIndex: 2,
+                opacity: 0,
+                background: "linear-gradient(to right, rgba(15,14,30,0.06) 0%, rgba(15,14,30,0.30) 78%, rgba(15,14,30,0) 100%)",
+              }}
             />
             <div
               ref={shadowLeftRef}
               aria-hidden
-              className="pointer-events-none absolute inset-y-0 left-0 w-1/2 origin-right"
-              style={{ zIndex: 2, opacity: 0 }}
+              className={cn("pointer-events-none absolute inset-y-0 left-0 w-1/2 origin-right", flip && "will-change-[transform,opacity]")}
+              style={{
+                zIndex: 2,
+                opacity: 0,
+                background: "linear-gradient(to left, rgba(15,14,30,0.06) 0%, rgba(15,14,30,0.30) 78%, rgba(15,14,30,0) 100%)",
+              }}
             />
             {/* The shadow of curling paper on the page it uncovers. */}
             <div aria-hidden className="pointer-events-none absolute inset-y-0 left-1/2 w-1/2 overflow-hidden" style={{ zIndex: 2 }}>
-              <div ref={curlShadowRef} className="absolute top-0 left-0 origin-top-left" style={{ opacity: 0 }} />
+              <div
+                ref={curlShadowRef}
+                className={cn("absolute top-0 left-0 origin-top-left", flip?.curl && "will-change-transform")}
+                style={{
+                  opacity: 0,
+                  background: "linear-gradient(to right, rgba(15,14,30,0.42), rgba(15,14,30,0.16) 30%, rgba(15,14,30,0) 100%)",
+                }}
+              />
             </div>
           </div>
 
@@ -1095,7 +1229,7 @@ export function FlipBook({
             </div>
           )}
 
-          {cornerHints && !reduceMotion && !single && (
+          {cornerHints && !instant && !single && (
             <>
               {shown < last && (
                 <Corner side="right" region={[regionL, regionR]} onEnter={() => peek(1)} onLeave={unpeek} onTurn={() => turnFromCorner(1)} />
