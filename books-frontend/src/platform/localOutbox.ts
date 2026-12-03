@@ -11,6 +11,27 @@ import type { Project } from "../core/types";
 
 const DB_NAME = "childbooks-outbox";
 const STORE = "books";
+/**
+ * Safari's IndexedDB can stop answering altogether: no success, no error, no blocked event. Every
+ * call gives up after this long, so a stuck database costs a moment instead of the studio.
+ */
+const OUTBOX_TIMEOUT_MS = 4_000;
+
+function withTimeout<T>(work: Promise<T>, ms: number, what: string): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`${what} timed out after ${ms}ms`)), ms);
+    work.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      },
+    );
+  });
+}
 
 function request<T>(req: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -47,7 +68,7 @@ function openDb(): Promise<IDBDatabase> {
 export function createIdbOutbox(dbPromise: () => Promise<IDBDatabase> = openDb): OutboxStore {
   let opened: Promise<IDBDatabase> | null = null;
   const db = () => {
-    opened ??= dbPromise().catch((err) => {
+    opened ??= withTimeout(dbPromise(), OUTBOX_TIMEOUT_MS, "outbox database open").catch((err) => {
       opened = null;
       throw err;
     });
@@ -119,14 +140,29 @@ function currentUid(): string | null {
   }
 }
 
+let stallReported = false;
+
+/** Once per page: say that this browser's IndexedDB stopped answering, so it shows up in the logs. */
+function reportStall(err: unknown): void {
+  if (stallReported || typeof window === "undefined") return;
+  if (!(err instanceof Error) || !err.message.includes("timed out")) return;
+  stallReported = true;
+  void import("./clientLogger")
+    .then(({ clientLog }) =>
+      clientLog.warn({ domain: "studio", event: "project.outbox.stalled", message: "This browser's IndexedDB did not answer; going on without the local copy.", error: err }),
+    )
+    .catch(() => {});
+}
+
 /** Run a call against the outbox for the signed-in user; any failure is swallowed. */
 async function withOutbox<T>(fallback: T, run: (outbox: OutboxStore, uid: string) => Promise<T>): Promise<T> {
   try {
     const target = outbox();
     const uid = currentUid();
     if (!target || !uid) return fallback;
-    return await run(target, uid);
-  } catch {
+    return await withTimeout(run(target, uid), OUTBOX_TIMEOUT_MS, "outbox call");
+  } catch (err) {
+    reportStall(err);
     return fallback;
   }
 }

@@ -209,6 +209,51 @@ function stripLikenessPhotos(project: Project): Project {
   };
 }
 
+/**
+ * How long the library list may take before the studio gives up and offers "Try again". Firestore
+ * reads go through its IndexedDB cache, and Safari's IndexedDB can stop answering without ever
+ * failing; without a deadline the studio would sit on "Loading your library…" forever.
+ */
+const LIBRARY_LIST_DEADLINE_MS = 15_000;
+
+export class LibraryLoadTimeoutError extends Error {
+  constructor() {
+    super(`Library list did not answer within ${LIBRARY_LIST_DEADLINE_MS}ms`);
+    this.name = "LibraryLoadTimeoutError";
+  }
+}
+
+function listWithDeadline(list: () => Promise<Project[]>): Promise<Project[]> {
+  const started = Date.now();
+  return new Promise((resolve, reject) => {
+    let late = false;
+    const timer = setTimeout(() => {
+      late = true;
+      logClient("error", {
+        domain: "studio",
+        event: "library.load.timeout",
+        message: "The library list did not answer in time.",
+        context: { deadlineMs: LIBRARY_LIST_DEADLINE_MS, userAgent: typeof navigator === "undefined" ? null : navigator.userAgent.slice(0, 200) },
+      });
+      reject(new LibraryLoadTimeoutError());
+    }, LIBRARY_LIST_DEADLINE_MS);
+    list().then(
+      (value) => {
+        clearTimeout(timer);
+        if (late) {
+          logClient("warn", { domain: "studio", event: "library.load.late", message: "The library list answered after the deadline.", context: { ms: Date.now() - started } });
+          return;
+        }
+        resolve(value);
+      },
+      (err) => {
+        clearTimeout(timer);
+        if (!late) reject(err);
+      },
+    );
+  });
+}
+
 // Prevent a slower load for a previous Firebase identity from replacing the
 // project list after the user has already switched accounts.
 let projectLoadGeneration = 0;
@@ -389,7 +434,7 @@ export const useProjectsStore = create<ProjectsState>((set, get) => ({
       pendingEntryId: null,
     });
     const { projects } = await getRepos();
-    const list = await projects.list();
+    const list = await listWithDeadline(() => projects.list());
     if (generation !== projectLoadGeneration) return;
     // Preserve any fresher in-memory copy of a project that was already opened
     // via `loadSingleProject` and edited while the full library list was in flight.
