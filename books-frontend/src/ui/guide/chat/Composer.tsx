@@ -17,6 +17,9 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowUp, Loader2, PenLine, X } from "lucide-react";
 import { cn } from "../../lib/cn";
+import { gsap, prefersReducedMotion } from "../../lib/gsap";
+import { noteSend } from "./choiceFlight";
+import { DURATION, GSAP_POP } from "../motion";
 import { useGuideT } from "../intl";
 
 export function Composer({
@@ -84,6 +87,7 @@ export function Composer({
 }) {
   const t = useGuideT("chrome");
   const field = useRef<HTMLTextAreaElement>(null);
+  const sendButton = useRef<HTMLButtonElement>(null);
   const [menuIndex, setMenuIndex] = useState(0);
   const [dismissed, setDismissed] = useState<string | null>(null);
   // "@" after a space (or at the start) opens the page list; what follows filters it.
@@ -121,8 +125,14 @@ export function Composer({
       return;
     }
     if (sending) return;
+    // The words fly up into the thread; the button gives a small pop.
+    noteSend(field.current);
+    if (sendButton.current && !prefersReducedMotion()) {
+      gsap.fromTo(sendButton.current, { scale: 0.82 }, { scale: 1, duration: DURATION.slow, ease: GSAP_POP, clearProps: "transform" });
+    }
     onSend(text);
   };
+  const hasText = value.trim().length > 0;
 
   return (
     <div className={cn("flex flex-col gap-2", className)}>
@@ -153,8 +163,11 @@ export function Composer({
         )}
         <div
           className={cn(
-            "relative flex items-end gap-2 rounded-[1.2rem] bg-white py-2 pr-2 pl-3.5 shadow-[0_8px_24px_-8px_rgba(20,22,58,0.12),0_1px_2px_rgba(20,22,58,0.06)] ring-1 transition-all focus-within:shadow-[0_14px_32px_-10px_rgba(20,22,58,0.18),0_1px_3px_rgba(20,22,58,0.08)]",
-            quiet ? "ring-ink-900/25 focus-within:ring-ink-900/80" : "ring-ink-900/75",
+            "relative flex items-end gap-2 rounded-[22px] bg-white py-2 pr-2 pl-3.5 ring-1 transition-[box-shadow,background-color] duration-300",
+            "shadow-[0_10px_28px_-12px_rgba(20,22,58,0.16),0_1px_2px_rgba(20,22,58,0.05)]",
+            // Focus: a soft violet halo rather than a darker ring.
+            "focus-within:shadow-[0_0_0_4px_rgba(196,181,253,0.35),0_14px_32px_-12px_rgba(20,22,58,0.20),0_1px_3px_rgba(20,22,58,0.06)] focus-within:ring-magic-300",
+            quiet ? "bg-white/80 ring-ink-900/8" : "ring-ink-900/12",
           )}
         >
           <div className="flex shrink-0 items-center gap-1 self-center">
@@ -165,7 +178,7 @@ export function Composer({
                   initial={{ opacity: 0, scale: 0.9 }}
                   animate={{ opacity: 1, scale: 1 }}
                   exit={{ opacity: 0, scale: 0.9 }}
-                  transition={{ duration: 0.15 }}
+                  transition={{ duration: DURATION.fast }}
                   className={cn(
                     "inline-flex max-w-[9rem] items-center gap-1 rounded-full py-0.5 text-xs font-medium",
                     chipTone === "pinned"
@@ -194,7 +207,7 @@ export function Composer({
                   initial={{ opacity: 0, scale: 0.9 }}
                   animate={{ opacity: 1, scale: 1 }}
                   exit={{ opacity: 0, scale: 0.9 }}
-                  transition={{ duration: 0.15 }}
+                  transition={{ duration: DURATION.fast }}
                   title={quote}
                   className="inline-flex max-w-[11rem] items-center gap-1 rounded-full bg-magic-50 py-0.5 pr-1 pl-2.5 text-xs font-medium text-magic-700 ring-1 ring-magic-300"
                 >
@@ -218,7 +231,7 @@ export function Composer({
                   initial={{ opacity: 0, scale: 0.9 }}
                   animate={{ opacity: 1, scale: 1 }}
                   exit={{ opacity: 0, scale: 0.9 }}
-                  transition={{ duration: 0.15 }}
+                  transition={{ duration: DURATION.fast }}
                   className="inline-flex max-w-[9rem] items-center gap-1 rounded-full bg-magic-50 px-2.5 py-0.5 text-xs font-medium text-magic-700 ring-1 ring-magic-200"
                 >
                   <PenLine className="size-3 shrink-0" aria-hidden />
@@ -258,20 +271,25 @@ export function Composer({
             }}
             placeholder={placeholder}
             aria-label={placeholder}
-            className="min-h-9 flex-1 resize-none bg-transparent py-1.5 text-[15px] leading-6 text-ink-900 placeholder:text-ink-400 focus:outline-none"
+            className="min-h-9 flex-1 resize-none bg-transparent py-1.5 text-[15px] leading-6 text-ink-900 placeholder:text-ink-400 placeholder:transition-opacity focus:outline-none focus:placeholder:text-ink-300"
           />
           {tools && <div className="flex shrink-0 items-center self-end">{tools}</div>}
           <button
+            ref={sendButton}
             type="button"
             onClick={submit}
             aria-label={sending ? t("sendingPlaceholder") : t("send")}
             title={sending ? t("sendingPlaceholder") : t("send")}
             aria-disabled={sending ? true : undefined}
             className={cn(
-              "flex size-9 shrink-0 items-center justify-center rounded-full bg-ink-900 text-white transition",
-              "hover:bg-ink-800 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-400 focus-visible:ring-offset-2",
-              !value.trim() && !sending && "bg-ink-900/80",
-              sending && "cursor-wait bg-ink-900/65",
+              "flex size-9 shrink-0 items-center justify-center rounded-full text-white transition-[background-color,box-shadow,transform] duration-200",
+              "active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-400 focus-visible:ring-offset-2",
+              // Something to send: the coral button wakes up. Empty: a quiet ink
+              // circle (Enter then takes the card's recommended choice).
+              hasText && !sending
+                ? "bg-linear-to-b from-brand-400 to-brand-500 shadow-[0_4px_12px_-3px_rgba(249,106,77,0.55),inset_0_1px_0_rgba(255,255,255,0.3)] hover:from-brand-500 hover:to-brand-600"
+                : "bg-ink-900/85 hover:bg-ink-900",
+              sending && "cursor-wait bg-ink-900/60",
             )}
           >
             {sending ? (

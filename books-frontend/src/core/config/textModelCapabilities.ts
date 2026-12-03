@@ -153,6 +153,23 @@ export const TEXT_MODEL_PROFILES: readonly {
     priority: 20,
     caps: { profile: "gemini-3.8", reasoningLevels: ["low", "medium", "high"] },
   },
+  // Gemini 4 and later, until written down otherwise (ai.google.dev thinking
+  // guide and Gemini 4 migration checklist): `low` is the floor and `minimal` is
+  // rejected with an error; `temperature`, `top_p` and `top_k` are to be removed
+  // (in-range values are ignored, out-of-range ones are a 400).
+  {
+    provider: "google",
+    match: /^gemini-(?:[4-9]|\d{2,})(?:\.\d+)?(?:$|-)/,
+    priority: 20,
+    caps: { profile: "gemini-4", reasoningLevels: ["low", "medium", "high"], sampling: "never" },
+  },
+  // Neon and Hydrogen add `xhigh` (and default to `high`).
+  {
+    provider: "google",
+    match: /^gemini-4-(?:neon|hydrogen)(?:$|-)/,
+    priority: 30,
+    caps: { profile: "gemini-4-neon-hydrogen", reasoningLevels: ["low", "medium", "high", "xhigh"] },
+  },
 ];
 
 /** The shipped capabilities of a text model: provider baseline, then every matching profile. */

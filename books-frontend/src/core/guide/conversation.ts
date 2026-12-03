@@ -52,6 +52,7 @@ export const WELL_INTRO_LINES: Partial<Record<GuideLineKey, string>> = {
   accountFirst: "account",
   castFix: "castFix",
   storyFailed: "storyRetry",
+  storyFailedAgain: "storyRetry",
   manuscriptAsk: "manuscriptChoice",
   whichName: "whichName",
   redrawReady: "redraw",
@@ -60,6 +61,9 @@ export const WELL_INTRO_LINES: Partial<Record<GuideLineKey, string>> = {
   hardcoverShort: "hardcoverChoice",
   askDrawingOwner: "drawingAssign",
   readFailed: "extractionRetry",
+  readFailedAgain: "extractionRetry",
+  planFailed: "extractionRetry",
+  planFailedAgain: "extractionRetry",
   askBookUpdate: "bookUpdate",
   askBookFinish: "bookFinish",
   bookUnfinished: "bookFinish",
@@ -83,6 +87,19 @@ export const ATTENTION_WELLS: ReadonlySet<string> = new Set([
   "bookFinish",
   "bookUpdate",
 ]);
+
+/**
+ * The card the guide's latest asking line introduced (`message.well`). When a
+ * retry fails and the same card comes back, this is still that card, so the
+ * guide can say something new instead of repeating itself.
+ */
+export function lastAskedWell(messages: readonly { role: string; well?: string }[]): string | undefined {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const message = messages[i]!;
+    if (message.role === "guide" && message.well) return message.well;
+  }
+  return undefined;
+}
 
 /** The well a line's keys introduce, if any. */
 export function wellForKeys(keys: readonly string[]): string | undefined {

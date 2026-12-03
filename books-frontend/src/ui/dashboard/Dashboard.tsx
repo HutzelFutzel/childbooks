@@ -55,7 +55,13 @@ const COVER_WAIT_MS = 700;
 export function Dashboard() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const projects = useProjectsStore((s) => s.projects);
+  const allProjects = useProjectsStore((s) => s.projects);
+  const draftId = useProjectsStore((s) => s.draftId);
+  // A book that was started but given nothing yet is not stored, so it isn't on the shelves either.
+  const projects = useMemo(
+    () => (draftId ? allProjects.filter((p) => p.id !== draftId) : allProjects),
+    [allProjects, draftId],
+  );
   const projectsReady = useProjectsStore((s) => s.loaded);
   const uid = useAuthStore((s) => s.user?.uid ?? null);
   const savedOrder = useLibraryOrderStore((s) => s.ids);

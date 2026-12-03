@@ -42,3 +42,15 @@ export const paneIn: Variants = {
 
 /** The one violet trace around the composer ring when work starts. */
 export const traceDuration = 1.4;
+
+/**
+ * The same rules for GSAP. Interface motion uses one curve (≈ EASE_OUT, or
+ * its in-out twin for something travelling across the screen) at three
+ * speeds, and one springy "pop" for confirmations. The guide's own acting
+ * (breathing, hops, props) is character animation and keeps its own timing.
+ * Every GSAP use checks reduced motion itself (`prefersReducedMotion`).
+ */
+export const GSAP_EASE = "power3.out";
+export const GSAP_EASE_TRAVEL = "power3.inOut";
+export const GSAP_POP = "back.out(3)";
+export const DURATION = { fast: 0.16, base: 0.28, slow: 0.5 } as const;

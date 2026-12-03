@@ -558,9 +558,9 @@ function PagesToolbarMore({
                 onClick={() => setBleedMode("fit")}
               />
               <BleedModeButton
-                label="Mirror edge"
+                label="Keep crop"
                 active={bleedMode === "mirror"}
-                tooltip="Keep the page crop exactly as edited, then reflect its outermost pixels into the area that is cut off."
+                tooltip="Keep the page crop exactly as edited, then softly blur its edge colors into the area that is cut off."
                 onClick={() => setBleedMode("mirror")}
               />
             </div>

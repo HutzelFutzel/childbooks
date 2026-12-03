@@ -176,7 +176,8 @@ import { coerceVariantSelection } from "../../books-frontend/src/core/config/var
 import { skuForVariant } from "../../books-frontend/src/core/fulfillment/lulu/skuAxes";
 import type { ProductDefinition, ProviderEnv } from "../../books-frontend/src/core/config/products";
 import { verificationFor } from "../../books-frontend/src/core/config/products";
-import { apiKeyFor, resolveSuggestionModel } from "./modelResolve";
+import { apiKeyFor, resolveSuggestionModels } from "./modelResolve";
+import { ProviderError } from "../../books-frontend/src/core/errors";
 import { recordUsage, withUsage } from "./usage";
 import { getTextProvider } from "../../books-frontend/src/core/providers";
 import type { ProviderId } from "../../books-frontend/src/core/config/options";
@@ -292,6 +293,13 @@ function focusExcerptMany(text: string, needles: string[], radius = 1200, maxTot
   return parts.join("\n…\n");
 }
 
+const COST_EXTRACT_ATTEMPT_MS = 30_000;
+const COST_EXTRACT_TOTAL_MS = 90_000;
+/** How long a reader that was busy or timed out is tried last. */
+const READER_COOLDOWN_MS = 5 * 60 * 1000;
+const readerBusyUntil = new Map<string, number>();
+const readerKey = (m: { provider: string; id: string }) => `${m.provider}/${m.id}`;
+
 /**
  * Extract costs for a set of model ids from one provider in a SINGLE LLM call.
  * Returns one result per requested id (found=false when absent) plus the metered
@@ -303,7 +311,13 @@ async function extractCostsForProvider(
 ): Promise<{ results: CostSuggestionResult[]; events: Awaited<ReturnType<typeof withUsage>>["events"] }> {
   const page = await fetchPricingPage(PRICING_URLS[provider]);
   const excerpt = focusExcerptMany(page, ids);
-  const model = await resolveSuggestionModel();
+  // Read with the same provider's models first: its API just answered the
+  // catalog lookup, and another provider's outage should not block it.
+  const all = await resolveSuggestionModels();
+  const ordered = [...all.filter((m) => m.provider === provider), ...all.filter((m) => m.provider !== provider)];
+  // A reader that just failed goes last, so the next validation doesn't wait on it again.
+  const cooling = (m: (typeof all)[number]) => (readerBusyUntil.get(readerKey(m)) ?? 0) > Date.now();
+  const models = [...ordered.filter((m) => !cooling(m)), ...ordered.filter(cooling)];
 
   const columnHint =
     provider === "openai"
@@ -325,21 +339,67 @@ async function extractCostsForProvider(
     .map((id) => `- ${id}`)
     .join("\n")}\n\nPricing excerpt:\n${excerpt}`;
 
-  const { value, events } = await withUsage(() =>
-    getTextProvider(model.provider).generateStructured(
-      { apiKey: apiKeyFor(model.provider) },
-      {
-        model: model.id,
-        temperature: 0,
-        schema: batchCostSuggestionSchema,
-        schemaName: "ModelCostSuggestions",
-        messages: [
-          { role: "system", content: sys },
-          { role: "user", content: user },
-        ],
-      },
-    ),
-  );
+  const extractWith = (model: (typeof models)[number], timeoutMs: number) =>
+    withUsage(() =>
+      getTextProvider(model.provider).generateStructured(
+        { apiKey: apiKeyFor(model.provider) },
+        {
+          model: model.id,
+          temperature: 0,
+          schema: batchCostSuggestionSchema,
+          schemaName: "ModelCostSuggestions",
+          messages: [
+            { role: "system", content: sys },
+            { role: "user", content: user },
+          ],
+        },
+      ),
+      // Reading one excerpt is light work: no long thinking, and a bounded wait.
+      { reasoning: "low", timeoutMs },
+    );
+
+  // The reader is a utility model, not the one being validated. When it is
+  // overloaded or rate-limited, fall through to the next configured text model
+  // instead of failing every "Validate & fetch".
+  // Each attempt and the whole walk are capped, so the admin's request always
+  // ends well inside the function's own 300s limit.
+  const deadline = Date.now() + COST_EXTRACT_TOTAL_MS;
+  let extracted: Awaited<ReturnType<typeof extractWith>> | null = null;
+  let lastError: unknown = null;
+  const queue = [...models];
+  while (queue.length > 0) {
+    const model = queue.shift()!;
+    const remaining = deadline - Date.now();
+    if (remaining < 10_000) break;
+    try {
+      extracted = await extractWith(model, Math.min(COST_EXTRACT_ATTEMPT_MS, remaining));
+      break;
+    } catch (err) {
+      lastError = err;
+      // Matched by name as well as class, so a second copy of the errors module
+      // in the bundle cannot turn a busy provider back into a hard failure.
+      const pe = err as Partial<ProviderError> | null;
+      const isProviderError = err instanceof ProviderError || pe?.name === "ProviderError";
+      const busy =
+        isProviderError &&
+        (pe?.retryable === true || pe?.kind === "timeout" || (pe?.status ?? 0) >= 500);
+      if (!busy) throw err;
+      console.warn(`[cost-suggest] ${model.provider}/${model.id} unavailable, trying next model: ${pe?.message}`);
+      readerBusyUntil.set(readerKey(model), Date.now() + READER_COOLDOWN_MS);
+      // A timeout usually means the whole provider is struggling: try the
+      // other provider's models before this one's remaining ones.
+      if (pe?.kind === "timeout") {
+        const others = queue.filter((m) => m.provider !== model.provider);
+        const same = queue.filter((m) => m.provider === model.provider);
+        queue.splice(0, queue.length, ...others, ...same);
+      }
+    }
+  }
+  if (!extracted) {
+    const why = lastError instanceof Error ? ` Last error: ${lastError.message}` : "";
+    throw new Error(`No configured text model could read the pricing page right now. Please try again shortly.${why}`);
+  }
+  const { value, events } = extracted;
 
   // Index extracted rows by requested id (fall back to canonical id) so we can
   // return results in the caller's requested order, regardless of LLM ordering.

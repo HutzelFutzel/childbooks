@@ -21,6 +21,7 @@ import type { Project } from "../../../core/types";
 import { useAppConfigStore } from "../../../state/appConfigStore";
 import { useChatStudio } from "../../../state/chatStudio";
 import { cn } from "../../lib/cn";
+import { WellButton, WellNote } from "./wellKit";
 import { useGuideLabel, useGuideT } from "../intl";
 
 export function StoryBriefWell({
@@ -103,7 +104,7 @@ export function StoryBriefWell({
 
   return (
     <div className="flex w-full flex-col gap-3">
-      <p className="px-0.5 text-sm leading-snug text-ink-600">{t("hint")}</p>
+      <WellNote className="px-0.5">{t("hint")}</WellNote>
 
       {chosenNonToggle.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
@@ -138,7 +139,7 @@ export function StoryBriefWell({
                   type="button"
                   onClick={() => void setDetail(id, null)}
                   aria-label={t("remove", { label: field })}
-                  className="ml-0.5 mr-1 rounded-full p-1 text-ink-400 transition hover:bg-magic-200/50 hover:text-ink-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-400"
+                  className="ml-0.5 mr-1 rounded-full p-1 text-ink-400 transition hover:bg-magic-200/50 hover:text-ink-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-magic-400"
                 >
                   <X className="size-3" aria-hidden />
                 </button>
@@ -159,10 +160,10 @@ export function StoryBriefWell({
                 aria-expanded={isOpen}
                 onClick={() => pick(id)}
                 className={cn(
-                  "inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-medium transition active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-400",
+                  "inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-medium transition duration-150 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-magic-400",
                   isOpen
-                    ? "bg-magic-50 text-magic-900 ring-1.5 ring-magic-400"
-                    : "bg-white text-ink-700 shadow-2xs ring-1 ring-ink-200 hover:text-ink-900 hover:ring-ink-400",
+                    ? "bg-magic-50 text-magic-900 ring-2 ring-magic-500"
+                    : "bg-white text-ink-700 shadow-2xs ring-1 ring-ink-900/12 hover:text-ink-900 hover:ring-magic-300",
                 )}
               >
                 {t(`fields.${id}`)}
@@ -196,17 +197,17 @@ export function StoryBriefWell({
             aria-checked={activeToggle}
             onClick={() => pick(id)}
             className={cn(
-              "flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left transition active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-400",
+              "flex w-full items-center justify-between gap-3 rounded-2xl px-3 py-2.5 text-left transition duration-150 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-magic-400",
               activeToggle
-                ? "bg-magic-50/80 text-ink-900 ring-1 ring-magic-300/80"
-                : "bg-white/90 text-ink-700 ring-1 ring-ink-200/80 hover:bg-white hover:ring-ink-300",
+                ? "bg-magic-50/80 text-ink-900 ring-1 ring-magic-300"
+                : "bg-[#fbf8f2]/70 text-ink-700 ring-1 ring-inset ring-amber-900/8 hover:bg-white hover:ring-magic-200",
             )}
           >
             <span className="flex min-w-0 items-center gap-2.5">
               <span
                 className={cn(
                   "flex size-7 shrink-0 items-center justify-center rounded-lg transition-colors",
-                  activeToggle ? "bg-magic-600 text-white" : "bg-ink-100/80 text-ink-500",
+                  activeToggle ? "bg-magic-600 text-white shadow-[0_4px_10px_-4px_rgba(124,58,237,0.6)]" : "bg-white text-ink-500 ring-1 ring-ink-900/8",
                 )}
               >
                 {id === "bedtime" ? <Moon className="size-3.5" aria-hidden /> : <Check className="size-3.5" aria-hidden />}
@@ -222,7 +223,7 @@ export function StoryBriefWell({
               aria-hidden
               className={cn(
                 "relative inline-flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors",
-                activeToggle ? "bg-ink-900" : "bg-ink-200",
+                activeToggle ? "bg-magic-600" : "bg-ink-200",
               )}
             >
               <span
@@ -239,22 +240,18 @@ export function StoryBriefWell({
         <button
           type="button"
           onClick={focusComposer}
-          className="flex w-full items-center gap-2 rounded-xl bg-ink-900/3 px-3 py-2 text-left text-xs leading-snug text-ink-500 ring-1 ring-inset ring-ink-900/5 transition hover:bg-ink-900/5 hover:text-ink-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-400"
+          className="flex w-full items-center gap-2 rounded-xl border border-dashed border-ink-900/12 px-3 py-2 text-left text-xs leading-snug text-ink-500 transition hover:border-magic-300 hover:bg-magic-50/40 hover:text-ink-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-magic-400"
         >
           <MessageSquareText className="size-3.5 shrink-0 text-ink-400" aria-hidden />
           <span>{t("typeBelowHint")}</span>
         </button>
       )}
 
-      <div className="w-full border-t border-ink-100/90 pt-3">
-        <button
-          type="button"
-          onClick={() => start.current()}
-          className="inline-flex min-h-11 items-center gap-2 rounded-full bg-linear-to-b from-ink-800 to-ink-900 px-5 text-[15px] font-semibold text-white shadow-[0_2px_8px_-2px_rgba(20,22,58,0.28),inset_0_1px_0_rgba(255,255,255,0.16)] ring-1 ring-ink-900 transition hover:-translate-y-0.5 hover:from-ink-700 hover:to-ink-800 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-400 focus-visible:ring-offset-2"
-        >
+      <div className="w-full border-t border-dashed border-ink-900/10 pt-3">
+        <WellButton kind="commit" onClick={() => start.current()} className="min-h-11 px-5 text-[15px] font-semibold">
           {label("writeStory")}
           <ArrowRight className="size-4" aria-hidden />
-        </button>
+        </WellButton>
       </div>
     </div>
   );
@@ -293,7 +290,7 @@ function DetailOptions({
   };
 
   return (
-    <div className="flex flex-col gap-2 rounded-xl border border-ink-100 bg-ink-50/70 p-3">
+    <div className="flex flex-col gap-2 rounded-xl bg-[#fbf8f2]/80 p-3 ring-1 ring-inset ring-amber-900/8">
       <div className="flex items-center justify-between gap-2 px-0.5">
         <span className="text-[10px] font-semibold tracking-[0.12em] text-ink-500 uppercase">
           {t(`fields.${id}`)}
@@ -302,7 +299,7 @@ function DetailOptions({
           type="button"
           onClick={onDone}
           aria-label={t("cancel")}
-          className="rounded-full p-0.5 text-ink-400 transition hover:bg-ink-900/10 hover:text-ink-800"
+          className="rounded-full p-1 text-ink-400 transition hover:bg-ink-900/6 hover:text-ink-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-magic-400"
         >
           <X className="size-3.5" aria-hidden />
         </button>
@@ -317,10 +314,10 @@ function DetailOptions({
               aria-pressed={on}
               onClick={() => toggle(option.id)}
               className={cn(
-                "rounded-full px-3 py-1.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-400",
+                "rounded-full px-3 py-1.5 text-xs font-medium transition duration-150 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-magic-400",
                 on
-                  ? "bg-ink-900 text-white shadow-2xs"
-                  : "bg-white text-ink-700 ring-1 ring-ink-200 hover:text-ink-900 hover:ring-ink-400",
+                  ? "bg-magic-50 text-magic-900 ring-2 ring-magic-500"
+                  : "bg-white text-ink-700 ring-1 ring-ink-900/12 hover:text-ink-900 hover:ring-magic-300",
               )}
             >
               {optionLabel(id, option.id)}
