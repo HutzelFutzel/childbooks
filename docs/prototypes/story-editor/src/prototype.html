@@ -1,0 +1,970 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Story editor — redesign prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Fredoka:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+<style>
+/* ───────────────────────── Tokens (mirrors app globals.css) ───────────────────────── */
+:root {
+  --font-sans: "Inter", "Avenir", "Helvetica", Arial, sans-serif;
+  --font-display: "Fredoka", "Baloo 2", "Inter", sans-serif;
+  --font-page: "Fraunces", "Lora", Georgia, "Times New Roman", serif;
+
+  --ink-50: #f7f7fc; --ink-100: #efeff8; --ink-200: #e0e1f0; --ink-300: #c6c8de;
+  --ink-400: #9195b8; --ink-500: #626695; --ink-600: #484c78; --ink-700: #363a61;
+  --ink-800: #232649; --ink-900: #14163a;
+  --brand-100: #ffe6de; --brand-200: #ffcdbf; --brand-500: #f96a4d; --brand-600: #e04f2e;
+  --magic-50: #f5f3ff; --magic-100: #ede9fe; --magic-200: #ddd6fe; --magic-500: #8b5cf6; --magic-600: #7c3aed; --magic-700: #6d28d9;
+
+  --desk: #f1ece4;
+  --paper: #fffdf9;
+  --paper-edge: #efe7db;
+  --rule: rgba(224, 79, 46, 0.14);
+
+  /* change kinds — one hue each, used for tint, pin, line, card accent */
+  --add: #2e8a52;  --add-bg: #e3f4e7;  --add-line: #8fcfa5;
+  --del: #c2473b;  --del-bg: #fbe5e1;  --del-line: #eea89f;
+  --rw:  #2f63b0;  --rw-bg:  #e4edfb;  --rw-line:  #9dbbe8;
+  --cf:  #a86a12;  --cf-bg:  #fcefd3;  --cf-line:  #e7c27c;
+
+  --radius: 18px;
+  --shadow-card: 0 1px 0 rgba(20,22,58,.04), 0 6px 18px -8px rgba(20,22,58,.14);
+  --shadow-lift: 0 2px 0 rgba(20,22,58,.03), 0 18px 40px -18px rgba(20,22,58,.28);
+  --rail-w: 304px;
+  --head-h: 64px;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  font-family: var(--font-sans); color: var(--ink-800); background: #e9e3da;
+  -webkit-font-smoothing: antialiased; display: flex; flex-direction: column;
+}
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--magic-500); outline-offset: 2px; border-radius: 6px; }
+
+/* ───────────────────────── Prototype controls (not part of the design) ───────────────────────── */
+.proto-bar {
+  flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px;
+  padding: 10px 18px; background: var(--ink-900); color: #fff; font-size: 12.5px;
+}
+.proto-bar strong { font-weight: 600; letter-spacing: .02em; }
+.proto-bar .grp { display: flex; align-items: center; gap: 4px; }
+.proto-bar .grp > span { opacity: .55; margin-right: 4px; }
+.proto-bar button {
+  border: 0; background: rgba(255,255,255,.08); color: #fff; padding: 6px 10px; border-radius: 8px; font-size: 12px;
+  transition: background .15s;
+}
+.proto-bar button:hover { background: rgba(255,255,255,.16); }
+.proto-bar button[aria-pressed="true"] { background: #fff; color: var(--ink-900); }
+.proto-bar .play { background: var(--brand-500); }
+.proto-bar .play:hover { background: var(--brand-600); }
+.proto-bar .note { margin-left: auto; opacity: .5; }
+
+/* ───────────────────────── Stage: chat + book pane ───────────────────────── */
+.stage { flex: 1; min-height: 0; display: flex; gap: 18px; padding: 18px; justify-content: center; }
+.stage[data-width="narrow"] .chat { display: none; }
+.stage[data-width="narrow"] .editor { max-width: 600px; }
+
+.chat {
+  flex: 0 0 340px; display: flex; flex-direction: column; min-height: 0;
+  background: #fbf8f3; border-radius: 22px; box-shadow: var(--shadow-card); overflow: hidden;
+}
+.chat-head { padding: 16px 18px 10px; display: flex; align-items: center; gap: 10px; }
+.chat-head .av { width: 30px; height: 30px; border-radius: 50%; background: linear-gradient(135deg, var(--brand-200), var(--magic-200)); display: grid; place-items: center; font-size: 15px; }
+.chat-head b { font-family: var(--font-display); font-weight: 600; font-size: 15px; color: var(--ink-900); }
+.chat-head small { display: block; color: var(--ink-400); font-size: 11.5px; }
+.chat-log { flex: 1; min-height: 0; overflow-y: auto; padding: 6px 16px 12px; display: flex; flex-direction: column; gap: 10px; }
+.msg { max-width: 88%; padding: 10px 13px; border-radius: 16px; font-size: 13.5px; line-height: 1.5; }
+.msg.guide { background: #fff; color: var(--ink-700); border-bottom-left-radius: 6px; box-shadow: 0 1px 0 rgba(20,22,58,.04); }
+.msg.me { align-self: flex-end; background: var(--ink-900); color: #fff; border-bottom-right-radius: 6px; }
+.composer { margin: 0 12px 12px; display: flex; gap: 8px; align-items: flex-end; background: #fff; border-radius: 16px; padding: 8px 8px 8px 14px; box-shadow: 0 0 0 1px var(--ink-200); }
+.composer .chip { font-size: 11px; font-weight: 600; color: var(--magic-700); background: var(--magic-50); border-radius: 99px; padding: 3px 8px; align-self: center; white-space: nowrap; }
+.composer input { flex: 1; border: 0; outline: 0; font: inherit; font-size: 13.5px; padding: 6px 0; min-width: 0; background: none; }
+.composer button { border: 0; width: 32px; height: 32px; border-radius: 10px; background: var(--ink-900); color: #fff; display: grid; place-items: center; }
+
+/* ───────────────────────── The editor ───────────────────────── */
+.editor {
+  flex: 1 1 auto; max-width: 1080px; min-width: 0; min-height: 0; display: flex; flex-direction: column;
+  background: var(--paper); border-radius: 24px; overflow: hidden; position: relative;
+  box-shadow: 0 0 0 1px rgba(20,22,58,.05), var(--shadow-lift);
+  container-type: inline-size; container-name: editor;
+}
+
+/* Title zone — identical in every state */
+.ed-title { flex: none; display: flex; align-items: flex-start; gap: 16px; padding: 18px 28px 14px; border-bottom: 1px solid var(--paper-edge); }
+.ed-title .t { flex: 1; min-width: 0; }
+.ed-title h1 { margin: 0; font-family: var(--font-display); font-weight: 600; font-size: 26px; line-height: 1.15; color: var(--ink-900); outline: none; }
+.ed-title .sub { margin-top: 3px; font-family: var(--font-page); font-style: italic; font-size: 14px; color: var(--ink-500); outline: none; }
+.ed-title .by { margin-top: 2px; font-size: 12px; color: var(--ink-400); outline: none; }
+.lang { flex: none; display: inline-flex; gap: 6px; align-items: center; font-size: 12px; font-weight: 500; color: var(--ink-500); padding: 6px 10px; border-radius: 99px; border: 0; background: transparent; }
+.lang:hover { background: var(--ink-50); }
+
+/* Body: page + rail, fixed geometry */
+.ed-body { flex: 1; min-height: 0; position: relative; display: grid; grid-template-columns: minmax(0, 1fr) var(--rail-w); }
+.links { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; overflow: visible; }
+.links path { fill: none; stroke-width: 1.4; marker-start: none; stroke-linecap: round; transition: stroke-width .2s, opacity .2s; opacity: .85; }
+.links path.k-add { stroke: var(--add-line); } .links path.k-del { stroke: var(--del-line); }
+.links path.k-rw { stroke: var(--rw-line); } .links path.k-cf { stroke: var(--cf-line); }
+.links path.on { stroke-width: 2.2; opacity: 1; }
+.links circle { stroke: none; } .links circle.k-add { fill: var(--add); } .links circle.k-del { fill: var(--del); }
+.links circle.k-rw { fill: var(--rw); } .links circle.k-cf { fill: var(--cf); } .links circle:not(.on) { opacity: .6; }
+.links path.k-add.on { stroke: var(--add); } .links path.k-del.on { stroke: var(--del); }
+.links path.k-rw.on { stroke: var(--rw); } .links path.k-cf.on { stroke: var(--cf); }
+
+.scroller { position: relative; z-index: 2; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-color: var(--ink-200) transparent; }
+.page { position: relative; max-width: 660px; margin: 0 auto; padding: 34px 44px 120px 64px; }
+.page::before { /* the margin rule */
+  content: ""; position: absolute; left: 40px; top: 0; bottom: 0; width: 1px; background: var(--rule);
+}
+.sec { position: relative; margin-bottom: 30px; }
+.sec-h {
+  position: relative; display: flex; align-items: baseline; gap: 10px; margin: 0 0 10px;
+  font-family: var(--font-sans); font-size: 11px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-400);
+}
+.sec-h .num { position: absolute; left: -38px; width: 20px; text-align: center; font-family: var(--font-page); font-size: 12px; letter-spacing: 0; color: var(--brand-500); opacity: .7; }
+.sec-h .name { outline: none; border-radius: 4px; min-width: 2ch; }
+.sec-h .name:empty::before { content: "Untitled section"; color: var(--ink-300); }
+.sec-h .more { margin-left: auto; opacity: 0; border: 0; background: none; color: var(--ink-400); padding: 2px 6px; border-radius: 6px; font-size: 14px; letter-spacing: 0; transition: opacity .15s; }
+.sec:hover .sec-h .more, .sec-h .more:focus-visible { opacity: 1; }
+.sec-h .more:hover { background: var(--ink-50); color: var(--ink-700); }
+.sec-body { outline: none; }
+.sec-body p { margin: 0 0 .85em; font-family: var(--font-page); font-size: 19px; line-height: 1.78; color: var(--ink-900); font-variation-settings: "opsz" 18; }
+.sec-body p:last-child { margin-bottom: 0; }
+.page[data-mode="review"] .sec-body, .page[data-mode="revising"] .sec-body { caret-color: transparent; }
+
+/* scroll-spy highlight of the section you are in (very quiet) */
+.sec .sec-h .num { transition: opacity .25s, transform .25s; }
+.sec.here .sec-h .num { opacity: 1; }
+
+/* Marked passage (selection the chat will talk about) */
+mark.marked { background: var(--magic-100); color: inherit; border-radius: 4px; box-shadow: 0 0 0 2px var(--magic-100); }
+
+/* Revising: dim everything except the scope, scope shimmers */
+.page[data-mode="revising"] .sec-body p { transition: opacity .4s; }
+.page[data-mode="revising"].scoped .sec-body p:not(.in-scope) { opacity: .45; }
+.page[data-mode="revising"] .sec-body p.in-scope {
+  background-image: linear-gradient(100deg, transparent 0%, rgba(139,92,246,.10) 40%, rgba(249,106,77,.10) 60%, transparent 100%);
+  background-size: 250% 100%; background-repeat: no-repeat; animation: sweep 2.2s linear infinite;
+  border-radius: 6px;
+}
+@keyframes sweep { from { background-position: 150% 0; } to { background-position: -150% 0; } }
+
+/* Inline change marks */
+.chg { position: relative; }
+.chg ins, .chg del, .chg .cf {
+  text-decoration: none; border-radius: 5px; padding: 1px 2px; margin: 0 -1px;
+  -webkit-box-decoration-break: clone; box-decoration-break: clone;
+  background-repeat: no-repeat; background-size: 100% 100%; transition: box-shadow .2s;
+}
+.chg.k-add ins { background-image: linear-gradient(var(--add-bg), var(--add-bg)); }
+.chg.k-rw ins { background-image: linear-gradient(var(--rw-bg), var(--rw-bg)); }
+.chg.k-del del { background-image: linear-gradient(var(--del-bg), var(--del-bg)); color: #8a2d24; text-decoration: line-through; text-decoration-color: rgba(194,71,59,.6); text-decoration-thickness: 1.5px; }
+.chg.k-cf .cf { background-image: linear-gradient(var(--cf-bg), var(--cf-bg)); }
+.chg.on ins, .chg.on del, .chg.on .cf { box-shadow: 0 0 0 1.5px currentColor; }
+.chg.k-add.on ins { color: #1d5d36; } .chg.k-rw.on ins { color: #1f4580; } .chg.k-cf.on .cf { color: #7a4c0b; }
+.chg .collapse { display: inline-block; white-space: nowrap; overflow: hidden; vertical-align: bottom; }
+
+.pin {
+  display: inline-grid; place-items: center; width: 19px; height: 19px; margin: 0 2px 0 3px; padding: 0;
+  border: 0; border-radius: 50%; vertical-align: 5px;
+  font-family: var(--font-sans); font-size: 10.5px; font-weight: 600; color: #fff; line-height: 1;
+  box-shadow: 0 0 0 2.5px var(--paper); transition: scale .15s;
+}
+.pin:hover { scale: 1.12; }
+.nw { white-space: nowrap; }
+.k-add .pin, .pin.k-add { background: var(--add); } .k-del .pin, .pin.k-del { background: var(--del); }
+.k-rw .pin, .pin.k-rw { background: var(--rw); } .k-cf .pin, .pin.k-cf { background: var(--cf); }
+
+/* Writing skeleton */
+.skel { padding-top: 6px; }
+.skel .h { width: 120px; height: 9px; border-radius: 99px; background: var(--ink-100); margin: 4px 0 18px; }
+.skel .l { height: 13px; border-radius: 99px; margin: 0 0 17px; background: linear-gradient(90deg, var(--ink-100) 0%, var(--brand-100) 30%, var(--ink-100) 60%); background-size: 300% 100%; animation: sweep 1.8s linear infinite; }
+.skel .gap { height: 22px; }
+
+/* ───────────────────────── Rail ───────────────────────── */
+.rail { position: relative; z-index: 3; min-height: 0; display: flex; flex-direction: column; border-left: 1px solid var(--paper-edge); background: linear-gradient(180deg, rgba(241,236,228,.35), rgba(241,236,228,.15)); }
+.rail-head { flex: none; height: var(--head-h); padding: 12px 16px; display: flex; align-items: center; border-bottom: 1px solid var(--paper-edge); background: var(--paper); position: relative; overflow: hidden; }
+.rail-head > .slot { display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; }
+.rail-view { flex: 1; min-height: 0; position: relative; overflow: hidden; }
+.rail-layer { position: absolute; left: 0; right: 0; top: 0; will-change: transform; }
+.rail-flow { padding: 14px 14px 24px; display: flex; flex-direction: column; gap: 12px; }
+
+.hk { font-size: 10.5px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-400); }
+.head-ico { flex: none; width: 30px; height: 30px; border-radius: 10px; display: grid; place-items: center; background: var(--ink-50); color: var(--ink-500); }
+.head-ico.magic { background: linear-gradient(135deg, var(--magic-100), var(--brand-100)); color: var(--magic-700); }
+.head-ico.warn { background: var(--cf-bg); color: var(--cf); }
+.head-txt { min-width: 0; flex: 1; }
+.head-txt .l1 { font-size: 13px; font-weight: 600; color: var(--ink-900); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.head-txt .l1.quote { font-family: var(--font-page); font-style: italic; font-weight: 500; font-size: 14px; }
+.head-txt .l2 { margin-top: 2px; font-size: 11.5px; color: var(--ink-400); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.head-x { flex: none; border: 0; background: none; width: 26px; height: 26px; border-radius: 8px; color: var(--ink-400); display: grid; place-items: center; }
+.head-x:hover { background: var(--ink-50); color: var(--ink-800); }
+.dots { display: inline-flex; gap: 3px; vertical-align: middle; }
+.dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--magic-500); animation: dot 1.2s infinite ease-in-out; }
+.dots i:nth-child(2) { animation-delay: .15s; } .dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes dot { 0%, 80%, 100% { opacity: .25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-2px); } }
+
+/* Rail cards — one family for notes AND changes */
+.card {
+  position: relative; background: #fff; border-radius: 16px; padding: 12px 13px 12px;
+  box-shadow: 0 0 0 1px rgba(20,22,58,.06), var(--shadow-card);
+  transition: box-shadow .2s, translate .25s cubic-bezier(.22,1,.36,1);
+}
+.card.anch { position: absolute; left: 14px; right: 14px; }
+.card.on { box-shadow: 0 0 0 1.5px var(--acc, var(--ink-300)), var(--shadow-lift); translate: -4px 0; }
+.card.k-add { --acc: var(--add); --acc-bg: var(--add-bg); } .card.k-del { --acc: var(--del); --acc-bg: var(--del-bg); }
+.card.k-rw { --acc: var(--rw); --acc-bg: var(--rw-bg); } .card.k-cf { --acc: var(--cf); --acc-bg: var(--cf-bg); }
+.card-top { display: flex; align-items: center; gap: 8px; }
+.card-top .pin { margin: 0; vertical-align: 0; box-shadow: none; }
+.tag { font-size: 10px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--acc, var(--ink-500)); }
+.card-top .spacer { flex: 1; }
+.card p.why { margin: 8px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--ink-600); }
+.diff { margin-top: 9px; border-radius: 11px; background: var(--acc-bg, var(--ink-50)); padding: 8px 10px; font-family: var(--font-page); font-size: 13.5px; line-height: 1.5; color: var(--ink-900); }
+.diff .row { display: grid; grid-template-columns: 38px 1fr; gap: 6px; align-items: baseline; }
+.diff .row + .row { margin-top: 6px; padding-top: 6px; border-top: 1px dashed rgba(20,22,58,.1); }
+.diff .lbl { font-family: var(--font-sans); font-size: 9.5px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-400); }
+.diff .old { color: var(--ink-500); }
+.diff s { text-decoration-color: rgba(194,71,59,.6); }
+.acts { margin-top: 10px; display: flex; gap: 6px; }
+.btn {
+  flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 10px;
+  border-radius: 10px; border: 0; font-size: 12.5px; font-weight: 500; background: var(--ink-50); color: var(--ink-700);
+  transition: background .15s, color .15s, scale .1s;
+}
+.btn:hover { background: var(--ink-100); color: var(--ink-900); }
+.btn:active { scale: .97; }
+.btn.go { background: var(--ink-900); color: #fff; }
+.btn.go:hover { background: var(--ink-700); }
+.btn.sm { flex: none; height: 28px; font-size: 12px; padding: 0 10px; }
+.btn.ghost { background: transparent; }
+.btn.ghost:hover { background: var(--ink-50); }
+.btn[disabled] { opacity: .45; pointer-events: none; }
+.btn svg, .pin svg { width: 14px; height: 14px; }
+
+/* decided: collapses to one quiet row */
+.card.done { padding: 8px 10px 8px 12px; background: rgba(255,255,255,.7); box-shadow: 0 0 0 1px rgba(20,22,58,.05); }
+.card.done .why, .card.done .diff, .card.done .acts { display: none; }
+.card .verdict { display: none; }
+.card.done .verdict { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--ink-500); }
+.card.done .tag { color: var(--ink-400); }
+.card.done .card-top .pin { background: var(--ink-300); }
+.undo { border: 0; background: none; font-size: 12px; font-weight: 500; color: var(--ink-700); padding: 3px 6px; border-radius: 6px; }
+.undo:hover { background: var(--ink-50); }
+
+/* Outline (no edits) */
+.outline { padding: 4px; }
+.outline .hk { display: block; padding: 6px 10px 8px; }
+.ol { position: relative; list-style: none; margin: 0; padding: 0; }
+.ol-ind { position: absolute; left: 0; width: 3px; border-radius: 3px; background: var(--brand-500); top: 0; height: 0; }
+.ol li button {
+  width: 100%; display: flex; align-items: baseline; gap: 10px; text-align: left; padding: 8px 10px 8px 14px; border: 0; background: none; border-radius: 10px;
+  font-size: 13px; color: var(--ink-600);
+}
+.ol li button:hover { background: var(--ink-50); color: var(--ink-900); }
+.ol li.here button { color: var(--ink-900); font-weight: 500; }
+.ol .n { font-family: var(--font-page); font-size: 12px; color: var(--ink-400); width: 14px; }
+.ol .w { margin-left: auto; font-size: 11px; color: var(--ink-400); font-variant-numeric: tabular-nums; }
+.ol-add { margin: 4px 0 0 14px; border: 0; background: none; font-size: 12.5px; color: var(--ink-500); padding: 6px 10px; border-radius: 8px; display: inline-flex; gap: 6px; align-items: center; }
+.ol-add:hover { background: var(--ink-50); color: var(--ink-900); }
+
+.meter { margin-top: 10px; height: 6px; border-radius: 99px; background: var(--ink-100); position: relative; }
+.meter .band { position: absolute; top: 0; bottom: 0; background: rgba(46,138,82,.18); border-radius: 99px; }
+.meter .you { position: absolute; top: -3px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--add); box-shadow: 0 0 0 3px #fff; }
+.meter-l { display: flex; justify-content: space-between; margin-top: 7px; font-size: 11px; color: var(--ink-400); }
+.note-title { font-size: 13px; font-weight: 600; color: var(--ink-900); }
+.note-txt { margin: 4px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--ink-500); }
+.field { margin-top: 9px; display: flex; gap: 6px; }
+.field input { flex: 1; min-width: 0; height: 32px; border-radius: 10px; border: 0; box-shadow: 0 0 0 1px var(--ink-200); padding: 0 10px; font: inherit; font-size: 13px; }
+.field input:focus { outline: none; box-shadow: 0 0 0 2px var(--magic-200), 0 0 0 1px var(--magic-500); }
+
+.skel-card { height: 112px; border-radius: 16px; background: linear-gradient(90deg, #fff 0%, var(--magic-50) 35%, #fff 70%); background-size: 300% 100%; animation: sweep 1.8s linear infinite; box-shadow: 0 0 0 1px rgba(20,22,58,.05); }
+
+/* ───────────────────────── Status bar ───────────────────────── */
+.ed-status { flex: none; height: 54px; display: flex; align-items: center; padding: 0 16px 0 28px; border-top: 1px solid var(--paper-edge); background: #fcf9f4; position: relative; overflow: hidden; }
+.ed-status > .slot { display: flex; align-items: center; gap: 12px; width: 100%; }
+.st-l { display: flex; align-items: center; gap: 10px; font-size: 12.5px; color: var(--ink-500); min-width: 0; }
+.st-r { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+.ok { display: inline-flex; align-items: center; gap: 5px; color: var(--add); font-weight: 500; white-space: nowrap; }
+.ok svg { width: 14px; height: 14px; }
+.st-l { white-space: nowrap; }
+.prog { display: inline-flex; gap: 4px; }
+.prog i { width: 18px; height: 6px; border-radius: 99px; background: var(--ink-200); transition: background .3s; }
+.prog i.acc { background: var(--add); } .prog i.rej { background: var(--ink-400); }
+.kbd { font-size: 11px; color: var(--ink-400); }
+.kbd kbd { font-family: var(--font-sans); font-size: 10.5px; background: #fff; border-radius: 4px; padding: 1px 5px; box-shadow: 0 0 0 1px var(--ink-200); color: var(--ink-600); }
+.spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--magic-200); border-top-color: var(--magic-600); animation: rot .8s linear infinite; }
+@keyframes rot { to { transform: rotate(360deg); } }
+
+/* ───────────────────────── Narrow (pane beside chat on small screens) ───────────────────────── */
+.pop { position: absolute; z-index: 5; width: min(320px, calc(100% - 24px)); }
+.pop .card { box-shadow: 0 0 0 1px rgba(20,22,58,.08), var(--shadow-lift); }
+.sheet { position: absolute; left: 12px; right: 12px; bottom: 10px; z-index: 6; max-height: 70%; overflow: auto; background: var(--paper); border-radius: 18px; box-shadow: 0 0 0 1px rgba(20,22,58,.08), var(--shadow-lift); display: none; }
+.sheet.open { display: block; }
+.nav { display: none; }
+@container editor (max-width: 760px) {
+  .ed-body { grid-template-columns: minmax(0, 1fr); }
+  .rail, .links { display: none; }
+  .page { padding: 26px 22px 120px 46px; }
+  .page::before { left: 28px; }
+  .sec-h .num { left: -30px; }
+  .sec-body p { font-size: 18px; }
+  .ed-title { padding: 16px 20px 12px; }
+  .ed-status { padding: 0 12px 0 20px; }
+  .kbd, .wide-only { display: none !important; }
+  .nav { display: inline-flex; }
+}
+@container editor (min-width: 761px) { .narrow-only { display: none !important; } }
+
+.toast { position: absolute; left: 50%; bottom: 66px; transform: translateX(-50%); z-index: 9; background: var(--ink-900); color: #fff; font-size: 12.5px; padding: 8px 14px; border-radius: 10px; opacity: 0; pointer-events: none; white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .skel .l, .skel-card, .page[data-mode="revising"] .sec-body p.in-scope, .dots i { animation: none; } }
+</style>
+</head>
+<body>
+
+<div class="proto-bar">
+  <strong>Story editor · prototype</strong>
+  <div class="grp" id="stateBtns"><span>State</span>
+    <button data-state="edit">Editing</button>
+    <button data-state="marked">Marked</button>
+    <button data-state="writing">Writing</button>
+    <button data-state="revising">Revising</button>
+    <button data-state="review">Review</button>
+    <button data-state="conflict">Conflict</button>
+    <button data-state="error">Error</button>
+  </div>
+  <div class="grp" id="widthBtns"><span>Pane</span>
+    <button data-width="wide" aria-pressed="true">Wide</button>
+    <button data-width="narrow">Narrow</button>
+  </div>
+  <button class="play" id="play">▶ Play: ask the guide</button>
+  <span class="note">Keys in review: ↑ ↓ move · A accept · R reject</span>
+</div>
+
+<div class="stage" id="stage" data-width="wide">
+  <aside class="chat" aria-label="Guide chat">
+    <div class="chat-head"><div class="av">✦</div><div><b>Your guide</b><small>Ask for any change here</small></div></div>
+    <div class="chat-log" id="chatLog">
+      <div class="msg guide">Here’s your story about Leo and Max. Read it through, type anywhere on the page, and tell me here if you’d like anything changed.</div>
+    </div>
+    <form class="composer" id="composer">
+      <span class="chip">Story</span>
+      <input id="composerInput" placeholder="Ask for a change…" autocomplete="off" />
+      <button aria-label="Send"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+    </form>
+  </aside>
+
+  <section class="editor" id="editor" aria-label="Story editor">
+    <header class="ed-title">
+      <div class="t">
+        <h1 contenteditable="true" spellcheck="false" id="title">Leo’s Block Cave</h1>
+        <div class="sub" contenteditable="true" spellcheck="false">A bedtime story of patience and care</div>
+        <div class="by" contenteditable="true" spellcheck="false">For Max, with love from Grandma</div>
+      </div>
+      <button class="lang" title="Story language"><span>🇬🇧</span><span>English</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></button>
+    </header>
+
+    <div class="ed-body" id="body">
+      <svg class="links" id="links" aria-hidden="true"></svg>
+      <div class="scroller" id="scroller">
+        <article class="page" id="page" data-mode="edit"></article>
+        <div class="pop" id="pop" hidden></div>
+      </div>
+      <aside class="rail" id="rail" aria-label="Story notes">
+        <div class="rail-head" id="railHead"></div>
+        <div class="rail-view" id="railView"><div class="rail-layer" id="railLayer"></div></div>
+      </aside>
+      <div class="sheet" id="sheet"></div>
+    </div>
+
+    <footer class="ed-status" id="status"></footer>
+    <div class="toast" id="toast"></div>
+  </section>
+</div>
+
+<!--GSAP-->
+<script>
+/* =====================================================================
+   Story editor prototype.
+   One layout in every state: title · page | rail · status bar.
+   Only the *content* of the rail head, rail and status bar changes.
+   ===================================================================== */
+gsap.registerPlugin(Flip);
+const RM = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const d = (s) => (RM ? 0.001 : s);
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+const I = {
+  x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>',
+  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg>',
+  spark: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.7 1.8 1.8.7-1.8.7L19 20l-.7-1.8-1.8-.7 1.8-.7z"/></svg>',
+  list: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></svg>',
+  warn: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 4 2.5 20h19z"/><path d="M12 10v4M12 17h.01"/></svg>',
+  plus: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  undo: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>',
+  chev: (dir) => `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="${dir === "l" ? "m15 6-6 6 6 6" : "m9 6 6 6-6 6"}"/></svg>`,
+};
+
+/* ───────────── Fake data ───────────── */
+const STORY = [
+  { title: "The Cave", paras: [
+    ["Leo built a cave out of blocks. Tall blocks for the walls, flat blocks for the roof, and one wobbly block for the door."],
+    ["He crawled inside and looked around. It was dim and quiet and just the right size."],
+    ["“Oh!” Leo whispered. “My cave.” ", { c: "c1" }],
+  ]},
+  { title: "The Blanket", paras: [
+    ["In the deepest, darkest corner, Leo spotted a fuzzy gray bit. Max’s blanket was caught beneath the blocks. Leo reached in and tugged."],
+    ["Leo looked at the tall block roof. He could pull harder, but the whole cave might tumble. ", { c: "c2" }],
+    ["“I’ll make room,” he told Max."],
+    ["Carefully, Leo moved one block. Then another. Plunk. Plunk. Plunk. Max watched with ", { c: "c3" }, "bright, hopeful eyes."],
+  ]},
+  { title: "Room for Two", paras: [
+    ["At last, the gray blanket slipped free. Leo grinned with relief. He spread it over Max’s cushion and patted the middle."],
+    ["“There,” said Leo. ", { c: "c4" }, " And the cave was just big enough for two."],
+  ]},
+];
+const CHANGES = {
+  c1: { kind: "add", before: "", after: "He was proud of that cave.", reason: "Adds a clear feeling of pride." },
+  c2: { kind: "rw", before: "Instead, he took a slow breath.", after: "Leo’s tummy fluttered. Then he took a slow breath.", reason: "Gives Leo’s worry a body feeling a small child knows." },
+  c3: { kind: "del", before: "very, very ", after: "", reason: "Smoother to read aloud." },
+  c4: { kind: "rw", before: "“Now we both fit.”", after: "“Now we both fit,” he said softly, warm all the way through.", reason: "Ends on a calm, cozy feeling.", mine: "“Now we can BOTH fit!”" },
+};
+const ORDER = ["c1", "c2", "c3", "c4"];
+const LABEL = { add: "Added", del: "Removed", rw: "Rewritten", cf: "You both edited" };
+
+/* ───────────── State ───────────── */
+const S = {
+  mode: "edit",          // edit | writing | revising | review
+  conflict: false,       // c4 is a conflict (you edited it while the guide worked)
+  error: false,
+  decisions: {},         // id -> "accepted" | "rejected"
+  applied: {},           // decisions folded into the story after a review
+  instruction: "Make Leo’s feelings clearer",
+  mark: null,            // { text }
+  active: null,          // focused change id
+  factDismissed: false,
+  links: {},             // id -> { el, p }
+};
+const el = {
+  page: $("#page"), scroller: $("#scroller"), railHead: $("#railHead"), railView: $("#railView"),
+  railLayer: $("#railLayer"), status: $("#status"), links: $("#links"), body: $("#body"), pop: $("#pop"),
+  sheet: $("#sheet"), editor: $("#editor"), stage: $("#stage"), toast: $("#toast"),
+};
+const narrow = () => el.editor.clientWidth <= 760;
+const kindOf = (id) => (S.conflict && id === "c4" ? "cf" : CHANGES[id].kind);
+const baseText = (id) => (S.conflict && id === "c4" ? CHANGES[id].mine : CHANGES[id].before);
+const pending = () => ORDER.filter((id) => !S.decisions[id]);
+function resolved(id) {
+  const dec = S.applied[id] ?? (S.mode === "review" ? S.decisions[id] : undefined);
+  return dec === "accepted" ? CHANGES[id].after : baseText(id);
+}
+
+/* ───────────── Page ───────────── */
+function changeInner(id) {
+  const k = kindOf(id), c = CHANGES[id], n = ORDER.indexOf(id) + 1;
+  const pin = `<button class="pin" data-pin="${id}" aria-label="${LABEL[k]} change ${n}">${n}</button>`;
+  // the pin is glued to the last word so it never wraps onto a line of its own
+  const glue = (tag, cls, text) => {
+    const i = text.lastIndexOf(" ");
+    return `<${tag}${cls}>${esc(text.slice(0, i + 1))}<span class="nw">${esc(text.slice(i + 1))}${pin}</span></${tag}>`;
+  };
+  if (k === "add") return glue("ins", "", c.after);
+  if (k === "del") return glue("del", "", c.before.trim()) + " ";
+  if (k === "rw") return glue("ins", "", c.after);
+  return glue("span", ' class="cf"', c.mine);
+}
+function seg(s) {
+  if (typeof s === "string") return esc(s);
+  const id = s.c;
+  if (S.mode === "review" && !S.decisions[id]) return `<span class="chg k-${kindOf(id)}" data-chg="${id}">${changeInner(id)}</span>`;
+  return `<span data-chg="${id}" data-done>${esc(resolved(id))}</span>`;
+}
+function renderPage() {
+  el.page.dataset.mode = S.mode;
+  if (S.mode === "writing") {
+    el.page.innerHTML = `<div class="skel">${[0, 1, 2].map(() => `<div class="h"></div>${[92, 100, 76, 0, 97, 88].map((w) => (w ? `<div class="l" style="width:${w}%"></div>` : `<div class="gap"></div>`)).join("")}`).join("")}</div>`;
+    return;
+  }
+  const editable = S.mode === "edit";
+  el.page.innerHTML = STORY.map((sec, i) => `
+    <section class="sec" data-sec="${i}" id="sec-${i}">
+      <h3 class="sec-h"><span class="num">${i + 1}</span><span class="name" ${editable ? 'contenteditable="true"' : ""} spellcheck="false">${esc(sec.title)}</span>
+        <button class="more" title="Section: split at cursor · merge with next · remove if empty" data-more="${i}">···</button></h3>
+      <div class="sec-body" ${editable ? 'contenteditable="true"' : ""} spellcheck="false">
+        ${sec.paras.map((p, pi) => `<p data-p="${i}-${pi}">${p.map(seg).join("")}</p>`).join("")}
+      </div>
+    </section>`).join("");
+  if (S.mark) applyMarkToDom();
+}
+const words = () => (el.page.innerText.match(/[\p{L}\p{N}’']+/gu) || []).length;
+
+/* ───────────── Rail head (fixed height, content crossfades) ───────────── */
+function headHTML() {
+  if (S.mode === "writing") return `<div class="head-ico magic">${I.spark}</div><div class="head-txt"><div class="l1">Writing your story <span class="dots"><i></i><i></i><i></i></span></div><div class="l2">Sections appear here as they’re written</div></div>`;
+  if (S.mode === "revising") return `<div class="head-ico magic">${I.spark}</div><div class="head-txt"><div class="l1">${esc(S.instruction)}</div><div class="l2">The guide is working <span class="dots"><i></i><i></i><i></i></span></div></div>`;
+  if (S.mode === "review") {
+    const left = pending().length;
+    return `<div class="head-ico magic">${I.spark}</div><div class="head-txt"><div class="l1">${esc(S.instruction)}</div><div class="l2">${left ? `${left} of ${ORDER.length} still to review` : "All reviewed"}</div></div>`;
+  }
+  if (S.error) return `<div class="head-ico warn">${I.warn}</div><div class="head-txt"><div class="l1">That change didn’t come through</div><div class="l2">Nothing on the page changed — ask again in the chat</div></div><button class="head-x" data-act="clear-error" aria-label="Dismiss">${I.x}</button>`;
+  if (S.mark) return `<div class="head-ico magic">${I.spark}</div><div class="head-txt"><div class="l1 quote">“${esc(S.mark.text.length > 44 ? S.mark.text.slice(0, 43) + "…" : S.mark.text)}”</div><div class="l2">Marked — your next chat message is about this</div></div><button class="head-x" data-act="clear-mark" aria-label="Clear mark">${I.x}</button>`;
+  return `<div class="head-ico">${I.list}</div><div class="head-txt"><div class="l1">Story</div><div class="l2">${STORY.length} sections · <span data-words>${words()}</span> words</div></div>`;
+}
+let headKey = "";
+function renderHead(animate = true) {
+  const key = [S.mode, S.error, S.mark?.text, S.mode === "review" ? pending().length : ""].join("|");
+  if (key === headKey) { const w = $("[data-words]", el.railHead); if (w) w.textContent = words(); return; }
+  const sameFamily = headKey.split("|")[0] === S.mode && S.mode === "review";
+  headKey = key;
+  const old = $(".slot", el.railHead);
+  const next = document.createElement("div");
+  next.className = "slot"; next.innerHTML = headHTML();
+  if (!animate || !old || sameFamily) { el.railHead.replaceChildren(next); return; }
+  next.style.position = "absolute"; next.style.inset = "12px 16px";
+  el.railHead.appendChild(next);
+  gsap.fromTo(next, { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: d(0.35), ease: "power3.out", onComplete: () => { next.style.position = ""; next.style.inset = ""; } });
+  gsap.to(old, { opacity: 0, y: -10, duration: d(0.25), ease: "power2.in", onComplete: () => old.remove() });
+}
+
+/* ───────────── Rail body ───────────── */
+function outlineHTML() {
+  const counts = STORY.map((_, i) => { const s = $(`#sec-${i} .sec-body`); return s ? (s.innerText.match(/[\p{L}\p{N}’']+/gu) || []).length : 0; });
+  return `<div class="outline"><span class="hk">Sections</span><ul class="ol"><span class="ol-ind"></span>
+    ${STORY.map((s, i) => `<li data-ol="${i}"><button data-go="${i}"><span class="n">${i + 1}</span><span>${esc(s.title)}</span><span class="w">${counts[i]}</span></button></li>`).join("")}
+    </ul><button class="ol-add" data-act="add-sec">${I.plus} Add section</button></div>`;
+}
+function notesHTML() {
+  const w = words(), min = 250, max = 500, cap = 600;
+  let out = `<div class="card"><div class="note-title">Length for ages 3–5</div><p class="note-txt">${w < min ? "A little short — a few more moments would help." : w > max ? "On the long side for bedtime." : "Right in the sweet spot."}</p>
+    <div class="meter"><div class="band" style="left:${(min / cap) * 100}%;width:${((max - min) / cap) * 100}%"></div><div class="you" style="left:${Math.min(w / cap, 1) * 100}%"></div></div>
+    <div class="meter-l"><span>${w} words</span><span>${min}–${max}</span></div></div>`;
+  if (S.mark && /^leo$/i.test(S.mark.text.trim()))
+    out = `<div class="card"><div class="note-title">Leo is in your cast</div><p class="note-txt">Rename him everywhere — story, cast, page plan and title.</p>
+      <div class="field"><input placeholder="New name" aria-label="New name"/><button class="btn sm go" data-act="toast" data-msg="Renamed everywhere">Rename</button></div></div>` + out;
+  if (!S.factDismissed)
+    out = `<div class="card" data-fact><div class="card-top"><span class="tag" style="color:var(--cf)">Age differs</span><span class="spacer"></span><button class="head-x" data-act="dismiss-fact" aria-label="Dismiss">${I.x}</button></div>
+      <p class="note-txt" style="margin-top:6px">The story says <b>Leo is five</b>, the cast says <b>four</b>.</p>
+      <div class="acts"><button class="btn" data-act="toast" data-msg="Leo is five in the cast now">Make Leo 5</button><button class="btn" data-act="toast" data-msg="The guide will change the story to four">Story says 4</button></div></div>` + out;
+  return out;
+}
+function cardHTML(id) {
+  const k = kindOf(id), c = CHANGES[id], n = ORDER.indexOf(id) + 1, dec = S.decisions[id];
+  let diff;
+  if (k === "add") diff = `<div class="diff">${esc(c.after)}</div>`;
+  else if (k === "del") diff = `<div class="diff"><s>${esc(c.before.trim())}</s></div>`;
+  else if (k === "rw") diff = `<div class="diff"><div class="row"><span class="lbl">Was</span><span class="old">${esc(c.before)}</span></div><div class="row"><span class="lbl">Now</span><span>${esc(c.after)}</span></div></div>`;
+  else diff = `<div class="diff"><div class="row"><span class="lbl">Yours</span><span>${esc(c.mine)}</span></div><div class="row"><span class="lbl">Guide</span><span>${esc(c.after)}</span></div></div>`;
+  const acts = k === "cf"
+    ? `<button class="btn" data-dec="rejected">Keep mine</button><button class="btn go" data-dec="accepted">Use guide’s</button>`
+    : `<button class="btn" data-dec="rejected">${I.x} Reject</button><button class="btn go" data-dec="accepted">${I.check} Accept</button>`;
+  const why = k === "cf" ? "You changed this line while the guide was writing. Pick one." : c.reason;
+  return `<article class="card k-${k}${dec ? " done" : ""}" data-card="${id}" data-flip-id="${id}" tabindex="-1">
+    <div class="card-top"><span class="pin">${n}</span><span class="tag">${LABEL[k]}</span><span class="spacer"></span>
+      <span class="verdict">${dec === "accepted" ? I.check + " Accepted" : "Rejected"}</span>${dec ? `<button class="undo" data-undo="${id}">${I.undo}</button>` : ""}</div>
+    <p class="why">${esc(why)}</p>${diff}<div class="acts">${acts}</div></article>`;
+}
+function renderRail(animate = true) {
+  const old = $$(":scope > *", el.railLayer);
+  const wrap = document.createElement("div");
+  if (S.mode === "review") {
+    wrap.innerHTML = ORDER.map(cardHTML).join("");
+  } else if (S.mode === "revising") {
+    wrap.className = "rail-flow";
+    wrap.innerHTML = `<div class="skel-card"></div><div class="skel-card" style="height:150px"></div><div class="skel-card" style="height:96px"></div>`;
+  } else if (S.mode === "writing") {
+    wrap.className = "rail-flow";
+    wrap.innerHTML = `<div class="skel-card" style="height:150px"></div><div class="skel-card" style="height:96px"></div>`;
+  } else {
+    wrap.className = "rail-flow";
+    wrap.innerHTML = outlineHTML() + notesHTML();
+  }
+  const nodes = S.mode === "review" ? [...wrap.children] : [wrap];
+  if (S.mode === "review") nodes.forEach((n) => n.classList.add("anch"));
+  if (!animate) { el.railLayer.replaceChildren(...nodes); after(); return; }
+  gsap.to(old, { opacity: 0, x: 12, duration: d(0.22), ease: "power2.in", stagger: 0.03, onComplete: () => {
+    el.railLayer.replaceChildren(...nodes); after();
+    gsap.fromTo(S.mode === "review" ? nodes : nodes[0].children, { opacity: 0, x: 18 }, { opacity: 1, x: 0, duration: d(0.5), ease: "power3.out", stagger: 0.07, clearProps: "transform" });
+  }});
+  function after() { el.railLayer.style.transform = ""; el.railLayer.style.height = ""; if (S.mode === "review") layoutCards(); else spy(true); }
+}
+
+/* Anchor each change card beside its mark; push down on collision (comment-margin layout). */
+function layoutCards() {
+  if (S.mode !== "review" || narrow()) return;
+  const scR = el.scroller.getBoundingClientRect(), vR = el.railView.getBoundingClientRect();
+  const offset = vR.top - scR.top;
+  let floor = 10;
+  for (const id of ORDER) {
+    const card = $(`[data-card="${id}"]`, el.railLayer), anchor = $(`[data-chg="${id}"]`, el.page);
+    if (!card || !anchor) continue;
+    const y = anchor.getBoundingClientRect().top - scR.top + el.scroller.scrollTop - offset - 12;
+    const top = Math.max(y, floor);
+    card.style.top = `${top}px`;
+    floor = top + card.offsetHeight + 12;
+  }
+  el.railLayer.style.height = `${floor}px`;
+  // make sure the last card can be reached by scrolling the page
+  const need = floor + offset - el.page.offsetHeight;
+  el.page.style.paddingBottom = need > 0 ? `${120 + need}px` : "";
+}
+
+/* ───────────── Connectors (drawn every frame while reviewing) ───────────── */
+function syncLinks() {
+  if (S.mode !== "review" || narrow() || !el.railLayer.firstElementChild?.classList.contains("anch")) return;
+  el.railLayer.style.transform = `translateY(${-el.scroller.scrollTop}px)`;
+  const bR = el.body.getBoundingClientRect(), scR = el.scroller.getBoundingClientRect(), vR = el.railView.getBoundingClientRect();
+  // lines live in the gutter between the text and the rail, so they never cross words
+  const gutter = el.page.getBoundingClientRect().right - parseFloat(getComputedStyle(el.page).paddingRight) + 14;
+  for (const id of ORDER) {
+    const L = S.links[id]; if (!L) continue;
+    const pin = $(`[data-pin="${id}"]`, el.page), card = $(`[data-card="${id}"]`, el.railLayer);
+    if (!pin || !card) { L.el.style.opacity = 0; continue; }
+    const p = pin.getBoundingClientRect(), c = card.getBoundingClientRect();
+    const sx = Math.max(p.right + 3, gutter) - bR.left, sy = p.top + p.height / 2 - bR.top;
+    const ex = c.left - bR.left, ey = c.top + 21 - bR.top;
+    const k = Math.max(16, (ex - sx) * 0.5);
+    L.el.setAttribute("d", `M${sx},${sy} C${sx + k},${sy} ${ex - k},${ey} ${ex},${ey}`);
+    L.dot.setAttribute("cx", sx); L.dot.setAttribute("cy", sy);
+    const visible = p.top > scR.top + 4 && p.bottom < scR.bottom - 4 && c.top > vR.top - 10 && c.top < vR.bottom - 20;
+    L.dot.style.visibility = visible && L.p > 0.05 ? "visible" : "hidden";
+    const len = L.el.getTotalLength();
+    L.el.style.strokeDasharray = `${len * L.p} ${len + 10}`;
+    L.el.style.visibility = visible ? "visible" : "hidden";
+    L.dot.setAttribute("class", L.el.getAttribute("class"));
+  }
+}
+gsap.ticker.add(syncLinks);
+function newLink(id) {
+  const ns = "http://www.w3.org/2000/svg";
+  const p = document.createElementNS(ns, "path"), dot = document.createElementNS(ns, "circle");
+  p.setAttribute("class", `k-${kindOf(id)}`); dot.setAttribute("r", "3");
+  el.links.append(p, dot);
+  return { el: p, dot, p: 0 };
+}
+function buildLinks() {
+  el.links.innerHTML = ""; S.links = {};
+  for (const id of pending()) {
+    S.links[id] = newLink(id);
+  }
+}
+function drawLinks(delay = 0) {
+  ORDER.forEach((id, i) => S.links[id] && gsap.to(S.links[id], { p: 1, duration: d(0.6), ease: "power2.inOut", delay: delay + i * 0.08 }));
+}
+function dropLink(id) {
+  const L = S.links[id]; if (!L) return;
+  gsap.to(L, { p: 0, duration: d(0.35), ease: "power2.in", onComplete: () => { L.el.remove(); L.dot.remove(); delete S.links[id]; } });
+}
+
+/* ───────────── Status bar ───────────── */
+function statusHTML() {
+  if (S.mode === "writing") return `<div class="st-l"><span class="spin"></span>Writing your story — you can watch it arrive</div>`;
+  if (S.mode === "revising") return `<div class="st-l"><span class="spin"></span>The guide is revising · you can keep reading</div>`;
+  if (S.mode === "review") {
+    const total = ORDER.length, done = ORDER.length - pending().length;
+    const cf = S.conflict && !S.decisions.c4;
+    const i = Math.max(0, pending().indexOf(S.active));
+    return `<div class="st-l"><span class="prog">${ORDER.map((id) => `<i class="${S.decisions[id] === "accepted" ? "acc" : S.decisions[id] ? "rej" : ""}"></i>`).join("")}</span>
+      <span>${done} of ${total} reviewed</span></div>
+      <div class="st-r">
+        <span class="nav"><button class="btn sm ghost" data-nav="-1" aria-label="Previous change">${I.chev("l")}</button><button class="btn sm ghost" data-nav="1" aria-label="Next change">${I.chev("r")}</button></span>
+        <button class="btn sm ghost" data-act="reject-all">Reject all</button>
+        <button class="btn sm go" data-act="accept-all" ${cf ? "disabled" : ""}>${cf ? "Resolve 1 conflict" : `${I.check} Accept all`}</button></div>`;
+  }
+  const w = words(), ready = w > 3;
+  return `<div class="st-l"><span data-words>${w}</span> words <span class="ok">${ready ? I.check + " Ready to continue" : ""}</span></div>
+    <div class="st-r"><span class="narrow-only"><button class="btn sm ghost" data-act="sheet">Sections & notes</button></span>
+    <span class="kbd wide-only"><kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>↵</kbd> split section</span></div>`;
+}
+let statusKey = "";
+function renderStatus(animate = true) {
+  const key = S.mode;
+  const html = statusHTML();
+  if (key === statusKey) { $(".slot", el.status).innerHTML = html; return; }
+  statusKey = key;
+  const old = $(".slot", el.status), next = document.createElement("div");
+  next.className = "slot"; next.innerHTML = html;
+  if (!animate || !old) { el.status.replaceChildren(next); return; }
+  next.style.position = "absolute"; next.style.inset = "0 16px 0 28px";
+  el.status.appendChild(next);
+  gsap.fromTo(next, { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: d(0.35), ease: "power3.out", delay: 0.05, onComplete: () => { next.style.position = ""; next.style.inset = ""; } });
+  gsap.to(old, { opacity: 0, y: -14, duration: d(0.22), ease: "power2.in", onComplete: () => old.remove() });
+}
+
+/* ───────────── Mode transitions ───────────── */
+function render(animate = true) { renderPage(); renderHead(animate); renderRail(animate); renderStatus(animate); closePop(); }
+
+function enterReview() {
+  S.mode = "review"; S.decisions = {};
+  renderHead(); renderStatus();
+  // page: same text, same place — the marks ink in
+  renderPage();
+  const marks = $$(".chg ins, .chg del, .chg .cf", el.page);
+  gsap.fromTo(marks, { backgroundSize: "0% 100%" }, { backgroundSize: "100% 100%", duration: d(0.7), ease: "power2.inOut", stagger: 0.12 });
+  gsap.fromTo($$(".chg .pin", el.page), { scale: 0 }, { scale: 1, duration: d(0.4), ease: "back.out(2.4)", stagger: 0.12, delay: 0.25 });
+  buildLinks();
+  renderRail(true);
+  drawLinks(0.55);
+  S.active = null;
+}
+function enterRevising() {
+  S.mode = "revising"; S.error = false;
+  render();
+  const scope = S.mark ? $$("mark.marked", el.page).map((m) => m.closest("p")) : $$(".sec-body p", el.page);
+  scope.forEach((p) => p.classList.add("in-scope"));
+  el.page.classList.toggle("scoped", Boolean(S.mark));
+}
+function leaveReview() {
+  ORDER.forEach((id) => (S.applied[id] = S.decisions[id] ?? "rejected"));
+  const kept = ORDER.filter((id) => S.decisions[id] === "accepted").length;
+  ORDER.forEach(dropLink);
+  S.mode = "edit"; S.mark = null; S.active = null;
+  el.page.style.paddingBottom = "";
+  renderPage(); renderHead(); renderRail(); renderStatus();
+  toast(kept ? `${kept} change${kept > 1 ? "s" : ""} kept · undo with ⌘Z` : "Story left as it was");
+  say(kept ? `Done — I kept ${kept} change${kept > 1 ? "s" : ""}. Anything else?` : "Okay, I left the story as it was.");
+}
+
+/* ───────────── Decisions ───────────── */
+function decide(id, dec) {
+  if (S.mode !== "review" || S.decisions[id]) return;
+  const span = $(`[data-chg="${id}"]`, el.page), k = kindOf(id), c = CHANGES[id];
+  const finalText = dec === "accepted" ? c.after : baseText(id);
+  const tl = gsap.timeline({ onComplete: () => {
+    span.removeAttribute("class"); span.setAttribute("data-done", ""); span.textContent = finalText; layoutCards();
+  }});
+  const pin = $(".pin", span);
+  tl.to(pin, { scale: 0, duration: d(0.2), ease: "back.in(2)" });
+  const ins = $("ins, .cf", span), del = $("del", span);
+  if ((k === "add" && dec === "rejected") || (k === "del" && dec === "accepted")) {
+    // the words go away: fold their width to nothing, then the line reflows
+    const node = ins || del; node.classList.add("collapse");
+    tl.to(node, { width: 0, opacity: 0, paddingLeft: 0, paddingRight: 0, duration: d(0.45), ease: "power3.inOut" }, "<");
+  } else if ((k === "add" && dec === "accepted") || (k === "rw" && dec === "accepted") || (k === "cf" && dec === "rejected")) {
+    // the words stay: the tint lifts off them
+    tl.to(ins, { backgroundSize: "0% 100%", backgroundPosition: "100% 0", duration: d(0.5), ease: "power2.inOut" }, "<");
+  } else if (k === "del" && dec === "rejected") {
+    tl.to(del, { backgroundSize: "0% 100%", backgroundPosition: "100% 0", textDecorationColor: "rgba(194,71,59,0)", color: "#14163a", duration: d(0.5), ease: "power2.inOut" }, "<");
+  } else {
+    // the words swap back (rewrite rejected / conflict → guide's)
+    tl.to(ins, { opacity: 0, duration: d(0.2) }, "<").add(() => { ins.textContent = finalText; })
+      .to(ins, { opacity: 1, backgroundSize: "0% 100%", duration: d(0.4), ease: "power2.out" });
+  }
+  S.decisions[id] = dec;
+  dropLink(id);
+  // the card folds into a one-line verdict; cards below slide up (Flip)
+  if ($(`[data-card="${id}"]`, el.railLayer)) reflowCards(id);
+  renderHead(); renderStatus();
+  if (!el.pop.hidden) { const nxt = pending()[0]; nxt ? openPop(nxt) : closePop(); }
+  if (!pending().length) gsap.delayedCall(RM ? 0.2 : 1.1, leaveReview);
+}
+function undo(id) {
+  if (S.mode !== "review") return;
+  delete S.decisions[id];
+  const span = $(`[data-chg="${id}"]`, el.page);
+  span.removeAttribute("data-done"); span.className = `chg k-${kindOf(id)}`; span.innerHTML = changeInner(id);
+  gsap.fromTo($("ins, del, .cf", span), { backgroundSize: "0% 100%" }, { backgroundSize: "100% 100%", duration: d(0.5), ease: "power2.out" });
+  S.links[id] = newLink(id);
+  reflowCards(id, id);
+  drawLinks(0.2);
+  renderHead(); renderStatus();
+}
+/* Re-render one card (open ↔ folded) and let the others glide to their new places. */
+function reflowCards(id, focusAfter) {
+  focusChange(null);
+  const state = Flip.getState($$("[data-card]", el.railLayer));
+  $(`[data-card="${id}"]`, el.railLayer).outerHTML = cardHTML(id);
+  $(`[data-card="${id}"]`, el.railLayer).classList.add("anch");
+  layoutCards();
+  Flip.from(state, {
+    targets: $$("[data-card]", el.railLayer), duration: d(0.5), ease: "power3.out", simple: true,
+    onComplete: () => { gsap.set($$("[data-card]", el.railLayer), { clearProps: "transform" }); focusChange(focusAfter ?? pending()[0] ?? null, false); },
+  });
+}
+function decideAll(dec) { pending().forEach((id, i) => gsap.delayedCall(RM ? 0 : i * 0.12, () => decide(id, dec))); }
+
+/* ───────────── Focus: mark ↔ pin ↔ line ↔ card light up together ───────────── */
+function focusChange(id, scroll = true) {
+  S.active = id;
+  $$(".chg.on, .card.on", el.editor).forEach((n) => n.classList.remove("on"));
+  Object.values(S.links).forEach((L) => L.el.classList.remove("on"));
+  if (!id) return;
+  $(`.chg[data-chg="${id}"]`, el.page)?.classList.add("on");
+  $(`[data-card="${id}"]`, el.railLayer)?.classList.add("on");
+  S.links[id]?.el.classList.add("on");
+  if (scroll) scrollToEl($(`[data-chg="${id}"]`, el.page));
+}
+let autoScroll = false;
+function scrollToEl(node, offset = 0.35, onDone) {
+  if (!node) return;
+  const sR = el.scroller.getBoundingClientRect(), r = node.getBoundingClientRect();
+  const target = el.scroller.scrollTop + r.top - sR.top - el.scroller.clientHeight * offset;
+  autoScroll = true;
+  gsap.to(el.scroller, { scrollTop: Math.max(0, target), duration: d(0.6), ease: "power3.inOut", onComplete: () => { autoScroll = false; onDone?.(); } });
+}
+
+/* Narrow: a pin opens its card right under the mark */
+function openPop(id) {
+  const span = $(`[data-chg="${id}"]`, el.page); if (!span) return closePop();
+  focusChange(id, false);
+  closePop();
+  scrollToEl(span, 0.25, () => showPop(id, span));
+}
+function showPop(id, span) {
+  el.pop.innerHTML = cardHTML(id); el.pop.hidden = false;
+  const sR = el.scroller.getBoundingClientRect(), r = span.getBoundingClientRect();
+  const left = Math.min(Math.max(12, r.left - sR.left - 40), el.scroller.clientWidth - el.pop.offsetWidth - 12);
+  el.pop.style.left = `${left}px`; el.pop.style.top = `${r.bottom - sR.top + el.scroller.scrollTop + 8}px`;
+  gsap.fromTo(el.pop, { opacity: 0, y: -6, scale: 0.98 }, { opacity: 1, y: 0, scale: 1, duration: d(0.28), ease: "power3.out" });
+}
+function closePop() { el.pop.hidden = true; el.pop.innerHTML = ""; }
+
+/* ───────────── Marking a passage (selection) ───────────── */
+function applyMarkToDom() {
+  const walker = document.createTreeWalker(el.page, NodeFilter.SHOW_TEXT);
+  let n; while ((n = walker.nextNode())) {
+    const i = n.data.indexOf(S.mark.text);
+    if (i >= 0 && n.parentElement.closest(".sec-body")) {
+      const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + S.mark.text.length);
+      const m = document.createElement("mark"); m.className = "marked"; r.surroundContents(m); return m;
+    }
+  }
+}
+function clearMarkDom() { $$("mark.marked", el.page).forEach((m) => m.replaceWith(...m.childNodes)); }
+function setMark(text) {
+  clearMarkDom();
+  S.mark = text ? { text } : null;
+  if (S.mark) { const m = applyMarkToDom(); m && gsap.from(m, { backgroundColor: "rgba(139,92,246,.35)", duration: d(0.6) }); }
+  renderHead(); if (S.mode === "edit") renderRail();
+}
+el.page.addEventListener("mouseup", () => {
+  if (S.mode !== "edit") return;
+  const sel = getSelection(); if (!sel.rangeCount) return;
+  const r = sel.getRangeAt(0), text = sel.toString().trim();
+  if (!text || text.length < 2 || !r.startContainer.parentElement.closest(".sec-body") || r.startContainer !== r.endContainer) return;
+  const m = document.createElement("mark"); m.className = "marked";
+  clearMarkDom(); try { r.surroundContents(m); } catch { return; }
+  sel.removeAllRanges();
+  S.mark = { text }; renderHead(); renderRail();
+});
+
+/* ───────────── Scroll spy (outline indicator glides) ───────────── */
+function spy(instant) {
+  if (S.mode !== "edit") return;
+  const sR = el.scroller.getBoundingClientRect();
+  let here = 0;
+  $$(".sec", el.page).forEach((s, i) => { if (s.getBoundingClientRect().top - sR.top < sR.height * 0.3) here = i; });
+  $$(".sec", el.page).forEach((s, i) => s.classList.toggle("here", i === here));
+  const li = $(`[data-ol="${here}"]`, el.railLayer), ind = $(".ol-ind", el.railLayer);
+  $$("[data-ol]", el.railLayer).forEach((x) => x.classList.toggle("here", x === li));
+  if (li && ind) gsap.to(ind, { top: li.offsetTop + 8, height: li.offsetHeight - 16, duration: d(instant ? 0 : 0.4), ease: "power3.out" });
+}
+el.scroller.addEventListener("scroll", () => { spy(); if (!autoScroll && !el.pop.hidden) closePop(); }, { passive: true });
+
+/* ───────────── Events ───────────── */
+el.editor.addEventListener("click", (e) => {
+  const t = e.target.closest("button, [data-chg]"); if (!t) return;
+  const card = t.closest("[data-card]");
+  if (t.dataset.dec) return decide(card.dataset.card, t.dataset.dec);
+  if (t.dataset.undo) return undo(t.dataset.undo);
+  if (t.dataset.pin || (t.dataset.chg && S.mode === "review" && !t.hasAttribute("data-done"))) {
+    const id = t.dataset.pin || t.dataset.chg;
+    if (narrow()) return openPop(id);
+    focusChange(id, false); return;
+  }
+  if (t.dataset.go) { scrollToEl($(`#sec-${t.dataset.go}`), 0.02); el.sheet.classList.remove("open"); return; }
+  if (t.dataset.nav) {
+    const list = pending(); if (!list.length) return;
+    const i = list.indexOf(S.active), next = list[(i + Number(t.dataset.nav) + list.length) % list.length];
+    return narrow() ? openPop(next) : focusChange(next);
+  }
+  if (t.dataset.more) return toast("Split at cursor · Merge with next · Remove if empty");
+  switch (t.dataset.act) {
+    case "clear-mark": return setMark(null);
+    case "clear-error": S.error = false; return renderHead();
+    case "dismiss-fact": {
+      const f = $("[data-fact]", el.railLayer);
+      S.factDismissed = true;
+      return gsap.to(f, { opacity: 0, height: 0, paddingTop: 0, paddingBottom: 0, marginBottom: -12, duration: d(0.35), ease: "power3.inOut", onComplete: () => f.remove() });
+    }
+    case "accept-all": return decideAll("accepted");
+    case "reject-all": return decideAll("rejected");
+    case "add-sec": return toast("A new empty section appears after the one you’re in");
+    case "toast": return toast(t.dataset.msg);
+    case "sheet": el.sheet.innerHTML = `<div class="rail-flow">${outlineHTML()}${notesHTML()}</div>`; el.sheet.classList.toggle("open"); return;
+  }
+});
+el.railLayer.addEventListener("mouseover", (e) => { const c = e.target.closest("[data-card]"); if (c && S.mode === "review" && !c.classList.contains("done")) focusChange(c.dataset.card, false); });
+el.page.addEventListener("mouseover", (e) => { const c = e.target.closest(".chg"); if (c && S.mode === "review") focusChange(c.dataset.chg, false); });
+el.page.addEventListener("input", () => { renderHead(false); renderStatus(false); $$("[data-ol] .w", el.railLayer).forEach((w, i) => (w.textContent = (($(`#sec-${i} .sec-body`)?.innerText ?? "").match(/[\p{L}\p{N}’']+/gu) || []).length)); });
+document.addEventListener("keydown", (e) => {
+  if (S.mode !== "review" || e.target.closest("[contenteditable], input")) return;
+  const list = pending(); if (!list.length) return;
+  const i = list.indexOf(S.active);
+  if (e.key === "ArrowDown" || e.key === "j") { e.preventDefault(); const n = list[(i + 1) % list.length]; narrow() ? openPop(n) : focusChange(n); }
+  if (e.key === "ArrowUp" || e.key === "k") { e.preventDefault(); const n = list[(i - 1 + list.length) % list.length]; narrow() ? openPop(n) : focusChange(n); }
+  if ((e.key === "a" || e.key === "r") && S.active) decide(S.active, e.key === "a" ? "accepted" : "rejected");
+});
+el.railView.addEventListener("scroll", () => (el.railView.scrollTop = 0));
+new ResizeObserver(() => { layoutCards(); spy(true); }).observe(el.editor);
+
+/* ───────────── Chat (the only place you ask for changes) ───────────── */
+function say(text, who = "guide") {
+  const m = document.createElement("div"); m.className = `msg ${who}`; m.textContent = text;
+  $("#chatLog").appendChild(m); $("#chatLog").scrollTop = 1e6;
+  gsap.from(m, { opacity: 0, y: 8, duration: d(0.25), ease: "power2.out" });
+}
+function ask(text) {
+  if (S.mode === "review" || S.mode === "revising") return;
+  S.instruction = text; S.applied = {}; say(text, "me");
+  setTimeout(() => say(S.mark ? "On it — just the part you marked. I’ll show each change on the page." : "On it. I’ll show each change right on the page."), 350);
+  enterRevising();
+  setTimeout(() => { if (S.mode !== "revising") return; enterReview(); say("I’ve marked 4 changes. Accept or reject each one beside the story."); }, RM ? 600 : 2600);
+}
+$("#composer").addEventListener("submit", (e) => { e.preventDefault(); const v = $("#composerInput").value.trim(); if (!v) return; $("#composerInput").value = ""; ask(v); });
+$("#play").addEventListener("click", () => {
+  setScenario("edit");
+  if (narrow()) return ask("Make Leo’s feelings clearer");
+  const inp = $("#composerInput"), txt = "Make Leo’s feelings clearer"; inp.value = ""; inp.focus();
+  const o = { n: 0 };
+  gsap.to(o, { n: txt.length, duration: d(1.1), ease: "none", onUpdate: () => (inp.value = txt.slice(0, Math.round(o.n))), onComplete: () => setTimeout(() => { inp.value = ""; ask(txt); }, 250) });
+});
+
+/* ───────────── Prototype scenario switcher ───────────── */
+function setScenario(name) {
+  gsap.globalTimeline.getChildren().forEach((t) => t.kill());
+  autoScroll = false;
+  gsap.set(el.toast, { opacity: 0, y: 0 });
+  [el.railHead, el.status].forEach((c) => { const s = $$(".slot", c); s.slice(0, -1).forEach((x) => x.remove()); s.at(-1)?.removeAttribute("style"); });
+  ORDER.forEach((id) => { if (S.links[id]) { S.links[id].el.remove(); S.links[id].dot.remove(); delete S.links[id]; } });
+  Object.assign(S, { conflict: false, error: false, decisions: {}, applied: {}, mark: null, active: null, factDismissed: false });
+  el.page.style.paddingBottom = ""; el.page.classList.remove("scoped"); el.sheet.classList.remove("open");
+  $$("#stateBtns button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.state === name));
+  switch (name) {
+    case "edit": S.mode = "edit"; render(); break;
+    case "marked": S.mode = "edit"; render(); setMark("Leo looked at the tall block roof."); break;
+    case "writing": S.mode = "writing"; render(); break;
+    case "revising": S.mode = "edit"; renderPage(); S.mark = { text: "Leo looked at the tall block roof." }; enterRevising(); break;
+    case "review": S.mode = "edit"; render(false); enterReview(); break;
+    case "conflict": S.conflict = true; S.mode = "edit"; render(false); enterReview(); break;
+    case "error": S.mode = "edit"; S.error = true; render(); break;
+  }
+}
+$$("#stateBtns button").forEach((b) => b.addEventListener("click", () => setScenario(b.dataset.state)));
+$$("#widthBtns button").forEach((b) => b.addEventListener("click", () => {
+  $$("#widthBtns button").forEach((x) => x.setAttribute("aria-pressed", x === b));
+  el.stage.dataset.width = b.dataset.width; closePop();
+  requestAnimationFrame(() => { layoutCards(); spy(true); });
+}));
+function toast(msg) {
+  el.toast.textContent = msg;
+  gsap.timeline().to(el.toast, { opacity: 1, y: -6, duration: d(0.25), ease: "power2.out" }).to(el.toast, { opacity: 0, y: 0, duration: d(0.3), delay: 2 });
+}
+
+setScenario("edit");
+</script>
+</body>
+</html>
