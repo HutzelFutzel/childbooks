@@ -38,26 +38,28 @@ export const WellCard = forwardRef<
         data-tone={tone}
         onPointerDownCapture={notePress}
         onKeyDownCapture={notePress}
-        className={cn(
-          "relative w-full overflow-hidden rounded-[20px] rounded-tr-none bg-[linear-gradient(180deg,#fff_0%,#fffdf9_100%)] py-3.5 pr-3.5 pl-[18px] sm:py-4 sm:pr-4 sm:pl-5",
-          "shadow-[0_18px_40px_-18px_rgba(20,22,58,0.18),0_4px_10px_-4px_rgba(20,22,58,0.06),0_0_0_1px_rgba(20,22,58,0.07),inset_0_1px_0_rgba(255,255,255,0.95)]",
-          className,
-        )}
+        className={cn("relative w-full", className)}
         {...rest}
       >
-        {/* The coloured edge */}
-        <span aria-hidden className={cn("absolute inset-y-3 left-0 w-[3px] rounded-r-full bg-linear-to-b", EDGE[tone])} />
-        {/* The folded corner */}
-        <span aria-hidden className="pointer-events-none absolute top-0 right-0 size-5">
-          <span className="absolute inset-0 bg-canvas [clip-path:polygon(0_0,100%_0,100%_100%)]" />
+        {/* The paper: its own layer, so the shadow (a drop-shadow, which follows
+            the cut corner) never filters the content, and the corner is truly
+            see-through on any background. */}
+        <span
+          aria-hidden
+          className="pointer-events-none absolute inset-0 [filter:drop-shadow(0_12px_18px_rgba(20,22,58,0.09))_drop-shadow(0_2px_3px_rgba(20,22,58,0.06))_drop-shadow(0_0_0.5px_rgba(20,22,58,0.45))]"
+        >
+          <span className="absolute inset-0 rounded-[20px] bg-[linear-gradient(180deg,#fff_0%,#fffdf9_100%)] [clip-path:polygon(0_0,calc(100%_-_20px)_0,100%_20px,100%_100%,0_100%)]" />
+          {/* The folded flap under the cut corner */}
           <span
             className={cn(
-              "absolute inset-0 rounded-bl-[6px] bg-linear-to-br shadow-[-1px_1px_2px_rgba(20,22,58,0.12)] [clip-path:polygon(0_0,0_100%,100%_100%)]",
+              "absolute top-0 right-0 size-5 rounded-bl-[6px] bg-linear-to-br [clip-path:polygon(0_0,0_100%,100%_100%)]",
               CORNER[tone],
             )}
           />
+          {/* The coloured edge */}
+          <span className={cn("absolute inset-y-3 left-0 w-[3px] rounded-r-full bg-linear-to-b", EDGE[tone])} />
         </span>
-        {children}
+        <div className="relative py-3.5 pr-3.5 pl-[18px] sm:py-4 sm:pr-4 sm:pl-5">{children}</div>
       </motion.section>
     );
   },
