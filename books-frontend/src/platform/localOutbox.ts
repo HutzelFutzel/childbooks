@@ -27,9 +27,27 @@ function done(tx: IDBTransaction): Promise<void> {
   });
 }
 
+/**
+ * How long opening the database may take. `indexedDB.open` can stay pending with no event at all
+ * (another tab mid-upgrade or deleting it, a wedged backing store after a crash), and the library
+ * waits on this read before it shows — so a stuck open must fail rather than hang the studio.
+ */
+const OPEN_TIMEOUT_MS = 4000;
+
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const open = indexedDB.open(DB_NAME, 1);
+    const timer = setTimeout(() => {
+      reject(new Error("outbox database open timed out"));
+      // If it opens after all, let it go: the next call opens again.
+      open.onsuccess = () => open.result.close();
+    }, OPEN_TIMEOUT_MS);
+    const settle = <A extends unknown[]>(fn: (...args: A) => void) => (...args: A) => {
+      clearTimeout(timer);
+      fn(...args);
+    };
+    resolve = settle(resolve);
+    reject = settle(reject);
     open.onupgradeneeded = () => {
       const db = open.result;
       if (!db.objectStoreNames.contains(STORE)) {

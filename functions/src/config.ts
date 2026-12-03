@@ -2,15 +2,27 @@
  * Backend runtime config.
  *
  * Reuses the SAME env -> typed config mapping the repo already defines in
- * `books-frontend/src/core/config/serverEnv.ts`, fed from `process.env`. When
- * deployed, the secrets declared in `secrets.ts` are injected into
- * `process.env`; in the emulator they come from `functions/.env.local` /
- * `functions/.secret.local`.
+ * `books-frontend/src/core/config/serverEnv.ts`. Plain settings come from
+ * `process.env`; every name in the secret registry is answered by the runtime
+ * secret store instead (Secret Manager in the cloud, `functions/.env.local`
+ * under the emulator) — see `secretStore.ts`.
  */
-import { loadServerConfig, type ServerConfig } from "../../books-frontend/src/core/config/serverEnv";
+import { loadServerConfig, type EnvBag, type ServerConfig } from "../../books-frontend/src/core/config/serverEnv";
 import { cachedRuntimeEnv } from "./runtimeConfig";
+import { isSecretName } from "./secretRegistry";
+import { getSecret } from "./secretStore";
+
+/** `process.env`, except that secret names resolve through the secret store. */
+function envWithSecrets(): EnvBag {
+  return new Proxy(process.env as EnvBag, {
+    get(target, key) {
+      if (typeof key === "string" && isSecretName(key)) return getSecret(key);
+      return typeof key === "string" ? target[key] : undefined;
+    },
+  });
+}
 
 export function serverConfig(): ServerConfig {
   const override = cachedRuntimeEnv();
-  return loadServerConfig(process.env as Record<string, string | undefined>, override ? { envOverride: override } : {});
+  return loadServerConfig(envWithSecrets(), override ? { envOverride: override } : {});
 }

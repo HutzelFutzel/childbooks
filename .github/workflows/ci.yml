@@ -86,6 +86,12 @@ jobs:
       - name: Check coupon invariants
         run: yarn check:coupons
 
+      # Secrets: nothing reads one around the runtime store, every registered
+      # secret reaches the header/URL/signature it's for, no status, log or audit
+      # line carries a value, and the admin API refuses every unsafe write.
+      - name: Check secret invariants
+        run: yarn check:secrets
+
       # What typechecking can't see in the Chat studio: the settings document's
       # defaults and normalization, the engine, the interpreter's contract and the
       # rest of the guide's offline checks.

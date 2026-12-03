@@ -423,9 +423,13 @@ export function mapCostToQuote(json: LuluCostResponse, shippingLevel: string): Q
     0,
   );
   const addressValidation = mapAddressValidation(json.shipping_address);
+  const lineItems = (json.line_item_costs ?? []).map((c) =>
+    money(Number(c.total_cost_excl_tax ?? 0).toFixed(2), c.currency ?? currency),
+  );
   return {
     shippingMethod: shippingLevel,
     items: money(itemsExcl.toFixed(2), currency),
+    ...(lineItems.length > 0 ? { lineItems } : {}),
     shipping: money(json.shipping_cost?.total_cost_excl_tax, json.shipping_cost?.currency ?? currency),
     shipments: [{ cost: money(json.shipping_cost?.total_cost_excl_tax, currency) }],
     ...(addressValidation ? { addressValidation } : {}),

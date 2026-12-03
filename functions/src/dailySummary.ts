@@ -28,7 +28,6 @@ import { onSchedule } from "./runtimeTriggers";
 import { logger } from "firebase-functions/v2";
 import { getFirestore } from "firebase-admin/firestore";
 import { ensureAdmin } from "./storage";
-import { SLACK_WEBHOOK_URL } from "./secrets";
 import { getAdminSettings } from "./adminSettings";
 import { computeOverview, computeFunnel } from "./analytics";
 import { financeSummary } from "./finance";
@@ -464,7 +463,6 @@ export const sendDailySummary = onSchedule(
     schedule: "0 20 * * *",
     timeZone: "UTC",
     timeoutSeconds: 120,
-    secrets: [SLACK_WEBHOOK_URL],
   },
   async () => {
     ensureAdmin();
