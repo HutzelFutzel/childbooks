@@ -2,191 +2,78 @@
 
 import { useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowDownLeft, Loader2, Plus, Sparkles } from "lucide-react";
+import { BookOpen, Gift, ImageIcon, Loader2, Plus, Sparkles, UserRound } from "lucide-react";
 import { toast } from "sonner";
-import { packTotalSparks } from "../../core/config/sparks";
-import { CheckoutPriceChangedError, buySparkPack } from "../../platform/payments";
+import { packTotalSparks, type SparksLedgerEntry } from "../../core/config/sparks";
+import { CheckoutPriceChangedError, buySparkGift, buySparkPack } from "../../platform/payments";
 import { fromMinorUnits, type DigitalQuoteView } from "../../core/billing/printQuote";
 import { useAppConfigStore } from "../../state/appConfigStore";
 import { useAuthStore } from "../../state/authStore";
 import { useSparksStore } from "../../state/sparksStore";
 import { AnimatedNumber } from "../components/AnimatedNumber";
-import { Button } from "../components/Button";
 import { gsap, prefersReducedMotion, useGSAP } from "../lib/gsap";
+import { cn } from "../lib/cn";
 import { PackCouponBox } from "../checkout/PackCouponBox";
 import { OffersBlock } from "../layout/OffersBlock";
 import { CouponsBlock } from "../layout/CouponsBlock";
+import { useImageActionRange } from "../layout/SparkCost";
+import { labelFor } from "../layout/SparksBadge";
 import { fmtMoney } from "../admin/tabs/products/parts";
+import { SheetSection } from "./parts";
 
+/** "2.4¢" — what one Spark costs in a pack, in the currency's small unit. */
+function perSpark(price: number, total: number, currency: string): string | null {
+  if (total <= 0) return null;
+  const minor = (price / total) * 100;
+  if (currency === "USD") return `${minor.toFixed(1)}¢`;
+  if (currency === "GBP") return `${minor.toFixed(1)}p`;
+  if (currency === "EUR") return `${minor.toFixed(1)} ct`;
+  return null;
+}
+
+/**
+ * The Sparks chapter: the balance (and what it's good for), one way to add
+ * more — pick a pack, say who it's for, one button that states the charge —
+ * and the history written as what actually happened, a day at a time.
+ * Same purchase rules as the studio wallet.
+ */
 export function SparksAccountContent() {
   const balance = useSparksStore((s) => s.balance);
   const loading = useSparksStore((s) => s.loading);
   const ledger = useSparksStore((s) => s.ledger);
-  const sparks = useAppConfigStore((s) => s.sparks);
-  const currency = useAppConfigStore((s) => s.pricingSettings.baseCurrency);
   const accessLevel = useAuthStore((s) => s.accessLevel);
-  const [busy, setBusy] = useState<string | null>(null);
+  const pageRange = useImageActionRange("pageIllustration");
+  const pageEstimate = pageRange?.maxSparks ?? 0;
 
-  const packs = sparks.packs
-    .filter((pack) => pack.active)
-    .slice()
-    .sort((a, b) => a.sortOrder - b.sortOrder);
-
-  // Per pack, because a code is quoted against the price it will come off:
-  // packs are priced far apart, so a code with a minimum spend qualifies on the
-  // big one and not the small one, and one shared box would quote the wrong
-  // saving for every row but the one it was typed under. A pack with no code has
-  // no entry: it is priced by the server the moment it is bought.
-  const [quotes, setQuotes] = useState<Record<string, DigitalQuoteView | null>>({});
-  const [resets, setResets] = useState<Record<string, number>>({});
-
-  const buy = async (packId: string) => {
-    setBusy(packId);
-    const quote = quotes[packId] ?? null;
-    try {
-      const { url } = await buySparkPack(
-        packId,
-        currency,
-        quote?.discount?.code ?? undefined,
-        undefined,
-        undefined,
-        quote?.quoteId,
-      );
-      window.location.href = url;
-    } catch (error) {
-      if (error instanceof CheckoutPriceChangedError) {
-        // The price that was shown no longer holds; drop it so the next one is fresh.
-        setQuotes((prev) => ({ ...prev, [packId]: null }));
-        setResets((prev) => ({ ...prev, [packId]: (prev[packId] ?? 0) + 1 }));
-      }
-      toast.error(error instanceof Error ? error.message : "Could not start checkout.");
-      setBusy(null);
-    }
-  };
+  const outOf = !loading && balance <= 0;
+  const runningLow = !loading && !outOf && pageEstimate > 0 && balance < pageEstimate;
+  const note = outOf
+    ? "You're out of Sparks — add some below to keep illustrating."
+    : runningLow
+      ? "Running low — not quite enough for another page."
+      : null;
 
   return (
-    <div className="space-y-10">
-      <BalanceCard balance={balance} loading={loading} showMembership={accessLevel === "full"} />
+    <div className="space-y-12">
+      <BalanceCard
+        balance={balance}
+        loading={loading}
+        pagesLeft={pageEstimate > 0 && balance > 0 ? Math.floor(balance / pageEstimate) : null}
+        note={note}
+        showMembership={accessLevel === "full"}
+      />
 
-      <OffersBlock open />
-      <CouponsBlock open />
+      {accessLevel === "full" && <OffersBlock open />}
+      {accessLevel === "full" && <CouponsBlock open />}
 
-      <section id="top-up" className="scroll-mt-24">
-        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-          <h2 className="font-editorial text-[1.4rem] font-semibold tracking-[-0.01em] text-ink-900">Top up</h2>
-          <p className="text-sm text-ink-500">One-time packs never expire.</p>
-        </div>
+      <TopUp pageEstimate={pageEstimate} />
 
-        {accessLevel !== "full" ? (
-          <p className="mt-4 rounded-2xl bg-brand-50 px-4 py-3 text-sm text-brand-800">
-            Verify your account to purchase Sparks.
-          </p>
-        ) : packs.length === 0 ? (
-          <p className="mt-4 text-sm text-ink-500">No top-up packs are available right now.</p>
-        ) : (
-          <>
-            <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-              {packs.map((pack) => {
-                const raw = pack.prices[currency];
-                const price = typeof raw === "number" && raw > 0 ? raw : null;
-                const quote = quotes[pack.id] ?? null;
-                // What the button says is what is charged: the quote's total when
-                // there is one, the list price otherwise.
-                const shown = quote ? fromMinorUnits(quote.lines.totalMinor, quote.lines.currency) : price;
-                return (
-                  <div
-                    key={pack.id}
-                    data-pack
-                    className="group flex flex-col rounded-[6px_20px_20px_6px] border border-ink-200/80 border-l-[6px] border-l-magic-300 bg-white p-5 transition-[transform,box-shadow,border-color] duration-300 hover:-translate-y-0.5 hover:border-l-magic-500 hover:shadow-soft"
-                  >
-                    <p className="flex flex-wrap items-baseline gap-x-2 font-editorial text-[1.75rem] leading-none font-semibold tracking-[-0.01em] text-ink-900">
-                      {packTotalSparks(pack).toLocaleString()}
-                      <span className="font-sans text-sm font-medium tracking-normal text-ink-500">Sparks</span>
-                    </p>
-                    <p className="mt-2 flex flex-wrap items-center gap-2 text-[13px] text-ink-500">
-                      {pack.label}
-                      {pack.bonusSparks > 0 && (
-                        <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">
-                          +{pack.bonusSparks.toLocaleString()} bonus
-                        </span>
-                      )}
-                    </p>
-                    {price !== null && (
-                      <PackCouponBox
-                        className="mt-3"
-                        packId={pack.id}
-                        currency={currency}
-                        resetKey={resets[pack.id] ?? 0}
-                        onQuote={(next) => setQuotes((prev) => ({ ...prev, [pack.id]: next }))}
-                      />
-                    )}
-                    <div className="mt-auto pt-5">
-                      <Button
-                        className="w-full"
-                        variant="secondary"
-                        leftIcon={busy === pack.id ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
-                        disabled={busy !== null || price === null}
-                        onClick={() => void buy(pack.id)}
-                      >
-                        {shown !== null ? fmtMoney(shown, currency) : "Unavailable"}
-                      </Button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-            <p className="mt-3 text-xs text-ink-500">Sales tax, if any, is added at payment.</p>
-          </>
-        )}
-      </section>
-
-      <section>
-        <h2 className="font-editorial text-[1.4rem] font-semibold tracking-[-0.01em] text-ink-900">Activity</h2>
-        {ledger.length === 0 ? (
-          <p className="mt-3 font-hand text-xl text-ink-500">Your Spark activity will appear here.</p>
-        ) : (
-          <ol className="mt-3">
-            {ledger.slice(0, 50).map((entry) => {
-              const earned = entry.amount >= 0;
-              return (
-                <li
-                  key={entry.id}
-                  className="flex items-center gap-3.5 border-b border-dashed border-ink-200 py-3.5 text-sm last:border-b-0"
-                >
-                  <span
-                    className={
-                      earned
-                        ? "flex size-8 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-600"
-                        : "flex size-8 shrink-0 items-center justify-center rounded-full bg-magic-50 text-magic-600"
-                    }
-                  >
-                    {earned ? <ArrowDownLeft className="size-4" /> : <Sparkles className="size-3.5" />}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate font-medium text-ink-800">
-                      {sparkActivityLabel(entry.type, entry.reason)}
-                    </span>
-                    {entry.at > 0 && <span className="block text-xs text-ink-500">{formatWhen(entry.at)}</span>}
-                  </span>
-                  <span
-                    className={
-                      earned
-                        ? "font-semibold text-emerald-700 tabular-nums"
-                        : "font-medium text-ink-600 tabular-nums"
-                    }
-                  >
-                    {earned ? "+" : "\u2212"}
-                    {Math.abs(entry.amount).toLocaleString()}
-                  </span>
-                </li>
-              );
-            })}
-          </ol>
-        )}
-      </section>
+      <Activity ledger={ledger} />
     </div>
   );
 }
+
+/* ─── Balance ─────────────────────────────────────────────────────────────── */
 
 /**
  * The balance, set on deep indigo with a slow-breathing violet glow (violet is
@@ -195,10 +82,14 @@ export function SparksAccountContent() {
 function BalanceCard({
   balance,
   loading,
+  pagesLeft,
+  note,
   showMembership,
 }: {
   balance: number;
   loading: boolean;
+  pagesLeft: number | null;
+  note: string | null;
   showMembership: boolean;
 }) {
   const cardRef = useRef<HTMLElement>(null);
@@ -206,15 +97,7 @@ function BalanceCard({
   useGSAP(
     () => {
       if (prefersReducedMotion()) return;
-      gsap.to("[data-glow]", {
-        scale: 1.15,
-        opacity: 0.85,
-        duration: 3.2,
-        ease: "sine.inOut",
-        yoyo: true,
-        repeat: -1,
-        stagger: 1.4,
-      });
+      gsap.to("[data-glow]", { scale: 1.15, opacity: 0.85, duration: 3.2, ease: "sine.inOut", yoyo: true, repeat: -1, stagger: 1.4 });
       gsap.utils.toArray<HTMLElement>("[data-spark]").forEach((spark, i) => {
         gsap.fromTo(
           spark,
@@ -251,32 +134,35 @@ function BalanceCard({
         aria-hidden
         className="absolute right-40 -bottom-40 -z-10 size-72 rounded-full bg-[radial-gradient(circle,color-mix(in_srgb,var(--color-brand-500)_55%,transparent),transparent_70%)] opacity-60"
       />
-      {[
-        "right-[18%] bottom-8 size-3.5",
-        "right-[30%] bottom-4 size-2.5",
-        "right-[10%] bottom-14 size-2",
-        "right-[24%] bottom-16 size-3",
-      ].map((pos) => (
-        <Sparkles key={pos} data-spark aria-hidden className={`invisible absolute -z-10 text-magic-200 ${pos}`} />
-      ))}
+      {["right-[18%] bottom-8 size-3.5", "right-[30%] bottom-4 size-2.5", "right-[10%] bottom-14 size-2", "right-[24%] bottom-16 size-3"].map(
+        (pos) => (
+          <Sparkles key={pos} data-spark aria-hidden className={`invisible absolute -z-10 text-magic-200 ${pos}`} />
+        ),
+      )}
 
       <p className="flex items-center gap-2 text-sm font-medium text-magic-200">
         <Sparkles className="size-4" />
         Spark balance
       </p>
       <p className="mt-4 font-editorial text-6xl leading-none font-bold tracking-[-0.02em] sm:text-7xl">
-        {loading ? "\u2014" : <AnimatedNumber value={balance} />}
+        {loading ? "—" : <AnimatedNumber value={balance} />}
       </p>
       <p className="mt-4 max-w-md text-[15px] leading-relaxed text-ink-200">
-        Sparks power image generation. Writing, editing and story steps remain free.
+        {pagesLeft !== null && (
+          <span className="font-semibold text-white">
+            Enough for about {pagesLeft.toLocaleString()} illustrated page{pagesLeft === 1 ? "" : "s"}.{" "}
+          </span>
+        )}
+        Sparks are only used for pictures — writing and editing are always free.
       </p>
+      {note && <p className="mt-3 inline-flex rounded-full bg-amber-400/15 px-3 py-1 text-sm font-medium text-amber-200">{note}</p>}
       <div className="mt-7 flex flex-wrap gap-2.5">
         <a
-          href="#top-up"
+          href="#add-sparks"
           className="inline-flex h-11 items-center gap-2 rounded-full bg-white px-5 text-sm font-semibold text-ink-900 transition hover:bg-magic-50 focus-visible:ring-2 focus-visible:ring-magic-300 focus-visible:outline-none"
         >
           <Plus className="size-4" />
-          Top up
+          Add Sparks
         </a>
         {showMembership && (
           <Link
@@ -291,25 +177,406 @@ function BalanceCard({
   );
 }
 
-function formatWhen(at: number): string {
-  const date = new Date(at);
-  const sameYear = date.getFullYear() === new Date().getFullYear();
-  return date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: sameYear ? undefined : "numeric" });
+/* ─── Add Sparks ──────────────────────────────────────────────────────────── */
+
+function SparkGlyph({ className, style }: { className?: string; style?: React.CSSProperties }) {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden className={className} style={style} data-pack-star="">
+      <path fill="currentColor" d="M12 1.5c.6 5.6 4.9 9.9 10.5 10.5-5.6.6-9.9 4.9-10.5 10.5C11.4 16.9 7.1 12.6 1.5 12 7.1 11.4 11.4 7.1 12 1.5Z" />
+    </svg>
+  );
 }
 
-function sparkActivityLabel(type: string, reason: string): string {
-  if (type === "grant") {
-    if (reason.startsWith("subscription")) return "Membership Sparks";
-    if (reason === "starter") return "Welcome Sparks";
-    if (reason === "signup bonus") return "Signup bonus";
-    if (reason === "verify bonus") return "Verification bonus";
-    if (reason.startsWith("referral")) return "Referral reward";
-    return "Sparks granted";
+/**
+ * One choice, one button: pick a pack tile, say whether it's for you or a
+ * gift, and the button states exactly what will be charged.
+ */
+function TopUp({ pageEstimate }: { pageEstimate: number }) {
+  const sparks = useAppConfigStore((s) => s.sparks);
+  const currency = useAppConfigStore((s) => s.pricingSettings.baseCurrency);
+  const accessLevel = useAuthStore((s) => s.accessLevel);
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [asGift, setAsGift] = useState(false);
+  const [busy, setBusy] = useState(false);
+  // The selected pack's code quote; picking another pack drops it (a minimum
+  // spend can qualify on one pack and not the next).
+  const [quote, setQuote] = useState<DigitalQuoteView | null>(null);
+  const [couponReset, setCouponReset] = useState(0);
+
+  const packs = sparks.packs.filter((p) => p.active).sort((a, b) => a.sortOrder - b.sortOrder);
+  const priceOf = (pack: (typeof packs)[number]) => {
+    const raw = pack.prices[currency];
+    return typeof raw === "number" && raw > 0 ? raw : null;
+  };
+  const selected = packs.find((p) => p.id === chosen) ?? packs[Math.min(1, packs.length - 1)] ?? null;
+  const selectedPrice = selected ? priceOf(selected) : null;
+  const shownPrice = quote ? fromMinorUnits(quote.lines.totalMinor, quote.lines.currency) : selectedPrice;
+  const selectedTotal = selected ? packTotalSparks(selected) : 0;
+
+  // The cheapest Spark on offer earns "Best value" when one pack clearly wins.
+  const perSparkValues = packs.map((p) => {
+    const price = priceOf(p);
+    return price === null ? Infinity : price / Math.max(1, packTotalSparks(p));
+  });
+  const cheapest = Math.min(...perSparkValues);
+  const bestValueId =
+    packs.length > 1 && Number.isFinite(cheapest) && perSparkValues.filter((v) => v === cheapest).length === 1
+      ? packs[perSparkValues.indexOf(cheapest)].id
+      : null;
+
+  const forgetQuote = () => {
+    setQuote(null);
+    setCouponReset((n) => n + 1);
+  };
+
+  const checkout = async () => {
+    if (!selected) return;
+    setBusy(true);
+    try {
+      const { url } = asGift
+        ? await buySparkGift({
+            packId: selected.id,
+            currency,
+            couponCode: quote?.discount?.code ?? undefined,
+            quoteId: quote?.quoteId,
+          })
+        : await buySparkPack(selected.id, currency, quote?.discount?.code ?? undefined, undefined, undefined, quote?.quoteId);
+      window.location.href = url;
+    } catch (err) {
+      if (err instanceof CheckoutPriceChangedError) forgetQuote();
+      toast.error(err instanceof Error ? err.message : "Could not start checkout.");
+      setBusy(false);
+    }
+  };
+
+  // Motion: the "For me / As a gift" pill glides; the button label rolls in
+  // like an odometer whenever what it says changes; a picked tile springs.
+  const rootRef = useRef<HTMLElement>(null);
+  const pillRef = useRef<HTMLSpanElement>(null);
+  const labelRef = useRef<HTMLSpanElement>(null);
+  const { contextSafe } = useGSAP(
+    () => {
+      const reduce = prefersReducedMotion();
+      if (pillRef.current) gsap.to(pillRef.current, { xPercent: asGift ? 100 : 0, duration: reduce ? 0 : 0.45, ease: "power3.out" });
+      if (labelRef.current && !reduce) {
+        gsap.fromTo(labelRef.current, { yPercent: 70, autoAlpha: 0 }, { yPercent: 0, autoAlpha: 1, duration: 0.35, ease: "power3.out" });
+      }
+    },
+    { scope: rootRef, dependencies: [asGift, selected?.id, shownPrice] },
+  );
+  const pick = contextSafe((packId: string, el: HTMLElement) => {
+    if (packId !== selected?.id) {
+      setChosen(packId);
+      if (quote) forgetQuote();
+    }
+    if (prefersReducedMotion()) return;
+    gsap.fromTo(el, { scale: 0.95 }, { scale: 1, duration: 0.7, ease: "elastic.out(1, 0.45)", clearProps: "transform" });
+    gsap.fromTo(
+      el.querySelectorAll("[data-pack-star]"),
+      { rotate: -40, scale: 0.4 },
+      { rotate: 0, scale: 1, duration: 0.5, ease: "back.out(3)", stagger: 0.05 },
+    );
+  });
+
+  return (
+    <SheetSection id="add-sparks" title="Add Sparks" aside="One-time packs never expire.">
+      {accessLevel !== "full" ? (
+        <p className="rounded-2xl bg-brand-50 px-4 py-3 text-sm text-brand-800">Verify your account to purchase Sparks.</p>
+      ) : packs.length === 0 || !selected ? (
+        <p className="text-sm text-ink-500">No top-up packs are available right now.</p>
+      ) : (
+        <section ref={rootRef} aria-label="Add Sparks" className="rounded-[6px_24px_24px_6px] border border-[#ece4d6] bg-[#fbf8f2] p-5 sm:p-7">
+          <div role="radiogroup" aria-label="Who are the Sparks for?" className="relative grid max-w-xs grid-cols-2 rounded-full bg-white p-1 ring-1 ring-[#ece4d6]">
+            <span ref={pillRef} aria-hidden className="absolute inset-y-1 left-1 w-[calc(50%-0.25rem)] rounded-full bg-ink-900" />
+            {[
+              { gift: false, label: "For me", icon: <Sparkles className="size-4" /> },
+              { gift: true, label: "As a gift", icon: <Gift className="size-4" /> },
+            ].map((opt) => {
+              const on = asGift === opt.gift;
+              return (
+                <button
+                  key={opt.label}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  onClick={() => setAsGift(opt.gift)}
+                  className={cn(
+                    "relative z-10 flex h-10 items-center justify-center gap-1.5 rounded-full text-sm font-semibold transition-colors duration-300 outline-none focus-visible:ring-2 focus-visible:ring-brand-400",
+                    on ? "text-white" : "text-ink-500 hover:text-ink-800",
+                  )}
+                >
+                  {opt.icon}
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div
+            role="radiogroup"
+            aria-label="Pack"
+            className={cn("mt-7 grid gap-3", packs.length >= 3 ? "sm:grid-cols-3" : packs.length === 2 ? "sm:grid-cols-2" : "")}
+          >
+            {packs.map((pack, i) => {
+              const total = packTotalSparks(pack);
+              const price = priceOf(pack);
+              const on = pack.id === selected.id;
+              const stars = [[16], [14, 21], [12, 22, 15]][Math.min(i, 2)];
+              const each = price !== null ? perSpark(price, total, currency) : null;
+              return (
+                <button
+                  key={pack.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  aria-label={`${total.toLocaleString()} Sparks${price !== null ? `, ${fmtMoney(price, currency)}` : ""}`}
+                  disabled={price === null}
+                  onClick={(e) => pick(pack.id, e.currentTarget)}
+                  className={cn(
+                    "relative flex flex-col items-center rounded-[1.25rem] bg-white px-3 pt-6 pb-5 text-center transition-[box-shadow,translate] duration-200 outline-none focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:ring-offset-2 disabled:opacity-50",
+                    on
+                      ? "-translate-y-1 shadow-[inset_0_0_0_2px_var(--color-brand-500),0_16px_32px_-16px_rgba(224,79,46,0.5)]"
+                      : "shadow-[inset_0_0_0_1px_var(--color-ink-200)] hover:-translate-y-0.5 hover:shadow-[inset_0_0_0_1px_var(--color-ink-300),0_10px_22px_-16px_rgba(20,22,58,0.35)]",
+                  )}
+                >
+                  {pack.id === bestValueId && (
+                    <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 rounded-full bg-ink-900 px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap text-white">
+                      Best value
+                    </span>
+                  )}
+                  <span className="flex h-7 items-end gap-0.5 text-accent-500">
+                    {stars.map((s, k) => (
+                      <SparkGlyph key={k} style={{ width: s, height: s }} />
+                    ))}
+                  </span>
+                  <span className="mt-2 font-editorial text-[2rem] leading-none font-semibold text-ink-900 tabular-nums">
+                    {total.toLocaleString()}
+                  </span>
+                  <span className="mt-0.5 text-xs text-ink-500">{pack.label || "Sparks"}</span>
+                  <span className="mt-2 flex min-h-5 items-center">
+                    {pack.bonusSparks > 0 && (
+                      <span className="rounded-md bg-accent-100 px-1.5 py-0.5 text-[11px] font-semibold text-accent-800">
+                        includes {pack.bonusSparks.toLocaleString()} free
+                      </span>
+                    )}
+                  </span>
+                  <span className="mt-2 text-lg font-semibold text-ink-900">{price !== null ? fmtMoney(price, currency) : "—"}</span>
+                  {each && <span className="text-xs text-ink-500">{each} per Spark</span>}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="mx-auto mt-7 max-w-md">
+            <button
+              type="button"
+              onClick={() => void checkout()}
+              disabled={busy || selectedPrice === null}
+              className="flex h-14 w-full items-center justify-center gap-2.5 overflow-hidden rounded-[1.125rem] bg-brand-600 font-display text-lg font-semibold text-white shadow-[0_10px_24px_-10px_rgba(224,79,46,0.7)] transition outline-none hover:bg-brand-700 focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:ring-offset-2 active:scale-[0.99] disabled:opacity-60"
+            >
+              {busy ? <Loader2 className="size-5 animate-spin" /> : asGift ? <Gift className="size-5" /> : <SparkGlyph className="size-5" />}
+              <span ref={labelRef} className="inline-block">
+                {asGift ? "Gift" : "Add"} {selectedTotal.toLocaleString()} Sparks
+                {shownPrice !== null && <> · {fmtMoney(shownPrice, currency)}</>}
+              </span>
+            </button>
+            <p className="mt-2.5 text-center text-[13px] text-ink-500">
+              {asGift
+                ? "You'll get a claim code to share with them."
+                : pageEstimate > 0
+                  ? `About ${Math.floor(selectedTotal / pageEstimate).toLocaleString()} illustrated pages.`
+                  : null}
+            </p>
+            <div className="mt-3 flex items-start justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                {selectedPrice !== null && (
+                  <PackCouponBox key={selected.id} packId={selected.id} currency={currency} resetKey={couponReset} onQuote={setQuote} />
+                )}
+              </div>
+              <span className="shrink-0 pt-px text-xs text-ink-500">Tax added at payment</span>
+            </div>
+          </div>
+        </section>
+      )}
+    </SheetSection>
+  );
+}
+
+/* ─── Activity ────────────────────────────────────────────────────────────── */
+
+interface ActivityLine {
+  key: string;
+  kind: string;
+  count: number;
+  total: number;
+}
+
+interface ActivityDay {
+  day: string;
+  label: string;
+  lines: ActivityLine[];
+  net: number;
+}
+
+/** What a line of history means, as a sentence ("Illustrated 8 pages"). */
+function describe(line: ActivityLine): string {
+  const n = line.count;
+  switch (line.kind) {
+    case "Page art":
+      return `Illustrated ${n} page${n === 1 ? "" : "s"}`;
+    case "Cover art":
+      return n === 1 ? "Painted a cover" : `Painted ${n} covers`;
+    case "Character art":
+      return n === 1 ? "Drew a character" : `Drew ${n} characters`;
+    case "Generation":
+      return n === 1 ? "Made a picture" : `Made ${n} pictures`;
+    case "Subscription Sparks":
+      return "Monthly membership Sparks";
+    case "Welcome Sparks":
+      return "Welcome gift";
+    case "Top-up purchase":
+      return n === 1 ? "Bought a Spark pack" : `Bought ${n} Spark packs`;
+    default:
+      return n > 1 ? `${line.kind} × ${n}` : line.kind;
   }
-  if (type === "purchase") return reason === "gift" ? "Gift redeemed" : "Top-up purchase";
-  if (type === "refund") return "Refund";
-  if (reason.includes("anchor")) return "Character art";
-  if (reason.toLowerCase().includes("cover")) return "Cover art";
-  if (reason.toLowerCase().includes("page") || reason.toLowerCase().includes("illustration")) return "Page art";
-  return reason || "Generation";
+}
+
+function lineIcon(line: ActivityLine) {
+  if (line.total >= 0) return { icon: <Sparkles className="size-4" />, tone: "bg-magic-50 text-magic-600" };
+  if (line.kind === "Page art") return { icon: <ImageIcon className="size-4" />, tone: "bg-brand-50 text-brand-600" };
+  if (line.kind === "Cover art") return { icon: <BookOpen className="size-4" />, tone: "bg-accent-50 text-accent-700" };
+  if (line.kind === "Character art") return { icon: <UserRound className="size-4" />, tone: "bg-sky-50 text-sky-700" };
+  return { icon: <ImageIcon className="size-4" />, tone: "bg-ink-50 text-ink-500" };
+}
+
+function dayKey(ms: number): string {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+}
+
+function dayLabel(ms: number): string {
+  const today = new Date();
+  const d = new Date(ms);
+  if (dayKey(ms) === dayKey(today.getTime())) return "Today";
+  if (dayKey(ms) === dayKey(today.getTime() - 86_400_000)) return "Yesterday";
+  return d.toLocaleDateString(undefined, {
+    weekday: "long",
+    month: "short",
+    day: "numeric",
+    year: d.getFullYear() === today.getFullYear() ? undefined : "numeric",
+  });
+}
+
+/** The ledger as days, each a few plain lines: same kind of thing, one line. */
+function groupByDay(entries: SparksLedgerEntry[]): ActivityDay[] {
+  const days: ActivityDay[] = [];
+  for (const e of entries) {
+    const key = e.at > 0 ? dayKey(e.at) : "unknown";
+    let day = days[days.length - 1];
+    if (!day || day.day !== key) {
+      day = { day: key, label: e.at > 0 ? dayLabel(e.at) : "Earlier", lines: [], net: 0 };
+      days.push(day);
+    }
+    const kind = labelFor(e.type, e.reason);
+    const sign = Math.sign(e.amount) || 1;
+    const line = day.lines.find((l) => l.kind === kind && (Math.sign(l.total) || 1) === sign);
+    if (line) {
+      line.count += 1;
+      line.total += e.amount;
+    } else {
+      day.lines.push({ key: `${key}-${kind}-${sign}`, kind, count: 1, total: e.amount });
+    }
+    day.net += e.amount;
+  }
+  return days;
+}
+
+const DAYS_SHOWN = 4;
+
+function Activity({ ledger }: { ledger: SparksLedgerEntry[] }) {
+  const [more, setMore] = useState(false);
+  const listRef = useRef<HTMLOListElement>(null);
+  const days = groupByDay(ledger.slice(0, 200));
+  const shown = more ? days : days.slice(0, DAYS_SHOWN);
+
+  // This month, at a glance.
+  const now = new Date();
+  const thisMonth = ledger.filter((e) => {
+    const d = new Date(e.at);
+    return e.at > 0 && d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+  });
+  const added = thisMonth.filter((e) => e.amount > 0).reduce((s, e) => s + e.amount, 0);
+  const used = thisMonth.filter((e) => e.amount < 0).reduce((s, e) => s - e.amount, 0);
+
+  useGSAP(
+    () => {
+      if (!more || prefersReducedMotion()) return;
+      gsap.from("[data-day-extra]", { y: 12, autoAlpha: 0, duration: 0.45, ease: "power2.out", stagger: 0.05 });
+    },
+    { scope: listRef, dependencies: [more] },
+  );
+
+  return (
+    <SheetSection title="History" aside={days.length > 0 ? "Where your Sparks went, day by day" : undefined}>
+      {days.length === 0 ? (
+        <p className="font-hand text-xl text-ink-500">Your Spark history will appear here.</p>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="rounded-2xl bg-magic-50 px-4 py-3">
+              <p className="text-xs font-semibold text-magic-700">Added this month</p>
+              <p className="mt-0.5 font-editorial text-2xl font-semibold text-magic-900 tabular-nums">+{added.toLocaleString()}</p>
+            </div>
+            <div className="rounded-2xl bg-[#f6f1e8] px-4 py-3">
+              <p className="text-xs font-semibold text-ink-600">Used this month</p>
+              <p className="mt-0.5 font-editorial text-2xl font-semibold text-ink-900 tabular-nums">−{used.toLocaleString()}</p>
+            </div>
+          </div>
+
+          <ol ref={listRef} className="mt-6 space-y-6">
+            {shown.map((day, i) => (
+              <li key={day.day} data-day-extra={i >= DAYS_SHOWN ? "" : undefined}>
+                <div className="flex items-baseline justify-between gap-3 border-b border-dashed border-ink-200 pb-2">
+                  <p className="font-editorial text-base font-semibold text-ink-900">{day.label}</p>
+                  <p className={cn("text-xs font-semibold tabular-nums", day.net >= 0 ? "text-magic-700" : "text-ink-500")}>
+                    {day.net >= 0 ? "+" : "−"}
+                    {Math.abs(day.net).toLocaleString()} that day
+                  </p>
+                </div>
+                <ul className="mt-1">
+                  {day.lines.map((line) => {
+                    const { icon, tone } = lineIcon(line);
+                    return (
+                      <li key={line.key} className="flex items-center gap-3 py-2">
+                        <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-[0.625rem]", tone)}>{icon}</span>
+                        <span className="min-w-0 flex-1 truncate text-sm text-ink-800">{describe(line)}</span>
+                        <span
+                          className={cn(
+                            "text-sm tabular-nums",
+                            line.total >= 0 ? "font-semibold text-magic-700" : "font-medium text-ink-600",
+                          )}
+                        >
+                          {line.total >= 0 ? "+" : "−"}
+                          {Math.abs(line.total).toLocaleString()}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </li>
+            ))}
+          </ol>
+          {days.length > DAYS_SHOWN && (
+            <button
+              type="button"
+              onClick={() => setMore((v) => !v)}
+              className="mt-5 rounded-md text-sm font-semibold text-brand-700 outline-none hover:text-brand-800 focus-visible:ring-2 focus-visible:ring-brand-400/40"
+            >
+              {more ? "Show less" : `Show ${days.length - DAYS_SHOWN} earlier day${days.length - DAYS_SHOWN === 1 ? "" : "s"}`}
+            </button>
+          )}
+        </>
+      )}
+    </SheetSection>
+  );
 }

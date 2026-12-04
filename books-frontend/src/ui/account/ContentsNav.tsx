@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import Link from "next/link";
 import { InkUnderline, useInkUnderline } from "../components/InkUnderline";
 import { cn } from "../lib/cn";
@@ -16,16 +16,16 @@ const INK_PATH = "M1.5 5.2 C 18 2.6, 34 6.4, 52 4.4 S 84 2.8, 98.5 4.6";
 
 /**
  * The account's table of contents (desktop): chapter numerals beside each
- * section, and the brand's coral ink underline. It inks itself in under the
- * current chapter, then glides (x, y and width) to whichever entry is hovered
- * and back — the vertical sibling of `useInkUnderline`.
+ * section, and the brand's coral ink underline under the current chapter. It
+ * inks itself in once, then glides (x, y and width) to the new chapter when the
+ * section changes. It marks only where you are: following the pointer made it
+ * trail across entries nobody was pointing at. Hover is a quiet nudge instead.
  */
 export function ContentsNav({ items, active }: { items: ContentsItem[]; active: string }) {
   const navRef = useRef<HTMLElement>(null);
   const markRef = useRef<HTMLSpanElement>(null);
   const pathRef = useRef<SVGPathElement>(null);
-  const [hovered, setHovered] = useState<string | null>(null);
-  const target = hovered ?? active;
+  const target = active;
   const targetRef = useRef(target);
   const glide = useRef<{ x: gsap.QuickToFunc; y: gsap.QuickToFunc; width: gsap.QuickToFunc } | null>(null);
   const shown = useRef(false);
@@ -101,8 +101,6 @@ export function ContentsNav({ items, active }: { items: ContentsItem[]; active: 
       ref={navRef}
       aria-label="Account"
       className="relative flex flex-col"
-      onMouseLeave={() => setHovered(null)}
-      onBlur={() => setHovered(null)}
     >
       {items.map((item) => {
         const current = item.id === active;
@@ -112,8 +110,6 @@ export function ContentsNav({ items, active }: { items: ContentsItem[]; active: 
             href={`/account/${item.id}`}
             aria-current={current ? "page" : undefined}
             data-toc-item
-            onMouseEnter={() => setHovered(item.id)}
-            onFocus={() => setHovered(item.id)}
             className="group flex items-baseline gap-4 rounded-lg py-2.5 outline-none focus-visible:ring-2 focus-visible:ring-brand-400/40"
           >
             <span
@@ -128,7 +124,9 @@ export function ContentsNav({ items, active }: { items: ContentsItem[]; active: 
               data-toc-label={item.id}
               className={cn(
                 "text-[15px] transition-colors",
-                current ? "font-semibold text-ink-900" : "font-medium text-ink-500 group-hover:text-ink-800",
+                current
+                  ? "font-semibold text-ink-900"
+                  : "font-medium text-ink-500 transition-[color,translate] duration-300 group-hover:translate-x-1 group-hover:text-ink-900 group-focus-visible:translate-x-1",
               )}
             >
               {item.label}
