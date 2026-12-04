@@ -1031,7 +1031,15 @@
       "drawingFromPhoto": "Nach deinem Foto · dauert etwa eine Minute",
       "drawingFromDrawing": "Nach deiner Zeichnung · dauert etwa eine Minute",
       "drawingFromDescription": "Nach deiner Beschreibung · dauert etwa eine Minute",
-      "drawingFromStory": "Im Stil des Buches · dauert etwa eine Minute"
+      "drawingFromStory": "Im Stil des Buches · dauert etwa eine Minute",
+      "inChat": "Im Chat",
+      "stopChat": "{name} nicht mehr ändern",
+      "ageAbout": "etwa",
+      "ageYearsUnit": "{n, plural, one {Jahr} other {Jahre}}",
+      "ageMonthsUnit": "{n, plural, one {Monat} other {Monate}}",
+      "castOf": "{n} von {total}",
+      "emptyStage": "Wer spielt in dieser Geschichte mit?",
+      "emptyStageHint": "Füg die erste Figur hinzu. Ihr Aussehen wählst du im Chat."
     },
     "sheet": {
       "close": "Schließen"

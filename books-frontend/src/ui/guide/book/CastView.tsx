@@ -1,128 +1,310 @@
 "use client";
 
 /**
- * The people, as plates. Each plate is the portrait (or an initial until one
- * is drawn), the name, and the age, both read-only (renaming and changing an
- * age go through the chat, which carries them through the book; only a plate
- * nobody has named yet takes a name here). A photo, a drawing, or a description is
- * chosen in the chat: selecting the plate opens that person's section there.
+ * The cast sheet: one person in the spotlight, everyone in a reel beneath.
+ *
+ * Picking someone in the reel brings them on stage (their portrait grows out
+ * of the reel) and aims the chat at them, which a violet line drawn around the
+ * portrait shows; the stage's button lets the chat go again. The portrait opens
+ * as large as the screen allows. Names and ages are read here, not edited:
+ * renaming and changing an age go through the chat, which carries them through
+ * the book. Only someone nobody has named yet takes a name here.
+ *
+ * All motion is GSAP (see `ui/lib/gsap.ts`); with reduced motion everything
+ * appears in place with a short fade.
  */
-import { useEffect, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
-import { ChevronLeft, ChevronRight, MessageCircle, Plus, X, ZoomIn } from "lucide-react";
-import { normalizeAnchorName } from "../../../core/book/anchorRefs";
-import { currentPortrait, lookSourceOf, portraitStatus } from "../../../core/guide/portrait";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Plus } from "lucide-react";
+import { currentPortrait } from "../../../core/guide/portrait";
 import { PORTRAIT_ASPECT } from "../../../core/guide/portraitFrame";
 import { briefOf } from "../../../core/story/brief";
-import { isPerson } from "../../../core/story/castKinds";
 import type { Anchor, Project, StoryCastMember } from "../../../core/types";
 import { useChatStudio } from "../../../state/chatStudio";
 import { useJobsStore } from "../../../state/jobsStore";
-import { useBlobUrl } from "../../hooks/useBlobUrl";
-import { Modal } from "../../components/Modal";
+import { Flip, gsap, prefersReducedMotion, useGSAP } from "../../lib/gsap";
 import { cn } from "../../lib/cn";
-import { addCastMember, removeCastMember, renameCastMember, updateCastMember } from "../bookActions";
+import { addCastMember, removeCastMember } from "../bookActions";
 import { useGuideT } from "../intl";
-import { crossfade, lineRise } from "../motion";
-import { UnitStatus, useUnitWorking } from "./UnitStatus";
-import { VersionPager } from "./VersionPager";
+import { CastLightbox } from "./cast/CastLightbox";
+import { CastReel } from "./cast/CastReel";
+import { CastStage } from "./cast/CastStage";
+import { CAST_EASE, castFlipId } from "./cast/castParts";
 
 export function CastView({ project, locked }: { project: Project; locked: boolean }) {
-  const t = useGuideT("plate");
   const chrome = useGuideT("chrome");
+  const views = useGuideT("views");
   const cast = (briefOf(project.config).cast ?? []).filter((m) => m.name.trim() || !locked);
   const places = (project.anchors ?? []).filter((anchor) => anchor.include && anchor.type === "place");
-  const [fresh, setFresh] = useState<string | null>(null);
-  const [previewId, setPreviewId] = useState<string | null>(null);
   const portraits = cast.filter((member) => currentPortrait(project, member.id));
-  const previewAt = previewId ? portraits.findIndex((member) => member.id === previewId) : -1;
-  const preview = previewAt >= 0 ? portraits[previewAt] : null;
+  const idsKey = cast.map((member) => member.id).join("|");
 
+  const chip = useChatStudio((s) => s.chip);
+  const setChip = useChatStudio((s) => s.setChip);
+  const linkedId = chip?.kind === "person" && cast.some((m) => m.id === chip.castId) ? chip.castId : null;
+
+  const [stageId, setStageId] = useState<string | null>(linkedId ?? cast[0]?.id ?? null);
+  const [fresh, setFresh] = useState<string | null>(null);
+  const [lightbox, setLightbox] = useState(false);
+  const staged = cast.find((member) => member.id === stageId) ?? cast[0] ?? null;
+  const stagedAt = staged ? cast.indexOf(staged) : -1;
+
+  const root = useRef<HTMLDivElement>(null);
+  const reel = useRef<HTMLUListElement>(null);
+  const stageFlip = useRef<Flip.FlipState | null>(null);
+  const reelFlip = useRef<Flip.FlipState | null>(null);
+  const seenIds = useRef<Set<string> | null>(null);
+
+  // When the chat turns to someone (from the chat itself), they come on stage.
   useEffect(() => {
-    if (previewId && previewAt < 0) setPreviewId(null);
-  }, [previewAt, previewId]);
+    if (!linkedId) return;
+    setStageId((prev) => {
+      if (prev !== linkedId) stageFlip.current = null;
+      return linkedId;
+    });
+  }, [linkedId]);
 
-  const stepPreview = (delta: -1 | 1) => {
-    if (previewAt < 0 || portraits.length < 2) return;
-    const next = (previewAt + delta + portraits.length) % portraits.length;
-    setPreviewId(portraits[next]!.id);
+  const reelItems = () => reel.current?.querySelectorAll<HTMLElement>("[data-reel-item]") ?? [];
+
+  const { contextSafe } = useGSAP(
+    () => {
+      const items = [...reelItems()];
+      const reduce = prefersReducedMotion();
+      // First paint: the reel deals in after the stage.
+      if (!seenIds.current) {
+        seenIds.current = new Set(cast.map((member) => member.id));
+        if (reduce) {
+          gsap.from(items, { autoAlpha: 0, duration: 0.25 });
+        } else {
+          gsap.from(items, { y: 28, autoAlpha: 0, duration: 0.9, stagger: 0.06, delay: 0.25, ease: CAST_EASE.land });
+          gsap.from(root.current!.querySelectorAll("[data-sheet-label]"), { autoAlpha: 0, y: 8, duration: 0.6, delay: 0.2, ease: CAST_EASE.land });
+        }
+        return;
+      }
+      // The cast changed: the others glide to their new places, a newcomer pops in.
+      const pending = reelFlip.current;
+      reelFlip.current = null;
+      if (pending && !reduce) {
+        Flip.from(pending, { targets: items, duration: 0.6, ease: "power3.inOut" });
+      }
+      const added = items.filter((item) => item.dataset.castId && !seenIds.current!.has(item.dataset.castId));
+      if (added.length && !reduce) {
+        gsap.from(added, { scale: 0.7, autoAlpha: 0, duration: 0.7, ease: "back.out(1.8)", delay: 0.1 });
+      }
+      seenIds.current = new Set(cast.map((member) => member.id));
+    },
+    { dependencies: [idsKey], scope: root },
+  );
+
+  // Read, not consumed: React's development double run plays the entrance twice and both need it.
+  // Every other way onto the stage clears it first (see `stageWithoutFlip`).
+  const takeFlip = useCallback(() => stageFlip.current, []);
+  const stageWithoutFlip = (id: string | null) => {
+    stageFlip.current = null;
+    setStageId(id);
   };
 
+  /** Bring someone on stage, growing their portrait out of the reel. */
+  const show = (id: string) => {
+    if (id === staged?.id) return;
+    const thumb = reel.current?.querySelector<HTMLElement>(`[data-flip-id="${castFlipId(id)}"]`);
+    stageFlip.current = thumb && !prefersReducedMotion() ? Flip.getState(thumb) : null;
+    setStageId(id);
+  };
+
+  /** Aim the chat at someone; the cursor goes to the field too, except on a touch screen. */
+  const link = (member: StoryCastMember) => {
+    const name = member.name.trim();
+    if (!name) return;
+    setChip({ kind: "person", castId: member.id, name });
+    if (typeof window !== "undefined" && !window.matchMedia("(pointer: coarse)").matches) {
+      useChatStudio.setState((state) => ({ composerFocus: state.composerFocus + 1 }));
+    }
+  };
+
+  const pick = (member: StoryCastMember) => {
+    if (member.id === linkedId) {
+      setChip(null);
+      return;
+    }
+    show(member.id);
+    link(member);
+  };
+
+  const add = async () => {
+    reelFlip.current = Flip.getState(reelItems());
+    const id = await addCastMember();
+    setFresh(id);
+    stageWithoutFlip(id);
+    // On a narrow pane the newcomer may be off to the right of the strip.
+    requestAnimationFrame(() =>
+      reel.current
+        ?.querySelector(`[data-cast-id="${id}"]`)
+        ?.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "nearest", inline: "nearest" }),
+    );
+  };
+
+  const remove = contextSafe(async (member: StoryCastMember) => {
+    const stageEl = root.current?.querySelector<HTMLElement>("[data-stage]");
+    const item = reel.current?.querySelector<HTMLElement>(`[data-cast-id="${member.id}"]`);
+    if (!prefersReducedMotion()) {
+      await gsap
+        .timeline()
+        .to(stageEl ?? [], { autoAlpha: 0, y: 16, duration: 0.28, ease: CAST_EASE.leave }, 0)
+        .to(item ?? [], { autoAlpha: 0, scale: 0.8, duration: 0.28, ease: CAST_EASE.leave }, 0);
+    }
+    reelFlip.current = Flip.getState([...reelItems()].filter((el) => el !== item));
+    const at = cast.findIndex((m) => m.id === member.id);
+    const next = cast[at + 1] ?? cast[at - 1] ?? null;
+    if (linkedId === member.id) setChip(null);
+    stageWithoutFlip(next?.id ?? null);
+    await removeCastMember(member.id);
+    // If the book kept them after all, show them again.
+    gsap.set([stageEl, item].filter(Boolean), { clearProps: "opacity,visibility,transform" });
+  });
+
+  const stagePortrait = useCallback(
+    () => root.current?.querySelector<HTMLElement>("[data-stage-portrait]") ?? null,
+    [],
+  );
+
   return (
-    <>
-      <div className="h-full overflow-y-auto px-5 py-6 sm:px-8">
-        {!locked && portraits.length > 0 && (
-          <p className="mx-auto mb-4 flex max-w-4xl items-start gap-2 px-1 text-sm leading-snug text-ink-500">
-            <MessageCircle className="mt-0.5 size-4 shrink-0 text-ink-400" aria-hidden />
-            {t("hint")}
-          </p>
+    <div ref={root} className="@container h-full overflow-y-auto overflow-x-hidden">
+      <div className="relative mx-auto flex max-w-5xl flex-col gap-12 px-5 py-10 sm:px-8 @2xl:py-14">
+        {staged ? (
+          <CastStage
+            key={staged.id}
+            project={project}
+            member={staged}
+            index={stagedAt}
+            total={cast.length}
+            locked={locked}
+            linked={staged.id === linkedId}
+            autoFocus={fresh === staged.id}
+            showHint={portraits.length > 0}
+            takeFlip={takeFlip}
+            onToggleChat={() => (staged.id === linkedId ? setChip(null) : link(staged))}
+            onEnlarge={() => setLightbox(true)}
+            onRemove={() => void remove(staged)}
+          />
+        ) : (
+          !locked && <EmptyStage onAdd={() => void add()} />
         )}
-        <div className="mx-auto grid max-w-4xl grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
-          <AnimatePresence initial={false}>
-            {cast.map((member) => (
-              <motion.div
-                key={member.id}
-                layout
-                variants={lineRise}
-                initial="hidden"
-                animate="show"
-                exit={{ opacity: 0, scale: 0.97, transition: { duration: 0.15 } }}
-              >
-                <Plate
-                  project={project}
-                  member={member}
-                  locked={locked}
-                  autoFocus={fresh === member.id}
-                  onPreview={() => setPreviewId(member.id)}
-                />
-              </motion.div>
-            ))}
-          </AnimatePresence>
-          {!locked && (
-            <motion.button
-              layout
-              type="button"
-              onClick={() => void addCastMember().then(setFresh)}
-              className="flex min-h-40 flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-ink-200 text-sm font-medium text-ink-500 transition hover:border-ink-400 hover:bg-white hover:text-ink-800"
-            >
-              <Plus className="size-5" />
-              {t("addPerson")}
-            </motion.button>
-          )}
-        </div>
+
+        {cast.length > 0 && (
+          <section aria-label={views("cast")}>
+            <SheetLabel>
+              {views("cast")}
+              <span className="ml-2 text-ink-300 tabular-nums">{cast.length}</span>
+            </SheetLabel>
+            <CastReel
+              ref={reel}
+              project={project}
+              cast={cast}
+              stagedId={staged?.id ?? null}
+              linkedId={linkedId}
+              locked={locked}
+              onPick={pick}
+              onAdd={() => void add()}
+            />
+          </section>
+        )}
+
         {places.length > 0 && (
-          <section className="mx-auto mt-8 max-w-4xl">
-            <h2 className="px-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-400">{chrome("places")}</h2>
-            <ul className="mt-2 flex flex-col gap-2">
+          <section aria-label={chrome("places")}>
+            <SheetLabel>{chrome("places")}</SheetLabel>
+            <ul className="-mx-5 flex snap-x gap-4 overflow-x-auto px-5 pt-3 pb-4 [scrollbar-width:none] sm:-mx-8 sm:px-8">
               {places.map((place) => (
-                <PlaceItem key={place.id} place={place} />
+                <PlaceCard key={place.id} place={place} />
               ))}
             </ul>
           </section>
         )}
       </div>
-      {preview && (
-        <PortraitPreview
+
+      {lightbox && staged && portraits.some((m) => m.id === staged.id) && (
+        <CastLightbox
           project={project}
-          member={preview}
-          position={previewAt + 1}
-          total={portraits.length}
-          onClose={() => setPreviewId(null)}
-          onPrevious={() => stepPreview(-1)}
-          onNext={() => stepPreview(1)}
+          members={portraits}
+          activeId={staged.id}
+          origin={stagePortrait}
+          onStep={stageWithoutFlip}
+          onClose={() => setLightbox(false)}
         />
       )}
-    </>
+    </div>
   );
 }
 
-function PlaceItem({ place }: { place: Anchor }) {
+function SheetLabel({ children }: { children: React.ReactNode }) {
+  return (
+    <h3
+      data-sheet-label
+      className="flex items-center gap-3 text-[11px] font-semibold uppercase tracking-[0.24em] text-ink-400 after:h-px after:flex-1 after:bg-gradient-to-r after:from-ink-900/10 after:to-transparent"
+    >
+      <span>{children}</span>
+    </h3>
+  );
+}
+
+function EmptyStage({ onAdd }: { onAdd: () => void }) {
+  const t = useGuideT("plate");
+  const root = useRef<HTMLDivElement>(null);
+  useGSAP(
+    () => {
+      if (prefersReducedMotion()) return;
+      gsap.fromTo(
+        root.current!.children,
+        { y: 20, autoAlpha: 0 },
+        { y: 0, autoAlpha: 1, duration: 0.9, stagger: 0.08, ease: CAST_EASE.land },
+      );
+      gsap.to(root.current!.querySelector("[data-empty-icon]"), {
+        scale: 1.08,
+        duration: 1.6,
+        ease: "sine.inOut",
+        yoyo: true,
+        repeat: -1,
+      });
+    },
+    { scope: root },
+  );
+  return (
+    <div ref={root} className="flex flex-col items-center gap-6 py-6 text-center">
+      <button
+        type="button"
+        onClick={onAdd}
+        aria-label={t("addPerson")}
+        className="group flex w-48 items-center justify-center rounded-[28px] border-[1.5px] border-dashed border-ink-200 bg-white/50 transition duration-300 hover:border-ink-400 hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-500"
+        style={{ aspectRatio: PORTRAIT_ASPECT }}
+      >
+        <span
+          data-empty-icon
+          className="flex size-14 items-center justify-center rounded-full bg-ink-900 text-white shadow-[0_12px_30px_-12px_rgb(20_22_58/0.7)]"
+        >
+          <Plus className="size-6" aria-hidden />
+        </span>
+      </button>
+      <h2 className="font-editorial text-4xl tracking-[-0.02em] text-ink-900">{t("emptyStage")}</h2>
+      <p className="max-w-xs text-sm leading-relaxed text-ink-500">{t("emptyStageHint")}</p>
+      <button
+        type="button"
+        onClick={onAdd}
+        className="inline-flex min-h-11 items-center gap-2 rounded-full bg-ink-900 px-5 text-sm font-semibold text-white shadow-[0_12px_30px_-14px_rgb(20_22_58/0.7)] transition hover:bg-ink-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-500 focus-visible:ring-offset-2"
+      >
+        <Plus className="size-4" aria-hidden />
+        {t("addPerson")}
+      </button>
+    </div>
+  );
+}
+
+/** A place as a postcard: its name set like a caption, its description beneath. */
+function PlaceCard({ place }: { place: Anchor }) {
   const chrome = useGuideT("chrome");
   const active = useJobsStore((s) => s.activeUnitIds.has(place.id));
   return (
     <li
       className={cn(
-        "relative overflow-hidden rounded-2xl bg-white px-4 py-3 shadow-soft ring-1 transition",
+        "relative w-64 shrink-0 snap-start overflow-hidden rounded-2xl bg-gradient-to-br from-white to-[#faf6ee] p-5 shadow-soft ring-1 transition",
         active ? "ring-magic-300" : "ring-ink-900/5",
       )}
     >
@@ -132,383 +314,18 @@ function PlaceItem({ place }: { place: Anchor }) {
           className="pointer-events-none absolute inset-y-0 -left-1/2 w-1/2 animate-[guide-sheen_2.4s_ease-in-out_infinite] bg-gradient-to-r from-transparent via-magic-100/40 to-transparent motion-reduce:hidden"
         />
       )}
-      <div className="relative flex items-center justify-between gap-3">
-        <p className="text-sm font-medium text-ink-900">{place.name}</p>
-        {active && (
-          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-magic-100/80 px-2.5 py-0.5 text-[11px] font-medium text-magic-700">
-            <span className="size-1.5 animate-ping rounded-full bg-magic-500 motion-reduce:animate-none" aria-hidden />
-            {chrome("preparingUnit")}
-          </span>
-        )}
-      </div>
-      {place.description && <p className="relative mt-1 text-sm leading-relaxed text-ink-500">{place.description}</p>}
+      {/* A postmark-like corner. */}
+      <span aria-hidden className="absolute top-4 right-4 size-7 rounded-full border border-dashed border-ink-900/10" />
+      <p className="relative pr-8 font-editorial text-xl leading-tight text-ink-900">{place.name}</p>
+      {active && (
+        <span className="relative mt-2 inline-flex items-center gap-1.5 rounded-full bg-magic-100/80 px-2.5 py-0.5 text-[11px] font-medium text-magic-700">
+          <span className="size-1.5 animate-ping rounded-full bg-magic-500 motion-reduce:animate-none" aria-hidden />
+          {chrome("preparingUnit")}
+        </span>
+      )}
+      {place.description && (
+        <p className="relative mt-2 line-clamp-4 text-sm leading-relaxed text-ink-500">{place.description}</p>
+      )}
     </li>
-  );
-}
-
-function Plate({
-  project,
-  member,
-  locked,
-  autoFocus,
-  onPreview,
-}: {
-  project: Project;
-  member: StoryCastMember;
-  locked: boolean;
-  autoFocus: boolean;
-  onPreview: () => void;
-}) {
-  const t = useGuideT("plate");
-  const chip = useChatStudio((s) => s.chip);
-  const setChip = useChatStudio((s) => s.setChip);
-  const portrait = currentPortrait(project, member.id);
-  const status = portraitStatus(project, member.id);
-  const url = useBlobUrl(portrait?.blobId);
-  const name = member.name.trim();
-  const characterAnchor =
-    (project.anchors ?? []).find((anchor) => anchor.type === "character" && anchor.castId === member.id) ??
-    (project.anchors ?? []).find(
-      (anchor) =>
-        anchor.type === "character" &&
-        !anchor.castId &&
-        normalizeAnchorName(anchor.name) === normalizeAnchorName(name),
-    );
-  const { working, preparing } = useUnitWorking(
-    member.id,
-    characterAnchor?.id,
-    false,
-    Boolean(url),
-  );
-  const source = lookSourceOf(member);
-  const drawingTitle = preparing
-    ? t("preparingPerson", { name: name || t("name") })
-    : t("drawingPerson", { name: name || t("name") });
-  const drawingSubtitle =
-    source === "photo"
-      ? t("drawingFromPhoto")
-      : source === "drawing"
-        ? t("drawingFromDrawing")
-        : source === "describe"
-          ? t("drawingFromDescription")
-          : t("drawingFromStory");
-  const selected = chip?.kind === "person" && chip.castId === member.id;
-  const [nameProblem, setNameProblem] = useState<"taken" | "busy" | "unknown" | null>(null);
-  // Selecting a face aims the chat at them: the cursor goes to the field too,
-  // except on a touch screen where that would raise the keyboard over the card.
-  const select = () => {
-    if (selected) {
-      setChip(null);
-      return;
-    }
-    setChip({ kind: "person", castId: member.id, name });
-    if (typeof window !== "undefined" && !window.matchMedia("(pointer: coarse)").matches) {
-      useChatStudio.setState((state) => ({ composerFocus: state.composerFocus + 1 }));
-    }
-  };
-
-  return (
-    <article
-      className={cn(
-        "group/plate relative flex flex-col gap-3 rounded-2xl bg-white p-3 shadow-soft ring-1 transition",
-        selected
-          ? "ring-ink-900"
-          : working
-            ? "ring-magic-300 shadow-lifted"
-            : "ring-ink-900/5",
-      )}
-    >
-      <button
-        type="button"
-        disabled={!name}
-        aria-pressed={selected}
-        onClick={select}
-        className={cn(
-          "relative block w-full overflow-hidden rounded-xl bg-ink-50 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink-500",
-        )}
-        style={{ aspectRatio: PORTRAIT_ASPECT }}
-        aria-label={name}
-      >
-        <AnimatePresence mode="popLayout">
-          {url ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <motion.img
-              key={url}
-              src={url}
-              alt=""
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={crossfade}
-              className="size-full object-cover object-top"
-            />
-          ) : (
-            <motion.span
-              key="initial"
-              className="flex size-full items-center justify-center font-display text-5xl text-ink-300"
-            >
-              {name.charAt(0).toUpperCase() || "?"}
-            </motion.span>
-          )}
-        </AnimatePresence>
-        <UnitStatus
-          unitId={member.id}
-          extraUnitId={characterAnchor?.id}
-          stale={status === "stale"}
-          hasArt={Boolean(url)}
-          title={drawingTitle}
-          subtitle={drawingSubtitle}
-        />
-      </button>
-      <VersionPager
-        project={project}
-        target={{ kind: "person", castId: member.id, name }}
-        className="absolute top-5 left-5"
-      />
-      {url && (
-        <button
-          type="button"
-          onClick={onPreview}
-          aria-label={t("enlarge", { name })}
-          className={cn(
-            "absolute right-5 flex size-8 items-center justify-center rounded-full bg-white/90 text-ink-700 opacity-0 shadow-soft ring-1 ring-ink-900/5 transition hover:bg-white hover:text-ink-900 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-500 group-hover/plate:opacity-100 pointer-coarse:opacity-100",
-            locked ? "top-5" : "top-14",
-          )}
-        >
-          <ZoomIn className="size-4" aria-hidden />
-        </button>
-      )}
-
-      <div className="flex items-baseline gap-2 px-1">
-        {name ? (
-          // A name is read, not edited here: renaming goes through the chat, which carries it through the whole book.
-          <h3 className="min-w-0 flex-1 truncate font-display text-lg font-medium text-ink-900">{name}</h3>
-        ) : (
-          // Only a plate nobody has named yet takes a name here; there is nothing to carry through the book.
-          <PlateInput
-            value=""
-            placeholder={t("name")}
-            disabled={locked}
-            autoFocus={autoFocus}
-            onCommit={async (value) => {
-              setNameProblem(null);
-              if (!value) return;
-              const outcome = await renameCastMember(member.id, value);
-              if (outcome.ok) return true;
-              if (outcome.reason === "taken" || outcome.reason === "busy" || outcome.reason === "unknown") {
-                setNameProblem(outcome.reason);
-              }
-              return false;
-            }}
-            className="min-w-0 flex-1 font-display text-lg font-medium text-ink-900"
-          />
-        )}
-        {isPerson(member) ? (
-          <AgeTag member={member} />
-        ) : (
-          <PlateInput
-            value={member.species ?? ""}
-            placeholder={t("species")}
-            disabled={locked}
-            onCommit={(value) => void updateCastMember(member.id, { species: value.trim().slice(0, 80) || undefined })}
-            className="w-28 text-right text-sm text-ink-500"
-          />
-        )}
-      </div>
-      {nameProblem && (
-        <p role="alert" className="px-1 text-xs text-amber-700">
-          {t(nameProblem === "busy" ? "nameBusy" : "nameTaken")}
-        </p>
-      )}
-
-      {/* Changes are made in the chat; this says so, and is the way there. */}
-      {!locked && name && (
-        <button
-          type="button"
-          onClick={select}
-          aria-pressed={selected}
-          className={cn(
-            "inline-flex min-h-8 items-center gap-1.5 self-start rounded-full px-2.5 text-xs font-medium ring-1 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-400",
-            selected
-              ? "bg-ink-900 text-white ring-ink-900"
-              : "bg-white text-ink-700 ring-ink-200 hover:ring-ink-400 hover:text-ink-900",
-          )}
-        >
-          <MessageCircle className="size-3.5" aria-hidden />
-          {selected ? t("changeLookActive", { name }) : t("changeLook")}
-        </button>
-      )}
-
-      {!locked && (
-        <button
-          type="button"
-          onClick={() => void removeCastMember(member.id)}
-          aria-label={`${t("remove")} ${name}`}
-          className="absolute top-5 right-5 flex size-7 items-center justify-center rounded-full bg-white/90 text-ink-500 opacity-0 shadow-soft transition group-hover/plate:opacity-100 hover:text-ink-900 focus-visible:opacity-100 pointer-coarse:opacity-100"
-        >
-          <X className="size-3.5" />
-        </button>
-      )}
-    </article>
-  );
-}
-
-function PortraitPreview({
-  project,
-  member,
-  position,
-  total,
-  onClose,
-  onPrevious,
-  onNext,
-}: {
-  project: Project;
-  member: StoryCastMember;
-  position: number;
-  total: number;
-  onClose: () => void;
-  onPrevious: () => void;
-  onNext: () => void;
-}) {
-  const t = useGuideT("plate");
-  const portrait = currentPortrait(project, member.id);
-  const url = useBlobUrl(portrait?.blobId);
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "ArrowLeft") onPrevious();
-      if (event.key === "ArrowRight") onNext();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onNext, onPrevious]);
-
-  return (
-    <Modal open onClose={onClose} title={member.name.trim()} size="max-w-4xl">
-      <div className="flex flex-col gap-3">
-        <div className="relative flex min-h-72 items-center justify-center overflow-hidden rounded-2xl bg-ink-50">
-          {url && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={url} alt={t("portraitAlt", { name: member.name.trim() })} className="max-h-[72vh] w-auto object-contain" />
-          )}
-          {total > 1 && (
-            <>
-              <PreviewStep label={t("previousPortrait")} side="left" onClick={onPrevious}>
-                <ChevronLeft className="size-5" />
-              </PreviewStep>
-              <PreviewStep label={t("nextPortrait")} side="right" onClick={onNext}>
-                <ChevronRight className="size-5" />
-              </PreviewStep>
-            </>
-          )}
-        </div>
-        <div className="flex items-center justify-between gap-3 px-1">
-          <AgeTag member={member} />
-          {total > 1 && <span className="text-xs tabular-nums text-ink-400">{position} / {total}</span>}
-        </div>
-      </div>
-    </Modal>
-  );
-}
-
-function PreviewStep({
-  label,
-  side,
-  onClick,
-  children,
-}: {
-  label: string;
-  side: "left" | "right";
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label={label}
-      className={cn(
-        "absolute top-1/2 flex size-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-ink-700 shadow-soft ring-1 ring-ink-900/5 transition hover:bg-white hover:text-ink-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-500",
-        side === "left" ? "left-3" : "right-3",
-      )}
-    >
-      {children}
-    </button>
-  );
-}
-
-/**
- * The age, read-only, with its unit: a quiet "5 yrs" (a number alone could be
- * anything). An age the story or the picture suggested, rather than one the
- * author gave, reads "About 5 yrs". No age, nothing: the chat asks for it.
- */
-function AgeTag({ member }: { member: StoryCastMember }) {
-  const t = useGuideT("plate");
-  const chrome = useGuideT("chrome");
-  const given = member.age != null || member.ageMonths != null;
-  const months = member.age == null && member.ageMonths != null;
-  const n = member.age ?? member.ageMonths ?? member.visualAge?.years;
-  if (n == null) return null;
-  const short = months ? t("ageMonthsShort", { n }) : t(given ? "ageYearsShort" : "ageYearsAbout", { n });
-  const full = months ? chrome("ageMonthsValue", { n }) : chrome("ageYearsValue", { n });
-  return (
-    <span
-      className="shrink-0 text-sm tabular-nums text-ink-500"
-      title={given ? full : t("ageEstimatedHint", { age: full })}
-    >
-      {short}
-    </span>
-  );
-}
-
-function PlateInput({
-  value,
-  onCommit,
-  placeholder,
-  disabled,
-  autoFocus,
-  multiline,
-  inputMode,
-  className,
-}: {
-  value: string;
-  /** Resolve to false when the change was refused: the field then shows what the book still says. */
-  onCommit: (value: string) => void | boolean | Promise<boolean | void>;
-  placeholder: string;
-  disabled?: boolean;
-  autoFocus?: boolean;
-  multiline?: boolean;
-  inputMode?: "numeric";
-  className?: string;
-}) {
-  const [draft, setDraft] = useState(value);
-  useEffect(() => setDraft(value), [value]);
-  const commit = async () => {
-    if (draft.trim() === value.trim()) return;
-    if ((await onCommit(draft.trim())) === false) setDraft(value);
-  };
-  const shared = {
-    value: draft,
-    disabled,
-    autoFocus,
-    placeholder,
-    "aria-label": placeholder,
-    onBlur: () => void commit(),
-    className: cn(
-      "bg-transparent transition placeholder:text-ink-300 focus:outline-none disabled:opacity-100",
-      className,
-    ),
-  };
-  return multiline ? (
-    <textarea {...shared} rows={2} onChange={(event) => setDraft(event.target.value)} className={cn(shared.className, "resize-none")} />
-  ) : (
-    <input
-      {...shared}
-      inputMode={inputMode}
-      onChange={(event) => setDraft(event.target.value)}
-      onKeyDown={(event) => {
-        if (event.key === "Enter") event.currentTarget.blur();
-      }}
-    />
   );
 }

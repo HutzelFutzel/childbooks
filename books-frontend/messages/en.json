@@ -965,7 +965,8 @@
       "bandUpdated": "What we look for at {band} has been updated since this read.",
       "friendlyTake": "Just a friendly take — your story is exactly as you wrote it, and that's not changing.",
       "fitAdjust": "Adjust it for {band}",
-      "fitAdjustInstruction": "Adjust the story so it suits {band} better, and keep everything that already works.",      "freshTake": "Get a fresh take",
+      "fitAdjustInstruction": "Adjust the story so it suits {band} better, and keep everything that already works.",
+      "freshTake": "Get a fresh take",
       "readerFit": "See how this reads for {band}",
       "havingRead": "Having a read…",
       "optionalPerspective": "Entirely optional — just a perspective, never a requirement.",
@@ -1030,7 +1031,15 @@
       "drawingFromPhoto": "From your photo · takes about a minute",
       "drawingFromDrawing": "From your drawing · takes about a minute",
       "drawingFromDescription": "From your description · takes about a minute",
-      "drawingFromStory": "In the book's style · takes about a minute"
+      "drawingFromStory": "In the book's style · takes about a minute",
+      "inChat": "In the chat",
+      "stopChat": "Stop changing {name}",
+      "ageAbout": "about",
+      "ageYearsUnit": "{n, plural, one {year} other {years}}",
+      "ageMonthsUnit": "{n, plural, one {month} other {months}}",
+      "castOf": "{n} of {total}",
+      "emptyStage": "Who's in this story?",
+      "emptyStageHint": "Add the first character. You choose their look in the chat."
     },
     "sheet": {
       "close": "Close"
