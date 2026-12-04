@@ -63,6 +63,9 @@ has no mirror, it falls back to `actionRuns` and then `systemLogs`. The admin da
 
 ## Setup
 
+Shortcut: `yarn setup:mcp` runs every step below (service account, roles, sign-in,
+verification, Claude Code registration). Re-runnable; `--skip-iam` on a second machine.
+
 ### Credentials
 
 Create a service account that can **only read**, then impersonate it. Do this once
