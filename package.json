@@ -73,7 +73,8 @@
     "deploy:rules": "firebase deploy --only firestore:rules,firestore:indexes,storage",
     "build:mcp": "yarn workspace prod-reader-mcp build",
     "smoke:mcp": "yarn workspace prod-reader-mcp smoke",
-    "setup:mcp": "bash mcp/prod-reader/setup.sh"
+    "setup:mcp": "bash mcp/prod-reader/setup.sh",
+    "inspect:book": "node scripts/inspect-book.mjs"
   },
   "devDependencies": {
     "concurrently": "^9.1.0",

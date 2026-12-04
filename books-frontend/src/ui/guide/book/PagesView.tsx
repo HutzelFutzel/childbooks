@@ -35,6 +35,7 @@ import { gsap, prefersReducedMotion } from "../../lib/gsap";
 import { ArtSlotContext } from "../../studio/artSlot";
 import { VersionPager } from "./VersionPager";
 import { HistoryButton } from "./history/PictureHistory";
+import { PictureCheck, usePictureReview } from "./PictureCheck";
 import { dispUnitIds, unitSlots, unitTarget } from "./units";
 
 function unitHasArt(project: Project, unitId: string): boolean {
@@ -90,6 +91,8 @@ export function PagesView({
     },
   });
   const [reading, setReading] = useState(false);
+  // A picture that just landed in view asks whether it looks right, with the way to say what doesn't.
+  const review = usePictureReview(project);
   // Arrows and keys go page by page when the book shows one page at a time.
   const bookRef = useRef<FlipBookHandle>(null);
   const step = (dir: 1 | -1) => (bookRef.current ? bookRef.current.step(dir) : onIndex(at + dir));
@@ -257,6 +260,25 @@ export function PagesView({
                   </div>
                 ))}
               </div>
+              {units.map((unitId) =>
+                !stale.has(unitId) && marking !== unitId && review.waiting(unitId) ? (
+                  <div
+                    key={`check-${unitId}`}
+                    className="absolute bottom-12 z-10 -translate-x-1/2"
+                    style={{ left: `${slotOf(unitId).left + slotOf(unitId).width / 2}%` }}
+                  >
+                    <PictureCheck
+                      unitId={unitId}
+                      onFine={() => review.settle(unitId)}
+                      onWrong={() => {
+                        review.settle(unitId);
+                        setChip(unitTarget(project, unitId));
+                        void focusComposer();
+                      }}
+                    />
+                  </div>
+                ) : null,
+              )}
               {units.map((unitId) =>
                 stale.has(unitId) ? (
                   <div

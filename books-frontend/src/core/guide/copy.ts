@@ -305,7 +305,7 @@ export const DEFAULT_GUIDE_COPY: Record<GuideCopyKey, string> = {
   askStoryDone: "Tap My story is ready when it's done, and I'll take it from there.",
   storyHandedOver: "Thanks! I'm reading it now.",
   pagesStarted: "I'm drawing your book now. It usually takes {what}. I'll email you when it's done.",
-  pagesDone: "Every page is drawn.",
+  pagesDone: "Every page is drawn. Flip through it: if a picture looks wrong, click it and tell me what's wrong.",
   welcomeBack: "Welcome back.",
   whichName: "Which one should change?",
   castFix: "A couple of names need a quick look before I draw anyone.",
@@ -315,7 +315,7 @@ export const DEFAULT_GUIDE_COPY: Record<GuideCopyKey, string> = {
     "I couldn't change just that on page {n} without touching the rest, so I left the page as it was. I can draw it again from scratch instead.",
   pageFileMissing:
     "The saved picture for page {n} is missing, so I couldn't change it. I can draw the page again from scratch instead.",
-  printReady: "It's ready to print.",
+  printReady: "When every page looks right, you can order it.",
   accountFirst: "Create an account first so this book is saved to you. You'll come straight back here.",
   topUp: "That needs a few more Sparks than you have.",
   awayStory: "Your story is ready.",

@@ -21,6 +21,7 @@ import { cleanSubtitleIdeas } from "./storyDraft";
 import { withoutHeading } from "../story/manuscriptShape";
 import { briefOf, castPromptLines, namedCast } from "../story/brief";
 import { castKindPhrase } from "../story/castKinds";
+import { beingFromDescription, bodyPlanOf as castBodyPlan } from "../book/anchorBeing";
 import { resolveAgeLlmGuidance } from "../prompts/age";
 import { resolvePromptsConfig, type PromptContext } from "../prompts/context";
 import { renderTextPrompt } from "../prompts/render";
@@ -279,8 +280,11 @@ export async function analyzeStory(
         : isCharacter && typeof a.ageYears === "number"
           ? a.ageYears
           : undefined;
+    // A reading that left a character's body out still opened its description with what it is
+    // ("A small grey cat…"): an animal is not stored upright with a child's age.
+    const bodyPlan = isCharacter ? (a.bodyPlan ?? beingFromDescription(a.description)?.bodyPlan) : undefined;
     const characterAge = isCharacter
-      ? (reportedAge ?? defaultCharacterAge(a, config.ageRangeId))
+      ? (reportedAge ?? defaultCharacterAge({ ...a, bodyPlan }, config.ageRangeId))
       : undefined;
     const ageSource =
       typeof briefAge === "number"
@@ -314,7 +318,7 @@ export async function analyzeStory(
       include: true,
       ...(aliasNames ? { aliasNames } : {}),
       ...(characterAge !== undefined ? { ageYears: characterAge, ageSource } : {}),
-      ...(isCharacter && a.bodyPlan ? { bodyPlan: a.bodyPlan } : {}),
+      ...(bodyPlan ? { bodyPlan } : {}),
       ...(height && height > 0 ? { heightCm: Math.round(height) } : {}),
     } satisfies Anchor;
   });
@@ -469,8 +473,10 @@ export function injectNamedCastAnchors(
     const look = member.lookFromArt?.trim();
     const note = [castKindPhrase(member), member.role?.trim(), member.note?.trim()].filter(Boolean).join(". ");
     const description = look || note || `${name}, as named by the author.`;
+    // A pet the cast names is built like one ("a dog" walks on four legs) even when the cast never said how.
+    const bodyPlan = castBodyPlan(member);
     const ageYears =
-      typeof member.age === "number" ? member.age : defaultCharacterAge({ name, description }, config.ageRangeId);
+      typeof member.age === "number" ? member.age : defaultCharacterAge({ name, description, bodyPlan }, config.ageRangeId);
     extra.push({
       id: uid(),
       name,
@@ -485,7 +491,7 @@ export function injectNamedCastAnchors(
       ageYears,
       ageSource: typeof member.age === "number" ? "author" : "suggested",
       // A pet or a bird named only in the cast must not be sized like a child.
-      ...(member.bodyPlan && member.bodyPlan !== "bipedal" ? { bodyPlan: member.bodyPlan } : {}),
+      ...(bodyPlan && bodyPlan !== "bipedal" ? { bodyPlan } : {}),
     });
     existing.add(key);
   }

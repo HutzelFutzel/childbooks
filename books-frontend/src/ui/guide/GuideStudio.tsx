@@ -367,6 +367,8 @@ function ChatShell({
         ? chip.name
         : liveWell.name
       : cast[0]?.name.trim();
+  const pictureChosen =
+    journey.locked && chip !== null && chip.kind !== "person" && Boolean(project.illustrations?.[chip.unitId]);
   const answeringWho =
     !opening && journey.entry === "guided" && !journey.hasBook && journey.missing[0] === "names";
   const placeholder = opening
@@ -377,6 +379,8 @@ function ChatShell({
         (markedPassage ? t("markedPlaceholder") : null) ??
         // A face is selected: what is typed is about them, and the field says so.
         (chip?.kind === "person" ? t("personPlaceholder", { name: chip.name }) : null) ??
+        // A drawn picture is selected: the field shows how to say what is wrong with it, in plain words.
+        (pictureChosen && (!cardOpen || liveWell.kind === "order") ? t("pictureFixPlaceholder") : null) ??
         (cardOpen
           ? liveWell.kind === "storyBrief"
             ? t("briefPlaceholder")
