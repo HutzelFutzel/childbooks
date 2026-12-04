@@ -14,13 +14,11 @@ import {
   CheckCircle2,
   ImagePlus,
   MousePointer2,
-  Search,
   Sparkles,
 } from "lucide-react";
-import { resolveArtStyles, type ArtStyleDefinition } from "../../../core/config/artStyles";
+import { resolveArtStyles } from "../../../core/config/artStyles";
 import { enabledAudienceProfiles, resolveAudienceProfile } from "../../../core/config/audience";
 import type { AudienceProfile } from "../../../core/config/audienceCatalog";
-import { ART_STYLE_PRESETS } from "../../../core/config/options";
 import type { GenerationQuote, GenerationQuoteUnit } from "../../../core/billing/generationQuote";
 import type { GuideLineCandidate } from "../../../core/guide/speech";
 import type { Project } from "../../../core/types";
@@ -78,6 +76,7 @@ import type { PreflightCode } from "../../../core/print/preflight";
 import { insetPageText } from "../../design/designInit";
 import { useStudio } from "../../studio/StudioContext";
 import { CharacterAvatar } from "../book/CharacterAvatar";
+import { StyleChooser } from "./StyleChooser";
 import { CastAgesWell } from "./CastAgesWell";
 import { PaidAction } from "./PaidAction";
 import { WellCard, type WellTone } from "./WellCard";
@@ -621,21 +620,11 @@ function WellBody({
   }
 }
 
-const STYLE_SWATCH = new Map(ART_STYLE_PRESETS.map((preset) => [preset.id, preset.swatch]));
-
 function StyleChoiceWell({ project }: { project: Project }) {
   const t = useGuideT("chrome");
   const list = useGuideList();
   const artStyles = useAppConfigStore((s) => s.artStyles);
   const styles = useMemo(() => resolveArtStyles(artStyles), [artStyles]);
-  const [query, setQuery] = useState("");
-  const shown = useMemo(() => {
-    const needle = query.trim().toLocaleLowerCase();
-    if (!needle) return styles;
-    return styles.filter((style) =>
-      `${style.label} ${style.description}`.toLocaleLowerCase().includes(needle),
-    );
-  }, [query, styles]);
   // The style tap starts the portraits at this quote, so it is shown before the tap.
   const mayUseGenerationReference = styles.some((style) => style.generationReference);
   const start = useMemo(
@@ -673,65 +662,12 @@ function StyleChoiceWell({ project }: { project: Project }) {
           </span>
         </p>
       )}
-      {styles.length > 8 && (
-        <label className="relative block">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-400" />
-          <span className="sr-only">{t("searchStyles")}</span>
-          <input
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder={t("searchStyles")}
-            className={cn("h-10 w-full pr-3 pl-10", WELL_FIELD_CLASS)}
-          />
-        </label>
-      )}
-      <div className="max-h-[min(34rem,62vh)] overflow-y-auto overscroll-contain pr-0.5">
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-          {shown.map((style) => {
-            const swatch = STYLE_SWATCH.get(style.id) ?? "from-violet-200 via-fuchsia-100 to-pink-200";
-            return (
-              <button
-                key={style.id}
-                type="button"
-                onClick={() => pick(style.id, style.label)}
-                className="group min-w-0 text-left focus-visible:outline-none"
-              >
-                <StylePlate style={style} swatch={swatch} />
-                <span className="mt-1.5 block truncate px-0.5 font-display text-[13px] font-medium text-ink-900">
-                  {style.label}
-                </span>
-                <span className="line-clamp-2 px-0.5 text-[11px] leading-snug text-ink-500">
-                  {style.description}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-        {shown.length === 0 && (
-          <p className="px-0.5 py-6 text-center text-sm text-ink-500">{t("noStyleMatches")}</p>
-        )}
-      </div>
+      <StyleChooser
+        styles={styles}
+        initialId={project.config.artStyle.presetId}
+        onChoose={(style) => pick(style.id, style.label)}
+      />
     </section>
-  );
-}
-
-/** A look's plate: the admin's picture, else the reader's own first cover in that look, else a swatch. */
-function StylePlate({ style, swatch }: { style: ArtStyleDefinition; swatch: string }) {
-  const strip = useStyleStrip({ key: style.id, adminExamples: style.examples, limit: 1 });
-  const [image] = useStylePreviewUrls(strip);
-  return (
-    <span
-      className={cn(
-        "block aspect-4/5 overflow-hidden rounded-xl bg-linear-to-br shadow-soft ring-1 ring-ink-900/10 transition group-hover:-translate-y-0.5 group-hover:shadow-lifted group-hover:ring-2 group-hover:ring-magic-300 group-focus-visible:ring-2 group-focus-visible:ring-magic-500",
-        !image && swatch,
-      )}
-    >
-      {image && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={image} alt="" className="size-full object-cover" />
-      )}
-    </span>
   );
 }
 

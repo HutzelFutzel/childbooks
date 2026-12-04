@@ -20,6 +20,7 @@ import { getBookLanguage } from "../core/config/bookLanguages";
 import { resolveAudienceProfile } from "../core/config/audience";
 import { describeError } from "../core/errors";
 import { guideCopy, joinGuideNames, type GuideCopyVars, type GuideLineKey } from "../core/guide/copy";
+import { readerCanShorten } from "../core/guide/failure";
 import {
   GUIDE_FACTS,
   broadFacts,
@@ -2441,7 +2442,10 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
     const answer: GuideLineCandidate | null = addedPeople
       ? null
       : outcome.failure && !listWritten
-      ? { key: keptWords ? "turnUnreadKept" : "turnUnread", priority: "answer" }
+      ? {
+          key: keptWords ? "turnUnreadKept" : readerCanShorten(outcome.failure, message) ? "turnUnreadLong" : "turnUnread",
+          priority: "answer",
+        }
       : outcome.confirm
       ? { key: "reply", priority: "blocking", text: outcome.confirm }
       : needsAnswer && reply && !assumesAnotherChild(reply) && !claimsUnsaved

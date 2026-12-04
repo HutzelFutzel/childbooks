@@ -782,6 +782,12 @@
       "chapterMessages": "{count, plural, one {# Nachricht} other {# Nachrichten}}",
       "workingStill": "Ich arbeite noch, gleich geschafft",
       "searchStyles": "Buchstile durchsuchen",
+      "styleLocked": "Die Seiten sind in diesem Stil gezeichnet, deshalb steht er für das ganze Buch fest. Die anderen kannst du dir trotzdem ansehen.",
+      "styleSelected": "Ausgewählt",
+      "chooseStyle": "{style} verwenden",
+      "useThisLook": "Diesen Stil nehmen",
+      "earlierLooks": "Vorherige Stile",
+      "moreLooks": "Weitere Stile",
       "noStyleMatches": "Dazu passt kein Stil.",
       "styleStartsPortraits": "Tipp auf einen Stil, und ich fange gleich an, {names} zu zeichnen.",
       "taskBookLook": "Wähle den Buchstil",
@@ -1025,7 +1031,15 @@
       "drawingFromPhoto": "Nach deinem Foto · dauert etwa eine Minute",
       "drawingFromDrawing": "Nach deiner Zeichnung · dauert etwa eine Minute",
       "drawingFromDescription": "Nach deiner Beschreibung · dauert etwa eine Minute",
-      "drawingFromStory": "Im Stil des Buches · dauert etwa eine Minute"
+      "drawingFromStory": "Im Stil des Buches · dauert etwa eine Minute",
+      "inChat": "Im Chat",
+      "stopChat": "{name} nicht mehr ändern",
+      "ageAbout": "etwa",
+      "ageYearsUnit": "{n, plural, one {Jahr} other {Jahre}}",
+      "ageMonthsUnit": "{n, plural, one {Monat} other {Monate}}",
+      "castOf": "{n} von {total}",
+      "emptyStage": "Wer spielt in dieser Geschichte mit?",
+      "emptyStageHint": "Füg die erste Figur hinzu. Ihr Aussehen wählst du im Chat."
     },
     "sheet": {
       "close": "Schließen"

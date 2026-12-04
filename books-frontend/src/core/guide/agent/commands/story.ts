@@ -13,6 +13,9 @@ import {
   whenStoryToChange,
 } from "./relevance";
 
+/** How much of the reader's request a story change takes; the rest is named, never dropped silently. */
+export const STORY_INSTRUCTION_CHARS = 2000;
+
 export const STORY_COMMANDS: CommandDef[] = [
   {
     id: "draftStory",
@@ -94,7 +97,10 @@ export const STORY_COMMANDS: CommandDef[] = [
     help: "Reworks the story the way you describe. Mark a passage first to change only that part. You'll see each change and can keep or drop it.",
     requires: ["notLocked", "hasStory", "storyIdle"],
     run: (project, args, ctx) => {
-      const instruction = arg(args, "instruction").slice(0, 600);
+      // Long enough for a detailed request in the reader's own words; past it, the reader is told
+      // only the first part was used, so nothing they asked for goes missing without a word.
+      const asked = arg(args, "instruction");
+      const instruction = asked.slice(0, STORY_INSTRUCTION_CHARS);
       const marked = ctx.marked === true;
       // Asking "what should change?" would outlive the mark, and the answer would
       // then rework the whole story. With a mark, a request without words is not run.
@@ -111,7 +117,7 @@ export const STORY_COMMANDS: CommandDef[] = [
       return {
         kind: "effect",
         effect: { kind: "reviseStory", instruction, ...(marked ? { scoped: true } : {}) },
-        beat: beat("storyRevising"),
+        beat: beat(asked.length > STORY_INSTRUCTION_CHARS ? "storyRevisingLong" : "storyRevising"),
       };
     },
   },
