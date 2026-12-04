@@ -105,8 +105,8 @@ export function createDefaultCookieConfig(): CookieConfig {
   return {
     version: 1,
     enabled: true,
-    title: "We value your privacy",
-    body: "We use cookies to keep you signed in and, with your permission, to understand how the site is used and to improve our marketing. You can accept all, reject non-essential, or choose what to allow.",
+    title: "A bookmark for privacy",
+    body: "We use essential cookies to keep your story going. Optional cookies help us improve.",
     categoryText: {
       necessary:
         "Required for the site to work — sign-in, security and your session. Always on.",
@@ -122,11 +122,11 @@ export function createDefaultCookieConfig(): CookieConfig {
     },
     buttonLabels: {
       acceptAll: "Accept all",
-      rejectAll: "Reject non-essential",
+      rejectAll: "Reject optional",
       customize: "Customize",
       save: "Save choices",
       close: "Close",
-      learnMore: "Learn more",
+      learnMore: "Cookie policy",
     },
     consentVersion: "1",
     entranceDelayMs: 0,
