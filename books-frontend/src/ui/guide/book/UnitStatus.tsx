@@ -2,7 +2,8 @@
 
 /**
  * The state of one picture on the book: an active studio canvas while it is
- * being drawn from scratch, a violet sheen and live badge when an existing
+ * being drawn from scratch (a book page shows it in its picture's frame
+ * instead, `ArtSlot`), a violet sheen and live badge when an existing
  * picture is being redrawn or prepared, and a quiet label when it is out of
  * date or could not be drawn. Nothing at all when it is fine. A page the book
  * job is still responsible for stays on "Drawing" — the server retries it, and
@@ -146,49 +147,6 @@ export function UnitStatus({
         </motion.span>
       )}
 
-      {working && !hasArt && bookPage && (
-        <motion.span
-          key="page-canvas"
-          aria-hidden
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden p-4 ring-2 ring-inset ring-magic-300/70"
-        >
-          <span className="absolute inset-0 bg-magic-500/[0.05]" />
-          <span className="absolute inset-y-0 -left-1/2 w-1/2 animate-[guide-sheen_2.4s_ease-in-out_infinite] bg-gradient-to-r from-transparent via-white/55 to-transparent motion-reduce:hidden" />
-          <span className="relative z-10 flex max-w-[16rem] flex-col items-center gap-2.5 rounded-2xl bg-white/95 px-4 py-3.5 text-center shadow-lifted ring-1 ring-magic-200/90 backdrop-blur-xs">
-            <span className="relative flex size-10 items-center justify-center rounded-full bg-magic-50 ring-1 ring-magic-200/80">
-              {!reduce && (
-                <span className="absolute -inset-0.5 animate-spin rounded-full border-2 border-magic-200 border-t-magic-500 [animation-duration:2.2s]" />
-              )}
-              <Sparkles className="size-4 text-magic-700" />
-            </span>
-            <span className="flex flex-col items-center gap-0.5">
-              <span className="font-display text-[13px] font-medium text-ink-900">
-                {activeHeading}
-              </span>
-              {activeSubtitle && (
-                <span className="text-[11px] leading-snug text-ink-500">
-                  {activeSubtitle}
-                </span>
-              )}
-            </span>
-            <span className="relative h-1 w-28 overflow-hidden rounded-full bg-magic-100">
-              {reduce ? (
-                <span className="block h-full w-1/2 rounded-full bg-magic-500" />
-              ) : (
-                <motion.span
-                  className="block h-full w-1/2 rounded-full bg-magic-500"
-                  animate={{ x: ["-100%", "200%"] }}
-                  transition={{ duration: 1.5, repeat: Infinity, ease: "easeInOut" }}
-                />
-              )}
-            </span>
-          </span>
-        </motion.span>
-      )}
-
       {working && hasArt && (
         <motion.span
           key="sheen"
@@ -203,7 +161,8 @@ export function UnitStatus({
         </motion.span>
       )}
 
-      {badgeLabel && (hasArt || !working) && (
+      {/* A book page without its picture says it in the picture's frame (`ArtSlot`), not here. */}
+      {badgeLabel && (hasArt || !working) && !(bookPage && !hasArt) && (
         <motion.span
           key={badgeLabel}
           initial={{ opacity: 0, y: 4 }}

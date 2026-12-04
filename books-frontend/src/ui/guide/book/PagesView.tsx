@@ -29,6 +29,10 @@ import { PaidAction } from "../chat/PaidAction";
 import { PageSheet } from "./PageSheet";
 import { SpotLayer } from "./SpotLayer";
 import { UnitStatus } from "./UnitStatus";
+import { ArtSlot } from "./ArtSlot";
+import { useArrivalToasts } from "./useArrivalToasts";
+import { gsap, prefersReducedMotion } from "../../lib/gsap";
+import { ArtSlotContext } from "../../studio/artSlot";
 import { VersionPager } from "./VersionPager";
 import { dispUnitIds, unitSlots, unitTarget } from "./units";
 
@@ -75,6 +79,15 @@ export function PagesView({
 
   // The pictures of the spreads either side, fetched ahead so a turn never waits on them.
   usePrefetchAround(displays, at, 2);
+  // A picture landing on another spread is told, with the way there; one in view plays its reveal.
+  useArrivalToasts({
+    project,
+    inView: disp ? dispUnitIds(disp) : [],
+    onShow: (unitId) => {
+      const i = displays.findIndex((d) => dispUnitIds(d).includes(unitId));
+      if (i >= 0) onIndex(i);
+    },
+  });
   const [reading, setReading] = useState(false);
   // Arrows and keys go page by page when the book shows one page at a time.
   const bookRef = useRef<FlipBookHandle>(null);
@@ -121,6 +134,7 @@ export function PagesView({
   };
 
   return (
+    <ArtSlotContext.Provider value={ArtSlot}>
     <div className="@container relative flex h-full">
     <div className="flex h-full min-w-0 flex-1 flex-col">
       <div className="relative flex min-h-0 flex-1 items-center justify-center p-1 sm:p-1.5">
@@ -327,6 +341,7 @@ export function PagesView({
       />
     ) : null}
     </div>
+    </ArtSlotContext.Provider>
   );
 }
 
@@ -410,10 +425,34 @@ function Strip({
   label: string;
 }) {
   const activeUnitIds = useJobsStore((s) => s.activeUnitIds);
+  const unitProgress = useJobsStore((s) => s.unitProgress);
   const failedUnits = useJobsStore((s) => s.failedUnits);
   const drawingBook =
     project.authoringState?.drawBook?.phase === "cast" ||
     project.authoringState?.drawBook?.phase === "pages";
+
+  // A spread whose pictures have just all landed gives its tick a small pop.
+  const ticks = useRef<HTMLDivElement>(null);
+  const doneBefore = useRef<Set<string> | null>(null);
+  const doneNow = displays
+    .filter((d) => {
+      const ids = dispUnitIds(d);
+      return ids.length > 0 && ids.every((id) => unitHasArt(project, id));
+    })
+    .map((d) => d.id);
+  const doneKey = doneNow.join("|");
+  useEffect(() => {
+    const now = new Set(doneNow);
+    const before = doneBefore.current;
+    doneBefore.current = now;
+    if (!before || prefersReducedMotion() || !ticks.current) return;
+    for (const id of now) {
+      if (before.has(id)) continue;
+      const el = ticks.current.querySelector(`[data-tick="${CSS.escape(id)}"]`);
+      if (el) gsap.fromTo(el, { scale: 2.2 }, { scale: 1, duration: 0.6, ease: "back.out(3)" });
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `doneKey` stands for `doneNow`
+  }, [doneKey]);
 
   return (
     <div className="flex shrink-0 items-center justify-center gap-2 px-4 pb-2.5 pt-0.5">
@@ -427,13 +466,21 @@ function Strip({
         Read
       </button>
       <div className="inline-flex max-w-full min-w-0 items-center gap-2.5 rounded-full bg-white/85 px-3.5 py-1 shadow-2xs ring-1 ring-ink-900/8 backdrop-blur-sm">
-        <div className="flex items-center gap-1 overflow-x-auto [scrollbar-width:none]">
+        <div ref={ticks} className="flex items-center gap-1 overflow-x-auto [scrollbar-width:none]">
           {displays.map((d, i) => {
             const ids = dispUnitIds(d);
             const isCurrent = i === at;
-            const isDrawing = ids.some(
-              (id) => activeUnitIds.has(id) || (drawingBook && !unitHasArt(project, id)),
-            );
+            // Being drawn now pulses; waiting its turn (or for a sheet) is a quiet ring.
+            const isDrawing = ids.some((id) => {
+              const phase = unitProgress[id]?.phase;
+              return phase === "drawing" || phase === "landing" || (activeUnitIds.has(id) && !phase);
+            });
+            const isWaiting =
+              !isDrawing &&
+              ids.some((id) => {
+                const phase = unitProgress[id]?.phase;
+                return phase === "queued" || phase === "waiting" || (drawingBook && !phase && !unitHasArt(project, id));
+              });
             const isDone = ids.length > 0 && ids.every((id) => unitHasArt(project, id));
             const hasIssue =
               !drawingBook && ids.some((id) => Boolean(failedUnits[id]) || stale.has(id));
@@ -448,17 +495,20 @@ function Strip({
                 className="flex h-4 items-center px-0.5"
               >
                 <span
+                  data-tick={d.id}
                   className={cn(
-                    "block h-1.5 rounded-full transition-all duration-200",
+                    "block h-1.5 rounded-full transition-[width,background-color,box-shadow] duration-200",
                     isCurrent
-                      ? isDrawing
+                      ? isDrawing || isWaiting
                         ? "w-5 bg-magic-500"
                         : "w-5 bg-ink-900"
                       : hasIssue
                         ? "w-2 bg-amber-400 hover:bg-amber-500"
                         : isDrawing
                           ? "w-2 animate-pulse bg-magic-300 hover:bg-magic-500 motion-reduce:animate-none"
-                          : isDone
+                          : isWaiting
+                            ? "w-1.5 bg-white ring-1 ring-magic-300 hover:bg-magic-100"
+                            : isDone
                             ? "w-1.5 bg-ink-400 hover:bg-ink-600"
                             : "w-1.5 bg-ink-200 hover:bg-ink-400",
                   )}

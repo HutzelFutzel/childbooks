@@ -11,6 +11,8 @@ import type { UnitDrawPhase } from "../../../core/jobs/unitProgress";
 import { estimateJobRange, formatDurationRange } from "../../../core/config/latencyStats";
 import { JOB_TASK_CONCURRENCY } from "../../../core/jobs/types";
 import { authoringOf } from "../../../core/guide/projectState";
+import { spreadsById } from "../../../core/book/units";
+import { unitNeedsArtwork } from "../../../core/book/pageCompletion";
 import type { Project } from "../../../core/types";
 import { useAppConfigStore } from "../../../state/appConfigStore";
 import { useJobsStore } from "../../../state/jobsStore";
@@ -39,6 +41,21 @@ export function useUnitDrawState(unitId: string, hasArt: boolean): UnitDrawState
   const progress = useJobsStore((s) => s.unitProgress[unitId]);
   const failed = useJobsStore((s) => Boolean(s.failedUnits[unitId]));
   const drawingBook = useBookDrawing();
+  // Only a page the running book will draw is waiting for one: not a page kept
+  // without a picture, and not one added after the book started (once its tasks are known).
+  const needsArt = useProjectsStore((s) => {
+    const project = s.current();
+    if (!project || !drawingBook) return false;
+    const unit = spreadsById(project).get(unitId);
+    return Boolean(unit && unitNeedsArtwork(unit));
+  });
+  const bookJobId = useProjectsStore((s) => s.current()?.authoringState?.drawBook?.jobId);
+  const bookKnown = useJobsStore(
+    (s) => Boolean(bookJobId) && Object.values(s.unitProgress).some((entry) => entry.jobId === bookJobId),
+  );
+  const awaitsBook = drawingBook && needsArt && !bookKnown;
+  // A page of a running book that failed is retried by the server: it waits, the reader is not asked.
+  const retrying = drawingBook && needsArt && failed;
   // Joined into one string so the selector returns a stable value between renders.
   const waitingKey = useProjectsStore((s) => {
     if (progress?.phase !== "waiting") return "";
@@ -56,10 +73,10 @@ export function useUnitDrawState(unitId: string, hasArt: boolean): UnitDrawState
     }
     // A page Draw the book is still responsible for stays queued: the server retries
     // it, and the reader is not asked to (as `UnitStatus` has always said).
-    if (drawingBook && !hasArt) return { kind: "queued" };
+    if ((awaitsBook || retrying) && !hasArt) return { kind: "queued" };
     if (failed) return { kind: "failed" };
     return { kind: "idle" };
-  }, [progress, waitingNames, failed, drawingBook, hasArt]);
+  }, [progress, waitingNames, failed, awaitsBook, retrying, hasArt]);
 }
 
 /** Whether a unit is currently owned by a running generation (any phase but idle/failed). */
