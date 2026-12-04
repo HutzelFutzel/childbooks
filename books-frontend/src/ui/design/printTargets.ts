@@ -41,7 +41,8 @@ export interface PlannedTarget extends PrintTarget {
   heightIn: number;
   /**
    * Illustrations are rendered in trim space so preview and PDF framing agree.
-   * The server mirrors adjacent composed pixels into these sacrificial strips
+   * The server softly extends the adjacent composed pixels into these
+   * sacrificial strips (a blurred reflection, never a crisp mirror image)
    * without scaling or reframing that trim composition.
    */
   bleedFill?: { top: number; right: number; bottom: number; left: number };
@@ -322,6 +323,7 @@ export function buildCoverPlan(
       surfaceHeightPx: geometry.heightPx,
       bleedPx: geometry.bleedPx,
       safetyMarginIn: coverSafetyMarginIn(product.binding),
+      fitBleedPx: Math.min(geometry.bleedPx, product.bleedIn * dpi),
       clip: { xPx: window.xPx, widthPx: window.widthPx },
       widthIn: window.widthIn,
       heightIn: geometry.heightIn,

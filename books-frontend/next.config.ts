@@ -17,6 +17,20 @@ const nextConfig: NextConfig = {
   // The heavy editor (Konva, pdf-lib, html-to-image) is mounted client-only via
   // `next/dynamic({ ssr: false })`, so it never runs during SSR.
   eslint: { ignoreDuringBuilds: true },
+  // Don't gzip in `next start`: App Hosting's Google front end compresses for
+  // us. Next's own gzip streams without a Content-Length, so when an instance
+  // stopped mid-response (scale-to-zero, a rollout) the CDN could not tell the
+  // body was cut short and cached it — under `immutable`, for a year. Chrome
+  // then got truncated JS chunks (ERR_CONTENT_DECODING_FAILED) and the whole
+  // app failed to load. Uncompressed static files carry a Content-Length.
+  compress: false,
+  // Salt the content hashes so every chunk gets a new URL, out from under the
+  // truncated copies the CDN cached on 2026-12-03. Change it again to escape a
+  // poisoned CDN cache in future; it changes nothing else.
+  webpack(config) {
+    config.output.hashSalt = "cdn-2026-12-03";
+    return config;
+  },
   // Landing-page illustrations are served from public Firebase Storage download
   // URLs (see functions/src/storage.ts `publicMediaUrl`). Allow next/image to
   // optimize them in prod, and the Storage emulator host in local dev.

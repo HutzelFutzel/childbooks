@@ -40,6 +40,7 @@ export const GUIDE_LINE_KEYS = [
   "heardStory",
   "turnUnread",
   "turnUnreadKept",
+  "turnUnreadLong",
   "peopleAdded",
   "peopleAddedStory",
   "peopleAddedAge",
@@ -105,6 +106,7 @@ export const GUIDE_LINE_KEYS = [
   "tooMany",
   "answerFallback",
   "storyRevising",
+  "storyRevisingLong",
   "revisionReady",
   "revisionKept",
   "revisionDiscarded",
@@ -275,6 +277,8 @@ export const DEFAULT_GUIDE_COPY: Record<GuideCopyKey, string> = {
   heardStory: "Got it, I've noted your story.",
   turnUnread: "Sorry, I couldn't read that just now. Could you say it again?",
   turnUnreadKept: "I couldn't read all of that just now, but I've kept your words.",
+  turnUnreadLong:
+    "That was a lot in one message and I couldn't read it all just now. Could you send it in smaller parts, one change at a time?",
   peopleAdded: "I've added {names} to your book.",
   peopleAddedStory: "I've added {names} to your book and I'm working them into the story.",
   peopleAddedAge: "I've added {names} to your book. Once I know how old they are, I'll work them into the story.",
@@ -347,6 +351,8 @@ export const DEFAULT_GUIDE_COPY: Record<GuideCopyKey, string> = {
   tooMany: "I took care of the first {count}. Send me the rest one at a time.",
   answerFallback: "I'm not sure about that one. Could you ask it another way?",
   storyRevising: "I'm reworking the story. You'll get to keep or drop each change.",
+  storyRevisingLong:
+    "That's a long request, so I'm working from the first part of it. If something is missing afterwards, send it as its own message. You'll get to keep or drop each change.",
   revisionReady: "The changes are marked in the story. Keep the ones you like and drop the rest.",
   revisionKept: "Done. The story has the changes you kept.",
   revisionDiscarded: "Okay, the story stays as it was.",
@@ -617,6 +623,8 @@ export const GUIDE_COPY_HELP: Partial<Record<GuideCopyKey, string>> = {
     "Said when the story could not be rewritten to include people who were just added (a technical problem, or too few Sparks). They are in the book; the story is unchanged. {names} are those people.",
   storyPeopleMissing:
     "Said when the story was rewritten for people who were just added and still does not mention some of them. {names} are those people.",
+  turnUnreadLong:
+    "Said instead of turnUnread when the guide could not read a very long message: the one case where the parent can help, by sending it in smaller parts. Never blames them and claims nothing was understood.",
   turnUnreadKept:
     "Said instead of the usual 'noted' line when the guide could not read a message at all but the parent's own words were kept for the story. Never claims anything was understood.",
   confirmPeople:
