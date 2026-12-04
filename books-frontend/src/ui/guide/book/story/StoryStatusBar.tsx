@@ -6,7 +6,7 @@
  * changes in place.
  */
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowRight, Check, CheckCheck, ChevronLeft, ChevronRight, LoaderCircle, PenLine, X } from "lucide-react";
+import { ArrowRight, Check, CheckCheck, ChevronLeft, ChevronRight, LoaderCircle, PenLine, Square, X } from "lucide-react";
 import type { StoryRevisionDecision } from "../../../../core/story/revision";
 import { Button } from "../../../components/Button";
 import { cn } from "../../../lib/cn";
@@ -25,7 +25,7 @@ export type StatusState =
       /** The own-words step: hand the story to the guide. */
       handOver?: { label: string; hint: string; waiting: boolean; onClick: () => void };
     }
-  | { kind: "writing"; translating: boolean }
+  | { kind: "writing"; translating: boolean; polishing?: boolean; onStop?: () => void }
   | { kind: "revising" }
   | {
       kind: "review";
@@ -65,12 +65,26 @@ function StatusContent({ state }: { state: StatusState }) {
     case "writing":
     case "revising":
       return (
-        <span className="flex min-w-0 items-center gap-2.5 text-[12.5px] text-ink-500">
-          <LoaderCircle className="size-4 shrink-0 animate-spin text-magic-600" aria-hidden />
-          <span className="truncate">
-            {state.kind === "revising" ? t("revisingStatus") : t(state.translating ? "translatingStatus" : "writingStatus")}
+        <>
+          <span className="flex min-w-0 items-center gap-2.5 text-[12.5px] text-ink-500">
+            <LoaderCircle className="size-4 shrink-0 animate-spin text-magic-600" aria-hidden />
+            <span className="truncate">
+              {state.kind === "revising"
+                ? t("revisingStatus")
+                : t(state.translating ? "translatingStatus" : state.polishing ? "polishingStatus" : "writingStatus")}
+            </span>
           </span>
-        </span>
+          {state.kind === "writing" && state.onStop && (
+            <button
+              type="button"
+              onClick={state.onStop}
+              className="ml-auto inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[10px] px-2.5 text-[12.5px] font-medium text-ink-600 transition hover:bg-ink-900/[0.05] hover:text-ink-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-magic-300"
+            >
+              <Square className="size-3 fill-current" aria-hidden />
+              {t("stopWriting")}
+            </button>
+          )}
+        </>
       );
     case "edit":
       return (

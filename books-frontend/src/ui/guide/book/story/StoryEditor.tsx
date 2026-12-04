@@ -43,6 +43,8 @@ import { ChangeCard } from "./ChangeCard";
 import { NARROW_WIDTH, PAGE_COLUMN } from "./pageStyle";
 import { changeViews, pageRuns } from "./reviewModel";
 import { scrollPageTo } from "./scrollPage";
+import { StoryStreamPage } from "./StoryStreamPage";
+import { useStoryStreamFor } from "../../../../state/storyStream";
 import { StoryEditPage } from "./StoryEditPage";
 import { LengthNote, RailHead, RailPlaceholders, type RailHeadState } from "./StoryRail";
 import { StoryReviewPage } from "./StoryReviewPage";
@@ -74,6 +76,7 @@ export function StoryEditor({
   mark,
   onMark,
   handOver,
+  onStop,
 }: {
   project: Project;
   craft: ReturnType<typeof resolveStoryCraft>;
@@ -84,12 +87,19 @@ export function StoryEditor({
   mark: StoryMark | null;
   onMark: (mark: StoryMark | null) => void;
   handOver?: HandOverAction;
+  /** Stop the draft being written. */
+  onStop?: () => void;
 }) {
   const t = useGuideT("storyEditor");
   const tChrome = useGuideT("chrome");
   const storyText = project.config.storyText;
   const language = getBookLanguage(project.config.contentLocale);
   const busy = writing || translating;
+  // The words of the draft being written, as they come.
+  const run = project.authoringState?.storyRun;
+  const stream = useStoryStreamFor(project.id, writing ? run?.startedAt : undefined);
+  const streamed = stream?.story.trim() ? stream : null;
+  const polishing = Boolean(stream?.polishing);
 
   // ── Geometry ──────────────────────────────────────────────────────────
   const rootRef = useRef<HTMLDivElement>(null);
@@ -241,9 +251,19 @@ export function StoryEditor({
   }, [reviewing, step, active, decisions, onDecide]);
 
   // A popover belongs to where its words were; scrolling closes it.
-  const onScroll = () => {
+  const pageTop = useRef(0);
+  const onScroll = (event: React.UIEvent<HTMLDivElement>) => {
+    pageTop.current = event.currentTarget.scrollTop;
     if (popId) setPopId(null);
   };
+  // The finished draft takes the place of the words being written: the page
+  // stays where the reader had followed it to, instead of jumping to the top.
+  const wasStreaming = useRef(false);
+  useLayoutEffect(() => {
+    const scroller = scrollerRef.current;
+    if (wasStreaming.current && !streamed && scroller) scroller.scrollTop = pageTop.current;
+    wasStreaming.current = Boolean(streamed);
+  }, [streamed]);
 
   // ── What the rail head and the status bar say ─────────────────────────
   const words = wordCount(storyText);
@@ -256,7 +276,7 @@ export function StoryEditor({
       : null;
 
   const head: RailHeadState = busy
-    ? { kind: "writing", translating }
+    ? { kind: "writing", translating, polishing }
     : revising
       ? { kind: "revising", instruction: revision!.instruction }
       : proposal
@@ -280,7 +300,7 @@ export function StoryEditor({
   }, [narrow]);
 
   const status_: StatusState = busy
-    ? { kind: "writing", translating }
+    ? { kind: "writing", translating, polishing, ...(writing && onStop ? { onStop } : {}) }
     : revising
       ? { kind: "revising" }
       : reviewing
@@ -336,7 +356,15 @@ export function StoryEditor({
             className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden [scrollbar-color:var(--color-ink-200)_transparent] [scrollbar-width:thin]"
           >
             <div ref={pageRef}>
-              {busy && !trimmed ? (
+              {streamed ? (
+                <StoryStreamPage
+                  key={streamed.startedAt ?? 0}
+                  text={streamed.story}
+                  complete={polishing}
+                  language={language}
+                  scrollerRef={scrollerRef}
+                />
+              ) : busy && !trimmed ? (
                 <WritingSkeleton />
               ) : reviewing && reviewId ? (
                 <StoryReviewPage

@@ -52,6 +52,7 @@ export function StoryView({ project, locked, drawOffered = false }: { project: P
       .say([{ key: outcome === "kept" ? "revisionKept" : "revisionDiscarded", priority: "result" }], { unprompted: true });
   }, []);
   const revisionFlow = useStoryRevision({ onOutcome });
+  const stopStory = useCallback(() => void useChatStudio.getState().stopStory(), []);
   const discardRevision = revisionFlow.discardAll;
   const reviewReady =
     revisionFlow.revision?.status === "ready" && Boolean(revisionFlow.revision.proposal);
@@ -147,6 +148,7 @@ export function StoryView({ project, locked, drawOffered = false }: { project: P
             mark={markable ? mark : null}
             onMark={setMark}
             handOver={handOver}
+            onStop={stopStory}
           />
         )}
       </div>

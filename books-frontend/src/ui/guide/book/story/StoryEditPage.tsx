@@ -67,8 +67,14 @@ function AutoTextarea({ ref, minRows = 2, className, style, value, ...props }: A
   const fit = () => {
     const el = inner.current;
     if (!el) return;
+    // Measuring collapses the field for a moment; the page around it must not
+    // scroll back up because of it (a finished draft taking over the page
+    // the reader had followed down, a line typed near the end of a long story).
+    const scroller = scrollParent(el);
+    const top = scroller?.scrollTop ?? 0;
     el.style.height = "0px";
     el.style.height = `${el.scrollHeight}px`;
+    if (scroller && scroller.scrollTop !== top) scroller.scrollTop = top;
   };
   useLayoutEffect(fit, [value]);
   useEffect(() => {
@@ -96,4 +102,13 @@ function AutoTextarea({ ref, minRows = 2, className, style, value, ...props }: A
       )}
     />
   );
+}
+
+/** The nearest ancestor that scrolls vertically. */
+function scrollParent(el: HTMLElement): HTMLElement | null {
+  for (let node = el.parentElement; node; node = node.parentElement) {
+    const overflow = getComputedStyle(node).overflowY;
+    if (overflow === "auto" || overflow === "scroll") return node;
+  }
+  return null;
 }

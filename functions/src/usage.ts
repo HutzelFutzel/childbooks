@@ -485,6 +485,117 @@ function isImageGenerationCall(provider: ProviderId, url: string, init?: Request
 }
 
 /**
+ * A streamed answer (`text/event-stream`) carries its token counts in its own
+ * events: OpenAI on the last one (`stream_options.include_usage`), Gemini a
+ * running total on each. The body is passed through untouched while the last
+ * count seen is kept, and booked once the stream ends. A stream that is broken
+ * off (the reader pressed Stop, a deadline) is booked from the count it had
+ * reached, or estimated from the text that came through when it had none: the
+ * provider invoices what it wrote, read or not.
+ *
+ * The collector and step are taken here, at the call: the body is read later,
+ * outside the async context that would otherwise say where it belongs.
+ */
+function meterEventStream(
+  res: Response,
+  provider: ProviderId,
+  url: string,
+  init: RequestInit | undefined,
+  startedAt: number,
+): Response {
+  const collector = storage.getStore();
+  const scope = stepStorage.getStore();
+  const reqModel = modelFromRequestBody(init);
+  const source = res.body!.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let usage: UsageEvent | null = null;
+  let textChars = 0;
+  let booked = false;
+
+  const read = (line: string) => {
+    if (!line.startsWith("data:")) return;
+    const payload = line.slice(5).trim();
+    if (!payload || payload === "[DONE]") return;
+    try {
+      const json = JSON.parse(payload) as Record<string, unknown>;
+      const event = parseUsage(provider, url, reqModel, undefined, json);
+      if (event) usage = event;
+      textChars += streamedTextLength(json);
+    } catch {
+      // not an event we can read
+    }
+  };
+  const book = (broken: boolean) => {
+    if (booked || !collector) return;
+    booked = true;
+    const durationMs = Date.now() - startedAt;
+    let event: UsageEvent | null = usage;
+    if (!event && broken && textChars > 0) {
+      const prompt = typeof init?.body === "string" ? init.body.length : 0;
+      event = {
+        provider,
+        model: reqModel ?? modelFromGeminiUrl(url) ?? "unknown",
+        modality: "text",
+        usage: { inputTokens: Math.ceil(prompt / 4), outputTokens: Math.ceil(textChars / 4) },
+        estimated: true,
+      };
+    }
+    if (!event) return;
+    const withStepScope = scope ? { ...event, step: scope.step, stepId: scope.id } : event;
+    collector.events.push({ ...withStepScope, durationMs });
+  };
+  const scan = (text: string) => {
+    buffer += text;
+    let newline: number;
+    while ((newline = buffer.indexOf("\n")) !== -1) {
+      read(buffer.slice(0, newline).replace(/\r$/, ""));
+      buffer = buffer.slice(newline + 1);
+    }
+  };
+
+  const body = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        const { done, value } = await source.read();
+        if (done) {
+          scan(decoder.decode());
+          read(buffer.replace(/\r$/, ""));
+          book(false);
+          controller.close();
+          return;
+        }
+        scan(decoder.decode(value, { stream: true }));
+        controller.enqueue(value);
+      } catch (err) {
+        book(true);
+        controller.error(err);
+      }
+    },
+    async cancel(reason) {
+      book(true);
+      await source.cancel(reason).catch(() => {});
+    },
+  });
+  return new Response(body, { status: res.status, statusText: res.statusText, headers: res.headers });
+}
+
+/** Characters of answer text one streamed event carries (OpenAI delta or Gemini parts). */
+function streamedTextLength(json: Record<string, unknown>): number {
+  const choices = json.choices as { delta?: { content?: unknown } }[] | undefined;
+  if (Array.isArray(choices)) {
+    const content = choices[0]?.delta?.content;
+    return typeof content === "string" ? content.length : 0;
+  }
+  const candidates = json.candidates as { content?: { parts?: { text?: unknown }[] } }[] | undefined;
+  if (!Array.isArray(candidates)) return 0;
+  return (candidates[0]?.content?.parts ?? []).reduce(
+    (sum, part) => sum + (typeof part.text === "string" ? part.text.length : 0),
+    0,
+  );
+}
+
+/**
  * Fetch wrapper that records token usage + call latency from provider
  * responses. It clones the response so the caller still consumes the body
  * normally. Failures never break the request — metering is best-effort.
@@ -599,6 +710,8 @@ export async function meteredFetch(url: string, init?: RequestInit): Promise<Res
         const json = await res.clone().json();
         const event = parseUsage(provider, url, reqModel, reqSize, json);
         if (event) push({ ...event, durationMs });
+      } else if (res.ok && contentType.includes("text/event-stream") && res.body) {
+        res = meterEventStream(res, provider, url, init, startedAt);
       }
     }
   } catch {

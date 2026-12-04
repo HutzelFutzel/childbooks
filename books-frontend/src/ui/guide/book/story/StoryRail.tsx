@@ -20,7 +20,7 @@ import { NoteCard } from "./NoteCard";
 export type RailHeadState =
   | { kind: "story"; words: number }
   | { kind: "marked"; text: string; onClear: () => void }
-  | { kind: "writing"; translating: boolean }
+  | { kind: "writing"; translating: boolean; polishing?: boolean }
   | { kind: "revising"; instruction: string }
   | { kind: "review"; instruction: string; left: number; total: number; paused: boolean; onResume: () => void }
   | { kind: "error"; message: string; onDismiss: () => void };
@@ -52,10 +52,10 @@ export function RailHead({ state, compact = false }: { state: RailHeadState; com
       icon = <Sparkles className="size-4" aria-hidden />;
       title = (
         <>
-          {t(state.translating ? "headTranslating" : "headWriting")} <Dots />
+          {t(state.translating ? "headTranslating" : state.polishing ? "headPolishing" : "headWriting")} <Dots />
         </>
       );
-      meta = t("headWritingMeta");
+      meta = t(state.polishing ? "headPolishingMeta" : "headWritingMeta");
       break;
     case "revising":
       icon = <Sparkles className="size-4" aria-hidden />;

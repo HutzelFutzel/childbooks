@@ -141,6 +141,7 @@ import { forgetThumbs, rememberThumbs } from "./messageThumbs";
 import { isEagerStoryEdit } from "../core/story/revision";
 import { markExcerpt, selectionForMark, type StoryMark } from "../core/story/storyMark";
 import { takeMark } from "./storyMark";
+import { endStoryStream, startStoryStream, updateStoryStream } from "./storyStream";
 import { useProjectsStore, whenProjectStored } from "./projectsStore";
 import { beginEagerStoryRevision, cancelEagerStoryRevision, startStoryRevision } from "../platform/storyRevisions";
 import { getRepos } from "./repos";
@@ -327,6 +328,8 @@ interface ChatStudioState {
   redo: (messageId: string) => Promise<void>;
   skipFact: (fact: GuideFactId) => Promise<void>;
   retryStory: () => Promise<void>;
+  /** Stop the draft that is being written; the page goes back to how it was. */
+  stopStory: () => Promise<void>;
   /** "Write the story": the reader is done shaping it. */
   startStory: () => Promise<void>;
   /** Record the go-ahead without running the turn's follow-up (the caller does). */
@@ -599,6 +602,10 @@ function factsOf(slots: readonly GuideSlotId[]): GuideFactId[] {
  * the older one is dropped when it finishes, however late.
  */
 let storyToken = 0;
+/** Stops the request of the draft being written, when the reader stops it or a newer run replaces it. */
+let storyAbort: AbortController | null = null;
+/** The run the reader stopped: its abort is not a failure to report. */
+let storyStopped: number | null = null;
 
 async function draftStory(): Promise<void> {
   let project = live();
@@ -616,9 +623,21 @@ async function draftStory(): Promise<void> {
   const { ageRangeId, readingModeId, contentLocale } = project.config;
   const signature = storyBriefSignature(brief, ageRangeId, readingModeId, contentLocale);
   const startedAt = Date.now();
+  storyAbort?.abort();
+  const abort = new AbortController();
+  storyAbort = abort;
+  const projectId = project.id;
+  startStoryStream(projectId, startedAt);
   await patchBook((p) => withAuthoring(p, { storyRun: { signature, startedAt, status: "running" } }));
   try {
-    const draft = await storyDraftRemote(project, brief);
+    const draft = await storyDraftRemote(project, brief, {
+      signal: abort.signal,
+      onProgress: (event) => {
+        if (token !== storyToken) return;
+        if (event.type === "polishing") updateStoryStream(startedAt, { polishing: true });
+        else updateStoryStream(startedAt, { title: event.title, story: event.story });
+      },
+    });
     if (token !== storyToken) return;
     const current = live();
     if (!current || current.id !== project.id || authoringOf(current).storyRun?.startedAt !== startedAt) return;
@@ -671,14 +690,37 @@ async function draftStory(): Promise<void> {
     );
     useChatStudio.getState().say([{ key: "storyReady", priority: "result" }], { unprompted: true });
   } catch (err) {
-    if (token !== storyToken) return;
+    if (token !== storyToken || storyStopped === startedAt) return;
     await patchBook((p) =>
       authoringOf(p).storyRun?.startedAt === startedAt
         ? withAuthoring(p, { storyRun: { signature, startedAt, status: "failed", error: describeError(err) } })
         : p,
     );
     useChatStudio.getState().say([{ key: "storyFailed", priority: "blocking" }], { unprompted: true });
+  } finally {
+    if (storyAbort === abort) storyAbort = null;
+    endStoryStream(startedAt);
   }
+}
+
+/**
+ * Stop the draft being written. Nothing of it is kept: the story it was about
+ * to replace (or the empty page) stays, and the next detail or go-ahead in the
+ * chat writes a new one.
+ */
+async function stopStoryDraft(): Promise<void> {
+  const project = live();
+  const run = project ? authoringOf(project).storyRun : undefined;
+  if (!project || run?.status !== "running" || run.translating) return;
+  storyStopped = run.startedAt;
+  storyToken += 1;
+  storyAbort?.abort();
+  storyAbort = null;
+  endStoryStream(run.startedAt);
+  await patchBook((p) =>
+    authoringOf(p).storyRun?.startedAt === run.startedAt ? withAuthoring(p, { storyRun: undefined }) : p,
+  );
+  useChatStudio.getState().say([{ key: "storyStopped", priority: "result" }], { unprompted: true });
 }
 
 /** Whether the story was written from facts that have since changed. */
@@ -1614,6 +1656,11 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
 
     retryStory: async () => {
       await draftStory();
+    },
+
+    stopStory: async () => {
+      track("storyStop");
+      await stopStoryDraft();
     },
 
     markStoryStart: async () => {

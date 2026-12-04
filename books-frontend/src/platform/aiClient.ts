@@ -56,6 +56,43 @@ interface ErrorBody {
   };
 }
 
+/**
+ * The error a failed `/ai/*` reply stands for, with what the reader is shown
+ * alongside it (the wallet, the sign-in dialog). Shared by one-piece replies
+ * and by the error line that ends a streamed one.
+ */
+function aiError(status: number, parsed: ErrorBody | null): Error {
+  const message = parsed?.error?.message ?? `Request failed (${status}).`;
+  if (status === 409 && parsed?.error?.code === "intent_ambiguous") {
+    return new IntentAmbiguousError(message, parsed.error.candidates ?? []);
+  }
+  // Out of Sparks → full accounts get the wallet (pre-suggesting a pack that
+  // covers the shortfall); guests/unverified users can't buy, so the next
+  // Sparks for them come from the signup/verify bonus — open the auth dialog.
+  if (status === 402 && parsed?.error?.code === "insufficient_sparks") {
+    const balance = parsed.error.balance ?? 0;
+    const needed = parsed.error.needed ?? 0;
+    if (useAuthStore.getState().accessLevel === "full") {
+      useSparksUiStore.getState().openWallet(Math.max(0, needed - balance));
+    } else {
+      useAuthStore.getState().openAuthDialog();
+    }
+    return new InsufficientSparksError(message, balance, needed);
+  }
+  // An upstream provider failure keeps its KIND across the wire, so the
+  // toast can say "the AI service took too long" instead of relaying a raw
+  // provider string. Rebuilt as a real ProviderError so every consumer of
+  // `describeError` / `isAbortError` behaves the same as it does in-process.
+  if (parsed?.error?.code === "provider_error" && parsed.error.kind) {
+    return new ProviderError(message, {
+      kind: parsed.error.kind,
+      status: status,
+      retryable: parsed.error.retryable,
+    });
+  }
+  return new Error(message);
+}
+
 async function postAi<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
   const res = await backendFetch(path, {
     method: "POST",
@@ -70,35 +107,7 @@ async function postAi<T>(path: string, body: unknown, signal?: AbortSignal): Pro
     } catch {
       parsed = null;
     }
-    const message = parsed?.error?.message ?? `Request failed (${res.status}).`;
-    if (res.status === 409 && parsed?.error?.code === "intent_ambiguous") {
-      throw new IntentAmbiguousError(message, parsed.error.candidates ?? []);
-    }
-    // Out of Sparks → full accounts get the wallet (pre-suggesting a pack that
-    // covers the shortfall); guests/unverified users can't buy, so the next
-    // Sparks for them come from the signup/verify bonus — open the auth dialog.
-    if (res.status === 402 && parsed?.error?.code === "insufficient_sparks") {
-      const balance = parsed.error.balance ?? 0;
-      const needed = parsed.error.needed ?? 0;
-      if (useAuthStore.getState().accessLevel === "full") {
-        useSparksUiStore.getState().openWallet(Math.max(0, needed - balance));
-      } else {
-        useAuthStore.getState().openAuthDialog();
-      }
-      throw new InsufficientSparksError(message, balance, needed);
-    }
-    // An upstream provider failure keeps its KIND across the wire, so the
-    // toast can say "the AI service took too long" instead of relaying a raw
-    // provider string. Rebuilt as a real ProviderError so every consumer of
-    // `describeError` / `isAbortError` behaves the same as it does in-process.
-    if (parsed?.error?.code === "provider_error" && parsed.error.kind) {
-      throw new ProviderError(message, {
-        kind: parsed.error.kind,
-        status: res.status,
-        retryable: parsed.error.retryable,
-      });
-    }
-    throw new Error(message);
+    throw aiError(res.status, parsed);
   }
   return (await res.json()) as T;
 }
@@ -184,16 +193,97 @@ export interface StoryFitResult {
 }
 
 /** Ask the backend to write the story described by the brief. */
-export function storyDraftRemote(
+/** What a draft that is being written has shown so far. */
+export type StoryDraftStreamEvent =
+  | { type: "writing"; title: string; story: string }
+  | { type: "polishing" };
+
+/**
+ * Write the story, following it as it is written: `onProgress` gets the title
+ * and story so far each time they grow (and `polishing` when a second pass
+ * starts). Resolves with the finished draft, as {@link postAi} would. A backend
+ * that answers in one piece is read as one piece; nothing is followed then.
+ */
+export async function storyDraftRemote(
   project: Project,
   brief: StoryBrief,
-  signal?: AbortSignal,
+  options: { signal?: AbortSignal; onProgress?: (event: StoryDraftStreamEvent) => void } = {},
 ): Promise<StoryDraftResult> {
-  return postAi<StoryDraftResult>(
-    "/ai/story-draft",
-    { project: slimProjectForRender(project, {}), brief },
+  const { signal, onProgress } = options;
+  const res = await backendFetch("/ai/story-draft", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/x-ndjson, application/json" },
+    body: JSON.stringify({ project: slimProjectForRender(project, {}), brief, stream: Boolean(onProgress) }),
     signal,
-  );
+  });
+  if (!res.ok) {
+    let parsed: ErrorBody | null = null;
+    try {
+      parsed = (await res.json()) as ErrorBody;
+    } catch {
+      parsed = null;
+    }
+    throw aiError(res.status, parsed);
+  }
+  if (!res.body || !(res.headers.get("content-type") ?? "").includes("ndjson")) {
+    return (await res.json()) as StoryDraftResult;
+  }
+
+  let title = "";
+  let story = "";
+  let result: StoryDraftResult | null = null;
+  const read = (line: string) => {
+    if (!line.trim()) return;
+    let event: {
+      type?: string;
+      title?: string;
+      story?: string;
+      text?: string;
+      draft?: StoryDraftResult;
+      status?: number;
+      error?: ErrorBody["error"];
+    };
+    try {
+      event = JSON.parse(line) as typeof event;
+    } catch {
+      return;
+    }
+    if (event.type === "writing") {
+      title = event.title ?? "";
+      story = event.story ?? "";
+      onProgress?.({ type: "writing", title, story });
+    } else if (event.type === "more") {
+      story += event.text ?? "";
+      onProgress?.({ type: "writing", title, story });
+    } else if (event.type === "polishing") {
+      onProgress?.({ type: "polishing" });
+    } else if (event.type === "done" && event.draft) {
+      result = event.draft;
+    } else if (event.type === "error") {
+      throw aiError(event.status ?? 500, { error: event.error });
+    }
+  };
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      buffer += done ? decoder.decode() : decoder.decode(value, { stream: true });
+      let newline: number;
+      while ((newline = buffer.indexOf("\n")) !== -1) {
+        read(buffer.slice(0, newline));
+        buffer = buffer.slice(newline + 1);
+      }
+      if (done) break;
+    }
+    read(buffer);
+  } finally {
+    void reader.cancel().catch(() => {});
+  }
+  if (!result) throw new ProviderError("The draft stopped before it was finished.", { kind: "transient", retryable: true });
+  return result;
 }
 
 export interface StoryTranslateResult {

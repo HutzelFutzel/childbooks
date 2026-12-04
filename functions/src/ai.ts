@@ -68,7 +68,7 @@ import {
 import { coverSpread } from "../../books-frontend/src/core/book/units";
 import { coverLinesOf } from "../../books-frontend/src/core/book/coverLines";
 import { isBookLanguageId } from "../../books-frontend/src/core/config/bookLanguages";
-import { generateStoryDraft } from "../../books-frontend/src/core/pipeline/storyDraft";
+import { generateStoryDraft, type StoryDraft, type StoryDraftProgress } from "../../books-frontend/src/core/pipeline/storyDraft";
 import { translateStory } from "../../books-frontend/src/core/pipeline/storyTranslate";
 import { checkStoryFit } from "../../books-frontend/src/core/pipeline/storyFit";
 import {
@@ -271,33 +271,44 @@ async function saveReadLook(args: {
 }
 
 function sendError(res: Response, err: unknown): void {
+  const { status, body } = errorReply(err);
+  res.status(status).json(body);
+}
+
+/** The status and body an error goes back as. A streamed reply carries the body as its last line. */
+function errorReply(err: unknown): { status: number; body: { error: Record<string, unknown> } } {
   if (err instanceof InsufficientSparks) {
     // 402 Payment Required — the client surfaces a Spark top-up prompt.
-    res.status(402).json({
-      error: { message: err.message, code: "insufficient_sparks", balance: err.balance, needed: err.needed },
-    });
-    return;
+    return {
+      status: 402,
+      body: {
+        error: { message: err.message, code: "insufficient_sparks", balance: err.balance, needed: err.needed },
+      },
+    };
   }
   if (err instanceof ServiceUnavailable) {
-    res.status(503).json({ error: { message: err.message } });
-    return;
+    return { status: 503, body: { error: { message: err.message } } };
   }
   if (err instanceof QuotaExceeded) {
     // 403 Forbidden — the client surfaces an upgrade prompt.
-    res.status(403).json({
-      error: { message: err.message, code: "quota_exceeded", quota: err.quotaId, limit: err.limit },
-    });
-    return;
+    return {
+      status: 403,
+      body: {
+        error: { message: err.message, code: "quota_exceeded", quota: err.quotaId, limit: err.limit },
+      },
+    };
   }
   if (err instanceof IntentAmbiguousError) {
-    res.status(409).json({
-      error: {
-        message: err.message,
-        code: "intent_ambiguous",
-        candidates: err.candidates,
+    return {
+      status: 409,
+      body: {
+        error: {
+          message: err.message,
+          code: "intent_ambiguous",
+          candidates: err.candidates,
+        },
       },
-    });
-    return;
+    };
   }
   // Carry the provider error's KIND across the wire, not just its message.
   // Without it the client rebuilds every failure as a bare `Error` and prints
@@ -312,17 +323,19 @@ function sendError(res: Response, err: unknown): void {
     // CALLER's auth" everywhere else in this API, so forwarding a provider key
     // rejection as 401 would send `backendFetch` off to refresh a session that
     // was never the problem and then prompt the user to sign in again.
-    res.status(err.kind === "timeout" ? 504 : 502).json({
-      error: {
-        message: err.message,
-        code: "provider_error",
-        kind: err.kind,
-        retryable: err.retryable,
+    return {
+      status: err.kind === "timeout" ? 504 : 502,
+      body: {
+        error: {
+          message: err.message,
+          code: "provider_error",
+          kind: err.kind,
+          retryable: err.retryable,
+        },
       },
-    });
-    return;
+    };
   }
-  res.status(500).json({ error: { message: (err as Error)?.message ?? "Generation failed." } });
+  return { status: 500, body: { error: { message: (err as Error)?.message ?? "Generation failed." } } };
 }
 
 function isCoverId(id: string): boolean {
@@ -419,9 +432,13 @@ function installFailedSpendMetering(app: Express, json: ReturnType<typeof expres
     const ledger = newSpendLedger();
     const startedAt = Date.now();
     let settled = false;
-    res.once("close", () => {
+    res.once("close", async () => {
       if (settled) return;
       settled = true;
+      // A streamed reply can close before its work has wound down (the reader
+      // stopped it); its calls reach the ledger only once they have.
+      const settling = res.locals.settling as Promise<void> | undefined;
+      if (settling) await settling;
       if (ledger.events.length === 0 || !authed.uid) return;
       const projectId =
         typeof body.project?.id === "string" ? body.project.id : typeof body.projectId === "string" ? body.projectId : undefined;
@@ -447,6 +464,93 @@ function installFailedSpendMetering(app: Express, json: ReturnType<typeof expres
     void runWithSpendLedger(ledger, async () => {
       next();
     });
+  }
+}
+
+/** How often streamed story text is sent on, at most: often enough to read as flowing, few enough lines. */
+const STORY_STREAM_FLUSH_MS = 60;
+
+/**
+ * Send a story draft as it is written, one JSON object per line
+ * (`application/x-ndjson`):
+ *
+ *   {"type":"start"}                          at once, so the reader knows it began
+ *   {"type":"writing","title","story"}        the whole text so far (first, and after a restart)
+ *   {"type":"more","text"}                    words added to the end of the story
+ *   {"type":"polishing"}                      the draft missed its rules; one more pass
+ *   {"type":"done","draft"}                   the finished draft, as the JSON reply has it
+ *   {"type":"error","status","error"}         what the JSON reply's error would have been
+ *
+ * Billing is unchanged: the draft settles exactly as the one-piece reply does,
+ * and a reader who leaves (the Stop button closes the request) stops the
+ * writing, whose provider calls the failed-spend ledger then books.
+ */
+async function streamStoryDraft(
+  res: Response,
+  draft: (signal: AbortSignal, onProgress: (progress: StoryDraftProgress) => void) => Promise<StoryDraft>,
+): Promise<void> {
+  const left = new AbortController();
+  let finished = false;
+  res.once("close", () => {
+    if (!finished) left.abort(new DOMException("The reader stopped the draft.", "AbortError"));
+  });
+  res.status(200);
+  res.setHeader("Content-Type", "application/x-ndjson; charset=utf-8");
+  res.setHeader("Cache-Control", "no-cache, no-transform");
+  res.setHeader("X-Accel-Buffering", "no");
+  res.flushHeaders();
+  const line = (event: Record<string, unknown>) => {
+    if (!res.writableEnded && !res.destroyed) res.write(`${JSON.stringify(event)}\n`);
+  };
+  line({ type: "start" });
+
+  let sentTitle = "";
+  let sentStory: string | null = null;
+  let pending: { title: string; story: string } | null = null;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const flush = () => {
+    timer = null;
+    if (!pending) return;
+    const { title, story } = pending;
+    pending = null;
+    if (sentStory !== null && title === sentTitle && story.startsWith(sentStory)) {
+      if (story.length > sentStory.length) line({ type: "more", text: story.slice(sentStory.length) });
+    } else {
+      line({ type: "writing", title, story });
+    }
+    sentTitle = title;
+    sentStory = story;
+  };
+  const onProgress = (progress: StoryDraftProgress) => {
+    if (progress.phase === "polishing") {
+      if (timer) clearTimeout(timer);
+      flush();
+      line({ type: "polishing" });
+      return;
+    }
+    pending = { title: progress.title, story: progress.story };
+    timer ??= setTimeout(flush, STORY_STREAM_FLUSH_MS);
+  };
+
+  // The ledger that books a stopped draft's spend waits for the writing to wind down.
+  const work = draft(AbortSignal.any([requestDeadline(), left.signal]), onProgress);
+  res.locals.settling = work.then(
+    () => undefined,
+    () => undefined,
+  );
+  try {
+    const value = await work;
+    if (timer) clearTimeout(timer);
+    line({ type: "done", draft: value });
+  } catch (err) {
+    if (timer) clearTimeout(timer);
+    if (!left.signal.aborted) {
+      const { status, body } = errorReply(err);
+      line({ type: "error", status, ...body });
+    }
+  } finally {
+    finished = true;
+    if (!res.writableEnded) res.end();
   }
 }
 
@@ -487,30 +591,38 @@ export function registerAiRoutes(app: Express): void {
         resolveStoryCraftFor(project.config.ageRangeId, prompts),
       );
       const startedAt = Date.now();
-      const { value, events, stats } = await withUsage(() =>
-        generateStoryDraft({
-          brief,
-          config: withTextModel(project.config, model),
-          creds: { apiKey: apiKeyFor(model.provider) },
-          model: model.id,
-          prompts,
-          signal: requestDeadline(),
-        }),
-        model.params,
-      );
-      await meterAndSettle({
-        uid: req.uid!,
-        action: "storyDraft",
-        events,
-        stats,
-        projectId: project.id,
-        project,
-        kind: "fresh",
-        source: "sync",
-        startedAt,
-        models: { text: model },
-      });
-      res.json(value);
+      const draft = async (signal: AbortSignal, onProgress?: (progress: StoryDraftProgress) => void) => {
+        const { value, events, stats } = await withUsage(() =>
+          generateStoryDraft({
+            brief,
+            config: withTextModel(project.config, model),
+            creds: { apiKey: apiKeyFor(model.provider) },
+            model: model.id,
+            prompts,
+            signal,
+            ...(onProgress ? { onProgress } : {}),
+          }),
+          model.params,
+        );
+        await meterAndSettle({
+          uid: req.uid!,
+          action: "storyDraft",
+          events,
+          stats,
+          projectId: project.id,
+          project,
+          kind: "fresh",
+          source: "sync",
+          startedAt,
+          models: { text: model },
+        });
+        return value;
+      };
+      if ((req.body as { stream?: unknown }).stream === true) {
+        await streamStoryDraft(res, draft);
+        return;
+      }
+      res.json(await draft(requestDeadline()));
     } catch (err) {
       sendError(res, err);
     }
