@@ -85,8 +85,6 @@ function poseFor(kind: ArtSlotProps["state"]["kind"], arriving: boolean): GuideP
 export function ArtSlot({ unitId, state, arriving, onArrived }: ArtSlotProps) {
   const t = useGuideT("chrome");
   const list = useGuideList();
-  const root = useRef<HTMLDivElement>(null);
-  const [box, setBox] = useState({ width: 0, height: 0 });
   const project = useProjectsStore((s) => s.current());
   const unit = project ? spreadsById(project).get(unitId) : undefined;
   const scene = unit ? cleanScene(unit.illustration ?? "") : "";
@@ -95,6 +93,79 @@ export function ArtSlot({ unitId, state, arriving, onArrived }: ArtSlotProps) {
         .map((id) => project.anchors?.find((anchor) => anchor.id === id))
         .filter((anchor): anchor is Anchor => Boolean(anchor && anchor.include !== false))
     : [];
+  const label =
+    state.kind === "waiting" && state.names.length > 0
+      ? t("slotWaitingFor", { names: list(state.names) })
+      : state.kind === "drawing"
+        ? t("slotDrawing")
+        : state.kind === "landing"
+          ? t("slotLanding")
+          : state.kind === "failed"
+            ? t("slotFailed")
+            : t("slotQueued");
+  return (
+    <HugoCanvas
+      id={unitId}
+      kind={state.kind === "idle" ? "queued" : state.kind}
+      label={label}
+      hint={state.kind === "waiting" && state.names.length > 0 ? t("slotWaitingHint") : undefined}
+      detail={scene || undefined}
+      faces={
+        anchors.length > 0 ? (
+          <>
+            {anchors.slice(0, FACES).map((anchor, i) => (
+              <Face key={anchor.id} anchor={anchor} overlap={i > 0} />
+            ))}
+            {anchors.length > FACES && (
+              <span className="-ml-1.5 flex size-6 items-center justify-center rounded-full bg-white text-[10px] font-semibold text-ink-500 ring-2 ring-white">
+                +{anchors.length - FACES}
+              </span>
+            )}
+          </>
+        ) : undefined
+      }
+      arriving={arriving}
+      onArrived={onArrived}
+    />
+  );
+}
+
+export type HugoCanvasKind = "queued" | "waiting" | "drawing" | "landing" | "failed";
+
+/**
+ * Hugo painting in a frame, for any picture: a page, a cover or a portrait.
+ * The frame is the positioned parent; this fills it.
+ */
+export function HugoCanvas({
+  id,
+  kind,
+  label,
+  hint,
+  detail,
+  faces,
+  arriving,
+  onArrived,
+  className,
+}: {
+  /** Unique on the page (the watercolour filter is named after it). */
+  id: string;
+  kind: HugoCanvasKind;
+  /** What is happening, on the card. */
+  label: string;
+  /** A line under it when there is room: why it waits, where the picture comes from. */
+  hint?: string;
+  /** What the picture will show, in italics. */
+  detail?: string;
+  /** Who will be in it. */
+  faces?: React.ReactNode;
+  /** The picture landed: play the reveal, then call `onArrived`. */
+  arriving: boolean;
+  onArrived: () => void;
+  className?: string;
+}) {
+  const root = useRef<HTMLDivElement>(null);
+  const [box, setBox] = useState({ width: 0, height: 0 });
+  const filterId = `wash-${id.replace(/[^a-zA-Z0-9_-]/g, "")}`;
 
   useLayoutEffect(() => {
     const el = root.current;
@@ -106,18 +177,8 @@ export function ArtSlot({ unitId, state, arriving, onArrived }: ArtSlotProps) {
     return () => observer.disconnect();
   }, []);
 
-  const painting = state.kind === "drawing" || state.kind === "landing";
-  const sketch = !painting && !arriving && state.kind !== "failed";
-  const label =
-    state.kind === "waiting" && state.names.length > 0
-      ? t("slotWaitingFor", { names: list(state.names) })
-      : state.kind === "drawing"
-        ? t("slotDrawing")
-        : state.kind === "landing"
-          ? t("slotLanding")
-          : state.kind === "failed"
-            ? t("slotFailed")
-            : t("slotQueued");
+  const painting = kind === "drawing" || kind === "landing";
+  const sketch = !painting && !arriving && kind !== "failed";
   const hugo = hugoSize(box.width, box.height);
   const roomy = box.width >= 220 && box.height >= 170;
 
@@ -134,7 +195,7 @@ export function ArtSlot({ unitId, state, arriving, onArrived }: ArtSlotProps) {
           gsap.set(washes, { drawSVG: "0%" });
           return;
         }
-        const landing = state.kind === "landing";
+        const landing = kind === "landing";
         const drop = root.current?.querySelector<SVGCircleElement>("[data-drop]");
         const tl = gsap.timeline({ repeat: landing ? 0 : -1, repeatDelay: 0.3 });
         tl.set(washes, { drawSVG: "0%", opacity: 1 });
@@ -164,7 +225,7 @@ export function ArtSlot({ unitId, state, arriving, onArrived }: ArtSlotProps) {
       });
       // The waiting dots.
       mm.add("(prefers-reduced-motion: no-preference)", () => {
-        if (painting || state.kind === "failed") return;
+        if (painting || kind === "failed") return;
         gsap.to("[data-slot-dot]", {
           opacity: 0.2,
           duration: 0.8,
@@ -174,7 +235,7 @@ export function ArtSlot({ unitId, state, arriving, onArrived }: ArtSlotProps) {
       });
       return () => mm.revert();
     },
-    { scope: root, dependencies: [painting, state.kind, arriving], revertOnUpdate: true },
+    { scope: root, dependencies: [painting, kind, arriving], revertOnUpdate: true },
   );
 
   // The picture landed: Hugo cheers, the paint floods the frame, the frame
@@ -221,12 +282,13 @@ export function ArtSlot({ unitId, state, arriving, onArrived }: ArtSlotProps) {
       ref={root}
       role="status"
       aria-live="polite"
-      aria-label={scene ? `${label}. ${scene}` : label}
+      aria-label={detail ? `${label}. ${detail}` : label}
       className={cn(
         "absolute inset-0 overflow-hidden",
+        className,
         "bg-[#f7f2e8] [background-image:radial-gradient(rgba(120,100,80,0.07)_1px,transparent_1px)] [background-size:14px_14px]",
         "ring-1 ring-inset",
-        painting ? "ring-magic-300/60" : state.kind === "failed" ? "ring-amber-300" : "ring-ink-900/10",
+        painting ? "ring-magic-300/60" : kind === "failed" ? "ring-amber-300" : "ring-ink-900/10",
       )}
     >
       {/* The picture being painted. */}
@@ -239,7 +301,7 @@ export function ArtSlot({ unitId, state, arriving, onArrived }: ArtSlotProps) {
       >
         <defs>
           {/* Ragged, pooled edges: what makes a stroke read as watercolour. */}
-          <filter id={`wash-${unitId}`} x="-10%" y="-10%" width="120%" height="120%">
+          <filter id={filterId} x="-10%" y="-10%" width="120%" height="120%">
             <feTurbulence type="fractalNoise" baseFrequency="0.06" numOctaves="2" seed="7" />
             <feDisplacementMap in="SourceGraphic" scale="5" />
           </filter>
@@ -257,7 +319,7 @@ export function ArtSlot({ unitId, state, arriving, onArrived }: ArtSlotProps) {
             <path key={i} d={wash.d} />
           ))}
         </g>
-        <g data-wash-group filter={`url(#wash-${unitId})`} strokeLinecap="round" style={{ mixBlendMode: "multiply" }}>
+        <g data-wash-group filter={`url(#${filterId})`} strokeLinecap="round" style={{ mixBlendMode: "multiply" }}>
           {WASHES.map((wash, i) => (
             <g key={i}>
               <path data-wash={i} d={wash.d} stroke={wash.color} strokeWidth={wash.width} strokeOpacity={0.45} opacity={0} />
@@ -271,7 +333,7 @@ export function ArtSlot({ unitId, state, arriving, onArrived }: ArtSlotProps) {
       {/* Hugo, standing in the frame with his brush toward the picture. */}
       {hugo && (
         <span className="absolute bottom-[4%] left-[5%]">
-          <GuideCharacter pose={poseFor(state.kind, arriving)} size={hugo} />
+          <GuideCharacter pose={poseFor(kind, arriving)} size={hugo} />
         </span>
       )}
 
@@ -287,11 +349,11 @@ export function ArtSlot({ unitId, state, arriving, onArrived }: ArtSlotProps) {
           className={cn(
             "inline-flex items-center gap-1.5 bg-white/90 font-display font-medium leading-tight text-ink-800 shadow-soft ring-1 backdrop-blur-sm",
             roomy ? "rounded-2xl px-2.5 py-1 text-[13px]" : "rounded-xl px-2 py-1 text-[10px]",
-            painting ? "ring-magic-200" : state.kind === "failed" ? "ring-amber-200" : "ring-ink-900/8",
+            painting ? "ring-magic-200" : kind === "failed" ? "ring-amber-200" : "ring-ink-900/8",
           )}
         >
           {label}
-          {!painting && state.kind !== "failed" && (
+          {!painting && kind !== "failed" && (
             <span aria-hidden className="inline-flex gap-0.5">
               {[0, 1, 2].map((i) => (
                 <span key={i} data-slot-dot className="size-1 rounded-full bg-ink-400" />
@@ -300,28 +362,21 @@ export function ArtSlot({ unitId, state, arriving, onArrived }: ArtSlotProps) {
           )}
         </span>
 
-        {roomy && state.kind === "waiting" && state.names.length > 0 && (
+        {roomy && hint && (
           <span className="max-w-[16rem] rounded-lg bg-white/75 px-2 py-1 text-[11px] leading-snug text-ink-500 backdrop-blur-sm">
-            {t("slotWaitingHint")}
+            {hint}
           </span>
         )}
 
-        {roomy && scene && (
+        {roomy && detail && (
           <span className="max-w-[18rem] rounded-lg bg-white/75 px-2.5 py-1.5 text-[11px] italic leading-snug text-ink-600 backdrop-blur-sm">
-            <span className="line-clamp-3">{scene}</span>
+            <span className="line-clamp-3">{detail}</span>
           </span>
         )}
 
-        {box.width >= 150 && anchors.length > 0 && (
+        {box.width >= 150 && faces && (
           <span className="flex items-center" aria-hidden>
-            {anchors.slice(0, FACES).map((anchor, i) => (
-              <Face key={anchor.id} anchor={anchor} overlap={i > 0} />
-            ))}
-            {anchors.length > FACES && (
-              <span className="-ml-1.5 flex size-6 items-center justify-center rounded-full bg-white text-[10px] font-semibold text-ink-500 ring-2 ring-white">
-                +{anchors.length - FACES}
-              </span>
-            )}
+            {faces}
           </span>
         )}
       </div>

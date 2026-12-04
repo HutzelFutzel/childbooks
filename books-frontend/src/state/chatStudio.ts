@@ -20,6 +20,7 @@ import { getBookLanguage } from "../core/config/bookLanguages";
 import { resolveAudienceProfile } from "../core/config/audience";
 import { describeError } from "../core/errors";
 import { guideCopy, joinGuideNames, type GuideCopyVars, type GuideLineKey } from "../core/guide/copy";
+import { changeKey, personChangeKey, withChanges } from "../core/guide/changeLog";
 import { readerCanShorten } from "../core/guide/failure";
 import {
   GUIDE_FACTS,
@@ -3032,6 +3033,21 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
       ...(pages.length > 0 ? { pages } : {}),
       ...(region ? { region } : {}),
     };
+    // What was asked goes in each picture's history now, whether or not it is drawn yet.
+    if (tappedUpTo === undefined) {
+      const words = instruction.trim();
+      const kind = mode === "new" || !words ? ("new" as const) : ("change" as const);
+      await patchBook((b) => {
+        let book = withChanges(b, [changeKey(target), ...pages.map(changeKey)], { kind, text: words });
+        for (const person of more) {
+          book = withChanges(book, [personChangeKey(person.castId)], {
+            kind: person.mode === "new" || !person.instruction.trim() ? "new" : "change",
+            text: person.instruction,
+          });
+        }
+        return book;
+      });
+    }
     const outcome = hold
       ? ("declined" as const)
       : await autoStartRedraw(request, tappedUpTo !== undefined ? { tappedUpTo } : {}).catch(() => "declined" as const);

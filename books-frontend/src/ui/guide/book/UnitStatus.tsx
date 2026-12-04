@@ -58,8 +58,11 @@ export function UnitStatus({
   hasArt = true,
   title,
   subtitle,
+  canvas = true,
 }: {
   unitId: string;
+  /** Show the studio canvas while a picture without art is drawn; off when the caller paints its own (Hugo). */
+  canvas?: boolean;
   /** Secondary unit id (e.g. the character's consistency anchor id during book prep). */
   extraUnitId?: string;
   stale?: boolean;
@@ -105,7 +108,7 @@ export function UnitStatus({
 
   return (
     <AnimatePresence>
-      {working && !hasArt && !bookPage && (
+      {working && !hasArt && !bookPage && canvas && (
         <motion.span
           key="plate-canvas"
           aria-hidden
