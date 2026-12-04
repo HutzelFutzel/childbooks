@@ -145,3 +145,50 @@ export function spineColorsFor(color: Rgb | null): { background: string; text: s
 export function toUnitRgb(c: Rgb): Rgb {
   return { r: clamp255(c.r) / 255, g: clamp255(c.g) / 255, b: clamp255(c.b) / 255 };
 }
+
+/**
+ * How much of the spine fill to wash over the spine's blurred cover art so the
+ * title reads on every pixel of it.
+ *
+ * `pixels` is the art the title sits on (RGBA). The answer is the smallest
+ * opacity, from `floor` up, at which every pixel mixed toward `fill` reaches
+ * `minContrast` against `ink`. `fill` itself already reaches it (see
+ * {@link spineColorsFor}), so 1 always works and is the ceiling.
+ */
+export function spineScrimAlpha(
+  pixels: ArrayLike<number>,
+  fill: string,
+  ink: string,
+  { floor = 0.2, minContrast = SPINE_MIN_CONTRAST }: { floor?: number; minContrast?: number } = {},
+): number {
+  const f = hexToRgb(fill);
+  const inkLum = luminanceOf(hexToRgb(ink));
+  const reads = (alpha: number) => {
+    for (let i = 0; i + 3 < pixels.length; i += 4) {
+      const p = mix({ r: pixels[i], g: pixels[i + 1], b: pixels[i + 2] }, f, alpha);
+      if (contrastRatio(luminanceOf(p), inkLum) < minContrast) return false;
+    }
+    return true;
+  };
+  for (let alpha = Math.max(0, Math.min(1, floor)); alpha < 1; alpha += 0.05) {
+    if (reads(alpha)) return Math.round(alpha * 100) / 100;
+  }
+  return 1;
+}
+
+/**
+ * The spine title's font size: as large as the spine's width allows, shrunk
+ * just enough that the whole line fits the space it runs along. A title that
+ * doesn't fit is made smaller, never cut off.
+ *
+ * `measuredAt100` is the line's length at a 100px font size.
+ */
+export function fitSpineTitleSize(input: {
+  maxSizePx: number;
+  availableLengthPx: number;
+  measuredAt100: number;
+}): number {
+  const max = Math.max(1, input.maxSizePx);
+  if (!(input.measuredAt100 > 0) || !(input.availableLengthPx > 0)) return max;
+  return Math.min(max, (100 * input.availableLengthPx) / input.measuredAt100);
+}

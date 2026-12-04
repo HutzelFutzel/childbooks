@@ -105,13 +105,13 @@ export function createDefaultCookieConfig(): CookieConfig {
   return {
     version: 1,
     enabled: true,
-    title: "We value your privacy",
-    body: "We use cookies to keep you signed in and, with your permission, to understand how the site is used and to improve our marketing. You can accept all, reject non-essential, or choose what to allow.",
+    title: "A bookmark for privacy",
+    body: "We use essential cookies to keep your story going. With your OK, optional cookies show us which stories families love, so we can make every book a little better.",
     categoryText: {
       necessary:
         "Required for the site to work — sign-in, security and your session. Always on.",
       analytics:
-        "Help us understand how the site is used so we can improve it. Off unless you allow it.",
+        "Shows us which pages and stories families enjoy and where they get stuck, so we can fix it. Off unless you allow it.",
       marketing:
         "Used to measure and improve our advertising. Off unless you allow it.",
     },
@@ -122,11 +122,11 @@ export function createDefaultCookieConfig(): CookieConfig {
     },
     buttonLabels: {
       acceptAll: "Accept all",
-      rejectAll: "Reject non-essential",
+      rejectAll: "Reject optional",
       customize: "Customize",
       save: "Save choices",
       close: "Close",
-      learnMore: "Learn more",
+      learnMore: "Cookie policy",
     },
     consentVersion: "1",
     entranceDelayMs: 0,

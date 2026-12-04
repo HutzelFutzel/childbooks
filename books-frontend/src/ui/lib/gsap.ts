@@ -1,12 +1,15 @@
 "use client";
 
 import gsap from "gsap";
+import { DrawSVGPlugin } from "gsap/DrawSVGPlugin";
+import { Flip } from "gsap/Flip";
+import { Observer } from "gsap/Observer";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useGSAP } from "@gsap/react";
 
 /**
- * Shared client-only GSAP + ScrollTrigger setup (marketing sections and site
- * chrome such as the header).
+ * Shared client-only GSAP + ScrollTrigger setup (marketing sections, site
+ * chrome such as the header, and the studio's cast sheet).
  *
  * All animations should use `useGSAP(..., { scope: containerRef })` and
  * `gsap.matchMedia()` with {@link GSAP_BREAKPOINTS} so:
@@ -16,7 +19,7 @@ import { useGSAP } from "@gsap/react";
  *   - `prefers-reduced-motion: reduce` renders immediately in its final state.
  */
 if (typeof window !== "undefined") {
-  gsap.registerPlugin(ScrollTrigger, useGSAP);
+  gsap.registerPlugin(ScrollTrigger, Flip, Observer, DrawSVGPlugin, useGSAP);
 }
 
 export const GSAP_BREAKPOINTS = {
@@ -33,4 +36,4 @@ export function prefersReducedMotion(): boolean {
   );
 }
 
-export { gsap, ScrollTrigger, useGSAP };
+export { gsap, DrawSVGPlugin, Flip, Observer, ScrollTrigger, useGSAP };
