@@ -38,10 +38,15 @@ const yellow = (s) => `\x1b[33m${s}\x1b[0m`;
 const red = (s) => `\x1b[31m${s}\x1b[0m`;
 
 function sh(cmd, args, { allowFail = false, inherit = false } = {}) {
-  const r = spawnSync(cmd, args, { encoding: "utf8", stdio: inherit ? "inherit" : "pipe" });
+  const r = spawnSync(cmd, args, {
+    encoding: "utf8",
+    stdio: inherit ? "inherit" : "pipe",
+    maxBuffer: 64 * 1024 * 1024,
+  });
   if (r.error?.code === "ENOENT") fail(`${cmd} is not installed.${cmd === "gh" ? " Install the GitHub CLI: https://cli.github.com" : ""}`);
   if (r.status !== 0 && !allowFail) {
-    fail(`${cmd} ${args.join(" ")} failed:\n${(r.stderr || r.stdout || "").trim()}`);
+    const why = r.error ? r.error.message : (r.stderr || r.stdout || "").trim();
+    fail(`${cmd} ${args.join(" ")} failed:\n${why.slice(0, 2000)}`);
   }
   return { ok: r.status === 0, out: (r.stdout ?? "").trim() };
 }
@@ -108,14 +113,21 @@ if (REDEPLOY) {
   process.exit((await watch(run, "Deploy")) ? 0 : 1);
 }
 
+// The compare API also returns every changed file's patch: megabytes once a release
+// is big. Ask only for what is read here.
+function compareBranches(base, head) {
+  const fields = "{ahead_by, behind_by, commits: [.commits[] | {sha, parents, commit: {message: .commit.message}}]}";
+  return JSON.parse(sh("gh", ["api", `repos/${repo}/compare/${base}...${head}`, "--jq", fields]).out);
+}
+
 // ---- What would ship -------------------------------------------------------------------------
 
-const compare = JSON.parse(sh("gh", ["api", `repos/${repo}/compare/main...develop`]).out);
+const compare = compareBranches("main", "develop");
 const commits = compare.commits.filter((c) => c.parents.length < 2);
 // main is always "ahead" by its release merge commits; only other commits there
 // (a hotfix not merged back) block a release. The workflow re-checks this exactly.
 const behind = compare.behind_by
-  ? JSON.parse(sh("gh", ["api", `repos/${repo}/compare/develop...main`]).out).commits.filter((c) => c.parents.length < 2).length
+  ? compareBranches("develop", "main").commits.filter((c) => c.parents.length < 2).length
   : 0;
 const develop = compare.commits.at(-1)?.sha ?? "";
 
