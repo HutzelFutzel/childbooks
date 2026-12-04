@@ -72,6 +72,9 @@ import { storyMoments } from "../books-frontend/src/core/guide/hardcover";
 import { buildStoryDraftPrompt, buildStoryRevisionPrompt } from "../books-frontend/src/core/prompts/story";
 import { parseStoryBeats, serializeStoryBeats } from "../books-frontend/src/core/story/beats";
 import { restoreModelLineBreaks } from "../books-frontend/src/core/story/lineBreaks";
+import { storyTargetWords, thinStoryFloor } from "../books-frontend/src/core/story/storyLength";
+import { inspectDraft } from "../books-frontend/src/core/pipeline/storyValidate";
+import { DEFAULT_AUDIENCE_PROFILES as AUDIENCE_PROFILES } from "../books-frontend/src/core/config/audienceCatalog";
 import {
   applyStoryRevision,
   assessStoryRevision,
@@ -659,6 +662,39 @@ function sampleFor(id: StoryDetailId, project: Project): DetailPatch {
   );
   check(DEFAULT_GUIDE_COPY.heardStory.split(/\s+/).length <= 10, "The 'noted' line is not short.");
   notes.push("Story words: kept before the draft, read by both templates, never in the signature, go-aheads and joined idea claims screened");
+}
+
+// --- Length: drafts aim past the middle of the age range, never at its minimum ---
+{
+  const shipped = AUDIENCE_PROFILES.map((profile) => profile.structure);
+  for (const rules of shipped) {
+    const target = storyTargetWords(rules);
+    const middle = (rules.minWords + rules.maxWords) / 2;
+    check(target >= middle && target <= rules.maxWords, `A ${rules.minWords}–${rules.maxWords} word range aims for ${target}, not past its middle.`);
+    check(thinStoryFloor(rules) > rules.minWords && thinStoryFloor(rules) < target, `The thin floor for ${rules.minWords}–${rules.maxWords} is not between the minimum and the target.`);
+  }
+  // An age group's own target wins, and is kept inside the range.
+  check(storyTargetWords({ minWords: 100, maxWords: 300, targetWords: 150 }) === 150, "An age group's own target was ignored.");
+  check(storyTargetWords({ minWords: 100, maxWords: 300, targetWords: 900 }) === 300, "A target above the range was not brought back into it.");
+  check(storyTargetWords({ minWords: 100, maxWords: 300, targetWords: 0 }) === 220, "A blank target did not fall back to 60% of the range.");
+
+  // The prompt gives one number to aim for; the bare range is no longer "a hard requirement".
+  const book = { ...createDefaultConfig(), ageRangeId: "3-5" };
+  const prompt = buildStoryDraftPrompt(book, briefOf(book), null);
+  const target = storyTargetWords(prompt.craft.structure);
+  const text = `${prompt.system}\n${prompt.user}`;
+  check(text.includes(`aim for about ${target} words`), "The story prompt does not name a word count to aim for.");
+  check(!/hard requirement, not a suggestion/.test(text), "The story prompt still demands the range as a hard requirement.");
+
+  // A draft at the bare minimum is thin and asks for more story; one near the target passes.
+  const rules = prompt.craft.structure;
+  const words = (n: number) => Array.from({ length: n }, () => "word").join(" ") + ".";
+  const brief = { ...briefOf(book), heroNames: [], cast: [] };
+  const thin = inspectDraft(words(rules.minWords), brief, rules);
+  check(thin.wordMiss > 0 && /aim for about/.test(thin.repairInstruction), "A draft at the minimum length was accepted without asking for more.");
+  const full = inspectDraft(words(target), brief, { ...rules, maxSentenceWords: 0 });
+  check(full.wordMiss === 0, "A draft at the target length was flagged.");
+  notes.push(`Story length: ${shipped.length} age groups aim past the middle of their range; thin drafts get one repair asking for more story`);
 }
 
 report.push("Story options");
