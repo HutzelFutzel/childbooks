@@ -114,6 +114,7 @@ function main(book) {
     };
   });
 
+  const characterNames = new Set(characters.map((anchor) => anchor.name));
   const doc = cursorOf(project.screenplay);
   const units = doc
     ? [
@@ -127,6 +128,8 @@ function main(book) {
     const drawnWith = (art?.references ?? []).map((use) => byId.get(use.anchorId)?.name ?? use.anchorId);
     const depicted = (art?.depicted ?? []).map((d) => byId.get(d.anchorId)?.name ?? d.label ?? "?");
     const twice = depicted.filter((name, i) => depicted.indexOf(name) !== i);
+    // Somebody listed and drawn with, whom the check could not find: most often drawn as somebody else.
+    const unseen = art?.depicted ? listed.filter((name) => characterNames.has(name) && !depicted.includes(name)) : [];
     return {
       unit: label,
       illustration: spec.illustration ?? "",
@@ -134,6 +137,7 @@ function main(book) {
       drawnWith,
       depicted,
       ...(twice.length > 0 ? { drawnTwice: [...new Set(twice)] } : {}),
+      ...(unseen.length > 0 ? { notFound: unseen } : {}),
       versions: Object.keys(project.illustrations?.[id]?.nodes ?? {}).length,
     };
   });
@@ -160,7 +164,10 @@ function main(book) {
     console.log(`    drawn with: ${page.drawnWith.join(", ") || "—"}`);
     if (page.depicted.length > 0) console.log(`    found:      ${page.depicted.join(", ")}`);
     if (page.drawnTwice) console.log(`    ⚠ found twice: ${page.drawnTwice.join(", ")}`);
+    if (page.notFound) console.log(`    ⚠ listed but not found in the picture: ${page.notFound.join(", ")}`);
   }
+  const suspect = pages.filter((page) => page.notFound || page.drawnTwice);
+  if (suspect.length > 0) console.log(`\nPictures to look at: ${suspect.map((page) => page.unit).join(", ")}`);
   const flagged = rows.filter((row) => row.problems.length > 0);
   console.log(
     flagged.length > 0

@@ -39,6 +39,7 @@ import { changesTheScene } from "../books-frontend/src/core/pipeline/editScope";
 import { asCastSays, beingPhrase } from "../books-frontend/src/core/book/anchorBeing";
 import { relativeHeightsText } from "../books-frontend/src/core/book/anchorScale";
 import { buildIllustrationPrompt } from "../books-frontend/src/core/pipeline/illustration";
+import { injectNamedCastAnchors } from "../books-frontend/src/core/pipeline/analysis";
 import { createDefaultStoryBrief as briefForBeings } from "../books-frontend/src/core/story/brief";
 import { createDefaultConfig as configForBeings } from "../books-frontend/src/core/types";
 import { anchorsNamedIn, castNamedForChange, castOnPage, withPageCast } from "../books-frontend/src/core/book/pageCast";
@@ -517,6 +518,9 @@ export function checkGuideHistory(): CheckResult {
       referencedAnchors: drawn.slice(0, 2),
     } as unknown as Parameters<typeof buildIllustrationPrompt>[0]);
     check(/Max \(a dog \(animal\)\)/.test(prompt) && !/Max \(5 years old\)/.test(prompt), "the page prompt says Max is a dog, not five years old");
+    const injected = injectNamedCastAnchors([], config).find((a) => a.name === "Max");
+    check(injected?.bodyPlan === "quadruped" && injected.ageYears !== 5, "a dog the cast names is stored on four legs, not with the book's child age");
+    check(injectNamedCastAnchors([], config).find((a) => a.name === "Pip")?.bodyPlan === "avian", "a parrot the cast names is stored as a bird");
     check(asCastSays([{ ...max, castId: "gone", name: "Rex" }] as unknown as NonNullable<Project["anchors"]>, config)[0]!.ageYears === 5, "an anchor the cast does not know is left alone");
   }
 

@@ -33,7 +33,7 @@ export function castMemberOf(anchor: Pick<Anchor, "castId" | "name" | "aliasName
 }
 
 /** How an animal's body is built, from the cast's own word or its species. Undefined when it can't be told. */
-function bodyPlanOf(member: StoryCastMember): BodyPlan | undefined {
+export function bodyPlanOf(member: StoryCastMember): BodyPlan | undefined {
   if (member.bodyPlan) return member.bodyPlan;
   if (castKindOf(member) !== "animal") return undefined;
   const species = member.species ?? "";
