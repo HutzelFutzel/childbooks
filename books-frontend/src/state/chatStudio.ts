@@ -743,11 +743,29 @@ let saveTimer: ReturnType<typeof setTimeout> | null = null;
  * stored, so a book that is left empty leaves no conversation behind either.
  */
 function saveTranscript(projectId: string, session: GuideSession): Promise<void> {
+  rememberMessages(projectId, session);
   return whenProjectStored(projectId, "guide", () =>
     getRepos()
-      .then((repos) => repos.guide.save(projectId, session))
+      .then((repos) => repos.guide.saveMerged(projectId, session, knownMessagesOf(projectId)))
+      .then(() => undefined)
       .catch(() => {}),
   );
+}
+
+/**
+ * Every message id this tab has held, per book. A stored message outside it was
+ * written by another tab or device and is kept when this tab saves; one inside
+ * it that this tab no longer has was removed here on purpose.
+ */
+const knownMessages = new Map<string, Set<string>>();
+function knownMessagesOf(projectId: string): Set<string> {
+  let known = knownMessages.get(projectId);
+  if (!known) knownMessages.set(projectId, (known = new Set()));
+  return known;
+}
+function rememberMessages(projectId: string, session: GuideSession): void {
+  const known = knownMessagesOf(projectId);
+  for (const message of session.messages) known.add(message.id);
 }
 /** React Strict Mode and fast remounts may ask to open the same book twice. */
 const openTasks = new Map<string, Promise<void>>();
@@ -1334,6 +1352,7 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
         const repos = await getRepos();
         const session = await repos.guide.load(projectId).catch(() => createGuideSession());
         if (get().projectId !== projectId) return;
+        rememberMessages(projectId, session);
         set({ session, loaded: true });
 
         const first = live();
