@@ -196,6 +196,22 @@ const castOfBook = (project: Project, name: string): StoryCastMember | undefined
     check(Boolean(allBook && !castOfBook(allBook, "Rex")?.appearance), `describePerson with "${who}" gave the dog a person's look.`);
     check(Boolean(allBook && pendingLooksOf(allBook).length === 0), `describePerson held a look for "${who}" instead of giving it.`);
   }
+  // A look the family says replaces the one story analysis guessed; joined on, the guess would be drawn.
+  const guessed = book([member("n", "Nile", { age: 2, appearance: "curly dark hair, warm brown skin, yellow T-shirt", appearanceFromStory: true })]);
+  const said = GUIDE_COMMANDS.describePerson.run(guessed, { person: "Nile", look: "short light brown hair, big green-brown eyes, pale skin" }, ctx);
+  const saidLook = said.kind === "write" ? castOfBook((said as { project: Project }).project, "Nile")?.appearance ?? "" : "";
+  check(/pale skin/.test(saidLook) && !/curly dark|warm brown/.test(saidLook), `The family's look was joined onto the story's guess: "${saidLook}".`);
+
+  // "The twins" means the twins.
+  const withTwins = { ...book([member("n", "Nile", { age: 2 }), member("a", "Ada", { age: 4 }), member("b", "Bea", { age: 4 })]) };
+  withTwins.config = { ...withTwins.config, storyBrief: { ...briefOf(withTwins.config), relations: [{ ids: ["a", "b"], type: "twins" }] } };
+  const twinsLook = GUIDE_COMMANDS.describePerson.run(withTwins, { person: "the twins", look: "blonde hair and blue eyes" }, ctx);
+  const twinsBook = twinsLook.kind === "write" ? (twinsLook as { project: Project }).project : null;
+  check(
+    Boolean(twinsBook && /blonde/.test(castOfBook(twinsBook, "Ada")?.appearance ?? "") && /blonde/.test(castOfBook(twinsBook, "Bea")?.appearance ?? "") && !castOfBook(twinsBook, "Nile")?.appearance),
+    "describePerson with \"the twins\" did not give exactly the twins the look.",
+  );
+
   const named = book([member("w", "We")]);
   const toWe = GUIDE_COMMANDS.describePerson.run(named, { person: "We", look: "red hat" }, ctx);
   check(toWe.kind === "write" && /red hat/.test(castOfBook((toWe as { project: Project }).project, "We")?.appearance ?? ""), "A person really called We lost their look to the group.");

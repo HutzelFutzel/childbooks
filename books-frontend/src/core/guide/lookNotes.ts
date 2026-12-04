@@ -85,6 +85,13 @@ export function attachLook(project: Project, member: StoryCastMember, look: stri
   const changes: Partial<StoryCastMember> =
     source === "photo" || source === "drawing"
       ? { portraitNote: joinLook(member.portraitNote, look, 400, owner) }
-      : { appearance: joinLook(member.appearance, look, 600, owner), lookSource: "describe" as const, appearanceFromStory: false };
+      : {
+          // A look the story analysis wrote is a guess, made before the family said anything.
+          // Their own words replace it; joined on, the guess ("curly dark hair") stays first and
+          // the portrait draws it instead of what they asked for.
+          appearance: joinLook(member.appearanceFromStory ? undefined : member.appearance, look, 600, owner),
+          lookSource: "describe" as const,
+          appearanceFromStory: false,
+        };
   return withPersonAsk(withMemberChanges(project, member.id, changes), member.id, "look");
 }

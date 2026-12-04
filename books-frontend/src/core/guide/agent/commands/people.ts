@@ -31,7 +31,7 @@ import { withPendingLook, withoutPendingLook } from "../../pending";
 import { authoringOf, withAuthoring } from "../../projectState";
 import type { GuideTarget } from "../../target";
 import { peopleWithoutPortrait } from "../requirements";
-import { castOf, countMentions, foldName, meansEveryone, resolveAnchor, resolvePerson } from "../resolve";
+import { castOf, countMentions, foldName, resolveAnchor, resolveGroup, resolvePerson } from "../resolve";
 import { storyOf } from "../../../book/pagePlan";
 import type { CommandDef, CommandResult, Impact } from "../types";
 import {
@@ -123,14 +123,14 @@ function lookChange(project: Project, member: StoryCastMember, change: string, r
 }
 
 /**
- * One look said about everybody ("we all have pale skin"): written onto every
- * person in the book, each on their own plate. Pets, toys and creatures are not
+ * One look said about a group ("we all have pale skin", "the twins are blond"):
+ * written onto every person in it, each on their own plate. Pets, toys and creatures are not
  * people, so a skin tone or a haircut is not theirs. A portrait already drawn
  * keeps the look as its note and goes out of date, so the next drawing has it.
  */
-function groupLookChange(project: Project, change: string): CommandResult {
+function groupLookChange(project: Project, group: readonly StoryCastMember[], change: string): CommandResult {
   const noted = visualChange(change);
-  const people = castOf(project).filter(isPerson);
+  const people = group.filter(isPerson);
   if (!noted || people.length === 0) return { kind: "noop", beat: beat("alreadyThat") };
   let next = project;
   for (const member of people) {
@@ -567,7 +567,7 @@ export const PEOPLE_COMMANDS: CommandDef[] = [
     area: "people",
     suggest: [{ id: "describePerson", relevant: whenUndescribed }],
     summary:
-      "Describe how a person looks (hair, skin tone, glasses, clothes) before or instead of a photo. If a portrait is already drawn, use editPersonLook. When the reader says a look for everybody ('we all have pale skin', 'the whole family is blond'), call this once with person 'everyone'; for a few named people, once per person.",
+      "Describe how a person looks (hair, skin tone, glasses, clothes) before or instead of a photo. If a portrait is already drawn, use editPersonLook. When the reader says a look for everybody ('we all have pale skin', 'the whole family is blond'), call this once with person 'everyone'; for the twins, person 'the twins'; for other named people, once per person, each with their own look.",
     args: [
       { name: "person", kind: "person", required: true, hint: "who; 'everyone' when the look is said for all the people in the book" },
       { name: "look", kind: "text", required: true, hint: "the description, in the reader's words" },
@@ -581,10 +581,9 @@ export const PEOPLE_COMMANDS: CommandDef[] = [
     },
     run: (project, args) => {
       const wanted = arg(args, "person");
-      // "We all have pale skin": everybody's look, never held for a person called "we".
-      if (wanted && resolvePerson(project, wanted).kind === "none" && meansEveryone(wanted)) {
-        return groupLookChange(project, arg(args, "look").slice(0, 400));
-      }
+      // "We all have pale skin", "the twins are blond": the group's look, never held for a person called "we".
+      const group = wanted && resolvePerson(project, wanted).kind === "none" ? resolveGroup(project, wanted) : null;
+      if (group) return groupLookChange(project, group, arg(args, "look").slice(0, 400));
       const heldLook = wanted ? visualChange(arg(args, "look").slice(0, 400)) : "";
       // Said about somebody who is not in the book: held for them, never refused and never given to
       // someone else. It is attached as soon as exactly one person answers to the words used.

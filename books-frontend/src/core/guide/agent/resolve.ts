@@ -94,8 +94,24 @@ const EVERYONE_WORDS = new Set([
   "die familie", "familie", "unsere familie", "meine familie", "alle personen",
 ]);
 
-export function meansEveryone(words: string): boolean {
-  return EVERYONE_WORDS.has(foldName(words));
+const TWINS_WORDS = new Set(["twins", "the twins", "both twins", "our twins", "my twins", "zwillinge", "die zwillinge", "beide zwillinge", "unsere zwillinge"]);
+
+/**
+ * The people a group word means, when it is not somebody's name: everyone in the
+ * book for "we all", the twins for "the twins" when the book has exactly one pair.
+ * Null when the words are not a group, or the group is not clear.
+ */
+export function resolveGroup(project: Project, words: string): StoryCastMember[] | null {
+  const key = foldName(words);
+  const cast = castOf(project);
+  if (EVERYONE_WORDS.has(key)) return cast;
+  if (TWINS_WORDS.has(key)) {
+    const pairs = (briefOf(project.config).relations ?? []).filter((relation) => relation.type === "twins");
+    if (pairs.length !== 1) return null;
+    const twins = cast.filter((member) => pairs[0]!.ids.includes(member.id));
+    return twins.length >= 2 ? twins : null;
+  }
+  return null;
 }
 
 export function resolveAnchor(project: Project, name: string): Resolution<Anchor> {
