@@ -21,6 +21,8 @@ import { castWithAlias } from "../books-frontend/src/core/guide/aliases";
 import { DEFAULT_GUIDE_COPY, GUIDE_COPY_HELP } from "../books-frontend/src/core/guide/copy";
 import { isKinWord, kinRole } from "../books-frontend/src/core/guide/kinship";
 import { joinLook } from "../books-frontend/src/core/guide/lookNotes";
+import { portraitPrompt } from "../books-frontend/src/core/guide/portrait";
+import { createDefaultPromptsConfig } from "../books-frontend/src/core/prompts/registry";
 import { claimsUnsavedPeople, likelyPeople } from "../books-frontend/src/core/guide/mentions";
 import { applyGuidePatch, guidePatchContext } from "../books-frontend/src/core/guide/patch";
 import {
@@ -211,6 +213,25 @@ const castOfBook = (project: Project, name: string): StoryCastMember | undefined
     Boolean(twinsBook && /blonde/.test(castOfBook(twinsBook, "Ada")?.appearance ?? "") && /blonde/.test(castOfBook(twinsBook, "Bea")?.appearance ?? "") && !castOfBook(twinsBook, "Nile")?.appearance),
     "describePerson with \"the twins\" did not give exactly the twins the look.",
   );
+
+  // Gender comes from what the parent said, and reaches the analysis hints and the portrait.
+  const twinsSaid = applyGuidePatch(
+    book([member("a", "Aren"), member("b", "Amira")]),
+    { heroAges: [{ name: "Aren", age: 2, gender: "male" }, { name: "Amira", age: 2, gender: "female" }] },
+    patchContext,
+  );
+  check(castOfBook(twinsSaid.project, "Aren")?.gender === "male" && castOfBook(twinsSaid.project, "Amira")?.gender === "female", "A stated gender was not kept.");
+  const hints = castPromptLines(briefOf(twinsSaid.project.config));
+  check(/Aren \(a boy/.test(hints) && /Amira \(a girl/.test(hints), `The story analysis was not told the genders: ${hints}`);
+  const arenPortrait = portraitPrompt(twinsSaid.project, castOfBook(twinsSaid.project, "Aren")!, createDefaultPromptsConfig());
+  check(/Aren is a boy/.test(arenPortrait), "The portrait prompt did not say Aren is a boy.");
+  check(!/ is (a boy|a girl|male|female)/.test(portraitPrompt(book([member("n", "Nile", { age: 2 })]), member("n", "Nile", { age: 2 }), createDefaultPromptsConfig())), "A portrait guessed a gender nobody said.");
+  const badGender = applyGuidePatch(book([member("a", "Aren")]), { heroAges: [{ name: "Aren", age: 2, gender: "boy?" }] }, patchContext);
+  check(castOfBook(badGender.project, "Aren")?.age === 2 && !castOfBook(badGender.project, "Aren")?.gender, "A bad gender value cost the age said with it.");
+  const corrected = GUIDE_COMMANDS.setPersonGender.run(twinsSaid.project, { person: "Amira", gender: "male" }, ctx);
+  check(corrected.kind === "write" && castOfBook((corrected as { project: Project }).project, "Amira")?.gender === "male", "setPersonGender did not change the gender.");
+  const dogGender = GUIDE_COMMANDS.setPersonGender.run(book([member("d", "Rex", { kind: "animal", species: "dog" })]), { person: "Rex", gender: "male" }, ctx);
+  check(dogGender.kind === "noop", "A dog was given a person's gender.");
 
   const named = book([member("w", "We")]);
   const toWe = GUIDE_COMMANDS.describePerson.run(named, { person: "We", look: "red hat" }, ctx);

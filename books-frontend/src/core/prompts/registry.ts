@@ -958,6 +958,11 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
       ),
       blk("role", "Who they are in the story: {{role}}.", "hasRole"),
       blk(
+        "gender",
+        "{{name}} is {{gender}}, as the family said. Draw them that way, even if anything below suggests otherwise.",
+        "hasGender",
+      ),
+      blk(
         "animal",
         "{{name}} is an animal: a {{species}}. Draw a real {{species}} with its own body, fur, feathers or scales — not a person, and not a person in a costume.",
         "isAnimal",
@@ -2515,6 +2520,7 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
           V("bodyPlan", "Gross body layout when it is not a person standing upright.", "aquatic"),
           V("species", "Which animal, toy or creature, when the character isn't a person.", "golden retriever"),
           V("together", "How they belong with the others, when that changes the drawing.", "Shilo's identical twin: the same face, hair, eye and skin color as Shilo; tell them apart only by clothes"),
+          V("gender", "Boy or girl, man or woman, as the family said it.", "a girl"),
           V("artStyle", "Resolved art-style overlay.", STYLE_SAMPLE),
           V("note", "A change the family asked for on this portrait.", "make the hair darker"),
         ],
@@ -2532,6 +2538,7 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
           isAnimal: false,
           isToy: false,
           isCreature: false,
+          hasGender: true,
           hasTogether: false,
         },
       },

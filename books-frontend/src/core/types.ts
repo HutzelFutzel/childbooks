@@ -189,6 +189,9 @@ export interface PendingLook {
   asked?: boolean;
 }
 
+export const CAST_GENDERS = ["male", "female"] as const;
+export type CastGender = (typeof CAST_GENDERS)[number];
+
 export interface StoryCastMember {
   id: string;
   name: string;
@@ -198,6 +201,12 @@ export interface StoryCastMember {
   species?: string;
   /** Who they are: "the hero", "her twin brother", "the neighbour's dog". */
   role?: string;
+  /**
+   * Boy or girl, man or woman — only as the family said it (he/she, son/daughter,
+   * "twins, male and female"). Never guessed from a name: a portrait drawn from a
+   * guess draws the wrong child, and nothing else in the book would correct it.
+   */
+  gender?: CastGender;
   /** Age in years, when the author knows it — keeps the cast believable. */
   age?: number;
   /**

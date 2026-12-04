@@ -37,7 +37,7 @@ import { bookSizeFromAspect } from "../config/options";
 import { briefOf, namedCast, newCastMember } from "../story/brief";
 import { CAST_KINDS } from "../story/castKinds";
 import { CAST_RELATION_TYPES, relationsOf, twinGroups, withRelation } from "../story/relations";
-import type { BookConfig, Project, StoryBrief, StoryCastMember } from "../types";
+import { CAST_GENDERS, type BookConfig, type Project, type StoryBrief, type StoryCastMember } from "../types";
 import type { GuideCommandId } from "./agent/ids";
 import type { CommandArgs } from "./agent/types";
 import { styleIsFromArtwork } from "./artworkStyle";
@@ -240,6 +240,8 @@ const castMemberSchema = personSchema.extend({
   species: z.string().trim().min(1).max(80).optional(),
   /** A trait or habit of this person, in the parent's words: "loves dinosaurs". How they look is not a note. */
   note: z.string().trim().max(300).optional(),
+  /** Only as the parent said it. A wrong value draws the wrong child, so a bad one is dropped, not refused. */
+  gender: z.enum(CAST_GENDERS).optional().catch(undefined),
 });
 
 /**
@@ -439,7 +441,7 @@ const WRITERS: { [K in GuideSlotId]?: SlotWriter } = {
    * re-stating the list never silently drops the ages already given.
    */
   heroes: writer(
-    '["Maya", "Leo"] or [{"name": "Maya", "age": 5, "role": "big sister"}] — the COMPLETE list of who the book is about, not an addition. An age is the years COMPLETED: a child who is nearly 3 is {"age": 2, "turning": 3}. Add "note" for a trait or habit of that one person, in the parent\'s words ("loves dinosaurs"); never how they look',
+    '["Maya", "Leo"] or [{"name": "Maya", "age": 5, "role": "big sister"}] — the COMPLETE list of who the book is about, not an addition. An age is the years COMPLETED: a child who is nearly 3 is {"age": 2, "turning": 3}. Add "note" for a trait or habit of that one person, in the parent\'s words ("loves dinosaurs"); never how they look. Add "gender" ("male" or "female") only when the parent said it or plainly meant it: he/she, son/daughter, brother/sister, boy/girl, or "twins, male and female" (in the order the names were given). Never guess it from a name',
     /**
      * Names, or names with their ages attached.
      *
@@ -482,6 +484,7 @@ const WRITERS: { [K in GuideSlotId]?: SlotWriter } = {
         const trait = typeof person === "string" ? undefined : person.note?.trim();
         if (trait) member.note = joinLook(member.note, trait, 500, [member.name, ...(member.aliases ?? [])]);
         if (typeof person !== "string") withKind(member, person);
+        if (typeof person !== "string" && person.gender) member.gender = person.gender;
         cast.push(member);
       }
       if (sameCast(existing, cast)) return UNCHANGED;
@@ -496,10 +499,11 @@ const WRITERS: { [K in GuideSlotId]?: SlotWriter } = {
       // stays the simplest shape to read in a log. Objects once a relationship
       // exists, because a jump-back that restored the names and lost "big
       // sister" would quietly rewrite the story it restores.
-      return cast.some((member) => member.role?.trim() || member.kind || member.species?.trim())
+      return cast.some((member) => member.role?.trim() || member.kind || member.species?.trim() || member.gender)
         ? cast.map((member) => ({
             name: member.name,
             ...(member.role?.trim() ? { role: member.role.trim() } : {}),
+            ...(member.gender ? { gender: member.gender } : {}),
             ...(member.kind ? { kind: member.kind } : {}),
             ...(member.species?.trim() ? { species: member.species.trim() } : {}),
           }))
@@ -520,6 +524,14 @@ const WRITERS: { [K in GuideSlotId]?: SlotWriter } = {
           { name: "Leo", age: 3, role: "Maya's little brother" },
         ],
         note: "Include a relationship only when it was actually said. Never guess one from names or ages.",
+      },
+      {
+        said: "it's for my son Leo and his sister Maya",
+        value: [
+          { name: "Leo", gender: "male" },
+          { name: "Maya", role: "Leo's sister", gender: "female" },
+        ],
+        note: "Gender only from what was said (son, sister, he, she). Never from the name.",
       },
       {
         said: "Maya is 6 and loves dinosaurs",
@@ -582,11 +594,13 @@ const WRITERS: { [K in GuideSlotId]?: SlotWriter } = {
         applyAgeFields(next, settleStatedAge(update));
         const role = update.role?.trim();
         if (role) next.role = role;
+        if (update.gender) next.gender = update.gender;
         if (
           next.age !== member.age ||
           next.ageMonths !== member.ageMonths ||
           next.turning !== member.turning ||
-          next.role !== member.role
+          next.role !== member.role ||
+          next.gender !== member.gender
         ) {
           changed = true;
         }
@@ -635,6 +649,14 @@ const WRITERS: { [K in GuideSlotId]?: SlotWriter } = {
           { name: "Neil", age: 5 },
         ],
         note: 'A shared age applies to everyone named — "both", "each", "all of them".',
+      },
+      {
+        said: "Aren and Amira are twins (male and female, 2 years old)",
+        value: [
+          { name: "Aren", age: 2, gender: "male" },
+          { name: "Amira", age: 2, gender: "female" },
+        ],
+        note: '"Male and female" goes to the names in the order they were given: the first named is male.',
       },
       {
         said: "she's 18 months",
@@ -1342,6 +1364,7 @@ function sameCast(a: StoryCastMember[], b: StoryCastMember[]): boolean {
       // reports nothing changed and the relationship is dropped while the reply
       // says the book already knew it.
       (member.role?.trim() ?? "") === (other.role?.trim() ?? "") &&
+      member.gender === other.gender &&
       member.kind === other.kind &&
       (member.species?.trim() ?? "") === (other.species?.trim() ?? "") &&
       // Same reason: a turn whose only news is a trait ("Maya loves dinosaurs") is a write.

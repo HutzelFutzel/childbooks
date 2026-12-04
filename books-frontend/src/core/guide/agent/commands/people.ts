@@ -1,6 +1,6 @@
 /** Skills for the people in the book and the places and things that get drawn. */
 import { briefOf, namedCast, newCastMember } from "../../../story/brief";
-import type { CastKind, CastRelation, CastRelationType, Project, StoryCastMember } from "../../../types";
+import { CAST_GENDERS, type CastGender, type CastKind, type CastRelation, type CastRelationType, type Project, type StoryCastMember } from "../../../types";
 import { CAST_KINDS, CAST_KIND_SPECS, castKindPhrase, isCastKind, isPerson, missingDetails } from "../../../story/castKinds";
 import {
   CAST_RELATION_TYPES,
@@ -154,6 +154,10 @@ function groupLookChange(project: Project, group: readonly StoryCastMember[], ch
   };
 }
 
+function isCastGender(value: string): value is CastGender {
+  return (CAST_GENDERS as readonly string[]).includes(value);
+}
+
 function kindArg(args: Record<string, string>): { kind?: CastKind; species?: string } {
   const kind = arg(args, "kind").toLowerCase();
   const species = arg(args, "species").slice(0, 80);
@@ -192,6 +196,7 @@ export const PEOPLE_COMMANDS: CommandDef[] = [
         hint: "only when the reader says the person is nearly that age, in any language: the age they are about to reach, with age set to the one before it",
       },
       { name: "role", kind: "text", required: false, hint: "who they are to the child, like 'big sister' or 'our dog'" },
+      { name: "gender", kind: "choice", required: false, hint: "only when said (he/she, son/daughter, boy/girl); never from the name", options: [...CAST_GENDERS] },
       { name: "look", kind: "text", required: false, hint: "how they look, only if described" },
     ],
     examples: ["Add another character named Brian", "Put Grandma Rose in the book, she's 70", "Add our dog Max", "Her teddy Fluffy should be in it"],
@@ -211,11 +216,14 @@ export const PEOPLE_COMMANDS: CommandDef[] = [
       const role = arg(args, "role").slice(0, 80);
       const look = arg(args, "look").slice(0, 400);
       const kind = kindArg(args);
+      const saidGender = arg(args, "gender").toLowerCase();
+      const gender = isCastGender(saidGender) && kind.kind !== "animal" && kind.kind !== "toy" && kind.kind !== "creature" ? saidGender : undefined;
       const existing = castOf(project).find((member) => foldName(member.name) === foldName(name));
       if (existing) {
         const changes: Partial<StoryCastMember> = {
           ...(age ? age : {}),
           ...(role && role !== existing.role ? { role } : {}),
+          ...(gender && gender !== existing.gender ? { gender } : {}),
           ...kindChanges(existing, kind),
         };
         if (Object.keys(changes).length === 0 && !look) return { kind: "noop", beat: beat("alreadyThat") };
@@ -233,6 +241,7 @@ export const PEOPLE_COMMANDS: CommandDef[] = [
         ...(kind.species && kind.kind !== "person" ? { species: kind.species } : {}),
         ...(age ?? {}),
         ...(role ? { role } : {}),
+        ...(gender ? { gender } : {}),
         ...(look ? { appearance: look, lookSource: "describe" as const, appearanceFromStory: false as const } : {}),
       };
       let next = withCast(project, (cast) => [...cast.filter((m) => m.name.trim()), member]);
@@ -527,6 +536,40 @@ export const PEOPLE_COMMANDS: CommandDef[] = [
         kind: "write",
         project: next,
         beat: beat("relationSet", { what: sentence }, { receipt: relationChip(nextBrief, stored) }),
+        view: "cast",
+      };
+    },
+  },
+  {
+    id: "setPersonGender",
+    area: "people",
+    suggest: false,
+    summary:
+      "Say whether a person is a boy or a girl (a man or a woman), only as the reader said it: he/she, son/daughter, 'Aren is a boy'. Never from a name. Changing it redraws their portrait from scratch.",
+    args: [
+      { name: "person", kind: "person", required: true, hint: "who" },
+      { name: "gender", kind: "choice", required: true, hint: "male for a boy or man, female for a girl or woman", options: [...CAST_GENDERS] },
+    ],
+    examples: ["Aren is a boy", "Amira is the girl", "Leo is my son"],
+    help: "Tells me whether someone is a boy or a girl, so their portrait gets it right.",
+    requires: ["notLocked"],
+    impact: (project, args) => {
+      const found = resolvePerson(project, arg(args, "person"));
+      return found.kind === "one" ? outdates(project, found.value) : { level: "none", effects: [] };
+    },
+    run: (project, args) => {
+      const picked = personFrom(project, args);
+      if ("result" in picked) return picked.result;
+      const { member } = picked;
+      const gender = arg(args, "gender").toLowerCase();
+      if (!isCastGender(gender)) return { kind: "invalid", reason: `Unknown gender "${gender}".` };
+      if (!isPerson(member)) return { kind: "noop", beat: beat("alreadyThat") };
+      if (member.gender === gender) return { kind: "noop", beat: beat("alreadyThat") };
+      const name = member.name.trim();
+      return {
+        kind: "write",
+        project: withMemberChanges(project, member.id, { gender }),
+        beat: beat("done", undefined, { receipt: `${name}: ${gender === "male" ? "boy" : "girl"}` }),
         view: "cast",
       };
     },

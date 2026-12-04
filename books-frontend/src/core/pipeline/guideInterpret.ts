@@ -263,9 +263,10 @@ export function describeGuidePeople(project: Project): string {
         member.age !== undefined ? `${member.age}` : member.ageMonths !== undefined ? `${member.ageMonths} months` : "age not set";
       const age = turning !== undefined ? `${completed}, almost ${turning}` : completed;
       const role = member.role?.trim() ? `, ${member.role.trim()}` : "";
+      const gender = member.gender ? `, ${member.gender}` : "";
       const portrait = portraitStatus(project, member.id);
       const drawn = portrait === "current" ? "portrait drawn" : portrait === "stale" ? "portrait out of date" : "no portrait";
-      return `- ${member.name.trim()} (${age}${role}; ${drawn}${member.likenessPhoto ? "; has a photo" : ""})`;
+      return `- ${member.name.trim()} (${age}${gender}${role}; ${drawn}${member.likenessPhoto ? "; has a photo" : ""})`;
     })
     .join("\n");
 }

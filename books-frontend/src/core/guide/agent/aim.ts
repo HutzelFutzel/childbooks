@@ -24,6 +24,7 @@ export const AIMED_AT_SELECTION: ReadonlySet<GuideCommandId> = new Set<GuideComm
   "setPersonAge",
   "setPersonKind",
   "setPersonRole",
+  "setPersonGender",
   "describePerson",
   "editPersonLook",
   "renamePerson",

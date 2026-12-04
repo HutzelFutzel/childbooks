@@ -30,6 +30,7 @@ export const GUIDE_COMMAND_IDS = [
   "setPersonAge",
   "setPersonKind",
   "setPersonRole",
+  "setPersonGender",
   "setRelation",
   "describePerson",
   "choosePersonLook",
