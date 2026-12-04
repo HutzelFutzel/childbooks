@@ -114,6 +114,12 @@ jobs:
       - name: Check saving invariants
         run: yarn check:save
 
+      # The admin's per-book debug export stays complete: any new Firestore
+      # collection or KV key must be exported or skipped with a reason, every
+      # section has a collector, and the route needs personal-data access.
+      - name: Check debug export coverage
+        run: yarn check:debug-export
+
       # What a customer is shown for a print order and what Stripe is asked to
       # charge are one set of integers: lines that add up to the cent, a discount
       # rounded once on the line, a Stripe line that multiplies out to the books

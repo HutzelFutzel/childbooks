@@ -96,7 +96,7 @@ function db() {
   return getFirestore();
 }
 
-function currentLogEnv(): LogEnvironment {
+export function currentLogEnv(): LogEnvironment {
   if (process.env.FUNCTIONS_EMULATOR === "true") return "dev";
   try {
     return serverConfig().stripe.env === "live" ? "live" : "sandbox";
@@ -701,7 +701,7 @@ const analyzeBodySchema = z.object({
   question: z.string().trim().max(1000).optional(),
 });
 
-function formatEntryForAiPrompt(entry: LogEntry): string {
+export function formatEntryForAiPrompt(entry: LogEntry): string {
   const iso = new Date(entry.at).toISOString();
   const anchors = [
     entry.uid ? `uid=${entry.uid}` : null,
