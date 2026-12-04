@@ -9,10 +9,12 @@
  * (`core/guide/conversation.ts`).
  */
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type FocusEvent } from "react";
-import { CARD_GRACE_MS, pickCards, placeCard } from "../../core/guide/cardDeck";
+import { CARD_GRACE_MS, cardId, pickCards, placeCard } from "../../core/guide/cardDeck";
 import { briefOf, namedCast } from "../../core/story/brief";
 import { ATTENTION_WELLS, lastAskedWell, wellStage, type WellStage } from "../../core/guide/conversation";
 import type { GuideLineCandidate } from "../../core/guide/speech";
+import { canPutOff, orderForFocus, readerFocus, stillPutOff, waitsForReader } from "../../core/guide/questionFocus";
+import { usePutOff, useQuestionLater } from "../../state/questionLater";
 import type { Project } from "../../core/types";
 import { agentWellTopic } from "../../state/guideAgent";
 import { chatLocaleOf, useChatStudio } from "../../state/chatStudio";
@@ -56,6 +58,17 @@ export function wellIntro(
       return [{ key: "askPictureNotes", priority: "question" }];
     case "styleChoice":
       return [{ key: "askLook", priority: "question" }];
+    case "bookSetup":
+      // Only the cover left: the cover's own lines say it best.
+      if (well.parts.length === 1 && well.parts[0] === "cover") {
+        return [
+          {
+            key: well.fromStory ? "askCoverWordsFound" : well.own ? "askCoverWordsOwn" : "askCoverWords",
+            priority: "question",
+          },
+        ];
+      }
+      return [{ key: "askBookSetup", priority: "question" }];
     case "formatChoice":
       return [{ key: "askFormat", priority: "question" }];
     case "layoutChoice":
@@ -176,6 +189,15 @@ export interface WellConversation {
   beside: ChatWell | null;
   besideId: string | null;
   composer: boolean;
+  /**
+   * Questions the guide holds back while the reader is busy with something
+   * else. Never a blocker. Zero when nothing waits.
+   */
+  waiting: number;
+  /** The reader asked for what the guide has: the next question comes on screen now. */
+  summon: () => void;
+  /** Put the step card off ("Later"). Null when it can't be: blockers, replies, nothing up. */
+  putOff: (() => void) | null;
 }
 
 /** Handlers for the step card's wrapper. */
@@ -206,7 +228,12 @@ export function useCardHold(): { holding: boolean; hold: CardHold } {
   return { holding: focus || pointer, hold };
 }
 
-export function useWellConversation(project: Project, journey: ChatJourney, holding: boolean): WellConversation {
+export function useWellConversation(
+  project: Project,
+  journey: ChatJourney,
+  holding: boolean,
+  reader: { drafting: boolean },
+): WellConversation {
   const messages = useChatStudio((s) => s.session.messages);
   const floor = useChatStudio((s) => s.floor);
   const sending = useChatStudio((s) => s.sending);
@@ -215,7 +242,27 @@ export function useWellConversation(project: Project, journey: ChatJourney, hold
   const deck = useChatStudio((s) => s.cardDeck);
   const locale = chatLocaleOf(project);
   const opening = journey.phase === "opening";
-  const pool = opening ? [] : journey.pool;
+  const storyFocus = useChatStudio((s) => s.storyFocus);
+  const chosenView = useChatStudio((s) => s.view);
+  const personPicked = useChatStudio((s) => s.chip?.kind === "person");
+  const view =
+    (chosenView && journey.views.includes(chosenView) ? chosenView : journey.suggestedView) ?? journey.views[0] ?? null;
+  // Where the reader is: questions on that subject come first, and while they
+  // are busy, the others wait instead of interrupting (`questionFocus.ts`).
+  const focus = readerFocus({ view, storyFocus, drafting: reader.drafting, person: personPicked });
+  const [summoned, setSummoned] = useState(false);
+  const pool = opening ? [] : orderForFocus(journey.pool, focus, ATTENTION_WELLS);
+  // Questions the reader put off with "Later" (`stillPutOff` says when they come back).
+  const putOffAt = usePutOff(project.id);
+  const isPutOff = (well: ChatWell): boolean => {
+    const at = putOffAt[cardId(well)];
+    if (at === undefined) return false;
+    return stillPutOff({
+      summoned,
+      othersOpen: pool.some((other) => putOffAt[cardId(other)] === undefined),
+      movedOn: messages.some((message) => message.role === "reader" && message.at > at),
+    });
+  };
   const reply = opening ? null : journey.reply;
   const busy = floor > 0 || sending;
   const canAnswer = journey.composerFor(null);
@@ -236,6 +283,7 @@ export function useWellConversation(project: Project, journey: ChatJourney, hold
     lastLook: lastLook.current,
     present: (well) => aboutPresent(well, project),
     urgent: ATTENTION_WELLS,
+    waits: (well) => isPutOff(well) || waitsForReader(well.kind, focus, { urgent: ATTENTION_WELLS, summoned }),
   });
 
   const context = {
@@ -268,6 +316,35 @@ export function useWellConversation(project: Project, journey: ChatJourney, hold
   const shownMain = mainTalk?.stage === "show" ? main : null;
   const shownBeside = besideTalk?.stage === "show" ? beside : null;
   if (shownMain && live && mainId) lastLook.current = { id: mainId, well: shownMain };
+
+  // Called up once; the questions after it follow the reader again.
+  const placed = Boolean(shownMain) && step.onScreen;
+  const nothingWaits = step.waiting.length === 0 && !main;
+  useEffect(() => {
+    if (summoned && (placed || nothingWaits)) setSummoned(false);
+  }, [summoned, placed, nothingWaits]);
+  const summon = useCallback(() => setSummoned(true), []);
+
+  // A put-off question that comes on screen again, or is no longer asked, is not put off any more.
+  const openIds = pool.map(cardId).join("|");
+  const shownId = placed ? mainId : null;
+  useEffect(() => {
+    const later = useQuestionLater.getState();
+    const open = new Set(openIds ? openIds.split("|") : []);
+    for (const id of Object.keys(later.byBook[project.id] ?? {})) {
+      if (id === shownId || !open.has(id)) later.release(project.id, id);
+    }
+  }, [openIds, shownId, project.id]);
+
+  const canLater = Boolean(shownMain && mainId && live && canPutOff(shownMain.kind, ATTENTION_WELLS));
+  const putOff = useCallback(() => {
+    if (!mainId) return;
+    useQuestionLater.getState().putOff(project.id, mainId);
+    // The card leaves the screen now: it is answered "later", not left hanging.
+    lastLook.current = null;
+    const current = useChatStudio.getState().cardDeck;
+    useChatStudio.getState().setCardDeck({ ...current, shown: null, since: 0, missingSince: null });
+  }, [mainId, project.id]);
 
   useEffect(() => {
     let next = step.deck;
@@ -314,5 +391,8 @@ export function useWellConversation(project: Project, journey: ChatJourney, hold
     beside: shownBeside,
     besideId: shownBeside ? besideId : null,
     composer: journey.composerFor((shownBeside ?? shownMain)?.kind ?? null),
+    waiting: step.waiting.length,
+    summon,
+    putOff: canLater ? putOff : null,
   };
 }

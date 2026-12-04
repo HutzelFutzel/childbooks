@@ -241,6 +241,12 @@ export interface CommandContext {
   stalePages?: readonly string[];
   /** Why the book is being drawn right now ("Still drawing page 3…"), when it is: set by the app from the live jobs. */
   drawingReason?: string;
+  /**
+   * Why a change from `before` to `after` may not be made while pictures are
+   * being drawn (`core/book/drawLock`), in words for the reader, or null when it
+   * may. Set by the app from the live jobs; absent means nothing is locked.
+   */
+  drawLock?: (before: Project, after: Project) => string | null;
   /** The admin's limits for what one message may do to the finished pages. */
   limits?: { pictureBatch: number; extrasPages: number; refreshBatch: number };
   /** The admin's extra and refused color names. */

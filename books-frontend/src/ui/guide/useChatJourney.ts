@@ -7,6 +7,8 @@
  */
 import { useEffect, useMemo } from "react";
 import { authoringOf } from "../../core/guide/projectState";
+import { usePutOff } from "../../state/questionLater";
+import { withBookSetup, type BookSetupWell } from "../../core/guide/bookSetup";
 import { BOOK_CHOICE_KINDS, deriveJourney, styleChoiceOpen, type Journey, type WellItem } from "../../core/guide/journey";
 import { composerForChoice } from "../../core/guide/activity";
 import type { HardcoverCheck } from "../../core/guide/hardcover";
@@ -42,6 +44,7 @@ export type ChatWell =
   | { kind: "whichName"; pending: PendingTarget }
   | { kind: "redraw"; request: RedrawRequest }
   | { kind: "manuscriptChoice" }
+  | BookSetupWell
   | AgentWellItem;
 
 /** The story's own questions: asked before how anyone looks, and before the book's style. */
@@ -126,6 +129,8 @@ export function useChatJourney(project: Project): ChatJourney {
     });
   }, [failedPlanId, failedPlanError, project.id]);
 
+  // The reader put the book's setup off with "Later" (`state/questionLater.ts`).
+  const setupPutOff = usePutOff(project.id).bookSetup !== undefined;
   const result = useMemo(() => {
     const hardcover = hardcoverFor(project);
     const running = planRunning(project);
@@ -186,7 +191,8 @@ export function useChatJourney(project: Project): ChatJourney {
     const lookOpen = styleChoiceOpen(project, journey);
     // "Skip" only ever sat under the broad opening question, where any reply answers it.
     // The portraits button waits while a choice decides whether it starts them itself.
-    const bookChoicesOpen = journey.open.some((item) => BOOK_CHOICE_KINDS.has(item.kind));
+    // ...unless the reader put the book's setup off: then the people are what there is to ask.
+    const bookChoicesOpen = !setupPutOff && journey.open.some((item) => BOOK_CHOICE_KINDS.has(item.kind));
     const open = journey.open.filter(
       (item) =>
         item.kind !== "skipFact" &&
@@ -204,12 +210,13 @@ export function useChatJourney(project: Project): ChatJourney {
       STORY_FIRST.has(item.kind) || (journey.entry === "own" && BOOK_CHOICE_KINDS.has(item.kind));
     const split = open.findIndex((item) => !leading(item));
     const at = split === -1 ? open.length : split;
-    const pool: ChatWell[] = [
+    // The book's format, layout and cover words are one card (`bookSetup.ts`).
+    const pool: ChatWell[] = withBookSetup<ChatWell>([
       ...open.slice(0, at),
       ...(drawingAssign ? [drawingAssign] : []),
       ...(lookOpen ? [{ kind: "styleChoice" as const }] : []),
       ...open.slice(at),
-    ];
+    ]);
     // Cards that answer what the reader just did, or a reading that failed.
     // They show beside the card on screen, never in its place.
     const reply: ChatWell | null = pendingManuscript
@@ -252,7 +259,7 @@ export function useChatJourney(project: Project): ChatJourney {
     };
     // screenplayJob is read inside planRunning.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [project, policies, brief, audience, activeUnitIds, portraitsDeciding, failedUnits, screenplayJob, accessLevel, pendingTarget, redraw, printIssue, extractionRunning, analysisRunning, extractionError, extractionStage, pendingManuscript, starting, agentWell, held, storyRevising]);
+  }, [setupPutOff, project, policies, brief, audience, activeUnitIds, portraitsDeciding, failedUnits, screenplayJob, accessLevel, pendingTarget, redraw, printIssue, extractionRunning, analysisRunning, extractionError, extractionStage, pendingManuscript, starting, agentWell, held, storyRevising]);
   return result;
 }
 

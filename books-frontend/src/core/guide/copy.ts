@@ -25,6 +25,7 @@ export const GUIDE_LINE_KEYS = [
   "storyReady",
   "storyFailed",
   "storyFailedAgain",
+  "storyStopped",
   "firstPortrait",
   "portraitsReady",
   "portraitsAllReady",
@@ -157,6 +158,7 @@ export const GUIDE_LINE_KEYS = [
   "ideaNotKept",
   "briefRewriteOffer",
   "askLook",
+  "askBookSetup",
   "askFormat",
   "askLayout",
   "askCoverWords",
@@ -259,6 +261,7 @@ export const DEFAULT_GUIDE_COPY: Record<GuideCopyKey, string> = {
   storyStarting: "That's everything I need—I'm drafting the story now.",
   storyReady: "Your story is ready. Have a read.",
   storyFailed: "The draft didn't come through. The page is as it was.",
+  storyStopped: "Stopped. The page is as it was. Tell me what you'd like instead and I'll write it again.",
   storyFailedAgain:
     "Still no draft, sorry. Writing seems busy on my side right now. The page is as it was; give it a moment and try again.",
   firstPortrait: "{names}'s portrait is ready.",
@@ -302,7 +305,7 @@ export const DEFAULT_GUIDE_COPY: Record<GuideCopyKey, string> = {
   askStoryDone: "Tap My story is ready when it's done, and I'll take it from there.",
   storyHandedOver: "Thanks! I'm reading it now.",
   pagesStarted: "I'm drawing your book now. It usually takes {what}. I'll email you when it's done.",
-  pagesDone: "Every page is drawn.",
+  pagesDone: "Every page is drawn. Flip through it: if a picture looks wrong, click it and tell me what's wrong.",
   welcomeBack: "Welcome back.",
   whichName: "Which one should change?",
   castFix: "A couple of names need a quick look before I draw anyone.",
@@ -312,7 +315,7 @@ export const DEFAULT_GUIDE_COPY: Record<GuideCopyKey, string> = {
     "I couldn't change just that on page {n} without touching the rest, so I left the page as it was. I can draw it again from scratch instead.",
   pageFileMissing:
     "The saved picture for page {n} is missing, so I couldn't change it. I can draw the page again from scratch instead.",
-  printReady: "It's ready to print.",
+  printReady: "When every page looks right, you can order it.",
   accountFirst: "Create an account first so this book is saved to you. You'll come straight back here.",
   topUp: "That needs a few more Sparks than you have.",
   awayStory: "Your story is ready.",
@@ -404,6 +407,7 @@ export const DEFAULT_GUIDE_COPY: Record<GuideCopyKey, string> = {
   ideaNotKept: "I couldn't quite keep that idea for the story. Could you say it again in a few words?",
   briefRewriteOffer: "Noted. Want me to rewrite the story with that? It replaces the current draft.",
   askLook: "How should the book look? Pick the style you like best.",
+  askBookSetup: "I've set up the book the way most families like it. Have a look: change anything, or keep it as it is.",
   askFormat: "What shape and size should the book be?",
   askLayout: "How should the words and pictures share each page?",
   askPictureNotes:
@@ -513,6 +517,7 @@ export const GUIDE_COPY_HELP: Partial<Record<GuideCopyKey, string>> = {
     "Said right before the portrait button, which only appears when portraits couldn't start on their own (a new price, too few Sparks, a failed portrait, or a style chosen by typing). {names} are the people it draws.",
   storyStarting: "Said when the last fact lands and the draft is queued.",
   storyReady: "Said when the draft is on the page.",
+  storyStopped: "Said when the reader presses Stop while the draft is being written. Nothing of it is kept.",
   guideMe: "Opening choice.",
   ownWords: "Opening choice.",
   foundCast: "Receipt after own-words extraction.",
@@ -594,6 +599,8 @@ export const GUIDE_COPY_HELP: Partial<Record<GuideCopyKey, string>> = {
   lookOnPlate: "Said when someone's look is already settled and the parent wants a different source. {names} is the person. The choices open in the chat when that person is selected.",
   portraitsStarting:
     "Said when choosing a style or someone's look started their portraits at the price shown on that choice. {names} are the people drawn.",
+  askBookSetup:
+    "Said right before the book setup card (shape and size, page layout and cover words together, each already suggested).",
   askFormat: "Said right before the book shape and size choice.",
   askLayout: "Said right before the page layout choice.",
   askPictureNotes:

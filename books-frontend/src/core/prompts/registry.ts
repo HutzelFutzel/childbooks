@@ -68,7 +68,7 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
       blk("ageGuidance", "{{ageGuidance}}"),
       blk(
         "structure",
-        "STRUCTURE: keep the whole story between {{minWords}} and {{maxWords}} words — this is a hard requirement, not a suggestion. Move through roughly {{beats}} distinct story beats so the book paces well across its pages.",
+        "LENGTH: aim for about {{targetWords}} words. Anywhere from {{minWords}} to {{maxWords}} words is right for this age, but a story near the bottom of that range feels thin in a picture book — use the room for a small scene, a repeated line or some dialogue the child will enjoy, never for padding. STRUCTURE: move through roughly {{beats}} distinct story beats so the book paces well across its pages.",
       ),
       blk("sentences", "Keep sentences at or under {{maxSentenceWords}} words.", "hasSentenceLimit"),
       blk("protagonist", "{{protagonistGuidance}}"),
@@ -124,7 +124,7 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
       blk("ageGuidance", "{{ageGuidance}}"),
       blk(
         "structure",
-        "STRUCTURE: keep the whole story between {{minWords}} and {{maxWords}} words — this is a hard requirement, not a suggestion. Move through roughly {{beats}} distinct story beats so the book paces well across its pages.",
+        "LENGTH: aim for about {{targetWords}} words. Anywhere from {{minWords}} to {{maxWords}} words is right for this age, but a story near the bottom of that range feels thin in a picture book — use the room for a small scene, a repeated line or some dialogue the child will enjoy, never for padding. STRUCTURE: move through roughly {{beats}} distinct story beats so the book paces well across its pages.",
       ),
       blk("sentences", "Keep sentences at or under {{maxSentenceWords}} words.", "hasSentenceLimit"),
       blk("protagonist", "{{protagonistGuidance}}"),
@@ -1917,6 +1917,7 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
           V("protagonistGuidance", "Hero-age rule from Story craft.", PROTAGONIST_SAMPLE),
           V("minWords", "Lower bound for story length.", "150"),
           V("maxWords", "Upper bound for story length.", "320"),
+          V("targetWords", "Words to aim for: the age group's target, or 60% of the way from min to max.", "250"),
           V("beats", "Target number of story beats.", "5"),
           V("maxSentenceWords", "Sentence-length ceiling for the band.", "16"),
           V("safetyList", "Comma-joined 'avoid' list from Story craft.", SAFETY_SAMPLE),
@@ -1951,6 +1952,7 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
           V("protagonistGuidance", "Hero-age rule from Story craft.", PROTAGONIST_SAMPLE),
           V("minWords", "Lower bound for story length.", "300"),
           V("maxWords", "Upper bound for story length.", "600"),
+          V("targetWords", "Words to aim for: the age group's target, or 60% of the way from min to max.", "480"),
           V("beats", "Target number of story beats.", "7"),
           V("maxSentenceWords", "Sentence-length ceiling for the band.", "22"),
           V("safetyList", "Comma-joined 'avoid' list from Story craft.", SAFETY_SAMPLE),

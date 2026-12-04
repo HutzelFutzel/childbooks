@@ -345,6 +345,8 @@ export function sectionDef(id: string): GuardrailSectionDef | undefined {
 export interface AudienceStructure {
   minWords: number;
   maxWords: number;
+  /** Words a draft aims for. Absent or 0: 60% of the way from min to max. */
+  targetWords?: number;
   /** Rough number of story beats (or repetition cycles) to move through. */
   beats: number;
   /** Longest sentence in words; 0 disables both the instruction and the check. */

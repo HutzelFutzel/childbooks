@@ -10,6 +10,7 @@ import { useAdminLibrary, targetOfRow } from "../../../state/adminLibraryStore";
 import { useAdminProjects } from "../../../state/adminProjectsStore";
 import type { LibraryRow } from "../../../core/analytics/library";
 import { BookStateBadge } from "./BookStateBadge";
+import { ProjectIdChip } from "./ProjectIdChip";
 import { fmtDateTime, fmtNumber, fmtRelative } from "./format";
 
 function matches(row: LibraryRow, term: string): boolean {
@@ -146,6 +147,7 @@ export function LibraryView() {
                 <td className="px-4 py-2.5">
                   <div className="font-medium text-ink-800">{row.title || "Untitled"}</div>
                   <div className="text-[11px] text-ink-400">Book #{row.seq}</div>
+                  <ProjectIdChip projectId={row.projectId} />
                 </td>
                 <td className="px-4 py-2.5">
                   <div className="text-ink-700">{row.owner.email ?? row.owner.name ?? "Guest"}</div>

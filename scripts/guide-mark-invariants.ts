@@ -32,6 +32,7 @@ import {
   markExcerpt,
   selectionForMark,
   storyMarkFromSelection,
+  storyMarkFromText,
 } from "../books-frontend/src/core/story/storyMark";
 import { createDefaultConfig, type Project } from "../books-frontend/src/core/types";
 
@@ -139,6 +140,18 @@ function revise(args: Record<string, string>): CommandCall {
     storyMarkFromSelection({ beats: single, beatIndex: 0, selectionStart: at, selectionEnd: at + text.length, storyText: `${story} Extra.` }) === null,
     "A mark was taken from an editor that does not match the saved story.",
   );
+
+  // The editor's one textarea: its offsets are the story's offsets, headings and all.
+  {
+    const whole = "### Morning\n\nAmanda woke up.\n\nThe waves were loud and cold.\n";
+    const wanted = "waves were loud";
+    const from = whole.indexOf(wanted);
+    const direct = storyMarkFromText({ selectionStart: from - 1, selectionEnd: from + wanted.length + 1, storyText: whole });
+    check(direct?.text === wanted && whole.slice(direct.start, direct.end) === wanted, "A selection in the story text missed its span.");
+    check(selectionForMark(direct!, whole)?.text === wanted, "A mark from the story text did not resolve against it.");
+    check(storyMarkFromText({ selectionStart: 5, selectionEnd: 5, storyText: whole }) === null, "A caret in the story text became a mark.");
+    check(storyMarkFromText({ selectionStart: 11, selectionEnd: 13, storyText: whole }) === null, "Line breaks alone became a mark.");
+  }
 
   // A mark resolves against the story it came from, and against no other.
   if (mark) {

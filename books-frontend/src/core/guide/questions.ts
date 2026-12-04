@@ -56,6 +56,8 @@ export function activeQuestion(
   if (well) {
     if (well.kind === "storyBrief") return "storyBrief";
     if (well.kind === "coverWords") return "coverWords";
+    // The setup card takes the cover's words typed in the field.
+    if (well.kind === "bookSetup") return (well as { parts?: string[] }).parts?.includes("cover") ? "coverWords" : null;
     if (well.kind === "castLooks") return "castLooks";
     if (well.kind === "castAges") return "ages";
     if (well.kind === "audienceConfirm") return "readingAge";

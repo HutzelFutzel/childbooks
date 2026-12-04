@@ -22,6 +22,7 @@ import type {
   StudioAuthoringState,
 } from "../types";
 import { parseCustomStyleRef } from "../config/customArtStyles";
+import { normalizeChangeLog } from "./changeLog";
 
 const ENTRIES: readonly GuideEntry[] = ["guided", "own"];
 const LOOK_SOURCES: readonly LookSource[] = ["photo", "drawing", "describe", "invent"];
@@ -261,6 +262,7 @@ export function normalizeStudioAuthoringState(input: unknown): StudioAuthoringSt
     entry: ENTRIES.includes(raw.entry as GuideEntry) ? raw.entry : undefined,
     sparksNoticeAt: time(raw.sparksNoticeAt),
     portraits: portraits && Object.keys(portraits).length > 0 ? portraits : undefined,
+    changeLog: normalizeChangeLog(raw.changeLog),
     styleSourceArt: sourceArtRefs(raw.styleSourceArt),
     styleSourceOnly: raw.styleSourceOnly === true ? true : undefined,
     saidFacts: strings(raw.saidFacts),

@@ -1,5 +1,6 @@
 "use client";
 
+import { storyTargetWords } from "../../../core/story/storyLength";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Copy, Plus, RotateCcw, Trash2 } from "lucide-react";
@@ -513,6 +514,17 @@ function PacingPane({
               min={1}
               value={structure.maxWords}
               onChange={(e) => patch({ structure: { ...structure, maxWords: Number(e.target.value) } })}
+            />
+          </Field>
+          <Field label="Target words" hint="What drafts aim for. Blank: 60% of the way from min to max.">
+            <Input
+              type="number"
+              min={0}
+              value={structure.targetWords || ""}
+              placeholder={String(storyTargetWords({ ...structure, targetWords: undefined }))}
+              onChange={(e) =>
+                patch({ structure: { ...structure, targetWords: e.target.value ? Number(e.target.value) : undefined } })
+              }
             />
           </Field>
           <Field label="Story beats">

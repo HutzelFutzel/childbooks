@@ -57,6 +57,7 @@ const dimensionSchema = z.object({
 const structureSchema = z.object({
   minWords: z.number().int().min(1).max(20000),
   maxWords: z.number().int().min(1).max(20000),
+  targetWords: z.number().int().min(0).max(20000).optional(),
   beats: z.number().int().min(1).max(40),
   maxSentenceWords: z.number().int().min(0).max(200),
   plotRequired: z.boolean(),
@@ -667,6 +668,14 @@ export function inspectAudienceConfig(
         profileId: profile.id,
         severity: "warn",
         message: `Story length (${profile.structure.minWords}–${profile.structure.maxWords} words) is far below the page plan (${profile.density.minPages} pages × ~${profile.density.targetWordsPerPage} words). Pages will come out nearly empty.`,
+      });
+    }
+    const target = profile.structure.targetWords ?? 0;
+    if (target > 0 && (target < profile.structure.minWords || target > profile.structure.maxWords)) {
+      issues.push({
+        profileId: profile.id,
+        severity: "warn",
+        message: `Target words (${target}) is outside the story length (${profile.structure.minWords}–${profile.structure.maxWords}), so drafts aim for the nearest end instead.`,
       });
     }
     if (

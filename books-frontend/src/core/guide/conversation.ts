@@ -31,6 +31,7 @@ export const WELL_INTRO_LINES: Partial<Record<GuideLineKey, string>> = {
   castAgesAsk: "castAges",
   castAgesAskMany: "castAges",
   lookChoose: "castLooks",
+  askBookSetup: "bookSetup",
   askFormat: "formatChoice",
   askLayout: "layoutChoice",
   askCoverWords: "coverWords",

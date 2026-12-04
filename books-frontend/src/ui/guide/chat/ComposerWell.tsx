@@ -6,21 +6,21 @@
  * content crossfades as the book moves, and it is empty far more often than
  * not.
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { motion } from "framer-motion";
 import {
   AlertCircle,
   ArrowRight,
   CheckCircle2,
+  ChevronDown,
+  Clock,
   ImagePlus,
   MousePointer2,
-  Search,
   Sparkles,
 } from "lucide-react";
-import { resolveArtStyles, type ArtStyleDefinition } from "../../../core/config/artStyles";
+import { resolveArtStyles } from "../../../core/config/artStyles";
 import { enabledAudienceProfiles, resolveAudienceProfile } from "../../../core/config/audience";
 import type { AudienceProfile } from "../../../core/config/audienceCatalog";
-import { ART_STYLE_PRESETS } from "../../../core/config/options";
 import type { GenerationQuote, GenerationQuoteUnit } from "../../../core/billing/generationQuote";
 import type { GuideLineCandidate } from "../../../core/guide/speech";
 import type { Project } from "../../../core/types";
@@ -78,6 +78,8 @@ import type { PreflightCode } from "../../../core/print/preflight";
 import { insetPageText } from "../../design/designInit";
 import { useStudio } from "../../studio/StudioContext";
 import { CharacterAvatar } from "../book/CharacterAvatar";
+import { StyleChooser } from "./StyleChooser";
+import { Fold } from "./Fold";
 import { CastAgesWell } from "./CastAgesWell";
 import { PaidAction } from "./PaidAction";
 import { WellCard, type WellTone } from "./WellCard";
@@ -87,6 +89,7 @@ import { StoryBriefWell } from "./StoryBriefWell";
 import { CastLooksWell } from "./CastLooksWell";
 import { CastSwitcher } from "./CastSwitcher";
 import { CoverWordsWell } from "./CoverWordsWell";
+import { BookSetupWell } from "./BookSetupWell";
 import { useHandOverStory } from "../useHandOverStory";
 import { PortraitAgeRow } from "./PortraitAgeRow";
 import {
@@ -104,6 +107,7 @@ export function ComposerWell({
   onOpenUnit,
   onOrder,
   onDefault,
+  onLater = null,
 }: {
   well: ChatWell | null;
   /** Who the card is (`cardId`): the same card keeps its place whatever it shows. */
@@ -115,6 +119,8 @@ export function ComposerWell({
   onOpenUnit: (unitId: string) => void;
   onOrder: () => void;
   onDefault: (run: (() => void) | null) => void;
+  /** Put this question off ("Later"). Only for the step card, and only when it can wait. */
+  onLater?: (() => void) | null;
 }) {
   const chip = useChatStudio((s) => s.chip);
   const selected = person ? selectedPerson(project, chip) : null;
@@ -123,37 +129,111 @@ export function ComposerWell({
     : well;
   const id = shown ? cardKey ?? cardId(shown) : selected ? `person:${selected.id}` : null;
   const initial = useArrival(project.id, id);
+  // The face they clicked and the guide's question, when both are up: which one is open.
+  // A new face opens itself (it is what the reader just did); a card that needs
+  // attention stays open instead, with the face folded above it.
+  const [front, setFront] = useState<{ person: string; open: "person" | "question" } | null>(null);
+  const ignoreDefault = useCallback(() => {}, []);
   if (!shown && !selected) return null;
   const closePerson = () => useChatStudio.getState().setChip(null);
-  // The face they clicked. Beside another step it only edits; it does not replace that step.
-  const personEditor = selected && shown?.kind !== "castLooks" ? (
-    <CastLooksWell
-      key={selected.id}
-      project={project}
-      castId={selected.id}
-      name={selected.name.trim()}
-      quiet={Boolean(shown) || personLookDecided(project, selected.id)}
-      showTitle
-      onClose={closePerson}
-      onDefault={onDefault}
-    />
-  ) : null;
+  // The face they clicked, with nothing else asked: its own card.
   if (!shown) {
+    const person = selected!;
     return (
       <WellCard
-        key={`person:${selected!.id}`}
+        key={`person:${person.id}`}
         variants={wellIn}
         initial={initial}
         animate="show"
         exit="exit"
       >
-        {personEditor}
+        <PersonHeader
+          project={project}
+          castId={person.id}
+          name={person.name.trim()}
+          folded={false}
+          onOpen={() => {}}
+          onClose={closePerson}
+        />
+        <div className="mt-3">
+          <CastLooksWell
+            key={person.id}
+            project={project}
+            castId={person.id}
+            name={person.name.trim()}
+            quiet={personLookDecided(project, person.id)}
+            onDefault={onDefault}
+          />
+        </div>
       </WellCard>
+    );
+  }
+  // The face they clicked beside a question about something else: two cards,
+  // never one. Each says what it is; one is open and the other is its title,
+  // a tap away. Neither ever goes without the reader closing or answering it.
+  if (selected && shown.kind !== "castLooks") {
+    const attention = wellTone(shown) === "attention";
+    const open = front?.person === selected.id ? front.open : attention ? "question" : "person";
+    const show = (which: "person" | "question") => setFront({ person: selected.id, open: which });
+    const personOpen = open === "person";
+    return (
+      <motion.div
+        key={id ?? undefined}
+        variants={wellIn}
+        initial={initial}
+        animate="show"
+        exit="exit"
+        className="flex w-full flex-col gap-2"
+      >
+        <WellCard key={`person:${selected.id}`}>
+          <PersonHeader
+            project={project}
+            castId={selected.id}
+            name={selected.name.trim()}
+            folded={!personOpen}
+            onOpen={() => show("person")}
+            onClose={closePerson}
+          />
+          <Fold open={personOpen}>
+            <div className="mt-3">
+              <CastLooksWell
+                key={selected.id}
+                project={project}
+                castId={selected.id}
+                name={selected.name.trim()}
+                quiet
+                onDefault={onDefault}
+              />
+            </div>
+          </Fold>
+        </WellCard>
+        <WellCard tone={wellTone(shown)}>
+          <TaskHeader
+            well={shown}
+            folded={personOpen ? { onOpen: () => show("question") } : undefined}
+            onLater={onLater}
+          />
+          <Fold open={!personOpen}>
+            <div className="mt-3 flex flex-col gap-3">
+              <QuestionBody
+                well={shown}
+                project={project}
+                selected={selected}
+                onView={onView}
+                onOpenUnit={onOpenUnit}
+                onOrder={onOrder}
+                // A folded question can't be answered by Enter: only what is open can.
+                onDefault={personOpen ? ignoreDefault : onDefault}
+              />
+            </div>
+          </Fold>
+        </WellCard>
+      </motion.div>
     );
   }
   // Ordering is the way out of the conversation, not a question in it: one quiet line with one button,
   // no card, so it never stands between the reader and the field. The book pane keeps its own Order button.
-  if (shown.kind === "order" && !personEditor) {
+  if (shown.kind === "order") {
     return (
       <motion.div
         key={id ?? undefined}
@@ -176,9 +256,8 @@ export function ComposerWell({
       exit="exit"
       tone={wellTone(shown)}
     >
-      <TaskHeader well={shown} />
+      <TaskHeader well={shown} onLater={onLater} />
       <div className="mt-3 flex flex-col gap-3">
-        {personEditor}
         {shown.kind === "storyBrief" ? (
           <StoryBriefWell project={project} focus={shown.focus} onDefault={onDefault} />
         ) : shown.kind === "castLooks" ? (
@@ -198,10 +277,8 @@ export function ComposerWell({
               onDefault={onDefault}
             />
           </>
-        ) : shown.kind === "coverWords" ? (
-          <CoverWordsWell project={project} onDefault={onDefault} />
         ) : (
-          <WellBody
+          <QuestionBody
             well={shown}
             project={project}
             selected={selected}
@@ -213,6 +290,135 @@ export function ComposerWell({
         )}
       </div>
     </WellCard>
+  );
+}
+
+/** What a question card holds under its title (all but the looks of one person, which need the switcher). */
+function QuestionBody({
+  well,
+  project,
+  selected = null,
+  onView,
+  onOpenUnit,
+  onOrder,
+  onDefault,
+}: {
+  well: ChatWell;
+  project: Project;
+  selected?: ReturnType<typeof selectedPerson>;
+  onView: (view: BookViewId) => void;
+  onOpenUnit: (unitId: string) => void;
+  onOrder: () => void;
+  onDefault: (run: (() => void) | null) => void;
+}) {
+  if (well.kind === "storyBrief") return <StoryBriefWell project={project} focus={well.focus} onDefault={onDefault} />;
+  if (well.kind === "coverWords") return <CoverWordsWell project={project} onDefault={onDefault} />;
+  if (well.kind === "bookSetup") return <BookSetupWell project={project} />;
+  return (
+    <WellBody
+      well={well}
+      project={project}
+      selected={selected}
+      onView={onView}
+      onOpenUnit={onOpenUnit}
+      onOrder={onOrder}
+      onDefault={onDefault}
+    />
+  );
+}
+
+/**
+ * A folded card's title: what it is, that it is still there, and the one tap
+ * that opens it. The whole strip is the button.
+ */
+function FoldedStrip({
+  leading,
+  label,
+  title,
+  onOpen,
+  trailing,
+}: {
+  leading?: ReactNode;
+  label: string;
+  title: string;
+  onOpen: () => void;
+  trailing?: ReactNode;
+}) {
+  const t = useGuideT("chrome");
+  return (
+    <div className="flex items-center gap-2">
+      <button
+        type="button"
+        onClick={onOpen}
+        aria-expanded={false}
+        className="group flex min-w-0 flex-1 items-center gap-3 rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-magic-400"
+      >
+        {leading}
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="text-[10.5px] font-semibold tracking-[0.06em] text-ink-500 uppercase">{label}</span>
+          <span className="truncate font-display text-[14px] font-semibold tracking-[-0.01em] text-ink-900">{title}</span>
+        </span>
+        <span className="inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium text-magic-700 ring-1 ring-magic-200 transition group-hover:bg-magic-50 group-hover:ring-magic-400">
+          {t("foldOpen")}
+          <ChevronDown className="size-3.5" aria-hidden />
+        </span>
+      </button>
+      {trailing}
+    </div>
+  );
+}
+
+/** The title of the card for the face the reader picked: who, and the way out. */
+function PersonHeader({
+  project,
+  castId,
+  name,
+  folded,
+  onOpen,
+  onClose,
+}: {
+  project: Project;
+  castId: string;
+  name: string;
+  folded: boolean;
+  onOpen: () => void;
+  onClose: () => void;
+}) {
+  const t = useGuideT("chrome");
+  const tLooks = useGuideT("looks");
+  const sheet = useGuideT("sheet");
+  const close = (
+    <button
+      type="button"
+      onClick={onClose}
+      className="shrink-0 rounded-md px-1.5 py-1 text-xs font-medium text-ink-600 underline decoration-ink-300 underline-offset-2 transition hover:text-ink-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-magic-400"
+    >
+      {sheet("close")}
+    </button>
+  );
+  const avatar = <CharacterAvatar project={project} characterId={castId} name={name} className="size-8 text-sm" />;
+  if (folded) {
+    return (
+      <FoldedStrip
+        leading={avatar}
+        label={t("foldSelected")}
+        title={tLooks("title", { name })}
+        onOpen={onOpen}
+        trailing={close}
+      />
+    );
+  }
+  return (
+    <header className="flex items-center gap-3 pr-6">
+      {avatar}
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="text-[10.5px] font-semibold tracking-[0.06em] text-ink-500 uppercase">{t("foldSelected")}</span>
+        <span className="truncate font-display text-[15px] font-semibold tracking-[-0.01em] text-ink-900">
+          {tLooks("title", { name })}
+        </span>
+      </span>
+      {close}
+    </header>
   );
 }
 
@@ -247,7 +453,16 @@ function wellTone(well: ChatWell): WellTone {
   return ATTENTION_KINDS.has(well.kind) ? "attention" : READY_KINDS.has(well.kind) ? "ready" : "choose";
 }
 
-function TaskHeader({ well }: { well: ChatWell }) {
+function TaskHeader({
+  well,
+  folded,
+  onLater,
+}: {
+  well: ChatWell;
+  folded?: { onOpen: () => void };
+  /** The reader may put this question off: a quiet "Later" beside the title. */
+  onLater?: (() => void) | null;
+}) {
   const t = useGuideT("chrome");
   const tAgent = useGuideT("agent");
   const tBrief = useGuideT("brief");
@@ -267,6 +482,8 @@ function TaskHeader({ well }: { well: ChatWell }) {
     ? agentTitle
     : well.kind === "styleChoice"
       ? t("taskBookLook")
+      : well.kind === "bookSetup"
+        ? t("taskBookSetup")
       : well.kind === "formatChoice"
         ? t("taskBookFormat")
         : well.kind === "layoutChoice"
@@ -309,8 +526,28 @@ function TaskHeader({ well }: { well: ChatWell }) {
           well.kind === "castAges"
         ? MousePointer2
         : Sparkles;
+  if (folded) {
+    return (
+      <FoldedStrip
+        leading={
+          <span
+            className={cn(
+              "flex size-8 shrink-0 items-center justify-center rounded-full",
+              attention ? "bg-amber-50 text-amber-600" : ready ? "bg-brand-50 text-brand-600" : "bg-magic-50 text-magic-600",
+            )}
+          >
+            <Icon className="size-4" aria-hidden />
+          </span>
+        }
+        label={t("foldStillOpen")}
+        title={title}
+        onOpen={folded.onOpen}
+      />
+    );
+  }
   return (
-    <header className="flex flex-col gap-0.5 pr-6">
+    <header className="flex items-start gap-3 pr-6">
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
       {/* What kind of answer it wants, as a quiet label over the question. An
           attention card's title already says so. */}
       {!attention && (
@@ -323,6 +560,8 @@ function TaskHeader({ well }: { well: ChatWell }) {
           <Icon className="size-3" aria-hidden />
           {ready
             ? t("statusReady")
+            : well.kind === "bookSetup"
+              ? t("statusSuggested")
             : well.kind === "coverWords" || well.kind === "pictureNotes" || (well.kind === "audienceConfirm" && well.optional)
               ? t("statusOptional")
               : well.kind === "storyDone"
@@ -336,6 +575,19 @@ function TaskHeader({ well }: { well: ChatWell }) {
         {attention && <Icon className="size-4 shrink-0 text-amber-600" aria-hidden />}
         {title}
       </span>
+      </span>
+      {onLater && (
+        <button
+          type="button"
+          onClick={onLater}
+          aria-label={t("laterLabel")}
+          title={t("laterLabel")}
+          className="-mt-0.5 inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium text-ink-500 ring-1 ring-ink-900/10 transition hover:bg-white hover:text-ink-900 hover:ring-magic-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-magic-400"
+        >
+          <Clock className="size-3.5" aria-hidden />
+          {t("later")}
+        </button>
+      )}
     </header>
   );
 }
@@ -621,21 +873,11 @@ function WellBody({
   }
 }
 
-const STYLE_SWATCH = new Map(ART_STYLE_PRESETS.map((preset) => [preset.id, preset.swatch]));
-
 function StyleChoiceWell({ project }: { project: Project }) {
   const t = useGuideT("chrome");
   const list = useGuideList();
   const artStyles = useAppConfigStore((s) => s.artStyles);
   const styles = useMemo(() => resolveArtStyles(artStyles), [artStyles]);
-  const [query, setQuery] = useState("");
-  const shown = useMemo(() => {
-    const needle = query.trim().toLocaleLowerCase();
-    if (!needle) return styles;
-    return styles.filter((style) =>
-      `${style.label} ${style.description}`.toLocaleLowerCase().includes(needle),
-    );
-  }, [query, styles]);
   // The style tap starts the portraits at this quote, so it is shown before the tap.
   const mayUseGenerationReference = styles.some((style) => style.generationReference);
   const start = useMemo(
@@ -673,65 +915,12 @@ function StyleChoiceWell({ project }: { project: Project }) {
           </span>
         </p>
       )}
-      {styles.length > 8 && (
-        <label className="relative block">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-400" />
-          <span className="sr-only">{t("searchStyles")}</span>
-          <input
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder={t("searchStyles")}
-            className={cn("h-10 w-full pr-3 pl-10", WELL_FIELD_CLASS)}
-          />
-        </label>
-      )}
-      <div className="max-h-[min(34rem,62vh)] overflow-y-auto overscroll-contain pr-0.5">
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-          {shown.map((style) => {
-            const swatch = STYLE_SWATCH.get(style.id) ?? "from-violet-200 via-fuchsia-100 to-pink-200";
-            return (
-              <button
-                key={style.id}
-                type="button"
-                onClick={() => pick(style.id, style.label)}
-                className="group min-w-0 text-left focus-visible:outline-none"
-              >
-                <StylePlate style={style} swatch={swatch} />
-                <span className="mt-1.5 block truncate px-0.5 font-display text-[13px] font-medium text-ink-900">
-                  {style.label}
-                </span>
-                <span className="line-clamp-2 px-0.5 text-[11px] leading-snug text-ink-500">
-                  {style.description}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-        {shown.length === 0 && (
-          <p className="px-0.5 py-6 text-center text-sm text-ink-500">{t("noStyleMatches")}</p>
-        )}
-      </div>
+      <StyleChooser
+        styles={styles}
+        initialId={project.config.artStyle.presetId}
+        onChoose={(style) => pick(style.id, style.label)}
+      />
     </section>
-  );
-}
-
-/** A look's plate: the admin's picture, else the reader's own first cover in that look, else a swatch. */
-function StylePlate({ style, swatch }: { style: ArtStyleDefinition; swatch: string }) {
-  const strip = useStyleStrip({ key: style.id, adminExamples: style.examples, limit: 1 });
-  const [image] = useStylePreviewUrls(strip);
-  return (
-    <span
-      className={cn(
-        "block aspect-4/5 overflow-hidden rounded-xl bg-linear-to-br shadow-soft ring-1 ring-ink-900/10 transition group-hover:-translate-y-0.5 group-hover:shadow-lifted group-hover:ring-2 group-hover:ring-magic-300 group-focus-visible:ring-2 group-focus-visible:ring-magic-500",
-        !image && swatch,
-      )}
-    >
-      {image && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={image} alt="" className="size-full object-cover" />
-      )}
-    </span>
   );
 }
 

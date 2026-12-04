@@ -67,6 +67,36 @@ export function gainedCast(project: Project, unitId: string): boolean {
   return castOnPage(project, unitId).some((id) => !used.has(id));
 }
 
+/** Words just before a name that take the person off the picture ("remove Max", "without Mia"). */
+const TAKES_OFF = /(?:^|[^\p{L}])(?:remove|delete|without|erase|minus|drop|take\s+(?:out|off|away)|get\s+rid\s+of|no|ohne|entfern\w*|l(?:ö|oe)sch\w*|kein\w*)(?:\s+(?:the|der|die|das|den|dem)\b)?\s*$/iu;
+
+/**
+ * The people a typed picture change names who are not on these pages yet, so the
+ * picture is drawn with their sheet: "Leo is on the cover twice, one should be Max"
+ * needs Max on the cover, or the redraw only has Leo to draw from and draws him
+ * twice again. Somebody the sentence takes off ("remove Max") is not added.
+ */
+export function castNamedForChange(project: Project, unitIds: readonly string[], sentence: string): string[] {
+  const text = sentence.toLowerCase();
+  return anchorsNamedIn(sentence, project.anchors)
+    .filter((anchor) => {
+      const takenOff = anchorNameKeys(anchor).some((key) => {
+        const re = new RegExp(`(^|[^\\p{L}\\p{N}])${escape(normalizeAnchorName(key))}($|[^\\p{L}\\p{N}])`, "giu");
+        return [...text.matchAll(re)].some((match) => {
+          const before = text.slice(Math.max(0, match.index! - 30), match.index! + (match[1]?.length ?? 0));
+          return TAKES_OFF.test(before);
+        });
+      });
+      return !takenOff;
+    })
+    .map((anchor) => anchor.id)
+    .filter((id) => unitIds.some((unitId) => listedOnPage(project, unitId) && !castOnPage(project, unitId).includes(id)));
+}
+
+function listedOnPage(project: Project, unitId: string): boolean {
+  return Boolean(project.screenplay && listedOn(getCursor(project.screenplay).content, unitId));
+}
+
 /** The people on each of these pages, for a later {@link restoreCast}. Only pages that exist. */
 export function castSnapshot(project: Project, unitIds: readonly string[]): Record<string, Listed> {
   const out: Record<string, Listed> = {};
