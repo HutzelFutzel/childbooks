@@ -212,7 +212,12 @@ import {
 import { getAuth } from "firebase-admin/auth";
 import { recipientForUid, sendTemplatedEmail } from "./email/service";
 import { emailConfigured } from "./email/sender";
-import { legalLinkByRole, type LegalRole } from "../../books-frontend/src/core/config/legal";
+import {
+  isLegalLinkPublished,
+  legalAbsoluteUrl,
+  legalLinkByRole,
+  type LegalRole,
+} from "../../books-frontend/src/core/config/legal";
 import { isKnownLayoutId } from "../../books-frontend/src/core/book/layouts";
 import {
   EMAIL_TEMPLATE_REGISTRY,
@@ -2371,6 +2376,16 @@ export function registerAdminRoutes(app: Express): void {
         res.status(400).json({ error: { message: "Unknown or unset legal document." } });
         return;
       }
+      if (!isLegalLinkPublished(link)) {
+        res.status(400).json({ error: { message: "This document has no text or URL yet — publish it before notifying users." } });
+        return;
+      }
+      const origin = (process.env.PUBLIC_APP_URL ?? "").replace(/\/+$/, "");
+      const documentUrl = legalAbsoluteUrl(link, origin);
+      if (!/^https?:\/\//.test(documentUrl)) {
+        res.status(400).json({ error: { message: "PUBLIC_APP_URL is not set, so the document link can't be built for the email." } });
+        return;
+      }
 
       let recipients = 0;
       let sent = 0;
@@ -2389,7 +2404,7 @@ export function registerAdminRoutes(app: Express): void {
               name: user.displayName ?? undefined,
               policyName: link.label,
               effectiveDate: link.effectiveDate || undefined,
-              documentUrl: link.url,
+              documentUrl,
             },
             // Once per user per policy version.
             dedupeKey: `${link.id}_v${link.version}_${user.uid}`,
