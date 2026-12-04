@@ -11,7 +11,7 @@ import { Merge, MoreHorizontal, Scissors, Trash2 } from "lucide-react";
 import type { BookLanguageDefinition } from "../../../../core/config/bookLanguages";
 import { defaultBeatLabel } from "../../../../core/story/beats";
 import { cn } from "../../../lib/cn";
-import { gsap, prefersReducedMotion } from "../../../lib/gsap";
+import { gsap, prefersReducedMotion, useGSAP } from "../../../lib/gsap";
 import { useGuideT } from "../../intl";
 import { PAGE_COLUMN, PAGE_TEXT, SECTION_GAP, SECTION_HEADING, pageFont } from "./pageStyle";
 import { isRemovable, type StorySections } from "./useStorySections";
@@ -37,6 +37,16 @@ export function StoryEditPage({
   const carets = useRef(new Map<number, number>());
   const many = sections.length > 1 || Boolean(sections[0]?.title.trim());
 
+  // The flash runs from an effect after the hook, so it joins the context to be reverted on unmount.
+  const { contextSafe } = useGSAP();
+  const flash = contextSafe((section: HTMLElement) => {
+    gsap.fromTo(
+      section,
+      { backgroundColor: "rgba(20,22,58,0.045)" },
+      { backgroundColor: "rgba(20,22,58,0)", duration: 1.1, ease: "power2.out", clearProps: "backgroundColor" },
+    );
+  });
+
   // After a structural change: put the caret where the words went, and show it.
   useEffect(() => {
     if (!focus) return;
@@ -48,14 +58,8 @@ export function StoryEditPage({
     field.setSelectionRange(at, at);
     const section = field.closest<HTMLElement>("[data-section]");
     if (section && scrollerRef.current) scrollPageTo(scrollerRef.current, section, 0.2);
-    if (focus.flash && section && !prefersReducedMotion()) {
-      gsap.fromTo(
-        section,
-        { backgroundColor: "rgba(20,22,58,0.045)" },
-        { backgroundColor: "rgba(20,22,58,0)", duration: 1.1, ease: "power2.out", clearProps: "backgroundColor" },
-      );
-    }
-  }, [focus, clearFocus, scrollerRef]);
+    if (focus.flash && section && !prefersReducedMotion()) flash(section);
+  }, [focus, clearFocus, scrollerRef]); // eslint-disable-line react-hooks/exhaustive-deps -- `flash` is a fresh context-safe wrapper each render
 
   return (
     <div className={PAGE_COLUMN}>

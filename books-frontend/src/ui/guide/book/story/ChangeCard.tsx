@@ -5,11 +5,11 @@
  * words before and after, and the decision. Decided, it folds to one quiet row
  * with Undo until the review closes.
  */
-import { useLayoutEffect, useRef } from "react";
+import { useRef } from "react";
 import { Check, Undo2, X } from "lucide-react";
 import type { StoryRevisionDecision } from "../../../../core/story/revision";
 import { cn } from "../../../lib/cn";
-import { gsap, prefersReducedMotion } from "../../../lib/gsap";
+import { gsap, prefersReducedMotion, useGSAP } from "../../../lib/gsap";
 import { useGuideT } from "../../intl";
 import { KIND_COLORS, pageFont } from "./pageStyle";
 import type { ChangeView } from "./reviewModel";
@@ -41,17 +41,18 @@ export function ChangeCard({
   const folded = Boolean(decision) && !floating;
   const root = useRef<HTMLElement>(null);
   // In the rail the cards arrive one after another, from the right.
-  useLayoutEffect(() => {
-    if (floating || !root.current || prefersReducedMotion()) return;
-    const tween = gsap.fromTo(
-      root.current,
-      { opacity: 0, x: 18 },
-      { opacity: 1, x: 0, duration: 0.5, ease: "power3.out", delay: 0.1 + (view.n - 1) * 0.07, clearProps: "opacity,transform" },
-    );
-    return () => {
-      tween.progress(1).kill();
-    };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // The rail places cards with `y`, so only the fade is cleared afterwards, never the transform.
+  useGSAP(
+    () => {
+      if (floating || prefersReducedMotion()) return;
+      gsap.fromTo(
+        root.current,
+        { autoAlpha: 0, x: 18 },
+        { autoAlpha: 1, x: 0, duration: 0.5, ease: "power3.out", delay: 0.1 + (view.n - 1) * 0.07, clearProps: "opacity,visibility" },
+      );
+    },
+    { scope: root },
+  );
   const reason =
     view.kind === "cf" ? t("conflictReason") : view.detached ? t("overlapReason") : view.change.reason;
 
@@ -66,7 +67,7 @@ export function ChangeCard({
       }}
       className={cn(
         "rounded-2xl bg-white text-left transition-[box-shadow,translate] duration-200",
-        !floating && "absolute inset-x-3.5",
+        !floating && "absolute inset-x-3.5 top-0 will-change-transform",
         folded ? "bg-white/70 px-3 py-2 shadow-[0_0_0_1px_rgba(20,22,58,0.05)]" : "px-3.5 py-3",
         !folded && (active ? "-translate-x-1 shadow-lifted" : "shadow-[0_0_0_1px_rgba(20,22,58,0.06),0_6px_18px_-8px_rgba(20,22,58,0.14)]"),
       )}

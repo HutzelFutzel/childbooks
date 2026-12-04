@@ -33,7 +33,7 @@ import type { StoryMark } from "../../../../core/story/storyMark";
 import type { Project } from "../../../../core/types";
 import { useAppConfigStore } from "../../../../state/appConfigStore";
 import { cn } from "../../../lib/cn";
-import { gsap, prefersReducedMotion } from "../../../lib/gsap";
+import { gsap, prefersReducedMotion, useGSAP } from "../../../lib/gsap";
 import type { useStoryRevision } from "../../../studio/story/useStoryRevision";
 import type { StoryHistoryOptions } from "../../../studio/story/storyUndo";
 import { useGuideT } from "../../intl";
@@ -459,7 +459,8 @@ function PopCard({
   children: React.ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
+  useGSAP(
+    () => {
     const scroller = scrollerRef.current, el = ref.current;
     const anchor = scroller?.querySelector(`[data-anchor="${anchorId}"]`);
     if (!scroller || !el || !anchor) return;
@@ -468,8 +469,11 @@ function PopCard({
     const left = Math.min(Math.max(12, last.left - s.left - 40), scroller.clientWidth - el.offsetWidth - 12);
     el.style.left = `${left}px`;
     el.style.top = `${last.bottom - s.top + scroller.scrollTop + 8}px`;
-    if (!prefersReducedMotion()) gsap.fromTo(el, { opacity: 0, y: -6, scale: 0.98 }, { opacity: 1, y: 0, scale: 1, duration: 0.28, ease: "power3.out" });
-  }, [anchorId, scrollerRef]);
+    if (!prefersReducedMotion())
+      gsap.fromTo(el, { autoAlpha: 0, y: -6, scale: 0.98 }, { autoAlpha: 1, y: 0, scale: 1, duration: 0.28, ease: "power3.out" });
+    },
+    { scope: ref, dependencies: [anchorId, scrollerRef], revertOnUpdate: true },
+  );
   return (
     <div ref={ref} className="absolute z-20 w-[min(20rem,calc(100%-1.5rem))] [&_article]:shadow-lifted [&_article]:ring-1 [&_article]:ring-ink-900/5">
       {children}

@@ -6,10 +6,10 @@
  * it lands. When the review opens the strokes sweep in one after another and
  * the pins pop up; nothing else on the page moves.
  */
-import { useLayoutEffect, useRef } from "react";
+import { useRef } from "react";
 import type { StoryRevisionDecision } from "../../../../core/story/revision";
 import { cn } from "../../../lib/cn";
-import { gsap, prefersReducedMotion } from "../../../lib/gsap";
+import { gsap, prefersReducedMotion, useGSAP } from "../../../lib/gsap";
 import { useGuideT } from "../../intl";
 import { ChangeMark } from "./ChangeMark";
 import { PAGE_COLUMN, PAGE_TEXT, SECTION_GAP, SECTION_HEADING, pageFont } from "./pageStyle";
@@ -37,18 +37,22 @@ export function StoryReviewPage({
   const t = useGuideT("storyEditor");
   const root = useRef<HTMLDivElement>(null);
 
-  useLayoutEffect(() => {
-    const el = root.current;
-    if (!el || prefersReducedMotion()) return;
-    const strokes = el.querySelectorAll("[data-change] > ins, [data-change] > del, [data-change] > span");
-    const pins = el.querySelectorAll("[data-pin]");
-    const tl = gsap.timeline();
-    tl.fromTo(strokes, { backgroundSize: "0% 100%" }, { backgroundSize: "100% 100%", duration: 0.7, ease: "power2.inOut", stagger: 0.12 });
-    tl.fromTo(pins, { scale: 0 }, { scale: 1, duration: 0.4, ease: "back.out(2.4)", stagger: 0.12, clearProps: "scale" }, 0.25);
-    return () => {
-      tl.progress(1).kill();
-    };
-  }, [reviewId]);
+  // Once per review: the strokes sweep in, the pins pop on just behind them.
+  useGSAP(
+    () => {
+      if (prefersReducedMotion()) return;
+      const tl = gsap.timeline({ defaults: { stagger: 0.12 } });
+      tl.addLabel("strokes")
+        .fromTo(
+          "[data-change] > ins, [data-change] > del, [data-change] > span",
+          { backgroundSize: "0% 100%" },
+          { backgroundSize: "100% 100%", duration: 0.7, ease: "power2.inOut" },
+          "strokes",
+        )
+        .fromTo("[data-pin]", { scale: 0 }, { scale: 1, duration: 0.4, ease: "back.out(2.4)", clearProps: "transform" }, "strokes+=0.25");
+    },
+    { scope: root, dependencies: [reviewId], revertOnUpdate: true },
+  );
 
   return (
     <div className={PAGE_COLUMN}>

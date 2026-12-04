@@ -9,9 +9,9 @@
  * lose their stroke, dropped words fold away, swapped words cross-fade. Undo
  * draws the stroke back in.
  */
-import { useLayoutEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import type { StoryRevisionDecision } from "../../../../core/story/revision";
-import { gsap, prefersReducedMotion } from "../../../lib/gsap";
+import { gsap, prefersReducedMotion, useGSAP } from "../../../lib/gsap";
 import { useGuideT } from "../../intl";
 import { KIND_COLORS, tintStyle } from "./pageStyle";
 import type { ChangeView } from "./reviewModel";
@@ -61,57 +61,59 @@ export function ChangeMark({
   const colors = KIND_COLORS[view.kind];
 
   // Decided: play the settle, then show the plain words. Undone: back to the mark.
-  useLayoutEffect(() => {
-    if (decision && shown === "mark") {
-      const el = word.current;
-      const pin = root.current?.querySelector("[data-pin]");
-      if (!el || prefersReducedMotion()) {
-        setShown("final");
+  // One context per state: a quick Undo mid-settle reverts it cleanly.
+  useGSAP(
+    (_context, contextSafe) => {
+      const reduce = prefersReducedMotion();
+      if (decision && shown === "mark") {
+        const finish = contextSafe!(() => setShown("final"));
+        const el = word.current;
+        if (!el || reduce) {
+          finish();
+          return;
+        }
+        const kind = settleOf(view, decision);
+        const long = el.textContent!.length > 48 || el.textContent!.includes("\n");
+        const tl = gsap.timeline({ onComplete: finish, defaults: { ease: "power2.inOut" } });
+        tl.to("[data-pin]", { scale: 0, duration: 0.18, ease: "back.in(2)" }).addLabel("settle", "<");
+        if (kind === "fold" && !long) {
+          // An inline run of words has no transform that closes the gap it leaves;
+          // the width fold is short and only ever runs on one element.
+          tl.set(el, { display: "inline-block", whiteSpace: "nowrap", overflow: "hidden", verticalAlign: "bottom" }, "settle");
+          tl.to(el, { width: 0, autoAlpha: 0, paddingLeft: 0, paddingRight: 0, duration: 0.42, ease: "power3.inOut" }, "settle");
+        } else if (kind === "fold" || kind === "swap") {
+          tl.to(el, { autoAlpha: 0, duration: 0.22, ease: "power1.in" }, "settle");
+        } else {
+          tl.to(
+            el,
+            {
+              backgroundSize: "0% 100%",
+              backgroundPosition: "100% 0",
+              ...(kind === "unstrike" ? { textDecorationColor: "rgba(0,0,0,0)", color: "#14163a" } : {}),
+              duration: 0.45,
+            },
+            "settle",
+          );
+        }
         return;
       }
-      const tl = gsap.timeline({ onComplete: () => setShown("final") });
-      if (pin) tl.to(pin, { scale: 0, duration: 0.18, ease: "back.in(2)" });
-      const kind = settleOf(view, decision);
-      const long = el.textContent!.length > 48 || el.textContent!.includes("\n");
-      if (kind === "fold" && !long) {
-        gsap.set(el, { display: "inline-block", whiteSpace: "nowrap", overflow: "hidden", verticalAlign: "bottom" });
-        tl.to(el, { width: 0, opacity: 0, paddingLeft: 0, paddingRight: 0, duration: 0.42, ease: "power3.inOut" }, "<");
-      } else if (kind === "fold" || kind === "swap") {
-        tl.to(el, { opacity: 0, duration: 0.22, ease: "power1.in" }, "<");
-      } else {
-        tl.to(
-          el,
-          {
-            backgroundSize: "0% 100%",
-            backgroundPosition: "100% 0",
-            ...(kind === "unstrike" ? { textDecorationColor: "rgba(0,0,0,0)", color: "#14163a" } : {}),
-            duration: 0.45,
-            ease: "power2.inOut",
-          },
-          "<",
-        );
+      if (!decision && shown === "final") {
+        redraw.current = true;
+        setShown("mark");
+        return;
       }
-      return () => {
-        tl.kill();
-      };
-    }
-    if (!decision && shown === "final") {
-      redraw.current = true;
-      setShown("mark");
-    }
-  }, [decision, shown, view]);
-
-  // A swapped word fades in; an undone mark draws its stroke back.
-  useLayoutEffect(() => {
-    if (prefersReducedMotion()) return;
-    if (shown === "final" && decision && settleOf(view, decision) === "swap" && root.current) {
-      gsap.fromTo(root.current, { opacity: 0 }, { opacity: 1, duration: 0.3, ease: "power1.out", clearProps: "opacity" });
-    }
-    if (shown === "mark" && redraw.current && word.current) {
-      redraw.current = false;
-      gsap.fromTo(word.current, { backgroundSize: "0% 100%" }, { backgroundSize: "100% 100%", duration: 0.45, ease: "power2.out" });
-    }
-  }, [shown]); // eslint-disable-line react-hooks/exhaustive-deps
+      if (reduce) return;
+      // A swapped word fades in; an undone mark draws its stroke back.
+      if (shown === "final" && decision && settleOf(view, decision) === "swap") {
+        gsap.fromTo(root.current, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.3, ease: "power1.out", clearProps: "opacity,visibility" });
+      }
+      if (shown === "mark" && redraw.current && word.current) {
+        redraw.current = false;
+        gsap.fromTo(word.current, { backgroundSize: "0% 100%" }, { backgroundSize: "100% 100%", duration: 0.45, ease: "power2.out" });
+      }
+    },
+    { scope: root, dependencies: [decision, shown], revertOnUpdate: true },
+  );
 
   if (shown === "final" && decision) {
     return (
