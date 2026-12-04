@@ -146,6 +146,8 @@ export function planTurn(input: PlanInput): Plan {
   const noops: Beat[] = [];
   /** Why a request could not be done, in words for the reader. */
   const sayable: string[] = [];
+  /** Changes refused by the draw lock: always said, whatever else the message did. */
+  const lockedSaid: string[] = [];
   let paidUsed = false;
   let paidSkill: string | null = null;
   let confirmImpact: Impact = NO_IMPACT;
@@ -208,13 +210,22 @@ export function planTurn(input: PlanInput): Plan {
 
   function consume(call: CommandCall, result: CommandResult): void {
     switch (result.kind) {
-      case "write":
+      case "write": {
+        // A change to a picture being drawn waits until it has landed, and the reader is told why.
+        const locked = ctx.drawLock?.(working, result.project) ?? null;
+        if (locked) {
+          plan.refused.push({ id: call.id, reason: locked });
+          lockedSaid.push(locked);
+          sayable.unshift(locked);
+          return;
+        }
         working = result.project;
         plan.steps.push({ call, result });
         plan.beats.push(result.beat);
         if (result.then) plan.effects.push(result.then);
         if (result.view) plan.views.push(result.view);
         return;
+      }
       case "effect":
         plan.steps.push({ call, result });
         plan.effects.push(result.effect);
@@ -269,6 +280,10 @@ export function planTurn(input: PlanInput): Plan {
   if (!acted && !input.factsWritten && noops.length > 0) plan.beats.push(noops[0]!);
   if (!acted && noops.length === 0 && plan.refused.length > 0 && input.calls.length > 0) {
     plan.beats.push(beat("cannotDoThat", undefined, { priority: "answer", ...(sayable[0] ? { text: sayable[0] } : {}) }));
+  }
+  // Said by the line above when nothing else happened; here when something else did.
+  if (lockedSaid.length > 0 && (acted || noops.length > 0)) {
+    plan.beats.push(beat("cannotDoThat", undefined, { priority: "answer", text: lockedSaid[0] }));
   }
   if (plan.deferred.length > 0 && plan.steps.length > 0) {
     plan.beats.push(beat("tooMany", { count: plan.steps.length }, { priority: "answer" }));

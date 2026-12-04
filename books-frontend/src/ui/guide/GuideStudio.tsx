@@ -54,6 +54,8 @@ import { StudioProvider, useStudio } from "../studio/StudioContext";
 import { CastView } from "./book/CastView";
 import { PageFocus } from "./book/PageFocus";
 import { PagesView } from "./book/PagesView";
+import { useBookRemaining } from "./book/useUnitDrawState";
+import { DrawLockVoice } from "./book/DrawLockVoice";
 import { StoryView } from "./book/StoryView";
 import { StyleView } from "./book/StyleView";
 import { dispIndexOf, dispUnitIds, unitTarget } from "./book/units";
@@ -116,6 +118,7 @@ export function GuideStudio() {
   if (!project) return null;
   return (
     <GuideIntl>
+      <DrawLockVoice />
       <StudioShell project={project} />
     </GuideIntl>
   );
@@ -1359,6 +1362,7 @@ function ActivityStatus({
   const list = useGuideList();
   const busy = useBookBusy(project);
   const phrase = useBusyPhrase();
+  const remaining = useBookRemaining(project);
   const id = activity?.id ?? null;
   // A wait that runs long says so, so a quiet minute doesn't read as a failure.
   const [slow, setSlow] = useState(false);
@@ -1389,7 +1393,8 @@ function ActivityStatus({
   if (isBackgroundDrawing) {
     const text = effectiveActivity
       ? effectiveActivity.id === "drawingPages" && effectiveActivity.total > 0
-        ? t("drawingPages", { n: Math.min(effectiveActivity.done + 1, effectiveActivity.total), total: effectiveActivity.total })
+        ? // Pages are drawn side by side, not one after another: say how many are ready.
+          t("picturesReady", { done: effectiveActivity.done, total: effectiveActivity.total })
         : effectiveActivity.id === "drawingPeople" && activePortraitNames.length > 0
           ? t("drawingPeopleNamed", { names: list(activePortraitNames) })
           : t(effectiveActivity.id)
@@ -1400,7 +1405,9 @@ function ActivityStatus({
         : effectiveActivity?.id === "preparingBook"
           ? t("preparingBookHint")
           : effectiveActivity?.id === "drawingPages"
-            ? t("drawingPagesHint")
+            ? remaining
+              ? t("drawingPagesRemaining", { time: remaining })
+              : t("drawingPagesHint")
             : null;
     const determinate =
       effectiveActivity &&

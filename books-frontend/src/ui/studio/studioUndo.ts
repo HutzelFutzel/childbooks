@@ -4,6 +4,7 @@
  * the studio mounted, so the Chat can use the same page operations and its
  * changes sit in the same list as the editor's.
  */
+import { guardedMutator } from "../../state/drawLockState";
 import type { Project } from "../../core/types";
 import { useBookHistory } from "../../state/bookHistory";
 import { useProjectsStore } from "../../state/projectsStore";
@@ -29,7 +30,8 @@ export function commitStudioProject(
   const before = store.current();
   if (!before) return;
   // `patchCurrent` applies the mutator synchronously; only saving is awaited.
-  void store.patchCurrent(mutate);
+  // A change to a picture being drawn is refused and said (`state/drawLockState`).
+  void store.patchCurrent(guardedMutator(mutate));
   const after = useProjectsStore.getState().current();
   if (!after || after === before) return;
   const history = useBookHistory.getState();

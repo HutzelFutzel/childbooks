@@ -29,6 +29,7 @@ import { applyBookTitle, applyCoverLine, useProjectsStore } from "../../state/pr
 import { useAppConfigStore } from "../../state/appConfigStore";
 import { startStoryRevision } from "../../platform/storyRevisions";
 import { notify } from "../lib/notify";
+import { guardedMutator } from "../../state/drawLockState";
 import { changePersonAge, withAgeMates, type AgeValue } from "../../core/guide/ageSync";
 import { withMemberChanges } from "../../core/guide/agent/commands/shared";
 import { cleanName, renamePersonEverywhere, type RenameRefusal } from "../../core/guide/rename";
@@ -36,8 +37,9 @@ import { foldName } from "../../core/guide/agent/resolve";
 import { bookSizeFromAspect } from "../../core/config/options";
 import type { CompositionMode } from "../../core/book/layouts";
 
+/** Every direct edit goes through the draw lock: nothing a picture being drawn depends on changes under it. */
 function patch(mutator: (project: Project) => Project): Promise<void> {
-  return useProjectsStore.getState().patchCurrent(mutator);
+  return useProjectsStore.getState().patchCurrent(guardedMutator(mutator));
 }
 
 /**
