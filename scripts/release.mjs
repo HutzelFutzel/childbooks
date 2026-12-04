@@ -7,6 +7,13 @@
  *   yarn deploy --no-watch    release, but don't follow the backend deploy afterwards
  *   yarn deploy --redeploy    re-run the backend deploy of what is on main now
  *                             (e.g. to bind secrets just set with `yarn setSecrets`)
+ *   yarn deploy --keep-branches  don't delete branches already merged into develop
+ *
+ * After a release (or when there is nothing to release), every branch fully
+ * merged into develop as it is on GitHub — except main and develop — is deleted,
+ * on GitHub and in this checkout. "Fully merged" means its tip is an ancestor of
+ * develop: a branch merged with a squash or rebase is not, and is kept. The
+ * branch you have checked out is kept too. --dry-run lists what would go.
  *
  * develop as it is on GitHub is verified with the full CI on GitHub
  * (.github/workflows/release.yml). Only when that passes does this script merge
@@ -31,6 +38,7 @@ const YES = ARGS.has("--yes") || ARGS.has("-y");
 const DRY = ARGS.has("--dry-run");
 const WATCH = !ARGS.has("--no-watch");
 const REDEPLOY = ARGS.has("--redeploy");
+const KEEP_BRANCHES = ARGS.has("--keep-branches");
 
 const bold = (s) => `\x1b[1m${s}\x1b[0m`;
 const dim = (s) => `\x1b[2m${s}\x1b[0m`;
@@ -120,6 +128,59 @@ function compareBranches(base, head) {
   return JSON.parse(sh("gh", ["api", `repos/${repo}/compare/${base}...${head}`, "--jq", fields]).out);
 }
 
+// ---- Delete branches already merged into develop --------------------------------------------
+
+const PERMANENT = new Set(["main", "develop", "HEAD"]);
+
+/**
+ * Branches whose tip is contained in develop as it is on GitHub. Remote ones are
+ * deleted on GitHub (with your git credentials, like the push to main), local
+ * ones with `git branch -D` — safe, since develop already has every commit.
+ */
+function mergedBranches() {
+  sh("git", ["fetch", "--prune", "--no-tags", "--quiet", "origin"]);
+  const list = (args) =>
+    sh("git", ["for-each-ref", "--format=%(refname:short)", "--merged", "refs/remotes/origin/develop", ...args]).out
+      .split("\n").filter(Boolean);
+  const remote = list(["refs/remotes/origin/"])
+    .map((r) => r.replace(/^origin\//, ""))
+    .filter((b) => b !== "origin" && !PERMANENT.has(b));
+  const current = sh("git", ["symbolic-ref", "--quiet", "--short", "HEAD"], { allowFail: true }).out;
+  const local = list(["refs/heads/"]).filter((b) => !PERMANENT.has(b) && b !== current);
+  const keptCurrent = current && !PERMANENT.has(current) && list(["refs/heads/"]).includes(current);
+  return { remote, local, keptCurrent: keptCurrent ? current : "" };
+}
+
+function pruneMergedBranches({ dry }) {
+  if (KEEP_BRANCHES) return;
+  const { remote, local, keptCurrent } = mergedBranches();
+  if (!remote.length && !local.length) {
+    console.log(dim("\nNo branches merged into develop to clean up."));
+    return;
+  }
+  console.log(`\n${bold("Branches merged into develop")} ${dim(dry ? "(would be deleted)" : "(deleting)")}`);
+  for (const b of remote) console.log(`  ${dim("origin/")}${b}`);
+  for (const b of local) console.log(`  ${dim("local  ")}${b}`);
+  if (keptCurrent) console.log(yellow(`⚠ ${keptCurrent} is merged but checked out here, so it stays.`));
+  if (dry) return;
+
+  let failed = 0;
+  for (const b of remote) {
+    if (!sh("git", ["push", "--quiet", "origin", "--delete", b], { allowFail: true }).ok) {
+      console.log(yellow(`⚠ Could not delete origin/${b} (protected?) — left as is.`));
+      failed++;
+    }
+  }
+  for (const b of local) {
+    if (!sh("git", ["branch", "-D", "--quiet", b], { allowFail: true }).ok) {
+      console.log(yellow(`⚠ Could not delete local ${b} (checked out in another worktree?) — left as is.`));
+      failed++;
+    }
+  }
+  const done = remote.length + local.length - failed;
+  console.log(`Deleted ${done} branch${done === 1 ? "" : "es"}.`);
+}
+
 // ---- What would ship -------------------------------------------------------------------------
 
 const compare = compareBranches("main", "develop");
@@ -140,6 +201,7 @@ if (behind > 0) {
 }
 if (!compare.ahead_by) {
   console.log("Nothing to release: main already has everything on develop.");
+  pruneMergedBranches({ dry: DRY });
   process.exit(0);
 }
 for (const c of commits) console.log(`  ${dim(c.sha.slice(0, 7))} ${c.commit.message.split("\n")[0]}`);
@@ -155,7 +217,10 @@ if (localDevelop && develop && localDevelop !== develop) {
 }
 if (dirty) console.log(yellow(`⚠ Uncommitted changes on ${branch} are not part of this release.`));
 
-if (DRY) process.exit(0);
+if (DRY) {
+  pruneMergedBranches({ dry: true });
+  process.exit(0);
+}
 if (!(await confirm("Release to production?"))) process.exit(0);
 
 // ---- Run it on GitHub ------------------------------------------------------------------------
@@ -207,6 +272,7 @@ function promote(sha, count) {
 
 const merged = promote(develop, commits.length);
 console.log(`\nmain is now at ${bold(merged.slice(0, 7))}. The frontend rolls out through App Hosting; the rollout watch reports it.`);
+pruneMergedBranches({ dry: false });
 if (!WATCH) process.exit(0);
 
 // Follow the backend deploy the push to main started.
