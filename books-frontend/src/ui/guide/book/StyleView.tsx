@@ -66,8 +66,8 @@ export function StyleView({ project, locked }: { project: Project; locked: boole
   };
 
   return (
-    <div className="h-full overflow-y-auto px-5 py-6 sm:px-8">
-      <div className="mx-auto flex max-w-5xl flex-col gap-5">
+    <div className="@container h-full overflow-y-auto px-5 py-6 sm:px-8">
+      <div className="flex flex-col gap-5">
         {!locked && styles.length > 8 && (
           <label className="relative block max-w-md">
             <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-400" />
@@ -110,7 +110,7 @@ export function StyleView({ project, locked }: { project: Project; locked: boole
           </div>
         )}
         {derived && !locked && <p className="text-xs font-medium text-ink-500">{t("styleFromArtworkPick")}</p>}
-        <div className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 xl:grid-cols-4">
+        <div className="grid grid-cols-2 gap-x-4 gap-y-6 @xl:grid-cols-3 @4xl:grid-cols-4 @6xl:grid-cols-5 @7xl:grid-cols-6">
         {shown.map((style, index) => {
           const selected = style.id === current;
           return (

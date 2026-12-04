@@ -50,14 +50,14 @@ export function CastView({ project, locked }: { project: Project; locked: boolea
 
   return (
     <>
-      <div className="h-full overflow-y-auto px-5 py-6 sm:px-8">
+      <div className="@container h-full overflow-y-auto px-5 py-6 sm:px-8">
         {!locked && portraits.length > 0 && (
-          <p className="mx-auto mb-4 flex max-w-4xl items-start gap-2 px-1 text-sm leading-snug text-ink-500">
+          <p className="mb-4 flex items-start gap-2 px-1 text-sm leading-snug text-ink-500">
             <MessageCircle className="mt-0.5 size-4 shrink-0 text-ink-400" aria-hidden />
             {t("hint")}
           </p>
         )}
-        <div className="mx-auto grid max-w-4xl grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-5 @xl:grid-cols-2 @4xl:grid-cols-3 @6xl:grid-cols-4">
           <AnimatePresence initial={false}>
             {cast.map((member) => (
               <motion.div
@@ -91,7 +91,7 @@ export function CastView({ project, locked }: { project: Project; locked: boolea
           )}
         </div>
         {places.length > 0 && (
-          <section className="mx-auto mt-8 max-w-4xl">
+          <section className="mt-8">
             <h2 className="px-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-400">{chrome("places")}</h2>
             <ul className="mt-2 flex flex-col gap-2">
               {places.map((place) => (
