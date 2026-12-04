@@ -76,6 +76,34 @@ export function SparksAccountContent() {
 /* ─── Balance ─────────────────────────────────────────────────────────────── */
 
 /**
+ * "Add Sparks" on the balance card: glide down to the top-up (clear of the
+ * sticky site header), then let the panel glow once so the eye lands on it.
+ */
+function scrollToTopUp(e: React.MouseEvent<HTMLAnchorElement>) {
+  const section = document.getElementById("add-sparks");
+  if (!section) return;
+  e.preventDefault();
+  const reduce = prefersReducedMotion();
+  gsap.to(window, {
+    scrollTo: { y: section, offsetY: 96, autoKill: true },
+    duration: reduce ? 0 : 0.9,
+    ease: "power3.inOut",
+    overwrite: "auto",
+    onComplete: () => {
+      const panel = section.querySelector<HTMLElement>("[data-topup]");
+      // Keyboard users carry on from the panel's first choice, not the top of the page.
+      panel?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')?.focus({ preventScroll: true });
+      if (!panel || reduce) return;
+      gsap.fromTo(
+        panel,
+        { boxShadow: "0 0 0 0px rgba(255, 130, 102, 0.45)" },
+        { boxShadow: "0 0 0 12px rgba(255, 130, 102, 0)", duration: 0.9, ease: "power2.out", clearProps: "boxShadow" },
+      );
+    },
+  });
+}
+
+/**
  * The balance, set on deep indigo with a slow-breathing violet glow (violet is
  * reserved for Sparks and generation) and a few sparks drifting up through it.
  */
@@ -159,6 +187,7 @@ function BalanceCard({
       <div className="mt-7 flex flex-wrap gap-2.5">
         <a
           href="#add-sparks"
+          onClick={scrollToTopUp}
           className="inline-flex h-11 items-center gap-2 rounded-full bg-white px-5 text-sm font-semibold text-ink-900 transition hover:bg-magic-50 focus-visible:ring-2 focus-visible:ring-magic-300 focus-visible:outline-none"
         >
           <Plus className="size-4" />
@@ -285,7 +314,7 @@ function TopUp({ pageEstimate }: { pageEstimate: number }) {
       ) : packs.length === 0 || !selected ? (
         <p className="text-sm text-ink-500">No top-up packs are available right now.</p>
       ) : (
-        <section ref={rootRef} aria-label="Add Sparks" className="rounded-[6px_24px_24px_6px] border border-[#ece4d6] bg-[#fbf8f2] p-5 sm:p-7">
+        <section ref={rootRef} data-topup aria-label="Add Sparks" className="rounded-[6px_24px_24px_6px] border border-[#ece4d6] bg-[#fbf8f2] p-5 sm:p-7">
           <div role="radiogroup" aria-label="Who are the Sparks for?" className="relative grid max-w-xs grid-cols-2 rounded-full bg-white p-1 ring-1 ring-[#ece4d6]">
             <span ref={pillRef} aria-hidden className="absolute inset-y-1 left-1 w-[calc(50%-0.25rem)] rounded-full bg-ink-900" />
             {[
