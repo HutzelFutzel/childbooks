@@ -112,6 +112,8 @@ const TYPED_ANSWER_WELLS = new Set([
   "storyBrief",
   "skipFact",
   "coverWords",
+  // The cover's words are typed in the field. Its "Looks good" is never Enter's: the card offers no default.
+  "bookSetup",
   "lookAlike",
 ]);
 

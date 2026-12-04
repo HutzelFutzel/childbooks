@@ -158,6 +158,7 @@ export const GUIDE_LINE_KEYS = [
   "ideaNotKept",
   "briefRewriteOffer",
   "askLook",
+  "askBookSetup",
   "askFormat",
   "askLayout",
   "askCoverWords",
@@ -406,6 +407,7 @@ export const DEFAULT_GUIDE_COPY: Record<GuideCopyKey, string> = {
   ideaNotKept: "I couldn't quite keep that idea for the story. Could you say it again in a few words?",
   briefRewriteOffer: "Noted. Want me to rewrite the story with that? It replaces the current draft.",
   askLook: "How should the book look? Pick the style you like best.",
+  askBookSetup: "I've set up the book the way most families like it. Have a look: change anything, or keep it as it is.",
   askFormat: "What shape and size should the book be?",
   askLayout: "How should the words and pictures share each page?",
   askPictureNotes:
@@ -597,6 +599,8 @@ export const GUIDE_COPY_HELP: Partial<Record<GuideCopyKey, string>> = {
   lookOnPlate: "Said when someone's look is already settled and the parent wants a different source. {names} is the person. The choices open in the chat when that person is selected.",
   portraitsStarting:
     "Said when choosing a style or someone's look started their portraits at the price shown on that choice. {names} are the people drawn.",
+  askBookSetup:
+    "Said right before the book setup card (shape and size, page layout and cover words together, each already suggested).",
   askFormat: "Said right before the book shape and size choice.",
   askLayout: "Said right before the page layout choice.",
   askPictureNotes:
