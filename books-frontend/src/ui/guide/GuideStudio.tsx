@@ -229,6 +229,7 @@ function ChatShell({
   const selectionOnStage =
     layout === "mobile" &&
     (talk.well?.kind === "styleChoice" ||
+      talk.well?.kind === "bookSetup" ||
       talk.well?.kind === "formatChoice" ||
       talk.well?.kind === "layoutChoice");
 
@@ -514,6 +515,7 @@ function ChatShell({
           onOpenUnit={(unitId) => openUnit(unitId)}
           onOrder={() => onOrdering(true)}
           onDefault={talk.beside ? ignoreDefault : registerDefault}
+          onLater={talk.putOff}
         />
       </div>
     </div>
@@ -652,6 +654,7 @@ function ChatShell({
       className={opening ? "flex-none overflow-visible px-5 pt-2 pb-1" : undefined}
       wideTask={
         talk.well?.kind === "styleChoice" ||
+        talk.well?.kind === "bookSetup" ||
         talk.well?.kind === "formatChoice" ||
         talk.well?.kind === "layoutChoice"
       }

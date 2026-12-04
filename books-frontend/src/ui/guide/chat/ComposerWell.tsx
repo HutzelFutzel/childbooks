@@ -13,6 +13,7 @@ import {
   ArrowRight,
   CheckCircle2,
   ChevronDown,
+  Clock,
   ImagePlus,
   MousePointer2,
   Sparkles,
@@ -88,6 +89,7 @@ import { StoryBriefWell } from "./StoryBriefWell";
 import { CastLooksWell } from "./CastLooksWell";
 import { CastSwitcher } from "./CastSwitcher";
 import { CoverWordsWell } from "./CoverWordsWell";
+import { BookSetupWell } from "./BookSetupWell";
 import { useHandOverStory } from "../useHandOverStory";
 import { PortraitAgeRow } from "./PortraitAgeRow";
 import {
@@ -105,6 +107,7 @@ export function ComposerWell({
   onOpenUnit,
   onOrder,
   onDefault,
+  onLater = null,
 }: {
   well: ChatWell | null;
   /** Who the card is (`cardId`): the same card keeps its place whatever it shows. */
@@ -116,6 +119,8 @@ export function ComposerWell({
   onOpenUnit: (unitId: string) => void;
   onOrder: () => void;
   onDefault: (run: (() => void) | null) => void;
+  /** Put this question off ("Later"). Only for the step card, and only when it can wait. */
+  onLater?: (() => void) | null;
 }) {
   const chip = useChatStudio((s) => s.chip);
   const selected = person ? selectedPerson(project, chip) : null;
@@ -203,7 +208,11 @@ export function ComposerWell({
           </Fold>
         </WellCard>
         <WellCard tone={wellTone(shown)}>
-          <TaskHeader well={shown} folded={personOpen ? { onOpen: () => show("question") } : undefined} />
+          <TaskHeader
+            well={shown}
+            folded={personOpen ? { onOpen: () => show("question") } : undefined}
+            onLater={onLater}
+          />
           <Fold open={!personOpen}>
             <div className="mt-3 flex flex-col gap-3">
               <QuestionBody
@@ -247,7 +256,7 @@ export function ComposerWell({
       exit="exit"
       tone={wellTone(shown)}
     >
-      <TaskHeader well={shown} />
+      <TaskHeader well={shown} onLater={onLater} />
       <div className="mt-3 flex flex-col gap-3">
         {shown.kind === "storyBrief" ? (
           <StoryBriefWell project={project} focus={shown.focus} onDefault={onDefault} />
@@ -304,6 +313,7 @@ function QuestionBody({
 }) {
   if (well.kind === "storyBrief") return <StoryBriefWell project={project} focus={well.focus} onDefault={onDefault} />;
   if (well.kind === "coverWords") return <CoverWordsWell project={project} onDefault={onDefault} />;
+  if (well.kind === "bookSetup") return <BookSetupWell project={project} />;
   return (
     <WellBody
       well={well}
@@ -443,7 +453,16 @@ function wellTone(well: ChatWell): WellTone {
   return ATTENTION_KINDS.has(well.kind) ? "attention" : READY_KINDS.has(well.kind) ? "ready" : "choose";
 }
 
-function TaskHeader({ well, folded }: { well: ChatWell; folded?: { onOpen: () => void } }) {
+function TaskHeader({
+  well,
+  folded,
+  onLater,
+}: {
+  well: ChatWell;
+  folded?: { onOpen: () => void };
+  /** The reader may put this question off: a quiet "Later" beside the title. */
+  onLater?: (() => void) | null;
+}) {
   const t = useGuideT("chrome");
   const tAgent = useGuideT("agent");
   const tBrief = useGuideT("brief");
@@ -463,6 +482,8 @@ function TaskHeader({ well, folded }: { well: ChatWell; folded?: { onOpen: () =>
     ? agentTitle
     : well.kind === "styleChoice"
       ? t("taskBookLook")
+      : well.kind === "bookSetup"
+        ? t("taskBookSetup")
       : well.kind === "formatChoice"
         ? t("taskBookFormat")
         : well.kind === "layoutChoice"
@@ -525,7 +546,8 @@ function TaskHeader({ well, folded }: { well: ChatWell; folded?: { onOpen: () =>
     );
   }
   return (
-    <header className="flex flex-col gap-0.5 pr-6">
+    <header className="flex items-start gap-3 pr-6">
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
       {/* What kind of answer it wants, as a quiet label over the question. An
           attention card's title already says so. */}
       {!attention && (
@@ -538,6 +560,8 @@ function TaskHeader({ well, folded }: { well: ChatWell; folded?: { onOpen: () =>
           <Icon className="size-3" aria-hidden />
           {ready
             ? t("statusReady")
+            : well.kind === "bookSetup"
+              ? t("statusSuggested")
             : well.kind === "coverWords" || well.kind === "pictureNotes" || (well.kind === "audienceConfirm" && well.optional)
               ? t("statusOptional")
               : well.kind === "storyDone"
@@ -551,6 +575,19 @@ function TaskHeader({ well, folded }: { well: ChatWell; folded?: { onOpen: () =>
         {attention && <Icon className="size-4 shrink-0 text-amber-600" aria-hidden />}
         {title}
       </span>
+      </span>
+      {onLater && (
+        <button
+          type="button"
+          onClick={onLater}
+          aria-label={t("laterLabel")}
+          title={t("laterLabel")}
+          className="-mt-0.5 inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium text-ink-500 ring-1 ring-ink-900/10 transition hover:bg-white hover:text-ink-900 hover:ring-magic-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-magic-400"
+        >
+          <Clock className="size-3.5" aria-hidden />
+          {t("later")}
+        </button>
+      )}
     </header>
   );
 }

@@ -59,6 +59,7 @@ export const QUESTION_TOPICS: Readonly<Record<string, QuestionTopic>> = {
   styleChoice: "look",
   pictureNotes: "look",
   redraw: "look",
+  bookSetup: "shape",
   formatChoice: "shape",
   layoutChoice: "shape",
   coverWords: "shape",
@@ -157,4 +158,34 @@ export function waitsForReader(
   if (input.urgent.has(kind)) return false;
   if (questionTopic(kind) === "other") return false;
   return !onTopic(kind, focus);
+}
+
+/**
+ * Whether the reader may put this question off with "Later". Only a question
+ * on a known subject, never a blocker: what stands between the reader and their
+ * book is not something to file away.
+ */
+export function canPutOff(kind: string, urgent: ReadonlySet<string>): boolean {
+  return !urgent.has(kind) && questionTopic(kind) !== "other";
+}
+
+/**
+ * Whether a question the reader put off is still put off.
+ *
+ * It comes back by itself only when it is all the guide has left to ask and
+ * the reader has moved on since (answered something, or written to the
+ * guide): then it is what stands between them and the next step, and asking
+ * is help, not noise. Until then it waits, counted in the "for later" line, and
+ * the reader can call it up any time.
+ */
+export function stillPutOff(input: {
+  /** The reader asked for what the guide has. */
+  summoned: boolean;
+  /** Another question, not put off, is open. */
+  othersOpen: boolean;
+  /** The reader answered or wrote something since they put it off. */
+  movedOn: boolean;
+}): boolean {
+  if (input.summoned) return false;
+  return input.othersOpen || !input.movedOn;
 }

@@ -19,7 +19,10 @@ import {
   type CardDeck,
 } from "../books-frontend/src/core/guide/cardDeck";
 import { ATTENTION_WELLS } from "../books-frontend/src/core/guide/conversation";
+import { withBookSetup } from "../books-frontend/src/core/guide/bookSetup";
 import {
+  canPutOff,
+  stillPutOff,
   orderForFocus,
   questionTopic,
   readerFocus,
@@ -413,9 +416,67 @@ const runs = `  random runs: ${kept} steps kept a card on screen (${keptStale} a
   }
 }
 
+// --- The book's setup as one card -----------------------------------------------------------------
+
+{
+  const merged = withBookSetup([
+    { kind: "castAges" },
+    { kind: "layoutChoice" },
+    { kind: "pictureNotes" },
+    { kind: "coverWords", own: true, fromStory: true },
+    { kind: "formatChoice" },
+  ]);
+  check(
+    merged.map((item) => item.kind).join(",") === "castAges,bookSetup,pictureNotes",
+    `The setup card did not take the first setup question's place: ${merged.map((item) => item.kind).join(",")}.`,
+  );
+  const card = merged[1] as { parts?: string[]; own?: boolean; fromStory?: boolean };
+  check(card.parts?.join(",") === "format,layout,cover", `The setup card's parts are out of order: ${card.parts?.join(",")}.`);
+  check(card.own === true && card.fromStory === true, "The setup card lost how its cover words are worded.");
+  const none = [{ kind: "castAges" }, { kind: "styleChoice" }];
+  check(withBookSetup(none).length === 2 && withBookSetup(none).every((item, i) => item === none[i]), "Questions changed without any setup question open.");
+  const coverOnly = withBookSetup([{ kind: "coverWords" }]);
+  check((coverOnly[0] as { parts?: string[] }).parts?.join(",") === "cover", "Only the cover left is not a setup card about the cover.");
+  // Settling one part keeps the same card on screen: no new question, no new line.
+  check(cardId(withBookSetup([{ kind: "formatChoice" }, { kind: "coverWords" }])[0]!) === cardId(coverOnly[0]!), "Settling a part made the setup card a new card.");
+}
+
+// --- "Later" ---------------------------------------------------------------------------------------
+
+{
+  for (const kind of ATTENTION_WELLS) check(!canPutOff(kind, ATTENTION_WELLS), `The blocker ${kind} can be put off.`);
+  check(!canPutOff("somethingNew", ATTENTION_WELLS), "A card nobody listed can be put off.");
+  check(canPutOff("bookSetup", ATTENTION_WELLS) && canPutOff("styleChoice", ATTENTION_WELLS), "An ordinary question can't be put off.");
+  // Put off: it waits while something else is open, or until the reader moves on; asking brings it back.
+  check(stillPutOff({ summoned: false, othersOpen: true, movedOn: true }), "A put-off question came back while others were open.");
+  check(stillPutOff({ summoned: false, othersOpen: false, movedOn: false }), "A put-off question came straight back.");
+  check(!stillPutOff({ summoned: false, othersOpen: false, movedOn: true }), "A put-off question never came back once it was all that was left.");
+  check(!stillPutOff({ summoned: true, othersOpen: true, movedOn: false }), "Asking for it did not bring a put-off question back.");
+
+  // On the deck: the put-off card leaves, the next comes, and it is counted, not lost.
+  const present = () => true;
+  const setupCard = { kind: "bookSetup" };
+  const later = new Set(["bookSetup"]);
+  const step = pickCards({
+    deck: EMPTY_DECK,
+    pool: [setupCard, { kind: "styleChoice" }],
+    reply: null,
+    now: 50,
+    acted: false,
+    holding: false,
+    lastLook: null,
+    present,
+    urgent: ATTENTION_WELLS,
+    waits: (card) => later.has(card.kind),
+  });
+  check(step.mainId === "styleChoice", `After "Later", ${step.mainId ?? "nothing"} came instead of the next question.`);
+  check(step.step.waiting.includes("bookSetup"), "A put-off question was not counted for later.");
+}
+
 report.push("Cards on screen");
 report.push("  stay until answered, and while the reader is on them; new ones wait in line; replies and failures show beside");
 report.push("  while the reader is busy elsewhere, questions on another subject wait and are counted; blockers never wait");
+report.push("  format, layout and cover words are one setup card; \"Later\" puts a question off until it is all that is left");
 report.push(runs);
 notes.push("Cards: random runs of openings, failures, replies, questions leaving, people removed and answers around the card on screen");
 

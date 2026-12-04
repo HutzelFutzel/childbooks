@@ -9,11 +9,12 @@
  * (`core/guide/conversation.ts`).
  */
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type FocusEvent } from "react";
-import { CARD_GRACE_MS, pickCards, placeCard } from "../../core/guide/cardDeck";
+import { CARD_GRACE_MS, cardId, pickCards, placeCard } from "../../core/guide/cardDeck";
 import { briefOf, namedCast } from "../../core/story/brief";
 import { ATTENTION_WELLS, lastAskedWell, wellStage, type WellStage } from "../../core/guide/conversation";
 import type { GuideLineCandidate } from "../../core/guide/speech";
-import { orderForFocus, readerFocus, waitsForReader } from "../../core/guide/questionFocus";
+import { canPutOff, orderForFocus, readerFocus, stillPutOff, waitsForReader } from "../../core/guide/questionFocus";
+import { usePutOff, useQuestionLater } from "../../state/questionLater";
 import type { Project } from "../../core/types";
 import { agentWellTopic } from "../../state/guideAgent";
 import { chatLocaleOf, useChatStudio } from "../../state/chatStudio";
@@ -57,6 +58,17 @@ export function wellIntro(
       return [{ key: "askPictureNotes", priority: "question" }];
     case "styleChoice":
       return [{ key: "askLook", priority: "question" }];
+    case "bookSetup":
+      // Only the cover left: the cover's own lines say it best.
+      if (well.parts.length === 1 && well.parts[0] === "cover") {
+        return [
+          {
+            key: well.fromStory ? "askCoverWordsFound" : well.own ? "askCoverWordsOwn" : "askCoverWords",
+            priority: "question",
+          },
+        ];
+      }
+      return [{ key: "askBookSetup", priority: "question" }];
     case "formatChoice":
       return [{ key: "askFormat", priority: "question" }];
     case "layoutChoice":
@@ -184,6 +196,8 @@ export interface WellConversation {
   waiting: number;
   /** The reader asked for what the guide has: the next question comes on screen now. */
   summon: () => void;
+  /** Put the step card off ("Later"). Null when it can't be: blockers, replies, nothing up. */
+  putOff: (() => void) | null;
 }
 
 /** Handlers for the step card's wrapper. */
@@ -238,6 +252,17 @@ export function useWellConversation(
   const focus = readerFocus({ view, storyFocus, drafting: reader.drafting, person: personPicked });
   const [summoned, setSummoned] = useState(false);
   const pool = opening ? [] : orderForFocus(journey.pool, focus, ATTENTION_WELLS);
+  // Questions the reader put off with "Later" (`stillPutOff` says when they come back).
+  const putOffAt = usePutOff(project.id);
+  const isPutOff = (well: ChatWell): boolean => {
+    const at = putOffAt[cardId(well)];
+    if (at === undefined) return false;
+    return stillPutOff({
+      summoned,
+      othersOpen: pool.some((other) => putOffAt[cardId(other)] === undefined),
+      movedOn: messages.some((message) => message.role === "reader" && message.at > at),
+    });
+  };
   const reply = opening ? null : journey.reply;
   const busy = floor > 0 || sending;
   const canAnswer = journey.composerFor(null);
@@ -258,7 +283,7 @@ export function useWellConversation(
     lastLook: lastLook.current,
     present: (well) => aboutPresent(well, project),
     urgent: ATTENTION_WELLS,
-    waits: (well) => waitsForReader(well.kind, focus, { urgent: ATTENTION_WELLS, summoned }),
+    waits: (well) => isPutOff(well) || waitsForReader(well.kind, focus, { urgent: ATTENTION_WELLS, summoned }),
   });
 
   const context = {
@@ -299,6 +324,27 @@ export function useWellConversation(
     if (summoned && (placed || nothingWaits)) setSummoned(false);
   }, [summoned, placed, nothingWaits]);
   const summon = useCallback(() => setSummoned(true), []);
+
+  // A put-off question that comes on screen again, or is no longer asked, is not put off any more.
+  const openIds = pool.map(cardId).join("|");
+  const shownId = placed ? mainId : null;
+  useEffect(() => {
+    const later = useQuestionLater.getState();
+    const open = new Set(openIds ? openIds.split("|") : []);
+    for (const id of Object.keys(later.byBook[project.id] ?? {})) {
+      if (id === shownId || !open.has(id)) later.release(project.id, id);
+    }
+  }, [openIds, shownId, project.id]);
+
+  const canLater = Boolean(shownMain && mainId && live && canPutOff(shownMain.kind, ATTENTION_WELLS));
+  const putOff = useCallback(() => {
+    if (!mainId) return;
+    useQuestionLater.getState().putOff(project.id, mainId);
+    // The card leaves the screen now: it is answered "later", not left hanging.
+    lastLook.current = null;
+    const current = useChatStudio.getState().cardDeck;
+    useChatStudio.getState().setCardDeck({ ...current, shown: null, since: 0, missingSince: null });
+  }, [mainId, project.id]);
 
   useEffect(() => {
     let next = step.deck;
@@ -347,5 +393,6 @@ export function useWellConversation(
     composer: journey.composerFor((shownBeside ?? shownMain)?.kind ?? null),
     waiting: step.waiting.length,
     summon,
+    putOff: canLater ? putOff : null,
   };
 }

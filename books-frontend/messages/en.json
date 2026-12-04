@@ -962,7 +962,18 @@
       "heldShow": "Ask me now",
       "foldOpen": "Open",
       "foldStillOpen": "Still open",
-      "foldSelected": "You picked"
+      "foldSelected": "You picked",
+      "taskBookSetup": "Your book",
+      "statusSuggested": "Suggested for you",
+      "setupHint": "Picked the way most families like it. Change anything you want, or keep it all.",
+      "setupKeep": "Looks good",
+      "setupNote": "You can still change all of this until the pages are drawn.",
+      "setupNeedsChoice": "Choose one to continue",
+      "setupChooseFirst": "Pick one above to continue.",
+      "setupChosen": "Chosen",
+      "setupCollapse": "Hide",
+      "later": "Later",
+      "laterLabel": "Ask me later"
     },
     "storyTools": {
       "preparingChanges": "Preparing your changes…",
