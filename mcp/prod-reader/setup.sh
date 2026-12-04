@@ -39,6 +39,24 @@ ok()   { printf '    \033[32m✓\033[0m %s\n' "$*"; }
 warn() { printf '    \033[33m!\033[0m %s\n' "$*"; }
 die()  { printf '\n\033[31mError:\033[0m %s\n' "$*" >&2; exit 1; }
 
+# Run a gcloud IAM command, retrying while a just-created service account is
+# still propagating through IAM ("does not exist" for up to a minute or two).
+iam_retry() {
+  local out attempt
+  for attempt in 1 2 3 4 5 6 7 8 9 10 11 12; do
+    if out="$("$@" 2>&1)"; then return 0; fi
+    if [[ "$out" == *"does not exist"* || "$out" == *"NOT_FOUND"* || "$out" == *"not found"* ]]; then
+      warn "service account not visible to IAM yet; retrying in 10s ($attempt/12)…"
+      sleep 10
+      continue
+    fi
+    printf '%s\n' "$out" >&2
+    return 1
+  done
+  printf '%s\n' "$out" >&2
+  return 1
+}
+
 # ---------------------------------------------------------------------------
 step "Checking tools"
 command -v gcloud >/dev/null || die "gcloud is not installed: https://cloud.google.com/sdk/docs/install"
@@ -65,15 +83,15 @@ if [ "$SKIP_IAM" = false ]; then
     ok "service account created"
   fi
 
-  gcloud projects add-iam-policy-binding "$PROJECT" \
+  iam_retry gcloud projects add-iam-policy-binding "$PROJECT" \
     --member "serviceAccount:$SA" --role roles/datastore.viewer --condition None >/dev/null
   ok "Firestore: read-only (roles/datastore.viewer)"
 
-  gcloud storage buckets add-iam-policy-binding "$BUCKET" \
+  iam_retry gcloud storage buckets add-iam-policy-binding "$BUCKET" \
     --member "serviceAccount:$SA" --role roles/storage.objectViewer >/dev/null
   ok "Storage: read-only (roles/storage.objectViewer on $BUCKET)"
 
-  gcloud iam service-accounts add-iam-policy-binding "$SA" --project "$PROJECT" \
+  iam_retry gcloud iam service-accounts add-iam-policy-binding "$SA" --project "$PROJECT" \
     --member "user:$USER_EMAIL" --role roles/iam.serviceAccountTokenCreator >/dev/null
   ok "$USER_EMAIL may act as the service account"
 
