@@ -689,6 +689,11 @@ const ROUTE_RULES: RouteRule[] = [
   { test: /^\/admin\/orders\/(analytics|connection)$/, gate: key("analysis.orders", "read") },
   { test: /^\/admin\/orders(\/|$)/, gate: key("analysis.orders") },
   { test: /^\/admin\/payments(\/|$)/, gate: key("analysis.payments", "read") },
+  // Invoices. Preview and export are POSTs that change nothing, so they ride on
+  // the read grant; issuing, crediting, correcting, renumbering and the
+  // settings need write (the default for non-GET methods).
+  { test: /^\/admin\/invoices\/(preview|export)$/, gate: key("analysis.invoices", "read") },
+  { test: /^\/admin\/invoices(\/|$)/, gate: key("analysis.invoices") },
   { test: /^\/admin\/stripe\/health$/, gate: key("analysis.payments", "read") },
 
   // Communication.

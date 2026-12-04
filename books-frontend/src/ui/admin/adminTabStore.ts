@@ -72,6 +72,7 @@ export type AnalysisTabId =
   | "finance"
   | "payments"
   | "orders"
+  | "invoices"
   | "products"
   // Where new users come from.
   | "channels"
@@ -107,7 +108,7 @@ export const ANALYSIS_GROUPS: {
     id: "money",
     label: "Money",
     description: "What it costs to run, what it earns, and how each product line performs.",
-    tabs: ["costs", "finance", "payments", "orders", "products"],
+    tabs: ["costs", "finance", "payments", "orders", "invoices", "products"],
   },
   {
     id: "growth",

@@ -1,22 +1,24 @@
 "use client";
 /**
- * The one document a purchase leaves the buyer with: its invoice.
+ * The documents a purchase leaves the buyer with: its invoice, and any credit
+ * notes against it.
  *
- * The PDF link Stripe hands out is short-lived, so it is fetched from the
- * backend on click (which also checks the payment is the caller's own) rather
- * than stored. Payments made before invoices were issued only have Stripe's
- * card receipt, which is offered instead so the back catalogue keeps a document.
+ * The invoice is issued the first time it's asked for and comes back as the
+ * PDF itself from an authenticated call, so there's no public link to it.
+ * Payments made before we issued invoices only have Stripe's card receipt,
+ * which is offered instead so older purchases still have a document.
  */
 import { useState } from "react";
 import { FileText, Loader2, Receipt } from "lucide-react";
-import { fetchInvoiceLink, type UserPaymentRecord } from "../../platform/payments";
+import type { UserPaymentRecord } from "../../platform/payments";
+import { downloadOwnInvoiceDocument, downloadPaymentInvoice } from "../../platform/invoices";
 import { notify } from "../lib/notify";
 import { cn } from "../lib/cn";
 
 /** Whether {@link InvoiceLink} has anything to show for this payment. */
 export function hasInvoiceDocument(payment: UserPaymentRecord): boolean {
   if (payment.testOrder || payment.status === "pending" || payment.status === "failed") return false;
-  return Boolean(payment.invoiceNumber || payment.receiptUrl);
+  return true;
 }
 
 export function InvoiceLink({
@@ -29,46 +31,61 @@ export function InvoiceLink({
   variant?: "chip" | "link";
   className?: string;
 }) {
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState<string | null>(null);
   if (!hasInvoiceDocument(payment)) return null;
 
   const styles =
     variant === "chip"
-      ? "inline-flex items-center gap-1.5 rounded-lg bg-ink-50 px-2.5 py-1.5 text-xs font-medium text-ink-700 transition hover:bg-ink-100"
-      : "inline-flex items-center gap-1.5 text-xs font-medium text-brand-600 hover:underline";
+      ? "inline-flex items-center gap-1.5 rounded-lg bg-ink-50 px-2.5 py-1.5 text-xs font-medium text-ink-700 transition hover:bg-ink-100 disabled:opacity-60"
+      : "inline-flex items-center gap-1.5 text-xs font-medium text-brand-600 hover:underline disabled:opacity-60";
 
-  // Legacy payment: no invoice was raised, only Stripe's receipt exists.
-  if (!payment.invoiceNumber && payment.receiptUrl) {
-    return (
-      <a href={payment.receiptUrl} target="_blank" rel="noopener noreferrer" className={cn(styles, className)}>
-        <Receipt className="size-3.5" />
-        View receipt
-      </a>
-    );
-  }
-
-  async function open() {
-    // Opened up front so the click still counts as a user gesture by the time
-    // the (async) link comes back.
-    const win = window.open("", "_blank");
-    setLoading(true);
+  async function run(key: string, fn: () => Promise<void>) {
+    setLoading(key);
     try {
-      const url = await fetchInvoiceLink(payment.id);
-      if (win) win.location.href = url;
-      else window.location.href = url;
+      await fn();
     } catch (err) {
-      win?.close();
-      notify.error(err);
+      // A purchase from before we issued invoices: fall back to Stripe's receipt.
+      if (key === "invoice" && payment.receiptUrl && !payment.invoiceNumber) {
+        window.open(payment.receiptUrl, "_blank", "noopener,noreferrer");
+      } else {
+        notify.error(err);
+      }
     } finally {
-      setLoading(false);
+      setLoading(null);
     }
   }
 
+  const icon = (key: string, Icon: typeof FileText) =>
+    loading === key ? <Loader2 className="size-3.5 animate-spin" /> : <Icon className="size-3.5" />;
+
   return (
-    <button type="button" onClick={() => void open()} disabled={loading} className={cn(styles, className)}>
-      {loading ? <Loader2 className="size-3.5 animate-spin" /> : <FileText className="size-3.5" />}
-      Download invoice
-      {payment.invoiceNumber && <span className="font-normal text-ink-500">· {payment.invoiceNumber}</span>}
-    </button>
+    <span className={cn("inline-flex flex-wrap items-center gap-2", className)}>
+      <button
+        type="button"
+        disabled={loading !== null}
+        className={styles}
+        onClick={() =>
+          void run("invoice", () =>
+            downloadPaymentInvoice(payment.id, `${payment.invoiceNumber ?? `invoice-${payment.id}`}.pdf`),
+          )
+        }
+      >
+        {icon("invoice", FileText)}
+        Download invoice
+        {payment.invoiceNumber && <span className="font-normal text-ink-500">· {payment.invoiceNumber}</span>}
+      </button>
+      {payment.creditNoteNumbers.map((number) => (
+        <button
+          key={number}
+          type="button"
+          disabled={loading !== null}
+          className={styles}
+          onClick={() => void run(number, () => downloadOwnInvoiceDocument(number))}
+        >
+          {icon(number, Receipt)}
+          Credit note <span className="font-normal text-ink-500">· {number}</span>
+        </button>
+      ))}
+    </span>
   );
 }

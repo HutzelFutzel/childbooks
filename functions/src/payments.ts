@@ -353,10 +353,11 @@ export async function createPendingPayment(args: CreatePendingPaymentArgs): Prom
     description: args.description,
     items: args.items ?? [],
     receiptUrl: null,
-    // The legal invoice Stripe raises for the sale (see `invoice_creation` in
-    // stripe.ts). Its number is shown to the buyer; the PDF itself is fetched
-    // fresh through `/account/payments/:id/invoice`, never stored here.
+    // Our invoice for the sale, once issued (see `invoices/store.ts`), and any
+    // credit notes against it. The PDFs are only served through the
+    // authenticated `/account/...` routes, never linked from here.
     invoiceNumber: null,
+    creditNoteNumbers: [],
     refundedAmount: 0,
     orderId: null,
     // Only print orders have a fulfillment leg to report on; for everything else
@@ -408,8 +409,14 @@ export interface AdminPaymentRecord {
   stripePaymentIntentId: string | null;
   stripeChargeId: string | null;
   stripeCustomerId: string | null;
-  /** The Stripe invoice raised for this sale, once known. */
+  /** A Stripe invoice for this sale (memberships; sales before our own invoicing). */
   stripeInvoiceId: string | null;
+  /** The Checkout Session the buyer paid through (what invoices are built from). */
+  stripeSessionId: string | null;
+  /** Our own invoice for this sale, once issued (see `invoices/`). */
+  invoiceNumber: string | null;
+  /** Credit notes issued against that invoice, oldest first. */
+  creditNoteNumbers: string[];
   orderId: string | null;
   fulfillment: FulfillmentPlan | null;
   ebook: EbookFulfillment | null;
@@ -453,6 +460,11 @@ export async function getAdminPayment(paymentId: string): Promise<AdminPaymentRe
     stripeChargeId: (d.stripeChargeId as string) ?? null,
     stripeCustomerId: (d.stripeCustomerId as string) ?? null,
     stripeInvoiceId: typeof d.stripeInvoiceId === "string" ? d.stripeInvoiceId : null,
+    stripeSessionId: typeof d.stripeSessionId === "string" ? d.stripeSessionId : null,
+    invoiceNumber: typeof d.invoiceNumber === "string" ? d.invoiceNumber : null,
+    creditNoteNumbers: Array.isArray(d.creditNoteNumbers)
+      ? (d.creditNoteNumbers as unknown[]).filter((x): x is string => typeof x === "string")
+      : [],
     orderId: (d.orderId as string) ?? null,
     fulfillment: (d.fulfillment as FulfillmentPlan) ?? null,
     ebook: (d.ebook as EbookFulfillment) ?? null,
@@ -922,8 +934,6 @@ export interface UpdatePaymentArgs {
   stripePaymentIntentId?: string;
   stripeChargeId?: string;
   stripeCustomerId?: string;
-  /** The Stripe invoice raised for the sale: id (admin-only) + number (shown to the buyer). */
-  invoice?: { id: string; number: string | null };
   feeAmount?: number | null;
   netAmount?: number | null;
   orderId?: string;
@@ -951,7 +961,6 @@ export async function updatePayment(args: UpdatePaymentArgs): Promise<void> {
   if (args.receiptUrl !== undefined) userPatch.receiptUrl = args.receiptUrl;
   if (args.refundedAmount !== undefined) userPatch.refundedAmount = args.refundedAmount;
   if (args.orderId !== undefined) userPatch.orderId = args.orderId;
-  if (args.invoice) userPatch.invoiceNumber = args.invoice.number;
   if (args.fulfillmentState !== undefined) {
     userPatch.fulfillmentState = args.fulfillmentState;
     // Reaching a good state clears whatever the last failure told the customer.
@@ -969,7 +978,6 @@ export async function updatePayment(args: UpdatePaymentArgs): Promise<void> {
   if (args.stripePaymentIntentId !== undefined) adminPatch.stripePaymentIntentId = args.stripePaymentIntentId;
   if (args.stripeChargeId !== undefined) adminPatch.stripeChargeId = args.stripeChargeId;
   if (args.stripeCustomerId !== undefined) adminPatch.stripeCustomerId = args.stripeCustomerId;
-  if (args.invoice) adminPatch.stripeInvoiceId = args.invoice.id;
   if (args.feeAmount !== undefined) adminPatch.feeAmount = args.feeAmount;
   if (args.netAmount !== undefined) adminPatch.netAmount = args.netAmount;
   if (args.billingCountry) adminPatch.billingCountry = args.billingCountry;

@@ -392,6 +392,8 @@ export const DATA_STORE_COVERAGE: Record<string, StoreCoverage> = {
   "kv:project:": { section: "book" },
   "kv:guide:": { section: "transcript" },
   "kv:settings": { skip: "User-level app settings, not about one book." },
+  invoices: { skip: "Invoices and credit notes belong to a payment (Admin → Invoices), not to a book's state." },
+  invoiceCounters: { skip: "Running invoice numbers per series; bookkeeping, not about one book." },
   "kv:projects": { skip: "Legacy pre-split project list; migrated away and no longer written." },
   "kv:models:": { skip: "Cached model discovery per provider." },
   "kv:library-order": { skip: "The user's shelf ordering across all books." },
