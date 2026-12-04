@@ -1,6 +1,7 @@
 "use client";
 
 import gsap from "gsap";
+import { Flip } from "gsap/Flip";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useGSAP } from "@gsap/react";
 
@@ -16,7 +17,7 @@ import { useGSAP } from "@gsap/react";
  *   - `prefers-reduced-motion: reduce` renders immediately in its final state.
  */
 if (typeof window !== "undefined") {
-  gsap.registerPlugin(ScrollTrigger, useGSAP);
+  gsap.registerPlugin(ScrollTrigger, Flip, useGSAP);
 }
 
 export const GSAP_BREAKPOINTS = {
@@ -33,4 +34,4 @@ export function prefersReducedMotion(): boolean {
   );
 }
 
-export { gsap, ScrollTrigger, useGSAP };
+export { gsap, Flip, ScrollTrigger, useGSAP };
