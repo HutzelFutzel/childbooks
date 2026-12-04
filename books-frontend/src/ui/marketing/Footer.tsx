@@ -1,4 +1,5 @@
 import { legalHref, visibleLegalLinks, type LegalConfig } from "../../core/config/legal";
+import messages from "../../../messages/en.json";
 import { getLandingFooterLinks } from "../../server/landingPages";
 import { getBrandingConfig } from "../../server/branding";
 import { LastPageFooter, type FooterChapter } from "./footer/LastPageFooter";
@@ -49,6 +50,11 @@ export async function Footer({
   const legalLinks = legal
     ? visibleLegalLinks(legal, "footer").map((l) => ({ id: l.id, url: legalHref(l), label: l.label }))
     : [];
+  // § 312k BGB: subscriptions are sold online, so "Cancel contracts here" must
+  // be permanently and easily reachable, without a login. Shown with EU mode.
+  if (legal?.euMode) {
+    legalLinks.push({ id: "cancel-contracts", url: "/cancel", label: messages.contracts.footerLink });
+  }
   const chapters =
     landingLinks.length > 0
       ? [...CHAPTERS, { title: "Storybook ideas", links: landingLinks }]

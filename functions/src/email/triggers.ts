@@ -8,7 +8,9 @@
  * money/reward flow that produced it.
  */
 import { getAuth } from "firebase-admin/auth";
-import { getSeoConfig } from "../appConfig";
+import { getLegalConfig, getSeoConfig } from "../appConfig";
+import { getAdminPayment } from "../payments";
+import { legalAbsoluteUrl, liveLegalLinkByRole } from "../../../books-frontend/src/core/config/legal";
 import { sendTemplatedEmail, type SendTemplateResult } from "./service";
 
 /**
@@ -115,10 +117,20 @@ export async function sendOrderConfirmationEmail(args: {
    */
   resend?: boolean;
 }): Promise<SendTemplateResult> {
+  // Printed books are personalised, so excluded from the right of withdrawal
+  // (§ 312g(2) no. 1 BGB). Said in the confirmation once the EU rules are on.
+  const withdrawal = await withdrawalNotice();
   return sendTemplatedEmail({
     templateId: "order_confirmation",
     uid: args.uid,
-    vars: { orderRef: args.orderRef, itemLabel: args.itemLabel, orderUrl: args.orderUrl },
+    vars: {
+      orderRef: args.orderRef,
+      itemLabel: args.itemLabel,
+      orderUrl: args.orderUrl,
+      ...(withdrawal.euMode
+        ? { withdrawalExcluded: true, ...(withdrawal.url ? { withdrawalUrl: withdrawal.url } : {}) }
+        : {}),
+    },
     dedupeKey: args.resend ? `${args.paymentId}_resend_${Date.now()}` : args.paymentId,
   });
 }
@@ -396,6 +408,79 @@ export async function sendSubscriptionCancelledEmail(args: {
     uid: args.uid,
     vars: { planName: args.planName, endDate: args.endDate },
     dedupeKey: `${args.subscriptionId}_cancel`,
+  });
+}
+
+/** The site origin emails link to. */
+async function siteOrigin(): Promise<string> {
+  try {
+    const seo = await getSeoConfig();
+    return (seo.siteUrl || "https://childbook.studio").replace(/\/+$/, "");
+  } catch {
+    return "https://childbook.studio";
+  }
+}
+
+/** EU mode, and the live withdrawal notice's absolute URL (if published). */
+async function withdrawalNotice(): Promise<{ euMode: boolean; url: string | null }> {
+  try {
+    const [legal, origin] = await Promise.all([getLegalConfig(), siteOrigin()]);
+    const link = liveLegalLinkByRole(legal, "withdrawal");
+    return { euMode: legal.euMode, url: link ? legalAbsoluteUrl(link, origin) : null };
+  } catch {
+    return { euMode: false, url: null };
+  }
+}
+
+function formatMoney(amount: number, currency: string): string {
+  try {
+    return new Intl.NumberFormat("en-GB", { style: "currency", currency }).format(amount);
+  } catch {
+    return `${amount.toFixed(2)} ${currency}`;
+  }
+}
+
+/** "4 Dec 2026, 14:03 UTC" — unambiguous across locales, for legal records. */
+export function formatLegalTimestamp(ms: number): string {
+  return `${new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+    timeZone: "UTC",
+  }).format(new Date(ms))} UTC`;
+}
+
+/**
+ * The contract confirmation for a paid ebook (§ 312f(3) BGB), restating the
+ * § 356(5) BGB consent when it was given. Once per payment.
+ */
+export async function sendEbookPurchaseEmail(args: { paymentId: string }): Promise<SendTemplateResult> {
+  const payment = await getAdminPayment(args.paymentId);
+  if (!payment || payment.kind !== "ebook" || payment.amount <= 0) {
+    return { ok: false, skipped: "no_recipient" };
+  }
+  const [origin, withdrawal] = await Promise.all([siteOrigin(), withdrawalNotice()]);
+  const waiver = payment.digitalWaiver;
+  return sendTemplatedEmail({
+    templateId: "ebook_purchase_confirmation",
+    uid: payment.ownerUid,
+    vars: {
+      title: payment.ebook?.title || "Your book",
+      amount: formatMoney(payment.amount, payment.currency),
+      paymentRef: payment.id.slice(0, 8),
+      downloadsUrl: `${origin}/account`,
+      ...(waiver?.accepted
+        ? {
+            waiverAt: formatLegalTimestamp(waiver.acceptedAt),
+            waiverTextVersion: waiver.textVersion,
+            ...(withdrawal.url ? { withdrawalUrl: withdrawal.url } : {}),
+          }
+        : {}),
+    },
+    dedupeKey: args.paymentId,
   });
 }
 

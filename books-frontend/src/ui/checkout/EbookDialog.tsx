@@ -34,6 +34,10 @@ import { BookMockup } from "../components/BookMockup";
 import { Card, CardBody, CardHeader, CardTitle } from "../components/Card";
 import type { DesignPage } from "../design/designInit";
 import { notify } from "../lib/notify";
+import { DIGITAL_WAIVER_TEXT_VERSION } from "../../core/config/consumerLaw";
+import { useShipCountry } from "../hooks/useShipCountry";
+import { useLegalT } from "../i18n/legalT";
+import { BindingOrderNote, DigitalWaiverCheckbox, useEuConsumerRules } from "./ConsumerLawNotices";
 
 type Phase = "quote" | "ready" | "rendering" | "redirecting";
 
@@ -82,6 +86,18 @@ export function EbookCheckout({
   const [pricing, setPricing] = useState(false);
   // Something to pay for at all: not owned, not covered by the plan, not free.
   const payable = Boolean(quote && quote.enabled && !quote.owned && !quote.included && quote.price > 0);
+  const { t: legalT, locale: legalLocale } = useLegalT();
+  // § 356(5) BGB: an EU buyer must expressly agree to immediate delivery and
+  // acknowledge losing the right of withdrawal before paying for the ebook.
+  // The server enforces the same rule; when it knows better (`waiver_required`)
+  // the box appears even if this browser's guess said otherwise.
+  const { detected: detectedCountry } = useShipCountry();
+  const euRules = useEuConsumerRules(detectedCountry);
+  const [serverWantsWaiver, setServerWantsWaiver] = useState(false);
+  const waiverNeeded = payable && (euRules || serverWantsWaiver);
+  const [waiverAccepted, setWaiverAccepted] = useState(false);
+  const [waiverNudge, setWaiverNudge] = useState(false);
+  const buyLabel = legalT("checkout.legal.buyNow");
   const priceQuote = quote?.priceQuote ?? null;
   // What is charged is the server's quote — the browser adds and subtracts nothing.
   const due = priceQuote ? fromMinorUnits(priceQuote.lines.totalMinor, priceQuote.lines.currency) : (quote?.price ?? 0);
@@ -172,6 +188,10 @@ export function EbookCheckout({
    * the second copy is byte-identical to the first.
    */
   async function buy() {
+    if (waiverNeeded && !waiverAccepted) {
+      setWaiverNudge(true);
+      return;
+    }
     const run = ++runRef.current;
     setError(null);
     setPhase("rendering");
@@ -217,6 +237,10 @@ export function EbookCheckout({
         // The quote being paid, and the code it applied. A free grant has neither.
         quoteId: free ? undefined : priceQuote?.quoteId,
         couponCode: free ? undefined : (priceQuote?.discount?.code ?? undefined),
+        digitalWaiver:
+          !free && waiverAccepted
+            ? { accepted: true, textVersion: DIGITAL_WAIVER_TEXT_VERSION, locale: legalLocale }
+            : undefined,
       });
       if (runRef.current !== run) return;
       if ("granted" in result) {
@@ -238,6 +262,10 @@ export function EbookCheckout({
       // The price the customer approved no longer holds: show the new one before
       // anything is charged.
       if (err instanceof CheckoutPriceChangedError) setRefresh((n) => n + 1);
+      if (err instanceof Error && (err as { code?: string }).code === "waiver_required") {
+        setServerWantsWaiver(true);
+        setWaiverNudge(true);
+      }
     }
   }
 
@@ -454,6 +482,17 @@ export function EbookCheckout({
               )}
               {error && quote && <p className="text-xs leading-relaxed text-rose-600">{error}</p>}
 
+              {waiverNeeded && !quote?.owned && (
+                <DigitalWaiverCheckbox
+                  checked={waiverAccepted}
+                  onChange={(v) => {
+                    setWaiverAccepted(v);
+                    if (v) setWaiverNudge(false);
+                  }}
+                  showRequired={waiverNudge}
+                />
+              )}
+
               {quote?.owned ? (
                 <Button
                   className="w-full"
@@ -469,7 +508,7 @@ export function EbookCheckout({
                   className="w-full"
                   size="lg"
                   loading={busy}
-                  disabled={!priceReady}
+                  disabled={!priceReady || (waiverNeeded && !waiverAccepted && !busy)}
                   onClick={() => void buy()}
                 >
                   {busy
@@ -477,7 +516,7 @@ export function EbookCheckout({
                     : quote.included
                       ? "Add to Downloads"
                       : priceReady
-                        ? `Continue to payment · ${money(due, quote.currency)}`
+                        ? legalT("checkout.legal.buyNowPrice", { price: money(due, quote.currency) })
                         : "Updating price…"}
                 </Button>
               ) : (
@@ -494,6 +533,7 @@ export function EbookCheckout({
                     ? "No payment is needed."
                     : "Stripe securely handles payment. Your download unlocks right after purchase."}
               </p>
+              {payable && <BindingOrderNote button={buyLabel} />}
             </CardBody>
           </Card>
         </aside>

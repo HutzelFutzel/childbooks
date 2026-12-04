@@ -61,6 +61,7 @@ import {
 } from "./stripe";
 import { registerEmailWebhookRoute } from "./email/webhook";
 import { registerContactAdminRoutes, registerContactRoutes } from "./contact/routes";
+import { registerConsumerRightsPublicRoutes, registerConsumerRightsUserRoutes } from "./consumerRights";
 import { registerBlogRoutes } from "./blog";
 import { registerLegalTextRoutes } from "./legalTexts";
 import { registerBlogStatsAdminRoutes, registerBlogTrackingRoute } from "./blogStats";
@@ -145,6 +146,11 @@ export function createApp(): Express {
   // before the auth guards so visitors can reach it; `attachUser` still ran, so
   // a signed-in sender is identified without requiring a session.
   registerContactRoutes(app);
+
+  // "Cancel contracts here" (§ 312k BGB) / "Withdraw from contract" (§ 356a
+  // BGB): must work WITHOUT a login, so registered before the auth guards.
+  // Rate-limited; a signed-in caller is still identified by `attachUser`.
+  registerConsumerRightsPublicRoutes(app);
 
   // Landing-page customer-story translations: a visitor's language asks for the
   // ones still missing. Tokenless like the contact form (rate-limited, accepts
@@ -270,6 +276,7 @@ export function createApp(): Express {
   registerGuideAnalysisRoutes(app);
   registerAdminLogRoutes(app);
   registerStripeUserRoutes(app);
+  registerConsumerRightsUserRoutes(app);
   registerStripeAdminRoutes(app);
   registerReferralUserRoutes(app);
   registerCampaignUserRoutes(app);

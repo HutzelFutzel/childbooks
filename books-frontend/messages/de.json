@@ -489,6 +489,18 @@
           "detail": "Wir konnten dieses Buch nicht in den Druck geben. Unser Team ist informiert und meldet sich wegen Nachdruck oder Erstattung. Es wird nichts doppelt berechnet."
         }
       }
+    },
+    "legal": {
+      "buyNow": "Zahlungspflichtig bestellen",
+      "buyNowPrice": "Zahlungspflichtig bestellen · {price}",
+      "subscribeNow": "Zahlungspflichtig abonnieren",
+      "digitalWaiver": "Ich stimme ausdrücklich zu, dass vor Ablauf der Widerrufsfrist mit der Bereitstellung des E-Books begonnen wird. Mir ist bekannt, dass ich mit Beginn der Bereitstellung mein Widerrufsrecht verliere.",
+      "digitalWaiverRequired": "Bitte setze oben das Häkchen, um fortzufahren.",
+      "withdrawalLink": "Widerrufsbelehrung",
+      "termsLink": "AGB",
+      "personalisedNote": "Dein Buch wird nach deinen individuellen Vorgaben gedruckt. Deshalb besteht kein gesetzliches Widerrufsrecht.",
+      "bindingOrderNote": "Mit „{button}“ gelangst du zur sicheren Zahlung, wo du eine verbindliche, zahlungspflichtige Bestellung abgibst.",
+      "termsApply": "Es gelten unsere <terms>AGB</terms>."
     }
   },
   "consent": {
@@ -1484,6 +1496,43 @@
       "waiting": "Noch nicht gezeichnet",
       "drawingNow": "Wird gezeichnet",
       "empty": "Noch nichts geändert."
+    }
+  },
+  "contracts": {
+    "footerLink": "Verträge hier kündigen",
+    "pageTitle": "Vertrag kündigen oder widerrufen",
+    "pageIntro": "Mit diesem Formular kannst du ein Abo kündigen oder einen Kauf widerrufen, für den noch ein Widerrufsrecht besteht. Eine Anmeldung ist nicht nötig. Du erhältst per E-Mail eine Bestätigung mit Datum und Uhrzeit des Eingangs deiner Erklärung.",
+    "typeLabel": "Was möchtest du tun?",
+    "typeCancel": "Vertrag kündigen (z. B. ein Abo)",
+    "typeWithdraw": "Vertrag widerrufen",
+    "modeLabel": "Art der Kündigung",
+    "modeOrdinary": "Ordentliche Kündigung",
+    "modeExtraordinary": "Außerordentliche Kündigung (aus wichtigem Grund)",
+    "reasonLabel": "Grund für die außerordentliche Kündigung",
+    "nameLabel": "Dein Name",
+    "emailLabel": "E-Mail-Adresse für die Bestätigung",
+    "contractLabel": "Welcher Vertrag?",
+    "contractHint": "Zum Beispiel der Name des Tarifs, eine Bestell- oder Zahlungsnummer oder die E-Mail-Adresse deines Kontos.",
+    "endDateLabel": "Vertrag beenden",
+    "endDateEarliest": "Zum nächstmöglichen Zeitpunkt",
+    "endDateOn": "Zu einem bestimmten Datum",
+    "submitCancel": "Jetzt kündigen",
+    "submitWithdraw": "Widerruf bestätigen",
+    "sending": "Wird gesendet…",
+    "doneTitle": "Deine Erklärung ist bei uns eingegangen",
+    "doneBody": "Eingegangen am {receivedAt}. Referenz: {ref}. Eine Bestätigung ist unterwegs an {email}.",
+    "error": "Deine Erklärung konnte nicht gesendet werden. Bitte versuche es erneut oder schreib uns eine E-Mail – deine Erklärung ist so oder so wirksam.",
+    "account": {
+      "withdraw": "Vertrag widerrufen",
+      "withdrawTitle": "Diesen Vertrag widerrufen?",
+      "withdrawBody": "Du kannst „{description}“ bis zum {deadline} widerrufen. Wir erstatten deine Zahlung innerhalb von 14 Tagen nach Eingang des Widerrufs.",
+      "confirm": "Widerruf bestätigen",
+      "keep": "Vertrag behalten",
+      "sending": "Wird gesendet…",
+      "done": "Widerruf eingegangen am {receivedAt}. Wir haben dir eine Bestätigung per E-Mail geschickt.",
+      "withdrawn": "Widerruf eingegangen",
+      "error": "Dein Widerruf konnte nicht gespeichert werden. Bitte versuche es erneut oder nutze das Formular unter /cancel.",
+      "otherContracts": "Abo kündigen oder einen anderen Vertrag widerrufen"
     }
   }
 }

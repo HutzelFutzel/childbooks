@@ -6,6 +6,7 @@ import { useAppConfigStore } from "../../../state/appConfigStore";
 import { useConsentStore } from "../../../state/consentStore";
 import { useSupportUiStore } from "../../../state/supportUiStore";
 import { legalHref, visibleLegalLinks } from "../../../core/config/legal";
+import { useLegalT } from "../../i18n/legalT";
 import { PanelDivider, PanelFoot, PanelHead, PanelRow, PanelSection } from "./panel";
 
 /**
@@ -19,6 +20,7 @@ export function HelpMenu({ close, workspace }: { close: () => void; workspace: b
   const cookieEnabled = useAppConfigStore((s) => s.cookieConfig.enabled);
   const openPreferences = useConsentStore((s) => s.openPreferences);
   const links = visibleLegalLinks(legal, "footer");
+  const { t } = useLegalT();
   const pathname = usePathname();
 
   return (
@@ -62,6 +64,11 @@ export function HelpMenu({ close, workspace }: { close: () => void; workspace: b
               {l.label}
             </a>
           ))}
+          {legal.euMode && (
+            <a href="/cancel" target="_blank" rel="noreferrer" onClick={close} className="transition hover:text-ink-900">
+              {t("contracts.footerLink")}
+            </a>
+          )}
           {cookieEnabled && (
             <button
               type="button"

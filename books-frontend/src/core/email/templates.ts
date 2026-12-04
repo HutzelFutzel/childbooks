@@ -42,6 +42,15 @@ function assemble(
   };
 }
 
+const WITHDRAWAL_EXCLUDED =
+  "Your book is printed to your own specifications, so it is excluded from the statutory right of withdrawal (§ 312g(2) no. 1 BGB).";
+
+function withdrawalExcludedHtml(url?: string): string {
+  return `${escapeHtml(WITHDRAWAL_EXCLUDED)}${
+    url ? ` <a href="${escapeHtml(url)}">Right of withdrawal</a>` : ""
+  }`;
+}
+
 function sparks(n: number): string {
   return `${n.toLocaleString("en-US")} Spark${n === 1 ? "" : "s"}`;
 }
@@ -91,9 +100,85 @@ export const RENDERERS: { [Id in keyof EmailTemplateVarsMap]: TemplateRenderer<I
       ),
       paragraph("We'll email you again as soon as it ships."),
       button("View your order", orderUrl, ctx.brand),
-    ].join("\n");
-    const text = `${greeting(vars.name)}\n\nYour order is confirmed.\n${vars.itemLabel}\nOrder reference: ${vars.orderRef}\n\nView your order: ${orderUrl}`;
+      vars.withdrawalExcluded ? paragraph(withdrawalExcludedHtml(vars.withdrawalUrl)) : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
+    const text = `${greeting(vars.name)}\n\nYour order is confirmed.\n${vars.itemLabel}\nOrder reference: ${vars.orderRef}\n\nView your order: ${orderUrl}${
+      vars.withdrawalExcluded ? `\n\n${WITHDRAWAL_EXCLUDED}${vars.withdrawalUrl ? ` ${vars.withdrawalUrl}` : ""}` : ""
+    }`;
     return assemble(ctx, subject, "Your order is confirmed", body, text);
+  },
+
+  ebook_purchase_confirmation: (vars, ctx) => {
+    const subject = `Your ${ctx.brand.brandName} ebook: ${vars.title}`;
+    const downloadsUrl = vars.downloadsUrl ?? `${ctx.brand.siteUrl}/account`;
+    const waiver = vars.waiverAt
+      ? `Before paying, on ${vars.waiverAt}, you expressly agreed that we begin delivering the ebook before the withdrawal period ends, and acknowledged that you lose your right of withdrawal once delivery has begun. Delivery has begun, so the right of withdrawal has ended (§ 356(5) BGB).`
+      : "";
+    const body = [
+      heading("Thank you for your purchase", ctx.brand),
+      paragraph(`${greeting(vars.name)} your ebook is ready to download.`),
+      calloutBox(
+        `<strong>${escapeHtml(vars.title)}</strong> — digital edition (PDF)<br/>Total paid: <strong>${escapeHtml(
+          vars.amount,
+        )}</strong><br/>Reference: <strong>${escapeHtml(vars.paymentRef)}</strong>`,
+        ctx.brand,
+      ),
+      button("Download your ebook", downloadsUrl, ctx.brand),
+      waiver
+        ? paragraph(
+            `${escapeHtml(waiver)}${
+              vars.withdrawalUrl
+                ? ` <a href="${escapeHtml(vars.withdrawalUrl)}">Right of withdrawal</a>`
+                : ""
+            }`,
+          )
+        : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
+    const text = `${greeting(vars.name)}\n\nThank you for your purchase.\n${vars.title} — digital edition (PDF)\nTotal paid: ${vars.amount}\nReference: ${vars.paymentRef}\n\nDownload: ${downloadsUrl}${
+      waiver ? `\n\n${waiver}${vars.withdrawalUrl ? `\nRight of withdrawal: ${vars.withdrawalUrl}` : ""}` : ""
+    }`;
+    return assemble(ctx, subject, "Your ebook is ready", body, text);
+  },
+
+  contract_declaration_received: (vars, ctx) => {
+    const cancel = vars.type === "cancel";
+    const what = cancel ? "cancellation" : "withdrawal";
+    const subject = cancel
+      ? `We've received your cancellation (${vars.ref})`
+      : `We've received your withdrawal (${vars.ref})`;
+    const rows: [string, string][] = [
+      ["Declaration", cancel ? `Cancellation (${vars.mode === "extraordinary" ? "extraordinary" : "ordinary"})` : "Withdrawal from the contract"],
+      ["Contract", vars.contract],
+      ...(cancel && vars.mode === "extraordinary" && vars.reason ? ([["Reason", vars.reason]] as [string, string][]) : []),
+      ...(cancel && vars.endDate ? ([["End the contract", vars.endDate]] as [string, string][]) : []),
+      ...(vars.effectiveOn ? ([["Takes effect on", vars.effectiveOn]] as [string, string][]) : []),
+      ["Received", vars.receivedAt],
+      ["Reference", vars.ref],
+    ];
+    const body = [
+      heading(cancel ? "Your cancellation is confirmed" : "Your withdrawal is confirmed", ctx.brand),
+      paragraph(`${greeting(vars.name)} we have received your ${what}. Here is what you sent us:`),
+      calloutBox(
+        rows.map(([k, v]) => `${escapeHtml(k)}: <strong>${escapeHtml(v)}</strong>`).join("<br/>"),
+        ctx.brand,
+      ),
+      paragraph(
+        cancel
+          ? vars.effectiveOn
+            ? "No further payments will be taken after the date above."
+            : "We'll confirm the date your contract ends once we've matched it to your account."
+          : "We'll refund your payment within 14 days of receiving your withdrawal, using the payment method you paid with.",
+      ),
+      paragraph("Please keep this email as your record. Just reply if anything here looks wrong."),
+    ].join("\n");
+    const text = `${greeting(vars.name)}\n\nWe have received your ${what}.\n\n${rows
+      .map(([k, v]) => `${k}: ${v}`)
+      .join("\n")}\n\nPlease keep this email as your record.`;
+    return assemble(ctx, subject, cancel ? "Cancellation received" : "Withdrawal received", body, text);
   },
 
   order_shipped: (vars, ctx) => {

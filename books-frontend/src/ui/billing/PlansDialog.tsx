@@ -13,6 +13,7 @@ import { findPublicPlanByPriceId, type BillingInterval, type PublicPlan } from "
 import { ebookPlanPrice, type EbookSettings } from "../../core/config/products";
 import { fmtMoney } from "../admin/tabs/products/parts";
 import { CouponField } from "../checkout/CouponField";
+import { useLegalT } from "../i18n/legalT";
 
 /** Selling-point bullets derived from a plan's entitlements + grant. */
 function planPerks(
@@ -68,6 +69,7 @@ export function PlansDialog() {
 
 /** Route-friendly memberships body shared with the legacy modal. */
 export function PlansContent() {
+  const { t: legalT } = useLegalT();
   const plans = useAppConfigStore((s) => s.plans.plans);
   const configLoaded = useAppConfigStore((s) => s.loaded);
   const baseCurrency = useAppConfigStore((s) => s.pricingSettings.baseCurrency);
@@ -249,7 +251,9 @@ export function PlansContent() {
                         // server enforces this too — a second Checkout is refused.
                         onClick={() => (currentPlan && !currentPlan.isFree ? void manage() : void subscribe(plan))}
                       >
-                        {currentPlan && !currentPlan.isFree ? "Switch in billing portal" : `Choose ${plan.name}`}
+                        {currentPlan && !currentPlan.isFree
+                          ? "Switch in billing portal"
+                          : `${legalT("checkout.legal.subscribeNow")} · ${plan.name}`}
                       </Button>
                     )}
                   </div>
