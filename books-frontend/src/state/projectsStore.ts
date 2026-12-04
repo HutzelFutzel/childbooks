@@ -64,6 +64,7 @@ import { reconcilePageWords, repairPageWords } from "../core/book/pageWordsGate"
 import { reconcileCoverWords } from "../core/book/coverWordsGate";
 import { likenessPhotosOf } from "../core/guide/portrait";
 import { reconcilePendingLooks } from "../core/guide/pending";
+import { withoutStackedStoryGuesses } from "../core/guide/lookNotes";
 import { getRepos } from "./repos";
 import { forgetProjectRemote, touchProjectRemote } from "../platform/aiClient";
 import { guestArrivalSummary } from "../platform/acquisition";
@@ -1080,7 +1081,8 @@ export const useProjectsStore = create<ProjectsState>((set, get) => ({
   async patchCurrent(mutator) {
     // Looks held for somebody who was not in the book yet are attached the moment they are:
     // after every change to the book, so no caller has to remember to.
-    await mutateCurrent(get, set, (p) => reconcilePendingLooks(mutator(p)));
+    // Looks stacked on a story guess by older versions are repaired the same way (`withoutStackedStoryGuesses`).
+    await mutateCurrent(get, set, (p) => withoutStackedStoryGuesses(reconcilePendingLooks(mutator(p))));
   },
 
   async gcUnreferencedBlobs(ids) {
@@ -1406,7 +1408,7 @@ const drafts = new Map<string, DraftBook>();
  */
 function draftFingerprint(project: Project): string {
   const { updatedAt, createdAt, rev, design, authoringState, ...rest } = project;
-  const { seenAt, sparksNoticeAt, lockedAt, ...authoring } = authoringState ?? {};
+  const { seenAt, sparksNoticeAt, lockedAt, looksCheckedAt, ...authoring } = authoringState ?? {};
   return JSON.stringify({ ...rest, authoring });
 }
 

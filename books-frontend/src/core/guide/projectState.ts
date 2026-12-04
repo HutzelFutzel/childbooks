@@ -261,6 +261,7 @@ export function normalizeStudioAuthoringState(input: unknown): StudioAuthoringSt
     version: 1 as const,
     entry: ENTRIES.includes(raw.entry as GuideEntry) ? raw.entry : undefined,
     sparksNoticeAt: time(raw.sparksNoticeAt),
+    looksCheckedAt: time(raw.looksCheckedAt),
     portraits: portraits && Object.keys(portraits).length > 0 ? portraits : undefined,
     changeLog: normalizeChangeLog(raw.changeLog),
     styleSourceArt: sourceArtRefs(raw.styleSourceArt),

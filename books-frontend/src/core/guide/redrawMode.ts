@@ -106,13 +106,15 @@ export function asksForRedraw(message: string): boolean {
 }
 
 /** What a person is, apart from their age: another kind of being is another picture. */
-type Being = { kind: string; species: string; bodyPlan: string };
+type Being = { kind: string; species: string; bodyPlan: string; gender: string };
 
 function beingOfMember(member: StoryCastMember): Being {
   return {
     kind: member.kind && member.kind !== "person" ? member.kind : "",
     species: member.kind && member.kind !== "person" ? (member.species?.trim() ?? "") : "",
     bodyPlan: member.bodyPlan && member.bodyPlan !== "bipedal" ? member.bodyPlan : "",
+    // A boy drawn as a girl is not a change to that picture: it is drawn anew.
+    gender: member.gender ?? "",
   };
 }
 
@@ -125,7 +127,7 @@ function drawnPerson(image: PortraitImage): { being: Being; age: AgeParts } | nu
     const drawn = JSON.parse(image.inputs.subjectSignature) as Record<string, unknown>;
     const text = (value: unknown) => (typeof value === "string" ? value : "");
     return {
-      being: { kind: text(drawn.kind), species: text(drawn.species), bodyPlan: text(drawn.bodyPlan) },
+      being: { kind: text(drawn.kind), species: text(drawn.species), bodyPlan: text(drawn.bodyPlan), gender: text(drawn.gender) },
       age: ageOfSignature(drawn),
     };
   } catch {

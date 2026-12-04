@@ -34,6 +34,7 @@ import {
   withGuideSkips,
   MAX_GUIDE_MESSAGES,
   type GuideSession,
+  mergeGuideSessions,
 } from "../books-frontend/src/core/guide/session";
 import { withGuidedBriefIfMissing } from "../books-frontend/src/core/story/brief";
 import { GUIDE_BOOK_STATES } from "./guide-engine-invariants";
@@ -293,6 +294,29 @@ for (const input of junk) {
   if (guideTranscriptWindow(long, 8).length !== 8) fail("The transcript window ignored its size.");
   cases += 1;
   if (guideTranscriptWindow(long, 8)[7]?.text !== "m49") fail("The transcript window kept the wrong end.");
+}
+
+// --- Two tabs, one transcript ------------------------------------------------
+{
+  // Tab A loaded the opening; tab B then said who is in the book; tab A saves later.
+  const at = (text: string, role: "reader" | "guide", time: number) => ({ ...guideMessage(role, text), at: time });
+  const opening = at("Hi!", "guide", 1);
+  const tabB = at("Nile is 2.5", "reader", 2);
+  const tabA = at("What is the blue box?", "reader", 3);
+  const stored = { ...createGuideSession(), messages: [opening, tabB] };
+  const mine = { ...createGuideSession(), messages: [opening, tabA] };
+  const merged = mergeGuideSessions(stored, mine, new Set([opening.id, tabA.id]));
+  cases += 1;
+  if (merged.messages.map((m) => m.text).join("|") !== "Hi!|Nile is 2.5|What is the blue box?") {
+    fail(`Saving from one tab erased or misordered another tab's messages: ${merged.messages.map((m) => m.text).join("|")}`);
+  }
+  // A message this tab removed (a failed line sent again) stays removed.
+  const failed = at("send me", "reader", 4);
+  const afterRetry = mergeGuideSessions({ ...createGuideSession(), messages: [opening, failed] }, { ...createGuideSession(), messages: [opening] }, new Set([opening.id, failed.id]));
+  cases += 1;
+  if (afterRetry.messages.some((m) => m.id === failed.id)) fail("A message removed in this tab came back from storage.");
+  cases += 1;
+  if (mergeGuideSessions(mine, mine, new Set()) !== mine) fail("Merging a transcript with itself changed it.");
 }
 
 // --- Report -----------------------------------------------------------------

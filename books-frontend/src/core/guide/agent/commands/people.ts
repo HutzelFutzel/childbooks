@@ -1,7 +1,7 @@
 /** Skills for the people in the book and the places and things that get drawn. */
 import { briefOf, namedCast, newCastMember } from "../../../story/brief";
-import type { CastKind, CastRelation, CastRelationType, Project, StoryCastMember } from "../../../types";
-import { CAST_KINDS, CAST_KIND_SPECS, castKindPhrase, isCastKind, missingDetails } from "../../../story/castKinds";
+import { CAST_GENDERS, type CastGender, type CastKind, type CastRelation, type CastRelationType, type Project, type StoryCastMember } from "../../../types";
+import { CAST_KINDS, CAST_KIND_SPECS, castKindPhrase, isCastKind, isPerson, missingDetails } from "../../../story/castKinds";
 import {
   CAST_RELATION_TYPES,
   relationChip,
@@ -31,7 +31,7 @@ import { withPendingLook, withoutPendingLook } from "../../pending";
 import { authoringOf, withAuthoring } from "../../projectState";
 import type { GuideTarget } from "../../target";
 import { peopleWithoutPortrait } from "../requirements";
-import { castOf, countMentions, foldName, resolveAnchor, resolvePerson } from "../resolve";
+import { castOf, countMentions, foldName, resolveAnchor, resolveGroup, resolvePerson } from "../resolve";
 import { storyOf } from "../../../book/pagePlan";
 import type { CommandDef, CommandResult, Impact } from "../types";
 import {
@@ -123,6 +123,42 @@ function lookChange(project: Project, member: StoryCastMember, change: string, r
   };
 }
 
+/**
+ * One look said about a group ("we all have pale skin", "the twins are blond"):
+ * written onto every person in it, each on their own plate. Pets, toys and creatures are not
+ * people, so a skin tone or a haircut is not theirs. A portrait already drawn
+ * keeps the look as its note and goes out of date, so the next drawing has it.
+ */
+function groupLookChange(project: Project, group: readonly StoryCastMember[], change: string): CommandResult {
+  const noted = visualChange(change);
+  const people = group.filter(isPerson);
+  if (!noted || people.length === 0) return { kind: "noop", beat: beat("alreadyThat") };
+  let next = project;
+  for (const member of people) {
+    const current = castOf(next).find((candidate) => candidate.id === member.id) ?? member;
+    next = currentPortrait(next, current.id)
+      ? withPersonAsk(
+          withMemberChanges(next, current.id, {
+            portraitNote: joinLook(current.portraitNote, noted, 400, [current.name, ...(current.aliases ?? [])]),
+          }),
+          current.id,
+          "look",
+        )
+      : withLookNote(next, current, noted);
+  }
+  const names = people.map((member) => member.name.trim());
+  return {
+    kind: "write",
+    project: withoutPendingLook(next, noted),
+    beat: beat("lookNoted", { names: names.join(", ") }, { mustSay: names }),
+    view: "cast",
+  };
+}
+
+function isCastGender(value: string): value is CastGender {
+  return (CAST_GENDERS as readonly string[]).includes(value);
+}
+
 function kindArg(args: Record<string, string>): { kind?: CastKind; species?: string } {
   const kind = arg(args, "kind").toLowerCase();
   const species = arg(args, "species").slice(0, 80);
@@ -161,6 +197,7 @@ export const PEOPLE_COMMANDS: CommandDef[] = [
         hint: "only when the reader says the person is nearly that age, in any language: the age they are about to reach, with age set to the one before it",
       },
       { name: "role", kind: "text", required: false, hint: "who they are to the child, like 'big sister' or 'our dog'" },
+      { name: "gender", kind: "choice", required: false, hint: "only when said (he/she, son/daughter, boy/girl); never from the name", options: [...CAST_GENDERS] },
       { name: "look", kind: "text", required: false, hint: "how they look, only if described" },
     ],
     examples: ["Add another character named Brian", "Put Grandma Rose in the book, she's 70", "Add our dog Max", "Her teddy Fluffy should be in it"],
@@ -180,11 +217,14 @@ export const PEOPLE_COMMANDS: CommandDef[] = [
       const role = arg(args, "role").slice(0, 80);
       const look = arg(args, "look").slice(0, 400);
       const kind = kindArg(args);
+      const saidGender = arg(args, "gender").toLowerCase();
+      const gender = isCastGender(saidGender) && kind.kind !== "animal" && kind.kind !== "toy" && kind.kind !== "creature" ? saidGender : undefined;
       const existing = castOf(project).find((member) => foldName(member.name) === foldName(name));
       if (existing) {
         const changes: Partial<StoryCastMember> = {
           ...(age ? age : {}),
           ...(role && role !== existing.role ? { role } : {}),
+          ...(gender && gender !== existing.gender ? { gender } : {}),
           ...kindChanges(existing, kind),
         };
         if (Object.keys(changes).length === 0 && !look) return { kind: "noop", beat: beat("alreadyThat") };
@@ -202,6 +242,7 @@ export const PEOPLE_COMMANDS: CommandDef[] = [
         ...(kind.species && kind.kind !== "person" ? { species: kind.species } : {}),
         ...(age ?? {}),
         ...(role ? { role } : {}),
+        ...(gender ? { gender } : {}),
         ...(look ? { appearance: look, lookSource: "describe" as const, appearanceFromStory: false as const } : {}),
       };
       let next = withCast(project, (cast) => [...cast.filter((m) => m.name.trim()), member]);
@@ -501,6 +542,40 @@ export const PEOPLE_COMMANDS: CommandDef[] = [
     },
   },
   {
+    id: "setPersonGender",
+    area: "people",
+    suggest: false,
+    summary:
+      "Say whether a person is a boy or a girl (a man or a woman), only as the reader said it: he/she, son/daughter, 'Aren is a boy'. Never from a name. Changing it redraws their portrait from scratch.",
+    args: [
+      { name: "person", kind: "person", required: true, hint: "who" },
+      { name: "gender", kind: "choice", required: true, hint: "male for a boy or man, female for a girl or woman", options: [...CAST_GENDERS] },
+    ],
+    examples: ["Aren is a boy", "Amira is the girl", "Leo is my son"],
+    help: "Tells me whether someone is a boy or a girl, so their portrait gets it right.",
+    requires: ["notLocked"],
+    impact: (project, args) => {
+      const found = resolvePerson(project, arg(args, "person"));
+      return found.kind === "one" ? outdates(project, found.value) : { level: "none", effects: [] };
+    },
+    run: (project, args) => {
+      const picked = personFrom(project, args);
+      if ("result" in picked) return picked.result;
+      const { member } = picked;
+      const gender = arg(args, "gender").toLowerCase();
+      if (!isCastGender(gender)) return { kind: "invalid", reason: `Unknown gender "${gender}".` };
+      if (!isPerson(member)) return { kind: "noop", beat: beat("alreadyThat") };
+      if (member.gender === gender) return { kind: "noop", beat: beat("alreadyThat") };
+      const name = member.name.trim();
+      return {
+        kind: "write",
+        project: withMemberChanges(project, member.id, { gender }),
+        beat: beat("done", undefined, { receipt: `${name}: ${gender === "male" ? "boy" : "girl"}` }),
+        view: "cast",
+      };
+    },
+  },
+  {
     id: "setPersonRole",
     area: "people",
     suggest: false, // the character card asks once per person
@@ -536,12 +611,12 @@ export const PEOPLE_COMMANDS: CommandDef[] = [
     area: "people",
     suggest: [{ id: "describePerson", relevant: whenUndescribed }],
     summary:
-      "Describe how a person looks (hair, glasses, clothes) before or instead of a photo. If a portrait is already drawn, use editPersonLook.",
+      "Describe how a person looks (hair, skin tone, glasses, clothes) before or instead of a photo. If a portrait is already drawn, use editPersonLook. When the reader says a look for everybody ('we all have pale skin', 'the whole family is blond'), call this once with person 'everyone'; for the twins, person 'the twins'; for other named people, once per person, each with their own look.",
     args: [
-      { name: "person", kind: "person", required: true, hint: "who" },
+      { name: "person", kind: "person", required: true, hint: "who; 'everyone' when the look is said for all the people in the book" },
       { name: "look", kind: "text", required: true, hint: "the description, in the reader's words" },
     ],
-    examples: ["Amanda has curly red hair and freckles", "Brian wears glasses", "Max is a small black poodle"],
+    examples: ["Amanda has curly red hair and freckles", "Brian wears glasses", "Max is a small black poodle", "We all have pale skin"],
     help: "Tells me how someone looks, so their portrait matches.",
     requires: ["notLocked"],
     impact: (project, args) => {
@@ -550,6 +625,9 @@ export const PEOPLE_COMMANDS: CommandDef[] = [
     },
     run: (project, args) => {
       const wanted = arg(args, "person");
+      // "We all have pale skin", "the twins are blond": the group's look, never held for a person called "we".
+      const group = wanted && resolvePerson(project, wanted).kind === "none" ? resolveGroup(project, wanted) : null;
+      if (group) return groupLookChange(project, group, arg(args, "look").slice(0, 400));
       const heldLook = wanted ? visualChange(arg(args, "look").slice(0, 400)) : "";
       // Said about somebody who is not in the book: held for them, never refused and never given to
       // someone else. It is attached as soon as exactly one person answers to the words used.

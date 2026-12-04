@@ -80,6 +80,40 @@ export function resolvePerson(project: Project, name: string): Resolution<StoryC
   return named;
 }
 
+/**
+ * Words that mean every person in the book, not one of them: "we all have pale
+ * skin", "everyone wears glasses", "alle haben blonde Haare". A look said this
+ * way belongs on each person; held for somebody called "everyone", it would
+ * wait for a person who never arrives and the portraits would be invented.
+ */
+const EVERYONE_WORDS = new Set([
+  "everyone", "everybody", "all", "all of them", "all of us", "them all", "us all", "we all", "they all",
+  "we", "us", "each", "each of them", "each of us", "the whole family", "whole family",
+  "the family", "family", "our family", "my family", "the people", "all the people", "everyone in the book",
+  "alle", "jeder", "jede", "wir", "wir alle", "sie alle", "uns", "die ganze familie", "ganze familie",
+  "die familie", "familie", "unsere familie", "meine familie", "alle personen",
+]);
+
+const TWINS_WORDS = new Set(["twins", "the twins", "both twins", "our twins", "my twins", "zwillinge", "die zwillinge", "beide zwillinge", "unsere zwillinge"]);
+
+/**
+ * The people a group word means, when it is not somebody's name: everyone in the
+ * book for "we all", the twins for "the twins" when the book has exactly one pair.
+ * Null when the words are not a group, or the group is not clear.
+ */
+export function resolveGroup(project: Project, words: string): StoryCastMember[] | null {
+  const key = foldName(words);
+  const cast = castOf(project);
+  if (EVERYONE_WORDS.has(key)) return cast;
+  if (TWINS_WORDS.has(key)) {
+    const pairs = (briefOf(project.config).relations ?? []).filter((relation) => relation.type === "twins");
+    if (pairs.length !== 1) return null;
+    const twins = cast.filter((member) => pairs[0]!.ids.includes(member.id));
+    return twins.length >= 2 ? twins : null;
+  }
+  return null;
+}
+
 export function resolveAnchor(project: Project, name: string): Resolution<Anchor> {
   const anchors = (project.anchors ?? []).filter((anchor) => anchor.type !== "character");
   return matchByName(name, anchors, (anchor) => [anchor.name, ...(anchor.aliasNames ?? [])]);

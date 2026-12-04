@@ -20,7 +20,9 @@ import { resolvePerson } from "../books-frontend/src/core/guide/agent/resolve";
 import { castWithAlias } from "../books-frontend/src/core/guide/aliases";
 import { DEFAULT_GUIDE_COPY, GUIDE_COPY_HELP } from "../books-frontend/src/core/guide/copy";
 import { isKinWord, kinRole } from "../books-frontend/src/core/guide/kinship";
-import { joinLook } from "../books-frontend/src/core/guide/lookNotes";
+import { joinLook, withoutStackedStoryGuesses } from "../books-frontend/src/core/guide/lookNotes";
+import { portraitInputs, portraitPrompt, portraitReferencePlan, withPortrait } from "../books-frontend/src/core/guide/portrait";
+import { createDefaultPromptsConfig } from "../books-frontend/src/core/prompts/registry";
 import { claimsUnsavedPeople, likelyPeople } from "../books-frontend/src/core/guide/mentions";
 import { applyGuidePatch, guidePatchContext } from "../books-frontend/src/core/guide/patch";
 import {
@@ -183,6 +185,90 @@ const castOfBook = (project: Project, name: string): StoryCastMember | undefined
     const moreBook = more.kind === "write" ? (more as { project: Project }).project : null;
     check(/glasses/.test(moreBook ? castOfBook(moreBook, "Papa")?.appearance ?? "" : ""), "A new detail about the same person was dropped.");
   }
+
+  // A look said for everybody goes on every person, never held for somebody called "we".
+  const household = book([member("n", "Nile", { age: 2 }), member("m", "Mama"), member("p", "Papa"), member("d", "Rex", { kind: "animal", species: "dog" })]);
+  for (const who of ["everyone", "we all", "the whole family", "alle"]) {
+    const all = GUIDE_COMMANDS.describePerson.run(household, { person: who, look: "pale skin" }, ctx);
+    const allBook = all.kind === "write" ? (all as { project: Project }).project : null;
+    check(
+      Boolean(allBook && ["Nile", "Mama", "Papa"].every((name) => /pale skin/.test(castOfBook(allBook, name)?.appearance ?? ""))),
+      `describePerson with "${who}" did not give every person the look.`,
+    );
+    check(Boolean(allBook && !castOfBook(allBook, "Rex")?.appearance), `describePerson with "${who}" gave the dog a person's look.`);
+    check(Boolean(allBook && pendingLooksOf(allBook).length === 0), `describePerson held a look for "${who}" instead of giving it.`);
+  }
+  // A look the family says replaces the one story analysis guessed; joined on, the guess would be drawn.
+  const guessed = book([member("n", "Nile", { age: 2, appearance: "curly dark hair, warm brown skin, yellow T-shirt", appearanceFromStory: true })]);
+  const said = GUIDE_COMMANDS.describePerson.run(guessed, { person: "Nile", look: "short light brown hair, big green-brown eyes, pale skin" }, ctx);
+  const saidLook = said.kind === "write" ? castOfBook((said as { project: Project }).project, "Nile")?.appearance ?? "" : "";
+  check(/pale skin/.test(saidLook) && !/curly dark|warm brown/.test(saidLook), `The family's look was joined onto the story's guess: "${saidLook}".`);
+
+  // "The twins" means the twins.
+  const withTwins = { ...book([member("n", "Nile", { age: 2 }), member("a", "Ada", { age: 4 }), member("b", "Bea", { age: 4 })]) };
+  withTwins.config = { ...withTwins.config, storyBrief: { ...briefOf(withTwins.config), relations: [{ ids: ["a", "b"], type: "twins" }] } };
+  const twinsLook = GUIDE_COMMANDS.describePerson.run(withTwins, { person: "the twins", look: "blonde hair and blue eyes" }, ctx);
+  const twinsBook = twinsLook.kind === "write" ? (twinsLook as { project: Project }).project : null;
+  check(
+    Boolean(twinsBook && /blonde/.test(castOfBook(twinsBook, "Ada")?.appearance ?? "") && /blonde/.test(castOfBook(twinsBook, "Bea")?.appearance ?? "") && !castOfBook(twinsBook, "Nile")?.appearance),
+    "describePerson with \"the twins\" did not give exactly the twins the look.",
+  );
+
+  // Gender comes from what the parent said, and reaches the analysis hints and the portrait.
+  const twinsSaid = applyGuidePatch(
+    book([member("a", "Aren"), member("b", "Amira")]),
+    { heroAges: [{ name: "Aren", age: 2, gender: "male" }, { name: "Amira", age: 2, gender: "female" }] },
+    patchContext,
+  );
+  check(castOfBook(twinsSaid.project, "Aren")?.gender === "male" && castOfBook(twinsSaid.project, "Amira")?.gender === "female", "A stated gender was not kept.");
+  const hints = castPromptLines(briefOf(twinsSaid.project.config));
+  check(/Aren \(a boy/.test(hints) && /Amira \(a girl/.test(hints), `The story analysis was not told the genders: ${hints}`);
+  const arenPortrait = portraitPrompt(twinsSaid.project, castOfBook(twinsSaid.project, "Aren")!, createDefaultPromptsConfig());
+  check(/Aren is a boy/.test(arenPortrait), "The portrait prompt did not say Aren is a boy.");
+  check(!/ is (a boy|a girl|male|female)/.test(portraitPrompt(book([member("n", "Nile", { age: 2 })]), member("n", "Nile", { age: 2 }), createDefaultPromptsConfig())), "A portrait guessed a gender nobody said.");
+  const badGender = applyGuidePatch(book([member("a", "Aren")]), { heroAges: [{ name: "Aren", age: 2, gender: "boy?" }] }, patchContext);
+  check(castOfBook(badGender.project, "Aren")?.age === 2 && !castOfBook(badGender.project, "Aren")?.gender, "A bad gender value cost the age said with it.");
+  const corrected = GUIDE_COMMANDS.setPersonGender.run(twinsSaid.project, { person: "Amira", gender: "male" }, ctx);
+  check(corrected.kind === "write" && castOfBook((corrected as { project: Project }).project, "Amira")?.gender === "male", "setPersonGender did not change the gender.");
+  const dogGender = GUIDE_COMMANDS.setPersonGender.run(book([member("d", "Rex", { kind: "animal", species: "dog" })]), { person: "Rex", gender: "male" }, ctx);
+  check(dogGender.kind === "noop", "A dog was given a person's gender.");
+
+  // Books from before the fix hold the story's guess with the family's words joined on: the guess goes.
+  const guess = "A human toddler with warm brown skin, big dark-brown eyes, and short curly black hair. He wears a sunny yellow T-shirt under teal overalls and small red sneakers.";
+  const stacked = book([
+    member("n", "Nile", { age: 2, appearance: `${guess}; light brown short hair, big green/brown eyes, and pale skin tone`, lookSource: "describe", appearanceFromStory: false }),
+    member("m", "Mama", { appearance: "long brown hair; blue eyes", lookSource: "describe", appearanceFromStory: false }),
+    member("s", "Sam", { appearance: guess, appearanceFromStory: true }),
+  ]);
+  const healed = withoutStackedStoryGuesses(stacked);
+  check(castOfBook(healed, "Nile")?.appearance === "light brown short hair, big green/brown eyes, and pale skin tone", `A stacked story guess was not taken off: "${castOfBook(healed, "Nile")?.appearance}".`);
+  check(castOfBook(healed, "Mama")?.appearance === "long brown hair; blue eyes", "The family's own look lost a part.");
+  check(castOfBook(healed, "Sam")?.appearance === guess, "A story look nobody replaced was removed.");
+  check(withoutStackedStoryGuesses(healed) === healed, "Repairing a repaired book changed it.");
+  check(Boolean(authoringOf(healed).looksCheckedAt), "A checked book was not marked as checked.");
+  // Checked once: a book this version already checked keeps even a long, sentence-like look the family typed.
+  const checkedLater = withAuthoring(stacked, { looksCheckedAt: 5 });
+  check(withoutStackedStoryGuesses(checkedLater) === checkedLater, "A book already checked was checked again.");
+  // A book never in the chat (no chat state) is left exactly as it is.
+  const { authoringState: _none, ...fromSteps } = stacked;
+  void _none;
+  check(withoutStackedStoryGuesses(fromSteps as Project) === fromSteps, "A book made outside the chat was changed.");
+  // A book with nothing to repair is only marked.
+  const clean = book([member("m", "Mama", { appearance: "long brown hair", lookSource: "describe", appearanceFromStory: false })]);
+  const cleanChecked = withoutStackedStoryGuesses(clean, 7);
+  check(cleanChecked.config === clean.config && authoringOf(cleanChecked).looksCheckedAt === 7, "Checking a clean book changed more than its mark.");
+
+  // A redraw after the look was described anew does not keep the old picture as the identity.
+  const before = book([member("n", "Nile", { age: 2, appearance: "curly black hair", lookSource: "describe", appearanceFromStory: false })]);
+  const drawnNile = withPortrait(before, { blobId: "p1", mimeType: "image/png", createdAt: 1, inputs: portraitInputs(before, castOfBook(before, "Nile")!) }).project;
+  const changedLook = { ...drawnNile, config: { ...drawnNile.config, storyBrief: { ...briefOf(drawnNile.config), cast: [member("n", "Nile", { age: 2, appearance: "light brown hair, pale skin", lookSource: "describe", appearanceFromStory: false })] } } };
+  check(portraitReferencePlan(changedLook, castOfBook(changedLook, "Nile")!).existing.length === 0, "A redraw for a newly described look kept the old portrait as the identity.");
+  const olderNile = { ...drawnNile, config: { ...drawnNile.config, storyBrief: { ...briefOf(drawnNile.config), cast: [member("n", "Nile", { age: 4, appearance: "curly black hair", lookSource: "describe", appearanceFromStory: false })] } } };
+  check(portraitReferencePlan(olderNile, castOfBook(olderNile, "Nile")!).existing.length === 1, "An older Nile with the same look lost his portrait as the identity.");
+
+  const named = book([member("w", "We")]);
+  const toWe = GUIDE_COMMANDS.describePerson.run(named, { person: "We", look: "red hat" }, ctx);
+  check(toWe.kind === "write" && /red hat/.test(castOfBook((toWe as { project: Project }).project, "We")?.appearance ?? ""), "A person really called We lost their look to the group.");
 
   check(joinLook("a gray cap", "gray cap") === "a gray cap", "joinLook added a duplicate.");
   check(joinLook("a gray cap", "gray cap with a blue stripe") === "gray cap with a blue stripe", "joinLook did not keep the fuller wording.");
