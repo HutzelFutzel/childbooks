@@ -184,6 +184,22 @@ const castOfBook = (project: Project, name: string): StoryCastMember | undefined
     check(/glasses/.test(moreBook ? castOfBook(moreBook, "Papa")?.appearance ?? "" : ""), "A new detail about the same person was dropped.");
   }
 
+  // A look said for everybody goes on every person, never held for somebody called "we".
+  const household = book([member("n", "Nile", { age: 2 }), member("m", "Mama"), member("p", "Papa"), member("d", "Rex", { kind: "animal", species: "dog" })]);
+  for (const who of ["everyone", "we all", "the whole family", "alle"]) {
+    const all = GUIDE_COMMANDS.describePerson.run(household, { person: who, look: "pale skin" }, ctx);
+    const allBook = all.kind === "write" ? (all as { project: Project }).project : null;
+    check(
+      Boolean(allBook && ["Nile", "Mama", "Papa"].every((name) => /pale skin/.test(castOfBook(allBook, name)?.appearance ?? ""))),
+      `describePerson with "${who}" did not give every person the look.`,
+    );
+    check(Boolean(allBook && !castOfBook(allBook, "Rex")?.appearance), `describePerson with "${who}" gave the dog a person's look.`);
+    check(Boolean(allBook && pendingLooksOf(allBook).length === 0), `describePerson held a look for "${who}" instead of giving it.`);
+  }
+  const named = book([member("w", "We")]);
+  const toWe = GUIDE_COMMANDS.describePerson.run(named, { person: "We", look: "red hat" }, ctx);
+  check(toWe.kind === "write" && /red hat/.test(castOfBook((toWe as { project: Project }).project, "We")?.appearance ?? ""), "A person really called We lost their look to the group.");
+
   check(joinLook("a gray cap", "gray cap") === "a gray cap", "joinLook added a duplicate.");
   check(joinLook("a gray cap", "gray cap with a blue stripe") === "gray cap with a blue stripe", "joinLook did not keep the fuller wording.");
   check(joinLook("a gray cap", "glasses") === "a gray cap; glasses", "joinLook lost a new look.");

@@ -80,6 +80,24 @@ export function resolvePerson(project: Project, name: string): Resolution<StoryC
   return named;
 }
 
+/**
+ * Words that mean every person in the book, not one of them: "we all have pale
+ * skin", "everyone wears glasses", "alle haben blonde Haare". A look said this
+ * way belongs on each person; held for somebody called "everyone", it would
+ * wait for a person who never arrives and the portraits would be invented.
+ */
+const EVERYONE_WORDS = new Set([
+  "everyone", "everybody", "all", "all of them", "all of us", "them all", "us all", "we all", "they all",
+  "we", "us", "each", "each of them", "each of us", "the whole family", "whole family",
+  "the family", "family", "our family", "my family", "the people", "all the people", "everyone in the book",
+  "alle", "jeder", "jede", "wir", "wir alle", "sie alle", "uns", "die ganze familie", "ganze familie",
+  "die familie", "familie", "unsere familie", "meine familie", "alle personen",
+]);
+
+export function meansEveryone(words: string): boolean {
+  return EVERYONE_WORDS.has(foldName(words));
+}
+
 export function resolveAnchor(project: Project, name: string): Resolution<Anchor> {
   const anchors = (project.anchors ?? []).filter((anchor) => anchor.type !== "character");
   return matchByName(name, anchors, (anchor) => [anchor.name, ...(anchor.aliasNames ?? [])]);
