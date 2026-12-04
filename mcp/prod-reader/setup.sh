@@ -46,7 +46,7 @@ iam_retry() {
   for attempt in 1 2 3 4 5 6 7 8 9 10 11 12; do
     if out="$("$@" 2>&1)"; then return 0; fi
     if [[ "$out" == *"does not exist"* || "$out" == *"NOT_FOUND"* || "$out" == *"not found"* ]]; then
-      warn "service account not visible to IAM yet; retrying in 10s ($attempt/12)…"
+      warn "service account not visible to IAM yet; retrying in 10s ($attempt/12)…" >&2
       sleep 10
       continue
     fi
