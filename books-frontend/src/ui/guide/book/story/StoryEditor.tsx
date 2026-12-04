@@ -24,6 +24,7 @@ import { getBookLanguage } from "../../../../core/config/bookLanguages";
 import { resolveAudienceProfile } from "../../../../core/config/audience";
 import type { resolveStoryCraft } from "../../../../core/config/storyCraft";
 import { wordCount } from "../../../../core/story/brief";
+import { restoreModelLineBreaks } from "../../../../core/story/lineBreaks";
 import {
   buildStoryMergePlan,
   STORY_EDIT_SCOPE_ERROR,
@@ -43,11 +44,10 @@ import { NARROW_WIDTH, PAGE_COLUMN } from "./pageStyle";
 import { changeViews, pageRuns } from "./reviewModel";
 import { scrollPageTo } from "./scrollPage";
 import { StoryEditPage } from "./StoryEditPage";
-import { LengthNote, RailHead, RailPlaceholders, SectionOutline, type RailHeadState } from "./StoryRail";
+import { LengthNote, RailHead, RailPlaceholders, type RailHeadState } from "./StoryRail";
 import { StoryReviewPage } from "./StoryReviewPage";
 import { StoryStatusBar, type StatusState } from "./StoryStatusBar";
 import { useReviewLinks } from "./useReviewLinks";
-import { useStorySections } from "./useStorySections";
 
 /** A story shorter than this is not a story yet. */
 const READY_CHARS = 20;
@@ -149,7 +149,12 @@ export function StoryEditor({
     return () => window.clearTimeout(timer);
   }, [allDecided, saving, keepSelected]);
 
-  const sections = useStorySections({ storyText, onChange, readOnly: busy, onMark });
+  // A model sometimes writes line breaks as the characters `\n`; the page shows real ones.
+  useEffect(() => {
+    if (busy) return;
+    const restored = restoreModelLineBreaks(storyText);
+    if (restored !== storyText) onChange(restored);
+  }, [busy, storyText, onChange]);
 
   const links = useReviewLinks({
     enabled: reviewing && !narrow,
@@ -235,23 +240,9 @@ export function StoryEditor({
     return () => window.removeEventListener("keydown", onKey);
   }, [reviewing, step, active, decisions, onDecide]);
 
-  // ── Sections: where the reader is ─────────────────────────────────────
-  const [here, setHere] = useState(0);
+  // A popover belongs to where its words were; scrolling closes it.
   const onScroll = () => {
     if (popId) setPopId(null);
-    const scroller = scrollerRef.current;
-    if (!scroller || reviewing) return;
-    const top = scroller.getBoundingClientRect().top + scroller.clientHeight * 0.3;
-    let index = 0;
-    scroller.querySelectorAll<HTMLElement>("[data-section]").forEach((el, i) => {
-      if (el.getBoundingClientRect().top < top) index = i;
-    });
-    setHere(index);
-  };
-  const goTo = (index: number) => {
-    const target = scrollerRef.current?.querySelector(`#story-section-${index}`);
-    if (target && scrollerRef.current) void scrollPageTo(scrollerRef.current, target, 0.04);
-    setNotesOpen(false);
   };
 
   // ── What the rail head and the status bar say ─────────────────────────
@@ -281,7 +272,7 @@ export function StoryEditor({
           ? { kind: "error", message: revisionError, onDismiss: () => setDismissedError(revision!.id) }
           : mark
             ? { kind: "marked", text: mark.text, onClear: () => onMark(null) }
-            : { kind: "story", sections: sections.sections.length, words };
+            : { kind: "story", words };
 
   const [notesOpen, setNotesOpen] = useState(false);
   useEffect(() => {
@@ -321,13 +312,6 @@ export function StoryEditor({
   const band = resolveAudienceProfile(project.config.ageRangeId, { audience, ageWriting, storyCraft: storyCraftConfig }).label;
   const notes = (
     <>
-      <SectionOutline
-        sections={sections.sections}
-        active={here}
-        readOnly={busy}
-        onGo={goTo}
-        onAdd={() => sections.add(here + 1)}
-      />
       {!busy && <StoryFacts project={project} mark={mark} />}
       <LengthNote words={words} min={craft.structure.minWords} max={craft.structure.maxWords} band={band} />
     </>
@@ -365,7 +349,7 @@ export function StoryEditor({
                   onHover={setHover}
                 />
               ) : (
-                <StoryEditPage sections={sections} language={language} readOnly={busy} scrollerRef={scrollerRef} />
+                <StoryEditPage storyText={storyText} onChange={onChange} onMark={onMark} language={language} readOnly={busy} />
               )}
             </div>
             <div ref={spacerRef} aria-hidden />
@@ -486,7 +470,6 @@ function WritingSkeleton() {
     <div className={PAGE_COLUMN} aria-hidden>
       {[0, 1, 2].map((block) => (
         <div key={block} className={cn(block > 0 && "mt-10")}>
-          <div className="mb-5 h-2 w-28 rounded-full bg-ink-100" />
           {[92, 100, 78, 0, 96, 86].map((width, line) =>
             width ? (
               <div

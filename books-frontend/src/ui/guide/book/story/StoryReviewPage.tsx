@@ -8,13 +8,11 @@
  */
 import { useRef } from "react";
 import type { StoryRevisionDecision } from "../../../../core/story/revision";
-import { cn } from "../../../lib/cn";
 import { gsap, prefersReducedMotion, useGSAP } from "../../../lib/gsap";
 import { useGuideT } from "../../intl";
 import { ChangeMark } from "./ChangeMark";
-import { PAGE_COLUMN, PAGE_TEXT, SECTION_GAP, SECTION_HEADING, pageFont } from "./pageStyle";
+import { PAGE_COLUMN, PAGE_TEXT, pageFont } from "./pageStyle";
 import type { ChangeView, PageRun } from "./reviewModel";
-import { SectionNumber } from "./StoryEditPage";
 
 export function StoryReviewPage({
   reviewId,
@@ -69,16 +67,6 @@ export function StoryReviewPage({
                   className="rounded-sm underline decoration-ink-300 decoration-dotted decoration-2 underline-offset-[5px]"
                 >
                   {run.text}
-                </span>
-              );
-            case "heading":
-              return (
-                <span
-                  key={index}
-                  className={cn(SECTION_HEADING, "whitespace-normal", index > 0 && SECTION_GAP)}
-                >
-                  <SectionNumber index={run.index} />
-                  <span className="font-sans text-ink-500">{run.title}</span>
                 </span>
               );
             case "change":

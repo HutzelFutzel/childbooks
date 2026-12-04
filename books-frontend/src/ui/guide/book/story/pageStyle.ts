@@ -12,14 +12,8 @@ export const PAGE_TEXT =
 
 export const pageFont: CSSProperties = { fontFamily: fontStack("Lora"), hyphens: "auto" };
 
-/** A section heading above its words; the same element in both pages. */
-export const SECTION_HEADING =
-  "relative mb-3 flex h-7 items-center gap-2 font-sans text-[11px] font-semibold uppercase leading-none tracking-[0.14em] text-ink-400";
-/** Space above every section heading but the first. */
-export const SECTION_GAP = "mt-10";
-
-/** The page column: a comfortable measure with a margin for section numbers. */
-export const PAGE_COLUMN = "relative mx-auto w-full max-w-[42rem] px-6 pb-28 pt-8 sm:pl-16 sm:pr-10";
+/** The page column: a comfortable reading measure. */
+export const PAGE_COLUMN = "relative mx-auto w-full max-w-[42rem] px-6 pb-28 pt-8 sm:px-12";
 
 export interface KindColors {
   /** Strong colour: pins, card accents, the active line. */

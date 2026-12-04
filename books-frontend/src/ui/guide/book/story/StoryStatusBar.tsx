@@ -97,13 +97,7 @@ function StatusContent({ state }: { state: StatusState }) {
               >
                 {t("notes")}
               </button>
-            ) : (
-              !state.handOver && (
-                <span className="hidden text-[11px] text-ink-400 lg:inline">
-                  <Kbd>⌘</Kbd> <Kbd>⇧</Kbd> <Kbd>↵</Kbd> {t("splitHint")}
-                </span>
-              )
-            )}
+            ) : null}
             {state.handOver && (
               <>
                 <span className="hidden min-w-0 truncate text-xs text-ink-500 xl:inline">{state.handOver.hint}</span>
@@ -199,13 +193,5 @@ function IconButton({ label, onClick, children }: { label: string; onClick: () =
     >
       {children}
     </button>
-  );
-}
-
-function Kbd({ children }: { children: React.ReactNode }) {
-  return (
-    <kbd className="rounded bg-white px-1.5 py-px font-sans text-[10.5px] text-ink-600 shadow-[0_0_0_1px_var(--color-ink-200)]">
-      {children}
-    </kbd>
   );
 }
