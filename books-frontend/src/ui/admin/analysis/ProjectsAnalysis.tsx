@@ -6,6 +6,7 @@ import {
   ChevronRight,
   Bug,
   Download,
+  FolderDown,
   History,
   Loader2,
   RefreshCw,
@@ -34,6 +35,8 @@ import { ProjectBehaviour } from "./ProjectBehaviour";
 import { ProjectFilterBar } from "./ProjectFilterBar";
 import { ProjectHistoryModal } from "./ProjectHistoryModal";
 import { DebugExportModal } from "./DebugExportModal";
+import { AssetDownloadModal } from "./AssetDownloadModal";
+import { useAdminAssetDownload } from "../../../state/adminAssetDownloadStore";
 import { useAdminDebugExport } from "../../../state/adminDebugExportStore";
 import { useAdminAccess } from "../../../state/adminAccessStore";
 import { ProjectIdChip } from "./ProjectIdChip";
@@ -275,6 +278,7 @@ export function ProjectsAnalysis() {
       <ProjectHistoryModal />
       <BookPreviewModal />
       <DebugExportModal />
+      <AssetDownloadModal />
     </div>
   );
 }
@@ -761,6 +765,7 @@ function BookDetail({
           Full history
         </Button>
         <DebugExportButton bookKey={p.key} title={p.derived.title ?? null} />
+        <AssetDownloadButton bookKey={p.key} title={p.derived.title ?? null} />
       </div>
     </div>
   );
@@ -837,5 +842,24 @@ function Stat({
         {value}
       </div>
     </div>
+  );
+}
+
+/** Opens the asset download for one book. Same grant as reading the book. */
+export function AssetDownloadButton({ bookKey, title, className }: { bookKey: string; title: string | null; className?: string }) {
+  const allowed = useAdminAccess((s) => s.canRead("analysis.users.pii"));
+  const open = useAdminAssetDownload((s) => s.open);
+  if (!allowed) return null;
+  return (
+    <Button
+      variant="secondary"
+      size="sm"
+      className={className}
+      leftIcon={<FolderDown className="size-4" />}
+      title="Pick pictures, portraits, uploads and print files of this book and download them as one ZIP"
+      onClick={() => open({ key: bookKey, title })}
+    >
+      Download assets
+    </Button>
   );
 }

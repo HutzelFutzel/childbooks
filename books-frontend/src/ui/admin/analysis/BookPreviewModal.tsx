@@ -2,13 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { AlertTriangle, Bug, ImageOff, Loader2, ShieldCheck, Wallet } from "lucide-react";
+import { AlertTriangle, Bug, FolderDown, ImageOff, Loader2, ShieldCheck, Wallet } from "lucide-react";
 import { Modal } from "../../components/Modal";
 import { Button } from "../../components/Button";
 import { Tabs } from "../../components/Tabs";
 import { useAdminLibrary, loadBookPicture } from "../../../state/adminLibraryStore";
 import { useAdminProjects } from "../../../state/adminProjectsStore";
 import { useAdminDebugExport } from "../../../state/adminDebugExportStore";
+import { useAdminAssetDownload } from "../../../state/adminAssetDownloadStore";
 import type { BookPreview, BookPreviewPage, BookPreviewPerson } from "../../../core/analytics/library";
 import { BookStateBadge } from "./BookStateBadge";
 import { ProjectIdChip } from "./ProjectIdChip";
@@ -276,6 +277,7 @@ export function BookPreviewModal() {
   const openBook = useAdminLibrary((s) => s.openBook);
   const openCosts = useAdminProjects((s) => s.openDetail);
   const openDebugExport = useAdminDebugExport((s) => s.open);
+  const openAssets = useAdminAssetDownload((s) => s.open);
 
   const title = book?.title || target?.title || "Book";
 
@@ -304,6 +306,19 @@ export function BookPreviewModal() {
                 }}
               >
                 Debug export
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                leftIcon={<FolderDown className="size-3.5" />}
+                title="Pick this book's pictures, portraits, uploads and print files and download them as one ZIP"
+                onClick={() => {
+                  const next = { key: target.key, title: book?.title || target.title || null };
+                  close();
+                  openAssets(next);
+                }}
+              >
+                Download assets
               </Button>
               <Button
                 variant="secondary"

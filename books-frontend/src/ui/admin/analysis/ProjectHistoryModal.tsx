@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { BookOpen, Bug, Loader2, Terminal } from "lucide-react";
+import { BookOpen, Bug, FolderDown, Loader2, Terminal } from "lucide-react";
 import { Modal } from "../../components/Modal";
 import { Button } from "../../components/Button";
 import {
@@ -13,6 +13,7 @@ import { useAdminAccess } from "../../../state/adminAccessStore";
 import { useAdminLogs } from "../../../state/adminLogsStore";
 import { useAdminLibrary } from "../../../state/adminLibraryStore";
 import { useAdminDebugExport } from "../../../state/adminDebugExportStore";
+import { useAdminAssetDownload } from "../../../state/adminAssetDownloadStore";
 import { useAdminTab } from "../adminTabStore";
 import { IMAGE_ACTIONS, TEXT_ACTIONS } from "../../../core/ai/actions";
 import { MILESTONES } from "./milestones";
@@ -67,6 +68,7 @@ export function ProjectHistoryModal() {
   const focusLogs = useAdminLogs((s) => s.focusEntity);
   const openAnalysis = useAdminTab((s) => s.openAnalysis);
   const openDebugExport = useAdminDebugExport((s) => s.open);
+  const openAssets = useAdminAssetDownload((s) => s.open);
 
   const p = detail?.project;
   // The book's whole life, so these are lifetime figures (unlike the books table).
@@ -156,6 +158,20 @@ export function ProjectHistoryModal() {
                 }}
               >
                 Debug export
+              </Button>
+            )}
+            {canReadBook && (
+              <Button
+                variant="secondary"
+                size="sm"
+                leftIcon={<FolderDown className="size-3.5" />}
+                title="Pick this book's pictures, portraits, uploads and print files and download them as one ZIP"
+                onClick={() => {
+                  close();
+                  openAssets({ key: p.key, title: p.derived.title ?? null });
+                }}
+              >
+                Download assets
               </Button>
             )}
           </div>
