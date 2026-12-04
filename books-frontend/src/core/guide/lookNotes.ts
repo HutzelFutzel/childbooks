@@ -9,6 +9,7 @@
  * shorter one it contains.
  */
 import type { Project, StoryCastMember } from "../types";
+import { briefOf } from "../story/brief";
 import { withMemberChanges, withPersonAsk } from "./agent/commands/shared";
 import { lookSourceOf } from "./portrait";
 
@@ -85,6 +86,54 @@ export function attachLook(project: Project, member: StoryCastMember, look: stri
   const changes: Partial<StoryCastMember> =
     source === "photo" || source === "drawing"
       ? { portraitNote: joinLook(member.portraitNote, look, 400, owner) }
-      : { appearance: joinLook(member.appearance, look, 600, owner), lookSource: "describe" as const, appearanceFromStory: false };
+      : {
+          // A look the story analysis wrote is a guess, made before the family said anything.
+          // Their own words replace it; joined on, the guess ("curly dark hair") stays first and
+          // the portrait draws it instead of what they asked for.
+          appearance: joinLook(member.appearanceFromStory ? undefined : member.appearance, look, 600, owner),
+          lookSource: "describe" as const,
+          appearanceFromStory: false,
+        };
   return withPersonAsk(withMemberChanges(project, member.id, changes), member.id, "look");
+}
+
+/**
+ * A story analysis guess, by its shape: it names the kind of being first ("A human
+ * toddler with…"), runs to two or more full sentences and ends with a period. What
+ * a family types into the chat is a phrase or a line, not this.
+ */
+function readsLikeStoryGuess(text: string): boolean {
+  const sentences = text.split(/(?<=[.!?])\s+/).filter(Boolean);
+  return /^An?\s+\p{L}/u.test(text) && /[.!?]$/.test(text) && sentences.length >= 2 && text.length >= 140;
+}
+
+/**
+ * Books written before the family's look replaced the story's guess (see
+ * `attachLook`) hold both: "A human toddler with warm brown skin… .; light brown
+ * short hair, … pale skin tone". The portrait drew the guess. The guess is taken
+ * off and only the family's words are kept; their portraits go out of date and
+ * are drawn again from those words.
+ *
+ * Done once per book, the first time this version changes it, and never again:
+ * only earlier versions could join a look onto a guess, so a book this version has
+ * already checked cannot hold one, and a long look the family typed later is never
+ * mistaken for a guess. A book with no chat state was never in the chat, where
+ * looks are joined, and is left alone. The same book back when there is nothing to do.
+ */
+export function withoutStackedStoryGuesses(project: Project, now = Date.now()): Project {
+  const state = project.authoringState;
+  if (!state || state.looksCheckedAt) return project;
+  const brief = briefOf(project.config);
+  const cast = brief.cast ?? [];
+  const next = cast.map((member) => {
+    if (member.appearanceFromStory || member.lookSource !== "describe") return member;
+    const parts = (member.appearance ?? "").split(";").map((part) => part.trim()).filter(Boolean);
+    if (parts.length < 2 || !readsLikeStoryGuess(parts[0]!)) return member;
+    return { ...member, appearance: parts.slice(1).join("; ") };
+  });
+  const repaired = next.some((member, index) => member !== cast[index])
+    ? { ...project, config: { ...project.config, storyBrief: { ...brief, cast: next } } }
+    : project;
+  // Only the mark: the rest of the chat state is left exactly as stored.
+  return { ...repaired, authoringState: { ...state, looksCheckedAt: now } };
 }

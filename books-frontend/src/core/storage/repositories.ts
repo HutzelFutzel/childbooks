@@ -3,7 +3,7 @@
  * Pure orchestration over the KeyValueStore — no React.
  */
 import { createDefaultSettings, type AppSettings } from "../settings";
-import { normalizeGuideSession, type GuideSession } from "../guide/session";
+import { mergeGuideSessions, normalizeGuideSession, type GuideSession } from "../guide/session";
 import type { ProviderId } from "../config/options";
 import type { RawModel } from "../providers/types";
 import type { Project } from "../types";
@@ -202,6 +202,20 @@ export class GuideSessionRepository {
 
   async save(projectId: string, session: GuideSession): Promise<void> {
     await this.backend.kv.set(guideKey(projectId), session);
+  }
+
+  /**
+   * Store this tab's transcript without erasing what another tab or device added
+   * meanwhile (see `mergeGuideSessions`). `known` is every message id this tab has
+   * held. Atomic where the backend can do it.
+   */
+  async saveMerged(projectId: string, session: GuideSession, known: ReadonlySet<string>): Promise<GuideSession> {
+    const key = guideKey(projectId);
+    const merge = (prev: unknown) => mergeGuideSessions(normalizeGuideSession(prev), session, known);
+    if (this.backend.kv.update) return this.backend.kv.update<GuideSession>(key, merge);
+    const next = merge(await this.backend.kv.get(key));
+    await this.backend.kv.set(key, next);
+    return next;
   }
 
   /** Forget the conversation. The book is untouched. */

@@ -39,6 +39,13 @@ import {
   summarizeTranscript,
   type DebugExportBundle,
 } from "../books-frontend/src/core/analytics/projectDebugExport";
+import {
+  ASSET_GROUPS,
+  assignZipNames,
+  classifyProjectBlobs,
+  extensionFor,
+  safeFileName,
+} from "../books-frontend/src/core/analytics/projectAssets";
 
 /** The bundle runs from a cache folder, so find the repo root by walking up from the working directory. */
 const ROOT = (() => {
@@ -310,6 +317,54 @@ check("denied sections say so", md.includes("Not included: needs the analysis.lo
 check("empty sections say so, with their notes", md.includes("_Nothing stored._") && md.includes("nothing bought"));
 check("sections that were not requested are named", /Sections NOT included: .*transcript/.test(md));
 check("summaries-only leaves out the JSON", !renderDebugMarkdown(bundle, { summariesOnly: true }).includes("```json"));
+
+// ---------------------------------------------------------------------------
+// 6. Asset download
+// ---------------------------------------------------------------------------
+
+{
+  const withUploads = {
+    ...project,
+    illustrations: { ...project.illustrations, gone: tree("g", ["g"]) },
+    authoringState: {
+      ...project.authoringState,
+      styleSourceArt: [{ blobId: "blob-upload", mimeType: "image/png", createdAt: t }],
+      somethingNew: { picture: { blobId: "blob-new" } },
+    },
+  };
+  const classified = classifyProjectBlobs(withUploads);
+  const everyRef = findBlobReferences(withUploads).map((r) => r.blobId);
+  check(
+    "every picture the book references is downloadable (nothing dropped)",
+    everyRef.every((id) => classified.has(id)),
+    everyRef.filter((id) => !classified.has(id)).join(", "),
+  );
+  const g = (id: string) => classified.get(id);
+  check("the current page picture is a current page, labelled with its page number", g("blob-b")?.group === "pages" && g("blob-b")!.label === "Page 1 · current (v2 of 2)", JSON.stringify(g("blob-b")));
+  check("older page versions are kept apart", g("blob-a")?.group === "pageVersions" && g("blob-a")!.label === "Page 1 · v1 of 2");
+  check("covers are named", g("blob-c")?.label.startsWith("Front cover"));
+  check("a picture for a page no longer in the plan still downloads", g("blob-g")?.group === "pages" && /Removed or unplaced/.test(g("blob-g")!.label));
+  check("cast references and portraits are cast", g("blob-v1")?.group === "cast" && g("blob-x")?.group === "cast" && g("blob-y")?.group === "castVersions");
+  check("uploaded artwork is found by its field", g("blob-upload")?.group === "uploads");
+  check("a new kind of picture lands in Other, with where it is referenced", g("blob-new")?.group === "other" && g("blob-new")!.refs[0] === "authoringState.somethingNew.picture.blobId");
+  check("likeness photos are off by default and marked sensitive", ASSET_GROUPS.some((x) => x.id === "likeness" && !x.defaultOn && x.sensitive));
+
+  const named = assignZipNames([
+    { id: "1", group: "pages", label: "Page 1 · current", path: "p", contentType: "image/png", bytes: 1, exists: true, refs: [], createdAt: null },
+    { id: "2", group: "pages", label: "Page 1 · current", path: "p", contentType: "image/png", bytes: 1, exists: true, refs: [], createdAt: null },
+    { id: "3", group: "print", label: "interior PDF", path: "p", contentType: "application/pdf", bytes: 1, exists: true, refs: [], createdAt: null },
+  ]);
+  check("ZIP names are unique, foldered and carry the right extension", new Set(named.map((n) => n.zipName)).size === 3 && named[0].zipName.startsWith("pages/001 ") && named[0].zipName.endsWith(".png") && named[2].zipName === "print/001 interior PDF.pdf", named.map((n) => n.zipName).join(" | "));
+  check("file names cannot escape their folder", !safeFileName("../../etc/passwd").includes("/") && safeFileName("Zoë’s Tent") === "Zoe-s Tent");
+  check("unknown content types still get an extension", extensionFor("image/heic") === "heic" && extensionFor(null) === "bin");
+
+  const assetRule = permSrc.indexOf("/assets(\\/(download|file))?$/, gate: key(\"analysis.users.pii\", \"read\")");
+  check("asset routes need the personal-data grant, matched before the projects rule", assetRule > 0 && assetRule < projectsRule);
+  const assetSrc = readFileSync(join(ROOT, "functions/src/projectAssets.ts"), "utf8");
+  check("asset downloads are audited", /logAudit\(actorUid, "assets_download"/.test(assetSrc));
+  check("the file endpoint only serves this book's catalog", /allowedItems\(mirror/.test(assetSrc) && /if \(!item\) return fail\(res, 404/.test(assetSrc));
+  check("the app registers the asset routes", /registerProjectAssetRoutes\(app\)/.test(readFileSync(join(ROOT, "functions/src/app.ts"), "utf8")));
+}
 
 console.log(`\n${checks.length} passed, ${failures.length} failed`);
 process.exit(failures.length ? 1 : 0);

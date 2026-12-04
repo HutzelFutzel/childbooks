@@ -235,6 +235,10 @@ function AuditLogCard() {
         const projectId = (e.details as { projectId?: string } | undefined)?.projectId;
         return `${who} exported debug data for one of ${whom}'s books${projectId ? ` (${projectId.slice(0, 8)}…)` : ""}`;
       }
+      case "assets_download": {
+        const d = e.details as { projectId?: string; files?: number; likenessPhotos?: number } | undefined;
+        return `${who} downloaded ${d?.files ?? "some"} file(s) from one of ${whom}'s books${d?.projectId ? ` (${d.projectId.slice(0, 8)}…)` : ""}${d?.likenessPhotos ? `, including ${d.likenessPhotos} likeness photo(s)` : ""}`;
+      }
       default:
         return `${who} → ${e.action} → ${whom}`;
     }

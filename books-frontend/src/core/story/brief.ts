@@ -5,7 +5,7 @@
  * the same way everywhere.
  */
 import { z } from "zod";
-import { LIKENESS_PHOTOS_MAX, SOURCE_ART_MAX, type Project, type StoryBrief, type StoryCastMember } from "../types";
+import { CAST_GENDERS, LIKENESS_PHOTOS_MAX, SOURCE_ART_MAX, type Project, type StoryBrief, type StoryCastMember } from "../types";
 import type { AgeBandStoryCraft } from "../config/storyCraftCatalog";
 import { optionLabel, optionsLabels } from "../config/storyCraft";
 import type { StoryMode } from "../config/storyCraftCatalog";
@@ -37,6 +37,7 @@ const storyCastMemberSchema = z.object({
   kind: z.enum(CAST_KINDS).optional(),
   species: z.string().max(80).optional(),
   role: z.string().max(200).optional(),
+  gender: z.enum(CAST_GENDERS).optional(),
   age: z.number().int().min(0).max(120).optional(),
   ageMonths: z.number().int().min(0).max(1200).optional(),
   visualAge: z
@@ -434,6 +435,22 @@ export function castHasDetails(brief: StoryBrief): boolean {
 }
 
 /** The cast rendered for the prompt, one per line, then how they belong together. */
+/**
+ * "a girl", "a man": the gender the family gave, in words an illustrator reads,
+ * by the age they are drawn at. Empty when no gender was said, and for anyone
+ * who is not a person.
+ */
+export function genderPhrase(member: Pick<StoryCastMember, "gender" | "age" | "ageMonths" | "visualAge" | "kind" | "bodyPlan">): string {
+  if (!member.gender || !isPerson(member)) return "";
+  const years =
+    member.age ?? (member.ageMonths !== undefined ? Math.floor(member.ageMonths / 12) : undefined) ?? member.visualAge?.years;
+  const male = member.gender === "male";
+  if (years !== undefined && years < 2) return male ? "a baby boy" : "a baby girl";
+  if (years !== undefined && years >= 18) return male ? "a man" : "a woman";
+  if (years === undefined) return male ? "male" : "female";
+  return male ? "a boy" : "a girl";
+}
+
 export function castPromptLines(brief: StoryBrief): string {
   const relations = relationPromptLines(brief);
   const lines = namedCast(brief)
@@ -449,6 +466,7 @@ export function castPromptLines(brief: StoryBrief): string {
       const appearance = c.appearance?.trim();
       const bits = [
         castKindPhrase(c),
+        genderPhrase(c),
         c.role?.trim(),
         ageStr,
         look,

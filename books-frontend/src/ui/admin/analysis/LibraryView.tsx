@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, BookOpen, Bug, Loader2, RefreshCw, Search } from "lucide-react";
+import { AlertTriangle, BookOpen, Bug, FolderDown, Loader2, RefreshCw, Search } from "lucide-react";
+import { useAdminAssetDownload } from "../../../state/adminAssetDownloadStore";
 import { useAdminDebugExport } from "../../../state/adminDebugExportStore";
 import { Button } from "../../components/Button";
 import { Input } from "../../components/Input";
@@ -38,6 +39,7 @@ export function LibraryView() {
   const openCosts = useAdminProjects((s) => s.openDetail);
   const canReadBook = useAdminAccess((s) => s.canRead("analysis.users.pii"));
   const openDebugExport = useAdminDebugExport((s) => s.open);
+  const openAssets = useAdminAssetDownload((s) => s.open);
 
   const rows = useAdminLibrary((s) => s.rows);
   const nextCursor = useAdminLibrary((s) => s.nextCursor);
@@ -204,6 +206,20 @@ export function LibraryView() {
                       >
                         <Bug className="size-3.5" />
                         Debug
+                      </button>
+                    )}
+                    {canReadBook && (
+                      <button
+                        type="button"
+                        title="Pick this book's pictures, portraits, uploads and print files and download them as one ZIP"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openAssets({ key: row.key, title: row.title || null });
+                        }}
+                        className="inline-flex items-center gap-1 rounded text-xs text-ink-500 hover:text-brand-600"
+                      >
+                        <FolderDown className="size-3.5" />
+                        Assets
                       </button>
                     )}
                   </div>

@@ -213,6 +213,25 @@ export function normalizeGuideSession(input: unknown): GuideSession {
   return { version: 1, messages: messages.slice(-MAX_GUIDE_MESSAGES), skipped };
 }
 
+/**
+ * The transcript to store when this tab saves: its own messages, plus any stored
+ * message it has never seen. The book can be open in two tabs or on two devices,
+ * and the transcript is one document: stored as is, the tab that saves last
+ * erases what the other one said ("Nile is 2.5", gone, while the book keeps the
+ * age). A message this tab knew and no longer has was removed on purpose (a
+ * failed line sent again), so it stays removed. Ordered by time; the newest kept.
+ */
+export function mergeGuideSessions(stored: GuideSession, mine: GuideSession, known: ReadonlySet<string>): GuideSession {
+  const own = new Set(mine.messages.map((message) => message.id));
+  const theirs = stored.messages.filter((message) => !own.has(message.id) && !known.has(message.id));
+  if (theirs.length === 0) return mine;
+  const messages = [...mine.messages, ...theirs]
+    .map((message, index) => ({ message, index }))
+    .sort((a, b) => a.message.at - b.message.at || a.index - b.index)
+    .map((entry) => entry.message);
+  return { ...mine, messages: messages.slice(-MAX_GUIDE_MESSAGES) };
+}
+
 function normalizeMessage(input: unknown): GuideMessage | null {
   if (!input || typeof input !== "object") return null;
   const raw = input as Partial<GuideMessage>;

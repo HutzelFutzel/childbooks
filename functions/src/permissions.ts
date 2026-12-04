@@ -149,7 +149,9 @@ export type AuditAction =
   /** Opened a user's book in the Library (its story, cast and pictures). */
   | "book_view"
   /** Built a debug export of a user's book (story, chat, logs…) for pasting into an AI. */
-  | "debug_export";
+  | "debug_export"
+  /** Downloaded a user's book files (pictures, print PDFs, possibly likeness photos). */
+  | "assets_download";
 
 export interface AuditEntry {
   id: string;
@@ -662,6 +664,9 @@ const ROUTE_RULES: RouteRule[] = [
   // chat messages, so it is personal data like opening the book. Ahead of the
   // projects rule, which would otherwise let it through on the projects grant.
   { test: /^\/admin\/projects\/[^/]+\/debug-export$/, gate: key("analysis.users.pii", "read") },
+  // Its files: the book's pictures and possibly real photos of a child. Listing,
+  // the audit call before a download (a POST, still a read) and each file.
+  { test: /^\/admin\/projects\/[^/]+\/assets(\/(download|file))?$/, gate: key("analysis.users.pii", "read") },
   { test: /^\/admin\/projects(\/|$)/, gate: key("analysis.projects", "read") },
   { test: /^\/admin\/runs(\/|$)/, gate: key("analysis.projects", "read") },
   { test: /^\/admin\/finance\/summary$/, gate: key("analysis.finance", "read") },
