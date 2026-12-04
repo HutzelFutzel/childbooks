@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { AlertCircle, BookHeart, LogIn, Sparkles, UserPlus } from "lucide-react";
+import { useState } from "react";
+import { AlertCircle, BookHeart, Eye, EyeOff, LogIn, MailCheck, Sparkles, UserPlus } from "lucide-react";
 import {
   authErrorMessage,
   hasPendingReauth,
@@ -15,7 +15,20 @@ import { legalLinkByRole } from "../../core/config/legal";
 import { PasswordStrength, scorePassword } from "./PasswordStrength";
 import { notify } from "../lib/notify";
 
-type Mode = "signin" | "signup";
+type Mode = "signin" | "signup" | "reset";
+
+/**
+ * Callers open the dialog with a PURPOSE key ("drawBook", "saveBook") rather
+ * than prose. Those keys used to be printed verbatim in the warning box — the
+ * user literally saw "drawBook" — and, because any reason counted as a
+ * "session ended" re-auth, a fresh sign-up was greeted with "You're signed in
+ * again". Purposes get their own friendly line and never trigger that toast;
+ * anything else is free text (the backend's "your session ended" message).
+ */
+const PURPOSE_COPY: Record<string, string> = {
+  drawBook: "Create a free account to draw your book — your story comes with you.",
+  saveBook: "Sign in to save this book to your account.",
+};
 
 /** Official multicolor Google "G" mark for the sign-in button. */
 function GoogleIcon({ className }: { className?: string }) {
@@ -49,6 +62,7 @@ export function AuthDialog() {
   const signInEmail = useAuthStore((s) => s.signInEmail);
   const signUpEmail = useAuthStore((s) => s.signUpEmail);
   const signInGoogle = useAuthStore((s) => s.signInGoogle);
+  const sendPasswordReset = useAuthStore((s) => s.sendPasswordReset);
   const isGuest = useAuthStore((s) => s.accessLevel === "guest");
   const sparks = useAppConfigStore((s) => s.sparks);
   const legal = useAppConfigStore((s) => s.legal);
@@ -57,8 +71,14 @@ export function AuthDialog() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [marketingOptIn, setMarketingOptIn] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState<null | "email" | "google">(null);
   const [error, setError] = useState<string | null>(null);
+  const [resetSentTo, setResetSentTo] = useState<string | null>(null);
+
+  const purposeCopy = reason ? PURPOSE_COPY[reason] : undefined;
+  /** A real "your session ended" re-auth, as opposed to a purpose key. */
+  const isSessionReauth = Boolean(reason) && !purposeCopy;
 
   const termsLink = legalLinkByRole(legal, "terms");
   const privacyLink = legalLinkByRole(legal, "privacy");
@@ -70,16 +90,27 @@ export function AuthDialog() {
 
   // Guests are here to UPGRADE (keep their drafts + earn the ladder bonuses),
   // so open on "create account"; everyone else most likely wants to sign in.
-  useEffect(() => {
+  // A session-ended re-auth forces "sign in": by the time it opens, a dead
+  // account may already have been swapped for a fresh guest, which would
+  // otherwise default to the signup pitch.
+  //
+  // Done DURING render (React's "adjust state on prop change" pattern), not in
+  // an effect: an effect runs after paint, so the first frame showed the
+  // previous mode ("Sign in") and then jumped to "Keep your storybook".
+  const [wasOpen, setWasOpen] = useState(false);
+  if (open !== wasOpen) {
+    setWasOpen(open);
     if (open) {
-      // A session-ended re-auth forces "sign in": by the time it opens, a dead
-      // account may already have been swapped for a fresh guest, which would
-      // otherwise default to the signup pitch.
       setMode(forcedMode ?? (isGuest ? "signup" : "signin"));
       setError(null);
+      setResetSentTo(null);
+    } else {
+      // Never keep a typed password around between openings (or across a
+      // sign-out on a shared device).
+      setPassword("");
+      setShowPassword(false);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  }
 
   const signupBonus = sparks.enabled ? sparks.grants.signupBonusSparks : 0;
   const verifyBonus = sparks.enabled ? sparks.grants.verifyBonusSparks : 0;
@@ -92,6 +123,7 @@ export function AuthDialog() {
   const switchMode = (next: Mode) => {
     setMode(next);
     setError(null);
+    setResetSentTo(null);
   };
 
   const run = async (kind: "email" | "google", fn: () => Promise<void>) => {
@@ -102,7 +134,7 @@ export function AuthDialog() {
       // Capture before `close()` clears it, so a session-expired re-auth gets
       // a distinct "you can pick up where you left off" confirmation instead of
       // silently vanishing like a normal sign-in.
-      const resumed = Boolean(reason);
+      const resumed = isSessionReauth;
       // A request may be parked waiting on this sign-in; it resumes by itself,
       // so the user has nothing to retry.
       const autoResume = hasPendingReauth();
@@ -127,13 +159,36 @@ export function AuthDialog() {
 
   const submitEmail = (e: React.FormEvent) => {
     e.preventDefault();
+    // Mobile keyboards and autofill love a trailing space; Firebase rejects it
+    // as "invalid email".
+    const address = email.trim();
+    if (mode === "reset") {
+      void sendReset(address);
+      return;
+    }
     if (mode === "signup" && scorePassword(password) === 0) {
       setError("Password should be at least 6 characters.");
       return;
     }
     void run("email", () =>
-      mode === "signin" ? signInEmail(email, password) : signUpEmail(email, password, consent()),
+      mode === "signin" ? signInEmail(address, password) : signUpEmail(address, password, consent()),
     );
+  };
+
+  const sendReset = async (address: string) => {
+    setError(null);
+    setBusy("email");
+    try {
+      await sendPasswordReset(address);
+      setResetSentTo(address);
+    } catch (err) {
+      const code = (err as { code?: string })?.code ?? "";
+      // Don't reveal whether an account exists for this address.
+      if (code === "auth/user-not-found") setResetSentTo(address);
+      else setError(authErrorMessage(err));
+    } finally {
+      setBusy(null);
+    }
   };
 
   // Only forward consent for new-account contexts (signup, or a guest upgrading);
@@ -144,7 +199,15 @@ export function AuthDialog() {
     <Modal
       open={open}
       onClose={() => close()}
-      title={mode === "signin" ? "Sign in" : isGuest ? "Keep your storybook" : "Create account"}
+      title={
+        mode === "reset"
+          ? "Reset your password"
+          : mode === "signin"
+            ? "Sign in"
+            : isGuest
+              ? "Keep your storybook"
+              : "Create account"
+      }
       size="max-w-md"
     >
       {/* The upgrade pitch: guests aren't "signing up", they're keeping the
@@ -167,15 +230,43 @@ export function AuthDialog() {
         </div>
       )}
 
-      {!error && reason && (
+      {!error && isSessionReauth && mode !== "reset" && (
         <div className="mb-4 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-800">
           <AlertCircle className="mt-0.5 size-4 shrink-0" />
           <span>{reason}</span>
         </div>
       )}
 
+      {/* Purpose line — skipped for a guest signing up, whose pitch box above
+          already says the same thing. */}
+      {!error && purposeCopy && !(mode === "signup" && isGuest) && mode !== "reset" && (
+        <p className="mb-4 text-sm text-ink-600">{purposeCopy}</p>
+      )}
+
+      {mode === "reset" && !resetSentTo && (
+        <p className="mb-4 text-sm text-ink-600">
+          Enter the email you signed up with and we&apos;ll send you a link to choose a new password.
+        </p>
+      )}
+
+      {mode === "reset" && resetSentTo && (
+        <div
+          role="status"
+          className="mb-4 flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-sm text-emerald-800"
+        >
+          <MailCheck className="mt-0.5 size-4 shrink-0" />
+          <span>
+            If an account exists for <span className="font-semibold">{resetSentTo}</span>, a reset link is on its
+            way. Check your inbox (and spam folder).
+          </span>
+        </div>
+      )}
+
       {error && (
-        <div className="mb-4 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700">
+        <div
+          role="alert"
+          className="mb-4 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700"
+        >
           <AlertCircle className="mt-0.5 size-4 shrink-0" />
           <span>{error}</span>
         </div>
@@ -195,20 +286,46 @@ export function AuthDialog() {
             required
           />
         </Field>
-        <Field label="Password">
-          <Input
-            type="password"
-            value={password}
-            onChange={(e) => {
-              setPassword(e.target.value);
-              if (error) setError(null);
-            }}
-            placeholder="••••••••"
-            autoComplete={mode === "signin" ? "current-password" : "new-password"}
-            required
-          />
-          {mode === "signup" && <PasswordStrength password={password} />}
-        </Field>
+        {mode !== "reset" && (
+          <Field label="Password">
+            <div className="relative">
+              <Input
+                type={showPassword ? "text" : "password"}
+                value={password}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  if (error) setError(null);
+                }}
+                placeholder="••••••••"
+                autoComplete={mode === "signin" ? "current-password" : "new-password"}
+                minLength={mode === "signup" ? 6 : undefined}
+                className="pr-11"
+                required
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                aria-pressed={showPassword}
+                className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-xl2 text-ink-400 transition hover:text-ink-700 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand-400"
+              >
+                {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+              </button>
+            </div>
+            {mode === "signup" && <PasswordStrength password={password} />}
+            {mode === "signin" && (
+              <div className="mt-1.5 text-right">
+                <button
+                  type="button"
+                  onClick={() => switchMode("reset")}
+                  className="text-xs font-medium text-brand-600 hover:underline"
+                >
+                  Forgot password?
+                </button>
+              </div>
+            )}
+          </Field>
+        )}
 
         {mode === "signup" && (
           <label className="flex cursor-pointer items-start gap-2.5 text-xs text-ink-600">
@@ -228,56 +345,86 @@ export function AuthDialog() {
           type="submit"
           className="w-full"
           loading={busy === "email"}
-          leftIcon={mode === "signin" ? <LogIn className="size-4" /> : <UserPlus className="size-4" />}
+          disabled={busy === "google"}
+          leftIcon={
+            mode === "signup" ? (
+              <UserPlus className="size-4" />
+            ) : mode === "reset" ? (
+              <MailCheck className="size-4" />
+            ) : (
+              <LogIn className="size-4" />
+            )
+          }
         >
-          {mode === "signin" ? "Sign in" : "Create free account"}
+          {mode === "signin"
+            ? "Sign in"
+            : mode === "reset"
+              ? resetSentTo
+                ? "Send again"
+                : "Send reset link"
+              : "Create free account"}
         </Button>
       </form>
 
-      <div className="my-4 flex items-center gap-3 text-xs text-ink-400">
-        <span className="h-px flex-1 bg-ink-200" /> or <span className="h-px flex-1 bg-ink-200" />
-      </div>
-
-      <div className="space-y-2">
-        <Button
-          variant="secondary"
-          className="w-full"
-          loading={busy === "google"}
-          leftIcon={<GoogleIcon className="size-4" />}
-          onClick={() => void run("google", () => signInGoogle(googleConsent()))}
-        >
-          Continue with Google
-        </Button>
-      </div>
-
-      {mode === "signup" && (termsLink || privacyLink) && (
-        <p className="mt-4 text-center text-[11px] leading-relaxed text-ink-400">
-          By creating an account, you agree to our{" "}
-          {termsLink && (
-            <a href={termsLink.url} target="_blank" rel="noreferrer" className="underline hover:text-ink-600">
-              {termsLink.label}
-            </a>
-          )}
-          {termsLink && privacyLink && " and "}
-          {privacyLink && (
-            <a href={privacyLink.url} target="_blank" rel="noreferrer" className="underline hover:text-ink-600">
-              {privacyLink.label}
-            </a>
-          )}
-          .
+      {mode === "reset" ? (
+        <p className="mt-4 text-center text-sm text-ink-500">
+          <button
+            type="button"
+            className="font-medium text-brand-600 hover:underline"
+            onClick={() => switchMode("signin")}
+          >
+            Back to sign in
+          </button>
         </p>
-      )}
+      ) : (
+        <>
+          <div className="my-4 flex items-center gap-3 text-xs text-ink-400">
+            <span className="h-px flex-1 bg-ink-200" /> or <span className="h-px flex-1 bg-ink-200" />
+          </div>
 
-      <p className="mt-4 text-center text-sm text-ink-500">
-        {mode === "signin" ? "Don't have an account?" : "Already have an account?"}{" "}
-        <button
-          type="button"
-          className="font-medium text-brand-600 hover:underline"
-          onClick={() => switchMode(mode === "signin" ? "signup" : "signin")}
-        >
-          {mode === "signin" ? "Create one" : "Sign in"}
-        </button>
-      </p>
+          <div className="space-y-2">
+            <Button
+              variant="secondary"
+              className="w-full"
+              loading={busy === "google"}
+              disabled={busy === "email"}
+              leftIcon={<GoogleIcon className="size-4" />}
+              onClick={() => void run("google", () => signInGoogle(googleConsent()))}
+            >
+              Continue with Google
+            </Button>
+          </div>
+
+          {mode === "signup" && (termsLink || privacyLink) && (
+            <p className="mt-4 text-center text-[11px] leading-relaxed text-ink-400">
+              By creating an account, you agree to our{" "}
+              {termsLink && (
+                <a href={termsLink.url} target="_blank" rel="noreferrer" className="underline hover:text-ink-600">
+                  {termsLink.label}
+                </a>
+              )}
+              {termsLink && privacyLink && " and "}
+              {privacyLink && (
+                <a href={privacyLink.url} target="_blank" rel="noreferrer" className="underline hover:text-ink-600">
+                  {privacyLink.label}
+                </a>
+              )}
+              .
+            </p>
+          )}
+
+          <p className="mt-4 text-center text-sm text-ink-500">
+            {mode === "signin" ? "Don't have an account?" : "Already have an account?"}{" "}
+            <button
+              type="button"
+              className="font-medium text-brand-600 hover:underline"
+              onClick={() => switchMode(mode === "signin" ? "signup" : "signin")}
+            >
+              {mode === "signin" ? "Create one" : "Sign in"}
+            </button>
+          </p>
+        </>
+      )}
     </Modal>
   );
 }

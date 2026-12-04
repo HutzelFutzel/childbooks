@@ -1,7 +1,7 @@
 "use client";
 
 import { useAppConfigStore } from "../../state/appConfigStore";
-import { useAuthStore } from "../../state/authStore";
+import { useAuthStore, useIsSignedIn } from "../../state/authStore";
 import { AccountDock } from "../layout/AccountDock";
 
 /**
@@ -12,10 +12,9 @@ import { AccountDock } from "../layout/AccountDock";
  */
 export function AccountMenu() {
   const ready = useAuthStore((s) => s.ready);
-  const user = useAuthStore((s) => s.user);
   const openAuthDialog = useAuthStore((s) => s.openAuthDialog);
   const sparksEnabled = useAppConfigStore((s) => s.sparks.enabled);
-  const signedIn = Boolean(user) && !user?.isAnonymous;
+  const signedIn = useIsSignedIn();
 
   if (!ready) return <div className="hidden h-9 w-32 animate-pulse rounded-full bg-ink-900/[0.05] sm:block" />;
 

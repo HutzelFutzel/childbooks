@@ -6,7 +6,7 @@ import { Button } from "../components/Button";
 import { Field, Input, Textarea } from "../components/Input";
 import { Select } from "../components/Select";
 import { backendFetch } from "../../platform/backend";
-import { useAuthStore } from "../../state/authStore";
+import { useAuthStore, useIsSignedIn } from "../../state/authStore";
 import {
   AFFILIATE_AUDIENCE_IDS,
   AFFILIATE_AUDIENCE_LABELS,
@@ -23,7 +23,7 @@ import {
  */
 export function AffiliateApplyForm({ privacyUrl }: { privacyUrl?: string }) {
   const user = useAuthStore((s) => s.user);
-  const signedIn = Boolean(user && !user.isAnonymous);
+  const signedIn = useIsSignedIn();
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");

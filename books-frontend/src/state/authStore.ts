@@ -6,6 +6,7 @@ import {
   linkWithCredential,
   linkWithPopup,
   onAuthStateChanged,
+  sendPasswordResetEmail,
   signInAnonymously,
   signInWithCredential,
   signInWithEmailAndPassword,
@@ -46,7 +47,15 @@ export interface SignupConsent {
   privacyVersion?: string;
 }
 
-async function requestWelcomeEmail(consent?: SignupConsent): Promise<void> {
+/**
+ * Fire-and-forget on purpose: the account already exists by the time this runs,
+ * so the sign-up dialog must not sit on a spinner while the mail goes out.
+ */
+function requestWelcomeEmail(consent?: SignupConsent): void {
+  void sendWelcomeEmail(consent);
+}
+
+async function sendWelcomeEmail(consent?: SignupConsent): Promise<void> {
   try {
     // Timezone is the signal that stops English-UI visitors in Germany being
     // stamped US. Locale is a language preference; the backend treats English
@@ -222,6 +231,8 @@ interface AuthState {
   signUpEmail: (email: string, password: string, consent?: SignupConsent) => Promise<void>;
   signInGoogle: (consent?: SignupConsent) => Promise<void>;
   signInGuest: () => Promise<void>;
+  /** Email a password-reset link (Firebase's own reset flow). */
+  sendPasswordReset: (email: string) => Promise<void>;
   signOutUser: () => Promise<void>;
   /** Re-send the verification email to the current user. */
   resendVerification: () => Promise<void>;
@@ -352,7 +363,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({ user: auth.currentUser, accessLevel: levelFor(auth.currentUser, true) });
     // Send the branded welcome + verification email via the backend (which mints
     // the Firebase verification link) and record the signup consent. Fire-and-forget.
-    await requestWelcomeEmail(consent);
+    requestWelcomeEmail(consent);
   },
 
   async signInGoogle(consent) {
@@ -369,7 +380,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         set({ user: auth.currentUser, accessLevel: levelFor(auth.currentUser, true) });
         // New (Google-verified) account → send the plain welcome email + fire the
         // signup ping + record consent. Deduped server-side, so it goes out once.
-        await requestWelcomeEmail(consent);
+        requestWelcomeEmail(consent);
         return; // linked in place → same uid, drafts preserved, Google verified
       } catch (err) {
         if (!isIdentityCollision(err)) throw err;
@@ -392,11 +403,15 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     await signInWithPopup(auth, provider);
     // First-ever Google sign-in without a prior guest session: send the welcome
     // + fire the signup ping. Deduped server-side, so returning users are no-ops.
-    await requestWelcomeEmail(consent);
+    requestWelcomeEmail(consent);
   },
 
   async signInGuest() {
     await mintGuest(getFirebaseAuth());
+  },
+
+  async sendPasswordReset(email) {
+    await sendPasswordResetEmail(getFirebaseAuth(), email);
   },
 
   async signOutUser() {
@@ -475,11 +490,25 @@ export function whenAuthReady(timeoutMs = 6000): Promise<void> {
   });
 }
 
+/**
+ * Whether a real (non-guest) account is signed in.
+ *
+ * Use this instead of selecting `s.user` and reading `isAnonymous`: upgrading a
+ * guest LINKS the account in place, so Firebase mutates the same `User` object
+ * and a `s.user` selector never sees a change. The UI then keeps showing "Sign
+ * in" after a successful sign-up. This selector returns a primitive, which
+ * zustand re-evaluates on every store update.
+ */
+export function useIsSignedIn(): boolean {
+  return useAuthStore((s) => Boolean(s.user && !s.user.isAnonymous));
+}
+
 /** Map a Firebase auth error to a friendly message. */
 export function authErrorMessage(err: unknown): string {
   const code = (err as { code?: string })?.code ?? "";
   const map: Record<string, string> = {
     "auth/invalid-email": "That email address looks invalid.",
+    "auth/missing-email": "Enter your email address first.",
     "auth/missing-password": "Please enter a password.",
     "auth/weak-password": "Password should be at least 6 characters.",
     "auth/email-already-in-use": "An account with that email already exists. Please sign in instead.",

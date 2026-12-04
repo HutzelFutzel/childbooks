@@ -18,7 +18,7 @@ import { Button } from "../components/Button";
 import { Field, Input, Textarea } from "../components/Input";
 import { cn } from "../lib/cn";
 import { backendFetch } from "../../platform/backend";
-import { useAuthStore } from "../../state/authStore";
+import { useAuthStore, useIsSignedIn } from "../../state/authStore";
 import { CONTACT_TOPICS, type ContactTopicId } from "../../core/contact/topics";
 import { ContactMascot } from "./ContactMascot";
 
@@ -76,7 +76,7 @@ export function ContactForm({
   onSuccess?: () => void;
 }) {
   const user = useAuthStore((s) => s.user);
-  const signedIn = Boolean(user && !user.isAnonymous);
+  const signedIn = useIsSignedIn();
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
