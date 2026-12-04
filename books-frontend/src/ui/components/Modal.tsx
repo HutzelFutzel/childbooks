@@ -96,6 +96,9 @@ export function Modal({
           >
             {bare ? (
               <>
+                <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">{children}</div>
+                {/* After the content in the DOM, so the dialog's first focus
+                    lands in the form, not on Close; it still sits top right. */}
                 <button
                   onClick={onClose}
                   className="absolute right-3 top-3 z-30 flex size-9 items-center justify-center rounded-full text-ink-500 transition hover:bg-ink-900/[0.06] hover:text-ink-800 focus-visible:outline-2 focus-visible:outline-brand-500"
@@ -103,7 +106,6 @@ export function Modal({
                 >
                   <X className="size-5" />
                 </button>
-                <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">{children}</div>
               </>
             ) : title && paper ? (
               <div className="flex shrink-0 items-center border-b border-ink-900/[0.08] pr-3">

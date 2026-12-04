@@ -29,12 +29,12 @@ export const ReaderCard = forwardRef<
         y: 36,
         rotateX: 14,
         rotate: -1.5,
-        autoAlpha: 0,
+        opacity: 0,
         duration: 0.7,
         ease: "expo.out",
         clearProps: "rotate",
       });
-      gsap.from("[data-card-body] > *", { y: 8, autoAlpha: 0, duration: 0.35, stagger: 0.04, delay: 0.15, ease: "power2.out" });
+      gsap.from("[data-card-body] > *", { y: 8, opacity: 0, duration: 0.35, stagger: 0.04, delay: 0.15, ease: "power2.out" });
       if (window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
         tilt.current = {
           x: gsap.quickTo(card.current, "rotateX", { duration: 0.6, ease: "power3" }),

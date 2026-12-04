@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AlertCircle, BookHeart, Copy, Eye, EyeOff, LogIn, MailCheck, Smartphone, Sparkles, UserPlus } from "lucide-react";
 import {
   hasPendingReauth,
@@ -110,7 +110,20 @@ function AuthDialogBody() {
   // must stay on screen to play its closing animation.
   const [skin, setSkin] = useState<Skin>("card");
   const skinRef = useRef<SkinHandle>(null);
+  // True while the success animation plays: the user is already signed in, so
+  // Escape / backdrop must not close the dialog as "dismissed" (that would
+  // tell a request waiting on this sign-in to give up).
+  const celebrating = useRef(false);
   const guestBook = useGuestBook();
+  // Back from Google's page via the browser's Back button, the page can come
+  // back from the back/forward cache exactly as it left: spinner and all.
+  useEffect(() => {
+    const onShow = (e: PageTransitionEvent) => {
+      if (e.persisted) setBusy(null);
+    };
+    window.addEventListener("pageshow", onShow);
+    return () => window.removeEventListener("pageshow", onShow);
+  }, []);
   const skinFor = (next: Mode): Skin => (next === "signup" && isGuest ? "book" : "card");
 
   const purpose = reason && PURPOSES.has(reason) ? reason : null;
@@ -154,6 +167,7 @@ function AuthDialogBody() {
   const verifyBonus = sparks.enabled ? sparks.grants.verifyBonusSparks : 0;
 
   const close = (outcome: AuthDialogOutcome = "dismissed") => {
+    if (outcome === "dismissed" && celebrating.current) return;
     setError(null);
     closeAuthDialog(outcome);
   };
@@ -179,7 +193,12 @@ function AuthDialogBody() {
       const autoResume = hasPendingReauth();
       // The skin's success moment (the book closes / the card is stamped).
       // Under a second, and never allowed to block the close.
-      await skinRef.current?.celebrate().catch(() => undefined);
+      celebrating.current = true;
+      try {
+        await skinRef.current?.celebrate().catch(() => undefined);
+      } finally {
+        celebrating.current = false;
+      }
       close("signedIn");
       if (autoResume) notify.success(t("toast.signedInAgain"), t("toast.resumed"));
       else if (resumed) notify.success(t("toast.signedInAgain"), t("toast.retry"));

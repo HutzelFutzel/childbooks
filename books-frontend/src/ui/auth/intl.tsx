@@ -7,7 +7,7 @@
  * bring their own, in the browser's language limited to published locales.
  */
 import { NextIntlClientProvider, useTranslations } from "next-intl";
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useSyncExternalStore } from "react";
 import en from "../../../messages/en.json";
 import de from "../../../messages/de.json";
 import { isPublished } from "../../core/i18n/publish";
@@ -21,8 +21,13 @@ function uiLocale(): string {
   return CATALOGUES[language] && isPublished(language) ? language : "en";
 }
 
+const noSubscribe = () => () => undefined;
+
 export function AuthIntl({ children }: { children: React.ReactNode }) {
-  const locale = useMemo(uiLocale, []);
+  // English on the server and during hydration, the browser's language right
+  // after: reading `navigator` while rendering would make the server HTML and
+  // the first client render disagree once a second language is published.
+  const locale = useSyncExternalStore(noSubscribe, uiLocale, () => "en");
   const messages = useMemo(
     () => ({ auth: { ...(en.auth as object), ...((CATALOGUES[locale]?.auth as object) ?? {}) } }),
     [locale],

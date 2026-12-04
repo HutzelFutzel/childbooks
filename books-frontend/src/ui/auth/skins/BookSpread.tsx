@@ -41,14 +41,14 @@ export const BookSpread = forwardRef<
         gsap
           .timeline({ delay: 0.25 })
           .fromTo(leaf.current, { rotateY: 0 }, { rotateY: -180, duration: 1.15, ease: "power3.inOut" })
-          .from("[data-book-form] > *", { y: 12, autoAlpha: 0, duration: 0.45, stagger: 0.05, ease: "power2.out" }, 0.55);
+          .from("[data-book-form] > *", { y: 12, opacity: 0, duration: 0.45, stagger: 0.05, ease: "power2.out" }, 0.55);
         return;
       }
       if (reduce) return;
       gsap
         .timeline()
-        .from("[data-book-mini]", { y: 16, rotate: -6, autoAlpha: 0, duration: 0.6, ease: "back.out(1.8)" })
-        .from("[data-book-form] > *", { y: 10, autoAlpha: 0, duration: 0.4, stagger: 0.04, ease: "power2.out" }, 0.1);
+        .from("[data-book-mini]", { y: 16, rotate: -6, opacity: 0, duration: 0.6, ease: "back.out(1.8)" })
+        .from("[data-book-form] > *", { y: 10, opacity: 0, duration: 0.4, stagger: 0.04, ease: "power2.out" }, 0.1);
     },
     { scope: root },
   );

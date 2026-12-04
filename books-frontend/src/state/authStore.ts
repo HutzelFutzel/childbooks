@@ -161,22 +161,35 @@ export function inAppBrowserName(): string | null {
 
 /**
  * Google via full-page redirect, for when the popup is blocked. What the
- * popup flow keeps in memory (the consent to record) survives the round trip
- * in sessionStorage; {@link completeGoogleRedirect} picks it up on return.
+ * popup flow keeps in memory survives the round trip in sessionStorage:
+ * the consent to record, and the guest's book list (on return the page
+ * starts fresh, before any books have loaded, so it couldn't be read then).
+ * No token is stored; the guest is still signed in on return and a fresh one
+ * is taken then. {@link completeGoogleRedirect} picks it up.
  */
 const GOOGLE_REDIRECT_KEY = "cb.googleRedirect";
+
+interface PendingGoogleRedirect {
+  consent: SignupConsent | null;
+  guestProjects?: GuestMigration["projects"];
+}
 
 async function googleViaRedirect(
   auth: Auth,
   provider: GoogleAuthProvider,
   consent: SignupConsent | undefined,
 ): Promise<void> {
+  const current = auth.currentUser;
   try {
-    sessionStorage.setItem(GOOGLE_REDIRECT_KEY, JSON.stringify({ consent: consent ?? null }));
+    const pending: PendingGoogleRedirect = { consent: consent ?? null };
+    if (current?.isAnonymous) {
+      const { useProjectsStore } = await import("./projectsStore");
+      pending.guestProjects = useProjectsStore.getState().projects.map((p) => ({ id: p.id, title: p.title }));
+    }
+    sessionStorage.setItem(GOOGLE_REDIRECT_KEY, JSON.stringify(pending));
   } catch {
     // Private mode without storage: the redirect still works, consent just isn't re-sent.
   }
-  const current = auth.currentUser;
   if (current?.isAnonymous) await linkWithRedirect(current, provider);
   else await signInWithRedirect(auth, provider);
   // The page is navigating away; never resolve, so the dialog keeps its spinner.
@@ -193,15 +206,19 @@ async function completeGoogleRedirect(
   auth: Auth,
   set: (patch: Partial<AuthState>) => void,
 ): Promise<void> {
-  let pending: { consent: SignupConsent | null } | null = null;
+  let pending: PendingGoogleRedirect | null = null;
   try {
     const raw = sessionStorage.getItem(GOOGLE_REDIRECT_KEY);
     if (!raw) return;
     sessionStorage.removeItem(GOOGLE_REDIRECT_KEY);
-    pending = JSON.parse(raw) as { consent: SignupConsent | null };
+    pending = JSON.parse(raw) as PendingGoogleRedirect;
   } catch {
     return;
   }
+  // Right after a page load `currentUser` is still null until Firebase has
+  // restored the persisted session; read it only once that has happened, or
+  // a returning guest is mistaken for nobody and their drafts aren't offered.
+  await auth.authStateReady();
   const guestBefore = auth.currentUser?.isAnonymous ? auth.currentUser : null;
   try {
     const result = await getRedirectResult(auth);
@@ -210,7 +227,12 @@ async function completeGoogleRedirect(
     requestWelcomeEmail(pending?.consent ?? undefined);
   } catch (err) {
     if (isIdentityCollision(err) && guestBefore) {
-      const draft = await snapshotGuestDrafts(guestBefore);
+      // The book list saved before leaving; the store hasn't loaded it yet.
+      const draft: GuestMigration = {
+        fromUid: guestBefore.uid,
+        guestToken: await guestBefore.getIdToken(),
+        projects: pending?.guestProjects ?? [],
+      };
       const credential = GoogleAuthProvider.credentialFromError(err as AuthError);
       if (credential) {
         await signInWithCredential(auth, credential);
