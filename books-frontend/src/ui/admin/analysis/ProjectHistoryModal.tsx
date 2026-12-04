@@ -15,6 +15,7 @@ import { useAdminLibrary } from "../../../state/adminLibraryStore";
 import { useAdminTab } from "../adminTabStore";
 import { IMAGE_ACTIONS, TEXT_ACTIONS } from "../../../core/ai/actions";
 import { MILESTONES } from "./milestones";
+import { ProjectIdChip } from "./ProjectIdChip";
 import { describeFlowArm, flowArm, type FlowArm } from "../../../core/guide/flow";
 import { fmtDateTime, fmtDuration, fmtNumber, fmtSparks, fmtUsd } from "./format";
 
@@ -94,6 +95,7 @@ export function ProjectHistoryModal() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2 text-xs text-ink-500">
+            <ProjectIdChip projectId={p.projectId} />
             <span className="rounded-full bg-ink-50 px-2 py-0.5 font-medium text-ink-700 ring-1 ring-inset ring-ink-100">
               {describeFlowArm(flowArm(p.authoring))}
             </span>

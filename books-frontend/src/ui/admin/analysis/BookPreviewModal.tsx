@@ -10,6 +10,7 @@ import { useAdminLibrary, loadBookPicture } from "../../../state/adminLibrarySto
 import { useAdminProjects } from "../../../state/adminProjectsStore";
 import type { BookPreview, BookPreviewPage, BookPreviewPerson } from "../../../core/analytics/library";
 import { BookStateBadge } from "./BookStateBadge";
+import { ProjectIdChip } from "./ProjectIdChip";
 import { fmtDateTime, fmtRelative } from "./format";
 
 // The page renderer is heavy (canvas, fonts) and only needed once a book is open.
@@ -170,6 +171,7 @@ function Body({ book }: { book: BookPreview }) {
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="font-display text-xl font-semibold text-ink-900">{book.title || "Untitled"}</h3>
           <BookStateBadge ordered={book.ordered} orderedAt={book.orderedAt} />
+          <ProjectIdChip projectId={book.projectId} />
         </div>
         {(book.subtitle || book.author) && (
           <p className="text-sm text-ink-500">
