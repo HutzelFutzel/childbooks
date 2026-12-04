@@ -17,6 +17,7 @@
  * (`HalfFrame` for the live editor, `SpreadThumbnail` for the filmstrip) that
  * both the main stage and the filmstrip share.
  */
+import { useArtSlot } from "./artSlot";
 import { useMemo } from "react";
 import type { BlobSize } from "../../core/storage/blobVariants";
 import { useJobsStore } from "../../state/jobsStore";
@@ -142,10 +143,17 @@ export function PairPreview({
   const leftUrl = useBlobUrl(illustrationBlobId(left.page.id) ?? left.page.blobId, size);
   const rightUrl = useBlobUrl(illustrationBlobId(right.page.id) ?? right.page.blobId, size);
   const aspect = (left.page.aspect || right.page.aspect || 1) * 2;
+  // While a half's picture is drawn, its frame shows what is coming (only where a surface asks: `ArtSlotContext`).
+  const leftSlot = useArtSlot(left.page.id, !leftBlank && Boolean(leftUrl));
+  const rightSlot = useArtSlot(right.page.id, !rightBlank && Boolean(rightUrl));
+  const busy = leftSlot.spec || rightSlot.spec ? { left: leftSlot.spec, right: rightSlot.spec } : undefined;
+  const slots = leftSlot.node || rightSlot.node ? { left: leftSlot.node, right: rightSlot.node } : undefined;
   return (
     <PageStage
       pageDesign={merged}
       imageUrl={leftBlank ? undefined : leftUrl ?? undefined}
+      artBusy={busy}
+      artSlot={slots}
       aspect={aspect}
       illustrationFocus={defaultIllustrationFocus(left.page)}
       rightSurface={{

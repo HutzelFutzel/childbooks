@@ -67,6 +67,11 @@ export type ArtBusySpec = {
   compact?: boolean;
   /** Durable slot id (job task / illustrations tree key). Defaults to page id. */
   illustrationId?: string;
+  /**
+   * The stage draws only plain paper in the frame, no veil: an `artSlot` laid
+   * over the frame says what is happening instead.
+   */
+  quiet?: boolean;
 };
 
 /**
@@ -230,6 +235,7 @@ export function PageStage({
   gridSize = 0.05,
   overlay,
   artBusy,
+  artSlot,
   emptyArt,
   emptyArtRight,
 }: {
@@ -314,6 +320,15 @@ export function PageStage({
   artBusy?: {
     left?: ArtBusySpec;
     right?: ArtBusySpec;
+  };
+  /**
+   * HTML laid exactly over the frame of each half's illustration (its busy
+   * illustration element, else the whole half): a placeholder that says what
+   * will be there. Never takes pointer events, so the page stays usable.
+   */
+  artSlot?: {
+    left?: React.ReactNode;
+    right?: React.ReactNode;
   };
   selectedSpan?: SpanRef | null;
   onSelectSpan?: (ref: SpanRef | null) => void;
@@ -666,6 +681,20 @@ export function PageStage({
         );
       })
     : false;
+
+  /** Where a half's art will be: its busy illustration frame, else the whole half. */
+  function artSlotFrame(side: "left" | "right"): { rect: NormRect; rotation: number } {
+    const frame = elements.find(
+      (el) =>
+        el.kind === "image" &&
+        el.image?.kind === "illustration" &&
+        (!rightSurface || illustrationLeaf(el.image) === side) &&
+        Boolean(imageElementBusySpec(el.image, artBusy, Boolean(rightSurface))),
+    );
+    if (frame) return { rect: frame.rect, rotation: frame.rotation ?? 0 };
+    if (!rightSurface) return { rect: { x: 0, y: 0, w: 1, h: 1 }, rotation: 0 };
+    return { rect: { x: side === "right" ? 0.5 : 0, y: 0, w: 0.5, h: 1 }, rotation: 0 };
+  }
 
   // Keep the transformer attached to (and synced with) the selected element's
   // group. Re-running on design change refreshes handles after inspector edits
@@ -1286,7 +1315,7 @@ export function PageStage({
                 <KonvaImage image={image} x={0} y={0} width={surfaceW} height={H} crop={imageCrop} listening={false} />
               )}
               {/* Busy veil under the element stack when page art isn't a layer yet. */}
-              {artBusy?.left && !hasIllustrationEl && (
+              {artBusy?.left && !artBusy.left.quiet && !hasIllustrationEl && (
                 <KonvaArtBusyVeil
                   x={0}
                   y={0}
@@ -1338,7 +1367,7 @@ export function PageStage({
                       listening={false}
                     />
                   )}
-                  {artBusy?.right && !hasIllustrationElRight && (
+                  {artBusy?.right && !artBusy.right.quiet && !hasIllustrationElRight && (
                     <KonvaArtBusyVeil
                       x={surfaceW}
                       y={0}
@@ -1621,6 +1650,7 @@ export function PageStage({
                             : imageUrl
                         }
                         generating={!!artBusySpec}
+                        busyQuiet={artBusySpec?.quiet}
                         busyAction={artBusySpec?.action}
                         busyRefCount={artBusySpec?.refCount}
                         busyCompact={artBusySpec?.compact}
@@ -1989,6 +2019,28 @@ export function PageStage({
         )}
 
         {overlay}
+
+        {artSlot &&
+          (["left", "right"] as const).map((side) => {
+            const node = artSlot[side];
+            if (!node || (side === "right" && !rightSurface)) return null;
+            const frame = artSlotFrame(side);
+            return (
+              <div
+                key={`art-slot-${side}`}
+                className="pointer-events-none absolute overflow-hidden"
+                style={{
+                  left: `${frame.rect.x * 100}%`,
+                  top: `${frame.rect.y * 100}%`,
+                  width: `${frame.rect.w * 100}%`,
+                  height: `${frame.rect.h * 100}%`,
+                  ...(frame.rotation ? { transform: `rotate(${frame.rotation}deg)` } : {}),
+                }}
+              >
+                {node}
+              </div>
+            );
+          })}
 
         {/* Empty CTA when there's no illustration frame — including after Clear
             art (version history may still exist). Split text+art layouts keep

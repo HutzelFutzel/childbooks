@@ -121,7 +121,7 @@ export function StyleView({ project, locked }: { project: Project; locked: boole
 
   return (
     <div data-style-scroller className="@container h-full overflow-y-auto px-5 py-6 sm:px-8">
-      <div className="mx-auto flex max-w-5xl flex-col gap-6">
+      <div className="flex flex-col gap-6">
         {locked && (
           <p className="flex items-center gap-2 text-sm text-ink-600">
             <Lock className="size-3.5 shrink-0 text-ink-400" aria-hidden />
@@ -165,7 +165,7 @@ export function StyleView({ project, locked }: { project: Project; locked: boole
             "grid gap-x-6 gap-y-8 pt-2",
             // While one look pops out, the others step back.
             "[&:has(>[data-popped=true])>[data-style-card]:not([data-popped=true])]:opacity-45",
-            "grid-cols-1 @xl:grid-cols-2",
+            "grid-cols-1 @xl:grid-cols-2 @5xl:grid-cols-3",
           )}
         >
           {shown.map((style, index) => (

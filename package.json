@@ -52,6 +52,7 @@
     "check:guide": "node scripts/check-guide.mjs",
     "check:screenplay": "node scripts/check-screenplay.mjs",
     "check:pages": "node scripts/check-pages.mjs",
+    "check:draw-progress": "node scripts/check-draw-progress.mjs",
     "check:save": "node scripts/check-save.mjs",
     "check:quote": "node scripts/check-quote.mjs",
     "check:discounts": "node scripts/check-discounts.mjs",

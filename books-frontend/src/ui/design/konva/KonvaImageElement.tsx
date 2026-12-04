@@ -23,6 +23,7 @@ export function KonvaImageElement({
   bleedInsets,
   illustrationUrl,
   generating,
+  busyQuiet,
   busyAction,
   busyRefCount,
   busyCompact,
@@ -37,6 +38,8 @@ export function KonvaImageElement({
   illustrationUrl?: string;
   /** Show an in-layer generation veil (must not change element z). */
   generating?: boolean;
+  /** Paper only, no veil: an HTML placeholder over the frame says what is happening. */
+  busyQuiet?: boolean;
   busyAction?: ImageActionId;
   busyRefCount?: number;
   busyCompact?: boolean;
@@ -178,7 +181,7 @@ export function KonvaImageElement({
       {!image && generating && (
         <Rect width={w} height={h} fill="#EDE8DF" listening={false} />
       )}
-      {generating && (
+      {generating && !busyQuiet && (
         <KonvaArtBusyVeil
           w={w}
           h={h}
