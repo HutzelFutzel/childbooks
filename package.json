@@ -68,7 +68,8 @@
     "setCors": "node scripts/set-cors.mjs",
     "setCors:check": "node scripts/set-cors.mjs --check",
     "deploy:functions": "yarn build:functions && firebase deploy --only functions",
-    "deploy:rules": "firebase deploy --only firestore:rules,firestore:indexes,storage"
+    "deploy:rules": "firebase deploy --only firestore:rules,firestore:indexes,storage",
+    "inspect:book": "node scripts/inspect-book.mjs"
   },
   "devDependencies": {
     "concurrently": "^9.1.0",
