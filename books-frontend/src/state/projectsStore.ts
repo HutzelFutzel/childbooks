@@ -1408,7 +1408,7 @@ const drafts = new Map<string, DraftBook>();
  */
 function draftFingerprint(project: Project): string {
   const { updatedAt, createdAt, rev, design, authoringState, ...rest } = project;
-  const { seenAt, sparksNoticeAt, lockedAt, ...authoring } = authoringState ?? {};
+  const { seenAt, sparksNoticeAt, lockedAt, looksCheckedAt, ...authoring } = authoringState ?? {};
   return JSON.stringify({ ...rest, authoring });
 }
 

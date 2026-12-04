@@ -352,6 +352,12 @@ export interface StudioAuthoringState {
   entry?: GuideEntry;
   /** When the one-time Sparks information row was shown for this book. */
   sparksNoticeAt?: number;
+  /**
+   * When this book's looks were checked once for a story guess with the family's
+   * words joined on (see `withoutStackedStoryGuesses`). Only versions before that
+   * check could store such a look, so a book that has it is never checked again.
+   */
+  looksCheckedAt?: number;
   /** Portrait version trees, keyed by story cast member id. */
   portraits?: Record<string, VersionTree<PortraitImage>>;
   /**

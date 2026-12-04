@@ -112,19 +112,28 @@ function readsLikeStoryGuess(text: string): boolean {
  * `attachLook`) hold both: "A human toddler with warm brown skin… .; light brown
  * short hair, … pale skin tone". The portrait drew the guess. The guess is taken
  * off and only the family's words are kept; their portraits go out of date and
- * are drawn again from those words. Idempotent, and the same book back when no
- * plate holds such a pair.
+ * are drawn again from those words.
+ *
+ * Done once per book, the first time this version changes it, and never again:
+ * only earlier versions could join a look onto a guess, so a book this version has
+ * already checked cannot hold one, and a long look the family typed later is never
+ * mistaken for a guess. A book with no chat state was never in the chat, where
+ * looks are joined, and is left alone. The same book back when there is nothing to do.
  */
-export function withoutStackedStoryGuesses(project: Project): Project {
+export function withoutStackedStoryGuesses(project: Project, now = Date.now()): Project {
+  const state = project.authoringState;
+  if (!state || state.looksCheckedAt) return project;
   const brief = briefOf(project.config);
   const cast = brief.cast ?? [];
-  let changed = false;
   const next = cast.map((member) => {
     if (member.appearanceFromStory || member.lookSource !== "describe") return member;
     const parts = (member.appearance ?? "").split(";").map((part) => part.trim()).filter(Boolean);
     if (parts.length < 2 || !readsLikeStoryGuess(parts[0]!)) return member;
-    changed = true;
     return { ...member, appearance: parts.slice(1).join("; ") };
   });
-  return changed ? { ...project, config: { ...project.config, storyBrief: { ...brief, cast: next } } } : project;
+  const repaired = next.some((member, index) => member !== cast[index])
+    ? { ...project, config: { ...project.config, storyBrief: { ...brief, cast: next } } }
+    : project;
+  // Only the mark: the rest of the chat state is left exactly as stored.
+  return { ...repaired, authoringState: { ...state, looksCheckedAt: now } };
 }

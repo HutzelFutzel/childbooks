@@ -245,6 +245,18 @@ const castOfBook = (project: Project, name: string): StoryCastMember | undefined
   check(castOfBook(healed, "Mama")?.appearance === "long brown hair; blue eyes", "The family's own look lost a part.");
   check(castOfBook(healed, "Sam")?.appearance === guess, "A story look nobody replaced was removed.");
   check(withoutStackedStoryGuesses(healed) === healed, "Repairing a repaired book changed it.");
+  check(Boolean(authoringOf(healed).looksCheckedAt), "A checked book was not marked as checked.");
+  // Checked once: a book this version already checked keeps even a long, sentence-like look the family typed.
+  const checkedLater = withAuthoring(stacked, { looksCheckedAt: 5 });
+  check(withoutStackedStoryGuesses(checkedLater) === checkedLater, "A book already checked was checked again.");
+  // A book never in the chat (no chat state) is left exactly as it is.
+  const { authoringState: _none, ...fromSteps } = stacked;
+  void _none;
+  check(withoutStackedStoryGuesses(fromSteps as Project) === fromSteps, "A book made outside the chat was changed.");
+  // A book with nothing to repair is only marked.
+  const clean = book([member("m", "Mama", { appearance: "long brown hair", lookSource: "describe", appearanceFromStory: false })]);
+  const cleanChecked = withoutStackedStoryGuesses(clean, 7);
+  check(cleanChecked.config === clean.config && authoringOf(cleanChecked).looksCheckedAt === 7, "Checking a clean book changed more than its mark.");
 
   // A redraw after the look was described anew does not keep the old picture as the identity.
   const before = book([member("n", "Nile", { age: 2, appearance: "curly black hair", lookSource: "describe", appearanceFromStory: false })]);
