@@ -36,6 +36,11 @@ import { COVER_BACK_ID, COVER_FRONT_ID, type Project, type ScreenplayDoc } from 
 import { createVersionTree } from "../books-frontend/src/core/versioning";
 import { bookBusyOf, busyReason } from "../books-frontend/src/core/guide/bookBusy";
 import { changesTheScene } from "../books-frontend/src/core/pipeline/editScope";
+import { asCastSays, beingPhrase } from "../books-frontend/src/core/book/anchorBeing";
+import { relativeHeightsText } from "../books-frontend/src/core/book/anchorScale";
+import { buildIllustrationPrompt } from "../books-frontend/src/core/pipeline/illustration";
+import { createDefaultStoryBrief as briefForBeings } from "../books-frontend/src/core/story/brief";
+import { createDefaultConfig as configForBeings } from "../books-frontend/src/core/types";
 import { anchorsNamedIn, castNamedForChange, castOnPage, withPageCast } from "../books-frontend/src/core/book/pageCast";
 import { hasNoPicture, pageKind, spreadOf } from "../books-frontend/src/core/book/pagePlan";
 import { restoreCastOf, snapshotForFields } from "../books-frontend/src/core/guide/agent/restore";
@@ -478,6 +483,42 @@ export function checkGuideHistory(): CheckResult {
   check(either.kind === "ask" && either.arg === "people" && either.options.map((o) => o.id).join() === "Hugo,Max", "his hand with two boys on the page asks which one");
   check(edit.run(hugoMia, { change: "fix his hand" }, ctxFor([pageOne])).kind === "effect", "his hand with one boy and one girl needs no question");
   check(edit.run(hugoMax, { change: "fix Hugo's hand, his hat too" }, ctxFor([pageOne])).kind === "effect", "a named person settles who his is");
+
+  // --- The family dog is drawn as a dog, never sized or aged like a child ------------------------
+  {
+    const config = {
+      ...configForBeings(),
+      storyBrief: {
+        ...briefForBeings("guided"),
+        cast: [
+          { id: "c-leo", name: "Leo", kind: "person", age: 5 },
+          { id: "c-max", name: "Max", kind: "animal", species: "dog" },
+          { id: "c-pip", name: "Pip", kind: "animal", species: "parrot" },
+        ],
+      },
+    } as unknown as Project["config"];
+    const leo = { id: "a-leo", name: "Leo", castId: "c-leo", type: "character", description: "a boy with a blue hoodie", ageYears: 5, include: true, importance: "high", mode: "creative" };
+    // What a story reading that missed the kind leaves behind: a child's age and an upright body.
+    const max = { id: "a-max", name: "Max", castId: "c-max", type: "character", description: "Leo's best friend", ageYears: 5, heightCm: 110, include: true, importance: "high", mode: "creative" };
+    const pip = { id: "a-pip", name: "Pip", type: "character", description: "", ageYears: 5, include: true, importance: "high", mode: "creative" };
+    const before = [leo, max] as unknown as NonNullable<Project["anchors"]>;
+    check(/same height/.test(relativeHeightsText(before)), "(the case being fixed: a dog with a child's age is sized as the boy's twin)");
+    const drawn = asCastSays([...before, pip] as unknown as NonNullable<Project["anchors"]>, config);
+    const [dLeo, dMax, dPip] = drawn;
+    check(dLeo === before[0], "a person is drawn as they are");
+    check(dMax!.ageYears === undefined && dMax!.heightCm === undefined && dMax!.bodyPlan === "quadruped", "a dog keeps no child's age or height and walks on four legs");
+    check(/^A dog \(animal\)\. /.test(dMax!.description), "a dog's description says it is a dog first");
+    check(dPip!.bodyPlan === "avian" && dPip!.description === "A parrot (animal)", "a parrot found by name is a bird, even with no description");
+    check(relativeHeightsText(drawn) === "", "a page with one person and pets states no human sizes for the pets");
+    check(beingPhrase(before[1]!, config) === "a dog (animal)" && beingPhrase(before[0]!, config) === "", "only somebody who is not a person is named by kind");
+    const prompt = buildIllustrationPrompt({
+      spread: { id: "p", kind: "single", text: "", illustration: "Leo and Max stand by the puddle.", layoutNote: "", anchorIds: ["a-leo", "a-max"] },
+      config,
+      referencedAnchors: drawn.slice(0, 2),
+    } as unknown as Parameters<typeof buildIllustrationPrompt>[0]);
+    check(/Max \(a dog \(animal\)\)/.test(prompt) && !/Max \(5 years old\)/.test(prompt), "the page prompt says Max is a dog, not five years old");
+    check(asCastSays([{ ...max, castId: "gone", name: "Rex" }] as unknown as NonNullable<Project["anchors"]>, config)[0]!.ageYears === 5, "an anchor the cast does not know is left alone");
+  }
 
   // --- A typed fix that names somebody missing from the picture brings their sheet --------------
   check(

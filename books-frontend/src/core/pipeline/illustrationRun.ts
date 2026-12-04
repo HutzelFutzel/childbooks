@@ -104,6 +104,7 @@ import {
   type LetteringVerdict,
 } from "./coverLettering";
 import { heightFractions } from "../book/anchorScale";
+import { asCastSays } from "../book/anchorBeing";
 import { cellBox } from "./anchorLayout";
 import { anchorSignature, currentAnchorImage, currentReferenceUses } from "./provenance";
 import type { PromptContext } from "../prompts/context";
@@ -1560,8 +1561,11 @@ async function renderPage(
   const byId = new Map((project.anchors ?? []).map((a) => [a.id, a]));
   // Heal any drifted ids by name before resolving, so references aren't dropped.
   const effectiveIds = effectiveAnchorIds(project.anchors, spread);
-  const anchors = effectiveIds
-    .map((id) => byId.get(id))
+  // Each character as the cast says it is: the family dog is never aged or sized like a child.
+  const anchors = asCastSays(
+    effectiveIds.map((id) => byId.get(id)).filter((a): a is Anchor => Boolean(a)),
+    project.config,
+  )
     // Someone the reader chose not to draw stays out of the picture, even on a
     // page planned before they were left out.
     .filter((a): a is Anchor => Boolean(a) && a!.include !== false)
@@ -1642,7 +1646,7 @@ async function renderPage(
           if (!prev) continue; // newly added subject, not a "refresh"
           const versionChanged = (a.versions?.cursorId ?? undefined) !== prev.versionId;
           const textChanged =
-            prev.signature !== undefined && prev.signature !== anchorSignature(a);
+            prev.signature !== undefined && prev.signature !== anchorSignature(byId.get(a.id) ?? a);
           if (versionChanged || textChanged) changedDesignIds.add(a.id);
         }
       }
@@ -1965,7 +1969,7 @@ async function renderPage(
           return {
             anchorId: id,
             versionId: a.versions?.cursorId,
-            signature: anchorSignature(a),
+            signature: anchorSignature(byId.get(a.id) ?? a),
           };
         })
         .filter((u): u is ReferenceUse => Boolean(u));
