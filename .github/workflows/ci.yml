@@ -114,10 +114,20 @@ jobs:
       - name: Check drawing progress invariants
         run: yarn check:draw-progress
 
+      # A picture's history: what was asked of it, tied to the versions it led to.
+      - name: Check picture history invariants
+        run: yarn check:picture-history
+
       # Saving a book: why a save fails, when it is retried, the copy kept on the
       # device until the cloud has it, and putting it back on the next open.
       - name: Check saving invariants
         run: yarn check:save
+
+      # The admin's per-book debug export stays complete: any new Firestore
+      # collection or KV key must be exported or skipped with a reason, every
+      # section has a collector, and the route needs personal-data access.
+      - name: Check debug export coverage
+        run: yarn check:debug-export
 
       # What a customer is shown for a print order and what Stripe is asked to
       # charge are one set of integers: lines that add up to the cent, a discount

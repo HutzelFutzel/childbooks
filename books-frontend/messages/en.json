@@ -699,6 +699,9 @@
       "mentionBackCover": "back cover",
       "mentionLabel": "Pages",
       "askAboutPage": "Ask about this page",
+      "pictureCheck": "Does this look right?",
+      "pictureCheckYes": "Looks good",
+      "pictureCheckFix": "Something's wrong",
       "markSpot": "Mark a spot",
       "markSpotHint": "Drag over the spot. Esc cancels.",
       "clearSpot": "Clear the marked spot",
@@ -852,6 +855,7 @@
       "drawingPeoplePlaceholder": "Drawing your characters. Ask me anything while you wait.",
       "drawingBookPlaceholder": "Your book is being drawn. Ask a question, or adjust the text.",
       "personPlaceholder": "Tell me what to change about {name}: hair, clothes, glasses…",
+      "pictureFixPlaceholder": "What looks wrong? E.g. “someone is in it twice” or “the dog is missing”",
       "cardTypePlaceholder": "Or type your answer, or ask a question…",
       "briefPlaceholder": "Tell me favorite things, details to include, or anything to leave out…",
       "cardPickPlaceholder": "Pick an option above, or ask a question…",
@@ -968,7 +972,23 @@
       "storyDoneHint": "I'll read who's in it, then we'll pick the look, the size and the cover together.",
       "storyDoneWaiting": "Once this change is settled, tap here and I'll read who's in it.",
       "taskPictureNotes": "For the pictures",
-      "pictureNotesPlaceholder": "It's winter, and the garden gate is blue."
+      "pictureNotesPlaceholder": "It's winter, and the garden gate is blue.",
+      "heldQuestions": "{count, plural, one {The guide has a question for later} other {The guide has # questions for later}}",
+      "heldShow": "Ask me now",
+      "foldOpen": "Open",
+      "foldStillOpen": "Still open",
+      "foldSelected": "You picked",
+      "taskBookSetup": "Your book",
+      "statusSuggested": "Suggested for you",
+      "setupHint": "Picked the way most families like it. Change anything you want, or keep it all.",
+      "setupKeep": "Looks good",
+      "setupNote": "You can still change all of this until the pages are drawn.",
+      "setupNeedsChoice": "Choose one to continue",
+      "setupChooseFirst": "Pick one above to continue.",
+      "setupChosen": "Chosen",
+      "setupCollapse": "Hide",
+      "later": "Later",
+      "laterLabel": "Ask me later"
     },
     "storyEditor": {
       "headStory": "Story",
@@ -1128,7 +1148,22 @@
       "ageMonthsUnit": "{n, plural, one {month} other {months}}",
       "castOf": "{n} of {total}",
       "emptyStage": "Who's in this story?",
-      "emptyStageHint": "Add the first character. You choose their look in the chat."
+      "emptyStageHint": "Add the first character. You choose their look in the chat.",
+      "drawingFailed": "{name}'s portrait didn't work",
+      "lookPhoto": "From your {count, plural, one {photo} other {# photos}}",
+      "lookPhotoDetail": "Used for the likeness only, then deleted.",
+      "lookPhotoUsed": "Drawn from your photo",
+      "lookPhotoUsedDetail": "The photo did its job and has been deleted.",
+      "lookDrawing": "From your {count, plural, one {drawing} other {# drawings}}",
+      "lookDrawingDetail": "Your drawing is their design.",
+      "lookDescribe": "From your description",
+      "lookDescribeDetail": "Drawn from your own words.",
+      "lookStory": "From the story",
+      "lookStoryDetail": "Drawn from how the story describes them.",
+      "lookSurprise": "Surprise",
+      "lookSurpriseDetail": "You let Hugo imagine them from the story.",
+      "lookOpen": "Look not chosen yet",
+      "lookOpenDetail": "Give a photo or a drawing, describe them, or let the chat surprise you."
     },
     "sheet": {
       "close": "Close"
@@ -1421,6 +1456,34 @@
           "long": "Longer"
         }
       }
+    },
+    "history": {
+      "kicker": "Picture history",
+      "title": "History of {name}",
+      "open": "History",
+      "openFor": "History of {name}",
+      "close": "Close history",
+      "versions": "{count, plural, one {# version} other {# versions}}",
+      "version": "Version {n}",
+      "versionInBook": "Version {n}, in the book",
+      "useVersion": "Use version {n}",
+      "useThis": "Use this",
+      "inBook": "In the book",
+      "newest": "Newest",
+      "previewing": "Version {n}",
+      "first": "The first picture",
+      "change": "A change",
+      "new": "A new picture",
+      "look": "A look noted",
+      "surprise": "Surprise me",
+      "photo": "A photo was added",
+      "drawing": "A drawing was added",
+      "describe": "Described in your words",
+      "chose": "Went back to version {n}",
+      "choseGone": "Chose an earlier version",
+      "waiting": "Not drawn yet",
+      "drawingNow": "Being drawn",
+      "empty": "Nothing has been changed yet."
     }
   }
 }

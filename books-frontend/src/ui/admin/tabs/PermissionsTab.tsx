@@ -231,6 +231,10 @@ function AuditLogCard() {
         const projectId = (e.details as { projectId?: string } | undefined)?.projectId;
         return `${who} opened one of ${whom}'s books${projectId ? ` (${projectId.slice(0, 8)}…)` : ""}`;
       }
+      case "debug_export": {
+        const projectId = (e.details as { projectId?: string } | undefined)?.projectId;
+        return `${who} exported debug data for one of ${whom}'s books${projectId ? ` (${projectId.slice(0, 8)}…)` : ""}`;
+      }
       default:
         return `${who} → ${e.action} → ${whom}`;
     }

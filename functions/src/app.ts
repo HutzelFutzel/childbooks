@@ -52,6 +52,7 @@ import { registerAnalyticsRoutes } from "./analytics";
 import { registerChannelRoutes } from "./channels";
 import { registerAdSpendRoutes } from "./adSpend";
 import { registerLibraryRoutes } from "./library";
+import { registerProjectDebugExportRoutes } from "./projectDebugExport";
 import {
   registerStripeAdminRoutes,
   registerStripeUserRoutes,
@@ -261,6 +262,7 @@ export function createApp(): Express {
   registerAnalyticsRoutes(app);
   registerChannelRoutes(app);
   registerLibraryRoutes(app);
+  registerProjectDebugExportRoutes(app);
   registerGuideAnalysisRoutes(app);
   registerAdminLogRoutes(app);
   registerStripeUserRoutes(app);

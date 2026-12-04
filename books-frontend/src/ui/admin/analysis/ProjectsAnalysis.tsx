@@ -4,6 +4,7 @@ import { Fragment, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   ChevronRight,
+  Bug,
   Download,
   History,
   Loader2,
@@ -32,6 +33,10 @@ import { LibraryView } from "./LibraryView";
 import { ProjectBehaviour } from "./ProjectBehaviour";
 import { ProjectFilterBar } from "./ProjectFilterBar";
 import { ProjectHistoryModal } from "./ProjectHistoryModal";
+import { DebugExportModal } from "./DebugExportModal";
+import { useAdminDebugExport } from "../../../state/adminDebugExportStore";
+import { useAdminAccess } from "../../../state/adminAccessStore";
+import { ProjectIdChip } from "./ProjectIdChip";
 import { ProjectUsers } from "./ProjectUsers";
 import { RangePicker } from "./RangePicker";
 
@@ -269,6 +274,7 @@ export function ProjectsAnalysis() {
 
       <ProjectHistoryModal />
       <BookPreviewModal />
+      <DebugExportModal />
     </div>
   );
 }
@@ -552,6 +558,7 @@ function BooksView() {
                           {p.derived.title ?? "Untitled"}
                         </div>
                         <div className="font-mono text-[10px] text-ink-300">{p.uid}</div>
+                        <ProjectIdChip projectId={p.projectId} className="!text-[10px]" />
                       </td>
                       <td className="px-4 py-2.5 text-xs text-ink-500">
                         {p.derived.anchors.total} cast · {p.derived.pageCount} pages
@@ -744,15 +751,37 @@ function BookDetail({
           )}
         </div>
       </div>
-      <Button
-        variant="secondary"
-        size="sm"
-        leftIcon={<History className="size-4" />}
-        onClick={onOpenHistory}
-      >
-        Full history
-      </Button>
+      <div className="flex flex-wrap gap-2">
+        <Button
+          variant="secondary"
+          size="sm"
+          leftIcon={<History className="size-4" />}
+          onClick={onOpenHistory}
+        >
+          Full history
+        </Button>
+        <DebugExportButton bookKey={p.key} title={p.derived.title ?? null} />
+      </div>
     </div>
+  );
+}
+
+/** Opens the debug export for one book. Hidden without the personal-data grant the export needs. */
+export function DebugExportButton({ bookKey, title, className }: { bookKey: string; title: string | null; className?: string }) {
+  const allowed = useAdminAccess((s) => s.canRead("analysis.users.pii"));
+  const open = useAdminDebugExport((s) => s.open);
+  if (!allowed) return null;
+  return (
+    <Button
+      variant="secondary"
+      size="sm"
+      className={className}
+      leftIcon={<Bug className="size-4" />}
+      title="Everything about this book (chat, logs, jobs, assets, orders) as one file to paste into an AI"
+      onClick={() => open({ key: bookKey, title })}
+    >
+      Debug export
+    </Button>
   );
 }
 

@@ -36,7 +36,13 @@ import { COVER_BACK_ID, COVER_FRONT_ID, type Project, type ScreenplayDoc } from 
 import { createVersionTree } from "../books-frontend/src/core/versioning";
 import { bookBusyOf, busyReason } from "../books-frontend/src/core/guide/bookBusy";
 import { changesTheScene } from "../books-frontend/src/core/pipeline/editScope";
-import { anchorsNamedIn, castOnPage, withPageCast } from "../books-frontend/src/core/book/pageCast";
+import { asCastSays, beingFromDescription, beingPhrase } from "../books-frontend/src/core/book/anchorBeing";
+import { relativeHeightsText } from "../books-frontend/src/core/book/anchorScale";
+import { buildIllustrationPrompt } from "../books-frontend/src/core/pipeline/illustration";
+import { injectNamedCastAnchors } from "../books-frontend/src/core/pipeline/analysis";
+import { createDefaultStoryBrief as briefForBeings } from "../books-frontend/src/core/story/brief";
+import { createDefaultConfig as configForBeings } from "../books-frontend/src/core/types";
+import { anchorsNamedIn, castNamedForChange, castOnPage, withPageCast } from "../books-frontend/src/core/book/pageCast";
 import { hasNoPicture, pageKind, spreadOf } from "../books-frontend/src/core/book/pagePlan";
 import { restoreCastOf, snapshotForFields } from "../books-frontend/src/core/guide/agent/restore";
 import { GUIDE_COMMANDS } from "../books-frontend/src/core/guide/agent/registry";
@@ -478,6 +484,80 @@ export function checkGuideHistory(): CheckResult {
   check(either.kind === "ask" && either.arg === "people" && either.options.map((o) => o.id).join() === "Hugo,Max", "his hand with two boys on the page asks which one");
   check(edit.run(hugoMia, { change: "fix his hand" }, ctxFor([pageOne])).kind === "effect", "his hand with one boy and one girl needs no question");
   check(edit.run(hugoMax, { change: "fix Hugo's hand, his hat too" }, ctxFor([pageOne])).kind === "effect", "a named person settles who his is");
+
+  // --- The family dog is drawn as a dog, never sized or aged like a child ------------------------
+  {
+    const config = {
+      ...configForBeings(),
+      storyBrief: {
+        ...briefForBeings("guided"),
+        cast: [
+          { id: "c-leo", name: "Leo", kind: "person", age: 5 },
+          { id: "c-max", name: "Max", kind: "animal", species: "dog" },
+          { id: "c-pip", name: "Pip", kind: "animal", species: "parrot" },
+        ],
+      },
+    } as unknown as Project["config"];
+    const leo = { id: "a-leo", name: "Leo", castId: "c-leo", type: "character", description: "a boy with a blue hoodie", ageYears: 5, include: true, importance: "high", mode: "creative" };
+    // What a story reading that missed the kind leaves behind: a child's age and an upright body.
+    const max = { id: "a-max", name: "Max", castId: "c-max", type: "character", description: "Leo's best friend", ageYears: 5, heightCm: 110, include: true, importance: "high", mode: "creative" };
+    const pip = { id: "a-pip", name: "Pip", type: "character", description: "", ageYears: 5, include: true, importance: "high", mode: "creative" };
+    const before = [leo, max] as unknown as NonNullable<Project["anchors"]>;
+    check(/same height/.test(relativeHeightsText(before)), "(the case being fixed: a dog with a child's age is sized as the boy's twin)");
+    const drawn = asCastSays([...before, pip] as unknown as NonNullable<Project["anchors"]>, config);
+    const [dLeo, dMax, dPip] = drawn;
+    check(dLeo === before[0], "a person is drawn as they are");
+    check(dMax!.ageYears === undefined && dMax!.heightCm === undefined && dMax!.bodyPlan === "quadruped", "a dog keeps no child's age or height and walks on four legs");
+    check(/^A dog \(animal\)\. /.test(dMax!.description), "a dog's description says it is a dog first");
+    check(dPip!.bodyPlan === "avian" && dPip!.description === "A parrot (animal)", "a parrot found by name is a bird, even with no description");
+    check(relativeHeightsText(drawn) === "", "a page with one person and pets states no human sizes for the pets");
+    check(beingPhrase(before[1]!, config) === "a dog (animal)" && beingPhrase(before[0]!, config) === "", "only somebody who is not a person is named by kind");
+    const prompt = buildIllustrationPrompt({
+      spread: { id: "p", kind: "single", text: "", illustration: "Leo and Max stand by the puddle.", layoutNote: "", anchorIds: ["a-leo", "a-max"] },
+      config,
+      referencedAnchors: drawn.slice(0, 2),
+    } as unknown as Parameters<typeof buildIllustrationPrompt>[0]);
+    check(/Max \(a dog \(animal\)\)/.test(prompt) && !/Max \(5 years old\)/.test(prompt), "the page prompt says Max is a dog, not five years old");
+    const injected = injectNamedCastAnchors([], config).find((a) => a.name === "Max");
+    check(injected?.bodyPlan === "quadruped" && injected.ageYears !== 5, "a dog the cast names is stored on four legs, not with the book's child age");
+    check(injectNamedCastAnchors([], config).find((a) => a.name === "Pip")?.bodyPlan === "avian", "a parrot the cast names is stored as a bird");
+    // A character only the story has is read from the opening of its description.
+    const plan = (text: string) => beingFromDescription(text)?.bodyPlan ?? "person-or-unknown";
+    check(plan("A small grey cat with white paws") === "quadruped", "a story-only cat walks on four legs");
+    check(plan("A plump brown duck, always quacking") === "avian" && plan("A tiny orange goldfish") === "aquatic", "a duck is a bird, a goldfish swims");
+    check(plan("A green garden snake") === "amorphous", "a snake has no legs to stand on");
+    check(plan("A kind old dog with a grey muzzle") === "quadruped", "a kind dog is still a dog");
+    check(plan("A boy with a dog on a lead") === "person-or-unknown", "a boy with a dog is a boy");
+    check(plan("A girl who loves her cat") === "person-or-unknown" && plan("A tall wizard with a cat on his hat") === "person-or-unknown", "an animal after the subject does not make it one");
+    check(plan("A mysterious stranger in a long coat") === "person-or-unknown", "a description that names no animal changes nothing");
+    check(beingFromDescription("A worn teddy bear with one button eye")?.phrase.startsWith("a toy") === true && beingFromDescription("A worn teddy bear")?.bodyPlan === undefined, "a teddy is a toy, with no body guessed");
+    const cat = { id: "a-cat", name: "Whiskers", type: "character", description: "A small grey cat with white paws", ageYears: 5, include: true, importance: "medium", mode: "creative" };
+    const [, dCat] = asCastSays([leo, cat] as unknown as NonNullable<Project["anchors"]>, config);
+    check(dCat!.ageYears === undefined && dCat!.bodyPlan === "quadruped", "a story-only cat keeps no child's age and walks on four legs");
+    check(relativeHeightsText([leo, dCat] as unknown as NonNullable<Project["anchors"]>) === "", "a story-only cat is never sized as the boy's twin");
+    check(beingPhrase(cat as unknown as NonNullable<Project["anchors"]>[number], config) === "a cat (animal)", "the page prompt names the story-only cat as a cat");
+    const told = { ...cat, bodyPlan: "bipedal" };
+    check(asCastSays([told] as unknown as NonNullable<Project["anchors"]>, config)[0] === told, "a body the reading stated is believed (a cat in boots may stand)");
+    check(asCastSays([{ ...max, castId: "gone", name: "Rex" }] as unknown as NonNullable<Project["anchors"]>, config)[0]!.ageYears === 5, "an anchor the cast does not know is left alone");
+  }
+
+  // --- A typed fix that names somebody missing from the picture brings their sheet --------------
+  check(
+    castNamedForChange(hugoOnly, [pageOne], "Hugo is in it twice but one of them should be Max").join() === "p-max",
+    "a fix naming somebody not on the picture puts them on it, so they are drawn from their own sheet",
+  );
+  check(castNamedForChange(hugoMax, [pageOne], "one of them should be Max").length === 0, "somebody already on the picture is not added again");
+  check(
+    castNamedForChange(hugoOnly, [pageOne], "remove Max").length === 0 &&
+      castNamedForChange(hugoOnly, [pageOne], "draw it without the Mia please").length === 0 &&
+      castNamedForChange(hugoOnly, [pageOne], "ohne Max bitte").length === 0,
+    "somebody the fix takes off the picture is not put on it",
+  );
+  check(
+    castNamedForChange(hugoOnly, [pageOne], "remove the second Hugo and put Max there").join() === "p-max",
+    "taking one person off and putting another there adds only the one put there",
+  );
+  check(castNamedForChange(hugoOnly, ["no-such-page"], "add Max").length === 0, "a picture the book does not have gets nobody");
   const picked = edit.run(hugoMax, { change: "fix his hand", people: "Max" }, ctxFor([pageOne]));
   check(picked.kind === "effect" && picked.effect.kind === "redrawPage" && picked.effect.instruction.includes("Max"), "the answer is carried into what is drawn");
   check(edit.run(hugoOnly, { change: "fix his hand" }, ctxFor([pageOne])).kind === "effect", "one person on the page is who it means");

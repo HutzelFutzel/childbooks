@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, BookOpen, Loader2, RefreshCw, Search } from "lucide-react";
+import { AlertTriangle, BookOpen, Bug, Loader2, RefreshCw, Search } from "lucide-react";
+import { useAdminDebugExport } from "../../../state/adminDebugExportStore";
 import { Button } from "../../components/Button";
 import { Input } from "../../components/Input";
 import { CardHeader, CardTitle } from "../../components/Card";
@@ -10,6 +11,7 @@ import { useAdminLibrary, targetOfRow } from "../../../state/adminLibraryStore";
 import { useAdminProjects } from "../../../state/adminProjectsStore";
 import type { LibraryRow } from "../../../core/analytics/library";
 import { BookStateBadge } from "./BookStateBadge";
+import { ProjectIdChip } from "./ProjectIdChip";
 import { fmtDateTime, fmtNumber, fmtRelative } from "./format";
 
 function matches(row: LibraryRow, term: string): boolean {
@@ -35,6 +37,7 @@ export function LibraryView() {
   const uid = useAdminProjects((s) => s.uid);
   const openCosts = useAdminProjects((s) => s.openDetail);
   const canReadBook = useAdminAccess((s) => s.canRead("analysis.users.pii"));
+  const openDebugExport = useAdminDebugExport((s) => s.open);
 
   const rows = useAdminLibrary((s) => s.rows);
   const nextCursor = useAdminLibrary((s) => s.nextCursor);
@@ -146,6 +149,7 @@ export function LibraryView() {
                 <td className="px-4 py-2.5">
                   <div className="font-medium text-ink-800">{row.title || "Untitled"}</div>
                   <div className="text-[11px] text-ink-400">Book #{row.seq}</div>
+                  <ProjectIdChip projectId={row.projectId} />
                 </td>
                 <td className="px-4 py-2.5">
                   <div className="text-ink-700">{row.owner.email ?? row.owner.name ?? "Guest"}</div>
@@ -182,10 +186,27 @@ export function LibraryView() {
                   )}
                 </td>
                 <td className="px-4 py-2.5 text-right">
-                  <span className="inline-flex items-center gap-1 text-xs text-brand-600">
-                    <BookOpen className="size-3.5" />
-                    {canReadBook ? "Open" : "Costs"}
-                  </span>
+                  <div className="flex flex-col items-end gap-1.5">
+                    <span className="inline-flex items-center gap-1 text-xs text-brand-600">
+                      <BookOpen className="size-3.5" />
+                      {canReadBook ? "Open" : "Costs"}
+                    </span>
+                    {canReadBook && (
+                      <button
+                        type="button"
+                        title="Everything about this book (chat, logs, jobs, assets, orders) as one file to paste into an AI"
+                        onClick={(e) => {
+                          // The row opens the book; this opens the export instead.
+                          e.stopPropagation();
+                          openDebugExport({ key: row.key, title: row.title || null });
+                        }}
+                        className="inline-flex items-center gap-1 rounded text-xs text-ink-500 hover:text-brand-600"
+                      >
+                        <Bug className="size-3.5" />
+                        Debug
+                      </button>
+                    )}
+                  </div>
                 </td>
               </tr>
             ))}

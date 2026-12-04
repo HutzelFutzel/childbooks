@@ -5,7 +5,7 @@
  * person's portrait is doing, their age set as a gallery label, and the one
  * field the sheet still edits in place (the name of someone nobody has named).
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { normalizeAnchorName } from "../../../../core/book/anchorRefs";
 import { currentPortrait, portraitStatus } from "../../../../core/guide/portrait";
 import type { Project, StoryCastMember } from "../../../../core/types";
@@ -13,6 +13,8 @@ import { useBlobUrl } from "../../../hooks/useBlobUrl";
 import { cn } from "../../../lib/cn";
 import { useGuideT } from "../../intl";
 import { useUnitWorking } from "../UnitStatus";
+import type { HugoCanvasKind } from "../ArtSlot";
+import { useUnitDrawState } from "../useUnitDrawState";
 
 /** Shared easing for the sheet: long, soft landings; nothing bounces except a new arrival. */
 export const CAST_EASE = { land: "expo.out", travel: "expo.inOut", leave: "power2.in" } as const;
@@ -43,6 +45,47 @@ export function useCastPortrait(project: Project, member: StoryCastMember) {
     preparing,
     stale: portraitStatus(project, member.id) === "stale",
   };
+}
+
+/** Longest the reveal may hold the frame after the portrait landed. */
+const ARRIVAL_MAX_MS = 2_500;
+
+/**
+ * Whether Hugo paints in this person's frame, and in which state: while their
+ * first portrait is drawn (a redraw keeps the old one on show under a sheen),
+ * and for a moment after it lands so the reveal can play.
+ */
+export function usePortraitPainting(
+  member: StoryCastMember,
+  hasArt: boolean,
+  working: boolean,
+  preparing: boolean,
+): { show: boolean; kind: HugoCanvasKind; arriving: boolean; onArrived: () => void } {
+  const state = useUnitDrawState(member.id, hasArt);
+  const [arriving, setArriving] = useState(false);
+  const painted = useRef(false);
+  const painting = working && !hasArt;
+
+  useEffect(() => {
+    if (painting) {
+      painted.current = true;
+      return;
+    }
+    if (hasArt && painted.current) {
+      painted.current = false;
+      setArriving(true);
+      const timer = window.setTimeout(() => setArriving(false), ARRIVAL_MAX_MS);
+      return () => window.clearTimeout(timer);
+    }
+  }, [painting, hasArt]);
+
+  const kind: HugoCanvasKind =
+    state.kind === "queued" || state.kind === "waiting" || state.kind === "landing" || state.kind === "failed"
+      ? state.kind
+      : preparing
+        ? "waiting"
+        : "drawing";
+  return { show: painting || arriving, kind, arriving, onArrived: () => setArriving(false) };
 }
 
 /** The age the book uses: given by the author, or only estimated from the story or the picture. */

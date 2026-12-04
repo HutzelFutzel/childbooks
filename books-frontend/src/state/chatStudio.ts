@@ -20,6 +20,7 @@ import { getBookLanguage } from "../core/config/bookLanguages";
 import { resolveAudienceProfile } from "../core/config/audience";
 import { describeError } from "../core/errors";
 import { guideCopy, joinGuideNames, type GuideCopyVars, type GuideLineKey } from "../core/guide/copy";
+import { changeKey, personChangeKey, withChanges } from "../core/guide/changeLog";
 import { readerCanShorten } from "../core/guide/failure";
 import {
   GUIDE_FACTS,
@@ -167,6 +168,7 @@ import type { AskOption, Beat, CommandArgs, CommandCall } from "../core/guide/ag
 import { beat } from "../core/guide/agent/commands/shared";
 import { guideAnswerRemote } from "../platform/aiClient";
 import { describePages, pagesNamedIn } from "../core/book/pageRefs";
+import { castNamedForChange, withPageCast } from "../core/book/pageCast";
 import { illustrationUnits } from "../core/book/units";
 import { pictureRectOnPage, regionOnPicture } from "../core/book/regionPicture";
 import type { NormRect } from "../core/design";
@@ -3027,6 +3029,12 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
     tappedUpTo?: number,
   ): Promise<GuideLineKey> {
     const { autoStartRedraw } = await import("./typedPictures");
+    // Somebody the change names who is not on the picture yet ("one of them should be Max") is put on
+    // it first, so the picture is drawn from their sheet; without it the redraw has nobody to draw them from.
+    const before = live();
+    const unitIds = [target, ...pages].flatMap((each) => (each.kind === "person" ? [] : [each.unitId]));
+    const joining = before && instruction.trim() ? castNamedForChange(before, unitIds, instruction) : [];
+    if (joining.length > 0) await patchBook((book) => withPageCast(book, unitIds, joining));
     // The spot the reader marked belongs to one picture changed in place: not to
     // a new picture, and not to a message that changed several at once.
     // What the reader dragged is on the page as shown; the redraw needs it on the picture.
@@ -3051,6 +3059,21 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
       ...(pages.length > 0 ? { pages } : {}),
       ...(region ? { region } : {}),
     };
+    // What was asked goes in each picture's history now, whether or not it is drawn yet.
+    if (tappedUpTo === undefined) {
+      const words = instruction.trim();
+      const kind = mode === "new" || !words ? ("new" as const) : ("change" as const);
+      await patchBook((b) => {
+        let book = withChanges(b, [changeKey(target), ...pages.map(changeKey)], { kind, text: words });
+        for (const person of more) {
+          book = withChanges(book, [personChangeKey(person.castId)], {
+            kind: person.mode === "new" || !person.instruction.trim() ? "new" : "change",
+            text: person.instruction,
+          });
+        }
+        return book;
+      });
+    }
     const outcome = hold
       ? ("declined" as const)
       : await autoStartRedraw(request, tappedUpTo !== undefined ? { tappedUpTo } : {}).catch(() => "declined" as const);

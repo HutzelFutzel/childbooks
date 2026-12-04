@@ -355,6 +355,11 @@ export interface StudioAuthoringState {
   /** Portrait version trees, keyed by story cast member id. */
   portraits?: Record<string, VersionTree<PortraitImage>>;
   /**
+   * What was asked of each picture (portraits as `person:<castId>`, pages and
+   * covers as `unit:<unitId>`), oldest first. See `core/guide/changeLog.ts`.
+   */
+  changeLog?: Record<string, import("./guide/changeLog").ChangeEntry[]>;
+  /**
    * Character artwork uploaded before manuscript extraction knows who it
    * belongs to. It can define the whole book's style immediately, then be
    * assigned to a cast plate once names arrive.

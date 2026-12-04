@@ -23,9 +23,15 @@ import { useGuideLabel, useGuideT } from "../intl";
 export function CoverWordsWell({
   project,
   onDefault,
+  embedded = false,
 }: {
   project: Project;
   onDefault: (run: (() => void) | null) => void;
+  /**
+   * Part of the book setup card: picks still save as they are made, but that
+   * card's one answer settles the cover, so this one has no button of its own.
+   */
+  embedded?: boolean;
 }) {
   const t = useGuideT("chrome");
   const label = useGuideLabel();
@@ -42,9 +48,10 @@ export function CoverWordsWell({
   const latest = useRef(confirm);
   latest.current = confirm;
   useEffect(() => {
+    if (embedded) return;
     onDefault(() => latest.current());
     return () => onDefault(null);
-  }, [onDefault]);
+  }, [onDefault, embedded]);
 
   const focusComposer = () => {
     useChatStudio.setState((state) => ({ composerFocus: state.composerFocus + 1 }));
@@ -83,12 +90,12 @@ export function CoverWordsWell({
         <span>{t("coverTypeBelowHint")}</span>
       </button>
 
-      <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-2 border-t border-dashed border-ink-900/10 pt-3">
+      {!embedded && <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-2 border-t border-dashed border-ink-900/10 pt-3">
         <WellButton kind="commit" onClick={() => latest.current()} icon={<Check className="size-4" aria-hidden />}>
           {label("coverLooksGood")}
         </WellButton>
         <span className="text-xs leading-snug text-ink-500">{painted ? t("coverPainted") : t("coverSet")}</span>
-      </div>
+      </div>}
     </div>
   );
 }
