@@ -3,7 +3,7 @@
  */
 import { ProviderError } from "../../errors";
 import { providerHttp } from "../httpContext";
-import { requestJson } from "../http-helpers";
+import { requestEvents, requestJson } from "../http-helpers";
 import { toGeminiSchema } from "./schema";
 import { capabilitiesFor, ratioTokenForSize } from "../../config/modelCapabilities";
 import type {
@@ -88,6 +88,51 @@ function firstText(json: GenerateContentResponse): string {
     .trim();
 }
 
+/**
+ * A `generateContent` request read as it is written (`streamGenerateContent`
+ * with `alt=sse`). Every event carries the next piece of the answer, and the
+ * running token counts the backend meter reads.
+ */
+async function streamText(
+  creds: ProviderCredentials,
+  model: string,
+  body: string,
+  signal: AbortSignal | undefined,
+  onText: (soFar: string) => void,
+): Promise<string> {
+  let text = "";
+  const events = requestEvents("google", `${base()}/v1beta/models/${model}:streamGenerateContent?alt=sse`, {
+    method: "POST",
+    headers: authHeaders(creds),
+    signal,
+    body,
+  });
+  for await (const payload of events) {
+    let chunk: GenerateContentResponse & { error?: { message?: string } };
+    try {
+      chunk = JSON.parse(payload) as GenerateContentResponse & { error?: { message?: string } };
+    } catch {
+      continue;
+    }
+    if (chunk.error) {
+      throw new ProviderError(chunk.error.message || "The answer stopped halfway", {
+        kind: "transient",
+        provider: "google",
+        details: payload.slice(0, 500),
+      });
+    }
+    const piece = (chunk.candidates?.[0]?.content?.parts ?? [])
+      .filter((part) => !(part as { thought?: boolean }).thought)
+      .map((part) => part.text ?? "")
+      .join("");
+    if (piece) {
+      text += piece;
+      onText(text);
+    }
+  }
+  return text.trim();
+}
+
 function extractJson(text: string): string {
   const trimmed = text.trim();
   const fence = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
@@ -166,26 +211,25 @@ export const googleTextProvider: TextProvider = {
       else finalContents.push({ role: "user", parts: imageParts });
     }
 
-    const json = await requestJson<GenerateContentResponse>(
-      "google",
-      `${base()}/v1beta/models/${req.model}:generateContent`,
-      {
-        method: "POST",
-        headers: authHeaders(creds),
-        signal: req.signal,
-        body: JSON.stringify({
-          systemInstruction,
-          contents: finalContents,
-          generationConfig: {
-            temperature: req.temperature ?? 0.4,
-            maxOutputTokens: req.maxOutputTokens,
-            responseMimeType: "application/json",
-            ...(responseSchema ? { responseSchema } : {}),
-          },
-        }),
+    const body = JSON.stringify({
+      systemInstruction,
+      contents: finalContents,
+      generationConfig: {
+        temperature: req.temperature ?? 0.4,
+        maxOutputTokens: req.maxOutputTokens,
+        responseMimeType: "application/json",
+        ...(responseSchema ? { responseSchema } : {}),
       },
-    );
-    const raw = firstText(json);
+    });
+    const raw = req.onText
+      ? await streamText(creds, req.model, body, req.signal, req.onText)
+      : firstText(
+          await requestJson<GenerateContentResponse>(
+            "google",
+            `${base()}/v1beta/models/${req.model}:generateContent`,
+            { method: "POST", headers: authHeaders(creds), signal: req.signal, body },
+          ),
+        );
     let parsed: unknown;
     try {
       parsed = JSON.parse(extractJson(raw));

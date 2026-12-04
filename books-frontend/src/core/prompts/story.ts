@@ -6,6 +6,7 @@
  * rules when validating an incoming request, and so the admin preview and the
  * real call can never drift apart.
  */
+import { storyTargetWords } from "../story/storyLength";
 import type { StoryBrief, BookConfig } from "../types";
 import type { AgeBandStoryCraft } from "../config/storyCraftCatalog";
 import { ageBandLabel } from "../config/storyCraftCatalog";
@@ -55,6 +56,7 @@ export function resolveStoryCraftFor(
     structure: {
       minWords: profile.structure.minWords,
       maxWords: profile.structure.maxWords,
+      targetWords: profile.structure.targetWords,
       beats: profile.structure.beats,
       maxSentenceWords: profile.structure.maxSentenceWords,
     },
@@ -114,6 +116,9 @@ export function buildStoryDraftPrompt(
       ...baseCraft.structure,
       minWords: Math.max(1, Math.round(baseCraft.structure.minWords * language.wordCountFactor)),
       maxWords: Math.max(1, Math.round(baseCraft.structure.maxWords * language.wordCountFactor)),
+      targetWords: baseCraft.structure.targetWords
+        ? Math.max(1, Math.round(baseCraft.structure.targetWords * language.wordCountFactor))
+        : undefined,
     },
   };
   const effectiveDeviceIds =
@@ -147,6 +152,7 @@ export function buildStoryDraftPrompt(
       protagonistGuidance: protagonistSentence(craft),
       minWords: String(craft.structure.minWords),
       maxWords: String(craft.structure.maxWords),
+      targetWords: String(storyTargetWords(craft.structure)),
       beats: String(craft.structure.beats),
       maxSentenceWords: String(craft.structure.maxSentenceWords),
       // Semicolons, not commas: individual entries contain commas of their own,

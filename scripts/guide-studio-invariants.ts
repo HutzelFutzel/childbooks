@@ -62,7 +62,7 @@ function sourceFiles(relativeDir: string): string[] {
   for (const [needle, description] of [
     ["useProjectsStore", "read the shared Project store"],
     ["StudioProvider", "use the shared studio context"],
-    ["StoryManuscript", "open the shared story editor"],
+    ["StoryEditor", "open the story editor"],
     ["BookCanvas", "open the shared pages editor"],
     ["studio/BookPreview", "show pages with the shared preview"],
   ] as const) {
@@ -89,7 +89,7 @@ function sourceFiles(relativeDir: string): string[] {
 }
 
 report.push("Chat studio");
-report.push("  Chat → shared StudioProvider, StoryManuscript, BookCanvas, PreviewSpread");
+report.push("  Chat → shared StudioProvider, StoryEditor, BookCanvas, PreviewSpread");
 notes.push("Chat reuses the shared project model and editors.");
 
 export function checkGuideStudio(): CheckResult {

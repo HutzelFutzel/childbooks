@@ -457,6 +457,8 @@ export interface StudioAuthoringState {
     error?: string;
     /** The run is the written story being translated, not a draft: nothing is ever drafted over it. */
     translating?: boolean;
+    /** While translating: the language it is being translated into. */
+    targetLocale?: string;
   };
   hardcover?: HardcoverDecision;
   /**
