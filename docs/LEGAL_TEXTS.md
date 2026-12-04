@@ -2,24 +2,54 @@
 
 Everything is in **Admin → Legal & Privacy → Documents**. No deploy is needed.
 
+## The footer stays short
+
+You're registered in Germany, so the **Imprint** and the **Privacy Policy**
+each need their own clearly labelled link on every page. Combined with the
+**Terms**, the footer shows only:
+
+> Imprint · Privacy · Terms · Cookie settings
+
+(plus "Your Privacy Choices" for the US, once you use ad pixels or pass the
+CCPA thresholds).
+
+Everything else is a **chapter** of one of those three pages, and still has its
+own link that the cookie banner and checkout use:
+
+| Document | Lives in | Link |
+| --- | --- | --- |
+| Right of withdrawal + model form | Terms | `/legal/terms#withdrawal` |
+| Refunds & warranty | Terms | `/legal/terms#refunds` |
+| AI-generated content | Terms | `/legal/terms#ai` |
+| Accessibility | Terms | `/legal/terms#accessibility` |
+| Copyright & DMCA (US) | Terms | `/legal/terms#copyright` |
+| Cookies | Privacy | `/legal/privacy#cookies` |
+
+When you order the texts, ask for these chapters to be **inside** the Terms or
+the Privacy Policy, each with its own heading. A chapter link jumps to the
+first heading listed under *Starts at heading*. The defaults cover the usual
+English and German headings ("Right of withdrawal", "Widerrufsbelehrung", …).
+If your heading reads differently, add it there. When you paste a text, the
+editor lists its headings and warns about any chapter it can't find.
+
+`/legal` lists every live document and chapter.
+
 ## Publish a document
 
 1. **Checklist** (top of the tab): click **Add all missing**, or add single
-   documents. Each comes pre-filled with label, address (`/legal/…`), market,
-   footer and signup placement. Click **Save documents**.
-2. For each document, pick how it's published:
-   - **Text pasted here**: click **Paste text**, choose the language tab
-     (English, Deutsch), paste, check **Preview**, click **Save & publish text**.
-     It is served at `/legal/<address>`.
-   - **External URL**: set *Published as* → *External URL* and paste the link
-     (for example a legal-text provider that updates the text for you).
-3. Switch the document's **market** on (Markets → EU mode / US mode).
-   EU-only documents (Imprint, Right of Withdrawal) stay hidden until EU mode
-   is on, and US-only documents (DMCA, Your Privacy Choices) until US mode is on.
+   documents, then **Save documents**. Chapters are attached to the Terms or
+   Privacy Policy automatically.
+2. For **Imprint, Privacy, Terms**, click **Paste text**, choose the language
+   tab (English, Deutsch), paste, check **Preview**, then click **Save &
+   publish text**. You can also set *Published as* → *External URL* instead.
+3. Markets: Imprint, Privacy, Terms and the withdrawal notice apply to **all
+   markets** (German law applies whoever buys). US-only chapters (DMCA, Your
+   Privacy Choices) need **US mode**. **EU mode** is only for documents you
+   explicitly mark "EU only".
 
 A document goes live, in the footer, at signup, on `/legal` and in the sitemap,
-only once it has a text or URL **and** its market is on. The status badge on
-each card says what is missing.
+once it, or the document it's a chapter of, has a text **and** its market is
+on. The status badge on each card says what is missing.
 
 ## What you can paste
 

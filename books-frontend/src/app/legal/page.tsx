@@ -23,7 +23,10 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function LegalIndexPage() {
   const [legal, branding] = await Promise.all([getLegalConfig(), getBrandingConfig()]);
   const logoUrl = branding.logo?.imageUrl ?? null;
-  const docs = legal.links.filter((l) => isLegalLinkLive(legal, l));
+  // Pages and external documents, each followed by its live chapters.
+  const docs = legal.links
+    .filter((l) => l.source !== "section" && isLegalLinkLive(legal, l))
+    .flatMap((l) => [l, ...legal.links.filter((s) => s.source === "section" && s.parentId === l.id && isLegalLinkLive(legal, s))]);
 
   return (
     <>
@@ -39,11 +42,11 @@ export default async function LegalIndexPage() {
               return (
                 <li key={l.id}>
                   <Link
-                    href={legalHref(l)}
+                    href={legalHref(legal, l)}
                     {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
-                    className="flex items-center justify-between gap-4 px-6 py-4 text-ink-800 transition hover:bg-ink-50/60"
+                    className={`flex items-center justify-between gap-4 py-4 pr-6 text-ink-800 transition hover:bg-ink-50/60 ${l.source === "section" ? "pl-10 text-sm text-ink-600" : "pl-6"}`}
                   >
-                    <span className="font-medium">{l.label}</span>
+                    <span className={l.source === "section" ? "" : "font-medium"}>{l.label}</span>
                     {external && <ArrowUpRight className="size-4 text-ink-400" />}
                   </Link>
                 </li>

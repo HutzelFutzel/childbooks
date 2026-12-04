@@ -1,8 +1,10 @@
+import { Children, isValidElement, type ReactNode } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeRaw from "rehype-raw";
 import rehypeSanitize from "rehype-sanitize";
 import type { LegalTextFormat } from "../../core/config/legalTexts";
+import { toLegalSlug } from "../../core/config/legal";
 
 /**
  * Renders a pasted legal text (Markdown, or HTML from a legal-text generator).
@@ -17,17 +19,45 @@ import type { LegalTextFormat } from "../../core/config/legalTexts";
  * Styling is deliberately quieter than the blog's `Prose`: legal texts are
  * long, dense and scanned rather than read.
  */
+/** Plain text of rendered children — what a heading's anchor is derived from. */
+function nodeText(node: ReactNode): string {
+  if (node == null || typeof node === "boolean") return "";
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(nodeText).join("");
+  if (isValidElement<{ children?: ReactNode }>(node)) return nodeText(node.props.children);
+  return Children.toArray(node).map(nodeText).join("");
+}
+
+const HEADING_CLASS = {
+  h1: "mt-10 font-display text-3xl font-bold tracking-tight text-ink-900",
+  h2: "mt-10 font-display text-2xl font-bold tracking-tight text-ink-900",
+  h3: "mt-8 font-display text-xl font-semibold text-ink-900",
+  h4: "mt-6 text-lg font-semibold text-ink-900",
+  h5: "mt-5 font-semibold text-ink-900",
+  h6: "mt-5 font-semibold text-ink-800",
+} as const;
+
+/**
+ * Headings get an `id` from their text (`Right of withdrawal` →
+ * `right-of-withdrawal`), so any heading is linkable. `aliases` swaps that id
+ * for a section document's stable anchor (`withdrawal`), so
+ * `/legal/terms#withdrawal` lands on the right chapter in every language.
+ */
+function headingComponents(aliases: Readonly<Record<string, string>>): Components {
+  const make = (Tag: keyof typeof HEADING_CLASS): Components[typeof Tag] =>
+    function Heading({ children }) {
+      const auto = toLegalSlug(nodeText(children));
+      const id = aliases[auto] ?? (auto || undefined);
+      return (
+        <Tag id={id} className={`${HEADING_CLASS[Tag]} scroll-mt-28`}>
+          {children}
+        </Tag>
+      );
+    };
+  return { h1: make("h1"), h2: make("h2"), h3: make("h3"), h4: make("h4"), h5: make("h5"), h6: make("h6") };
+}
+
 const components: Components = {
-  h1: ({ children }) => (
-    <h1 className="mt-10 font-display text-3xl font-bold tracking-tight text-ink-900">{children}</h1>
-  ),
-  h2: ({ children }) => (
-    <h2 className="mt-10 font-display text-2xl font-bold tracking-tight text-ink-900">{children}</h2>
-  ),
-  h3: ({ children }) => <h3 className="mt-8 font-display text-xl font-semibold text-ink-900">{children}</h3>,
-  h4: ({ children }) => <h4 className="mt-6 text-lg font-semibold text-ink-900">{children}</h4>,
-  h5: ({ children }) => <h5 className="mt-5 font-semibold text-ink-900">{children}</h5>,
-  h6: ({ children }) => <h6 className="mt-5 font-semibold text-ink-800">{children}</h6>,
   p: ({ children }) => <p className="mt-4 leading-relaxed text-ink-700">{children}</p>,
   a: ({ href, children }) => (
     <a
@@ -81,14 +111,23 @@ function prepareHtml(body: string): string {
     .join("\n");
 }
 
-export function LegalProse({ body, format }: { body: string; format: LegalTextFormat }) {
+export function LegalProse({
+  body,
+  format,
+  aliases = {},
+}: {
+  body: string;
+  format: LegalTextFormat;
+  /** Heading anchor → section anchor (see {@link headingComponents}). */
+  aliases?: Readonly<Record<string, string>>;
+}) {
   const isHtml = format === "html";
   return (
     <div className="text-base [&>*:first-child]:mt-0">
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         rehypePlugins={isHtml ? [rehypeRaw, rehypeSanitize] : [rehypeSanitize]}
-        components={components}
+        components={{ ...components, ...headingComponents(aliases) }}
       >
         {isHtml ? prepareHtml(body) : body}
       </ReactMarkdown>

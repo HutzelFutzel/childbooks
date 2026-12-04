@@ -58,7 +58,7 @@ export function HelpMenu({ close, workspace }: { close: () => void; workspace: b
       {(links.length > 0 || cookieEnabled) && (
         <PanelFoot className="flex-wrap justify-start gap-x-3 gap-y-1">
           {links.map((l) => (
-            <a key={l.id} href={legalHref(l)} target="_blank" rel="noreferrer" onClick={close} className="transition hover:text-ink-900">
+            <a key={l.id} href={legalHref(legal, l)} target="_blank" rel="noreferrer" onClick={close} className="transition hover:text-ink-900">
               {l.label}
             </a>
           ))}

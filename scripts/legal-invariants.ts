@@ -12,6 +12,7 @@ import {
   legalAbsoluteUrl,
   legalHref,
   legalUrlByRole,
+  liveLegalLinkByRole,
   liveLegalLinkBySlug,
   normalizeLegalConfig,
   toLegalSlug,
@@ -20,6 +21,7 @@ import {
 } from "../books-frontend/src/core/config/legal";
 import {
   MAX_LEGAL_TEXT_CHARS,
+  extractLegalHeadings,
   legalTextSaveSchema,
   legalTextVersionKey,
   normalizeLegalTextsDoc,
@@ -48,7 +50,7 @@ const legacy = normalizeLegalConfig({
 const [lTerms, lImprint, lRefund] = legacy.links;
 check("legacy own /legal URL becomes a hosted page", lTerms.source === "page" && lTerms.slug === "terms" && lTerms.url === "");
 check("legacy euOnly becomes region eu", lImprint.region === "eu");
-check("legacy foreign URL stays external", lRefund.source === "external" && legalHref(lRefund) === "https://example.com/refunds");
+check("legacy foreign URL stays external", lRefund.source === "external" && legalHref(legacy, lRefund) === "https://example.com/refunds");
 check("legacy config keeps US mode on", legacy.usMode === true);
 check("version survives migration", lTerms.version === "2");
 
@@ -68,20 +70,62 @@ check("pasting a text publishes the page", legalUrlByRole(privacyLive, "privacy"
 check("published page resolves by slug", liveLegalLinkBySlug(privacyLive, "privacy")?.id === "privacy");
 check(
   "absolute URL for emails",
-  legalAbsoluteUrl(privacyLive.links.find((l) => l.id === "privacy")!, "https://childbook.studio/") ===
+  legalAbsoluteUrl(privacyLive, privacyLive.links.find((l) => l.id === "privacy")!, "https://childbook.studio/") ===
     "https://childbook.studio/legal/privacy",
 );
 
 // ---- 3. Market gating -------------------------------------------------------
 
-const imprintReady = withText(fresh, "imprint", ["de"]);
-check("EU document hidden while EU mode is off", !liveLegalLinkBySlug(imprintReady, "imprint"));
-check("EU document live once EU mode is on", !!liveLegalLinkBySlug({ ...imprintReady, euMode: true }, "imprint"));
+const euDoc = normalizeLegalConfig({
+  euMode: false,
+  links: [{ id: "eu", label: "EU notice", region: "eu", source: "page", slug: "eu-notice", localesWithText: ["de"] }],
+});
+check("EU document hidden while EU mode is off", !liveLegalLinkBySlug(euDoc, "eu-notice"));
+check("EU document live once EU mode is on", !!liveLegalLinkBySlug({ ...euDoc, euMode: true }, "eu-notice"));
 const dmca = normalizeLegalConfig({
   usMode: false,
   links: [{ id: "dmca", label: "DMCA", role: "dmca", region: "us", source: "page", slug: "dmca", localesWithText: ["en"] }],
 });
 check("US document hidden while US mode is off", visibleLegalLinks(dmca, "footer").length === 0);
+// German-registered: the Imprint must be there whatever market is switched on.
+check("Imprint applies to every market", fresh.links.find((l) => l.role === "imprint")?.region === "all");
+check(
+  "Imprint is live with EU mode off",
+  !!liveLegalLinkBySlug(withText(fresh, "imprint", ["de"]), "imprint"),
+);
+
+// ---- 3b. Chapters (documents inside another document) ------------------------
+
+const footerRoles = fresh.links.filter((l) => l.showInFooter).map((l) => l.role).sort().join();
+check("default footer is just Imprint, Privacy, Terms", footerRoles === "imprint,privacy,terms", footerRoles);
+const wd = fresh.links.find((l) => l.role === "withdrawal")!;
+check("withdrawal notice defaults to a chapter of the Terms", wd.source === "section" && wd.parentId === "terms");
+check("chapter is not live before its document has a text", !liveLegalLinkByRole(fresh, "withdrawal"));
+const termsLive = withText(fresh, "terms", ["de", "en"]);
+check("chapter goes live with its document", legalUrlByRole(termsLive, "withdrawal") === "/legal/terms#withdrawal");
+check("cookie chapter lives in the privacy policy", legalUrlByRole(withText(fresh, "privacy", ["en"]), "cookies") === "/legal/privacy#cookies");
+check("chapter anchors cover both languages", wd.anchors.includes("right-of-withdrawal") && wd.anchors.includes("widerrufsbelehrung"));
+check("a chapter is never served as its own page", !liveLegalLinkBySlug(termsLive, "withdrawal"));
+const orphan = normalizeLegalConfig({
+  links: [{ id: "o", label: "Orphan", source: "section", slug: "o", parentId: "missing", anchors: ["X"] }],
+});
+check("chapter without its document links nowhere", legalHref(orphan, orphan.links[0]) === "" && visibleLegalLinks(orphan, "footer").length === 0);
+const selfParent = normalizeLegalConfig({
+  links: [{ id: "s", label: "Self", source: "section", slug: "s", parentId: "s", localesWithText: ["en"] }],
+});
+check("a chapter can't be its own document", legalHref(selfParent, selfParent.links[0]) === "");
+const euTerms = { ...termsLive, links: termsLive.links.map((l) => (l.id === "terms" ? { ...l, region: "eu" as const } : l)) };
+check("chapter follows its document's market", !liveLegalLinkByRole(euTerms, "withdrawal"));
+check(
+  "headings found in Markdown",
+  extractLegalHeadings("# Terms\n\nx\n\n## 7. **Right of withdrawal**\n#hashtag", "markdown").join("|") === "Terms|7. Right of withdrawal",
+);
+check(
+  "headings found in generator HTML (entities decoded)",
+  extractLegalHeadings('<h2 class="x">Widerrufs<b>belehrung</b></h2><p>a</p><h3>R&uuml;ckgabe &amp; Erstattung</h3>', "html").join("|") ===
+    "Widerrufsbelehrung|Rückgabe & Erstattung",
+);
+check("heading anchor matches the chapter anchor", toLegalSlug("Widerrufsbelehrung") === "widerrufsbelehrung");
 
 // ---- 4. Determinism ---------------------------------------------------------
 

@@ -144,3 +144,44 @@ export const legalTextSaveSchema = z.object({
   format: z.enum(LEGAL_TEXT_FORMATS),
 });
 export type LegalTextSave = z.infer<typeof legalTextSaveSchema>;
+
+// ---- Headings (for `section` documents) -------------------------------------
+
+const ENTITIES: Record<string, string> = {
+  amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ",
+  auml: "ä", ouml: "ö", uuml: "ü", Auml: "Ä", Ouml: "Ö", Uuml: "Ü", szlig: "ß",
+};
+
+function decodeEntities(s: string): string {
+  return s.replace(/&(#x?[0-9a-f]+|[a-z]+);/gi, (m, e: string) => {
+    if (e[0] === "#") {
+      const n = e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+      return Number.isFinite(n) ? String.fromCodePoint(n) : m;
+    }
+    return ENTITIES[e] ?? m;
+  });
+}
+
+/**
+ * The headings of a pasted text, in order — what a `section` document can point
+ * at. Text only (markup and Markdown emphasis stripped); the anchor is
+ * `toLegalSlug(text)`, exactly what `LegalProse` puts on the heading.
+ */
+export function extractLegalHeadings(body: string, format: LegalTextFormat): string[] {
+  const out: string[] = [];
+  if (format === "html") {
+    const re = /<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1\s*>/gi;
+    for (let m = re.exec(body); m; m = re.exec(body)) {
+      const text = decodeEntities(m[2].replace(/<[^>]+>/g, "")).replace(/\s+/g, " ").trim();
+      if (text) out.push(text);
+    }
+  } else {
+    for (const line of body.split(/\r?\n/)) {
+      const m = /^ {0,3}#{1,6}\s+(.+?)\s*#*\s*$/.exec(line);
+      if (!m) continue;
+      const text = m[1].replace(/[*_`]/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").trim();
+      if (text) out.push(text);
+    }
+  }
+  return out;
+}

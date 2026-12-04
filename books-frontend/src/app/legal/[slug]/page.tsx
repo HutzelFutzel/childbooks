@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import { getSeoConfig } from "../../../server/seo";
 import { getBrandingConfig } from "../../../server/branding";
 import { getLegalConfig, getLegalTexts } from "../../../server/legal";
-import { liveLegalLinkBySlug } from "../../../core/config/legal";
+import { legalSectionsOf, liveLegalLinkBySlug } from "../../../core/config/legal";
 import { Nav } from "../../../ui/marketing/Nav";
 import { Footer } from "../../../ui/marketing/Footer";
 import { LegalProse } from "../../../ui/legal/LegalProse";
@@ -19,8 +19,9 @@ import {
  * A hosted legal document (Terms, Privacy, Imprint, …): the text pasted in
  * Admin → Legal & Privacy → Documents, in the visitor's language when one was
  * pasted for it (`?lang=de` forces a language). Documents that aren't live —
- * no text yet, or their market (EU / US mode) is off — 404. External
- * documents redirect to their URL.
+ * no text yet, or their market (EU / US mode) is off — 404. Chapters that
+ * are documents of their own (`section`, e.g. the withdrawal notice inside the
+ * Terms) are reached at `/legal/{this}#{section}`.
  *
  * Rendered per request (the language depends on the visitor); the underlying
  * Firestore reads are cached and cleared by the backend on every save.
@@ -54,7 +55,6 @@ export default async function LegalDocumentPage({ params, searchParams }: Params
   const [legal, branding] = await Promise.all([getLegalConfig(), getBrandingConfig()]);
   const link = liveLegalLinkBySlug(legal, slug);
   if (!link) notFound();
-  if (link.source === "external") redirect(link.url);
 
   const texts = (await getLegalTexts(link.id)).texts;
   const available = Object.keys(texts);
@@ -62,6 +62,12 @@ export default async function LegalDocumentPage({ params, searchParams }: Params
   const text = locale ? texts[locale] : undefined;
   if (!locale || !text) notFound();
 
+  // Chapters that are documents of their own (withdrawal notice inside the
+  // Terms, …): their stable anchor replaces the matching heading's id.
+  const aliases: Record<string, string> = {};
+  for (const section of legalSectionsOf(legal, link)) {
+    for (const anchor of section.anchors) aliases[anchor] ??= section.slug;
+  }
   const logoUrl = branding.logo?.imageUrl ?? null;
   const ownTitle = textHasOwnTitle(text.body);
 
@@ -111,7 +117,7 @@ export default async function LegalDocumentPage({ params, searchParams }: Params
         </header>
 
         <article lang={locale}>
-          <LegalProse body={text.body} format={text.format} />
+          <LegalProse body={text.body} format={text.format} aliases={aliases} />
         </article>
       </main>
       <Footer siteName={branding.brandName} logoUrl={logoUrl} legal={legal} />

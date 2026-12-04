@@ -254,13 +254,13 @@ export function AuthDialog() {
         <p className="mt-4 text-center text-[11px] leading-relaxed text-ink-400">
           By creating an account, you agree to our{" "}
           {termsLink && (
-            <a href={legalHref(termsLink)} target="_blank" rel="noreferrer" className="underline hover:text-ink-600">
+            <a href={legalHref(legal, termsLink)} target="_blank" rel="noreferrer" className="underline hover:text-ink-600">
               {termsLink.label}
             </a>
           )}
           {termsLink && privacyLink && " and "}
           {privacyLink && (
-            <a href={legalHref(privacyLink)} target="_blank" rel="noreferrer" className="underline hover:text-ink-600">
+            <a href={legalHref(legal, privacyLink)} target="_blank" rel="noreferrer" className="underline hover:text-ink-600">
               {privacyLink.label}
             </a>
           )}

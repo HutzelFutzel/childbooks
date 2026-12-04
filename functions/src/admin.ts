@@ -2376,12 +2376,12 @@ export function registerAdminRoutes(app: Express): void {
         res.status(400).json({ error: { message: "Unknown or unset legal document." } });
         return;
       }
-      if (!isLegalLinkPublished(link)) {
+      if (!isLegalLinkPublished(config, link)) {
         res.status(400).json({ error: { message: "This document has no text or URL yet — publish it before notifying users." } });
         return;
       }
       const origin = (process.env.PUBLIC_APP_URL ?? "").replace(/\/+$/, "");
-      const documentUrl = legalAbsoluteUrl(link, origin);
+      const documentUrl = legalAbsoluteUrl(config, link, origin);
       if (!/^https?:\/\//.test(documentUrl)) {
         res.status(400).json({ error: { message: "PUBLIC_APP_URL is not set, so the document link can't be built for the email." } });
         return;

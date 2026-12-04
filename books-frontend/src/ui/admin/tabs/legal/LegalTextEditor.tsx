@@ -9,9 +9,10 @@ import { Select } from "../../../components/Select";
 import { useReadOnly } from "../../../components/ReadOnlyContext";
 import { backendFetch } from "../../../../platform/backend";
 import { LOCALES } from "../../../../core/i18n/locales";
-import type { LegalLink } from "../../../../core/config/legal";
+import { toLegalSlug, type LegalLink } from "../../../../core/config/legal";
 import {
   MAX_LEGAL_TEXT_CHARS,
+  extractLegalHeadings,
   type LegalText,
   type LegalTextFormat,
   type LegalTextVersion,
@@ -55,7 +56,16 @@ function fmtTime(ms: number): string {
  * document's market is on) and archives the text under the document's
  * CURRENT version.
  */
-export function LegalTextEditor({ link, saved }: { link: LegalLink; saved: boolean }) {
+export function LegalTextEditor({
+  link,
+  saved,
+  sections = [],
+}: {
+  link: LegalLink;
+  saved: boolean;
+  /** Documents that are chapters of this one — checked against the text's headings. */
+  sections?: LegalLink[];
+}) {
   const readOnly = useReadOnly();
   const [data, setData] = useState<TextsResponse | null>(null);
   const [loading, setLoading] = useState(false);
@@ -91,6 +101,11 @@ export function LegalTextEditor({ link, saved }: { link: LegalLink; saved: boole
     setBody(current?.body ?? "");
     setFormat(current?.format ?? "markdown");
   }, [data, locale, dirty]);
+
+  const headings = useMemo(
+    () => extractLegalHeadings(body, format).map((text) => ({ text, anchor: toLegalSlug(text) })),
+    [body, format],
+  );
 
   const localeTabs = useMemo(() => {
     const known = LOCALES.map((l) => ({ id: l.id, name: l.englishName }));
@@ -312,6 +327,9 @@ export function LegalTextEditor({ link, saved }: { link: LegalLink; saved: boole
               </div>
             )}
           </div>
+          {body.trim() && (sections.length > 0 || headings.length > 0) && (
+            <ChapterCheck headings={headings} sections={sections} />
+          )}
         </>
       ) : (
         <div className="max-h-[32rem] overflow-y-auto rounded-xl bg-white p-5 ring-1 ring-inset ring-ink-100">
@@ -357,6 +375,58 @@ export function LegalTextEditor({ link, saved }: { link: LegalLink; saved: boole
           </div>
           <div className="max-h-[24rem] overflow-y-auto">
             <LegalProse body={archived.body} format={archived.format} />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Which chapter documents (withdrawal notice, refunds, …) this text's headings
+ * serve, and which have no matching heading in this language — those links
+ * would land at the top of the page instead of the chapter.
+ */
+function ChapterCheck({
+  headings,
+  sections,
+}: {
+  headings: { text: string; anchor: string }[];
+  sections: LegalLink[];
+}) {
+  const anchors = new Set(headings.map((h) => h.anchor));
+  const missing = sections.filter((s) => !s.anchors.some((a) => anchors.has(a)));
+  const sectionFor = (anchor: string) => sections.find((s) => s.anchors.includes(anchor));
+  return (
+    <div className="space-y-2 rounded-lg bg-white p-3 text-xs ring-1 ring-inset ring-ink-100">
+      {missing.length > 0 && (
+        <p className="rounded-md bg-amber-50 px-2 py-1.5 text-amber-800">
+          No heading found for:{" "}
+          {missing.map((s) => `${s.label} (${s.anchors.join(" / ") || "no heading set"})`).join(", ")}. Add
+          that chapter to the text, or fix the chapter&apos;s heading under its document.
+        </p>
+      )}
+      {headings.length > 0 && (
+        <div>
+          <div className="mb-1 font-semibold text-ink-500">Headings in this text</div>
+          <div className="flex flex-wrap gap-1.5">
+            {headings.map((h, i) => {
+              const s = sectionFor(h.anchor);
+              return (
+                <span
+                  key={`${h.anchor}-${i}`}
+                  title={`#${h.anchor}`}
+                  className={
+                    s
+                      ? "rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-700 ring-1 ring-inset ring-emerald-100"
+                      : "rounded-full bg-ink-50 px-2 py-0.5 text-ink-600"
+                  }
+                >
+                  {h.text}
+                  {s && <span className="ml-1 font-semibold">→ {s.label}</span>}
+                </span>
+              );
+            })}
           </div>
         </div>
       )}

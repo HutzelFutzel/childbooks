@@ -55,10 +55,15 @@ export type LegalRegion = (typeof LEGAL_REGIONS)[number];
  * How a document is published:
  *   - `page`: the text is pasted in the admin and served by this site at
  *     `/legal/{slug}` (one text per language, versions archived);
+ *   - `section`: the document is a chapter of another `page` document (e.g.
+ *     the withdrawal notice inside the Terms). It has no text of its own and
+ *     links to `/legal/{parent}#{slug}`; the parent's page puts that anchor on
+ *     the first heading matching one of {@link LegalLink.anchors}. This keeps
+ *     the footer short while features can still link a specific document;
  *   - `external`: the document lives elsewhere (a legal-text provider, Notion…)
  *     and the link simply points at its URL.
  */
-export const LEGAL_SOURCES = ["page", "external"] as const;
+export const LEGAL_SOURCES = ["page", "section", "external"] as const;
 export type LegalSource = (typeof LEGAL_SOURCES)[number];
 
 export interface LegalLink {
@@ -68,8 +73,19 @@ export interface LegalLink {
   label: string;
   /** How the document is published — pasted text on our site, or an external URL. */
   source: LegalSource;
-  /** URL path segment for `page` documents: served at `/legal/{slug}`. */
+  /**
+   * URL path segment for `page` documents (served at `/legal/{slug}`), or the
+   * anchor for `section` documents (`/legal/{parent}#{slug}`).
+   */
   slug: string;
+  /** `section` documents: id of the `page` document this is a chapter of. */
+  parentId: string;
+  /**
+   * `section` documents: the heading(s) in the parent's text that start this
+   * chapter, as heading anchors (`right-of-withdrawal`) — one per language,
+   * since "Widerrufsbelehrung" and "Right of withdrawal" differ.
+   */
+  anchors: string[];
   /** Absolute URL of the hosted document (used when `source` is `external`). */
   url: string;
   /** Optional well-known role so features can find this specific document. */
@@ -114,6 +130,12 @@ export interface LegalCatalogEntry {
   label: string;
   slug: string;
   region: LegalRegion;
+  /** How it is published by default (a chapter of the Terms, or its own page). */
+  source: LegalSource;
+  /** `section` entries: the role of the document they are a chapter of. */
+  parentRole?: LegalRole;
+  /** `section` entries: typical headings of that chapter (EN + DE), slugified on use. */
+  anchors?: readonly string[];
   showInFooter: boolean;
   showAtSignup: boolean;
   need: LegalNeed;
@@ -128,114 +150,137 @@ export interface LegalCatalogEntry {
  */
 export const LEGAL_DOC_CATALOG: readonly LegalCatalogEntry[] = [
   {
-    role: "terms",
-    label: "Terms of Service",
-    slug: "terms",
+    role: "imprint",
+    label: "Imprint",
+    slug: "imprint",
     region: "all",
+    source: "page",
     showInFooter: true,
-    showAtSignup: true,
+    showAtSignup: false,
     need: "required",
-    why: "AGB / Terms: contract, delivery, payment, rights to uploads and AI output, liability.",
+    why: "Impressum — § 5 DDG and § 18 MStV (blog). Its own clearly labelled link on every page; can't be folded into another document.",
   },
   {
     role: "privacy",
     label: "Privacy Policy",
     slug: "privacy",
     region: "all",
+    source: "page",
     showInFooter: true,
     showAtSignup: true,
     need: "required",
-    why: "GDPR Art. 13/14 (EU) and CalOPPA (US). Must cover children's photos, AI providers, Stripe, analytics.",
+    why: "GDPR Art. 13/14 for everyone (you're German-based), plus a section for US state residents. Its own link on every page.",
   },
   {
-    role: "cookies",
-    label: "Cookie Policy",
-    slug: "cookies",
+    role: "terms",
+    label: "Terms of Service",
+    slug: "terms",
     region: "all",
+    source: "page",
     showInFooter: true,
-    showAtSignup: false,
-    need: "recommended",
-    why: "§ 25 TDDDG. Linked from the cookie banner; may also be a section of the privacy policy.",
-  },
-  {
-    role: "refund",
-    label: "Refund Policy",
-    slug: "refund",
-    region: "all",
-    showInFooter: true,
-    showAtSignup: false,
-    need: "recommended",
-    why: "Expected by card networks / Stripe; returns and reprint rules for personalised books.",
-  },
-  {
-    role: "imprint",
-    label: "Imprint",
-    slug: "imprint",
-    region: "eu",
-    showInFooter: true,
-    showAtSignup: false,
+    showAtSignup: true,
     need: "required",
-    why: "Impressum — § 5 DDG and § 18 MStV (blog). Must be reachable from every page.",
+    why: "AGB / Terms. The home for most other documents below, as chapters.",
   },
   {
     role: "withdrawal",
     label: "Right of Withdrawal",
     slug: "withdrawal",
-    region: "eu",
-    showInFooter: true,
+    region: "all",
+    source: "section",
+    parentRole: "terms",
+    anchors: ["Right of withdrawal", "Widerrufsbelehrung", "Widerrufsrecht"],
+    showInFooter: false,
     showAtSignup: false,
     need: "required",
-    why: "Widerrufsbelehrung + Muster-Widerrufsformular (§§ 312g, 355 BGB) incl. the personalised-goods exception.",
+    why: "Widerrufsbelehrung + Muster-Widerrufsformular incl. the personalised-goods exception. Fine as a chapter of the Terms.",
   },
   {
-    role: "accessibility",
-    label: "Accessibility Statement",
-    slug: "accessibility",
+    role: "refund",
+    label: "Refunds & Warranty",
+    slug: "refunds",
     region: "all",
-    showInFooter: true,
+    source: "section",
+    parentRole: "terms",
+    anchors: ["Refunds", "Refund policy", "Returns", "Gewährleistung", "Rückerstattung"],
+    showInFooter: false,
     showAtSignup: false,
-    need: "conditional",
-    why: "BFSG (EU) once you're above micro-enterprise size; reduces ADA risk in the US.",
+    need: "recommended",
+    why: "Reprints/refunds for personalised books and the 2-year statutory warranty. Chapter of the Terms.",
+  },
+  {
+    role: "cookies",
+    label: "Cookies",
+    slug: "cookies",
+    region: "all",
+    source: "section",
+    parentRole: "privacy",
+    anchors: ["Cookies", "Cookies and similar technologies", "Cookies und ähnliche Technologien"],
+    showInFooter: false,
+    showAtSignup: false,
+    need: "recommended",
+    why: "§ 25 TDDDG. Linked from the cookie banner. Chapter of the Privacy Policy.",
   },
   {
     role: "aiTransparency",
-    label: "AI Transparency",
+    label: "AI-Generated Content",
     slug: "ai",
     region: "all",
-    showInFooter: true,
+    source: "section",
+    parentRole: "terms",
+    anchors: ["AI-generated content", "KI-generierte Inhalte"],
+    showInFooter: false,
     showAtSignup: false,
     need: "recommended",
-    why: "EU AI Act Art. 50: say which content is AI-generated and how uploaded photos are used.",
+    why: "EU AI Act Art. 50: which content is AI-generated and how uploaded photos are used. Chapter of the Terms.",
+  },
+  {
+    role: "accessibility",
+    label: "Accessibility",
+    slug: "accessibility",
+    region: "all",
+    source: "section",
+    parentRole: "terms",
+    anchors: ["Accessibility", "Barrierefreiheit"],
+    showInFooter: false,
+    showAtSignup: false,
+    need: "conditional",
+    why: "BFSG once you're above micro-enterprise size (may sit in the Terms); lowers ADA risk in the US.",
   },
   {
     role: "dmca",
     label: "Copyright & DMCA",
-    slug: "dmca",
+    slug: "copyright",
     region: "us",
-    showInFooter: true,
+    source: "section",
+    parentRole: "terms",
+    anchors: ["Copyright", "Copyright and DMCA", "Urheberrecht"],
+    showInFooter: false,
     showAtSignup: false,
     need: "recommended",
-    why: "DMCA safe harbour for user uploads: notice-and-takedown process + designated agent.",
+    why: "DMCA safe harbour for user uploads: notice-and-takedown + designated agent. Chapter of the Terms.",
   },
   {
     role: "privacyChoices",
     label: "Your Privacy Choices",
     slug: "privacy-choices",
     region: "us",
+    source: "page",
     showInFooter: true,
     showAtSignup: false,
     need: "conditional",
-    why: "\"Do Not Sell or Share\" (CCPA/CPRA and other state laws) once you use ad pixels or pass thresholds.",
+    why: "Only once you use ad pixels / pass CCPA thresholds — then California requires its own conspicuous link.",
   },
   {
     role: "affiliates",
     label: "Affiliate Program Terms",
     slug: "affiliate-terms",
     region: "all",
+    source: "page",
     showInFooter: false,
     showAtSignup: false,
     need: "conditional",
-    why: "Terms for affiliates / referral rewards, if you run those programmes.",
+    why: "Terms for affiliates / referral rewards, if you run those programmes. Linked from the affiliate page.",
   },
 ];
 
@@ -254,13 +299,27 @@ export function newLegalLinkId(): string {
   return `legal_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
-/** A link pre-filled from a catalogue entry (id = role, so texts key nicely). */
-export function legalLinkFromCatalog(entry: LegalCatalogEntry, id: string = entry.role): LegalLink {
+/**
+ * A link pre-filled from a catalogue entry (id = role, so texts key nicely).
+ * A `section` entry is attached to the document holding its `parentRole` in
+ * `existing`; without one it falls back to its own page.
+ */
+export function legalLinkFromCatalog(
+  entry: LegalCatalogEntry,
+  id: string = entry.role,
+  existing: readonly LegalLink[] = [],
+): LegalLink {
+  const parent = entry.parentRole
+    ? existing.find((l) => l.role === entry.parentRole && l.source === "page")
+    : undefined;
+  const asSection = entry.source === "section" && !!parent;
   return {
     id,
     label: entry.label,
-    source: "page",
+    source: asSection ? "section" : entry.source === "external" ? "external" : "page",
     slug: entry.slug,
+    parentId: asSection ? parent!.id : "",
+    anchors: asSection ? normalizeAnchors(entry.anchors ?? []) : [],
     url: "",
     role: entry.role,
     region: entry.region,
@@ -279,6 +338,8 @@ export function blankLegalLink(): LegalLink {
     label: "",
     source: "page",
     slug: "",
+    parentId: "",
+    anchors: [],
     url: "",
     role: null,
     region: "all",
@@ -291,18 +352,15 @@ export function blankLegalLink(): LegalLink {
 }
 
 /** Catalogue roles that are part of a fresh install. */
-const DEFAULT_ROLES: readonly LegalRole[] = ["terms", "privacy", "refund", "cookies", "imprint", "withdrawal"];
+const DEFAULT_ROLES: readonly LegalRole[] = ["imprint", "privacy", "terms", "withdrawal", "refund", "cookies"];
 
 export function createDefaultLegalConfig(): LegalConfig {
-  return {
-    version: 1,
-    euMode: false,
-    usMode: true,
-    links: LEGAL_DOC_CATALOG.filter((e) => DEFAULT_ROLES.includes(e.role)).map((e) =>
-      legalLinkFromCatalog(e),
-    ),
-    updatedAt: Date.now(),
-  };
+  const links: LegalLink[] = [];
+  // Catalogue order puts parents (Privacy, Terms) before their sections.
+  for (const e of LEGAL_DOC_CATALOG) {
+    if (DEFAULT_ROLES.includes(e.role)) links.push(legalLinkFromCatalog(e, e.role, links));
+  }
+  return { version: 1, euMode: false, usMode: true, links, updatedAt: Date.now() };
 }
 
 // ---- Normalization ---------------------------------------------------------
@@ -334,6 +392,18 @@ export function toLegalSlug(input: string): string {
     .replace(/-+$/g, "");
 }
 
+/** Heading texts or anchors → unique, slugified anchors (max 10). */
+export function normalizeAnchors(input: readonly unknown[] | string): string[] {
+  const raw = typeof input === "string" ? input.split(",") : input;
+  const out: string[] = [];
+  for (const a of raw) {
+    const slug = typeof a === "string" ? toLegalSlug(a.replace(/^#/, "")) : "";
+    if (slug && !out.includes(slug)) out.push(slug);
+    if (out.length >= 10) break;
+  }
+  return out;
+}
+
 /** Our own pre-seeded legal URLs (`https://<domain>/legal/<slug>`) from before texts were hosted here. */
 const LEGACY_OWN_URL = /^https:\/\/(?:www\.)?childbook\.studio\/legal\/([a-z0-9-]+)\/?$/;
 
@@ -356,8 +426,8 @@ function normalizeLink(input: unknown): LegalLink {
   // hosted pages, anything else stays an external link.
   let source: LegalSource;
   let slug = toLegalSlug(str(l.slug, "", 120));
-  if (l.source === "page" || l.source === "external") {
-    source = l.source;
+  if ((LEGAL_SOURCES as readonly string[]).includes(l.source as string)) {
+    source = l.source as LegalSource;
   } else {
     const own = LEGACY_OWN_URL.exec(url);
     source = own || !url ? "page" : "external";
@@ -377,6 +447,8 @@ function normalizeLink(input: unknown): LegalLink {
     label: str(l.label, "", 120),
     source,
     slug,
+    parentId: str(l.parentId, "", 120),
+    anchors: Array.isArray(l.anchors) ? normalizeAnchors(l.anchors) : [],
     url: source === "page" && LEGACY_OWN_URL.test(url) ? "" : url,
     role: r,
     region,
@@ -409,9 +481,10 @@ export function normalizeLegalConfig(input: unknown): LegalConfig {
     }
     const base = link.slug || "document";
     let slug = base;
-    for (let n = 2; seenSlugs.has(slug); n++) slug = `${base}-${n}`;
+    const key = (x: string) => (link.source === "section" ? `${link.parentId}#${x}` : x);
+    for (let n = 2; seenSlugs.has(key(slug)); n++) slug = `${base}-${n}`;
     link.slug = slug;
-    seenSlugs.add(slug);
+    seenSlugs.add(key(slug));
     links.push(link);
   }
   return {
@@ -430,23 +503,47 @@ export function legalPagePath(link: Pick<LegalLink, "slug">): string {
   return `/legal/${link.slug}`;
 }
 
+/** The `page` document a `section` is a chapter of (undefined when unset or not a page). */
+export function legalSectionParent(config: LegalConfig, link: LegalLink): LegalLink | undefined {
+  if (link.source !== "section" || !link.parentId || link.parentId === link.id) return undefined;
+  return config.links.find((l) => l.id === link.parentId && l.source === "page");
+}
+
+/** The live `section` documents that are chapters of a given page. */
+export function legalSectionsOf(config: LegalConfig, page: LegalLink): LegalLink[] {
+  return config.links.filter(
+    (l) => l.source === "section" && l.parentId === page.id && isLegalRegionActive(config, l),
+  );
+}
+
 /**
- * Where a link points: our own `/legal/{slug}` page for pasted texts, the
- * external URL otherwise. Relative for pages, so it works on every host.
+ * Where a link points: our own `/legal/{slug}` page for pasted texts,
+ * `/legal/{parent}#{slug}` for a chapter of one, the external URL otherwise.
+ * Relative for hosted documents, so it works on every host. Empty when a
+ * section's parent is missing.
  */
-export function legalHref(link: LegalLink): string {
-  return link.source === "page" ? legalPagePath(link) : link.url;
+export function legalHref(config: LegalConfig, link: LegalLink): string {
+  if (link.source === "page") return legalPagePath(link);
+  if (link.source === "external") return link.url;
+  const parent = legalSectionParent(config, link);
+  return parent ? `${legalPagePath(parent)}#${link.slug}` : "";
 }
 
 /** The same, made absolute (for emails) against the site origin. */
-export function legalAbsoluteUrl(link: LegalLink, origin: string): string {
-  const href = legalHref(link);
+export function legalAbsoluteUrl(config: LegalConfig, link: LegalLink, origin: string): string {
+  const href = legalHref(config, link);
   return href.startsWith("/") ? `${origin.replace(/\/+$/, "")}${href}` : href;
 }
 
-/** True when the document has something to show: a pasted text, or an external URL. */
-export function isLegalLinkPublished(link: LegalLink): boolean {
-  return link.source === "page" ? link.localesWithText.length > 0 : !!link.url;
+/**
+ * True when the document has something to show: a pasted text, an external
+ * URL, or — for a section — a parent page that has a text.
+ */
+export function isLegalLinkPublished(config: LegalConfig, link: LegalLink): boolean {
+  if (link.source === "page") return link.localesWithText.length > 0;
+  if (link.source === "external") return !!link.url;
+  const parent = legalSectionParent(config, link);
+  return !!parent && parent.localesWithText.length > 0;
 }
 
 /** True when the document's market is switched on (EU / US mode). */
@@ -456,9 +553,11 @@ export function isLegalRegionActive(config: LegalConfig, link: LegalLink): boole
   return true;
 }
 
-/** Published AND in an active market — i.e. safe to link to right now. */
+/** Published AND in an active market (its own and, for a section, its parent's) — safe to link now. */
 export function isLegalLinkLive(config: LegalConfig, link: LegalLink): boolean {
-  return isLegalLinkPublished(link) && isLegalRegionActive(config, link);
+  if (!isLegalLinkPublished(config, link) || !isLegalRegionActive(config, link)) return false;
+  const parent = legalSectionParent(config, link);
+  return !parent || isLegalRegionActive(config, parent);
 }
 
 /** Resolve the first link tagged with a given role, or undefined (raw — ignores visibility). */
@@ -474,7 +573,7 @@ export function liveLegalLinkByRole(config: LegalConfig, r: LegalRole): LegalLin
 
 /** The hosted document served at `/legal/{slug}`, when live. */
 export function liveLegalLinkBySlug(config: LegalConfig, slug: string): LegalLink | undefined {
-  return config.links.find((l) => l.slug === slug && isLegalLinkLive(config, l));
+  return config.links.find((l) => l.source === "page" && l.slug === slug && isLegalLinkLive(config, l));
 }
 
 /**
@@ -495,7 +594,7 @@ export function visibleLegalLinks(
 /** Convenience: the href for a role (empty string when absent or not live). */
 export function legalUrlByRole(config: LegalConfig, r: LegalRole): string {
   const link = liveLegalLinkByRole(config, r);
-  return link ? legalHref(link) : "";
+  return link ? legalHref(config, link) : "";
 }
 
 // ---- Validation (backend, before persisting) -------------------------------
@@ -512,6 +611,8 @@ export const legalConfigSchema = z.object({
           label: z.string().max(120),
           source: z.enum(LEGAL_SOURCES),
           slug: z.string().max(120),
+          parentId: z.string().max(120),
+          anchors: z.array(z.string().max(200)).max(20),
           url: z.string().max(2000),
           role: z.enum(LEGAL_ROLES).nullable(),
           region: z.enum(LEGAL_REGIONS),

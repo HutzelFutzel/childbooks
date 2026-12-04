@@ -47,7 +47,7 @@ export async function Footer({
     getLandingFooterLinks(),
   ]);
   const legalLinks = legal
-    ? visibleLegalLinks(legal, "footer").map((l) => ({ id: l.id, url: legalHref(l), label: l.label }))
+    ? visibleLegalLinks(legal, "footer").map((l) => ({ id: l.id, url: legalHref(legal, l), label: l.label }))
     : [];
   const chapters =
     landingLinks.length > 0

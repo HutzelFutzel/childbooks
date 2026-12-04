@@ -18,6 +18,8 @@ import {
   legalCatalogEntry,
   legalHref,
   legalLinkFromCatalog,
+  legalSectionParent,
+  normalizeAnchors,
   toLegalSlug,
   type LegalCatalogEntry,
   type LegalConfig,
@@ -42,7 +44,8 @@ const REGION_OPTIONS: { value: LegalRegion; label: string }[] = [
 ];
 
 const SOURCE_OPTIONS: { value: LegalSource; label: string }[] = [
-  { value: "page", label: "Text pasted here (hosted on our site)" },
+  { value: "page", label: "Own page — text pasted here" },
+  { value: "section", label: "Chapter of another document" },
   { value: "external", label: "External URL" },
 ];
 
@@ -57,11 +60,14 @@ type Status = { label: string; className: string };
 /** Where a document stands, judged on what is SAVED (texts are server-side). */
 function statusOf(config: LegalConfig, link: LegalLink | undefined): Status {
   if (!link) return { label: "Not added", className: "bg-ink-100 text-ink-500" };
-  if (!isLegalLinkPublished(link)) {
-    return {
-      label: link.source === "page" ? "Needs text" : "Needs URL",
-      className: "bg-amber-50 text-amber-700",
-    };
+  if (!isLegalLinkPublished(config, link)) {
+    const warn = "bg-amber-50 text-amber-700";
+    if (link.source === "page") return { label: "Needs text", className: warn };
+    if (link.source === "external") return { label: "Needs URL", className: warn };
+    const parent = legalSectionParent(config, link);
+    return parent
+      ? { label: `Waits for ${parent.label || "its document"}'s text`, className: warn }
+      : { label: "Pick the document it belongs to", className: warn };
   }
   if (!isLegalRegionActive(config, link)) {
     return {
@@ -109,12 +115,21 @@ export function LegalDocsTab() {
   }, [stored, dirty]);
 
   const storedById = new Map(stored.links.map((l) => [l.id, l]));
-  /** Status uses the saved link (its text locales are server-owned) with the draft's region/source. */
-  const statusFor = (link: LegalLink): Status => {
-    const saved = storedById.get(link.id);
-    if (!saved) return { label: "Unsaved", className: "bg-ink-100 text-ink-600" };
-    return statusOf(draft, { ...link, localesWithText: saved.localesWithText });
+  /** The draft, with each document's text languages taken from what is saved (server-owned). */
+  const statusConfig: LegalConfig = {
+    ...draft,
+    links: draft.links.map((l) => ({ ...l, localesWithText: storedById.get(l.id)?.localesWithText ?? [] })),
   };
+  const statusFor = (link: LegalLink): Status => {
+    if (!storedById.has(link.id)) return { label: "Unsaved", className: "bg-ink-100 text-ink-600" };
+    return statusOf(statusConfig, statusConfig.links.find((l) => l.id === link.id));
+  };
+  const pageOptions = (self: LegalLink) => [
+    { value: "", label: "Choose…" },
+    ...draft.links
+      .filter((l) => l.source === "page" && l.id !== self.id)
+      .map((l) => ({ value: l.id, label: l.label || l.slug || "Untitled" })),
+  ];
 
   const patchDraft = (fn: (d: LegalConfig) => LegalConfig) => {
     setDraft(fn);
@@ -125,14 +140,14 @@ export function LegalDocsTab() {
     patchDraft((d) => ({ ...d, links: d.links.map((l) => (l.id === id ? { ...l, ...patch } : l)) }));
 
   const addCatalog = (entry: LegalCatalogEntry) =>
-    patchDraft((d) => ({ ...d, links: [...d.links, legalLinkFromCatalog(entry, catalogId(d, entry))] }));
+    patchDraft((d) => ({ ...d, links: [...d.links, legalLinkFromCatalog(entry, catalogId(d, entry), d.links)] }));
 
   const addAllMissing = () =>
     patchDraft((d) => {
       const links = [...d.links];
       for (const entry of LEGAL_DOC_CATALOG) {
         if (links.some((l) => l.role === entry.role)) continue;
-        links.push(legalLinkFromCatalog(entry, catalogId({ ...d, links }, entry)));
+        links.push(legalLinkFromCatalog(entry, catalogId({ ...d, links }, entry), links));
       }
       return { ...d, links };
     });
@@ -191,12 +206,13 @@ export function LegalDocsTab() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <p className="max-w-2xl text-xs leading-relaxed text-ink-500">
-          Legal documents shown in the footer, at signup and on <code>/legal</code>. For each one,
-          either <strong>paste the text</strong> (we host it at <code>/legal/…</code>, per language,
-          with every version archived) or point to an <strong>external URL</strong>. A document goes
-          live once it has a text or URL <em>and</em> its market is switched on. Bump a
-          document&apos;s <strong>version</strong> when it changes materially, then use{" "}
-          <em>Notify users</em>.
+          Legal documents shown in the footer, at signup and on <code>/legal</code>. Keep the
+          footer short: <strong>Imprint, Privacy, Terms</strong> get their own page (paste the text
+          here, per language, every version archived); most other documents are{" "}
+          <strong>chapters</strong> of those — e.g. the withdrawal notice inside the Terms, reachable
+          at <code>/legal/terms#withdrawal</code>. A document goes live once it has a text (or its
+          document does) <em>and</em> its market is on. Bump a document&apos;s{" "}
+          <strong>version</strong> when it changes materially, then use <em>Notify users</em>.
         </p>
         {!readOnly && (
           <div className="flex gap-2">
@@ -245,7 +261,7 @@ export function LegalDocsTab() {
 
       <Section
         title="Checklist"
-        hint="What a shop selling personalised books to consumers in the EU and US typically needs. Not legal advice — have the texts written or checked by a lawyer or a legal-text service."
+        hint="What a German-registered shop selling personalised books to consumers in the EU and US typically needs. Chapters are added inside Terms / Privacy — ask your legal-text provider to include them there. Not legal advice."
         collapsible
         defaultOpen={missing.length > 0}
         summary={
@@ -292,7 +308,8 @@ export function LegalDocsTab() {
         {draft.links.map((link) => {
           const saved = storedById.get(link.id);
           const isPage = link.source === "page";
-          const href = legalHref(link);
+          const isSection = link.source === "section";
+          const href = legalHref(statusConfig, link);
           return (
             <Section
               key={link.id}
@@ -324,7 +341,15 @@ export function LegalDocsTab() {
                     onChange={(e) => update(link.id, { source: e.target.value as LegalSource })}
                   />
                 </Field>
-                {isPage ? (
+                {isSection ? (
+                  <Field label="Chapter of">
+                    <Select
+                      value={link.parentId}
+                      options={pageOptions(link)}
+                      onChange={(e) => update(link.id, { parentId: e.target.value })}
+                    />
+                  </Field>
+                ) : isPage ? (
                   <Field label="Address" hint={`Served at ${href}`}>
                     <Input
                       value={link.slug}
@@ -342,6 +367,34 @@ export function LegalDocsTab() {
                   />
                 )}
               </Grid>
+              {isSection && (
+                <Grid cols={2}>
+                  <Field label="Anchor" hint={href ? `Links to ${href}` : "Pick the document first"}>
+                    <Input
+                      value={link.slug}
+                      placeholder="withdrawal"
+                      onChange={(e) => update(link.id, { slug: e.target.value })}
+                      onBlur={(e) => update(link.id, { slug: toLegalSlug(e.target.value) })}
+                    />
+                  </Field>
+                  <Field
+                    label="Starts at heading"
+                    hint="The chapter's heading in each language, comma-separated — e.g. Right of withdrawal, Widerrufsbelehrung. The editor of its document lists the headings it found."
+                  >
+                    <Input
+                      value={link.anchors.join(", ")}
+                      placeholder="Right of withdrawal, Widerrufsbelehrung"
+                      onChange={(e) =>
+                        update(link.id, {
+                          // Split around commas only, so typing ", " and inner spaces survive.
+                          anchors: e.target.value.split(/\s*,\s*/),
+                        })
+                      }
+                      onBlur={(e) => update(link.id, { anchors: normalizeAnchors(e.target.value) })}
+                    />
+                  </Field>
+                </Grid>
+              )}
               <Grid cols={2}>
                 <TextField label="Version" value={link.version} onChange={(v) => update(link.id, { version: v })} />
                 <Field label="Effective date (optional)">
@@ -383,12 +436,12 @@ export function LegalDocsTab() {
                       )}
                     </Button>
                   )}
-                  {saved && isLegalLinkPublished(saved) && (
+                  {saved && isLegalLinkPublished(stored, saved) && (
                     <Button
                       variant="ghost"
                       size="sm"
                       leftIcon={<ExternalLink className="size-3.5" />}
-                      onClick={() => window.open(legalHref(saved), "_blank", "noopener")}
+                      onClick={() => window.open(legalHref(stored, saved), "_blank", "noopener")}
                     >
                       Open
                     </Button>
@@ -417,7 +470,11 @@ export function LegalDocsTab() {
                 </div>
               </div>
               {isPage && openEditor === link.id && (
-                <LegalTextEditor link={saved ?? link} saved={!!saved && !dirty} />
+                <LegalTextEditor
+                  link={saved ?? link}
+                  saved={!!saved && !dirty}
+                  sections={draft.links.filter((l) => l.source === "section" && l.parentId === link.id)}
+                />
               )}
             </Section>
           );

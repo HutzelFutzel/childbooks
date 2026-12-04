@@ -111,7 +111,7 @@ export function ContactDialog() {
                   {links.map((l) => (
                     <a
                       key={l.id}
-                      href={legalHref(l)}
+                      href={legalHref(legal, l)}
                       target="_blank"
                       rel="noreferrer"
                       className="transition hover:text-ink-700"
