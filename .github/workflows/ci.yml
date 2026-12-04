@@ -114,6 +114,10 @@ jobs:
       - name: Check drawing progress invariants
         run: yarn check:draw-progress
 
+      # A picture's history: what was asked of it, tied to the versions it led to.
+      - name: Check picture history invariants
+        run: yarn check:picture-history
+
       # Saving a book: why a save fails, when it is retried, the copy kept on the
       # device until the cloud has it, and putting it back on the next open.
       - name: Check saving invariants

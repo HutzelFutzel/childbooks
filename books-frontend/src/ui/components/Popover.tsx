@@ -186,8 +186,16 @@ export function Popover({
     };
   }, [open]);
 
+  // Focus moves into the panel once per open. `style` changes whenever the
+  // panel is repositioned (any scroll, even inside the panel), and focusing the
+  // first button again then would yank keyboard focus out of the user's hands.
+  const focusedRef = useRef(false);
   useEffect(() => {
-    if (!open || !style) return;
+    if (!open) focusedRef.current = false;
+  }, [open]);
+  useEffect(() => {
+    if (!open || !style || focusedRef.current) return;
+    focusedRef.current = true;
     const frame = requestAnimationFrame(() => {
       panelRef.current
         ?.querySelector<HTMLElement>(

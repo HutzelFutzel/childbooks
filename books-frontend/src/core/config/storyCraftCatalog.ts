@@ -26,6 +26,11 @@ export interface StoryStructureRules {
   /** Whole-story word bounds. */
   minWords: number;
   maxWords: number;
+  /**
+   * Words to aim for. Absent or 0: 60% of the way through the range (see
+   * `core/story/storyLength.ts`), so drafts do not all come out at the minimum.
+   */
+  targetWords?: number;
   /** Rough number of story beats the draft should hit. */
   beats: number;
   /** Longest sentence (in words) the band tolerates; 0 disables the check. */

@@ -170,7 +170,8 @@ async function requestStoryRevision(
 
 export async function saveStoryRevisionDecisions(
   revisionId: string,
-  decisions: Record<string, StoryRevisionDecision>,
+  /** `null` takes a decision back. */
+  decisions: Record<string, StoryRevisionDecision | null>,
   decisionContexts?: Record<string, string>,
 ): Promise<void> {
   const res = await backendFetch(`/ai/story-revisions/${encodeURIComponent(revisionId)}`, {

@@ -1,20 +1,30 @@
 "use client";
 
 /**
- * What a picture's frame shows while the picture is drawn: what will happen
- * there, who will be in it, and where it stands (waiting its turn, waiting for
- * someone's character sheet, being drawn, landing). It sits in the frame only;
- * the words and everything else on the page stay as they are and stay usable.
+ * What a picture's frame shows while the picture is drawn: the guide (Hugo)
+ * standing in the frame and painting it. Soft watercolour washes appear stroke
+ * by stroke where his brush goes, with what will happen on the page and who
+ * will be in it on a small card. The words and everything else on the page
+ * stay as they are and stay usable; only the frame is taken.
  *
- * Animated with GSAP: a sheen while it is drawn, a slow breath while it waits,
- * and a reveal when the picture lands. Reduced motion gets none of the loops
- * and a plain fade for the reveal.
+ *   queued   Hugo waits, the picture is a faint pencil sketch
+ *   waiting  Hugo thinks: someone's character sheet has to be drawn first
+ *   drawing  Hugo paints, the washes go down one after another
+ *   landing  he paints faster, the picture fills up
+ *   failed   Hugo's "oops"
+ *   arriving Hugo cheers, the paint floods the frame and opens onto the picture
+ *
+ * Animated with GSAP (DrawSVG for the strokes, MotionPath for the paint drop
+ * that leads each one). Reduced motion keeps every state readable with nothing
+ * moving, and the reveal is a plain fade.
  */
-import { useRef } from "react";
-import { AlertTriangle, Clock, Paintbrush, Sparkles, Users } from "lucide-react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { Sparkles } from "lucide-react";
+import { MotionPathPlugin } from "gsap/MotionPathPlugin";
 import { cleanScene } from "../../../core/book/pagePlan";
 import { effectiveAnchorIds } from "../../../core/book/anchorRefs";
 import { spreadsById } from "../../../core/book/units";
+import { GUIDE_POSE_ASPECT, type GuidePose } from "../../../core/guide/poses";
 import { anchorThumbBlobId } from "../../../core/pipeline/provenance";
 import type { Anchor } from "../../../core/types";
 import { useProjectsStore } from "../../../state/projectsStore";
@@ -22,18 +32,59 @@ import { useBlobUrl } from "../../hooks/useBlobUrl";
 import { gsap, prefersReducedMotion, useGSAP } from "../../lib/gsap";
 import { cn } from "../../lib/cn";
 import type { ArtSlotProps } from "../../studio/artSlot";
+import { GuideCharacter, type GuideCharacterSize } from "../chat/GuideCharacter";
 import { characterAvatarBlobId } from "./CharacterAvatar";
 import { useGuideList, useGuideT } from "../intl";
 
-/** How many faces the placeholder shows; more are counted. */
-const FACES = 4;
+if (typeof window !== "undefined") gsap.registerPlugin(MotionPathPlugin);
 
-const SPARKS = 8;
+/** How many faces the card shows; more are counted. */
+const FACES = 4;
+const SPARKS = 10;
+
+/**
+ * The picture Hugo paints, in a 200×150 box drawn over the whole frame: a sky,
+ * a sun, two hills, a path and a flourish. Each wash is a wide soft stroke with
+ * a narrower, deeper one inside it, which reads as watercolour at any size.
+ * The strokes start near his brush (bottom left) and travel up and right.
+ */
+const WASHES: { d: string; width: number; color: string }[] = [
+  { d: "M18 34 C58 18 104 40 142 22 S192 26 206 16", width: 30, color: "#9fd3f0" }, // sky
+  { d: "M150 40 c10 -14 30 -8 30 6 c0 14 -22 18 -30 6 c-4 -6 0 -12 6 -14", width: 11, color: "#ffc964" }, // sun
+  { d: "M-6 104 C30 76 64 70 98 88 S150 112 206 82", width: 30, color: "#a9dca0" }, // far hill
+  { d: "M-6 132 C40 112 84 120 120 108 S176 98 206 118", width: 26, color: "#7cc58f" }, // near hill
+  { d: "M70 152 C82 132 96 120 120 112", width: 9, color: "#e8b98a" }, // path
+  { d: "M40 60 c6 -10 18 -10 22 0 c4 10 16 10 22 0", width: 6, color: "#f4a6c0" }, // flourish (a bird, a kite)
+];
+
+/** Hugo's size for a frame of this size (null: the frame is too small for him). */
+function hugoSize(width: number, height: number): GuideCharacterSize | null {
+  const fits = (h: number) => h <= height * 0.52 && h * GUIDE_POSE_ASPECT <= width * 0.42;
+  if (fits(168)) return "lg";
+  if (fits(132)) return "md";
+  if (fits(96)) return "sm";
+  if (fits(52)) return "xs";
+  return null;
+}
+
+function poseFor(kind: ArtSlotProps["state"]["kind"], arriving: boolean): GuidePose {
+  if (arriving) return "celebrating";
+  switch (kind) {
+    case "drawing":
+    case "landing":
+      return "drawing";
+    case "waiting":
+      return "thinking";
+    case "failed":
+      return "oops";
+    default:
+      return "idle";
+  }
+}
 
 export function ArtSlot({ unitId, state, arriving, onArrived }: ArtSlotProps) {
   const t = useGuideT("chrome");
   const list = useGuideList();
-  const root = useRef<HTMLDivElement>(null);
   const project = useProjectsStore((s) => s.current());
   const unit = project ? spreadsById(project).get(unitId) : undefined;
   const scene = unit ? cleanScene(unit.illustration ?? "") : "";
@@ -42,13 +93,9 @@ export function ArtSlot({ unitId, state, arriving, onArrived }: ArtSlotProps) {
         .map((id) => project.anchors?.find((anchor) => anchor.id === id))
         .filter((anchor): anchor is Anchor => Boolean(anchor && anchor.include !== false))
     : [];
-
-  const active = state.kind === "drawing" || state.kind === "landing";
   const label =
-    state.kind === "waiting"
-      ? state.names.length > 0
-        ? t("slotWaitingFor", { names: list(state.names) })
-        : t("slotQueued")
+    state.kind === "waiting" && state.names.length > 0
+      ? t("slotWaitingFor", { names: list(state.names) })
       : state.kind === "drawing"
         ? t("slotDrawing")
         : state.kind === "landing"
@@ -56,74 +103,175 @@ export function ArtSlot({ unitId, state, arriving, onArrived }: ArtSlotProps) {
           : state.kind === "failed"
             ? t("slotFailed")
             : t("slotQueued");
-  const Icon = state.kind === "failed" ? AlertTriangle : active ? Paintbrush : state.kind === "waiting" ? Users : Clock;
+  return (
+    <HugoCanvas
+      id={unitId}
+      kind={state.kind === "idle" ? "queued" : state.kind}
+      label={label}
+      hint={state.kind === "waiting" && state.names.length > 0 ? t("slotWaitingHint") : undefined}
+      detail={scene || undefined}
+      faces={
+        anchors.length > 0 ? (
+          <>
+            {anchors.slice(0, FACES).map((anchor, i) => (
+              <Face key={anchor.id} anchor={anchor} overlap={i > 0} />
+            ))}
+            {anchors.length > FACES && (
+              <span className="-ml-1.5 flex size-6 items-center justify-center rounded-full bg-white text-[10px] font-semibold text-ink-500 ring-2 ring-white">
+                +{anchors.length - FACES}
+              </span>
+            )}
+          </>
+        ) : undefined
+      }
+      arriving={arriving}
+      onArrived={onArrived}
+    />
+  );
+}
 
-  // The loop for the current phase. Rebuilt (and the last one reverted) when the phase changes.
+export type HugoCanvasKind = "queued" | "waiting" | "drawing" | "landing" | "failed";
+
+/**
+ * Hugo painting in a frame, for any picture: a page, a cover or a portrait.
+ * The frame is the positioned parent; this fills it.
+ */
+export function HugoCanvas({
+  id,
+  kind,
+  label,
+  hint,
+  detail,
+  faces,
+  arriving,
+  onArrived,
+  className,
+}: {
+  /** Unique on the page (the watercolour filter is named after it). */
+  id: string;
+  kind: HugoCanvasKind;
+  /** What is happening, on the card. */
+  label: string;
+  /** A line under it when there is room: why it waits, where the picture comes from. */
+  hint?: string;
+  /** What the picture will show, in italics. */
+  detail?: string;
+  /** Who will be in it. */
+  faces?: React.ReactNode;
+  /** The picture landed: play the reveal, then call `onArrived`. */
+  arriving: boolean;
+  onArrived: () => void;
+  className?: string;
+}) {
+  const root = useRef<HTMLDivElement>(null);
+  const [box, setBox] = useState({ width: 0, height: 0 });
+  const filterId = `wash-${id.replace(/[^a-zA-Z0-9_-]/g, "")}`;
+
+  useLayoutEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    const measure = () => setBox({ width: el.clientWidth, height: el.clientHeight });
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const painting = kind === "drawing" || kind === "landing";
+  const sketch = !painting && !arriving && kind !== "failed";
+  const hugo = hugoSize(box.width, box.height);
+  const roomy = box.width >= 220 && box.height >= 170;
+
+  // Hugo paints: each wash is drawn behind a drop of its colour, one after
+  // another, the picture holds for a moment, then dries away and he starts
+  // again. Landing paints the same picture faster and keeps it.
   useGSAP(
     () => {
       if (arriving) return;
+      const washes = gsap.utils.toArray<SVGPathElement>("[data-wash]", root.current);
       const mm = gsap.matchMedia();
       mm.add("(prefers-reduced-motion: no-preference)", () => {
-        if (active) {
-          gsap.fromTo(
-            "[data-slot-sheen]",
-            { xPercent: -160 },
-            { xPercent: 260, duration: 2.6, ease: "sine.inOut", repeat: -1, repeatDelay: 0.5 },
-          );
-          gsap.to("[data-slot-icon]", {
-            rotate: 10,
-            y: -2,
-            duration: 0.9,
-            ease: "sine.inOut",
-            yoyo: true,
-            repeat: -1,
-            transformOrigin: "70% 80%",
-          });
-          gsap.to("[data-slot-glow]", { opacity: 0.85, scale: 1.06, duration: 1.6, ease: "sine.inOut", yoyo: true, repeat: -1 });
-        } else if (state.kind !== "failed") {
-          gsap.to("[data-slot-dot]", {
-            opacity: 0.2,
-            duration: 0.8,
-            ease: "sine.inOut",
-            stagger: { each: 0.25, repeat: -1, yoyo: true },
-          });
+        if (!painting) {
+          gsap.set(washes, { drawSVG: "0%" });
+          return;
         }
+        const landing = kind === "landing";
+        const drop = root.current?.querySelector<SVGCircleElement>("[data-drop]");
+        const tl = gsap.timeline({ repeat: landing ? 0 : -1, repeatDelay: 0.3 });
+        tl.set(washes, { drawSVG: "0%", opacity: 1 });
+        WASHES.forEach((wash, i) => {
+          const group = washes.filter((path) => path.dataset.wash === String(i));
+          const duration = Math.max(0.7, wash.width > 20 ? 1.5 : 1.0);
+          tl.to(group, { drawSVG: "100%", duration, ease: "power1.inOut" }, i === 0 ? 0 : ">-0.15");
+          if (drop) {
+            tl.set(drop, { attr: { fill: wash.color }, opacity: 1 }, "<");
+            tl.to(
+              drop,
+              { motionPath: { path: wash.d, autoRotate: false }, duration, ease: "power1.inOut" },
+              "<",
+            );
+            tl.to(drop, { opacity: 0, duration: 0.15 }, ">-0.1");
+          }
+        });
+        if (!landing) {
+          tl.to({}, { duration: 1.4 });
+          tl.to(washes, { opacity: 0, duration: 0.9, ease: "sine.in", stagger: 0.06 });
+        }
+        tl.timeScale(landing ? 2.4 : 1);
+      });
+      mm.add("(prefers-reduced-motion: reduce)", () => {
+        // Still: half a picture says "being painted" without anything moving.
+        gsap.set(washes, { drawSVG: painting ? "60%" : "0%", opacity: 1 });
+      });
+      // The waiting dots.
+      mm.add("(prefers-reduced-motion: no-preference)", () => {
+        if (painting || kind === "failed") return;
+        gsap.to("[data-slot-dot]", {
+          opacity: 0.2,
+          duration: 0.8,
+          ease: "sine.inOut",
+          stagger: { each: 0.25, repeat: -1, yoyo: true },
+        });
       });
       return () => mm.revert();
     },
-    { scope: root, dependencies: [active, state.kind, arriving], revertOnUpdate: true },
+    { scope: root, dependencies: [painting, kind, arriving], revertOnUpdate: true },
   );
 
-  // The picture landed: open the frame onto it, then let go.
+  // The picture landed: Hugo cheers, the paint floods the frame, the frame
+  // opens onto the real picture, then lets go.
   useGSAP(
     () => {
       const el = root.current;
       if (!arriving || !el) return;
       if (prefersReducedMotion()) {
-        gsap.to(el, { opacity: 0, duration: 0.25, ease: "power1.out", onComplete: onArrived });
+        gsap.to(el, { opacity: 0, duration: 0.25, delay: 0.3, ease: "power1.out", onComplete: onArrived });
         return;
       }
       const tl = gsap.timeline({ onComplete: onArrived });
-      tl.to("[data-slot-content]", { scale: 0.85, opacity: 0, duration: 0.25, ease: "power2.in" })
+      tl.to("[data-wash]", { drawSVG: "100%", opacity: 1, duration: 0.45, ease: "power2.out", stagger: 0.04 }, 0)
+        .to("[data-wash-group]", { scale: 1.35, transformOrigin: "30% 80%", duration: 0.9, ease: "power2.inOut" }, 0.15)
+        .to("[data-slot-card]", { y: -8, opacity: 0, duration: 0.3, ease: "power2.in" }, 0.1)
         .fromTo(
           "[data-slot-spark]",
           { scale: 0, opacity: 1, x: 0, y: 0 },
           {
-            scale: () => gsap.utils.random(0.6, 1.2),
+            scale: () => gsap.utils.random(0.6, 1.3),
             opacity: 0,
-            x: () => gsap.utils.random(-70, 70),
-            y: () => gsap.utils.random(-60, 60),
-            duration: 0.7,
+            x: () => gsap.utils.random(-90, 90),
+            y: () => gsap.utils.random(-80, 50),
+            duration: 0.8,
             ease: "power2.out",
-            stagger: 0.02,
+            stagger: 0.025,
           },
-          0.1,
+          0.35,
         )
         .fromTo(
           el,
-          { clipPath: "circle(75% at 50% 50%)" },
-          { clipPath: "circle(0% at 50% 50%)", duration: 0.75, ease: "power3.inOut" },
-          0.15,
+          // Closes toward Hugo: the picture appears from the far corner, he goes last.
+          { clipPath: "circle(150% at 16% 84%)" },
+          { clipPath: "circle(0% at 16% 84%)", duration: 0.8, ease: "power3.inOut" },
+          1.0,
         );
     },
     { scope: root, dependencies: [arriving] },
@@ -134,44 +282,78 @@ export function ArtSlot({ unitId, state, arriving, onArrived }: ArtSlotProps) {
       ref={root}
       role="status"
       aria-live="polite"
-      aria-label={scene ? `${label}. ${scene}` : label}
+      aria-label={detail ? `${label}. ${detail}` : label}
       className={cn(
-        "@container absolute inset-0 flex items-center justify-center overflow-hidden",
-        "bg-[#f4efe6] [background-image:radial-gradient(rgba(120,100,80,0.08)_1px,transparent_1px)] [background-size:14px_14px]",
+        "absolute inset-0 overflow-hidden",
+        className,
+        "bg-[#f7f2e8] [background-image:radial-gradient(rgba(120,100,80,0.07)_1px,transparent_1px)] [background-size:14px_14px]",
         "ring-1 ring-inset",
-        active ? "ring-magic-300/70" : state.kind === "failed" ? "ring-amber-300" : "ring-ink-900/10",
+        painting ? "ring-magic-300/60" : kind === "failed" ? "ring-amber-300" : "ring-ink-900/10",
       )}
     >
-      {/* A soft light behind the content while it is drawn. */}
-      <span
-        data-slot-glow
+      {/* The picture being painted. */}
+      <svg
+        viewBox="0 0 200 150"
+        preserveAspectRatio="xMidYMid slice"
+        className="absolute inset-0 size-full"
+        fill="none"
         aria-hidden
-        className={cn(
-          "absolute left-1/2 top-1/2 size-[70%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-magic-200/50 opacity-0 blur-2xl",
-          active && "opacity-60",
-        )}
-      />
-      {active && (
-        <span
-          data-slot-sheen
-          aria-hidden
-          className="absolute inset-y-0 left-0 w-1/3 -skew-x-12 bg-gradient-to-r from-transparent via-white/60 to-transparent"
-        />
+      >
+        <defs>
+          {/* Ragged, pooled edges: what makes a stroke read as watercolour. */}
+          <filter id={filterId} x="-10%" y="-10%" width="120%" height="120%">
+            <feTurbulence type="fractalNoise" baseFrequency="0.06" numOctaves="2" seed="7" />
+            <feDisplacementMap in="SourceGraphic" scale="5" />
+          </filter>
+        </defs>
+        {/* The sketch he works from, while he waits. */}
+        <g
+          className={cn("transition-opacity duration-500", sketch ? "opacity-100" : "opacity-0")}
+          stroke="#8a7f70"
+          strokeOpacity={0.28}
+          strokeWidth={0.8}
+          strokeDasharray="3 3"
+          strokeLinecap="round"
+        >
+          {WASHES.map((wash, i) => (
+            <path key={i} d={wash.d} />
+          ))}
+        </g>
+        <g data-wash-group filter={`url(#${filterId})`} strokeLinecap="round" style={{ mixBlendMode: "multiply" }}>
+          {WASHES.map((wash, i) => (
+            <g key={i}>
+              <path data-wash={i} d={wash.d} stroke={wash.color} strokeWidth={wash.width} strokeOpacity={0.45} opacity={0} />
+              <path data-wash={i} d={wash.d} stroke={wash.color} strokeWidth={wash.width * 0.45} strokeOpacity={0.55} opacity={0} />
+            </g>
+          ))}
+        </g>
+        <circle data-drop r={3.2} cx={0} cy={0} opacity={0} />
+      </svg>
+
+      {/* Hugo, standing in the frame with his brush toward the picture. */}
+      {hugo && (
+        <span className="absolute bottom-[4%] left-[5%]">
+          <GuideCharacter pose={poseFor(kind, arriving)} size={hugo} />
+        </span>
       )}
 
-      <div data-slot-content className="relative z-10 flex max-w-[88%] flex-col items-center gap-2 text-center">
+      {/* What is happening, what the picture will show, and who will be in it. */}
+      <div
+        data-slot-card
+        className={cn(
+          "absolute flex flex-col items-center gap-1.5 text-center",
+          hugo ? cn("right-[5%] top-[7%] items-end text-right", roomy ? "max-w-[58%]" : "max-w-[66%]") : "inset-x-2 top-1/2 -translate-y-1/2",
+        )}
+      >
         <span
           className={cn(
-            "flex size-9 items-center justify-center rounded-full bg-white/90 shadow-soft ring-1 @[10rem]:size-11",
-            active ? "ring-magic-200 text-magic-600" : state.kind === "failed" ? "ring-amber-200 text-amber-600" : "ring-ink-900/8 text-ink-400",
+            "inline-flex items-center gap-1.5 bg-white/90 font-display font-medium leading-tight text-ink-800 shadow-soft ring-1 backdrop-blur-sm",
+            roomy ? "rounded-2xl px-2.5 py-1 text-[13px]" : "rounded-xl px-2 py-1 text-[10px]",
+            painting ? "ring-magic-200" : kind === "failed" ? "ring-amber-200" : "ring-ink-900/8",
           )}
         >
-          <Icon data-slot-icon className="size-4 @[10rem]:size-5" aria-hidden />
-        </span>
-
-        <span className="flex items-center gap-1.5 font-display text-[11px] font-medium text-ink-800 @[10rem]:text-[13px]">
           {label}
-          {!active && state.kind !== "failed" && (
+          {!painting && kind !== "failed" && (
             <span aria-hidden className="inline-flex gap-0.5">
               {[0, 1, 2].map((i) => (
                 <span key={i} data-slot-dot className="size-1 rounded-full bg-ink-400" />
@@ -180,26 +362,21 @@ export function ArtSlot({ unitId, state, arriving, onArrived }: ArtSlotProps) {
           )}
         </span>
 
-        {state.kind === "waiting" && state.names.length > 0 && (
-          <span className="hidden max-w-[16rem] text-[11px] leading-snug text-ink-500 @[14rem]:block">{t("slotWaitingHint")}</span>
-        )}
-
-        {scene && (
-          <span className="hidden max-w-[18rem] text-[11px] italic leading-snug text-ink-600 @[11rem]:line-clamp-3 @[16rem]:text-xs">
-            {scene}
+        {roomy && hint && (
+          <span className="max-w-[16rem] rounded-lg bg-white/75 px-2 py-1 text-[11px] leading-snug text-ink-500 backdrop-blur-sm">
+            {hint}
           </span>
         )}
 
-        {anchors.length > 0 && (
-          <span className="hidden items-center @[9rem]:flex" aria-hidden>
-            {anchors.slice(0, FACES).map((anchor, i) => (
-              <Face key={anchor.id} anchor={anchor} overlap={i > 0} />
-            ))}
-            {anchors.length > FACES && (
-              <span className="-ml-1.5 flex size-6 items-center justify-center rounded-full bg-white text-[10px] font-semibold text-ink-500 ring-2 ring-white">
-                +{anchors.length - FACES}
-              </span>
-            )}
+        {roomy && detail && (
+          <span className="max-w-[18rem] rounded-lg bg-white/75 px-2.5 py-1.5 text-[11px] italic leading-snug text-ink-600 backdrop-blur-sm">
+            <span className="line-clamp-3">{detail}</span>
+          </span>
+        )}
+
+        {box.width >= 150 && faces && (
+          <span className="flex items-center" aria-hidden>
+            {faces}
           </span>
         )}
       </div>
@@ -207,14 +384,21 @@ export function ArtSlot({ unitId, state, arriving, onArrived }: ArtSlotProps) {
       {/* Sparks for the reveal; still until then. */}
       <span aria-hidden className="pointer-events-none absolute left-1/2 top-1/2 z-20">
         {Array.from({ length: SPARKS }, (_, i) => (
-          <Sparkles key={i} data-slot-spark className="absolute -ml-1.5 -mt-1.5 size-3 text-magic-400 opacity-0" />
+          <Sparkles
+            key={i}
+            data-slot-spark
+            className={cn(
+              "absolute -ml-1.5 -mt-1.5 size-3 opacity-0",
+              ["text-amber-400", "text-magic-400", "text-rose-400", "text-sky-400"][i % 4],
+            )}
+          />
         ))}
       </span>
     </div>
   );
 }
 
-/** A face on the placeholder: the person's portrait, else their sheet, else an initial. */
+/** A face on the card: the person's portrait, else their sheet, else an initial. */
 function Face({ anchor, overlap }: { anchor: Anchor; overlap: boolean }) {
   const project = useProjectsStore((s) => s.current());
   const portrait = project && anchor.castId ? characterAvatarBlobId(project, anchor.castId) : undefined;
@@ -223,7 +407,7 @@ function Face({ anchor, overlap }: { anchor: Anchor; overlap: boolean }) {
     <span
       title={anchor.name}
       className={cn(
-        "inline-flex size-6 items-center justify-center overflow-hidden rounded-full bg-[#eee8de] ring-2 ring-white @[14rem]:size-7",
+        "inline-flex size-6 items-center justify-center overflow-hidden rounded-full bg-[#eee8de] shadow-soft ring-2 ring-white",
         overlap && "-ml-1.5",
       )}
     >

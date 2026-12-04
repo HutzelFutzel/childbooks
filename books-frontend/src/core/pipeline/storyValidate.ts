@@ -10,6 +10,7 @@ import type { StoryBrief } from "../types";
 import type { StoryStructureRules } from "../config/storyCraftCatalog";
 import { namedCast, namedHeroes, wordCount } from "../story/brief";
 import { likelyPeople } from "../guide/mentions";
+import { storyTargetWords, thinStoryFloor } from "../story/storyLength";
 
 export interface DraftIssues {
   /** Sentence handed to the retry prompt; empty when the draft is acceptable. */
@@ -200,8 +201,11 @@ export function inspectDraft(
   locale?: string,
 ): DraftIssues {
   const words = wordCount(story);
-  const floor = Math.round(structure.minWords * (1 - WORD_TOLERANCE));
+  // Too short is judged against the story the age group is meant to get, not
+  // its bare minimum: a draft in the bottom fifth of the range is thin.
+  const floor = thinStoryFloor(structure);
   const ceiling = Math.round(structure.maxWords * (1 + WORD_TOLERANCE));
+  const target = storyTargetWords(structure);
   const wordMiss = words < floor ? floor - words : words > ceiling ? words - ceiling : 0;
 
   // Both AI modes promise specific names (guided names its hero(es) directly;
@@ -227,7 +231,7 @@ export function inspectDraft(
     problems.push(
       words > ceiling
         ? `it was ${words} words, which is too long for this age — the story must be between ${structure.minWords} and ${structure.maxWords} words`
-        : `it was only ${words} words, which is too short for this age — the story must be between ${structure.minWords} and ${structure.maxWords} words`,
+        : `it was only ${words} words, which is thin for this age — aim for about ${target} words by giving the story more to it (a small scene, a repeated line, some dialogue), not by padding sentences`,
     );
   }
   if (missingNames.length > 0) {

@@ -62,6 +62,7 @@ import { coverLetteringAllowed, coverLinesOf } from "../core/book/coverLines";
 import { useJobsStore } from "./jobsStore";
 import { staleIllustrationSpreadIds } from "./ai";
 import { clientReferenceLimits } from "./referenceLimits";
+import { personChangeKey, unitChangeKey, withChanges } from "../core/guide/changeLog";
 import {
   plannedAnchorReferences,
   plannedIllustrationReferences,
@@ -544,6 +545,17 @@ export async function startRedraw(
   assertNotDrawing(project);
   // One sentence for one picture; a map when several people were changed together.
   const instructionFor = (id: string): string => (typeof edit === "string" ? edit : edit[id] ?? "").trim();
+  // What was asked goes in each picture's history, once the drawing is really on its way.
+  await useProjectsStore.getState().patchCurrent((live) =>
+    quote.units.reduce(
+      (book, each) =>
+        withChanges(book, [each.action === "portrait" ? personChangeKey(each.id) : unitChangeKey(each.id)], {
+          kind: each.kind === "edit" && instructionFor(each.id) ? "change" : "new",
+          text: instructionFor(each.id),
+        }),
+      live,
+    ),
+  );
   if (unit.action === "portrait") {
     const cast = namedCast(briefOf(project.config));
     const items = quote.units.flatMap((each) => {

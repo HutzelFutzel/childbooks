@@ -268,7 +268,7 @@ const castOfBook = (project: Project, name: string): StoryCastMember | undefined
   // --- A draft that leaves out a friend or a pet is caught ------------------------
   const told = { ...createDefaultStoryBrief("guided"), cast: [member("a", "Aren"), member("m", "Amira")], heroNames: ["Aren", "Amira"], sourceText: "The twins Aren and Amira say goodbye at the Redwood room to their friends Luca and Nile, and our dog Rex waits." };
   check(mentionedNames(told).join(",") === "Luca,Nile,Rex", `The names asked for were ${mentionedNames(told).join(",")}.`);
-  const rules = { minWords: 1, maxWords: 10000, maxSentenceWords: 0 } as never;
+  const rules = { minWords: 1, maxWords: 12, maxSentenceWords: 0 } as never;
   const without = inspectDraft("Aren and Amira said goodbye at the Redwood room. Rex waited.", told, rules);
   check(without.missingMentioned.join(",") === "Luca,Nile" && /Luca/.test(without.repairInstruction), "A draft without the friends was not caught.");
   const complete = inspectDraft("Aren and Amira said goodbye to Luca and Nile. Rex waited.", told, rules);

@@ -25,6 +25,7 @@ export const GUIDE_LINE_KEYS = [
   "storyReady",
   "storyFailed",
   "storyFailedAgain",
+  "storyStopped",
   "firstPortrait",
   "portraitsReady",
   "portraitsAllReady",
@@ -260,6 +261,7 @@ export const DEFAULT_GUIDE_COPY: Record<GuideCopyKey, string> = {
   storyStarting: "That's everything I need—I'm drafting the story now.",
   storyReady: "Your story is ready. Have a read.",
   storyFailed: "The draft didn't come through. The page is as it was.",
+  storyStopped: "Stopped. The page is as it was. Tell me what you'd like instead and I'll write it again.",
   storyFailedAgain:
     "Still no draft, sorry. Writing seems busy on my side right now. The page is as it was; give it a moment and try again.",
   firstPortrait: "{names}'s portrait is ready.",
@@ -515,6 +517,7 @@ export const GUIDE_COPY_HELP: Partial<Record<GuideCopyKey, string>> = {
     "Said right before the portrait button, which only appears when portraits couldn't start on their own (a new price, too few Sparks, a failed portrait, or a style chosen by typing). {names} are the people it draws.",
   storyStarting: "Said when the last fact lands and the draft is queued.",
   storyReady: "Said when the draft is on the page.",
+  storyStopped: "Said when the reader presses Stop while the draft is being written. Nothing of it is kept.",
   guideMe: "Opening choice.",
   ownWords: "Opening choice.",
   foundCast: "Receipt after own-words extraction.",

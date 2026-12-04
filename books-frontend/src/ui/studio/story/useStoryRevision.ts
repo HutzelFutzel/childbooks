@@ -152,6 +152,45 @@ export function useStoryRevision(
     [project, revision],
   );
 
+  /** Take a decision back while the review is still open (the card's Undo). */
+  const undecide = useCallback(
+    async (changeId: string) => {
+      if (!revision?.proposal || revision.status !== "ready") return;
+      const previous = revision.decisions?.[changeId];
+      if (!previous) return;
+      const previousContext = revision.decisionContexts?.[changeId];
+      setRevisions((items) =>
+        items.map((item) => {
+          if (item.id !== revision.id) return item;
+          const decisions = { ...(item.decisions ?? {}) };
+          const decisionContexts = { ...(item.decisionContexts ?? {}) };
+          delete decisions[changeId];
+          delete decisionContexts[changeId];
+          return { ...item, decisions, decisionContexts };
+        }),
+      );
+      try {
+        await saveStoryRevisionDecisions(revision.id, { [changeId]: null });
+      } catch (err) {
+        setRevisions((items) =>
+          items.map((item) =>
+            item.id === revision.id
+              ? {
+                  ...item,
+                  decisions: { ...(item.decisions ?? {}), [changeId]: previous },
+                  ...(previousContext
+                    ? { decisionContexts: { ...(item.decisionContexts ?? {}), [changeId]: previousContext } }
+                    : {}),
+                }
+              : item,
+          ),
+        );
+        notify.errorWithDescription("Review wasn’t saved", (err as Error).message);
+      }
+    },
+    [revision],
+  );
+
   const finish = useCallback(
     async (mode: "all" | "selected" | "discard") => {
       if (!revision?.proposal || revision.status !== "ready" || !project) return;
@@ -207,7 +246,7 @@ export function useStoryRevision(
         }
         await finishStoryRevision(revision.id, "applied", storyTextHash(nextStory));
         notify.success(
-          mode === "all" ? "All changes kept" : "Selected changes kept",
+          mode === "all" ? "All changes kept" : "Your choices are in the story",
           "The manuscript has been updated.",
         );
         onOutcome?.(currentStory !== nextStory ? "kept" : "discarded");
@@ -229,6 +268,7 @@ export function useStoryRevision(
     saving,
     start,
     decide,
+    undecide,
     keepAll,
     keepSelected,
     discardAll,
