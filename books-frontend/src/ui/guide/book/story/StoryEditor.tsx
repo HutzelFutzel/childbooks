@@ -43,7 +43,7 @@ import { ChangeCard } from "./ChangeCard";
 import { NARROW_WIDTH, PAGE_COLUMN } from "./pageStyle";
 import { changeViews, pageRuns } from "./reviewModel";
 import { scrollPageTo } from "./scrollPage";
-import { StoryStreamPage } from "./StoryStreamPage";
+import { StoryPolishPage, StoryStreamPage } from "./StoryStreamPage";
 import { endStoryStream, useStoryStreamFor } from "../../../../state/storyStream";
 import { StoryEditPage } from "./StoryEditPage";
 import { LengthNote, RailHead, RailPlaceholders, type RailHeadState } from "./StoryRail";
@@ -99,8 +99,11 @@ export function StoryEditor({
   const run = project.authoringState?.storyRun;
   const stream = useStoryStreamFor(project.id, run && !run.translating ? run.startedAt : undefined);
   const settling = Boolean(stream?.settling);
-  const streamed = stream?.story.trim() && (writing || settling) ? stream : null;
+  const streamed = (stream?.story.trim() || stream?.previous.trim()) && (writing || settling) ? stream : null;
   const polishing = Boolean(stream?.polishing);
+  const polishReason = polishing ? (stream?.reason ?? null) : null;
+  // The first draft dims and waits for the second pass's first words.
+  const polishWaiting = Boolean(streamed && polishing && !streamed.story.trim());
   const streamStartedAt = stream?.startedAt;
   const onRevealed = useCallback(() => {
     if (streamStartedAt != null) endStoryStream(streamStartedAt);
@@ -282,7 +285,7 @@ export function StoryEditor({
       : null;
 
   const head: RailHeadState = busy
-    ? { kind: "writing", translating, polishing }
+    ? { kind: "writing", translating, polishing, reason: polishReason }
     : revising
       ? { kind: "revising", instruction: revision!.instruction }
       : proposal
@@ -363,14 +366,34 @@ export function StoryEditor({
           >
             <div ref={pageRef}>
               {streamed ? (
-                <StoryStreamPage
-                  key={streamed.startedAt ?? 0}
-                  text={streamed.story}
-                  complete={polishing || settling}
-                  onRevealed={settling ? onRevealed : undefined}
-                  language={language}
-                  scrollerRef={scrollerRef}
-                />
+                <AnimatePresence initial={false} mode="wait">
+                  {polishWaiting ? (
+                    <motion.div key={`polish-${streamed.pass}`} exit={{ opacity: 0, transition: { duration: 0.28, ease: "easeIn" } }}>
+                      <StoryPolishPage
+                        previous={streamed.previous}
+                        reason={polishReason}
+                        language={language}
+                        scrollerRef={scrollerRef}
+                      />
+                    </motion.div>
+                  ) : (
+                    <motion.div
+                      key={`pass-${streamed.pass}`}
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1, transition: { duration: 0.35, ease: EASE } }}
+                      // Into the polish the words stay where they are: the dimmed page takes over in place.
+                      exit={{ opacity: 1, transition: { duration: 0 } }}
+                    >
+                      <StoryStreamPage
+                        text={streamed.story}
+                        complete={settling}
+                        onRevealed={settling ? onRevealed : undefined}
+                        language={language}
+                        scrollerRef={scrollerRef}
+                      />
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               ) : busy && !trimmed ? (
                 <WritingSkeleton />
               ) : reviewing && reviewId ? (

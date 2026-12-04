@@ -18,7 +18,15 @@
  */
 import { z } from "zod";
 import { readPartialFields } from "../books-frontend/src/core/story/partialJson";
-import { partialStoryDraft } from "../books-frontend/src/core/pipeline/storyDraft";
+import { partialStoryDraft, polishReason } from "../books-frontend/src/core/pipeline/storyDraft";
+import {
+  endStoryStream,
+  polishStoryStream,
+  settleStoryStream,
+  startStoryStream,
+  updateStoryStream,
+  useStoryStream,
+} from "../books-frontend/src/state/storyStream";
 import { advanceReveal, REVEAL_CATCH_UP_SECONDS, type RevealState } from "../books-frontend/src/core/story/streamReveal";
 import { providerHttp, setProviderHttp, type ProviderHttp } from "../books-frontend/src/core/providers/httpContext";
 import { openaiTextProvider } from "../books-frontend/src/core/providers/openai";
@@ -265,7 +273,39 @@ function checkReveal(): void {
   notes.push("Streaming: 30 bursty runs reveal whole words only, catch up within a few seconds and finish with the story");
 }
 
+/** The polish: why it is said, what stays on screen, and what the reader is handed at the end. */
+function checkPolish(): void {
+  const issues = { repairInstruction: "x", wordMiss: 0, missingNames: [], missingMentioned: [], longSentences: 0, longestSentenceWords: 0 };
+  const words = (n: number) => Array.from({ length: n }, () => "word").join(" ");
+  check(polishReason({ ...issues, wordMiss: 40, missingNames: ["Mia"] }, words(10), 300) === "names", "A missing name was not the reason given first.");
+  check(polishReason({ ...issues, wordMiss: 40 }, words(10), 300) === "longer", "A thin draft was not said to be getting longer.");
+  check(polishReason({ ...issues, wordMiss: 40 }, words(400), 300) === "shorter", "A long draft was not said to be getting shorter.");
+  check(polishReason({ ...issues, longSentences: 3 }, words(200), 300) === "sentences", "Long sentences were not the reason given.");
+
+  const at = 4242;
+  startStoryStream("book", at);
+  updateStoryStream(at, { title: "The Moon Boat", story: "Once there was a boat." });
+  polishStoryStream(at, "longer");
+  let s = useStoryStream.getState();
+  check(s.previous === "Once there was a boat." && s.story === "" && s.pass === 1 && s.reason === "longer", "The first draft was not kept, dimmed, for the polish.");
+  updateStoryStream(at, { title: "The Mo", story: "" });
+  check(useStoryStream.getState().title === "The Moon Boat", "The title blanked while the polish wrote it again.");
+  updateStoryStream(at, { title: "The Moon Boat Sails", story: "Once" });
+  check(useStoryStream.getState().title === "The Moon Boat Sails", "The polish's new title did not show.");
+  check(settleStoryStream(at, "The Moon Boat Sails", "Once there was a boat that sailed.") === true, "A better polish was not revealed.");
+  s = useStoryStream.getState();
+  check(s.settling && s.previous === "" && !s.polishing, "A settled polish still showed the old draft.");
+  endStoryStream(at);
+
+  startStoryStream("book", at + 1);
+  updateStoryStream(at + 1, { title: "T", story: "First draft." });
+  polishStoryStream(at + 1, "sentences");
+  check(settleStoryStream(at + 1, "T", "First draft.") === false && useStoryStream.getState().startedAt === null, "A first draft that was kept was revealed a second time.");
+  notes.push("Streaming: the polish says why, keeps the first draft and its title on screen, and a kept first draft is not revealed twice");
+}
+
 export async function checkGuideStream(): Promise<CheckResult> {
+  checkPolish();
   checkPartialReads();
   await checkProviders();
   checkReveal();

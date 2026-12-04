@@ -16,7 +16,8 @@ import type { BookConfig, StoryBrief } from "../types";
 import { withRetry } from "./retry";
 import type { PromptContext } from "../prompts/context";
 import { buildStoryDraftPrompt } from "../prompts/story";
-import { inspectDraft, issueScore } from "./storyValidate";
+import { inspectDraft, issueScore, type DraftIssues } from "./storyValidate";
+import { wordCount } from "../story/brief";
 import { restoreModelLineBreaks } from "../story/lineBreaks";
 import { readPartialFields } from "../story/partialJson";
 
@@ -54,16 +55,26 @@ export interface GenerateStoryDraftInput {
    * Follow the writing. Called with the title and story as far as they are
    * written (`writing`), each time either grows; a provider attempt that is
    * retried starts again from nothing, so the text can also get shorter.
-   * `polishing` says the first draft missed the age group's rules and is being
-   * written once more; that pass is not followed, its result simply replaces
-   * the first when it is better.
+   * `polishing` says the first draft missed the age group's rules, and why; the
+   * second pass is then followed from its first word like the first was. Its
+   * result replaces the first only when it is better.
    */
   onProgress?: (progress: StoryDraftProgress) => void;
 }
 
 export type StoryDraftProgress =
   | { phase: "writing"; title: string; story: string }
-  | { phase: "polishing" };
+  | { phase: "polishing"; reason: PolishReason };
+
+/** Why a first draft is written once more, in words a reader can be shown. */
+export type PolishReason = "names" | "longer" | "shorter" | "sentences";
+
+/** The reason the reader is told, the one that matters most first: a missing name, then the length, then sentences. */
+export function polishReason(issues: DraftIssues, story: string, maxWords: number): PolishReason {
+  if (issues.missingNames.length > 0 || issues.missingMentioned.length > 0) return "names";
+  if (issues.wordMiss > 0) return wordCount(story) > maxWords ? "shorter" : "longer";
+  return "sentences";
+}
 
 /** The title and story inside a structured answer that is still being written. */
 export function partialStoryDraft(raw: string): { title: string; story: string } {
@@ -123,8 +134,9 @@ export async function generateStoryDraft(input: GenerateStoryDraftInput): Promis
   // One repair pass, then keep whichever attempt is closer to the rules — a
   // second miss is still a perfectly readable story, and a third call would
   // cost more than the difference is worth.
-  onProgress?.({ phase: "polishing" });
-  const second = await write(firstIssues.repairInstruction);
+  onProgress?.({ phase: "polishing", reason: polishReason(firstIssues, first.story, craft.structure.maxWords) });
+  last = "";
+  const second = await write(firstIssues.repairInstruction, follow);
   const secondIssues = inspectDraft(second.story, brief, craft.structure, config.contentLocale);
   return issueScore(secondIssues) <= issueScore(firstIssues) ? second : first;
 }

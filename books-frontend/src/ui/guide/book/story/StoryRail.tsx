@@ -16,11 +16,12 @@ import { markExcerpt } from "../../../../core/story/storyMark";
 import { cn } from "../../../lib/cn";
 import { useGuideT } from "../../intl";
 import { NoteCard } from "./NoteCard";
+import type { PolishReason } from "../../../../core/pipeline/storyDraft";
 
 export type RailHeadState =
   | { kind: "story"; words: number }
   | { kind: "marked"; text: string; onClear: () => void }
-  | { kind: "writing"; translating: boolean; polishing?: boolean }
+  | { kind: "writing"; translating: boolean; polishing?: boolean; reason?: PolishReason | null }
   | { kind: "revising"; instruction: string }
   | { kind: "review"; instruction: string; left: number; total: number; paused: boolean; onResume: () => void }
   | { kind: "error"; message: string; onDismiss: () => void };
@@ -55,7 +56,7 @@ export function RailHead({ state, compact = false }: { state: RailHeadState; com
           {t(state.translating ? "headTranslating" : state.polishing ? "headPolishing" : "headWriting")} <Dots />
         </>
       );
-      meta = t(state.polishing ? "headPolishingMeta" : "headWritingMeta");
+      meta = state.polishing ? t(state.reason ? `polish_${state.reason}` : "headPolishingMeta") : t("headWritingMeta");
       break;
     case "revising":
       icon = <Sparkles className="size-4" aria-hidden />;

@@ -15,6 +15,7 @@ import type { Anchor, Project, ScreenplayDoc, StoryBrief } from "../core/types";
 import { slimProjectForRender } from "../core/book/slimProject";
 import { bindProjectLikenessPhotos } from "./likeness";
 import type { AnchorRender, AnchorRunOptions } from "../core/pipeline/anchorRun";
+import type { PolishReason } from "../core/pipeline/storyDraft";
 import type { ExtractArtStyleResult } from "../core/pipeline/styleExtract";
 import type { ExtractArtLookResult } from "../core/pipeline/lookExtract";
 import type { IllustrationRender, IllustrationRunOptions } from "../core/pipeline/illustrationRun";
@@ -193,10 +194,15 @@ export interface StoryFitResult {
 }
 
 /** Ask the backend to write the story described by the brief. */
+const POLISH_REASONS: readonly PolishReason[] = ["names", "longer", "shorter", "sentences"];
+function isPolishReason(value: unknown): value is PolishReason {
+  return POLISH_REASONS.includes(value as PolishReason);
+}
+
 /** What a draft that is being written has shown so far. */
 export type StoryDraftStreamEvent =
   | { type: "writing"; title: string; story: string }
-  | { type: "polishing" };
+  | { type: "polishing"; reason: PolishReason };
 
 /**
  * Write the story, following it as it is written: `onProgress` gets the title
@@ -240,6 +246,7 @@ export async function storyDraftRemote(
       story?: string;
       text?: string;
       draft?: StoryDraftResult;
+      reason?: string;
       status?: number;
       error?: ErrorBody["error"];
     };
@@ -256,7 +263,9 @@ export async function storyDraftRemote(
       story += event.text ?? "";
       onProgress?.({ type: "writing", title, story });
     } else if (event.type === "polishing") {
-      onProgress?.({ type: "polishing" });
+      // The second pass arrives as a new text from its first word.
+      story = "";
+      onProgress?.({ type: "polishing", reason: isPolishReason(event.reason) ? event.reason : "longer" });
     } else if (event.type === "done" && event.draft) {
       result = event.draft;
     } else if (event.type === "error") {

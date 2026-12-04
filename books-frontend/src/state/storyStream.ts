@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import type { PolishReason } from "../core/pipeline/storyDraft";
 
 /**
  * The story as the guide is writing it, for the manuscript to show word by word.
@@ -17,6 +18,12 @@ export interface StoryStream {
   story: string;
   /** The first draft missed its rules and is being written once more. */
   polishing: boolean;
+  /** Why, for the reader. */
+  reason: PolishReason | null;
+  /** The first draft, shown dimmed until the second pass has its first words. */
+  previous: string;
+  /** Which pass `story` belongs to: 0 the first, 1 the polish. */
+  pass: number;
   /**
    * The finished draft is in the book, and the page is still revealing it. A
    * model that thinks first sends its words in a few large pieces at the end;
@@ -26,7 +33,17 @@ export interface StoryStream {
   settling: boolean;
 }
 
-const EMPTY: StoryStream = { projectId: null, startedAt: null, title: "", story: "", polishing: false, settling: false };
+const EMPTY: StoryStream = {
+  projectId: null,
+  startedAt: null,
+  title: "",
+  story: "",
+  polishing: false,
+  reason: null,
+  previous: "",
+  pass: 0,
+  settling: false,
+};
 
 export const useStoryStream = create<StoryStream>(() => EMPTY);
 
@@ -34,15 +51,41 @@ export function startStoryStream(projectId: string, startedAt: number): void {
   useStoryStream.setState({ ...EMPTY, projectId, startedAt });
 }
 
-export function updateStoryStream(startedAt: number, patch: Partial<Pick<StoryStream, "title" | "story" | "polishing">>): void {
-  if (useStoryStream.getState().startedAt !== startedAt) return;
+/** The first draft is done but missed its rules: it stays, dimmed, while the second pass starts writing. */
+export function polishStoryStream(startedAt: number, reason: PolishReason): void {
+  const stream = useStoryStream.getState();
+  if (stream.startedAt !== startedAt) return;
+  useStoryStream.setState({ polishing: true, reason, previous: stream.story, story: "", pass: stream.pass + 1 });
+}
+
+export function updateStoryStream(startedAt: number, patch: Partial<Pick<StoryStream, "title" | "story">>): void {
+  const stream = useStoryStream.getState();
+  if (stream.startedAt !== startedAt) return;
+  // The polish writes its title again from the first letter: the title on
+  // screen stays until the new one says something the old one does not.
+  if (stream.pass > 0 && patch.title !== undefined && stream.title.startsWith(patch.title)) {
+    const { title: _kept, ...rest } = patch;
+    useStoryStream.setState(rest);
+    return;
+  }
   useStoryStream.setState(patch);
 }
 
-/** The finished draft: the page reveals it to the end, then hands over to the editable story. */
-export function settleStoryStream(startedAt: number, title: string, story: string): void {
-  if (useStoryStream.getState().startedAt !== startedAt) return;
-  useStoryStream.setState({ title, story, polishing: false, settling: true });
+/**
+ * The finished draft: the page reveals it to the end, then hands over to the
+ * editable story. When the polish lost and the first draft is kept, the reader
+ * has read it already: the stream ends at once and it simply comes back.
+ * Whether the page is still revealing (and so ends the stream itself).
+ */
+export function settleStoryStream(startedAt: number, title: string, story: string): boolean {
+  const stream = useStoryStream.getState();
+  if (stream.startedAt !== startedAt) return false;
+  if (stream.previous.trim() && story.trim() === stream.previous.trim()) {
+    useStoryStream.setState(EMPTY);
+    return false;
+  }
+  useStoryStream.setState({ title, story, polishing: false, previous: "", settling: true });
+  return true;
 }
 
 export function endStoryStream(startedAt: number): void {

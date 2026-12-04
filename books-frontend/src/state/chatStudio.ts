@@ -141,7 +141,7 @@ import { forgetThumbs, rememberThumbs } from "./messageThumbs";
 import { isEagerStoryEdit } from "../core/story/revision";
 import { markExcerpt, selectionForMark, type StoryMark } from "../core/story/storyMark";
 import { takeMark } from "./storyMark";
-import { endStoryStream, settleStoryStream, startStoryStream, updateStoryStream } from "./storyStream";
+import { endStoryStream, polishStoryStream, settleStoryStream, startStoryStream, updateStoryStream } from "./storyStream";
 import { useProjectsStore, whenProjectStored } from "./projectsStore";
 import { beginEagerStoryRevision, cancelEagerStoryRevision, startStoryRevision } from "../platform/storyRevisions";
 import { getRepos } from "./repos";
@@ -636,7 +636,7 @@ async function draftStory(): Promise<void> {
       signal: abort.signal,
       onProgress: (event) => {
         if (token !== storyToken) return;
-        if (event.type === "polishing") updateStoryStream(startedAt, { polishing: true });
+        if (event.type === "polishing") polishStoryStream(startedAt, event.reason);
         else updateStoryStream(startedAt, { title: event.title, story: event.story });
       },
     });
@@ -660,8 +660,7 @@ async function draftStory(): Promise<void> {
       );
       return;
     }
-    settleStoryStream(startedAt, draft.title, draft.story);
-    revealing = true;
+    revealing = settleStoryStream(startedAt, draft.title, draft.story);
     await patchBook((p) =>
       withLanguageRemembered(
         withAuthoring(

@@ -477,7 +477,7 @@ const STORY_STREAM_FLUSH_MS = 60;
  *   {"type":"start"}                          at once, so the reader knows it began
  *   {"type":"writing","title","story"}        the whole text so far (first, and after a restart)
  *   {"type":"more","text"}                    words added to the end of the story
- *   {"type":"polishing"}                      the draft missed its rules; one more pass
+ *   {"type":"polishing","reason"}             the draft missed its rules; one more pass, sent like the first
  *   {"type":"done","draft"}                   the finished draft, as the JSON reply has it
  *   {"type":"error","status","error"}         what the JSON reply's error would have been
  *
@@ -525,7 +525,10 @@ async function streamStoryDraft(
     if (progress.phase === "polishing") {
       if (timer) clearTimeout(timer);
       flush();
-      line({ type: "polishing" });
+      line({ type: "polishing", reason: progress.reason });
+      // The second pass is sent from its first word, as a new text.
+      sentTitle = "";
+      sentStory = null;
       return;
     }
     pending = { title: progress.title, story: progress.story };
