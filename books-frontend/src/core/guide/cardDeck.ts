@@ -12,6 +12,10 @@
  * while the reader is on the card (typing in it, pointing at it) it stays
  * however long its question is gone; it goes once they act or move away.
  *
+ * A question may also wait before it comes on screen (the reader is busy with
+ * something else, `questionFocus.ts`). Waiting only ever applies to the next
+ * card: never to the one already up.
+ *
  * Pure, so the rule can be walked offline.
  */
 
@@ -70,6 +74,8 @@ export interface DeckStep {
   deck: CardDeck;
   /** Look again after this long: the grace of a card whose question went. */
   recheckIn: number | null;
+  /** Open questions that wait for the reader, not on screen, in the order they would come. */
+  waiting: string[];
 }
 
 /**
@@ -88,29 +94,36 @@ export function deckStep(
     holding: boolean;
     /** The card on screen can still be drawn: its last look is known and what it is about is still there. */
     drawable: boolean;
+    /** This question may not come on screen yet. Never asked of the card already up. */
+    waits?: (id: string) => boolean;
   },
 ): DeckStep {
   const { open, now } = input;
+  const waiting = (except: string | null): string[] =>
+    input.waits ? open.filter((id) => id !== except && input.waits!(id)) : [];
   if (deck.shown && open.includes(deck.shown)) {
     return {
       current: deck.shown,
       onScreen: true,
       deck: deck.missingSince === null ? deck : { ...deck, missingSince: null },
       recheckIn: null,
+      waiting: waiting(deck.shown),
     };
   }
   if (deck.shown && !input.acted && input.drawable) {
     const missing = deck.missingSince ?? now;
     const kept = missing === deck.missingSince ? deck : { ...deck, missingSince: missing };
-    if (input.holding) return { current: deck.shown, onScreen: true, deck: kept, recheckIn: null };
+    if (input.holding) return { current: deck.shown, onScreen: true, deck: kept, recheckIn: null, waiting: waiting(deck.shown) };
     const left = CARD_GRACE_MS - (now - missing);
-    if (left > 0) return { current: deck.shown, onScreen: true, deck: kept, recheckIn: left };
+    if (left > 0) return { current: deck.shown, onScreen: true, deck: kept, recheckIn: left, waiting: waiting(deck.shown) };
   }
+  const held = waiting(null);
   return {
-    current: open[0] ?? null,
+    current: open.find((id) => !held.includes(id)) ?? null,
     onScreen: false,
     deck: deck.shown ? { ...deck, shown: null, since: 0, missingSince: null } : deck,
     recheckIn: null,
+    waiting: held,
   };
 }
 
@@ -143,8 +156,11 @@ export function pickCards<T extends { kind: string }>(input: {
   present: (well: T) => boolean;
   /** Kinds that can't wait in line: failures and blockers. */
   urgent: ReadonlySet<string>;
+  /** This question waits for the reader before it comes on screen (`questionFocus.ts`). Blockers never do. */
+  waits?: (well: T) => boolean;
 }): PickedCards<T> {
   const ids = input.pool.map(cardId);
+  const waits = input.waits;
   const look = input.lastLook;
   const step = deckStep(input.deck, {
     open: ids,
@@ -152,6 +168,12 @@ export function pickCards<T extends { kind: string }>(input: {
     acted: input.acted,
     holding: input.holding,
     drawable: look !== null && look.id === input.deck.shown && input.present(look.well),
+    waits: waits
+      ? (id) => {
+          const well = input.pool[ids.indexOf(id)];
+          return well !== undefined && !input.urgent.has(well.kind) && waits(well);
+        }
+      : undefined,
   });
   const at = step.current ? ids.indexOf(step.current) : -1;
   const fromPool = at >= 0 ? input.pool[at]! : null;

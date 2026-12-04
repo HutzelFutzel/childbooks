@@ -19,6 +19,13 @@ import {
   type CardDeck,
 } from "../books-frontend/src/core/guide/cardDeck";
 import { ATTENTION_WELLS } from "../books-frontend/src/core/guide/conversation";
+import {
+  orderForFocus,
+  questionTopic,
+  readerFocus,
+  waitsForReader,
+  type ReaderFocus,
+} from "../books-frontend/src/core/guide/questionFocus";
 import type { CheckResult } from "./guide-agent-invariants";
 
 const failures: string[] = [];
@@ -86,6 +93,8 @@ for (let seed = 1; seed <= 400; seed += 1) {
   let actedAt = -1;
   let left: Card | null = null;
   let holding = false;
+  // Where the reader is: sometimes busy in the story or with one person, so other questions wait.
+  let focus: ReaderFocus = { topic: null, busy: false };
   let goneSince: number | null = null;
   const removed = new Set<string>();
 
@@ -95,6 +104,15 @@ for (let seed = 1; seed <= 400; seed += 1) {
     now += Math.floor(random() * 400) + 20;
     // The reader moves onto the card (typing in it) and away again.
     if (random() < 0.2) holding = !holding;
+    if (random() < 0.15) {
+      focus = pick<ReaderFocus>([
+        { topic: null, busy: false },
+        { topic: "story", busy: true },
+        { topic: "people", busy: true },
+        { topic: "shape", busy: false },
+        { topic: null, busy: true },
+      ]);
+    }
     const roll = random();
     let answer = false;
     let personGone = false;
@@ -165,8 +183,28 @@ for (let seed = 1; seed <= 400; seed += 1) {
       lastLook,
       present: presentIn(removed),
       urgent: ATTENTION_WELLS,
+      waits: (card) => waitsForReader(card.kind, focus, { urgent: ATTENTION_WELLS, summoned: false }),
     });
     deck = picked.step.deck;
+    // A question that comes on screen new is one that does not wait, and a blocker never waits.
+    if (picked.main && !picked.step.onScreen) {
+      check(
+        !waitsForReader(picked.main.kind, focus, { urgent: ATTENTION_WELLS, summoned: false }),
+        `seed ${seed} tick ${tick}: "${picked.mainId}" came on screen while the reader was busy elsewhere.`,
+      );
+    }
+    for (const id of picked.step.waiting) {
+      const card = pool.find((item) => cardId(item) === id);
+      check(!card || !ATTENTION_WELLS.has(card.kind), `seed ${seed} tick ${tick}: the blocker "${id}" was held back.`);
+      check(id !== deck.shown, `seed ${seed} tick ${tick}: the card on screen, "${id}", was counted as waiting.`);
+    }
+    // Nothing is lost: with nothing on screen, every open question either came up or is counted as waiting.
+    if (!picked.main && pool.length > 0 && !picked.step.onScreen) {
+      check(
+        picked.step.waiting.length === pool.length,
+        `seed ${seed} tick ${tick}: ${pool.length - picked.step.waiting.length} open question(s) neither on screen nor waiting.`,
+      );
+    }
     if (picked.main && picked.mainId) {
       if (!picked.step.onScreen) deck = placeCard(deck, picked.mainId, now);
       if (picked.live) lastLook = { id: picked.mainId, well: picked.main };
@@ -188,7 +226,9 @@ for (let seed = 1; seed <= 400; seed += 1) {
     if (before && answer) {
       answered += 1;
       check(after !== before, `seed ${seed} tick ${tick}: "${before}" stayed after the reader answered it.`);
-      check(after === (pool[0] ? cardId(pool[0]) : null), `seed ${seed} tick ${tick}: after an answer, "${after}" came instead of the next in line.`);
+      // The next in line is the first question that does not wait for the reader.
+      const next = pool.find((item) => !waitsForReader(item.kind, focus, { urgent: ATTENTION_WELLS, summoned: false }));
+      check(after === (next ? cardId(next) : null), `seed ${seed} tick ${tick}: after an answer, "${after}" came instead of the next in line.`);
     }
     if (before && personGone) {
       check(after !== before, `seed ${seed} tick ${tick}: "${before}" stayed after its person left the book.`);
@@ -304,8 +344,78 @@ const runs = `  random runs: ${kept} steps kept a card on screen (${keptStale} a
   check(cardId({ kind: "castLooks", castId: "a" }) !== cardId({ kind: "castLooks", castId: "b" }), "Two people's looks are one card.");
 }
 
+// --- The reader's focus -------------------------------------------------------------------------
+
+{
+  const present = () => true;
+  const base = { reply: null, now: 20, acted: false, holding: false, present, urgent: ATTENTION_WELLS, lastLook: null };
+  const writing = readerFocus({ view: "story", storyFocus: "editing", drafting: false });
+  const pool = [{ kind: "formatChoice" }, { kind: "layoutChoice" }, { kind: "coverWords" }, { kind: "storyDone" }];
+  const waits = (focus: ReaderFocus) => (card: Card) => waitsForReader(card.kind, focus, { urgent: ATTENTION_WELLS, summoned: false });
+
+  // Writing their own story: the format question waits; the story's own question comes.
+  const busy = pickCards({ ...base, deck: EMPTY_DECK, pool: orderForFocus(pool, writing, ATTENTION_WELLS), waits: waits(writing) });
+  check(busy.mainId === "storyDone", `While the reader writes the story, the guide brought up ${busy.mainId ?? "nothing"}.`);
+  check(busy.step.waiting.length === 3, `While the reader writes the story, ${busy.step.waiting.length} questions wait, not 3.`);
+
+  // Only book-shape questions open: nothing comes up, all three are kept and counted.
+  const shapeOnly = pool.slice(0, 3);
+  const quiet = pickCards({ ...base, deck: EMPTY_DECK, pool: shapeOnly, waits: waits(writing) });
+  check(quiet.main === null && quiet.step.waiting.length === 3, "The format question interrupted the reader writing their story.");
+
+  // The reader asks for them: the first comes up at once.
+  const summoned = pickCards({
+    ...base,
+    deck: EMPTY_DECK,
+    pool: shapeOnly,
+    waits: (card) => waitsForReader(card.kind, writing, { urgent: ATTENTION_WELLS, summoned: true }),
+  });
+  check(summoned.mainId === "formatChoice", "Asking for the waiting questions did not bring one up.");
+
+  // They stop writing: the next question comes up in the journey's order.
+  const idle = readerFocus({ view: "story", storyFocus: null, drafting: false });
+  const after = pickCards({ ...base, deck: EMPTY_DECK, pool: shapeOnly, waits: waits(idle) });
+  check(after.mainId === "formatChoice" && after.step.waiting.length === 0, "After writing, the waiting question did not come.");
+
+  // A card already up stays, however busy the reader becomes.
+  const up = placeCard(EMPTY_DECK, "layoutChoice", 10);
+  const stays = pickCards({
+    ...base,
+    deck: up,
+    pool: shapeOnly,
+    lastLook: { id: "layoutChoice", well: { kind: "layoutChoice" } },
+    waits: waits(writing),
+  });
+  check(stays.mainId === "layoutChoice" && stays.step.onScreen, "A card on screen went away because the reader got busy.");
+
+  // A blocker never waits, whatever the reader does.
+  const blocked = pickCards({ ...base, deck: EMPTY_DECK, pool: [{ kind: "formatChoice" }, { kind: "castFix" }], waits: waits(writing) });
+  check(blocked.mainId === "castFix", "A blocker waited while the reader wrote their story.");
+
+  // A face picked: the people's questions are on topic and come first; the book's shape waits.
+  const person = readerFocus({ view: "cast", storyFocus: null, drafting: false, person: true });
+  const mixed = [{ kind: "layoutChoice" }, { kind: "castAges" }];
+  const onPeople = pickCards({ ...base, deck: EMPTY_DECK, pool: orderForFocus(mixed, person, ATTENTION_WELLS), waits: waits(person) });
+  check(onPeople.mainId === "castAges", `With a face picked, the guide brought up ${onPeople.mainId ?? "nothing"} before the ages.`);
+
+  // Looking at the cast without being busy: people first, nothing held back.
+  const looking = readerFocus({ view: "cast", storyFocus: null, drafting: false });
+  const ordered = orderForFocus(mixed, looking, ATTENTION_WELLS);
+  check(ordered[0]!.kind === "castAges" && ordered.length === 2, "Looking at the cast did not put the people's question first.");
+  check(!waitsForReader("layoutChoice", looking, { urgent: ATTENTION_WELLS, summoned: false }), "A question waited although the reader was idle.");
+
+  // A kind nobody listed is never held back: new cards are safe by default.
+  check(questionTopic("somethingNew") === "other", "An unlisted card has a topic.");
+  check(!waitsForReader("somethingNew", writing, { urgent: ATTENTION_WELLS, summoned: false }), "An unlisted card waited.");
+  // Every blocker has a topic or is urgent: it never waits anyway.
+  for (const kind of ATTENTION_WELLS) {
+    check(!waitsForReader(kind, writing, { urgent: ATTENTION_WELLS, summoned: false }), `The blocker ${kind} can wait.`);
+  }
+}
+
 report.push("Cards on screen");
 report.push("  stay until answered, and while the reader is on them; new ones wait in line; replies and failures show beside");
+report.push("  while the reader is busy elsewhere, questions on another subject wait and are counted; blockers never wait");
 report.push(runs);
 notes.push("Cards: random runs of openings, failures, replies, questions leaving, people removed and answers around the card on screen");
 

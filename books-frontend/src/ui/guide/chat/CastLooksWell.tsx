@@ -80,7 +80,6 @@ export function CastLooksWell({
   onDefault,
   quiet = false,
   onClose,
-  showTitle = false,
 }: {
   project: Project;
   castId: string;
@@ -89,8 +88,6 @@ export function CastLooksWell({
   /** Save the source only. Do not start a portrait or take the chat's default action. */
   quiet?: boolean;
   onClose?: () => void;
-  /** The surrounding card does not already name this person. */
-  showTitle?: boolean;
 }) {
   const t = useGuideT("looks");
   const chrome = useGuideT("chrome");
@@ -171,16 +168,15 @@ export function CastLooksWell({
 
   return (
     <div className="flex w-full flex-col gap-3">
-      {quiet && (showTitle || onClose) && (
-        <div className={cn("flex items-center gap-3", showTitle ? "justify-between" : "justify-end")}>
-          {showTitle && <p className="text-sm font-medium text-ink-900">{t("title", { name })}</p>}
-          {onClose && <button
+      {quiet && onClose && (
+        <div className="flex items-center justify-end gap-3">
+          <button
             type="button"
             onClick={onClose}
             className="shrink-0 rounded-md px-1.5 py-1 text-xs font-medium text-ink-600 underline decoration-ink-300 underline-offset-2 transition hover:text-ink-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-magic-400"
           >
             {sheet("close")}
-          </button>}
+          </button>
         </div>
       )}
       <PortraitFailed castId={castId} name={name} onAddPhoto={() => setPanel("photo")} />

@@ -13,6 +13,7 @@ import { CARD_GRACE_MS, pickCards, placeCard } from "../../core/guide/cardDeck";
 import { briefOf, namedCast } from "../../core/story/brief";
 import { ATTENTION_WELLS, lastAskedWell, wellStage, type WellStage } from "../../core/guide/conversation";
 import type { GuideLineCandidate } from "../../core/guide/speech";
+import { orderForFocus, readerFocus, waitsForReader } from "../../core/guide/questionFocus";
 import type { Project } from "../../core/types";
 import { agentWellTopic } from "../../state/guideAgent";
 import { chatLocaleOf, useChatStudio } from "../../state/chatStudio";
@@ -176,6 +177,13 @@ export interface WellConversation {
   beside: ChatWell | null;
   besideId: string | null;
   composer: boolean;
+  /**
+   * Questions the guide holds back while the reader is busy with something
+   * else. Never a blocker. Zero when nothing waits.
+   */
+  waiting: number;
+  /** The reader asked for what the guide has: the next question comes on screen now. */
+  summon: () => void;
 }
 
 /** Handlers for the step card's wrapper. */
@@ -206,7 +214,12 @@ export function useCardHold(): { holding: boolean; hold: CardHold } {
   return { holding: focus || pointer, hold };
 }
 
-export function useWellConversation(project: Project, journey: ChatJourney, holding: boolean): WellConversation {
+export function useWellConversation(
+  project: Project,
+  journey: ChatJourney,
+  holding: boolean,
+  reader: { drafting: boolean },
+): WellConversation {
   const messages = useChatStudio((s) => s.session.messages);
   const floor = useChatStudio((s) => s.floor);
   const sending = useChatStudio((s) => s.sending);
@@ -215,7 +228,16 @@ export function useWellConversation(project: Project, journey: ChatJourney, hold
   const deck = useChatStudio((s) => s.cardDeck);
   const locale = chatLocaleOf(project);
   const opening = journey.phase === "opening";
-  const pool = opening ? [] : journey.pool;
+  const storyFocus = useChatStudio((s) => s.storyFocus);
+  const chosenView = useChatStudio((s) => s.view);
+  const personPicked = useChatStudio((s) => s.chip?.kind === "person");
+  const view =
+    (chosenView && journey.views.includes(chosenView) ? chosenView : journey.suggestedView) ?? journey.views[0] ?? null;
+  // Where the reader is: questions on that subject come first, and while they
+  // are busy, the others wait instead of interrupting (`questionFocus.ts`).
+  const focus = readerFocus({ view, storyFocus, drafting: reader.drafting, person: personPicked });
+  const [summoned, setSummoned] = useState(false);
+  const pool = opening ? [] : orderForFocus(journey.pool, focus, ATTENTION_WELLS);
   const reply = opening ? null : journey.reply;
   const busy = floor > 0 || sending;
   const canAnswer = journey.composerFor(null);
@@ -236,6 +258,7 @@ export function useWellConversation(project: Project, journey: ChatJourney, hold
     lastLook: lastLook.current,
     present: (well) => aboutPresent(well, project),
     urgent: ATTENTION_WELLS,
+    waits: (well) => waitsForReader(well.kind, focus, { urgent: ATTENTION_WELLS, summoned }),
   });
 
   const context = {
@@ -268,6 +291,14 @@ export function useWellConversation(project: Project, journey: ChatJourney, hold
   const shownMain = mainTalk?.stage === "show" ? main : null;
   const shownBeside = besideTalk?.stage === "show" ? beside : null;
   if (shownMain && live && mainId) lastLook.current = { id: mainId, well: shownMain };
+
+  // Called up once; the questions after it follow the reader again.
+  const placed = Boolean(shownMain) && step.onScreen;
+  const nothingWaits = step.waiting.length === 0 && !main;
+  useEffect(() => {
+    if (summoned && (placed || nothingWaits)) setSummoned(false);
+  }, [summoned, placed, nothingWaits]);
+  const summon = useCallback(() => setSummoned(true), []);
 
   useEffect(() => {
     let next = step.deck;
@@ -314,5 +345,7 @@ export function useWellConversation(project: Project, journey: ChatJourney, hold
     beside: shownBeside,
     besideId: shownBeside ? besideId : null,
     composer: journey.composerFor((shownBeside ?? shownMain)?.kind ?? null),
+    waiting: step.waiting.length,
+    summon,
   };
 }

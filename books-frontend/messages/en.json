@@ -957,7 +957,12 @@
       "storyDoneHint": "I'll read who's in it, then we'll pick the look, the size and the cover together.",
       "storyDoneWaiting": "Once this change is settled, tap here and I'll read who's in it.",
       "taskPictureNotes": "For the pictures",
-      "pictureNotesPlaceholder": "It's winter, and the garden gate is blue."
+      "pictureNotesPlaceholder": "It's winter, and the garden gate is blue.",
+      "heldQuestions": "{count, plural, one {The guide has a question for later} other {The guide has # questions for later}}",
+      "heldShow": "Ask me now",
+      "foldOpen": "Open",
+      "foldStillOpen": "Still open",
+      "foldSelected": "You picked"
     },
     "storyTools": {
       "preparingChanges": "Preparing your changes…",

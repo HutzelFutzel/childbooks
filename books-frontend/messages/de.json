@@ -957,7 +957,12 @@
       "storyDoneHint": "Ich lese, wer darin vorkommt, dann wählen wir zusammen den Stil, das Format und das Cover.",
       "storyDoneWaiting": "Sobald diese Änderung erledigt ist, tippe hier und ich lese, wer darin vorkommt.",
       "taskPictureNotes": "Für die Bilder",
-      "pictureNotesPlaceholder": "Es ist Winter, und das Gartentor ist blau."
+      "pictureNotesPlaceholder": "Es ist Winter, und das Gartentor ist blau.",
+      "heldQuestions": "{count, plural, one {Der Guide hat eine Frage für später} other {Der Guide hat # Fragen für später}}",
+      "heldShow": "Jetzt fragen",
+      "foldOpen": "Öffnen",
+      "foldStillOpen": "Noch offen",
+      "foldSelected": "Ausgewählt"
     },
     "storyTools": {
       "preparingChanges": "Änderungen werden vorbereitet …",
