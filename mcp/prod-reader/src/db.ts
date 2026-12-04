@@ -189,7 +189,7 @@ export async function checkAccess(): Promise<AccessReport> {
       `https://cloudresourcemanager.googleapis.com/v1/projects/${PROJECT_ID}:testIamPermissions`,
       {
         method: "POST",
-        headers: { authorization: `Bearer ${token}`, "content-type": "application/json", "x-goog-user-project": PROJECT_ID },
+        headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
         body: JSON.stringify({ permissions: [...READ_PERMISSIONS, ...WRITE_PERMISSIONS] }),
         signal: AbortSignal.timeout(8000),
       },

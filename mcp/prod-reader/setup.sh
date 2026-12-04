@@ -70,9 +70,10 @@ fi
 ok "dependencies installed"
 
 # ---------------------------------------------------------------------------
+USER_EMAIL="${USER_EMAIL:-$(gcloud config get-value account 2>/dev/null || true)}"
+[ -n "$USER_EMAIL" ] || die "No active gcloud account. Run 'gcloud auth login' or set USER_EMAIL."
+
 if [ "$SKIP_IAM" = false ]; then
-  USER_EMAIL="${USER_EMAIL:-$(gcloud config get-value account 2>/dev/null || true)}"
-  [ -n "$USER_EMAIL" ] || die "No active gcloud account. Run 'gcloud auth login' or set USER_EMAIL."
 
   step "Setting up service account $SA (as $USER_EMAIL)"
   if gcloud iam service-accounts describe "$SA" --project "$PROJECT" >/dev/null 2>&1; then
@@ -101,27 +102,38 @@ fi
 
 # ---------------------------------------------------------------------------
 step "Signing in as the service account (a browser window will open)"
+printf '    \033[1mIn the browser, choose %s\033[0m (the account allowed to act as the service account).\n' "$USER_EMAIL"
 mkdir -p "$CRED_DIR"
+rm -f "$CRED_FILE"
 CLOUDSDK_CONFIG="$CRED_DIR" gcloud auth application-default login \
   --impersonate-service-account "$SA" --quiet
-CLOUDSDK_CONFIG="$CRED_DIR" gcloud auth application-default set-quota-project "$PROJECT" --quiet >/dev/null 2>&1 \
-  || warn "could not set the quota project (usually harmless)"
 [ -f "$CRED_FILE" ] || die "Expected credentials at $CRED_FILE, but none were written."
 ok "credentials saved to $CRED_FILE (git-ignored)"
 
 # ---------------------------------------------------------------------------
 step "Verifying read access and that writes are impossible"
-# New IAM grants can take a minute to apply, so retry a few times.
+# New IAM grants (especially "may act as") can take up to ~7 minutes to apply,
+# so retry for 8. verify.mjs exits 2 for problems waiting can't fix.
 verified=false
-for attempt in 1 2 3 4 5 6; do
-  if GOOGLE_APPLICATION_CREDENTIALS="$CRED_FILE" PROD_READER_PROJECT="$PROJECT" \
-     node "$ROOT/mcp/prod-reader/verify.mjs"; then
-    verified=true
-    break
+for attempt in $(seq 1 16); do
+  set +e
+  GOOGLE_APPLICATION_CREDENTIALS="$CRED_FILE" PROD_READER_PROJECT="$PROJECT" EXPECTED_ACCOUNT="$USER_EMAIL" \
+    node "$ROOT/mcp/prod-reader/verify.mjs"
+  status=$?
+  set -e
+  if [ "$status" -eq 0 ]; then verified=true; break; fi
+  if [ "$status" -eq 2 ]; then die "Fix the problem above, then re-run: yarn setup:mcp --skip-iam"; fi
+  if [ "$status" -eq 3 ]; then
+    # Can the account the grant was made for impersonate already? If yes, the
+    # browser sign-in used a different Google account and waiting won't help.
+    if gcloud auth print-access-token --impersonate-service-account "$SA" >/dev/null 2>&1; then
+      die "$USER_EMAIL can act as the service account, but the browser sign-in used a different Google account.
+       Re-run and pick $USER_EMAIL in the browser:  yarn setup:mcp --skip-iam"
+    fi
   fi
-  [ "$attempt" -lt 6 ] && { warn "not ready yet (IAM can take a minute); retrying in 20s…"; sleep 20; }
+  [ "$attempt" -lt 16 ] && { warn "permissions not active yet (Google can take up to ~7 min); retrying in 30s ($attempt/16)…"; sleep 30; }
 done
-[ "$verified" = true ] || die "Verification failed. Re-run with --skip-iam in a few minutes; if it keeps failing, the message above says what's missing."
+[ "$verified" = true ] || die "Still not working after 8 minutes. Re-run later with: yarn setup:mcp --skip-iam"
 
 # ---------------------------------------------------------------------------
 if [ "$REGISTER_CLAUDE" = true ]; then
