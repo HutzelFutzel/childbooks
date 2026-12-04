@@ -736,7 +736,10 @@ export function permissionGate() {
     if (!rule) {
       console.warn(`[permissions] no route rule for ${req.method} ${path} — denying by default.`);
       res.status(403).json({
-        error: { message: "This action isn't mapped to a permission yet. Ask a T1 owner to check the route table." },
+        error: {
+          message: `This action (${req.method} ${path}) isn't mapped to a permission yet. Ask a T1 owner to check the route table.`,
+          code: "route_unmapped",
+        },
       });
       return;
     }
