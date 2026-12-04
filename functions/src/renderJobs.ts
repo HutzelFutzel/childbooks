@@ -803,12 +803,16 @@ async function capturePage(page: Page, spec: CaptureSpec, backCoverLogoSizeCm: n
  * Preserve the approved trim composition and manufacture only the sacrificial
  * outside bleed. Illustrations live in trim space so preview and export framing
  * agree; their surrounding print strips are therefore otherwise blank.
- * Mirroring the adjacent composed edge avoids scaling/reframing the page.
+ *
+ * The strips are the adjacent edge, blurred and stretched outward: colour and
+ * light carry on past the cut, but nothing recognisable does. A crisp mirror
+ * read as a glitch wherever the strip was big enough to see — a hardcover's
+ * wrap is ~0.75in, enough to show upside-down titles and doubled feet.
  *
  * Fold-side spread overlap is deliberately omitted from `fill` by the browser
  * planner and therefore remains real neighbouring-page artwork.
  */
-async function synthesizeBleed(
+export async function synthesizeBleed(
   bytes: Buffer,
   fill: { top: number; right: number; bottom: number; left: number },
 ): Promise<Buffer> {
@@ -825,9 +829,41 @@ async function synthesizeBleed(
   const coreHeight = height - top - bottom;
   if (coreWidth <= 0 || coreHeight <= 0) return bytes;
 
-  return sharp(bytes)
+  const core = await sharp(bytes)
     .extract({ left, top, width: coreWidth, height: coreHeight })
-    .extend({ top, right, bottom, left, extendWith: "mirror" })
+    .removeAlpha()
+    .png()
+    .toBuffer();
+  // Work at a fraction of the size: the same look as a huge blur at full
+  // resolution, for a fraction of the work. Blur the trimmed art first, then
+  // stretch its (now soft) outermost pixels outward: the strips carry the
+  // edge's colours, never its shapes. A reflection, even blurred, still shows
+  // upside-down titles when the strip is a hardcover's wrap.
+  const strip = Math.max(top, right, bottom, left);
+  const shrink = Math.max(1, Math.min(8, Math.floor(strip / 24)));
+  const small = (n: number) => Math.max(1, Math.round(n / shrink));
+  const sigma = Math.max(1.5, strip / shrink / 1.5);
+  const smallCore = await sharp(core)
+    .resize(small(coreWidth), small(coreHeight), { fit: "fill" })
+    .blur(sigma)
+    .png()
+    .toBuffer();
+  const soft = await sharp(smallCore)
+    .extend({
+      top: small(top),
+      right: small(right),
+      bottom: small(bottom),
+      left: small(left),
+      extendWith: "copy",
+    })
+    // A second, lighter pass melts the streaks that copying a row leaves.
+    .blur(Math.max(1, sigma / 2))
+    .resize(width, height, { fit: "fill", kernel: "cubic" })
+    .png()
+    .toBuffer();
+
+  return sharp(soft)
+    .composite([{ input: core, left, top }])
     .jpeg({ quality: 92 })
     .toBuffer();
 }

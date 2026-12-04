@@ -2285,7 +2285,7 @@ export function StudioProvider({
   const toggleGrid = useCallback(() => setGrid((v) => !v), []);
   const toggleGuides = useCallback(() => setGuides((v) => !v), []);
   const toggleBleedVisible = useCallback(() => setBleedVisible((v) => !v), []);
-  const bleedMode = design?.printSettings?.bleedMode ?? "mirror";
+  const bleedMode = design?.printSettings?.bleedMode ?? "fit";
   const setBleedMode = useCallback(
     (mode: PrintBleedMode) => {
       commit((draft) => ({

@@ -1,12 +1,12 @@
 "use client";
 
 /**
- * Every look as a printed plate. Choosing one only changes the book; any
- * portrait drawn in another look shows as out of date until it is redrawn.
+ * Every look as a card holding a hand of its example pictures. Choosing one
+ * only changes the book; any portrait drawn in another look shows as out of
+ * date until it is redrawn.
  */
-import { useMemo, useState } from "react";
-import { motion } from "framer-motion";
-import { Check, Lock, Search, Sparkles } from "lucide-react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Lock, Search } from "lucide-react";
 import { resolveArtStyles, type ArtStyleDefinition } from "../../../core/config/artStyles";
 import { collectSourceArtGroups } from "../../../core/book/sourceArt";
 import { styleArtworkName } from "../../../core/guide/artworkStyle";
@@ -15,19 +15,44 @@ import { ConfirmModal } from "../../components/ConfirmModal";
 import type { Project } from "../../../core/types";
 import { useAppConfigStore } from "../../../state/appConfigStore";
 import { cn } from "../../lib/cn";
+import { Flip, gsap, prefersReducedMotion, ScrollTrigger } from "../../lib/gsap";
 import { useBlobUrl } from "../../hooks/useBlobUrl";
 import { useStylePreviewUrls, useStyleStrip } from "../../hooks/useStylePreviews";
 import { chooseStyle } from "../bookActions";
 import { useGuideT } from "../intl";
-import { lineRise } from "../motion";
+import { StyleCard } from "./style/StyleCard";
+import { MAX_PLATES } from "./style/PlateStack";
 
-/** A preset's plate: the admin's picture, or the reader's own first cover in that look. */
-function PresetImage({ style }: { style: ArtStyleDefinition }) {
-  const strip = useStyleStrip({ key: style.id, adminExamples: style.examples, limit: 1 });
-  const [url] = useStylePreviewUrls(strip);
-  if (!url) return null;
-  // eslint-disable-next-line @next/next/no-img-element
-  return <img src={url} alt="" className="size-full object-cover" loading="lazy" />;
+/** A preset's card: the admin's pictures, or the reader's own covers in that look. */
+function PresetCard({
+  style,
+  selected,
+  disabled,
+  muted,
+  index,
+  onSelect,
+}: {
+  style: ArtStyleDefinition;
+  selected: boolean;
+  disabled: boolean;
+  muted: boolean;
+  index: number;
+  onSelect: () => void;
+}) {
+  const strip = useStyleStrip({ key: style.id, adminExamples: style.examples, limit: MAX_PLATES });
+  const images = useStylePreviewUrls(strip);
+  return (
+    <StyleCard
+      label={style.label}
+      description={style.description}
+      images={images}
+      selected={selected}
+      disabled={disabled}
+      muted={muted}
+      index={index}
+      onSelect={onSelect}
+    />
+  );
 }
 
 export function StyleView({ project, locked }: { project: Project; locked: boolean }) {
@@ -37,8 +62,9 @@ export function StyleView({ project, locked }: { project: Project; locked: boole
   const styles = useMemo(() => resolveArtStyles(artStyles, { includeDisabled: locked }), [artStyles, locked]);
   const current = project.config.styleReady !== false ? project.config.artStyle.presetId : null;
   const shown = useMemo(() => {
+    // A locked book still shows every look to browse; a hidden one only if it is the book's own.
     const available = locked
-      ? styles.filter((style) => style.id === current)
+      ? styles.filter((style) => style.enabled || style.id === current)
       : styles;
     const needle = query.trim().toLocaleLowerCase();
     if (!needle) return available;
@@ -51,11 +77,14 @@ export function StyleView({ project, locked }: { project: Project; locked: boole
     project.config.artStyle.referenceArt?.[0]?.blobId ??
     collectSourceArtGroups(project)[0]?.images[0]?.blobId;
   const drawingImage = useBlobUrl(derivedBlobId);
-  // The first cover drawn in this look, or its neutral sample, stands in for
-  // the drawing it was read from; the drawing is the last resort.
-  const lookStrip = useStyleStrip({ key: project.config.artStyle.customStyle?.id, limit: 1 });
-  const [lookPreview] = useStylePreviewUrls(lookStrip);
-  const derivedImage = lookPreview ?? drawingImage;
+  // The covers drawn in this look, or its neutral sample, lead; the drawing
+  // it was read from comes last.
+  const lookStrip = useStyleStrip({ key: project.config.artStyle.customStyle?.id, limit: MAX_PLATES });
+  const lookPreviews = useStylePreviewUrls(lookStrip);
+  const derivedImages = useMemo(
+    () => [...new Set([...lookPreviews, ...(drawingImage ? [drawingImage] : [])])].slice(0, MAX_PLATES),
+    [lookPreviews, drawingImage],
+  );
   const artworkName = derived ? styleArtworkName(project) : "";
   const anyDrawn = portraitSubjects(project).some((m) => portraitStatus(project, m.id) === "current");
   const [switching, setSwitching] = useState<ArtStyleDefinition | null>(null);
@@ -65,92 +94,95 @@ export function StyleView({ project, locked }: { project: Project; locked: boole
     else void chooseStyle(style.id);
   };
 
+  // Search reflows the grid: cards glide to their new places instead of jumping.
+  const grid = useRef<HTMLDivElement | null>(null);
+  const flipState = useRef<Flip.FlipState | null>(null);
+  const search = (value: string) => {
+    if (grid.current && !prefersReducedMotion()) {
+      flipState.current = Flip.getState(grid.current.querySelectorAll("[data-style-card]"));
+    }
+    setQuery(value);
+  };
+  useLayoutEffect(() => {
+    const state = flipState.current;
+    flipState.current = null;
+    if (!state || !grid.current) return;
+    Flip.from(state, {
+      targets: grid.current.querySelectorAll("[data-style-card]"),
+      duration: 0.5,
+      ease: "power3.inOut",
+      scale: false,
+      // Cards moved: the touch screens' "middle of the view" bands must be measured again.
+      onComplete: () => ScrollTrigger.refresh(),
+      onEnter: (cards) =>
+        gsap.fromTo(cards, { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.35, ease: "power3.out" }),
+    });
+  }, [shown]);
+
   return (
-    <div className="h-full overflow-y-auto px-5 py-6 sm:px-8">
-      <div className="mx-auto flex max-w-5xl flex-col gap-5">
-        {!locked && styles.length > 8 && (
+    <div data-style-scroller className="@container h-full overflow-y-auto px-5 py-6 sm:px-8">
+      <div className="mx-auto flex max-w-5xl flex-col gap-6">
+        {locked && (
+          <p className="flex items-center gap-2 text-sm text-ink-600">
+            <Lock className="size-3.5 shrink-0 text-ink-400" aria-hidden />
+            {t("styleLocked")}
+          </p>
+        )}
+        {styles.length > 8 && (
           <label className="relative block max-w-md">
-            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-400" />
+            <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink-400" />
             <span className="sr-only">{t("searchStyles")}</span>
             <input
               type="search"
               value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              onChange={(event) => search(event.target.value)}
               placeholder={t("searchStyles")}
-              className="h-11 w-full rounded-xl bg-white pr-3 pl-10 text-sm text-ink-900 shadow-xs ring-1 ring-ink-200 outline-none placeholder:text-ink-400 focus:ring-2 focus:ring-magic-400"
+              className="h-11 w-full rounded-full bg-white pr-4 pl-10 text-sm text-ink-900 shadow-soft ring-1 ring-ink-900/6 outline-none placeholder:text-ink-400 focus:ring-2 focus:ring-magic-400"
             />
           </label>
         )}
         {derived && (
-          <div className="flex items-center gap-4 rounded-2xl bg-white p-3 shadow-soft ring-2 ring-inset ring-ink-900 sm:gap-5 sm:p-4">
-            <span className="relative block aspect-4/5 w-24 shrink-0 overflow-hidden rounded-sm bg-[#efe9df] p-2 shadow-soft sm:w-28">
-              {derivedImage ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={derivedImage}
-                  alt=""
-                  className="size-full rounded-xs border border-ink-900/5 bg-white object-contain p-1 shadow-inner"
-                />
-              ) : (
-                <span className="flex size-full items-center justify-center text-magic-600">
-                  <Sparkles className="size-6" />
-                </span>
-              )}
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-ink-500 uppercase">
+          <StyleCard
+            feature
+            label={artworkName ? t("styleFromArtwork", { name: artworkName }) : t("styleFromArtworkAny")}
+            description=""
+            hint={t("styleFromArtworkHint")}
+            eyebrow={
+              <>
                 <Lock className="size-3" aria-hidden />
                 {t("fromDrawing")}
-              </span>
-              <span className="mt-1 block font-display text-lg leading-snug font-medium text-ink-900">
-                {artworkName ? t("styleFromArtwork", { name: artworkName }) : t("styleFromArtworkAny")}
-              </span>
-              <span className="mt-1 block text-sm leading-snug text-ink-600">{t("styleFromArtworkHint")}</span>
-            </span>
-          </div>
+              </>
+            }
+            images={derivedImages}
+            selected
+            disabled
+          />
         )}
-        {derived && !locked && <p className="text-xs font-medium text-ink-500">{t("styleFromArtworkPick")}</p>}
-        <div className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 xl:grid-cols-4">
-        {shown.map((style, index) => {
-          const selected = style.id === current;
-          return (
-            <motion.button
+        {derived && !locked && <p className="-mb-2 text-xs font-medium text-ink-500">{t("styleFromArtworkPick")}</p>}
+        <div
+          ref={grid}
+          className={cn(
+            "grid gap-x-6 gap-y-8 pt-2",
+            // While one look pops out, the others step back.
+            "[&:has(>[data-popped=true])>[data-style-card]:not([data-popped=true])]:opacity-45",
+            "grid-cols-1 @xl:grid-cols-2",
+          )}
+        >
+          {shown.map((style, index) => (
+            <PresetCard
               key={style.id}
-              type="button"
-              variants={lineRise}
-              initial="hidden"
-              animate="show"
-              transition={{ delay: Math.min(index, 8) * 0.03 }}
+              style={style}
+              index={index}
+              selected={!derived && style.id === current}
               disabled={locked}
-              onClick={() => pick(style)}
-              aria-pressed={selected}
-              className="group flex flex-col gap-2 text-left focus-visible:outline-none disabled:cursor-default"
-            >
-              <span
-                className={cn(
-                  "relative block aspect-4/5 w-full overflow-hidden rounded-sm bg-ink-100 shadow-soft ring-1 transition duration-200",
-                  "group-hover:-translate-y-1 group-hover:shadow-lifted group-focus-visible:ring-2 group-focus-visible:ring-inset group-disabled:translate-y-0",
-                  selected ? "ring-2 ring-inset ring-ink-900" : "ring-ink-900/5",
-                )}
-              >
-                <PresetImage style={style} />
-                {selected && (
-                  <motion.span
-                    layoutId="guide-style-check"
-                    className="absolute top-2 right-2 flex size-6 items-center justify-center rounded-full bg-ink-900 text-white shadow-soft"
-                  >
-                    <Check className="size-3.5" strokeWidth={3} />
-                  </motion.span>
-                )}
-              </span>
-              <span className="px-0.5">
-                <span className="block font-display text-sm font-medium text-ink-900">{style.label}</span>
-                <span className="line-clamp-2 text-xs leading-snug text-ink-500">{style.description}</span>
-              </span>
-            </motion.button>
-          );
-        })}
+              muted={locked && style.id !== current}
+              onSelect={() => pick(style)}
+            />
+          ))}
         </div>
+        {shown.length === 0 && query.trim() && (
+          <p className="py-10 text-center text-sm text-ink-500">{t("noStyleMatches")}</p>
+        )}
       </div>
       <ConfirmModal
         open={switching !== null}

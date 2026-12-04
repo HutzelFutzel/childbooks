@@ -205,6 +205,20 @@ export function describeMarkedPassage(marked: string | undefined): string {
  * failure mode being a slot that validates here, is dropped there, and looks to
  * the reader like the guide ignoring them.
  */
+/**
+ * Long text the model copies from the reader is shortened, never a reason to drop the turn.
+ *
+ * Commands carry the reader's own words (a story change "in the reader's words"), so a long
+ * message makes a long argument. A hard `.max()` here failed the whole turn — and every retry,
+ * since the reader sends the same words again — as "Sorry, I couldn't read that". The OpenAI
+ * adapter strips `maxLength` from the schema it sends, so the model never knew the limit
+ * either. The ceilings only stop runaway output; each command clips to what it can use, and
+ * says so when that drops some of the reader's words (see `storyRevisingLong`).
+ */
+const clipped = (max: number) => z.string().overwrite((text) => (text.length > max ? text.slice(0, max) : text));
+export const COMMAND_ARG_CHARS = 4000;
+export const COMMAND_EVIDENCE_CHARS = 2000;
+
 const turnSchema = z.object({
   intent: z.enum(["answer", "revise", "skip", "question", "other"]),
   route: z.enum(["guided", "own", "uncertain"]),
@@ -216,8 +230,8 @@ const turnSchema = z.object({
     .array(
       z.object({
         id: z.string().max(40),
-        args: z.array(z.object({ name: z.string().max(40), value: z.string().max(800) })).max(8).optional(),
-        evidence: z.string().max(600),
+        args: z.array(z.object({ name: z.string().max(40), value: clipped(COMMAND_ARG_CHARS) })).max(8).optional(),
+        evidence: clipped(COMMAND_EVIDENCE_CHARS),
         confidence: z.number().min(0).max(1),
       }),
     )

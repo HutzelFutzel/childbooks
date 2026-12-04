@@ -7,7 +7,7 @@
  * text still on them. Artwork is now fully in hand before anything mounts, and
  * the caller can show honest progress while it loads.
  */
-import { dominantColor, spineColorsFor } from "../../core/print/coverColors";
+import { dominantColor, spineColorsFor, spineScrimAlpha } from "../../core/print/coverColors";
 import { getBlob } from "../../state/blobs";
 import type { ResolvedArtwork } from "./PrintBook";
 
@@ -158,5 +158,113 @@ export async function spineColorsFrom(url: string | undefined): Promise<SpineCol
     return spineColorsFor(dominantColor(data, 4));
   } catch {
     return spineColorsFor(null);
+  }
+}
+
+/** A spine background painted from the cover's own art. */
+export interface SpineArt extends SpineColors {
+  /** The background picture, as a data URL, sized to the spine. */
+  url: string;
+}
+
+/** Fraction of each cover panel, at its spine edge, that the spine is painted from. */
+const SPINE_ART_EDGE_FRACTION = 0.1;
+
+function decodeImage(url: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error("cover not decodable"));
+    image.src = url;
+  });
+}
+
+/**
+ * Paint the spine from the covers on either side of it.
+ *
+ * The back cover's spine-side edge runs into the front cover's, blended across
+ * the band, then blurred until only colour and light are left: the spine reads
+ * as part of one wraparound picture, not a stripe of flat colour, and nothing
+ * on it has a hard edge for the binding's 1/16" of drift to knock off-centre.
+ * A wash of the spine's own colour goes over it, just strong enough that the
+ * title reads everywhere (see {@link spineScrimAlpha}).
+ *
+ * Null when there is no cover art to paint from; the caller keeps the flat fill.
+ */
+export async function spineArtFrom(input: {
+  frontUrl: string | undefined;
+  backUrl: string | undefined;
+  widthPx: number;
+  heightPx: number;
+}): Promise<SpineArt | null> {
+  const { frontUrl, backUrl } = input;
+  if (!frontUrl && !backUrl) return null;
+  try {
+    const [front, back] = await Promise.all([
+      frontUrl ? decodeImage(frontUrl) : Promise.resolve(null),
+      backUrl ? decodeImage(backUrl) : Promise.resolve(null),
+    ]);
+    // A third of print resolution is plenty for a picture that is all blur.
+    const w = Math.max(8, Math.round(input.widthPx / 3));
+    const h = Math.max(8, Math.round(input.heightPx / 3));
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    if (!ctx) return null;
+
+    // The back cover's right edge and the front cover's left edge meet here.
+    const edge = (img: HTMLImageElement, side: "left" | "right") => {
+      const sw = Math.max(1, Math.round(img.naturalWidth * SPINE_ART_EDGE_FRACTION));
+      const sx = side === "left" ? 0 : img.naturalWidth - sw;
+      return { sx, sw };
+    };
+    const left = back ?? front!;
+    const leftEdge = back ? edge(back, "right") : edge(front!, "left");
+    ctx.drawImage(left, leftEdge.sx, 0, leftEdge.sw, left.naturalHeight, 0, 0, w, h);
+    if (back && front) {
+      const layer = document.createElement("canvas");
+      layer.width = w;
+      layer.height = h;
+      const lctx = layer.getContext("2d");
+      if (lctx) {
+        const e = edge(front, "left");
+        lctx.drawImage(front, e.sx, 0, e.sw, front.naturalHeight, 0, 0, w, h);
+        const fade = lctx.createLinearGradient(0, 0, w, 0);
+        fade.addColorStop(0.15, "rgba(0,0,0,0)");
+        fade.addColorStop(0.85, "rgba(0,0,0,1)");
+        lctx.globalCompositeOperation = "destination-in";
+        lctx.fillStyle = fade;
+        lctx.fillRect(0, 0, w, h);
+        ctx.drawImage(layer, 0, 0);
+      }
+    }
+
+    // Blur by shrinking to a handful of pixels and smoothing back up: no
+    // transparent fringe at the edges, unlike a filter blur.
+    const tiny = document.createElement("canvas");
+    tiny.width = Math.max(2, Math.round(w / 8));
+    tiny.height = Math.max(8, Math.round(h / 40));
+    const tctx = tiny.getContext("2d");
+    if (!tctx) return null;
+    tctx.imageSmoothingEnabled = true;
+    tctx.imageSmoothingQuality = "high";
+    tctx.drawImage(canvas, 0, 0, tiny.width, tiny.height);
+    ctx.clearRect(0, 0, w, h);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(tiny, 0, 0, w, h);
+
+    const pixels = ctx.getImageData(0, 0, w, h).data;
+    const colors = spineColorsFor(dominantColor(pixels, 4));
+    const alpha = spineScrimAlpha(pixels, colors.background, colors.text);
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = colors.background;
+    ctx.fillRect(0, 0, w, h);
+    ctx.globalAlpha = 1;
+
+    return { ...colors, url: canvas.toDataURL("image/jpeg", 0.92) };
+  } catch {
+    return null;
   }
 }
