@@ -18,6 +18,7 @@ import {
 } from "../versioning";
 import { buildAnchorPrompt, generateAnchorImage } from "./anchors";
 import { cellBox, layoutOf, sheetSpecFor } from "./anchorLayout";
+import { asCastSays } from "../book/anchorBeing";
 import {
   containedAnchorsFor,
 } from "../book/anchorGraph";
@@ -376,9 +377,11 @@ export async function renderAnchor(
   });
   const legend = legendNames.map((name, i) => `(${i + 1}) ${name}`).join(", ");
 
-  const spec = sheetSpecFor(anchor);
+  // The sheet is drawn as the cast says this character is: a dog gets a dog's views, and no child's age.
+  const drawn = asCastSays([anchor], project.config)[0] ?? anchor;
+  const spec = sheetSpecFor(drawn);
   let prompt = buildAnchorPrompt({
-    anchor,
+    anchor: drawn,
     artStyle: project.config.artStyle,
     ageRangeId: project.config.ageRangeId,
     readingModeId: project.config.readingModeId,
@@ -476,7 +479,7 @@ export async function renderAnchor(
         Date.now() < qcDeadlineAt
       ) {
         prompt = buildAnchorPrompt({
-          anchor,
+          anchor: drawn,
           artStyle: project.config.artStyle,
           ageRangeId: project.config.ageRangeId,
           readingModeId: project.config.readingModeId,

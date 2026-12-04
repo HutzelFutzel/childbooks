@@ -37,6 +37,7 @@ import {
 } from "./SpreadEditor";
 import { isPlainPagePair } from "./spreadModel";
 import { useBlankPagePlan } from "./useBlankPagePlan";
+import { useArtSlot } from "./artSlot";
 
 const FOLD_GRADIENT =
   "linear-gradient(to right, rgba(15,23,42,0) 0%, rgba(15,23,42,0.12) 42%, rgba(15,23,42,0.2) 50%, rgba(15,23,42,0.12) 58%, rgba(15,23,42,0) 100%)";
@@ -551,10 +552,14 @@ function PreviewPage({ entry }: { entry: Entry }) {
 
 function PreviewSurface({ page, pd }: { page: DesignPage; pd: PageDesign }) {
   const url = useBlobUrl(page.blobId);
+  // While its picture is drawn, the frame shows what is coming; the rest of the page as it is.
+  const slot = useArtSlot(page.id, Boolean(url));
   return (
     <PageStage
       pageDesign={pd}
       imageUrl={url ?? undefined}
+      artBusy={slot.spec ? { left: slot.spec } : undefined}
+      artSlot={slot.node ? { left: slot.node } : undefined}
       aspect={page.aspect}
       illustrationFocus={defaultIllustrationFocus(page)}
       editable={false}

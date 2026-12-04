@@ -36,6 +36,7 @@ import { ProjectHistoryModal } from "./ProjectHistoryModal";
 import { DebugExportModal } from "./DebugExportModal";
 import { useAdminDebugExport } from "../../../state/adminDebugExportStore";
 import { useAdminAccess } from "../../../state/adminAccessStore";
+import { ProjectIdChip } from "./ProjectIdChip";
 import { ProjectUsers } from "./ProjectUsers";
 import { RangePicker } from "./RangePicker";
 
@@ -557,6 +558,7 @@ function BooksView() {
                           {p.derived.title ?? "Untitled"}
                         </div>
                         <div className="font-mono text-[10px] text-ink-300">{p.uid}</div>
+                        <ProjectIdChip projectId={p.projectId} className="!text-[10px]" />
                       </td>
                       <td className="px-4 py-2.5 text-xs text-ink-500">
                         {p.derived.anchors.total} cast · {p.derived.pageCount} pages

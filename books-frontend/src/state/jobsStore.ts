@@ -23,6 +23,7 @@ import { applyAnchorRender, type AnchorRender } from "../core/pipeline/anchorRun
 import { applyIllustrationRender, type IllustrationRender } from "../core/pipeline/illustrationRun";
 import type { TaskDoc } from "../core/jobs/types";
 import { jobStalled, taskStalled, type LiveJob } from "../core/jobs/liveness";
+import { sameUnitProgress, unitProgressOf, type UnitProgress } from "../core/jobs/unitProgress";
 import type { Project, ScreenplayDoc, ScreenplaySpread } from "../core/types";
 import { addVersion, allVersions, createVersionTree } from "../core/versioning";
 import { authoringOf, withAuthoring } from "../core/guide/projectState";
@@ -75,6 +76,11 @@ interface JobsState {
    * the job finishes and its result reconciles.
    */
   activeUnitIds: Set<string>;
+  /**
+   * Where each unit in `activeUnitIds` stands: waiting in line, waiting for a
+   * reference sheet, being drawn, or landing in the book (`core/jobs/unitProgress`).
+   */
+  unitProgress: Record<string, UnitProgress>;
   /**
    * Units whose latest attempt failed, with the reason. Cleared for a unit as
    * soon as a newer attempt at it exists. Lets the book show "failed" on the
@@ -530,6 +536,7 @@ export async function reconcileTasksNow(tasks: TaskDoc[], projectId: string): Pr
 export const useJobsStore = create<JobsState>((set, get) => ({
   active: [],
   activeUnitIds: new Set<string>(),
+  unitProgress: {},
   failedUnits: {},
   refusedJobs: [],
   jobStatus: {},
@@ -545,6 +552,7 @@ export const useJobsStore = create<JobsState>((set, get) => ({
     set({
       active: [],
       activeUnitIds: new Set<string>(),
+      unitProgress: {},
       failedUnits: {},
       refusedJobs: [],
       jobStatus: {},
@@ -668,15 +676,19 @@ export const useJobsStore = create<JobsState>((set, get) => ({
       if (applyingTimer) clearTimeout(applyingTimer);
       applyingTimer = tasks.some((t) => isApplying(t, Date.now()))
         ? setTimeout(() => {
-            if (get().projectId === projectId) set({ activeUnitIds: activeUnitsOf(tasks, Date.now(), liveJobs()) });
+            if (get().projectId !== projectId) return;
+            const ids = activeUnitsOf(tasks, Date.now(), liveJobs());
+            set({ activeUnitIds: ids, unitProgress: unitProgressOf(tasks, ids) });
           }, APPLYING_MS + 1_000)
         : null;
       const failedUnits = failedUnitsOf(tasks, now, jobsById);
       const failedScreenplay = tasks
         .filter((t) => t.kind === "screenplay" && t.status === "error")
         .sort((a, b) => b.updatedAt - a.updatedAt)[0];
+      const unitProgress = unitProgressOf(tasks, activeUnitIds);
       set((state) => ({
         activeUnitIds,
+        unitProgress: sameUnitProgress(state.unitProgress, unitProgress) ? state.unitProgress : unitProgress,
         failedUnits,
         jobStatus: jobStatusOf(jobsSnap, tasks, now, state.jobStatus),
         screenplayJob:
@@ -702,8 +714,10 @@ export const useJobsStore = create<JobsState>((set, get) => ({
       const sp = state.screenplayJob;
       const screenplayStalled =
         Boolean(sp) && (sp?.status === "pending" || sp?.status === "running") && Boolean(jobStatus[sp!.id]?.stalled);
+      const unitProgress = unitProgressOf(tasksSnap, activeUnitIds);
       const same =
         sameIds(state.activeUnitIds, activeUnitIds) &&
+        sameUnitProgress(state.unitProgress, unitProgress) &&
         Object.keys(state.failedUnits).sort().join() === Object.keys(failedUnits).sort().join() &&
         state.jobStatus === jobStatus &&
         active.length === state.active.length &&
@@ -711,6 +725,7 @@ export const useJobsStore = create<JobsState>((set, get) => ({
       if (same) return;
       set({
         activeUnitIds,
+        unitProgress: sameUnitProgress(state.unitProgress, unitProgress) ? state.unitProgress : unitProgress,
         failedUnits,
         jobStatus,
         active,
@@ -782,6 +797,7 @@ export const useJobsStore = create<JobsState>((set, get) => ({
     set({
       active: [],
       activeUnitIds: new Set<string>(),
+      unitProgress: {},
       failedUnits: {},
       refusedJobs: [],
       jobStatus: {},

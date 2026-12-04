@@ -28,6 +28,7 @@ import type { Anchor, BookConfig, ScreenplaySpread } from "../types";
 import { layoutPromptFacts, type LayoutPlan } from "../book/layouts";
 import { describeSubjectInset } from "../book/subjectInset";
 import { relativeHeightsText } from "../book/anchorScale";
+import { beingPhrase } from "../book/anchorBeing";
 import { withRetry, type RetryOptions } from "./retry";
 
 /**
@@ -278,6 +279,8 @@ export function buildIllustrationPrompt(input: BuildIllustrationPromptInput): st
     arr
       .map((a) => {
         const bits = [
+          // Named only where the description is left out: a description already starts with it.
+          withDescription ? "" : beingPhrase(a, config),
           a.ageYears !== undefined ? `${a.ageYears} years old` : "",
           withDescription ? visualDescription(a.name, a.description) : "",
         ].filter(Boolean);

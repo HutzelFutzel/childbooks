@@ -85,6 +85,27 @@ export function storyMarkFromSelection(input: {
   return { beatId: beat.id, start, end, text, baseHash: storyTextHash(storyText) };
 }
 
+/** The editor's story is one text, so its marks name the whole story, not a section. */
+export const WHOLE_STORY_ID = "story";
+
+/**
+ * Turn a selection in the story's one textarea into a mark. The textarea holds
+ * exactly the saved `storyText`, so its offsets are the story's offsets.
+ */
+export function storyMarkFromText(input: { selectionStart: number; selectionEnd: number; storyText: string }): StoryMark | null {
+  const { selectionStart, selectionEnd, storyText } = input;
+  if (selectionEnd <= selectionStart) return null;
+  const raw = storyText.slice(selectionStart, selectionEnd);
+  // Whitespace around the passage is not part of it.
+  const text = raw.trim();
+  if (text.length < MARK_MIN_CHARS || text.length > MARK_MAX_CHARS) return null;
+  if (!/[\p{L}\p{N}]/u.test(text)) return null;
+  const start = selectionStart + (raw.length - raw.trimStart().length);
+  const end = start + text.length;
+  if (storyText.slice(start, end) !== text) return null;
+  return { beatId: WHOLE_STORY_ID, start, end, text, baseHash: storyTextHash(storyText) };
+}
+
 /**
  * The revision selection for a mark, or null when the story is no longer the
  * one it was taken from. The caller says so; it does not fall back to the

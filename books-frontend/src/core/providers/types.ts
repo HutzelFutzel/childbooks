@@ -67,6 +67,14 @@ export interface StructuredRequest<T> {
   /** Upper bound for structured responses that may contain many book pages. */
   maxOutputTokens?: number;
   signal?: AbortSignal;
+  /**
+   * Follow the answer as it is written. When set, the provider streams the
+   * response and calls this with the raw text so far (partial JSON) on every
+   * piece that arrives; the promise still resolves with the parsed, validated
+   * whole. A model or account that cannot stream answers in one piece instead,
+   * so callers must not depend on being called at all.
+   */
+  onText?: (soFar: string) => void;
 }
 
 /** A reference image fed to image generation for consistency (e.g. anchors). */

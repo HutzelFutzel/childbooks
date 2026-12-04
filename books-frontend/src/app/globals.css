@@ -244,6 +244,62 @@
     }
   }
 
+  /* A story being written: each new word settles in, and a soft caret waits
+     where the next one will appear. Opacity only, so the line never moves. */
+  @keyframes story-word-in {
+    0% {
+      opacity: 0;
+      filter: blur(3px);
+    }
+    100% {
+      opacity: 1;
+      filter: blur(0);
+    }
+  }
+  .story-word-in {
+    animation: story-word-in 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  @keyframes story-caret {
+    0%,
+    100% {
+      opacity: 0.9;
+    }
+    50% {
+      opacity: 0.25;
+    }
+  }
+  .story-caret {
+    animation: story-caret 1.1s ease-in-out infinite;
+  }
+  /* The first draft dimmed while the guide polishes it: a soft light passes down the page. */
+  @keyframes story-polish-sweep {
+    0% {
+      transform: translateY(-100%);
+    }
+    100% {
+      transform: translateY(900%);
+    }
+  }
+  .story-polish-sweep {
+    background: linear-gradient(
+      to bottom,
+      transparent,
+      color-mix(in srgb, var(--color-magic-200) 55%, transparent),
+      transparent
+    );
+    animation: story-polish-sweep 2.6s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .story-word-in,
+    .story-caret,
+    .story-polish-sweep {
+      animation: none;
+    }
+    .story-polish-sweep {
+      display: none;
+    }
+  }
+
   /* Gentle float for playful decorative marks. */
   @keyframes float-slow {
     0%,

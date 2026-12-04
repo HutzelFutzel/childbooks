@@ -4,7 +4,7 @@
 import { z } from "zod";
 import { ProviderError } from "../../errors";
 import { providerHttp } from "../httpContext";
-import { requestJson } from "../http-helpers";
+import { requestEvents, requestJson } from "../http-helpers";
 import { openaiSchemaName, toOpenAISchema } from "./schema";
 import type {
   ImageProvider,
@@ -35,6 +35,16 @@ interface OpenAIModelList {
 
 interface ChatCompletion {
   choices: { message: { content: string | null } }[];
+}
+
+interface ChatCompletionChunk {
+  choices?: { delta?: { content?: string | null } }[];
+  error?: { message?: string };
+}
+
+/** A streaming request the account or model refused (an unverified organization, a model that cannot stream). */
+function streamRefused(err: unknown): boolean {
+  return err instanceof ProviderError && err.kind === "invalid_request" && /stream/i.test(err.message);
 }
 
 interface ImagesResponse {
@@ -156,30 +166,94 @@ export const openaiTextProvider: TextProvider = {
   ): Promise<T> {
     const openaiSchema = toOpenAISchema(req.schema);
 
-    const complete = (
+    const body = (
       messages: { role: string; content: string | VisionPart[] }[],
       responseFormat: unknown,
-    ) =>
-      requestJson<ChatCompletion>("openai", `${base()}/v1/chat/completions`, {
+    ) => ({
+      model: req.model,
+      messages,
+      temperature: req.temperature ?? 0.4,
+      max_completion_tokens: req.maxOutputTokens,
+      response_format: responseFormat,
+    });
+
+    const answer = async (
+      messages: { role: string; content: string | VisionPart[] }[],
+      responseFormat: unknown,
+    ): Promise<string> => {
+      const json = await requestJson<ChatCompletion>("openai", `${base()}/v1/chat/completions`, {
+        method: "POST",
+        headers: headers(creds),
+        signal: req.signal,
+        body: JSON.stringify(body(messages, responseFormat)),
+      });
+      return json.choices[0]?.message?.content ?? "";
+    };
+
+    // The same request, read piece by piece. `include_usage` puts the token
+    // counts on the last event, which is where the backend meter reads them.
+    const stream = async (
+      messages: { role: string; content: string | VisionPart[] }[],
+      responseFormat: unknown,
+      onText: (soFar: string) => void,
+    ): Promise<string> => {
+      let text = "";
+      const events = requestEvents("openai", `${base()}/v1/chat/completions`, {
         method: "POST",
         headers: headers(creds),
         signal: req.signal,
         body: JSON.stringify({
-          model: req.model,
-          messages,
-          temperature: req.temperature ?? 0.4,
-          max_completion_tokens: req.maxOutputTokens,
-          response_format: responseFormat,
+          ...body(messages, responseFormat),
+          stream: true,
+          stream_options: { include_usage: true },
         }),
       });
+      for await (const payload of events) {
+        let chunk: ChatCompletionChunk;
+        try {
+          chunk = JSON.parse(payload) as ChatCompletionChunk;
+        } catch {
+          continue;
+        }
+        if (chunk.error) {
+          throw new ProviderError(chunk.error.message || "The answer stopped halfway", {
+            kind: "transient",
+            provider: "openai",
+            details: payload.slice(0, 500),
+          });
+        }
+        const delta = chunk.choices?.[0]?.delta?.content;
+        if (typeof delta === "string" && delta) {
+          text += delta;
+          onText(text);
+        }
+      }
+      return text;
+    };
+
+    let streams = Boolean(req.onText);
+    const complete = async (
+      messages: { role: string; content: string | VisionPart[] }[],
+      responseFormat: unknown,
+    ): Promise<string> => {
+      if (streams && req.onText) {
+        try {
+          return await stream(messages, responseFormat, req.onText);
+        } catch (err) {
+          if (!streamRefused(err)) throw err;
+          streams = false;
+        }
+      }
+      return answer(messages, responseFormat);
+    };
 
     // Prefer native structured outputs. Some models (or a schema we couldn't
     // make strict) 400 — fall back to json_object + a schema hint, which is
     // what this adapter used before json_schema existed.
-    let json: ChatCompletion;
+    let raw: string;
     if (openaiSchema) {
       try {
-        json = await complete(structuredMessages(req), {
+        raw = await complete(structuredMessages(req), {
           type: "json_schema",
           json_schema: {
             name: openaiSchemaName(req.schemaName),
@@ -189,17 +263,16 @@ export const openaiTextProvider: TextProvider = {
         });
       } catch (err) {
         if (!(err instanceof ProviderError) || err.kind !== "invalid_request") throw err;
-        json = await complete(structuredMessages(req, jsonObjectHint(req.schema)), {
+        raw = await complete(structuredMessages(req, jsonObjectHint(req.schema)), {
           type: "json_object",
         });
       }
     } else {
-      json = await complete(structuredMessages(req, jsonObjectHint(req.schema)), {
+      raw = await complete(structuredMessages(req, jsonObjectHint(req.schema)), {
         type: "json_object",
       });
     }
 
-    const raw = json.choices[0]?.message?.content ?? "";
     let parsed: unknown;
     try {
       parsed = JSON.parse(extractJson(raw));

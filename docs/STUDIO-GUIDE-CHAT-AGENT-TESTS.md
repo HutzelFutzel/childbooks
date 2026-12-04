@@ -137,7 +137,8 @@ well sits directly under it, and your tap becomes your reply.
       (style), "Next, I'll draw … in this look." (portraits),
       "What shape and size should the book be?", "How should the words and
       pictures share each page?", "Everything's ready. Here's what goes into
-      the book." (draw the book), "It's ready to print." (order).
+      the book." (draw the book), "When every page looks right, you can order
+      it." (order).
 - [ ] **1A.3 Wells move with the conversation.** With the style picker open,
       type an unrelated question (`What are Sparks?`). *Expected:* the answer
       comes, then the guide asks "How should the book look?" again with the

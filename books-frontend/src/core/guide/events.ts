@@ -44,6 +44,7 @@ export const GUIDE_EVENT_KINDS = [
   "entry",
   "audience",
   "storyStart",
+  "storyStop",
   /** A price was put in front of the reader. */
   "quoteShown",
   /** …and they paid it. A `quoteShown` with no `paidConfirm` is a declined or ignored price. */

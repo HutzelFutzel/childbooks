@@ -39,6 +39,8 @@ import { diffDesign, labelForOps } from "../core/book/changeLog";
 import { useBookHistory } from "./bookHistory";
 import { useRedrawHold } from "./redrawHold";
 import { bookBusyOf, busyReason } from "../core/guide/bookBusy";
+import { drawLockViolations } from "../core/book/drawLock";
+import { drawingNow as drawingNowState, drawLockText, guardedMutator } from "./drawLockState";
 import { staleIllustrationSpreadIds } from "./ai";
 import { beat, withPersonAsk } from "../core/guide/agent/commands/shared";
 import { describePageNumbers, interiorUnitIds, pagesNamedIn } from "../core/book/pageRefs";
@@ -279,7 +281,7 @@ async function translateStoryInto(locale: string, turn: AgentTurn): Promise<void
   const prior = authoringOf(before).storyRun;
   const startedAt = Date.now();
   const signature = storyBriefSignature(brief, before.config.ageRangeId, before.config.readingModeId, before.config.contentLocale);
-  await useProjectsStore.getState().patchCurrent((p) => withAuthoring(p, { storyRun: { signature, startedAt, status: "running", translating: true } }));
+  await useProjectsStore.getState().patchCurrent((p) => withAuthoring(p, { storyRun: { signature, startedAt, status: "running", translating: true, targetLocale: locale } }));
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TRANSLATE_TIMEOUT_MS);
   try {
@@ -590,6 +592,10 @@ export async function executeAgentCalls(
     ...(scoped && scoped.ids.length > 0 ? { pagesNamed: true } : {}),
     ...(staleNow.length > 0 ? { stalePages: staleNow } : {}),
     ...(drawingNow.busy ? { drawingReason: busyReason(drawingNow) } : {}),
+    drawLock: (before, after) => {
+      const reasons = drawLockViolations(before, after, drawingNowState(before), useAppConfigStore.getState().layouts);
+      return reasons.length > 0 ? drawLockText(reasons[0]!) : null;
+    },
   };
   const plan = planTurn({
     project,
@@ -626,7 +632,8 @@ export async function executeAgentCalls(
       return [];
     });
     if (redrawing.length > 0) useRedrawHold.getState().hold(redrawing);
-    await useProjectsStore.getState().patchCurrent((latest) => {
+    // The plan already left out what the draw lock refuses; the guard catches a job that started since.
+    await useProjectsStore.getState().patchCurrent(guardedMutator((latest) => {
       const writeCtx = { ...ctx, now: Date.now() };
       let next = latest;
       const labels: string[] = [];
@@ -641,7 +648,14 @@ export async function executeAgentCalls(
       held.after = next;
       held.labels = labels;
       return next;
-    });
+    }, (reasons) => {
+      // Nothing was written: take back what the plan said it did, and say why.
+      held.before = null;
+      held.after = null;
+      const said = new Set(plan.beats);
+      turn.beats = turn.beats.filter((b) => !said.has(b));
+      turn.beats.push(beat("cannotDoThat", undefined, { priority: "answer", text: drawLockText(reasons[0]!) }));
+    }));
     if (held.before && held.after) {
       turn.restore = snapshotForFields(held.before, held.after);
       // The page design goes in the shared change log, so Undo takes back this
