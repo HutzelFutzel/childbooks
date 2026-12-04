@@ -894,9 +894,69 @@ async function createCheckoutSession(
   // currency (a second price nobody here calculated, at Stripe's rate of the day) and selects it
   // by default. A sale is made at the quoted amount in the quoted currency, so every one-time
   // payment says so itself rather than depending on a setting. (Subscriptions aren't eligible.)
-  return getStripe().checkout.sessions.create(
-    params.mode === "payment" ? { adaptive_pricing: { enabled: false }, ...params } : params,
-  );
+  //
+  // Every one-time sale also gets a real Stripe INVOICE (`invoice_creation`). A
+  // card receipt is not an invoice: EU VAT law (Directive 2006/112/EC, art. 226)
+  // needs a unique sequential number, the seller's and buyer's names and
+  // addresses, the seller's VAT id, the date of supply, the net amount, the VAT
+  // rate and the VAT amount — which Stripe's invoice carries once the account's
+  // business details, tax ids and invoice numbering are set in the Dashboard.
+  // Subscriptions raise their own invoices already.
+  if (params.mode !== "payment") return getStripe().checkout.sessions.create(params);
+  const meta = params.metadata ?? {};
+  return getStripe().checkout.sessions.create({
+    adaptive_pricing: { enabled: false },
+    invoice_creation: {
+      enabled: true,
+      invoice_data: {
+        metadata: {
+          ...(meta.paymentId ? { paymentId: meta.paymentId } : {}),
+          ...(meta.kind ? { kind: meta.kind } : {}),
+        },
+        // Show the VAT inside a tax-inclusive price as its own line: an EU
+        // invoice has to state the VAT amount, not just a gross total.
+        rendering_options: { amount_tax_display: "include_inclusive_tax" },
+      },
+    },
+    ...params,
+  });
+}
+
+/**
+ * Note the Stripe invoice a completed one-time Checkout raised on the payment,
+ * so the buyer sees its number and can download it. Best-effort: the sale is
+ * already good, and the download endpoint can still find the invoice later
+ * through the PaymentIntent if this write is lost.
+ */
+async function recordSaleInvoice(session: Stripe.Checkout.Session, paymentId: string, uid: string): Promise<void> {
+  const invoiceId = typeof session.invoice === "string" ? session.invoice : (session.invoice?.id ?? null);
+  if (!invoiceId) return;
+  try {
+    const invoice =
+      typeof session.invoice === "object" && session.invoice?.number !== undefined
+        ? session.invoice
+        : await getStripe().invoices.retrieve(invoiceId);
+    await updatePayment({ paymentId, uid, invoice: { id: invoiceId, number: invoice.number ?? null } });
+  } catch (err) {
+    console.warn("[stripe] could not record the sale's invoice", paymentId, invoiceId, err);
+  }
+}
+
+/**
+ * The Stripe invoice id for one of the buyer's own payments, or null when the
+ * sale has none (a test order, a 100%-off checkout, a payment made before
+ * invoices were switched on). Falls back to the PaymentIntent when the webhook
+ * never wrote the id down.
+ */
+async function invoiceIdForPayment(uid: string, paymentId: string): Promise<string | null> {
+  const payment = await getAdminPayment(paymentId);
+  if (!payment || payment.ownerUid !== uid || payment.testOrder) return null;
+  if (payment.status !== "paid" && payment.status !== "refunded" && payment.status !== "partially_refunded") {
+    return null;
+  }
+  if (payment.stripeInvoiceId) return payment.stripeInvoiceId;
+  if (!payment.stripePaymentIntentId) return null;
+  return invoiceIdForPaymentIntent(payment.stripePaymentIntentId);
 }
 
 /**
@@ -4243,6 +4303,40 @@ export function registerStripeUserRoutes(app: Express): void {
     }
   });
 
+  // The invoice for one of the buyer's purchases — the only document a print
+  // order leaves them with (the printer's files stay admin-side). Resolved fresh
+  // from Stripe on every request: its PDF link is short-lived, so it is never
+  // stored on the buyer's records.
+  app.post("/account/payments/:id/invoice", async (req: AuthedRequest, res: Response) => {
+    try {
+      const id = String(req.params.id ?? "").trim();
+      if (!id) {
+        clientError(res, "A payment id is required.");
+        return;
+      }
+      const invoiceId = await invoiceIdForPayment(req.uid!, id);
+      if (!invoiceId) {
+        clientError(res, "There's no invoice for this payment yet.", 404);
+        return;
+      }
+      const invoice = await getStripe().invoices.retrieve(invoiceId);
+      const url = invoice.invoice_pdf ?? invoice.hosted_invoice_url ?? null;
+      if (!url) {
+        clientError(res, "Your invoice is still being prepared. Please try again in a minute.", 409);
+        return;
+      }
+      if (invoice.number) {
+        await updatePayment({ paymentId: id, uid: req.uid!, invoice: { id: invoiceId, number: invoice.number } }).catch(
+          () => {},
+        );
+      }
+      res.json({ url, number: invoice.number ?? null });
+    } catch (err) {
+      console.error("[stripe] invoice link failed", err);
+      clientError(res, "We couldn't prepare your invoice. Please try again.", 500);
+    }
+  });
+
   // Clear the "new downloads" badge by marking every entitlement seen.
   app.post("/account/downloads/seen", async (req: AuthedRequest, res: Response) => {
     try {
@@ -5329,6 +5423,7 @@ async function handleEvent(event: Stripe.Event): Promise<void> {
           stripePaymentIntentId: piId,
           event: "checkout.session.completed",
         });
+        await recordSaleInvoice(session, paymentId, uid);
         // Prove Stripe took what the customer was quoted. Creation already checks
         // the session's total, so a difference here means something changed it in
         // between — which has to be loud, not silent, because the customer has paid.

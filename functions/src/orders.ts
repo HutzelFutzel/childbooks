@@ -226,7 +226,6 @@ export async function persistCreatedOrder(args: PersistCreatedOrderArgs): Promis
     // the order page can say "you kept yours" instead of presenting a choice
     // they already made as something that went wrong.
     addressChoice: args.addressChoice ?? null,
-    fileUrls: stripUndefined(order.printFiles ?? {}),
     statusHistory: [{ ...historyEntry, message: null }],
     ...(args.testOrder ? { testOrder: true } : {}),
     createdAt: now,
@@ -240,6 +239,10 @@ export async function persistCreatedOrder(args: PersistCreatedOrderArgs): Promis
     ownerUid: uid,
     provider,
     env,
+    // The print-ready files sent to the printer. Admin-only: they are a
+    // production artefact, not something the buyer purchased — a print buyer's
+    // only document is their invoice.
+    fileUrls: stripUndefined(order.printFiles ?? {}),
     providerOrderId: order.id || null,
     paymentId: args.paymentId ?? null,
     estimatedCost: args.estimatedCost ? stripUndefined(args.estimatedCost) : null,

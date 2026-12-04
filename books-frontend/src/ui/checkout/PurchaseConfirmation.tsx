@@ -31,7 +31,6 @@ import {
   Gift,
   Loader2,
   Package,
-  Receipt,
   Sparkles,
   TriangleAlert,
   Truck,
@@ -58,6 +57,7 @@ import { cn } from "../lib/cn";
 import { notify } from "../lib/notify";
 import { PREP_STAGE_LABEL, STAGE_STATUS, fulfillmentStatusOf, orderContents, orderHealth, orderStatusDetail } from "./orderStatus";
 import { SurveyCard } from "./SurveyCard";
+import { InvoiceLink } from "./InvoiceLink";
 
 function money(amount: number | string, currency: string): string {
   const n = Number(amount);
@@ -225,7 +225,7 @@ function Body({
     case "order":
       return <OrderBody paymentId={paymentId} />;
     case "ebook":
-      return <EbookBody projectId={projectId} />;
+      return <EbookBody projectId={projectId} paymentId={paymentId} />;
     case "sparks":
       return <SparksBody paymentId={paymentId} />;
     case "gift":
@@ -481,16 +481,7 @@ function OrderBody({ paymentId }: { paymentId: string | null }) {
                 bold
               />
             </div>
-            {payment.receiptUrl && (
-              <a
-                href={payment.receiptUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-brand-600 hover:underline"
-              >
-                <Receipt className="size-3.5" /> View your receipt
-              </a>
-            )}
+            <InvoiceLink payment={payment} variant="link" className="mt-3" />
           </Panel>
 
           {order && <ShipToPanel order={order} />}
@@ -675,8 +666,9 @@ function bindingOf(sku: string) {
 
 // ---- Ebook -----------------------------------------------------------------
 
-function EbookBody({ projectId }: { projectId: string | null }) {
+function EbookBody({ projectId, paymentId }: { projectId: string | null; paymentId: string | null }) {
   const [downloading, setDownloading] = useState(false);
+  const { payment } = usePayment(paymentId);
   // The entitlement is written by the same webhook that confirms the payment, so
   // on arrival from Stripe it may not exist yet. Waiting for it turns what would
   // be a rejected download into an honest "nearly there".
@@ -725,6 +717,7 @@ function EbookBody({ projectId }: { projectId: string | null }) {
             <p className="text-xs text-ink-400">
               It&apos;s saved to your account — find it any time under Downloads.
             </p>
+            {payment && <InvoiceLink payment={payment} variant="link" />}
           </div>
         </Panel>
       ) : (

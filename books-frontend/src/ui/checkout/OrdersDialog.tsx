@@ -5,13 +5,13 @@ import {
   AlertTriangle,
   CheckCircle2,
   ChevronDown,
-  FileText,
   Loader2,
   Package,
   Truck,
   XCircle,
 } from "lucide-react";
 import { Receipt } from "lucide-react";
+import { InvoiceLink, hasInvoiceDocument } from "./InvoiceLink";
 import type { OrderRecord, OrderStage } from "../../core/fulfillment/types";
 import type { PaymentStatus, UserPaymentRecord } from "../../platform/payments";
 import { startReorderCheckout } from "../../platform/payments";
@@ -243,9 +243,9 @@ function PaymentCard({ payment }: { payment: UserPaymentRecord }) {
 
       {reorderError && <p className="mt-2 text-xs text-rose-600">{reorderError}</p>}
 
-      {(payment.receiptUrl || canReorder) && (
+      {(hasInvoiceDocument(payment) || canReorder) && (
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          {payment.receiptUrl && <FileLink href={payment.receiptUrl} label="View receipt" />}
+          <InvoiceLink payment={payment} />
           {canReorder && (
             <>
               <Button size="sm" variant="secondary" onClick={viewStatus}>
@@ -414,16 +414,6 @@ function OrderCard({
         </div>
       )}
 
-      {/* Print files */}
-      {(order.fileUrls.interior || order.fileUrls.cover) && (
-        <div className="mt-3 flex flex-wrap gap-2">
-          {order.fileUrls.interior && (
-            <FileLink href={order.fileUrls.interior} label="Interior PDF" />
-          )}
-          {order.fileUrls.cover && <FileLink href={order.fileUrls.cover} label="Cover PDF" />}
-        </div>
-      )}
-
       {/* History toggle */}
       {order.statusHistory.length > 0 && (
         <div className="mt-3 border-t border-ink-100 pt-2">
@@ -457,20 +447,6 @@ function OrderCard({
         </div>
       )}
     </div>
-  );
-}
-
-function FileLink({ href, label }: { href: string; label: string }) {
-  return (
-    <a
-      href={href}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="inline-flex items-center gap-1.5 rounded-lg bg-ink-50 px-2.5 py-1.5 text-xs font-medium text-ink-700 transition hover:bg-ink-100"
-    >
-      <FileText className="size-3.5" />
-      {label}
-    </a>
   );
 }
 

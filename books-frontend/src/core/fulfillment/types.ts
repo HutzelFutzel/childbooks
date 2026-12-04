@@ -426,8 +426,6 @@ export interface OrderRecord {
    * before this was recorded).
    */
   addressChoice: "suggested" | "entered" | null;
-  /** Public URLs of the print-ready files submitted for this order. */
-  fileUrls: { interior?: string; cover?: string };
   statusHistory: OrderStatusEntry[];
   /** Epoch ms; null while a server timestamp is still resolving. */
   createdAt: number | null;

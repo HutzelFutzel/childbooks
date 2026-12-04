@@ -45,7 +45,10 @@ export interface UserPaymentRecord {
   currency: string;
   description: string;
   items: { label: string; amount: number; quantity: number }[];
+  /** Stripe's card receipt. Only shown for payments made before invoices existed. */
   receiptUrl: string | null;
+  /** The number of the invoice raised for this sale, once Stripe has issued it. */
+  invoiceNumber: string | null;
   refundedAmount: number;
   orderId: string | null;
   /** Print orders only; null for every other kind of purchase. */
@@ -334,6 +337,20 @@ export async function startReorderCheckout(
   const json = (await res.json()) as { url?: string };
   if (!json.url) throw new Error("Checkout did not return a URL.");
   return { url: json.url };
+}
+
+/**
+ * A fresh link to the invoice PDF for one of the user's payments. The link is
+ * short-lived, so it is fetched on demand rather than stored on the payment.
+ */
+export async function fetchInvoiceLink(paymentId: string): Promise<string> {
+  const res = await backendFetch(`/account/payments/${encodeURIComponent(paymentId)}/invoice`, {
+    method: "POST",
+  });
+  if (!res.ok) throw new Error(await errorMessage(res, "We couldn't prepare your invoice."));
+  const json = (await res.json()) as { url?: string };
+  if (!json.url) throw new Error("No invoice link was returned.");
+  return json.url;
 }
 
 export interface EbookQuote {
@@ -633,6 +650,7 @@ function mapPayment(id: string, d: Record<string, unknown>): UserPaymentRecord {
     description: typeof d.description === "string" ? d.description : "",
     items,
     receiptUrl: typeof d.receiptUrl === "string" ? d.receiptUrl : null,
+    invoiceNumber: typeof d.invoiceNumber === "string" ? d.invoiceNumber : null,
     refundedAmount: typeof d.refundedAmount === "number" ? d.refundedAmount : 0,
     orderId: typeof d.orderId === "string" ? d.orderId : null,
     createdAt: toMs(d.createdAt),
