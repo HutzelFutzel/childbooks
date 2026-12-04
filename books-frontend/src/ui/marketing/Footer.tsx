@@ -1,4 +1,4 @@
-import { visibleLegalLinks, type LegalConfig } from "../../core/config/legal";
+import { legalHref, visibleLegalLinks, type LegalConfig } from "../../core/config/legal";
 import { getLandingFooterLinks } from "../../server/landingPages";
 import { getBrandingConfig } from "../../server/branding";
 import { LastPageFooter, type FooterChapter } from "./footer/LastPageFooter";
@@ -47,7 +47,7 @@ export async function Footer({
     getLandingFooterLinks(),
   ]);
   const legalLinks = legal
-    ? visibleLegalLinks(legal, "footer").map((l) => ({ id: l.id, url: l.url, label: l.label }))
+    ? visibleLegalLinks(legal, "footer").map((l) => ({ id: l.id, url: legalHref(l), label: l.label }))
     : [];
   const chapters =
     landingLinks.length > 0
