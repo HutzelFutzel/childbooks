@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { AlertCircle, BookHeart, Copy, Eye, EyeOff, LogIn, MailCheck, Smartphone, Sparkles, UserPlus } from "lucide-react";
 import {
   hasPendingReauth,
@@ -15,8 +15,25 @@ import { legalLinkByRole } from "../../core/config/legal";
 import { PasswordStrength, scorePassword } from "./PasswordStrength";
 import { notify } from "../lib/notify";
 import { AuthIntl, useAuthErrorText, useAuthT } from "./intl";
+import { BookSpread, type SkinHandle } from "./skins/BookSpread";
+import { ReaderCard } from "./skins/ReaderCard";
+import { GuestBookCover, useGuestBook } from "./skins/GuestBookCover";
 
 type Mode = "signin" | "signup" | "reset";
+
+/**
+ * Which look the dialog wears. A guest keeping their book gets the book that
+ * opens (concept A); everything else is the reader's card (concept C).
+ */
+type Skin = "book" | "card";
+
+/** A stable, friendly 6-digit "card number" for an address (cosmetic only). */
+function cardNumber(address: string): string {
+  if (!address.includes("@")) return "······";
+  let h = 2166136261;
+  for (let i = 0; i < address.length; i++) h = Math.imul(h ^ address.charCodeAt(i), 16777619);
+  return String(100000 + ((h >>> 0) % 900000));
+}
 
 /**
  * Callers open the dialog with a PURPOSE key ("drawBook", "saveBook") rather
@@ -88,6 +105,13 @@ function AuthDialogBody() {
   const [resetSentTo, setResetSentTo] = useState<string | null>(null);
   // Read once per mount: the user agent doesn't change.
   const [inApp] = useState(inAppBrowserName);
+  // Chosen when the dialog opens or the mode changes, NOT derived live: the
+  // moment a guest's account is created they stop being a guest, and the book
+  // must stay on screen to play its closing animation.
+  const [skin, setSkin] = useState<Skin>("card");
+  const skinRef = useRef<SkinHandle>(null);
+  const guestBook = useGuestBook();
+  const skinFor = (next: Mode): Skin => (next === "signup" && isGuest ? "book" : "card");
 
   const purpose = reason && PURPOSES.has(reason) ? reason : null;
   /** A real "your session ended" re-auth, as opposed to a purpose key. */
@@ -113,7 +137,9 @@ function AuthDialogBody() {
   if (open !== wasOpen) {
     setWasOpen(open);
     if (open) {
-      setMode(forcedMode ?? (isGuest ? "signup" : "signin"));
+      const initial = forcedMode ?? (isGuest ? "signup" : "signin");
+      setMode(initial);
+      setSkin(skinFor(initial));
       setError(null);
       setResetSentTo(null);
     } else {
@@ -134,6 +160,7 @@ function AuthDialogBody() {
 
   const switchMode = (next: Mode) => {
     setMode(next);
+    setSkin(skinFor(next));
     setError(null);
     setResetSentTo(null);
   };
@@ -150,6 +177,9 @@ function AuthDialogBody() {
       // A request may be parked waiting on this sign-in; it resumes by itself,
       // so the user has nothing to retry.
       const autoResume = hasPendingReauth();
+      // The skin's success moment (the book closes / the card is stamped).
+      // Under a second, and never allowed to block the close.
+      await skinRef.current?.celebrate().catch(() => undefined);
       close("signedIn");
       if (autoResume) notify.success(t("toast.signedInAgain"), t("toast.resumed"));
       else if (resumed) notify.success(t("toast.signedInAgain"), t("toast.retry"));
@@ -162,6 +192,7 @@ function AuthDialogBody() {
           code === "auth/account-exists-with-different-credential")
       ) {
         setMode("signin");
+        setSkin("card");
       }
       // Closing the Google window is a choice, not an error.
       if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request") return;
@@ -216,43 +247,48 @@ function AuthDialogBody() {
       .catch(() => undefined);
   };
 
-  return (
-    <Modal
-      open={open}
-      onClose={() => close()}
-      title={
-        mode === "reset"
-          ? t("title.reset")
-          : mode === "signin"
-            ? t("title.signin")
-            : isGuest
-              ? t("title.keep")
-              : t("title.signup")
-      }
-      size="max-w-md"
-    >
-      {/* The upgrade pitch: guests aren't "signing up", they're keeping the
-          book they already made — and pocketing the ladder bonuses. */}
-      {mode === "signup" && isGuest && (
-        <div className="mb-4 space-y-1.5 rounded-2xl bg-brand-50 px-4 py-3 text-sm text-ink-700">
-          <p className="flex items-center gap-2">
-            <BookHeart className="size-4 shrink-0 text-brand-600" />
-            {t("pitch.keep")}
-          </p>
-          {signupBonus > 0 && (
-            <p className="flex items-center gap-2">
-              <Sparkles className="size-4 shrink-0 text-magic-500" />
-              <span>
-                {t.rich(verifyBonus > 0 ? "pitch.bonusVerify" : "pitch.bonus", {
-                  signup: signupBonus,
-                  verify: verifyBonus,
-                  b: (chunks) => <span className="font-semibold text-brand-700">{chunks}</span>,
-                })}
-              </span>
-            </p>
-          )}
-        </div>
+  const title =
+    mode === "reset"
+      ? t("title.reset")
+      : mode === "signin"
+        ? t("title.signin")
+        : skin === "book"
+          ? t("title.keep")
+          : t("title.signup");
+
+  // The upgrade pitch: guests aren't "signing up", they're keeping the book
+  // they already made — and pocketing the ladder bonuses. On the book it is
+  // the inside of the cover.
+  const pitch = (
+    <div className="space-y-2 lg:space-y-4">
+      <p className="hidden font-mono text-[11px] uppercase tracking-[0.18em] text-brand-700 lg:block">
+        {t("book.kicker")}
+      </p>
+      <p className="hidden font-editorial text-3xl font-semibold leading-tight text-ink-900 lg:block">
+        {t("book.headline")}
+      </p>
+      <p className="flex items-start gap-2 text-ink-700 lg:text-[15px] lg:leading-relaxed">
+        <BookHeart className="mt-0.5 size-4 shrink-0 text-brand-600" />
+        {t("pitch.keep")}
+      </p>
+      {signupBonus > 0 && (
+        <p className="flex items-start gap-2 text-ink-700 lg:inline-flex lg:rounded-2xl lg:bg-magic-50 lg:px-4 lg:py-3">
+          <Sparkles className="mt-0.5 size-4 shrink-0 text-magic-500" />
+          <span>
+            {t.rich(verifyBonus > 0 ? "pitch.bonusVerify" : "pitch.bonus", {
+              signup: signupBonus,
+              verify: verifyBonus,
+              b: (chunks) => <span className="font-semibold text-magic-700">{chunks}</span>,
+            })}
+          </span>
+        </p>
       )}
+    </div>
+  );
+
+  const body = (
+    <>
+      <h2 className="mb-4 pr-8 font-display text-2xl font-semibold text-ink-900">{title}</h2>
 
       {!error && isSessionReauth && mode !== "reset" && (
         <div className="mb-4 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-800">
@@ -263,7 +299,7 @@ function AuthDialogBody() {
 
       {/* Purpose line — skipped for a guest signing up, whose pitch box above
           already says the same thing. */}
-      {!error && purpose && !(mode === "signup" && isGuest) && mode !== "reset" && (
+      {!error && purpose && skin !== "book" && mode !== "reset" && (
         <p className="mb-4 text-sm text-ink-600">{t(`purpose.${purpose}`)}</p>
       )}
 
@@ -304,6 +340,7 @@ function AuthDialogBody() {
             }}
             placeholder={t("fields.emailPlaceholder")}
             autoComplete="email"
+            autoFocus
             required
           />
         </Field>
@@ -466,6 +503,30 @@ function AuthDialogBody() {
             </button>
           </p>
         </>
+      )}
+    </>
+  );
+
+  return (
+    <Modal open={open} onClose={() => close()} title={title} bare size={skin === "book" ? "max-w-[960px]" : "max-w-md"}>
+      {skin === "book" ? (
+        <BookSpread
+          ref={skinRef}
+          cover={<GuestBookCover project={guestBook} fallbackTitle={t("book.untitled")} />}
+          pitch={pitch}
+        >
+          {body}
+        </BookSpread>
+      ) : (
+        <ReaderCard
+          ref={skinRef}
+          kicker={t("card.kicker")}
+          number={cardNumber(email.trim().toLowerCase())}
+          stampTop={t("card.stampTop")}
+          stampBottom={mode === "signin" ? t("card.welcomeBack") : t("card.welcome")}
+        >
+          {body}
+        </ReaderCard>
       )}
     </Modal>
   );

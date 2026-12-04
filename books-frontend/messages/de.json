@@ -1575,6 +1575,17 @@
       "expired-action-code": "Dieser Link ist abgelaufen. Fordere über die Anmeldung einen neuen an.",
       "invalid-action-code": "Dieser Link wurde schon benutzt oder ist fehlerhaft. Fordere einen neuen an.",
       "disallowed-useragent": "Google erlaubt keine Anmeldung aus diesem In-App-Browser. Nutze deine E-Mail oder öffne die Seite in Safari oder Chrome."
+    },
+    "book": {
+      "kicker": "Kapitel eins",
+      "headline": "Behalte die Geschichte, die du begonnen hast.",
+      "untitled": "Dein Buch"
+    },
+    "card": {
+      "kicker": "Leseausweis",
+      "stampTop": "Mitglied",
+      "welcome": "Willkommen",
+      "welcomeBack": "Willkommen zurück"
     }
   }
 }

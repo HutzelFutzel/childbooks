@@ -1575,6 +1575,17 @@
       "expired-action-code": "This reset link has expired. Ask for a new one from the sign-in screen.",
       "invalid-action-code": "This reset link has already been used or is broken. Ask for a new one.",
       "disallowed-useragent": "Google doesn't allow signing in from this in-app browser. Use your email, or open this page in Safari or Chrome."
+    },
+    "book": {
+      "kicker": "Chapter one",
+      "headline": "Keep the story you started.",
+      "untitled": "Your storybook"
+    },
+    "card": {
+      "kicker": "Reader's card",
+      "stampTop": "Member",
+      "welcome": "Welcome",
+      "welcomeBack": "Welcome back"
     }
   }
 }

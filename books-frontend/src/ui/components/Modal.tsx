@@ -21,9 +21,26 @@ export interface ModalProps {
   icon?: React.ReactNode;
   iconTone?: PanelTone;
   subtitle?: React.ReactNode;
+  /**
+   * The children draw the whole dialog (their own surface, heading and
+   * padding); the modal only supplies the backdrop, focus handling, Escape and
+   * a close button. `title` is then used as the dialog's accessible name.
+   */
+  bare?: boolean;
 }
 
-export function Modal({ open, onClose, title, children, footer, size = "max-w-lg", icon, iconTone, subtitle }: ModalProps) {
+export function Modal({
+  open,
+  onClose,
+  title,
+  children,
+  footer,
+  size = "max-w-lg",
+  icon,
+  iconTone,
+  subtitle,
+  bare = false,
+}: ModalProps) {
   const paper = Boolean(icon);
   const titleId = useId();
   // Focus management: initial focus inside, Tab trapped, focus restored on close.
@@ -63,11 +80,13 @@ export function Modal({ open, onClose, title, children, footer, size = "max-w-lg
             ref={panelRef}
             role="dialog"
             aria-modal="true"
-            aria-labelledby={title ? titleId : undefined}
+            aria-labelledby={title && !bare ? titleId : undefined}
+            aria-label={bare ? title : undefined}
             tabIndex={-1}
             className={cn(
-              "relative z-10 flex max-h-[90vh] w-full flex-col overflow-hidden outline-none",
-              paper ? panelSurface : "rounded-3xl bg-white shadow-lifted",
+              "relative z-10 flex max-h-[90vh] w-full flex-col outline-none",
+              !bare && "overflow-hidden",
+              !bare && (paper ? panelSurface : "rounded-3xl bg-white shadow-lifted"),
               size,
             )}
             initial={{ opacity: 0, y: 8, scale: 0.96 }}
@@ -75,7 +94,18 @@ export function Modal({ open, onClose, title, children, footer, size = "max-w-lg
             exit={{ opacity: 0, y: 8, scale: 0.96 }}
             transition={{ type: "spring", stiffness: 320, damping: 28 }}
           >
-            {title && paper ? (
+            {bare ? (
+              <>
+                <button
+                  onClick={onClose}
+                  className="absolute right-3 top-3 z-30 flex size-9 items-center justify-center rounded-full text-ink-500 transition hover:bg-ink-900/[0.06] hover:text-ink-800 focus-visible:outline-2 focus-visible:outline-brand-500"
+                  aria-label="Close"
+                >
+                  <X className="size-5" />
+                </button>
+                <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">{children}</div>
+              </>
+            ) : title && paper ? (
               <div className="flex shrink-0 items-center border-b border-ink-900/[0.08] pr-3">
                 <PanelHead icon={icon} tone={iconTone} title={title} subtitle={subtitle} titleId={titleId} className="min-w-0 flex-1 pb-3.5 pt-4" />
                 <button
@@ -109,8 +139,8 @@ export function Modal({ open, onClose, title, children, footer, size = "max-w-lg
                 <X className="size-5" />
               </button>
             )}
-            <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
-            {footer && (
+            {!bare && <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>}
+            {!bare && footer && (
               <div className="flex shrink-0 justify-end gap-2 border-t border-ink-100 bg-ink-50 px-5 py-3">
                 {footer}
               </div>
