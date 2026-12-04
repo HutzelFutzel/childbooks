@@ -34,7 +34,7 @@ const ROOT_DESCRIPTIONS = {
   "check:guide": "Assert the Chat studio settings, engine and interpreter invariants hold (offline)",
   "check:text-models": "Assert every model generation gets requests it accepts, and the model publish gate (offline)",
   "probe:models": "Live-test every model call against the real APIs (dry run; --yes spends money)",
-  deploy: "Release develop → main on GitHub: full CI, merge commit, deploy (--dry-run, --redeploy)",
+  deploy: "Release develop → main on GitHub: full CI, merge commit, deploy then delete branches merged into develop (--dry-run, --redeploy, --keep-branches)",
   "deploy:local": "EMERGENCY: build + deploy the backend from this checkout, skipping every check",
   "deploy:functions": "Build functions only, then firebase deploy --only functions",
   "deploy:rules": "Deploy Firestore rules/indexes and Storage rules only",

@@ -15,7 +15,7 @@ import { fmtMoney } from "../admin/tabs/products/parts";
 import { CouponField } from "../checkout/CouponField";
 
 /** Selling-point bullets derived from a plan's entitlements + grant. */
-function planPerks(
+export function planPerks(
   plan: PublicPlan,
   interval: BillingInterval,
   ebook: EbookSettings,

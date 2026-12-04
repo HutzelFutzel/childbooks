@@ -4,6 +4,7 @@ import gsap from "gsap";
 import { DrawSVGPlugin } from "gsap/DrawSVGPlugin";
 import { Flip } from "gsap/Flip";
 import { Observer } from "gsap/Observer";
+import { ScrollToPlugin } from "gsap/ScrollToPlugin";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useGSAP } from "@gsap/react";
 
@@ -19,7 +20,7 @@ import { useGSAP } from "@gsap/react";
  *   - `prefers-reduced-motion: reduce` renders immediately in its final state.
  */
 if (typeof window !== "undefined") {
-  gsap.registerPlugin(ScrollTrigger, Flip, Observer, DrawSVGPlugin, useGSAP);
+  gsap.registerPlugin(ScrollTrigger, ScrollToPlugin, Flip, Observer, DrawSVGPlugin, useGSAP);
 }
 
 export const GSAP_BREAKPOINTS = {
@@ -36,4 +37,4 @@ export function prefersReducedMotion(): boolean {
   );
 }
 
-export { gsap, DrawSVGPlugin, Flip, Observer, ScrollTrigger, useGSAP };
+export { gsap, DrawSVGPlugin, Flip, Observer, ScrollToPlugin, ScrollTrigger, useGSAP };
