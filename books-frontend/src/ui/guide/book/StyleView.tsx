@@ -15,7 +15,7 @@ import { ConfirmModal } from "../../components/ConfirmModal";
 import type { Project } from "../../../core/types";
 import { useAppConfigStore } from "../../../state/appConfigStore";
 import { cn } from "../../lib/cn";
-import { Flip, gsap, prefersReducedMotion } from "../../lib/gsap";
+import { Flip, gsap, prefersReducedMotion, ScrollTrigger } from "../../lib/gsap";
 import { useBlobUrl } from "../../hooks/useBlobUrl";
 import { useStylePreviewUrls, useStyleStrip } from "../../hooks/useStylePreviews";
 import { chooseStyle } from "../bookActions";
@@ -28,12 +28,14 @@ function PresetCard({
   style,
   selected,
   disabled,
+  muted,
   index,
   onSelect,
 }: {
   style: ArtStyleDefinition;
   selected: boolean;
   disabled: boolean;
+  muted: boolean;
   index: number;
   onSelect: () => void;
 }) {
@@ -46,6 +48,7 @@ function PresetCard({
       images={images}
       selected={selected}
       disabled={disabled}
+      muted={muted}
       index={index}
       onSelect={onSelect}
     />
@@ -59,8 +62,9 @@ export function StyleView({ project, locked }: { project: Project; locked: boole
   const styles = useMemo(() => resolveArtStyles(artStyles, { includeDisabled: locked }), [artStyles, locked]);
   const current = project.config.styleReady !== false ? project.config.artStyle.presetId : null;
   const shown = useMemo(() => {
+    // A locked book still shows every look to browse; a hidden one only if it is the book's own.
     const available = locked
-      ? styles.filter((style) => style.id === current)
+      ? styles.filter((style) => style.enabled || style.id === current)
       : styles;
     const needle = query.trim().toLocaleLowerCase();
     if (!needle) return available;
@@ -108,15 +112,23 @@ export function StyleView({ project, locked }: { project: Project; locked: boole
       duration: 0.5,
       ease: "power3.inOut",
       scale: false,
+      // Cards moved: the touch screens' "middle of the view" bands must be measured again.
+      onComplete: () => ScrollTrigger.refresh(),
       onEnter: (cards) =>
         gsap.fromTo(cards, { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.35, ease: "power3.out" }),
     });
   }, [shown]);
 
   return (
-    <div className="@container h-full overflow-y-auto px-5 py-6 sm:px-8">
+    <div data-style-scroller className="@container h-full overflow-y-auto px-5 py-6 sm:px-8">
       <div className="mx-auto flex max-w-5xl flex-col gap-6">
-        {!locked && styles.length > 8 && (
+        {locked && (
+          <p className="flex items-center gap-2 text-sm text-ink-600">
+            <Lock className="size-3.5 shrink-0 text-ink-400" aria-hidden />
+            {t("styleLocked")}
+          </p>
+        )}
+        {styles.length > 8 && (
           <label className="relative block max-w-md">
             <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink-400" />
             <span className="sr-only">{t("searchStyles")}</span>
@@ -150,8 +162,10 @@ export function StyleView({ project, locked }: { project: Project; locked: boole
         <div
           ref={grid}
           className={cn(
-            "grid gap-x-5 gap-y-7 pt-2",
-            locked ? "max-w-xl" : "grid-cols-1 @xl:grid-cols-2 @4xl:grid-cols-3",
+            "grid gap-x-6 gap-y-8 pt-2",
+            // While one look pops out, the others step back.
+            "[&:has(>[data-popped=true])>[data-style-card]:not([data-popped=true])]:opacity-45",
+            "grid-cols-1 @xl:grid-cols-2",
           )}
         >
           {shown.map((style, index) => (
@@ -161,6 +175,7 @@ export function StyleView({ project, locked }: { project: Project; locked: boole
               index={index}
               selected={!derived && style.id === current}
               disabled={locked}
+              muted={locked && style.id !== current}
               onSelect={() => pick(style)}
             />
           ))}
