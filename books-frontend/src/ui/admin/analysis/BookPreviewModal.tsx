@@ -2,12 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { AlertTriangle, ImageOff, Loader2, ShieldCheck, Wallet } from "lucide-react";
+import { AlertTriangle, Bug, ImageOff, Loader2, ShieldCheck, Wallet } from "lucide-react";
 import { Modal } from "../../components/Modal";
 import { Button } from "../../components/Button";
 import { Tabs } from "../../components/Tabs";
 import { useAdminLibrary, loadBookPicture } from "../../../state/adminLibraryStore";
 import { useAdminProjects } from "../../../state/adminProjectsStore";
+import { useAdminDebugExport } from "../../../state/adminDebugExportStore";
 import type { BookPreview, BookPreviewPage, BookPreviewPerson } from "../../../core/analytics/library";
 import { BookStateBadge } from "./BookStateBadge";
 import { ProjectIdChip } from "./ProjectIdChip";
@@ -274,6 +275,7 @@ export function BookPreviewModal() {
   const close = useAdminLibrary((s) => s.closeBook);
   const openBook = useAdminLibrary((s) => s.openBook);
   const openCosts = useAdminProjects((s) => s.openDetail);
+  const openDebugExport = useAdminDebugExport((s) => s.open);
 
   const title = book?.title || target?.title || "Book";
 
@@ -289,18 +291,33 @@ export function BookPreviewModal() {
             <ShieldCheck className="size-3.5" /> Opening a book is logged in the audit trail.
           </span>
           {target && (
-            <Button
-              variant="secondary"
-              size="sm"
-              leftIcon={<Wallet className="size-3.5" />}
-              onClick={() => {
-                const key = target.key;
-                close();
-                void openCosts(key);
-              }}
-            >
-              Costs &amp; activity
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                leftIcon={<Bug className="size-3.5" />}
+                title="Everything about this book (chat, logs, jobs, assets, orders) as one file to paste into an AI"
+                onClick={() => {
+                  const next = { key: target.key, title: book?.title || target.title || null };
+                  close();
+                  openDebugExport(next);
+                }}
+              >
+                Debug export
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                leftIcon={<Wallet className="size-3.5" />}
+                onClick={() => {
+                  const key = target.key;
+                  close();
+                  void openCosts(key);
+                }}
+              >
+                Costs &amp; activity
+              </Button>
+            </div>
           )}
         </div>
       }

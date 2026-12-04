@@ -26,6 +26,7 @@ const ROOT_DESCRIPTIONS = {
   "check:print": "Quote every catalog SKU against the provider (needs credentials)",
   "check:pricing": "Assert the pricing/margin/shipping invariants hold (offline)",
   "check:geo": "Assert country inference does not stamp English-UI visitors as US (offline)",
+  "check:debug-export": "Assert the admin debug export covers every data store and section (offline)",
   "check:landing": "Assert landing-page routing, redirect, sitemap and link-safety invariants hold (offline)",
   "check:coupons": "Assert the coupon restriction/cap/stacking invariants hold (offline)",
   "check:secrets": "Assert secrets are only read via the store, reach their feature, never leak (offline)",

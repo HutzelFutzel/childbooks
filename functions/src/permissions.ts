@@ -147,7 +147,9 @@ export type AuditAction =
   /** Opened a user's studio timeline with their own typed messages included. */
   | "studio_words_view"
   /** Opened a user's book in the Library (its story, cast and pictures). */
-  | "book_view";
+  | "book_view"
+  /** Built a debug export of a user's book (story, chat, logs…) for pasting into an AI. */
+  | "debug_export";
 
 export interface AuditEntry {
   id: string;
@@ -656,6 +658,10 @@ const ROUTE_RULES: RouteRule[] = [
   // same grant as revealing an email. Anchored with `$` so nothing else slips in.
   { test: /^\/admin\/library\/[^/]+\/(book|images\/[^/]+)$/, gate: key("analysis.users.pii", "read") },
   { test: /^\/admin\/library$/, gate: key("analysis.projects", "read") },
+  // A book's debug export carries its story, the cast's names and the parent's own
+  // chat messages, so it is personal data like opening the book. Ahead of the
+  // projects rule, which would otherwise let it through on the projects grant.
+  { test: /^\/admin\/projects\/[^/]+\/debug-export$/, gate: key("analysis.users.pii", "read") },
   { test: /^\/admin\/projects(\/|$)/, gate: key("analysis.projects", "read") },
   { test: /^\/admin\/runs(\/|$)/, gate: key("analysis.projects", "read") },
   { test: /^\/admin\/finance\/summary$/, gate: key("analysis.finance", "read") },

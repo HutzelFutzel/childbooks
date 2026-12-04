@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { BookOpen, Loader2, Terminal } from "lucide-react";
+import { BookOpen, Bug, Loader2, Terminal } from "lucide-react";
 import { Modal } from "../../components/Modal";
 import { Button } from "../../components/Button";
 import {
@@ -12,6 +12,7 @@ import {
 import { useAdminAccess } from "../../../state/adminAccessStore";
 import { useAdminLogs } from "../../../state/adminLogsStore";
 import { useAdminLibrary } from "../../../state/adminLibraryStore";
+import { useAdminDebugExport } from "../../../state/adminDebugExportStore";
 import { useAdminTab } from "../adminTabStore";
 import { IMAGE_ACTIONS, TEXT_ACTIONS } from "../../../core/ai/actions";
 import { MILESTONES } from "./milestones";
@@ -65,6 +66,7 @@ export function ProjectHistoryModal() {
   const openBook = useAdminLibrary((s) => s.openBook);
   const focusLogs = useAdminLogs((s) => s.focusEntity);
   const openAnalysis = useAdminTab((s) => s.openAnalysis);
+  const openDebugExport = useAdminDebugExport((s) => s.open);
 
   const p = detail?.project;
   // The book's whole life, so these are lifetime figures (unlike the books table).
@@ -140,6 +142,20 @@ export function ProjectHistoryModal() {
                 }}
               >
                 Inspect book logs &amp; AI Analyzer
+              </Button>
+            )}
+            {canReadBook && (
+              <Button
+                variant="secondary"
+                size="sm"
+                leftIcon={<Bug className="size-3.5" />}
+                title="Everything about this book (chat, logs, jobs, assets, orders) as one file to paste into an AI"
+                onClick={() => {
+                  close();
+                  openDebugExport({ key: p.key, title: p.derived.title ?? null });
+                }}
+              >
+                Debug export
               </Button>
             )}
           </div>
