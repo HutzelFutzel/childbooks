@@ -5,7 +5,8 @@
   "type": "module",
   "workspaces": [
     "books-frontend",
-    "functions"
+    "functions",
+    "mcp/prod-reader"
   ],
   "engines": {
     "node": ">=20"
@@ -69,7 +70,10 @@
     "setCors": "node scripts/set-cors.mjs",
     "setCors:check": "node scripts/set-cors.mjs --check",
     "deploy:functions": "yarn build:functions && firebase deploy --only functions",
-    "deploy:rules": "firebase deploy --only firestore:rules,firestore:indexes,storage"
+    "deploy:rules": "firebase deploy --only firestore:rules,firestore:indexes,storage",
+    "build:mcp": "yarn workspace prod-reader-mcp build",
+    "smoke:mcp": "yarn workspace prod-reader-mcp smoke",
+    "setup:mcp": "bash mcp/prod-reader/setup.sh"
   },
   "devDependencies": {
     "concurrently": "^9.1.0",
