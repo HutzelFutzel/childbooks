@@ -17,9 +17,16 @@ export interface StoryStream {
   story: string;
   /** The first draft missed its rules and is being written once more. */
   polishing: boolean;
+  /**
+   * The finished draft is in the book, and the page is still revealing it. A
+   * model that thinks first sends its words in a few large pieces at the end;
+   * swapping to the editable story the moment it lands would show them all at
+   * once. The page ends the stream itself once the last word is shown.
+   */
+  settling: boolean;
 }
 
-const EMPTY: StoryStream = { projectId: null, startedAt: null, title: "", story: "", polishing: false };
+const EMPTY: StoryStream = { projectId: null, startedAt: null, title: "", story: "", polishing: false, settling: false };
 
 export const useStoryStream = create<StoryStream>(() => EMPTY);
 
@@ -32,12 +39,18 @@ export function updateStoryStream(startedAt: number, patch: Partial<Pick<StorySt
   useStoryStream.setState(patch);
 }
 
+/** The finished draft: the page reveals it to the end, then hands over to the editable story. */
+export function settleStoryStream(startedAt: number, title: string, story: string): void {
+  if (useStoryStream.getState().startedAt !== startedAt) return;
+  useStoryStream.setState({ title, story, polishing: false, settling: true });
+}
+
 export function endStoryStream(startedAt: number): void {
   if (useStoryStream.getState().startedAt !== startedAt) return;
   useStoryStream.setState(EMPTY);
 }
 
-/** The stream of a book's running draft, or null when that book has none on the way. */
+/** The stream of a book's draft (being written, or still being revealed), or null when it has none. */
 export function useStoryStreamFor(projectId: string, startedAt: number | undefined): StoryStream | null {
   const stream = useStoryStream();
   return startedAt !== undefined && stream.projectId === projectId && stream.startedAt === startedAt ? stream : null;

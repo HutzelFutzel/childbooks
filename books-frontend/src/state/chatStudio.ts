@@ -141,7 +141,7 @@ import { forgetThumbs, rememberThumbs } from "./messageThumbs";
 import { isEagerStoryEdit } from "../core/story/revision";
 import { markExcerpt, selectionForMark, type StoryMark } from "../core/story/storyMark";
 import { takeMark } from "./storyMark";
-import { endStoryStream, startStoryStream, updateStoryStream } from "./storyStream";
+import { endStoryStream, settleStoryStream, startStoryStream, updateStoryStream } from "./storyStream";
 import { useProjectsStore, whenProjectStored } from "./projectsStore";
 import { beginEagerStoryRevision, cancelEagerStoryRevision, startStoryRevision } from "../platform/storyRevisions";
 import { getRepos } from "./repos";
@@ -628,6 +628,8 @@ async function draftStory(): Promise<void> {
   storyAbort = abort;
   const projectId = project.id;
   startStoryStream(projectId, startedAt);
+  /** The page finishes revealing the draft and ends the stream itself. */
+  let revealing = false;
   await patchBook((p) => withAuthoring(p, { storyRun: { signature, startedAt, status: "running" } }));
   try {
     const draft = await storyDraftRemote(project, brief, {
@@ -658,6 +660,8 @@ async function draftStory(): Promise<void> {
       );
       return;
     }
+    settleStoryStream(startedAt, draft.title, draft.story);
+    revealing = true;
     await patchBook((p) =>
       withLanguageRemembered(
         withAuthoring(
@@ -699,7 +703,7 @@ async function draftStory(): Promise<void> {
     useChatStudio.getState().say([{ key: "storyFailed", priority: "blocking" }], { unprompted: true });
   } finally {
     if (storyAbort === abort) storyAbort = null;
-    endStoryStream(startedAt);
+    if (!revealing) endStoryStream(startedAt);
   }
 }
 

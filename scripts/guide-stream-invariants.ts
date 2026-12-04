@@ -262,7 +262,7 @@ function checkReveal(): void {
   // The writing started over: so does the page.
   const restarted = advanceReveal({ shown: 20, carry: 0 }, "A new beginning here and", "Once upon a time there", 0);
   check(restarted.shown === 0, "The page kept words from a draft that started over.");
-  notes.push("Streaming: 30 bursty runs reveal whole words only, catch up within a second and finish with the story");
+  notes.push("Streaming: 30 bursty runs reveal whole words only, catch up within a few seconds and finish with the story");
 }
 
 export async function checkGuideStream(): Promise<CheckResult> {

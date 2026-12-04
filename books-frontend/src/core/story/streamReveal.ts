@@ -5,8 +5,9 @@
  * at once. Shown as they land, the page jumps. Shown at a fixed pace, a fast
  * model leaves the page lagging far behind the finished story. So the page
  * keeps its own pace: a calm reading rate while it is close behind, faster the
- * further behind it falls, so it always catches up within about a second. A
- * burst sets the pace, and the pace holds until the page has caught up, so the
+ * further behind it falls: a few words within a second, a whole story that
+ * lands at once (a model that thinks first) over a few seconds. A burst sets
+ * the pace, and the pace holds until the page has caught up, so the
  * last of a burst is not dragged out at a crawl. It only ever reveals whole
  * words, and holds back a word the model is still in the middle of writing.
  *
@@ -16,8 +17,17 @@
 
 /** Words a second while the page is close behind the writing. */
 export const REVEAL_WORDS_PER_SECOND = 22;
-/** Whatever is waiting is shown within about this long. */
-export const REVEAL_CATCH_UP_SECONDS = 0.9;
+/** Whatever is waiting is shown within at most this long (a whole story arriving at once). */
+export const REVEAL_CATCH_UP_SECONDS = 2.5;
+/** A few waiting words are shown within about this long, so a steady stream is followed closely. */
+const REVEAL_CATCH_UP_MIN_SECONDS = 0.6;
+/** Each this many waiting words add a second to the catch-up, up to the most. */
+const REVEAL_WORDS_PER_EXTRA_SECOND = 150;
+
+/** How long the page gives itself to show `waiting` words: little for a few, more for a burst. */
+function catchUpSeconds(waiting: number): number {
+  return Math.min(REVEAL_CATCH_UP_SECONDS, REVEAL_CATCH_UP_MIN_SECONDS + waiting / REVEAL_WORDS_PER_EXTRA_SECOND);
+}
 
 export interface RevealState {
   /** Characters of the text on the page; always at a word's end (or 0). */
@@ -70,7 +80,7 @@ export function advanceReveal(
   }
   const waiting = finishedWords(text, shown, final);
   if (waiting === 0) return { shown, carry: 0 };
-  const rate = Math.max(REVEAL_WORDS_PER_SECOND, waiting / REVEAL_CATCH_UP_SECONDS, held);
+  const rate = Math.max(REVEAL_WORDS_PER_SECOND, waiting / catchUpSeconds(waiting), held);
   const budget = carry + (Math.max(0, elapsedMs) / 1000) * rate;
   const words = Math.min(waiting, Math.floor(budget));
   for (let n = 0; n < words; n += 1) shown = wordEnd(text, shown);

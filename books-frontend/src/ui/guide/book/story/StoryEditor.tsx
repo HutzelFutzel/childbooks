@@ -44,7 +44,7 @@ import { NARROW_WIDTH, PAGE_COLUMN } from "./pageStyle";
 import { changeViews, pageRuns } from "./reviewModel";
 import { scrollPageTo } from "./scrollPage";
 import { StoryStreamPage } from "./StoryStreamPage";
-import { useStoryStreamFor } from "../../../../state/storyStream";
+import { endStoryStream, useStoryStreamFor } from "../../../../state/storyStream";
 import { StoryEditPage } from "./StoryEditPage";
 import { LengthNote, RailHead, RailPlaceholders, type RailHeadState } from "./StoryRail";
 import { StoryReviewPage } from "./StoryReviewPage";
@@ -94,12 +94,18 @@ export function StoryEditor({
   const tChrome = useGuideT("chrome");
   const storyText = project.config.storyText;
   const language = getBookLanguage(project.config.contentLocale);
-  const busy = writing || translating;
-  // The words of the draft being written, as they come.
+  // The words of the draft being written, as they come, and then until the
+  // page has shown the last of them (`settling`): only then is it editable.
   const run = project.authoringState?.storyRun;
-  const stream = useStoryStreamFor(project.id, writing ? run?.startedAt : undefined);
-  const streamed = stream?.story.trim() ? stream : null;
+  const stream = useStoryStreamFor(project.id, run && !run.translating ? run.startedAt : undefined);
+  const settling = Boolean(stream?.settling);
+  const streamed = stream?.story.trim() && (writing || settling) ? stream : null;
   const polishing = Boolean(stream?.polishing);
+  const streamStartedAt = stream?.startedAt;
+  const onRevealed = useCallback(() => {
+    if (streamStartedAt != null) endStoryStream(streamStartedAt);
+  }, [streamStartedAt]);
+  const busy = writing || translating || Boolean(streamed && settling);
 
   // ── Geometry ──────────────────────────────────────────────────────────
   const rootRef = useRef<HTMLDivElement>(null);
@@ -360,7 +366,8 @@ export function StoryEditor({
                 <StoryStreamPage
                   key={streamed.startedAt ?? 0}
                   text={streamed.story}
-                  complete={polishing}
+                  complete={polishing || settling}
+                  onRevealed={settling ? onRevealed : undefined}
                   language={language}
                   scrollerRef={scrollerRef}
                 />

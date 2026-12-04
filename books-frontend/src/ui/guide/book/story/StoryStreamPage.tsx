@@ -36,12 +36,19 @@ interface Fresh {
 export function StoryStreamPage({
   text,
   complete = false,
+  onRevealed,
   language,
   scrollerRef,
 }: {
   text: string;
   /** The text is whole (a first draft being polished): its last word may show too. */
   complete?: boolean;
+  /**
+   * The text is the finished draft, already in the book: called once its last
+   * word is on the page, or when the page goes away first. The editable story
+   * takes over then, in exactly the same place.
+   */
+  onRevealed?: () => void;
   language: BookLanguageDefinition;
   scrollerRef: React.RefObject<HTMLDivElement | null>;
 }) {
@@ -50,6 +57,8 @@ export function StoryStreamPage({
   textRef.current = text;
   const completeRef = useRef(complete);
   completeRef.current = complete;
+  const revealedRef = useRef(onRevealed);
+  revealedRef.current = onRevealed;
   const [view, setView] = useState<{ shown: number; fresh: Fresh[] }>({ shown: 0, fresh: [] });
 
   // One frame loop for the page's lifetime: advance, let settled words join the text.
@@ -81,10 +90,19 @@ export function StoryStreamPage({
         changed = true;
       }
       if (changed) setView({ shown: reveal.shown, fresh });
+      // The whole finished draft is on the page and its last word has settled.
+      if (revealedRef.current && completeRef.current && current && reveal.shown >= current.length && fresh.length === 0) {
+        revealedRef.current();
+        return;
+      }
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(frame);
+      // Leaving before the end (another tab, another book): nothing is left half shown.
+      revealedRef.current?.();
+    };
   }, []);
 
   // Follow the writing down, unless the reader has scrolled up to read.
