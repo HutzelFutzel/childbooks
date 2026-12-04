@@ -36,7 +36,7 @@ import { COVER_BACK_ID, COVER_FRONT_ID, type Project, type ScreenplayDoc } from 
 import { createVersionTree } from "../books-frontend/src/core/versioning";
 import { bookBusyOf, busyReason } from "../books-frontend/src/core/guide/bookBusy";
 import { changesTheScene } from "../books-frontend/src/core/pipeline/editScope";
-import { asCastSays, beingPhrase } from "../books-frontend/src/core/book/anchorBeing";
+import { asCastSays, beingFromDescription, beingPhrase } from "../books-frontend/src/core/book/anchorBeing";
 import { relativeHeightsText } from "../books-frontend/src/core/book/anchorScale";
 import { buildIllustrationPrompt } from "../books-frontend/src/core/pipeline/illustration";
 import { injectNamedCastAnchors } from "../books-frontend/src/core/pipeline/analysis";
@@ -521,6 +521,23 @@ export function checkGuideHistory(): CheckResult {
     const injected = injectNamedCastAnchors([], config).find((a) => a.name === "Max");
     check(injected?.bodyPlan === "quadruped" && injected.ageYears !== 5, "a dog the cast names is stored on four legs, not with the book's child age");
     check(injectNamedCastAnchors([], config).find((a) => a.name === "Pip")?.bodyPlan === "avian", "a parrot the cast names is stored as a bird");
+    // A character only the story has is read from the opening of its description.
+    const plan = (text: string) => beingFromDescription(text)?.bodyPlan ?? "person-or-unknown";
+    check(plan("A small grey cat with white paws") === "quadruped", "a story-only cat walks on four legs");
+    check(plan("A plump brown duck, always quacking") === "avian" && plan("A tiny orange goldfish") === "aquatic", "a duck is a bird, a goldfish swims");
+    check(plan("A green garden snake") === "amorphous", "a snake has no legs to stand on");
+    check(plan("A kind old dog with a grey muzzle") === "quadruped", "a kind dog is still a dog");
+    check(plan("A boy with a dog on a lead") === "person-or-unknown", "a boy with a dog is a boy");
+    check(plan("A girl who loves her cat") === "person-or-unknown" && plan("A tall wizard with a cat on his hat") === "person-or-unknown", "an animal after the subject does not make it one");
+    check(plan("A mysterious stranger in a long coat") === "person-or-unknown", "a description that names no animal changes nothing");
+    check(beingFromDescription("A worn teddy bear with one button eye")?.phrase.startsWith("a toy") === true && beingFromDescription("A worn teddy bear")?.bodyPlan === undefined, "a teddy is a toy, with no body guessed");
+    const cat = { id: "a-cat", name: "Whiskers", type: "character", description: "A small grey cat with white paws", ageYears: 5, include: true, importance: "medium", mode: "creative" };
+    const [, dCat] = asCastSays([leo, cat] as unknown as NonNullable<Project["anchors"]>, config);
+    check(dCat!.ageYears === undefined && dCat!.bodyPlan === "quadruped", "a story-only cat keeps no child's age and walks on four legs");
+    check(relativeHeightsText([leo, dCat] as unknown as NonNullable<Project["anchors"]>) === "", "a story-only cat is never sized as the boy's twin");
+    check(beingPhrase(cat as unknown as NonNullable<Project["anchors"]>[number], config) === "a cat (animal)", "the page prompt names the story-only cat as a cat");
+    const told = { ...cat, bodyPlan: "bipedal" };
+    check(asCastSays([told] as unknown as NonNullable<Project["anchors"]>, config)[0] === told, "a body the reading stated is believed (a cat in boots may stand)");
     check(asCastSays([{ ...max, castId: "gone", name: "Rex" }] as unknown as NonNullable<Project["anchors"]>, config)[0]!.ageYears === 5, "an anchor the cast does not know is left alone");
   }
 

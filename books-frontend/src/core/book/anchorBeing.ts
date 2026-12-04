@@ -42,23 +42,73 @@ export function bodyPlanOf(member: StoryCastMember): BodyPlan | undefined {
   return "quadruped";
 }
 
+/** Four-legged animals a story names most, English and German. */
+const FOUR_LEGS =
+  /\b(?:dog|doggy|puppy|pup|hound|cat|kitty|kitten|horse|pony|foal|donkey|rabbit|bunny|hare|mouse|mice|rat|hamster|guinea\s+pig|squirrel|hedgehog|fox|wolf|bear|cub|lion|tiger|leopard|cheetah|elephant|giraffe|zebra|cow|calf|bull|pig|piglet|sheep|lamb|goat|deer|fawn|reindeer|moose|camel|llama|alpaca|kangaroo|koala|panda|raccoon|badger|otter|beaver|mole|frog|toad|lizard|gecko|turtle|tortoise|crocodile|alligator|dinosaur|monkey|gorilla|chimpanzee|sloth|hippo|hippopotamus|rhino|rhinoceros|hund|welpe|katze|k(?:ä|ae)tzchen|pferd|hase|kaninchen|maus|igel|fuchs|b(?:ä|ae)r|l(?:ö|oe)we|kuh|schwein|schaf|ziege|frosch|schildkr(?:ö|oe)te)\b/iu;
+const SLITHERS = /\b(?:snake|serpent|worm|caterpillar|snail|slug|schlange|wurm|raupe|schnecke)\b/iu;
+const TOY = /\b(?:toy|teddy|plush|plushie|stuffed|doll|puppet|kuscheltier|teddyb(?:ä|ae)r|puppe|spielzeug)\b/iu;
+/** Words that make the subject a person, whatever animal the rest of the sentence names ("a boy with a dog"). */
+const PERSON =
+  /\b(?:human|person|people|boy|girl|child|kid|toddler|baby|man|woman|lady|gentleman|mother|mom|mum|father|dad|grandma|grandpa|grandmother|grandfather|sister|brother|aunt|uncle|teacher|doctor|nurse|king|queen|prince|princess|knight|pirate|wizard|witch|junge|m(?:ä|ae)dchen|mann|frau|mutter|vater|oma|opa)\b/iu;
+
+/**
+ * What a character the cast does not know is, from the first words of its description, which the
+ * story reading writes as the kind of being ("A small brown frog with…"). Null for a person, or when
+ * the opening says nothing an animal or a toy is.
+ */
+export function beingFromDescription(description: string | undefined): { phrase: string; bodyPlan?: BodyPlan } | null {
+  // Only the opening names the subject: "a girl who loves her dog" is a girl.
+  const opening = (description ?? "").trim().split(/[.;:]|,|\s(?:with|who|that|which|wearing|holding|carrying|named|called|mit|der|die|das)\s/iu)[0] ?? "";
+  if (!opening || PERSON.test(opening)) return null;
+  const toy = opening.match(TOY);
+  if (toy) return { phrase: `a toy (${opening.trim().replace(/^(?:an?|the|ein|eine)\s+/iu, "")})` };
+  const bird = opening.match(BIRD);
+  if (bird) return { phrase: `a ${bird[0].toLowerCase()} (animal)`, bodyPlan: "avian" };
+  const swims = opening.match(SWIMMER);
+  if (swims) return { phrase: `a ${swims[0].toLowerCase()} (animal)`, bodyPlan: "aquatic" };
+  const slithers = opening.match(SLITHERS);
+  if (slithers) return { phrase: `a ${slithers[0].toLowerCase()} (animal)`, bodyPlan: "amorphous" };
+  const walks = opening.match(FOUR_LEGS);
+  if (walks) return { phrase: `a ${walks[0].toLowerCase()} (animal)`, bodyPlan: "quadruped" };
+  return null;
+}
+
+/** What a story-only character is, when the reading left its body out. Null for a cast member or a person. */
+function storyBeing(anchor: Anchor, member: StoryCastMember | null) {
+  if (member || anchor.bodyPlan) return null;
+  return beingFromDescription(anchor.lookFromArt?.trim() || anchor.description);
+}
+
 /** "a dog (animal)", "a teddy bear (toy)": what a non-person character is, for the prompt. Empty for a person. */
 export function beingPhrase(anchor: Anchor, config: BookConfig): string {
   if (anchor.type !== "character") return "";
   const member = castMemberOf(anchor, config);
-  return member ? castKindPhrase(member) : "";
+  if (member) return castKindPhrase(member);
+  return storyBeing(anchor, null)?.phrase ?? "";
 }
 
 /**
  * The page's anchors as the cast says they are: a character who is not a person
  * keeps no human age and no height guessed for a person, and an animal gets the
  * body its kind has, so the sizes the prompt states are never a child's.
+ *
+ * A character only the story has (the neighbour's cat) is read from its own
+ * description when the reading left its body out: an animal or a toy that opens
+ * the description is not aged like a child either.
  */
 export function asCastSays(anchors: readonly Anchor[], config: BookConfig): Anchor[] {
   return anchors.map((anchor) => {
     if (anchor.type !== "character") return anchor;
     const member = castMemberOf(anchor, config);
-    if (!member || castKindOf(member) === "person") return anchor;
+    if (!member) {
+      const being = storyBeing(anchor, null);
+      if (!being) return anchor;
+      // The reading's height came from the same description, so it is kept; only the age, a person's
+      // measure of size, goes.
+      const { ageYears: _age, ...rest } = anchor;
+      return { ...rest, ...(being.bodyPlan ? { bodyPlan: being.bodyPlan } : {}) };
+    }
+    if (castKindOf(member) === "person") return anchor;
     const knewItsBody = Boolean(anchor.bodyPlan && anchor.bodyPlan !== "bipedal");
     const bodyPlan = knewItsBody ? anchor.bodyPlan : (bodyPlanOf(member) ?? anchor.bodyPlan);
     // An age is a person's measure of size: a five-year-old dog is not the size of a five-year-old boy.

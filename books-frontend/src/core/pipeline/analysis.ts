@@ -21,7 +21,7 @@ import { cleanSubtitleIdeas } from "./storyDraft";
 import { withoutHeading } from "../story/manuscriptShape";
 import { briefOf, castPromptLines, namedCast } from "../story/brief";
 import { castKindPhrase } from "../story/castKinds";
-import { bodyPlanOf as castBodyPlan } from "../book/anchorBeing";
+import { beingFromDescription, bodyPlanOf as castBodyPlan } from "../book/anchorBeing";
 import { resolveAgeLlmGuidance } from "../prompts/age";
 import { resolvePromptsConfig, type PromptContext } from "../prompts/context";
 import { renderTextPrompt } from "../prompts/render";
@@ -280,8 +280,11 @@ export async function analyzeStory(
         : isCharacter && typeof a.ageYears === "number"
           ? a.ageYears
           : undefined;
+    // A reading that left a character's body out still opened its description with what it is
+    // ("A small grey cat…"): an animal is not stored upright with a child's age.
+    const bodyPlan = isCharacter ? (a.bodyPlan ?? beingFromDescription(a.description)?.bodyPlan) : undefined;
     const characterAge = isCharacter
-      ? (reportedAge ?? defaultCharacterAge(a, config.ageRangeId))
+      ? (reportedAge ?? defaultCharacterAge({ ...a, bodyPlan }, config.ageRangeId))
       : undefined;
     const ageSource =
       typeof briefAge === "number"
@@ -315,7 +318,7 @@ export async function analyzeStory(
       include: true,
       ...(aliasNames ? { aliasNames } : {}),
       ...(characterAge !== undefined ? { ageYears: characterAge, ageSource } : {}),
-      ...(isCharacter && a.bodyPlan ? { bodyPlan: a.bodyPlan } : {}),
+      ...(bodyPlan ? { bodyPlan } : {}),
       ...(height && height > 0 ? { heightCm: Math.round(height) } : {}),
     } satisfies Anchor;
   });
