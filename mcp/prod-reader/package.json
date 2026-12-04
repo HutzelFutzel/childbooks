@@ -1,0 +1,26 @@
+{
+  "name": "prod-reader-mcp",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Read-only MCP server over production Firestore + Storage, for debugging and admin support.",
+  "type": "module",
+  "main": "dist/index.js",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "node run.mjs",
+    "typecheck": "tsc --noEmit",
+    "smoke": "node build.mjs && node smoke.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "firebase-admin": "^13.0.2",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "typescript": "^5.8.3"
+  }
+}

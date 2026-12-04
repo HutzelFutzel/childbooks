@@ -20,6 +20,8 @@ functions/lib/
 # ~/.config/gcloud so signing in for this project can't repoint the credentials
 # your other Google projects use. Contains an OAuth refresh token — never commit.
 .gcloud/
+# Viewer-only credentials for the prod-reader MCP server (mcp/prod-reader/README.md).
+.gcloud-prod-reader/
 
 # Firebase emulator persisted data + logs
 .emulator-data/
