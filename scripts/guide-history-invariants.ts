@@ -36,7 +36,7 @@ import { COVER_BACK_ID, COVER_FRONT_ID, type Project, type ScreenplayDoc } from 
 import { createVersionTree } from "../books-frontend/src/core/versioning";
 import { bookBusyOf, busyReason } from "../books-frontend/src/core/guide/bookBusy";
 import { changesTheScene } from "../books-frontend/src/core/pipeline/editScope";
-import { anchorsNamedIn, castOnPage, withPageCast } from "../books-frontend/src/core/book/pageCast";
+import { anchorsNamedIn, castNamedForChange, castOnPage, withPageCast } from "../books-frontend/src/core/book/pageCast";
 import { hasNoPicture, pageKind, spreadOf } from "../books-frontend/src/core/book/pagePlan";
 import { restoreCastOf, snapshotForFields } from "../books-frontend/src/core/guide/agent/restore";
 import { GUIDE_COMMANDS } from "../books-frontend/src/core/guide/agent/registry";
@@ -478,6 +478,24 @@ export function checkGuideHistory(): CheckResult {
   check(either.kind === "ask" && either.arg === "people" && either.options.map((o) => o.id).join() === "Hugo,Max", "his hand with two boys on the page asks which one");
   check(edit.run(hugoMia, { change: "fix his hand" }, ctxFor([pageOne])).kind === "effect", "his hand with one boy and one girl needs no question");
   check(edit.run(hugoMax, { change: "fix Hugo's hand, his hat too" }, ctxFor([pageOne])).kind === "effect", "a named person settles who his is");
+
+  // --- A typed fix that names somebody missing from the picture brings their sheet --------------
+  check(
+    castNamedForChange(hugoOnly, [pageOne], "Hugo is in it twice but one of them should be Max").join() === "p-max",
+    "a fix naming somebody not on the picture puts them on it, so they are drawn from their own sheet",
+  );
+  check(castNamedForChange(hugoMax, [pageOne], "one of them should be Max").length === 0, "somebody already on the picture is not added again");
+  check(
+    castNamedForChange(hugoOnly, [pageOne], "remove Max").length === 0 &&
+      castNamedForChange(hugoOnly, [pageOne], "draw it without the Mia please").length === 0 &&
+      castNamedForChange(hugoOnly, [pageOne], "ohne Max bitte").length === 0,
+    "somebody the fix takes off the picture is not put on it",
+  );
+  check(
+    castNamedForChange(hugoOnly, [pageOne], "remove the second Hugo and put Max there").join() === "p-max",
+    "taking one person off and putting another there adds only the one put there",
+  );
+  check(castNamedForChange(hugoOnly, ["no-such-page"], "add Max").length === 0, "a picture the book does not have gets nobody");
   const picked = edit.run(hugoMax, { change: "fix his hand", people: "Max" }, ctxFor([pageOne]));
   check(picked.kind === "effect" && picked.effect.kind === "redrawPage" && picked.effect.instruction.includes("Max"), "the answer is carried into what is drawn");
   check(edit.run(hugoOnly, { change: "fix his hand" }, ctxFor([pageOne])).kind === "effect", "one person on the page is who it means");
