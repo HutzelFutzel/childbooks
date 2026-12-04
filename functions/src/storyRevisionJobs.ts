@@ -166,7 +166,8 @@ export function registerStoryRevisionRoutes(app: Express): void {
         return;
       }
       const body = (req.body ?? {}) as {
-        decisions?: Record<string, StoryRevisionDecision>;
+        /** `null` takes a decision back (the reader pressed Undo before the review closed). */
+        decisions?: Record<string, StoryRevisionDecision | null>;
         decisionContexts?: Record<string, string>;
         status?: "applied" | "discarded";
         resultHash?: string;
@@ -179,17 +180,23 @@ export function registerStoryRevisionRoutes(app: Express): void {
           return;
         }
         const ids = new Set(job.proposal.changes.map((change) => change.id));
-        const decisions: Record<string, StoryRevisionDecision> = {};
+        const decisions: Record<string, StoryRevisionDecision> = { ...(job.decisions ?? {}) };
+        const contexts: Record<string, string> = { ...(job.decisionContexts ?? {}) };
         for (const [id, decision] of Object.entries(body.decisions)) {
-          if (!ids.has(id) || (decision !== "accepted" && decision !== "rejected")) {
+          if (!ids.has(id) || (decision !== null && decision !== "accepted" && decision !== "rejected")) {
             clientError(res, "A review decision is invalid.");
             return;
           }
-          decisions[id] = decision;
+          if (decision === null) {
+            delete decisions[id];
+            delete contexts[id];
+          } else {
+            decisions[id] = decision;
+          }
         }
-        patch.decisions = { ...(job.decisions ?? {}), ...decisions };
+        patch.decisions = decisions;
+        patch.decisionContexts = contexts;
         if (body.decisionContexts) {
-          const contexts: Record<string, string> = {};
           for (const [id, context] of Object.entries(body.decisionContexts)) {
             if (!ids.has(id) || typeof context !== "string" || context.length > 64) {
               clientError(res, "A review decision context is invalid.");
@@ -197,10 +204,6 @@ export function registerStoryRevisionRoutes(app: Express): void {
             }
             contexts[id] = context;
           }
-          patch.decisionContexts = {
-            ...(job.decisionContexts ?? {}),
-            ...contexts,
-          };
         }
       }
 
