@@ -32,7 +32,7 @@
  *   node scripts/dev-emulators.mjs            # import-if-present + export-on-exit
  *   node scripts/dev-emulators.mjs --clear    # delete saved emulator data
  */
-import { existsSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { spawn } from "node:child_process";
 import {
   adcProblem,
@@ -42,6 +42,7 @@ import {
   storageFlagMismatch,
   useRepoCredentials,
 } from "./dev-env.mjs";
+import { freePorts } from "./free-port.mjs";
 
 const DATA = "./.emulator-data";
 
@@ -93,6 +94,18 @@ if (emulateStorage) {
     );
   }
 }
+
+// A leftover emulator from a closed terminal or crashed run would make this
+// start fail with "port taken". Stop it first; it gets up to 15s to save its
+// data to .emulator-data before it is force-killed.
+const configured = JSON.parse(readFileSync("firebase.json", "utf8")).emulators ?? {};
+const ports = [
+  ...[...only, "ui"].map((name) => configured[name]?.port),
+  configured.hub?.port ?? 4400,
+  configured.logging?.port ?? 4500,
+  9150, // Firestore emulator websocket (UI)
+].filter(Boolean);
+if (!(await freePorts(ports, { waitMs: 15000, label: "Emulator ports" }))) process.exit(1);
 
 const child = spawn("firebase", args, { stdio: "inherit" });
 
