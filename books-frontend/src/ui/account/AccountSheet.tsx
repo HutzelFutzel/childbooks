@@ -33,13 +33,13 @@ export function AccountSheet({
       const sheet = root.querySelector<HTMLElement>("[data-sheet]");
       const under = root.querySelector<HTMLElement>("[data-sheet-under]");
       const titleWords = root.querySelectorAll<HTMLElement>("[data-sheet-word]");
+      // The body moves as ONE block: its contents change under the animation
+      // (data arriving, a spinner swapped for a list), and tweens bound to
+      // children that are then replaced would leave the new ones popping in.
       const body = root.querySelector<HTMLElement>("[data-sheet-body]");
-      // Content components render one wrapper; stagger the blocks inside it.
-      const inner = body?.children.length === 1 ? body.firstElementChild : body;
-      const blocks = inner ? Array.from(inner.children) : [];
 
       if (prefersReducedMotion()) {
-        gsap.from(sheet, { autoAlpha: 0, duration: 0.2 });
+        gsap.fromTo(sheet, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.2, clearProps: "opacity,visibility" });
         return;
       }
 
@@ -51,12 +51,19 @@ export function AccountSheet({
         0,
       )
         .fromTo(under, { rotate: 0, x: 0 }, { rotate: 1.4, x: 4, duration: 0.3, ease: "power2.out", yoyo: true, repeat: 1 }, 0)
-        .from("[data-sheet-kicker]", { y: 10, autoAlpha: 0, duration: 0.45 }, 0.18)
-        .from(titleWords, { yPercent: 115, duration: 0.7, stagger: 0.06 }, 0.22)
-        .from("[data-sheet-lede]", { y: 10, autoAlpha: 0, duration: 0.5 }, 0.4)
-        .from(blocks, { y: 18, autoAlpha: 0, duration: 0.55, stagger: 0.06, clearProps: "transform,opacity,visibility" }, 0.48);
+        .fromTo("[data-sheet-kicker]", { y: 10, autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: 0.45 }, 0.18)
+        .fromTo(titleWords, { yPercent: 115 }, { yPercent: 0, duration: 0.7, stagger: 0.06 }, 0.22)
+        .fromTo("[data-sheet-lede]", { y: 10, autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: 0.5 }, 0.4)
+        .fromTo(
+          body,
+          { y: 20, autoAlpha: 0 },
+          { y: 0, autoAlpha: 1, duration: 0.6, clearProps: "transform,opacity,visibility" },
+          0.42,
+        );
     },
-    { dependencies: [chapterKey], scope: rootRef },
+    // Revert the last turn before playing the next, so a quick second click
+    // never captures a half-faded sheet as its end state.
+    { dependencies: [chapterKey], scope: rootRef, revertOnUpdate: true },
   );
 
   return (

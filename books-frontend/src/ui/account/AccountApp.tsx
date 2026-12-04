@@ -18,20 +18,20 @@ import { useSparksStore } from "../../state/sparksStore";
 import { useSubscriptionStore } from "../../state/subscriptionStore";
 import { AuthDialog } from "../auth/AuthDialog";
 import { AccountDock } from "../layout/AccountDock";
-import { PlansContent } from "../billing/PlansDialog";
 import { Button } from "../components/Button";
 import { PurchaseConfirmation } from "../checkout/PurchaseConfirmation";
-import { DownloadsContent } from "../checkout/DownloadsDialog";
-import { OrdersContent } from "../checkout/OrdersDialog";
 import { SparksBadge } from "../layout/SparksBadge";
 import { TopBar } from "../layout/TopBar";
-import { InviteFriendsContent } from "../referrals/InviteFriendsDialog";
-import { SettingsContent } from "../settings/SettingsDialog";
 import { gsap, prefersReducedMotion, useGSAP } from "../lib/gsap";
 import { AccountSheet } from "./AccountSheet";
 import { Bookplate } from "./Bookplate";
 import { ContentsChips, ContentsNav, type ContentsItem } from "./ContentsNav";
 import { SparksAccountContent } from "./SparksAccountContent";
+import { DownloadsSection } from "./sections/DownloadsSection";
+import { InvitesSection } from "./sections/InvitesSection";
+import { MembershipSection } from "./sections/MembershipSection";
+import { OrdersSection } from "./sections/OrdersSection";
+import { SettingsSection } from "./sections/SettingsSection";
 
 type AccountSection = "settings" | "sparks" | "membership" | "orders" | "downloads" | "invites";
 
@@ -266,7 +266,7 @@ export default function AccountApp() {
       ) : null}
 
       <AuthDialog />
-      {/* The order list's "contact us" links open this. */}
+      {/* Opened by Settings → Help and the order list's "contact us" links. */}
       <ContactDialog />
       <SparksBadge walletOnly />
       <PurchaseConfirmation />
@@ -277,16 +277,16 @@ export default function AccountApp() {
 function AccountSectionContent({ section }: { section: AccountSection }) {
   switch (section) {
     case "settings":
-      return <SettingsContent />;
+      return <SettingsSection />;
     case "sparks":
       return <SparksAccountContent />;
     case "membership":
-      return <PlansContent />;
+      return <MembershipSection />;
     case "orders":
-      return <OrdersContent />;
+      return <OrdersSection />;
     case "downloads":
-      return <DownloadsContent />;
+      return <DownloadsSection />;
     case "invites":
-      return <InviteFriendsContent />;
+      return <InvitesSection />;
   }
 }

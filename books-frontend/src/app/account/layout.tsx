@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { AccountShell } from "./AccountShell";
 
 export const metadata: Metadata = {
   title: "Account",
@@ -9,5 +10,10 @@ export const metadata: Metadata = {
 };
 
 export default function AccountLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return children;
+  return (
+    <>
+      <AccountShell />
+      {children}
+    </>
+  );
 }
