@@ -1485,5 +1485,96 @@
       "drawingNow": "Being drawn",
       "empty": "Nothing has been changed yet."
     }
+  },
+  "auth": {
+    "title": {
+      "signin": "Sign in",
+      "signup": "Create account",
+      "keep": "Keep your storybook",
+      "reset": "Reset your password"
+    },
+    "pitch": {
+      "keep": "Your storybook and Sparks come with you — nothing is lost.",
+      "bonus": "Get <b>+{signup} ✦</b> instantly.",
+      "bonusVerify": "Get <b>+{signup} ✦</b> instantly — and +{verify} ✦ more when you verify your email."
+    },
+    "purpose": {
+      "drawBook": "Create a free account to draw your book — your story comes with you.",
+      "saveBook": "Sign in to save this book to your account."
+    },
+    "sessionEnded": "Your session ended. Sign in again to pick up right where you left off.",
+    "fields": {
+      "email": "Email",
+      "emailPlaceholder": "you@example.com",
+      "password": "Password",
+      "show": "Show password",
+      "hide": "Hide password"
+    },
+    "marketing": "Send me occasional product news and tips. You can unsubscribe anytime. (Optional)",
+    "actions": {
+      "signin": "Sign in",
+      "signup": "Create free account",
+      "sendReset": "Send reset link",
+      "sendAgain": "Send again",
+      "google": "Continue with Google",
+      "forgot": "Forgot password?",
+      "backToSignin": "Back to sign in",
+      "createOne": "Create one",
+      "copyLink": "Copy link",
+      "copied": "Link copied"
+    },
+    "or": "or",
+    "switch": {
+      "noAccount": "Don't have an account?",
+      "haveAccount": "Already have an account?"
+    },
+    "reset": {
+      "intro": "Enter the email you signed up with and we'll send you a link to choose a new password.",
+      "sent": "If an account exists for <b>{email}</b>, a reset link is on its way. Check your inbox (and spam folder)."
+    },
+    "google": {
+      "waiting": "A Google window opened. Finish signing in there — if you don't see it, your browser may have blocked the pop-up.",
+      "inApp": "Google sign-in doesn't work inside {app}. Use your email below, or open this page in Safari or Chrome to continue with Google."
+    },
+    "legal": {
+      "agree": "By creating an account, you agree to our <links></links>.",
+      "and": "and"
+    },
+    "toast": {
+      "signedInAgain": "You're signed in again",
+      "resumed": "Picking up where you left off.",
+      "retry": "Go ahead and retry what you were doing."
+    },
+    "page": {
+      "title": "Choose a new password",
+      "checking": "Checking your link…",
+      "missingCode": "This link is missing its reset code. Ask for a new one.",
+      "requestNew": "Ask for a new link",
+      "for": "For <b>{email}</b>. You'll be signed in right after.",
+      "newPassword": "New password",
+      "save": "Save and continue"
+    },
+    "errors": {
+      "invalid-email": "That email address looks invalid.",
+      "missing-email": "Enter your email address first.",
+      "missing-password": "Please enter a password.",
+      "weak-password": "Password should be at least 6 characters.",
+      "email-already-in-use": "An account with that email already exists. Please sign in instead.",
+      "account-exists-with-different-credential": "This email is already registered with a different sign-in method. Try that option instead.",
+      "credential-already-in-use": "That account is already linked to another user.",
+      "invalid-credential": "Incorrect email or password.",
+      "wrong-password": "Incorrect email or password.",
+      "user-not-found": "No account found for that email.",
+      "user-disabled": "This account has been disabled.",
+      "too-many-requests": "Too many attempts. Please wait a moment and try again.",
+      "network-request-failed": "Network error. Check your connection and try again.",
+      "popup-blocked": "Your browser blocked the sign-in pop-up. Allow pop-ups and try again.",
+      "requires-recent-login": "Please sign in again to continue.",
+      "operation-not-allowed": "That sign-in method isn't enabled for this project.",
+      "internal-error": "Something went wrong. Please try again.",
+      "expired-action-code": "This reset link has expired. Ask for a new one from the sign-in screen.",
+      "invalid-action-code": "This reset link has already been used or is broken. Ask for a new one.",
+      "disallowed-useragent": "Google doesn't allow signing in from this in-app browser. Use your email, or open this page in Safari or Chrome."
+    }
   }
 }

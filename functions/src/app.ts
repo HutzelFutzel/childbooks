@@ -38,6 +38,7 @@ import { registerGenerationQuoteRoutes } from "./generationQuotes";
 import { registerGuideAnalysisRoutes } from "./guideAnalysis";
 import { registerMigrationRoutes } from "./migration";
 import { registerAuthRoutes } from "./authRoutes";
+import { registerPasswordResetRoutes } from "./passwordReset";
 import { registerAdminRoutes } from "./admin";
 import { registerGdprRoutes } from "./gdpr";
 import { registerGeoRoutes } from "./geo";
@@ -144,6 +145,11 @@ export function createApp(): Express {
   // before the auth guards so visitors can reach it; `attachUser` still ran, so
   // a signed-in sender is identified without requiring a session.
   registerContactRoutes(app);
+
+  // "Forgot password?" — tokenless for the same reason (someone who forgot
+  // their password has no session); App Check + rate limits, and it never says
+  // whether an account exists. See passwordReset.ts.
+  registerPasswordResetRoutes(app);
 
   // Landing-page customer-story translations: a visitor's language asks for the
   // ones still missing. Tokenless like the contact form (rate-limited, accepts

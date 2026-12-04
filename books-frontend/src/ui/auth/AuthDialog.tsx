@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { AlertCircle, BookHeart, Eye, EyeOff, LogIn, MailCheck, Sparkles, UserPlus } from "lucide-react";
+import { AlertCircle, BookHeart, Copy, Eye, EyeOff, LogIn, MailCheck, Smartphone, Sparkles, UserPlus } from "lucide-react";
 import {
-  authErrorMessage,
   hasPendingReauth,
+  inAppBrowserName,
   useAuthStore,
   type AuthDialogOutcome,
   type SignupConsent,
@@ -14,6 +14,7 @@ import { Modal } from "../components/Modal";
 import { legalLinkByRole } from "../../core/config/legal";
 import { PasswordStrength, scorePassword } from "./PasswordStrength";
 import { notify } from "../lib/notify";
+import { AuthIntl, useAuthErrorText, useAuthT } from "./intl";
 
 type Mode = "signin" | "signup" | "reset";
 
@@ -22,13 +23,13 @@ type Mode = "signin" | "signup" | "reset";
  * than prose. Those keys used to be printed verbatim in the warning box — the
  * user literally saw "drawBook" — and, because any reason counted as a
  * "session ended" re-auth, a fresh sign-up was greeted with "You're signed in
- * again". Purposes get their own friendly line and never trigger that toast;
- * anything else is free text (the backend's "your session ended" message).
+ * again". Purposes get their own friendly line (`auth.purpose.*`) and never
+ * trigger that toast; any other reason is the backend's "your session ended".
  */
-const PURPOSE_COPY: Record<string, string> = {
-  drawBook: "Create a free account to draw your book — your story comes with you.",
-  saveBook: "Sign in to save this book to your account.",
-};
+const PURPOSES = new Set(["drawBook", "saveBook"]);
+
+/** Bold runs in catalogue strings (`<b>…</b>`). */
+const bold = (chunks: React.ReactNode) => <span className="font-semibold">{chunks}</span>;
 
 /** Official multicolor Google "G" mark for the sign-in button. */
 function GoogleIcon({ className }: { className?: string }) {
@@ -55,6 +56,16 @@ function GoogleIcon({ className }: { className?: string }) {
 }
 
 export function AuthDialog() {
+  return (
+    <AuthIntl>
+      <AuthDialogBody />
+    </AuthIntl>
+  );
+}
+
+function AuthDialogBody() {
+  const t = useAuthT();
+  const errorText = useAuthErrorText();
   const open = useAuthStore((s) => s.dialogOpen);
   const reason = useAuthStore((s) => s.authDialogReason);
   const forcedMode = useAuthStore((s) => s.authDialogMode);
@@ -75,11 +86,12 @@ export function AuthDialog() {
   const [busy, setBusy] = useState<null | "email" | "google">(null);
   const [error, setError] = useState<string | null>(null);
   const [resetSentTo, setResetSentTo] = useState<string | null>(null);
+  // Read once per mount: the user agent doesn't change.
+  const [inApp] = useState(inAppBrowserName);
 
-  const purposeCopy = reason ? PURPOSE_COPY[reason] : undefined;
+  const purpose = reason && PURPOSES.has(reason) ? reason : null;
   /** A real "your session ended" re-auth, as opposed to a purpose key. */
-  const isSessionReauth = Boolean(reason) && !purposeCopy;
-
+  const isSessionReauth = Boolean(reason) && !purpose;
   const termsLink = legalLinkByRole(legal, "terms");
   const privacyLink = legalLinkByRole(legal, "privacy");
   const consent = (): SignupConsent => ({
@@ -139,8 +151,8 @@ export function AuthDialog() {
       // so the user has nothing to retry.
       const autoResume = hasPendingReauth();
       close("signedIn");
-      if (autoResume) notify.success("You're signed in again", "Picking up where you left off.");
-      else if (resumed) notify.success("You're signed in again", "Go ahead and retry what you were doing.");
+      if (autoResume) notify.success(t("toast.signedInAgain"), t("toast.resumed"));
+      else if (resumed) notify.success(t("toast.signedInAgain"), t("toast.retry"));
     } catch (err) {
       const code = (err as { code?: string })?.code ?? "";
       // Trying to sign up with an existing email → guide them to sign in.
@@ -151,7 +163,9 @@ export function AuthDialog() {
       ) {
         setMode("signin");
       }
-      setError(authErrorMessage(err));
+      // Closing the Google window is a choice, not an error.
+      if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request") return;
+      setError(errorText(err));
     } finally {
       setBusy(null);
     }
@@ -167,7 +181,7 @@ export function AuthDialog() {
       return;
     }
     if (mode === "signup" && scorePassword(password) === 0) {
-      setError("Password should be at least 6 characters.");
+      setError(t("errors.weak-password"));
       return;
     }
     void run("email", () =>
@@ -185,7 +199,7 @@ export function AuthDialog() {
       const code = (err as { code?: string })?.code ?? "";
       // Don't reveal whether an account exists for this address.
       if (code === "auth/user-not-found") setResetSentTo(address);
-      else setError(authErrorMessage(err));
+      else setError(errorText(err));
     } finally {
       setBusy(null);
     }
@@ -195,18 +209,25 @@ export function AuthDialog() {
   // an existing user signing in with Google must not have prefs re-recorded.
   const googleConsent = () => (mode === "signup" || isGuest ? consent() : undefined);
 
+  const copyLink = () => {
+    void navigator.clipboard
+      ?.writeText(window.location.href)
+      .then(() => notify.success(t("actions.copied")))
+      .catch(() => undefined);
+  };
+
   return (
     <Modal
       open={open}
       onClose={() => close()}
       title={
         mode === "reset"
-          ? "Reset your password"
+          ? t("title.reset")
           : mode === "signin"
-            ? "Sign in"
+            ? t("title.signin")
             : isGuest
-              ? "Keep your storybook"
-              : "Create account"
+              ? t("title.keep")
+              : t("title.signup")
       }
       size="max-w-md"
     >
@@ -216,14 +237,17 @@ export function AuthDialog() {
         <div className="mb-4 space-y-1.5 rounded-2xl bg-brand-50 px-4 py-3 text-sm text-ink-700">
           <p className="flex items-center gap-2">
             <BookHeart className="size-4 shrink-0 text-brand-600" />
-            Your storybook and Sparks come with you — nothing is lost.
+            {t("pitch.keep")}
           </p>
           {signupBonus > 0 && (
             <p className="flex items-center gap-2">
               <Sparkles className="size-4 shrink-0 text-magic-500" />
               <span>
-                Get <span className="font-semibold text-brand-700">+{signupBonus} ✦</span> instantly
-                {verifyBonus > 0 && <> — and +{verifyBonus} ✦ more when you verify your email</>}.
+                {t.rich(verifyBonus > 0 ? "pitch.bonusVerify" : "pitch.bonus", {
+                  signup: signupBonus,
+                  verify: verifyBonus,
+                  b: (chunks) => <span className="font-semibold text-brand-700">{chunks}</span>,
+                })}
               </span>
             </p>
           )}
@@ -233,19 +257,19 @@ export function AuthDialog() {
       {!error && isSessionReauth && mode !== "reset" && (
         <div className="mb-4 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-800">
           <AlertCircle className="mt-0.5 size-4 shrink-0" />
-          <span>{reason}</span>
+          <span>{t("sessionEnded")}</span>
         </div>
       )}
 
       {/* Purpose line — skipped for a guest signing up, whose pitch box above
           already says the same thing. */}
-      {!error && purposeCopy && !(mode === "signup" && isGuest) && mode !== "reset" && (
-        <p className="mb-4 text-sm text-ink-600">{purposeCopy}</p>
+      {!error && purpose && !(mode === "signup" && isGuest) && mode !== "reset" && (
+        <p className="mb-4 text-sm text-ink-600">{t(`purpose.${purpose}`)}</p>
       )}
 
       {mode === "reset" && !resetSentTo && (
         <p className="mb-4 text-sm text-ink-600">
-          Enter the email you signed up with and we&apos;ll send you a link to choose a new password.
+          {t("reset.intro")}
         </p>
       )}
 
@@ -255,10 +279,7 @@ export function AuthDialog() {
           className="mb-4 flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-sm text-emerald-800"
         >
           <MailCheck className="mt-0.5 size-4 shrink-0" />
-          <span>
-            If an account exists for <span className="font-semibold">{resetSentTo}</span>, a reset link is on its
-            way. Check your inbox (and spam folder).
-          </span>
+          <span>{t.rich("reset.sent", { email: resetSentTo, b: bold })}</span>
         </div>
       )}
 
@@ -273,7 +294,7 @@ export function AuthDialog() {
       )}
 
       <form onSubmit={submitEmail} className="space-y-4">
-        <Field label="Email">
+        <Field label={t("fields.email")}>
           <Input
             type="email"
             value={email}
@@ -281,13 +302,13 @@ export function AuthDialog() {
               setEmail(e.target.value);
               if (error) setError(null);
             }}
-            placeholder="you@example.com"
+            placeholder={t("fields.emailPlaceholder")}
             autoComplete="email"
             required
           />
         </Field>
         {mode !== "reset" && (
-          <Field label="Password">
+          <Field label={t("fields.password")}>
             <div className="relative">
               <Input
                 type={showPassword ? "text" : "password"}
@@ -305,7 +326,7 @@ export function AuthDialog() {
               <button
                 type="button"
                 onClick={() => setShowPassword((v) => !v)}
-                aria-label={showPassword ? "Hide password" : "Show password"}
+                aria-label={showPassword ? t("fields.hide") : t("fields.show")}
                 aria-pressed={showPassword}
                 className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-xl2 text-ink-400 transition hover:text-ink-700 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand-400"
               >
@@ -320,7 +341,7 @@ export function AuthDialog() {
                   onClick={() => switchMode("reset")}
                   className="text-xs font-medium text-brand-600 hover:underline"
                 >
-                  Forgot password?
+                  {t("actions.forgot")}
                 </button>
               </div>
             )}
@@ -335,9 +356,7 @@ export function AuthDialog() {
               onChange={(e) => setMarketingOptIn(e.target.checked)}
               className="mt-0.5 size-4 rounded border-ink-300 text-brand-600 focus:ring-brand-400"
             />
-            <span>
-              Send me occasional product news and tips. You can unsubscribe anytime. (Optional)
-            </span>
+            <span>{t("marketing")}</span>
           </label>
         )}
 
@@ -357,12 +376,12 @@ export function AuthDialog() {
           }
         >
           {mode === "signin"
-            ? "Sign in"
+            ? t("actions.signin")
             : mode === "reset"
               ? resetSentTo
-                ? "Send again"
-                : "Send reset link"
-              : "Create free account"}
+                ? t("actions.sendAgain")
+                : t("actions.sendReset")
+              : t("actions.signup")}
         </Button>
       </form>
 
@@ -373,54 +392,77 @@ export function AuthDialog() {
             className="font-medium text-brand-600 hover:underline"
             onClick={() => switchMode("signin")}
           >
-            Back to sign in
+            {t("actions.backToSignin")}
           </button>
         </p>
       ) : (
         <>
           <div className="my-4 flex items-center gap-3 text-xs text-ink-400">
-            <span className="h-px flex-1 bg-ink-200" /> or <span className="h-px flex-1 bg-ink-200" />
+            <span className="h-px flex-1 bg-ink-200" /> {t("or")} <span className="h-px flex-1 bg-ink-200" />
           </div>
 
-          <div className="space-y-2">
-            <Button
-              variant="secondary"
-              className="w-full"
-              loading={busy === "google"}
-              disabled={busy === "email"}
-              leftIcon={<GoogleIcon className="size-4" />}
-              onClick={() => void run("google", () => signInGoogle(googleConsent()))}
-            >
-              Continue with Google
-            </Button>
-          </div>
+          {inApp ? (
+            // Google refuses in-app web views outright, so the button would only
+            // fail. Say why and offer the two ways that do work.
+            <div className="space-y-2 rounded-xl border border-ink-200 bg-ink-50/60 px-3 py-2.5 text-sm text-ink-700">
+              <p className="flex items-start gap-2">
+                <Smartphone className="mt-0.5 size-4 shrink-0 text-ink-500" />
+                <span>{t("google.inApp", { app: inApp })}</span>
+              </p>
+              <Button size="sm" variant="secondary" leftIcon={<Copy className="size-3.5" />} onClick={copyLink}>
+                {t("actions.copyLink")}
+              </Button>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <Button
+                variant="secondary"
+                className="w-full"
+                loading={busy === "google"}
+                disabled={busy === "email"}
+                leftIcon={<GoogleIcon className="size-4" />}
+                onClick={() => void run("google", () => signInGoogle(googleConsent()))}
+              >
+                {t("actions.google")}
+              </Button>
+              {busy === "google" && (
+                <p role="status" className="text-center text-xs leading-relaxed text-ink-500">
+                  {t("google.waiting")}
+                </p>
+              )}
+            </div>
+          )}
 
           {mode === "signup" && (termsLink || privacyLink) && (
             <p className="mt-4 text-center text-[11px] leading-relaxed text-ink-400">
-              By creating an account, you agree to our{" "}
-              {termsLink && (
-                <a href={termsLink.url} target="_blank" rel="noreferrer" className="underline hover:text-ink-600">
-                  {termsLink.label}
-                </a>
-              )}
-              {termsLink && privacyLink && " and "}
-              {privacyLink && (
-                <a href={privacyLink.url} target="_blank" rel="noreferrer" className="underline hover:text-ink-600">
-                  {privacyLink.label}
-                </a>
-              )}
-              .
+              {t.rich("legal.agree", {
+                links: () => (
+                  <>
+                    {termsLink && (
+                      <a href={termsLink.url} target="_blank" rel="noreferrer" className="underline hover:text-ink-600">
+                        {termsLink.label}
+                      </a>
+                    )}
+                    {termsLink && privacyLink && ` ${t("legal.and")} `}
+                    {privacyLink && (
+                      <a href={privacyLink.url} target="_blank" rel="noreferrer" className="underline hover:text-ink-600">
+                        {privacyLink.label}
+                      </a>
+                    )}
+                  </>
+                ),
+              })}
             </p>
           )}
 
           <p className="mt-4 text-center text-sm text-ink-500">
-            {mode === "signin" ? "Don't have an account?" : "Already have an account?"}{" "}
+            {mode === "signin" ? t("switch.noAccount") : t("switch.haveAccount")}{" "}
             <button
               type="button"
               className="font-medium text-brand-600 hover:underline"
               onClick={() => switchMode(mode === "signin" ? "signup" : "signin")}
             >
-              {mode === "signin" ? "Create one" : "Sign in"}
+              {mode === "signin" ? t("actions.createOne") : t("actions.signin")}
             </button>
           </p>
         </>

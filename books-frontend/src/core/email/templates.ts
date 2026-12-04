@@ -632,6 +632,22 @@ export const RENDERERS: { [Id in keyof EmailTemplateVarsMap]: TemplateRenderer<I
     } invited you to help run the ${ctx.brand.brandName} admin dashboard.\n\nSet your password: ${vars.setPasswordUrl}\n\nDidn't expect this? You can safely ignore this email.`;
     return assemble(ctx, subject, "You've been invited to the admin dashboard", body, text);
   },
+
+  password_reset: (vars, ctx) => {
+    const subject = `Reset your ${ctx.brand.brandName} password`;
+    const body = [
+      heading("Choose a new password", ctx.brand),
+      paragraph(
+        `${greeting(vars.name)} someone (hopefully you) asked to reset the password for your ${escapeHtml(
+          ctx.brand.brandName,
+        )} account. Your books and Sparks are safe either way.`,
+      ),
+      button("Choose a new password", vars.resetUrl, ctx.brand),
+      paragraph("The link works once and expires in an hour. Didn't ask for this? Ignore this email: your password stays as it is."),
+    ].join("\n");
+    const text = `${greeting(vars.name)}\n\nSomeone (hopefully you) asked to reset the password for your ${ctx.brand.brandName} account.\n\nChoose a new password: ${vars.resetUrl}\n\nThe link works once and expires in an hour. Didn't ask for this? Ignore this email: your password stays as it is.`;
+    return assemble(ctx, subject, "Choose a new password for your account", body, text);
+  },
 };
 
 /** Re-export for callers that only need the token helper (subject overrides). */

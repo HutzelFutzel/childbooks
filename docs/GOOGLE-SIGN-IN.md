@@ -1,0 +1,41 @@
+# Google sign-in: popup, redirect and in-app browsers
+
+How "Continue with Google" behaves, and the one-time setup the redirect
+fallback still needs.
+
+## What the app does
+
+1. **Popup first** (`signInWithPopup` / `linkWithPopup`), opened in the same
+   turn as the click so browsers don't block it. While it's open the dialog
+   says "A Google window opened…", so a popup hidden behind the tab isn't a
+   dead end.
+2. **Redirect when the popup is blocked** (`auth/popup-blocked`): the page goes
+   to Google and back (`signInWithRedirect` / `linkWithRedirect`). Consent from
+   the dialog survives the trip in `sessionStorage`, and
+   `completeGoogleRedirect` in `state/authStore.ts` finishes the job on return
+   (welcome email, or draft migration if the Google account already exists).
+3. **In-app browsers** (Instagram, Facebook, TikTok, …): Google blocks sign-in
+   from these web views entirely (`disallowed_useragent`), popup and redirect
+   alike. The dialog hides the Google button there, explains why, and offers
+   "Copy link" so the visitor can open the page in Safari or Chrome. Email
+   sign-up works normally.
+
+## One-time setup for the redirect fallback
+
+Safari (and every browser that partitions third-party storage) only completes
+a redirect sign-in when the auth domain is **the site's own domain**. Today it
+is `childbook-60f89.firebaseapp.com`, so the fallback works in Chrome but not
+reliably in Safari until these steps are done:
+
+1. `next.config.ts` already proxies `/__/auth/*` and `/__/firebase/init.json`
+   to the firebaseapp.com host. Nothing to do.
+2. Google Cloud console → APIs & Services → Credentials → the OAuth web client
+   Firebase uses → **Authorized redirect URIs**: add
+   `https://childbook.studio/__/auth/handler`.
+3. Firebase console → Authentication → Settings → **Authorized domains**:
+   make sure `childbook.studio` is listed.
+4. `apphosting.yaml`: set `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN` to
+   `childbook.studio` and deploy.
+
+Order matters: do 2 and 3 before 4, or Google sign-in breaks for everyone
+until they're done. The popup keeps working either way.

@@ -43,6 +43,7 @@ export const EMAIL_TEMPLATE_IDS = [
   "affiliate_application_ack",
   "policy_update",
   "admin_invite",
+  "password_reset",
 ] as const;
 
 export type EmailTemplateId = (typeof EMAIL_TEMPLATE_IDS)[number];
@@ -266,6 +267,13 @@ export interface EmailTemplateVarsMap {
    * actually see afterward).
    */
   admin_invite: { inviterName?: string; setPasswordUrl: string };
+  /**
+   * "Forgot password?" from the sign-in dialog. Carries a link to our own
+   * reset page (`/reset-password`), built from a Firebase password-reset
+   * action code generated server-side — so the whole flow stays on-brand
+   * instead of landing on Firebase's generic hosted page.
+   */
+  password_reset: { name?: string; resetUrl: string };
 }
 
 export type EmailTemplateVars<Id extends EmailTemplateId> = EmailTemplateVarsMap[Id];

@@ -299,6 +299,19 @@ export const EMAIL_TEMPLATE_REGISTRY: Registry = {
       setPasswordUrl: "https://childbook.studio/studio?mode=resetPassword&oobCode=example",
     },
   },
+  password_reset: {
+    id: "password_reset",
+    label: "Password reset",
+    description:
+      "Sent when someone taps \"Forgot password?\" in the sign-in dialog. Carries a one-time link to the " +
+      "branded reset page. If this is disabled, the studio falls back to Firebase's plain reset email.",
+    category: "transactional",
+    defaultSenderKey: "default",
+    sample: {
+      name: "Alex",
+      resetUrl: "https://childbook.studio/reset-password?oobCode=example",
+    },
+  },
 };
 
 /** Ordered list of template metadata (drives the admin list). */
