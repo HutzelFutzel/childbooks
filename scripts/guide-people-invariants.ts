@@ -20,8 +20,8 @@ import { resolvePerson } from "../books-frontend/src/core/guide/agent/resolve";
 import { castWithAlias } from "../books-frontend/src/core/guide/aliases";
 import { DEFAULT_GUIDE_COPY, GUIDE_COPY_HELP } from "../books-frontend/src/core/guide/copy";
 import { isKinWord, kinRole } from "../books-frontend/src/core/guide/kinship";
-import { joinLook } from "../books-frontend/src/core/guide/lookNotes";
-import { portraitPrompt } from "../books-frontend/src/core/guide/portrait";
+import { joinLook, withoutStackedStoryGuesses } from "../books-frontend/src/core/guide/lookNotes";
+import { portraitInputs, portraitPrompt, portraitReferencePlan, withPortrait } from "../books-frontend/src/core/guide/portrait";
 import { createDefaultPromptsConfig } from "../books-frontend/src/core/prompts/registry";
 import { claimsUnsavedPeople, likelyPeople } from "../books-frontend/src/core/guide/mentions";
 import { applyGuidePatch, guidePatchContext } from "../books-frontend/src/core/guide/patch";
@@ -232,6 +232,27 @@ const castOfBook = (project: Project, name: string): StoryCastMember | undefined
   check(corrected.kind === "write" && castOfBook((corrected as { project: Project }).project, "Amira")?.gender === "male", "setPersonGender did not change the gender.");
   const dogGender = GUIDE_COMMANDS.setPersonGender.run(book([member("d", "Rex", { kind: "animal", species: "dog" })]), { person: "Rex", gender: "male" }, ctx);
   check(dogGender.kind === "noop", "A dog was given a person's gender.");
+
+  // Books from before the fix hold the story's guess with the family's words joined on: the guess goes.
+  const guess = "A human toddler with warm brown skin, big dark-brown eyes, and short curly black hair. He wears a sunny yellow T-shirt under teal overalls and small red sneakers.";
+  const stacked = book([
+    member("n", "Nile", { age: 2, appearance: `${guess}; light brown short hair, big green/brown eyes, and pale skin tone`, lookSource: "describe", appearanceFromStory: false }),
+    member("m", "Mama", { appearance: "long brown hair; blue eyes", lookSource: "describe", appearanceFromStory: false }),
+    member("s", "Sam", { appearance: guess, appearanceFromStory: true }),
+  ]);
+  const healed = withoutStackedStoryGuesses(stacked);
+  check(castOfBook(healed, "Nile")?.appearance === "light brown short hair, big green/brown eyes, and pale skin tone", `A stacked story guess was not taken off: "${castOfBook(healed, "Nile")?.appearance}".`);
+  check(castOfBook(healed, "Mama")?.appearance === "long brown hair; blue eyes", "The family's own look lost a part.");
+  check(castOfBook(healed, "Sam")?.appearance === guess, "A story look nobody replaced was removed.");
+  check(withoutStackedStoryGuesses(healed) === healed, "Repairing a repaired book changed it.");
+
+  // A redraw after the look was described anew does not keep the old picture as the identity.
+  const before = book([member("n", "Nile", { age: 2, appearance: "curly black hair", lookSource: "describe", appearanceFromStory: false })]);
+  const drawnNile = withPortrait(before, { blobId: "p1", mimeType: "image/png", createdAt: 1, inputs: portraitInputs(before, castOfBook(before, "Nile")!) }).project;
+  const changedLook = { ...drawnNile, config: { ...drawnNile.config, storyBrief: { ...briefOf(drawnNile.config), cast: [member("n", "Nile", { age: 2, appearance: "light brown hair, pale skin", lookSource: "describe", appearanceFromStory: false })] } } };
+  check(portraitReferencePlan(changedLook, castOfBook(changedLook, "Nile")!).existing.length === 0, "A redraw for a newly described look kept the old portrait as the identity.");
+  const olderNile = { ...drawnNile, config: { ...drawnNile.config, storyBrief: { ...briefOf(drawnNile.config), cast: [member("n", "Nile", { age: 4, appearance: "curly black hair", lookSource: "describe", appearanceFromStory: false })] } } };
+  check(portraitReferencePlan(olderNile, castOfBook(olderNile, "Nile")!).existing.length === 1, "An older Nile with the same look lost his portrait as the identity.");
 
   const named = book([member("w", "We")]);
   const toWe = GUIDE_COMMANDS.describePerson.run(named, { person: "We", look: "red hat" }, ctx);

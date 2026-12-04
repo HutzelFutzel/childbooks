@@ -85,7 +85,10 @@ export function portraitReferencePlan(project: Project, member: StoryCastMember)
     portrait &&
     !portraitIsCurrent(project, portrait) &&
     // A different kind of being is drawn anew; an older or younger one keeps the look of this picture.
-    !beingChanged(project, member.id)
+    !beingChanged(project, member.id) &&
+    // So is a person whose look the family has described since: the old picture shows the old look,
+    // and given as the identity to keep, it wins over the words ("pale skin" drawn brown again).
+    !describedLookChanged(project, member, portrait)
       ? [{
           blobId: portrait.blobId,
           mimeType: portrait.mimeType,
@@ -106,6 +109,25 @@ export function portraitReferencePlan(project: Project, member: StoryCastMember)
     hasStyle: all.length > 0 || Boolean(project.config.artStyle?.generationReference),
     sharesStyle: all.some((art) => subjectIds.has(art.blobId)),
   };
+}
+
+/** The described look a sourceKey carries: its appearance, or "" when it was drawn from none. */
+function describedLookOf(sourceKey: string): string {
+  try {
+    const parts = JSON.parse(sourceKey) as unknown[];
+    const look = parts.find(
+      (part): part is { appearance: string } =>
+        Boolean(part) && typeof part === "object" && typeof (part as { appearance?: unknown }).appearance === "string",
+    );
+    return look?.appearance ?? "";
+  } catch {
+    return "";
+  }
+}
+
+/** Whether the words this person is drawn from changed after this portrait was drawn. */
+function describedLookChanged(project: Project, member: StoryCastMember, portrait: PortraitImage): boolean {
+  return describedLookOf(portraitInputs(project, member).sourceKey) !== describedLookOf(portrait.inputs.sourceKey);
 }
 
 export function portraitReferenceCount(project: Project, member: StoryCastMember): number {

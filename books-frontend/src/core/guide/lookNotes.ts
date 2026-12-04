@@ -9,6 +9,7 @@
  * shorter one it contains.
  */
 import type { Project, StoryCastMember } from "../types";
+import { briefOf } from "../story/brief";
 import { withMemberChanges, withPersonAsk } from "./agent/commands/shared";
 import { lookSourceOf } from "./portrait";
 
@@ -94,4 +95,36 @@ export function attachLook(project: Project, member: StoryCastMember, look: stri
           appearanceFromStory: false,
         };
   return withPersonAsk(withMemberChanges(project, member.id, changes), member.id, "look");
+}
+
+/**
+ * A story analysis guess, by its shape: it names the kind of being first ("A human
+ * toddler with…"), runs to two or more full sentences and ends with a period. What
+ * a family types into the chat is a phrase or a line, not this.
+ */
+function readsLikeStoryGuess(text: string): boolean {
+  const sentences = text.split(/(?<=[.!?])\s+/).filter(Boolean);
+  return /^An?\s+\p{L}/u.test(text) && /[.!?]$/.test(text) && sentences.length >= 2 && text.length >= 140;
+}
+
+/**
+ * Books written before the family's look replaced the story's guess (see
+ * `attachLook`) hold both: "A human toddler with warm brown skin… .; light brown
+ * short hair, … pale skin tone". The portrait drew the guess. The guess is taken
+ * off and only the family's words are kept; their portraits go out of date and
+ * are drawn again from those words. Idempotent, and the same book back when no
+ * plate holds such a pair.
+ */
+export function withoutStackedStoryGuesses(project: Project): Project {
+  const brief = briefOf(project.config);
+  const cast = brief.cast ?? [];
+  let changed = false;
+  const next = cast.map((member) => {
+    if (member.appearanceFromStory || member.lookSource !== "describe") return member;
+    const parts = (member.appearance ?? "").split(";").map((part) => part.trim()).filter(Boolean);
+    if (parts.length < 2 || !readsLikeStoryGuess(parts[0]!)) return member;
+    changed = true;
+    return { ...member, appearance: parts.slice(1).join("; ") };
+  });
+  return changed ? { ...project, config: { ...project.config, storyBrief: { ...brief, cast: next } } } : project;
 }
