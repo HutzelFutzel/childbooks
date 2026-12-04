@@ -28,6 +28,8 @@ import { StyleLockBadge, StyleLockNote } from "./StyleLock";
 import { useStudioPanelStore } from "./studioPanelStore";
 import { useStudio } from "./StudioContext";
 import { usePageIllustration } from "./usePageIllustration";
+import { useDrawLock } from "../../state/drawLockState";
+import { DrawLockNote } from "../guide/book/DrawLockVoice";
 
 const SCENE_PLACEHOLDER = "Arthur finds a glowing lantern at the back of the cave";
 const WORDS_PLACEHOLDER = "The words that are printed on this page";
@@ -50,6 +52,9 @@ function PageCardBody({ spread }: { spread: ScreenplaySpread }) {
   const pageId = spread.id;
   const illo = usePageIllustration(pageId);
   const drawPage = useChatStudio((s) => s.drawPage);
+  // While this page is being drawn, what it shows can't change; its words can.
+  const lock = useDrawLock({ kind: "pictureOf", unitId: pageId });
+  const locked = Boolean(lock);
 
   const noPicture = hasNoPicture(spread);
   const drawn = Boolean(illo.cursor);
@@ -139,17 +144,21 @@ function PageCardBody({ spread }: { spread: ScreenplaySpread }) {
     <div className="space-y-4 p-4">
       <StyleLockBadge project={project} />
 
+      <DrawLockNote reason={lock} />
+
       <div role="group" aria-label="Picture" className="grid grid-cols-2 gap-1 rounded-xl bg-ink-50 p-1">
         <Choice
           active={!noPicture}
           icon={<ImageIcon className="size-3.5" />}
           label="Picture"
+          disabled={locked}
           onClick={() => noPicture && editPagePicture(pageId, true)}
         />
         <Choice
           active={noPicture}
           icon={<ImageOff className="size-3.5" />}
           label="No picture"
+          disabled={locked}
           onClick={() => !noPicture && editPagePicture(pageId, false)}
         />
       </div>
@@ -176,6 +185,7 @@ function PageCardBody({ spread }: { spread: ScreenplaySpread }) {
             variant="secondary"
             className="w-full"
             leftIcon={<ImageIcon className="size-4" />}
+            disabled={locked}
             onClick={() => editPagePicture(pageId, true)}
           >
             {earlier ? "Put the picture back" : "Add a picture"}
@@ -196,7 +206,7 @@ function PageCardBody({ spread }: { spread: ScreenplaySpread }) {
               <button
                 type="button"
                 onClick={() => void suggest()}
-                disabled={suggesting || !(words.value.trim() || scene.value.trim() || spread.text.trim())}
+                disabled={locked || suggesting || !(words.value.trim() || scene.value.trim() || spread.text.trim())}
                 className="inline-flex min-h-7 items-center gap-1 rounded-md px-1.5 text-[11px] font-medium text-brand-700 transition hover:bg-brand-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 disabled:pointer-events-none disabled:opacity-40"
                 title="Free. Reads the words and the pages around this one."
               >
@@ -208,6 +218,8 @@ function PageCardBody({ spread }: { spread: ScreenplaySpread }) {
               <Textarea
                 id={`scene-${pageId}`}
                 rows={3}
+                readOnly={locked}
+                aria-readonly={locked}
                 value={scene.value}
                 onChange={(event) => scene.onChange(event.target.value)}
                 onFocus={scene.onFocus}
@@ -229,9 +241,10 @@ function PageCardBody({ spread }: { spread: ScreenplaySpread }) {
                     key={anchor.id}
                     type="button"
                     aria-pressed={here.has(anchor.id)}
+                    disabled={locked}
                     onClick={() => toggle(anchor.id)}
                     className={cn(
-                      "min-h-8 rounded-full px-3 text-xs font-medium ring-1 ring-inset transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400",
+                      "min-h-8 rounded-full px-3 text-xs font-medium ring-1 ring-inset transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 disabled:cursor-not-allowed disabled:opacity-60",
                       here.has(anchor.id)
                         ? "bg-brand-50 text-brand-700 ring-brand-300"
                         : "bg-white text-ink-500 ring-ink-200 hover:bg-ink-50",
@@ -274,6 +287,7 @@ function PageCardBody({ spread }: { spread: ScreenplaySpread }) {
                 <Field label="What should change?">
                   <Textarea
                     rows={2}
+                    readOnly={locked}
                     value={illo.edit}
                     onChange={(event) => illo.setEdit(event.target.value)}
                     placeholder="Arthur's hat is red, or: a new picture at night"
@@ -293,7 +307,7 @@ function PageCardBody({ spread }: { spread: ScreenplaySpread }) {
               className="w-full"
               leftIcon={<Wand2 className="size-4" />}
               loading={illo.generating}
-              disabled={!hasDescription}
+              disabled={!hasDescription || locked}
               onClick={draw}
             >
               {!drawn ? "Draw this page" : keepsPicture ? "Change the picture" : "Draw a new picture"}
@@ -315,20 +329,23 @@ function Choice({
   active,
   icon,
   label,
+  disabled,
   onClick,
 }: {
   active: boolean;
   icon: React.ReactNode;
   label: string;
+  disabled?: boolean;
   onClick: () => void;
 }) {
   return (
     <button
       type="button"
       aria-pressed={active}
+      disabled={disabled}
       onClick={onClick}
       className={cn(
-        "flex min-h-9 items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400",
+        "flex min-h-9 items-center justify-center gap-1.5 rounded-lg text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 disabled:cursor-not-allowed disabled:opacity-60",
         active ? "bg-white text-ink-800 shadow-sm" : "text-ink-500 hover:text-ink-700",
       )}
     >

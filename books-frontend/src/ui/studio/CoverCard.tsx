@@ -25,6 +25,8 @@ import { StyleLockBadge, StyleLockNote } from "./StyleLock";
 import { useStudio } from "./StudioContext";
 import { useStudioPanelStore } from "./studioPanelStore";
 import { usePageIllustration } from "./usePageIllustration";
+import { useDrawLock } from "../../state/drawLockState";
+import { DrawLockNote } from "../guide/book/DrawLockVoice";
 
 const SCENE_PLACEHOLDER = "Arthur under a glowing moon; warm night colors; curious, not scared";
 
@@ -49,6 +51,10 @@ function CoverCardBody({ coverId, spec }: { coverId: string; spec: CoverSpec }) 
   const drawn = Boolean(illo.cursor);
   const lines = coverLinesOf(project);
   const drift = isBack ? null : coverTextDrift(project, COVER_FRONT_ID);
+  // While this cover is being drawn, what it shows can't change, nor words painted into it.
+  const lock = useDrawLock({ kind: "pictureOf", unitId: coverId });
+  const wordsLock = useDrawLock(isBack ? null : { kind: "coverWords" });
+  const locked = Boolean(lock);
 
   const title = useBufferedText(lines.title, editCoverTitle);
   const subtitle = useBufferedText(lines.subtitle, (value) => editCoverLine("subtitle", value));
@@ -102,6 +108,8 @@ function CoverCardBody({ coverId, spec }: { coverId: string; spec: CoverSpec }) 
     <div className="space-y-4 p-4">
       <StyleLockBadge project={project} />
 
+      <DrawLockNote reason={lock ?? wordsLock} />
+
       {isBack ? (
         <Field label="Words">
           <Textarea
@@ -120,6 +128,7 @@ function CoverCardBody({ coverId, spec }: { coverId: string; spec: CoverSpec }) 
             <Input
               ref={titleField}
               value={title.value}
+              readOnly={Boolean(wordsLock)}
               onChange={(event) => title.onChange(event.target.value)}
               onFocus={title.onFocus}
               onBlur={title.onBlur}
@@ -129,6 +138,7 @@ function CoverCardBody({ coverId, spec }: { coverId: string; spec: CoverSpec }) 
           <Field label="Subtitle">
             <Input
               value={subtitle.value}
+              readOnly={Boolean(wordsLock)}
               onChange={(event) => subtitle.onChange(event.target.value)}
               onFocus={subtitle.onFocus}
               onBlur={subtitle.onBlur}
@@ -138,6 +148,7 @@ function CoverCardBody({ coverId, spec }: { coverId: string; spec: CoverSpec }) 
           <Field label="Author">
             <Input
               value={author.value}
+              readOnly={Boolean(wordsLock)}
               onChange={(event) => author.onChange(event.target.value)}
               onFocus={author.onFocus}
               onBlur={author.onBlur}
@@ -160,6 +171,7 @@ function CoverCardBody({ coverId, spec }: { coverId: string; spec: CoverSpec }) 
         <Textarea
           id={`scene-${coverId}`}
           rows={3}
+          readOnly={locked}
           value={scene.value}
           onChange={(event) => scene.onChange(event.target.value)}
           onFocus={scene.onFocus}
@@ -180,9 +192,10 @@ function CoverCardBody({ coverId, spec }: { coverId: string; spec: CoverSpec }) 
                 key={anchor.id}
                 type="button"
                 aria-pressed={here.has(anchor.id)}
+                disabled={locked}
                 onClick={() => toggle(anchor.id)}
                 className={cn(
-                  "min-h-8 rounded-full px-3 text-xs font-medium ring-1 ring-inset transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400",
+                  "min-h-8 rounded-full px-3 text-xs font-medium ring-1 ring-inset transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 disabled:cursor-not-allowed disabled:opacity-60",
                   here.has(anchor.id)
                     ? "bg-brand-50 text-brand-700 ring-brand-300"
                     : "bg-white text-ink-500 ring-ink-200 hover:bg-ink-50",
@@ -207,6 +220,7 @@ function CoverCardBody({ coverId, spec }: { coverId: string; spec: CoverSpec }) 
             <Field label="What should change?">
               <Textarea
                 rows={2}
+                readOnly={locked}
                 value={illo.edit}
                 onChange={(event) => illo.setEdit(event.target.value)}
                 placeholder="Arthur's hat is red, or: a new picture at night"
@@ -220,7 +234,7 @@ function CoverCardBody({ coverId, spec }: { coverId: string; spec: CoverSpec }) 
           </div>
         ) : null}
 
-        <Button className="w-full" leftIcon={<Wand2 className="size-4" />} loading={illo.generating} onClick={draw}>
+        <Button className="w-full" leftIcon={<Wand2 className="size-4" />} loading={illo.generating} disabled={locked} onClick={draw}>
           {!drawn ? "Draw the cover" : keepsPicture ? "Change the picture" : "Draw a new picture"}
           <SparkEstimateCost range={range} action="coverIllustration" />
         </Button>

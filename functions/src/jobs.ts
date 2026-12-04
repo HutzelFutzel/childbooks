@@ -127,6 +127,8 @@ import {
   hasSourceArt,
 } from "../../books-frontend/src/core/book/sourceArt";
 import { spreadsById } from "../../books-frontend/src/core/book/units";
+import { interiorUnitIds } from "../../books-frontend/src/core/book/pageRefs";
+import { orderTasksForDispatch } from "../../books-frontend/src/core/jobs/dispatchOrder";
 import { DISPATCH_KEY } from "../../books-frontend/src/core/config/latencyStats";
 import type { ImageActionId } from "../../books-frontend/src/core/ai/actions";
 import type { CostSampleKind } from "../../books-frontend/src/core/config/imageCostStats";
@@ -567,7 +569,36 @@ async function enqueueTasks(
   // is dispatched ahead of the pages queued behind it.
   const first = taskIds.filter((taskId) => taskId === COVER_FRONT_ID);
   if (first.length > 0) await Promise.all(first.map(send));
-  await Promise.all(taskIds.filter((taskId) => taskId !== COVER_FRONT_ID).map(send));
+  // The rest in the order given (`dispatchOrderOf`), a few at a time: the queue
+  // dispatches roughly in the order it receives, and the fleet only draws so
+  // many at once, so what is sent first is what the reader sees first.
+  const rest = taskIds.filter((taskId) => taskId !== COVER_FRONT_ID);
+  for (let i = 0; i < rest.length; i += ENQUEUE_CHUNK) {
+    await Promise.all(rest.slice(i, i + ENQUEUE_CHUNK).map(send));
+  }
+}
+
+/** Tasks sent to the queue together; chunks go one after another to keep the order. */
+const ENQUEUE_CHUNK = 4;
+
+/**
+ * Put ids in the order the reader should see them drawn: front cover, pages in
+ * book order with each sheet just before the first picture drawn from it, back
+ * cover last (`core/jobs/dispatchOrder`). Jobs without a book keep their order.
+ */
+function dispatchOrderOf(job: AnyJob, ids: string[], dependsMap?: Map<string, string[]>): string[] {
+  const project = (job as { project?: Project }).project;
+  if (!project?.screenplay || ids.length < 2) return ids;
+  try {
+    const deps = dependsMap ?? buildDependsOn(job);
+    return orderTasksForDispatch(ids, {
+      pageOrder: interiorUnitIds(project),
+      sheetsFor: (id) => deps.get(id) ?? [],
+    });
+  } catch (err) {
+    logger.warn("[fan] dispatch order failed; sending as listed", { err: String(err) });
+    return ids;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -871,7 +902,8 @@ async function expandJob(ref: DocumentReference, uid: string, job: AnyJob): Prom
 
   // Dispatch roots (no dependencies). Dependents are enqueued as their deps
   // complete — or by the reaper if a completion's dispatch is lost.
-  const roots = specs.filter((s) => (dependsMap.get(s.id) ?? []).length === 0).map((s) => s.id);
+  const rootIds = new Set(specs.filter((s) => (dependsMap.get(s.id) ?? []).length === 0).map((s) => s.id));
+  const roots = dispatchOrderOf(job, specs.map((s) => s.id), dependsMap).filter((id) => rootIds.has(id));
   await enqueueTasks(uid, ref.id, roots, { kind: job.kind, lane });
 }
 
@@ -1310,7 +1342,9 @@ async function enqueueReadyDependents(
     const allDone = c.dependsOn.every((id) => deps.find((d) => d.id === id)?.status === "done");
     if (allDone) ready.push(c.id);
   }
-  await enqueueTasks(uid, jobId, ready, route);
+  // A finished sheet frees every page drawn from it at once: book order among them too.
+  const ordered = "project" in route ? dispatchOrderOf(route as AnyJob, ready) : ready;
+  await enqueueTasks(uid, jobId, ordered, route);
 }
 
 

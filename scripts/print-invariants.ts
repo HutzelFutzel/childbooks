@@ -16,7 +16,9 @@ import {
   SPINE_LIGHT_INK,
   SPINE_MIN_CONTRAST,
   dominantColor,
+  fitSpineTitleSize,
   spineColorsFor,
+  spineScrimAlpha,
   toUnitRgb,
 } from "../books-frontend/src/core/print/coverColors";
 import { PDFArray, PDFDocument, PDFRawStream, decodePDFRawStream } from "pdf-lib";
@@ -145,6 +147,7 @@ import {
   BODY_CONTRAST,
   chooseInk,
   contrastRatio,
+  relativeLuminance,
   DARK_INK,
   hexLuminance,
   regionBusyness,
@@ -386,6 +389,27 @@ const saddle = LULU_BOOK_PRODUCTS.find((p) => p.binding === "saddle-stitch") as 
         plannedFront.right > 0,
     ),
     JSON.stringify({ plannedBack, plannedFront }),
+  );
+
+  // A hardcover's wrap is several times the real bleed and folds out of sight.
+  // Growing the cover art across all of it crops the front hard; reflecting it
+  // shows upside-down titles. Fit grows art by the real bleed only.
+  const wrapped = buildCoverPlan(
+    project,
+    [coverPage(COVER_BACK_ID), coverPage(COVER_FRONT_ID)],
+    DPI,
+    { coverHeightIn: square.trim.heightIn + 1.5 },
+  ).targets;
+  const wrappedFront = wrapped.find((target) => target.id === COVER_FRONT_ID);
+  check(
+    "a wrapped cover's art grows by the real bleed, not the whole wrap",
+    Boolean(
+      wrappedFront &&
+        wrappedFront.fitBleedPx != null &&
+        near(wrappedFront.fitBleedPx, square.bleedIn * DPI) &&
+        wrappedFront.fitBleedPx < wrappedFront.bleedPx,
+    ),
+    JSON.stringify({ fit: wrappedFront?.fitBleedPx, bleed: wrappedFront?.bleedPx }),
   );
 
   // Lulu returns a total cover width; the panels and the spine must tile it
@@ -944,6 +968,31 @@ async function pageOperators(bytes: Uint8Array): Promise<string> {
   check("a spine that already reads keeps its colour exactly", dark.background === "#141e3c", dark.background);
   check("a cover with no artwork gets the neutral spine", spineColorsFor(null).background === DEFAULT_SPINE_COLORS.background);
   check("pdf colours are scaled to 0..1", toUnitRgb({ r: 255, g: 0, b: 51 }).r === 1 && near(toUnitRgb({ r: 255, g: 0, b: 51 }).b, 0.2));
+
+  // The painted spine: blurred cover art under a wash just strong enough that
+  // the title reads on every pixel of it.
+  const art = new Uint8ClampedArray([250, 250, 250, 255, 120, 110, 100, 255, 20, 20, 20, 255]);
+  const washed = spineColorsFor({ r: 200, g: 90, b: 70 });
+  const alpha = spineScrimAlpha(art, washed.background, washed.text);
+  const washedAt = (i: number) => {
+    const f = [1, 3, 5].map((k) => parseInt(washed.background.slice(k, k + 2), 16));
+    return [0, 1, 2].map((c) => art[i + c] + (f[c] - art[i + c]) * alpha);
+  };
+  const inkRgb = [1, 3, 5].map((k) => parseInt(washed.text.slice(k, k + 2), 16));
+  const worst = Math.min(
+    ...[0, 4, 8].map((i) => {
+      const [r, g, b] = washedAt(i);
+      return contrastRatio(relativeLuminance(Math.round(r), Math.round(g), Math.round(b)), relativeLuminance(inkRgb[0], inkRgb[1], inkRgb[2]));
+    }),
+  );
+  check("the spine wash makes the title read on every pixel of the art", worst >= SPINE_MIN_CONTRAST - 0.05, `alpha ${alpha}, worst ${worst.toFixed(2)}`);
+  check("a wash is never more than the spine colour itself", alpha <= 1);
+  const flat = new Uint8ClampedArray([...[1, 3, 5].map((k) => parseInt(washed.background.slice(k, k + 2), 16)), 255]);
+  check("art that already reads keeps the lightest wash", spineScrimAlpha(flat, washed.background, washed.text) <= 0.25);
+
+  check("a short spine title is as large as the spine carries", fitSpineTitleSize({ maxSizePx: 40, availableLengthPx: 3000, measuredAt100: 1000 }) === 40);
+  check("a long spine title is shrunk to fit, not cut off", near(fitSpineTitleSize({ maxSizePx: 40, availableLengthPx: 3000, measuredAt100: 10000 }), 30));
+  check("an unmeasured spine title falls back to the largest size", fitSpineTitleSize({ maxSizePx: 40, availableLengthPx: 3000, measuredAt100: 0 }) === 40);
 }
 
 // ---- Ebook assembly --------------------------------------------------------
@@ -1167,7 +1216,7 @@ async function pageOperators(bytes: Uint8Array): Promise<string> {
 
   const fittedBleed: BookDesign = {
     ...design,
-    printSettings: { bleedMode: "fit" },
+    printSettings: { bleedMode: design.printSettings?.bleedMode === "mirror" ? "fit" : "mirror" },
   };
   check(
     "changing the bleed method invalidates the render",

@@ -1,0 +1,216 @@
+"use client";
+
+/**
+ * The rail beside the page. Its geometry never changes; what it holds does:
+ *
+ *   head  — one fixed-height line saying what the page is doing right now
+ *   body  — notes while writing, placeholders while the guide
+ *           works, one card per change while a review is open
+ *
+ * On a narrow page the rail folds away: the head becomes a slim line above the
+ * page and the notes open from the status bar.
+ */
+import { AnimatePresence, motion } from "framer-motion";
+import { FileText, Sparkles, TextQuote, TriangleAlert, X } from "lucide-react";
+import { markExcerpt } from "../../../../core/story/storyMark";
+import { cn } from "../../../lib/cn";
+import { useGuideT } from "../../intl";
+import { NoteCard } from "./NoteCard";
+import type { PolishReason } from "../../../../core/pipeline/storyDraft";
+
+export type RailHeadState =
+  | { kind: "story"; words: number }
+  | { kind: "marked"; text: string; onClear: () => void }
+  | { kind: "writing"; translating: boolean; polishing?: boolean; reason?: PolishReason | null }
+  | { kind: "revising"; instruction: string }
+  | { kind: "review"; instruction: string; left: number; total: number; paused: boolean; onResume: () => void }
+  | { kind: "error"; message: string; onDismiss: () => void };
+
+const EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
+
+export function RailHead({ state, compact = false }: { state: RailHeadState; compact?: boolean }) {
+  const t = useGuideT("storyEditor");
+  const tChrome = useGuideT("chrome");
+  const key = state.kind === "review" ? `review-${state.paused}` : state.kind;
+
+  let icon: React.ReactNode, title: React.ReactNode, meta: React.ReactNode, action: React.ReactNode = null;
+  let tone: "plain" | "magic" | "warn" = "magic";
+  switch (state.kind) {
+    case "story":
+      tone = "plain";
+      icon = <FileText className="size-4" aria-hidden />;
+      title = t("headStory");
+      meta = t("words", { count: state.words });
+      break;
+    case "marked":
+      tone = "plain";
+      icon = <TextQuote className="size-4" aria-hidden />;
+      title = <span className="font-serif text-[14px] font-medium italic">“{markExcerpt(state.text, 60)}”</span>;
+      meta = t("headMarkedMeta");
+      action = <HeadButton label={tChrome("clearMark")} onClick={state.onClear} />;
+      break;
+    case "writing":
+      icon = <Sparkles className="size-4" aria-hidden />;
+      title = (
+        <>
+          {t(state.translating ? "headTranslating" : state.polishing ? "headPolishing" : "headWriting")} <Dots />
+        </>
+      );
+      meta = state.polishing ? t(state.reason ? `polish_${state.reason}` : "headPolishingMeta") : t("headWritingMeta");
+      break;
+    case "revising":
+      icon = <Sparkles className="size-4" aria-hidden />;
+      title = state.instruction;
+      meta = (
+        <>
+          {t("headRevising")} <Dots />
+        </>
+      );
+      break;
+    case "review":
+      tone = "plain";
+      icon = <Sparkles className="size-4" aria-hidden />;
+      title = state.instruction;
+      meta = state.paused
+        ? t("headPaused", { count: state.left })
+        : state.left
+          ? t("headReviewLeft", { left: state.left, total: state.total })
+          : t("headReviewDone");
+      if (state.paused)
+        action = (
+          <button
+            type="button"
+            onClick={state.onResume}
+            className="h-7 shrink-0 rounded-lg bg-ink-900 px-2.5 text-xs font-medium text-white transition hover:bg-ink-700"
+          >
+            {t("showChanges")}
+          </button>
+        );
+      break;
+    case "error":
+      tone = "warn";
+      icon = <TriangleAlert className="size-4" aria-hidden />;
+      title = state.message;
+      meta = t("errorMeta");
+      action = <HeadButton label={t("dismiss")} onClick={state.onDismiss} />;
+      break;
+  }
+
+  return (
+    <div
+      className={cn(
+        "relative shrink-0 overflow-hidden border-b border-[#efe7db] bg-[#fffdf9]",
+        compact ? "h-12 px-4" : "h-16 px-4",
+      )}
+    >
+      <AnimatePresence initial={false} mode="popLayout">
+        <motion.div
+          key={key}
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0, transition: { duration: 0.35, ease: EASE } }}
+          exit={{ opacity: 0, y: -10, transition: { duration: 0.2, ease: "easeIn" } }}
+          className="flex h-full items-center gap-2.5"
+          aria-live="polite"
+        >
+          <span
+            className={cn(
+              "grid shrink-0 place-items-center rounded-[10px]",
+              compact ? "size-7" : "size-[30px]",
+              tone === "plain" && "bg-ink-50 text-ink-500",
+              tone === "magic" && "bg-linear-to-br from-magic-100 to-magic-50 text-magic-700",
+              tone === "warn" && "bg-amber-50 text-amber-700",
+            )}
+          >
+            {icon}
+          </span>
+          <span className={cn("min-w-0 flex-1", compact && "flex items-baseline gap-2")}>
+            <span className="block truncate text-[13px] font-semibold text-ink-900">{title}</span>
+            <span className={cn("block truncate text-[11.5px] text-ink-400", !compact && "mt-0.5", compact && "hidden sm:block")}>
+              {meta}
+            </span>
+          </span>
+          {action}
+        </motion.div>
+      </AnimatePresence>
+    </div>
+  );
+}
+
+function HeadButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      // Keep a selection in the page alive.
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={onClick}
+      aria-label={label}
+      title={label}
+      className="grid size-7 shrink-0 place-items-center rounded-lg text-ink-400 transition hover:bg-ink-50 hover:text-ink-800"
+    >
+      <X className="size-3.5" aria-hidden />
+    </button>
+  );
+}
+
+function Dots() {
+  return (
+    <span className="ml-0.5 inline-flex gap-[3px] align-middle" aria-hidden>
+      {[0, 1, 2].map((i) => (
+        <span
+          key={i}
+          className="size-[5px] animate-pulse rounded-full bg-magic-500 motion-reduce:animate-none"
+          style={{ animationDelay: `${i * 150}ms` }}
+        />
+      ))}
+    </span>
+  );
+}
+
+/** The story's length against what suits the age group. */
+export function LengthNote({ words, min, max, band }: { words: number; min: number; max: number; band: string }) {
+  const t = useGuideT("storyEditor");
+  const tTools = useGuideT("storyTools");
+  if (words === 0) return null;
+  const cap = Math.max(max * 1.25, words * 1.05);
+  const text =
+    words < min
+      ? tTools("shortLengthHint", { band, min, max })
+      : words > max
+        ? tTools("longLengthHint", { band, min, max })
+        : t("lengthGood");
+  return (
+    <NoteCard>
+      <p className="text-[13px] font-semibold text-ink-900">{t("lengthTitle", { band })}</p>
+      <p className="mt-1 text-[12.5px] leading-snug text-ink-500">{text}</p>
+      <div className="relative mt-3 h-1.5 rounded-full bg-ink-100">
+        <span
+          className="absolute inset-y-0 rounded-full bg-emerald-600/20"
+          style={{ left: `${(min / cap) * 100}%`, width: `${((max - min) / cap) * 100}%` }}
+        />
+        <motion.span
+          className="absolute -top-[3px] -ml-1.5 size-3 rounded-full bg-emerald-600 shadow-[0_0_0_3px_#fff]"
+          animate={{ left: `${Math.min(words / cap, 1) * 100}%` }}
+          transition={{ type: "tween", duration: 0.5, ease: EASE }}
+        />
+      </div>
+      <div className="mt-2 flex justify-between text-[11px] tabular-nums text-ink-400">
+        <span>{t("words", { count: words })}</span>
+        <span>{t("lengthRange", { min, max })}</span>
+      </div>
+    </NoteCard>
+  );
+}
+
+export function RailPlaceholders({ heights }: { heights: number[] }) {
+  return (
+    <>
+      {heights.map((height, index) => (
+        <div
+          key={index}
+          style={{ height, animationDelay: `${index * 120}ms` }}
+          className="animate-pulse rounded-2xl bg-linear-to-r from-white via-magic-50 to-white shadow-[0_0_0_1px_rgba(20,22,58,0.05)] motion-reduce:animate-none"
+        />
+      ))}
+    </>
+  );
+}

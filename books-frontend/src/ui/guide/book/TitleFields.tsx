@@ -21,6 +21,7 @@ import { setAuthor, setSubtitle, setTitle } from "../bookActions";
 import { bookTitle } from "../bookTitle";
 import { useGuideT } from "../intl";
 import { StoryLanguageMenu } from "./StoryLanguageMenu";
+import { useStoryStreamFor } from "../../../state/storyStream";
 
 export function TitleFields({
   project,
@@ -41,13 +42,17 @@ export function TitleFields({
   const title = stored === PLACEHOLDER_TITLE ? "" : stored;
   const language = getBookLanguage(project.config.contentLocale);
   const disabled = locked || busy;
+  // The title the guide is writing shows as it comes, unless the reader set their own.
+  const run = project.authoringState?.storyRun;
+  const stream = useStoryStreamFor(project.id, run?.status === "running" && !run.translating ? run.startedAt : undefined);
+  const writtenTitle = !project.authoringState?.cover?.titleEdited ? stream?.title : undefined;
 
   return (
     <section className="shrink-0 border-b border-ink-100 px-5 pt-4 pb-2.5 sm:px-8">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <TitleField
-            value={title}
+            value={writtenTitle || title}
             onCommit={(v) => void setTitle(v)}
             placeholder={busy ? t("writingTitle") : bookTitle(project) || t("titlePlaceholder")}
             label={t("titlePlaceholder")}

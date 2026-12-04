@@ -54,6 +54,8 @@ import { StudioProvider, useStudio } from "../studio/StudioContext";
 import { CastView } from "./book/CastView";
 import { PageFocus } from "./book/PageFocus";
 import { PagesView } from "./book/PagesView";
+import { useBookRemaining } from "./book/useUnitDrawState";
+import { DrawLockVoice } from "./book/DrawLockVoice";
 import { StoryView } from "./book/StoryView";
 import { StyleView } from "./book/StyleView";
 import { dispIndexOf, dispUnitIds, unitTarget } from "./book/units";
@@ -75,6 +77,7 @@ import { ComposerWell, useOrderPrice } from "./chat/ComposerWell";
 import { activeQuestion } from "../../core/guide/questions";
 import { IdeaChips, useIdeaPlaceholder } from "./chat/IdeaChips";
 import { IdeaMenu } from "./chat/IdeaMenu";
+import { HeldQuestions } from "./chat/HeldQuestions";
 import { ChatErrorLine } from "./chat/ChatErrorLine";
 import { ConflictCard } from "./chat/ConflictCard";
 import { GuideAvatar } from "./chat/GuideAvatar";
@@ -116,6 +119,7 @@ export function GuideStudio() {
   if (!project) return null;
   return (
     <GuideIntl>
+      <DrawLockVoice />
       <StudioShell project={project} />
     </GuideIntl>
   );
@@ -173,8 +177,10 @@ function ChatShell({
     if (ordering) reportGuideEventRemote({ projectId: project.id, kind: "orderOpened" });
   }, [ordering, project.id]);
   usePrintCheck(project, journey.locked && journey.pages.total > 0 && journey.pages.done === journey.pages.total);
+  // The unsent sentence: while there is one, a question on another subject waits (`questionFocus.ts`).
+  const memory = useGuideMemory(project.id);
   const { holding, hold } = useCardHold();
-  const talk = useWellConversation(project, journey, holding);
+  const talk = useWellConversation(project, journey, holding, { drafting: Boolean(memory.draft.trim()) });
   // The latest card: a reply beside the step card, else the step card.
   const liveWell = talk.beside ?? talk.well;
 
@@ -207,7 +213,6 @@ function ChatShell({
   const [spread, setSpread] = useState(0);
   const layout: GuideLayout = guideLayout({ hasBook: journey.hasBook, width, focusRequested: focusUnit !== null });
   const locale = chatLocaleOf(project);
-  const memory = useGuideMemory(project.id);
 
   const view: BookViewId | null =
     (chosenView && journey.views.includes(chosenView) ? chosenView : journey.suggestedView) ??
@@ -224,6 +229,7 @@ function ChatShell({
   const selectionOnStage =
     layout === "mobile" &&
     (talk.well?.kind === "styleChoice" ||
+      talk.well?.kind === "bookSetup" ||
       talk.well?.kind === "formatChoice" ||
       talk.well?.kind === "layoutChoice");
 
@@ -509,6 +515,7 @@ function ChatShell({
           onOpenUnit={(unitId) => openUnit(unitId)}
           onOrder={() => onOrdering(true)}
           onDefault={talk.beside ? ignoreDefault : registerDefault}
+          onLater={talk.putOff}
         />
       </div>
     </div>
@@ -535,6 +542,8 @@ function ChatShell({
   const composer = (
     <div className="flex flex-col gap-2">
       <ActivityStatus activity={activity} activePortraitNames={activePortraitNames} project={project} />
+      {/* Questions the guide holds back while the reader is busy elsewhere: kept, and a tap away. */}
+      {!opening && <HeldQuestions count={talk.waiting} onShow={talk.summon} />}
       {/* Once the pages exist, what can be typed stays in view whatever else is
           open: there is no next step to protect, and it is how a reader finds the
           chat can change the text, not only the picture. */}
@@ -645,6 +654,7 @@ function ChatShell({
       className={opening ? "flex-none overflow-visible px-5 pt-2 pb-1" : undefined}
       wideTask={
         talk.well?.kind === "styleChoice" ||
+        talk.well?.kind === "bookSetup" ||
         talk.well?.kind === "formatChoice" ||
         talk.well?.kind === "layoutChoice"
       }
@@ -1359,6 +1369,7 @@ function ActivityStatus({
   const list = useGuideList();
   const busy = useBookBusy(project);
   const phrase = useBusyPhrase();
+  const remaining = useBookRemaining(project);
   const id = activity?.id ?? null;
   // A wait that runs long says so, so a quiet minute doesn't read as a failure.
   const [slow, setSlow] = useState(false);
@@ -1389,7 +1400,8 @@ function ActivityStatus({
   if (isBackgroundDrawing) {
     const text = effectiveActivity
       ? effectiveActivity.id === "drawingPages" && effectiveActivity.total > 0
-        ? t("drawingPages", { n: Math.min(effectiveActivity.done + 1, effectiveActivity.total), total: effectiveActivity.total })
+        ? // Pages are drawn side by side, not one after another: say how many are ready.
+          t("picturesReady", { done: effectiveActivity.done, total: effectiveActivity.total })
         : effectiveActivity.id === "drawingPeople" && activePortraitNames.length > 0
           ? t("drawingPeopleNamed", { names: list(activePortraitNames) })
           : t(effectiveActivity.id)
@@ -1400,7 +1412,9 @@ function ActivityStatus({
         : effectiveActivity?.id === "preparingBook"
           ? t("preparingBookHint")
           : effectiveActivity?.id === "drawingPages"
-            ? t("drawingPagesHint")
+            ? remaining
+              ? t("drawingPagesRemaining", { time: remaining })
+              : t("drawingPagesHint")
             : null;
     const determinate =
       effectiveActivity &&

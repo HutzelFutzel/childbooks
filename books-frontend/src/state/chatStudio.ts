@@ -20,6 +20,8 @@ import { getBookLanguage } from "../core/config/bookLanguages";
 import { resolveAudienceProfile } from "../core/config/audience";
 import { describeError } from "../core/errors";
 import { guideCopy, joinGuideNames, type GuideCopyVars, type GuideLineKey } from "../core/guide/copy";
+import { changeKey, personChangeKey, withChanges } from "../core/guide/changeLog";
+import { readerCanShorten } from "../core/guide/failure";
 import {
   GUIDE_FACTS,
   broadFacts,
@@ -140,6 +142,7 @@ import { forgetThumbs, rememberThumbs } from "./messageThumbs";
 import { isEagerStoryEdit } from "../core/story/revision";
 import { markExcerpt, selectionForMark, type StoryMark } from "../core/story/storyMark";
 import { takeMark } from "./storyMark";
+import { endStoryStream, polishStoryStream, settleStoryStream, startStoryStream, updateStoryStream } from "./storyStream";
 import { useProjectsStore, whenProjectStored } from "./projectsStore";
 import { beginEagerStoryRevision, cancelEagerStoryRevision, startStoryRevision } from "../platform/storyRevisions";
 import { getRepos } from "./repos";
@@ -326,6 +329,8 @@ interface ChatStudioState {
   redo: (messageId: string) => Promise<void>;
   skipFact: (fact: GuideFactId) => Promise<void>;
   retryStory: () => Promise<void>;
+  /** Stop the draft that is being written; the page goes back to how it was. */
+  stopStory: () => Promise<void>;
   /** "Write the story": the reader is done shaping it. */
   startStory: () => Promise<void>;
   /** Record the go-ahead without running the turn's follow-up (the caller does). */
@@ -598,6 +603,10 @@ function factsOf(slots: readonly GuideSlotId[]): GuideFactId[] {
  * the older one is dropped when it finishes, however late.
  */
 let storyToken = 0;
+/** Stops the request of the draft being written, when the reader stops it or a newer run replaces it. */
+let storyAbort: AbortController | null = null;
+/** The run the reader stopped: its abort is not a failure to report. */
+let storyStopped: number | null = null;
 
 async function draftStory(): Promise<void> {
   let project = live();
@@ -615,9 +624,23 @@ async function draftStory(): Promise<void> {
   const { ageRangeId, readingModeId, contentLocale } = project.config;
   const signature = storyBriefSignature(brief, ageRangeId, readingModeId, contentLocale);
   const startedAt = Date.now();
+  storyAbort?.abort();
+  const abort = new AbortController();
+  storyAbort = abort;
+  const projectId = project.id;
+  startStoryStream(projectId, startedAt);
+  /** The page finishes revealing the draft and ends the stream itself. */
+  let revealing = false;
   await patchBook((p) => withAuthoring(p, { storyRun: { signature, startedAt, status: "running" } }));
   try {
-    const draft = await storyDraftRemote(project, brief);
+    const draft = await storyDraftRemote(project, brief, {
+      signal: abort.signal,
+      onProgress: (event) => {
+        if (token !== storyToken) return;
+        if (event.type === "polishing") polishStoryStream(startedAt, event.reason);
+        else updateStoryStream(startedAt, { title: event.title, story: event.story });
+      },
+    });
     if (token !== storyToken) return;
     const current = live();
     if (!current || current.id !== project.id || authoringOf(current).storyRun?.startedAt !== startedAt) return;
@@ -638,6 +661,7 @@ async function draftStory(): Promise<void> {
       );
       return;
     }
+    revealing = settleStoryStream(startedAt, draft.title, draft.story);
     await patchBook((p) =>
       withLanguageRemembered(
         withAuthoring(
@@ -670,14 +694,37 @@ async function draftStory(): Promise<void> {
     );
     useChatStudio.getState().say([{ key: "storyReady", priority: "result" }], { unprompted: true });
   } catch (err) {
-    if (token !== storyToken) return;
+    if (token !== storyToken || storyStopped === startedAt) return;
     await patchBook((p) =>
       authoringOf(p).storyRun?.startedAt === startedAt
         ? withAuthoring(p, { storyRun: { signature, startedAt, status: "failed", error: describeError(err) } })
         : p,
     );
     useChatStudio.getState().say([{ key: "storyFailed", priority: "blocking" }], { unprompted: true });
+  } finally {
+    if (storyAbort === abort) storyAbort = null;
+    if (!revealing) endStoryStream(startedAt);
   }
+}
+
+/**
+ * Stop the draft being written. Nothing of it is kept: the story it was about
+ * to replace (or the empty page) stays, and the next detail or go-ahead in the
+ * chat writes a new one.
+ */
+async function stopStoryDraft(): Promise<void> {
+  const project = live();
+  const run = project ? authoringOf(project).storyRun : undefined;
+  if (!project || run?.status !== "running" || run.translating) return;
+  storyStopped = run.startedAt;
+  storyToken += 1;
+  storyAbort?.abort();
+  storyAbort = null;
+  endStoryStream(run.startedAt);
+  await patchBook((p) =>
+    authoringOf(p).storyRun?.startedAt === run.startedAt ? withAuthoring(p, { storyRun: undefined }) : p,
+  );
+  useChatStudio.getState().say([{ key: "storyStopped", priority: "result" }], { unprompted: true });
 }
 
 /** Whether the story was written from facts that have since changed. */
@@ -1615,6 +1662,11 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
       await draftStory();
     },
 
+    stopStory: async () => {
+      track("storyStop");
+      await stopStoryDraft();
+    },
+
     markStoryStart: async () => {
       await patchBook((b) => withAuthoring(b, { briefStartAt: authoringOf(b).briefStartAt ?? Date.now(), briefOpen: undefined }));
     },
@@ -2441,7 +2493,10 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
     const answer: GuideLineCandidate | null = addedPeople
       ? null
       : outcome.failure && !listWritten
-      ? { key: keptWords ? "turnUnreadKept" : "turnUnread", priority: "answer" }
+      ? {
+          key: keptWords ? "turnUnreadKept" : readerCanShorten(outcome.failure, message) ? "turnUnreadLong" : "turnUnread",
+          priority: "answer",
+        }
       : outcome.confirm
       ? { key: "reply", priority: "blocking", text: outcome.confirm }
       : needsAnswer && reply && !assumesAnotherChild(reply) && !claimsUnsaved
@@ -2978,6 +3033,21 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
       ...(pages.length > 0 ? { pages } : {}),
       ...(region ? { region } : {}),
     };
+    // What was asked goes in each picture's history now, whether or not it is drawn yet.
+    if (tappedUpTo === undefined) {
+      const words = instruction.trim();
+      const kind = mode === "new" || !words ? ("new" as const) : ("change" as const);
+      await patchBook((b) => {
+        let book = withChanges(b, [changeKey(target), ...pages.map(changeKey)], { kind, text: words });
+        for (const person of more) {
+          book = withChanges(book, [personChangeKey(person.castId)], {
+            kind: person.mode === "new" || !person.instruction.trim() ? "new" : "change",
+            text: person.instruction,
+          });
+        }
+        return book;
+      });
+    }
     const outcome = hold
       ? ("declined" as const)
       : await autoStartRedraw(request, tappedUpTo !== undefined ? { tappedUpTo } : {}).catch(() => "declined" as const);

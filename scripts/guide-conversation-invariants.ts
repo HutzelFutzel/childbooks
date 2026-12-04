@@ -53,7 +53,7 @@ const stage = (messages: GuideMessage[], over: Partial<Parameters<typeof wellSta
     check(wellForKeys([key]) === WELL_INTRO_LINES[key], `Intro line ${key} doesn't tag the card it introduces.`);
   }
   check(wellForKeys(["acknowledge" as GuideLineKey]) === undefined, "A line that introduces no card was tagged with one.");
-  for (const kind of ["styleChoice", "formatChoice", "layoutChoice", "storyBrief", "drawBook", "order"]) {
+  for (const kind of ["styleChoice", "bookSetup", "formatChoice", "layoutChoice", "storyBrief", "drawBook", "order"]) {
     check(Object.values(WELL_INTRO_LINES).includes(kind), `The ${kind} card has no line to introduce it.`);
   }
   report.push("Conversation");

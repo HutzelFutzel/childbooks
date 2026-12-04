@@ -25,10 +25,12 @@ import type {
 } from "../../core/types";
 import { illustrationWithVersion, neighbourVersion, pictureHistory, withPortraitVersion } from "../../core/guide/history";
 import type { GuideTarget } from "../../core/guide/target";
+import { changeKey, personChangeKey, withChanges } from "../../core/guide/changeLog";
 import { applyBookTitle, applyCoverLine, useProjectsStore } from "../../state/projectsStore";
 import { useAppConfigStore } from "../../state/appConfigStore";
 import { startStoryRevision } from "../../platform/storyRevisions";
 import { notify } from "../lib/notify";
+import { guardedMutator } from "../../state/drawLockState";
 import { changePersonAge, withAgeMates, type AgeValue } from "../../core/guide/ageSync";
 import { withMemberChanges } from "../../core/guide/agent/commands/shared";
 import { cleanName, renamePersonEverywhere, type RenameRefusal } from "../../core/guide/rename";
@@ -36,8 +38,9 @@ import { foldName } from "../../core/guide/agent/resolve";
 import { bookSizeFromAspect } from "../../core/config/options";
 import type { CompositionMode } from "../../core/book/layouts";
 
+/** Every direct edit goes through the draw lock: nothing a picture being drawn depends on changes under it. */
 function patch(mutator: (project: Project) => Project): Promise<void> {
-  return useProjectsStore.getState().patchCurrent(mutator);
+  return useProjectsStore.getState().patchCurrent(guardedMutator(mutator));
 }
 
 /**
@@ -81,7 +84,10 @@ export function stageDrawingForStyle(ref: SourceArtRef): Promise<void> {
 }
 
 export function assignStagedDrawing(castId: string): Promise<void> {
-  return patch((p) => assignStyleSource(p, castId));
+  return patch((p) => {
+    const next = assignStyleSource(p, castId);
+    return next === p ? p : withChanges(next, [personChangeKey(castId)], { kind: "drawing" });
+  });
 }
 
 export function keepStagedDrawingForStyleOnly(): Promise<void> {
@@ -94,7 +100,7 @@ export function makeStagedDrawingNewCast(): Promise<void> {
 
 /** "Let the story decide": these people are drawn from the story, and the chat stops asking. */
 export function decideLooksFromStory(castIds: readonly string[]): Promise<void> {
-  return patch((p) => withLooksDecided(p, castIds));
+  return patch((p) => withChanges(withLooksDecided(p, castIds), castIds.map(personChangeKey), { kind: "surprise" }));
 }
 
 /** Whether twins are drawn alike: the one question the looks step asks about them. */
@@ -222,7 +228,7 @@ export function updateCastMember(
 ): Promise<void> {
   return patch((p) => {
     const previous = briefOf(p.config).cast?.find((member) => member.id === id);
-    const next = withMemberChanges(p, id, changes);
+    const next = withMaterialLogged(withMemberChanges(p, id, changes), id, previous, changes);
     const setsAge = typeof changes.age === "number" || typeof changes.ageMonths === "number";
     if (!setsAge || !previous || options.mates === false) return next;
     return withAgeMates(
@@ -232,6 +238,25 @@ export function updateCastMember(
       { age: changes.age, ageMonths: changes.ageMonths },
     ).project;
   });
+}
+
+/** A photo or a drawing given for someone goes in their history. */
+function withMaterialLogged(
+  project: Project,
+  id: string,
+  previous: StoryCastMember | undefined,
+  changes: Partial<StoryCastMember>,
+): Project {
+  const key = personChangeKey(id);
+  const photos = (m?: Partial<StoryCastMember>) => (m?.likenessPhoto ? 1 + (m.moreLikenessPhotos?.length ?? 0) : 0);
+  if ("likenessPhoto" in changes && photos(changes) > photos(previous)) {
+    return withChanges(project, [key], { kind: "photo" });
+  }
+  const art = (m?: Partial<StoryCastMember>) => (m?.sourceArt ?? []).map((ref) => ref.blobId).join("|");
+  if (changes.sourceArt?.length && art(changes) !== art(previous)) {
+    return withChanges(project, [key], { kind: "drawing" });
+  }
+  return project;
 }
 
 export type CastRenameOutcome =
@@ -346,13 +371,19 @@ export async function addCastMemberManually(): Promise<string> {
  * the description it was drawn from back with it (`withPortraitVersion`).
  */
 export async function choosePictureVersion(target: GuideTarget, versionId: string): Promise<void> {
+  const chose = (p: Project) => withChanges(p, [changeKey(target)], { kind: "chose", versionId });
   if (target.kind === "person") {
-    await patch((p) => withPortraitVersion(p, target.castId, versionId));
+    await patch((p) => {
+      const next = withPortraitVersion(p, target.castId, versionId);
+      return next === p ? p : chose(next);
+    });
     return;
   }
   const project = useProjectsStore.getState().current();
   const tree = project ? illustrationWithVersion(project, target.unitId, versionId) : null;
-  if (tree) await useProjectsStore.getState().setIllustration(target.unitId, tree);
+  if (!tree) return;
+  await useProjectsStore.getState().setIllustration(target.unitId, tree);
+  await patch(chose);
 }
 
 /** One step through a picture's versions: -1 for the earlier one, 1 for the later one. */

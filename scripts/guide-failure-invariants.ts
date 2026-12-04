@@ -15,12 +15,14 @@
  * Offline and deterministic: the provider is replaced by recorded answers.
  */
 import { ProviderError } from "../books-frontend/src/core/errors";
-import { classifyGuideFailure, worthAskingAgain } from "../books-frontend/src/core/guide/failure";
+import { STORY_COMMANDS, STORY_INSTRUCTION_CHARS } from "../books-frontend/src/core/guide/agent/commands/story";
+import type { CommandContext } from "../books-frontend/src/core/guide/agent/types";
+import { classifyGuideFailure, LONG_MESSAGE_CHARS, readerCanShorten, worthAskingAgain } from "../books-frontend/src/core/guide/failure";
 import { likelyPeople } from "../books-frontend/src/core/guide/mentions";
 import { guidePatchContext } from "../books-frontend/src/core/guide/patch";
 import { createDefaultGuidePlaylist, resolveGuidePlaylist } from "../books-frontend/src/core/guide/playlist";
 import { withAuthoring } from "../books-frontend/src/core/guide/projectState";
-import { interpretGuideTurn } from "../books-frontend/src/core/pipeline/guideInterpret";
+import { COMMAND_ARG_CHARS, interpretGuideTurn } from "../books-frontend/src/core/pipeline/guideInterpret";
 import {
   applyTextParams,
   clampReasoning,
@@ -112,7 +114,10 @@ type Step = unknown | Error;
 async function replay<T>(steps: Step[], body: () => Promise<T>): Promise<{ value: T; asked: string[] }> {
   const asked: string[] = [];
   const provider = openaiTextProvider as unknown as {
-    generateStructured: (creds: unknown, req: { messages: { content: string }[] }) => Promise<unknown>;
+    generateStructured: (
+      creds: unknown,
+      req: { messages: { content: string }[]; schema: { safeParse: (v: unknown) => { success: boolean; data?: unknown; error?: Error } } },
+    ) => Promise<unknown>;
   };
   const original = provider.generateStructured;
   const warn = console.warn;
@@ -121,7 +126,12 @@ async function replay<T>(steps: Step[], body: () => Promise<T>): Promise<{ value
     asked.push(req.messages.map((m) => m.content).join("\n"));
     const step = steps[Math.min(asked.length - 1, steps.length - 1)];
     if (step instanceof Error) throw step;
-    return JSON.parse(JSON.stringify(step));
+    // Validated as the real adapter does, so a schema that rejects an answer fails here too.
+    const parsed = req.schema.safeParse(JSON.parse(JSON.stringify(step)));
+    if (!parsed.success) {
+      throw new ProviderError("Model JSON failed schema validation", { kind: "parse", provider: "openai", details: parsed.error?.message });
+    }
+    return parsed.data;
   };
   try {
     return { value: await body(), asked };
@@ -207,6 +217,47 @@ const HEROES = {
   check(kept.value.repairs === 0 && !kept.value.failure && kept.value.reply === GREETING.reply, "A failed repair spoiled the first read.");
 }
 
+{
+  // A long request in the reader's own words, copied into a command: once a hard 800-character cap
+  // that failed the turn and every retry ("Sorry, I couldn't read that"), now shortened, never fatal.
+  const long = "Please rewrite the part where they get lost in the forest. ".repeat(100);
+  const turn = {
+    ...GREETING,
+    intent: "revise",
+    commands: [{ id: "reviseStory", args: [{ name: "instruction", value: long }], evidence: long, confidence: 0.9 }],
+  };
+  const read = await replay([turn], () => interpret(long, 0));
+  check(!read.value.failure, `A long request failed the turn (${read.value.failure?.detail ?? ""}).`);
+  check(read.asked.length === 1, "A long request was asked twice.");
+  const value = [...read.value.commands, ...read.value.overflowCommands]
+    .flatMap((call) => Object.values(call.args ?? {}))
+    .find((v) => typeof v === "string" && v.startsWith("Please rewrite"));
+  check(value === undefined || (value as string).length <= COMMAND_ARG_CHARS, "A command argument passed its ceiling.");
+
+  // Who is asked to send less: only a reader whose message is long, and only when that could help.
+  const parse = { kind: "invalid-output" as const, detail: "" };
+  const longMessage = "x".repeat(LONG_MESSAGE_CHARS + 1);
+  check(readerCanShorten(parse, longMessage), "A long message that could not be read did not ask for smaller parts.");
+  check(!readerCanShorten(parse, "make the ending happier"), "A short message was asked to be shorter.");
+  check(!readerCanShorten({ kind: "provider", detail: "" }, longMessage), "An outage was blamed on the reader's message.");
+  check(!readerCanShorten({ kind: "stopped", detail: "" }, longMessage), "A stopped turn asked for smaller parts.");
+  check(!readerCanShorten(undefined, longMessage), "A readable turn asked for smaller parts.");
+
+  // A story change longer than it takes says so; one that fits does not.
+  const revise = STORY_COMMANDS.find((command) => command.id === "reviseStory")!;
+  const withStory: Project = { ...emptyBook, config: { ...emptyBook.config, storyText: "Once upon a time, the twins went to the forest." } };
+  const ctx = { now: 0, guest: false, styles: [], languages: [] } as CommandContext;
+  const ran = (instruction: string) => revise.run(withStory, { instruction }, ctx);
+  const beatOf = (result: ReturnType<typeof ran>) => ("beat" in result ? result.beat?.key : undefined);
+  const cut = ran("y".repeat(STORY_INSTRUCTION_CHARS + 50));
+  check(beatOf(cut) === "storyRevisingLong", "A story change that was cut short did not say so.");
+  check(
+    cut.kind === "effect" && "instruction" in cut.effect && (cut.effect.instruction as string).length === STORY_INSTRUCTION_CHARS,
+    "A long story change was not kept up to its limit.",
+  );
+  check(beatOf(ran("make the ending happier")) === "storyRevising", "A short story change said it was cut.");
+}
+
 // --- People next to a family word, however they are written ------------------------------------------
 {
   const names = (text: string) => likelyPeople(text).join(",");
@@ -218,7 +269,7 @@ const HEROES = {
 }
 
 report.push("Failure: reasoning limits, named failures, replayed answers and people beside family words");
-notes.push("Failure: unsupported reasoning is clamped and learned, failures are named and asked again only when useful, and recorded answers still end with the people in the book");
+notes.push("Failure: unsupported reasoning is clamped and learned, failures are named and asked again only when useful, long requests are shortened instead of failing, and recorded answers still end with the people in the book");
 
 export function checkGuideFailure(): CheckResult {
   return { failures, notes, report, cases };
