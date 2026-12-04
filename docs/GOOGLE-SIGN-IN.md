@@ -25,7 +25,16 @@ fallback still needs.
 Safari (and every browser that partitions third-party storage) only completes
 a redirect sign-in when the auth domain is **the site's own domain**. Today it
 is `childbook-60f89.firebaseapp.com`, so the fallback works in Chrome but not
-reliably in Safari until these steps are done:
+reliably in Safari until these steps are done.
+
+**The quick way:** run `scripts/setup-google-auth-domain.sh` on a machine where
+`gcloud` is logged in as a project owner (needs `curl` and `jq`). It checks
+each step, does steps 3 and 4 itself, and stops on step 2 with the exact
+console link: Google has no API for OAuth redirect URIs, so that one is a
+click. It refuses to touch `apphosting.yaml` until 1–3 pass. Run it with
+`--check` to only report. It doesn't commit or deploy.
+
+By hand:
 
 1. `next.config.ts` already proxies `/__/auth/*` and `/__/firebase/init.json`
    to the firebaseapp.com host. Nothing to do.
