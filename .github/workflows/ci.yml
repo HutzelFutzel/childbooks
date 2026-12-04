@@ -109,6 +109,11 @@ jobs:
       - name: Check page editing invariants
         run: yarn check:pages
 
+      # The book while it is drawn: each picture's phase, the draw lock that keeps
+      # a picture's inputs from changing under it, and the dispatch order.
+      - name: Check drawing progress invariants
+        run: yarn check:draw-progress
+
       # Saving a book: why a save fails, when it is retried, the copy kept on the
       # device until the cloud has it, and putting it back on the next open.
       - name: Check saving invariants
