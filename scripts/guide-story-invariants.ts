@@ -73,6 +73,8 @@ import { buildStoryDraftPrompt, buildStoryRevisionPrompt } from "../books-fronte
 import { parseStoryBeats, serializeStoryBeats } from "../books-frontend/src/core/story/beats";
 import { restoreModelLineBreaks } from "../books-frontend/src/core/story/lineBreaks";
 import { storyTargetWords, thinStoryFloor } from "../books-frontend/src/core/story/storyLength";
+import { BOOK_LANGUAGES } from "../books-frontend/src/core/config/bookLanguages";
+import { groupBookLanguages, groupMatches, preferredVariant } from "../books-frontend/src/core/config/bookLanguageGroups";
 import { inspectDraft } from "../books-frontend/src/core/pipeline/storyValidate";
 import { DEFAULT_AUDIENCE_PROFILES as AUDIENCE_PROFILES } from "../books-frontend/src/core/config/audienceCatalog";
 import {
@@ -695,6 +697,32 @@ function sampleFor(id: StoryDetailId, project: Project): DetailPatch {
   const full = inspectDraft(words(target), brief, { ...rules, maxSentenceWords: 0 });
   check(full.wordMiss === 0, "A draft at the target length was flagged.");
   notes.push(`Story length: ${shipped.length} age groups aim past the middle of their range; thin drafts get one repair asking for more story`);
+}
+
+// --- Languages: chosen as a language first, then where it is read ---------------
+{
+  const groups = groupBookLanguages(BOOK_LANGUAGES);
+  const byCode = new Map(groups.map((group) => [group.code, group]));
+  check(groups.length === new Set(BOOK_LANGUAGES.map((l) => l.id.split("-")[0])).size, "A language appears in more than one group.");
+  check(byCode.get("en")?.variants.map((v) => v.id).join(",") === "en-US,en-GB,en-CA,en-AU", "English does not hold its four regions in order.");
+  check(byCode.get("de")?.variants.length === 1 && byCode.get("de")?.englishName === "German", "A one-region language is not a plain group.");
+  check(byCode.get("pt")?.englishName === "Portuguese", "A group's English name kept a region.");
+  const finds = (query: string) => groups.filter((group) => groupMatches(group, query)).map((group) => group.code).join(",");
+  check(finds("brasil") === "pt", `"brasil" found ${finds("brasil")}.`);
+  check(finds("spanish") === "es", `"spanish" found ${finds("spanish")}.`);
+  check(finds("deu") === "de", `"deu" found ${finds("deu")}.`);
+  check(finds("Francais") === "fr", `"Francais" (no accent) found ${finds("Francais")}.`);
+  check(finds("uk") === "en", `"uk" found ${finds("uk")}.`);
+  check(finds("") .split(",").length === groups.length, "An empty search hid languages.");
+  const english = byCode.get("en")!;
+  const none = () => "none" as const;
+  check(preferredVariant(english, { current: "de-DE", likely: "en-GB", status: none }).id === "en-GB", "A language did not open on the reader's likely region.");
+  check(
+    preferredVariant(english, { current: "de-DE", likely: "en-GB", status: (id) => (id === "en-AU" ? "current" : "none") }).id === "en-AU",
+    "A language did not open on the region the story is already saved in.",
+  );
+  check(preferredVariant(english, { current: "en-CA", likely: "en-GB", status: none }).id === "en-CA", "The book's own region was not the one shown as chosen.");
+  notes.push(`Languages: ${BOOK_LANGUAGES.length} languages in ${groups.length} groups; search by own name, English name and region; regions open on saved, then likely`);
 }
 
 report.push("Story options");

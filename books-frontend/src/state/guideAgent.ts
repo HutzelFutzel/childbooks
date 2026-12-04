@@ -279,7 +279,7 @@ async function translateStoryInto(locale: string, turn: AgentTurn): Promise<void
   const prior = authoringOf(before).storyRun;
   const startedAt = Date.now();
   const signature = storyBriefSignature(brief, before.config.ageRangeId, before.config.readingModeId, before.config.contentLocale);
-  await useProjectsStore.getState().patchCurrent((p) => withAuthoring(p, { storyRun: { signature, startedAt, status: "running", translating: true } }));
+  await useProjectsStore.getState().patchCurrent((p) => withAuthoring(p, { storyRun: { signature, startedAt, status: "running", translating: true, targetLocale: locale } }));
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TRANSLATE_TIMEOUT_MS);
   try {
