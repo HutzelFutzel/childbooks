@@ -12,6 +12,11 @@ import { cn } from "../../lib/cn";
 import { CoverCard } from "../../studio/CoverCard";
 import { PageActions } from "../../studio/PageActions";
 import { PageCard } from "../../studio/PageCard";
+import { hasPictureHistory } from "../../../core/guide/changeLog";
+import { useGuideT } from "../intl";
+import { PictureTimeline } from "./history/PictureHistory";
+import { VersionDeck } from "./history/VersionDeck";
+import { unitTarget } from "./units";
 
 /** What a page or cover is called on the panel: "Page 4", "Front cover". */
 function nameOf(project: Project, id: string): string {
@@ -85,6 +90,7 @@ export function PageSheet({
               {pageId === COVER_FRONT_ID || pageId === COVER_BACK_ID ? null : (
                 <PageActions pageId={pageId} onAdded={onAdded} />
               )}
+              <PageHistorySection project={project} unitId={pageId} />
               <button
                 type="button"
                 onClick={onOpenEditor}
@@ -97,5 +103,19 @@ export function PageSheet({
         ) : null}
       </div>
     </aside>
+  );
+}
+
+/** The picture's versions and what was asked of it, for the page in the panel. */
+function PageHistorySection({ project, unitId }: { project: Project; unitId: string }) {
+  const t = useGuideT("history");
+  const target = unitTarget(project, unitId);
+  if (!hasPictureHistory(project, target)) return null;
+  return (
+    <section aria-label={t("kicker")} className="space-y-4 border-t border-ink-100 pt-4 pb-2">
+      <h3 className="text-[11px] font-semibold uppercase tracking-[0.24em] text-ink-400">{t("kicker")}</h3>
+      <VersionDeck project={project} target={target} aspect={4 / 3} size={56} />
+      <PictureTimeline key={unitId} project={project} target={target} aspect={4 / 3} />
+    </section>
   );
 }

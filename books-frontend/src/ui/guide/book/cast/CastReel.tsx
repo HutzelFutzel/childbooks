@@ -13,7 +13,9 @@ import type { Project, StoryCastMember } from "../../../../core/types";
 import { gsap, prefersReducedMotion, useGSAP } from "../../../lib/gsap";
 import { cn } from "../../../lib/cn";
 import { useGuideT } from "../../intl";
-import { AgeShort, castFlipId, useCastPortrait } from "./castParts";
+import { AgeShort, castFlipId, useCastPortrait, usePortraitPainting } from "./castParts";
+import { HugoCanvas } from "../ArtSlot";
+import { LookBadge } from "./LookSource";
 
 export const CastReel = forwardRef<
   HTMLUListElement,
@@ -62,7 +64,9 @@ function ReelCard({
 }) {
   const t = useGuideT("plate");
   const item = useRef<HTMLLIElement>(null);
-  const { url, name, working } = useCastPortrait(project, member);
+  const { url, name, working, preparing } = useCastPortrait(project, member);
+  const painting = usePortraitPainting(member, Boolean(url), working, preparing);
+  const chrome = useGuideT("chrome");
   const { contextSafe } = useGSAP({ scope: item });
 
   const lift = contextSafe((up: boolean) => {
@@ -106,7 +110,17 @@ function ReelCard({
               {name.charAt(0).toUpperCase() || "?"}
             </span>
           )}
-          {working && (
+          {painting.show && (
+            <HugoCanvas
+              id={`reel-${member.id}`}
+              kind={painting.kind}
+              label={painting.kind === "failed" ? chrome("slotFailed") : chrome("slotDrawing")}
+              arriving={painting.arriving}
+              onArrived={painting.onArrived}
+            />
+          )}
+          <LookBadge project={project} member={member} className="absolute top-2 left-2 z-10" />
+          {working && url && (
             <span aria-hidden className="absolute inset-x-0 bottom-0 h-1 overflow-hidden bg-magic-100/70">
               <span className="block h-full w-1/2 animate-[guide-sheen_1.6s_ease-in-out_infinite] bg-gradient-to-r from-transparent via-magic-500 to-transparent motion-reduce:animate-none" />
             </span>

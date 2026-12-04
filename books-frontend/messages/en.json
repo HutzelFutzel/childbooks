@@ -1128,7 +1128,22 @@
       "ageMonthsUnit": "{n, plural, one {month} other {months}}",
       "castOf": "{n} of {total}",
       "emptyStage": "Who's in this story?",
-      "emptyStageHint": "Add the first character. You choose their look in the chat."
+      "emptyStageHint": "Add the first character. You choose their look in the chat.",
+      "drawingFailed": "{name}'s portrait didn't work",
+      "lookPhoto": "From your {count, plural, one {photo} other {# photos}}",
+      "lookPhotoDetail": "Used for the likeness only, then deleted.",
+      "lookPhotoUsed": "Drawn from your photo",
+      "lookPhotoUsedDetail": "The photo did its job and has been deleted.",
+      "lookDrawing": "From your {count, plural, one {drawing} other {# drawings}}",
+      "lookDrawingDetail": "Your drawing is their design.",
+      "lookDescribe": "From your description",
+      "lookDescribeDetail": "Drawn from your own words.",
+      "lookStory": "From the story",
+      "lookStoryDetail": "Drawn from how the story describes them.",
+      "lookSurprise": "Surprise",
+      "lookSurpriseDetail": "You let Hugo imagine them from the story.",
+      "lookOpen": "Look not chosen yet",
+      "lookOpenDetail": "Give a photo or a drawing, describe them, or let the chat surprise you."
     },
     "sheet": {
       "close": "Close"
@@ -1421,6 +1436,34 @@
           "long": "Longer"
         }
       }
+    },
+    "history": {
+      "kicker": "Picture history",
+      "title": "History of {name}",
+      "open": "History",
+      "openFor": "History of {name}",
+      "close": "Close history",
+      "versions": "{count, plural, one {# version} other {# versions}}",
+      "version": "Version {n}",
+      "versionInBook": "Version {n}, in the book",
+      "useVersion": "Use version {n}",
+      "useThis": "Use this",
+      "inBook": "In the book",
+      "newest": "Newest",
+      "previewing": "Version {n}",
+      "first": "The first picture",
+      "change": "A change",
+      "new": "A new picture",
+      "look": "A look noted",
+      "surprise": "Surprise me",
+      "photo": "A photo was added",
+      "drawing": "A drawing was added",
+      "describe": "Described in your words",
+      "chose": "Went back to version {n}",
+      "choseGone": "Chose an earlier version",
+      "waiting": "Not drawn yet",
+      "drawingNow": "Being drawn",
+      "empty": "Nothing has been changed yet."
     }
   }
 }

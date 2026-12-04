@@ -21,9 +21,14 @@ import { cn } from "../../../lib/cn";
 import { renameCastMember, updateCastMember } from "../../bookActions";
 import { useGuideT } from "../../intl";
 import { UnitStatus } from "../UnitStatus";
-import { VersionPager } from "../VersionPager";
-import { AgeMark, CAST_EASE, MaskedWords, PlateInput, castFlipId, useCastPortrait } from "./castParts";
+import { HistoryPanel, historyCount } from "../history/PictureHistory";
+import { VersionDeck, type DeckPreview } from "../history/VersionDeck";
+import { hasPictureHistory } from "../../../../core/guide/changeLog";
+import { useBlobUrl } from "../../../hooks/useBlobUrl";
+import { AgeMark, CAST_EASE, MaskedWords, PlateInput, castFlipId, useCastPortrait, usePortraitPainting } from "./castParts";
+import { HugoCanvas } from "../ArtSlot";
 import { ChatRing } from "./ChatRing";
+import { LookSourceRow } from "./LookSource";
 
 const RADIUS = 28;
 
@@ -60,10 +65,16 @@ export function CastStage({
   const root = useRef<HTMLDivElement>(null);
   const { url, name, characterAnchorId, working, preparing, stale } = useCastPortrait(project, member);
   const [nameProblem, setNameProblem] = useState<"taken" | "busy" | "unknown" | null>(null);
+  const [preview, setPreview] = useState<DeckPreview | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const previewUrl = useBlobUrl(preview?.blobId);
+  const target = { kind: "person" as const, castId: member.id, name };
+  const showHistory = hasPictureHistory(project, target);
   const shownUrl = useRef(url);
   const mountedAt = useRef(0);
   const fine = useRef(false);
 
+  const painting = usePortraitPainting(member, Boolean(url), working, preparing);
   const source = lookSourceOf(member);
   const drawingTitle = preparing
     ? t("preparingPerson", { name: name || t("name") })
@@ -73,7 +84,7 @@ export function CastStage({
       ? t("drawingFromPhoto")
       : source === "drawing"
         ? t("drawingFromDrawing")
-        : source === "describe"
+        : source === "describe" && !member.appearanceFromStory
           ? t("drawingFromDescription")
           : t("drawingFromStory");
 
@@ -233,16 +244,45 @@ export function CastStage({
               hasArt={Boolean(url)}
               title={drawingTitle}
               subtitle={drawingSubtitle}
+              canvas={false}
             />
+            {painting.show && (
+              <HugoCanvas
+                id={`portrait-${member.id}`}
+                kind={painting.kind}
+                label={painting.kind === "failed" ? t("drawingFailed", { name: name || t("name") }) : drawingTitle}
+                hint={painting.kind === "failed" ? undefined : drawingSubtitle}
+                arriving={painting.arriving}
+                onArrived={painting.onArrived}
+              />
+            )}
           </button>
           <ChatRing active={linked} label={t("inChat")} radius={RADIUS} />
-          <VersionPager
-            project={project}
-            target={{ kind: "person", castId: member.id, name }}
-            className="absolute top-4 left-4"
-          />
+          {preview && previewUrl && (
+            <PortraitPreview url={previewUrl} number={preview.number} radius={RADIUS} />
+          )}
         </div>
+        {(showHistory || Boolean(url)) && (
+          <VersionDeck
+            project={project}
+            target={target}
+            aspect={PORTRAIT_ASPECT}
+            onPreview={setPreview}
+            onHistory={showHistory ? () => setHistoryOpen(true) : undefined}
+            historyCount={historyCount(project, target)}
+            className="mt-6 justify-center"
+          />
+        )}
       </div>
+      {historyOpen && (
+        <HistoryPanel
+          project={project}
+          target={target}
+          title={name || t("name")}
+          aspect={PORTRAIT_ASPECT}
+          onClose={() => setHistoryOpen(false)}
+        />
+      )}
 
       {/* The words. */}
       <div className="flex min-w-0 flex-col gap-5 text-center @2xl:text-left">
@@ -293,6 +333,10 @@ export function CastStage({
             {t(nameProblem === "busy" ? "nameBusy" : "nameTaken")}
           </p>
         )}
+
+        <div data-stage-meta>
+          <LookSourceRow project={project} member={member} />
+        </div>
 
         <div data-stage-meta className="flex justify-center @2xl:justify-start">
           {isPerson(member) ? (
@@ -346,5 +390,32 @@ export function CastStage({
         )}
       </div>
     </section>
+  );
+}
+
+/** A version pointed at in the deck, shown over the portrait until the pointer moves on. */
+function PortraitPreview({ url, number, radius }: { url: string; number: number; radius: number }) {
+  const t = useGuideT("history");
+  const root = useRef<HTMLSpanElement>(null);
+  useGSAP(
+    () => {
+      if (prefersReducedMotion()) return;
+      gsap.fromTo(root.current, { autoAlpha: 0, scale: 1.02 }, { autoAlpha: 1, scale: 1, duration: 0.35, ease: "power2.out" });
+    },
+    { dependencies: [url], scope: root },
+  );
+  return (
+    <span
+      ref={root}
+      aria-hidden
+      className="pointer-events-none absolute inset-0 z-10 overflow-hidden bg-[#f3ecdf]"
+      style={{ borderRadius: radius }}
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={url} alt="" className="size-full object-cover object-top" />
+      <span className="absolute top-4 left-4 rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-semibold text-ink-800 shadow-soft">
+        {t("previewing", { n: number })}
+      </span>
+    </span>
   );
 }

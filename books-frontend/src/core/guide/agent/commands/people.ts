@@ -58,6 +58,7 @@ import {
   withPersonAsk,
   withRemovedName,
 } from "./shared";
+import { personChangeKey, withChanges } from "../../changeLog";
 
 const MAX_CAST = 12;
 
@@ -86,7 +87,7 @@ function withExtractionNames(project: Project): Project {
 
 /** A look change before any portrait exists: it shapes the first drawing. */
 function withLookNote(project: Project, member: StoryCastMember, look: string): Project {
-  return attachLook(project, member, look);
+  return withChanges(attachLook(project, member, look), [personChangeKey(member.id)], { kind: "look", text: look });
 }
 
 function lookChange(project: Project, member: StoryCastMember, change: string, restart = false): CommandResult {
