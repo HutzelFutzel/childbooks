@@ -192,6 +192,13 @@ export function CookieBanner({
             { left: "130%", duration: 1, ease: "power2.inOut" },
             "<0.1",
           )
+          // Once the page has settled, a soft halo breathes out of Accept twice.
+          .fromTo(
+            q(".cb-halo"),
+            { scale: 1, autoAlpha: 0.55 },
+            { scale: 1.18, autoAlpha: 0, duration: 1.1, ease: "power2.out", stagger: 0.35 },
+            "-=0.4",
+          )
           .add(() => {
             // A slow, barely-there sway — silk hanging from a page.
             sway.current = gsap.to(q(".cb-ribbon"), {
@@ -374,10 +381,16 @@ export function CookieBanner({
               <span aria-hidden className="cb-divider absolute inset-y-1 left-0 hidden w-px md:block" />
               <div className="grid w-full grid-cols-2 gap-2.5 md:w-[21rem]">
                 {/* The two mandatory, equal-weight actions: same size, one click each. */}
-                <button type="button" onClick={onAccept} className="cb-action cb-btn cb-btn-accept">
-                  <span aria-hidden className="cb-sheen" />
-                  <span className="relative">{labels.acceptAll}</span>
-                </button>
+                {/* Accept gets the focus through color + one gentle halo — never through
+                    size: its cell is exactly as big as Reject's. */}
+                <div className="cb-action relative grid">
+                  <span aria-hidden className="cb-halo" />
+                  <span aria-hidden className="cb-halo" />
+                  <button type="button" onClick={onAccept} className="cb-btn cb-btn-accept">
+                    <span aria-hidden className="cb-sheen" />
+                    <span className="relative">{labels.acceptAll}</span>
+                  </button>
+                </div>
                 <button type="button" onClick={onReject} className="cb-action cb-btn cb-btn-reject">
                   {labels.rejectAll}
                 </button>
@@ -392,7 +405,7 @@ export function CookieBanner({
                     type="button"
                     onClick={() => setCustomizing(true)}
                     aria-expanded={false}
-                    className="cb-action cb-btn cb-btn-soft col-span-2"
+                    className="cb-action cb-btn-link col-span-2 justify-self-center"
                   >
                     {labels.customize}
                   </button>
@@ -606,8 +619,13 @@ const BANNER_CSS = `
 }
 .cb-btn-accept:hover { transform: translateY(-1px); box-shadow: inset 0 1px 0 rgba(255,255,255,.28), inset 0 -2px 0 color-mix(in srgb, var(--color-brand-800) 35%, transparent), 0 12px 22px -8px color-mix(in srgb, var(--color-brand-600) 85%, transparent); }
 .cb-sheen { position: absolute; top: -20%; bottom: -20%; left: -50%; width: 40%; transform: skewX(-20deg); background: linear-gradient(90deg, transparent, rgba(255,255,255,.45), transparent); pointer-events: none; }
-.cb-btn-reject { color: var(--color-ink-800); background: rgba(255,255,255,.7); border: 1.5px solid var(--color-ink-700); }
-.cb-btn-reject:hover { transform: translateY(-1px); background: #fff; border-color: var(--color-ink-900); color: var(--color-ink-900); }
+/* Reject: a real, clearly legible button (text well above WCAG AA) — just calmer than Accept. */
+.cb-btn-reject { color: var(--color-ink-700); background: rgba(255,255,255,.55); border: 1.5px solid var(--color-ink-300); font-weight: 600; }
+.cb-btn-reject:hover { transform: translateY(-1px); background: #fff; border-color: var(--color-ink-500); color: var(--color-ink-900); }
+.cb-halo { position: absolute; inset: 0; border-radius: 9999px; pointer-events: none; opacity: 0; visibility: hidden; box-shadow: 0 0 0 2px var(--color-brand-400), 0 0 18px 2px color-mix(in srgb, var(--color-brand-400) 55%, transparent); }
+.cb-btn-link { display: inline-flex; align-items: center; min-height: 2.25rem; padding: .25rem .75rem; border-radius: 9999px; font-size: .825rem; font-weight: 600; color: var(--color-ink-500); text-decoration: underline; text-decoration-color: var(--color-ink-300); text-underline-offset: 4px; transition: color .2s, text-decoration-color .2s; }
+.cb-btn-link:hover { color: var(--color-ink-800); text-decoration-color: var(--color-ink-500); }
+.cb-btn-link:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--color-brand-400); }
 .cb-btn-soft { color: var(--color-ink-700); background: color-mix(in srgb, var(--color-ink-200) 60%, #fff); border: 1px solid color-mix(in srgb, var(--color-ink-300) 60%, transparent); font-weight: 600; min-height: 2.5rem; }
 .cb-btn-soft:hover { background: var(--color-ink-200); color: var(--color-ink-900); }
 .cb-btn-save { color: var(--color-brand-700); background: var(--color-brand-50); border: 1.5px solid var(--color-brand-300); min-height: 2.5rem; }

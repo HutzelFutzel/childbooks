@@ -106,12 +106,12 @@ export function createDefaultCookieConfig(): CookieConfig {
     version: 1,
     enabled: true,
     title: "A bookmark for privacy",
-    body: "We use essential cookies to keep your story going. Optional cookies help us improve.",
+    body: "We use essential cookies to keep your story going. With your OK, optional cookies show us which stories families love, so we can make every book a little better.",
     categoryText: {
       necessary:
         "Required for the site to work — sign-in, security and your session. Always on.",
       analytics:
-        "Help us understand how the site is used so we can improve it. Off unless you allow it.",
+        "Shows us which pages and stories families enjoy and where they get stuck, so we can fix it. Off unless you allow it.",
       marketing:
         "Used to measure and improve our advertising. Off unless you allow it.",
     },
