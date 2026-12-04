@@ -111,8 +111,8 @@ export function OrdersContent() {
             </span>
             <p className="text-sm font-medium text-ink-700">No orders yet</p>
             <p className="max-w-sm text-sm text-ink-500">
-              When you order a printed book it'll show up here with live status, tracking and the
-              print files we sent to the press.
+              When you order a printed book it'll show up here with live status, tracking and your
+              invoice.
             </p>
           </div>
         ) : (

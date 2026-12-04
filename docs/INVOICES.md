@@ -13,6 +13,12 @@ We issue our own invoices and credit notes. Stripe no longer creates invoices fo
 
 If a purchase is refunded, the buyer also sees its **credit notes**.
 
+Where buyers are told about it:
+
+- **Confirmation page** after checkout: an "Invoice" button for every purchase type.
+- **Account → Orders → Payments & receipts**: every purchase with its invoice and credit notes.
+- **Purchase emails** (order confirmation, digital edition, Sparks, gift): a line linking to that account page. The digital-edition email (`ebook_purchased`) is new and also links to Downloads.
+
 ## How it works
 
 **On demand.** By default an invoice is issued the first time someone needs it:

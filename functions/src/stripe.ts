@@ -167,6 +167,7 @@ import {
 } from "./invoices/store";
 import {
   deliverPaidEbook,
+  announcePaidEbook,
   logDownloadAndResolveUrl,
   markDownloadsSeen,
   ebookPerkEntries,
@@ -5545,6 +5546,7 @@ async function handleEvent(event: Stripe.Event): Promise<void> {
           }
         } else if (kind === "ebook") {
           await deliverPaidEbook(paymentId);
+          await announcePaidEbook(paymentId);
         } else {
           await recordPaidOrder(paymentId);
           await fulfillPaidOrder(paymentId);
@@ -5727,6 +5729,7 @@ async function handleEvent(event: Stripe.Event): Promise<void> {
         }
       } else if (kind === "ebook") {
         await deliverPaidEbook(paymentId);
+        await announcePaidEbook(paymentId);
       } else {
         await recordPaidOrder(paymentId);
         await fulfillPaidOrder(paymentId);

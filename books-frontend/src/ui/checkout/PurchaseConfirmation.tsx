@@ -754,6 +754,7 @@ function SparksBody({ paymentId }: { paymentId: string | null }) {
               {balance.toLocaleString()}
             </span>
           </div>
+          {payment && <InvoiceLink payment={payment} variant="link" className="mt-3" />}
         </Panel>
       )}
     </>
@@ -763,6 +764,7 @@ function SparksBody({ paymentId }: { paymentId: string | null }) {
 // ---- Spark gift ------------------------------------------------------------
 
 function GiftBody({ paymentId }: { paymentId: string | null }) {
+  const { payment } = usePayment(paymentId);
   const [code, setCode] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [copied, setCopied] = useState(false);
@@ -831,6 +833,7 @@ function GiftBody({ paymentId }: { paymentId: string | null }) {
             you bought”, and in your email receipt.
           </p>
         )}
+        {payment?.status === "paid" && <InvoiceLink payment={payment} variant="link" className="mt-3" />}
       </Panel>
     </>
   );
