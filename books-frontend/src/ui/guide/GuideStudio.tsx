@@ -1327,7 +1327,9 @@ function MobileLayout({
   }
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-view={view ?? undefined} data-phase={journey.phase}>
-      <div className="min-h-0 flex-1">{book}</div>
+      {/* A flex column, so the book pane's flex-1 fills it: as a plain block the
+          pane shrinks to its bar and every view below it is 0px tall. */}
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">{book}</div>
       <div className="shrink-0 rounded-t-3xl bg-canvas px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_-12px_rgba(15,23,42,0.18)] ring-1 ring-ink-900/5">
         {(lastLine || hasTask) && (
           <button
