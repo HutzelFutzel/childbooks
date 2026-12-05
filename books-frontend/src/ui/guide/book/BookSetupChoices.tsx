@@ -17,6 +17,7 @@ import { useOfferableFormats, trimKey } from "../../hooks/useOfferableFormats";
 import { LayoutSchematic } from "../../design/LayoutSchematic";
 import { cn } from "../../lib/cn";
 import { chooseBookFormat, chooseBookLayout } from "../bookActions";
+import { WellTile, WellTileGroup } from "../chat/wellKit";
 import { useGuideT } from "../intl";
 
 /** How a pick is carried out. The chat records it as the reader's answer; the book pane applies it. */
@@ -45,7 +46,10 @@ export function BookFormatChoice({
           {t("chooseBookFormatPrompt")}
         </p>
       )}
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+      <WellTileGroup
+        label={t("bookFormat")}
+        className={cn("grid grid-cols-1 gap-2", sizes.length >= 3 ? "sm:grid-cols-3" : "sm:grid-cols-2")}
+      >
         {sizes.map((size) => {
           const active = confirmed && size.key === selected;
           const keep =
@@ -60,22 +64,14 @@ export function BookFormatChoice({
           const shapeName = shape === "square" ? t("square") : shape === "landscape" ? t("landscape") : t("portrait");
           const dimensions = `${Math.round(size.rep.trim.widthIn * 10) / 10} × ${Math.round(size.rep.trim.heightIn * 10) / 10}″`;
           return (
-            <button
+            <WellTile
               key={size.key}
-              type="button"
-              aria-pressed={active}
+              pressed={active}
               onClick={() => onChoose(`${shapeName}, ${dimensions}`, () => chooseBookFormat(keep.sku, keep.aspect))}
-              className={cn(
-                "group flex min-h-24 items-center gap-3 rounded-2xl px-3 py-3 text-left text-xs transition duration-150 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-magic-400 focus-visible:ring-offset-2",
-                active
-                  ? "bg-magic-50 text-ink-900 ring-2 ring-magic-500"
-                  : "bg-[linear-gradient(180deg,#fff_0%,#fdfbf7_100%)] text-ink-600 shadow-[0_1px_2px_rgba(20,22,58,0.05)] ring-1 ring-ink-900/10 hover:-translate-y-0.5 hover:shadow-[0_8px_18px_-10px_rgba(124,58,237,0.4)] hover:ring-magic-300",
-              )}
-            >
-              <span
-                className="flex size-16 shrink-0 items-center justify-center"
-                aria-hidden
-              >
+              title={shapeName}
+              hint={<span className="whitespace-nowrap">{dimensions}</span>}
+              mediaClassName="h-16 sm:h-24"
+              media={
                 <span
                   className={cn(
                     "block rounded-r-[3px] rounded-l-[1px] border-[1.5px] bg-linear-to-br from-white to-[#f6f1e7] shadow-[2px_3px_0_rgba(20,22,58,0.08)] transition",
@@ -83,19 +79,11 @@ export function BookFormatChoice({
                   )}
                   style={{ width, height }}
                 />
-              </span>
-              <span>
-                <span className="block font-display text-sm font-semibold text-ink-900">
-                  {shapeName}
-                </span>
-                <span className="mt-1 block whitespace-nowrap text-xs text-ink-500">
-                  {dimensions}
-                </span>
-              </span>
-            </button>
+              }
+            />
           );
         })}
-      </div>
+      </WellTileGroup>
     </section>
   );
 }
@@ -125,7 +113,7 @@ export function PageLayoutChoice({
           {t("choosePageLayoutPrompt")}
         </p>
       )}
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+      <WellTileGroup label={t("pageLayout")} className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {options.map((option) => {
           const availability = layoutAvailability(option, {
             product,
@@ -135,23 +123,21 @@ export function PageLayoutChoice({
             confirmed && project.config.layoutId === option.id;
           const example = option.examples[0];
           return (
-            <button
+            <WellTile
               key={option.id}
-              type="button"
               disabled={!availability.ok}
-              aria-pressed={selected}
+              pressed={selected}
               onClick={() =>
                 onChoose(option.label, () => chooseBookLayout(option.id, option.defaultMode))
               }
-              className={cn(
-                "overflow-hidden rounded-2xl text-left transition duration-150 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-magic-400 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-45",
-                selected
-                  ? "bg-magic-50/60 ring-2 ring-magic-500"
-                  : "bg-white shadow-[0_1px_2px_rgba(20,22,58,0.05)] ring-1 ring-ink-900/10 hover:-translate-y-0.5 hover:shadow-[0_8px_18px_-10px_rgba(124,58,237,0.4)] hover:ring-magic-300",
-              )}
-            >
-              <span className="block h-32 overflow-hidden border-b border-ink-900/6 bg-[#fbf8f2]">
-                {example ? (
+              title={option.label}
+              hint={
+                availability.ok
+                  ? option.description
+                  : (availability as { reason: string }).reason
+              }
+              media={
+                example ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
                     src={example.imageUrl}
@@ -165,22 +151,12 @@ export function PageLayoutChoice({
                     mode={option.defaultMode}
                     className="size-full rounded-none p-3"
                   />
-                )}
-              </span>
-              <span className="block p-3">
-                <span className="block font-display text-sm font-semibold text-ink-900">
-                  {option.label}
-                </span>
-                <span className="mt-1 line-clamp-2 block text-[11px] leading-relaxed text-ink-500">
-                  {availability.ok
-                    ? option.description
-                    : (availability as { reason: string }).reason}
-                </span>
-              </span>
-            </button>
+                )
+              }
+            />
           );
         })}
-      </div>
+      </WellTileGroup>
     </section>
   );
 }
@@ -242,7 +218,7 @@ function SetupRow({
   return (
     <div className={cn("flex min-w-0 items-center justify-between gap-2 px-3 py-2", className)}>
       <span className="min-w-0">
-        <span className="block text-[10px] font-semibold tracking-wide text-ink-400 uppercase">{label}</span>
+        <span className="block text-[10px] font-semibold tracking-[0.12em] text-ink-500 uppercase">{label}</span>
         <span className="mt-0.5 block truncate text-[13px] font-medium text-ink-900">{value}</span>
       </span>
       {change && (

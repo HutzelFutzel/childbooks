@@ -83,7 +83,7 @@ import { Fold } from "./Fold";
 import { CastAgesWell } from "./CastAgesWell";
 import { PaidAction } from "./PaidAction";
 import { WellCard, type WellTone } from "./WellCard";
-import { WELL_FIELD_CLASS, WellButton, WellChip, WellNote, WellPanel, WellTile } from "./wellKit";
+import { WELL_FIELD_CLASS, WellButton, WellChip, WellLabel, WellNote, WellPanel, WellTile, WellTileGroup } from "./wellKit";
 import { AgentWellBody, agentWellTitle, isAgentWellItem } from "./AgentWells";
 import { StoryBriefWell } from "./StoryBriefWell";
 import { CastLooksWell } from "./CastLooksWell";
@@ -1078,11 +1078,11 @@ function HardcoverChoice({
     },
   ];
   return (
-    <div className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2">
+    <WellTileGroup className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2">
       {options.map((option) => (
         <WellTile key={option.id} title={option.title} hint={option.hint} onClick={option.run} />
       ))}
-    </div>
+    </WellTileGroup>
   );
 }
 
@@ -1226,9 +1226,7 @@ function PortraitsAction({
     <div className="flex w-full flex-col gap-3">
       {cast.length > 0 && (
         <WellPanel className="p-3">
-          <p className="mb-2.5 text-[10px] font-semibold tracking-[0.12em] text-ink-400 uppercase">
-            {t("ageForPortrait")}
-          </p>
+          <WellLabel className="mb-2.5 px-0">{t("ageForPortrait")}</WellLabel>
           <div className="flex flex-col gap-2">
             {cast.map((member) => (
               <PortraitAgeRow key={member.id} project={project} member={member} />
@@ -1327,7 +1325,7 @@ function PeopleRow({
   return (
     <div className="flex w-full items-center justify-between gap-3 px-3 py-2.5 text-sm">
       <div className="min-w-0 flex-1">
-        <span className="block text-[10px] font-semibold tracking-wide text-ink-400 uppercase">{t("people")}</span>
+        <span className="block text-[10px] font-semibold tracking-[0.12em] text-ink-500 uppercase">{t("people")}</span>
         <div className="mt-1 flex flex-wrap items-center gap-1.5">
           {cast.map((member) => {
             const picked = selectedId === member.id;
@@ -1410,7 +1408,7 @@ function BookLookRow({ project, onChange }: { project: Project; onChange: () => 
           )}
         </span>
         <div className="min-w-0">
-          <span className="block text-[10px] font-semibold tracking-wide text-ink-400 uppercase">{t("look")}</span>
+          <span className="block text-[10px] font-semibold tracking-[0.12em] text-ink-500 uppercase">{t("look")}</span>
           <span className="mt-0.5 block truncate text-[13px] font-medium text-ink-900">{styleName}</span>
         </div>
       </div>

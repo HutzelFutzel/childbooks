@@ -8,7 +8,7 @@
  * parent's own words is typed in the chat composer below.
  */
 import { useEffect, useMemo, useRef } from "react";
-import { Check, MessageSquareText } from "lucide-react";
+import { Check } from "lucide-react";
 import { coverLetteringAllowed } from "../../../core/book/coverLines";
 import { authorIdeas, coverCardLines, subtitleIdeas } from "../../../core/guide/coverWords";
 import type { Project } from "../../../core/types";
@@ -16,7 +16,7 @@ import { useAppConfigStore } from "../../../state/appConfigStore";
 import { useAuthStore } from "../../../state/authStore";
 import { useChatStudio } from "../../../state/chatStudio";
 import { cn } from "../../lib/cn";
-import { WellButton } from "./wellKit";
+import { WellButton, WellHint } from "./wellKit";
 import { confirmCoverWords, setAuthor, setSubtitle } from "../bookActions";
 import { useGuideLabel, useGuideT } from "../intl";
 
@@ -81,14 +81,7 @@ export function CoverWordsWell({
         }}
       />
 
-      <button
-        type="button"
-        onClick={focusComposer}
-        className="flex w-full items-center gap-2 rounded-xl border border-dashed border-ink-900/12 px-3 py-2 text-left text-xs leading-snug text-ink-500 transition hover:border-magic-300 hover:bg-magic-50/40 hover:text-ink-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-magic-400"
-      >
-        <MessageSquareText className="size-3.5 shrink-0 text-ink-400" aria-hidden />
-        <span>{t("coverTypeBelowHint")}</span>
-      </button>
+      <WellHint onClick={focusComposer}>{t("coverTypeBelowHint")}</WellHint>
 
       {!embedded && <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-2 border-t border-dashed border-ink-900/10 pt-3">
         <WellButton kind="commit" onClick={() => latest.current()} icon={<Check className="size-4" aria-hidden />}>
@@ -145,7 +138,7 @@ function IdeaRow({
     );
   return (
     <div className="flex flex-col gap-1.5">
-      <span className="px-0.5 text-[10px] font-semibold tracking-[0.12em] text-ink-400 uppercase">{label}</span>
+      <span className="px-0.5 text-[10px] font-semibold tracking-[0.12em] text-ink-500 uppercase">{label}</span>
       <div className="flex flex-wrap gap-1.5">
         {shown.map((idea) => (
           <button key={idea} type="button" aria-pressed={idea === chosen} onClick={() => onPick(idea)} className={chip(idea === chosen)}>
