@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { AlertTriangle, CheckCircle2, ChevronDown, FileText, Package, Receipt, Truck, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronDown, Package, Receipt, Truck, XCircle } from "lucide-react";
 import type { OrderRecord, OrderStage } from "../../../core/fulfillment/types";
 import { startReorderCheckout, type PaymentStatus, type UserPaymentRecord } from "../../../platform/payments";
 import { createFulfillment } from "../../../platform/fulfillment";
@@ -10,6 +10,7 @@ import { usePaymentsStore } from "../../../state/paymentsStore";
 import { useCheckoutUiStore } from "../../../state/checkoutUiStore";
 import { AddressCorrectionNote } from "../../checkout/AddressCorrectionNote";
 import { FulfillmentNotice } from "../../checkout/OrdersDialog";
+import { InvoiceLink, hasInvoiceDocument } from "../../checkout/InvoiceLink";
 import {
   STAGE_DETAIL,
   STAGE_STATUS,
@@ -91,7 +92,7 @@ export function OrdersSection() {
             <EmptyPage
               icon={<Package className="size-6" />}
               title="No printed books yet"
-              note="When you order one, it'll show up here with live status, tracking and its print files."
+              note="When you order one, it'll show up here with live status, tracking and its invoice."
             />
           ) : (
             <ol className="space-y-4">
@@ -106,7 +107,7 @@ export function OrdersSection() {
           <EmptyPage
             icon={<Receipt className="size-6" />}
             title="No payments yet"
-            note="Receipts for your orders and memberships will appear here once you've paid."
+            note="Invoices for your orders and memberships will appear here once you've paid."
           />
         ) : (
           <ol className="space-y-3">
@@ -221,7 +222,7 @@ function OrderCard({ order, productLabel }: { order: OrderRecord; productLabel: 
         )}
       </dl>
 
-      {(tracking.length > 0 || order.fileUrls.interior || order.fileUrls.cover) && (
+      {tracking.length > 0 && (
         <div className="mt-4 flex flex-wrap gap-2">
           {tracking.map((s, i) =>
             s.trackingUrl ? (
@@ -235,16 +236,6 @@ function OrderCard({ order, productLabel }: { order: OrderRecord; productLabel: 
                 {[s.carrier, s.service].filter(Boolean).join(" ") || "Shipment"} · {s.trackingNumber}
               </span>
             ),
-          )}
-          {order.fileUrls.interior && (
-            <PillLink href={order.fileUrls.interior} icon={<FileText className="size-3.5" />}>
-              Interior PDF
-            </PillLink>
-          )}
-          {order.fileUrls.cover && (
-            <PillLink href={order.fileUrls.cover} icon={<FileText className="size-3.5" />}>
-              Cover PDF
-            </PillLink>
           )}
         </div>
       )}
@@ -369,13 +360,9 @@ function PaymentRow({ payment }: { payment: UserPaymentRecord }) {
 
       {reorderError && <p className="mt-2 text-xs text-rose-600 sm:pl-14">{reorderError}</p>}
 
-      {(payment.receiptUrl || canReorder) && (
+      {(hasInvoiceDocument(payment) || canReorder) && (
         <div className="mt-4 flex flex-wrap items-center gap-2 sm:pl-14">
-          {payment.receiptUrl && (
-            <PillLink href={payment.receiptUrl} icon={<Receipt className="size-3.5" />}>
-              View receipt
-            </PillLink>
-          )}
+          <InvoiceLink payment={payment} />
           {canReorder && (
             <>
               <Button

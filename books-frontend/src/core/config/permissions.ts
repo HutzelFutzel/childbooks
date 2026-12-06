@@ -112,6 +112,7 @@ const ANALYSIS_TAB_EXHAUSTIVE: Record<AnalysisTabId, true> = {
   finance: true,
   payments: true,
   orders: true,
+  invoices: true,
   products: true,
   referrals: true,
   affiliates: true,

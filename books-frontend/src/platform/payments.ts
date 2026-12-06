@@ -45,7 +45,12 @@ export interface UserPaymentRecord {
   currency: string;
   description: string;
   items: { label: string; amount: number; quantity: number }[];
+  /** Stripe's card receipt. Only shown for payments made before invoices existed. */
   receiptUrl: string | null;
+  /** The number of our invoice for this sale, once issued (it is issued on first download). */
+  invoiceNumber: string | null;
+  /** Credit notes issued against that invoice (refunds, corrections). */
+  creditNoteNumbers: string[];
   refundedAmount: number;
   orderId: string | null;
   /** Print orders only; null for every other kind of purchase. */
@@ -633,6 +638,10 @@ function mapPayment(id: string, d: Record<string, unknown>): UserPaymentRecord {
     description: typeof d.description === "string" ? d.description : "",
     items,
     receiptUrl: typeof d.receiptUrl === "string" ? d.receiptUrl : null,
+    invoiceNumber: typeof d.invoiceNumber === "string" ? d.invoiceNumber : null,
+    creditNoteNumbers: Array.isArray(d.creditNoteNumbers)
+      ? (d.creditNoteNumbers as unknown[]).filter((x): x is string => typeof x === "string")
+      : [],
     refundedAmount: typeof d.refundedAmount === "number" ? d.refundedAmount : 0,
     orderId: typeof d.orderId === "string" ? d.orderId : null,
     createdAt: toMs(d.createdAt),

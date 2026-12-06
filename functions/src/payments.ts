@@ -353,6 +353,11 @@ export async function createPendingPayment(args: CreatePendingPaymentArgs): Prom
     description: args.description,
     items: args.items ?? [],
     receiptUrl: null,
+    // Our invoice for the sale, once issued (see `invoices/store.ts`), and any
+    // credit notes against it. The PDFs are only served through the
+    // authenticated `/account/...` routes, never linked from here.
+    invoiceNumber: null,
+    creditNoteNumbers: [],
     refundedAmount: 0,
     orderId: null,
     // Only print orders have a fulfillment leg to report on; for everything else
@@ -404,6 +409,14 @@ export interface AdminPaymentRecord {
   stripePaymentIntentId: string | null;
   stripeChargeId: string | null;
   stripeCustomerId: string | null;
+  /** A Stripe invoice for this sale (memberships; sales before our own invoicing). */
+  stripeInvoiceId: string | null;
+  /** The Checkout Session the buyer paid through (what invoices are built from). */
+  stripeSessionId: string | null;
+  /** Our own invoice for this sale, once issued (see `invoices/`). */
+  invoiceNumber: string | null;
+  /** Credit notes issued against that invoice, oldest first. */
+  creditNoteNumbers: string[];
   orderId: string | null;
   fulfillment: FulfillmentPlan | null;
   ebook: EbookFulfillment | null;
@@ -446,6 +459,12 @@ export async function getAdminPayment(paymentId: string): Promise<AdminPaymentRe
     stripePaymentIntentId: (d.stripePaymentIntentId as string) ?? null,
     stripeChargeId: (d.stripeChargeId as string) ?? null,
     stripeCustomerId: (d.stripeCustomerId as string) ?? null,
+    stripeInvoiceId: typeof d.stripeInvoiceId === "string" ? d.stripeInvoiceId : null,
+    stripeSessionId: typeof d.stripeSessionId === "string" ? d.stripeSessionId : null,
+    invoiceNumber: typeof d.invoiceNumber === "string" ? d.invoiceNumber : null,
+    creditNoteNumbers: Array.isArray(d.creditNoteNumbers)
+      ? (d.creditNoteNumbers as unknown[]).filter((x): x is string => typeof x === "string")
+      : [],
     orderId: (d.orderId as string) ?? null,
     fulfillment: (d.fulfillment as FulfillmentPlan) ?? null,
     ebook: (d.ebook as EbookFulfillment) ?? null,

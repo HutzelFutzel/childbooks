@@ -23,6 +23,7 @@
  * account). The print provider (Lulu) is an internal detail; no provider
  * identity is exposed in the route namespace or error responses.
  */
+import { registerInvoiceAdminRoutes } from "./invoices/routes";
 import express, { type Express } from "express";
 import { attachUser, requireAdmin, requireAuth, requireVerified } from "./auth";
 import { permissionGate } from "./permissions";
@@ -269,6 +270,7 @@ export function createApp(): Express {
   registerAdminLogRoutes(app);
   registerStripeUserRoutes(app);
   registerStripeAdminRoutes(app);
+  registerInvoiceAdminRoutes(app);
   registerReferralUserRoutes(app);
   registerCampaignUserRoutes(app);
   registerCouponUserRoutes(app);

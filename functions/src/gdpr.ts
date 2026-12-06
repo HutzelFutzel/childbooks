@@ -12,6 +12,11 @@
  *     tree — `orders/*`, `payments/*`, `subscriptions/*` owned by the uid — keep
  *     amounts/refs (required for tax/accounting law) but strip personal data
  *     (recipient name/address, email, raw provider payloads).
+ *   - KEEP AS ISSUED: `invoices/*` (our invoices and credit notes). They must be
+ *     retained unchanged for the statutory period (GDPR Art. 17(3)(b): a legal
+ *     obligation), so erasure neither deletes nor anonymizes them; the export
+ *     includes them. Their PDFs live under `invoices/` in Storage, outside the
+ *     user's tree, for the same reason.
  *   - `analyticsEvents` for the uid are de-identified (uid tombstoned).
  *   - HARD DELETE: `surveyResponses/*` for the uid. They sit outside the user tree
  *     (so neither the walk nor the recursive delete would catch them) and there's
@@ -97,19 +102,22 @@ async function financialRecordsFor(uid: string): Promise<{
   printOrders: Record<string, unknown>[];
   payments: Record<string, unknown>[];
   subscriptions: Record<string, unknown>[];
+  invoices: Record<string, unknown>[];
 }> {
   const db = getFirestore();
-  const [orders, printOrders, payments, subscriptions] = await Promise.all([
+  const [orders, printOrders, payments, subscriptions, invoices] = await Promise.all([
     db.collection("orders").where("ownerUid", "==", uid).get(),
     db.collection("printOrders").where("uid", "==", uid).get(),
     db.collection("payments").where("ownerUid", "==", uid).get(),
     db.collection("subscriptions").where("ownerUid", "==", uid).get(),
+    db.collection("invoices").where("refs.ownerUid", "==", uid).get(),
   ]);
   return {
     orders: orders.docs.map((d) => ({ id: d.id, ...d.data() })),
     printOrders: printOrders.docs.map((d) => ({ id: d.id, ...d.data() })),
     payments: payments.docs.map((d) => ({ id: d.id, ...d.data() })),
     subscriptions: subscriptions.docs.map((d) => ({ id: d.id, ...d.data() })),
+    invoices: invoices.docs.map((d) => ({ id: d.id, ...d.data() })),
   };
 }
 

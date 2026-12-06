@@ -146,7 +146,6 @@ function mapItems(value: unknown): Pick<OrderRecord, "items"> {
 }
 
 function mapOrder(id: string, data: Record<string, unknown>): OrderRecord {
-  const files = (data.fileUrls ?? {}) as Record<string, unknown>;
   const recipient = (data.recipient ?? {}) as Record<string, unknown>;
   return {
     id: asString(data.id, id),
@@ -170,10 +169,6 @@ function mapOrder(id: string, data: Record<string, unknown>): OrderRecord {
       data.addressChoice === "suggested" || data.addressChoice === "entered"
         ? data.addressChoice
         : null,
-    fileUrls: {
-      interior: typeof files.interior === "string" ? files.interior : undefined,
-      cover: typeof files.cover === "string" ? files.cover : undefined,
-    },
     statusHistory: mapHistory(data.statusHistory),
     createdAt: toMs(data.createdAt),
     updatedAt: toMs(data.updatedAt),

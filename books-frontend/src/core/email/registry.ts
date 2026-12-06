@@ -108,6 +108,14 @@ export const EMAIL_TEMPLATE_REGISTRY: Registry = {
       missing: 0,
     },
   },
+  ebook_purchased: {
+    id: "ebook_purchased",
+    label: "Digital edition purchased",
+    description: "Sent when a paid digital edition is ready in the buyer's Downloads, with where to find the invoice.",
+    category: "transactional",
+    defaultSenderKey: "default",
+    sample: { name: "Alex", title: "Luna and the Lighthouse" },
+  },
   gift_purchased: {
     id: "gift_purchased",
     label: "Gift purchased",

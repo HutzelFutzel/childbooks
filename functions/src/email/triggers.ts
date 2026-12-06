@@ -123,6 +123,19 @@ export async function sendOrderConfirmationEmail(args: {
   });
 }
 
+export async function sendEbookPurchasedEmail(args: {
+  uid: string;
+  title: string;
+  paymentId: string;
+}): Promise<void> {
+  await sendTemplatedEmail({
+    templateId: "ebook_purchased",
+    uid: args.uid,
+    vars: { title: args.title },
+    dedupeKey: args.paymentId,
+  });
+}
+
 export async function sendSparksPurchasedEmail(args: {
   uid: string;
   sparks: number;

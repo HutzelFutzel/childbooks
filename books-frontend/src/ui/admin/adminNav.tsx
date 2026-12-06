@@ -236,6 +236,11 @@ export const ANALYSIS_TAB_META: Record<AnalysisTabId, TabMeta> = {
     icon: <Truck className="size-4" />,
     description: "Every print order, where it stands, and what needs your attention.",
   },
+  invoices: {
+    label: "Invoices",
+    icon: <FileText className="size-4" />,
+    description: "Every invoice and credit note: issue, correct, export, and design them.",
+  },
   products: {
     label: "Product sales",
     icon: <Package className="size-4" />,
@@ -472,7 +477,7 @@ function analysisLeaf(tab: AnalysisTabId, extra?: Partial<NavLeaf>): NavLeaf {
     icon: meta.icon,
     href: adminHref("analysis", tab),
     description: meta.description,
-    mode: tab === "orders" || tab === "payments" || tab === "logs" ? "ops" : "analytics",
+    mode: tab === "orders" || tab === "payments" || tab === "invoices" || tab === "logs" ? "ops" : "analytics",
     key: `analysis.${tab}`,
     ...extra,
   };
@@ -516,6 +521,7 @@ export const NAV_TREE: NavNode[] = [
         children: [
           analysisLeaf("orders"),
           analysisLeaf("payments"),
+          analysisLeaf("invoices"),
           analysisLeaf("products"),
         ],
       },

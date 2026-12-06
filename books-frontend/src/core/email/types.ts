@@ -27,6 +27,7 @@ export const EMAIL_TEMPLATE_IDS = [
   "subscription_started",
   "subscription_cancelled",
   "sparks_purchased",
+  "ebook_purchased",
   "book_drawn",
   "gift_purchased",
   "gift_received",
@@ -127,6 +128,8 @@ export interface EmailTemplateVarsMap {
   subscription_started: { name?: string; planName: string; sparks?: number; manageUrl?: string };
   subscription_cancelled: { name?: string; planName: string; endDate?: string };
   sparks_purchased: { name?: string; sparks: number; balance?: number };
+  /** A paid digital edition is in the buyer's Downloads. */
+  ebook_purchased: { name?: string; title: string };
   /**
    * Draw the book finished while the reader was away. `bookUrl` opens exactly
    * that project; `missing` counts the pictures that could not be drawn

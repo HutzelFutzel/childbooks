@@ -38,6 +38,7 @@ function SubTabLoader() {
 
 const PaymentsAnalysis = dynamic(() => import("./PaymentsAnalysis").then((m) => m.PaymentsAnalysis), { loading: SubTabLoader });
 const OrdersAnalysis = dynamic(() => import("./OrdersAnalysis").then((m) => m.OrdersAnalysis), { loading: SubTabLoader });
+const InvoicesTab = dynamic(() => import("./invoices/InvoicesTab").then((m) => m.InvoicesTab), { loading: SubTabLoader });
 const FinanceAnalysis = dynamic(() => import("./FinanceAnalysis").then((m) => m.FinanceAnalysis), { loading: SubTabLoader });
 const CostsAnalysis = dynamic(() => import("./CostsAnalysis").then((m) => m.CostsAnalysis), { loading: SubTabLoader });
 const ProjectsAnalysis = dynamic(() => import("./ProjectsAnalysis").then((m) => m.ProjectsAnalysis), { loading: SubTabLoader });
@@ -198,6 +199,7 @@ export function AnalysisTab() {
       {section === "products" && <ProductsAnalysis />}
       {section === "payments" && <PaymentsAnalysis />}
       {section === "orders" && <OrdersAnalysis />}
+      {section === "invoices" && <InvoicesTab />}
       {section === "finance" && <FinanceAnalysis />}
       {section === "referrals" && <ReferralsAnalysis />}
       {section === "affiliates" && <AffiliatesAnalysis />}

@@ -154,8 +154,20 @@ import {
   type FulfillmentPlanItem,
   type PaymentKind,
 } from "./payments";
+import { kindIsInvoiced } from "../../books-frontend/src/core/invoices/settings";
+import {
+  ensurePdf,
+  getInvoice,
+  getInvoiceSettings,
+  InvoiceError,
+  issueInvoiceForPayment,
+  pdfFileName,
+  reconcileRefundCredit,
+  shouldIssueAtPayment,
+} from "./invoices/store";
 import {
   deliverPaidEbook,
+  announcePaidEbook,
   logDownloadAndResolveUrl,
   markDownloadsSeen,
   ebookPerkEntries,
@@ -885,6 +897,14 @@ async function restoreMembershipCoupons(invoiceId: string): Promise<void> {
   }
 }
 
+/** Send PDF bytes as a download. */
+function sendPdf(res: Response, bytes: Uint8Array, fileName: string): void {
+  res.setHeader("Content-Type", "application/pdf");
+  res.setHeader("Content-Disposition", `attachment; filename="${fileName.replace(/[^\w.\-]+/g, "_")}"`);
+  res.setHeader("Cache-Control", "private, no-store");
+  res.send(Buffer.from(bytes));
+}
+
 /** Create a Checkout Session without weakening configured tax collection. */
 async function createCheckoutSession(
   params: Stripe.Checkout.SessionCreateParams,
@@ -894,9 +914,44 @@ async function createCheckoutSession(
   // currency (a second price nobody here calculated, at Stripe's rate of the day) and selects it
   // by default. A sale is made at the quoted amount in the quoted currency, so every one-time
   // payment says so itself rather than depending on a setting. (Subscriptions aren't eligible.)
-  return getStripe().checkout.sessions.create(
-    params.mode === "payment" ? { adaptive_pricing: { enabled: false }, ...params } : params,
-  );
+  //
+  // Invoices are issued by us (see `invoices/`), not by Stripe, so no
+  // `invoice_creation` here. What the invoice needs from Checkout is the buyer's
+  // billing details, and, when the admin allows business purchases, their VAT
+  // id: `tax_id_collection` adds the "I'm purchasing as a business" option, and
+  // Stripe Tax then applies the reverse charge where it's due.
+  const collectTaxIds = await getInvoiceSettings()
+    .then((s) => s.automation.enabled && s.tax.collectTaxIds)
+    .catch(() => false);
+  const withTaxIds: Stripe.Checkout.SessionCreateParams = collectTaxIds
+    ? {
+        ...params,
+        tax_id_collection: { enabled: true },
+        // Stripe saves the business name and VAT id onto the customer, which it
+        // only does for a customer that may be updated from Checkout.
+        ...(params.customer
+          ? { customer_update: { ...params.customer_update, name: "auto" as const, address: "auto" as const } }
+          : {}),
+      }
+    : params;
+  if (withTaxIds.mode !== "payment") return getStripe().checkout.sessions.create(withTaxIds);
+  return getStripe().checkout.sessions.create({ adaptive_pricing: { enabled: false }, ...withTaxIds });
+}
+
+/**
+ * Issue the sale's invoice straight away when the settings say so: always
+ * (`issueAtPayment`), or because the buyer gave a VAT id. Otherwise it is
+ * issued the first time someone downloads it. Best-effort: the sale is good
+ * either way, and the download path issues it later if this fails.
+ */
+async function issueInvoiceAtPayment(session: Stripe.Checkout.Session, paymentId: string, kind: string): Promise<void> {
+  try {
+    const hasVatId = (session.customer_details?.tax_ids ?? []).length > 0;
+    if (!(await shouldIssueAtPayment(kind, hasVatId))) return;
+    await issueInvoiceForPayment(paymentId, { by: "webhook" });
+  } catch (err) {
+    console.warn("[invoices] issuing at payment failed; it will be issued on first download", paymentId, err);
+  }
 }
 
 /**
@@ -4243,6 +4298,62 @@ export function registerStripeUserRoutes(app: Express): void {
     }
   });
 
+  // The invoice for one of the buyer's purchases: the one document a purchase
+  // leaves them with (a print order's printer files stay admin-side). Issued on
+  // the first request (see `invoices/store.ts`), then served from storage. The
+  // PDF itself is the response, so no link to it ever exists outside this
+  // authenticated call.
+  app.post("/account/payments/:id/invoice", async (req: AuthedRequest, res: Response) => {
+    try {
+      const id = String(req.params.id ?? "").trim();
+      const payment = id ? await getAdminPayment(id) : null;
+      if (!payment || payment.ownerUid !== req.uid) {
+        clientError(res, "We couldn't find that purchase.", 404);
+        return;
+      }
+      const settings = await getInvoiceSettings();
+      if (payment.invoiceNumber || kindIsInvoiced(settings, payment.kind)) {
+        const invoice = await issueInvoiceForPayment(id, { by: "customer" });
+        sendPdf(res, await ensurePdf(invoice), pdfFileName(invoice));
+        return;
+      }
+      // Not ours to invoice (a membership): Stripe Billing's own invoice.
+      const stripeInvoiceId =
+        payment.stripeInvoiceId ??
+        (payment.stripePaymentIntentId ? await invoiceIdForPaymentIntent(payment.stripePaymentIntentId) : null);
+      const stripeInvoice = stripeInvoiceId ? await getStripe().invoices.retrieve(stripeInvoiceId) : null;
+      if (!stripeInvoice?.invoice_pdf) {
+        clientError(res, "There's no invoice for this purchase.", 404);
+        return;
+      }
+      const upstream = await fetch(stripeInvoice.invoice_pdf, { signal: AbortSignal.timeout(15_000) });
+      if (!upstream.ok) throw new Error(`Stripe invoice PDF: HTTP ${upstream.status}`);
+      sendPdf(res, new Uint8Array(await upstream.arrayBuffer()), `${stripeInvoice.number ?? stripeInvoice.id}.pdf`);
+    } catch (err) {
+      if (err instanceof InvoiceError) {
+        clientError(res, err.message, err.status);
+        return;
+      }
+      console.error("[invoices] customer invoice failed", err);
+      clientError(res, "We couldn't prepare your invoice. Please try again.", 500);
+    }
+  });
+
+  // Any invoice or credit note of the caller's own, by number.
+  app.post("/account/invoices/:number/pdf", async (req: AuthedRequest, res: Response) => {
+    try {
+      const doc = await getInvoice(String(req.params.number ?? ""));
+      if (!doc || doc.refs.ownerUid !== req.uid || doc.test) {
+        clientError(res, "We couldn't find that document.", 404);
+        return;
+      }
+      sendPdf(res, await ensurePdf(doc), pdfFileName(doc));
+    } catch (err) {
+      console.error("[invoices] customer document failed", err);
+      clientError(res, "We couldn't prepare that document. Please try again.", 500);
+    }
+  });
+
   // Clear the "new downloads" badge by marking every entitlement seen.
   app.post("/account/downloads/seen", async (req: AuthedRequest, res: Response) => {
     try {
@@ -5329,6 +5440,7 @@ async function handleEvent(event: Stripe.Event): Promise<void> {
           stripePaymentIntentId: piId,
           event: "checkout.session.completed",
         });
+        if (kind) await issueInvoiceAtPayment(session, paymentId, kind);
         // Prove Stripe took what the customer was quoted. Creation already checks
         // the session's total, so a difference here means something changed it in
         // between — which has to be loud, not silent, because the customer has paid.
@@ -5434,6 +5546,7 @@ async function handleEvent(event: Stripe.Event): Promise<void> {
           }
         } else if (kind === "ebook") {
           await deliverPaidEbook(paymentId);
+          await announcePaidEbook(paymentId);
         } else {
           await recordPaidOrder(paymentId);
           await fulfillPaidOrder(paymentId);
@@ -5616,6 +5729,7 @@ async function handleEvent(event: Stripe.Event): Promise<void> {
         }
       } else if (kind === "ebook") {
         await deliverPaidEbook(paymentId);
+        await announcePaidEbook(paymentId);
       } else {
         await recordPaidOrder(paymentId);
         await fulfillPaidOrder(paymentId);
@@ -5749,6 +5863,13 @@ async function handleEvent(event: Stripe.Event): Promise<void> {
         refundedAmount: refunded,
         event: "charge.refunded",
       });
+      // Keep the invoice's credit notes level with the refunds (a no-op when the
+      // sale has no invoice yet: issuing it later credits the refund then).
+      if ((await getInvoiceSettings()).automation.autoCreditNotes) {
+        await reconcileRefundCredit(paymentId, "webhook").catch((err) =>
+          console.warn("[invoices] credit note for a refund failed", paymentId, err),
+        );
+      }
       if (payment.kind === "order") {
         await syncOrderFromPayment(
           await getAdminPayment(paymentId),
