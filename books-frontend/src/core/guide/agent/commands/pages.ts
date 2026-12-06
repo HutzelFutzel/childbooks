@@ -92,6 +92,7 @@ export const PAGE_COMMANDS: CommandDef[] = [
   {
     id: "goToPage",
     area: "pages",
+    motion: { kind: "navigate" },
     aimsAtPages: true,
     suggest: false,
     summary:
@@ -111,6 +112,7 @@ export const PAGE_COMMANDS: CommandDef[] = [
   {
     id: "addPage",
     area: "pages",
+    motion: { kind: "structure", part: "pages" },
     aimsAtPages: true,
     suggest: [{ id: "addPage", views: ["pages"], duringDrawing: true }],
     structural: true,
@@ -208,6 +210,7 @@ export const PAGE_COMMANDS: CommandDef[] = [
   {
     id: "setPagePicture",
     area: "pages",
+    motion: { kind: "reflow", part: "art" },
     aimsAtPages: true,
     suggest: false,
     structural: true,
@@ -256,6 +259,7 @@ export const PAGE_COMMANDS: CommandDef[] = [
   {
     id: "removePage",
     area: "pages",
+    motion: { kind: "structure", part: "pages" },
     aimsAtPages: true,
     suggest: false,
     structural: true,
@@ -285,6 +289,7 @@ export const PAGE_COMMANDS: CommandDef[] = [
   {
     id: "restorePage",
     area: "pages",
+    motion: { kind: "structure", part: "pages" },
     suggest: false,
     structural: true,
     summary:
@@ -310,6 +315,7 @@ export const PAGE_COMMANDS: CommandDef[] = [
   {
     id: "duplicatePage",
     area: "pages",
+    motion: { kind: "structure", part: "pages" },
     aimsAtPages: true,
     suggest: false,
     structural: true,
@@ -334,6 +340,7 @@ export const PAGE_COMMANDS: CommandDef[] = [
   {
     id: "movePage",
     area: "pages",
+    motion: { kind: "structure", part: "pages" },
     aimsAtPages: true,
     suggest: false,
     structural: true,
@@ -387,6 +394,7 @@ export const PAGE_COMMANDS: CommandDef[] = [
   {
     id: "listChanges",
     area: "conversation",
+    motion: { kind: "none", why: "Answers in the chat with the latest changes; each receipt it lists points at its own part." },
     suggest: false,
     summary: "Say what was changed lately, newest first ('what did you change?', 'what have I changed so far?'). Changes nothing.",
     args: [],

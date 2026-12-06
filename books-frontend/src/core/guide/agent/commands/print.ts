@@ -63,6 +63,7 @@ export const PRINT_COMMANDS: CommandDef[] = [
   {
     id: "checkPrint",
     area: "generation",
+    motion: { kind: "none", why: "Only looks: the guide answers in the chat with what is ready to print and what is not." },
     suggest: false,
     summary:
       "Say whether the finished book is ready to print ('is my book ready?', 'check the book before I order'): pictures all drawn, words inside the printable area. Only looks; changes nothing and costs nothing.",
@@ -89,6 +90,7 @@ export const PRINT_COMMANDS: CommandDef[] = [
   {
     id: "orderBook",
     area: "generation",
+    motion: { kind: "none", why: "Opens the order screen; the book itself does not change." },
     suggest: false,
     summary:
       "Open the order screen so the reader can print the book ('order the book', 'I want to print it'). Only opens it: the price and the buy button are on that screen, and nothing is bought from a sentence. Not available while a picture is being drawn, nor until every page has its picture and nothing would print wrong.",

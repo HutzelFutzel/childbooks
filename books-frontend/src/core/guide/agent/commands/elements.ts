@@ -154,6 +154,7 @@ export const ELEMENT_COMMANDS: CommandDef[] = [
   {
     id: "addBubble",
     area: "design",
+    motion: { kind: "element", part: "elements" },
     aimsAtPages: true,
     suggest: [{ id: "addBubble", views: ["pages"], duringDrawing: true }],
     summary:
@@ -219,6 +220,7 @@ export const ELEMENT_COMMANDS: CommandDef[] = [
   {
     id: "addShape",
     area: "design",
+    motion: { kind: "element", part: "elements" },
     aimsAtPages: true,
     suggest: false,
     summary:
@@ -293,6 +295,7 @@ export const ELEMENT_COMMANDS: CommandDef[] = [
   {
     id: "editExtra",
     area: "design",
+    motion: { kind: "property", part: "elements" },
     aimsAtPages: true,
     suggest: false,
     summary:
@@ -389,6 +392,7 @@ export const ELEMENT_COMMANDS: CommandDef[] = [
   {
     id: "removeDecorations",
     area: "design",
+    motion: { kind: "element", part: "elements" },
     aimsAtPages: true,
     suggest: false,
     summary:
@@ -446,6 +450,7 @@ export const ELEMENT_COMMANDS: CommandDef[] = [
   {
     id: "editCoverWords",
     area: "design",
+    motion: { kind: "words", part: "coverWords" },
     suggest: false,
     // The words live in the title, the cover spec and the cover's text box: Undo puts the whole cover back together.
     structural: true,
@@ -509,6 +514,7 @@ export const ELEMENT_COMMANDS: CommandDef[] = [
   {
     id: "editPageWords",
     area: "design",
+    motion: { kind: "words", part: "pageWords" },
     aimsAtPages: true,
     suggest: false,
     summary:

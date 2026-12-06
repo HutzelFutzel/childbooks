@@ -182,6 +182,7 @@ export const PEOPLE_COMMANDS: CommandDef[] = [
   {
     id: "addPerson",
     area: "people",
+    motion: { kind: "structure", part: "cast" },
     suggest: [{ id: "addPerson", lead: true, relevant: whenCast }],
     summary:
       "Add a new character to the book: a person, a pet, a toy or a creature. Pass their kind, age, role and look only when the reader said them.",
@@ -260,6 +261,7 @@ export const PEOPLE_COMMANDS: CommandDef[] = [
   {
     id: "removePerson",
     area: "people",
+    motion: { kind: "structure", part: "cast" },
     suggest: false, // removing someone is never a thing to nudge toward
     summary: "Take a person out of the book for good (the cast, the story and every page they are in). Not for taking someone out of one drawn picture: 'remove the boy on page 3' or 'remove that boy' with a spot marked is editPicture. Runs at once and Undo brings them back; if the story mentions them, the reader first chooses whether the story is rewritten.",
     args: [
@@ -330,6 +332,7 @@ export const PEOPLE_COMMANDS: CommandDef[] = [
   {
     id: "renamePerson",
     area: "people",
+    motion: { kind: "words", part: "person" },
     suggest: [{ id: "renamePerson", relevant: whenNamedPerson }],
     summary:
       "Give a person a new name everywhere: the cast, the story text, the page plan, the title and their portrait.",
@@ -375,6 +378,7 @@ export const PEOPLE_COMMANDS: CommandDef[] = [
   {
     id: "setPersonAge",
     area: "people",
+    motion: { kind: "fact", part: "person" },
     suggest: [{ id: "setAge", lead: true, relevant: whenAgeToSet }],
     summary:
       "Set or change how old a person is. When the story states a different age for them, the story is revised to match.",
@@ -435,6 +439,7 @@ export const PEOPLE_COMMANDS: CommandDef[] = [
   {
     id: "setPersonKind",
     area: "people",
+    motion: { kind: "fact", part: "person" },
     suggest: false, // the character card asks when it needs to know
     summary:
       "Say what a character is: a person, an animal, a toy or a creature, and which one (a golden retriever, a teddy bear, a dragon).",
@@ -486,6 +491,7 @@ export const PEOPLE_COMMANDS: CommandDef[] = [
   {
     id: "setRelation",
     area: "people",
+    motion: { kind: "fact", part: "person" },
     suggest: [{ id: "relatePeople", relevant: whenSeveralPeople }],
     summary:
       "Say how characters belong together: twins, siblings, friends, family, or a pet or toy and who it belongs to. For twins, whether they look alike.",
@@ -544,6 +550,7 @@ export const PEOPLE_COMMANDS: CommandDef[] = [
   {
     id: "setPersonGender",
     area: "people",
+    motion: { kind: "fact", part: "person" },
     suggest: false,
     summary:
       "Say whether a person is a boy or a girl (a man or a woman), only as the reader said it: he/she, son/daughter, 'Aren is a boy'. Never from a name. Changing it redraws their portrait from scratch.",
@@ -578,6 +585,7 @@ export const PEOPLE_COMMANDS: CommandDef[] = [
   {
     id: "setPersonRole",
     area: "people",
+    motion: { kind: "fact", part: "person" },
     suggest: false, // the character card asks once per person
     summary: "Say who a person is: their relationship or role (big sister, grandpa, our cat, best friend).",
     args: [
@@ -609,6 +617,7 @@ export const PEOPLE_COMMANDS: CommandDef[] = [
   {
     id: "describePerson",
     area: "people",
+    motion: { kind: "fact", part: "person" },
     suggest: [{ id: "describePerson", relevant: whenUndescribed }],
     summary:
       "Describe how a person looks (hair, skin tone, glasses, clothes) before or instead of a photo. If a portrait is already drawn, use editPersonLook. When the reader says a look for everybody ('we all have pale skin', 'the whole family is blond'), call this once with person 'everyone'; for the twins, person 'the twins'; for other named people, once per person, each with their own look.",
@@ -656,6 +665,7 @@ export const PEOPLE_COMMANDS: CommandDef[] = [
   {
     id: "choosePersonLook",
     area: "people",
+    motion: { kind: "choice", part: "person" },
     suggest: false, // the looks card offers the choices
     summary:
       "Say where someone's look comes from before their portrait: a photo, a drawing, a description, or let the story decide. " +
@@ -697,6 +707,7 @@ export const PEOPLE_COMMANDS: CommandDef[] = [
   {
     id: "editPersonLook",
     area: "people",
+    motion: { kind: "picture", part: "portrait" },
     suggest: [{ id: "editPortrait", relevant: whenPortraitDrawn }],
     summary:
       "Change someone's drawn portrait ('make Amanda's hair darker', 'give Leo glasses'). Changes the portrait that is drawn (only the change; the person stays the same) and keeps the old one in the history. Set mode 'new' to start over, when the reader only says to redraw or retry, and after their age or what they are changed. 'change' holds only how they should look: an age goes to setPersonAge first, never in here. When the same change is asked for several people ('make Aren and Amira blonde'), call this once per person; they are drawn together.",
@@ -728,6 +739,7 @@ export const PEOPLE_COMMANDS: CommandDef[] = [
   {
     id: "drawPortraits",
     area: "generation",
+    motion: { kind: "picture", part: "portrait" },
     suggest: [{ id: "drawPortraits", views: ["cast"], lead: true, relevant: whenPortraitsToDraw }],
     summary: "Draw the portraits of the people in the book (everyone missing one, or the people named). Shows the paid button.",
     args: [
@@ -768,6 +780,7 @@ export const PEOPLE_COMMANDS: CommandDef[] = [
   {
     id: "restorePicture",
     area: "people",
+    motion: { kind: "picture", part: "art" },
     suggest: [
       { id: "earlierPortrait", views: ["cast"], relevant: whenEarlierPortrait },
       { id: "earlierPage", views: ["pages"], relevant: whenEarlierPage },
@@ -814,6 +827,7 @@ export const PEOPLE_COMMANDS: CommandDef[] = [
   {
     id: "confirmCast",
     area: "people",
+    motion: { kind: "choice", part: "cast" },
     suggest: false, // the characters card has the button
     summary: "The reader says the list of people is right (after the guide found names in their story).",
     args: [],
@@ -830,6 +844,7 @@ export const PEOPLE_COMMANDS: CommandDef[] = [
   {
     id: "deletePhoto",
     area: "people",
+    motion: { kind: "fact", part: "person" },
     suggest: false, // deleting a photo is never a thing to nudge toward
     summary: "Delete the photo uploaded for a person. Permanent; always confirmed.",
     args: [{ name: "person", kind: "person", required: true, hint: "whose photo" }],
@@ -861,6 +876,7 @@ export const PEOPLE_COMMANDS: CommandDef[] = [
   {
     id: "describeAnchor",
     area: "places",
+    motion: { kind: "fact", part: "place" },
     suggest: [{ id: "describePlace", relevant: whenPlace }],
     summary: "Describe how a place or object in the story should look ('the house is blue with a red door').",
     args: [
@@ -896,6 +912,7 @@ export const PEOPLE_COMMANDS: CommandDef[] = [
   {
     id: "excludeAnchor",
     area: "places",
+    motion: { kind: "fact", part: "place" },
     suggest: false, // too rare to suggest
     summary: "Stop (or start again) drawing a separate reference for a place or object.",
     args: [

@@ -50,6 +50,7 @@ import { defaultChatLocale, nextChatLocale } from "../books-frontend/src/core/gu
 import { confirmStillValid, planTurn } from "../books-frontend/src/core/guide/agent/plan";
 import { presentBeats } from "../books-frontend/src/core/guide/agent/present";
 import { commandCoverageProblems, commandPromptLines, GUIDE_COMMANDS } from "../books-frontend/src/core/guide/agent/registry";
+import { motionProblems } from "../books-frontend/src/core/guide/agent/motion";
 import { personNeedsStatedAge, REQUIREMENTS } from "../books-frontend/src/core/guide/agent/requirements";
 import { screenCommandCalls } from "../books-frontend/src/core/guide/agent/screen";
 import type { Beat, CommandCall, CommandContext } from "../books-frontend/src/core/guide/agent/types";
@@ -157,6 +158,14 @@ for (const id of GUIDE_COMMAND_IDS) {
   check(def.summary.trim().length > 10, `${id} has no summary for the interpreter.`);
   check(def.help.trim().length > 10, `${id} has no help line for answers.`);
   check(def.examples.length >= 2, `${id} needs at least two example phrasings.`);
+  // Every change is shown on the book and tied to the chat: a kind and a part the studio can animate.
+  for (const problem of motionProblems(id, def.motion)) check(false, `Skill motion: ${problem}`);
+  // A skill that changes the book cannot opt out of showing it.
+  const changesBook = ["book", "design", "pictures", "pages", "story", "people", "places", "style"].includes(def.area);
+  // The one exception reads the story and answers; it writes nothing.
+  if (changesBook && id !== "checkStory") {
+    check(def.motion?.kind !== "none", `${id} changes the book (area "${def.area}") but its motion is "none".`);
+  }
   for (const requirement of def.requires) {
     check(Boolean(REQUIREMENTS[requirement]), `${id} requires unknown "${requirement}".`);
   }

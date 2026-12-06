@@ -293,6 +293,7 @@ export const DESIGN_COMMANDS: CommandDef[] = [
   {
     id: "setTextSize",
     area: "design",
+    motion: { kind: "property", part: "pageText" },
     suggest: [
       { id: "largerText", views: ["pages"], instant: true, duringDrawing: true },
       { id: "smallerText", views: ["pages"], instant: true, duringDrawing: true },
@@ -335,6 +336,7 @@ export const DESIGN_COMMANDS: CommandDef[] = [
   {
     id: "setTextColor",
     area: "design",
+    motion: { kind: "property", part: "pageText" },
     suggest: [{ id: "textColor", views: ["pages"], duringDrawing: true }],
     summary:
       "Change the color of the printed words on the finished pages: a color name or a hex code. The story text by default; the title, subtitle or author on the cover when named. The whole book unless they say this page.",
@@ -379,6 +381,7 @@ export const DESIGN_COMMANDS: CommandDef[] = [
   {
     id: "setTextAlign",
     area: "design",
+    motion: { kind: "reflow", part: "pageText" },
     suggest: [{ id: "centerText", views: ["pages"], instant: true, duringDrawing: true }],
     summary:
       "Align the printed words on the finished pages: left, center, right or justify. The story text by default. The whole book unless they say this page.",
@@ -415,6 +418,7 @@ export const DESIGN_COMMANDS: CommandDef[] = [
   {
     id: "setTextFont",
     area: "design",
+    motion: { kind: "property", part: "pageText" },
     suggest: [{ id: "changeFont", views: ["pages"], duringDrawing: true }],
     summary:
       "Change the font of the printed words on the finished pages, by the font's name or a word like 'serif' or 'handwritten'. The story text by default. The whole book unless they say this page.",
@@ -485,6 +489,7 @@ export const DESIGN_COMMANDS: CommandDef[] = [
   {
     id: "moveText",
     area: "design",
+    motion: { kind: "reflow", part: "pageText" },
     suggest: [{ id: "moveText", views: ["pages"], instant: true, duringDrawing: true }],
     summary:
       "Move the story text on the finished pages up, down, left or right by a small step. Only the pages they mean: the one in view, or every page when they say all of them. The text stays on the page; if it ends up too close to the edge for printing, the print check says so.",
@@ -524,6 +529,7 @@ export const DESIGN_COMMANDS: CommandDef[] = [
   {
     id: "refreshPictures",
     area: "pictures",
+    motion: { kind: "picture", part: "art" },
     suggest: false,
     summary:
       "Redraw the pictures that no longer match the people or places in them, after a character or place was changed ('update the pictures that are out of date', 'refresh the pages'). Only pages the app has marked out of date; the reader does not name them. Keeps the old pictures in their history.",
@@ -556,6 +562,7 @@ export const DESIGN_COMMANDS: CommandDef[] = [
   {
     id: "setPageColor",
     area: "design",
+    motion: { kind: "surface", part: "paper" },
     suggest: [{ id: "pageColor", views: ["pages"], duringDrawing: true }],
     summary:
       "Change the paper color of finished pages, the page background behind the picture and text ('make the background of this page pale yellow', 'make the pages cream'): a color name or a hex code. A plain name like 'blue' is a soft tint; 'dark blue' or a hex code is exact. Only the pages they name or the one in view; the whole book when they say all of them. The covers keep their own color unless named. The pictures are not redrawn.",
@@ -632,6 +639,7 @@ export const DESIGN_COMMANDS: CommandDef[] = [
   {
     id: "setTextEmphasis",
     area: "design",
+    motion: { kind: "property", part: "pageText" },
     suggest: false,
     summary:
       "Make the printed words bold, italic or underlined on the finished pages, or take that off again (the story text by default; the title, subtitle or author when named). The whole book unless they say this page.",
@@ -675,6 +683,7 @@ export const DESIGN_COMMANDS: CommandDef[] = [
   {
     id: "setLineSpacing",
     area: "design",
+    motion: { kind: "property", part: "pageText" },
     suggest: false,
     summary:
       "Make the lines of the printed words closer together or farther apart on the finished pages, one step at a time (the story text by default). The whole book unless they say this page.",
@@ -712,6 +721,7 @@ export const DESIGN_COMMANDS: CommandDef[] = [
   {
     id: "editPicture",
     area: "pictures",
+    motion: { kind: "picture", part: "art" },
     aimsAtPages: true,
     suggest: [{ id: "changePicture", views: ["pages"], duringDrawing: true }],
     summary:
