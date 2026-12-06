@@ -15,6 +15,8 @@ The rule that matters most for the product: **every change asked for in the chat
 4. **Settle**: a coral ring holds on the part for about 1.4s, then fades.
 5. **Receipt**: the reply in the chat carries a chip that names the change, draws a line to the part on hover, and undoes it as a rewind.
 
+Motion follows one language for the whole studio: `docs/MOTION.md`. Read it before choosing or adding a kind. In short: motion explains what changed and where; one curve, three speeds, violet for work and coral for a landed change; nothing bounces, sparkles or loops once it has settled. Playfulness belongs to the guide character and the book's pictures, never to the interface.
+
 ## Files to touch
 
 | Step | File | What |
@@ -89,6 +91,9 @@ The choreographer finds a part through `data-edit="<unitId>:<part>"` (for exampl
 ```bash
 cd books-frontend && npx tsc --noEmit -p . && cd ..
 yarn check:guide
+yarn check:motion
 ```
+
+If `check:motion` fails, use the tokens from `books-frontend/src/ui/guide/motion.ts` instead of a hand-written ease or duration, and drop any bounce, endless loop or animated filter. Never raise `scripts/motion-baseline.json` to get past it. When you removed drift, run `yarn check:motion --update` so the baseline follows it down.
 
 Then try the skill in the studio: ask for it in the chat with the part in view and out of view, check the receipt, hover it, undo it.

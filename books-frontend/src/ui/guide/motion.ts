@@ -1,6 +1,8 @@
 /**
  * Motion for the Chat studio. Quick, modern and quiet: motion explains a
- * change of place, size or presence and nothing bounces.
+ * change of place, size or presence and nothing bounces. The whole language,
+ * its budget and what is never done are in docs/MOTION.md; `yarn check:motion`
+ * holds the code to it.
  *
  * Reduced motion is handled at the studio root (`MotionConfig
  * reducedMotion="user"`): transforms are dropped and the same change plays as
@@ -46,7 +48,7 @@ export const traceDuration = 1.4;
 /**
  * The same rules for GSAP. Interface motion uses one curve (≈ EASE_OUT, or
  * its in-out twin for something travelling across the screen) at three
- * speeds, and one springy "pop" for confirmations. The guide's own acting
+ * speeds. `GSAP_POP` is being retired (docs/MOTION.md): nothing bounces. The guide's own acting
  * (breathing, hops, props) is character animation and keeps its own timing.
  * Every GSAP use checks reduced motion itself (`prefersReducedMotion`).
  */

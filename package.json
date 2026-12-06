@@ -51,6 +51,7 @@
     "check:story-analysis": "node scripts/check-story-analysis.mjs",
     "check:character-scale": "node scripts/check-character-scale.mjs",
     "check:guide": "node scripts/check-guide.mjs",
+    "check:motion": "node scripts/check-motion.mjs",
     "check:screenplay": "node scripts/check-screenplay.mjs",
     "check:pages": "node scripts/check-pages.mjs",
     "check:draw-progress": "node scripts/check-draw-progress.mjs",

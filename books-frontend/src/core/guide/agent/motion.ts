@@ -9,6 +9,8 @@
  * middle step differs between kinds, so a new skill gets all the rest by
  * choosing its kind and part here; it never writes its own animation.
  *
+ * The motion language these kinds belong to is docs/MOTION.md.
+ *
  * Pure data, read by the studio's choreographer, by the invariants and by the
  * help for people adding skills (`.claude/skills/guide-agent-skills`).
  */

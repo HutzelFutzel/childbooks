@@ -1,0 +1,78 @@
+# Motion in the Chat studio
+
+One language for everything that moves in the studio. Read it before adding or changing any animation. Code that drifts from it is caught by `yarn check:motion` and `yarn check:guide`; what a script cannot judge is caught by the review at the end.
+
+## The idea
+
+Parents are making a book for their child. The studio should feel like a calm, well-made picture book being put together by a careful craftsman: quick, quiet and exact. Playfulness belongs to the guide character and to the book's own pictures, never to the interface around them.
+
+**Motion explains a change: what changed, and where.** If an animation does not answer one of those two questions, it is not added.
+
+## The vocabulary is closed
+
+There are exactly two kinds of motion in the studio.
+
+1. **The edit choreography.** Every change asked for in the chat plays the same five moments: *read* (a violet pill where the answer will be), *travel* (the book glides to the part, only if it is out of view), *change* (a violet sweep, then the motion of its kind), *settle* (a coral ring held about 1.4s), *receipt* (a chip in the reply that points back and undoes). The kinds of change are the 13 in `books-frontend/src/core/guide/agent/motion.ts`. Nothing else plays when the book changes.
+2. **Presence.** Panels, wells, cards and toasts appear and leave with the transitions in `books-frontend/src/ui/guide/motion.ts`: a rise of about 8px and a fade, or a size change.
+
+The only exception is **the guide's acting**: the character breathing, thinking, painting a picture in its frame, cheering when it lands. That is character animation with its own timing, and it stays inside the character and its frame.
+
+A new kind of change, or a new moment, is a change to this document and to `motion.ts` in the same pull request, with design review. It is never added inside a component.
+
+## Tokens
+
+| | Value | Use |
+| --- | --- | --- |
+| Curve | `power3.out` (`GSAP_EASE`) | everything that arrives or settles |
+| Travel curve | `power3.inOut` (`GSAP_EASE_TRAVEL`) | something crossing the screen: travel, reflow, moving pages |
+| Speeds | 0.16s fast · 0.28s base · 0.5s slow (`DURATION`) | small state changes · most moves · larger moves |
+| Travel | 0.6s | the book moving to a page |
+| Settle | about 1.4s held, then 0.6s out | the coral ring |
+| Violet `#8b5cf6` | the guide is at work | pill, sweep, link line, rewind ring |
+| Coral `#f96a4d` | your change has landed | settle ring, receipt mark |
+
+No other curve, speed or accent color. `GSAP_POP` (`back.out(3)`) contradicts this document and is being retired: do not use it in new code.
+
+## The budget
+
+- From the guide's answer to the settle: about 1.5s. The model's thinking time is the pill, not extra motion.
+- One travel, one sweep and one settle per turn. A turn with several skills is one timeline: parts stagger by at most 60ms, and more than eight parts are grouped into one ring around them.
+- One thing moves at a time in one place. Nothing animates beside the part that changed.
+- Nothing loops once its work is done. Only work in progress may loop (the pill, the guide painting), and it stops when the work stops.
+- Nothing moves that the reader did not cause. Pictures that land later are told with a toast; the book is not turned for them.
+- The reader always wins: typing, a new message or a tap finishes the running timeline at once.
+
+## Never
+
+Bounce, overshoot, elastic or spring curves. Confetti, particles, sparkles, stars bursting. Shake or wiggle. 3D flips and tilts. Animated blur, glow or other filters. Color cycling or gradients that move. Parallax and scroll-driven effects in the studio. Sounds. Emoji. A celebration bigger than the coral ring.
+
+## Reduced motion
+
+Every animation has a still version, not a missing one: travel becomes an instant change of view, every change a 150ms crossfade, the settle ring stays still for two seconds. The meaning (what changed, where) must survive with no movement at all.
+
+## Who owns what
+
+- **The choreographer** (`books-frontend/src/ui/guide/edit/`, step 1 of the edit motion work) plays every edit. Components do not animate the result of an edit themselves; they mark their parts with `data-edit="<unit>:<part>"` and let it play.
+- **Skills** declare their kind and part (`CommandDef.motion`). The Claude skill `.claude/skills/guide-agent-skills` explains how.
+- **Tokens** live in `books-frontend/src/ui/guide/motion.ts`. Components import them; they never write an ease or a duration by hand.
+
+## How it is held
+
+| Check | Catches |
+| --- | --- |
+| TypeScript | a skill without a `motion` |
+| `yarn check:guide` | a kind and part with no animation; a skill that changes the book but shows nothing |
+| `yarn check:motion` | new bouncy curves, hand-written eases or durations, endless loops, animated filters in `ui/guide` (a ratchet over `scripts/motion-baseline.json`: counts only go down) |
+| Motion catalogue (step 1) | one page in the studio that plays every kind side by side with the real choreographer, so the whole is reviewed as one piece; its frames are compared in CI |
+| Review | the questions below |
+
+## Review questions
+
+Ask these of every pull request that adds or changes motion:
+
+1. Does it explain what changed and where? If not, remove it.
+2. Is it one of the five moments, one of the kinds, or presence? If not, it needs this document changed first.
+3. Does it use only the tokens: one curve, three speeds, violet and coral?
+4. Does it fit the budget and stop when its work stops?
+5. Does it still say the same thing with reduced motion?
+6. Seen in the catalogue next to every other kind, does it look like the same hand made it?

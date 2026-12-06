@@ -98,6 +98,12 @@ jobs:
       - name: Check guide invariants
         run: yarn check:guide
 
+      # The studio's motion stays one language (docs/MOTION.md): no bouncy curves,
+      # hand-written eases or durations, endless loops or animated filters beyond
+      # the recorded baseline, which only ever goes down.
+      - name: Check motion language
+        run: yarn check:motion
+
       # One request shape for every model generation: reasoning levels snapped to
       # what each model takes, temperature kept off models that refuse it, refusals
       # learned once, and the admin publish gate probing exactly what changes.
