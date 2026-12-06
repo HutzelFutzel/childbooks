@@ -27,6 +27,19 @@ import {
   normalizeLegalTextsDoc,
   pickLegalTextLocale,
 } from "../books-frontend/src/core/config/legalTexts";
+import {
+  DIGITAL_WAIVER_TEXT_VERSION,
+  contractDeclarationSchema,
+  digitalWaiverInputSchema,
+  digitalWaiverMetadata,
+  euConsumerRulesApply,
+  isEeaCountry,
+  withdrawalDeadline,
+  withdrawalEligibility,
+  type WithdrawalCandidate,
+} from "../books-frontend/src/core/config/consumerLaw";
+import en from "../books-frontend/messages/en.json";
+import de from "../books-frontend/messages/de.json";
 
 const failures: string[] = [];
 const checks: string[] = [];
@@ -165,6 +178,75 @@ check(
   !legalTextSaveSchema.safeParse({ locale: "en", format: "markdown", body: "x".repeat(MAX_LEGAL_TEXT_CHARS + 1) }).success,
 );
 check("path-like locales are rejected", !legalTextSaveSchema.safeParse({ locale: "../en", format: "markdown", body: "x" }).success);
+
+// ---- Consumer law (core/config/consumerLaw.ts) -------------------------------
+
+check("Germany and Austria are EEA", isEeaCountry("DE") && isEeaCountry("at"));
+check("Norway is EEA, the UK and US are not", isEeaCountry("NO") && !isEeaCountry("GB") && !isEeaCountry("US"));
+check("EU mode applies the rules to everyone", euConsumerRulesApply({ euMode: true, country: "US" }));
+check("an EEA buyer gets the rules before EU mode", euConsumerRulesApply({ euMode: false, country: "FR" }));
+check("a US buyer before EU mode does not", !euConsumerRulesApply({ euMode: false, country: "US" }));
+check("unknown country before EU mode does not", !euConsumerRulesApply({ euMode: false, country: null }));
+
+check(
+  "waiver must be explicitly accepted",
+  !digitalWaiverInputSchema.safeParse({ accepted: false, textVersion: "1", locale: "en" }).success &&
+    !digitalWaiverInputSchema.safeParse(undefined).success &&
+    digitalWaiverInputSchema.safeParse({ accepted: true, textVersion: DIGITAL_WAIVER_TEXT_VERSION, locale: "de" }).success,
+);
+const waiverMeta = digitalWaiverMetadata({
+  accepted: true,
+  acceptedAt: Date.UTC(2026, 11, 4, 14, 3),
+  textVersion: DIGITAL_WAIVER_TEXT_VERSION,
+  locale: "de",
+  withdrawalDocId: "withdrawal",
+  withdrawalDocVersion: "2",
+});
+check(
+  "waiver metadata fits Stripe's limits",
+  Object.entries(waiverMeta).every(([k, v]) => k.length <= 40 && v.length <= 500) &&
+    waiverMeta.digital_waiver_at === "2026-12-04T14:03:00.000Z",
+);
+
+const DAY = 24 * 60 * 60 * 1000;
+const bought = Date.UTC(2026, 11, 1, 23, 30);
+const base: WithdrawalCandidate = { kind: "sparkPack", status: "paid", amount: 10, refundedAmount: 0, createdAt: bought };
+check("a fresh paid Sparks pack can be withdrawn", withdrawalEligibility(base, bought + DAY).eligible);
+check("…until the end of day 14", withdrawalEligibility(base, withdrawalDeadline(bought)).eligible);
+check("…but not after", !withdrawalEligibility(base, withdrawalDeadline(bought) + 1).eligible);
+check("the deadline is ≥ 14 full days", withdrawalDeadline(bought) - bought >= 14 * DAY);
+const reason = (p: Partial<WithdrawalCandidate>) => {
+  const v = withdrawalEligibility({ ...base, ...p }, bought + DAY);
+  return v.eligible ? "eligible" : v.reason;
+};
+check("personalised print orders are excluded", reason({ kind: "order" }) === "personalised");
+check("an ebook with a recorded waiver is excluded", reason({ kind: "ebook", digitalWaiver: { accepted: true } }) === "waived");
+check("an ebook without a waiver can be withdrawn", reason({ kind: "ebook" }) === "eligible");
+check("refunded purchases are excluded", reason({ status: "refunded" }) === "refunded" && reason({ refundedAmount: 10 }) === "refunded");
+check("unpaid purchases are excluded", reason({ status: "pending" }) === "not_paid");
+check("free grants are excluded", reason({ amount: 0 }) === "not_paid");
+check("a withdrawal is only filed once", reason({ withdrawal: { requestedAt: bought } }) === "already_withdrawn");
+check("test orders are excluded", reason({ testOrder: true }) === "test_order");
+
+const decl = { type: "cancel", name: "A", email: "a@example.com", contract: "Storyteller plan" };
+check("an ordinary cancellation needs no reason", contractDeclarationSchema.safeParse(decl).success);
+check(
+  "an extraordinary cancellation needs a reason",
+  !contractDeclarationSchema.safeParse({ ...decl, mode: "extraordinary" }).success &&
+    contractDeclarationSchema.safeParse({ ...decl, mode: "extraordinary", reason: "Moved abroad" }).success,
+);
+check("the end date is 'earliest' or a date", !contractDeclarationSchema.safeParse({ ...decl, endDate: "soon" }).success);
+
+// The statutory wording must exist in every catalogue (a missing key would
+// silently fall back to English).
+const LEGAL_KEYS = ["buyNow", "buyNowPrice", "subscribeNow", "digitalWaiver", "personalisedNote", "withdrawalLink"] as const;
+for (const [name, cat] of [["en", en], ["de", de]] as const) {
+  const legalCopy = (cat as { checkout: { legal: Record<string, string> } }).checkout.legal;
+  check(`${name}: checkout.legal copy is complete`, LEGAL_KEYS.every((k) => typeof legalCopy[k] === "string" && legalCopy[k].trim()));
+}
+check("de order button says 'zahlungspflichtig bestellen'", /zahlungspflichtig bestellen/i.test(de.checkout.legal.buyNow));
+check("de cancellation link says 'Verträge hier kündigen'", de.contracts.footerLink === "Verträge hier kündigen");
+check("de submit says 'Jetzt kündigen'", de.contracts.submitCancel === "Jetzt kündigen");
 
 // ---- Report -----------------------------------------------------------------
 

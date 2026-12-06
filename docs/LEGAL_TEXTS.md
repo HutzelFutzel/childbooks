@@ -92,11 +92,27 @@ Code: `core/config/legal.ts`, `core/config/legalTexts.ts`,
 `functions/src/legalTexts.ts`, `app/legal/`, `ui/admin/tabs/legal/`.
 Invariants: `yarn check:legal`.
 
-## Not covered here (needs product work)
+## Checkout and after-sales (EU consumer law)
 
-- A checkbox at checkout for digital products, where the buyer explicitly
-  agrees that the right of withdrawal ends once delivery starts (§ 356(5) BGB),
-  with a record of the consent.
-- A "withdraw from contract" button (§ 356a BGB, since 19 June 2026), and a
-  "cancel contracts here" button (§ 312k BGB) if subscriptions are sold.
-- The "zahlungspflichtig bestellen" wording of the order button (§ 312j BGB).
+Code: `core/config/consumerLaw.ts` (rules, shared by frontend and backend),
+`ui/checkout/ConsumerLawNotices.tsx`, `ui/checkout/WithdrawalControl.tsx`,
+`app/cancel/`, `functions/src/consumerRights.ts`. Copy: `checkout.legal.*` and
+`contracts.*` in `messages/*.json`. Invariants: `yarn check:legal`.
+
+The rules apply to everyone once **EU mode** is on, and before that to buyers
+located in the EEA (geo guess).
+
+| Requirement | Where |
+| --- | --- |
+| § 356(5) BGB: consent to immediate delivery of an ebook | Unticked checkbox in the ebook checkout. The server refuses a paid ebook checkout without it (`waiver_required`) and records it on the payment (`digitalWaiver`: time, text version, language, withdrawal notice version) and in the Stripe session metadata. Restated next to Stripe's pay button and in the `ebook_purchase_confirmation` email. Bump `DIGITAL_WAIVER_TEXT_VERSION` whenever the wording changes. |
+| § 312g(2) no. 1 BGB: personalised books have no right of withdrawal | Note above the print order button, linking the withdrawal notice, and in the `order_confirmation` email. |
+| § 312j(3) BGB: order button wording | "Buy now" / "Zahlungspflichtig bestellen" on the print and ebook buttons, "Subscribe now" / "Zahlungspflichtig abonnieren" on plans. |
+| § 356a BGB: withdrawal function | **Withdraw from contract** on eligible purchases in Account → Payments (Sparks packs and gifts, ebooks without a waiver, within 14 days), and the public form at `/cancel?type=withdraw`. |
+| § 312k BGB: cancellation button | **Cancel contracts here** in the footer and the Help menu (EU mode) → `/cancel`, no login needed. A signed-in subscriber's ordinary cancellation is applied at once (ends at the period end). |
+
+Every declaration is stored in `contractDeclarations/{ref}`, confirmed to the
+consumer by the `contract_declaration_received` email (content and time
+received) and raised in the admin inbox (`consumer.cancellation` /
+`consumer.withdrawal`). **Refunds after a withdrawal are made by support.**
+
+Open points for a lawyer's review are listed in the pull request.

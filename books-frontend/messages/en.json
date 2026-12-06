@@ -489,6 +489,18 @@
           "detail": "We couldn't get this book onto the press. Our team has been alerted and will be in touch about a reprint or a refund. You won't be charged twice."
         }
       }
+    },
+    "legal": {
+      "buyNow": "Buy now",
+      "buyNowPrice": "Buy now · {price}",
+      "subscribeNow": "Subscribe now",
+      "digitalWaiver": "I expressly agree that delivery of the ebook begins before the withdrawal period ends. I understand that I lose my right of withdrawal once delivery has begun.",
+      "digitalWaiverRequired": "Please tick the box above to continue.",
+      "withdrawalLink": "Right of withdrawal",
+      "termsLink": "Terms",
+      "personalisedNote": "Your book is printed to your own specifications, so it is excluded from the statutory right of withdrawal.",
+      "bindingOrderNote": "Clicking “{button}” takes you to secure payment, where you place a binding order with an obligation to pay.",
+      "termsApply": "Our <terms>Terms</terms> apply."
     }
   },
   "consent": {
@@ -1616,6 +1628,43 @@
       "stampTop": "Member",
       "welcome": "Welcome",
       "welcomeBack": "Welcome back"
+    }
+  },
+  "contracts": {
+    "footerLink": "Cancel contracts here",
+    "pageTitle": "Cancel or withdraw from a contract",
+    "pageIntro": "Use this form to cancel a subscription, or to withdraw from a purchase that still has a right of withdrawal. You don't need to sign in. We'll email you a confirmation with the date and time we received your declaration.",
+    "typeLabel": "What would you like to do?",
+    "typeCancel": "Cancel a contract (e.g. a subscription)",
+    "typeWithdraw": "Withdraw from a contract",
+    "modeLabel": "Type of cancellation",
+    "modeOrdinary": "Ordinary cancellation",
+    "modeExtraordinary": "Extraordinary cancellation (for good cause)",
+    "reasonLabel": "Reason for the extraordinary cancellation",
+    "nameLabel": "Your name",
+    "emailLabel": "Email address for the confirmation",
+    "contractLabel": "Which contract?",
+    "contractHint": "For example the plan's name, an order or payment reference, or the email address of your account.",
+    "endDateLabel": "End the contract",
+    "endDateEarliest": "At the earliest possible date",
+    "endDateOn": "On a specific date",
+    "submitCancel": "Cancel now",
+    "submitWithdraw": "Confirm withdrawal",
+    "sending": "Sending…",
+    "doneTitle": "We've received your declaration",
+    "doneBody": "Received on {receivedAt}. Reference: {ref}. A confirmation is on its way to {email}.",
+    "error": "We couldn't send your declaration. Please try again, or email us — your declaration is valid either way.",
+    "account": {
+      "withdraw": "Withdraw from contract",
+      "withdrawTitle": "Withdraw from this contract?",
+      "withdrawBody": "You can withdraw from “{description}” until {deadline}. We'll refund your payment within 14 days of receiving your withdrawal.",
+      "confirm": "Confirm withdrawal",
+      "keep": "Keep contract",
+      "sending": "Sending…",
+      "done": "Withdrawal received on {receivedAt}. We've emailed you a confirmation.",
+      "withdrawn": "Withdrawal received",
+      "error": "We couldn't record your withdrawal. Please try again, or use the form at /cancel.",
+      "otherContracts": "Cancel a subscription or withdraw from another contract"
     }
   }
 }

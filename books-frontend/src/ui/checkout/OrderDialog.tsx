@@ -110,6 +110,8 @@ import { buildCoverPlan } from "../design/printTargets";
 import { busyReason } from "../../core/guide/bookBusy";
 import { useBookBusy } from "../../state/useBookBusy";
 import { FormatPicker } from "./FormatPicker";
+import { BindingOrderNote, PersonalisedGoodsNote, useEuConsumerRules } from "./ConsumerLawNotices";
+import { useLegalT } from "../i18n/legalT";
 import { VariantPicker } from "./VariantPicker";
 import { OrderVersions, type VersionRow } from "./OrderVersions";
 import {
@@ -195,7 +197,10 @@ export function OrderCheckout({
   // and where a gift is sent are different countries often enough that the
   // guess must never survive contact with a real address.
   const { country: geoCountry, setCountry: rememberCountry } = useShipCountry();
+  const { t: legalT } = useLegalT();
   const [country, setCountry] = useState(DEV_PREFILL?.country ?? "");
+  // EU consumer-law notes follow the shipping destination (and EU mode).
+  const euRules = useEuConsumerRules(country);
   const { formats, offerable: offerableCatalog } = useFormatsForConfigSize(
     project.config,
     country,
@@ -1469,6 +1474,9 @@ export function OrderCheckout({
   }
 
   const busy = phase === "rendering" || phase === "submitting";
+  // § 312j(3) BGB: the button that leads to the binding, paid order says so
+  // ("zahlungspflichtig bestellen" / "Buy now"), in the buyer's language.
+  const buyNowLabel = legalT("checkout.legal.buyNow");
   const checkoutCtaLabel =
     phase === "rendering"
       ? "Preparing your book…"
@@ -1482,7 +1490,7 @@ export function OrderCheckout({
             ? "Confirm your address"
             : testOrder
               ? "Place test order"
-              : "Continue to secure payment";
+              : buyNowLabel;
   const bindingLabel = bindingNoun(product.binding);
   const quoteCurrency = quote?.lines.currency || currency;
 
@@ -2540,6 +2548,13 @@ export function OrderCheckout({
                 >
                   {checkoutCtaLabel}
                 </Button>
+
+                {euRules && !testOrder && (
+                  <div className="space-y-1.5">
+                    <BindingOrderNote button={buyNowLabel} />
+                    <PersonalisedGoodsNote />
+                  </div>
+                )}
 
                 <AnimatePresence initial={false}>
                   {!busy && checkoutBlockReason && (

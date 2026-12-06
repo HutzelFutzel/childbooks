@@ -144,7 +144,7 @@ export interface LegalCatalogEntry {
 }
 
 /**
- * The documents a B2C shop selling personalised (AI-illustrated) books in the
+ * The documents a B2C shop selling personalized (AI-illustrated) books in the
  * EU and US typically needs. Not legal advice — it's the checklist the admin
  * tab offers one-click "add" for, so the only thing left is pasting the text.
  */
@@ -158,7 +158,7 @@ export const LEGAL_DOC_CATALOG: readonly LegalCatalogEntry[] = [
     showInFooter: true,
     showAtSignup: false,
     need: "required",
-    why: "Impressum — § 5 DDG and § 18 MStV (blog). Its own clearly labelled link on every page; can't be folded into another document.",
+    why: "Impressum — § 5 DDG and § 18 MStV (blog). Its own clearly labeled link on every page; can't be folded into another document.",
   },
   {
     role: "privacy",
@@ -193,7 +193,7 @@ export const LEGAL_DOC_CATALOG: readonly LegalCatalogEntry[] = [
     showInFooter: false,
     showAtSignup: false,
     need: "required",
-    why: "Widerrufsbelehrung + Muster-Widerrufsformular incl. the personalised-goods exception. Fine as a chapter of the Terms.",
+    why: "Widerrufsbelehrung + Muster-Widerrufsformular incl. the personalized-goods exception. Fine as a chapter of the Terms.",
   },
   {
     role: "refund",
@@ -206,7 +206,7 @@ export const LEGAL_DOC_CATALOG: readonly LegalCatalogEntry[] = [
     showInFooter: false,
     showAtSignup: false,
     need: "recommended",
-    why: "Reprints/refunds for personalised books and the 2-year statutory warranty. Chapter of the Terms.",
+    why: "Reprints/refunds for personalized books and the 2-year statutory warranty. Chapter of the Terms.",
   },
   {
     role: "cookies",
@@ -280,7 +280,7 @@ export const LEGAL_DOC_CATALOG: readonly LegalCatalogEntry[] = [
     showInFooter: false,
     showAtSignup: false,
     need: "conditional",
-    why: "Terms for affiliates / referral rewards, if you run those programmes. Linked from the affiliate page.",
+    why: "Terms for affiliates / referral rewards, if you run those programs. Linked from the affiliate page.",
   },
 ];
 

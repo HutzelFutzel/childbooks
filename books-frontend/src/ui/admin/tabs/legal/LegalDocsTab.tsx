@@ -261,7 +261,7 @@ export function LegalDocsTab() {
 
       <Section
         title="Checklist"
-        hint="What a German-registered shop selling personalised books to consumers in the EU and US typically needs. Chapters are added inside Terms / Privacy — ask your legal-text provider to include them there. Not legal advice."
+        hint="What a German-registered shop selling personalized books to consumers in the EU and US typically needs. Chapters are added inside Terms / Privacy — ask your legal-text provider to include them there. Not legal advice."
         collapsible
         defaultOpen={missing.length > 0}
         summary={
