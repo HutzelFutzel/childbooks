@@ -20,7 +20,7 @@
  * reader their history and nothing else. That is why normalization here can afford
  * to be brutal: anything it doesn't recognise, it drops.
  */
-import { normalizeEdits, type EditEvent } from "./edit/events";
+import { normalizeEdits, type EditEvent } from "./edit/stored";
 import { isGuideComponentId, type GuideComponentId } from "./components";
 import { GUIDE_SLOT_IDS, type GuideSlotId } from "./slots";
 
