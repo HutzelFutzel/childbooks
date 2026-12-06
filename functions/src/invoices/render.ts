@@ -106,7 +106,7 @@ function color(hex: string): RGB {
   const { r, g, b } = hexToRgb(hex);
   return rgb(r, g, b);
 }
-/** `hex` blended towards white: 0 = the colour, 1 = white. */
+/** `hex` blended towards white: 0 = the color, 1 = white. */
 function tint(hex: string, amount: number): RGB {
   const { r, g, b } = hexToRgb(hex);
   return rgb(r + (1 - r) * amount, g + (1 - g) * amount, b + (1 - b) * amount);

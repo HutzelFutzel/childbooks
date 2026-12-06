@@ -60,7 +60,7 @@ You can switch automation on for all sales, or for business buyers only (on by d
   - Business: legal name, address, VAT ID and tax number, register details, managing directors, contact details. A callout lists the fields the law requires that are still empty.
   - Numbers & tax: prefixes, year in the number, yearly reset, number of digits, the next numbers, the small-business exemption (§19 UStG), and VAT ID collection at checkout.
   - Texts & labels: every text on the document, in German and English, with placeholders. The invoice language follows the buyer's country (configurable).
-  - Design: accent and ink colours, logo, heading font, paper size (A4 or Letter), "Paid" stamp, decorations, striped rows.
+  - Design: accent and ink colors, logo, heading font, paper size (A4 or Letter), "Paid" stamp, decorations, striped rows.
   - Automation: when invoices are issued, automatic credit notes, and which purchase types are invoiced.
 
 Permissions: the `analysis.invoices` tab. Read access allows viewing, previews and exports. Write access allows issuing, crediting and changing settings.

@@ -446,8 +446,8 @@ function DesignSection({ draft, set }: { draft: InvoiceSettings; set: (p: Partia
     <>
       <Section title="Look" hint="The logo comes from Marketing → Branding.">
         <Grid cols={2}>
-          <ColorField label="Accent colour" value={d.accentColor} onChange={(v) => setD({ accentColor: v })} />
-          <ColorField label="Text colour" value={d.inkColor} onChange={(v) => setD({ inkColor: v })} />
+          <ColorField label="Accent color" value={d.accentColor} onChange={(v) => setD({ accentColor: v })} />
+          <ColorField label="Text color" value={d.inkColor} onChange={(v) => setD({ inkColor: v })} />
         </Grid>
         <Grid cols={2}>
           <Field label="Headings">
