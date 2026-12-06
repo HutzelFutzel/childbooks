@@ -45,10 +45,10 @@ const VIEW_OF: Partial<Record<EditPart, BookViewId>> = {
   coverWords: "story",
 };
 
-/** How fresh the "before" picture must be to cover the book while it is written (a skill, an undo). */
-const COVER_FRESH_MS = 1500;
-/** The longest the cover waits for its play (the write is saved first); then the change crossfades in. */
-const COVER_MAX_MS = 4000;
+/** How long a turn may take from asking for a change to writing it (the guide thinks first). */
+const ARMED_MS = 90_000;
+/** The longest the cover waits for its play after the write; then the change crossfades in. */
+const COVER_MAX_MS = 6000;
 
 const COVER_PARTS = new Set<EditPart>(["title", "subtitle", "author", "coverWords"]);
 
@@ -109,6 +109,8 @@ export function EditStage() {
   const waiting = useEditStage((s) => s.queue.length);
   const pointing = useEditStage((s) => s.pointing);
   const releaseHeld = useRef<(fade: boolean) => void>(() => {});
+  /** The "before" picture the cover is showing right now, if any. */
+  const covering = useRef<Snapshot | null>(null);
   const [tether, setTether] = useState<{ d: string } | null>(null);
   const path = useRef<SVGPathElement>(null);
 
@@ -129,6 +131,8 @@ export function EditStage() {
   useEffect(() => {
     const release = (fade: boolean) => {
       window.clearTimeout(heldTimer.current);
+      // From here the book shows the change: no play may start again from the picture before it.
+      covering.current = null;
       const el = held.current;
       if (!el || el.childElementCount === 0) return;
       if (!fade || prefersReducedMotion()) {
@@ -143,16 +147,28 @@ export function EditStage() {
       });
     };
     releaseHeld.current = release;
-    const designOf = (state: ReturnType<typeof useProjectsStore.getState>) =>
-      state.projects.find((p) => p.id === state.currentId)?.design;
     const unsubscribe = useProjectsStore.subscribe((state, previous) => {
-      if (designOf(state) === designOf(previous)) return;
+      const now = state.projects.find((p) => p.id === state.currentId);
+      const before = previous.projects.find((p) => p.id === previous.currentId);
+      if (!now || now === before || state.currentId !== previous.currentId) return;
       const stage = useEditStage.getState();
       const el = held.current;
       const root = el?.parentElement;
-      if (!el || !root || !stage.held || performance.now() - stage.heldAt > COVER_FRESH_MS) return;
-      if (el.childElementCount > 0 || !cover(root, el, stage.held as Snapshot)) return;
-      // A write that brings no play (nothing to show) still lands: as a crossfade.
+      if (!el || !root || !stage.armed || performance.now() - stage.armedAt > ARMED_MS) return;
+      // Already covered by an earlier write of the same turn: that picture is the "before".
+      if (el.childElementCount > 0) return;
+      // The book has changed in the store but not yet on screen (React draws it next): the picture
+      // taken now is exactly the book before this write, however long the turn took to get here.
+      let snapshot: Snapshot;
+      try {
+        snapshot = capture(root);
+      } catch {
+        return;
+      }
+      stage.keep(snapshot);
+      if (!cover(root, el, snapshot)) return;
+      covering.current = snapshot;
+      // A write whose play never comes (or comes late) still lands: as a crossfade.
       window.clearTimeout(heldTimer.current);
       heldTimer.current = window.setTimeout(() => release(true), COVER_MAX_MS);
     });
@@ -189,6 +205,9 @@ export function EditStage() {
       await frame();
       const first = play.events.find((e) => e.part);
       let snapshot = play.before as Snapshot | null;
+      // The changed pages were already on screen (no cover held them): playing from the old picture
+      // would show the change a second time. They settle, and only moved boxes still morph.
+      if (snapshot && covering.current !== snapshot) snapshot = { ...snapshot, pages: [] };
       if (play.travel && first && targetsOf(root, first).length === 0 && travelTo(first)) {
         // The cover is of the page being left: let the book turn.
         releaseHeld.current(false);

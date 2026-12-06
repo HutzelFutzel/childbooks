@@ -2220,6 +2220,8 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
       throw err;
     });
     set({ agentPending: null });
+    // Nothing heard to write: the book is not waiting for a play of this message's facts.
+    if (outcome.applied.length === 0) useEditStage.getState().play([]);
     placedNow = placedLooks(project, live() ?? project);
     const agent = agentConfig();
     if (agent.enabled) {
@@ -2399,7 +2401,7 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
       const facts = outcome.applied.filter((slot): slot is GuideSlotId => (GUIDE_SLOT_IDS as readonly string[]).includes(slot));
       turnFactEdits = factEvents(facts, project, live() ?? after, `${Date.now()}`);
       useEditStage.getState().play(turnFactEdits);
-    }
+    } else useEditStage.getState().play([]);
 
     // The reader told the story and no idea was filed from it: not a refusal, but
     // the turn log should show it, because the draft then leans on the kept words alone.

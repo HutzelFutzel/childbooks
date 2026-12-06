@@ -43,10 +43,20 @@ interface EditStageState {
   queue: EditPlay[];
   /** The latest "before" picture, waiting for the play it belongs to. */
   held: unknown;
-  /** When it was taken (performance.now()): only a fresh one may cover the book while it is written. */
+  /** When it was taken (performance.now()). */
   heldAt: number;
-  /** Keep the book as it looks now: the "before" of the next play. Call right before a write. */
+  /**
+   * A write is on its way and its play has not come yet. The studio then takes the "before" picture
+   * again at the very moment the book changes (the screen still shows the old book then), and keeps
+   * that picture over the book until the play starts from it: the change is never shown twice.
+   */
+  armed: boolean;
+  /** When it was armed (performance.now()). */
+  armedAt: number;
+  /** Keep the book as it looks now: the "before" of the next play. Call before a write. */
   capture: () => void;
+  /** The studio's picture taken at the moment of the write. */
+  keep: (held: unknown) => void;
   play: (events: readonly EditEvent[], options?: { direction?: EditPlay["direction"]; travel?: boolean }) => void;
   /** The studio takes the next play off the queue. */
   take: () => EditPlay | undefined;
@@ -61,6 +71,9 @@ export const useEditStage = create<EditStageState>((set, get) => ({
   queue: [],
   held: null,
   heldAt: 0,
+  armed: false,
+  armedAt: 0,
+  keep: (held) => set({ held, heldAt: performance.now() }),
   capture: () => {
     if (!capturer) return;
     let held: unknown = null;
@@ -69,13 +82,17 @@ export const useEditStage = create<EditStageState>((set, get) => ({
     } catch {
       // A snapshot that cannot be taken only costs the morph: the change still settles.
     }
-    set({ held, heldAt: performance.now() });
+    const now = performance.now();
+    set({ held, heldAt: now, armed: true, armedAt: now });
   },
   play: (events, options = {}) => {
     // Only the Chat studio plays edits; elsewhere (the classic editor) there is nobody to show them.
     if (!capturer) return;
     const before = get().held;
-    if (events.length === 0) return;
+    if (events.length === 0) {
+      set({ armed: false });
+      return;
+    }
     const play: EditPlay = {
       id: next++,
       events: [...events],
@@ -84,7 +101,7 @@ export const useEditStage = create<EditStageState>((set, get) => ({
       before,
     };
     // The picture belongs to this play: a later write takes its own.
-    set({ queue: [...get().queue, play], held: null });
+    set({ queue: [...get().queue, play], held: null, armed: false });
   },
   pointing: null,
   point: (event, anchor) => set({ pointing: event && anchor ? { event, anchor } : null }),
@@ -119,5 +136,6 @@ export async function rewinding<T>(run: () => Promise<T>): Promise<T> {
     if (before && after && before !== after) {
       useEditStage.getState().play(rewindEvents(before, after, `${Date.now()}`), { direction: "rewind" });
     }
+    else if (outer) useEditStage.getState().play([]);
   }
 }

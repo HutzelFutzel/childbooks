@@ -657,7 +657,9 @@ export async function executeAgentCalls(
     // The book as it looks now is the "before" the studio plays the change from.
     useEditStage.getState().capture();
     // The plan already left out what the draw lock refuses; the guard catches a job that started since.
-    await useProjectsStore.getState().patchCurrent(guardedMutator((latest) => {
+    // The write itself is synchronous; only saving it waits. The play is queued before the wait, so
+    // the book is not left covered (or showing the change) while it saves.
+    const saved = useProjectsStore.getState().patchCurrent(guardedMutator((latest) => {
       const writeCtx = { ...ctx, now: Date.now() };
       let next = latest;
       const labels: string[] = [];
@@ -692,9 +694,11 @@ export async function executeAgentCalls(
       turn.beats = turn.beats.filter((b) => !said.has(b));
       turn.beats.push(beat("cannotDoThat", undefined, { priority: "answer", text: drawLockText(reasons[0]!) }));
     }));
+    if (held.before && held.after) useEditStage.getState().play(held.edits);
+    else useEditStage.getState().play([]);
+    await saved;
     if (held.before && held.after) {
       turn.edits = held.edits;
-      useEditStage.getState().play(held.edits);
       turn.restore = snapshotForFields(held.before, held.after);
       // The page design goes in the shared change log, so Undo takes back this
       // and nothing else, and the editor's Undo sees it too.

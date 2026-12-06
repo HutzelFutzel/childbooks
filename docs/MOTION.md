@@ -63,6 +63,8 @@ Whichever tool, the values come from `ui/guide/motion.ts`: `GSAP_EASE` and `EASE
 1. Whatever writes the book for a turn (a skill in `state/guideAgent.ts`, a fact the interpreter heard in `state/chatStudio.ts`, an undo or redo through `rewinding` in `state/editStage.ts`) calls `capture()` just before the write and `play(events)` after it.
 2. The events (`core/guide/edit/events.ts`) name the kind, the part, the units it landed on and, for page elements, where each one sat before and sits now. They are read from the book before and after, so they are true whatever made the change.
 3. `capture` copies the page canvases in view and records where every hooked part is. The pages are drawn on canvases, so the change is shown by laying pieces of that copy over the new page and moving, striking, opening or fading them.
+
+   The picture that counts is taken again at the moment the book changes in the store, while the screen still shows the old book (React draws the new one right after). `capture()` only arms that, so a turn can think for seconds first. The old picture then covers the book until the play starts from it. If the play comes too late, the cover fades and the play settles without replaying the change. The book never shows a change and then animates it again.
 4. `EditStage` takes the play off the queue, brings the part into view if it is not there (and then shows only the settle, since the copy was of another place), and plays sweep, change and settle.
 5. The reply keeps the events as its receipt.
 

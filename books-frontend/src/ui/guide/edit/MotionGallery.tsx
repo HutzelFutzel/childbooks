@@ -333,12 +333,14 @@ function DomSample({ kind, after }: { kind: EditMotionKind; after: boolean }) {
 
 const GALLERY_BOOK = "motion-gallery";
 const SAVE_MS = 400;
+/** How long the guide may think between the message and the write. */
+const THINK_MS = 2500;
 
 const sceneOf = (state: ReturnType<typeof useProjectsStore.getState>) =>
   (state.projects.find((p) => p.id === GALLERY_BOOK)?.design as unknown as { scene?: Scene } | undefined)?.scene;
 
 /**
- * A write as the studio makes it: the picture is kept, the book changes in the store (and redraws
+ * A write as the studio makes it: the picture is asked for, the guide may think, the book changes in the store (and redraws
  * at once), the write is saved, and only then is the play queued. The page must never show the new
  * state before its change plays.
  */
@@ -357,13 +359,15 @@ function StudioPath({ reduced }: { reduced: boolean }) {
     if (canvas.current && scene) draw(canvas.current, scene);
   }, [scene]);
 
-  const write = async (kind: "align" | "paper") => {
+  const write = async (kind: "align" | "paper", thinkMs = 0) => {
+    useEditStage.getState().capture();
+    // The guide reads the message first: the write can come seconds after the picture was asked for.
+    if (thinkMs > 0) await new Promise((resolve) => window.setTimeout(resolve, thinkMs));
     const before = sceneOf(useProjectsStore.getState()) ?? BASE;
     const after: Scene =
       kind === "align"
         ? { ...before, text: { ...before.text, align: before.text.align === "center" ? "left" : "center" } }
         : { ...before, paper: before.paper === "#1d1b26" ? BASE.paper : "#1d1b26" };
-    useEditStage.getState().capture();
     useProjectsStore.setState({ projects: [{ id: GALLERY_BOOK, design: { scene: after } } as unknown as Project] });
     await new Promise((resolve) => window.setTimeout(resolve, SAVE_MS));
     const boxes = [{ unit: UNIT, id: TEXT_ID, from: before.text.rect, to: after.text.rect }];
@@ -386,8 +390,8 @@ function StudioPath({ reduced }: { reduced: boolean }) {
       <div className="flex max-w-md flex-col gap-2">
         <h2 className="font-display text-lg font-semibold">Through the studio</h2>
         <p className="text-[13px] leading-relaxed text-ink-600">
-          The book changes in the store and redraws at once; the write is saved ({SAVE_MS}ms); only then is the play
-          queued. The new page must never show before its change plays.
+          The book changes in the store and redraws at once (after the guide thinks, for the last one); the write is
+          saved ({SAVE_MS}ms); only then is the play queued. The new page must never show before its change plays.
         </p>
         <div className="flex gap-2">
           <button type="button" onClick={() => void write("align")} className="rounded-full px-3 py-1 text-xs font-medium text-ink-600 ring-1 ring-ink-900/10 hover:bg-ink-50">
@@ -395,6 +399,9 @@ function StudioPath({ reduced }: { reduced: boolean }) {
           </button>
           <button type="button" onClick={() => void write("paper")} className="rounded-full px-3 py-1 text-xs font-medium text-ink-600 ring-1 ring-ink-900/10 hover:bg-ink-50">
             Paper color
+          </button>
+          <button type="button" onClick={() => void write("paper", THINK_MS)} className="rounded-full px-3 py-1 text-xs font-medium text-ink-600 ring-1 ring-ink-900/10 hover:bg-ink-50">
+            Paper color, after thinking
           </button>
         </div>
       </div>
