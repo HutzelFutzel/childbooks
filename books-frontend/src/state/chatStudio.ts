@@ -1657,13 +1657,16 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
       track("redo");
       const project = live();
       const target = get().session.messages.find((m) => m.id === messageId);
-      if (!project || !target?.changeId) return;
+      if (!project || !target?.changeId) {
+        get().say([{ key: "nothingToRedo", priority: "result" }]);
+        return;
+      }
       const outcome = await rewinding(() => useBookHistory.getState().redoEntry(project.id, target.changeId!));
       if (outcome.status === "conflict") {
         await speak([{ key: "redoBlocked", priority: "result", vars: { what: pagesPhrase(project, outcome.newer) } }]);
         return;
       }
-      if (outcome.status === "done") get().say([{ key: "redone", priority: "result" }]);
+      get().say([{ key: outcome.status === "done" ? "redone" : "nothingToRedo", priority: "result" }]);
       persist();
     },
 
@@ -1926,7 +1929,13 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
         if (existing.quote.expiresAt > Date.now() + 60_000) return;
       }
       const project = live();
-      if (!project || units.length === 0) return;
+      if (!project || units.length === 0) {
+        // Without this the button waits on "Estimating…" forever.
+        set((state) => ({
+          quotes: { ...state.quotes, [key]: { key, status: "error", error: "There's nothing to draw here right now." } },
+        }));
+        return;
+      }
       const kept = keptQuote(project.id, key);
       if (kept) {
         set((state) => ({ quotes: { ...state.quotes, [key]: { key, status: "ready", quote: kept } } }));
@@ -1948,7 +1957,12 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
 
     confirm: async (key, start) => {
       const slot = get().quotes[key];
-      if (get().starting || !slot || slot.status !== "ready") return;
+      // A tap never does nothing: if another start is still on its way, say so rather than ignore it.
+      if (get().starting) {
+        if (get().starting !== key) set({ error: "Something else is still starting. Give it a moment, then tap again." });
+        return;
+      }
+      if (!slot || slot.status !== "ready") return;
       set({ starting: key, error: null });
       try {
         let quote = slot.quote;
@@ -1956,7 +1970,10 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
         // few minutes after the tap if its first trigger is lost.
         if (quote.expiresAt < Date.now() + QUOTE_START_MARGIN_MS) {
           const project = live();
-          if (!project) return;
+          if (!project) {
+            set({ error: "This book isn't open any more. Open it again and tap once more." });
+            return;
+          }
           const fresh = await quoteFor(project, quote.purpose, quote.units);
           keepQuote(project.id, key, fresh);
           set((state) => ({ quotes: { ...state.quotes, [key]: { key, status: "ready", quote: fresh } } }));
@@ -1973,18 +1990,17 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
         if (started === false) {
           set({ error: "This book changed since the price was shown. Check it and try again." });
           keepQuote(quote.projectId, key, null);
-          set((state) => {
-            const quotes = { ...state.quotes };
-            delete quotes[key];
-            return { quotes };
-          });
+          // Refused, so the price is stale: the button offers a fresh one instead of "Estimating…" for good.
+          set((state) => ({
+            quotes: { ...state.quotes, [key]: { key, status: "error", error: "The book changed since this price." } },
+          }));
           return;
         }
         keepQuote(slot.quote.projectId, key, null);
         set((state) => {
           const quotes = { ...state.quotes };
           delete quotes[key];
-          return { quotes, redraw: key.startsWith("redraw:") ? null : state.redraw };
+          return { quotes };
         });
       } catch (err) {
         track("error", { where: "confirm" });
@@ -2874,6 +2890,7 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
     if (!target) return "missing";
     const project = live();
     const legacy = Boolean(target.before || target.restore);
+    let logged = false;
     if (target.changeId && project) {
       const history = useBookHistory.getState();
       const entry = history.entry(project.id, target.changeId);
@@ -2886,6 +2903,7 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
           await offerUndoConflict(messageId, project, outcome.newer);
           return "conflict";
         }
+        logged = outcome.status === "done";
       }
     }
     if (legacy) {
@@ -2903,7 +2921,9 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
       if (!options.quiet) get().say([{ key: "undone", priority: "result" }]);
     } else if (target.changeId) {
       clearTurnState();
-      if (!options.quiet) get().say([{ key: "undone", priority: "result" }]);
+      // Said only when the change log really took it back: an "undone" that changed nothing misleads.
+      if (!options.quiet) get().say([{ key: logged ? "undone" : "nothingToUndo", priority: "result" }]);
+      if (!logged) return "missing";
     } else {
       const index = session.messages.findIndex((m) => m.id === messageId);
       set({ session: { ...session, messages: session.messages.slice(0, Math.max(0, index)) } });
@@ -3115,7 +3135,11 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
     }
     const outcome = hold
       ? ("declined" as const)
-      : await autoStartRedraw(request, tappedUpTo !== undefined ? { tappedUpTo } : {}).catch(() => "declined" as const);
+      : await autoStartRedraw(request, tappedUpTo !== undefined ? { tappedUpTo } : {}).catch((err: unknown) => {
+          // Shown, not swallowed: otherwise the card says "tap redraw" and the tap fails the same way, unexplained.
+          set({ error: describeError(err) });
+          return "declined" as const;
+        });
     if (outcome === "started") return "redrawStarting";
     set({ redraw: request });
     return outcome === "needsSparks" ? "redrawNeedSparks" : "redrawReady";

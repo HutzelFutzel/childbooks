@@ -1482,7 +1482,10 @@ function PrintFixAction({
   const moveInward = async () => {
     const target = pages.find((p) => p.id === unitId);
     const current = design.pages[unitId];
-    if (!target || !current) return;
+    if (!target || !current) {
+      useChatStudio.setState({ error: "That page isn't in the book any more, so there's no text to move." });
+      return;
+    }
     await setDesign({ ...design, pages: { ...design.pages, [unitId]: insetPageText(target, current, true) } });
   };
   return (
@@ -1547,7 +1550,12 @@ function RedrawAction({
       units={units}
       extraKey={parts?.extraKey ?? ""}
       label={text}
-      start={echoWhenStarted(text, (quote) => startRedraw(quote, redrawInstructions(request), request.region))}
+      start={echoWhenStarted(text, async (quote) => {
+        const started = await startRedraw(quote, redrawInstructions(request), request.region);
+        // This card's own request is done once it has started; other redraws leave it alone.
+        if (started !== false) useChatStudio.getState().clearRedraw();
+        return started;
+      })}
       onDefault={onDefault}
     />
   );

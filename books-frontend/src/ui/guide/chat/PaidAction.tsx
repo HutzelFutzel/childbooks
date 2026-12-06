@@ -49,6 +49,8 @@ export function PaidAction({
   const key = useMemo(() => quoteKey(purpose, units, extraKey), [purpose, units, extraKey]);
   const slot = useChatStudio((s) => s.quotes[key]);
   const starting = useChatStudio((s) => s.starting === key);
+  // Only one paid start at a time: while another is on its way, this one waits, visibly.
+  const otherStarting = useChatStudio((s) => s.starting !== null && s.starting !== key);
   const ensureQuote = useChatStudio((s) => s.ensureQuote);
   const confirm = useChatStudio((s) => s.confirm);
   const balance = useSparksStore((s) => s.balance);
@@ -91,7 +93,8 @@ export function PaidAction({
       <button
         type="button"
         onClick={run}
-        disabled={!quote || starting}
+        disabled={!quote || starting || otherStarting}
+        aria-busy={starting || otherStarting}
         className={cn(
           "inline-flex min-h-11 items-center gap-2 rounded-full bg-linear-to-b from-brand-400 to-brand-500 px-5 text-[15px] font-semibold text-white shadow-[0_4px_14px_-4px_rgba(249,106,77,0.5),inset_0_1px_0_rgba(255,255,255,0.28)] ring-1 ring-brand-600/80 transition",
           // No lift on hover: a button that moves out from under the pointer flickers at its edge.

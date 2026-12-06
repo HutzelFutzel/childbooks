@@ -392,7 +392,7 @@ const STALLED_BOOK_ERROR = "Drawing stopped responding. Nothing was charged for 
  * sheet is left to draw, and the run ends when the job does. A job refused
  * before it drew anything records why, so the well can offer a fresh price.
  */
-export async function continueDrawBook(): Promise<void> {
+export async function continueDrawBook(options: { refetch?: boolean } = {}): Promise<void> {
   const project = useProjectsStore.getState().current();
   if (!project) return;
   const run = authoringOf(project).drawBook;
@@ -404,7 +404,7 @@ export async function continueDrawBook(): Promise<void> {
   // drawing) is exactly when that miss leaves the run looking unfinished.
   const idle = jobs.activeUnitIds.size === 0;
   const stalled = Boolean(job?.stalled);
-  if (!job || (idle && job.status !== "done" && job.status !== "error")) {
+  if (!job || options.refetch || (idle && job.status !== "done" && job.status !== "error")) {
     const fresh = await fetchJob(run.jobId).catch(() => null);
     if (fresh) job = { ...fresh, ...(stalled ? { stalled: true } : {}) };
   }
@@ -521,7 +521,9 @@ function assertNotDrawing(project: Project): void {
 async function projectOnceSettled(project: Project): Promise<Project> {
   const run = authoringOf(project).drawBook;
   if (!run?.jobId || (run.phase !== "cast" && run.phase !== "pages")) return project;
-  await continueDrawBook().catch(() => undefined);
+  // Asked of the server, not the cache: a cached job can look open after it ended, and then every
+  // redraw would be refused as "still being drawn".
+  await continueDrawBook({ refetch: true }).catch(() => undefined);
   const live = useProjectsStore.getState().current();
   return live && live.id === project.id ? live : project;
 }
@@ -642,8 +644,10 @@ export function anchorRetryUnits(
 export async function startAnchorRetry(
   quote: GenerationQuote,
 ): Promise<boolean> {
-  const current = useProjectsStore.getState().current();
-  if (!current) return false;
+  const latest = useProjectsStore.getState().current();
+  if (!latest) return false;
+  // Like a redraw: a run that has really ended must not refuse this as "still being drawn".
+  const current = await projectOnceSettled(latest);
   assertNotDrawing(current);
   const project = withPortraitAnchorReferences(current);
   const unitIds = new Set(quote.units.map((unit) => unit.id));

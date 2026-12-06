@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import type { GuideMessage } from "../../../core/guide/session";
 import { useBookHistory } from "../../../state/bookHistory";
 import { useProjectsStore } from "../../../state/projectsStore";
+import { useChatStudio } from "../../../state/chatStudio";
 
 /**
  * Whether a reader's message can be undone or redone right now: the one rule,
@@ -20,13 +21,15 @@ export function useLineUndo(message: GuideMessage | undefined, editable: boolean
   const entryState = useBookHistory((s) =>
     projectId && changeId ? s.logs[projectId]?.entries.find((e) => e.id === changeId)?.state : undefined,
   );
+  // While the guide answers, undo and redo would be ignored: they show again once it has.
+  const sending = useChatStudio((s) => s.sending);
   if (!message) return { undoable: false, redoable: false, undone: false };
   const tapped = message.keys?.includes("tap") ?? false;
   const undone = entryState === "undone";
   const legacy = Boolean(message.restore || message.before);
   return {
     undone,
-    undoable: !undone && ((editable && (!tapped || legacy)) || entryState === "applied"),
-    redoable: undone && !legacy,
+    undoable: !sending && !undone && ((editable && (!tapped || legacy)) || entryState === "applied"),
+    redoable: !sending && undone && !legacy,
   };
 }
