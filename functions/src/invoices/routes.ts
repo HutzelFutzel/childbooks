@@ -24,6 +24,7 @@ import { buildInvoiceDraft } from "./build";
 import {
   correctInvoice,
   counterStates,
+  deliverPdf,
   ensurePdf,
   getInvoice,
   getInvoiceSettings,
@@ -96,6 +97,8 @@ function summary(d: StoredInvoice) {
     taxNote: d.taxNote,
     issuedBy: d.issuedBy,
     hasPdf: Boolean(d.pdfPath),
+    deliveredAt: d.deliveredAt,
+    deliveredVia: d.deliveredVia,
     test: d.test,
   };
 }
@@ -318,7 +321,8 @@ export function registerInvoiceAdminRoutes(app: Express): void {
       if (body.pdfs !== false) {
         for (const d of docs) {
           const folder = d.type === "invoice" ? "invoices" : "credit-notes";
-          files[`${folder}/${pdfFileName(d)}`] = await ensurePdf(d);
+          // Handing PDFs to bookkeeping delivers them: they're locked from now on.
+          files[`${folder}/${pdfFileName(d)}`] = await deliverPdf(d, "export");
         }
       }
       // PDFs are already compressed; store them as they are.
@@ -361,14 +365,17 @@ export function registerInvoiceAdminRoutes(app: Express): void {
     try {
       const doc = await getInvoice(req.params.number);
       if (!doc) throw new InvoiceError("Invoice not found.", 404);
-      sendPdf(res, await ensurePdf(doc), pdfFileName(doc), req.query.inline === "1");
+      // Viewing in the admin doesn't deliver; downloading (to send it on) does.
+      const bytes = req.query.download === "1" ? await deliverPdf(doc, "admin") : await ensurePdf(doc);
+      sendPdf(res, bytes, pdfFileName(doc), req.query.inline === "1");
     } catch (err) {
       fail(res, err);
     }
   });
 
   // Render the stored PDF again with the current design. The invoice data
-  // (numbers, amounts, addresses) is never changed by this.
+  // (numbers, amounts, addresses) is never changed by this, and a PDF that has
+  // been delivered is locked (409).
   app.post("/admin/invoices/:number/rerender", async (req, res) => {
     try {
       const doc = await getInvoice(req.params.number);

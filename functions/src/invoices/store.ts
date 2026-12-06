@@ -6,12 +6,16 @@
  *   - `invoiceCounters/{series}`: the running number of each series.
  *   - `invoices/{number}`: one issued invoice or credit note, immutable apart
  *     from bookkeeping fields (`pdfPath`, `creditedMinor`, `creditNotes`,
- *     `correctedBy`). The document id is the number itself, so a number can
+ *     `correctedBy`, `deliveredAt`). The document id is the number itself, so a number can
  *     never be used twice.
  *   - `payments/{id}` and `users/{uid}/payments/{id}`: `invoiceNumber` and
  *     `creditNoteNumbers`, so the buyer's order history can offer them.
- *   - Storage `invoices/{year}/{number}.pdf`: the rendered PDF. Derived data,
- *     rendered again on demand if missing (and after design changes, on request).
+ *   - Storage `invoices/{year}/{number}.pdf`: the rendered PDF, rendered from
+ *     the record. Until the PDF first leaves us (the buyer downloads it, an
+ *     admin downloads it, or it goes out in an export) it can be re-rendered
+ *     with a new design. From then on it is LOCKED: the file the recipient got
+ *     is the one we keep (GoBD: the document as sent). Only if the file is lost
+ *     is it rendered again from the record, and that is recorded.
  *
  * Numbers are assigned inside one Firestore transaction together with the
  * invoice record and the link on the payment, so two clicks can't issue two
@@ -159,7 +163,16 @@ export interface StoredInvoice extends InvoiceDocument {
   correctedBy: string | null;
   /** Who issued it: "customer", "webhook", "admin:{uid}". */
   issuedBy: string;
+  /**
+   * When the PDF first left us, and how. From then on the stored PDF is the
+   * document as sent and is never replaced.
+   */
+  deliveredAt: number | null;
+  deliveredVia: DeliveryChannel | null;
 }
+
+/** How a PDF left us: the buyer's download, an admin's download, an export. */
+export type DeliveryChannel = "customer" | "admin" | "export";
 
 function toStored(data: Record<string, unknown>): StoredInvoice {
   return {
@@ -169,6 +182,8 @@ function toStored(data: Record<string, unknown>): StoredInvoice {
     creditNotes: Array.isArray(data.creditNotes) ? (data.creditNotes as string[]) : [],
     correctedBy: typeof data.correctedBy === "string" ? data.correctedBy : null,
     issuedBy: typeof data.issuedBy === "string" ? data.issuedBy : "",
+    deliveredAt: typeof data.deliveredAt === "number" ? data.deliveredAt : null,
+    deliveredVia: typeof data.deliveredVia === "string" ? (data.deliveredVia as DeliveryChannel) : null,
   };
 }
 
@@ -280,6 +295,8 @@ async function commitDocument(
       creditNotes: [],
       correctedBy: null,
       issuedBy: by,
+      deliveredAt: null,
+      deliveredVia: null,
     };
     drawn.write();
     tx.set(db().doc(`${INVOICES}/${doc.number}`), plain(doc));
@@ -346,6 +363,8 @@ function stripStored(s: StoredInvoice): InvoiceDraft {
     creditNotes: _cn,
     correctedBy: _cb,
     issuedBy: _ib,
+    deliveredAt: _da,
+    deliveredVia: _dv,
     ...rest
   } = s;
   return rest;
@@ -433,15 +452,31 @@ export async function renderDocument(doc: InvoiceDocument, settings?: InvoiceSet
   return renderInvoicePdf(doc, { settings: s, brandName: branding.brandName, logoPng });
 }
 
-/** Render and store the PDF if it isn't stored yet (or `force`). */
+/**
+ * The stored PDF, rendered and stored first if there is none yet.
+ *
+ * `force` re-renders with the current design, which is refused once the PDF
+ * has been delivered: the file the recipient got is the one we keep. A
+ * delivered PDF that has gone missing from Storage is rendered again from the
+ * record (the content is identical; only the look can differ), and the
+ * restore is recorded on the invoice.
+ */
 export async function ensurePdf(doc: StoredInvoice, force = false): Promise<Uint8Array> {
+  if (force && doc.deliveredAt) {
+    throw new InvoiceError(
+      `${doc.number} was already delivered, so its PDF is locked: the document as sent is the one that is kept.`,
+      409,
+    );
+  }
   const bucket = blobBucket();
+  let restoring = false;
   if (doc.pdfPath && !force) {
     try {
       const [bytes] = await bucket.file(doc.pdfPath).download();
       return new Uint8Array(bytes);
     } catch {
       // Gone from Storage: render again below.
+      restoring = Boolean(doc.deliveredAt);
     }
   }
   const bytes = await renderDocument(doc);
@@ -451,7 +486,35 @@ export async function ensurePdf(doc: StoredInvoice, force = false): Promise<Uint
     resumable: false,
     metadata: { cacheControl: "private, max-age=0" },
   });
-  await db().doc(`${INVOICES}/${doc.number}`).set({ pdfPath: objectPath, renderedAt: Date.now() }, { merge: true });
+  const now = Date.now();
+  if (restoring) console.warn(`[invoices] delivered PDF of ${doc.number} was missing; rendered again from the record`);
+  await db()
+    .doc(`${INVOICES}/${doc.number}`)
+    .set(
+      { pdfPath: objectPath, renderedAt: now, ...(restoring ? { pdfRestoredAt: FieldValue.arrayUnion(now) } : {}) },
+      { merge: true },
+    );
+  doc.pdfPath = objectPath;
+  return bytes;
+}
+
+/**
+ * The PDF for sending out: the stored file, after recording that it has been
+ * delivered (which locks it). Only the first delivery is recorded.
+ */
+export async function deliverPdf(doc: StoredInvoice, via: DeliveryChannel): Promise<Uint8Array> {
+  const bytes = await ensurePdf(doc);
+  if (!doc.deliveredAt) {
+    const ref = db().doc(`${INVOICES}/${doc.number}`);
+    const at = Date.now();
+    await db().runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (typeof snap.get("deliveredAt") === "number") return;
+      tx.set(ref, { deliveredAt: at, deliveredVia: via }, { merge: true });
+    });
+    doc.deliveredAt = at;
+    doc.deliveredVia = via;
+  }
   return bytes;
 }
 

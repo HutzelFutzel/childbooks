@@ -156,7 +156,7 @@ import {
 } from "./payments";
 import { kindIsInvoiced } from "../../books-frontend/src/core/invoices/settings";
 import {
-  ensurePdf,
+  deliverPdf,
   getInvoice,
   getInvoiceSettings,
   InvoiceError,
@@ -4314,7 +4314,7 @@ export function registerStripeUserRoutes(app: Express): void {
       const settings = await getInvoiceSettings();
       if (payment.invoiceNumber || kindIsInvoiced(settings, payment.kind)) {
         const invoice = await issueInvoiceForPayment(id, { by: "customer" });
-        sendPdf(res, await ensurePdf(invoice), pdfFileName(invoice));
+        sendPdf(res, await deliverPdf(invoice, "customer"), pdfFileName(invoice));
         return;
       }
       // Not ours to invoice (a membership): Stripe Billing's own invoice.
@@ -4347,7 +4347,7 @@ export function registerStripeUserRoutes(app: Express): void {
         clientError(res, "We couldn't find that document.", 404);
         return;
       }
-      sendPdf(res, await ensurePdf(doc), pdfFileName(doc));
+      sendPdf(res, await deliverPdf(doc, "customer"), pdfFileName(doc));
     } catch (err) {
       console.error("[invoices] customer document failed", err);
       clientError(res, "We couldn't prepare that document. Please try again.", 500);
