@@ -82,8 +82,23 @@ export interface InvoiceSummary {
   taxNote: string | null;
   issuedBy: string;
   hasPdf: boolean;
+  /** When the PDF first left us (buyer/admin download, export); locked from then on. */
+  deliveredAt: number | null;
+  deliveredVia: DeliveryChannel | null;
   test: boolean;
 }
+
+export type DeliveryChannel = "customer" | "admin" | "export";
+
+/** A full invoice as the admin API returns it. */
+export type AdminInvoice = InvoiceDocument & {
+  creditedMinor: number;
+  creditNotes: string[];
+  correctedBy: string | null;
+  issuedBy: string;
+  deliveredAt: number | null;
+  deliveredVia: DeliveryChannel | null;
+};
 
 export interface CounterState {
   series: string;
@@ -168,16 +183,21 @@ export async function listInvoices(q: { from?: string; to?: string; type?: strin
   return out.invoices;
 }
 
-export async function fetchInvoice(number: string): Promise<InvoiceDocument & { creditedMinor: number; creditNotes: string[]; correctedBy: string | null; issuedBy: string }> {
-  const out = await jsonOf<{ invoice: InvoiceDocument & { creditedMinor: number; creditNotes: string[]; correctedBy: string | null; issuedBy: string } }>(
+export async function fetchInvoice(number: string): Promise<AdminInvoice> {
+  const out = await jsonOf<{ invoice: AdminInvoice }>(
     await backendFetch(`/admin/invoices/${encodeURIComponent(number)}`),
     "Couldn't load the invoice.",
   );
   return out.invoice;
 }
 
-export async function fetchInvoicePdf(number: string): Promise<Blob> {
-  return blobOf(await backendFetch(`/admin/invoices/${encodeURIComponent(number)}/pdf`), "Couldn't load the PDF.");
+/**
+ * The stored PDF. `download: true` is for sending it on: it records the PDF as
+ * delivered, which locks it. Viewing in the admin doesn't.
+ */
+export async function fetchInvoicePdf(number: string, opts: { download?: boolean } = {}): Promise<Blob> {
+  const q = opts.download ? "?download=1" : "";
+  return blobOf(await backendFetch(`/admin/invoices/${encodeURIComponent(number)}/pdf${q}`), "Couldn't load the PDF.");
 }
 
 export async function rerenderInvoice(number: string): Promise<void> {

@@ -6,8 +6,8 @@
  */
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Download, FilePen, Loader2, ReceiptText, RefreshCw } from "lucide-react";
-import { formatMinor, type InvoiceDocument } from "../../../../core/invoices/document";
+import { Download, FilePen, Loader2, Lock, ReceiptText, RefreshCw } from "lucide-react";
+import { formatMinor } from "../../../../core/invoices/document";
 import {
   correctInvoice,
   fetchInvoice,
@@ -15,14 +15,15 @@ import {
   issueCreditNote,
   rerenderInvoice,
   saveBlob,
+  type AdminInvoice,
 } from "../../../../platform/invoices";
 import { Button } from "../../../components/Button";
 import { Drawer } from "../../../components/Drawer";
 import { Field, Input, Textarea } from "../../../components/Input";
 import { useReadOnly } from "../../../components/ReadOnlyContext";
-import { toMinor } from "./InvoiceRegisterView";
+import { deliveredLabel, toMinor } from "./InvoiceRegisterView";
 
-type Doc = InvoiceDocument & { creditedMinor: number; creditNotes: string[]; correctedBy: string | null; issuedBy: string };
+type Doc = AdminInvoice;
 
 export function InvoiceDetailDrawer({
   number,
@@ -121,13 +122,34 @@ export function InvoiceDetailDrawer({
               {doc.creditNotes.length > 0 && <Row label="Credit notes">{doc.creditNotes.join(", ")}</Row>}
               {doc.correctedBy && <Row label="Replaced by">{doc.correctedBy}</Row>}
               <Row label="Issued by">{doc.issuedBy || "—"}</Row>
+              <Row label="Delivered">
+                {doc.deliveredAt ? new Date(doc.deliveredAt).toLocaleString("en-GB") : "Not yet"}
+              </Row>
             </dl>
+
+            {doc.deliveredAt && (
+              <p className="flex gap-2 rounded-lg bg-ink-50 p-2.5 text-[11px] leading-relaxed text-ink-600">
+                <Lock className="mt-0.5 size-3.5 shrink-0" />
+                <span>
+                  {deliveredLabel(doc.deliveredAt, doc.deliveredVia)} The PDF is kept exactly as it was sent, so design
+                  changes no longer apply to it.
+                </span>
+              </p>
+            )}
 
             <div className="flex flex-col gap-2">
               <Button
                 size="sm"
                 leftIcon={<Download className="size-4" />}
-                onClick={() => void act("download", async () => saveBlob(await fetchInvoicePdf(doc.number), `${doc.number}.pdf`))}
+                onClick={() =>
+                  void act("download", async () => {
+                    saveBlob(await fetchInvoicePdf(doc.number, { download: true }), `${doc.number}.pdf`);
+                    if (!doc.deliveredAt) {
+                      onChanged();
+                      setVersion((v) => v + 1);
+                    }
+                  })
+                }
                 loading={busy === "download"}
               >
                 Download PDF
@@ -136,7 +158,8 @@ export function InvoiceDetailDrawer({
                 size="sm"
                 variant="secondary"
                 leftIcon={<RefreshCw className="size-4" />}
-                disabled={readOnly}
+                disabled={readOnly || Boolean(doc.deliveredAt)}
+                title={doc.deliveredAt ? "Locked: this PDF has been delivered." : undefined}
                 loading={busy === "rerender"}
                 onClick={() =>
                   void act("rerender", async () => {

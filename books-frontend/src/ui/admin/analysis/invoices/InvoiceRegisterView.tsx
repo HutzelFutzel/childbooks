@@ -6,7 +6,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Download, FileArchive, FileText, Loader2, RefreshCw, Search } from "lucide-react";
+import { Download, FileArchive, FileText, Loader2, Lock, RefreshCw, Search } from "lucide-react";
 import { formatMinor, currencyDigits } from "../../../../core/invoices/document";
 import { exportInvoices, fetchInvoicePdf, listInvoices, saveBlob, type InvoiceSummary } from "../../../../platform/invoices";
 import { Badge } from "../../../components/Badge";
@@ -117,6 +117,7 @@ export function InvoiceRegisterView() {
       if (mode === "selection") await exportInvoices({ numbers: [...selected] });
       else await exportInvoices({ from, to, type: type || undefined, pdfs: mode !== "csv" });
       toast.success("Export downloaded.");
+      if (mode !== "csv") void load();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Export failed.");
     } finally {
@@ -126,7 +127,8 @@ export function InvoiceRegisterView() {
 
   const downloadOne = async (r: InvoiceSummary) => {
     try {
-      saveBlob(await fetchInvoicePdf(r.number), `${r.number}.pdf`);
+      saveBlob(await fetchInvoicePdf(r.number, { download: true }), `${r.number}.pdf`);
+      if (!r.deliveredAt) void load();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Download failed.");
     }
@@ -271,7 +273,14 @@ export function InvoiceRegisterView() {
                   <td className="px-2 py-2.5 text-right tabular-nums text-ink-600">{fmt(r.taxMinor, r.currency)}</td>
                   <td className="px-2 py-2.5 text-right font-semibold tabular-nums text-ink-900">{fmt(r.grossMinor, r.currency)}</td>
                   <td className="px-2 py-2.5">
-                    <StatusBadge r={r} />
+                    <span className="inline-flex items-center gap-1.5">
+                      <StatusBadge r={r} />
+                      {r.deliveredAt && (
+                        <span title={deliveredLabel(r.deliveredAt, r.deliveredVia)} className="text-ink-400">
+                          <Lock className="size-3.5" aria-label="PDF delivered and locked" />
+                        </span>
+                      )}
+                    </span>
                   </td>
                   <td className="px-4 py-2.5 text-right" onClick={(e) => e.stopPropagation()}>
                     <button
@@ -302,6 +311,18 @@ export function StatusBadge({ r }: { r: InvoiceSummary }) {
   if (r.creditedMinor >= r.grossMinor && r.grossMinor > 0) return <Badge tone="danger">Credited</Badge>;
   if (r.creditedMinor > 0) return <Badge tone="accent">Part credited</Badge>;
   return <Badge tone="success">Issued</Badge>;
+}
+
+const DELIVERY_LABEL: Record<string, string> = {
+  customer: "downloaded by the customer",
+  admin: "downloaded by an admin",
+  export: "exported",
+};
+
+/** "Delivered 4 Dec 2026, downloaded by the customer. PDF locked." */
+export function deliveredLabel(at: number, via: string | null): string {
+  const when = new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  return `Delivered ${when}${via ? `, ${DELIVERY_LABEL[via] ?? via}` : ""}. PDF locked.`;
 }
 
 /** Major-unit string → minor units for the currency ("12.50" → 1250). */

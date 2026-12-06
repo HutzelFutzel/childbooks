@@ -479,8 +479,9 @@ function DesignSection({ draft, set }: { draft: InvoiceSettings; set: (p: Partia
         </div>
       </Section>
       <Callout tone="info">
-        Issued invoices keep their numbers, amounts and addresses forever. A design change only changes how they look: use
-        “Re-render PDF” on an invoice to apply it to one that was already issued.
+        Issued invoices keep their numbers, amounts and addresses forever. A design change applies to new invoices, and
+        “Re-render PDF” applies it to an issued one that hasn&apos;t been delivered yet. Once a PDF has been downloaded by
+        the customer, downloaded by an admin or exported, it is locked and kept exactly as sent.
       </Callout>
     </>
   );

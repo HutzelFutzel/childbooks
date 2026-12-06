@@ -37,7 +37,9 @@ You can switch automation on for all sales, or for business buyers only (on by d
 - Each number is used once. The invoice document `invoices/{number}` and the link on the payment are written in the same transaction. There are no gaps and no duplicates, and a retry returns the same invoice.
 - The counter can be moved forward in the admin, for example to continue an earlier series, but never back.
 
-**Issued documents never change.** The data is frozen at issue. The PDF (`invoices/{year}/{number}.pdf` in Storage) is re-rendered from that frozen data when needed. "Re-render" changes only the look, never the content.
+**Issued documents never change.** The invoice is stored as structured data in `invoices/{number}`, frozen at issue. It is the master copy: the PDF and the CSV exports are produced from it, and other formats (for example XRechnung/ZUGFeRD) can be added later.
+
+**The PDF is kept as sent.** The PDF is stored in Storage (`invoices/{year}/{number}.pdf`). Until it first leaves us, "Re-render PDF" can apply a new design to it. A PDF leaves us when the buyer downloads it, an admin downloads it, or it goes out in an export. From then on it is locked (`deliveredAt`, `deliveredVia` on the record): we keep exactly the file the recipient got, as GoBD requires. Viewing it in the admin drawer doesn't count as delivery. If a delivered PDF ever goes missing from Storage, it is rendered again from the record and the restore is logged in `pdfRestoredAt`.
 
 **PDFs are private.** They are only ever sent as the body of an authenticated request, either to the buyer who owns the payment or to an admin. There are no public links.
 
