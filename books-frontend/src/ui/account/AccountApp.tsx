@@ -177,9 +177,9 @@ export default function AccountApp() {
   const active = visibleNav.find((item) => item.id === requestedSection) ?? visibleNav[0];
 
   useEffect(() => {
-    if (!ready || accessLevel === "loading" || !active) return;
+    if (!ready || !user || accessLevel === "loading" || !active) return;
     if (requestedSection !== active.id) router.replace(`/account/${active.id}`);
-  }, [accessLevel, active, ready, requestedSection, router]);
+  }, [accessLevel, active, ready, requestedSection, router, user]);
 
   const signedIn = Boolean(user && !user.isAnonymous);
   const contents: ContentsItem[] = useMemo(
@@ -214,7 +214,10 @@ export default function AccountApp() {
         right={<AccountDock sparks={false} />}
       />
 
-      {!ready || accessLevel === "loading" ? (
+      {/* `accessLevel` stays "loading" while nobody is signed in (this page never
+          mints a guest), so gate the spinner on an actual user: a signed-out
+          visitor must get the sign-in prompt, not an endless spinner. */}
+      {!ready || (user && accessLevel === "loading") ? (
         <div className="flex min-h-[60vh] items-center justify-center">
           <Loader2 className="size-6 animate-spin text-brand-500" />
         </div>

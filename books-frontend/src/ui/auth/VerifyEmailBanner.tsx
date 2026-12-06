@@ -22,9 +22,21 @@ export function VerifyEmailBanner() {
   const [resending, setResending] = useState(false);
 
   // Auto-poll for verification so the banner clears without a manual refresh.
+  // Only while the tab is visible (a hidden tab polling Firebase forever is
+  // wasted traffic), plus an immediate check on return: the user typically
+  // comes back from their mail client, and should see the banner clear at once.
   useEffect(() => {
-    const id = setInterval(() => void refreshUser(), 5000);
-    return () => clearInterval(id);
+    const tick = () => {
+      if (document.visibilityState === "visible") void refreshUser();
+    };
+    const id = setInterval(tick, 5000);
+    document.addEventListener("visibilitychange", tick);
+    window.addEventListener("focus", tick);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", tick);
+      window.removeEventListener("focus", tick);
+    };
   }, [refreshUser]);
 
   const resend = async () => {
