@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chat and book, connected</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600&family=Fredoka:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: three concepts for the studio team to choose from, each one working
+   IDEA the Chat studio itself: conversation and book side by side, three ways of tying them together
+   PICTURE three live mini studios, one per concept, each opening in the state it is meant to teach
+   COLOUR white ground, ink #14163a, violet #8b5cf6 = the chat's reach, coral #f96a4d = a change landed
+   TYPE Fredoka for titles and labels, Inter for text, Fraunces for the book's words
+   LAYOUT verdict and comparison on top, then one band per concept: mock-up left-wide, notes right; stacks on phones */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#12132e);--band:light-dark(#fff4f0,#1b1d45);--ink:light-dark(#14163a,#efeff8);--mute:light-dark(#626695,#a9acd0);--line:light-dark(#e7e7f3,#2c2f62);--card:light-dark(#ffffff,#1f2250);--soft:light-dark(#f7f7fc,#191b42);--coral:#f96a4d;--violet:#8b5cf6;--vtext:light-dark(#6d28d9,#c4b5fd)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,Avenir,Helvetica,Arial,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Fredoka,"Baloo 2",Inter,sans-serif;font-weight:600;letter-spacing:-.01em;line-height:1.1;margin:0}
+h1{font-size:clamp(32px,4.6vw,48px);text-wrap:balance;max-width:22ch}
+h2{font-size:clamp(24px,2.6vw,30px);margin-bottom:10px;text-wrap:balance}
+h3{font-size:18px;margin:16px 0 4px}
+p{margin:0 0 12px}
+code{font-size:.86em;background:var(--soft);border:1px solid var(--line);border-radius:6px;padding:1px 5px;overflow-wrap:anywhere}
+.wrap{max-width:1200px;margin:0 auto}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.lead{font-size:18px;max-width:70ch;margin-top:14px}
+ul.f{margin:0;padding-left:18px}ul.f li{margin-bottom:8px}
+.note{color:var(--mute);font-size:13.5px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th,td{text-align:left;vertical-align:top;padding:10px;border-bottom:1px solid var(--line)}
+th{font-weight:600;font-size:13.5px;color:var(--mute)}
+td:first-child{font-family:Fredoka,sans-serif;font-weight:600;font-size:15.5px;white-space:nowrap}
+td.c{white-space:nowrap}
+.concept{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,320px);gap:28px;align-items:start}
+.concept+.concept{margin-top:56px}
+.tag{display:inline-block;font:600 13px Fredoka,sans-serif;color:var(--coral);margin-bottom:6px}
+.pick{border-left:3px solid var(--coral);padding-left:12px}
+/* the mock studio */
+.stage{position:relative;display:grid;grid-template-columns:minmax(0,280px) minmax(0,1fr);gap:14px;background:var(--band);border-radius:22px;padding:14px}
+.chat{display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:18px;overflow:hidden;transition:opacity .4s}
+.thread{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px;min-height:250px;max-height:380px}
+.msg{flex:none;max-width:94%;font-size:13.5px;line-height:1.45;border-radius:10px}
+.msg.me{align-self:flex-end;background:var(--ink);color:var(--bg);padding:7px 11px;border-radius:14px 14px 4px 14px}
+.msg.g{align-self:flex-start;font-family:Fredoka,Inter,sans-serif;font-weight:500;font-size:14px;padding:2px 4px}
+.msg[data-part]{cursor:default}
+.msg[data-part]:hover{background:color-mix(in srgb,var(--violet) 8%,transparent)}
+.composer{display:flex;gap:8px;align-items:center;padding:10px;border-top:1px solid var(--line);background:var(--card)}
+.field{flex:1;display:flex;align-items:center;gap:6px;min-height:44px;border:1px solid var(--line);border-radius:12px;padding:4px 6px 4px 10px;background:var(--bg)}
+.field input{flex:1;border:0;background:none;font:16px Inter,sans-serif;color:var(--ink);outline:none;min-width:40px;padding:6px 0}
+.field:focus-within{border-color:var(--violet)}
+.field input::placeholder{color:var(--mute)}
+.ctx{display:inline-flex;align-items:center;gap:5px;flex:none;white-space:nowrap;font:500 12.5px Inter,sans-serif;color:var(--vtext);background:color-mix(in srgb,var(--violet) 12%,transparent);border-radius:8px;padding:4px 8px}
+.ctx:empty{display:none}
+.sendb{width:40px;height:40px;border-radius:12px;border:0;background:var(--coral);display:grid;place-items:center;flex:none;cursor:pointer}
+.sendb:focus-visible,.sbtn:focus-visible,.th:focus-visible,.part:focus-visible,.mnote:focus-visible,.play:focus-visible{outline:2px solid var(--violet);outline-offset:2px}
+.book{display:flex;flex-direction:column;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:10px 12px 12px}
+.tabs{display:flex;gap:16px;font:600 14px Fredoka,sans-serif;color:var(--mute);padding:2px 4px}
+.tabs .on{color:var(--ink);box-shadow:inset 0 -2px var(--coral)}
+.page{position:relative;background:#fffdf9;color:#14163a;border-radius:14px;padding:12px 14px 14px;box-shadow:0 1px 2px rgba(20,22,58,.08),0 14px 30px -18px rgba(224,79,46,.35)}
+.ttl{font:600 18px/1.2 Fraunces,Georgia,serif;margin:2px 2px 10px;display:inline-block}
+.art{position:relative;border-radius:10px;overflow:hidden;aspect-ratio:16/8}
+.art svg{display:block;width:100%;height:100%}
+.night{position:absolute;inset:0;background:linear-gradient(#1d2357,#3b3175);opacity:0}
+.bubble{position:absolute;left:12%;top:12%;background:#fff;color:#14163a;font:500 12.5px Inter,sans-serif;padding:5px 9px;border-radius:12px;box-shadow:0 2px 6px rgba(0,0,0,.15)}
+.wds{font:17px/1.5 Fraunces,Georgia,serif;margin:10px 2px 0}
+.part{border-radius:8px;cursor:pointer}
+.thumbs{display:flex;gap:8px}
+.th{flex:1;height:38px;border:2px solid transparent;border-radius:9px;font:600 12px Fredoka,sans-serif;color:#14163a;cursor:pointer}
+.th.on{border-color:var(--coral)}
+.fx{position:absolute;inset:0;pointer-events:none;z-index:5}
+.fx svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.ring{position:absolute;border-radius:12px;border:2px solid var(--coral);background:color-mix(in srgb,var(--coral) 7%,transparent)}
+.ring.v{border-color:var(--violet);background:color-mix(in srgb,var(--violet) 6%,transparent)}
+.ring.h{border:1.5px dashed var(--violet);background:none}
+.hpill{position:absolute;font:600 12px Inter,sans-serif;color:#fff;background:var(--violet);border-radius:999px;padding:4px 10px;white-space:nowrap;box-shadow:0 6px 14px -6px rgba(109,40,217,.6)}
+.sugs{display:flex;flex-wrap:wrap;gap:6px}
+.sbtn{font:500 13px Inter,sans-serif;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:7px 12px;min-height:36px;cursor:pointer}
+.sbtn:hover{border-color:var(--violet);color:var(--vtext)}
+.pop{position:absolute;z-index:6;pointer-events:auto;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px;box-shadow:0 14px 30px -14px rgba(20,22,58,.35);display:flex;flex-direction:column;gap:6px;width:max-content;max-width:220px}
+.pop b{font:600 12.5px Fredoka,sans-serif;color:var(--vtext);padding:0 4px}
+/* concept A: one bar under both */
+.stageA{grid-template-rows:auto auto}
+.stageA .chat{border-radius:18px}
+.stageA .chat .composer{display:none}
+.shelf{grid-column:1 / -1;display:flex;flex-direction:column;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:10px;position:relative}
+.shelf .composer{border:0;padding:0;background:none}
+.shelf .sugs{padding-left:calc(280px + 4px)}
+.shelf::before{content:"";position:absolute;top:-15px;left:calc(280px + 7px);width:2px;height:15px;background:var(--line)}
+/* concept C: guide hand-off */
+.guide{position:absolute;left:0;top:0;opacity:0;width:38px;height:38px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#b9a2ff,#7c3aed);box-shadow:0 8px 16px -8px rgba(109,40,217,.8);z-index:7}
+.guide::before,.guide::after{content:"";position:absolute;top:14px;width:6px;height:8px;border-radius:3px;background:#fff}
+.guide::before{left:11px}.guide::after{right:11px}
+.stageC .page{padding-right:150px}
+.mnote{position:absolute;right:10px;width:128px;text-align:left;border:0;cursor:pointer;background:#fff1c9;color:#4a3a10;font:500 12.5px/1.35 Inter,sans-serif;padding:8px 10px;border-radius:4px 10px 10px 10px;box-shadow:0 6px 14px -8px rgba(80,60,0,.5);pointer-events:auto}
+.mnote::before{content:"";position:absolute;left:-7px;top:9px;border:7px solid transparent;border-right-color:#fff1c9;border-left:0}
+.mnote small{display:block;color:#8a7230;font-size:11.5px;margin-top:2px}
+.breath{box-shadow:0 0 0 0 rgba(139,92,246,.0)}
+.play{font:600 14px Fredoka,sans-serif;border:0;border-radius:12px;padding:10px 16px;min-height:44px;background:var(--ink);color:var(--bg);cursor:pointer}
+@media(max-width:980px){.concept{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:700px){.stage{grid-template-columns:minmax(0,1fr)}.thread{min-height:150px;max-height:200px}.shelf .sugs{padding-left:0}.shelf::before{display:none}.stageC .page{padding-right:14px}.mnote{position:static;width:auto}.mnote::before{display:none}.notes-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}}
+@media(min-width:701px){.notes-row{display:contents}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;white-space:normal}.stack td::before{content:attr(data-l);color:var(--mute);font:500 13px Inter,sans-serif;flex:none}}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+<h1>Make the chat read as the book's controls, not its history</h1>
+<p class="lead">Once the book arrives, the eye moves right and the chat on the left starts to look like a log of what already happened. Most of the wiring to fix that already exists but stays hidden. Three concepts, each playable below: <b>one bar under both panes</b> (layout), <b>point and ask</b> (the book itself invites you to talk), and <b>the guide hands over</b> (shown once, then gentle notes). My pick: point and ask as the base, plus the hand-off once per book.</p>
+</div></header>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+<h2>Why the chat fades from view today</h2>
+<ul class="f">
+<li><b>Same weight, older content.</b> The 480px chat column (<code>GUIDE_CHAT_COLUMN_PX</code>) keeps its full weight after the book lands, but everything in it is from before. The newest thing on screen is the book, so the eye goes there and stays there.</li>
+<li><b>The links between the two are hidden.</b> "Ask about this page" is <code>opacity-0</code> until hover (<code>PagesView.tsx:204</code>). Clicking the book sets the context chip, but the chip appears inside the field, far from your cursor. The violet "in the chat" ring (<code>ChatRing</code>) exists only in Cast.</li>
+<li><b>Suggestions live far from what they're about.</b> <code>IdeaChips</code> sit under the composer in the left column, while the thing they would change is in the right one.</li>
+<li><b>The field speaks to the open question.</b> Its placeholder is the guide's current question, so when nothing is asked it says nothing about what you are looking at.</li>
+</ul>
+<div class="scroll" style="margin-top:22px"><table class="stack">
+<thead><tr><th>Concept</th><th>Teaches by</th><th>Strongest at</th><th>Risk</th><th>Size</th></tr></thead>
+<tbody>
+<tr><td data-l="Concept">One bar under both</td><td data-l="Teaches by">Layout: the composer spans the chat and the book, and names what is in view</td><td data-l="Strongest at">Always visible, no learning needed</td><td data-l="Risk">The largest layout change; less room for the thread</td><td class="c" data-l="Size">Large</td></tr>
+<tr><td data-l="Concept">Point and ask</td><td data-l="Teaches by">Touch: every part of the book offers "Ask about this", with a line to the field and ideas beside it</td><td data-l="Strongest at">Precise edits, builds on the chip and <code>hoverUnit</code> that exist</td><td data-l="Risk">Hover is invisible on touch: needs a visible tap state</td><td class="c" data-l="Size">Medium</td></tr>
+<tr><td data-l="Concept">The guide hands over</td><td data-l="Teaches by">Story: the guide walks over, makes one change live, leaves notes in the margin</td><td data-l="Strongest at">First minute with a new book; warmth</td><td data-l="Risk">Plays once; on its own it is forgotten</td><td class="c" data-l="Size">Medium</td></tr>
+</tbody></table></div>
+</div></section>
+
+<section class="band" style="background:var(--soft)"><div class="wrap">
+
+<div class="concept">
+<div class="stage stageA" id="A">
+  <div class="chat"><div class="thread"></div></div>
+  <div class="book"></div>
+  <div class="shelf">
+    <div class="sugs"></div>
+    <div class="composer"><label class="field"><span class="ctx"></span><input type="text" aria-label="Message"></label><button class="sendb" type="button" aria-label="Send"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></div>
+  </div>
+  <div class="fx"><svg></svg></div>
+</div>
+<div>
+<span class="tag">Concept 1 · layout</span>
+<h2>One bar under both panes</h2>
+<p>The composer leaves the chat column and becomes a full-width bar that both panes rest on. Its chip always names what is in view ("Page 2"), and the ideas sit right under the book, not under the thread.</p>
+<p class="note">Try: turn pages with the thumbnails and watch the chip and the ideas follow. Tap an idea: your words rise into the thread on the left, the change lands on the right. One input, two results.</p>
+<h3>In the real studio</h3>
+<ul class="f note"><li>Split layout: the composer moves from the column to a bar across the bottom of <code>GuideStudio</code>; the thread keeps its column above it.</li><li>The chip follows the open spread or tab when nothing is pinned, using the existing <code>chip</code> store.</li><li>Phones: same bar, already at the bottom.</li></ul>
+</div>
+</div>
+
+<div class="concept">
+<div class="stage" id="B">
+  <div class="chat"><div class="thread"></div>
+    <div class="composer"><label class="field"><span class="ctx"></span><input type="text" aria-label="Message"></label><button class="sendb" type="button" aria-label="Send"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></div>
+  </div>
+  <div class="book"></div>
+  <div class="fx"><svg></svg></div>
+</div>
+<div>
+<span class="tag">Concept 2 · interaction · recommended</span>
+<h2>Point and ask</h2>
+<p>Every part of the book (title, picture, words) answers the pointer with "Ask about the picture". Picking it draws a violet line to the field, puts the chip there and opens three ideas right beside the part. It works the other way too: hover a line in the thread and the part it changed lights up.</p>
+<p class="note">Try: hover or tap the picture, the title or the words, then pick an idea or type your own. Hover "I made the title warmer" in the thread.</p>
+<h3>In the real studio</h3>
+<ul class="f note"><li>Builds on what exists: <code>setChip</code>, <code>focusComposer</code>, <code>hoverUnit</code>, and the <code>ChatRing</code> line, used on pages and covers, not only in Cast.</li><li>On touch, the first tap selects and shows the ideas; nothing hides behind hover.</li><li>The line reuses the tether from the edit-motion concept.</li></ul>
+</div>
+</div>
+
+<div class="concept">
+<div>
+<div class="stage stageC" id="C">
+  <div class="chat"><div class="thread"></div>
+    <div class="composer"><label class="field"><span class="ctx"></span><input type="text" aria-label="Message"></label><button class="sendb" type="button" aria-label="Send"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></div>
+  </div>
+  <div class="book"></div>
+  <div class="fx"><svg></svg></div>
+</div>
+<p style="margin-top:12px"><button class="play" type="button" id="playC">Play the hand-off</button></p>
+</div>
+<div>
+<span class="tag">Concept 3 · story</span>
+<h2>The guide hands over</h2>
+<p>When the book first arrives, the guide walks across into the book, types one example and makes that change live. Then it walks back to the field and says "Just tell me here." Three margin notes stay on the page as invitations; tapping one puts its sentence in the field.</p>
+<p class="note">Try: play the hand-off, then tap a note. Leave the field alone for a few seconds and it starts showing example sentences.</p>
+<h3>In the real studio</h3>
+<ul class="f note"><li>The real guide character (<code>GuideCharacter</code>) does the walking; it plays once per book, stored in authoring state.</li><li>Notes come from the same ideas as <code>IdeaChips</code>, placed by the part they are about, and go away once you have sent a few changes.</li><li>Reduced motion: no walk, the example appears as a finished message.</li></ul>
+</div>
+</div>
+
+</div></section>
+
+<section class="band"><div class="wrap">
+<h2>Recommendation: point and ask everywhere, the hand-off once</h2>
+<p class="pick">Point and ask fixes the cause: it makes the book itself say "you can ask about me" at the moment your attention is on it. The hand-off covers the first minute, when people don't know to try. The full-width bar is the strongest signal but changes the layout the most. I'd keep it as an option for later, or use only its idea of a chip that follows what is in view.</p>
+<p class="note">These mock-ups are stand-ins drawn for this page, not the real studio, which was not run for this review. Pick one, a mix, or ask for changes, and it goes into step 1 next to the edit motion.</p>
+</div></section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+<script>
+{
+const R = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const D = (s) => (R ? 0.001 : s);
+const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+const PAGES = [
+  { words: "Mila and Pip set off to find the button the moon had lost.", sky: ["#ffd3bd", "#fff1e6"], hill: "#79c196" },
+  { words: "They asked the owl, who only blinked, and the fox, who only grinned.", sky: ["#cfe6ff", "#f2f8ff"], hill: "#8acb78" },
+  { words: "At the top of the hill something small and silver was shining.", sky: ["#fde3a3", "#fff8e2"], hill: "#a2d186" },
+  { words: "Pip sneezed, the button jumped, and the moon smiled all the way home.", sky: ["#e3d5ff", "#f7f2ff"], hill: "#97cda0" },
+];
+const NAMES = { title: "title", art: "picture", words: "words" };
+const art = (p, k) => `<svg viewBox="0 0 320 160" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="g${k}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${p.sky[0]}"/><stop offset="1" stop-color="${p.sky[1]}"/></linearGradient></defs><rect width="320" height="160" fill="url(#g${k})"/><circle cx="240" cy="42" r="19" fill="#fff6d8"/><path d="M0 112 C70 80 130 86 190 108 S290 98 320 86 V160 H0Z" fill="${p.hill}" opacity=".6"/><path d="M0 132 C90 106 170 110 320 128 V160 H0Z" fill="${p.hill}"/><rect x="84" y="96" width="7" height="24" rx="3" fill="#7a5a43"/><circle cx="87" cy="90" r="17" fill="#4f9d6e"/><circle cx="160" cy="118" r="7" fill="#f96a4d"/><rect x="155" y="124" width="10" height="12" rx="4" fill="#f96a4d"/><ellipse cx="180" cy="132" rx="9" ry="6" fill="#c08a5b"/></svg>`;
+
+function bookHtml(k) {
+  return `<div class="tabs"><span>Story</span><span>Style</span><span>Cast</span><span class="on">Pages</span></div>
+  <div class="page"><span class="ttl part" data-part="title" tabindex="0">Mila and the Moon's Button</span>
+  <div class="art part" data-part="art" tabindex="0">${art(PAGES[0], k)}<div class="night"></div></div>
+  <p class="wds part" data-part="words" tabindex="0">${PAGES[0].words}</p><div class="notes-row"></div></div>
+  <div class="thumbs">${PAGES.map((p, i) => `<button class="th${i ? "" : " on"}" type="button" data-i="${i}" style="background:linear-gradient(${p.sky[0]},${p.sky[1]})">${i + 1}</button>`).join("")}</div>`;
+}
+
+function Studio(id) {
+  const stage = document.getElementById(id);
+  const S = { stage, id, page: 0, busy: false };
+  S.thread = stage.querySelector(".thread");
+  S.book = stage.querySelector(".book");
+  S.book.innerHTML = bookHtml(id);
+  S.input = stage.querySelector("input");
+  S.ctx = stage.querySelector(".ctx");
+  S.fx = stage.querySelector(".fx");
+  S.svg = S.fx.querySelector("svg");
+  S.part = (name) => S.book.querySelector(`[data-part="${name}"]`);
+  S.box = (t, pad = 5) => { const s = stage.getBoundingClientRect(), r = t.getBoundingClientRect(); return { x: r.left - s.left - pad, y: r.top - s.top - pad, w: r.width + pad * 2, h: r.height + pad * 2 }; };
+  S.place = (n, b) => Object.assign(n.style, { left: b.x + "px", top: b.y + "px", width: b.w + "px", height: b.h + "px" });
+  S.ring = (t, cls, hold) => { const n = el("div", "ring " + (cls || "")); S.fx.append(n); S.place(n, S.box(t));
+    gsap.fromTo(n, { opacity: 0, scale: 1.03 }, { opacity: 1, scale: 1, duration: D(0.25), ease: "power3.out" });
+    if (hold) gsap.to(n, { opacity: 0, duration: D(0.5), delay: R ? 2 : hold, onComplete: () => n.remove() });
+    return n; };
+  S.say = (text, cls = "g", part) => { const m = el("div", "msg " + cls, text); if (part) m.dataset.part = part; S.thread.append(m); S.thread.scrollTop = S.thread.scrollHeight; gsap.from(m, { opacity: 0, y: 8, duration: D(0.25), ease: "power3.out" }); return m; };
+  S.type = (text) => { S.input.value = ""; const o = { n: 0 }; return gsap.to(o, { n: text.length, duration: D(Math.min(0.9, text.length * 0.025)), ease: "none", onUpdate() { S.input.value = text.slice(0, Math.round(o.n)); } }); };
+  S.send = async (text) => {
+    const from = S.input.getBoundingClientRect();
+    const m = el("div", "msg me", text); S.thread.append(m); S.thread.scrollTop = S.thread.scrollHeight; S.input.value = "";
+    const to = m.getBoundingClientRect();
+    await gsap.from(m, { x: from.left - to.left, y: from.top - to.top, opacity: 0.3, duration: D(0.45), ease: "power3.out" });
+  };
+  S.setPage = (i) => {
+    S.page = i; const p = PAGES[i];
+    S.book.querySelectorAll(".th").forEach((b) => b.classList.toggle("on", +b.dataset.i === i));
+    const a = S.part("art"), w = S.part("words");
+    gsap.timeline().to([a, w], { opacity: 0, duration: D(0.15) })
+      .add(() => { a.innerHTML = art(p, id + i) + '<div class="night"></div>'; w.textContent = p.words; w.style.fontSize = ""; })
+      .to([a, w], { opacity: 1, duration: D(0.25) });
+  };
+  S.tether = (from, to, color = "#8b5cf6") => {
+    const s = stage.getBoundingClientRect(), a = from.getBoundingClientRect(), b = to.getBoundingClientRect();
+    let d;
+    if (a.left > b.right) { const x1 = a.left - s.left - 6, y1 = a.top + a.height / 2 - s.top, x2 = b.right - s.left + 2, y2 = b.top + b.height / 2 - s.top, dx = Math.max(30, (x1 - x2) / 2); d = `M${x1} ${y1} C${x1 - dx} ${y1} ${x2 + dx} ${y2} ${x2} ${y2}`; }
+    else { const x1 = a.left + a.width / 2 - s.left, y1 = (a.top < b.top ? a.bottom : a.top) - s.top, x2 = b.left + b.width / 2 - s.left, y2 = (a.top < b.top ? b.top : b.bottom) - s.top, dy = (y2 - y1) / 2; d = `M${x1} ${y1} C${x1} ${y1 + dy} ${x2} ${y2 - dy} ${x2} ${y2}`; }
+    S.svg.innerHTML = `<path d="${d}" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round"/>`;
+    const path = S.svg.firstChild, len = path.getTotalLength();
+    gsap.fromTo(path, { strokeDasharray: len, strokeDashoffset: len }, { strokeDashoffset: 0, duration: D(0.45), ease: "power3.out" });
+  };
+  S.clearFx = () => { S.svg.innerHTML = ""; S.fx.querySelectorAll(".ring,.hpill").forEach((n) => n.remove()); };
+  // What each idea does to the mock book.
+  S.apply = async (kind) => {
+    const target = kind === "title" ? S.part("title") : kind === "art" || kind === "night" || kind === "bubble" ? S.part("art") : S.part("words");
+    if (kind === "words") await gsap.to(target, { fontSize: 20, duration: D(0.45), ease: "power3.out" });
+    else if (kind === "night") await gsap.to(target.querySelector(".night"), { opacity: 0.55, duration: D(0.6) });
+    else if (kind === "bubble") { const b = el("div", "bubble", "Where is it, Pip?"); target.append(b); await gsap.from(b, { opacity: 0, y: 8, duration: D(0.35), ease: "power3.out" }); }
+    else if (kind === "title") await gsap.to(target, { color: "#c2410c", duration: D(0.5) });
+    else await gsap.fromTo(target, { opacity: 0.4 }, { opacity: 1, duration: D(0.5) });
+    S.ring(target, "", 1.4);
+  };
+  // A free sentence typed by the viewer.
+  const freeSend = async () => { const t = S.input.value.trim(); if (!t || S.busy) return; S.busy = true; await S.send(t); S.say("In the real studio I would do that now."); S.busy = false; };
+  stage.querySelector(".sendb").addEventListener("click", freeSend);
+  S.input.addEventListener("keydown", (e) => { if (e.key === "Enter") freeSend(); });
+  S.say("Your book is ready. Have a look around.");
+  return S;
+}
+
+/* Concept 1: one bar under both --------------------------------------------- */
+{
+  const S = Studio("A");
+  const sugs = S.stage.querySelector(".sugs");
+  const ideas = (i) => [
+    { label: `Bigger words on page ${i + 1}`, kind: "words" },
+    { label: `Make page ${i + 1} night-time`, kind: "night" },
+    { label: "Add a speech bubble", kind: "bubble" },
+  ];
+  const fill = (animate) => {
+    S.ctx.textContent = `Page ${S.page + 1}`;
+    S.input.placeholder = `Ask for any change to page ${S.page + 1}…`;
+    sugs.innerHTML = ideas(S.page).map((x, k) => `<button class="sbtn" type="button" data-k="${k}">${x.label}</button>`).join("");
+    if (animate) { gsap.fromTo(S.ctx, { opacity: 0, y: -6 }, { opacity: 1, y: 0, duration: D(0.3), ease: "power3.out" }); gsap.from(sugs.children, { opacity: 0, y: 6, stagger: D(0.05), duration: D(0.25), ease: "power3.out" }); }
+  };
+  fill(false);
+  S.book.querySelector(".thumbs").addEventListener("click", (e) => { const b = e.target.closest(".th"); if (!b || S.busy) return; S.setPage(+b.dataset.i); fill(true); });
+  sugs.addEventListener("click", async (e) => {
+    const b = e.target.closest(".sbtn"); if (!b || S.busy) return; S.busy = true;
+    const idea = ideas(S.page)[+b.dataset.k];
+    await S.type(idea.label); await S.send(idea.label);
+    await S.apply(idea.kind); S.say("Done, see the page.");
+    S.busy = false;
+  });
+}
+
+/* Concept 2: point and ask --------------------------------------------------- */
+{
+  const S = Studio("B");
+  S.say("I made the title warmer.", "g", "title");
+  S.input.placeholder = "Tap the book, or tell me a change";
+  const IDEAS = {
+    title: [["Make it warmer", "title"], ["Shorter title", "title"], ["Add Pip's name", "title"]],
+    art: [["Make it night-time", "night"], ["Add a speech bubble", "bubble"], ["Brighter colours", "art"]],
+    words: [["Bigger words", "words"], ["Simpler words", "words"], ["Make it rhyme", "words"]],
+  };
+  let picked = null, pop = null, hoverPill = null, hoverRing = null;
+  const unhover = () => { hoverPill?.remove(); hoverRing?.remove(); hoverPill = hoverRing = null; };
+  const hover = (part) => {
+    if (S.busy || picked === part) return; unhover();
+    const b = S.box(part);
+    hoverRing = el("div", "ring h"); S.fx.append(hoverRing); S.place(hoverRing, b);
+    hoverPill = el("div", "hpill", `Ask about the ${NAMES[part.dataset.part]}`); S.fx.append(hoverPill);
+    hoverPill.style.left = Math.max(4, b.x + b.w - hoverPill.offsetWidth - 6) + "px"; hoverPill.style.top = b.y - 12 + "px";
+    gsap.from([hoverRing, hoverPill], { opacity: 0, duration: D(0.15) });
+  };
+  const unpick = () => { picked = null; pop?.remove(); pop = null; S.clearFx(); S.ctx.textContent = ""; S.input.placeholder = "Tap the book, or tell me a change"; };
+  const pick = (part) => {
+    if (S.busy) return;
+    if (picked === part) { unpick(); return; }
+    unpick(); unhover(); picked = part;
+    const name = part.dataset.part;
+    S.ring(part, "v");
+    S.ctx.textContent = name === "title" ? "Title" : `Page ${S.page + 1} · ${NAMES[name]}`;
+    gsap.fromTo(S.ctx, { scale: 0.8, opacity: 0 }, { scale: 1, opacity: 1, duration: D(0.3), ease: "power3.out" });
+    S.input.placeholder = `What should change in the ${NAMES[name]}?`;
+    S.tether(part, S.ctx);
+    pop = el("div", "pop"); pop.innerHTML = `<b>Ideas for the ${NAMES[name]}</b>` + IDEAS[name].map(([l, k]) => `<button class="sbtn" type="button" data-k="${k}">${l}</button>`).join("");
+    S.stage.append(pop);
+    const b = S.box(part, 0), sw = S.stage.clientWidth;
+    pop.style.left = Math.max(8, Math.min(b.x + b.w - pop.offsetWidth - 8, sw - pop.offsetWidth - 8)) + "px";
+    pop.style.top = Math.max(8, Math.min(b.y + 8, S.stage.clientHeight - pop.offsetHeight - 8)) + "px";
+    gsap.from(pop, { opacity: 0, y: -6, duration: D(0.25), ease: "power3.out" });
+    pop.addEventListener("click", async (e) => {
+      const btn = e.target.closest(".sbtn"); if (!btn) return; S.busy = true;
+      const text = `${btn.textContent} (${S.ctx.textContent.toLowerCase()})`;
+      pop.remove(); pop = null;
+      await S.type(btn.textContent); await S.send(text);
+      const kind = btn.dataset.k; const target = picked; unpick();
+      await S.apply(kind); S.say("Done. Tap anything else you'd like to change.", "g", target.dataset.part);
+      S.busy = false;
+    });
+  };
+  S.book.querySelectorAll(".part").forEach((p) => {
+    p.addEventListener("mouseenter", () => hover(p)); p.addEventListener("mouseleave", unhover);
+    p.addEventListener("click", (e) => { e.stopPropagation(); pick(p); });
+    p.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(p); } });
+  });
+  S.book.addEventListener("click", (e) => { if (!e.target.closest(".part,.th")) unpick(); });
+  S.book.querySelector(".thumbs").addEventListener("click", (e) => { const b = e.target.closest(".th"); if (!b || S.busy) return; unpick(); S.setPage(+b.dataset.i); });
+  // chat → book: a line about a part lights it up
+  let lit = null;
+  S.thread.addEventListener("mouseover", (e) => { const m = e.target.closest(".msg[data-part]"); if (!m || picked || S.busy || lit) return; lit = S.ring(S.part(m.dataset.part), "v"); S.tether(m, S.part(m.dataset.part)); });
+  S.thread.addEventListener("mouseout", (e) => { const m = e.target.closest(".msg[data-part]"); if (!m || !lit) return; lit.remove(); lit = null; if (!picked) S.svg.innerHTML = ""; });
+}
+
+/* Concept 3: the guide hands over ------------------------------------------- */
+{
+  const S = Studio("C");
+  const guide = el("div", "guide"); guide.setAttribute("aria-hidden", "true"); S.stage.append(guide);
+  const row = S.book.querySelector(".notes-row");
+  const NOTES = [["title", "Rename Mila?", "Call her Mina instead of Mila"], ["art", "Warmer colours?", "Make the picture on page 1 warmer"], ["words", "Shorter sentences?", "Make the words on page 1 shorter"]];
+  const home = () => { const s = S.stage.getBoundingClientRect(), f = S.stage.querySelector(".field").getBoundingClientRect(); return { x: f.left - s.left + 6, y: f.top - s.top - 46 }; };
+  const parkGuide = () => { const h = home(); gsap.set(guide, { x: h.x, y: h.y }); };
+  const notes = () => {
+    row.innerHTML = "";
+    let next = 0;
+    NOTES.forEach(([part, label, sentence]) => {
+      const n = el("button", "mnote"); n.type = "button"; n.innerHTML = `${label}<small>Tap to ask</small>`;
+      n.addEventListener("click", async () => { if (S.busy) return; S.input.value = sentence; S.input.focus();
+        const f = S.input.getBoundingClientRect(), r = n.getBoundingClientRect();
+        const ghost = n.cloneNode(true); ghost.style.cssText = `position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;margin:0;z-index:9`; document.body.append(ghost);
+        await gsap.to(ghost, { x: f.left - r.left, y: f.top - r.top, scale: 0.6, opacity: 0, duration: D(0.5), ease: "power3.inOut" }); ghost.remove();
+        gsap.fromTo(S.input, { backgroundColor: "rgba(139,92,246,.15)" }, { backgroundColor: "rgba(139,92,246,0)", duration: D(1) }); });
+      row.append(n);
+      if (matchMedia("(min-width:701px)").matches) { const top = Math.max(S.part(part).offsetTop, next); n.style.top = top + "px"; next = top + n.offsetHeight + 8; }
+    });
+  };
+  const place = () => { notes(); parkGuide(); };
+  // idle: the field shows example sentences
+  const EXAMPLES = ["Make page 3 night-time", "Give Pip a red scarf", "Bigger words on every page"];
+  let idle, k = 0, idleTween;
+  const stopIdle = () => { clearTimeout(idle); idleTween?.kill(); };
+  const startIdle = () => { stopIdle(); if (R) { S.input.placeholder = "Try: " + EXAMPLES[0]; return; }
+    idle = setTimeout(function cycle() { if (document.activeElement === S.input || S.busy) { idle = setTimeout(cycle, 3000); return; }
+      const t = "Try: " + EXAMPLES[k++ % EXAMPLES.length], o = { n: 0 };
+      gsap.fromTo(S.stage.querySelector(".field"), { boxShadow: "0 0 0 0 rgba(139,92,246,.35)" }, { boxShadow: "0 0 0 8px rgba(139,92,246,0)", duration: 1.2, ease: "power2.out" });
+      idleTween = gsap.to(o, { n: t.length, duration: 1, ease: "none", onUpdate() { S.input.placeholder = t.slice(0, Math.round(o.n)); } });
+      idle = setTimeout(cycle, 4500); }, 3000); };
+  S.input.addEventListener("focus", stopIdle); S.input.addEventListener("blur", startIdle);
+  S.input.placeholder = "Tell me any change";
+  place(); startIdle();
+  new ResizeObserver(() => { if (!S.busy) place(); }).observe(S.stage);
+  document.getElementById("playC").addEventListener("click", async () => {
+    if (S.busy) return; S.busy = true; stopIdle();
+    row.innerHTML = ""; S.part("title").style.fontSize = ""; S.thread.innerHTML = "";
+    S.say("Your book is ready! Watch, I'll show you how changes work.");
+    parkGuide(); gsap.set(guide, { opacity: 1 });
+    await gsap.to({}, { duration: D(0.6) });
+    const s = S.stage.getBoundingClientRect(), t = S.part("title").getBoundingClientRect();
+    await gsap.to(guide, { x: t.right - s.left + 8, y: t.top - s.top - 8, duration: D(1), ease: "power3.inOut" });
+    S.ring(S.part("title"), "v", 0.6);
+    await S.type("Make the title a bit bigger");
+    await S.send("Make the title a bit bigger");
+    await gsap.to(S.part("title"), { fontSize: 23, duration: D(0.5), ease: "power3.out" }); S.ring(S.part("title"), "", 1.4);
+    const h = home(); await gsap.to(guide, { x: h.x, y: h.y, duration: D(0.9), ease: "power3.inOut" });
+    S.say("Just tell me here, whatever you'd like to change. Here are a few ideas."); gsap.to(guide, { opacity: 0, duration: D(0.3), delay: D(0.4) });
+    notes(); gsap.from(row.children, { opacity: 0, x: 10, stagger: D(0.12), duration: D(0.35), ease: "power3.out" });
+    S.busy = false; startIdle();
+  });
+}
+}
+</script>
+</body>
+</html>
