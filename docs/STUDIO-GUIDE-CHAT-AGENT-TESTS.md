@@ -20,6 +20,7 @@ Run these from the repository root. All three must pass before manual testing.
 cd books-frontend && npx tsc --noEmit -p . && cd ..
 cd functions && npx tsc --noEmit && cd ..
 yarn check:guide
+yarn check:motion
 yarn check:print-geometry
 yarn check:generation
 ```
@@ -1726,6 +1727,42 @@ The studio locks those once the pages start, and the chat follows the same rule
 instead of working around it.
 
 ---
+
+## 15. Changes shown on the book
+
+Every change asked for in the chat plays on the book: a violet sweep over the
+part, the change, then a coral ring that holds about 1.4s. The reply carries a
+chip per change. See docs/MOTION.md. Before testing in the studio, open
+`/internal/motion` on the dev server and press **Play all**: every kind should
+play, each in the same hand.
+
+| Ask | With the part in view | Expect |
+| --- | --- | --- |
+| "make the words bigger on page 2" | page 2 open | The sweep passes over the words, the old words grow into the new size as they fade, a coral ring settles round the text box. |
+| the same, for page 6 | page 2 open | The book turns to page 6, then the ring settles on the words (no morph, since the copy was of another page). |
+| "center the text" | page open | The old words glide to their new place. |
+| "make the paper light blue" | page open | The new color opens out from the words in a circle. |
+| "change the words on page 3 to …" | page 3 open | The old words get a coral strike and lift away; a violet wash fades over the new words. |
+| "add a speech bubble" | page open | The bubble opens from its middle; the ring settles on it. |
+| "Maya is 6" | Cast tab | A wash over Maya's card, then the ring. |
+| "call the book …" | Story tab | The ring settles on the title field. |
+| "switch to watercolor" | Style tab | The ring settles on the chosen style. |
+
+Then, on any of these:
+
+1. **Receipt.** The reply shows a chip such as "Text · Page 2". Hovering it
+   outlines the part and draws a coral line from the chip to it. Clicking it
+   brings the part into view and settles the ring again, without replaying the
+   change.
+2. **Undo.** Undo on the chip row (or on your message) takes the change back.
+   The book plays it in violet. The chip's dot turns violet and its text is
+   struck through. Redo appears and plays the same way.
+3. **The reader wins.** Start typing, click or scroll while a change plays: it
+   finishes at once.
+4. **Reduced motion** (system setting): no sweep and nothing moves. The change
+   is a short crossfade and the ring stays still for about two seconds.
+5. **Elsewhere.** A change while the story is under review does not move the
+   book away from it.
 
 ## When something fails
 

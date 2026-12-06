@@ -51,6 +51,7 @@ import { confirmStillValid, planTurn } from "../books-frontend/src/core/guide/ag
 import { presentBeats } from "../books-frontend/src/core/guide/agent/present";
 import { commandCoverageProblems, commandPromptLines, GUIDE_COMMANDS } from "../books-frontend/src/core/guide/agent/registry";
 import { motionProblems } from "../books-frontend/src/core/guide/agent/motion";
+import { editEventFor, FACT_MOTION, normalizeEdits, rewindEvents, storedEdits } from "../books-frontend/src/core/guide/edit/events";
 import { personNeedsStatedAge, REQUIREMENTS } from "../books-frontend/src/core/guide/agent/requirements";
 import { screenCommandCalls } from "../books-frontend/src/core/guide/agent/screen";
 import type { Beat, CommandCall, CommandContext } from "../books-frontend/src/core/guide/agent/types";
@@ -1437,6 +1438,34 @@ const FINISHED = ["largerText", "smallerText", "centerText", "textColor", "chang
   );
   check(run("setTextAlign", { align: "diagonal" }).kind === "invalid", "An alignment that doesn't exist was applied.");
   check(GUIDE_COMMANDS.setTextAlign.run(centered!, { align: "center" }, dctx).kind === "noop", "Centering centered text did not say it already was.");
+
+  // Edit events: where a change landed, read from the book before and after, so the studio plays it there.
+  {
+    const event = (after: Project | null, motion = GUIDE_COMMANDS.setTextSize.motion) =>
+      after ? editEventFor({ id: "e", motion, source: { skill: "setTextSize" }, before: finished, after }) : null;
+    const one = event(onePage);
+    check(
+      !!one && one.kind === "property" && one.units.includes("p1") && !one.units.includes("p2"),
+      "A change to one page did not land on that page alone.",
+    );
+    check(
+      !!one?.boxes?.some((b) => b.unit === "p1" && b.id === "p1b" && b.from && b.to),
+      "A changed text box has no place before and after to play from.",
+    );
+    const all = event(larger);
+    check(!!all && all.units.includes("p1") && all.units.includes("p2"), "A whole-book change did not land on every page it changed.");
+    check(event(onePage, GUIDE_COMMANDS.checkPrint.motion) === null, "A skill that shows nothing produced an edit event.");
+    const back = rewindEvents(onePage!, finished, "u");
+    check(back.length > 0 && back.every((e) => e.kind === "rewind") && back[0]!.units.includes("p1"), "Undo did not play where the change was.");
+    check(rewindEvents(finished, finished, "u").length === 0, "An undo that changed nothing played something.");
+    const stored = storedEdits([one!]);
+    check(stored.every((e) => e.boxes === undefined), "A stored receipt kept page geometry.");
+    check(JSON.stringify(normalizeEdits(JSON.parse(JSON.stringify(stored)))) === JSON.stringify(stored), "A stored receipt does not read back the same.");
+    check(normalizeEdits([{ id: 1 }, { id: "x", kind: "sparkle" }, null, "x"]).length === 0, "A malformed receipt was read as a change.");
+    for (const [fact, motion] of Object.entries(FACT_MOTION)) {
+      for (const problem of motionProblems(fact, motion)) check(false, `Fact motion: ${problem}`);
+    }
+  }
 
   // Font: a name from the book's own list, a kind asks which, anything else is said no to.
   const lora = written(run("setTextFont", { font: "lora" }));

@@ -27,11 +27,11 @@ A new kind of change, or a new moment, is a change to this document and to `moti
 | Travel curve | `power3.inOut` (`GSAP_EASE_TRAVEL`) | something crossing the screen: travel, reflow, moving pages |
 | Speeds | 0.16s fast · 0.28s base · 0.5s slow (`DURATION`) | small state changes · most moves · larger moves |
 | Travel | 0.6s | the book moving to a page |
-| Settle | about 1.4s held, then 0.6s out | the coral ring |
-| Violet `#8b5cf6` | the guide is at work | pill, sweep, link line, rewind ring |
-| Coral `#f96a4d` | your change has landed | settle ring, receipt mark |
+| Settle | 1.4s held, then 0.28s out (`DURATION.settle`) | the coral ring |
+| Violet `#8b5cf6` (`EDIT_TONE.working`) | the guide is at work, or a change is taken back | pill, sweep, wash, rewind ring, undone receipt mark |
+| Coral `#f96a4d` (`EDIT_TONE.landed`) | your change has landed | settle ring, strike, receipt mark, the line from a receipt to its part |
 
-No other curve, speed or accent color. `GSAP_POP` (`back.out(3)`) contradicts this document and is being retired: do not use it in new code.
+No other curve, speed or accent color.
 
 ## The budget
 
@@ -50,9 +50,20 @@ Bounce, overshoot, elastic or spring curves. Confetti, particles, sparkles, star
 
 Every animation has a still version, not a missing one: travel becomes an instant change of view, every change a 150ms crossfade, the settle ring stays still for two seconds. The meaning (what changed, where) must survive with no movement at all.
 
+## How a change is played
+
+1. Whatever writes the book for a turn (a skill in `state/guideAgent.ts`, a fact the interpreter heard in `state/chatStudio.ts`, an undo or redo through `rewinding` in `state/editStage.ts`) calls `capture()` just before the write and `play(events)` after it.
+2. The events (`core/guide/edit/events.ts`) name the kind, the part, the units it landed on and, for page elements, where each one sat before and sits now. They are read from the book before and after, so they are true whatever made the change.
+3. `capture` copies the page canvases in view and records where every hooked part is. The pages are drawn on canvases, so the change is shown by laying pieces of that copy over the new page and moving, striking, opening or fading them.
+4. `EditStage` takes the play off the queue, brings the part into view if it is not there (and then shows only the settle, since the copy was of another place), and plays sweep, change and settle.
+5. The reply keeps the events as its receipt.
+
+Edits made on the canvas in Edit mode are direct manipulation and show themselves; the choreographer plays the book pane.
+
 ## Who owns what
 
-- **The choreographer** (`books-frontend/src/ui/guide/edit/`, step 1 of the edit motion work) plays every edit. Components do not animate the result of an edit themselves; they mark their parts with `data-edit="<unit>:<part>"` and let it play.
+- **The choreographer** (`books-frontend/src/ui/guide/edit/`) plays every edit. Components do not animate the result of an edit themselves; they mark their parts with `data-edit="<unit>:<part>"` (`*` for a part that belongs to no unit, such as `*:story`) and let it play. The open pages carry `data-edit-page="<unit>"`.
+- **The receipt** (`ui/guide/edit/EditReceipt.tsx`) is the chat's end of a change: one chip per change, naming the part and where it is. Hover outlines the part and draws the coral line to it; click shows it again; undo plays it back as a rewind.
 - **Skills** declare their kind and part (`CommandDef.motion`). The Claude skill `.claude/skills/guide-agent-skills` explains how.
 - **Tokens** live in `books-frontend/src/ui/guide/motion.ts`. Components import them; they never write an ease or a duration by hand.
 
@@ -63,7 +74,7 @@ Every animation has a still version, not a missing one: travel becomes an instan
 | TypeScript | a skill without a `motion` |
 | `yarn check:guide` | a kind and part with no animation; a skill that changes the book but shows nothing |
 | `yarn check:motion` | new bouncy curves, hand-written eases or durations, endless loops, animated filters in `ui/guide` (a ratchet over `scripts/motion-baseline.json`: counts only go down) |
-| Motion catalogue (step 1) | one page in the studio that plays every kind side by side with the real choreographer, so the whole is reviewed as one piece; its frames are compared in CI |
+| Motion gallery (`/internal/motion`, development only) | every kind played side by side by the real choreographer, with every skill listed under the kind it declares, so the whole is reviewed as one piece. A new skill appears there by itself. |
 | Review | the questions below |
 
 ## Review questions
@@ -75,4 +86,4 @@ Ask these of every pull request that adds or changes motion:
 3. Does it use only the tokens: one curve, three speeds, violet and coral?
 4. Does it fit the budget and stop when its work stops?
 5. Does it still say the same thing with reduced motion?
-6. Seen in the catalogue next to every other kind, does it look like the same hand made it?
+6. Seen in the gallery next to every other kind, does it look like the same hand made it?

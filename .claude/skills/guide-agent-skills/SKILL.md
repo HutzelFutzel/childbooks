@@ -84,7 +84,9 @@ The reader must be able to see what changed and take it back. The beat you retur
 
 ## Hooks in the studio
 
-The choreographer finds a part through `data-edit="<unitId>:<part>"` (for example `data-edit="p_3:pageWords"`, `data-edit="cast_maya:portrait"`). When a skill changes a part that no component marks yet, add the attribute to the element that draws it, on the outer box that should carry the ring. Animate only `transform`, `opacity` and `clip-path`; never animate filters. Respect reduced motion: the change then plays as a short crossfade and a still ring.
+The choreographer (`books-frontend/src/ui/guide/edit/`) finds a part through `data-edit="<unitId>:<part>"` (for example `data-edit="cast_maya:portrait"`, or `data-edit="*:story"` for a part that belongs to no unit). Page parts (`pageText`, `pageWords`, `paper`, `art`, `elements`) need no hook: they are found on the open page (`data-edit-page`) and placed by the element rects the change log gives. When a skill changes a part that no component marks yet, add the attribute to the element that draws it, on the outer box that should carry the ring.
+
+Where a skill's change lands is read from the book before and after (`core/guide/edit/events.ts`, `landing`). A new part needs its landing there too. Animate only `transform`, `opacity` and `clip-path`; never animate filters. Respect reduced motion: the change then plays as a short crossfade and a still ring.
 
 ## Checks before pushing
 
@@ -96,4 +98,4 @@ yarn check:motion
 
 If `check:motion` fails, use the tokens from `books-frontend/src/ui/guide/motion.ts` instead of a hand-written ease or duration, and drop any bounce, endless loop or animated filter. Never raise `scripts/motion-baseline.json` to get past it. When you removed drift, run `yarn check:motion --update` so the baseline follows it down.
 
-Then try the skill in the studio: ask for it in the chat with the part in view and out of view, check the receipt, hover it, undo it.
+Open the motion gallery (`/internal/motion` on a dev server): the skill is listed under its kind, and the kind plays next to all the others. Then try the skill in the studio: ask for it in the chat with the part in view and out of view, check the receipt, hover it, undo it.

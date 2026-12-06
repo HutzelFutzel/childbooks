@@ -428,7 +428,13 @@ export function playEdits(
     const tone = options.direction === "rewind" || event.kind === "rewind" ? EDIT_TONE.working : EDIT_TONE.landed;
     const start = reduced || settleOnly ? 0 : index * STAGGER.base;
     for (const target of targets) {
-      const area = target.kind === "page" ? target.page : target.box;
+      // The sweep passes over what changes: the elements, or the whole page for its paper or picture.
+      const area =
+        target.kind === "dom"
+          ? target.box
+          : event.part === "paper" || event.part === "art" || target.boxes.length === 0
+            ? target.page
+            : union(landedOn(target.page, target.boxes));
       if (settleOnly) {
         for (const box of target.kind === "page" ? landedOn(target.page, target.boxes) : [target.box]) rings.push({ box, tone, at: 0 });
         continue;
