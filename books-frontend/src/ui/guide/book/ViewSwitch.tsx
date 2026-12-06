@@ -90,7 +90,7 @@ export function ViewSwitch({
             transition={frameMove}
             data-view={view}
             className={cn(
-              "group relative inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-2.5 font-display text-[14px] font-medium tracking-[-0.01em] transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink-900 sm:px-3",
+              "group relative inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-2.5 font-display text-[14px] font-medium tracking-[-0.01em] transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink-900 sm:px-3",
               isActive ? "text-ink-900" : "text-ink-500 hover:bg-ink-900/[0.04] hover:text-ink-900",
             )}
           >
