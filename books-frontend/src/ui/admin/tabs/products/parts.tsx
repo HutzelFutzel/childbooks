@@ -162,7 +162,7 @@ export function TabIntro({
  */
 export function ImpactNote({ children }: { children: ReactNode }) {
   return (
-    <p className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-[11px] leading-relaxed text-amber-800">
+    <p className="rounded-lg border border-accent-200 bg-accent-50 px-2.5 py-2 text-[11px] leading-relaxed text-accent-800">
       {children}
     </p>
   );

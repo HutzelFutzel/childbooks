@@ -271,7 +271,7 @@ function DeckCard({
     >
       <span
         className={cn(
-          "relative block w-full overflow-hidden rounded-md bg-[#efe6d6] shadow-[0_6px_14px_-6px_rgb(20_22_58/0.45)] ring-2 transition-[box-shadow] duration-300 group-focus-visible/card:ring-ink-500",
+          "relative block w-full overflow-hidden rounded-md bg-paper-400 shadow-[0_6px_14px_-6px_rgb(20_22_58/0.45)] ring-2 transition-[box-shadow] duration-300 group-focus-visible/card:ring-ink-500",
           version.current ? "ring-magic-500" : "ring-white group-hover/card:ring-ink-200",
         )}
         style={{ height }}

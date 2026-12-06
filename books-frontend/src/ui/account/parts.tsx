@@ -41,10 +41,10 @@ const SPINE = {
   brand: "border-l-brand-300",
   magic: "border-l-magic-300",
   accent: "border-l-accent-300",
-  emerald: "border-l-emerald-300",
-  sky: "border-l-sky-300",
-  amber: "border-l-amber-300",
-  rose: "border-l-rose-300",
+  emerald: "border-l-success-300",
+  sky: "border-l-info-300",
+  amber: "border-l-accent-300",
+  rose: "border-l-danger-300",
   ink: "border-l-ink-200",
 } as const;
 
@@ -88,8 +88,8 @@ export function EmptyPage({
   children?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center rounded-[6px_24px_24px_6px] border border-dashed border-[#e2d7c3] bg-[#fbf8f2] px-6 py-12 text-center">
-      <span className="flex size-14 -rotate-3 items-center justify-center rounded-2xl bg-white text-brand-500 shadow-soft ring-1 ring-[#ece4d6]">
+    <div className="flex flex-col items-center rounded-[6px_24px_24px_6px] border border-dashed border-paper-500 bg-paper-100 px-6 py-12 text-center">
+      <span className="flex size-14 -rotate-3 items-center justify-center rounded-2xl bg-white text-brand-500 shadow-soft ring-1 ring-paper-400">
         {icon}
       </span>
       <p className="mt-5 font-editorial text-xl font-semibold text-ink-900">{title}</p>
@@ -112,10 +112,10 @@ const CHIP = {
   neutral: "bg-ink-100 text-ink-600",
   brand: "bg-brand-50 text-brand-700",
   magic: "bg-magic-50 text-magic-700",
-  emerald: "bg-emerald-50 text-emerald-700",
-  sky: "bg-sky-50 text-sky-700",
-  amber: "bg-amber-50 text-amber-800",
-  rose: "bg-rose-50 text-rose-700",
+  emerald: "bg-success-50 text-success-700",
+  sky: "bg-info-50 text-info-700",
+  amber: "bg-accent-50 text-accent-800",
+  rose: "bg-danger-50 text-danger-700",
 } as const;
 
 export type ChipTone = keyof typeof CHIP;
@@ -198,7 +198,7 @@ export function PillLink({
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#f6f1e8] px-3.5 text-xs font-semibold text-ink-700 ring-1 ring-[#ece4d6] transition ring-inset hover:bg-[#efe7d8] hover:text-ink-900"
+      className="inline-flex h-9 items-center gap-1.5 rounded-full bg-paper-200 px-3.5 text-xs font-semibold text-ink-700 ring-1 ring-paper-400 transition ring-inset hover:bg-paper-400 hover:text-ink-900"
     >
       {icon}
       {children}

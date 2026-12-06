@@ -632,7 +632,7 @@ function PreviewPane({
           </Button>
         </div>
         {error ? (
-          <div className="flex items-center gap-2 rounded-xl bg-white p-6 text-sm text-red-700">
+          <div className="flex items-center gap-2 rounded-xl bg-white p-6 text-sm text-danger-700">
             <AlertTriangle className="size-4" /> {error}
           </div>
         ) : url ? (

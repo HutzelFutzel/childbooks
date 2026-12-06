@@ -298,7 +298,7 @@ function PlaceCard({ place }: { place: Anchor }) {
     <li
       data-edit={`${place.id}:place`}
       className={cn(
-        "relative w-64 shrink-0 snap-start overflow-hidden rounded-2xl bg-gradient-to-br from-white to-[#faf6ee] p-5 shadow-soft ring-1 transition",
+        "relative w-64 shrink-0 snap-start overflow-hidden rounded-2xl bg-gradient-to-br from-white to-paper-100 p-5 shadow-soft ring-1 transition",
         active ? "ring-magic-300" : "ring-ink-900/5",
       )}
     >

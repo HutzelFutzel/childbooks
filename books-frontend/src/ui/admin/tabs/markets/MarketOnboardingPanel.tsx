@@ -28,17 +28,17 @@ import type {
 import { useAppConfigStore } from "../../../../state/appConfigStore";
 
 const STATE_COPY: Record<MarketOnboardingState, { label: string; tone: string }> = {
-  ready: { label: "Ready to sell", tone: "bg-emerald-50 text-emerald-800" },
-  pending: { label: "Finishing setup", tone: "bg-amber-50 text-amber-800" },
-  nothing_sellable: { label: "Nothing sellable", tone: "bg-red-50 text-red-700" },
-  unreachable: { label: "Printer can't ship here", tone: "bg-red-50 text-red-700" },
+  ready: { label: "Ready to sell", tone: "bg-success-50 text-success-800" },
+  pending: { label: "Finishing setup", tone: "bg-accent-50 text-accent-800" },
+  nothing_sellable: { label: "Nothing sellable", tone: "bg-danger-50 text-danger-700" },
+  unreachable: { label: "Printer can't ship here", tone: "bg-danger-50 text-danger-700" },
 };
 
 const PRODUCT_COPY: Record<ProductMarketRow["state"], { label: string; tone: string }> = {
-  sellable: { label: "On sale", tone: "text-emerald-700" },
-  refused: { label: "Not made here", tone: "text-red-700" },
+  sellable: { label: "On sale", tone: "text-success-700" },
+  refused: { label: "Not made here", tone: "text-danger-700" },
   excluded: { label: "Excluded by product", tone: "text-ink-500" },
-  unknown: { label: "Checking…", tone: "text-amber-700" },
+  unknown: { label: "Checking…", tone: "text-accent-700" },
   draft: { label: "Draft", tone: "text-ink-500" },
 };
 
@@ -126,7 +126,7 @@ function ReportCard({
         </span>
         <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium", copy.tone)}>{copy.label}</span>
         {report.throttled ? (
-          <span className="text-xs text-amber-700">
+          <span className="text-xs text-accent-700">
             The printer rate-limited some checks — they're retried automatically.
           </span>
         ) : null}

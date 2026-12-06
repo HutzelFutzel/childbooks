@@ -504,7 +504,7 @@ function Thumb({
         className={cn(
           "block aspect-4/3 overflow-hidden rounded-md bg-ink-100 shadow-[0_1px_2px_rgb(20_22_58/0.08),0_6px_14px_-8px_rgb(20_22_58/0.35)] transition duration-300 ease-out",
           current
-            ? "ring-2 ring-magic-500 ring-offset-2 ring-offset-[#fffdf8]"
+            ? "ring-2 ring-magic-500 ring-offset-2 ring-offset-paper-50"
             : "ring-2 ring-white group-hover:-translate-y-0.5 group-hover:ring-magic-200",
           "group-focus-visible:ring-magic-400",
           (!image || broken) && "bg-linear-to-br",

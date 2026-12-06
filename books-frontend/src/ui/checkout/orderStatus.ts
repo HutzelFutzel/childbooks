@@ -18,11 +18,11 @@ export interface StatusDescriptor {
 export const STAGE_STATUS: Record<OrderStage, StatusDescriptor> = {
   draft: { label: "Received", badge: "bg-ink-100 text-ink-600" },
   // Not "needs attention": nothing a customer can do clears a hold at the printer.
-  onHold: { label: "Delayed", badge: "bg-amber-100 text-amber-700" },
-  inProgress: { label: "In production", badge: "bg-sky-100 text-sky-700" },
-  complete: { label: "Shipped", badge: "bg-emerald-100 text-emerald-700" },
+  onHold: { label: "Delayed", badge: "bg-accent-100 text-accent-700" },
+  inProgress: { label: "In production", badge: "bg-info-100 text-info-700" },
+  complete: { label: "Shipped", badge: "bg-success-100 text-success-700" },
   cancelled: { label: "Canceled", badge: "bg-ink-100 text-ink-500" },
-  error: { label: "Issue", badge: "bg-rose-100 text-rose-700" },
+  error: { label: "Issue", badge: "bg-danger-100 text-danger-700" },
 };
 
 /**

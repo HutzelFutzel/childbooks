@@ -529,7 +529,7 @@ function CastToggle({
       className={cn(
         "relative inline-flex items-center gap-1 rounded-lg px-1.5 py-1 transition",
         active ? "bg-brand-50 text-brand-700" : "text-ink-600 hover:bg-ink-100",
-        dirty && !active && "ring-1 ring-inset ring-amber-300",
+        dirty && !active && "ring-1 ring-inset ring-accent-300",
       )}
     >
       {shown.length === 0 ? (
@@ -545,7 +545,7 @@ function CastToggle({
         className={cn(
           "min-w-[1.1rem] rounded-full px-1 text-center text-[10px] font-bold tabular-nums leading-4",
           dirty
-            ? "bg-amber-100 text-amber-800"
+            ? "bg-accent-100 text-accent-800"
             : count > 0
               ? "bg-brand-100 text-brand-700"
               : "bg-ink-100 text-ink-500",
@@ -554,7 +554,7 @@ function CastToggle({
         {count}
       </span>
       {dirty && (
-        <span className="absolute -right-0.5 -top-0.5 size-1.5 rounded-full bg-amber-400 ring-1 ring-white" />
+        <span className="absolute -right-0.5 -top-0.5 size-1.5 rounded-full bg-accent-400 ring-1 ring-white" />
       )}
     </button>
   );
@@ -604,7 +604,7 @@ function Toggle({
       onClick={onClick}
       className={cn(
         "inline-flex items-center gap-0.5 rounded-lg p-1.5 transition disabled:opacity-40",
-        tone === "accent" && "text-amber-700 hover:bg-amber-50",
+        tone === "accent" && "text-accent-700 hover:bg-accent-50",
         !tone && active && "bg-brand-50 text-brand-700",
         !tone && !active && "text-ink-600 hover:bg-ink-100",
       )}
@@ -634,7 +634,7 @@ function MenuRow({
       className={cn(
         "flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm transition hover:bg-ink-50",
         danger
-          ? "text-red-600 hover:bg-red-50"
+          ? "text-danger-600 hover:bg-danger-50"
           : active
             ? "text-brand-700"
             : "text-ink-600",

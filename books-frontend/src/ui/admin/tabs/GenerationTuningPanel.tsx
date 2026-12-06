@@ -290,7 +290,7 @@ export function GenerationTuningPanel() {
 
       <div className="space-y-6">
         {loadError && (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-red-50 px-3 py-2.5 text-xs text-red-700 ring-1 ring-inset ring-red-200">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-danger-50 px-3 py-2.5 text-xs text-danger-700 ring-1 ring-inset ring-danger-200">
             <span className="flex items-center gap-2">
               <AlertTriangle className="size-4 shrink-0" />
               {loadError}
@@ -322,10 +322,10 @@ export function GenerationTuningPanel() {
         {resetNotes.length > 0 && (
           <div
             role="status"
-            className="flex items-start justify-between gap-3 rounded-xl bg-amber-50 px-3 py-2.5 text-xs text-amber-900 ring-1 ring-inset ring-amber-200"
+            className="flex items-start justify-between gap-3 rounded-xl bg-accent-50 px-3 py-2.5 text-xs text-accent-900 ring-1 ring-inset ring-accent-200"
           >
             <span className="flex items-start gap-2">
-              <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" />
+              <AlertTriangle className="mt-0.5 size-4 shrink-0 text-accent-600" />
               <span>
                 The production model does not accept these, so they went back to the provider
                 default. Save to keep the change.
@@ -506,14 +506,14 @@ export function GenerationTuningPanel() {
                 Optional checks stop when either cap is reached; the primary image is kept.
               </p>
             </div>
-            <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
+            <span className="inline-flex items-center gap-1 text-xs font-medium text-success-700">
               <ShieldCheck className="size-3.5" />
               Bounded post-processing
             </span>
           </div>
 
           {action === "coverIllustration" && (
-            <p className="mt-3 rounded-xl bg-sky-50 px-3 py-2.5 text-xs leading-relaxed text-sky-800">
+            <p className="mt-3 rounded-xl bg-info-50 px-3 py-2.5 text-xs leading-relaxed text-info-800">
               These checks apply to ordinary cover renders. A back cover generated as a
               pixel-continuous continuation keeps its required mask-aligned front-cover edge and
               skips subject binding and duplicate cleanup.

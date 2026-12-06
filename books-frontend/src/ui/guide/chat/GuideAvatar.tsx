@@ -44,7 +44,7 @@ export function GuideAvatar({
     <span
       title={label}
       className={cn(
-        "relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-linear-to-b from-amber-50 to-orange-100/90 shadow-[0_2px_6px_-1px_rgba(20,22,58,0.12),inset_0_1px_0_rgba(255,255,255,0.8)] ring-1 ring-amber-900/12",
+        "relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-linear-to-b from-accent-50 to-accent-100/90 shadow-[0_2px_6px_-1px_rgba(20,22,58,0.12),inset_0_1px_0_rgba(255,255,255,0.8)] ring-1 ring-accent-900/12",
         dim,
         className,
       )}

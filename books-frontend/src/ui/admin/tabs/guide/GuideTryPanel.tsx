@@ -102,7 +102,7 @@ function TryResult({ result }: { result: GuideTryResult }) {
   return (
     <div className="mt-4 space-y-3 rounded-xl bg-white p-4 ring-1 ring-ink-100">
       {!result.skillsOn && (
-        <p className="text-sm font-medium text-amber-800">Skills are switched off in these settings, so none can run.</p>
+        <p className="text-sm font-medium text-accent-800">Skills are switched off in these settings, so none can run.</p>
       )}
       <p className="text-xs text-ink-500">
         Read as “{result.intent}” ({Math.round(result.confidence * 100)}% sure)
@@ -125,15 +125,15 @@ function TryResult({ result }: { result: GuideTryResult }) {
         </ol>
       )}
       {result.overflowCommands.length > 0 && (
-        <p className="text-xs text-amber-800">
+        <p className="text-xs text-accent-800">
           Past the per-message limit, so not run: {result.overflowCommands.map((c) => c.id).join(", ")}
         </p>
       )}
       {result.refusedCommands.length > 0 && (
         <div className="space-y-1">
-          <p className="text-xs font-semibold text-red-700">Refused before running</p>
+          <p className="text-xs font-semibold text-danger-700">Refused before running</p>
           {result.refusedCommands.map((c, index) => (
-            <p key={`${c.id}-${index}`} className="text-xs text-red-700">
+            <p key={`${c.id}-${index}`} className="text-xs text-danger-700">
               {c.id}: {c.reason}
             </p>
           ))}

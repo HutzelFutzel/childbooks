@@ -173,7 +173,7 @@ export function FinancialTab() {
           })}
         </Grid>
         {overCap.length > 0 && (
-          <p className="text-[11px] text-red-600">
+          <p className="text-[11px] text-danger-600">
             {overCap.join(", ")} above {marginCap}% can&apos;t be reached in every currency; repricing will leave those
             products as they are.
           </p>

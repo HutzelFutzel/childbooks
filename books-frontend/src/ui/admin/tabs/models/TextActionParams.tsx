@@ -84,7 +84,7 @@ export function TextActionParams({
       >
         <ChevronDown className={cn("size-3 transition", open && "rotate-180")} />
         {summary(params, fallback)}
-        {changed && <span className="rounded-full bg-amber-50 px-1.5 text-amber-700">changed</span>}
+        {changed && <span className="rounded-full bg-accent-50 px-1.5 text-accent-700">changed</span>}
       </button>
       {open && (
         <div className="mt-2 grid gap-3 rounded-lg bg-ink-50/70 p-3 sm:grid-cols-2">

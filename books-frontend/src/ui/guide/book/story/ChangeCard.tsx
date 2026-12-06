@@ -142,7 +142,7 @@ export function ChangeCard({
               type="button"
               disabled={busy}
               onClick={() => onDecide(view.id, "accepted")}
-              className={cn(BUTTON, "bg-ink-900 text-white hover:bg-ink-700", decision === "accepted" && "ring-2 ring-emerald-400")}
+              className={cn(BUTTON, "bg-ink-900 text-white hover:bg-ink-700", decision === "accepted" && "ring-2 ring-success-400")}
             >
               {view.kind !== "cf" && <Check className="size-3.5" aria-hidden />}
               {view.kind === "cf" ? t("useGuide") : t("accept")}

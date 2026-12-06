@@ -495,7 +495,7 @@ function RuleEditor({
       </div>
       <p className="text-[11px] text-ink-400">{meta.description}</p>
       {meta.prePayment && (
-        <p className="flex items-start gap-1.5 text-[11px] text-amber-700">
+        <p className="flex items-start gap-1.5 text-[11px] text-accent-700">
           <AlertTriangle className="mt-0.5 size-3 shrink-0" />
           Pre-payment trigger — only discounts are allowed (no Sparks or free months).
         </p>
@@ -756,8 +756,8 @@ function ImpactPanel({
           key={`${w.severity}-${i}`}
           className={
             w.severity === "block"
-              ? "flex gap-2 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-2 text-[11px] text-rose-800"
-              : "flex gap-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-[11px] text-amber-800"
+              ? "flex gap-2 rounded-lg border border-danger-200 bg-danger-50 px-2.5 py-2 text-[11px] text-danger-800"
+              : "flex gap-2 rounded-lg border border-accent-200 bg-accent-50 px-2.5 py-2 text-[11px] text-accent-800"
           }
         >
           {w.severity === "block" ? (
@@ -832,7 +832,7 @@ function HeldRewardsPanel({
         {held.map((row) => (
           <div
             key={row.id}
-            className="flex flex-wrap items-start justify-between gap-3 rounded-lg bg-amber-50/60 px-3 py-2.5 ring-1 ring-inset ring-amber-100"
+            className="flex flex-wrap items-start justify-between gap-3 rounded-lg bg-accent-50/60 px-3 py-2.5 ring-1 ring-inset ring-accent-100"
           >
             <div className="min-w-0 flex-1">
               <p className="text-sm text-ink-800">
@@ -843,7 +843,7 @@ function HeldRewardsPanel({
                 {row.unlocks} · {fmtMoney(row.cost, baseCurrency)} ·{" "}
                 {new Date(row.at).toLocaleDateString()}
               </p>
-              {row.note && <p className="mt-0.5 text-[11px] text-amber-800">{row.note}</p>}
+              {row.note && <p className="mt-0.5 text-[11px] text-accent-800">{row.note}</p>}
             </div>
             <div className="flex shrink-0 gap-2">
               {canDangerous ? (

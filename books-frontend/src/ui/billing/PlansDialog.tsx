@@ -143,7 +143,7 @@ export function PlansContent() {
                   }`}
                 >
                   {iv === "month" ? "Monthly" : "Yearly"}
-                  {iv === "year" && <span className="ml-1 text-emerald-600">save</span>}
+                  {iv === "year" && <span className="ml-1 text-success-600">save</span>}
                 </button>
               ))}
             </div>
@@ -220,7 +220,7 @@ export function PlansContent() {
                           {isSparksPerk ? (
                             <Sparkles className="mt-0.5 size-3.5 shrink-0 text-magic-500" />
                           ) : (
-                            <Check className="mt-0.5 size-3.5 shrink-0 text-emerald-500" />
+                            <Check className="mt-0.5 size-3.5 shrink-0 text-success-500" />
                           )}
                           {isSparksPerk ? <span className="font-medium text-ink-700">{perk}</span> : perk}
                         </li>
@@ -278,7 +278,7 @@ export function PlansContent() {
           <div className="flex items-center justify-between gap-3 rounded-xl bg-ink-50 px-4 py-3">
             <p className="text-xs text-ink-600">
               You&apos;re on <span className="font-semibold text-ink-800">{currentPlan.name}</span>
-              {active.cancelAtPeriodEnd && <span className="text-amber-600"> · cancels at period end</span>}.
+              {active.cancelAtPeriodEnd && <span className="text-accent-600"> · cancels at period end</span>}.
             </p>
             <Button variant="secondary" size="sm" leftIcon={portalBusy ? <Loader2 className="size-3.5 animate-spin" /> : <Settings className="size-3.5" />} onClick={manage} disabled={portalBusy}>
               Manage subscription

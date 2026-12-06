@@ -55,7 +55,7 @@ function Kpi({
       <div
         className={cn(
           "mt-0.5 text-lg font-semibold tabular-nums",
-          tone === "warn" ? "text-rose-600" : tone === "good" ? "text-emerald-600" : "text-ink-800",
+          tone === "warn" ? "text-danger-600" : tone === "good" ? "text-success-600" : "text-ink-800",
         )}
       >
         {value}
@@ -68,9 +68,9 @@ function Kpi({
 function StateBadge({ state }: { state: string }) {
   const tone =
     state === "paid"
-      ? "bg-emerald-50 text-emerald-700 ring-emerald-200"
+      ? "bg-success-50 text-success-700 ring-success-200"
       : state === "due"
-        ? "bg-amber-50 text-amber-700 ring-amber-200"
+        ? "bg-accent-50 text-accent-700 ring-accent-200"
         : state === "voided"
           ? "bg-ink-100 text-ink-500 ring-ink-200"
           : "bg-brand-50 text-brand-700 ring-brand-200";
@@ -107,7 +107,7 @@ function CommissionRows({ rows }: { rows: AffiliateCommissionMirror[] }) {
               </td>
               <td className="py-1.5 pr-3">
                 {c.purchaseKind ? (
-                  <span className={cn(c.inScope === false && "text-rose-600")}>
+                  <span className={cn(c.inScope === false && "text-danger-600")}>
                     {KIND_LABELS[c.purchaseKind]}
                   </span>
                 ) : (
@@ -190,7 +190,7 @@ export function AffiliatesAnalysis() {
   return (
     <div className="space-y-4">
       {!overview.readiness.enabled && (
-        <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-xs leading-relaxed text-amber-800">
+        <div className="flex items-start gap-2 rounded-xl border border-accent-200 bg-accent-50 px-3.5 py-3 text-xs leading-relaxed text-accent-800">
           <AlertTriangle className="mt-0.5 size-4 shrink-0" />
           <div>
             The affiliate program is switched off, so no new attribution is being recorded. Anything
@@ -204,7 +204,7 @@ export function AffiliatesAnalysis() {
       )}
 
       {overview.outOfScope.length > 0 && (
-        <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-3 text-xs leading-relaxed text-rose-800">
+        <div className="flex items-start gap-2 rounded-xl border border-danger-200 bg-danger-50 px-3.5 py-3 text-xs leading-relaxed text-danger-800">
           <AlertTriangle className="mt-0.5 size-4 shrink-0" />
           <div>
             <strong>{overview.outOfScope.length} commission(s) were created outside the scope map.</strong>{" "}
@@ -280,7 +280,7 @@ export function AffiliatesAnalysis() {
                       <td className="py-1.5 pr-3 text-right tabular-nums text-ink-500">
                         {fmtNumber(p.conversions)}
                       </td>
-                      <td className="py-1.5 pr-3 text-right tabular-nums text-amber-700">
+                      <td className="py-1.5 pr-3 text-right tabular-nums text-accent-700">
                         {fmtUsd(p.totals.dueUsd)}
                       </td>
                       <td className="py-1.5 pr-3 text-right tabular-nums text-ink-700">
@@ -347,10 +347,10 @@ export function AffiliatesAnalysis() {
       )}
 
       {overview.outOfScope.length > 0 && (
-        <div className="rounded-xl bg-white ring-1 ring-inset ring-rose-200">
+        <div className="rounded-xl bg-white ring-1 ring-inset ring-danger-200">
           <CardHeader>
             <CardTitle>Out-of-scope commissions</CardTitle>
-            <span className="text-[11px] text-rose-600">these should not exist</span>
+            <span className="text-[11px] text-danger-600">these should not exist</span>
           </CardHeader>
           <CardBody>
             <CommissionRows rows={overview.outOfScope} />

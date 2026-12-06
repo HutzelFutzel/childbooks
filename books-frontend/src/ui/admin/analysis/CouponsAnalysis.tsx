@@ -64,11 +64,11 @@ function StatCard({
       className={cn(
         "rounded-lg px-3 py-2 ring-1 ring-inset",
         tone === "good"
-          ? "bg-emerald-50 ring-emerald-100"
+          ? "bg-success-50 ring-success-100"
           : tone === "bad"
-            ? "bg-rose-50 ring-rose-100"
+            ? "bg-danger-50 ring-danger-100"
             : tone === "unknown"
-              ? "bg-amber-50 ring-amber-100"
+              ? "bg-accent-50 ring-accent-100"
               : "bg-white ring-ink-100",
       )}
     >
@@ -77,11 +77,11 @@ function StatCard({
         className={cn(
           "text-base font-semibold",
           tone === "good"
-            ? "text-emerald-800"
+            ? "text-success-800"
             : tone === "bad"
-              ? "text-rose-800"
+              ? "text-danger-800"
               : tone === "unknown"
-                ? "text-amber-800"
+                ? "text-accent-800"
                 : "text-ink-800",
         )}
       >
@@ -173,14 +173,14 @@ export function CouponsAnalysis() {
       </div>
 
       {error && (
-        <div className="flex items-center gap-2 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700 ring-1 ring-red-100">
+        <div className="flex items-center gap-2 rounded-xl bg-danger-50 px-4 py-3 text-sm text-danger-700 ring-1 ring-danger-100">
           <AlertTriangle className="size-4 shrink-0" />
           {error}
         </div>
       )}
 
       {!enabled && (
-        <div className="rounded-xl bg-amber-50 px-4 py-2.5 text-xs text-amber-800 ring-1 ring-amber-100">
+        <div className="rounded-xl bg-accent-50 px-4 py-2.5 text-xs text-accent-800 ring-1 ring-accent-100">
           The coupon engine is switched off, so nothing below is running. Numbers are history.
         </div>
       )}
@@ -285,9 +285,9 @@ function CouponCard({
               className={cn(
                 "rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide",
                 coupon.status === "active"
-                  ? "bg-emerald-100 text-emerald-800"
+                  ? "bg-success-100 text-success-800"
                   : coupon.status === "paused"
-                    ? "bg-amber-100 text-amber-800"
+                    ? "bg-accent-100 text-accent-800"
                     : "bg-ink-100 text-ink-600",
               )}
             >
@@ -395,7 +395,7 @@ function CouponCard({
               ))}
             </div>
             {worstRejection && totals.rejected > totals.accepted && (
-              <p className="text-[11px] leading-relaxed text-amber-800">
+              <p className="text-[11px] leading-relaxed text-accent-800">
                 Most attempts are failing, and mostly on one thing: {worstRejection.label.toLowerCase()}. If this code
                 is printed somewhere, that&apos;s a support queue rather than a metric —{" "}
                 <button type="button" onClick={onOpenConfig} className="font-semibold underline">
@@ -509,9 +509,9 @@ function RedemptionsPanel({ currency, nonce }: { currency: string; nonce: number
                       className={cn(
                         "rounded-full px-1.5 py-0.5 text-[10px] font-semibold",
                         row.status === "redeemed"
-                          ? "bg-emerald-100 text-emerald-800"
+                          ? "bg-success-100 text-success-800"
                           : row.status === "reserved"
-                            ? "bg-amber-100 text-amber-800"
+                            ? "bg-accent-100 text-accent-800"
                             : "bg-ink-100 text-ink-600",
                       )}
                     >

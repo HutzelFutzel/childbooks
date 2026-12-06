@@ -34,10 +34,10 @@ const OPTION_LABELS: { key: Exclude<keyof DebugExportOptions, "logLimit">; label
 ];
 
 const STATUS_TONE: Record<DebugSectionStatus, string> = {
-  ok: "text-emerald-700 bg-emerald-50 ring-emerald-100",
+  ok: "text-success-700 bg-success-50 ring-success-100",
   empty: "text-ink-500 bg-ink-50 ring-ink-100",
-  denied: "text-amber-700 bg-amber-50 ring-amber-100",
-  error: "text-red-700 bg-red-50 ring-red-100",
+  denied: "text-accent-700 bg-accent-50 ring-accent-100",
+  error: "text-danger-700 bg-danger-50 ring-danger-100",
 };
 
 function download(name: string, body: string, type: string): void {
@@ -153,7 +153,7 @@ export function DebugExportModal() {
                         )}
                       </span>
                       <span className="block text-xs text-ink-500">{d.description}</span>
-                      {result?.error && <span className="block text-xs text-red-600">{result.error}</span>}
+                      {result?.error && <span className="block text-xs text-danger-600">{result.error}</span>}
                     </span>
                   </label>
                 );
@@ -252,10 +252,10 @@ export function DebugExportModal() {
                 Summaries only (no JSON)
               </label>
               <span className="w-full text-xs text-ink-500">
-                <Check className="mr-1 inline size-3 text-emerald-600" />
+                <Check className="mr-1 inline size-3 text-success-600" />
                 Markdown: {fmtSize(markdown.length)}
                 {s.stale && (
-                  <span className="ml-2 text-amber-700">
+                  <span className="ml-2 text-accent-700">
                     <AlertTriangle className="mr-0.5 inline size-3" />
                     Selection changed — rebuild to include it.
                   </span>
@@ -263,7 +263,7 @@ export function DebugExportModal() {
               </span>
             </>
           )}
-          {s.error && <span className="w-full text-xs text-red-600">{s.error}</span>}
+          {s.error && <span className="w-full text-xs text-danger-600">{s.error}</span>}
         </div>
       </div>
     </Modal>

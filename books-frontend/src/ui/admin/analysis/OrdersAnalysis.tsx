@@ -39,19 +39,19 @@ const WINDOWS = [
 ];
 
 const STATE_TONE: Record<PrintOrderState, string> = {
-  paid: "bg-amber-100 text-amber-700",
-  preparing_files: "bg-violet-100 text-violet-700",
-  placing: "bg-amber-100 text-amber-700",
-  retrying: "bg-amber-100 text-amber-700",
-  placed: "bg-sky-100 text-sky-700",
-  in_production: "bg-sky-100 text-sky-700",
-  on_hold: "bg-orange-100 text-orange-700",
-  shipped: "bg-emerald-100 text-emerald-700",
-  failed: "bg-rose-100 text-rose-700",
-  rejected: "bg-rose-100 text-rose-700",
+  paid: "bg-accent-100 text-accent-700",
+  preparing_files: "bg-magic-100 text-magic-700",
+  placing: "bg-accent-100 text-accent-700",
+  retrying: "bg-accent-100 text-accent-700",
+  placed: "bg-info-100 text-info-700",
+  in_production: "bg-info-100 text-info-700",
+  on_hold: "bg-accent-200 text-accent-800",
+  shipped: "bg-success-100 text-success-700",
+  failed: "bg-danger-100 text-danger-700",
+  rejected: "bg-danger-100 text-danger-700",
   cancelled: "bg-ink-100 text-ink-600",
   refunded: "bg-ink-100 text-ink-600",
-  simulated: "bg-amber-100 text-amber-800",
+  simulated: "bg-accent-100 text-accent-800",
 };
 
 function StateBadge({ state }: { state: PrintOrderState }) {
@@ -65,7 +65,7 @@ function StateBadge({ state }: { state: PrintOrderState }) {
 /** A rehearsal (sandbox printer, or an admin's test order) is labelled so it is never mistaken for a real one. */
 function RehearsalTag({ order }: { order: Pick<PrintOrderRecord, "env" | "testOrder"> }) {
   if (order.testOrder) {
-    return <span className="ml-1.5 rounded bg-amber-100 px-1 text-[10px] font-medium uppercase text-amber-800">test order</span>;
+    return <span className="ml-1.5 rounded bg-accent-100 px-1 text-[10px] font-medium uppercase text-accent-800">test order</span>;
   }
   if (order.env !== "sandbox") return null;
   return <span className="ml-1.5 rounded bg-ink-100 px-1 text-[10px] font-medium uppercase text-ink-500">sandbox</span>;
@@ -117,7 +117,7 @@ export function OrdersAnalysis() {
       </div>
 
       {error && (
-        <div className="flex items-center gap-2 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700 ring-1 ring-red-100">
+        <div className="flex items-center gap-2 rounded-xl bg-danger-50 px-4 py-3 text-sm text-danger-700 ring-1 ring-danger-100">
           <AlertTriangle className="size-4 shrink-0" />
           {error}
         </div>
@@ -167,11 +167,11 @@ function NeedsAttention({ analytics }: { analytics: OrderAnalytics }) {
 
   if (count === 0) {
     return (
-      <div className="flex items-center gap-3 rounded-2xl border border-emerald-100 bg-emerald-50 px-4 py-3.5">
-        <CheckCircle2 className="size-5 shrink-0 text-emerald-600" />
+      <div className="flex items-center gap-3 rounded-2xl border border-success-100 bg-success-50 px-4 py-3.5">
+        <CheckCircle2 className="size-5 shrink-0 text-success-600" />
         <div>
-          <p className="text-sm font-semibold text-emerald-800">Nothing needs you.</p>
-          <p className="text-xs text-emerald-700">
+          <p className="text-sm font-semibold text-success-800">Nothing needs you.</p>
+          <p className="text-xs text-success-700">
             Every open order is moving. {fmtNumber(analytics.open)} open right now.
           </p>
         </div>
@@ -180,13 +180,13 @@ function NeedsAttention({ analytics }: { analytics: OrderAnalytics }) {
   }
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-rose-200 bg-white">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-rose-100 bg-rose-50 px-4 py-3">
-        <AlertTriangle className="size-5 shrink-0 text-rose-600" />
-        <p className="text-sm font-semibold text-rose-800">
+    <div className="overflow-hidden rounded-2xl border border-danger-200 bg-white">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-danger-100 bg-danger-50 px-4 py-3">
+        <AlertTriangle className="size-5 shrink-0 text-danger-600" />
+        <p className="text-sm font-semibold text-danger-800">
           {count} {count === 1 ? "order needs" : "orders need"} you
         </p>
-        <p className="text-xs text-rose-700">
+        <p className="text-xs text-danger-700">
           {byReason.map((r) => `${r.count} × ${r.label.toLowerCase()}`).join(" · ")}
           {oldestMs ? ` · oldest ${fmtDuration(oldestMs)}` : ""}
         </p>
@@ -199,7 +199,7 @@ function NeedsAttention({ analytics }: { analytics: OrderAnalytics }) {
               onClick={() => void open(o.key)}
               className="flex w-full flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 text-left hover:bg-ink-50"
             >
-              <span className="w-24 shrink-0 text-xs font-medium text-rose-600">
+              <span className="w-24 shrink-0 text-xs font-medium text-danger-600">
                 {o.attention ? fmtDuration(Date.now() - o.attention.since) : ""}
               </span>
               <span className="min-w-0 flex-1">
@@ -247,7 +247,7 @@ function ConnectionCard() {
             Printer connection{" "}
             <span className="text-xs font-normal text-ink-400">({connection.env})</span>
           </h3>
-          <p className={`text-xs ${bad ? "text-rose-600" : warn ? "text-amber-600" : "text-emerald-600"}`}>
+          <p className={`text-xs ${bad ? "text-danger-600" : warn ? "text-accent-600" : "text-success-600"}`}>
             {bad ? "Something is broken — orders may not be moving." : warn ? "Needs a look." : "Healthy."}
           </p>
         </div>
@@ -255,16 +255,16 @@ function ConnectionCard() {
           Check now
         </Button>
       </div>
-      {actionError && <p className="mb-2 text-xs text-rose-600">{actionError}</p>}
+      {actionError && <p className="mb-2 text-xs text-danger-600">{actionError}</p>}
       <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2 lg:grid-cols-3">
         {rows.map((r) => (
           <div key={r.label} className="flex items-start gap-2">
             {r.tone === "ok" ? (
-              <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-500" />
+              <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success-500" />
             ) : r.tone === "warn" ? (
-              <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-500" />
+              <AlertTriangle className="mt-0.5 size-4 shrink-0 text-accent-500" />
             ) : (
-              <XCircle className="mt-0.5 size-4 shrink-0 text-rose-500" />
+              <XCircle className="mt-0.5 size-4 shrink-0 text-danger-500" />
             )}
             <div className="min-w-0">
               <dt className="text-xs font-medium text-ink-500">{r.label}</dt>
@@ -371,7 +371,7 @@ function PrintFilesCard({ analytics }: { analytics: OrderAnalytics }) {
 
   if (!p) {
     return error ? (
-      <div className="rounded-2xl border border-ink-100 bg-white p-4 text-xs text-rose-600">Print files: {error}</div>
+      <div className="rounded-2xl border border-ink-100 bg-white p-4 text-xs text-danger-600">Print files: {error}</div>
     ) : null;
   }
   const upscaler = upscalerRow(p);
@@ -398,7 +398,7 @@ function PrintFilesCard({ analytics }: { analytics: OrderAnalytics }) {
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="text-sm font-semibold text-ink-800">Print files</h3>
-          <p className={`text-xs ${bad ? "text-rose-600" : "text-ink-500"}`}>
+          <p className={`text-xs ${bad ? "text-danger-600" : "text-ink-500"}`}>
             {bad
               ? "Something is broken — orders still go out, but with standard-resolution files."
               : "Pictures are upscaled to 300 DPI after payment. A failure never blocks an order: it is placed with the files checked at checkout."}
@@ -413,9 +413,9 @@ function PrintFilesCard({ analytics }: { analytics: OrderAnalytics }) {
           </Button>
         </div>
       </div>
-      {error && <p className="mb-2 text-xs text-rose-600">{error}</p>}
+      {error && <p className="mb-2 text-xs text-danger-600">{error}</p>}
       {result && (
-        <p className={`mb-3 rounded-lg px-3 py-2 text-xs ${result.tier === "esrgan" ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800"}`}>
+        <p className={`mb-3 rounded-lg px-3 py-2 text-xs ${result.tier === "esrgan" ? "bg-success-50 text-success-700" : "bg-accent-50 text-accent-800"}`}>
           Test: {result.tier === "esrgan" ? "AI service" : "Lanczos fallback"} produced {result.width}×{result.height} in{" "}
           {fmtDuration(result.ms)} ({fmtSmallUsd(result.costUsd)})
           {result.fallbacks.length > 0 ? ` — ${result.fallbacks.join("; ")}` : ""}
@@ -426,11 +426,11 @@ function PrintFilesCard({ analytics }: { analytics: OrderAnalytics }) {
         {rows.map((r) => (
           <div key={r.label} className="flex items-start gap-2">
             {r.tone === "ok" ? (
-              <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-500" />
+              <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success-500" />
             ) : r.tone === "warn" ? (
-              <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-500" />
+              <AlertTriangle className="mt-0.5 size-4 shrink-0 text-accent-500" />
             ) : (
-              <XCircle className="mt-0.5 size-4 shrink-0 text-rose-500" />
+              <XCircle className="mt-0.5 size-4 shrink-0 text-danger-500" />
             )}
             <div className="min-w-0">
               <dt className="text-xs font-medium text-ink-500">{r.label}</dt>
@@ -615,16 +615,16 @@ function TestPackagePanel({ detail }: { detail: OrderDetail }) {
     }
   };
   return (
-    <div className="rounded-xl border border-dashed border-amber-300 bg-amber-50/60 px-4 py-3">
-      <p className="text-xs font-medium uppercase tracking-wide text-amber-800">Test order · print package</p>
+    <div className="rounded-xl border border-dashed border-accent-300 bg-accent-50/60 px-4 py-3">
+      <p className="text-xs font-medium uppercase tracking-wide text-accent-800">Test order · print package</p>
       {!pkg ? (
-        <p className="mt-1 text-sm text-amber-900">
+        <p className="mt-1 text-sm text-accent-900">
           Nothing was charged. The package appears here once the order reaches the point where it would go to the
           printer{r.state === "preparing_files" ? " — the files are being prepared now" : ""}.
         </p>
       ) : (
         <>
-          <p className="mt-1 text-sm text-amber-900">
+          <p className="mt-1 text-sm text-accent-900">
             Nothing was charged or sent. This is what the {pkg.env} printer would have received {fmtRelative(pkg.createdAt)}, with{" "}
             {pkg.printResolution ? "the print-resolution (upscaled) files" : "the files checked at checkout"}.
           </p>
@@ -648,7 +648,7 @@ function TestPackagePanel({ detail }: { detail: OrderDetail }) {
               Print job (JSON)
             </Button>
           </div>
-          <p className="mt-1.5 text-xs text-amber-800">The JSON is the request body for {pkg.endpoint}.</p>
+          <p className="mt-1.5 text-xs text-accent-800">The JSON is the request body for {pkg.endpoint}.</p>
         </>
       )}
     </div>
@@ -687,7 +687,7 @@ function PrintFilesPanel({ detail }: { detail: OrderDetail }) {
         <p className="mt-1 text-sm text-ink-600">Not prepared — placed with the files checked at checkout.</p>
       ) : (
         <>
-          <p className={`mt-1 text-sm font-medium ${run.status === "fallback" ? "text-amber-700" : run.status === "ready" ? "text-emerald-700" : "text-ink-800"}`}>
+          <p className={`mt-1 text-sm font-medium ${run.status === "fallback" ? "text-accent-700" : run.status === "ready" ? "text-success-700" : "text-ink-800"}`}>
             {PRINT_PREP_STATUS_LABEL[run.status]}
             {run.active ? ` · falls back in ${fmtDuration(Math.max(0, run.deadlineAt - Date.now()))}` : ""}
           </p>
@@ -717,7 +717,7 @@ function PrintFilesPanel({ detail }: { detail: OrderDetail }) {
                         {img.naturalWidth}×{img.naturalHeight} → {img.target.width}×{img.target.height}
                       </td>
                       <td className="py-1 text-ink-600">{img.tier ? `${TIER_LABEL[img.tier] ?? img.tier}${img.cached ? " (reused)" : ""}` : "—"}</td>
-                      <td className={`py-1 ${img.status === "failed" ? "text-rose-600" : "text-ink-600"}`} title={[img.error, ...img.fallbacks].filter(Boolean).join("\n")}>
+                      <td className={`py-1 ${img.status === "failed" ? "text-danger-600" : "text-ink-600"}`} title={[img.error, ...img.fallbacks].filter(Boolean).join("\n")}>
                         {img.status === "done" ? `${fmtDuration(img.durationMs)}` : img.status}
                         {img.error ? ` · ${img.error}` : ""}
                       </td>
@@ -833,12 +833,12 @@ function Throughput({ analytics }: { analytics: OrderAnalytics }) {
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
         <h3 className="text-sm font-semibold text-ink-800">Volume per day</h3>
         <p className="text-xs text-ink-500">
-          <Dot className="bg-amber-400" /> paid {total("paid")} · <Dot className="bg-sky-400" /> sent to printer {total("placed")} ·{" "}
-          <Dot className="bg-emerald-500" /> shipped {total("shipped")}
+          <Dot className="bg-accent-400" /> paid {total("paid")} · <Dot className="bg-info-400" /> sent to printer {total("placed")} ·{" "}
+          <Dot className="bg-success-500" /> shipped {total("shipped")}
           {total("failed") > 0 && (
             <>
               {" "}
-              · <Dot className="bg-rose-500" /> failed {total("failed")}
+              · <Dot className="bg-danger-500" /> failed {total("failed")}
             </>
           )}
         </p>
@@ -846,9 +846,9 @@ function Throughput({ analytics }: { analytics: OrderAnalytics }) {
       <div className="flex h-28 items-end gap-px" role="img" aria-label="Orders paid, placed and shipped per day">
         {rows.map((r) => (
           <div key={r.day} className="group relative flex h-full flex-1 items-end justify-center gap-px" title={`${r.day}: ${r.paid} paid, ${r.placed} placed, ${r.shipped} shipped`}>
-            <span className="w-full max-w-1.5 rounded-t bg-amber-400" style={{ height: `${(r.paid / max) * 100}%` }} />
-            <span className="w-full max-w-1.5 rounded-t bg-sky-400" style={{ height: `${(r.placed / max) * 100}%` }} />
-            <span className="w-full max-w-1.5 rounded-t bg-emerald-500" style={{ height: `${(r.shipped / max) * 100}%` }} />
+            <span className="w-full max-w-1.5 rounded-t bg-accent-400" style={{ height: `${(r.paid / max) * 100}%` }} />
+            <span className="w-full max-w-1.5 rounded-t bg-info-400" style={{ height: `${(r.placed / max) * 100}%` }} />
+            <span className="w-full max-w-1.5 rounded-t bg-success-500" style={{ height: `${(r.shipped / max) * 100}%` }} />
           </div>
         ))}
       </div>
@@ -902,7 +902,7 @@ function Emails({ analytics }: { analytics: OrderAnalytics }) {
   const row = (label: string, v: { sent: number; expected: number }) => (
     <div className="flex items-center justify-between border-b border-ink-50 py-2 last:border-0">
       <span className="text-sm text-ink-700">{label}</span>
-      <span className={`text-sm tabular-nums ${v.sent < v.expected ? "font-semibold text-rose-600" : "text-ink-600"}`}>
+      <span className={`text-sm tabular-nums ${v.sent < v.expected ? "font-semibold text-danger-600" : "text-ink-600"}`}>
         {v.sent} / {v.expected}
       </span>
     </div>
@@ -915,7 +915,7 @@ function Emails({ analytics }: { analytics: OrderAnalytics }) {
       {row("Shipped", e.shipped)}
       {row("Problem with order", e.failed)}
       {e.failures > 0 && (
-        <p className="mt-2 text-xs font-medium text-rose-600">{e.failures} order(s) have an email that failed to send.</p>
+        <p className="mt-2 text-xs font-medium text-danger-600">{e.failures} order(s) have an email that failed to send.</p>
       )}
     </div>
   );
@@ -1015,7 +1015,7 @@ function Money({ analytics }: { analytics: OrderAnalytics }) {
                   <td className="px-4 py-2.5 text-right tabular-nums text-ink-600">{fmtNumber(r.orders)}</td>
                   <td className="px-4 py-2.5 text-right tabular-nums text-ink-800">{fmtUsd(r.revenue)}</td>
                   <td className="px-4 py-2.5 text-right tabular-nums text-ink-600">{fmtUsd(r.printCost)}</td>
-                  <td className={`px-4 py-2.5 text-right tabular-nums font-medium ${r.margin < 0 ? "text-rose-600" : "text-emerald-600"}`}>
+                  <td className={`px-4 py-2.5 text-right tabular-nums font-medium ${r.margin < 0 ? "text-danger-600" : "text-success-600"}`}>
                     {fmtUsd(r.margin)}
                   </td>
                 </tr>
@@ -1032,7 +1032,7 @@ function Stat({ label, value, good, bad }: { label: string; value: string; good?
   return (
     <div className="rounded-xl border border-ink-100 bg-white px-3 py-2.5">
       <p className="text-[11px] font-medium uppercase tracking-wide text-ink-400">{label}</p>
-      <p className={`mt-0.5 text-sm font-semibold ${bad ? "text-rose-600" : good ? "text-emerald-600" : "text-ink-800"}`}>{value}</p>
+      <p className={`mt-0.5 text-sm font-semibold ${bad ? "text-danger-600" : good ? "text-success-600" : "text-ink-800"}`}>{value}</p>
     </div>
   );
 }
@@ -1130,7 +1130,7 @@ function OrdersList() {
                   </td>
                   <td className="whitespace-nowrap px-4 py-2.5">
                     <StateBadge state={o.state} />
-                    {o.needsAttention && <AlertTriangle className="ml-1.5 inline size-4 text-rose-500" aria-label="Needs attention" />}
+                    {o.needsAttention && <AlertTriangle className="ml-1.5 inline size-4 text-danger-500" aria-label="Needs attention" />}
                   </td>
                   <td className="whitespace-nowrap px-4 py-2.5 text-xs text-ink-500">{o.luluStatus ?? "—"}</td>
                 </tr>
@@ -1203,10 +1203,10 @@ function OrderDetailView({ detail }: { detail: OrderDetail }) {
       </div>
 
       {r.attention && (
-        <div className="rounded-xl bg-rose-50 px-4 py-3 ring-1 ring-rose-100">
-          <p className="text-sm font-semibold text-rose-800">{ATTENTION_REASON_LABEL[r.attention.reason]}</p>
-          <p className="mt-0.5 text-xs text-rose-700">{r.attention.detail}</p>
-          <p className="mt-1.5 text-xs text-rose-800">
+        <div className="rounded-xl bg-danger-50 px-4 py-3 ring-1 ring-danger-100">
+          <p className="text-sm font-semibold text-danger-800">{ATTENTION_REASON_LABEL[r.attention.reason]}</p>
+          <p className="mt-0.5 text-xs text-danger-700">{r.attention.detail}</p>
+          <p className="mt-1.5 text-xs text-danger-800">
             <strong>Do:</strong> {ATTENTION_REASON_ACTION[r.attention.reason]}
           </p>
         </div>
@@ -1275,8 +1275,8 @@ function OrderDetailView({ detail }: { detail: OrderDetail }) {
           }}
         />
       )}
-      {actionError && <p className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">{actionError}</p>}
-      {notice && <p className="rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-700">{notice}</p>}
+      {actionError && <p className="rounded-lg bg-danger-50 px-3 py-2 text-xs text-danger-700">{actionError}</p>}
+      {notice && <p className="rounded-lg bg-success-50 px-3 py-2 text-xs text-success-700">{notice}</p>}
 
       {r.attention && (
         <div className="flex gap-2">

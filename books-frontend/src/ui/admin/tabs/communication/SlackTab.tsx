@@ -145,7 +145,7 @@ export function SlackTab() {
                   </div>
                   <p className="mt-0.5 text-[11px] leading-relaxed text-ink-400">{meta.description}</p>
                   {meta.id === "admin_alert" && enabled === false && (
-                    <p className="mt-1 flex items-center gap-1 text-[11px] font-medium text-amber-600">
+                    <p className="mt-1 flex items-center gap-1 text-[11px] font-medium text-accent-600">
                       <AlertTriangle className="size-3" />
                       Operational alerts are off — you won&apos;t be pinged about failures.
                     </p>

@@ -56,7 +56,7 @@ const FUNNEL: { key: string; label: string; guideOnly?: boolean }[] = MILESTONES
 const ARM_TONE: Record<FlowArm, string> = {
   guide: "text-brand-600",
   legacy: "text-ink-700",
-  mixed: "text-amber-600",
+  mixed: "text-accent-600",
   unknown: "text-ink-400",
 };
 
@@ -72,7 +72,7 @@ export function FlowsAnalysis() {
 
   if (error && !report) {
     return (
-      <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+      <div className="flex items-center gap-2 rounded-lg border border-danger-200 bg-danger-50 p-4 text-sm text-danger-700">
         <AlertTriangle className="size-4 shrink-0" />
         <span className="flex-1">{error}</span>
         <Button variant="secondary" size="sm" onClick={() => void refresh()}>
@@ -120,12 +120,12 @@ export function FlowsAnalysis() {
         find them has already formed a view.
       */}
       {report.caveats.length > 0 && (
-        <div className="rounded-lg border border-amber-200 bg-amber-50 p-4">
-          <div className="mb-2 flex items-center gap-2 text-sm font-medium text-amber-900">
+        <div className="rounded-lg border border-accent-200 bg-accent-50 p-4">
+          <div className="mb-2 flex items-center gap-2 text-sm font-medium text-accent-900">
             <Info className="size-4" />
             Read this before the numbers
           </div>
-          <ul className="space-y-1.5 text-sm text-amber-800">
+          <ul className="space-y-1.5 text-sm text-accent-800">
             {report.caveats.map((caveat) => (
               <li key={caveat} className="flex gap-2">
                 <span aria-hidden className="select-none">

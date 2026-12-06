@@ -87,7 +87,7 @@ export function DeclineInvitePage({ code }: { code: string }) {
 
       {phase === "done" && (
         <>
-          <CheckCircle2 className="mb-3 size-10 text-emerald-500" />
+          <CheckCircle2 className="mb-3 size-10 text-success-500" />
           <h1 className="font-display text-2xl text-ink-800">You&apos;re opted out</h1>
           <p className="mt-2 text-sm text-ink-500">
             We won&apos;t send you invitation emails again. Thanks for letting us know.

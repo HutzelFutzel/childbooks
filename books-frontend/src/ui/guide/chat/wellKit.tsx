@@ -77,7 +77,7 @@ export const WellField = forwardRef<
   return (
     <label
       className={cn(
-        "flex items-center gap-1 rounded-xl bg-[#fffdf8] px-2.5 py-1.5 ring-1 ring-ink-900/12 transition",
+        "flex items-center gap-1 rounded-xl bg-paper-50 px-2.5 py-1.5 ring-1 ring-ink-900/12 transition",
         "shadow-[inset_0_1px_2px_rgba(20,22,58,0.05)] focus-within:bg-white focus-within:ring-2 focus-within:ring-magic-400 focus-within:shadow-[0_0_0_4px_rgba(167,139,250,0.18)]",
         boxClassName,
       )}
@@ -101,7 +101,7 @@ export function WellPanel({ className, children }: { className?: string; childre
   return (
     <div
       className={cn(
-        "w-full divide-y divide-ink-900/6 overflow-hidden rounded-xl bg-[#fbf8f2]/70 ring-1 ring-inset ring-amber-900/8",
+        "w-full divide-y divide-ink-900/6 overflow-hidden rounded-xl bg-paper-100/70 ring-1 ring-inset ring-accent-900/8",
         className,
       )}
     >
@@ -138,14 +138,14 @@ export const WellChip = forwardRef<
     >
       {leading}
       {children}
-      {done && <Check className={cn("size-3.5", pressed ? "text-magic-600" : "text-emerald-600")} aria-hidden />}
+      {done && <Check className={cn("size-3.5", pressed ? "text-magic-600" : "text-success-600")} aria-hidden />}
     </button>
   );
 });
 
 /** The paper-field look, for a textarea or a search box that can't use `WellField`. */
 export const WELL_FIELD_CLASS =
-  "rounded-xl bg-[#fffdf8] text-sm text-ink-900 ring-1 ring-ink-900/12 shadow-[inset_0_1px_2px_rgba(20,22,58,0.05)] outline-none transition placeholder:text-ink-400 focus:bg-white focus:ring-2 focus:ring-magic-400 focus:shadow-[0_0_0_4px_rgba(167,139,250,0.18)]";
+  "rounded-xl bg-paper-50 text-sm text-ink-900 ring-1 ring-ink-900/12 shadow-[inset_0_1px_2px_rgba(20,22,58,0.05)] outline-none transition placeholder:text-ink-400 focus:bg-white focus:ring-2 focus:ring-magic-400 focus:shadow-[0_0_0_4px_rgba(167,139,250,0.18)]";
 
 /**
  * One of a few answers that each need a line of explanation: a title over a
@@ -199,7 +199,7 @@ export function WellTile({
       {media && (
         <span
           className={cn(
-            "flex h-32 w-full shrink-0 items-center justify-center overflow-hidden border-b border-ink-900/6 bg-[#fbf8f2]",
+            "flex h-32 w-full shrink-0 items-center justify-center overflow-hidden border-b border-ink-900/6 bg-paper-100",
             mediaClassName,
           )}
         >
@@ -250,7 +250,7 @@ export function WellTileIcon({ pressed, children }: { pressed?: boolean; childre
     <span
       className={cn(
         "flex size-7 shrink-0 items-center justify-center rounded-lg ring-1 transition-colors",
-        pressed ? "bg-magic-600 text-white ring-magic-600" : "bg-[#fbf8f2] text-ink-500 ring-amber-900/8 group-enabled:group-hover:text-magic-600",
+        pressed ? "bg-magic-600 text-white ring-magic-600" : "bg-paper-100 text-ink-500 ring-accent-900/8 group-enabled:group-hover:text-magic-600",
       )}
     >
       {children}

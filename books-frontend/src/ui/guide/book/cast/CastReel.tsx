@@ -92,7 +92,7 @@ function ReelCard({
           data-reel-frame
           data-flip-id={castFlipId(member.id)}
           className={cn(
-            "relative block w-full overflow-hidden rounded-2xl bg-gradient-to-b from-[#f7f1e6] to-[#efe6d6] ring-1 transition-[box-shadow,outline-color] duration-300 group-focus-visible/reel:ring-2 group-focus-visible/reel:ring-ink-500",
+            "relative block w-full overflow-hidden rounded-2xl bg-gradient-to-b from-paper-200 to-paper-400 ring-1 transition-[box-shadow,outline-color] duration-300 group-focus-visible/reel:ring-2 group-focus-visible/reel:ring-ink-500",
             staged
               ? "shadow-[0_14px_30px_-16px_rgb(20_22_58/0.55)] ring-ink-900/10 outline-2 outline-offset-3 outline-ink-900"
               : "shadow-soft ring-ink-900/5 outline-2 outline-offset-3 outline-transparent",

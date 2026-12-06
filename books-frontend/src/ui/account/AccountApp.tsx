@@ -222,7 +222,7 @@ export default function AccountApp() {
         <main className="mx-auto flex min-h-[72vh] max-w-md flex-col items-center justify-center px-6 text-center">
           <div
             aria-hidden
-            className="w-24 -rotate-3 rounded-lg bg-white p-1.5 shadow-lifted ring-1 ring-[#ece4d6]"
+            className="w-24 -rotate-3 rounded-lg bg-white p-1.5 shadow-lifted ring-1 ring-paper-400"
           >
             <div className="flex aspect-[4/5] flex-col items-center justify-center rounded-[5px] border border-brand-300 outline outline-1 -outline-offset-4 outline-brand-200">
               <span className="text-[7.5px] font-semibold tracking-[0.2em] text-brand-700">EX LIBRIS</span>

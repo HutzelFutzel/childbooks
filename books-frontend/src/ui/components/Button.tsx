@@ -25,7 +25,7 @@ const VARIANTS: Record<Variant, string> = {
   ghost:
     "bg-transparent text-ink-600 hover:bg-ink-100 focus-visible:ring-brand-400",
   danger:
-    "bg-red-600 text-white shadow-soft hover:bg-red-700 focus-visible:ring-red-400",
+    "bg-danger-600 text-white shadow-soft hover:bg-danger-700 focus-visible:ring-danger-400",
   subtle:
     "bg-brand-50 text-brand-700 hover:bg-brand-100 focus-visible:ring-brand-400",
   /** Reserved for AI-generation CTAs — the fixed violet "magic is happening" hue. */

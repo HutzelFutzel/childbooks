@@ -148,11 +148,11 @@ export function OrdersContent() {
 }
 
 const PAYMENT_STATUS: Record<PaymentStatus, { label: string; badge: string }> = {
-  pending: { label: "Pending", badge: "bg-amber-100 text-amber-700" },
-  paid: { label: "Paid", badge: "bg-emerald-100 text-emerald-700" },
-  failed: { label: "Failed", badge: "bg-rose-100 text-rose-700" },
+  pending: { label: "Pending", badge: "bg-accent-100 text-accent-700" },
+  paid: { label: "Paid", badge: "bg-success-100 text-success-700" },
+  failed: { label: "Failed", badge: "bg-danger-100 text-danger-700" },
   refunded: { label: "Refunded", badge: "bg-ink-100 text-ink-600" },
-  partially_refunded: { label: "Partly refunded", badge: "bg-sky-100 text-sky-700" },
+  partially_refunded: { label: "Partly refunded", badge: "bg-info-100 text-info-700" },
 };
 
 function PaymentCard({ payment }: { payment: UserPaymentRecord }) {
@@ -241,7 +241,7 @@ function PaymentCard({ payment }: { payment: UserPaymentRecord }) {
         />
       )}
 
-      {reorderError && <p className="mt-2 text-xs text-rose-600">{reorderError}</p>}
+      {reorderError && <p className="mt-2 text-xs text-danger-600">{reorderError}</p>}
 
       {(hasInvoiceDocument(payment) || canReorder) && (
         <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -263,10 +263,10 @@ function PaymentCard({ payment }: { payment: UserPaymentRecord }) {
 }
 
 const FULFILLMENT_TONE: Record<"info" | "success" | "warning" | "danger", string> = {
-  info: "border-sky-200 bg-sky-50 text-sky-800",
-  success: "border-emerald-200 bg-emerald-50 text-emerald-800",
-  warning: "border-amber-200 bg-amber-50 text-amber-800",
-  danger: "border-rose-200 bg-rose-50 text-rose-800",
+  info: "border-info-200 bg-info-50 text-info-800",
+  success: "border-success-200 bg-success-50 text-success-800",
+  warning: "border-accent-200 bg-accent-50 text-accent-800",
+  danger: "border-danger-200 bg-danger-50 text-danger-800",
 };
 
 /** One paid order's progress towards the press, in the customer's words. */
@@ -318,7 +318,7 @@ function OrderCard({
     <div
       className={cn(
         "rounded-2xl border bg-white p-4",
-        needsAttention ? "border-amber-200" : "border-ink-100",
+        needsAttention ? "border-accent-200" : "border-ink-100",
       )}
     >
       <div className="flex items-start justify-between gap-3">
@@ -348,8 +348,8 @@ function OrderCard({
           className={cn(
             "mt-3 flex items-start gap-2 rounded-xl border px-3 py-2 text-xs",
             order.stage === "error" || order.stage === "cancelled"
-              ? "border-rose-200 bg-rose-50 text-rose-800"
-              : "border-amber-200 bg-amber-50 text-amber-800",
+              ? "border-danger-200 bg-danger-50 text-danger-800"
+              : "border-accent-200 bg-accent-50 text-accent-800",
           )}
         >
           <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
@@ -452,12 +452,12 @@ function OrderCard({
 
 function StageDot({ stage }: { stage: OrderStage }) {
   if (stage === "complete")
-    return <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-emerald-500" />;
+    return <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-success-500" />;
   if (stage === "error" || stage === "cancelled")
-    return <XCircle className="mt-0.5 size-3.5 shrink-0 text-rose-500" />;
+    return <XCircle className="mt-0.5 size-3.5 shrink-0 text-danger-500" />;
   if (stage === "onHold")
-    return <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-amber-500" />;
-  return <span className="mt-1 size-2 shrink-0 rounded-full bg-sky-400" />;
+    return <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-accent-500" />;
+  return <span className="mt-1 size-2 shrink-0 rounded-full bg-info-400" />;
 }
 
 /** Toolbar trigger: opens the orders dialog. Shows a dot when any need attention. */
@@ -476,7 +476,7 @@ export function OrdersButton() {
           <span className="relative">
             <Package className="size-4" />
             {needsAttention && (
-              <span className="absolute -right-1 -top-1 size-2 rounded-full bg-amber-500 ring-2 ring-white" />
+              <span className="absolute -right-1 -top-1 size-2 rounded-full bg-accent-500 ring-2 ring-white" />
             )}
           </span>
         }

@@ -7,8 +7,8 @@ const TONES: Record<Tone, string> = {
   brand: "bg-brand-50 text-brand-700 ring-brand-100",
   accent: "bg-accent-50 text-accent-600 ring-accent-100",
   neutral: "bg-ink-100 text-ink-600 ring-ink-200",
-  success: "bg-emerald-50 text-emerald-700 ring-emerald-100",
-  danger: "bg-red-50 text-red-700 ring-red-100",
+  success: "bg-success-50 text-success-700 ring-success-100",
+  danger: "bg-danger-50 text-danger-700 ring-danger-100",
   /** Reserved for AI/spark chips — the fixed violet "magic" hue. */
   magic: "bg-magic-100 text-magic-700 ring-magic-300/50",
 };

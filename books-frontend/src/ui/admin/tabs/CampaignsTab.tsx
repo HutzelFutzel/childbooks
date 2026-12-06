@@ -292,8 +292,8 @@ export function CampaignsTab() {
 
 const STATUS_DOT: Record<CampaignStatus, string> = {
   draft: "bg-ink-300",
-  active: "bg-emerald-500",
-  paused: "bg-amber-500",
+  active: "bg-success-500",
+  paused: "bg-accent-500",
   ended: "bg-ink-200",
 };
 

@@ -265,7 +265,7 @@ function VersionRow({
           onClick={() => void choosePictureVersion(target, version.id)}
           aria-label={version.current ? t("versionInBook", { n: version.number }) : t("useVersion", { n: version.number })}
           className={cn(
-            "group/v relative shrink-0 overflow-hidden rounded-lg bg-[#efe6d6] shadow-[0_8px_20px_-10px_rgb(20_22_58/0.45)] ring-2 transition focus-visible:outline-none focus-visible:ring-ink-500 disabled:cursor-default",
+            "group/v relative shrink-0 overflow-hidden rounded-lg bg-paper-400 shadow-[0_8px_20px_-10px_rgb(20_22_58/0.45)] ring-2 transition focus-visible:outline-none focus-visible:ring-ink-500 disabled:cursor-default",
             version.current ? "ring-magic-500" : "ring-white hover:-translate-y-0.5 hover:ring-ink-200",
           )}
           style={{ width, aspectRatio: aspect }}

@@ -658,7 +658,7 @@ function PageBudgetHint({
       {structure.minWords}–{structure.maxWords} words at ~{density.targetWordsPerPage} per page
       works out to <span className="font-medium text-ink-600">{low}–{high} pages</span>.
       {!agrees && (
-        <span className="text-amber-700">
+        <span className="text-accent-700">
           {" "}
           That doesn&rsquo;t overlap the {density.minPages}–{density.maxPages} above, so one of the
           two will always be missed.
@@ -1047,9 +1047,9 @@ export function AudienceTab() {
           )}
 
           {profileIssues.length > 0 && (
-            <ul className="space-y-1 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5">
+            <ul className="space-y-1 rounded-lg border border-accent-200 bg-accent-50 px-3 py-2.5">
               {profileIssues.map((issue, i) => (
-                <li key={i} className="text-[11px] leading-relaxed text-amber-800">
+                <li key={i} className="text-[11px] leading-relaxed text-accent-800">
                   {issue.message}
                 </li>
               ))}
@@ -1095,7 +1095,7 @@ export function AudienceTab() {
                   />
                 </SectionGate>
               ) : (
-                <p className="rounded-lg border border-amber-200/80 bg-amber-50/70 px-3 py-2 text-xs leading-relaxed text-amber-800">
+                <p className="rounded-lg border border-accent-200/80 bg-accent-50/70 px-3 py-2 text-xs leading-relaxed text-accent-800">
                   Save this new age band first, then configure its Story Craft choices here.
                 </p>
               ))}

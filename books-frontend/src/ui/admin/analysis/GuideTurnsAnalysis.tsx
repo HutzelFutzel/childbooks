@@ -140,10 +140,10 @@ export function GuideTurnsAnalysis({ uid }: { uid?: string } = {}) {
                 <span className="shrink-0 text-[11px] tabular-nums text-ink-400">{Math.round(row.confidence * 100)}%</span>
               </div>
               {(row.refused?.length ?? 0) > 0 && (
-                <p className="mt-1 text-xs text-red-600">{row.refused!.map((item) => `${item.slot}: ${item.reason}`).join(" · ")}</p>
+                <p className="mt-1 text-xs text-danger-600">{row.refused!.map((item) => `${item.slot}: ${item.reason}`).join(" · ")}</p>
               )}
               {row.outcome?.admittedFailure && (
-                <p className="mt-1 text-xs text-amber-700">Read as an answer or a revision, but nothing was written.</p>
+                <p className="mt-1 text-xs text-accent-700">Read as an answer or a revision, but nothing was written.</p>
               )}
               <div className="mt-2 flex gap-2">
                 <Button size="sm" variant="secondary" onClick={() => void dryRun(row)}>

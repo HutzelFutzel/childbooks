@@ -116,7 +116,7 @@ export function CastPicker({
         <Users className="size-3.5 shrink-0 text-ink-400" />
         <span className="min-w-0 flex-1 text-xs font-semibold text-ink-700">{label}</span>
         {artMismatch && (
-          <span className="size-1.5 shrink-0 rounded-full bg-amber-400" title="Picture out of date" />
+          <span className="size-1.5 shrink-0 rounded-full bg-accent-400" title="Picture out of date" />
         )}
         <span className="rounded-full bg-ink-100 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-ink-600">
           {activeIds.length}
@@ -198,7 +198,7 @@ function PortraitChip({
           className={cn(
             "flex size-12 items-center justify-center overflow-hidden rounded-full bg-ink-100",
             active ? "ring-2 ring-brand-500 ring-offset-2 ring-offset-brand-50" : "opacity-55 grayscale",
-            lookStale && active && "ring-amber-500",
+            lookStale && active && "ring-accent-500",
           )}
         >
           {url ? (
@@ -212,7 +212,7 @@ function PortraitChip({
           )}
         </span>
         {lookStale && active && (
-          <span className="absolute -right-0.5 -top-0.5 size-2.5 rounded-full bg-amber-400 ring-2 ring-white" />
+          <span className="absolute -right-0.5 -top-0.5 size-2.5 rounded-full bg-accent-400 ring-2 ring-white" />
         )}
         {isPlace && (
           <span className="absolute -bottom-0.5 -right-0.5 flex size-4 items-center justify-center rounded-full bg-white shadow-sm ring-1 ring-ink-100">

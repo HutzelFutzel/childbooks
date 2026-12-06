@@ -164,7 +164,7 @@ export function ProjectUsers() {
                       </button>
                     </div>
                     <div className="text-[10px] text-ink-400">
-                      {u.ordered > 0 && <span className="text-emerald-600">{u.ordered} ordered</span>}
+                      {u.ordered > 0 && <span className="text-success-600">{u.ordered} ordered</span>}
                       {u.ordered > 0 && u.stalled > 0 && " · "}
                       {u.stalled > 0 && <span>{u.stalled} never rendered</span>}
                       {u.medianTimeToFirstImageMs > 0 && (
@@ -189,12 +189,12 @@ export function ProjectUsers() {
                   </td>
                   <td
                     className={`px-4 py-2.5 text-right tabular-nums ${
-                      reworkRate(u) > 0.5 ? "text-amber-600" : "text-ink-600"
+                      reworkRate(u) > 0.5 ? "text-accent-600" : "text-ink-600"
                     }`}
                   >
                     {fmtPct(reworkRate(u))}
                     {u.failureRate > 0 && (
-                      <div className="text-[10px] text-red-500">{fmtPct(u.failureRate)} failed</div>
+                      <div className="text-[10px] text-danger-500">{fmtPct(u.failureRate)} failed</div>
                     )}
                   </td>
                   <td className="px-4 py-2.5 text-right tabular-nums text-ink-700">
@@ -213,7 +213,7 @@ export function ProjectUsers() {
                   </td>
                   <td
                     className={`px-4 py-2.5 text-right tabular-nums font-medium ${
-                      u.netUsd >= 0 ? "text-emerald-600" : "text-red-600"
+                      u.netUsd >= 0 ? "text-success-600" : "text-danger-600"
                     }`}
                   >
                     {fmtUsd(u.netUsd)}

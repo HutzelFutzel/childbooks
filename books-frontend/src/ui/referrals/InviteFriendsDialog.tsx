@@ -158,14 +158,14 @@ export function InviteFriendsContent({ active = true }: { active?: boolean }) {
                     </Button>
                   </div>
                   {tooMany && (
-                    <p className="text-xs text-red-600">
+                    <p className="text-xs text-danger-600">
                       Up to {MAX_RECIPIENTS} addresses at a time, please.
                     </p>
                   )}
                   {results && <SendResults results={results} />}
                 </>
               ) : (
-                <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                <p className="rounded-xl bg-accent-50 px-3 py-2 text-xs text-accent-800">
                   {overview.cannotInviteReason ?? "Invitations aren't available for your account yet."}
                 </p>
               )}
@@ -234,7 +234,7 @@ function Offer({ overview }: { overview: ReferralOverview }) {
     );
   }
   return (
-    <div className="rounded-2xl bg-linear-to-br from-brand-50 to-emerald-50 p-4">
+    <div className="rounded-2xl bg-linear-to-br from-brand-50 to-success-50 p-4">
       <h3 className="text-base font-semibold text-ink-800">{overview.headline}</h3>
       <p className="mt-1 text-sm text-ink-600">{overview.subline}</p>
       <div className="mt-3 grid gap-2 sm:grid-cols-2">
@@ -286,9 +286,9 @@ function SendResults({ results }: { results: SendResult[] }) {
         return (
           <li key={`${r.email}_${r.outcome}`} className="flex items-center gap-2 text-xs">
             {copy.tone === "ok" ? (
-              <Check className="size-3.5 shrink-0 text-emerald-600" />
+              <Check className="size-3.5 shrink-0 text-success-600" />
             ) : (
-              <X className={cn("size-3.5 shrink-0", copy.tone === "bad" ? "text-red-500" : "text-amber-500")} />
+              <X className={cn("size-3.5 shrink-0", copy.tone === "bad" ? "text-danger-500" : "text-accent-500")} />
             )}
             <span className="truncate text-ink-700">{r.email}</span>
             <span className="text-ink-400">— {copy.text}</span>
@@ -333,9 +333,9 @@ function InvitationRow({ invitation }: { invitation: InvitationView }) {
           className={cn(
             "shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide",
             invitation.status === "accepted"
-              ? "bg-emerald-50 text-emerald-700"
+              ? "bg-success-50 text-success-700"
               : invitation.status === "pending"
-                ? "bg-amber-50 text-amber-700"
+                ? "bg-accent-50 text-accent-700"
                 : "bg-ink-100 text-ink-500",
           )}
         >
@@ -347,7 +347,7 @@ function InvitationRow({ invitation }: { invitation: InvitationView }) {
           {steps.map((s) => (
             <li
               key={s.label}
-              className={cn("flex items-center gap-1 text-[11px]", s.done ? "text-emerald-700" : "text-ink-400")}
+              className={cn("flex items-center gap-1 text-[11px]", s.done ? "text-success-700" : "text-ink-400")}
             >
               {s.done ? <CheckCircle2 className="size-3" /> : <Clock className="size-3" />}
               {s.label}

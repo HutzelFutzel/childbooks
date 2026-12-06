@@ -18,9 +18,9 @@ import { useGuideT } from "../intl";
 import { WellButton } from "./wellKit";
 
 const VERDICTS = {
-  good: { icon: CheckCircle2, edge: "from-emerald-300 to-emerald-500", badge: "bg-emerald-50 text-emerald-600 ring-emerald-900/10" },
-  minor: { icon: Lightbulb, edge: "from-amber-300 to-amber-500", badge: "bg-amber-50 text-amber-600 ring-amber-900/10" },
-  mismatch: { icon: Feather, edge: "from-sky-300 to-sky-500", badge: "bg-sky-50 text-sky-600 ring-sky-900/10" },
+  good: { icon: CheckCircle2, edge: "from-success-300 to-success-500", badge: "bg-success-50 text-success-600 ring-success-900/10" },
+  minor: { icon: Lightbulb, edge: "from-accent-300 to-accent-500", badge: "bg-accent-50 text-accent-600 ring-accent-900/10" },
+  mismatch: { icon: Feather, edge: "from-info-300 to-info-500", badge: "bg-info-50 text-info-600 ring-info-900/10" },
 } as const;
 
 export function StoryFitCard({
@@ -69,7 +69,7 @@ export function StoryFitCard({
               {fit.dimensions.length > 0 && (
                 <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                   {fit.dimensions.map((d) => (
-                    <span key={d.label} className="rounded-full bg-[#fbf8f2] px-2 py-0.5 text-[11px] font-medium text-ink-700 ring-1 ring-inset ring-amber-900/8">
+                    <span key={d.label} className="rounded-full bg-paper-100 px-2 py-0.5 text-[11px] font-medium text-ink-700 ring-1 ring-inset ring-accent-900/8">
                       {d.label}: {d.fit === "lighter" ? t("lighterThanUsual") : t("richerThanUsual")}
                     </span>
                   ))}

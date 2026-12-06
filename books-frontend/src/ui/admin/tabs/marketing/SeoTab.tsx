@@ -147,7 +147,7 @@ export function SeoTab() {
             <Input
               value={draft.titleDefault}
               onChange={(e) => set({ titleDefault: e.target.value })}
-              className={titleLen > TITLE_MAX ? "ring-amber-400" : undefined}
+              className={titleLen > TITLE_MAX ? "ring-accent-400" : undefined}
             />
           </div>
         </Field>
@@ -175,7 +175,7 @@ export function SeoTab() {
             rows={3}
             value={draft.description}
             onChange={(e) => set({ description: e.target.value })}
-            className={descLen > DESC_MAX ? "ring-amber-400" : undefined}
+            className={descLen > DESC_MAX ? "ring-accent-400" : undefined}
           />
         </Field>
 

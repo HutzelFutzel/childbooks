@@ -106,7 +106,7 @@ export function PanelRow({
   const className = cn(
     "group/row flex min-h-10 w-full items-center gap-3 rounded-[10px] px-2.5 py-2 text-left font-display text-[14px] font-medium tracking-[-0.005em] transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink-900",
     tone === "danger"
-      ? "text-ink-600 hover:bg-rose-50 hover:text-rose-700"
+      ? "text-ink-600 hover:bg-danger-50 hover:text-danger-700"
       : tone === "strong"
         ? "text-ink-900 hover:bg-ink-900/[0.05]"
         : "text-ink-700 hover:bg-ink-900/[0.05] hover:text-ink-900",
@@ -117,7 +117,7 @@ export function PanelRow({
         aria-hidden
         className={cn(
           "flex size-4 shrink-0 items-center justify-center [&_svg]:size-4",
-          tone === "danger" ? "text-ink-400 group-hover/row:text-rose-600" : "text-ink-400 group-hover/row:text-ink-700",
+          tone === "danger" ? "text-ink-400 group-hover/row:text-danger-600" : "text-ink-400 group-hover/row:text-ink-700",
         )}
       >
         {icon}

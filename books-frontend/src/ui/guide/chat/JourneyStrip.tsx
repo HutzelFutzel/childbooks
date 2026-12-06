@@ -116,7 +116,7 @@ export function JourneyStrip({
         <span
           ref={fill}
           aria-hidden
-          className="absolute top-[5px] left-[10%] h-0.5 max-w-[80%] rounded-full bg-linear-to-r from-amber-300 to-magic-400"
+          className="absolute top-[5px] left-[10%] h-0.5 max-w-[80%] rounded-full bg-linear-to-r from-accent-300 to-magic-400"
           style={{ width: 0 }}
         />
         {CHAPTERS.map((chapter, index) => {
@@ -135,7 +135,7 @@ export function JourneyStrip({
                 aria-hidden
                 className={cn(
                   "relative z-[1] flex size-3 items-center justify-center rounded-full transition-colors duration-500",
-                  done && "bg-amber-400 text-white",
+                  done && "bg-accent-400 text-white",
                   now && "bg-white ring-2 ring-magic-500",
                   !done && !now && "bg-white ring-1 ring-ink-900/15",
                 )}

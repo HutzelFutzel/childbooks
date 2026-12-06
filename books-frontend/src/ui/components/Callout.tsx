@@ -18,18 +18,18 @@ const TONES: Record<CalloutTone, { wrap: string; icon: string; defaultIcon: Luci
     defaultIcon: Info,
   },
   success: {
-    wrap: "border-emerald-200 bg-emerald-50 text-emerald-800",
-    icon: "text-emerald-500",
+    wrap: "border-success-200 bg-success-50 text-success-800",
+    icon: "text-success-500",
     defaultIcon: CheckCircle2,
   },
   warning: {
-    wrap: "border-amber-200 bg-amber-50 text-amber-800",
-    icon: "text-amber-500",
+    wrap: "border-accent-200 bg-accent-50 text-accent-800",
+    icon: "text-accent-500",
     defaultIcon: AlertTriangle,
   },
   danger: {
-    wrap: "border-red-200 bg-red-50 text-red-800",
-    icon: "text-red-500",
+    wrap: "border-danger-200 bg-danger-50 text-danger-800",
+    icon: "text-danger-500",
     defaultIcon: XCircle,
   },
   brand: {

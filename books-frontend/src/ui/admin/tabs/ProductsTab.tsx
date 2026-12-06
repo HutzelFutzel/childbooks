@@ -591,13 +591,13 @@ export function ProductsTab() {
                           {p.provider.sku ? specSummary(p) : "no SKU yet"}
                         </span>
                         {offTarget && (
-                          <span className="block truncate text-[10px] font-medium text-amber-700">
+                          <span className="block truncate text-[10px] font-medium text-accent-700">
                             Prices off target margin
                           </span>
                         )}
                       </span>
                       {errCount > 0 ? (
-                        <span className="shrink-0 text-xs font-medium text-red-600">{errCount}</span>
+                        <span className="shrink-0 text-xs font-medium text-danger-600">{errCount}</span>
                       ) : (
                         <span className={cn("shrink-0 text-xs", status.className)}>{status.label}</span>
                       )}
@@ -691,8 +691,8 @@ function productStatus(
   status: ProductDefinition["status"],
   offerable: boolean,
 ): { label: string; className: string } {
-  if (status === "active" && offerable) return { label: "Live", className: "text-emerald-700" };
-  if (status === "active") return { label: "Blocked", className: "text-amber-700" };
+  if (status === "active" && offerable) return { label: "Live", className: "text-success-700" };
+  if (status === "active") return { label: "Blocked", className: "text-accent-700" };
   if (status === "retired") return { label: "Retired", className: "text-ink-400" };
   return { label: "Draft", className: "text-ink-400" };
 }
@@ -716,7 +716,7 @@ function ValidationBanner({ issues }: { issues: ProductIssue[] }) {
   return (
     <div className="space-y-1.5">
       {errors.length > 0 && (
-        <div className="space-y-1 rounded-lg bg-red-50 p-2.5 text-xs text-red-700 ring-1 ring-inset ring-red-200">
+        <div className="space-y-1 rounded-lg bg-danger-50 p-2.5 text-xs text-danger-700 ring-1 ring-inset ring-danger-200">
           <div className="flex items-center gap-1.5 font-semibold">
             <AlertTriangle className="size-4" /> {errors.length} error{errors.length === 1 ? "" : "s"} —{" "}
             {actionable === errors.length
@@ -727,14 +727,14 @@ function ValidationBanner({ issues }: { issues: ProductIssue[] }) {
             {errors.map((e, i) => (
               <li key={i}>
                 {e.message}
-                {e.fix && <span className="mt-0.5 block text-[11px] text-red-500">{FIX_HINTS[e.fix]}</span>}
+                {e.fix && <span className="mt-0.5 block text-[11px] text-danger-500">{FIX_HINTS[e.fix]}</span>}
               </li>
             ))}
           </ul>
         </div>
       )}
       {warnings.length > 0 && (
-        <div className="space-y-1 rounded-lg bg-amber-50 p-2.5 text-xs text-amber-700 ring-1 ring-inset ring-amber-200">
+        <div className="space-y-1 rounded-lg bg-accent-50 p-2.5 text-xs text-accent-700 ring-1 ring-inset ring-accent-200">
           <div className="flex items-center gap-1.5 font-semibold">
             <AlertTriangle className="size-4" /> {warnings.length} warning{warnings.length === 1 ? "" : "s"}
           </div>
@@ -836,7 +836,7 @@ function ReadinessChecklist({
 
   if (remaining.length === 0) {
     return (
-      <p className="flex items-center gap-2 rounded-xl bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800 ring-1 ring-inset ring-emerald-100">
+      <p className="flex items-center gap-2 rounded-xl bg-success-50 px-4 py-2.5 text-sm text-success-800 ring-1 ring-inset ring-success-100">
         <Check className="size-4 shrink-0" />
         Ready to sell — verified, costed, priced and switched on.
       </p>
@@ -854,7 +854,7 @@ function ReadinessChecklist({
             <span
               className={cn(
                 "flex size-5 shrink-0 items-center justify-center rounded-full",
-                s.done ? "bg-emerald-100 text-emerald-700" : "bg-ink-100 text-ink-300",
+                s.done ? "bg-success-100 text-success-700" : "bg-ink-100 text-ink-300",
               )}
             >
               {s.done ? <Check className="size-3" /> : <Circle className="size-2" />}
@@ -1268,7 +1268,7 @@ function SkuBuilder({ product, update }: { product: ProductDefinition; update: U
             )}
           </div>
           {entry && (
-            <p className={cn("text-xs", entry.ok ? "text-emerald-700" : "text-red-600")}>
+            <p className={cn("text-xs", entry.ok ? "text-success-700" : "text-danger-600")}>
               {entry.ok
                 ? `Exists in ${entry.env}${entry.pages ? ` · ${entry.pages.min}–${entry.pages.max} pages` : ""}${
                     entry.unitCost ? ` · from ${entry.unitCost.toFixed(2)} ${entry.currency}/book` : ""
@@ -1477,7 +1477,7 @@ function CalibrationRuns({
                 {r.before.basePerUnit.toFixed(2)} → {r.after.basePerUnit.toFixed(2)} + {r.after.perPage.toFixed(3)}/pg
               </span>
             ) : (
-              <span className={`shrink-0 ${r.throttled ? "text-amber-700" : "text-red-600"}`} title={r.message}>
+              <span className={`shrink-0 ${r.throttled ? "text-accent-700" : "text-danger-600"}`} title={r.message}>
                 {/* Throttled isn't failed. Colouring it red sends the admin
                     looking for a misconfiguration that doesn't exist. */}
                 {r.throttled ? "rate-limited" : "failed"}
@@ -1485,7 +1485,7 @@ function CalibrationRuns({
             )}
           </div>
           {r.ok && r.variants && r.variants.measured < r.variants.offered && (
-            <p className="text-[10px] text-amber-700">
+            <p className="text-[10px] text-accent-700">
               Only {r.variants.measured} of {r.variants.offered} variants priced
               {r.variantsThrottled
                 ? ` — ${r.variantsThrottled} of the rest were rate-limited, not unavailable. Re-run to price them.`
@@ -1494,9 +1494,9 @@ function CalibrationRuns({
           )}
           {/* A cost fit that worked while shipping didn't still leaves a
               passthrough product unsellable, so it can't be reported as green. */}
-          {r.shippingMessage && <p className="text-[10px] text-amber-700">{r.shippingMessage}</p>}
+          {r.shippingMessage && <p className="text-[10px] text-accent-700">{r.shippingMessage}</p>}
           {!r.ok && r.message && (
-            <p className={`text-[10px] ${r.throttled ? "text-amber-700" : "text-red-500"}`}>{r.message}</p>
+            <p className={`text-[10px] ${r.throttled ? "text-accent-700" : "text-danger-500"}`}>{r.message}</p>
           )}
         </div>
       ))}
@@ -1570,14 +1570,14 @@ function VerificationPanel({
                   {!record ? (
                     "Never verified."
                   ) : !record.ok ? (
-                    <span className="text-red-600">Rejected: {record.error ?? "unknown reason"}</span>
+                    <span className="text-danger-600">Rejected: {record.error ?? "unknown reason"}</span>
                   ) : !covers ? (
-                    <span className="text-amber-700">
+                    <span className="text-accent-700">
                       Verified for {record.pages.min}–{record.pages.max} pages, but this product allows{" "}
                       {product.conditions.pages.min}–{product.conditions.pages.max}. Re-verify.
                     </span>
                   ) : (
-                    <span className="text-emerald-700">
+                    <span className="text-success-700">
                       Verified {record.pages.min}–{record.pages.max} pages on{" "}
                       {new Date(record.at).toLocaleDateString()}.
                     </span>
@@ -1919,7 +1919,7 @@ function ShippingSection({
       }
     >
       {offered.length === 0 && (
-        <p className="text-[11px] text-red-600">
+        <p className="text-[11px] text-danger-600">
           No shipping speeds are on sale — nothing in the catalog can be ordered anywhere.
         </p>
       )}
@@ -2024,13 +2024,13 @@ function DestinationOverrideSection({
                     </span>
                   </label>
                   {on && measured.length === 0 && (
-                    <span className="text-[11px] text-amber-700">
+                    <span className="text-[11px] text-accent-700">
                       No shipping measured — orders here need a live quote and are refused if one
                       can&apos;t be fetched.
                     </span>
                   )}
                   {on && measured.length > 0 && priced === 0 && (
-                    <span className="text-[11px] text-red-600">
+                    <span className="text-[11px] text-danger-600">
                       The printer quotes no speed here — orders will fail.
                     </span>
                   )}
@@ -2044,7 +2044,7 @@ function DestinationOverrideSection({
             })}
           </div>
           {selected.length === 0 && (
-            <p className="text-[11px] text-red-600">
+            <p className="text-[11px] text-danger-600">
               No markets selected — this product can&apos;t be ordered anywhere.
             </p>
           )}

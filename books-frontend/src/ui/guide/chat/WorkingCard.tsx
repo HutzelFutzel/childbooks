@@ -107,7 +107,7 @@ export function WorkingCard({ activity }: { activity: GuideActivity }) {
 /** A page with lines being written onto it. */
 function SketchLines() {
   return (
-    <div className="space-y-2 rounded-lg bg-[#fbf8f2] px-3 py-3 ring-1 ring-inset ring-amber-900/8">
+    <div className="space-y-2 rounded-lg bg-paper-100 px-3 py-3 ring-1 ring-inset ring-accent-900/8">
       {["w-[92%]", "w-[78%]", "w-[86%]", "w-[54%]"].map((width, i) => (
         <span key={i} className={cn("block h-1.5", width)}>
           <span data-line className="block h-full rounded-full bg-ink-900/12" />
@@ -125,11 +125,11 @@ function SketchPages() {
         <span
           key={i}
           data-page
-          className="relative aspect-[4/5] w-full max-w-14 overflow-hidden rounded-[4px] bg-[#fbf8f2] ring-1 ring-inset ring-amber-900/10"
+          className="relative aspect-[4/5] w-full max-w-14 overflow-hidden rounded-[4px] bg-paper-100 ring-1 ring-inset ring-accent-900/10"
         >
           <span
             data-page-fill
-            className="absolute inset-x-1.5 top-1.5 bottom-3 rounded-[2px] bg-linear-to-b from-amber-100 to-magic-100"
+            className="absolute inset-x-1.5 top-1.5 bottom-3 rounded-[2px] bg-linear-to-b from-accent-100 to-magic-100"
           />
           <span className="absolute inset-x-2 bottom-1.5 h-0.5 rounded-full bg-ink-900/10" />
         </span>
@@ -141,7 +141,7 @@ function SketchPages() {
 /** A page being read, a soft band moving down it. */
 function SketchScan() {
   return (
-    <div className="relative h-14 overflow-hidden rounded-lg bg-[#fbf8f2] px-3 py-2.5 ring-1 ring-inset ring-amber-900/8">
+    <div className="relative h-14 overflow-hidden rounded-lg bg-paper-100 px-3 py-2.5 ring-1 ring-inset ring-accent-900/8">
       <div className="space-y-2">
         {["w-[88%]", "w-[72%]", "w-[80%]"].map((width, i) => (
           <span key={i} className={cn("block h-1.5 rounded-full bg-ink-900/10", width)} />

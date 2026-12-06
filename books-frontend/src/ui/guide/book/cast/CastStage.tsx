@@ -169,7 +169,7 @@ export function CastStage({
           aria-hidden
           className={cn(
             "pointer-events-none absolute -inset-10 -z-10 rounded-full blur-3xl transition-colors duration-700",
-            linked ? "bg-magic-300/45" : "bg-[#f3e6cf]/70",
+            linked ? "bg-magic-300/45" : "bg-paper-400/70",
           )}
         />
         <div data-stage-frame data-flip-id={castFlipId(member.id)} className="relative">
@@ -181,7 +181,7 @@ export function CastStage({
             disabled={!url}
             aria-label={url ? t("enlarge", { name }) : name || t("name")}
             className={cn(
-              "group/portrait relative block w-full overflow-hidden bg-gradient-to-b from-[#f7f1e6] to-[#efe6d6] shadow-[0_30px_60px_-28px_rgb(20_22_58/0.45),0_2px_6px_rgb(20_22_58/0.06)] ring-1 ring-ink-900/5 transition-shadow duration-500 will-change-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-500 disabled:cursor-default",
+              "group/portrait relative block w-full overflow-hidden bg-gradient-to-b from-paper-200 to-paper-400 shadow-[0_30px_60px_-28px_rgb(20_22_58/0.45),0_2px_6px_rgb(20_22_58/0.06)] ring-1 ring-ink-900/5 transition-shadow duration-500 will-change-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-500 disabled:cursor-default",
               url && "cursor-zoom-in",
             )}
             style={{ aspectRatio: PORTRAIT_ASPECT, borderRadius: RADIUS }}
@@ -308,7 +308,7 @@ export function CastStage({
           </div>
         )}
         {nameProblem && (
-          <p role="alert" className="text-sm text-amber-700">
+          <p role="alert" className="text-sm text-accent-700">
             {t(nameProblem === "busy" ? "nameBusy" : "nameTaken")}
           </p>
         )}
@@ -387,7 +387,7 @@ function PortraitPreview({ url, number, radius }: { url: string; number: number;
     <span
       ref={root}
       aria-hidden
-      className="pointer-events-none absolute inset-0 z-10 overflow-hidden bg-[#f3ecdf]"
+      className="pointer-events-none absolute inset-0 z-10 overflow-hidden bg-paper-300"
       style={{ borderRadius: radius }}
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}

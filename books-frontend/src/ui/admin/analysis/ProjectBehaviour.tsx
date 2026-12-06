@@ -292,7 +292,7 @@ function Rate({
       <div className="text-[11px] uppercase tracking-wide text-ink-400">{label}</div>
       <div
         className={`mt-0.5 text-lg font-semibold tabular-nums ${
-          tone === "bad" ? "text-amber-600" : "text-ink-900"
+          tone === "bad" ? "text-accent-600" : "text-ink-900"
         }`}
       >
         {value}

@@ -69,7 +69,7 @@ export function AssetDownloadModal() {
         ) : s.catalog ? (
           <>
             {s.catalog.notes.map((n) => (
-              <p key={n} className="text-xs text-amber-700">
+              <p key={n} className="text-xs text-accent-700">
                 {n}
               </p>
             ))}
@@ -103,14 +103,14 @@ export function AssetDownloadModal() {
                         <span className="flex flex-wrap items-center gap-2 font-medium text-ink-800">
                           {g.title}
                           {g.sensitive && items.length > 0 && (
-                            <span className="rounded-full bg-amber-50 px-1.5 py-px text-[10px] font-semibold text-amber-700 ring-1 ring-inset ring-amber-100">
+                            <span className="rounded-full bg-accent-50 px-1.5 py-px text-[10px] font-semibold text-accent-700 ring-1 ring-inset ring-accent-100">
                               real photos of people
                             </span>
                           )}
                         </span>
                         <span className="block text-xs text-ink-500">{g.description}</span>
                         {missing > 0 && (
-                          <span className="mt-0.5 block text-xs text-red-600">
+                          <span className="mt-0.5 block text-xs text-danger-600">
                             <AlertTriangle className="mr-1 inline size-3" />
                             {missing} referenced file(s) missing from storage
                           </span>
@@ -146,7 +146,7 @@ export function AssetDownloadModal() {
                               />
                               <span className="min-w-0 flex-1 truncate">{item.label}</span>
                               {item.exists === false ? (
-                                <span className="text-red-600">missing</span>
+                                <span className="text-danger-600">missing</span>
                               ) : (
                                 <span className="tabular-nums text-ink-400">{fmtBytes(item.bytes)}</span>
                               )}
@@ -188,8 +188,8 @@ export function AssetDownloadModal() {
           <Button variant="ghost" size="sm" disabled={busy || s.loading} leftIcon={<RefreshCw className="size-3.5" />} onClick={() => void s.load()}>
             Refresh list
           </Button>
-          {chosenBytes > 500 * 1024 * 1024 && <span className="text-xs text-amber-700">Large download: the ZIP is built in this browser tab.</span>}
-          {s.error && <span className="w-full text-xs text-red-600">{s.error}</span>}
+          {chosenBytes > 500 * 1024 * 1024 && <span className="text-xs text-accent-700">Large download: the ZIP is built in this browser tab.</span>}
+          {s.error && <span className="w-full text-xs text-danger-600">{s.error}</span>}
         </div>
       </div>
     </Modal>

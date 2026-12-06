@@ -39,7 +39,7 @@ export function Bookplate({ user, className }: { user: User; className?: string 
     <div className={cn("max-w-[15rem]", className)}>
       <div
         data-account-plate
-        className="-rotate-[1.5deg] rounded-xl bg-white p-1.5 shadow-[0_1px_2px_rgba(20,22,58,0.06),0_14px_30px_-16px_color-mix(in_srgb,var(--color-brand-600)_45%,transparent)] ring-1 ring-[#ece4d6]"
+        className="-rotate-[1.5deg] rounded-xl bg-white p-1.5 shadow-[0_1px_2px_rgba(20,22,58,0.06),0_14px_30px_-16px_color-mix(in_srgb,var(--color-brand-600)_45%,transparent)] ring-1 ring-paper-400"
       >
         <div className="rounded-lg border border-brand-300 px-4 py-3.5 text-center outline outline-1 -outline-offset-4 outline-brand-200">
           <p className="text-[9px] font-semibold tracking-[0.22em] text-brand-700 uppercase">

@@ -305,7 +305,7 @@ export function CustomCostsCard() {
                     <span
                       className={cn(
                         "rounded-full px-2 py-0.5 text-xs font-medium",
-                        c.active ? "bg-emerald-100 text-emerald-700" : "bg-ink-100 text-ink-500",
+                        c.active ? "bg-success-100 text-success-700" : "bg-ink-100 text-ink-500",
                       )}
                     >
                       {c.active ? "Active" : "Paused"}
@@ -327,7 +327,7 @@ export function CustomCostsCard() {
                           if (!window.confirm(`Delete "${c.title}"? Already-booked periods stay in the books.`)) return;
                           void remove(c.id).catch((err) => notify.error(err));
                         }}
-                        className="rounded-lg p-1.5 text-ink-400 hover:bg-rose-50 hover:text-rose-600"
+                        className="rounded-lg p-1.5 text-ink-400 hover:bg-danger-50 hover:text-danger-600"
                         aria-label={`Delete ${c.title}`}
                       >
                         <Trash2 className="size-4" />

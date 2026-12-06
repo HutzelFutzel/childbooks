@@ -79,8 +79,8 @@ const GRANT_GROUPS = Array.from(new Set(ALL_PERMISSION_KEYS.map(sectionOf))).map
 
 function RoleBadge({ role }: { role: AdminRole }) {
   const styles: Record<AdminRole, string> = {
-    t1: "bg-amber-100 text-amber-800",
-    t2: "bg-violet-100 text-violet-800",
+    t1: "bg-accent-100 text-accent-800",
+    t2: "bg-magic-100 text-magic-800",
     admin: "bg-ink-100 text-ink-600",
   };
   const Icon = role === "t1" ? Crown : role === "t2" ? ShieldCheck : Shield;
@@ -514,7 +514,7 @@ export function PermissionsTab() {
       </TabIntro>
 
       {viewAsUid && (
-        <div className="flex items-center justify-between gap-3 rounded-xl bg-amber-50 px-4 py-2.5 text-sm text-amber-800 ring-1 ring-amber-100">
+        <div className="flex items-center justify-between gap-3 rounded-xl bg-accent-50 px-4 py-2.5 text-sm text-accent-800 ring-1 ring-accent-100">
           <span className="flex items-center gap-2">
             <Eye className="size-4" />
             Previewing the dashboard as{" "}

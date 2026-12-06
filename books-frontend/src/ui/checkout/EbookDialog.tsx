@@ -363,7 +363,7 @@ export function EbookCheckout({
                     </span>
                   </div>
                 ) : (
-                  <p className="text-sm text-rose-600">{error ?? "Price unavailable."}</p>
+                  <p className="text-sm text-danger-600">{error ?? "Price unavailable."}</p>
                 )}
               </div>
 
@@ -377,7 +377,7 @@ export function EbookCheckout({
                   {priceQuote.lines.discounts
                     .filter((d) => d.amountMinor > 0)
                     .map((d, i) => (
-                      <div key={`${i}-${d.source}`} className="flex items-center justify-between text-emerald-700">
+                      <div key={`${i}-${d.source}`} className="flex items-center justify-between text-success-700">
                         <span>
                           {d.label}
                           {d.percentOff > 0 ? ` (${d.percentOff}%)` : ""}
@@ -389,17 +389,17 @@ export function EbookCheckout({
               )}
 
               {quote?.included && quote.planName && (
-                <p className="text-xs leading-relaxed text-emerald-700">
+                <p className="text-xs leading-relaxed text-success-700">
                   Included with your {quote.planName} plan.
                 </p>
               )}
               {quote && !quote.included && quote.planName && !(priceReady && priceQuote) && (
-                <p className="text-xs leading-relaxed text-emerald-700">
+                <p className="text-xs leading-relaxed text-success-700">
                   Your {quote.planName} member price is applied.
                 </p>
               )}
               {quote && quote.discountPct > 0 && !(priceReady && priceQuote) && (
-                <p className="text-xs leading-relaxed text-emerald-700">
+                <p className="text-xs leading-relaxed text-success-700">
                   Includes your {quote.discountPct}% printed-book owner discount.
                 </p>
               )}
@@ -452,7 +452,7 @@ export function EbookCheckout({
                   <Loader2 className="size-4 animate-spin" /> {status}
                 </div>
               )}
-              {error && quote && <p className="text-xs leading-relaxed text-rose-600">{error}</p>}
+              {error && quote && <p className="text-xs leading-relaxed text-danger-600">{error}</p>}
 
               {quote?.owned ? (
                 <Button

@@ -435,12 +435,12 @@ export function BusinessOverviewTab() {
                 badge={
                   orderAnalytics ? (
                     attentionCount > 0 ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-accent-100 px-2 py-0.5 text-[11px] font-semibold text-accent-800">
                         <AlertTriangle className="size-3" />
                         {attentionCount} need attention
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-success-50 px-2 py-0.5 text-[11px] font-medium text-success-700">
                         <CheckCircle2 className="size-3" />
                         All clear
                       </span>
@@ -474,7 +474,7 @@ export function BusinessOverviewTab() {
                 }
                 badge={
                   unresolvedAlerts.length > 0 ? (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-accent-100 px-2 py-0.5 text-[11px] font-semibold text-accent-800">
                       <AlertTriangle className="size-3" />
                       {unresolvedAlerts.length} alert{unresolvedAlerts.length === 1 ? "" : "s"}
                     </span>
@@ -536,8 +536,8 @@ export function BusinessOverviewTab() {
                     className={cn(
                       "inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold",
                       isLive
-                        ? "bg-rose-100 text-rose-700"
-                        : "bg-sky-100 text-sky-700",
+                        ? "bg-danger-100 text-danger-700"
+                        : "bg-info-100 text-info-700",
                     )}
                   >
                     {isLive ? "Real charges" : "Test mode"}
@@ -877,9 +877,9 @@ function PulseCard({
       className={cn(
         "group flex flex-col justify-between rounded-2xl border p-4 text-left transition hover:shadow-soft disabled:cursor-progress disabled:hover:shadow-none",
         failed
-          ? "border-amber-200 bg-amber-50/40 hover:border-amber-300"
+          ? "border-accent-200 bg-accent-50/40 hover:border-accent-300"
           : tone === "amber"
-            ? "border-amber-200 bg-amber-50/40 hover:border-amber-300"
+            ? "border-accent-200 bg-accent-50/40 hover:border-accent-300"
             : tone === "brand"
               ? "border-brand-200 bg-brand-50/30 hover:border-brand-300"
               : "border-ink-100 bg-white hover:border-ink-200",
@@ -896,7 +896,7 @@ function PulseCard({
         {loading ? (
           <Skeleton className="h-7 w-28" rounded="lg" />
         ) : (
-          <div className={cn("text-lg font-bold tracking-tight", failed ? "text-amber-800" : "text-ink-900")}>
+          <div className={cn("text-lg font-bold tracking-tight", failed ? "text-accent-800" : "text-ink-900")}>
             {value}
           </div>
         )}
@@ -904,7 +904,7 @@ function PulseCard({
       <div className="mt-3 flex w-full items-center justify-between gap-2 border-t border-ink-100/80 pt-2.5 text-[11px] text-ink-500">
         {loading ? <Skeleton className="h-3 w-40" rounded="lg" /> : <span className="truncate">{detail}</span>}
         {failed ? (
-          <RefreshCw className="size-3.5 shrink-0 text-amber-600" />
+          <RefreshCw className="size-3.5 shrink-0 text-accent-600" />
         ) : (
           <ArrowRight className="size-3.5 shrink-0 text-ink-300 transition-transform group-hover:translate-x-0.5 group-hover:text-ink-700" />
         )}
@@ -984,8 +984,8 @@ function DirectoryLeafLink({ leaf }: { leaf: NavLeaf }) {
               leaf.mode === "config"
                 ? "bg-ink-100/80 text-ink-500"
                 : leaf.mode === "ops"
-                  ? "bg-amber-100/70 text-amber-800"
-                  : "bg-sky-100/70 text-sky-700",
+                  ? "bg-accent-100/70 text-accent-800"
+                  : "bg-info-100/70 text-info-700",
             )}
           >
             {badge.label}

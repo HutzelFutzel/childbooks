@@ -184,7 +184,7 @@ export function CastLooksWell({
         <button
           type="button"
           onClick={() => surprise([castId])}
-          className="group relative flex w-full items-start gap-3 overflow-hidden rounded-2xl bg-linear-to-br from-magic-50 via-white to-amber-50/60 px-3.5 py-3 text-left shadow-[0_6px_18px_-10px_rgba(124,58,237,0.45)] ring-1 ring-magic-200 transition duration-150 hover:-translate-y-px hover:shadow-[0_10px_24px_-10px_rgba(124,58,237,0.5)] hover:ring-magic-400 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-magic-500"
+          className="group relative flex w-full items-start gap-3 overflow-hidden rounded-2xl bg-linear-to-br from-magic-50 via-white to-accent-50/60 px-3.5 py-3 text-left shadow-[0_6px_18px_-10px_rgba(124,58,237,0.45)] ring-1 ring-magic-200 transition duration-150 hover:-translate-y-px hover:shadow-[0_10px_24px_-10px_rgba(124,58,237,0.5)] hover:ring-magic-400 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-magic-500"
         >
           <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-linear-to-b from-magic-500 to-magic-600 text-white shadow-[0_4px_10px_-4px_rgba(124,58,237,0.7)] transition group-hover:rotate-12">
             <Sparkles className="size-4" aria-hidden />
@@ -333,9 +333,9 @@ function PortraitFailed({ castId, name, onAddPhoto }: { castId: string; name: st
   return (
     <div
       role="status"
-      className="flex items-start gap-2 rounded-xl bg-[linear-gradient(180deg,#fff8f8_0%,#fff1f2_100%)] px-3 py-2.5 text-xs leading-snug text-ink-800 ring-1 ring-inset ring-rose-200/70"
+      className="flex items-start gap-2 rounded-xl bg-[linear-gradient(180deg,#fff8f8_0%,#fff1f2_100%)] px-3 py-2.5 text-xs leading-snug text-ink-800 ring-1 ring-inset ring-danger-200/70"
     >
-      <AlertCircle className="mt-px size-3.5 shrink-0 text-rose-500" aria-hidden />
+      <AlertCircle className="mt-px size-3.5 shrink-0 text-danger-500" aria-hidden />
       {notVisible ? (
         <span>{t("portraitFailedNotVisible", { name })}</span>
       ) : (
@@ -348,7 +348,7 @@ function PortraitFailed({ castId, name, onAddPhoto }: { castId: string; name: st
             <button
               type="button"
               onClick={onAddPhoto}
-              className="font-medium underline decoration-rose-300 underline-offset-2 hover:text-ink-900"
+              className="font-medium underline decoration-danger-300 underline-offset-2 hover:text-ink-900"
             >
               {t("addPhotoAgain")}
             </button>

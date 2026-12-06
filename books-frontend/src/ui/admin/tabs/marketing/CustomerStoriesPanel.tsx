@@ -35,11 +35,11 @@ const LANGUAGE_OPTIONS = [
 const STATE_META: Record<StoryTranslationState, { label: string; tone: string }> = {
   missing: { label: "Queued", tone: "bg-ink-100 text-ink-700" },
   running: { label: "Translating…", tone: "bg-brand-50 text-brand-700" },
-  stalled: { label: "Retrying", tone: "bg-amber-50 text-amber-800" },
-  ready: { label: "Machine translation", tone: "bg-emerald-50 text-emerald-800" },
-  edited: { label: "Edited by you", tone: "bg-sky-50 text-sky-800" },
-  failed: { label: "Failed", tone: "bg-red-50 text-red-700" },
-  stale: { label: "Outdated", tone: "bg-amber-50 text-amber-800" },
+  stalled: { label: "Retrying", tone: "bg-accent-50 text-accent-800" },
+  ready: { label: "Machine translation", tone: "bg-success-50 text-success-800" },
+  edited: { label: "Edited by you", tone: "bg-info-50 text-info-800" },
+  failed: { label: "Failed", tone: "bg-danger-50 text-danger-700" },
+  stale: { label: "Outdated", tone: "bg-accent-50 text-accent-800" },
 };
 
 function newStoryId(): string {
@@ -202,7 +202,7 @@ export function CustomerStoriesPanel() {
       }
     >
       {loadError ? (
-        <p role="alert" className="text-sm text-red-600">
+        <p role="alert" className="text-sm text-danger-600">
           {loadError}
         </p>
       ) : saved === null ? (
@@ -296,7 +296,7 @@ function StoryEditor({
           <span
             className={cn(
               "rounded-full px-2 py-0.5 text-[11px] font-medium",
-              story.published ? "bg-emerald-50 text-emerald-800" : "bg-ink-100 text-ink-600",
+              story.published ? "bg-success-50 text-success-800" : "bg-ink-100 text-ink-600",
             )}
           >
             {story.published ? "Published" : "Draft"}
@@ -516,7 +516,7 @@ function TranslationRow({
         )}
       </div>
 
-      {state === "failed" && item?.lastError && <p className="text-xs text-red-700">{item.lastError}</p>}
+      {state === "failed" && item?.lastError && <p className="text-xs text-danger-700">{item.lastError}</p>}
 
       {!editing && hasText && (
         <p lang={locale} className="text-sm italic text-ink-700">

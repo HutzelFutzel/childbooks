@@ -1104,7 +1104,7 @@ function CreatedDialog({
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={qrUrl} alt={`QR code for ${shortUrl}`} className="size-32" />
               ) : qrProblem ? (
-                <p className="p-2 text-center text-[11px] text-red-600">{qrProblem}</p>
+                <p className="p-2 text-center text-[11px] text-danger-600">{qrProblem}</p>
               ) : (
                 <Loader2 className="size-5 animate-spin text-ink-400" />
               )}

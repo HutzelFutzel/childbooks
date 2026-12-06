@@ -656,9 +656,9 @@ function StatusBanner({
   hint?: string;
 }) {
   return (
-    <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2">
+    <div className="rounded-xl border border-accent-200 bg-accent-50 px-3 py-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="flex items-center gap-1.5 text-xs text-amber-800">
+        <span className="flex items-center gap-1.5 text-xs text-accent-800">
           <RefreshCw className="size-3.5 shrink-0" />
           {message}
         </span>
@@ -672,7 +672,7 @@ function StatusBanner({
           {action}
         </Button>
       </div>
-      {hint && <p className="mt-1 text-[11px] leading-relaxed text-amber-700">{hint}</p>}
+      {hint && <p className="mt-1 text-[11px] leading-relaxed text-accent-700">{hint}</p>}
     </div>
   );
 }

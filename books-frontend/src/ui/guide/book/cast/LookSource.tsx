@@ -58,10 +58,10 @@ const ICONS: Record<LookStatus["kind"], LucideIcon> = {
 };
 
 const TONES: Record<LookStatus["kind"], string> = {
-  photo: "bg-sky-50 text-sky-700 ring-sky-200",
-  photoUsed: "bg-emerald-50 text-emerald-700 ring-emerald-200",
-  drawing: "bg-amber-50 text-amber-800 ring-amber-200",
-  describe: "bg-rose-50 text-rose-700 ring-rose-200",
+  photo: "bg-info-50 text-info-700 ring-info-200",
+  photoUsed: "bg-success-50 text-success-700 ring-success-200",
+  drawing: "bg-accent-50 text-accent-800 ring-accent-200",
+  describe: "bg-danger-50 text-danger-700 ring-danger-200",
   story: "bg-ink-50 text-ink-600 ring-ink-200",
   surprise: "bg-magic-50 text-magic-700 ring-magic-200",
   open: "bg-white text-ink-400 ring-ink-200 ring-dashed",
@@ -174,7 +174,7 @@ export function LookSourceRow({ project, member }: { project: Project; member: S
 function ArtThumb({ blobId }: { blobId: string }) {
   const url = useBlobUrl(blobId, "thumb");
   return (
-    <span className="relative size-11 overflow-hidden rounded-lg bg-[#efe6d6] shadow-soft ring-2 ring-white [&:nth-child(even)]:rotate-3 [&:nth-child(odd)]:-rotate-2">
+    <span className="relative size-11 overflow-hidden rounded-lg bg-paper-400 shadow-soft ring-2 ring-white [&:nth-child(even)]:rotate-3 [&:nth-child(odd)]:-rotate-2">
       {url && (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={url} alt="" className="size-full object-cover" />

@@ -273,7 +273,7 @@ export function EditableImage({
               }}
               disabled={busy}
               title="Save and upload"
-              className="inline-flex size-9 items-center justify-center rounded-full bg-emerald-600 text-white shadow-lifted transition hover:bg-emerald-700 disabled:opacity-60"
+              className="inline-flex size-9 items-center justify-center rounded-full bg-success-600 text-white shadow-lifted transition hover:bg-success-700 disabled:opacity-60"
             >
               {busy ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4.5 stroke-[2.5]" />}
             </button>

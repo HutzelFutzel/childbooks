@@ -83,7 +83,7 @@ export function AffiliateApplyForm({ privacyUrl }: { privacyUrl?: string }) {
   if (ref !== null) {
     return (
       <div className="flex flex-col items-center gap-3 rounded-2xl border border-ink-100 bg-white p-8 text-center">
-        <span className="flex size-12 items-center justify-center rounded-2xl bg-green-100 text-green-600">
+        <span className="flex size-12 items-center justify-center rounded-2xl bg-success-100 text-success-600">
           <CheckCircle2 className="size-6" />
         </span>
         <h2 className="text-lg font-semibold text-ink-900">Application received</h2>
@@ -110,7 +110,7 @@ export function AffiliateApplyForm({ privacyUrl }: { privacyUrl?: string }) {
       className="relative space-y-4 rounded-2xl border border-ink-100 bg-white p-6 sm:p-8"
     >
       {error && (
-        <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700">
+        <div className="flex items-start gap-2 rounded-xl border border-danger-200 bg-danger-50 px-3 py-2.5 text-sm text-danger-700">
           <AlertCircle className="mt-0.5 size-4 shrink-0" />
           <span>{error}</span>
         </div>

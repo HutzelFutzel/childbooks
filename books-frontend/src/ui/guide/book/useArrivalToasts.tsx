@@ -104,7 +104,7 @@ export function useArrivalToasts({
 function ArrivalThumb({ blobId }: { blobId?: string }) {
   const url = useBlobUrl(blobId, "thumb");
   return (
-    <span className="block size-6 shrink-0 overflow-hidden rounded bg-[#f4efe6] ring-1 ring-ink-900/10">
+    <span className="block size-6 shrink-0 overflow-hidden rounded bg-paper-200 ring-1 ring-ink-900/10">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       {url ? <img src={url} alt="" className="size-full object-cover" /> : null}
     </span>

@@ -186,7 +186,7 @@ export function PictureRow({
         <span
           className={cn(
             "shrink-0 text-[11px]",
-            own > 0 ? "font-medium text-ink-600" : inherited ? "text-amber-600" : "text-ink-400",
+            own > 0 ? "font-medium text-ink-600" : inherited ? "text-accent-600" : "text-ink-400",
           )}
         >
           {countLabel(own, inherited)}
@@ -251,8 +251,8 @@ function PictureDialog({
         />
 
         {inherited.length > 0 && (
-          <div className="space-y-2 rounded-lg bg-amber-50/60 p-2.5 ring-1 ring-inset ring-amber-100">
-            <p className="text-xs font-semibold text-amber-800">
+          <div className="space-y-2 rounded-lg bg-accent-50/60 p-2.5 ring-1 ring-inset ring-accent-100">
+            <p className="text-xs font-semibold text-accent-800">
               Currently borrowed from the default set
             </p>
             <div className="flex flex-wrap gap-2">
@@ -263,11 +263,11 @@ function PictureDialog({
                   src={p.imageUrl}
                   alt={p.alt}
                   title={p.alt}
-                  className="size-14 rounded-md object-cover ring-1 ring-amber-200"
+                  className="size-14 rounded-md object-cover ring-1 ring-accent-200"
                 />
               ))}
             </div>
-            <p className="text-[11px] text-amber-700">
+            <p className="text-[11px] text-accent-700">
               Edit these under the <span className="font-medium">Default pictures</span> row — they
               stand in for every item without its own.
             </p>
@@ -503,7 +503,7 @@ function PictureRowItem({
           <Button
             size="sm"
             variant="ghost"
-            className="h-7 px-2 text-[11px] text-red-600"
+            className="h-7 px-2 text-[11px] text-danger-600"
             leftIcon={<Trash2 className="size-3" />}
             onClick={() => setConfirming(true)}
           >

@@ -45,7 +45,7 @@ export function FunnelCard({ funnel }: { funnel: FunnelReport }) {
                   <div
                     className={cn(
                       "h-full rounded-lg transition-all",
-                      i === funnel.stages.length - 1 ? "bg-emerald-400/70" : "bg-brand-400/70",
+                      i === funnel.stages.length - 1 ? "bg-success-400/70" : "bg-brand-400/70",
                     )}
                     style={{ width: `${width}%` }}
                   />
@@ -61,10 +61,10 @@ export function FunnelCard({ funnel }: { funnel: FunnelReport }) {
                       className={cn(
                         "font-semibold",
                         stage.stepPct >= 50
-                          ? "text-emerald-600"
+                          ? "text-success-600"
                           : stage.stepPct >= 20
-                            ? "text-amber-600"
-                            : "text-rose-600",
+                            ? "text-accent-600"
+                            : "text-danger-600",
                       )}
                     >
                       {stage.stepPct}%
@@ -80,7 +80,7 @@ export function FunnelCard({ funnel }: { funnel: FunnelReport }) {
         </div>
 
         {funnel.abandonedCheckouts > 0 && (
-          <div className="flex items-start gap-2 rounded-xl bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800 ring-1 ring-amber-100">
+          <div className="flex items-start gap-2 rounded-xl bg-accent-50 px-3.5 py-2.5 text-xs text-accent-800 ring-1 ring-accent-100">
             <AlertTriangle className="mt-0.5 size-4 shrink-0" />
             <span>
               <strong>{fmtNumber(funnel.abandonedCheckouts)} abandoned checkouts</strong> worth{" "}
@@ -107,11 +107,11 @@ export function FunnelCard({ funnel }: { funnel: FunnelReport }) {
                 <tr key={k.kind} className="border-t border-ink-50">
                   <td className="py-2 text-ink-700">{KIND_LABELS[k.kind] ?? k.kind}</td>
                   <td className="py-2 text-right tabular-nums text-ink-600">{fmtNumber(k.started)}</td>
-                  <td className="py-2 text-right tabular-nums text-emerald-600">{fmtNumber(k.paid)}</td>
+                  <td className="py-2 text-right tabular-nums text-success-600">{fmtNumber(k.paid)}</td>
                   <td className="py-2 text-right tabular-nums font-semibold text-ink-800">
                     {k.conversionPct === null ? "—" : `${k.conversionPct}%`}
                   </td>
-                  <td className="py-2 text-right tabular-nums text-rose-600">
+                  <td className="py-2 text-right tabular-nums text-danger-600">
                     {k.abandonedUsd > 0 ? fmtUsd(k.abandonedUsd) : "—"}
                   </td>
                 </tr>

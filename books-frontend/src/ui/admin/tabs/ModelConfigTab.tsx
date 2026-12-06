@@ -187,7 +187,7 @@ function ModalityBadge({ modality }: { modality: Modality }) {
     <span
       className={
         "inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide " +
-        (text ? "bg-sky-100 text-sky-700" : "bg-violet-100 text-violet-700")
+        (text ? "bg-info-100 text-info-700" : "bg-magic-100 text-magic-700")
       }
     >
       {text ? <FileText className="size-3" /> : <ImageIcon className="size-3" />}
@@ -649,9 +649,9 @@ export function ModelConfigTab() {
             <div
               className={`mt-0.5 flex items-center gap-1 text-xs ${
                 priced
-                  ? "text-emerald-700"
+                  ? "text-success-700"
                   : assigned
-                    ? "text-amber-700"
+                    ? "text-accent-700"
                     : "text-ink-400"
               }`}
             >
@@ -714,7 +714,7 @@ export function ModelConfigTab() {
         </div>
 
         {pending && (
-          <div className="mb-3 rounded-lg bg-amber-50 p-3 text-xs text-amber-900 ring-1 ring-inset ring-amber-200">
+          <div className="mb-3 rounded-lg bg-accent-50 p-3 text-xs text-accent-900 ring-1 ring-inset ring-accent-200">
             <div className="font-semibold">Official pricing differs</div>
             <div className="mt-1 grid gap-1 sm:grid-cols-2">
               <span>Current: {cost ? summarizeCost(cost) : "unpriced"}</span>
@@ -791,7 +791,7 @@ export function ModelConfigTab() {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className={`text-sm ${exceptions.length ? "text-amber-800" : "text-ink-500"}`}>
+        <p className={`text-sm ${exceptions.length ? "text-accent-800" : "text-ink-500"}`}>
           {exceptions.length ? exceptions.join(" · ") : `${selectedModels.length} models in slots`}
         </p>
         <div className="flex items-center gap-2">
@@ -895,7 +895,7 @@ export function ModelConfigTab() {
                 </Button>
               </div>
               {resolutionError && (
-                <p className="flex items-start gap-2 text-sm text-red-700">
+                <p className="flex items-start gap-2 text-sm text-danger-700">
                   <AlertTriangle className="mt-0.5 size-4 shrink-0" />
                   {resolutionError}
                 </p>
@@ -904,7 +904,7 @@ export function ModelConfigTab() {
                 <div className="flex flex-wrap items-start justify-between gap-3 border-t border-ink-100 pt-3">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <CheckCircle2 className="size-4 text-emerald-600" />
+                      <CheckCircle2 className="size-4 text-success-600" />
                       <span className="font-mono text-sm font-semibold text-ink-900">
                         {resolution.modelId}
                       </span>
@@ -915,7 +915,7 @@ export function ModelConfigTab() {
                     </div>
                     <p className="mt-1 text-sm text-ink-700">{summarizeCost(resolution.modelCost)}</p>
                     {resolution.approximate && (
-                      <p className="mt-1 text-sm text-amber-700">
+                      <p className="mt-1 text-sm text-accent-700">
                         Pricing is from the closest documented variant{" "}
                         <span className="font-mono">{resolution.canonicalModelId}</span>. Review it
                         before use.
@@ -986,8 +986,8 @@ export function ModelConfigTab() {
                         !settingsLoaded
                           ? "text-ink-500"
                           : providerAvailable[provider]
-                            ? "text-emerald-700"
-                            : "text-amber-800"
+                            ? "text-success-700"
+                            : "text-accent-800"
                       }`}
                     >
                       {!settingsLoaded

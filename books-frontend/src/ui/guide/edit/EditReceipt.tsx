@@ -144,7 +144,7 @@ function Chip({
         undone && "text-ink-400 line-through decoration-ink-300",
       )}
     >
-      <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", undone ? "bg-[#8b5cf6]" : "bg-[#f96a4d]")} />
+      <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", undone ? "bg-magic-500" : "bg-brand-500")} />
       <span className="truncate font-medium">{name}</span>
       {where && <span className="shrink-0 text-ink-400">· {where}</span>}
     </button>

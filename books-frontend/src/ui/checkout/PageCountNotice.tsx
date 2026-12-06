@@ -58,9 +58,9 @@ export function PageCountNotice({
   const tooLong = plan.status === "too-long";
   const heavy = plan.status === "padded-heavy";
   const tone = tooLong
-    ? "border-rose-200 bg-rose-50 text-rose-700"
+    ? "border-danger-200 bg-danger-50 text-danger-700"
     : heavy
-      ? "border-amber-200 bg-amber-50 text-amber-800"
+      ? "border-accent-200 bg-accent-50 text-accent-800"
       : "border-ink-200 bg-ink-50 text-ink-700";
   const Icon = tooLong || heavy ? TriangleAlert : Info;
   const canUseSpare = !tooLong && plan.blank > 0 && spareTemplates.length > 0 && onUseSpare;

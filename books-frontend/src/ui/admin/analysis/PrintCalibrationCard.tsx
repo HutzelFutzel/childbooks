@@ -87,7 +87,7 @@ export function PrintCalibrationCard() {
           <h3 className="flex items-center gap-1.5 text-sm font-semibold text-ink-800">
             <Printer className="size-4" /> Print cost calibration
             {worst >= DRIFT_WARN_PCT && (
-              <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-700">
+              <span className="rounded-full bg-accent-100 px-2 py-0.5 text-xs font-semibold text-accent-700">
                 drift {Math.round(worst)}%
               </span>
             )}
@@ -117,7 +117,7 @@ export function PrintCalibrationCard() {
         </div>
       </header>
 
-      {error && <p className="px-4 py-3 text-sm text-rose-600">{error}</p>}
+      {error && <p className="px-4 py-3 text-sm text-danger-600">{error}</p>}
       {!data && loading ? (
         <div className="flex items-center gap-2 px-4 py-6 text-sm text-ink-500">
           <Loader2 className="size-4 animate-spin" /> Comparing estimates against provider charges…
@@ -147,9 +147,9 @@ export function PrintCalibrationCard() {
                   drift == null
                     ? "text-ink-400"
                     : drift >= DRIFT_WARN_PCT
-                      ? "text-rose-600"
+                      ? "text-danger-600"
                       : drift <= -DRIFT_WARN_PCT
-                        ? "text-emerald-600"
+                        ? "text-success-600"
                         : "text-ink-600";
                 return (
                   <tr key={r.sku} className="border-t border-ink-50">
@@ -231,9 +231,9 @@ function MarketDriftTable({ rows }: { rows: CalibrationMarketRow[] }) {
               drift == null
                 ? "text-ink-400"
                 : drift >= DRIFT_WARN_PCT
-                  ? "text-rose-600"
+                  ? "text-danger-600"
                   : drift <= -DRIFT_WARN_PCT
-                    ? "text-emerald-600"
+                    ? "text-success-600"
                     : "text-ink-600";
             return (
               <tr key={`${r.sku}|${r.country}`} className="border-t border-ink-50">

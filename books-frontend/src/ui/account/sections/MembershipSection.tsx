@@ -133,8 +133,8 @@ export function MembershipSection() {
   return (
     <div className="space-y-10">
       {active && currentPlan && subscribed && (
-        <section className="flex flex-wrap items-center gap-5 rounded-[6px_24px_24px_6px] border border-[#ece4d6] bg-[#fbf8f2] p-5 sm:p-6">
-          <span className="flex size-12 shrink-0 -rotate-3 items-center justify-center rounded-2xl bg-white text-accent-600 shadow-soft ring-1 ring-[#ece4d6]">
+        <section className="flex flex-wrap items-center gap-5 rounded-[6px_24px_24px_6px] border border-paper-400 bg-paper-100 p-5 sm:p-6">
+          <span className="flex size-12 shrink-0 -rotate-3 items-center justify-center rounded-2xl bg-white text-accent-600 shadow-soft ring-1 ring-paper-400">
             <Crown className="size-5" />
           </span>
           <div className="min-w-0 flex-1">
@@ -145,11 +145,11 @@ export function MembershipSection() {
               {currentPlan.name}
             </p>
             {active.cancelAtPeriodEnd ? (
-              <p className="mt-0.5 text-sm font-medium text-amber-700">
+              <p className="mt-0.5 text-sm font-medium text-accent-700">
                 Cancels at the end of this period.
               </p>
             ) : active.status === "past_due" ? (
-              <p className="mt-0.5 text-sm font-medium text-rose-700">
+              <p className="mt-0.5 text-sm font-medium text-danger-700">
                 Your last payment didn&apos;t go through.
               </p>
             ) : (
@@ -189,7 +189,7 @@ export function MembershipSection() {
                   label: (
                     <>
                       Yearly{" "}
-                      <span className="ml-1 text-xs font-semibold text-emerald-700">
+                      <span className="ml-1 text-xs font-semibold text-success-700">
                         save
                       </span>
                     </>
@@ -341,8 +341,8 @@ export function MembershipSection() {
                                           ? "bg-magic-500/30 text-magic-200"
                                           : "bg-magic-50 text-magic-600"
                                         : featured
-                                          ? "bg-white/10 text-emerald-300"
-                                          : "bg-emerald-50 text-emerald-600",
+                                          ? "bg-white/10 text-success-300"
+                                          : "bg-success-50 text-success-600",
                                     )}
                                   >
                                     {isSparksPerk ? (
@@ -406,8 +406,8 @@ export function MembershipSection() {
                               className={cn(
                                 "ml-1.5 font-semibold",
                                 featured
-                                  ? "text-emerald-300"
-                                  : "text-emerald-700",
+                                  ? "text-success-300"
+                                  : "text-success-700",
                               )}
                             >
                               save {savePct}%

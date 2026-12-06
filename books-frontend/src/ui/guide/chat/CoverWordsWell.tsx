@@ -100,7 +100,7 @@ function CoverPreview({
   lines: { title: string; subtitle: string; author: string };
 }) {
   return (
-    <div className="relative mx-auto flex w-full max-w-72 flex-col items-center gap-1 overflow-hidden rounded-r-xl rounded-l-[4px] bg-linear-to-b from-[#f6f1e7] to-[#ece4d3] px-5 pt-6 pb-5 text-center shadow-[0_10px_24px_-14px_rgba(20,22,58,0.45)] ring-1 ring-ink-900/8">
+    <div className="relative mx-auto flex w-full max-w-72 flex-col items-center gap-1 overflow-hidden rounded-r-xl rounded-l-[4px] bg-linear-to-b from-paper-200 to-paper-400 px-5 pt-6 pb-5 text-center shadow-[0_10px_24px_-14px_rgba(20,22,58,0.45)] ring-1 ring-ink-900/8">
       {/* The spine: a soft fold down the left edge, so the preview reads as a book. */}
       <span aria-hidden className="absolute inset-y-0 left-0 w-2.5 bg-linear-to-r from-ink-900/12 via-ink-900/4 to-transparent" />
       <span className="max-w-full font-display text-xl leading-tight font-semibold text-balance text-ink-900">

@@ -156,11 +156,11 @@ export function SurveyCard({
 
   if (thanks) {
     return (
-      <div className="mt-8 flex items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/80 px-4 py-3">
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
+      <div className="mt-8 flex items-center gap-3 rounded-2xl border border-success-200 bg-success-50/80 px-4 py-3">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-success-100 text-success-700">
           <Check className="size-5" />
         </span>
-        <p className="text-sm font-medium text-emerald-900">{thanks}</p>
+        <p className="text-sm font-medium text-success-900">{thanks}</p>
       </div>
     );
   }
@@ -197,7 +197,7 @@ export function SurveyCard({
             build next.
           </p>
           {reward && (
-            <p className="mt-1 inline-flex items-center gap-1 rounded-md bg-emerald-50 px-1.5 py-0.5 text-xs font-medium text-emerald-800">
+            <p className="mt-1 inline-flex items-center gap-1 rounded-md bg-success-50 px-1.5 py-0.5 text-xs font-medium text-success-800">
               <Gift className="size-3.5" /> {reward}
             </p>
           )}
@@ -270,7 +270,7 @@ function QuestionField({
     <div>
       <p className="text-sm font-medium text-ink-700">
         {question.prompt}
-        {question.required && <span className="ml-1 text-rose-500">*</span>}
+        {question.required && <span className="ml-1 text-danger-500">*</span>}
       </p>
       {question.hint && (
         <p className="mt-0.5 text-xs text-ink-400">{question.hint}</p>
@@ -300,7 +300,7 @@ function QuestionField({
         )}
       </div>
 
-      {error && <p className="mt-1 text-xs text-rose-600">{error}</p>}
+      {error && <p className="mt-1 text-xs text-danger-600">{error}</p>}
     </div>
   );
 }

@@ -197,7 +197,7 @@ function InfraCostSettingsBlock() {
 
       {configured && (
         <p className="mb-2.5 flex flex-wrap items-center gap-x-2 text-xs">
-          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 font-medium text-emerald-700">
+          <span className="inline-flex items-center gap-1 rounded-full bg-success-50 px-2 py-0.5 font-medium text-success-700">
             {settings.infra.bigQueryTable
               ? "Billing export connected"
               : `Budget fallback active ($${settings.infra.monthlyBudgetUsd}/month)`}

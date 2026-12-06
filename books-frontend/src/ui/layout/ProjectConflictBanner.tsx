@@ -32,7 +32,7 @@ export function ProjectConflictBanner() {
   };
 
   return (
-    <div className="flex items-center justify-between gap-3 border-b border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900">
+    <div className="flex items-center justify-between gap-3 border-b border-accent-200 bg-accent-50 px-4 py-2 text-sm text-accent-900">
       <span className="flex items-center gap-2">
         <AlertTriangle className="size-4 shrink-0" />
         This book was changed in another tab or on another device. Reload to continue —
@@ -110,7 +110,7 @@ export function SaveFailureBanner() {
   const stuck = reason === "tooLarge" || reason === "rejected";
 
   return (
-    <div className="flex items-center justify-between gap-3 border-b border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-900">
+    <div className="flex items-center justify-between gap-3 border-b border-danger-200 bg-danger-50 px-4 py-2 text-sm text-danger-900">
       <span className="flex items-center gap-2">
         <AlertTriangle className="size-4 shrink-0" />
         {SAVE_FAILURE_COPY[note]}
@@ -154,7 +154,7 @@ export function RecoveredChangesNotice() {
         : " They were merged with a newer version of the book."
       : "";
   return (
-    <div className="flex items-center justify-between gap-3 border-b border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-900">
+    <div className="flex items-center justify-between gap-3 border-b border-success-200 bg-success-50 px-4 py-2 text-sm text-success-900">
       <span className="flex items-center gap-2">
         <CheckCircle2 className="size-4 shrink-0" />
         <span>
@@ -165,7 +165,7 @@ export function RecoveredChangesNotice() {
         type="button"
         onClick={dismiss}
         aria-label="Dismiss"
-        className="flex size-7 shrink-0 items-center justify-center rounded-md hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+        className="flex size-7 shrink-0 items-center justify-center rounded-md hover:bg-success-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-success-500"
       >
         <X className="size-4" />
       </button>

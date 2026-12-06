@@ -533,7 +533,7 @@ function TaskHeader({
           <span
             className={cn(
               "flex size-8 shrink-0 items-center justify-center rounded-full",
-              attention ? "bg-amber-50 text-amber-600" : ready ? "bg-brand-50 text-brand-600" : "bg-magic-50 text-magic-600",
+              attention ? "bg-accent-50 text-accent-600" : ready ? "bg-brand-50 text-brand-600" : "bg-magic-50 text-magic-600",
             )}
           >
             <Icon className="size-4" aria-hidden />
@@ -572,7 +572,7 @@ function TaskHeader({
         </span>
       )}
       <span className="flex items-center gap-1.5 font-display text-[15px] font-semibold tracking-[-0.01em] text-ink-900">
-        {attention && <Icon className="size-4 shrink-0 text-amber-600" aria-hidden />}
+        {attention && <Icon className="size-4 shrink-0 text-accent-600" aria-hidden />}
         {title}
       </span>
       </span>
@@ -1392,7 +1392,7 @@ function BookLookRow({ project, onChange }: { project: Project; onChange: () => 
   return (
     <div className="flex w-full items-center justify-between gap-3 px-3 py-2.5">
       <div className="flex min-w-0 items-center gap-2.5">
-        <span className="relative flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[#eee8de] ring-1 ring-ink-900/8">
+        <span className="relative flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-paper-300 ring-1 ring-ink-900/8">
           {imageUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img

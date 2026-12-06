@@ -173,7 +173,7 @@ export function ChatThread({
             <span
               className={cn(
                 "mt-[9px] block rounded-full bg-canvas",
-                spoken ? "size-2.5 ring-2 ring-amber-300" : "size-2 ring-[1.5px] ring-ink-900/15",
+                spoken ? "size-2.5 ring-2 ring-accent-300" : "size-2 ring-[1.5px] ring-ink-900/15",
               )}
             />
           )}
@@ -348,7 +348,7 @@ function ChapterDivider({
         aria-expanded={open}
         className="group inline-flex items-center gap-2 rounded-full bg-white/80 py-1 pr-2.5 pl-1 text-xs text-ink-600 shadow-[0_1px_2px_rgba(20,22,58,0.06)] ring-1 ring-ink-900/8 transition hover:bg-white hover:text-ink-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-magic-400"
       >
-        <span className="flex size-5 items-center justify-center rounded-full bg-amber-400 text-white">
+        <span className="flex size-5 items-center justify-center rounded-full bg-accent-400 text-white">
           <Check className="size-3" strokeWidth={3.5} aria-hidden />
         </span>
         <span className="font-display font-medium text-ink-800">{t(chapter)}</span>
@@ -390,11 +390,11 @@ function GuideNotice({ text, sparks }: { text: string; sparks?: boolean }) {
     <p
       className={cn(
         "inline-flex w-fit max-w-full items-center gap-2 rounded-full py-1 pr-3 pl-2 text-[12.5px] leading-snug",
-        sparks ? "bg-amber-50 text-amber-900 ring-1 ring-inset ring-amber-200/70" : "bg-white/70 text-ink-600 ring-1 ring-inset ring-ink-900/6",
+        sparks ? "bg-accent-50 text-accent-900 ring-1 ring-inset ring-accent-200/70" : "bg-white/70 text-ink-600 ring-1 ring-inset ring-ink-900/6",
       )}
     >
       {sparks ? (
-        <Sparkles className="size-3.5 shrink-0 text-amber-500" aria-hidden />
+        <Sparkles className="size-3.5 shrink-0 text-accent-500" aria-hidden />
       ) : (
         <Info className="size-3.5 shrink-0 text-ink-400" aria-hidden />
       )}
@@ -558,7 +558,7 @@ function ReceiptThumbButton({
         thumb.view === "cast"
           ? "size-12 rounded-full"
           : thumb.view === "style"
-            ? "h-12 w-16 rounded-lg bg-[#eee8de] p-1"
+            ? "h-12 w-16 rounded-lg bg-paper-300 p-1"
             : "size-8 rounded-[3px]",
       )}
     >
@@ -676,7 +676,7 @@ function ReaderLine({
               "inline-flex items-center gap-1.5 rounded-full bg-magic-50 py-1.5 pr-3.5 pl-2.5 text-[14px] leading-snug font-medium text-magic-800 ring-1 ring-inset ring-magic-200/80"
             : // Typed words: the parent's note on the desk.
               "rounded-[20px] rounded-br-[6px] bg-white px-4 py-2.5 text-[15px] leading-relaxed text-ink-900 shadow-[0_8px_20px_-10px_rgba(20,22,58,0.22),0_1px_2px_rgba(20,22,58,0.05)] ring-1 ring-ink-900/8",
-          message.failed && "ring-2 ring-red-400",
+          message.failed && "ring-2 ring-danger-400",
           undone && "opacity-55",
         )}
       >
@@ -685,7 +685,7 @@ function ReaderLine({
       </p>
       <div className={cn("flex items-center gap-0.5 text-ink-400 opacity-0 transition-opacity duration-200 group-hover:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-60", message.failed && "opacity-100")}>
         {message.failed && (
-          <button type="button" onClick={onRetry} className="rounded-md px-1.5 py-1 text-xs font-medium text-red-600 hover:bg-red-50">
+          <button type="button" onClick={onRetry} className="rounded-md px-1.5 py-1 text-xs font-medium text-danger-600 hover:bg-danger-50">
             {t("sendFailed")} ↻
           </button>
         )}

@@ -453,7 +453,7 @@ export function PriceSimulator({
                     }
                   />
                   {quote.discountPct > 0 ? (
-                    <p className="text-xs leading-relaxed text-emerald-700">
+                    <p className="text-xs leading-relaxed text-success-700">
                       Includes your {quote.discountPct}% {currentPlan?.name ?? "member"} print discount.
                     </p>
                   ) : memberOffer ? (

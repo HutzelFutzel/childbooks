@@ -428,7 +428,7 @@ export function StoryEditor({
         </div>
 
         {!narrow && (
-          <aside className="relative z-[3] flex min-h-0 flex-col border-l border-[#efe7db] bg-linear-to-b from-[#f1ece4]/35 to-[#f1ece4]/15">
+          <aside className="relative z-[3] flex min-h-0 flex-col border-l border-paper-300 bg-linear-to-b from-paper-200/35 to-paper-200/15">
             <RailHead state={head} />
             <div ref={railViewRef} className="relative min-h-0 flex-1 overflow-hidden" onScroll={(e) => (e.currentTarget.scrollTop = 0)}>
               <AnimatePresence initial={false} mode="wait">
@@ -475,7 +475,7 @@ export function StoryEditor({
               initial={{ opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0, transition: moveBase }}
               exit={{ opacity: 0, y: 16, transition: exitFast }}
-              className="absolute inset-x-3 bottom-3 z-10 flex max-h-[75%] flex-col gap-3 overflow-y-auto rounded-2xl bg-[#fffdf9] p-3.5 shadow-lifted ring-1 ring-ink-900/5"
+              className="absolute inset-x-3 bottom-3 z-10 flex max-h-[75%] flex-col gap-3 overflow-y-auto rounded-2xl bg-paper-50 p-3.5 shadow-lifted ring-1 ring-ink-900/5"
             >
               {notes}
             </motion.div>

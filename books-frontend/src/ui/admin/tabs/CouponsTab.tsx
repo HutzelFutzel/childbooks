@@ -117,8 +117,8 @@ const REFUND_OPTIONS = [
 
 const STATUS_CLASS: Record<CouponStatus, string> = {
   draft: "text-ink-400",
-  active: "text-emerald-700",
-  paused: "text-amber-700",
+  active: "text-success-700",
+  paused: "text-accent-700",
   ended: "text-ink-400",
 };
 
@@ -483,7 +483,7 @@ function CouponList({
                   <span className="block truncate text-xs text-ink-400">{couponListLine(coupon)}</span>
                 </span>
                 {flaggedIds.has(coupon.id) && (
-                  <span className="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                  <span className="shrink-0 rounded bg-accent-100 px-1.5 py-0.5 text-[10px] font-semibold text-accent-800">
                     Above ceiling
                   </span>
                 )}
@@ -701,7 +701,7 @@ function OfferFields({
           <p
             key={issue.code}
             role="alert"
-            className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-2 text-[11px] leading-relaxed text-rose-800"
+            className="rounded-lg border border-danger-200 bg-danger-50 px-2.5 py-2 text-[11px] leading-relaxed text-danger-800"
           >
             {issue.message}
           </p>
@@ -1236,8 +1236,8 @@ function CodesPanel({ coupon, saved }: { coupon: Coupon; saved: boolean }) {
           </div>
 
           {minted && (
-            <div className="space-y-1.5 rounded-lg bg-amber-50 px-3 py-2 ring-1 ring-inset ring-amber-200">
-              <div className="text-xs font-semibold uppercase tracking-wide text-amber-800">
+            <div className="space-y-1.5 rounded-lg bg-accent-50 px-3 py-2 ring-1 ring-inset ring-accent-200">
+              <div className="text-xs font-semibold uppercase tracking-wide text-accent-800">
                 Batch {minted.batchId} — copy these now
               </div>
               <Textarea value={minted.codes.join("\n")} rows={6} readOnly />
@@ -1257,7 +1257,7 @@ function CodesPanel({ coupon, saved }: { coupon: Coupon; saved: boolean }) {
                   <ShieldOff className="size-3.5" /> Revoke this batch
                 </Button>
               </div>
-              <p className="text-xs leading-relaxed text-amber-800">
+              <p className="text-xs leading-relaxed text-accent-800">
                 This is the only time these are shown in full. They go into a print run or a mail
                 merge from here; afterwards the list below shows only the last four of each, because
                 a screen full of live codes is one screenshot from being a leak.

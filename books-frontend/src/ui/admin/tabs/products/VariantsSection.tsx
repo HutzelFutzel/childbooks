@@ -120,7 +120,7 @@ export function VariantsSection({ product, update }: { product: ProductDefinitio
             {" — "}page-tier prices apply to this one; its options can&apos;t be turned off.
           </p>
         ) : (
-          <p className="rounded-md bg-amber-50 px-3 py-2 text-[12px] text-amber-800">
+          <p className="rounded-md bg-accent-50 px-3 py-2 text-[12px] text-accent-800">
             Set a recognized provider SKU first — until then there is no base variant to offer.
           </p>
         )}
@@ -231,7 +231,7 @@ function SuggestDeltas({
         </label>
       </div>
       {measured === 0 ? (
-        <p className="text-[11px] text-amber-700">
+        <p className="text-[11px] text-accent-700">
           No variant costs measured yet. Run <span className="font-medium">Measure cost from the provider</span>{" "}
           on the Pricing tab, then come back.
         </p>
@@ -326,7 +326,7 @@ function AxisEditor({
                     </span>
                     <span className="block text-[11px] text-ink-500">{opt.hint}</span>
                     {unstocked && (
-                      <span className="block text-[11px] font-medium text-red-700">
+                      <span className="block text-[11px] font-medium text-danger-700">
                         The printer doesn&apos;t stock this for this binding — turn it off.
                       </span>
                     )}

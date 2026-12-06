@@ -49,12 +49,12 @@ const TONE_STYLES: Record<AnnouncementTone, { solid: string; ctaSolid: string }>
     ctaSolid: "bg-white text-brand-700 hover:bg-brand-50",
   },
   amber: {
-    solid: "bg-amber-500 text-white",
-    ctaSolid: "bg-white text-amber-700 hover:bg-amber-50",
+    solid: "bg-accent-500 text-white",
+    ctaSolid: "bg-white text-accent-700 hover:bg-accent-50",
   },
   rose: {
-    solid: "bg-rose-600 text-white",
-    ctaSolid: "bg-white text-rose-700 hover:bg-rose-50",
+    solid: "bg-danger-600 text-white",
+    ctaSolid: "bg-white text-danger-700 hover:bg-danger-50",
   },
   magic: {
     solid: "bg-gradient-to-r from-magic-500 to-magic-700 text-white",

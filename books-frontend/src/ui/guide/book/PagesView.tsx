@@ -535,7 +535,7 @@ function Strip({
                         ? "w-5 bg-magic-500"
                         : "w-5 bg-ink-900"
                       : hasIssue
-                        ? "w-2 bg-amber-400 hover:bg-amber-500"
+                        ? "w-2 bg-accent-400 hover:bg-accent-500"
                         : isDrawing
                           ? "w-2 animate-pulse bg-magic-300 hover:bg-magic-500 motion-reduce:animate-none"
                           : isWaiting

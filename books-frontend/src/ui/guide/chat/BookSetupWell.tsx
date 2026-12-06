@@ -143,7 +143,7 @@ export function BookSetupWell({ project }: { project: Project }) {
                   <span
                     className={cn(
                       "mt-0.5 block truncate text-[13.5px] font-medium",
-                      needsChoice ? "text-amber-700" : "text-ink-900",
+                      needsChoice ? "text-accent-700" : "text-ink-900",
                     )}
                   >
                     {needsChoice ? t("setupNeedsChoice") : row.value}

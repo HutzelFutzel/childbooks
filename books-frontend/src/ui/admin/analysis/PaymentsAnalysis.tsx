@@ -64,7 +64,7 @@ export function PaymentsAnalysis() {
       </div>
 
       {error && (
-        <div className="flex items-center gap-2 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700 ring-1 ring-red-100">
+        <div className="flex items-center gap-2 rounded-xl bg-danger-50 px-4 py-3 text-sm text-danger-700 ring-1 ring-danger-100">
           <AlertTriangle className="size-4 shrink-0" />
           {error}
         </div>
@@ -112,7 +112,7 @@ export function PaymentsAnalysis() {
           </div>
 
           {analytics.capped && (
-            <p className="rounded-xl bg-amber-50 px-4 py-2.5 text-xs text-amber-700 ring-1 ring-amber-100">
+            <p className="rounded-xl bg-accent-50 px-4 py-2.5 text-xs text-accent-700 ring-1 ring-accent-100">
               This window holds more payments than one scan covers — totals are a lower bound.
               Narrow the window for exact figures.
             </p>
@@ -164,14 +164,14 @@ function MarketVolumeTable({ rows }: { rows: CountryRollup[] }) {
                 {countryFlag(r.country)} {countryLabel(r.country)}
               </td>
               <td className="px-4 py-2.5 text-right tabular-nums text-ink-800">{fmtUsd(r.grossUsd)}</td>
-              <td className="px-4 py-2.5 text-right tabular-nums font-medium text-emerald-600">
+              <td className="px-4 py-2.5 text-right tabular-nums font-medium text-success-600">
                 {fmtUsd(r.netUsd)}
               </td>
               <td className="px-4 py-2.5 text-right tabular-nums text-ink-600">{fmtNumber(r.paidCount)}</td>
               <td className="px-4 py-2.5 text-right tabular-nums text-ink-600">{fmtUsd(r.averageOrderUsd)}</td>
               <td
                 className={`px-4 py-2.5 text-right tabular-nums ${
-                  r.refundRatePct > 5 ? "font-semibold text-rose-600" : "text-ink-500"
+                  r.refundRatePct > 5 ? "font-semibold text-danger-600" : "text-ink-500"
                 }`}
               >
                 {r.refundRatePct > 0 ? `${r.refundRatePct}%` : "—"}
@@ -189,7 +189,7 @@ function Stat({ label, value, accent }: { label: string; value: string; accent?:
   return (
     <div className="rounded-xl border border-ink-100 bg-white px-3 py-2.5">
       <p className="text-[11px] font-medium uppercase tracking-wide text-ink-400">{label}</p>
-      <p className={`mt-0.5 text-sm font-semibold ${accent ? "text-emerald-600" : "text-ink-800"}`}>
+      <p className={`mt-0.5 text-sm font-semibold ${accent ? "text-success-600" : "text-ink-800"}`}>
         {value}
       </p>
     </div>
@@ -197,11 +197,11 @@ function Stat({ label, value, accent }: { label: string; value: string; accent?:
 }
 
 const STATUS_BADGE: Record<string, string> = {
-  pending: "bg-amber-100 text-amber-700",
-  paid: "bg-emerald-100 text-emerald-700",
-  failed: "bg-rose-100 text-rose-700",
+  pending: "bg-accent-100 text-accent-700",
+  paid: "bg-success-100 text-success-700",
+  failed: "bg-danger-100 text-danger-700",
   refunded: "bg-ink-100 text-ink-600",
-  partially_refunded: "bg-sky-100 text-sky-700",
+  partially_refunded: "bg-info-100 text-info-700",
 };
 
 function PaymentsTable({ payments }: { payments: PaymentListItem[] }) {
@@ -251,7 +251,7 @@ function PaymentsTable({ payments }: { payments: PaymentListItem[] }) {
                 <td className="px-4 py-2.5">
                   <span className="text-ink-800">{p.description || p.kind}</span>
                   {p.testOrder && (
-                    <span className="ml-1.5 rounded bg-amber-100 px-1 text-[10px] font-medium uppercase text-amber-800">
+                    <span className="ml-1.5 rounded bg-accent-100 px-1 text-[10px] font-medium uppercase text-accent-800">
                       test order
                     </span>
                   )}
