@@ -11,7 +11,7 @@ import { useAppConfigStore } from "../../state/appConfigStore";
 import { Button } from "../components/Button";
 import { Field, Input } from "../components/Input";
 import { Modal } from "../components/Modal";
-import { legalLinkByRole } from "../../core/config/legal";
+import { legalHref, liveLegalLinkByRole } from "../../core/config/legal";
 import { PasswordStrength, scorePassword } from "./PasswordStrength";
 import { notify } from "../lib/notify";
 
@@ -60,8 +60,8 @@ export function AuthDialog() {
   const [busy, setBusy] = useState<null | "email" | "google">(null);
   const [error, setError] = useState<string | null>(null);
 
-  const termsLink = legalLinkByRole(legal, "terms");
-  const privacyLink = legalLinkByRole(legal, "privacy");
+  const termsLink = liveLegalLinkByRole(legal, "terms");
+  const privacyLink = liveLegalLinkByRole(legal, "privacy");
   const consent = (): SignupConsent => ({
     marketingOptIn,
     termsVersion: termsLink?.version,
@@ -254,13 +254,13 @@ export function AuthDialog() {
         <p className="mt-4 text-center text-[11px] leading-relaxed text-ink-400">
           By creating an account, you agree to our{" "}
           {termsLink && (
-            <a href={termsLink.url} target="_blank" rel="noreferrer" className="underline hover:text-ink-600">
+            <a href={legalHref(legal, termsLink)} target="_blank" rel="noreferrer" className="underline hover:text-ink-600">
               {termsLink.label}
             </a>
           )}
           {termsLink && privacyLink && " and "}
           {privacyLink && (
-            <a href={privacyLink.url} target="_blank" rel="noreferrer" className="underline hover:text-ink-600">
+            <a href={legalHref(legal, privacyLink)} target="_blank" rel="noreferrer" className="underline hover:text-ink-600">
               {privacyLink.label}
             </a>
           )}

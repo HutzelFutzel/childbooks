@@ -5,7 +5,7 @@ import { CircleHelp, MessageCircleQuestion, PenLine } from "lucide-react";
 import { useAppConfigStore } from "../../../state/appConfigStore";
 import { useConsentStore } from "../../../state/consentStore";
 import { useSupportUiStore } from "../../../state/supportUiStore";
-import { visibleLegalLinks } from "../../../core/config/legal";
+import { legalHref, visibleLegalLinks } from "../../../core/config/legal";
 import { PanelDivider, PanelFoot, PanelHead, PanelRow, PanelSection } from "./panel";
 
 /**
@@ -58,7 +58,7 @@ export function HelpMenu({ close, workspace }: { close: () => void; workspace: b
       {(links.length > 0 || cookieEnabled) && (
         <PanelFoot className="flex-wrap justify-start gap-x-3 gap-y-1">
           {links.map((l) => (
-            <a key={l.id} href={l.url} target="_blank" rel="noreferrer" onClick={close} className="transition hover:text-ink-900">
+            <a key={l.id} href={legalHref(legal, l)} target="_blank" rel="noreferrer" onClick={close} className="transition hover:text-ink-900">
               {l.label}
             </a>
           ))}

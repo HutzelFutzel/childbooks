@@ -63,6 +63,7 @@ import {
 import { registerEmailWebhookRoute } from "./email/webhook";
 import { registerContactAdminRoutes, registerContactRoutes } from "./contact/routes";
 import { registerBlogRoutes } from "./blog";
+import { registerLegalTextRoutes } from "./legalTexts";
 import { registerBlogStatsAdminRoutes, registerBlogTrackingRoute } from "./blogStats";
 import { registerLandingPageRoutes } from "./landingPages";
 import { registerLinkRedirectRoute, registerTrackedLinkAdminRoutes } from "./trackedLinks";
@@ -246,6 +247,7 @@ export function createApp(): Express {
   registerPermissionsRoutes(app);
   registerContactAdminRoutes(app);
   registerBlogRoutes(app);
+  registerLegalTextRoutes(app);
   registerBlogStatsAdminRoutes(app);
   registerLandingPageRoutes(app);
   registerTrackedLinkAdminRoutes(app);
