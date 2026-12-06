@@ -127,6 +127,7 @@ export const GUIDE_LINE_KEYS = [
   "pageColorContrast",
   "pagesSkipped",
   "askWhichPage",
+  "askWhichPageOf",
   "personNotInBook",
   "personNotOnPage",
   "leftAsIs",
@@ -373,6 +374,7 @@ export const DEFAULT_GUIDE_COPY: Record<GuideCopyKey, string> = {
   noSuchPage: "The book doesn't have {what}. It has {count} pages.",
   pagesSkipped: "The book doesn't have {what}, so I left it out.",
   askWhichPage: "Which page should I change?",
+  askWhichPageOf: "Which page should I {what}?",
   personNotInBook: "I don't see {names} in your book, so I can't copy how they look. Should I draw them anyway, as a new face?",
   personNotOnPage: "{names} isn't drawn on page {n} yet. Should I add them there first?",
   leftAsIs: "Okay, I left it as it is.",
@@ -548,6 +550,7 @@ export const GUIDE_COPY_HELP: Partial<Record<GuideCopyKey, string>> = {
   noSuchPage: "Said when the parent names a page the book does not have (and no other page). {what} is the page, {count} is how many pages the book has.",
   pagesSkipped: "Added after a change when some of the pages the parent named do not exist. {what} names them.",
   askWhichPage: "Said right before the page buttons when a picture change was meant for the pages in view but not for one of them in particular.",
+  askWhichPageOf: "Said right before the page buttons when a change to one page (move, copy, remove, add next to) named more than one page. {what} is what will be done, such as \"move\".",
   personNotInBook: "Said right before the button that draws a picture anyway when the parent asked to add somebody the book does not have. {names} is who.",
   personNotOnPage:
     "Said right before three buttons (add them, they're already there, leave it) when a change speaks of somebody's hand, hair or the like and that person is not on the page. {names} is who, {n} the page. Keep it a question.",

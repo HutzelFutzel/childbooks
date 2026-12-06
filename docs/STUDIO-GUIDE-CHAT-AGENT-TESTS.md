@@ -1764,6 +1764,16 @@ Then, on any of these:
 5. **Elsewhere.** A change while the story is under review does not move the
    book away from it.
 
+## 16. Moving and swapping pages
+
+| Say | Expect |
+| --- | --- |
+| "swap pages 4 and 5" | Done at once, no question. Pages 4 and 5 trade places; the receipt reads "Swapped page 4 and page 5". |
+| "swap page 2 with page 7" | Only those two trade places; the pages between stay. |
+| "move page 8 to page 2" | Page 8 becomes page 2, no question. |
+| "move pages 3 and 4 to the end" | Asks "Which page should I move?" with a button per page. Tap one, or type "3": that page moves. |
+| "remove pages 2 and 3" | Asks which, with a button per page; typing "2" removes page 2. |
+
 ## When something fails
 
 Note the test number, the exact message typed, and the reply. Then look up the

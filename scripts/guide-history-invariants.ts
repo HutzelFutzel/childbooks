@@ -727,7 +727,7 @@ export function checkGuideHistory(): CheckResult {
   const five = bookWithPages(5);
   const fiveIds = interiorUnitIds(five);
   const orderOf = (p: Project) => interiorUnitIds(p).join(",");
-  const run = (id: "addPage" | "removePage" | "duplicatePage" | "movePage" | "setPagePicture", p: Project, args: Record<string, string>, pages?: string[]) =>
+  const run = (id: "addPage" | "removePage" | "duplicatePage" | "movePage" | "swapPages" | "setPagePicture", p: Project, args: Record<string, string>, pages?: string[]) =>
     GUIDE_COMMANDS[id].run(p, args, ctxFor(pages));
 
   const atEnd = run("addPage", five, { type: "blank" });
@@ -785,7 +785,17 @@ export function checkGuideHistory(): CheckResult {
   const removed = run("removePage", five, {}, [fiveIds[2]!]);
   check(removed.kind === "write" && interiorUnitIds(removed.project).join(",") === fiveIds.filter((id) => id !== fiveIds[2]).join(","), "removing page 3 leaves the others in order");
   check(run("removePage", five, {}).kind === "invalid", "removing with no page named asks which, never guesses");
-  check(run("removePage", five, {}, [fiveIds[0]!, fiveIds[1]!]).kind === "invalid", "two pages to remove at once are not guessed at");
+  const twoToRemove = run("removePage", five, {}, [fiveIds[0]!, fiveIds[1]!]);
+  check(
+    twoToRemove.kind === "ask" && twoToRemove.arg === "page" && twoToRemove.options.map((o) => o.id).join(",") === [fiveIds[0], fiveIds[1]].join(","),
+    "two pages to remove at once are not guessed at: it asks which, with a button for each",
+  );
+  // The answer, tapped (an id) or typed (a number), is the page.
+  const answeredTap = run("removePage", five, { page: fiveIds[1]! }, [fiveIds[0]!, fiveIds[1]!]);
+  check(answeredTap.kind === "write" && !interiorUnitIds(answeredTap.project).includes(fiveIds[1]!), "a tapped answer to \"which page?\" is the page");
+  const answeredTyped = run("removePage", five, { page: "2" }, []);
+  check(answeredTyped.kind === "write" && !interiorUnitIds(answeredTyped.project).includes(fiveIds[1]!), "a typed answer (\"2\") to \"which page?\" is page 2");
+  check(run("removePage", five, { page: "9" }, []).kind === "invalid", "an answer naming a page the book does not have is refused");
   check(run("removePage", bookWithPages(1), {}, [interiorUnitIds(bookWithPages(1))[0]!]).kind === "invalid", "the last page can't be removed");
   check(GUIDE_COMMANDS.removePage.alwaysConfirm !== true, "removing a page does not ask first: it is kept and can be put back");
   const impact = GUIDE_COMMANDS.removePage.impact?.(five, {}, ctxFor([fiveIds[2]!]));
@@ -808,6 +818,32 @@ export function checkGuideHistory(): CheckResult {
   check(toFirst.kind === "write" && orderOf(toFirst.project) === [fiveIds[4], ...fiveIds.slice(0, 4)].join(","), "page 5 to the start");
   check(run("movePage", five, { to: "9" }, [fiveIds[0]!]).kind === "invalid", "a place the book does not have is refused");
   check(run("movePage", five, { to: "1" }, [fiveIds[0]!]).kind === "noop", "moving a page where it is does nothing");
+  // "Move page 5 to page 2" names two pages: the second is the place, not a second page to move.
+  const fiveToTwo = run("movePage", five, { to: "2" }, [fiveIds[4]!, fiveIds[1]!]);
+  check(
+    fiveToTwo.kind === "write" && orderOf(fiveToTwo.project) === [fiveIds[0], fiveIds[4], fiveIds[1], fiveIds[2], fiveIds[3]].join(","),
+    "\"move page 5 to page 2\" moves page 5, never asks",
+  );
+  const unclearMove = run("movePage", five, { to: "last" }, [fiveIds[0]!, fiveIds[1]!]);
+  check(unclearMove.kind === "ask" && unclearMove.arg === "page", "moving one of two named pages asks which");
+  const answeredMove = run("movePage", five, { to: "last", page: "1" }, []);
+  check(answeredMove.kind === "write" && orderOf(answeredMove.project) === [...fiveIds.slice(1), fiveIds[0]!].join(","), "the answer to which page to move is used");
+
+  // Swapping: each of the two takes the other's place, nothing else moves, and it never asks which first.
+  const swapNext = run("swapPages", five, {}, [fiveIds[3]!, fiveIds[4]!]);
+  check(
+    swapNext.kind === "write" && orderOf(swapNext.project) === [fiveIds[0], fiveIds[1], fiveIds[2], fiveIds[4], fiveIds[3]].join(","),
+    "swapping pages 4 and 5",
+  );
+  const swapFar = run("swapPages", five, {}, [fiveIds[4]!, fiveIds[0]!]);
+  check(
+    swapFar.kind === "write" && orderOf(swapFar.project) === [fiveIds[4], fiveIds[1], fiveIds[2], fiveIds[3], fiveIds[0]].join(","),
+    "swapping pages 1 and 5 leaves the pages between them where they are",
+  );
+  const swapArgs = run("swapPages", five, { a: "2", b: "3" }, []);
+  check(swapArgs.kind === "write" && orderOf(swapArgs.project) === [fiveIds[0], fiveIds[2], fiveIds[1], fiveIds[3], fiveIds[4]].join(","), "swapping by numbers");
+  check(run("swapPages", five, {}, [fiveIds[0]!]).kind === "invalid", "swapping needs two pages");
+  check(run("swapPages", five, { a: "2", b: "9" }, []).kind === "invalid", "swapping with a page the book does not have is refused");
 
   // A page edit goes back whole through the change log, and forward again.
   if (removed.kind === "write") {
