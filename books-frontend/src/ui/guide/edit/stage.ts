@@ -502,3 +502,19 @@ export function outline(root: HTMLElement, layer: HTMLElement, event: EditEvent)
   }
   return out;
 }
+
+/**
+ * Cover the pages in view with the picture of them from just before a write, the moment the book
+ * changes, so the reader never sees the new page before its change is played from the old one.
+ * `playEdits` lays its own pieces in the same task as the cover is cleared, so nothing flashes.
+ * Returns whether anything was covered.
+ */
+export function cover(root: HTMLElement, layer: HTMLElement, snapshot: Snapshot): boolean {
+  const pages = pagesInView(root);
+  layer.replaceChildren();
+  for (const shot of snapshot.pages) {
+    const el = pages.get(shot.unit);
+    if (el && near(shot.rect, pageBox(root, el))) ghost(layer, shot);
+  }
+  return layer.childElementCount > 0;
+}

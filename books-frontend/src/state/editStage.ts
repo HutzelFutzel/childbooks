@@ -43,6 +43,8 @@ interface EditStageState {
   queue: EditPlay[];
   /** The latest "before" picture, waiting for the play it belongs to. */
   held: unknown;
+  /** When it was taken (performance.now()): only a fresh one may cover the book while it is written. */
+  heldAt: number;
   /** Keep the book as it looks now: the "before" of the next play. Call right before a write. */
   capture: () => void;
   play: (events: readonly EditEvent[], options?: { direction?: EditPlay["direction"]; travel?: boolean }) => void;
@@ -58,6 +60,7 @@ interface EditStageState {
 export const useEditStage = create<EditStageState>((set, get) => ({
   queue: [],
   held: null,
+  heldAt: 0,
   capture: () => {
     if (!capturer) return;
     let held: unknown = null;
@@ -66,7 +69,7 @@ export const useEditStage = create<EditStageState>((set, get) => ({
     } catch {
       // A snapshot that cannot be taken only costs the morph: the change still settles.
     }
-    set({ held });
+    set({ held, heldAt: performance.now() });
   },
   play: (events, options = {}) => {
     // Only the Chat studio plays edits; elsewhere (the classic editor) there is nobody to show them.

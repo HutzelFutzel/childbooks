@@ -20,8 +20,8 @@ import { useChatStudio } from "../../../state/chatStudio";
 import { registerEditCapture, useEditStage, type EditPlay } from "../../../state/editStage";
 import { useProjectsStore } from "../../../state/projectsStore";
 import { DrawSVGPlugin, gsap, prefersReducedMotion } from "../../lib/gsap";
-import { DURATION, EDIT_TONE, GSAP_EASE } from "../motion";
-import { PAGE_PARTS, capture, outline, playEdits, targetsOf, type Snapshot } from "./stage";
+import { DURATION, EDIT_TONE, GSAP_EASE, GSAP_EASE_EXIT } from "../motion";
+import { PAGE_PARTS, capture, cover, outline, playEdits, targetsOf, type Snapshot } from "./stage";
 
 void DrawSVGPlugin;
 
@@ -44,6 +44,11 @@ const VIEW_OF: Partial<Record<EditPart, BookViewId>> = {
   author: "story",
   coverWords: "story",
 };
+
+/** How fresh the "before" picture must be to cover the book while it is written (a skill, an undo). */
+const COVER_FRESH_MS = 1500;
+/** The longest the cover waits for its play (the write is saved first); then the change crossfades in. */
+const COVER_MAX_MS = 4000;
 
 const COVER_PARTS = new Set<EditPart>(["title", "subtitle", "author", "coverWords"]);
 
@@ -97,10 +102,13 @@ function travelTo(event: EditEvent): boolean {
 export function EditStage() {
   const layer = useRef<HTMLDivElement>(null);
   const hover = useRef<HTMLDivElement>(null);
+  const held = useRef<HTMLDivElement>(null);
+  const heldTimer = useRef<number | undefined>(undefined);
   const running = useRef<gsap.core.Timeline | null>(null);
   const draining = useRef(false);
   const waiting = useEditStage((s) => s.queue.length);
   const pointing = useEditStage((s) => s.pointing);
+  const releaseHeld = useRef<(fade: boolean) => void>(() => {});
   const [tether, setTether] = useState<{ d: string } | null>(null);
   const path = useRef<SVGPathElement>(null);
 
@@ -113,6 +121,44 @@ export function EditStage() {
     return () => {
       registerEditCapture(null);
       running.current?.progress(1);
+    };
+  }, []);
+
+  // The moment the book's pages change, keep showing them as they were until the change is played
+  // from there: otherwise the new page shows first and the animation then starts over from the old.
+  useEffect(() => {
+    const release = (fade: boolean) => {
+      window.clearTimeout(heldTimer.current);
+      const el = held.current;
+      if (!el || el.childElementCount === 0) return;
+      if (!fade || prefersReducedMotion()) {
+        el.replaceChildren();
+        return;
+      }
+      gsap.to([...el.children], {
+        opacity: 0,
+        duration: DURATION.base,
+        ease: GSAP_EASE_EXIT,
+        onComplete: () => el.replaceChildren(),
+      });
+    };
+    releaseHeld.current = release;
+    const designOf = (state: ReturnType<typeof useProjectsStore.getState>) =>
+      state.projects.find((p) => p.id === state.currentId)?.design;
+    const unsubscribe = useProjectsStore.subscribe((state, previous) => {
+      if (designOf(state) === designOf(previous)) return;
+      const stage = useEditStage.getState();
+      const el = held.current;
+      const root = el?.parentElement;
+      if (!el || !root || !stage.held || performance.now() - stage.heldAt > COVER_FRESH_MS) return;
+      if (el.childElementCount > 0 || !cover(root, el, stage.held as Snapshot)) return;
+      // A write that brings no play (nothing to show) still lands: as a crossfade.
+      window.clearTimeout(heldTimer.current);
+      heldTimer.current = window.setTimeout(() => release(true), COVER_MAX_MS);
+    });
+    return () => {
+      unsubscribe();
+      window.clearTimeout(heldTimer.current);
     };
   }, []);
 
@@ -144,6 +190,8 @@ export function EditStage() {
       const first = play.events.find((e) => e.part);
       let snapshot = play.before as Snapshot | null;
       if (play.travel && first && targetsOf(root, first).length === 0 && travelTo(first)) {
+        // The cover is of the page being left: let the book turn.
+        releaseHeld.current(false);
         // The picture kept was of another page or tab: the change is shown by its settle alone.
         snapshot = null;
         const landed = await arrived(root, first, (DURATION.travel + DURATION.settle) * 1000);
@@ -155,6 +203,9 @@ export function EditStage() {
         reduced: prefersReducedMotion(),
         settleOnly: play.settleOnly,
       });
+      // The play's own pieces of the old page are laid now, in the same task: the cover can go.
+      // If nothing could be played here, the change still lands, as a crossfade.
+      releaseHeld.current(running.current === null);
     };
     void (async () => {
       try {
@@ -198,6 +249,7 @@ export function EditStage() {
   return (
     <>
       <div ref={layer} aria-hidden className="pointer-events-none absolute inset-0 z-30 overflow-hidden" />
+      <div ref={held} aria-hidden className="pointer-events-none absolute inset-0 z-30 overflow-hidden" />
       <div ref={hover} aria-hidden className="pointer-events-none absolute inset-0 z-30 overflow-hidden" />
       {tether &&
         typeof document !== "undefined" &&
