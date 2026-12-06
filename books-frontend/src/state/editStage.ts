@@ -21,6 +21,8 @@ export interface EditPlay {
   travel: boolean;
   /** The picture of the book the studio kept just before the write (opaque here). */
   before: unknown;
+  /** Only travel and settle: a past change shown again, not played again. */
+  settleOnly?: boolean;
 }
 
 type Capturer = () => unknown;
@@ -46,6 +48,11 @@ interface EditStageState {
   play: (events: readonly EditEvent[], options?: { direction?: EditPlay["direction"]; travel?: boolean }) => void;
   /** The studio takes the next play off the queue. */
   take: () => EditPlay | undefined;
+  /** A receipt being hovered: the studio draws a line from it to the part it names. */
+  pointing: { event: EditEvent; anchor: HTMLElement } | null;
+  point: (event: EditEvent | null, anchor?: HTMLElement) => void;
+  /** Bring a past change back into view and settle on it again, without replaying it. */
+  reveal: (event: EditEvent) => void;
 }
 
 export const useEditStage = create<EditStageState>((set, get) => ({
@@ -75,6 +82,13 @@ export const useEditStage = create<EditStageState>((set, get) => ({
     };
     // The picture belongs to this play: a later write takes its own.
     set({ queue: [...get().queue, play], held: null });
+  },
+  pointing: null,
+  point: (event, anchor) => set({ pointing: event && anchor ? { event, anchor } : null }),
+  reveal: (event) => {
+    if (!capturer) return;
+    const play: EditPlay = { id: next++, events: [event], direction: "forward", travel: true, before: null, settleOnly: true };
+    set({ queue: [...get().queue, play] });
   },
   take: () => {
     const [first, ...rest] = get().queue;

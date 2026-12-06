@@ -15,7 +15,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { coverLinesOf, PLACEHOLDER_TITLE } from "../../../core/book/coverLines";
 import { getBookLanguage } from "../../../core/config/bookLanguages";
-import type { Project } from "../../../core/types";
+import { COVER_FRONT_ID, type Project } from "../../../core/types";
 import { cn } from "../../lib/cn";
 import { setAuthor, setSubtitle, setTitle } from "../bookActions";
 import { bookTitle } from "../bookTitle";
@@ -48,11 +48,12 @@ export function TitleFields({
   const writtenTitle = !project.authoringState?.cover?.titleEdited ? stream?.title : undefined;
 
   return (
-    <section className="shrink-0 border-b border-ink-100 px-5 pt-4 pb-2.5 sm:px-8">
+    <section data-edit={`${COVER_FRONT_ID}:coverWords`} className="shrink-0 border-b border-ink-100 px-5 pt-4 pb-2.5 sm:px-8">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <TitleField
             value={writtenTitle || title}
+            hook="title"
             onCommit={(v) => void setTitle(v)}
             placeholder={busy ? t("writingTitle") : bookTitle(project) || t("titlePlaceholder")}
             label={t("titlePlaceholder")}
@@ -70,6 +71,7 @@ export function TitleFields({
       <div className="mt-0.5 flex flex-wrap gap-x-4">
         <TitleField
           value={lines.subtitle}
+          hook="subtitle"
           onCommit={(v) => void setSubtitle(v)}
           placeholder={t("subtitle")}
           label={t("subtitle")}
@@ -80,6 +82,7 @@ export function TitleFields({
         />
         <TitleField
           value={lines.author}
+          hook="author"
           onCommit={(v) => void setAuthor(v)}
           placeholder={t("author")}
           label={t("author")}
@@ -101,7 +104,10 @@ function TitleField({
   className,
   lang,
   dir,
+  hook,
 }: {
+  /** The part this line is, for the edit choreography (`data-edit`). */
+  hook?: "title" | "subtitle" | "author";
   value: string;
   onCommit: (value: string) => void;
   placeholder: string;
@@ -129,6 +135,7 @@ function TitleField({
   };
   return (
     <input
+      data-edit={hook ? `${COVER_FRONT_ID}:${hook}` : undefined}
       value={draft}
       disabled={disabled}
       lang={lang}

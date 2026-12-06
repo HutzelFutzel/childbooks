@@ -124,6 +124,7 @@ export function StoryView({ project, locked, drawOffered = false }: { project: P
   return (
     <div className="flex h-full min-h-0 overflow-hidden px-4 py-5 sm:px-6">
       <div
+        data-edit="*:story"
         onFocus={() => {
           window.clearTimeout(leaveTimer.current);
           setTyping(true);

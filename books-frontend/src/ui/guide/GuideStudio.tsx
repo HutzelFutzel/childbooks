@@ -16,6 +16,7 @@
  * (`useChatDrivers`), and every edit on the book pane goes through the same
  * project store the rest of the studio uses.
  */
+import { EditStage } from "./edit/EditStage";
 import type { AgentWell as ChatStudioAgentWell } from "../../state/guideAgent";
 import { BusyPill, showBusy, useBusyPhrase } from "./book/BusyPill";
 import { useBookBusy } from "../../state/useBookBusy";
@@ -1171,6 +1172,7 @@ function BookPane({
             )}
           </motion.div>
         </AnimatePresence>
+        <EditStage />
       </div>
     </div>
   );

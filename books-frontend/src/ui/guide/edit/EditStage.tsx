@@ -1,0 +1,212 @@
+"use client";
+
+/**
+ * Where a change asked for in the chat is shown on the book. Mounted once over
+ * the book pane: it keeps the "before" picture when a turn writes, takes each
+ * play off the queue, brings the part into view if it is not (travel), and
+ * plays sweep, change and settle on it (./stage.ts). While a receipt in the
+ * chat is hovered it outlines the part and draws a line to it from the chat.
+ *
+ * One play at a time: a new one, or the reader typing, clicking or scrolling,
+ * finishes the current one at once. The language is docs/MOTION.md.
+ */
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import type { EditEvent } from "../../../core/guide/edit/events";
+import type { EditPart } from "../../../core/guide/agent/motion";
+import type { BookViewId } from "../../../core/guide/journey";
+import { COVER_FRONT_ID } from "../../../core/types";
+import { useChatStudio } from "../../../state/chatStudio";
+import { registerEditCapture, useEditStage, type EditPlay } from "../../../state/editStage";
+import { useProjectsStore } from "../../../state/projectsStore";
+import { DrawSVGPlugin, gsap, prefersReducedMotion } from "../../lib/gsap";
+import { DURATION, EDIT_TONE, GSAP_EASE } from "../motion";
+import { PAGE_PARTS, capture, outline, playEdits, targetsOf, type Snapshot } from "./stage";
+
+void DrawSVGPlugin;
+
+/** The tab each part lives on, when it is not in view. */
+const VIEW_OF: Partial<Record<EditPart, BookViewId>> = {
+  pageText: "pages",
+  pageWords: "pages",
+  paper: "pages",
+  art: "pages",
+  elements: "pages",
+  pages: "pages",
+  cast: "cast",
+  person: "cast",
+  portrait: "cast",
+  place: "cast",
+  style: "style",
+  story: "story",
+  title: "story",
+  subtitle: "story",
+  author: "story",
+  coverWords: "story",
+};
+
+const COVER_PARTS = new Set<EditPart>(["title", "subtitle", "author", "coverWords"]);
+
+function frame(): Promise<void> {
+  return new Promise((resolve) => requestAnimationFrame(() => resolve()));
+}
+
+/** Wait until the part is on screen and has stopped moving (a page turn, a tab arriving). */
+async function arrived(root: HTMLElement, event: EditEvent, limitMs: number): Promise<boolean> {
+  const until = performance.now() + limitMs;
+  let last = "";
+  let still = 0;
+  while (performance.now() < until) {
+    await frame();
+    const targets = targetsOf(root, event);
+    if (targets.length === 0) {
+      still = 0;
+      continue;
+    }
+    const key = targets.map((t) => JSON.stringify(t.kind === "page" ? t.page : t.box)).join("|");
+    still = key === last ? still + 1 : 0;
+    last = key;
+    if (still >= 3) return true;
+  }
+  return false;
+}
+
+/** Take the book to where an event landed. False when it cannot or should not move. */
+function travelTo(event: EditEvent): boolean {
+  const chat = useChatStudio.getState();
+  // While the reader reviews the story, the book stays where it is.
+  if (chat.storyFocus || !event.part) return false;
+  const locked = Boolean(useProjectsStore.getState().current()?.authoringState?.lockedAt);
+  const part = event.part;
+  // Once the book is drawn, its words live on the cover.
+  if (COVER_PARTS.has(part) && locked) {
+    chat.setView("pages");
+    chat.jumpToPage(COVER_FRONT_ID);
+    return true;
+  }
+  const view = VIEW_OF[part];
+  if (!view) return false;
+  chat.setView(view);
+  if (view === "pages") {
+    const unit = PAGE_PARTS.has(part) || part === "pages" ? event.units[0] : undefined;
+    if (unit) chat.jumpToPage(unit);
+  }
+  return true;
+}
+
+export function EditStage() {
+  const layer = useRef<HTMLDivElement>(null);
+  const hover = useRef<HTMLDivElement>(null);
+  const running = useRef<gsap.core.Timeline | null>(null);
+  const draining = useRef(false);
+  const waiting = useEditStage((s) => s.queue.length);
+  const pointing = useEditStage((s) => s.pointing);
+  const [tether, setTether] = useState<{ d: string } | null>(null);
+  const path = useRef<SVGPathElement>(null);
+
+  // Keep the picture before each write.
+  useEffect(() => {
+    registerEditCapture(() => {
+      const root = layer.current?.parentElement;
+      return root ? capture(root) : null;
+    });
+    return () => {
+      registerEditCapture(null);
+      running.current?.progress(1);
+    };
+  }, []);
+
+  // The reader acting again finishes what is playing: they never wait for an animation.
+  useEffect(() => {
+    const finish = () => running.current?.progress(1);
+    const options = { capture: true, passive: true } as const;
+    window.addEventListener("pointerdown", finish, options);
+    window.addEventListener("keydown", finish, options);
+    window.addEventListener("wheel", finish, options);
+    return () => {
+      window.removeEventListener("pointerdown", finish, options);
+      window.removeEventListener("keydown", finish, options);
+      window.removeEventListener("wheel", finish, options);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (waiting === 0 || draining.current) return;
+    draining.current = true;
+    const perform = async (play: EditPlay) => {
+      running.current?.progress(1);
+      const el = layer.current;
+      const root = el?.parentElement;
+      if (!el || !root) return;
+      // Let the new book draw before reading where things are now.
+      await frame();
+      await frame();
+      const first = play.events.find((e) => e.part);
+      let snapshot = play.before as Snapshot | null;
+      if (play.travel && first && targetsOf(root, first).length === 0 && travelTo(first)) {
+        // The picture kept was of another page or tab: the change is shown by its settle alone.
+        snapshot = null;
+        const landed = await arrived(root, first, (DURATION.travel + DURATION.settle) * 1000);
+        if (!landed) return;
+      }
+      running.current = playEdits(root, el, play.events, {
+        snapshot,
+        direction: play.direction,
+        reduced: prefersReducedMotion(),
+        settleOnly: play.settleOnly,
+      });
+    };
+    void (async () => {
+      try {
+        for (let play = useEditStage.getState().take(); play; play = useEditStage.getState().take()) {
+          await perform(play);
+        }
+      } finally {
+        draining.current = false;
+      }
+    })();
+  }, [waiting]);
+
+  // A receipt hovered in the chat: outline the part and draw a line to it.
+  useEffect(() => {
+    const el = hover.current;
+    const root = el?.parentElement;
+    if (!el || !root) return;
+    el.replaceChildren();
+    setTether(null);
+    if (!pointing) return;
+    const boxes = outline(root, el, pointing.event);
+    const target = boxes[0];
+    if (!target) return;
+    const from = pointing.anchor.getBoundingClientRect();
+    const sx = from.right + 6;
+    const sy = from.top + from.height / 2;
+    const ex = target.left;
+    const ey = target.top + Math.min(target.height / 2, 40);
+    const bend = Math.max(40, (ex - sx) * 0.45);
+    setTether({ d: `M ${sx} ${sy} C ${sx + bend} ${sy}, ${ex - bend} ${ey}, ${ex} ${ey}` });
+  }, [pointing]);
+
+  useEffect(() => {
+    if (!tether || !path.current || prefersReducedMotion()) return;
+    const tween = gsap.fromTo(path.current, { drawSVG: "0%" }, { drawSVG: "100%", duration: DURATION.base, ease: GSAP_EASE });
+    return () => {
+      tween.kill();
+    };
+  }, [tether]);
+
+  return (
+    <>
+      <div ref={layer} aria-hidden className="pointer-events-none absolute inset-0 z-30 overflow-hidden" />
+      <div ref={hover} aria-hidden className="pointer-events-none absolute inset-0 z-30 overflow-hidden" />
+      {tether &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <svg aria-hidden className="pointer-events-none fixed inset-0 z-[60] h-full w-full">
+            <path ref={path} d={tether.d} fill="none" stroke={EDIT_TONE.landed} strokeWidth={1.5} strokeLinecap="round" opacity={0.8} />
+          </svg>,
+          document.body,
+        )}
+    </>
+  );
+}

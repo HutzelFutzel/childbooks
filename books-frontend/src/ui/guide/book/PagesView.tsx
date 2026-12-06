@@ -168,6 +168,7 @@ export function PagesView({
                     <button
                       key={unitId}
                       type="button"
+                      data-edit-page={unitId}
                       style={slotStyle(unitId)}
                       onClick={() => {
                         setChip(selected ? null : target);

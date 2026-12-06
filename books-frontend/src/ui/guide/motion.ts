@@ -90,3 +90,9 @@ export const paneIn: Variants = {
 
 /** The one violet trace around the composer ring when work starts. */
 export const traceDuration = DURATION.settle;
+
+/**
+ * The two accents of the edit choreography: violet while the guide works on a
+ * part (and for a rewind), coral for a change that has landed.
+ */
+export const EDIT_TONE = { working: "#8b5cf6", landed: "#f96a4d" } as const;

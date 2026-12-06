@@ -192,6 +192,7 @@ export function StyleCard({
     <div
       ref={card}
       data-style-card
+      data-edit={selected ? "*:style" : undefined}
       data-active={active}
       data-popped={popped}
       onPointerEnter={(event) => {

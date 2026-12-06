@@ -17,7 +17,6 @@ import { illustrationUnits } from "../../../core/book/units";
 import { pageNumberOf } from "../../../core/book/pageRefs";
 import { COVER_BACK_ID, type Project } from "../../../core/types";
 import { messageText, useChatStudio } from "../../../state/chatStudio";
-import { useBookHistory } from "../../../state/bookHistory";
 import { useProjectsStore } from "../../../state/projectsStore";
 import { useMessageThumbs } from "../../../state/messageThumbs";
 import { useBlobUrl } from "../../hooks/useBlobUrl";
@@ -28,6 +27,8 @@ import { GuideCharacter } from "./GuideCharacter";
 import { RevealText } from "./RevealText";
 import type { GuidePose } from "../../../core/guide/poses";
 import { flyFromPress } from "./choiceFlight";
+import { useLineUndo } from "./lineUndo";
+import { EditReceipt } from "../edit/EditReceipt";
 import { StoryFitCard } from "./StoryFitCard";
 import { lineRise, workingBeat } from "../motion";
 import { useGuideLabel, useGuideT } from "../intl";
@@ -197,6 +198,8 @@ export function ChatThread({
                   fitActionable={message.id === latestFitId}
                   onOpenCast={onOpenCast}
                   onOpenUnit={onOpenUnit}
+                  reader={message.receipt?.from ? messages.find((m) => m.id === message.receipt?.from) : undefined}
+                  onUndo={onUndo}
                 />
               )}
             </motion.div>
@@ -428,10 +431,15 @@ function GuideLine({
   fitActionable,
   onOpenCast,
   onOpenUnit,
+  reader,
+  onUndo,
 }: {
   message: GuideMessage;
   project: Project;
   locale: string;
+  /** The reader's message this reply answers, when the reply carries changes to the book. */
+  reader: GuideMessage | undefined;
+  onUndo: (id: string) => void;
   /** This message's story card is the newest one. */
   fitActionable: boolean;
   onOpenCast: () => void;
@@ -458,6 +466,15 @@ function GuideLine({
       ) : thumbs && thumbs.length > 0 ? (
         <ReceiptThumbs thumbs={thumbs} onOpenUnit={onOpenUnit} />
       ) : null}
+      {message.receipt?.edits && message.receipt.edits.length > 0 && (
+        <EditReceipt
+          edits={message.receipt.edits}
+          reader={reader}
+          project={project}
+          editable={!project.authoringState?.lockedAt}
+          onUndo={onUndo}
+        />
+      )}
       {message.fit && (
         <StoryFitCard
           fit={message.fit}
@@ -613,20 +630,8 @@ function ReaderLine({
 }) {
   const t = useGuideT("chrome");
   const tapped = message.keys?.includes("tap") ?? false;
-  const projectId = useProjectsStore((s) => s.currentId) ?? undefined;
   const redo = useChatStudio((s) => s.redo);
-  // A change made through the book's change log can be taken back after the book
-  // is drawn too (it only touches pages); whether it is undone is read from the log.
-  useEffect(() => {
-    if (projectId && message.changeId) useBookHistory.getState().hydrate(projectId);
-  }, [projectId, message.changeId]);
-  const entryState = useBookHistory((s) =>
-    projectId && message.changeId ? s.logs[projectId]?.entries.find((e) => e.id === message.changeId)?.state : undefined,
-  );
-  const undone = entryState === "undone";
-  const legacy = Boolean(message.restore || message.before);
-  const undoable = !undone && ((editable && (!tapped || legacy)) || entryState === "applied");
-  const redoable = undone && !legacy;
+  const { undone, undoable, redoable } = useLineUndo(message, editable);
   const [copied, setCopied] = useState(false);
   const copy = () => {
     void navigator.clipboard?.writeText(message.text).then(() => {

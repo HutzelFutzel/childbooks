@@ -77,7 +77,7 @@ function ReelCard({
   });
 
   return (
-    <li ref={item} data-reel-item data-cast-id={member.id} className="w-28 shrink-0 snap-start @2xl:w-auto">
+    <li ref={item} data-reel-item data-cast-id={member.id} data-edit={`${member.id}:cast`} className="w-28 shrink-0 snap-start @2xl:w-auto">
       <button
         type="button"
         onClick={onPick}

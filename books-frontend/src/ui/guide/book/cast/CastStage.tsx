@@ -158,6 +158,7 @@ export function CastStage({
     <section
       ref={root}
       data-stage
+      data-edit={`${member.id}:person`}
       aria-label={name || t("name")}
       className="relative grid items-center gap-8 @2xl:grid-cols-[minmax(0,23rem)_minmax(0,1fr)] @2xl:gap-12"
     >
@@ -175,6 +176,7 @@ export function CastStage({
           <button
             type="button"
             data-stage-portrait
+            data-edit={`${member.id}:portrait`}
             onClick={url ? onEnlarge : undefined}
             disabled={!url}
             aria-label={url ? t("enlarge", { name }) : name || t("name")}

@@ -94,6 +94,15 @@ function changedPeople(before: Project, after: Project): string[] {
   return out;
 }
 
+/** The places and objects that differ between two books. */
+function changedPlaces(before: Project, after: Project): string[] {
+  const a = new Map((before.anchors ?? []).map((m) => [m.id, m]));
+  const b = new Map((after.anchors ?? []).map((m) => [m.id, m]));
+  const out: string[] = [];
+  for (const id of new Set([...a.keys(), ...b.keys()])) if (!sameValue(a.get(id), b.get(id))) out.push(id);
+  return out;
+}
+
 /** Pages added, removed or moved: the ones whose place in the book changed. */
 function changedPageOrder(before: Project, after: Project): string[] {
   const a = illustrationUnits(before).map((u) => u.id);
@@ -140,6 +149,7 @@ export function landing(
   if (COVER_PARTS.has(part)) return { units: [COVER_FRONT_ID] };
   if (part === "pages") return { units: changedPageOrder(before, after) };
   if (PEOPLE_PARTS.has(part)) return { units: changedPeople(before, after) };
+  if (part === "place") return { units: changedPlaces(before, after) };
   return { units: [] };
 }
 
