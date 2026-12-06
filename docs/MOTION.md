@@ -50,6 +50,14 @@ Bounce, overshoot, elastic or spring curves. Confetti, particles, sparkles, star
 
 Every animation has a still version, not a missing one: travel becomes an instant change of view, every change a 150ms crossfade, the settle ring stays still for two seconds. The meaning (what changed, where) must survive with no movement at all.
 
+## Tools
+
+GSAP is the studio's animation tool. Use it for anything new: every sequence (more than one step, or steps that wait for each other), everything in the edit choreography, Flip, SVG lines, anything on or over the canvas pages, and anything React does not render. Import it from `ui/lib/gsap` (plugins registered there), run it inside `useGSAP` so it is cleaned up, and check `prefersReducedMotion()`.
+
+framer-motion stays only for what it does best and the studio already uses it for: one element entering or leaving (`AnimatePresence`), a layout change of a React list (`layout`), and the shared tokens' variants (`lineRise`, `wellIn`, `paneIn`). Do not start a sequence or a choreography in framer-motion, and do not move existing framer-motion code to GSAP unless it is being changed anyway: the reader would see no difference.
+
+Whichever tool, the values come from `ui/guide/motion.ts`: `GSAP_EASE` and `EASE_OUT` are the same curve, `DURATION` serves both. A tool never brings its own look.
+
 ## How a change is played
 
 1. Whatever writes the book for a turn (a skill in `state/guideAgent.ts`, a fact the interpreter heard in `state/chatStudio.ts`, an undo or redo through `rewinding` in `state/editStage.ts`) calls `capture()` just before the write and `play(events)` after it.

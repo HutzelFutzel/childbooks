@@ -86,7 +86,7 @@ The reader must be able to see what changed and take it back. The beat you retur
 
 The choreographer (`books-frontend/src/ui/guide/edit/`) finds a part through `data-edit="<unitId>:<part>"` (for example `data-edit="cast_maya:portrait"`, or `data-edit="*:story"` for a part that belongs to no unit). Page parts (`pageText`, `pageWords`, `paper`, `art`, `elements`) need no hook: they are found on the open page (`data-edit-page`) and placed by the element rects the change log gives. When a skill changes a part that no component marks yet, add the attribute to the element that draws it, on the outer box that should carry the ring.
 
-Where a skill's change lands is read from the book before and after (`core/guide/edit/events.ts`, `landing`). A new part needs its landing there too. Animate only `transform`, `opacity` and `clip-path`; never animate filters. Respect reduced motion: the change then plays as a short crossfade and a still ring.
+Where a skill's change lands is read from the book before and after (`core/guide/edit/events.ts`, `landing`). A new part needs its landing there too. Build any new animation with GSAP (`ui/lib/gsap`, inside `useGSAP`, tokens from `ui/guide/motion.ts`); framer-motion is kept only for a single element entering or leaving and React layout changes (docs/MOTION.md, "Tools"). Animate only `transform`, `opacity` and `clip-path`; never animate filters. Respect reduced motion: the change then plays as a short crossfade and a still ring.
 
 ## Checks before pushing
 
