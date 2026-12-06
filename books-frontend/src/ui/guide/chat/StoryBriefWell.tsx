@@ -7,7 +7,7 @@
  * is the one place to type. The card never has an input of its own.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, Check, ChevronDown, MessageSquareText, Moon, X } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, Moon, X } from "lucide-react";
 import { resolveStoryCraft } from "../../../core/config/storyCraft";
 import { offeredDetails } from "../../../core/guide/briefPolicy";
 import {
@@ -21,7 +21,7 @@ import type { Project } from "../../../core/types";
 import { useAppConfigStore } from "../../../state/appConfigStore";
 import { useChatStudio } from "../../../state/chatStudio";
 import { cn } from "../../lib/cn";
-import { WellButton, WellNote } from "./wellKit";
+import { WellButton, WellHint, WellNote } from "./wellKit";
 import { useGuideLabel, useGuideT } from "../intl";
 
 export function StoryBriefWell({
@@ -237,14 +237,7 @@ export function StoryBriefWell({
         );
       })}
       {textOffered.length > 0 && (
-        <button
-          type="button"
-          onClick={focusComposer}
-          className="flex w-full items-center gap-2 rounded-xl border border-dashed border-ink-900/12 px-3 py-2 text-left text-xs leading-snug text-ink-500 transition hover:border-magic-300 hover:bg-magic-50/40 hover:text-ink-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-magic-400"
-        >
-          <MessageSquareText className="size-3.5 shrink-0 text-ink-400" aria-hidden />
-          <span>{t("typeBelowHint")}</span>
-        </button>
+        <WellHint onClick={focusComposer}>{t("typeBelowHint")}</WellHint>
       )}
 
       <div className="w-full border-t border-dashed border-ink-900/10 pt-3">

@@ -139,7 +139,7 @@ export function BookSetupWell({ project }: { project: Project }) {
                 className="group flex w-full min-w-0 items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition hover:bg-magic-50/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-magic-400"
               >
                 <span className="min-w-0 flex-1">
-                  <span className="block text-[10px] font-semibold tracking-wide text-ink-400 uppercase">{row.label}</span>
+                  <span className="block text-[10px] font-semibold tracking-[0.12em] text-ink-500 uppercase">{row.label}</span>
                   <span
                     className={cn(
                       "mt-0.5 block truncate text-[13.5px] font-medium",

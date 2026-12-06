@@ -12,9 +12,14 @@
  * - `WellPanel`: a lined inset that holds a list or a summary inside a card.
  * - `WellNote`: the card's explanatory line, in the guide's voice.
  * - `WellChip`: a small selectable pill (a person, a suggestion).
+ * - `WellTile` in a `WellTileGroup`: one of a few explained answers, with the
+ *   shared motion (tiles rise in, the chosen outline slides across).
+ * - `WellLabel`, `WellHint`, `WellLink`: a group's heading, the pointer to the
+ *   chat field, and a text-only action.
  */
-import { forwardRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
-import { Check, Loader2 } from "lucide-react";
+import { forwardRef, useLayoutEffect, useRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
+import { Check, Loader2, MessageSquareText } from "lucide-react";
+import { Flip, gsap, prefersReducedMotion, useGSAP } from "../../lib/gsap";
 import { cn } from "../../lib/cn";
 
 export type WellButtonKind = "commit" | "option" | "quiet";
@@ -141,50 +146,218 @@ export const WellChip = forwardRef<
 export const WELL_FIELD_CLASS =
   "rounded-xl bg-[#fffdf8] text-sm text-ink-900 ring-1 ring-ink-900/12 shadow-[inset_0_1px_2px_rgba(20,22,58,0.05)] outline-none transition placeholder:text-ink-400 focus:bg-white focus:ring-2 focus:ring-magic-400 focus:shadow-[0_0_0_4px_rgba(167,139,250,0.18)]";
 
-/** One of a few answers that each need a line of explanation: a title over a hint. */
+/**
+ * One of a few answers that each need a line of explanation: a title over a
+ * hint, with a tick on the right that fills in when it is the chosen one.
+ * `media` puts a picture above the words (a book shape, a page layout); every
+ * tile in a row then lines its words up, whatever the picture or hint.
+ *
+ * Put tiles in a {@link WellTileGroup} for the shared motion. The chosen
+ * tile's outline is its own layer (`data-well-ring`) so the group can slide
+ * it from one tile to the next.
+ */
 export function WellTile({
   title,
   hint,
   onClick,
   pressed,
   leading,
+  media,
+  mediaClassName,
+  size = "md",
   className,
-}: {
+  ...rest
+}: Omit<ButtonHTMLAttributes<HTMLButtonElement>, "title" | "onClick"> & {
   title: ReactNode;
   hint?: ReactNode;
   onClick: () => void;
   pressed?: boolean;
   leading?: ReactNode;
-  className?: string;
+  media?: ReactNode;
+  /** The picture area's height and background, when the default doesn't suit. */
+  mediaClassName?: string;
+  /** `sm` for a secondary row under a recommended choice. */
+  size?: "md" | "sm";
 }) {
   return (
     <button
       type="button"
-      aria-pressed={pressed}
+      data-well-tile
+      aria-pressed={rest["aria-expanded"] === undefined ? pressed : undefined}
       onClick={onClick}
       className={cn(
-        "group flex items-start gap-3 rounded-2xl px-3.5 py-3 text-left transition duration-150 active:scale-[0.99]",
+        "group relative flex flex-col justify-start overflow-hidden rounded-2xl text-left transition duration-150 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-45 disabled:active:scale-100",
         pressed
-          ? "bg-magic-50 ring-2 ring-magic-500"
-          : "bg-[linear-gradient(180deg,#fff_0%,#fdfbf7_100%)] shadow-[0_1px_2px_rgba(20,22,58,0.05)] ring-1 ring-ink-900/10 hover:shadow-[0_6px_16px_-8px_rgba(124,58,237,0.35)] hover:ring-magic-300",
+          ? "bg-magic-50"
+          : "bg-[linear-gradient(180deg,#fff_0%,#fdfbf7_100%)] shadow-[0_1px_2px_rgba(20,22,58,0.05)] ring-1 ring-ink-900/10 enabled:hover:shadow-[0_6px_16px_-8px_rgba(124,58,237,0.35)] enabled:hover:ring-magic-300",
         FOCUS,
         className,
       )}
+      {...rest}
     >
-      {leading}
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="font-display text-[14.5px] font-semibold tracking-tight text-ink-900">{title}</span>
-        {hint && <span className="mt-0.5 text-xs leading-snug text-ink-500">{hint}</span>}
+      {media && (
+        <span
+          className={cn(
+            "flex h-32 w-full shrink-0 items-center justify-center overflow-hidden border-b border-ink-900/6 bg-[#fbf8f2]",
+            mediaClassName,
+          )}
+        >
+          {media}
+        </span>
+      )}
+      <span className={cn("flex w-full items-start", size === "sm" ? "gap-2.5 px-3 py-2.5" : "gap-3 px-3.5 py-3")}>
+        {leading}
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span
+            className={cn(
+              "font-display font-semibold tracking-tight text-ink-900",
+              size === "sm" ? "text-[13.5px] leading-tight" : "text-[14.5px]",
+            )}
+          >
+            {title}
+          </span>
+          {hint && (
+            <span className={cn("mt-0.5 leading-snug text-ink-500", size === "sm" ? "text-[11.5px]" : "text-xs")}>{hint}</span>
+          )}
+        </span>
+        <span
+          aria-hidden
+          data-well-tick
+          className={cn(
+            "mt-0.5 flex size-4.5 shrink-0 items-center justify-center rounded-full ring-1 transition-colors",
+            pressed ? "bg-magic-600 text-white ring-magic-600" : "bg-white ring-ink-900/15 group-enabled:group-hover:ring-magic-400",
+          )}
+        >
+          {pressed && <Check className="size-3" strokeWidth={3} />}
+        </span>
       </span>
-      <span
-        aria-hidden
-        className={cn(
-          "mt-0.5 flex size-4.5 shrink-0 items-center justify-center rounded-full ring-1 transition",
-          pressed ? "bg-magic-600 text-white ring-magic-600" : "bg-white ring-ink-900/15 group-hover:ring-magic-400",
-        )}
-      >
-        {pressed && <Check className="size-3" strokeWidth={3} />}
-      </span>
+      {pressed && (
+        <span
+          aria-hidden
+          data-well-ring
+          data-flip-id="well-ring"
+          className="pointer-events-none absolute inset-0 rounded-2xl ring-2 ring-magic-500 ring-inset"
+        />
+      )}
     </button>
   );
 }
+
+/** A tile's small icon box, filled violet when its tile is the chosen one. */
+export function WellTileIcon({ pressed, children }: { pressed?: boolean; children: ReactNode }) {
+  return (
+    <span
+      className={cn(
+        "flex size-7 shrink-0 items-center justify-center rounded-lg ring-1 transition-colors",
+        pressed ? "bg-magic-600 text-white ring-magic-600" : "bg-[#fbf8f2] text-ink-500 ring-amber-900/8 group-enabled:group-hover:text-magic-600",
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
+/**
+ * A row or grid of {@link WellTile}s, and their motion: the tiles rise in one
+ * after another when the card opens, and when the choice changes the violet
+ * outline slides from the old tile to the new one and the tick pops in. A
+ * choice can land a moment after the tap (it is saved first), so the slide
+ * waits for it. Reduced motion: no motion at all.
+ */
+export function WellTileGroup({ className, children, label }: { className?: string; children: ReactNode; label?: string }) {
+  const root = useRef<HTMLDivElement>(null);
+  const pending = useRef<{ state: Flip.FlipState; from: Element | null; at: number } | null>(null);
+
+  useGSAP(
+    () => {
+      if (prefersReducedMotion()) return;
+      gsap.from("[data-well-tile]", {
+        y: 10,
+        autoAlpha: 0,
+        duration: 0.4,
+        stagger: 0.05,
+        ease: "power3.out",
+        clearProps: "transform,opacity,visibility",
+      });
+    },
+    { scope: root },
+  );
+
+  // Before the tap reaches the tile: where the outline is now.
+  const capture = () => {
+    const rings = root.current?.querySelectorAll("[data-well-ring]");
+    if (!rings) return;
+    pending.current = { state: Flip.getState(rings), from: rings[0] ?? null, at: Date.now() };
+  };
+
+  // After each render: once the outline sits on another tile, move it there.
+  useLayoutEffect(() => {
+    const was = pending.current;
+    const el = root.current;
+    if (!was || !el) return;
+    if (Date.now() - was.at > PICK_SETTLES_MS) {
+      pending.current = null;
+      return;
+    }
+    const ring = el.querySelector("[data-well-ring]");
+    if (!ring || ring === was.from) return;
+    pending.current = null;
+    if (prefersReducedMotion()) return;
+    if (was.from) Flip.from(was.state, { targets: ring, duration: 0.4, ease: "power3.inOut" });
+    else gsap.from(ring, { autoAlpha: 0, scale: 0.97, duration: 0.3, ease: "power2.out", clearProps: "transform,opacity,visibility" });
+    const tick = ring.parentElement?.querySelector("[data-well-tick]");
+    if (tick) gsap.fromTo(tick, { scale: 0.4 }, { scale: 1, duration: 0.45, ease: "back.out(2.5)", clearProps: "transform" });
+  });
+
+  return (
+    <div ref={root} role="group" aria-label={label} onClickCapture={capture} className={className}>
+      {children}
+    </div>
+  );
+}
+
+/** How long a tap may take to become the chosen tile before the slide is dropped. */
+const PICK_SETTLES_MS = 2500;
+
+/** A small heading over a group inside a card ("Or use your own"). */
+export function WellLabel({ className, children }: { className?: string; children: ReactNode }) {
+  return (
+    <p className={cn("px-0.5 text-[10px] font-semibold tracking-[0.12em] text-ink-500 uppercase", className)}>{children}</p>
+  );
+}
+
+/** "Say it in your own words": points at the chat field below the card. */
+export function WellHint({ onClick, children }: { onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        "flex w-full items-center gap-2 rounded-xl border border-dashed border-ink-900/12 px-3 py-2 text-left text-xs leading-snug text-ink-500 transition hover:border-magic-300 hover:bg-magic-50/40 hover:text-ink-700",
+        FOCUS,
+      )}
+    >
+      <MessageSquareText className="size-3.5 shrink-0 text-ink-400" aria-hidden />
+      <span>{children}</span>
+    </button>
+  );
+}
+
+/** A text-only way to do something smaller (close, the same for everyone, add a photo again). */
+export const WellLink = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLButtonElement>>(function WellLink(
+  { className, type, ...rest },
+  ref,
+) {
+  return (
+    <button
+      ref={ref}
+      type={type ?? "button"}
+      className={cn(
+        "rounded-md px-1 py-0.5 text-xs font-medium text-ink-600 underline decoration-ink-300 underline-offset-2 transition hover:text-ink-900 hover:decoration-ink-500",
+        FOCUS,
+        className,
+      )}
+      {...rest}
+    />
+  );
+});

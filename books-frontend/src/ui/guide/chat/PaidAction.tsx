@@ -3,15 +3,14 @@
 /**
  * The one coral button. It fetches its estimate as it appears and starts
  * exactly the batch that estimate covers, once. When the balance can't cover
- * it, the same place offers the smallest pack that does; the purchase comes
+ * it, the same place offers the packs that do; the purchase comes
  * back to this book and the same estimate.
  */
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { motion } from "framer-motion";
 import { Loader2, Sparkles } from "lucide-react";
 import type { GenerationQuote, GenerationQuoteUnit } from "../../../core/billing/generationQuote";
-import { packTotalSparks } from "../../../core/config/sparks";
-import { formatMoney } from "../../../core/i18n/format";
+import type { SparkPack } from "../../../core/config/sparks";
 import { buySparkPack } from "../../../platform/payments";
 import { useAppConfigStore } from "../../../state/appConfigStore";
 import { useAuthStore } from "../../../state/authStore";
@@ -28,6 +27,7 @@ import { useProjectsStore } from "../../../state/projectsStore";
 import { useSparksStore } from "../../../state/sparksStore";
 import { cn } from "../../lib/cn";
 import { useGuideLabel, useGuideT } from "../intl";
+import { SparkPackPicker } from "./SparkPackPicker";
 
 export function PaidAction({
   purpose,
@@ -151,20 +151,21 @@ function SparksArriving({ quoteId, children }: { quoteId: string; children: Reac
   );
 }
 
-/** Not enough Sparks: the smallest pack that covers this, bought in place. */
+/**
+ * Not enough Sparks: the packs that cover this, bought in place (the middle one
+ * preselected). The purchase comes back to this book and the same estimate.
+ */
 export function TopUp({ needed, quote, quoteSlot }: { needed: number; quote: GenerationQuote; quoteSlot: string }) {
   const label = useGuideLabel();
   const packs = useAppConfigStore((s) => s.sparks.packs);
   const currency = useAppConfigStore((s) => s.pricingSettings.baseCurrency);
   const projectId = useProjectsStore((s) => s.currentId);
+  const balance = useSparksStore((s) => s.balance);
   const accessLevel = useAuthStore((s) => s.accessLevel);
   const openAuthDialog = useAuthStore((s) => s.openAuthDialog);
   const [busy, setBusy] = useState(false);
-  const active = [...packs].filter((p) => p.active).sort((a, b) => packTotalSparks(a) - packTotalSparks(b));
-  const pack = active.find((p) => packTotalSparks(p) >= needed) ?? active[active.length - 1];
-  if (!pack) return null;
-  const price = pack.prices[currency];
-  const buy = async () => {
+  if (!packs.some((p) => p.active)) return null;
+  const buy = async (pack: SparkPack) => {
     setBusy(true);
     try {
       const { url, quoteExpiresAt } = await buySparkPack(pack.id, currency, undefined, projectId ?? undefined, quote.id);
@@ -190,22 +191,15 @@ export function TopUp({ needed, quote, quoteSlot }: { needed: number; quote: Gen
     );
   }
   return (
-    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="flex flex-col items-start gap-1.5">
-      <button
-        type="button"
-        onClick={() => void buy()}
-        disabled={busy}
-        className="inline-flex min-h-11 items-center gap-2 rounded-full bg-brand-500 px-5 text-[15px] font-semibold text-white shadow-soft transition hover:bg-brand-600 active:scale-[0.98] disabled:opacity-70"
-      >
-        {busy && <Loader2 className="size-4 animate-spin" />}
-        {label("buyPack")}
-        {typeof price === "number" && (
-          <span className="font-normal text-white/85">· {formatMoney(navigator.language, price, currency)}</span>
-        )}
-      </button>
-      <p className="text-xs text-ink-500">
-        {pack.label} · {packTotalSparks(pack)} Sparks
-      </p>
-    </motion.div>
+    <SparkPackPicker
+      packs={packs}
+      currency={currency}
+      needed={needed}
+      balance={balance}
+      cost={quote.maximumSparks}
+      perPicture={quote.units.length > 0 ? quote.maximumSparks / quote.units.length : undefined}
+      busy={busy}
+      onBuy={(pack) => void buy(pack)}
+    />
   );
 }
