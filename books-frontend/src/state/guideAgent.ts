@@ -34,10 +34,13 @@ import { addedPeople, personFollowUp } from "../core/guide/agent/followUps";
 import { presentBeats, type Utterance } from "../core/guide/agent/present";
 import { confirmStillValid, planTurn, type PendingConfirm, type Plan } from "../core/guide/agent/plan";
 import { GUIDE_COMMANDS } from "../core/guide/agent/registry";
+import type { GuideCommandId } from "../core/guide/agent/ids";
 import { applyRestore, snapshotForChange, snapshotForFields } from "../core/guide/agent/restore";
 import { diffDesign, labelForOps } from "../core/book/changeLog";
 import { useBookHistory } from "./bookHistory";
 import { useRedrawHold } from "./redrawHold";
+import { useEditStage } from "./editStage";
+import { editEventFor, type EditEvent } from "../core/guide/edit/events";
 import { bookBusyOf, busyReason } from "../core/guide/bookBusy";
 import { drawLockViolations } from "../core/book/drawLock";
 import { drawingNow as drawingNowState, drawLockText, guardedMutator } from "./drawLockState";
@@ -124,6 +127,8 @@ export interface AgentTurn {
   startedFrom: Project | null;
   /** The turn chose a look or a style, which is what lets portraits be drawn. */
   chose: boolean;
+  /** What the turn's skills changed on the book, as the studio plays it (core/guide/edit/events.ts). */
+  edits: EditEvent[];
 }
 
 function live(): Project | null {
@@ -490,6 +495,17 @@ async function runEffect(effect: CommandEffect, turn: AgentTurn, mark: StoryMark
   }
 }
 
+/** Effects that write the book themselves, and the skill whose motion shows them. */
+const EFFECT_SKILL: Partial<Record<CommandEffect["kind"], GuideCommandId>> = {
+  title: "setTitle",
+  subtitle: "setSubtitle",
+  author: "setAuthor",
+  coverText: "editCoverWords",
+  coverWords: "confirmCoverWords",
+  picture: "restorePicture",
+  deletePhoto: "deletePhoto",
+};
+
 /**
  * Plan and carry out one message's skill calls. `later` receives beats that
  * arrive after the turn, to be said as their own message. No skill needs it
@@ -551,6 +567,7 @@ export async function executeAgentCalls(
     wrote: false,
     startedFrom: null,
     chose: false,
+    edits: [],
   };
   const project = live();
   if (!project) return turn;
@@ -619,7 +636,12 @@ export async function executeAgentCalls(
 
   const writes = writeCalls(plan);
   if (writes.length > 0) {
-    const held: { before: Project | null; after: Project | null; labels: string[] } = { before: null, after: null, labels: [] };
+    const held: { before: Project | null; after: Project | null; labels: string[]; edits: EditEvent[] } = {
+      before: null,
+      after: null,
+      labels: [],
+      edits: [],
+    };
     const reshapes = writes.some((call) => GUIDE_COMMANDS[call.id].structural);
     // A change that ends in a redraw makes its pages out of date the moment it is saved: the redraw is
     // offered by this turn, so the page's own card waits.
@@ -632,21 +654,35 @@ export async function executeAgentCalls(
       return [];
     });
     if (redrawing.length > 0) useRedrawHold.getState().hold(redrawing);
+    // The book as it looks now is the "before" the studio plays the change from.
+    useEditStage.getState().capture();
     // The plan already left out what the draw lock refuses; the guard catches a job that started since.
     await useProjectsStore.getState().patchCurrent(guardedMutator((latest) => {
       const writeCtx = { ...ctx, now: Date.now() };
       let next = latest;
       const labels: string[] = [];
-      for (const call of writes) {
-        const result = GUIDE_COMMANDS[call.id].run(next, call.args, writeCtx);
-        if (result.kind === "write") {
-          next = result.project;
-          if (result.beat.receipt) labels.push(result.beat.receipt);
-        }
-      }
+      const edits: EditEvent[] = [];
+      writes.forEach((call, index) => {
+        const def = GUIDE_COMMANDS[call.id];
+        const result = def.run(next, call.args, writeCtx);
+        if (result.kind !== "write") return;
+        // Each skill is shown by the motion it declares, on the places it actually changed.
+        const edit = editEventFor({
+          id: `${writeCtx.now}:${index}:${call.id}`,
+          motion: def.motion,
+          source: { skill: call.id },
+          before: next,
+          after: result.project,
+          ...(result.beat.receipt ? { label: result.beat.receipt } : {}),
+        });
+        if (edit) edits.push(edit);
+        next = result.project;
+        if (result.beat.receipt) labels.push(result.beat.receipt);
+      });
       held.before = latest;
       held.after = next;
       held.labels = labels;
+      held.edits = edits;
       return next;
     }, (reasons) => {
       // Nothing was written: take back what the plan said it did, and say why.
@@ -657,6 +693,8 @@ export async function executeAgentCalls(
       turn.beats.push(beat("cannotDoThat", undefined, { priority: "answer", text: drawLockText(reasons[0]!) }));
     }));
     if (held.before && held.after) {
+      turn.edits = held.edits;
+      useEditStage.getState().play(held.edits);
       turn.restore = snapshotForFields(held.before, held.after);
       // The page design goes in the shared change log, so Undo takes back this
       // and nothing else, and the editor's Undo sees it too.
@@ -687,7 +725,28 @@ export async function executeAgentCalls(
     turn.wrote = true;
   }
 
-  for (const effect of plan.effects) await runEffect(effect, turn, mark);
+  for (const effect of plan.effects) {
+    // An effect that writes the book is shown like a write: the motion of the skill it belongs to.
+    const skill = EFFECT_SKILL[effect.kind];
+    const before = skill ? live() : null;
+    if (skill) useEditStage.getState().capture();
+    await runEffect(effect, turn, mark);
+    const after = skill ? live() : null;
+    if (skill && before && after && before !== after) {
+      const edit = editEventFor({
+        id: `${Date.now()}:${effect.kind}`,
+        motion: GUIDE_COMMANDS[skill].motion,
+        source: { skill },
+        before,
+        after,
+      });
+      if (edit) {
+        if (effect.kind === "picture") edit.units = [effect.target.kind === "person" ? effect.target.castId : effect.target.unitId];
+        turn.edits.push(edit);
+        useEditStage.getState().play([edit]);
+      }
+    }
+  }
 
   if (plan.confirm) turn.well = { kind: "agentConfirm", confirm: plan.confirm };
   else if (plan.ask && plan.ask.options.length > 0) {

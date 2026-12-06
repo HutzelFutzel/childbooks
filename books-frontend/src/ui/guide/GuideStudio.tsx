@@ -88,7 +88,7 @@ import { JourneyStrip, useChapterArrival } from "./chat/JourneyStrip";
 import { OpeningScene } from "./chat/OpeningScene";
 import { GuideIntl, useGuideLabel, useGuideList, useGuideT } from "./intl";
 import { useHandOverStory } from "./useHandOverStory";
-import { layoutMove, paneIn } from "./motion";
+import { fadeFast, layoutMove, moveBase, moveSlow, paneIn } from "./motion";
 import { useChatDrivers } from "./useChatDrivers";
 import { useChatJourney, type ChatJourney, type ChatWell } from "./useChatJourney";
 import { useGuideMemory } from "./useGuideMemory";
@@ -876,7 +876,7 @@ function ChatShell({
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 12 }}
-              transition={{ duration: 0.22 }}
+              transition={moveBase}
               className="absolute inset-0 z-40 overflow-y-auto bg-canvas"
             >
               {buyingEbook ? (
@@ -1153,7 +1153,7 @@ function BookPane({
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -4 }}
-            transition={{ duration: 0.2 }}
+            transition={fadeFast}
             className="absolute inset-0"
           >
             {view === "style" && <StyleView project={project} locked={journey.locked} />}
@@ -1273,7 +1273,7 @@ function PagesProgress({
           className="absolute inset-y-0 left-0 rounded-full bg-magic-500"
           initial={false}
           animate={{ width: `${Math.max(8, Math.round((done / Math.max(1, total)) * 100))}%` }}
-          transition={{ duration: 0.5, ease: "easeOut" }}
+          transition={moveSlow}
         />
       </span>
       <span className="tabular-nums">
@@ -1474,7 +1474,7 @@ function ActivityStatus({
                 className="block h-full rounded-full bg-magic-500"
                 initial={false}
                 animate={{ width: `${progress}%` }}
-                transition={{ duration: 0.4, ease: "easeOut" }}
+                transition={moveSlow}
               />
             </span>
           )}

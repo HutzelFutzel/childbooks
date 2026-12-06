@@ -32,6 +32,7 @@ import { UnitStatus } from "./UnitStatus";
 import { ArtSlot } from "./ArtSlot";
 import { useArrivalToasts } from "./useArrivalToasts";
 import { gsap, prefersReducedMotion } from "../../lib/gsap";
+import { DURATION, GSAP_EASE } from "../motion";
 import { ArtSlotContext } from "../../studio/artSlot";
 import { VersionPager } from "./VersionPager";
 import { HistoryButton } from "./history/PictureHistory";
@@ -479,7 +480,7 @@ function Strip({
     for (const id of now) {
       if (before.has(id)) continue;
       const el = ticks.current.querySelector(`[data-tick="${CSS.escape(id)}"]`);
-      if (el) gsap.fromTo(el, { scale: 2.2 }, { scale: 1, duration: 0.6, ease: "back.out(3)" });
+      if (el) gsap.fromTo(el, { scale: 0.9, opacity: 0 }, { scale: 1, opacity: 1, duration: DURATION.slow, ease: GSAP_EASE });
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `doneKey` stands for `doneNow`
   }, [doneKey]);

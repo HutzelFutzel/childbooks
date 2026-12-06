@@ -13,6 +13,7 @@ import type { Project, StoryCastMember } from "../../../../core/types";
 import { gsap, prefersReducedMotion, useGSAP } from "../../../lib/gsap";
 import { cn } from "../../../lib/cn";
 import { useGuideT } from "../../intl";
+import { DURATION, GSAP_EASE } from "../../motion";
 import { AgeShort, castFlipId, useCastPortrait, usePortraitPainting } from "./castParts";
 import { HugoCanvas } from "../ArtSlot";
 import { LookBadge } from "./LookSource";
@@ -71,8 +72,8 @@ function ReelCard({
 
   const lift = contextSafe((up: boolean) => {
     if (prefersReducedMotion() || !window.matchMedia("(pointer: fine)").matches) return;
-    gsap.to(item.current!.querySelector("[data-reel-frame]"), { y: up ? -6 : 0, duration: 0.5, ease: "power3.out" });
-    gsap.to(item.current!.querySelector("[data-reel-art]"), { scale: up ? 1.07 : 1, duration: 0.8, ease: "power3.out" });
+    gsap.to(item.current!.querySelector("[data-reel-frame]"), { y: up ? -6 : 0, duration: DURATION.slow, ease: GSAP_EASE });
+    gsap.to(item.current!.querySelector("[data-reel-art]"), { scale: up ? 1.07 : 1, duration: DURATION.slow, ease: GSAP_EASE });
   });
 
   return (
@@ -163,8 +164,8 @@ function AddCard({ onAdd }: { onAdd: () => void }) {
     gsap.to(item.current!.querySelector("[data-add-icon]"), {
       rotate: on ? 90 : 0,
       scale: on ? 1.1 : 1,
-      duration: 0.6,
-      ease: "back.out(2)",
+      duration: DURATION.slow,
+      ease: GSAP_EASE,
     });
   });
   return (

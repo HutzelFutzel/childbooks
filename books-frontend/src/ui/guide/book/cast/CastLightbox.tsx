@@ -15,6 +15,7 @@ import type { Project, StoryCastMember } from "../../../../core/types";
 import { useDialogFocus } from "../../../lib/dialogFocus";
 import { Flip, Observer, gsap, prefersReducedMotion, useGSAP } from "../../../lib/gsap";
 import { useGuideT } from "../../intl";
+import { DURATION, GSAP_EASE, GSAP_EASE_EXIT } from "../../motion";
 import { AgeMark, CAST_EASE, MaskedWords, useCastPortrait } from "./castParts";
 
 export function CastLightbox({
@@ -53,16 +54,16 @@ export function CastLightbox({
       const chrome = el.querySelectorAll<HTMLElement>("[data-light-chrome]");
       const from = origin();
       if (prefersReducedMotion() || !frame || !from) {
-        gsap.fromTo([backdrop, frame, ...chrome], { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.25 });
+        gsap.fromTo([backdrop, frame, ...chrome], { autoAlpha: 0 }, { autoAlpha: 1, duration: DURATION.base });
         return;
       }
       gsap.set(from, { autoAlpha: 0 });
       const tl = gsap.timeline();
-      tl.from(backdrop, { autoAlpha: 0, duration: 0.45, ease: "power2.out" }, 0)
-        .from(frame, { ...Flip.fit(frame, from, { scale: true, getVars: true }), duration: 0.75, ease: CAST_EASE.travel }, 0)
+      tl.from(backdrop, { autoAlpha: 0, duration: DURATION.slow, ease: GSAP_EASE }, 0)
+        .from(frame, { ...Flip.fit(frame, from, { scale: true, getVars: true }), duration: DURATION.travel, ease: CAST_EASE.travel }, 0)
         // fromTo, not from: the buttons' own CSS transitions would otherwise be read as their resting state.
-        .fromTo(chrome, { y: 18, autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: 0.6, stagger: 0.06, ease: CAST_EASE.land }, 0.35)
-        .from(el.querySelectorAll("[data-light-name] [data-word]"), { yPercent: 115, duration: 0.8, stagger: 0.06, ease: CAST_EASE.land }, 0.4);
+        .fromTo(chrome, { y: 18, autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: DURATION.slow, stagger: 0.06, ease: CAST_EASE.land }, 0.35)
+        .from(el.querySelectorAll("[data-light-name] [data-word]"), { yPercent: 115, duration: DURATION.slow, stagger: 0.06, ease: CAST_EASE.land }, 0.4);
       // If the stage portrait is still hidden when this closes some other way, show it again.
       return () => gsap.set(from, { clearProps: "opacity,visibility" });
     },
@@ -79,8 +80,8 @@ export function CastLightbox({
       const art = el?.querySelector<HTMLElement>("[data-light-art]");
       const words = el?.querySelectorAll<HTMLElement>("[data-light-name] [data-word]") ?? [];
       if (!art) return;
-      gsap.fromTo(art, { xPercent: direction.current * 12, autoAlpha: 0, scale: 1.04 }, { xPercent: 0, autoAlpha: 1, scale: 1, duration: 0.7, ease: CAST_EASE.land });
-      gsap.from(words, { yPercent: 115, duration: 0.7, stagger: 0.05, ease: CAST_EASE.land });
+      gsap.fromTo(art, { xPercent: direction.current * 12, autoAlpha: 0, scale: 1.04 }, { xPercent: 0, autoAlpha: 1, scale: 1, duration: DURATION.slow, ease: CAST_EASE.land });
+      gsap.from(words, { yPercent: 115, duration: DURATION.slow, stagger: 0.05, ease: CAST_EASE.land });
     },
     { dependencies: [activeId], scope: root },
   );
@@ -103,9 +104,9 @@ export function CastLightbox({
           onClose();
         },
       })
-      .to(el.querySelectorAll("[data-light-chrome]"), { autoAlpha: 0, y: 10, duration: 0.2, ease: CAST_EASE.leave }, 0)
-      .to(el.querySelector("[data-light-backdrop]"), { autoAlpha: 0, duration: 0.5, ease: "power2.inOut" }, 0.05)
-      .to(frame, { ...Flip.fit(frame, to, { scale: true, getVars: true }), duration: 0.6, ease: CAST_EASE.travel }, 0);
+      .to(el.querySelectorAll("[data-light-chrome]"), { autoAlpha: 0, y: 10, duration: DURATION.fast, ease: CAST_EASE.leave }, 0)
+      .to(el.querySelector("[data-light-backdrop]"), { autoAlpha: 0, duration: DURATION.slow, ease: GSAP_EASE_EXIT }, 0.05)
+      .to(frame, { ...Flip.fit(frame, to, { scale: true, getVars: true }), duration: DURATION.travel, ease: CAST_EASE.travel }, 0);
   });
 
   const step = (delta: -1 | 1) => {

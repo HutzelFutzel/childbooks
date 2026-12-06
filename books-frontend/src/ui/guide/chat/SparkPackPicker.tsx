@@ -12,8 +12,8 @@
  * config and the estimate, never written by hand.
  *
  * Motion (GSAP, skipped under reduced motion): the tickets rise in one after
- * another; picking one slides the coral ring across with Flip, sends a few
- * sparks off it, and the button's number counts to the new total.
+ * another; picking one slides the coral ring across with Flip, and the
+ * button's number counts to the new total.
  */
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Loader2, Sparkles } from "lucide-react";
@@ -23,9 +23,9 @@ import { AnimatedNumber } from "../../components/AnimatedNumber";
 import { Flip, gsap, prefersReducedMotion, useGSAP } from "../../lib/gsap";
 import { cn } from "../../lib/cn";
 import { useGuideT } from "../intl";
+import { DURATION, GSAP_EASE, GSAP_EASE_TRAVEL, STAGGER } from "../motion";
 
 const MAX_PACKS = 3;
-const BURST = 6;
 
 /**
  * Up to three packs to show, smallest first. Packs that cover `needed` come
@@ -99,27 +99,18 @@ export function SparkPackPicker({
   useGSAP(
     () => {
       if (prefersReducedMotion()) return;
-      gsap.from("[data-pack-tile]", { y: 14, autoAlpha: 0, duration: 0.5, stagger: 0.06, ease: "back.out(1.6)", clearProps: "transform,opacity,visibility" });
+      gsap.from("[data-pack-tile]", { y: 14, autoAlpha: 0, duration: DURATION.slow, stagger: STAGGER.base, ease: GSAP_EASE, clearProps: "transform,opacity,visibility" });
     },
     { scope: rootRef },
   );
 
-  // After a pick: the ring glides from the old ticket, and sparks pop off the new one.
+  // After a pick: the ring glides from the old ticket to the new one.
   useGSAP(
     () => {
       const state = flipState.current;
       flipState.current = null;
       if (!state || prefersReducedMotion()) return;
-      Flip.from(state, { targets: "[data-pack-ring]", duration: 0.45, ease: "power3.inOut" });
-      const sparks = gsap.utils.toArray<HTMLElement>("[data-pack-burst] > span");
-      sparks.forEach((spark, i) => {
-        const angle = (i / sparks.length) * Math.PI * 2 - Math.PI / 2;
-        gsap.fromTo(
-          spark,
-          { x: 0, y: 0, scale: 0.4, autoAlpha: 1 },
-          { x: Math.cos(angle) * 34, y: Math.sin(angle) * 26, scale: 1, autoAlpha: 0, duration: 0.7, delay: 0.25, ease: "power2.out" },
-        );
-      });
+      Flip.from(state, { targets: "[data-pack-ring]", duration: DURATION.slow, ease: GSAP_EASE_TRAVEL });
     },
     { scope: rootRef, dependencies: [chosen?.id] },
   );
@@ -177,13 +168,7 @@ export function SparkPackPicker({
                   data-pack-ring
                   data-flip-id="pack-ring"
                   className="pointer-events-none absolute inset-0 rounded-2xl ring-2 ring-brand-500"
-                >
-                  <span data-pack-burst className="absolute top-1/2 left-1/2">
-                    {Array.from({ length: BURST }, (_, i) => (
-                      <span key={i} className="invisible absolute -mt-1 -ml-1 size-2 rotate-45 rounded-[2px] bg-amber-400 opacity-0" />
-                    ))}
-                  </span>
-                </span>
+                />
               )}
               {pack.id === recommended?.id && shown.length > 1 && (
                 <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 rounded-full bg-ink-900 px-2 py-0.5 text-[10px] font-semibold tracking-wide whitespace-nowrap text-white uppercase">

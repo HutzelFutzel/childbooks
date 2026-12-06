@@ -20,6 +20,7 @@
  * reader their history and nothing else. That is why normalization here can afford
  * to be brutal: anything it doesn't recognise, it drops.
  */
+import { normalizeEdits, type EditEvent } from "./edit/events";
 import { isGuideComponentId, type GuideComponentId } from "./components";
 import { GUIDE_SLOT_IDS, type GuideSlotId } from "./slots";
 
@@ -139,6 +140,10 @@ export interface GuideReceipt {
   parts: { label?: string; value: string; inferred?: boolean }[];
   /** Thumbnails, in the order the line names them. */
   thumbs?: ReceiptThumb[];
+  /** The changes this turn made to the book, as the studio played them: chips that point back and undo. */
+  edits?: EditEvent[];
+  /** The reader message the changes belong to: its Undo is the receipt's Undo. */
+  from?: string;
 }
 
 /** Receipts show a handful of thumbnails at most. */
@@ -327,8 +332,16 @@ function normalizeReceipt(input: unknown): { receipt: GuideReceipt } | null {
     : [];
   const listed = Array.isArray(raw.thumbs) ? raw.thumbs : raw.thumb ? [raw.thumb] : [];
   const thumbs = listed.flatMap(normalizeThumb).slice(0, MAX_THUMBS);
-  if (parts.length === 0 && thumbs.length === 0) return null;
-  return { receipt: { parts, ...(thumbs.length > 0 ? { thumbs } : {}) } };
+  const edits = normalizeEdits(raw.edits);
+  if (parts.length === 0 && thumbs.length === 0 && edits.length === 0) return null;
+  return {
+    receipt: {
+      parts,
+      ...(thumbs.length > 0 ? { thumbs } : {}),
+      ...(edits.length > 0 ? { edits } : {}),
+      ...(typeof raw.from === "string" && raw.from ? { from: raw.from.slice(0, 80) } : {}),
+    },
+  };
 }
 
 function normalizeThumb(input: unknown): ReceiptThumb[] {

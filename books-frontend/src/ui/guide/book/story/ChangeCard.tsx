@@ -11,6 +11,7 @@ import type { StoryRevisionDecision } from "../../../../core/story/revision";
 import { cn } from "../../../lib/cn";
 import { gsap, prefersReducedMotion, useGSAP } from "../../../lib/gsap";
 import { useGuideT } from "../../intl";
+import { DURATION, GSAP_EASE } from "../../motion";
 import { KIND_COLORS, pageFont } from "./pageStyle";
 import type { ChangeView } from "./reviewModel";
 
@@ -48,7 +49,7 @@ export function ChangeCard({
       gsap.fromTo(
         root.current,
         { autoAlpha: 0, x: 18 },
-        { autoAlpha: 1, x: 0, duration: 0.5, ease: "power3.out", delay: 0.1 + (view.n - 1) * 0.07, clearProps: "opacity,visibility" },
+        { autoAlpha: 1, x: 0, duration: DURATION.slow, ease: GSAP_EASE, delay: 0.1 + (view.n - 1) * 0.07, clearProps: "opacity,visibility" },
       );
     },
     { scope: root },

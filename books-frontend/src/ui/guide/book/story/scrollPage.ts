@@ -1,4 +1,5 @@
 import { gsap, prefersReducedMotion } from "../../../lib/gsap";
+import { DURATION, GSAP_EASE_TRAVEL } from "../../motion";
 
 /**
  * Glide the page so `target` sits `at` of the way down the visible page
@@ -15,6 +16,6 @@ export function scrollPageTo(scroller: HTMLElement, target: Element, at = 0.3): 
       resolve();
       return;
     }
-    gsap.to(scroller, { scrollTop: top, duration: 0.55, ease: "power3.inOut", overwrite: true, onComplete: resolve });
+    gsap.to(scroller, { scrollTop: top, duration: DURATION.travel, ease: GSAP_EASE_TRAVEL, overwrite: true, onComplete: resolve });
   });
 }

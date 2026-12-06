@@ -29,7 +29,7 @@ import { RevealText } from "./RevealText";
 import type { GuidePose } from "../../../core/guide/poses";
 import { flyFromPress } from "./choiceFlight";
 import { StoryFitCard } from "./StoryFitCard";
-import { lineRise } from "../motion";
+import { lineRise, workingBeat } from "../motion";
 import { useGuideLabel, useGuideT } from "../intl";
 
 export function ChatThread({
@@ -413,7 +413,7 @@ function TypingDots() {
             key={dot}
             className="size-1.5 rounded-full bg-ink-400"
             animate={{ opacity: [0.3, 1, 0.3], y: [0, -2, 0] }}
-            transition={{ duration: 1.1, repeat: Infinity, delay: dot * 0.18 }}
+            transition={{ ...workingBeat, delay: dot * 0.18 }}
           />
         ))}
       </div>

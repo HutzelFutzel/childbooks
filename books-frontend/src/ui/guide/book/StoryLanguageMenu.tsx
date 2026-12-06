@@ -49,8 +49,7 @@ import { Popover } from "../../components/Popover";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { cn } from "../../lib/cn";
 import { useGuideT } from "../intl";
-
-const EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
+import { DURATION, EASE_EXIT, exitFast, moveBase } from "../motion";
 
 export function StoryLanguageMenu({
   project,
@@ -231,8 +230,8 @@ function LanguagePanel({ project, groups, onDone }: { project: Project; groups: 
         {query && (
           <motion.div
             initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1, transition: { duration: 0.22, ease: EASE } }}
-            exit={{ height: 0, opacity: 0, transition: { duration: 0.15 } }}
+            animate={{ height: "auto", opacity: 1, transition: moveBase }}
+            exit={{ height: 0, opacity: 0, transition: exitFast }}
             className="shrink-0 overflow-hidden border-b border-ink-100"
           >
             <label className="flex items-center gap-2 px-3.5 py-2.5">
@@ -398,8 +397,8 @@ function GroupRow({
         {chips && (
           <motion.div
             initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1, transition: { duration: 0.25, ease: EASE } }}
-            exit={{ height: 0, opacity: 0, transition: { duration: 0.16 } }}
+            animate={{ height: "auto", opacity: 1, transition: moveBase }}
+            exit={{ height: 0, opacity: 0, transition: exitFast }}
             className="overflow-hidden"
           >
             <div className="flex flex-wrap gap-1.5 pb-2.5 pl-[3.25rem] pr-2.5 pt-0.5">
@@ -494,8 +493,8 @@ function LanguageSheet({
                   aria-modal="true"
                   aria-label={t("storyLanguageSection")}
                   initial={{ y: "100%" }}
-                  animate={{ y: 0, transition: { duration: 0.32, ease: EASE } }}
-                  exit={{ y: "100%", transition: { duration: 0.22, ease: "easeIn" } }}
+                  animate={{ y: 0, transition: moveBase }}
+                  exit={{ y: "100%", transition: { duration: DURATION.base, ease: EASE_EXIT } }}
                   className="absolute inset-x-0 bottom-0 overflow-hidden rounded-t-3xl bg-white pb-[env(safe-area-inset-bottom)] shadow-lifted"
                 >
                   <div className="flex items-center justify-between px-4 pb-1 pt-2.5">

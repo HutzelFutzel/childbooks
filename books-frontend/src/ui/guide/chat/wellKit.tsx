@@ -21,6 +21,7 @@ import { forwardRef, useLayoutEffect, useRef, type ButtonHTMLAttributes, type In
 import { Check, Loader2, MessageSquareText } from "lucide-react";
 import { Flip, gsap, prefersReducedMotion, useGSAP } from "../../lib/gsap";
 import { cn } from "../../lib/cn";
+import { DURATION, GSAP_EASE, GSAP_EASE_TRAVEL } from "../motion";
 
 export type WellButtonKind = "commit" | "option" | "quiet";
 
@@ -274,9 +275,9 @@ export function WellTileGroup({ className, children, label }: { className?: stri
       gsap.from("[data-well-tile]", {
         y: 10,
         autoAlpha: 0,
-        duration: 0.4,
+        duration: DURATION.slow,
         stagger: 0.05,
-        ease: "power3.out",
+        ease: GSAP_EASE,
         clearProps: "transform,opacity,visibility",
       });
     },
@@ -303,10 +304,14 @@ export function WellTileGroup({ className, children, label }: { className?: stri
     if (!ring || ring === was.from) return;
     pending.current = null;
     if (prefersReducedMotion()) return;
-    if (was.from) Flip.from(was.state, { targets: ring, duration: 0.4, ease: "power3.inOut" });
-    else gsap.from(ring, { autoAlpha: 0, scale: 0.97, duration: 0.3, ease: "power2.out", clearProps: "transform,opacity,visibility" });
+    if (was.from) Flip.from(was.state, { targets: ring, duration: DURATION.slow, ease: GSAP_EASE_TRAVEL });
+    else gsap.from(ring, { autoAlpha: 0, scale: 0.97, duration: DURATION.base, ease: GSAP_EASE, clearProps: "transform,opacity,visibility" });
     const tick = ring.parentElement?.querySelector("[data-well-tick]");
-    if (tick) gsap.fromTo(tick, { scale: 0.4 }, { scale: 1, duration: 0.45, ease: "back.out(2.5)", clearProps: "transform" });
+    if (tick) gsap.fromTo(
+        tick,
+        { scale: 0.9, autoAlpha: 0 },
+        { scale: 1, autoAlpha: 1, duration: DURATION.slow, ease: GSAP_EASE, clearProps: "transform,opacity,visibility" },
+      );
   });
 
   return (

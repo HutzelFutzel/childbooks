@@ -10,6 +10,7 @@ import { useRef } from "react";
 import type { StoryRevisionDecision } from "../../../../core/story/revision";
 import { gsap, prefersReducedMotion, useGSAP } from "../../../lib/gsap";
 import { useGuideT } from "../../intl";
+import { DURATION, GSAP_EASE, GSAP_EASE_STEADY } from "../../motion";
 import { ChangeMark } from "./ChangeMark";
 import { PAGE_COLUMN, PAGE_TEXT, pageFont } from "./pageStyle";
 import type { ChangeView, PageRun } from "./reviewModel";
@@ -35,7 +36,7 @@ export function StoryReviewPage({
   const t = useGuideT("storyEditor");
   const root = useRef<HTMLDivElement>(null);
 
-  // Once per review: the strokes sweep in, the pins pop on just behind them.
+  // Once per review: the strokes sweep in, the pins arrive just behind them.
   useGSAP(
     () => {
       if (prefersReducedMotion()) return;
@@ -44,10 +45,15 @@ export function StoryReviewPage({
         .fromTo(
           "[data-change] > ins, [data-change] > del, [data-change] > span",
           { backgroundSize: "0% 100%" },
-          { backgroundSize: "100% 100%", duration: 0.7, ease: "power2.inOut" },
+          { backgroundSize: "100% 100%", duration: DURATION.slow, ease: GSAP_EASE_STEADY },
           "strokes",
         )
-        .fromTo("[data-pin]", { scale: 0 }, { scale: 1, duration: 0.4, ease: "back.out(2.4)", clearProps: "transform" }, "strokes+=0.25");
+        .fromTo(
+          "[data-pin]",
+          { scale: 0.9, autoAlpha: 0 },
+          { scale: 1, autoAlpha: 1, duration: DURATION.slow, ease: GSAP_EASE, clearProps: "transform,opacity,visibility" },
+          "strokes+=0.25",
+        );
     },
     { scope: root, dependencies: [reviewId], revertOnUpdate: true },
   );

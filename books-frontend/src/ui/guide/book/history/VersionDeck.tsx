@@ -21,6 +21,7 @@ import { gsap, prefersReducedMotion, useGSAP } from "../../../lib/gsap";
 import { cn } from "../../../lib/cn";
 import { choosePictureVersion } from "../../bookActions";
 import { useGuideT } from "../../intl";
+import { DURATION, GSAP_EASE } from "../../motion";
 
 /** Most prints in the deck: the newest, and the one in the book if it is older. */
 const DECK_MAX = 7;
@@ -100,7 +101,7 @@ export function VersionDeck({
         ...vars,
         zIndex: open ? i + 1 : n - Math.abs(fromCurrent),
         duration,
-        ease: open ? "back.out(1.4)" : "expo.out",
+        ease: GSAP_EASE,
         delay: open ? Math.abs(i - mid) * 0.025 : 0,
         overwrite: "auto",
       });
@@ -122,7 +123,7 @@ export function VersionDeck({
       const list = cards();
       if (!seen.current) {
         seen.current = new Set(deck.map((v) => v.id));
-        if (!reduce) gsap.from(list, { y: 12, autoAlpha: 0, duration: 0.6, stagger: 0.05, ease: "expo.out" });
+        if (!reduce) gsap.from(list, { y: 12, autoAlpha: 0, duration: DURATION.slow, stagger: 0.05, ease: GSAP_EASE });
         return;
       }
       // A version that just arrived flies in from the picture above.
@@ -134,10 +135,9 @@ export function VersionDeck({
           gsap.from(arrived, {
             y: -90,
             scale: 1.7,
-            rotate: -16,
             autoAlpha: 0,
-            duration: 1,
-            ease: "back.out(1.3)",
+            duration: DURATION.travel,
+            ease: GSAP_EASE,
             clearProps: "opacity,visibility",
           });
         }
@@ -150,13 +150,13 @@ export function VersionDeck({
     if (prefersReducedMotion() || window.matchMedia("(pointer: coarse)").matches) return;
     if (spread.current === on) return;
     spread.current = on;
-    layout(on, on ? 0.55 : 0.5);
+    layout(on, DURATION.slow);
     if (!on) onPreview?.(null);
   });
 
   const press = contextSafe((card: HTMLElement) => {
     if (prefersReducedMotion()) return;
-    gsap.fromTo(card, { scale: 0.9 }, { scale: 1, duration: 0.5, ease: "back.out(3)" });
+    gsap.fromTo(card, { scale: 0.9 }, { scale: 1, duration: DURATION.slow, ease: GSAP_EASE });
   });
 
   // The new dot goes once the reader has looked at the deck.
@@ -282,7 +282,6 @@ function DeckCard({
         )}
         {fresh && (
           <span aria-hidden className="absolute top-1 right-1 flex size-2.5">
-            <span className="absolute inline-flex size-full animate-ping rounded-full bg-magic-400 motion-reduce:animate-none" />
             <span className="relative size-2.5 rounded-full bg-magic-500 ring-2 ring-white" />
           </span>
         )}

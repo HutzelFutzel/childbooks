@@ -15,6 +15,7 @@ import type { Project } from "../../../core/types";
 import { useStudio } from "../../studio/StudioContext";
 import { useStudioPanelStore } from "../../studio/studioPanelStore";
 import { useGuideT } from "../intl";
+import { fadeFast } from "../motion";
 import { BusyPill } from "./BusyPill";
 import { ModeSwitch } from "./ModeSwitch";
 import { sameTarget } from "../../../core/guide/target";
@@ -154,7 +155,7 @@ export function PageFocus({
               initial={{ opacity: 0, x: -16 }}
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: -16 }}
-              transition={{ duration: 0.2 }}
+              transition={fadeFast}
               className="absolute inset-y-3 left-3 z-30 flex w-[min(26rem,calc(100%-1.5rem))] flex-col overflow-hidden rounded-2xl bg-canvas/95 shadow-lifted ring-1 ring-ink-900/5 backdrop-blur"
             >
               <button

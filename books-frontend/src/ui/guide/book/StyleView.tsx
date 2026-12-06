@@ -20,6 +20,7 @@ import { useBlobUrl } from "../../hooks/useBlobUrl";
 import { useStylePreviewUrls, useStyleStrip } from "../../hooks/useStylePreviews";
 import { chooseStyle } from "../bookActions";
 import { useGuideT } from "../intl";
+import { DURATION, GSAP_EASE, GSAP_EASE_TRAVEL } from "../motion";
 import { StyleCard } from "./style/StyleCard";
 import { MAX_PLATES } from "./style/PlateStack";
 
@@ -109,13 +110,13 @@ export function StyleView({ project, locked }: { project: Project; locked: boole
     if (!state || !grid.current) return;
     Flip.from(state, {
       targets: grid.current.querySelectorAll("[data-style-card]"),
-      duration: 0.5,
-      ease: "power3.inOut",
+      duration: DURATION.slow,
+      ease: GSAP_EASE_TRAVEL,
       scale: false,
       // Cards moved: the touch screens' "middle of the view" bands must be measured again.
       onComplete: () => ScrollTrigger.refresh(),
       onEnter: (cards) =>
-        gsap.fromTo(cards, { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.35, ease: "power3.out" }),
+        gsap.fromTo(cards, { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: DURATION.base, ease: GSAP_EASE }),
     });
   }, [shown]);
 

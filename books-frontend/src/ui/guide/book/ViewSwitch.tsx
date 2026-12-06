@@ -12,7 +12,7 @@ import type { BookViewId } from "../../../core/guide/journey";
 import { cn } from "../../lib/cn";
 import { InkUnderline, useInkUnderline } from "../../components/InkUnderline";
 import { useGuideT } from "../intl";
-import { frameMove } from "../motion";
+import { DURATION, EASE_OUT, frameMove } from "../motion";
 
 const VIEW_ICONS: Record<BookViewId, React.ComponentType<{ className?: string }>> = {
   story: FileText,
@@ -100,7 +100,7 @@ export function ViewSwitch({
                 className="pointer-events-none absolute inset-0 rounded-full bg-amber-200/80"
                 initial={{ opacity: 0.95 }}
                 animate={{ opacity: 0 }}
-                transition={{ duration: 1.15, ease: "easeOut" }}
+                transition={{ duration: DURATION.settle, ease: EASE_OUT }}
               />
             )}
             <Icon

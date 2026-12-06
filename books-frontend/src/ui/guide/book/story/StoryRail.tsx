@@ -15,6 +15,7 @@ import { FileText, Sparkles, TextQuote, TriangleAlert, X } from "lucide-react";
 import { markExcerpt } from "../../../../core/story/storyMark";
 import { cn } from "../../../lib/cn";
 import { useGuideT } from "../../intl";
+import { exitFast, layoutMove, moveBase } from "../../motion";
 import { NoteCard } from "./NoteCard";
 import type { PolishReason } from "../../../../core/pipeline/storyDraft";
 
@@ -25,8 +26,6 @@ export type RailHeadState =
   | { kind: "revising"; instruction: string }
   | { kind: "review"; instruction: string; left: number; total: number; paused: boolean; onResume: () => void }
   | { kind: "error"; message: string; onDismiss: () => void };
-
-const EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
 export function RailHead({ state, compact = false }: { state: RailHeadState; compact?: boolean }) {
   const t = useGuideT("storyEditor");
@@ -107,8 +106,8 @@ export function RailHead({ state, compact = false }: { state: RailHeadState; com
         <motion.div
           key={key}
           initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0, transition: { duration: 0.35, ease: EASE } }}
-          exit={{ opacity: 0, y: -10, transition: { duration: 0.2, ease: "easeIn" } }}
+          animate={{ opacity: 1, y: 0, transition: moveBase }}
+          exit={{ opacity: 0, y: -10, transition: exitFast }}
           className="flex h-full items-center gap-2.5"
           aria-live="polite"
         >
@@ -190,7 +189,7 @@ export function LengthNote({ words, min, max, band }: { words: number; min: numb
         <motion.span
           className="absolute -top-[3px] -ml-1.5 size-3 rounded-full bg-emerald-600 shadow-[0_0_0_3px_#fff]"
           animate={{ left: `${Math.min(words / cap, 1) * 100}%` }}
-          transition={{ type: "tween", duration: 0.5, ease: EASE }}
+          transition={layoutMove}
         />
       </div>
       <div className="mt-2 flex justify-between text-[11px] tabular-nums text-ink-400">

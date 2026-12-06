@@ -25,6 +25,7 @@ import { Flip, gsap, prefersReducedMotion, useGSAP } from "../../lib/gsap";
 import { cn } from "../../lib/cn";
 import { addCastMember, removeCastMember } from "../bookActions";
 import { useGuideT } from "../intl";
+import { DURATION, GSAP_EASE, GSAP_EASE_TRAVEL, STAGGER } from "../motion";
 import { CastLightbox } from "./cast/CastLightbox";
 import { CastReel } from "./cast/CastReel";
 import { CastStage } from "./cast/CastStage";
@@ -73,22 +74,22 @@ export function CastView({ project, locked }: { project: Project; locked: boolea
       if (!seenIds.current) {
         seenIds.current = new Set(cast.map((member) => member.id));
         if (reduce) {
-          gsap.from(items, { autoAlpha: 0, duration: 0.25 });
+          gsap.from(items, { autoAlpha: 0, duration: DURATION.base });
         } else {
-          gsap.from(items, { y: 28, autoAlpha: 0, duration: 0.9, stagger: 0.06, delay: 0.25, ease: CAST_EASE.land });
-          gsap.from(root.current!.querySelectorAll("[data-sheet-label]"), { autoAlpha: 0, y: 8, duration: 0.6, delay: 0.2, ease: CAST_EASE.land });
+          gsap.from(items, { y: 28, autoAlpha: 0, duration: DURATION.slow, stagger: STAGGER.base, delay: 0.25, ease: CAST_EASE.land });
+          gsap.from(root.current!.querySelectorAll("[data-sheet-label]"), { autoAlpha: 0, y: 8, duration: DURATION.slow, delay: 0.2, ease: CAST_EASE.land });
         }
         return;
       }
-      // The cast changed: the others glide to their new places, a newcomer pops in.
+      // The cast changed: the others glide to their new places, a newcomer arrives.
       const pending = reelFlip.current;
       reelFlip.current = null;
       if (pending && !reduce) {
-        Flip.from(pending, { targets: items, duration: 0.6, ease: "power3.inOut" });
+        Flip.from(pending, { targets: items, duration: DURATION.slow, ease: GSAP_EASE_TRAVEL });
       }
       const added = items.filter((item) => item.dataset.castId && !seenIds.current!.has(item.dataset.castId));
       if (added.length && !reduce) {
-        gsap.from(added, { scale: 0.7, autoAlpha: 0, duration: 0.7, ease: "back.out(1.8)", delay: 0.1 });
+        gsap.from(added, { scale: 0.9, autoAlpha: 0, duration: DURATION.slow, ease: GSAP_EASE, delay: 0.1 });
       }
       seenIds.current = new Set(cast.map((member) => member.id));
     },
@@ -149,8 +150,8 @@ export function CastView({ project, locked }: { project: Project; locked: boolea
     if (!prefersReducedMotion()) {
       await gsap
         .timeline()
-        .to(stageEl ?? [], { autoAlpha: 0, y: 16, duration: 0.28, ease: CAST_EASE.leave }, 0)
-        .to(item ?? [], { autoAlpha: 0, scale: 0.8, duration: 0.28, ease: CAST_EASE.leave }, 0);
+        .to(stageEl ?? [], { autoAlpha: 0, y: 16, duration: DURATION.base, ease: CAST_EASE.leave }, 0)
+        .to(item ?? [], { autoAlpha: 0, scale: 0.8, duration: DURATION.base, ease: CAST_EASE.leave }, 0);
     }
     reelFlip.current = Flip.getState([...reelItems()].filter((el) => el !== item));
     const at = cast.findIndex((m) => m.id === member.id);
@@ -255,15 +256,8 @@ function EmptyStage({ onAdd }: { onAdd: () => void }) {
       gsap.fromTo(
         root.current!.children,
         { y: 20, autoAlpha: 0 },
-        { y: 0, autoAlpha: 1, duration: 0.9, stagger: 0.08, ease: CAST_EASE.land },
+        { y: 0, autoAlpha: 1, duration: DURATION.slow, stagger: 0.08, ease: CAST_EASE.land },
       );
-      gsap.to(root.current!.querySelector("[data-empty-icon]"), {
-        scale: 1.08,
-        duration: 1.6,
-        ease: "sine.inOut",
-        yoyo: true,
-        repeat: -1,
-      });
     },
     { scope: root },
   );
@@ -277,7 +271,6 @@ function EmptyStage({ onAdd }: { onAdd: () => void }) {
         style={{ aspectRatio: PORTRAIT_ASPECT }}
       >
         <span
-          data-empty-icon
           className="flex size-14 items-center justify-center rounded-full bg-ink-900 text-white shadow-[0_12px_30px_-12px_rgb(20_22_58/0.7)]"
         >
           <Plus className="size-6" aria-hidden />

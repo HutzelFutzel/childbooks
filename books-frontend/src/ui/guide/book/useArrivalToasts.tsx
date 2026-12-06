@@ -22,6 +22,8 @@ import { useGuideT } from "../intl";
 
 /** Arrivals this close together are told as one. */
 const BUNDLE_MS = 1_500;
+/** How long the toast stays up to read and tap (a lifetime, not a motion). */
+const TOAST_MS = 6_000;
 
 function artBlobId(project: Project, unitId: string): string | undefined {
   const tree = project.illustrations?.[unitId];
@@ -85,7 +87,7 @@ export function useArrivalToasts({
             : say("pageReady", { n: pageNumberOf(live, first) ?? "" });
       toast(title, {
         icon: <ArrivalThumb blobId={artBlobId(live, first)} />,
-        duration: 6_000,
+        duration: TOAST_MS,
         action: { label: say("showArrived"), onClick: () => show(first) },
       });
     }, BUNDLE_MS);

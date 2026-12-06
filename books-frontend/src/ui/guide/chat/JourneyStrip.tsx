@@ -16,6 +16,7 @@ import { gsap } from "../../lib/gsap";
 import { cn } from "../../lib/cn";
 import { GuideCharacter } from "./GuideCharacter";
 import { useGuideT } from "../intl";
+import { DURATION, GSAP_EASE, GSAP_EASE_TRAVEL } from "../motion";
 
 const CHAPTERS = [
   { phase: "intake", key: "chapterIntake" },
@@ -88,13 +89,13 @@ export function JourneyStrip({
       const from = Number(gsap.getProperty(guide, "x")) || 0;
       const hops = Math.max(2, Math.round(Math.abs(x - from) / 40));
       const tl = gsap.timeline();
-      tl.to(guide, { x, duration: 0.18 * hops + 0.2, ease: "power1.inOut" }, 0)
+      tl.to(guide, { x, duration: DURATION.fast * (hops + 1), ease: GSAP_EASE_TRAVEL }, 0)
         .to(
           guide,
-          { y: -5, duration: 0.09, ease: "power1.out", yoyo: true, repeat: hops * 2 - 1 },
+          { y: -5, duration: DURATION.fast * 0.5, ease: GSAP_EASE, yoyo: true, repeat: hops * 2 - 1 },
           0,
         )
-        .to(fill.current, { width, duration: 0.18 * hops + 0.3, ease: "power2.inOut" }, 0);
+        .to(fill.current, { width, duration: DURATION.fast * hops + DURATION.base, ease: GSAP_EASE_TRAVEL }, 0);
     };
     place(placed.current);
     placed.current = true;

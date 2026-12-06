@@ -43,6 +43,7 @@ import {
 import { cn } from "../../lib/cn";
 import { decideLooksFromStory } from "../bookActions";
 import { useGuideLabel, useGuideT } from "../intl";
+import { fadeFast } from "../motion";
 import { PaidAction } from "./PaidAction";
 import { DrawingPanel, PhotoPanel, photoWasUsedUp, StartNote } from "./LookPickers";
 import { PortraitAgeRow } from "./PortraitAgeRow";
@@ -245,7 +246,7 @@ export function CastLooksWell({
             initial={{ opacity: 0, y: 4 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -2 }}
-            transition={{ duration: 0.15 }}
+            transition={fadeFast}
           >
             {panel === "photo" && (
               <PhotoPanel

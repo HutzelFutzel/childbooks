@@ -29,6 +29,7 @@ import { useRef } from "react";
 import { Sparkles } from "lucide-react";
 import { gsap, prefersReducedMotion, useGSAP } from "../../../lib/gsap";
 import { cn } from "../../../lib/cn";
+import { DURATION, GSAP_EASE, GSAP_EASE_STEADY } from "../../motion";
 
 interface Pose {
   /** Horizontal offset, as a share of the plate's own width. */
@@ -92,9 +93,9 @@ const HANDS: Record<number, { rest: Pose[]; spread: Pose[] }> = {
 const MAT_SPREAD_SCALE = 1.034 / 1.06;
 
 /** Spreading: quick to answer the pointer, long soft landing. */
-export const SPREAD_IN = { duration: 0.7, ease: "power3.out" } as const;
+export const SPREAD_IN = { duration: DURATION.slow, ease: GSAP_EASE } as const;
 /** Gathering back: a touch slower, so the hand settles rather than snaps shut. */
-export const SPREAD_OUT = { duration: 0.85, ease: "power2.out" } as const;
+export const SPREAD_OUT = { duration: DURATION.travel, ease: GSAP_EASE } as const;
 
 /** The most plates a stack shows. */
 export const MAX_PLATES = 3;
@@ -140,7 +141,7 @@ export function PlateStack({
       outer.forEach((el, i) => gsap.set(el, { ...hand.rest[i], transformOrigin: "100% 50%" }));
 
       // The spread, as linear segments: its progress is what gets eased.
-      const tl = gsap.timeline({ paused: true, defaults: { duration: 1, ease: "none" } });
+      const tl = gsap.timeline({ paused: true, defaults: { ease: GSAP_EASE_STEADY } });
       outer.forEach((el, i) => tl.fromTo(el, { ...hand.rest[i] }, { ...hand.spread[i], immediateRender: false }, 0));
       tl.fromTo(mat, { scale: 1 }, { scale: MAT_SPREAD_SCALE, immediateRender: false }, 0);
       tl.progress(activeNow.current && !reduce ? 1 : 0);
@@ -161,7 +162,7 @@ export function PlateStack({
             scale: 0.96,
             opacity: 0,
           },
-          { xPercent: 0, rotation: 0, scale: 1, opacity: 1, duration: 0.9, ease: "expo.out" },
+          { xPercent: 0, rotation: 0, scale: 1, opacity: 1, duration: DURATION.slow, ease: GSAP_EASE },
           (slots - 1 - i) * 0.07,
         );
       });

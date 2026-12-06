@@ -72,7 +72,9 @@ import {
   type GuideReceipt,
   type GuideSession,
 } from "../core/guide/session";
-import { GUIDE_SLOTS, type GuideSlotId } from "../core/guide/slots";
+import { GUIDE_SLOTS, GUIDE_SLOT_IDS, type GuideSlotId } from "../core/guide/slots";
+import { factEvents, storedEdits, type EditEvent } from "../core/guide/edit/events";
+import { rewinding, useEditStage } from "./editStage";
 import { acceptGuideQuestion, assumesAnotherChild, arbitrateGuideLines, needsGuideSpeech, type GuideLineCandidate } from "../core/guide/speech";
 import { asksForEarlierPicture, pictureSubject } from "../core/guide/history";
 import { asksForNewPicture, isBareRestart, type RedrawMode } from "../core/guide/redrawMode";
@@ -590,6 +592,17 @@ function receiptFor(project: Project, applied: readonly GuideSlotId[]): GuideRec
   return parts.length > 0 ? { parts } : undefined;
 }
 
+/** A receipt that also carries the turn's changes to the book (or the changes alone). */
+function withEdits(receipt: GuideReceipt | undefined, edits: readonly EditEvent[], from: string | undefined): GuideReceipt | undefined {
+  if (edits.length === 0) return receipt;
+  return {
+    parts: receipt?.parts ?? [],
+    ...(receipt?.thumbs ? { thumbs: receipt.thumbs } : {}),
+    edits: storedEdits(edits),
+    ...(from ? { from } : {}),
+  };
+}
+
 /** Facts a set of applied or restated slots resolves. */
 function factsOf(slots: readonly GuideSlotId[]): GuideFactId[] {
   return (Object.keys(GUIDE_FACTS) as GuideFactId[]).filter(
@@ -851,6 +864,8 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
 
   // The reader just told the story in words the guide kept. The next question
   // says so first (and, for ages, why it asks), once.
+  /** What the facts of the turn in progress changed on the book, as the studio played it. */
+  let turnFactEdits: EditEvent[] = [];
   let heardStory = false;
   /** The parent's own words were saved with the book this turn (whether or not they were read). */
   let keptWords = false;
@@ -1643,7 +1658,7 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
       const project = live();
       const target = get().session.messages.find((m) => m.id === messageId);
       if (!project || !target?.changeId) return;
-      const outcome = await useBookHistory.getState().redoEntry(project.id, target.changeId);
+      const outcome = await rewinding(() => useBookHistory.getState().redoEntry(project.id, target.changeId!));
       if (outcome.status === "conflict") {
         await speak([{ key: "redoBlocked", priority: "result", vars: { what: pagesPhrase(project, outcome.newer) } }]);
         return;
@@ -2168,6 +2183,9 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
     heardStory = false;
     keptWords = false;
     peopleToConfirm = null;
+    turnFactEdits = [];
+    // The book as it looks before this message: what the facts it writes are played from.
+    useEditStage.getState().capture();
     const firstTurn = !journeyEntry(project);
     let inferredEntry: GuideEntry | null = null;
     const pendingBefore = get().agentPending;
@@ -2361,6 +2379,10 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
         if (index >= 0) messages[index] = { ...messages[index]!, before: outcome.before };
         return { session: { ...state.session, messages } };
       });
+      // The facts it wrote are shown on the book like any other change, before the skills run.
+      const facts = outcome.applied.filter((slot): slot is GuideSlotId => (GUIDE_SLOT_IDS as readonly string[]).includes(slot));
+      turnFactEdits = factEvents(facts, project, live() ?? after, `${Date.now()}`);
+      useEditStage.getState().play(turnFactEdits);
     }
 
     // The reader told the story and no idea was filed from it: not a refusal, but
@@ -2402,7 +2424,7 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
     // Skills the reader asked for. The facts above are already saved; the
     // skills run after them, so "add Brian, he's 6" finds Brian's age written.
     if (agent.enabled && (outcome.commands.length > 0 || outcome.overflowCommands.length > 0)) {
-      const receipt = receiptFor(live() ?? after, outcome.applied);
+      const receipt = withEdits(receiptFor(live() ?? after, outcome.applied), turnFactEdits, lastReaderId());
       await runAgentCalls(outcome.commands, outcome.overflowCommands, receipt, pendingBefore, options.mark ?? null, project, message);
       set({ sending: false });
       report([...outcome.applied, ...outcome.commands.map((call) => `skill:${call.id}`)]);
@@ -2489,7 +2511,7 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
     const settled = agent.enabled && outcome.applied.length > 0
       ? await settlePictures(project, outcome.applied.includes("artStyle"))
       : null;
-    const receipt = receiptFor(live() ?? after, outcome.applied);
+    const receipt = withEdits(receiptFor(live() ?? after, outcome.applied), turnFactEdits, lastReaderId());
     if (agent.enabled && outcome.applied.includes("storyIdea") && (await offerRewrite(receipt))) {
       if (settled) get().say([settled]);
       set({ sending: false });
@@ -2570,7 +2592,10 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
       ...(receipt?.parts ?? []),
       ...(utterance?.receipt ?? []).map((value) => ({ value })),
     ].slice(0, 8);
-    const fullReceipt = parts.length > 0 ? { parts } : undefined;
+    const fullReceipt =
+      parts.length > 0 || receipt?.edits?.length
+        ? { parts, ...(receipt?.edits?.length ? { edits: receipt.edits } : {}), ...(receipt?.from ? { from: receipt.from } : {}) }
+        : undefined;
     if (!utterance) {
       if (fullReceipt) get().say([], { receipt: fullReceipt });
       return;
@@ -2700,6 +2725,8 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
   ): Promise<void> {
     if (turn.restore) attachRestore(turn.restore);
     if (turn.changeId) attachChange(turn.changeId);
+    // The reply carries every change the turn made, facts and skills, as one receipt.
+    receipt = withEdits(receipt, [...(receipt?.edits ?? []), ...turn.edits], lastReaderId());
     const beats = [...turn.beats];
     let conflicted = false;
     if (turn.undo) {
@@ -2795,6 +2822,11 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
     return ids.includes("*") ? "the book" : describePages(project, ids);
   }
 
+  /** The reader message the turn in progress answers. */
+  function lastReaderId(): string | undefined {
+    return get().session.messages.findLast((m) => m.role === "reader")?.id;
+  }
+
   /** Keep the change-log entry on the reader's message, so Undo and Redo find it. */
   function attachChange(changeId: string): void {
     set((state) => {
@@ -2829,6 +2861,13 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
   async function undoMessage(
     messageId: string,
     options: { quiet?: boolean; mode?: "force" | "through" } = {},
+  ): Promise<"done" | "conflict" | "missing"> {
+    return rewinding(() => undoMessageNow(messageId, options));
+  }
+
+  async function undoMessageNow(
+    messageId: string,
+    options: { quiet?: boolean; mode?: "force" | "through" },
   ): Promise<"done" | "conflict" | "missing"> {
     const session = get().session;
     const target = session.messages.find((m) => m.id === messageId);
@@ -2877,7 +2916,7 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
   async function redoLast(): Promise<boolean> {
     const project = live();
     if (!project) return false;
-    const outcome = await useBookHistory.getState().redo(project.id);
+    const outcome = await rewinding(() => useBookHistory.getState().redo(project.id));
     return outcome.status === "done";
   }
 
@@ -2894,7 +2933,7 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
     if (project && newest && (!legacy || newest.at >= legacy.at)) {
       const owner = earlier.findLast((m) => m.changeId === newest.id);
       if (owner) return (await undoMessage(owner.id, { quiet: true })) === "conflict" ? "conflict" : "done";
-      const outcome = await history.undo(project.id);
+      const outcome = await rewinding(() => history.undo(project.id));
       return outcome.status === "done" ? "done" : "none";
     }
     if (!legacy) return "none";

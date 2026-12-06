@@ -20,6 +20,7 @@ import { gsap, prefersReducedMotion, useGSAP } from "../../../lib/gsap";
 import { cn } from "../../../lib/cn";
 import { photoWasUsedUp } from "../../chat/LookPickers";
 import { useGuideT } from "../../intl";
+import { DURATION, GSAP_EASE, STAGGER } from "../../motion";
 
 export type LookStatus =
   | { kind: "photo"; count: number }
@@ -122,19 +123,12 @@ export function LookSourceRow({ project, member }: { project: Project; member: S
   const root = useRef<HTMLDivElement>(null);
   const Icon = ICONS[status.kind];
 
-  // A new source settles in: the pill pops, what was given follows.
+  // A new source settles in: the pill arrives, what was given follows.
   useGSAP(
     () => {
       if (prefersReducedMotion()) return;
-      gsap.from("[data-look-pill]", { scale: 0.85, autoAlpha: 0, duration: 0.6, ease: "back.out(2)" });
-      gsap.from("[data-look-extra]", { y: 6, autoAlpha: 0, duration: 0.6, stagger: 0.06, delay: 0.1, ease: "expo.out" });
-      if (status.kind === "surprise") {
-        gsap.fromTo(
-          "[data-look-icon]",
-          { rotate: -18 },
-          { rotate: 18, duration: 1.4, ease: "sine.inOut", yoyo: true, repeat: -1 },
-        );
-      }
+      gsap.from("[data-look-pill]", { scale: 0.9, autoAlpha: 0, duration: DURATION.slow, ease: GSAP_EASE });
+      gsap.from("[data-look-extra]", { y: 6, autoAlpha: 0, duration: DURATION.slow, stagger: STAGGER.base, delay: 0.1, ease: GSAP_EASE });
     },
     { scope: root, dependencies: [status.kind], revertOnUpdate: true },
   );
@@ -150,7 +144,7 @@ export function LookSourceRow({ project, member }: { project: Project; member: S
           status.kind === "open" && "border border-dashed border-ink-200 ring-0",
         )}
       >
-        <Icon data-look-icon className="size-3.5" aria-hidden />
+        <Icon className="size-3.5" aria-hidden />
         {label}
       </span>
       {status.kind === "drawing" && status.art.length > 0 && (

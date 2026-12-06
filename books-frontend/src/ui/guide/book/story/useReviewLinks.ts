@@ -18,6 +18,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import type { StoryRevisionDecision } from "../../../../core/story/revision";
 import { gsap, prefersReducedMotion, useGSAP } from "../../../lib/gsap";
+import { DURATION, GSAP_EASE, GSAP_EASE_TRAVEL } from "../../motion";
 import { KIND_COLORS } from "./pageStyle";
 import type { ChangeView } from "./reviewModel";
 
@@ -88,7 +89,7 @@ export function useReviewLinks({
       const known = placedCards.current.has(card);
       const current = Number(gsap.getProperty(card, "y"));
       if (animate && known && Math.abs(current - top) > 1) {
-        inContext(() => gsap.to(card, { y: top, duration: 0.45, ease: "power3.out", overwrite: "auto" }));
+        inContext(() => gsap.to(card, { y: top, duration: DURATION.slow, ease: GSAP_EASE, overwrite: "auto" }));
       } else if (!animate || !known) {
         gsap.set(card, { y: top });
         placedCards.current.add(card);
@@ -136,10 +137,10 @@ export function useReviewLinks({
         inContext(() =>
           gsap.to(drawn, {
             p: target,
-            duration: target ? 0.6 : 0.35,
+            duration: target ? DURATION.slow : DURATION.base,
             // On open the lines follow the cards in, one after another.
             delay: target && !placed.current ? 0.5 + index * 0.08 : 0,
-            ease: "power2.inOut",
+            ease: GSAP_EASE_TRAVEL,
             overwrite: true,
           }),
         );

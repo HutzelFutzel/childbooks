@@ -10,6 +10,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Sparkles } from "lucide-react";
 import { gsap, prefersReducedMotion, useGSAP } from "../../../lib/gsap";
 import { cn } from "../../../lib/cn";
+import { DURATION, GSAP_EASE, GSAP_EASE_EXIT, GSAP_EASE_TRAVEL } from "../../motion";
 
 /** A rounded rectangle path that starts and ends at the top centre, so the line grows from there. */
 function ringPath(w: number, h: number, r: number, inset: number) {
@@ -91,16 +92,16 @@ export function ChatRing({
       const tl = gsap.timeline();
       if (active) {
         tl.set(line, { autoAlpha: 1 })
-          .fromTo(line, { drawSVG: "0% 0%" }, { drawSVG: "0% 100%", duration: 1.1, ease: "power3.inOut" })
+          .fromTo(line, { drawSVG: "0% 0%" }, { drawSVG: "0% 100%", duration: DURATION.travel, ease: GSAP_EASE_TRAVEL })
           .fromTo(
             badge ?? [],
-            { autoAlpha: 0, scale: 0.6, y: 6 },
-            { autoAlpha: 1, scale: 1, y: 0, duration: 0.55, ease: "back.out(2.2)" },
+            { autoAlpha: 0, scale: 0.9, y: 6 },
+            { autoAlpha: 1, scale: 1, y: 0, duration: DURATION.slow, ease: GSAP_EASE },
             0.35,
           );
       } else {
-        tl.to(badge ?? [], { autoAlpha: 0, scale: 0.8, duration: 0.2, ease: "power2.in" }, 0)
-          .to(line, { drawSVG: "100% 100%", duration: 0.5, ease: "power2.in" }, 0)
+        tl.to(badge ?? [], { autoAlpha: 0, scale: 0.8, duration: DURATION.fast, ease: GSAP_EASE_EXIT }, 0)
+          .to(line, { drawSVG: "100% 100%", duration: DURATION.slow, ease: GSAP_EASE_EXIT }, 0)
           .set(line, { autoAlpha: 0 });
       }
     },

@@ -1,0 +1,106 @@
+/**
+ * The hand-off between a chat turn's writes and the studio's edit choreography.
+ *
+ * Whatever writes the book for a turn (a skill, a fact the interpreter heard, an
+ * undo) calls `capture()` just before the write, so the studio can keep a
+ * picture of the book as it was, and `play(events)` once it is written. The
+ * studio's `EditStage` (ui/guide/edit) registers the capturer and plays the
+ * queue: travel, sweep, change, settle, as docs/MOTION.md describes. Nothing
+ * here knows how anything looks.
+ */
+import { create } from "zustand";
+import { rewindEvents, type EditEvent } from "../core/guide/edit/events";
+import { useProjectsStore } from "./projectsStore";
+
+export interface EditPlay {
+  id: number;
+  events: EditEvent[];
+  /** `rewind` plays the change backwards: an undo or a redo. */
+  direction: "forward" | "rewind";
+  /** Bring the change into view first. False for changes nobody asked to see right now. */
+  travel: boolean;
+  /** The picture of the book the studio kept just before the write (opaque here). */
+  before: unknown;
+}
+
+type Capturer = () => unknown;
+let capturer: Capturer | null = null;
+let next = 1;
+
+/** Whether a studio that plays edits is on screen. */
+export function editStageActive(): boolean {
+  return capturer !== null;
+}
+
+/** The studio registers how to keep the "before" picture; null when it unmounts. */
+export function registerEditCapture(fn: Capturer | null): void {
+  capturer = fn;
+}
+
+interface EditStageState {
+  queue: EditPlay[];
+  /** The latest "before" picture, waiting for the play it belongs to. */
+  held: unknown;
+  /** Keep the book as it looks now: the "before" of the next play. Call right before a write. */
+  capture: () => void;
+  play: (events: readonly EditEvent[], options?: { direction?: EditPlay["direction"]; travel?: boolean }) => void;
+  /** The studio takes the next play off the queue. */
+  take: () => EditPlay | undefined;
+}
+
+export const useEditStage = create<EditStageState>((set, get) => ({
+  queue: [],
+  held: null,
+  capture: () => {
+    if (!capturer) return;
+    let held: unknown = null;
+    try {
+      held = capturer();
+    } catch {
+      // A snapshot that cannot be taken only costs the morph: the change still settles.
+    }
+    set({ held });
+  },
+  play: (events, options = {}) => {
+    // Only the Chat studio plays edits; elsewhere (the classic editor) there is nobody to show them.
+    if (!capturer) return;
+    const before = get().held;
+    if (events.length === 0) return;
+    const play: EditPlay = {
+      id: next++,
+      events: [...events],
+      direction: options.direction ?? "forward",
+      travel: options.travel ?? true,
+      before,
+    };
+    // The picture belongs to this play: a later write takes its own.
+    set({ queue: [...get().queue, play], held: null });
+  },
+  take: () => {
+    const [first, ...rest] = get().queue;
+    if (first) set({ queue: rest });
+    return first;
+  },
+}));
+
+let rewindDepth = 0;
+
+/**
+ * Run an undo or a redo and show what it changed, in reverse, where it happened. Nested calls
+ * (an undo that undoes through others) play once, for the whole of it.
+ */
+export async function rewinding<T>(run: () => Promise<T>): Promise<T> {
+  const outer = rewindDepth === 0;
+  const before = outer ? useProjectsStore.getState().current() : null;
+  if (outer) useEditStage.getState().capture();
+  rewindDepth += 1;
+  try {
+    return await run();
+  } finally {
+    rewindDepth -= 1;
+    const after = outer ? useProjectsStore.getState().current() : null;
+    if (before && after && before !== after) {
+      useEditStage.getState().play(rewindEvents(before, after, `${Date.now()}`), { direction: "rewind" });
+    }
+  }
+}

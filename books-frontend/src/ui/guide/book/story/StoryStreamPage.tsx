@@ -23,6 +23,7 @@ import { advanceReveal, type RevealState } from "../../../../core/story/streamRe
 import { prefersReducedMotion } from "../../../lib/gsap";
 import { cn } from "../../../lib/cn";
 import { useGuideT } from "../../intl";
+import { moveSlow } from "../../motion";
 import { PAGE_COLUMN, PAGE_TEXT, pageFont } from "./pageStyle";
 
 /** How long a new word takes to settle in; it joins the plain text after. */
@@ -188,7 +189,7 @@ export function StoryPolishPage({
         <motion.p
           role="status"
           initial={{ opacity: 0, y: -6 }}
-          animate={{ opacity: 1, y: 0, transition: { duration: 0.4, delay: 0.15, ease: [0.22, 1, 0.36, 1] } }}
+          animate={{ opacity: 1, y: 0, transition: { ...moveSlow, delay: 0.15 } }}
           className="absolute inset-x-0 -top-7 mx-auto flex w-fit max-w-full items-center gap-2 rounded-full bg-white/95 px-3.5 py-1.5 text-[12.5px] font-medium text-magic-700 shadow-soft ring-1 ring-magic-200 backdrop-blur-sm"
         >
           <Sparkles className="size-3.5 shrink-0" aria-hidden />
@@ -198,7 +199,7 @@ export function StoryPolishPage({
       <motion.div
         aria-hidden
         initial={{ opacity: 1 }}
-        animate={{ opacity: 0.36, transition: { duration: 0.7, ease: "easeOut" } }}
+        animate={{ opacity: 0.36, transition: moveSlow }}
         className="relative overflow-hidden"
       >
         <div

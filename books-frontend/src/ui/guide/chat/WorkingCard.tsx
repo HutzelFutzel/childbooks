@@ -15,7 +15,7 @@ import { gsap } from "../../lib/gsap";
 import { cn } from "../../lib/cn";
 import { GuideCharacter } from "./GuideCharacter";
 import { useGuideT } from "../intl";
-import { lineRise } from "../motion";
+import { DURATION, GSAP_EASE, GSAP_EASE_STEADY, GSAP_EASE_SWING, lineRise, WHILE_WORKING } from "../motion";
 
 const SLOW_MS = 15_000;
 
@@ -45,26 +45,26 @@ export function WorkingCard({ activity }: { activity: GuideActivity }) {
     if (!el || reduce) return;
     const ctx = gsap.context(() => {
       if (shape === "lines") {
-        const tl = gsap.timeline({ repeat: -1, repeatDelay: 0.4 });
+        const tl = gsap.timeline({ repeat: WHILE_WORKING, repeatDelay: 0.4 });
         tl.fromTo(
           "[data-line]",
           { scaleX: 0, transformOrigin: "0% 50%" },
-          { scaleX: 1, duration: 0.7, ease: "power1.inOut", stagger: 0.45 },
-        ).to("[data-line]", { opacity: 0, duration: 0.35, stagger: 0.05 }, "+=0.6");
+          { scaleX: 1, duration: DURATION.slow, ease: GSAP_EASE_STEADY, stagger: 0.45 },
+        ).to("[data-line]", { opacity: 0, duration: DURATION.base, stagger: 0.05 }, "+=0.6");
       } else if (shape === "pages") {
-        const tl = gsap.timeline({ repeat: -1, repeatDelay: 0.5 });
+        const tl = gsap.timeline({ repeat: WHILE_WORKING, repeatDelay: 0.5 });
         tl.fromTo(
           "[data-page-fill]",
           { scaleY: 0, transformOrigin: "50% 100%" },
-          { scaleY: 1, duration: 0.45, ease: "power2.out", stagger: 0.3 },
+          { scaleY: 1, duration: DURATION.slow, ease: GSAP_EASE, stagger: 0.3 },
         )
-          .fromTo("[data-page]", { y: 0 }, { y: -3, duration: 0.15, yoyo: true, repeat: 1, stagger: 0.3 }, 0)
-          .to("[data-page-fill]", { opacity: 0, duration: 0.3 }, "+=0.5");
+          .fromTo("[data-page]", { y: 0 }, { y: -3, duration: DURATION.fast, yoyo: true, repeat: 1, stagger: 0.3 }, 0)
+          .to("[data-page-fill]", { opacity: 0, duration: DURATION.base }, "+=0.5");
       } else {
         gsap.fromTo(
           "[data-scan]",
           { yPercent: -120 },
-          { yPercent: 520, duration: 1.8, ease: "sine.inOut", repeat: -1, yoyo: true },
+          { yPercent: 520, duration: DURATION.beat * 2, ease: GSAP_EASE_SWING, repeat: WHILE_WORKING, yoyo: true },
         );
       }
     }, el);

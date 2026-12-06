@@ -29,6 +29,7 @@ import { Check } from "lucide-react";
 import { cn } from "../../../lib/cn";
 import { gsap, prefersReducedMotion, ScrollTrigger, useGSAP } from "../../../lib/gsap";
 import { useGuideT } from "../../intl";
+import { DURATION, GSAP_EASE, layoutMove, moveBase } from "../../motion";
 import { MAX_PLATES, PlateStack, SPREAD_IN, SPREAD_OUT } from "./PlateStack";
 
 /** A faint paper grain, drawn once as an SVG noise tile. */
@@ -176,13 +177,13 @@ export function StyleCard({
     { scope: card, dependencies: [popped] },
   );
 
-  // A tap presses the pictures down a touch, then lets them spring back.
+  // A tap presses the pictures down a touch, then lets them settle back.
   const press = contextSafe((down: boolean) => {
     if (!stage.current || prefersReducedMotion()) return;
     gsap.to(stage.current, {
       scale: down ? 0.975 : 1,
-      duration: down ? 0.18 : 0.5,
-      ease: down ? "power2.out" : "power3.out",
+      duration: down ? DURATION.fast : DURATION.slow,
+      ease: GSAP_EASE,
       overwrite: true,
     });
   });
@@ -242,7 +243,7 @@ export function StyleCard({
       {selected && (
         <motion.span
           layoutId={SELECTED_TAB_ID}
-          transition={{ type: "spring", stiffness: 420, damping: 36, opacity: { duration: 0.35, ease: "easeOut" } }}
+          transition={{ ...layoutMove, opacity: moveBase }}
           // Steps aside while the pictures are popped out, so it never sits on one.
           initial={false}
           animate={{ opacity: popped ? 0 : 1 }}

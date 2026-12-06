@@ -13,6 +13,7 @@ import { useRef, useState } from "react";
 import type { StoryRevisionDecision } from "../../../../core/story/revision";
 import { gsap, prefersReducedMotion, useGSAP } from "../../../lib/gsap";
 import { useGuideT } from "../../intl";
+import { DURATION, GSAP_EASE, GSAP_EASE_EXIT, GSAP_EASE_TRAVEL } from "../../motion";
 import { KIND_COLORS, tintStyle } from "./pageStyle";
 import type { ChangeView } from "./reviewModel";
 
@@ -74,15 +75,15 @@ export function ChangeMark({
         }
         const kind = settleOf(view, decision);
         const long = el.textContent!.length > 48 || el.textContent!.includes("\n");
-        const tl = gsap.timeline({ onComplete: finish, defaults: { ease: "power2.inOut" } });
-        tl.to("[data-pin]", { scale: 0, duration: 0.18, ease: "back.in(2)" }).addLabel("settle", "<");
+        const tl = gsap.timeline({ onComplete: finish, defaults: { ease: GSAP_EASE_EXIT } });
+        tl.to("[data-pin]", { scale: 0, duration: DURATION.fast, ease: GSAP_EASE_EXIT }).addLabel("settle", "<");
         if (kind === "fold" && !long) {
           // An inline run of words has no transform that closes the gap it leaves;
           // the width fold is short and only ever runs on one element.
           tl.set(el, { display: "inline-block", whiteSpace: "nowrap", overflow: "hidden", verticalAlign: "bottom" }, "settle");
-          tl.to(el, { width: 0, autoAlpha: 0, paddingLeft: 0, paddingRight: 0, duration: 0.42, ease: "power3.inOut" }, "settle");
+          tl.to(el, { width: 0, autoAlpha: 0, paddingLeft: 0, paddingRight: 0, duration: DURATION.slow, ease: GSAP_EASE_TRAVEL }, "settle");
         } else if (kind === "fold" || kind === "swap") {
-          tl.to(el, { autoAlpha: 0, duration: 0.22, ease: "power1.in" }, "settle");
+          tl.to(el, { autoAlpha: 0, duration: DURATION.base, ease: GSAP_EASE_EXIT }, "settle");
         } else {
           tl.to(
             el,
@@ -90,7 +91,7 @@ export function ChangeMark({
               backgroundSize: "0% 100%",
               backgroundPosition: "100% 0",
               ...(kind === "unstrike" ? { textDecorationColor: "rgba(0,0,0,0)", color: "#14163a" } : {}),
-              duration: 0.45,
+              duration: DURATION.slow,
             },
             "settle",
           );
@@ -105,11 +106,11 @@ export function ChangeMark({
       if (reduce) return;
       // A swapped word fades in; an undone mark draws its stroke back.
       if (shown === "final" && decision && settleOf(view, decision) === "swap") {
-        gsap.fromTo(root.current, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.3, ease: "power1.out", clearProps: "opacity,visibility" });
+        gsap.fromTo(root.current, { autoAlpha: 0 }, { autoAlpha: 1, duration: DURATION.base, ease: GSAP_EASE, clearProps: "opacity,visibility" });
       }
       if (shown === "mark" && redraw.current && word.current) {
         redraw.current = false;
-        gsap.fromTo(word.current, { backgroundSize: "0% 100%" }, { backgroundSize: "100% 100%", duration: 0.45, ease: "power2.out" });
+        gsap.fromTo(word.current, { backgroundSize: "0% 100%" }, { backgroundSize: "100% 100%", duration: DURATION.slow, ease: GSAP_EASE });
       }
     },
     { scope: root, dependencies: [decision, shown], revertOnUpdate: true },

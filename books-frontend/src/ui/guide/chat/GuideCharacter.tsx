@@ -26,7 +26,7 @@ import {
 } from "../../../core/guide/poses";
 import { gsap } from "../../lib/gsap";
 import { cn } from "../../lib/cn";
-import { DURATION, GSAP_EASE, GSAP_POP } from "../motion";
+import { DURATION, GSAP_EASE } from "../motion";
 import { GuideAvatar } from "./GuideAvatar";
 
 export type GuideCharacterSize = "xs" | "sm" | "md" | "lg" | "hero";
@@ -133,7 +133,7 @@ export function GuideCharacter({
         gsap.fromTo(
           "[data-squash]",
           { scaleX: 1.05, scaleY: 0.93 },
-          { scaleX: 1, scaleY: 1, duration: DURATION.slow, ease: GSAP_POP },
+          { scaleX: 1, scaleY: 1, duration: DURATION.slow, ease: GSAP_EASE },
         );
       }
 

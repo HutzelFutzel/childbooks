@@ -17,6 +17,7 @@ import { usePortraitStartStore } from "../../../state/portraitAutoStart";
 import { useProjectsStore } from "../../../state/projectsStore";
 import { cn } from "../../lib/cn";
 import { useGuideT } from "../intl";
+import { DURATION, workingBeat } from "../motion";
 
 export function useUnitWorking(unitId: string, extraUnitId?: string, bookPage = false, hasArt = true) {
   const jobActive = useJobsStore((s) => s.activeUnitIds.has(unitId));
@@ -121,7 +122,10 @@ export function UnitStatus({
           <span className="relative z-10 flex max-w-[14rem] flex-col items-center gap-3">
             <span className="relative flex size-14 items-center justify-center rounded-full bg-white/95 shadow-soft ring-1 ring-magic-200">
               {!reduce && (
-                <span className="absolute -inset-1 animate-spin rounded-full border-2 border-magic-200 border-t-magic-500 [animation-duration:2.2s]" />
+                <span
+                  className="absolute -inset-1 animate-spin rounded-full border-2 border-magic-200 border-t-magic-500"
+                  style={{ animationDuration: `${DURATION.beat * 2}s` }}
+                />
               )}
               <Sparkles className="size-6 text-magic-500" />
             </span>
@@ -142,7 +146,7 @@ export function UnitStatus({
                 <motion.span
                   className="block h-full w-1/2 rounded-full bg-magic-500"
                   animate={{ x: ["-100%", "200%"] }}
-                  transition={{ duration: 1.5, repeat: Infinity, ease: "easeInOut" }}
+                  transition={workingBeat}
                 />
               )}
             </span>

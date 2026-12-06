@@ -46,6 +46,7 @@ import { gsap, prefersReducedMotion, useGSAP } from "../../../lib/gsap";
 import { cn } from "../../../lib/cn";
 import { choosePictureVersion } from "../../bookActions";
 import { useGuideT } from "../../intl";
+import { DURATION, GSAP_EASE, GSAP_EASE_EXIT, STAGGER } from "../../motion";
 import { VersionDeck } from "./VersionDeck";
 
 const ICONS: Record<ChangeKind, LucideIcon> = {
@@ -133,10 +134,10 @@ export function PictureTimeline({
       gsap.fromTo(
         "[data-thread]",
         { scaleY: 0 },
-        { scaleY: 1, transformOrigin: "50% 0%", duration: 0.9, ease: "expo.out" },
+        { scaleY: 1, transformOrigin: "50% 0%", duration: DURATION.slow, ease: GSAP_EASE },
       );
-      gsap.from("[data-entry]", { x: 18, autoAlpha: 0, duration: 0.7, stagger: 0.06, ease: "expo.out", delay: 0.05 });
-      gsap.from("[data-knot]", { scale: 0, duration: 0.5, stagger: 0.06, ease: "back.out(3)", delay: 0.1 });
+      gsap.from("[data-entry]", { x: 18, autoAlpha: 0, duration: DURATION.slow, stagger: STAGGER.base, ease: GSAP_EASE, delay: 0.05 });
+      gsap.from("[data-knot]", { scale: 0.9, autoAlpha: 0, duration: DURATION.slow, stagger: STAGGER.base, ease: GSAP_EASE, delay: 0.1 });
     },
     { scope: root, dependencies: [key] },
   );
@@ -346,12 +347,12 @@ export function HistoryPanel({
   const { contextSafe } = useGSAP(
     () => {
       if (prefersReducedMotion()) {
-        gsap.from("[data-panel]", { autoAlpha: 0, duration: 0.2 });
+        gsap.from("[data-panel]", { autoAlpha: 0, duration: DURATION.fast });
         return;
       }
-      gsap.from("[data-scrim]", { autoAlpha: 0, duration: 0.4, ease: "power2.out" });
-      gsap.from("[data-panel]", { xPercent: 104, duration: 0.75, ease: "expo.out" });
-      gsap.from("[data-panel-head] > *", { y: 10, autoAlpha: 0, duration: 0.6, stagger: 0.06, delay: 0.15, ease: "expo.out" });
+      gsap.from("[data-scrim]", { autoAlpha: 0, duration: DURATION.slow, ease: GSAP_EASE });
+      gsap.from("[data-panel]", { xPercent: 104, duration: DURATION.travel, ease: GSAP_EASE });
+      gsap.from("[data-panel-head] > *", { y: 10, autoAlpha: 0, duration: DURATION.slow, stagger: STAGGER.base, delay: 0.15, ease: GSAP_EASE });
     },
     { scope: root },
   );
@@ -365,8 +366,8 @@ export function HistoryPanel({
     }
     gsap
       .timeline({ onComplete: onClose })
-      .to("[data-panel]", { xPercent: 104, duration: 0.45, ease: "power3.in" }, 0)
-      .to("[data-scrim]", { autoAlpha: 0, duration: 0.4 }, 0);
+      .to("[data-panel]", { xPercent: 104, duration: DURATION.slow, ease: GSAP_EASE_EXIT }, 0)
+      .to("[data-scrim]", { autoAlpha: 0, duration: DURATION.slow }, 0);
   });
 
   useEffect(() => {

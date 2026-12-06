@@ -11,9 +11,8 @@ import type { StoryRevisionDecision } from "../../../../core/story/revision";
 import { Button } from "../../../components/Button";
 import { cn } from "../../../lib/cn";
 import { useGuideT } from "../../intl";
+import { exitFast, moveBase } from "../../motion";
 import type { ChangeView } from "./reviewModel";
-
-const EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
 export type StatusState =
   | {
@@ -47,8 +46,8 @@ export function StoryStatusBar({ state }: { state: StatusState }) {
         <motion.div
           key={state.kind}
           initial={{ opacity: 0, y: 14 }}
-          animate={{ opacity: 1, y: 0, transition: { duration: 0.35, ease: EASE, delay: 0.05 } }}
-          exit={{ opacity: 0, y: -14, transition: { duration: 0.2, ease: "easeIn" } }}
+          animate={{ opacity: 1, y: 0, transition: { ...moveBase, delay: 0.05 } }}
+          exit={{ opacity: 0, y: -14, transition: exitFast }}
           className="flex h-full items-center gap-3 pl-5 pr-3 sm:pl-7"
         >
           <StatusContent state={state} />
