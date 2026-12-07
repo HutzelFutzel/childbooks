@@ -16,7 +16,7 @@ import {
   saveFailureReasonOf,
 } from "../books-frontend/src/core/storage/saveRecovery";
 import { STORED_BOOK_LIMIT_BYTES, biggestParts, createSizeWatch, sizeLevelOf } from "../books-frontend/src/core/storage/bookSize";
-import { NotSignedInError, StoredValueTooLargeError, type KeyValueStore } from "../books-frontend/src/core/storage/types";
+import { NotSignedInError, StoredValueTooLargeError, type BlobStore, type KeyValueStore } from "../books-frontend/src/core/storage/types";
 import { configureOutbox } from "../books-frontend/src/platform/localOutbox";
 import { useStorageBackendForChecks } from "../books-frontend/src/platform/storage";
 import { resetReposForChecks } from "../books-frontend/src/state/repos";
@@ -198,7 +198,19 @@ const kv: KeyValueStore = {
     return next;
   },
 };
-useStorageBackendForChecks({ kv, blobs: {} as never });
+let failFreshRead = false;
+kv.readFreshByPrefix = async (prefix) => {
+  if (failFreshRead) throw new Error("unavailable");
+  return [...docs].filter(([key]) => key.startsWith(prefix)).map(([key, value]) => ({ key, json: JSON.stringify(value) }));
+};
+/** The pictures deleted from the fake cloud. */
+const deletedBlobs = new Set<string>();
+const blobs = {
+  remove: async (id: string) => {
+    deletedBlobs.add(id);
+  },
+} as unknown as BlobStore;
+useStorageBackendForChecks({ kv, blobs });
 resetReposForChecks();
 const outbox = createMemoryOutbox();
 configureOutbox({ store: outbox, uid: UID });
@@ -459,6 +471,77 @@ section("a new book is stored once it holds something");
   check(store.getState().recoveredNotice?.projectId === "unborn", "and the reader is told");
   store.getState().dismissRecovered();
   await outbox.deleteUser(UID);
+}
+
+// ---------------------------------------------------------------------------------------------
+section("deleting a book's pictures");
+
+{
+  const settle = async () => {
+    for (let i = 0; i < 5; i += 1) await tick();
+  };
+  const pictureTree = (...ids: string[]) => ({
+    nodes: Object.fromEntries(
+      ids.map((blobId, i) => [`n${i}`, { id: `n${i}`, parentId: i ? "n0" : null, content: { blobId, mimeType: "image/png" }, createdAt: 1, seq: i }]),
+    ),
+    rootId: "n0",
+    cursorId: "n0",
+    nextSeq: ids.length,
+  });
+  const withPictures = (...ids: string[]) =>
+    ({ config: { storyText: "", artStyle: {} }, illustrations: { p1: pictureTree(...ids) } }) as unknown as Partial<Project>;
+  const fresh = async (...ids: string[]) => {
+    docs.clear();
+    deletedBlobs.clear();
+    await openSession("orig", withPictures(...ids));
+  };
+
+  await fresh("pic-a", "pic-b");
+  const copyId = (await store.getState().duplicateProject("orig"))!;
+  await store.getState().deleteProject(copyId);
+  await settle();
+  check(!stored(copyId) && deletedBlobs.size === 0, "deleting a copy keeps the original's pictures");
+  await store.getState().deleteProject("orig");
+  await settle();
+  check(deletedBlobs.has("pic-a") && deletedBlobs.has("pic-b"), "deleting the last book that uses them deletes the pictures");
+
+  await fresh("pic-a", "pic-b");
+  const kept = (await store.getState().duplicateProject("orig"))!;
+  await store.getState().deleteProject("orig");
+  await settle();
+  check(Boolean(stored(kept)) && deletedBlobs.size === 0, "deleting the original keeps its copy's pictures");
+
+  await fresh("pic-a", "pic-b");
+  const versionCopy = (await store.getState().duplicateProject("orig"))!;
+  store.getState().openProject(versionCopy);
+  const removing = store.getState().removeIllustration("p1");
+  await flushProjectSaves();
+  await removing;
+  await settle();
+  check(deletedBlobs.size === 0, "removing a page's picture from a copy keeps the original's");
+
+  await fresh("pic-a", "pic-c");
+  docs.set("project:unloaded", bookOf("unloaded", withPictures("pic-a")));
+  await store.getState().deleteProject("orig");
+  await settle();
+  check(!deletedBlobs.has("pic-a") && deletedBlobs.has("pic-c"), "a book this tab never loaded keeps its pictures too");
+
+  await fresh("pic-a");
+  failFreshRead = true;
+  await store.getState().deleteProject("orig");
+  await settle();
+  check(!stored("orig") && deletedBlobs.size === 0, "when the other books cannot be read, no picture is deleted");
+  failFreshRead = false;
+
+  await fresh("pic-a");
+  const remove = kv.remove;
+  kv.remove = async () => {
+    throw new Error("offline");
+  };
+  await store.getState().deleteProject("orig").catch(() => {});
+  await settle();
+  check(Boolean(stored("orig")) && deletedBlobs.size === 0, "a book that could not be removed keeps its pictures");
+  kv.remove = remove;
 }
 
 console.log(`\n  ${passed} checks passed`);

@@ -19,6 +19,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  getDocsFromServer,
   query,
   runTransaction,
   setDoc,
@@ -196,6 +197,21 @@ const firestoreKv: KeyValueStore = {
       }
     }
     return out;
+  },
+
+  async readFreshByPrefix(prefix: string): Promise<{ key: string; json: string }[]> {
+    const uid = requireUid();
+    const snap = await getDocsFromServer(
+      query(
+        collection(getFirebaseDb(), `users/${uid}/store`),
+        where("key", ">=", prefix),
+        where("key", "<", `${prefix}\uf8ff`),
+      ),
+    );
+    return snap.docs.map((d) => {
+      const { key, json } = d.data() as KvDoc;
+      return { key, json };
+    });
   },
 };
 

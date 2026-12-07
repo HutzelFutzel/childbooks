@@ -36,6 +36,14 @@ export interface KeyValueStore {
    */
   listByPrefix?<T>(prefix: string): Promise<T[]>;
   /**
+   * Every stored value under `prefix` as its raw JSON text, read from the server
+   * rather than any local cache, unreadable ones included. Rejects when that
+   * cannot be done, so a caller about to delete something never mistakes
+   * "could not look" for "nothing there". Optional: without it, nothing can be
+   * proven unused and callers must not delete.
+   */
+  readFreshByPrefix?(prefix: string): Promise<{ key: string; json: string }[]>;
+  /**
    * Atomically read-modify-write a key inside a backend transaction. The mutator
    * receives the currently-stored value (or null) and returns the value to
    * persist; returning the previous value unchanged is a no-op. Guarantees the
