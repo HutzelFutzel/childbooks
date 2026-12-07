@@ -9,6 +9,7 @@ import { bindingBlurb, bindingNoun, type BookProduct } from "../../core/fulfillm
 import { formatMoneyDelta } from "../../core/i18n/format";
 import { limitsOf, planPageCount, type PageCountPlan } from "../../core/print/pageCountPlan";
 import { useAppConfigStore } from "../../state/appConfigStore";
+import { InfoHint } from "../components/InfoHint";
 import { cn } from "../lib/cn";
 import { MediaLightboxModal } from "./MediaLightboxModal";
 import { OptionTile } from "./OptionTile";
@@ -35,6 +36,7 @@ export function FormatPicker({
   currency = "USD",
   locale = "en",
   className,
+  quiet = false,
 }: {
   /** The sellable formats printed at this book's size. */
   formats: readonly BookProduct[];
@@ -49,6 +51,8 @@ export function FormatPicker({
   /** The reader's locale, for how the price differences are written. */
   locale?: string;
   className?: string;
+  /** Explanations behind "?" hints instead of printed under every option. */
+  quiet?: boolean;
 }) {
   const media = useAppConfigStore((s) => s.catalogMedia);
   // Kept after closing so the lightbox can play its exit with the photos still in it.
@@ -75,10 +79,19 @@ export function FormatPicker({
 
   return (
     <fieldset className={cn("space-y-3", className)}>
-      <legend className="text-[13px] font-semibold text-ink-800">Binding</legend>
-      <p className="-mt-2 text-[11px] text-ink-500">
-        How the book is held together. Every option prints the same pages at the same size.
-      </p>
+      <legend className="flex items-center gap-1.5 text-[13px] font-semibold text-ink-800">
+        Binding
+        {quiet && (
+          <InfoHint title="Binding">
+            How the book is held together. Every option prints the same pages at the same size.
+          </InfoHint>
+        )}
+      </legend>
+      {!quiet && (
+        <p className="-mt-2 text-[11px] text-ink-500">
+          How the book is held together. Every option prints the same pages at the same size.
+        </p>
+      )}
       <LayoutGroup id="binding-picker">
         <div className="grid gap-2.5 sm:grid-cols-2">
           {rows.map((row) => {
@@ -92,6 +105,7 @@ export function FormatPicker({
                 key={row.sku}
                 label={row.label}
                 description={row.fits ? row.blurb : undefined}
+                descriptionAs={quiet ? "hint" : "text"}
                 delta={
                   row.fits && delta != null && Math.abs(delta) >= 0.005
                     ? formatMoneyDelta(locale, delta, currency)

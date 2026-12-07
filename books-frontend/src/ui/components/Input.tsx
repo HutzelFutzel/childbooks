@@ -1,6 +1,7 @@
 import { forwardRef } from "react";
 import type { InputHTMLAttributes, TextareaHTMLAttributes } from "react";
 import { cn } from "../lib/cn";
+import { InfoHint } from "./InfoHint";
 import { useReadOnly } from "./ReadOnlyContext";
 
 const fieldBase =
@@ -56,6 +57,8 @@ export const Textarea = forwardRef<
 export interface FieldProps {
   label?: string;
   hint?: string;
+  /** Like `hint`, but behind a small "?" beside the label (hover, or tap on touch). */
+  tip?: string;
   error?: string;
   required?: boolean;
   children: React.ReactNode;
@@ -73,15 +76,18 @@ export function fieldMessageId(htmlFor: string): string {
   return `${htmlFor}-msg`;
 }
 
-export function Field({ label, hint, error, required, children, className, htmlFor }: FieldProps) {
+export function Field({ label, hint, tip, error, required, children, className, htmlFor }: FieldProps) {
   const messageId = htmlFor ? fieldMessageId(htmlFor) : undefined;
   return (
     <div className={cn("space-y-1.5", className)}>
       {label && (
-        <label htmlFor={htmlFor} className="flex items-center gap-1 text-sm font-medium text-ink-700">
-          {label}
-          {required && <span className="text-brand-500">*</span>}
-        </label>
+        <div className="flex items-center gap-1.5">
+          <label htmlFor={htmlFor} className="flex items-center gap-1 text-sm font-medium text-ink-700">
+            {label}
+            {required && <span className="text-brand-500">*</span>}
+          </label>
+          {tip && <InfoHint title={label}>{tip}</InfoHint>}
+        </div>
       )}
       {children}
       {error ? (

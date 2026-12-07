@@ -11,7 +11,7 @@
  * re-renders and swaps in a fresh PDF at no charge.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BookOpen, Download, Loader2, ShieldCheck, Tablet } from "lucide-react";
+import { Download, Loader2, ShieldCheck } from "lucide-react";
 import { pageTrimForConfig } from "../../core/book";
 import { renderFingerprint } from "../../core/print/fingerprint";
 import { fetchRenderAvailability, renderBook } from "../../platform/renders";
@@ -32,6 +32,7 @@ import { bookSaveProblem, flushProjectSaves } from "../../state/projectsStore";
 import { Button } from "../components/Button";
 import { BookMockup } from "../components/BookMockup";
 import { Card, CardBody } from "../components/Card";
+import { InfoHint } from "../components/InfoHint";
 import { CoverStage, FlatCover, PricePulse, TearLine } from "./CheckoutDecor";
 import type { DesignPage } from "../design/designInit";
 import { notify } from "../lib/notify";
@@ -316,25 +317,13 @@ export function EbookCheckout({
                 <h2 className="font-editorial text-2xl font-semibold tracking-tight text-ink-900 sm:text-[1.7rem]">
                   {quote?.owned ? "Ready whenever you are" : "The same story, made portable"}
                 </h2>
-                <p className="mt-2 max-w-prose text-sm leading-relaxed text-ink-600">
-                  Your complete {trim.widthIn} × {trim.heightIn} in book, prepared as a crisp PDF for
-                  tablets, phones and computers.
+                <p className="mt-1.5 flex items-center gap-1.5 text-sm text-ink-500">
+                  PDF · {trim.widthIn} × {trim.heightIn} in · every page
+                  <InfoHint title="What you get">
+                    Your complete book in reading order, as one crisp PDF for tablets, phones and
+                    computers. Download it again anytime from Downloads.
+                  </InfoHint>
                 </p>
-                <ul className="mt-5 grid gap-2.5 sm:grid-cols-3">
-                  {[
-                    { icon: <BookOpen className="size-4" />, text: "Every illustrated page, in reading order" },
-                    { icon: <Tablet className="size-4" />, text: "One file for any device" },
-                    { icon: <Download className="size-4" />, text: "Download again anytime" },
-                  ].map((item) => (
-                    <li
-                      key={item.text}
-                      className="flex items-start gap-2.5 rounded-2xl bg-paper-100 px-3 py-2.5 text-[13px] leading-snug text-ink-700 ring-1 ring-inset ring-paper-300"
-                    >
-                      <span className="mt-0.5 text-brand-600">{item.icon}</span>
-                      <span>{item.text}</span>
-                    </li>
-                  ))}
-                </ul>
 
                 {quote?.owned && mayBeStale && (
                   <div className="mt-6 flex flex-col gap-3 rounded-2xl border border-accent-200 bg-accent-50/70 px-4 py-3.5 sm:flex-row sm:items-center">
@@ -353,24 +342,27 @@ export function EbookCheckout({
             </Card>
           </div>
 
-          {/* How buying it works, said once, in three beats. */}
+          {/* How buying it works, in three beats; the detail is one hover or tap away. */}
           {!quote?.owned && (
             <div data-reveal>
-              <ol className="grid gap-3 sm:grid-cols-3">
+              <ol className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[22px] bg-white/70 px-4 py-3 ring-1 ring-ink-100 backdrop-blur">
                 {[
                   {
-                    title: quote?.included ? "Add it" : "Pay securely",
-                    text: quote?.included ? "It's part of your plan — no payment." : "Stripe handles the payment; tax is shown first.",
+                    title: quote?.included ? "Add it" : "Pay",
+                    text: quote?.included
+                      ? "It's part of your plan, so there's nothing to pay."
+                      : "Stripe handles the payment and shows any tax first.",
                   },
-                  { title: "We prepare it", text: "Your book is turned into a PDF — usually about a minute." },
-                  { title: "Read anywhere", text: "Download right away, and again anytime from Downloads." },
+                  { title: "We make the PDF", text: "Your book is turned into a PDF, usually in about a minute." },
+                  { title: "Read anywhere", text: "Download it right away, and again anytime from Downloads." },
                 ].map((step, i) => (
-                  <li key={step.title} className="rounded-[22px] bg-white/70 p-4 ring-1 ring-ink-100 backdrop-blur">
+                  <li key={step.title} className="flex items-center gap-1.5">
+                    {i > 0 && <span aria-hidden className="mr-1.5 h-px w-5 bg-ink-200" />}
                     <span className="font-editorial text-sm font-semibold italic text-brand-600">
                       {String(i + 1).padStart(2, "0")}
                     </span>
-                    <p className="mt-1 font-display text-[15px] font-semibold text-ink-900">{step.title}</p>
-                    <p className="mt-0.5 text-xs leading-relaxed text-ink-500">{step.text}</p>
+                    <span className="text-sm font-semibold text-ink-800">{step.title}</span>
+                    <InfoHint title={step.title}>{step.text}</InfoHint>
                   </li>
                 ))}
               </ol>
@@ -557,13 +549,18 @@ export function EbookCheckout({
                 </Button>
               )}
 
-              <p className="flex items-start gap-1.5 text-[11px] leading-relaxed text-ink-400">
-                <ShieldCheck className="mt-0.5 size-3.5 shrink-0" />
+              <p className="flex items-center justify-center gap-1.5 text-[11px] text-ink-400">
+                <ShieldCheck className="size-3.5 shrink-0" />
                 {quote?.owned
-                  ? "This ebook is already in your account."
+                  ? "Already in your account"
                   : quote?.included
-                    ? "No payment is needed."
-                    : "Stripe securely handles payment. Your download unlocks right after purchase."}
+                    ? "No payment needed"
+                    : "Secure payment with Stripe"}
+                {payable && (
+                  <InfoHint title="Secure payment" side="top">
+                    Stripe handles the payment. Your download unlocks right after purchase.
+                  </InfoHint>
+                )}
               </p>
               {payable && <BindingOrderNote button={buyLabel} />}
             </CardBody>

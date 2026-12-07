@@ -205,18 +205,16 @@ function useEbookTeaser(projectId: string, enabled: boolean): EbookQuote | null 
 /* Header                                                                     */
 /* ------------------------------------------------------------------------- */
 
-const COPY: Record<CheckoutFormat, { eyebrow: string; lead: string; tail: string; sub: string }> = {
+const COPY: Record<CheckoutFormat, { eyebrow: string; lead: string; tail: string }> = {
   print: {
     eyebrow: "almost in your hands!",
     lead: "Bring",
     tail: "home",
-    sub: "Pick the binding, tell us where it's going, and we'll print and bind it just for you.",
   },
   ebook: {
     eyebrow: "ready in a minute!",
     lead: "Read",
     tail: "anywhere",
-    sub: "The finished book as a crisp PDF for tablets, phones and computers — yours to keep.",
   },
 };
 
@@ -288,7 +286,6 @@ function StageHeader({
           <Words text={`“${bookTitle}”`} className="italic text-brand-600" />{" "}
           <Words text={copy.tail} />
         </h1>
-        <p className="mt-3 max-w-xl text-sm leading-relaxed text-ink-500 sm:text-[15px]">{copy.sub}</p>
       </div>
 
       <FormatSwitch
@@ -302,7 +299,7 @@ function StageHeader({
       {showBundle && (
         <p className="mt-3 flex items-center gap-1.5 pl-1 font-hand text-xl leading-tight text-ink-500">
           <Sparkles className="size-4 text-accent-500" />
-          Got the printed book? Your ebook is {bundlePct}% off.
+          Own the print? {bundlePct}% off the ebook.
         </p>
       )}
     </header>
@@ -434,8 +431,7 @@ function FormatSwitch({
         onChoose={onChoose}
         art={<PrintArt />}
         title="Printed book"
-        text="Hardcover or paperback, shipped to your door"
-        chip={<Chip tone="accent">Printed & bound for you</Chip>}
+        chip={<Chip tone="accent">Shipped to your door</Chip>}
       />
       <FormatTile
         value="ebook"
@@ -445,7 +441,6 @@ function FormatSwitch({
         onChoose={onChoose}
         art={<EbookArt />}
         title="Digital edition"
-        text="A PDF for any tablet or screen, ready in minutes"
         chip={ebookChip}
       />
     </div>
@@ -460,7 +455,6 @@ function FormatTile({
   onChoose,
   art,
   title,
-  text,
   chip,
 }: {
   value: CheckoutFormat;
@@ -470,7 +464,6 @@ function FormatTile({
   onChoose: (f: CheckoutFormat) => void;
   art: ReactNode;
   title: string;
-  text: string;
   chip: ReactNode;
 }) {
   return (
@@ -510,7 +503,6 @@ function FormatTile({
           </span>
           {locked && <Lock className="size-3.5 text-ink-400" />}
         </span>
-        <span className="mt-0.5 hidden text-xs leading-snug text-ink-500 sm:block">{text}</span>
         <span className="mt-2 block">{chip}</span>
       </span>
       <span

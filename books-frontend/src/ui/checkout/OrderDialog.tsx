@@ -98,6 +98,7 @@ import { Card, CardBody, CardHeader, CardTitle } from "../components/Card";
 import { Field, Input, fieldMessageId } from "../components/Input";
 import { Select } from "../components/Select";
 import { Toggle } from "../components/Toggle";
+import { InfoHint } from "../components/InfoHint";
 import { cn } from "../lib/cn";
 import { notify } from "../lib/notify";
 import { spring, springSoft } from "../lib/motion";
@@ -1700,6 +1701,7 @@ export function OrderCheckout({
                   contentPages={contentPages}
                   currency={currency}
                   locale={locale}
+                  quiet
                 />
 
                 {/* Whenever blank pages get added: a quiet note for a page or two,
@@ -1728,6 +1730,7 @@ export function OrderCheckout({
                   locale={locale}
                   pages={pageCount}
                   visibleAxes={CUSTOMER_VARIANT_AXES}
+                  quiet
                 />
 
                 <AnimatePresence initial={false}>
@@ -1783,7 +1786,7 @@ export function OrderCheckout({
                       <Plus className="size-4" />
                     </button>
                   </div>
-                  {Number.isFinite(maxCopies) && (
+                  {Number.isFinite(maxCopies) && copies >= activeMaxCopies && (
                     <p className="mt-1.5 text-[11px] text-ink-500">
                       {mixedOrder && Number.isFinite(orderCopyCap)
                         ? `Up to ${orderCopyCap} books across the whole order.`
@@ -2056,7 +2059,7 @@ export function OrderCheckout({
                     label="Phone"
                     required
                     htmlFor="order-phone"
-                    hint="For the carrier, if there's a delivery problem."
+                    tip="Only for the carrier, if there's a problem delivering it."
                     error={phoneShown ? (phoneError ?? undefined) : undefined}
                   >
                     <Input
@@ -2070,7 +2073,7 @@ export function OrderCheckout({
                       autoComplete="shipping tel"
                     />
                   </Field>
-                  <Field label="Email" className="sm:col-span-2" hint="For shipping updates.">
+                  <Field label="Email" className="sm:col-span-2" tip="We send shipping updates here.">
                     <Input
                       type="email"
                       value={contactEmail}
@@ -2146,7 +2149,7 @@ export function OrderCheckout({
                     onChange={(e) => setSaveForNextTime(e.target.checked)}
                     className="size-4 rounded border-ink-300 text-brand-600 focus:ring-brand-400"
                   />
-                  Save this address for next time
+                  Save for next time
                 </label>
 
                 {/* Delivery speed. Cards rather than a dropdown because the choice
@@ -2474,39 +2477,24 @@ export function OrderCheckout({
                   )}
                 </AnimatePresence>
 
-                {/* Not a wall of requirements: only what is still missing, and it
-                    shrinks as each one is done. */}
-                <AnimatePresence initial={false} mode="wait">
-                  {!busy &&
-                    (remaining.length > 0 ? (
-                      <motion.ul
-                        key="remaining"
-                        initial={{ opacity: 0, y: 6 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -6 }}
-                        transition={{ duration: 0.2 }}
-                        aria-label="Still to do"
-                        className="space-y-1.5 rounded-2xl bg-ink-50/80 px-3.5 py-3"
-                      >
-                        {checklist.map((item) => (
-                          <ChecklistItem key={item.id} label={item.label} done={item.done} />
-                        ))}
-                      </motion.ul>
-                    ) : (
-                      <motion.p
-                        key="ready"
-                        initial={{ opacity: 0, y: 6 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -6 }}
-                        transition={{ duration: 0.2 }}
-                        className="flex items-center gap-2 rounded-2xl bg-success-50 px-3.5 py-3 text-sm font-medium text-success-700 ring-1 ring-inset ring-success-100"
-                      >
-                        <span className="flex size-5 items-center justify-center rounded-full bg-success-500 text-white">
-                          <Check className="size-3" strokeWidth={3.5} />
-                        </span>
-                        Everything&apos;s ready — you can pay.
-                      </motion.p>
-                    ))}
+                {/* What's still missing is the step bar's job; here only the moment
+                    everything is ready gets said. */}
+                <AnimatePresence initial={false}>
+                  {!busy && remaining.length === 0 && (
+                    <motion.p
+                      key="ready"
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -6 }}
+                      transition={{ duration: 0.2 }}
+                      className="flex items-center gap-2 rounded-2xl bg-success-50 px-3.5 py-3 text-sm font-medium text-success-700 ring-1 ring-inset ring-success-100"
+                    >
+                      <span className="flex size-5 items-center justify-center rounded-full bg-success-500 text-white">
+                        <Check className="size-3" strokeWidth={3.5} />
+                      </span>
+                      Everything&apos;s ready — you can pay.
+                    </motion.p>
+                  )}
                 </AnimatePresence>
 
                 <Button
@@ -2554,10 +2542,13 @@ export function OrderCheckout({
                   </div>
                 )}
 
-                <p className="flex items-start gap-1.5 text-[11px] leading-relaxed text-ink-400">
-                  <ShieldCheck className="mt-0.5 size-3.5 shrink-0" />
-                  Stripe securely handles payment and shows tax before you pay. Your book goes to
-                  print only after payment succeeds.
+                <p className="flex items-center justify-center gap-1.5 text-[11px] text-ink-400">
+                  <ShieldCheck className="size-3.5 shrink-0" />
+                  Secure payment with Stripe
+                  <InfoHint title="Secure payment" side="top">
+                    Stripe handles the payment and shows any tax before you pay. Your book goes to
+                    print only after payment succeeds.
+                  </InfoHint>
                 </p>
               </CardBody>
             </Card>
@@ -2590,10 +2581,12 @@ function SectionHeading({
     <div className="flex items-start gap-3.5">
       <SectionNumeral n={n} done={done} />
       <div className="min-w-0 flex-1 pt-0.5">
-        <h2 id={id} className="font-editorial text-[1.35rem] font-semibold leading-7 tracking-tight text-ink-900">
+        <h2 id={id} className="flex items-center gap-2 font-editorial text-[1.35rem] font-semibold leading-7 tracking-tight text-ink-900">
           {title}
+          <InfoHint title={title} align="start" className="font-sans">
+            {hint}
+          </InfoHint>
         </h2>
-        <p className="mt-0.5 text-xs leading-relaxed text-ink-500">{hint}</p>
       </div>
       {summary && (
         <span className="mt-1.5 hidden max-w-[45%] shrink-0 rounded-full bg-paper-100 px-3 py-1 text-xs font-medium text-ink-600 ring-1 ring-inset ring-paper-400 sm:inline-flex">
@@ -2734,40 +2727,6 @@ function SpecRow({ row }: { row: SpecRowData }) {
         <AnimatedSwap value={value} className="w-full text-[13px] font-medium text-ink-800" />
       </span>
     </div>
-  );
-}
-
-/** A line of "what's still to do" that ticks itself off. */
-function ChecklistItem({ label, done }: { label: string; done: boolean }) {
-  return (
-    <li className="flex items-center gap-2.5 text-[13px]">
-      <span
-        aria-hidden
-        className={cn(
-          "flex size-4 shrink-0 items-center justify-center rounded-full transition-colors duration-300 motion-reduce:transition-none",
-          done ? "bg-brand-500 text-white" : "bg-white ring-1 ring-inset ring-ink-300",
-        )}
-      >
-        <AnimatePresence initial={false}>
-          {done && (
-            <motion.span
-              key="tick"
-              initial={{ scale: 0 }}
-              animate={{ scale: 1 }}
-              exit={{ scale: 0 }}
-              transition={spring}
-              className="flex"
-            >
-              <Check className="size-2.5" strokeWidth={4} />
-            </motion.span>
-          )}
-        </AnimatePresence>
-      </span>
-      <span className={cn("transition-colors duration-300", done ? "text-ink-400 line-through" : "text-ink-700")}>
-        {label}
-      </span>
-      <span className="sr-only">{done ? "(done)" : "(still to do)"}</span>
-    </li>
   );
 }
 
