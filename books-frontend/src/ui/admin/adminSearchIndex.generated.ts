@@ -1136,6 +1136,7 @@ export const ADMIN_SEARCH_INDEX: readonly (readonly [string, string])[] = [
   ["Price per image (USD)","/admin/studio/models"],
   ["Price set","/admin/products/print-books"],
   ["Price variants from their cost","/admin/products/print-books"],
+  ["Prices missing in a currency","/admin/products/memberships"],
   ["Pricing","/admin/marketing/links"],
   ["Pricing","/admin/products/memberships"],
   ["Pricing","/admin/products/print-books"],

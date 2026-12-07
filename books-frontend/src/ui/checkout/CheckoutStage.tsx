@@ -23,6 +23,7 @@ import { ArrowLeft, Check, Lock, MailCheck, Sparkles } from "lucide-react";
 import type { BookDesign, Project } from "../../core/types";
 import { fetchEbookQuote, type EbookQuote } from "../../platform/payments";
 import { useAppConfigStore } from "../../state/appConfigStore";
+import { useEbookCurrency } from "../hooks/useBuyerCurrency";
 import { Button } from "../components/Button";
 import type { DesignPage } from "../design/designInit";
 import { cn } from "../lib/cn";
@@ -180,12 +181,12 @@ export function CheckoutStage({
  * with it and refreshes it itself before anything is charged.
  */
 function useEbookTeaser(projectId: string, enabled: boolean): EbookQuote | null {
-  const baseCurrency = useAppConfigStore((s) => s.pricingSettings.baseCurrency);
+  const currency = useEbookCurrency();
   const [quote, setQuote] = useState<EbookQuote | null>(null);
   useEffect(() => {
     if (!enabled) return;
     let cancelled = false;
-    fetchEbookQuote(projectId, baseCurrency)
+    fetchEbookQuote(projectId, currency)
       .then((q) => {
         if (!cancelled) setQuote(q);
       })
@@ -195,7 +196,7 @@ function useEbookTeaser(projectId: string, enabled: boolean): EbookQuote | null 
     return () => {
       cancelled = true;
     };
-  }, [projectId, baseCurrency, enabled]);
+  }, [projectId, currency, enabled]);
   return quote;
 }
 

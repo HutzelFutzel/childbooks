@@ -8,6 +8,7 @@ import { packTotalSparks, type SparksLedgerEntry } from "../../core/config/spark
 import { CheckoutPriceChangedError, buySparkGift, buySparkPack } from "../../platform/payments";
 import { fromMinorUnits, type DigitalQuoteView } from "../../core/billing/printQuote";
 import { useAppConfigStore } from "../../state/appConfigStore";
+import { useSparkPackCurrency } from "../hooks/useBuyerCurrency";
 import { useAuthStore } from "../../state/authStore";
 import { useSparksStore } from "../../state/sparksStore";
 import { AnimatedNumber } from "../components/AnimatedNumber";
@@ -222,7 +223,7 @@ function SparkGlyph({ className, style }: { className?: string; style?: React.CS
  */
 function TopUp({ pageEstimate }: { pageEstimate: number }) {
   const sparks = useAppConfigStore((s) => s.sparks);
-  const currency = useAppConfigStore((s) => s.pricingSettings.baseCurrency);
+  const currency = useSparkPackCurrency();
   const accessLevel = useAuthStore((s) => s.accessLevel);
   const [chosen, setChosen] = useState<string | null>(null);
   const [asGift, setAsGift] = useState(false);

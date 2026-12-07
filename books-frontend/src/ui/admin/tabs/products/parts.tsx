@@ -6,6 +6,7 @@ import { Field, Input } from "../../../components/Input";
 import { InfoHint } from "../../../components/InfoHint";
 import { Popover } from "../../../components/Popover";
 import { cn } from "../../../lib/cn";
+import { missingPriceInputClass } from "../../CurrencyCoverage";
 
 /** Read a picked file as bare base64 (no data-URL prefix), for upload bodies. */
 export function fileToBase64(file: File): Promise<string> {
@@ -214,6 +215,7 @@ export function NumberField({
   className = "w-full",
   suffix,
   hint,
+  invalid = false,
 }: {
   label: string;
   value: number;
@@ -223,6 +225,8 @@ export function NumberField({
   className?: string;
   suffix?: string;
   hint?: string;
+  /** Marks the field red — a required value (such as a currency's price) is missing. */
+  invalid?: boolean;
 }) {
   return (
     <Field label={label} className={className} hint={hint}>
@@ -233,7 +237,8 @@ export function NumberField({
           step={step}
           value={String(value)}
           onChange={(e) => onChange(num(e.target.value))}
-          className={suffix ? "pr-10" : undefined}
+          aria-invalid={invalid || undefined}
+          className={cn(suffix && "pr-10", missingPriceInputClass(invalid))}
         />
         {suffix && (
           <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-ink-400">

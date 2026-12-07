@@ -619,13 +619,8 @@ export const useProjectsStore = create<ProjectsState>((set, get) => ({
       dropDraft(get, set, id);
       return;
     }
-    // GC every image blob this project owns BEFORE dropping it, so deleting a
-    // book doesn't leak its generated images in Storage forever. Version-tree
-    // blobs are project-exclusive, so this is always safe; global uploaded
-    // assets (settings.assets) are excluded by gcBlobs.
     const target = get().projects.find((p) => p.id === id);
     if (target) {
-      void gcBlobs(collectProjectImageBlobIds(target));
       for (const photo of collectLikenessPhotoSubjects(target)) {
         void deleteLikenessPhoto(photo).catch(() => {});
       }
@@ -642,6 +637,9 @@ export const useProjectsStore = create<ProjectsState>((set, get) => ({
       pendingEntryId: state.pendingEntryId === id ? null : state.pendingEntryId,
       staleProjectId: state.staleProjectId === id ? null : state.staleProjectId,
     }));
+    // Its pictures go last, so a book that could not be removed keeps them, and only
+    // those no other book uses: a copy of a book shares its pictures (see gcBlobs).
+    if (target) void gcBlobs(get, id, collectProjectImageBlobIds(target));
   },
 
   current() {
@@ -1141,21 +1139,37 @@ function globalAssetBlobIds(): Set<string> {
 }
 
 /**
- * Best-effort delete of image blobs, always excluding global uploaded assets.
+ * Best-effort delete of image blobs a book no longer needs, always excluding
+ * global uploaded assets and every picture another book uses. A duplicated book
+ * shares its pictures with the original, so "this book dropped it" never means
+ * "nobody needs it". Both the books in memory (which may hold unsaved changes)
+ * and the stored ones (this tab may have loaded only one) are asked; if the
+ * stored ones cannot be read, nothing is deleted.
+ *
  * Failures are swallowed (a leaked blob is harmless; a thrown error mid-delete
  * is not) so GC never blocks or breaks the surrounding user action.
  */
-async function gcBlobs(ids: Iterable<string>): Promise<void> {
-  const globals = globalAssetBlobIds();
-  const targets = [...new Set(ids)].filter((b) => b && !globals.has(b));
-  await Promise.allSettled(targets.map((b) => removeBlob(b)));
+async function gcBlobs(get: ProjectsGet, projectId: string, ids: Iterable<string>): Promise<void> {
+  try {
+    const globals = globalAssetBlobIds();
+    const open = get()
+      .projects.filter((p) => p.id !== projectId)
+      .map((p) => JSON.stringify(p));
+    const candidates = [...new Set(ids)].filter(
+      (b) => b && !globals.has(b) && !open.some((json) => json.includes(b)),
+    );
+    const { projects } = await getRepos();
+    const targets = await projects.blobsUnusedByOtherBooks(candidates, projectId);
+    await Promise.allSettled(targets.map((b) => removeBlob(b)));
+  } catch {
+    // Could not tell what is still in use: keep every picture.
+  }
 }
 
 /**
  * Delete candidate blobs only if, AFTER the mutation that dropped them, they are
- * no longer referenced by the project's version trees (belt-and-suspenders: a
- * version blob is project-exclusive and single-node, but re-checking guarantees
- * we never delete a blob still in use).
+ * no longer referenced by the project's version trees (or by any other book,
+ * see {@link gcBlobs}).
  */
 async function gcBlobsIfUnreferenced(
   get: ProjectsGet,
@@ -1164,7 +1178,7 @@ async function gcBlobsIfUnreferenced(
 ): Promise<void> {
   const project = get().projects.find((p) => p.id === projectId);
   const referenced = project ? collectProjectImageBlobIds(project) : new Set<string>();
-  await gcBlobs(candidates.filter((b) => !referenced.has(b)));
+  await gcBlobs(get, projectId, candidates.filter((b) => !referenced.has(b)));
 }
 
 /**

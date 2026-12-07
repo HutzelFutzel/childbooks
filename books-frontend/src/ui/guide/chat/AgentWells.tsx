@@ -13,6 +13,7 @@ import type { SparkPack } from "../../../core/config/sparks";
 import type { BookViewId } from "../../../core/guide/journey";
 import { buySparkPack } from "../../../platform/payments";
 import { useAppConfigStore } from "../../../state/appConfigStore";
+import { useSparkPackCurrency } from "../../hooks/useBuyerCurrency";
 import { useAuthStore } from "../../../state/authStore";
 import { useChatStudio } from "../../../state/chatStudio";
 import type { AgentWell } from "../../../state/guideAgent";
@@ -310,7 +311,7 @@ function SparksOffer() {
   const t = useGuideT("agent");
   const label = useGuideLabel();
   const packs = useAppConfigStore((s) => s.sparks.packs);
-  const currency = useAppConfigStore((s) => s.pricingSettings.baseCurrency);
+  const currency = useSparkPackCurrency();
   const projectId = useProjectsStore((s) => s.currentId);
   const balance = useSparksStore((s) => s.balance);
   const perPicture = useImageActionRange("pageIllustration")?.maxSparks;

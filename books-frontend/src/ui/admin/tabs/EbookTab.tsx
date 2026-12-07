@@ -17,6 +17,8 @@ import { useAdminTab } from "../adminTabStore";
 import { Disclosure, Grid, ImpactNote, NumberField, TabIntro, fmtMoney } from "./products/parts";
 import { EbookPicturesSection } from "./products/PicturesSection";
 import { AdminSaveBar } from "../AdminPageHeader";
+import { MissingCurrencyNote } from "../CurrencyCoverage";
+import { missingPriceCurrencies, requiredCurrencies } from "../../../core/config/currencyCoverage";
 
 /**
  * Digital-edition (ebook) product editor. The ebook is a real product — a
@@ -82,17 +84,21 @@ export function EbookTab() {
       <section className="space-y-4">
         <h2 className="text-sm font-semibold text-ink-900">Price</h2>
         <Grid cols={4}>
-          {draft.currencies.map((c) => (
+          {requiredCurrencies(draft).map((c) => (
             <NumberField
               key={c}
               label={c}
               value={ebook.prices[c] ?? 0}
               step="0.5"
               suffix={c}
+              invalid={ebook.enabled && !((ebook.prices[c] ?? 0) > 0)}
               onChange={(n) => setEbook({ prices: { ...ebook.prices, [c]: n } })}
             />
           ))}
         </Grid>
+        {ebook.enabled && (
+          <MissingCurrencyNote missing={missingPriceCurrencies(ebook.prices, requiredCurrencies(draft))} />
+        )}
         <p className="text-sm text-ink-500">A price of 0 hides the ebook in that currency.</p>
         <NumberField
           label="Print owners get"
