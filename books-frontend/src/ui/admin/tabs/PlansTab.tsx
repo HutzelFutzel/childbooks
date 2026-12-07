@@ -37,6 +37,7 @@ import { FEATURES, featureGated } from "../../../core/config/features";
 import { QUOTAS } from "../../../core/config/quotas";
 import { useAdminTab } from "../adminTabStore";
 import { Grid, ImpactNote, NumberField, Section, TabIntro, TextField, EditorTabs, fmtMoney } from "./products/parts";
+import { useUrlState } from "../useUrlState";
 
 const STATUSES: { value: PlanStatus; label: string }[] = [
   { value: "draft", label: "Draft (hidden)" },
@@ -218,7 +219,7 @@ export function PlansTab() {
                   {plan.presentation.name || "Untitled"}
                 </span>
                 {plan.isFree ? (
-                  <span className="text-[11px] text-ink-400">Free</span>
+                  <span className="text-2xs text-ink-400">Free</span>
                 ) : plan.billing.stripeProductId ? (
                   <span className="size-1.5 shrink-0 rounded-full bg-success-500" title="Synced" />
                 ) : (
@@ -282,7 +283,7 @@ function PlanCard({
   // regular ebook price). It lives on the shared pricingSettings doc, so it's
   // edited here as local state and persisted alongside the plan on Save.
   const ebook = pricingSettings.ebook;
-  const [panel, setPanel] = useState("overview");
+  const [panel, setPanel] = useUrlState("panel", "overview", ["overview", "perks", "billing", "impact"]);
   const [memberEbook, setMemberEbook] = useState<Record<string, number> | null>(
     () => ebook.planPrices[plan.id] ?? null,
   );
@@ -319,7 +320,7 @@ function PlanCard({
             onChange={(e) => onChange({ presentation: { ...plan.presentation, name: e.target.value } })}
             className="w-48 font-semibold"
           />
-          {plan.isFree && <span className="rounded bg-ink-100 px-1.5 py-0.5 text-[11px] font-medium text-ink-600">Free</span>}
+          {plan.isFree && <span className="rounded bg-ink-100 px-1.5 py-0.5 text-2xs font-medium text-ink-600">Free</span>}
           <span className="inline-flex items-center gap-1 text-xs text-ink-400">
             {plan.billing.stripeProductId ? (
               <><Check className="size-3 text-success-500" /> Synced</>
@@ -352,7 +353,7 @@ function PlanCard({
           { id: "impact", label: "Impact" },
         ]}
         value={panel}
-        onChange={setPanel}
+        onChange={(id) => setPanel(id as typeof panel)}
       />
 
       {panel === "overview" && (
@@ -424,8 +425,8 @@ function PlanCard({
                     <span
                       className={
                         gatedSomewhere
-                          ? "rounded bg-accent-50 px-1.5 py-0.5 text-[10px] font-medium text-accent-700"
-                          : "rounded bg-success-50 px-1.5 py-0.5 text-[10px] font-medium text-success-700"
+                          ? "rounded bg-accent-50 px-1.5 py-0.5 text-2xs font-medium text-accent-700"
+                          : "rounded bg-success-50 px-1.5 py-0.5 text-2xs font-medium text-success-700"
                       }
                     >
                       {gatedSomewhere ? "gated — only checked plans" : "free for everyone"}
@@ -503,7 +504,7 @@ function PlanCard({
               </span>
             </div>
             {memberEbook == null ? (
-              <p className="text-[11px] text-ink-400">
+              <p className="text-2xs text-ink-400">
                 Members on this plan buy the digital edition at the regular price
                 {currencies.length > 0
                   ? ` (${currencies

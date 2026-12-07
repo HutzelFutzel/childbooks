@@ -131,7 +131,7 @@ export function BlogStatsPanel({
   return (
     <div className="space-y-5">
       <div className="flex items-center justify-between">
-        <p className="text-[11px] leading-relaxed text-ink-400">
+        <p className="text-2xs leading-relaxed text-ink-400">
           Cookieless, first-party analytics — no personal data stored. Unique visitors are counted
           per day via a rotating anonymous hash.
         </p>
@@ -257,7 +257,7 @@ function Metric({
     <div className="rounded-2xl bg-white p-3.5 ring-1 ring-inset ring-ink-100">
       <div className="flex items-center gap-1.5 text-ink-400">
         {icon}
-        <span className="text-[11px] font-medium uppercase tracking-wide">{label}</span>
+        <span className="text-2xs font-medium uppercase tracking-wide">{label}</span>
       </div>
       <p className="mt-1.5 font-display text-2xl font-bold text-ink-900">
         {typeof value === "number" ? value.toLocaleString() : value}
@@ -281,7 +281,7 @@ function Breakdown({
   return (
     <div className="rounded-2xl bg-white p-4 ring-1 ring-inset ring-ink-100">
       <p className="text-xs font-semibold text-ink-600">{title}</p>
-      {hint && <p className="mt-0.5 text-[11px] text-ink-400">{hint}</p>}
+      {hint && <p className="mt-0.5 text-2xs text-ink-400">{hint}</p>}
       {rows.length === 0 ? (
         <p className="mt-3 text-xs text-ink-400">{emptyLabel}</p>
       ) : (
@@ -324,7 +324,7 @@ function ReadFunnel({ stats }: { stats: BlogStats }) {
   return (
     <div className="rounded-2xl bg-white p-4 ring-1 ring-inset ring-ink-100">
       <p className="text-xs font-semibold text-ink-600">Read depth</p>
-      <p className="mt-0.5 text-[11px] text-ink-400">
+      <p className="mt-0.5 text-2xs text-ink-400">
         How many sessions scrolled to each point of the article.
       </p>
       <div className="mt-3 grid grid-cols-4 gap-2">
@@ -337,7 +337,7 @@ function ReadFunnel({ stats }: { stats: BlogStats }) {
               />
             </div>
             <p className="mt-1.5 text-sm font-semibold tabular-nums text-ink-800">{values[i]}</p>
-            <p className="text-[11px] text-ink-400">{b}%</p>
+            <p className="text-2xs text-ink-400">{b}%</p>
           </div>
         ))}
       </div>

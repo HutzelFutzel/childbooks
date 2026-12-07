@@ -219,7 +219,7 @@ function ProductRowView({
             )}
             <span
               className={cn(
-                "rounded-full px-1.5 py-0.5 text-[10px] font-semibold uppercase",
+                "rounded-full px-1.5 py-0.5 text-2xs font-semibold uppercase",
                 FAMILY_BADGE[p.family],
               )}
             >
@@ -311,7 +311,7 @@ function ProductRowView({
                   </ul>
                 )}
                 {p.sku && (
-                  <p className="mt-3 text-[11px] text-ink-400">
+                  <p className="mt-3 text-2xs text-ink-400">
                     Provider SKU <span className="font-mono">{p.sku}</span>
                   </p>
                 )}
@@ -361,7 +361,7 @@ function Stat({
 }) {
   return (
     <div className="rounded-xl border border-ink-100 bg-white px-3 py-2.5">
-      <p className="text-[11px] font-medium uppercase tracking-wide text-ink-400">{label}</p>
+      <p className="text-2xs font-medium uppercase tracking-wide text-ink-400">{label}</p>
       <p
         className={cn(
           "mt-0.5 text-sm font-semibold",

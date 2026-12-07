@@ -50,6 +50,8 @@ import {
 import { adminHref, useAdminTab } from "../adminTabStore";
 import { ConfigHealthPanel } from "./ConfigHealthPanel";
 import { fmtMoney } from "./products/parts";
+import { useUrlState } from "../useUrlState";
+import { CountUp, PresenceList } from "../adminMotion";
 
 type OverviewSection = "all" | "directory" | "business";
 
@@ -95,7 +97,7 @@ function afterFirstPaint(fn: () => void): () => void {
  *      Sparks unit economics, referral rules, and sale headroom in clean cards.
  */
 export function BusinessOverviewTab() {
-  const [view, setView] = useState<OverviewSection>("all");
+  const [view, setView] = useUrlState<OverviewSection>("view", "all", ["all", "directory", "business"]);
 
   const plans = useAppConfigStore((s) => s.plans.plans);
   const products = useAppConfigStore((s) => s.products.products);
@@ -309,7 +311,7 @@ export function BusinessOverviewTab() {
     const canReachLeaf = (leaf: NavLeaf) =>
       leaf.ownerOnly ? isOwner : !leaf.key || canRead(leaf.key);
     return filterNavTree(NAV_TREE, canReachLeaf).filter(
-      (node): node is NavGroup => node.kind === "group",
+      (node): node is NavGroup => node.kind === "group" && node.id !== "home",
     );
   }, [canRead, isOwner]);
 
@@ -333,9 +335,9 @@ export function BusinessOverviewTab() {
           >
             {(
               [
-                { id: "all", label: "Full Control Center" },
-                { id: "directory", label: "Workspace Directory" },
-                { id: "business", label: "Business & Pricing Map" },
+                { id: "all", label: "Overview" },
+                { id: "directory", label: "All pages" },
+                { id: "business", label: "Business & pricing map" },
               ] as const
             ).map((tab) => (
               <button
@@ -407,8 +409,62 @@ export function BusinessOverviewTab() {
         )}
       </div>
 
-      {/* 1. Live Operational Pulse & Needs Attention */}
-      {view !== "business" && (
+      {/* 0. What needs a decision today, in one list. */}
+      {view === "all" && (
+        <NeedsAttention
+          items={[
+            ...(canRead("analysis.orders") && attentionCount > 0
+              ? [
+                  {
+                    id: "orders",
+                    icon: <Truck className="size-4" />,
+                    title: `${attentionCount} print order${attentionCount === 1 ? "" : "s"} need${attentionCount === 1 ? "s" : ""} attention`,
+                    detail: "Stuck, failed or waiting on you at the printer.",
+                    href: adminHref("analysis", "orders"),
+                    tone: "warn" as const,
+                  },
+                ]
+              : []),
+            ...(canRead("analysis.finance") && unresolvedAlerts.length > 0
+              ? [
+                  {
+                    id: "finance",
+                    icon: <Coins className="size-4" />,
+                    title: `${unresolvedAlerts.length} unresolved finance alert${unresolvedAlerts.length === 1 ? "" : "s"}`,
+                    detail: unresolvedAlerts[0]?.message ?? "Costs or margins outside their limits.",
+                    href: adminHref("analysis", "finance"),
+                    tone: "warn" as const,
+                  },
+                ]
+              : []),
+            ...(canRead("communication.contact") && newInboxCount
+              ? [
+                  {
+                    id: "inbox",
+                    icon: <Inbox className="size-4" />,
+                    title: `${newInboxCount} unread message${newInboxCount === 1 ? "" : "s"} in the contact inbox`,
+                    detail: "Customers waiting for a reply.",
+                    href: adminHref("communication", "contact"),
+                    tone: "info" as const,
+                  },
+                ]
+              : []),
+          ]}
+          status={
+            refreshing || (canRead("communication.contact") && !inboxSettled)
+              ? "checking"
+              : (wantsOrders && !orderAnalytics) ||
+                  (wantsFinance && Boolean(financeError)) ||
+                  (canRead("communication.contact") && newInboxCount === null)
+                ? "incomplete"
+                : "checked"
+          }
+          onRetry={refreshPulse}
+        />
+      )}
+
+      {/* 1. Live Operational Pulse */}
+      {view === "all" && (
         <section className="space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-ink-400">
@@ -435,12 +491,12 @@ export function BusinessOverviewTab() {
                 badge={
                   orderAnalytics ? (
                     attentionCount > 0 ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-accent-100 px-2 py-0.5 text-[11px] font-semibold text-accent-800">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-accent-100 px-2 py-0.5 text-2xs font-semibold text-accent-800">
                         <AlertTriangle className="size-3" />
                         {attentionCount} need attention
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-success-50 px-2 py-0.5 text-[11px] font-medium text-success-700">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-success-50 px-2 py-0.5 text-2xs font-medium text-success-700">
                         <CheckCircle2 className="size-3" />
                         All clear
                       </span>
@@ -474,7 +530,7 @@ export function BusinessOverviewTab() {
                 }
                 badge={
                   unresolvedAlerts.length > 0 ? (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-accent-100 px-2 py-0.5 text-[11px] font-semibold text-accent-800">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-accent-100 px-2 py-0.5 text-2xs font-semibold text-accent-800">
                       <AlertTriangle className="size-3" />
                       {unresolvedAlerts.length} alert{unresolvedAlerts.length === 1 ? "" : "s"}
                     </span>
@@ -507,7 +563,7 @@ export function BusinessOverviewTab() {
                 }
                 badge={
                   newInboxCount && newInboxCount > 0 ? (
-                    <span className="inline-flex items-center rounded-full bg-brand-100 px-2 py-0.5 text-[11px] font-semibold text-brand-800">
+                    <span className="inline-flex items-center rounded-full bg-brand-100 px-2 py-0.5 text-2xs font-semibold text-brand-800">
                       Needs reply
                     </span>
                   ) : null
@@ -534,7 +590,7 @@ export function BusinessOverviewTab() {
                 runtime ? (
                   <span
                     className={cn(
-                      "inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold",
+                      "inline-flex items-center rounded-full px-2 py-0.5 text-2xs font-semibold",
                       isLive
                         ? "bg-danger-100 text-danger-700"
                         : "bg-info-100 text-info-700",
@@ -556,8 +612,8 @@ export function BusinessOverviewTab() {
         </section>
       )}
 
-      {/* 2. Domain Workspace Directory */}
-      {view !== "business" && (
+      {/* 2. Every page, grouped by area (the "All pages" tab) */}
+      {view === "directory" && (
         <section className="space-y-3">
           <div className="flex items-center justify-between">
             <div>
@@ -847,6 +903,77 @@ export function BusinessOverviewTab() {
  */
 type PulseState = "ready" | "loading" | "error";
 
+interface AttentionItem {
+  id: string;
+  icon: React.ReactNode;
+  title: string;
+  detail?: string;
+  href: string;
+  tone: "warn" | "info";
+}
+
+/** The admin's to-do list: only things that need a decision, each one click from where it's handled. */
+function NeedsAttention({
+  items,
+  status,
+  onRetry,
+}: {
+  items: AttentionItem[];
+  /** "All clear" is only said once every source has answered. */
+  status: "checking" | "incomplete" | "checked";
+  onRetry: () => void;
+}) {
+  if (items.length === 0 && status === "checking") return null;
+  return (
+    <section aria-labelledby="needs-attention" className="space-y-2">
+      <h2 id="needs-attention" className="text-sm font-semibold text-ink-900">
+        Needs attention
+      </h2>
+      {items.length === 0 && status === "incomplete" ? (
+        <div className="flex items-center gap-2.5 rounded-xl bg-white px-4 py-3 text-sm text-ink-600 ring-1 ring-inset ring-ink-200/70">
+          <AlertTriangle className="size-4 text-accent-600" />
+          <span className="flex-1">Some checks couldn&apos;t run, so this list may be incomplete.</span>
+          <button type="button" onClick={onRetry} className="text-xs font-medium text-brand-700 hover:underline">
+            Try again
+          </button>
+        </div>
+      ) : items.length === 0 ? (
+        <div className="flex items-center gap-2.5 rounded-xl bg-white px-4 py-3 text-sm text-ink-600 ring-1 ring-inset ring-ink-200/70">
+          <CheckCircle2 className="size-4 text-success-600" />
+          All clear — nothing is waiting on you.
+        </div>
+      ) : (
+        <PresenceList
+          items={items}
+          getKey={(item) => item.id}
+          className="divide-y divide-ink-100 overflow-hidden rounded-xl bg-white ring-1 ring-inset ring-ink-200/70"
+          render={(item) => (
+            <Link
+              href={item.href}
+              scroll={false}
+              className="group flex items-center gap-3 px-4 py-3 transition hover:bg-ink-50"
+            >
+              <span
+                className={cn(
+                  "flex size-8 shrink-0 items-center justify-center rounded-lg",
+                  item.tone === "warn" ? "bg-accent-100 text-accent-800" : "bg-brand-50 text-brand-700",
+                )}
+              >
+                {item.icon}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-medium text-ink-900">{item.title}</span>
+                {item.detail && <span className="block truncate text-xs text-ink-500">{item.detail}</span>}
+              </span>
+              <ArrowRight className="size-4 shrink-0 text-ink-300 transition group-hover:translate-x-0.5 group-hover:text-ink-600" />
+            </Link>
+          )}
+        />
+      )}
+    </section>
+  );
+}
+
 function PulseCard({
   icon,
   label,
@@ -896,12 +1023,12 @@ function PulseCard({
         {loading ? (
           <Skeleton className="h-7 w-28" rounded="lg" />
         ) : (
-          <div className={cn("text-lg font-bold tracking-tight", failed ? "text-accent-800" : "text-ink-900")}>
-            {value}
+          <div className={cn("text-lg font-bold tracking-tight tabular-nums", failed ? "text-accent-800" : "text-ink-900")}>
+            <CountUp text={value} />
           </div>
         )}
       </div>
-      <div className="mt-3 flex w-full items-center justify-between gap-2 border-t border-ink-100/80 pt-2.5 text-[11px] text-ink-500">
+      <div className="mt-3 flex w-full items-center justify-between gap-2 border-t border-ink-100/80 pt-2.5 text-2xs text-ink-500">
         {loading ? <Skeleton className="h-3 w-40" rounded="lg" /> : <span className="truncate">{detail}</span>}
         {failed ? (
           <RefreshCw className="size-3.5 shrink-0 text-accent-600" />
@@ -944,7 +1071,7 @@ function DomainDirectoryCard({ domain }: { domain: NavGroup }) {
 
         {subGroups.map((sub) => (
           <div key={sub.id} className="space-y-1">
-            <p className="px-2 text-[10px] font-semibold uppercase tracking-wider text-ink-400">
+            <p className="px-2 text-2xs font-semibold uppercase tracking-wider text-ink-400">
               {sub.label}
             </p>
             <div className="grid grid-cols-1 gap-0.5">
@@ -980,7 +1107,7 @@ function DirectoryLeafLink({ leaf }: { leaf: NavLeaf }) {
         {badge && (
           <span
             className={cn(
-              "rounded px-1.5 py-0.5 text-[10px] font-medium",
+              "rounded px-1.5 py-0.5 text-2xs font-medium",
               leaf.mode === "config"
                 ? "bg-ink-100/80 text-ink-500"
                 : leaf.mode === "ops"
@@ -1042,7 +1169,7 @@ function Table({ head, rows }: { head: string[]; rows: string[][] }) {
     <div className="overflow-x-auto rounded-xl ring-1 ring-inset ring-ink-100">
       <table className="w-full text-xs">
         <thead>
-          <tr className="bg-ink-50/70 text-left text-[11px] uppercase tracking-wide text-ink-400">
+          <tr className="bg-ink-50/70 text-left text-2xs uppercase tracking-wide text-ink-400">
             {head.map((h) => (
               <th key={h} className="px-3 py-2 font-semibold">
                 {h}
@@ -1092,12 +1219,12 @@ function MiniStat({
       onClick={onClick}
       className="flex flex-col items-start gap-1 rounded-xl bg-ink-50/50 p-3.5 text-left ring-1 ring-inset ring-ink-100 transition hover:bg-ink-50 hover:ring-ink-200"
     >
-      <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-500">
+      <span className="flex items-center gap-1.5 text-2xs font-semibold uppercase tracking-wide text-ink-500">
         {icon}
         {label}
       </span>
       <span className="text-lg font-bold text-ink-900">{value}</span>
-      <span className="whitespace-pre-line text-[11px] leading-relaxed text-ink-400">
+      <span className="whitespace-pre-line text-2xs leading-relaxed text-ink-400">
         {detail}
       </span>
     </button>

@@ -153,7 +153,7 @@ export function CampaignRuleEditor({
           </button>
         )}
       </div>
-      <p className="text-[11px] text-ink-400">{meta.description}</p>
+      <p className="text-2xs text-ink-400">{meta.description}</p>
 
       {meta.scheduled && (
         <NumberField
@@ -169,7 +169,7 @@ export function CampaignRuleEditor({
       {/* ---- Conditions (ANDed) ---- */}
       <div className="space-y-2 border-t border-ink-100 pt-2.5">
         <div className="flex items-center justify-between gap-2">
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-500">
+          <div className="text-2xs font-semibold uppercase tracking-wide text-ink-500">
             Only when {rule.conditions.length === 0 && <span className="font-normal text-ink-400">(no extra conditions)</span>}
           </div>
           {availableConditions.length > 0 && (
@@ -204,7 +204,7 @@ export function CampaignRuleEditor({
       {/* ---- Effect ---- */}
       <div className="space-y-2 border-t border-ink-100 pt-2.5">
         <div className="flex items-center justify-between gap-2">
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-500">They get</div>
+          <div className="text-2xs font-semibold uppercase tracking-wide text-ink-500">They get</div>
           <Select
             value={rule.effect.kind}
             options={effectOptions}
@@ -239,7 +239,7 @@ export function CampaignRuleEditor({
         />
       </div>
 
-      <p className="rounded-md bg-ink-50 px-2.5 py-2 text-[11px] leading-relaxed text-ink-600">
+      <p className="rounded-md bg-ink-50 px-2.5 py-2 text-2xs leading-relaxed text-ink-600">
         <span className="font-semibold text-ink-500">Reads as:</span> {summarizeRule(rule)}
         {rule.conditions.length > 0 && (
           <>
@@ -269,7 +269,7 @@ function ConditionRow({
   return (
     <div className="flex items-start gap-2 rounded-md bg-ink-50/60 p-2.5">
       <div className="min-w-0 flex-1 space-y-2">
-        <div className="text-[11px] font-semibold text-ink-600">{CONDITION_LABELS[condition.kind]}</div>
+        <div className="text-2xs font-semibold text-ink-600">{CONDITION_LABELS[condition.kind]}</div>
         <ConditionFields condition={condition} onChange={onChange} currency={currency} />
       </div>
       {!useReadOnly() && (
@@ -336,7 +336,7 @@ function ConditionFields({
         />
       );
     case "emailVerified":
-      return <p className="text-[11px] text-ink-400">No settings — the account&apos;s email must be confirmed.</p>;
+      return <p className="text-2xs text-ink-400">No settings — the account&apos;s email must be confirmed.</p>;
     case "accountAge":
       return (
         <Grid cols={2}>
@@ -441,7 +441,7 @@ function ConditionFields({
               targets the order in front of them, "ever" targets a durable fact about
               the person. "Ever a parent" is what makes "a parent buying a gift"
               addressable at all. */}
-          <p className="text-[11px] leading-relaxed text-ink-400">
+          <p className="text-2xs leading-relaxed text-ink-400">
             {condition.mode === "ever"
               ? "Sticky: someone who once bought for their own child still matches three orders later, when the book is a gift."
               : "Their most recent answer only. Nobody matches until they've answered a question that identifies a buyer."}
@@ -476,7 +476,7 @@ function ConditionFields({
           {/* Ids, not labels, and the copy says so: rewording an option is routine,
               and if this matched on labels a live campaign's audience would silently
               empty out the moment somebody fixed a typo. */}
-          <p className="text-[11px] leading-relaxed text-ink-400">
+          <p className="text-2xs leading-relaxed text-ink-400">
             Ids as configured under Marketing → Surveys, not the wording the
             customer reads. Matches anyone who has ever given one of these answers.
           </p>
@@ -611,7 +611,7 @@ function RefundEffectEditor({
       </Grid>
 
       {effect.maxRefundSparks === 0 && effect.maxPctOfPurchase === 0 && (
-        <p className="flex items-start gap-1.5 rounded-md border border-danger-200 bg-danger-50 px-2.5 py-2 text-[11px] text-danger-800">
+        <p className="flex items-start gap-1.5 rounded-md border border-danger-200 bg-danger-50 px-2.5 py-2 text-2xs text-danger-800">
           <AlertTriangle className="mt-0.5 size-3 shrink-0" />
           With no ceiling at all, a customer can burn Sparks deliberately and claim them back against your cheapest
           product. Set at least one cap.
@@ -639,14 +639,14 @@ function RefundEffectEditor({
           />
         </Field>
         <Field label={`Order size is measured in ${currency}`}>
-          <p className="pt-2 text-[11px] text-ink-400">
+          <p className="pt-2 text-2xs text-ink-400">
             The percentage ceiling converts through the Spark peg, so it stays right when the peg changes.
           </p>
         </Field>
       </Grid>
 
       <div className="space-y-2.5 rounded-md bg-ink-50/60 p-2.5">
-        <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-500">What counts as spend</div>
+        <div className="text-2xs font-semibold uppercase tracking-wide text-ink-500">What counts as spend</div>
         <Grid cols={2}>
           <Field label="Which Sparks" hint="Refunding given-away Sparks hands back capacity you were never paid for.">
             <Select
@@ -749,7 +749,7 @@ function PricingEffectEditor({
           allowEmpty
         />
       </Field>
-      <p className="rounded-md border border-accent-200 bg-accent-50 px-2.5 py-2 text-[11px] leading-relaxed text-accent-800">
+      <p className="rounded-md border border-accent-200 bg-accent-50 px-2.5 py-2 text-2xs leading-relaxed text-accent-800">
         A price break costs you on every render, so its total is set by usage rather than by a redemption cap — the
         daily budget can&apos;t hold it back. Keep it short and watch Analysis → Costs while it runs.
       </p>

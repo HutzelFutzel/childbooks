@@ -460,7 +460,7 @@ function HowItWorks({ onDismiss }: { onDismiss: () => void }) {
           </div>
         ))}
       </div>
-      <p className="mt-3 text-[11px] leading-relaxed text-ink-500">
+      <p className="mt-3 text-2xs leading-relaxed text-ink-500">
         Published links never break: the address can't be changed and links are archived, not deleted. You can still
         change where a link leads at any time.
       </p>
@@ -585,7 +585,7 @@ function LinkGroup({
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
-            <tr className="whitespace-nowrap text-left text-[11px] uppercase tracking-wide text-ink-400">
+            <tr className="whitespace-nowrap text-left text-2xs uppercase tracking-wide text-ink-400">
               <th className="px-4 py-2 font-medium">Link</th>
               <th className="px-3 py-2 text-right font-medium">
                 <HeaderWithHelp label="Clicks 7d / 30d" help={METRIC_HELP.clicks} />
@@ -657,7 +657,7 @@ function LinkRow({
           {link.shortUrl.replace(/^https?:\/\//, "")}
           <Copy className="size-3" />
         </button>
-        <p className="mt-0.5 text-[11px] text-ink-400">
+        <p className="mt-0.5 text-2xs text-ink-400">
           Leads to {link.destination} · last click {fmtRelative(link.clicks.lastClickAt || null)}
           {link.createdBy?.email ? ` · by ${link.createdBy.email}` : ""}
         </p>
@@ -703,7 +703,7 @@ function LinkRow({
       </td>
       <td className="whitespace-nowrap px-3 py-2.5 text-right align-top tabular-nums text-ink-700">
         {fmtNumber(clicksInLastDays(link.clicks.daily, 7))} / {fmtNumber(clicksInLastDays(link.clicks.daily, 30))}
-        <span className="block text-[11px] text-ink-400">
+        <span className="block text-2xs text-ink-400">
           {fmtNumber(clicksInLastDays(link.clicks.uniqueDaily ?? {}, 30))} visitors · {fmtNumber(link.clicks.clicks)} total
         </span>
       </td>
@@ -993,7 +993,7 @@ function LinkDialog({
               </div>
             </Field>
             {utm && (
-              <p className="text-[11px] leading-relaxed text-ink-500">
+              <p className="text-2xs leading-relaxed text-ink-500">
                 The link sets these campaign parameters automatically, so other analytics tools see the visit too:{" "}
                 <code>utm_source={utm.utm_source}</code>, <code>utm_medium={utm.utm_medium}</code>
                 {utm.utm_campaign ? (
@@ -1104,7 +1104,7 @@ function CreatedDialog({
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={qrUrl} alt={`QR code for ${shortUrl}`} className="size-32" />
               ) : qrProblem ? (
-                <p className="p-2 text-center text-[11px] text-danger-600">{qrProblem}</p>
+                <p className="p-2 text-center text-2xs text-danger-600">{qrProblem}</p>
               ) : (
                 <Loader2 className="size-5 animate-spin text-ink-400" />
               )}

@@ -138,7 +138,7 @@ function Viewer({ book }: { book: BookPreview }) {
           </div>
 
           {model.approximated && (
-            <p className="flex items-start gap-1.5 text-[11px] text-ink-400">
+            <p className="flex items-start gap-1.5 text-2xs text-ink-400">
               <Info className="mt-px size-3 shrink-0" />
               Some pages were never opened in the editor, so their text is laid out with the default
               settings here. The owner would see the same once they open them.

@@ -15,6 +15,7 @@ import { downloadCsv } from "./csv";
 import { fmtDateTime, fmtNumber, fmtSparks, fmtUsd } from "./format";
 import { RangePicker } from "./RangePicker";
 import { BookCostsCard } from "./BookCostsCard";
+import { useUrlState } from "../useUrlState";
 
 type View = "books" | "runs" | "actions";
 
@@ -47,7 +48,7 @@ function runGroup(r: ActionRunRow): "image" | "text" {
  * confusing.
  */
 export function CostsAnalysis() {
-  const [view, setView] = useState<View>("books");
+  const [view, setView] = useUrlState<View>("view", "books", VIEWS.map((v) => v.id));
   return (
     <div className="space-y-5">
       <Tabs items={VIEWS} value={view} onChange={(id) => setView(id as View)} />
@@ -403,7 +404,7 @@ function ByActionRollup({ runs }: { runs: ActionRunRow[] }) {
               <td className="px-4 py-2.5 font-medium text-ink-800">
                 {ACTION_LABELS[r.action] ?? r.action}
                 {r.tier && (
-                  <span className="ml-1.5 rounded-full bg-ink-100 px-1.5 py-0.5 text-[10px] uppercase text-ink-500">
+                  <span className="ml-1.5 rounded-full bg-ink-100 px-1.5 py-0.5 text-2xs uppercase text-ink-500">
                     {r.tier}
                   </span>
                 )}
@@ -476,35 +477,35 @@ function RunRow({
           <div className="flex items-center gap-1.5 font-medium text-ink-800">
             {ACTION_LABELS[r.action] ?? r.action}
             {r.tier && (
-              <span className="rounded-full bg-ink-100 px-1.5 py-0.5 text-[10px] uppercase text-ink-500">
+              <span className="rounded-full bg-ink-100 px-1.5 py-0.5 text-2xs uppercase text-ink-500">
                 {r.tier}
               </span>
             )}
             {r.kind !== "fresh" && (
-              <span className="rounded-full bg-info-50 px-1.5 py-0.5 text-[10px] text-info-600">
+              <span className="rounded-full bg-info-50 px-1.5 py-0.5 text-2xs text-info-600">
                 {r.kind}
               </span>
             )}
             {r.outcome !== "ok" && (
-              <span className="rounded-full bg-danger-50 px-1.5 py-0.5 text-[10px] text-danger-600">
+              <span className="rounded-full bg-danger-50 px-1.5 py-0.5 text-2xs text-danger-600">
                 {r.outcome}
               </span>
             )}
           </div>
-          <div className="text-[10px] text-ink-400">
+          <div className="text-2xs text-ink-400">
             {r.source} · {(r.durationMs / 1000).toFixed(1)}s
           </div>
         </td>
         <td className="px-4 py-2.5">
-          <div className="font-mono text-[10px] text-ink-400">{r.uid}</div>
+          <div className="font-mono text-2xs text-ink-400">{r.uid}</div>
           {r.projectSeq != null && (
-            <div className="text-[10px] text-ink-400">book #{r.projectSeq}</div>
+            <div className="text-2xs text-ink-400">book #{r.projectSeq}</div>
           )}
         </td>
         <td className="px-4 py-2.5 text-right tabular-nums text-ink-700">
           {fmtNumber(r.calls.total)}
           {r.calls.failures > 0 && (
-            <span className="ml-1 text-[10px] text-danger-500">{r.calls.failures}✕</span>
+            <span className="ml-1 text-2xs text-danger-500">{r.calls.failures}✕</span>
           )}
         </td>
         <td className="px-4 py-2.5 text-right tabular-nums text-ink-700">{fmtUsd(r.costUsd.total)}</td>
@@ -514,7 +515,7 @@ function RunRow({
         <td className="px-4 py-2.5 text-right tabular-nums text-ink-800">
           {fmtSparks(r.sparks.charged)}
           {overQuote && (
-            <div className="text-[10px] text-accent-600" title="Charged more than the pre-flight quote">
+            <div className="text-2xs text-accent-600" title="Charged more than the pre-flight quote">
               quoted {r.sparks.quoted}
             </div>
           )}
@@ -540,7 +541,7 @@ function RunRow({
             ) : (
               <table className="w-full text-xs">
                 <thead>
-                  <tr className="text-left text-[10px] uppercase tracking-wide text-ink-400">
+                  <tr className="text-left text-2xs uppercase tracking-wide text-ink-400">
                     <th className="py-1 pr-3">Step</th>
                     <th className="py-1 pr-3">Model</th>
                     <th className="py-1 pr-3 text-right">Duration</th>
@@ -552,7 +553,7 @@ function RunRow({
                   {calls.map((c) => (
                     <tr key={c.id} className="text-ink-600">
                       <td className="py-1 pr-3 font-medium text-ink-700">{c.step ?? "—"}</td>
-                      <td className="py-1 pr-3 font-mono text-[10px]">
+                      <td className="py-1 pr-3 font-mono text-2xs">
                         {c.provider}:{c.model}
                       </td>
                       <td className="py-1 pr-3 text-right tabular-nums">
@@ -603,7 +604,7 @@ function Stat({
       className="rounded-xl bg-white p-3 ring-1 ring-ink-100 shadow-soft"
       {...(hint ? { title: hint } : {})}
     >
-      <div className="text-[11px] uppercase tracking-wide text-ink-400">{label}</div>
+      <div className="text-2xs uppercase tracking-wide text-ink-400">{label}</div>
       <div
         className={`mt-0.5 text-lg font-semibold tabular-nums ${
           tone === "cost" ? "text-danger-600" : tone === "revenue" ? "text-success-600" : "text-ink-900"

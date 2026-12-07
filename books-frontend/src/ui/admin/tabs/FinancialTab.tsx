@@ -14,6 +14,7 @@ import { AdminSaveBar } from "../AdminPageHeader";
 import { maxTargetMargin } from "../../../core/config/targetMargin";
 import { BINDINGS, type Binding } from "../../../core/fulfillment/types";
 import { bindingNoun } from "../../../core/fulfillment/lulu/products";
+import { useUnsavedChanges } from "../unsavedChanges";
 
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -31,6 +32,7 @@ export function FinancialTab() {
 
   const [draft, setDraft] = useState<PricingSettings>(stored);
   const [dirty, setDirty] = useState(false);
+  useUnsavedChanges(dirty);
   const [saving, setSaving] = useState(false);
   const [newCurrency, setNewCurrency] = useState("");
 
@@ -173,12 +175,12 @@ export function FinancialTab() {
           })}
         </Grid>
         {overCap.length > 0 && (
-          <p className="text-[11px] text-danger-600">
+          <p className="text-2xs text-danger-600">
             {overCap.join(", ")} above {marginCap}% can&apos;t be reached in every currency; repricing will leave those
             products as they are.
           </p>
         )}
-        <p className="text-[11px] text-ink-400">
+        <p className="text-2xs text-ink-400">
           Related: the sale floor and planned max discount are below, the exchange-rate buffer is under Currencies, the
           shipping markup is in{" "}
           <button type="button" onClick={() => setConfigTab("markets")} className="font-semibold text-brand-700 underline">
@@ -201,7 +203,7 @@ export function FinancialTab() {
           <NumberField label="Margin floor for sales" value={draft.minMarginPct} step="1" suffix="%" onChange={(n) => set({ minMarginPct: n })} />
           <NumberField label="Assumed Spark spend rate" value={draft.sparkUtilizationPct} step="5" suffix="%" onChange={(n) => set({ sparkUtilizationPct: n })} />
         </Grid>
-        <p className="text-[11px] text-ink-400">
+        <p className="text-2xs text-ink-400">
           See the effect on every product with the slider in the{" "}
           <button
             type="button"

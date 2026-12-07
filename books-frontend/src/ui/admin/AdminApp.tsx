@@ -1,14 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { usePathname, useRouter } from "next/navigation";
-import { CheckCircle2, Eye, FlaskConical, Loader2, Menu, Search, ShieldAlert } from "lucide-react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { CheckCircle2, Eye, Loader2, Lock, ShieldAlert } from "lucide-react";
+import Link from "next/link";
 import { Skeleton } from "@/ui/components/Skeleton";
 import { Button } from "@/ui/components/Button";
 import { Drawer } from "@/ui/components/Drawer";
-import { TopBar } from "@/ui/layout/TopBar";
-import { AccountDock } from "@/ui/layout/AccountDock";
 import { AuthDialog } from "@/ui/auth/AuthDialog";
 import { ContactDialog } from "@/ui/contact/ContactDialog";
 import { SettingsDialog } from "@/ui/settings/SettingsDialog";
@@ -18,7 +17,6 @@ import { SparksBadge } from "@/ui/layout/SparksBadge";
 import { cn } from "@/ui/lib/cn";
 import { useDevBanner } from "@/ui/layout/DevBannerProvider";
 import { useAuthStore } from "@/state/authStore";
-import { useAdminHealth } from "@/state/adminHealthStore";
 import { useAccountUiStore } from "@/state/accountUiStore";
 import { useAppConfigStore } from "@/state/appConfigStore";
 import { useAdminAccess } from "@/state/adminAccessStore";
@@ -27,15 +25,23 @@ import {
   useAdminTab,
   adminHref,
   canonicalAdminPath,
-  type CatalogSegment,
   type ConfigTabId,
 } from "./adminTabStore";
-import { NAV_INDEX, NAV_TREE, hrefIsActive, resolveAdminPage, type NavLeaf } from "./adminNav";
+import { ADMIN_VIEWS, canonicalAdminUrl, viewForPath, type AdminAreaDef, type ResolvedView } from "./adminRoutes";
+import { useAdminPrefs } from "./adminPrefs";
+import { AdminTopBar, SandboxStrip } from "./AdminTopBar";
+import { SidebarShortcut, usePaletteActions } from "./adminActions";
 import { AdminSidebarNav } from "./AdminSidebarNav";
 import { AdminPageHeader } from "./AdminPageHeader";
 import { CommandPalette } from "./CommandPalette";
+import { FindOnPage, useRecordSource, useSettingsSource } from "./adminSettingsSearch";
+import { AdminShortcuts, ShortcutHelp } from "./adminShortcuts";
+import { MOTION, PageReveal, dur, motionOn } from "./adminMotion";
+import { gsap } from "../lib/gsap";
 import { AdminProgressBar, LoadingState, useAdminBusy } from "./LoadingState";
 import { ConfigReady, configDocsForPage } from "./ConfigReady";
+import { AdminConfirmHost } from "./ConfirmDialog";
+import { AdminNavigationGuard } from "./AdminNavigationGuard";
 
 /** Shown while a tab's code downloads; also lights the top progress bar. */
 function TabLoader() {
@@ -192,65 +198,6 @@ function ConfigTabPanel({ tab }: { tab: ConfigTabId }) {
 }
 
 /**
- * Persistent sandbox/live indicator for the whole Admin shell — not just the
- * one System Health tab that owns the actual switch. This is the highest-risk
- * control in the app (flips Stripe + Lulu between test and real money/prints
- * at runtime, no redeploy), so it should be impossible to lose track of while
- * navigating anywhere else in Admin. Clicking it jumps straight to the tab
- * that manages it.
- */
-function BillingEnvBadge({ onOpenSystemHealth }: { onOpenSystemHealth: () => void }) {
-  const runtime = useAdminHealth((s) => s.runtime);
-  const loadRuntime = useAdminHealth((s) => s.loadRuntime);
-
-  useEffect(() => {
-    if (!runtime) void loadRuntime();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  if (!runtime) return null;
-  // Live is the normal state — only flag sandbox.
-  if (runtime.env === "live") return null;
-
-  return (
-    <button
-      type="button"
-      onClick={onOpenSystemHealth}
-      title="Sandbox billing mode — click to manage in System health"
-      className="flex items-center gap-1.5 rounded-full bg-info-100 px-2.5 py-1 text-xs font-semibold text-info-700 transition-colors hover:bg-info-200"
-    >
-      <FlaskConical className="size-3.5" />
-      <span className="hidden sm:inline">Sandbox</span>
-    </button>
-  );
-}
-
-function SidebarChrome({
-  pathname,
-  catalogSegment,
-  canReach,
-  onSearch,
-  onNavigate,
-}: {
-  pathname: string;
-  catalogSegment: CatalogSegment;
-  canReach: (leaf: NavLeaf) => boolean;
-  onSearch: () => void;
-  onNavigate?: () => void;
-}) {
-  return (
-    <AdminSidebarNav
-      tree={NAV_TREE}
-      pathname={pathname}
-      catalogSegment={catalogSegment}
-      canReach={canReach}
-      onOpenPalette={onSearch}
-      onNavigate={onNavigate}
-    />
-  );
-}
-
-/**
  * Admin-only dashboard, served at `/admin`. The `isAdmin` check below is a
  * cosmetic gate — every write goes through the backend `/admin/*` routes which
  * independently enforce admin status, so a non-admin reaching this page can't do
@@ -268,8 +215,6 @@ export default function AdminApp() {
   const subscribeAdminModelCosts = useAppConfigStore((s) => s.subscribeAdminModelCosts);
   const section = useAdminTab((s) => s.section);
   const configTab = useAdminTab((s) => s.configTab);
-  const catalogSegment = useAdminTab((s) => s.catalogSegment);
-  const setConfigTab = useAdminTab((s) => s.setConfigTab);
   const marketingTab = useAdminTab((s) => s.marketingTab);
   const communicationTab = useAdminTab((s) => s.communicationTab);
   const legalTab = useAdminTab((s) => s.legalTab);
@@ -277,6 +222,8 @@ export default function AdminApp() {
   const closeOrders = useAccountUiStore((s) => s.closeOrders);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const showHelp = useCallback(() => setHelpOpen(true), []);
 
   const initAccess = useAdminAccess((s) => s.init);
   const reloadAccess = useAdminAccess((s) => s.reload);
@@ -319,30 +266,97 @@ export default function AdminApp() {
     void initAccess();
   }, [isAdmin, subscribeConfig, subscribeAdminModelCosts, initAccess]);
 
+  // Old bookmarks and partial URLs land on their canonical page and tab.
+  const searchParams = useSearchParams();
+  const search = searchParams.toString() ? `?${searchParams.toString()}` : "";
   useEffect(() => {
-    const canonical = canonicalAdminPath(pathname);
-    if (canonical !== pathname) router.replace(canonical);
-  }, [pathname, router]);
+    const canonical = canonicalAdminUrl(pathname, search);
+    if (canonical !== `${pathname}${search}`) router.replace(canonical, { scroll: false });
+  }, [pathname, search, router]);
 
-  const canReachEntry = (entry: (typeof NAV_INDEX)[number]) =>
-    entry.ownerOnly ? isOwnerAccess : !entry.key || canRead(entry.key);
-  const canReachLeaf = (leaf: NavLeaf) =>
-    leaf.ownerOnly ? isOwnerAccess : !leaf.key || canRead(leaf.key);
-
+  // Admin-only look: neutral surfaces and a fixed accent that the public
+  // Branding settings can't recolour. On <body> so dialogs (portals) get it too.
   useEffect(() => {
-    if (!isAdmin || !accessLoaded) return;
-    // Match the page the sidebar would highlight, including which catalog
-    // segment is open. Print books, the digital edition and Spark packs share
-    // one path, so a path-only match that skipped those entries treated every
-    // catalog visit as unreachable and sent the admin back to Control Center.
-    const current = NAV_INDEX.find((entry) => hrefIsActive(entry.href, pathname, catalogSegment));
-    if (current && canReachEntry(current)) return;
+    document.body.classList.add("admin-theme");
+    return () => document.body.classList.remove("admin-theme");
+  }, []);
 
-    const fallback = NAV_INDEX.find(canReachEntry);
-    if (fallback && fallback.href.split("?")[0] !== pathname) router.replace(fallback.href.split("?")[0]!);
-  }, [accessLoaded, canRead, catalogSegment, isAdmin, isOwnerAccess, me, pathname, router, viewAsUid]);
+  // Compact density scales the whole admin (every size is in rem) a notch down.
+  const density = useAdminPrefs((s) => s.density);
+  useEffect(() => {
+    document.body.classList.toggle("admin-compact", density === "compact");
+    return () => document.body.classList.remove("admin-compact");
+  }, [density]);
 
-  const page = resolveAdminPage(pathname, catalogSegment);
+  const canOpen = useCallback(
+    (v: ResolvedView) => (v.ownerOnly ? isOwnerAccess : !v.key || canRead(v.key)),
+    // `me`/`viewAsUid` change what `canRead` answers without changing its identity.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [canRead, isOwnerAccess, me, viewAsUid],
+  );
+
+  const canonicalPath = canonicalAdminPath(pathname);
+  const current = viewForPath(canonicalPath);
+  const pageViews = current ? ADMIN_VIEWS.filter((v) => v.page === current.page && canOpen(v)) : [];
+
+  // A page the admin can't open says so (with a way on) instead of silently
+  // swapping to another page — that teleport was easy to mistake for a glitch.
+  const blocked = isAdmin && accessLoaded && (!current || !canOpen(current));
+  const fallbackView = blocked ? ADMIN_VIEWS.find(canOpen) : undefined;
+
+  const visit = useAdminPrefs((s) => s.visit);
+  useEffect(() => {
+    if (current && !blocked) visit(current.href);
+  }, [current, blocked, visit]);
+
+  // The content pane starts at the top of each new page; the sidebar keeps its
+  // own scroll position because the shell is no longer rebuilt on navigation.
+  const contentRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    contentRef.current?.scrollTo({ top: 0 });
+  }, [canonicalPath]);
+
+  const collapsed = useAdminPrefs((s) => s.sidebarCollapsed);
+  const setCollapsed = useAdminPrefs((s) => s.setSidebarCollapsed);
+  const paletteActions = usePaletteActions({
+    current,
+    search,
+    systemHref: adminHref("configuration", "system"),
+    onShowShortcuts: showHelp,
+  });
+  const canOpenHref = useCallback(
+    (href: string) => {
+      const view = viewForPath(href);
+      return Boolean(view && canOpen(view));
+    },
+    [canOpen],
+  );
+  const settingsSource = useSettingsSource(canOpenHref);
+  const recordSource = useRecordSource(canOpenHref);
+  const areaHref = useCallback(
+    (area: AdminAreaDef) => ADMIN_VIEWS.find((v) => v.area === area && canOpen(v))?.href ?? null,
+    [canOpen],
+  );
+  const openPalette = useCallback(() => setPaletteOpen(true), []);
+  const toggleHelp = useCallback(() => setHelpOpen((o) => !o), []);
+  const paletteSources = useMemo(() => [settingsSource, recordSource], [settingsSource, recordSource]);
+  const ready_ = isAdmin && accessLoaded;
+
+  // The sidebar eases between full width and the icon rail. The width comes
+  // from the class (rem-based, so density applies); only the change is tweened.
+  const asideRef = useRef<HTMLElement>(null);
+  const asideWidth = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const el = asideRef.current;
+    if (!el) return;
+    gsap.killTweensOf(el);
+    gsap.set(el, { clearProps: "width" });
+    const to = el.offsetWidth;
+    const from = asideWidth.current;
+    asideWidth.current = to;
+    if (from === null || from === to || !motionOn()) return;
+    gsap.fromTo(el, { width: from }, { width: to, duration: dur(MOTION.base), ease: MOTION.easeInOut, clearProps: "width" });
+  }, [collapsed, ready_]);
 
   return (
     <div
@@ -352,41 +366,8 @@ export default function AdminApp() {
       )}
     >
       <AdminProgressBar />
-      <TopBar
-        crumbs={[{ label: "Library", href: "/studio" }, { label: "Admin" }]}
-        right={
-          <>
-            {isAdmin && accessLoaded && (
-              <button
-                type="button"
-                onClick={() => setPaletteOpen(true)}
-                title="Jump to any admin tool (⌘K)"
-                className="flex items-center gap-1.5 rounded-full bg-ink-100/80 px-2.5 py-1 text-xs font-medium text-ink-600 transition hover:bg-ink-200/70 hover:text-ink-900"
-              >
-                <Search className="size-3.5" />
-                <span className="hidden md:inline">Jump to…</span>
-                <kbd className="hidden rounded bg-white px-1 py-0.2 text-[10px] font-semibold text-ink-500 shadow-2xs sm:inline">
-                  ⌘K
-                </kbd>
-              </button>
-            )}
-            {isAdmin && (
-              <BillingEnvBadge onOpenSystemHealth={() => setConfigTab("system")} />
-            )}
-            <AccountDock sparks={false} />
-          </>
-        }
-        left={
-          <Button
-            variant="ghost"
-            size="sm"
-            className="lg:hidden"
-            leftIcon={<Menu className="size-4" />}
-            onClick={() => setNavOpen(true)}
-            aria-label="Open admin navigation"
-          />
-        }
-      />
+      {isAdmin && <SandboxStrip systemHref={adminHref("configuration", "system")} />}
+      <AdminTopBar showSearch={ready_} onSearch={() => setPaletteOpen(true)} onMenu={() => setNavOpen(true)} />
 
       <main className="flex min-h-0 flex-1 overflow-hidden">
         {!ready || !adminReady ? (
@@ -401,13 +382,14 @@ export default function AdminApp() {
           )
         ) : (
           <>
-            <aside className="hidden w-64 shrink-0 overflow-y-auto border-r border-ink-100 bg-white px-3 py-4 lg:block">
-              <SidebarChrome
-                pathname={pathname}
-                catalogSegment={catalogSegment}
-                canReach={canReachLeaf}
-                onSearch={() => setPaletteOpen(true)}
-              />
+            <aside
+              ref={asideRef}
+              className={cn(
+                "hidden shrink-0 overflow-hidden border-r border-ink-200/70 bg-ink-50/40 pt-3 lg:block",
+                collapsed ? "w-14" : "w-60",
+              )}
+            >
+              <AdminSidebarNav pathname={pathname} canOpen={canOpen} onOpenPalette={() => setPaletteOpen(true)} />
             </aside>
 
             <Drawer
@@ -415,14 +397,14 @@ export default function AdminApp() {
               onClose={() => setNavOpen(false)}
               side="left"
               title="Admin"
-              widthClass="max-w-[19rem]"
+              widthClass="max-w-[17rem]"
             >
-              <div className="px-3 py-3">
-                <SidebarChrome
+              <div className="h-[calc(100dvh-4rem)] py-2">
+                <AdminSidebarNav
                   pathname={pathname}
-                  catalogSegment={catalogSegment}
-                  canReach={canReachLeaf}
-                  onSearch={() => {
+                  canOpen={canOpen}
+                  allowCollapse={false}
+                  onOpenPalette={() => {
                     setNavOpen(false);
                     setPaletteOpen(true);
                   }}
@@ -431,18 +413,9 @@ export default function AdminApp() {
               </div>
             </Drawer>
 
-            <div className="min-w-0 flex-1 overflow-y-auto">
+            <div ref={contentRef} className="min-w-0 flex-1 overflow-y-auto">
               <div className="mx-auto w-full max-w-7xl px-5 py-6 sm:px-8">
-                <AdminPageHeader
-                  title={page.title}
-                  description={page.description}
-                  domainLabel={page.domainLabel}
-                  groupLabel={page.groupLabel}
-                  canonicalPath={page.canonicalPath}
-                  catalogSegment={catalogSegment}
-                  pair={page.pair}
-                  canRead={canRead}
-                />
+                {current && !blocked && <AdminPageHeader current={current} views={pageViews} search={search} />}
 
                 {viewAsUid && (
                   <div className="mb-5 flex items-center justify-between gap-3 rounded-lg bg-accent-50 px-4 py-2.5 text-sm text-accent-800 ring-1 ring-accent-100">
@@ -460,6 +433,14 @@ export default function AdminApp() {
                   </div>
                 )}
 
+                <PageReveal key={canonicalPath}>
+                {blocked ? (
+                  <NoAccess
+                    fallbackHref={fallbackView?.href}
+                    fallbackLabel={fallbackView?.page.label}
+                  />
+                ) : (
+                  <>
                 {section === "configuration" && (
                   <SectionGate permissionKey={`configuration.${configTab}`}>
                     <ConfigReady docs={configDocsForPage("configuration", configTab)}>
@@ -506,6 +487,9 @@ export default function AdminApp() {
                     </ConfigReady>
                   </SectionGate>
                 )}
+                  </>
+                )}
+                </PageReveal>
               </div>
             </div>
           </>
@@ -518,7 +502,37 @@ export default function AdminApp() {
       <PlansDialog />
       <SparksBadge walletOnly />
       <OrdersDialog open={ordersOpen} onClose={closeOrders} />
-      {isAdmin && accessLoaded && <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />}
+      {ready_ && <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} actions={paletteActions} extraSources={paletteSources} />}
+      {ready_ && <SidebarShortcut collapsed={collapsed} setCollapsed={setCollapsed} />}
+      {ready_ && <FindOnPage container={contentRef} />}
+      {ready_ && <AdminShortcuts onOpenPalette={openPalette} onToggleHelp={toggleHelp} areaHref={areaHref} />}
+      {ready_ && <ShortcutHelp open={helpOpen} onClose={() => setHelpOpen(false)} areaHref={areaHref} />}
+      <AdminConfirmHost />
+      <AdminNavigationGuard />
+    </div>
+  );
+}
+
+function NoAccess({ fallbackHref, fallbackLabel }: { fallbackHref?: string; fallbackLabel?: string }) {
+  return (
+    <div className="flex flex-col items-center justify-center gap-4 py-20 text-center" role="alert">
+      <span className="flex size-12 items-center justify-center rounded-2xl bg-ink-100 text-ink-500">
+        <Lock className="size-6" />
+      </span>
+      <div>
+        <h2 className="text-lg font-semibold text-ink-900">You don&apos;t have access to this page</h2>
+        <p className="mt-1 max-w-sm text-sm text-ink-500">
+          Ask the dashboard owner to grant it under Permissions, or pick another page from the menu.
+        </p>
+      </div>
+      {fallbackHref && (
+        <Link
+          href={fallbackHref}
+          className="rounded-lg bg-white px-3 py-1.5 text-sm font-medium text-ink-700 ring-1 ring-inset ring-ink-200 hover:bg-ink-50"
+        >
+          Go to {fallbackLabel ?? "an available page"}
+        </Link>
+      )}
     </div>
   );
 }

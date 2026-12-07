@@ -394,7 +394,7 @@ export function LogsAnalysis() {
                   {meta.label}
                 </span>
                 {active && (
-                  <span className="rounded-full bg-ink-900 px-2 py-0.5 text-[10px] font-semibold text-white">
+                  <span className="rounded-full bg-ink-900 px-2 py-0.5 text-2xs font-semibold text-white">
                     Filtered
                   </span>
                 )}
@@ -402,7 +402,7 @@ export function LogsAnalysis() {
               <div className="mt-2 text-2xl font-bold tabular-nums text-ink-900">
                 {fmtNumber(count)}
               </div>
-              <p className="mt-1 text-[11px] text-ink-500">{meta.shortDesc}</p>
+              <p className="mt-1 text-2xs text-ink-500">{meta.shortDesc}</p>
             </button>
           );
         })}
@@ -478,7 +478,7 @@ export function LogsAnalysis() {
 
         {/* Source & Domain Pills */}
         <div className="flex flex-wrap items-center gap-1.5 pt-1">
-          <span className="mr-1 text-[11px] font-medium text-ink-400">Source:</span>
+          <span className="mr-1 text-2xs font-medium text-ink-400">Source:</span>
           {LOG_SOURCES.map((src) => {
             const active = s.sources.includes(src);
             const count = s.facets.bySource[src] ?? 0;
@@ -488,7 +488,7 @@ export function LogsAnalysis() {
                 type="button"
                 onClick={() => s.toggleSource(src)}
                 className={cn(
-                  "rounded-full px-2.5 py-1 text-[11px] font-medium ring-1 ring-inset transition",
+                  "rounded-full px-2.5 py-1 text-2xs font-medium ring-1 ring-inset transition",
                   active
                     ? "bg-ink-900 text-white ring-ink-900"
                     : "bg-ink-50/70 text-ink-600 ring-ink-200 hover:bg-ink-100",
@@ -506,7 +506,7 @@ export function LogsAnalysis() {
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="mr-1 text-[11px] font-medium text-ink-400">Domain:</span>
+          <span className="mr-1 text-2xs font-medium text-ink-400">Domain:</span>
           {LOG_DOMAINS.map((dom) => {
             const active = s.domains.includes(dom);
             const count = s.facets.byDomain[dom] ?? 0;
@@ -516,7 +516,7 @@ export function LogsAnalysis() {
                 type="button"
                 onClick={() => s.toggleDomain(dom)}
                 className={cn(
-                  "rounded-full px-2.5 py-1 text-[11px] font-medium ring-1 ring-inset transition",
+                  "rounded-full px-2.5 py-1 text-2xs font-medium ring-1 ring-inset transition",
                   active
                     ? "bg-brand-600 text-white ring-brand-600"
                     : "bg-white text-ink-600 ring-ink-200 hover:bg-ink-50",
@@ -543,7 +543,7 @@ export function LogsAnalysis() {
           s.paymentId ||
           s.event) && (
           <div className="flex flex-wrap items-center gap-1.5 border-t border-ink-100 pt-2.5">
-            <span className="text-[11px] font-medium text-ink-400">Active anchors:</span>
+            <span className="text-2xs font-medium text-ink-400">Active anchors:</span>
             {s.uid && (
               <AnchorChip
                 label="User"
@@ -614,16 +614,16 @@ export function LogsAnalysis() {
         {/* Top Recurring Events */}
         {s.facets.topEvents.length > 0 && !s.event && (
           <div className="flex flex-wrap items-center gap-1.5 border-t border-ink-100 pt-2.5">
-            <span className="text-[11px] font-medium text-ink-400">Top events:</span>
+            <span className="text-2xs font-medium text-ink-400">Top events:</span>
             {s.facets.topEvents.slice(0, 8).map((ev) => (
               <button
                 key={ev.event}
                 type="button"
                 onClick={() => s.setFilters({ event: ev.event })}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-ink-50 px-2 py-0.5 font-mono text-[11px] text-ink-700 ring-1 ring-inset ring-ink-200/80 transition hover:bg-ink-100"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-ink-50 px-2 py-0.5 font-mono text-2xs text-ink-700 ring-1 ring-inset ring-ink-200/80 transition hover:bg-ink-100"
               >
                 <span>{ev.event}</span>
-                <span className="rounded bg-white px-1 text-[10px] font-sans font-semibold text-ink-500">
+                <span className="rounded bg-white px-1 text-2xs font-sans font-semibold text-ink-500">
                   {ev.count}
                 </span>
               </button>
@@ -645,7 +645,7 @@ export function LogsAnalysis() {
                   AI Root-Cause &amp; Session Analyzer
                 </h3>
                 {s.analysisResult && (
-                  <span className="rounded-full bg-brand-100 px-2 py-0.5 font-mono text-[10px] font-medium text-brand-800">
+                  <span className="rounded-full bg-brand-100 px-2 py-0.5 font-mono text-2xs font-medium text-brand-800">
                     {s.analysisResult.model.provider}:{s.analysisResult.model.id} ·{" "}
                     {s.analysisResult.analyzedCount} logs ·{" "}
                     {(s.analysisResult.durationMs / 1000).toFixed(1)}s
@@ -730,7 +730,7 @@ export function LogsAnalysis() {
           <div className="mt-4 space-y-3 border-t border-brand-100 pt-4 text-xs">
             <div className="grid gap-3 md:grid-cols-3">
               <div className="rounded-xl bg-white p-3 ring-1 ring-ink-100">
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-ink-400">
+                <div className="text-2xs font-semibold uppercase tracking-wider text-ink-400">
                   Summary
                 </div>
                 <p className="mt-1 leading-relaxed text-ink-800">
@@ -739,12 +739,12 @@ export function LogsAnalysis() {
               </div>
               <div className="rounded-xl bg-white p-3 ring-1 ring-ink-100">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10px] font-semibold uppercase tracking-wider text-ink-400">
+                  <span className="text-2xs font-semibold uppercase tracking-wider text-ink-400">
                     Root Cause
                   </span>
                   <span
                     className={cn(
-                      "rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase",
+                      "rounded-full px-2 py-0.5 text-2xs font-semibold uppercase",
                       s.analysisResult.analysis.confidence === "high"
                         ? "bg-success-50 text-success-700"
                         : s.analysisResult.analysis.confidence === "medium"
@@ -760,7 +760,7 @@ export function LogsAnalysis() {
                 </p>
               </div>
               <div className="rounded-xl bg-white p-3 ring-1 ring-ink-100">
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-ink-400">
+                <div className="text-2xs font-semibold uppercase tracking-wider text-ink-400">
                   User Impact
                 </div>
                 <p className="mt-1 leading-relaxed text-ink-800">
@@ -772,13 +772,13 @@ export function LogsAnalysis() {
             <div className="grid gap-3 md:grid-cols-2">
               {s.analysisResult.analysis.suspectedFiles.length > 0 && (
                 <div className="rounded-xl bg-white p-3 ring-1 ring-ink-100">
-                  <div className="text-[10px] font-semibold uppercase tracking-wider text-ink-400">
+                  <div className="text-2xs font-semibold uppercase tracking-wider text-ink-400">
                     Suspected Files &amp; Modules
                   </div>
                   <ul className="mt-1.5 space-y-1.5">
                     {s.analysisResult.analysis.suspectedFiles.map((file, idx) => (
                       <li key={idx} className="flex items-start gap-2">
-                        <code className="shrink-0 rounded bg-ink-100 px-1.5 py-0.5 font-mono text-[11px] text-ink-800">
+                        <code className="shrink-0 rounded bg-ink-100 px-1.5 py-0.5 font-mono text-2xs text-ink-800">
                           {file.path}
                         </code>
                         <span className="text-ink-600">{file.reason}</span>
@@ -790,7 +790,7 @@ export function LogsAnalysis() {
 
               {s.analysisResult.analysis.recommendedActions.length > 0 && (
                 <div className="rounded-xl bg-white p-3 ring-1 ring-ink-100">
-                  <div className="text-[10px] font-semibold uppercase tracking-wider text-ink-400">
+                  <div className="text-2xs font-semibold uppercase tracking-wider text-ink-400">
                     Recommended Next Steps
                   </div>
                   <ul className="mt-1.5 list-inside list-disc space-y-1 text-ink-700">
@@ -804,7 +804,7 @@ export function LogsAnalysis() {
 
             {s.analysisResult.analysis.reproductionSteps.length > 0 && (
               <div className="rounded-xl bg-white p-3 ring-1 ring-ink-100">
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-ink-400">
+                <div className="text-2xs font-semibold uppercase tracking-wider text-ink-400">
                   Reconstructed Sequence of Events
                 </div>
                 <ol className="mt-1.5 list-inside list-decimal space-y-1 text-ink-700">
@@ -928,7 +928,7 @@ function AnchorChip({
         <button
           type="button"
           onClick={onAction}
-          className="ml-1 rounded bg-brand-600 px-1.5 py-0.5 text-[10px] font-semibold text-white hover:bg-brand-700"
+          className="ml-1 rounded bg-brand-600 px-1.5 py-0.5 text-2xs font-semibold text-white hover:bg-brand-700"
         >
           {actionLabel}
         </button>
@@ -1015,14 +1015,14 @@ function LogRow({
 
         <span
           className={cn(
-            "mt-0.5 shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide",
+            "mt-0.5 shrink-0 rounded-full px-2 py-0.5 text-2xs font-semibold uppercase tracking-wide",
             sevMeta.badgeClass,
           )}
         >
           {entry.severity}
         </span>
 
-        <span className="mt-0.5 shrink-0 rounded-md bg-ink-100 px-1.5 py-0.5 text-[10px] font-medium text-ink-600">
+        <span className="mt-0.5 shrink-0 rounded-md bg-ink-100 px-1.5 py-0.5 text-2xs font-medium text-ink-600">
           {entry.source}/{entry.domain}
         </span>
 
@@ -1045,7 +1045,7 @@ function LogRow({
           {/* Correlation Anchor Pills */}
           <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
             {entry.uid && (
-              <span className="inline-flex items-center overflow-hidden rounded-md bg-ink-50 text-[11px] text-ink-600 ring-1 ring-inset ring-ink-200/80">
+              <span className="inline-flex items-center overflow-hidden rounded-md bg-ink-50 text-2xs text-ink-600 ring-1 ring-inset ring-ink-200/80">
                 <button
                   type="button"
                   onClick={(e) => {
@@ -1064,7 +1064,7 @@ function LogRow({
                     e.stopPropagation();
                     onOpenStudio(entry.uid!);
                   }}
-                  className="border-l border-ink-200 bg-white px-1.5 py-0.5 text-[10px] font-medium text-brand-600 hover:bg-brand-50"
+                  className="border-l border-ink-200 bg-white px-1.5 py-0.5 text-2xs font-medium text-brand-600 hover:bg-brand-50"
                   title="Open full Studio Timeline for this user"
                 >
                   Timeline
@@ -1073,7 +1073,7 @@ function LogRow({
             )}
 
             {entry.projectId && (
-              <span className="inline-flex items-center overflow-hidden rounded-md bg-ink-50 text-[11px] text-ink-600 ring-1 ring-inset ring-ink-200/80">
+              <span className="inline-flex items-center overflow-hidden rounded-md bg-ink-50 text-2xs text-ink-600 ring-1 ring-inset ring-ink-200/80">
                 <button
                   type="button"
                   onClick={(e) => {
@@ -1093,7 +1093,7 @@ function LogRow({
                       e.stopPropagation();
                       onOpenBook(entry.uid!, entry.projectId!);
                     }}
-                    className="border-l border-ink-200 bg-white px-1.5 py-0.5 text-[10px] font-medium text-brand-600 hover:bg-brand-50"
+                    className="border-l border-ink-200 bg-white px-1.5 py-0.5 text-2xs font-medium text-brand-600 hover:bg-brand-50"
                     title="Inspect book runs & P&L"
                   >
                     Book
@@ -1109,7 +1109,7 @@ function LogRow({
                   e.stopPropagation();
                   onFilterSession(entry.sessionId!);
                 }}
-                className="rounded-md bg-ink-50 px-1.5 py-0.5 font-mono text-[10px] text-ink-500 ring-1 ring-inset ring-ink-200/70 hover:bg-ink-100 hover:text-ink-800"
+                className="rounded-md bg-ink-50 px-1.5 py-0.5 font-mono text-2xs text-ink-500 ring-1 ring-inset ring-ink-200/70 hover:bg-ink-100 hover:text-ink-800"
                 title="Filter to this browser session"
               >
                 session:{entry.sessionId.slice(0, 10)}
@@ -1123,7 +1123,7 @@ function LogRow({
                   e.stopPropagation();
                   onFilterJob(entry.jobId!);
                 }}
-                className="rounded-md bg-ink-50 px-1.5 py-0.5 font-mono text-[10px] text-ink-500 ring-1 ring-inset ring-ink-200/70 hover:bg-ink-100 hover:text-ink-800"
+                className="rounded-md bg-ink-50 px-1.5 py-0.5 font-mono text-2xs text-ink-500 ring-1 ring-inset ring-ink-200/70 hover:bg-ink-100 hover:text-ink-800"
                 title="Filter to this background job"
               >
                 job:{entry.jobId.slice(0, 10)}
@@ -1137,7 +1137,7 @@ function LogRow({
                   e.stopPropagation();
                   onFilterOrder(entry.orderId!);
                 }}
-                className="rounded-md bg-ink-50 px-1.5 py-0.5 font-mono text-[10px] text-ink-500 ring-1 ring-inset ring-ink-200/70 hover:bg-ink-100 hover:text-ink-800"
+                className="rounded-md bg-ink-50 px-1.5 py-0.5 font-mono text-2xs text-ink-500 ring-1 ring-inset ring-ink-200/70 hover:bg-ink-100 hover:text-ink-800"
                 title="Filter to this order"
               >
                 order:{entry.orderId.slice(0, 12)}
@@ -1145,13 +1145,13 @@ function LogRow({
             )}
 
             {entry.error?.code && (
-              <span className="rounded-md bg-danger-50 px-1.5 py-0.5 font-mono text-[10px] font-medium text-danger-700">
+              <span className="rounded-md bg-danger-50 px-1.5 py-0.5 font-mono text-2xs font-medium text-danger-700">
                 code:{entry.error.code}
               </span>
             )}
 
             {entry.resolvedAt && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-success-50 px-2 py-0.5 text-[10px] font-medium text-success-700">
+              <span className="inline-flex items-center gap-1 rounded-full bg-success-50 px-2 py-0.5 text-2xs font-medium text-success-700">
                 <CheckCircle2 className="size-3" />
                 Resolved {entry.resolvedBy ? `by ${entry.resolvedBy}` : ""}
               </span>
@@ -1188,7 +1188,7 @@ function LogRow({
       {/* Expanded Details */}
       {expanded && (
         <div className="space-y-3 border-t border-ink-100 bg-ink-50/50 px-4 py-3 pl-11 text-xs">
-          <div className="flex flex-wrap gap-x-6 gap-y-1 text-[11px] text-ink-500">
+          <div className="flex flex-wrap gap-x-6 gap-y-1 text-2xs text-ink-500">
             <span>
               <strong>Log ID:</strong> <code className="font-mono">{entry.id}</code>
             </span>
@@ -1226,7 +1226,7 @@ function LogRow({
                 {entry.error.message}
               </div>
               {entry.error.stack && (
-                <pre className="mt-2 max-h-60 overflow-auto whitespace-pre-wrap rounded-lg bg-white/90 p-2.5 font-mono text-[11px] leading-relaxed text-danger-900 ring-1 ring-danger-100">
+                <pre className="mt-2 max-h-60 overflow-auto whitespace-pre-wrap rounded-lg bg-white/90 p-2.5 font-mono text-2xs leading-relaxed text-danger-900 ring-1 ring-danger-100">
                   {entry.error.stack}
                 </pre>
               )}
@@ -1235,16 +1235,16 @@ function LogRow({
 
           {breadcrumbs && breadcrumbs.length > 0 && (
             <div className="rounded-xl border border-ink-200/80 bg-white p-3">
-              <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-ink-400">
+              <div className="mb-1.5 text-2xs font-semibold uppercase tracking-wider text-ink-400">
                 Client Breadcrumbs Leading Up To This Event ({breadcrumbs.length})
               </div>
-              <ol className="max-h-48 space-y-1 overflow-auto font-mono text-[11px] text-ink-700">
+              <ol className="max-h-48 space-y-1 overflow-auto font-mono text-2xs text-ink-700">
                 {breadcrumbs.map((b, idx) => (
                   <li key={idx} className="flex items-baseline gap-2">
                     <span className="shrink-0 text-ink-400">
                       {new Date(b.at).toISOString().slice(11, 23)}
                     </span>
-                    <span className="w-14 shrink-0 rounded bg-ink-100 px-1 text-center text-[10px] uppercase text-ink-600">
+                    <span className="w-14 shrink-0 rounded bg-ink-100 px-1 text-center text-2xs uppercase text-ink-600">
                       {b.category}
                     </span>
                     <span className="font-medium text-ink-800">{b.action}</span>
@@ -1257,10 +1257,10 @@ function LogRow({
 
           {entry.context && Object.keys(entry.context).length > 0 && (
             <div>
-              <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-ink-400">
+              <div className="mb-1 text-2xs font-semibold uppercase tracking-wider text-ink-400">
                 Structured Context Payload
               </div>
-              <pre className="max-h-72 overflow-auto rounded-xl bg-white p-3 font-mono text-[11px] leading-relaxed text-ink-800 ring-1 ring-ink-200/80">
+              <pre className="max-h-72 overflow-auto rounded-xl bg-white p-3 font-mono text-2xs leading-relaxed text-ink-800 ring-1 ring-ink-200/80">
                 {JSON.stringify(
                   Object.fromEntries(
                     Object.entries(entry.context).filter(([k]) => k !== "breadcrumbs"),

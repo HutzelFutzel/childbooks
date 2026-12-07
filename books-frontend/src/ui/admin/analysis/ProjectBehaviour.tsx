@@ -217,7 +217,7 @@ export function ProjectBehaviour() {
                   <tr className="bg-ink-50/50">
                     <td
                       colSpan={7}
-                      className="px-4 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-ink-400"
+                      className="px-4 py-1.5 text-2xs font-semibold uppercase tracking-wide text-ink-400"
                     >
                       {g.group}
                     </td>
@@ -253,7 +253,7 @@ export function ProjectBehaviour() {
             </tbody>
           </table>
         </div>
-        <p className="border-t border-ink-100 px-4 py-2 text-[11px] text-ink-400">
+        <p className="border-t border-ink-100 px-4 py-2 text-2xs text-ink-400">
           &ldquo;Books&rdquo; is how many contributed to the row — timing metrics only count books
           that reached the event, so a low number there is itself the finding.
         </p>
@@ -289,7 +289,7 @@ function Rate({
       className="rounded-xl bg-white p-3 ring-1 ring-ink-100 shadow-soft"
       {...(hint ? { title: hint } : {})}
     >
-      <div className="text-[11px] uppercase tracking-wide text-ink-400">{label}</div>
+      <div className="text-2xs uppercase tracking-wide text-ink-400">{label}</div>
       <div
         className={`mt-0.5 text-lg font-semibold tabular-nums ${
           tone === "bad" ? "text-accent-600" : "text-ink-900"

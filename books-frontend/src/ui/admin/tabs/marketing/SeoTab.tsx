@@ -19,6 +19,7 @@ import {
   type SeoPageMeta,
 } from "../../../../core/config/seo";
 import { Grid, Section, TextField } from "../products/parts";
+import { useUnsavedChanges } from "../../unsavedChanges";
 
 /** Recommended meta-description length window (Google typically truncates ~160). */
 const DESC_MIN = 120;
@@ -40,6 +41,7 @@ export function SeoTab() {
 
   const [draft, setDraft] = useState<SeoConfig>(stored);
   const [dirty, setDirty] = useState(false);
+  useUnsavedChanges(dirty, { save: () => onSave() });
   const [saving, setSaving] = useState(false);
   const [faqDragIdx, setFaqDragIdx] = useState<number | null>(null);
   const [faqOverIdx, setFaqOverIdx] = useState<number | null>(null);
@@ -211,7 +213,7 @@ export function SeoTab() {
               >
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <div className="text-sm font-medium text-ink-800">{SEO_PAGE_LABELS[path]}</div>
-                  <code className="text-[11px] text-ink-400">{path}</code>
+                  <code className="text-2xs text-ink-400">{path}</code>
                 </div>
                 <Field label="Title" hint={`Default: ${fallback.title}`}>
                   <Input
@@ -457,7 +459,7 @@ export function SeoTab() {
                 )}
               </div>
               <div className="space-y-0.5 p-3">
-                <div className="text-[11px] uppercase tracking-wide text-ink-400">{displayHost}</div>
+                <div className="text-2xs uppercase tracking-wide text-ink-400">{displayHost}</div>
                 <div className="truncate text-sm font-semibold text-ink-800">{draft.titleDefault}</div>
                 <p className="line-clamp-2 text-xs text-ink-500">{draft.description}</p>
               </div>

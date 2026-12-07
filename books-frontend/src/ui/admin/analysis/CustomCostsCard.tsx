@@ -17,6 +17,7 @@ import { Toggle } from "../../components/Toggle";
 import { cn } from "../../lib/cn";
 import { notify } from "../../lib/notify";
 import { fmtDateTime } from "./format";
+import { adminConfirm } from "../ConfirmDialog";
 
 const CADENCES: { value: CustomCostCadence; label: string }[] = [
   { value: "monthly", label: "Monthly" },
@@ -323,8 +324,8 @@ export function CustomCostsCard() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => {
-                          if (!window.confirm(`Delete "${c.title}"? Already-booked periods stay in the books.`)) return;
+                        onClick={async () => {
+                          if (!(await adminConfirm({ message: `Delete "${c.title}"? Already-booked periods stay in the books.`, confirmLabel: "Delete", danger: true }))) return;
                           void remove(c.id).catch((err) => notify.error(err));
                         }}
                         className="rounded-lg p-1.5 text-ink-400 hover:bg-danger-50 hover:text-danger-600"

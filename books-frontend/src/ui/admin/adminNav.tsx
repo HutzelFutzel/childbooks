@@ -64,10 +64,10 @@ import {
   Users,
   Wand2,
 } from "lucide-react";
+import { ADMIN_AREAS, ADMIN_VIEWS, type ViewKind } from "./adminRoutes";
 import {
-  adminHref,
   canonicalAdminPath,
-  parseCatalogSegment,
+  catalogSegmentHref,
   type AnalysisTabId,
   type CatalogSegment,
   type CommunicationTabId,
@@ -409,12 +409,17 @@ export const LEGAL_TABS: {
 ];
 
 export function catalogHref(segment: CatalogSegment): string {
-  return segment === "print"
-    ? adminHref("configuration", "catalog")
-    : `${adminHref("configuration", "catalog")}?segment=${segment}`;
+  return catalogSegmentHref(segment);
 }
 
 export type NavMode = "overview" | "config" | "analytics" | "ops";
+
+const MODE_FOR_KIND: Record<ViewKind, NavMode> = {
+  overview: "overview",
+  settings: "config",
+  stats: "analytics",
+  live: "ops",
+};
 
 export type NavLeaf = {
   kind: "leaf";
@@ -439,403 +444,34 @@ export type NavGroup = {
 
 export type NavNode = NavLeaf | NavGroup;
 
-function configLeaf(tab: ConfigTabId, extra?: Partial<NavLeaf>): NavLeaf {
-  const meta = CONFIG_TAB_META[tab];
-  return {
-    kind: "leaf",
-    id: `configuration:${tab}`,
-    label: meta.label,
-    icon: meta.icon,
-    href: adminHref("configuration", tab),
-    description: meta.description,
-    mode: tab === "overview" ? "overview" : tab === "system" ? "ops" : "config",
-    key: `configuration.${tab}`,
-    ...extra,
-  };
-}
-
-function catalogLeaf(segment: CatalogSegment): NavLeaf {
-  const meta = CATALOG_SEGMENT_META[segment];
-  return {
-    kind: "leaf",
-    id: `configuration:catalog:${segment}`,
-    label: meta.label,
-    icon: meta.icon,
-    href: catalogHref(segment),
-    description: meta.description,
-    mode: "config",
-    key: "configuration.catalog",
-  };
-}
-
-function analysisLeaf(tab: AnalysisTabId, extra?: Partial<NavLeaf>): NavLeaf {
-  const meta = ANALYSIS_TAB_META[tab];
-  return {
-    kind: "leaf",
-    id: `analysis:${tab}`,
-    label: meta.label,
-    icon: meta.icon,
-    href: adminHref("analysis", tab),
-    description: meta.description,
-    mode: tab === "orders" || tab === "payments" || tab === "invoices" || tab === "logs" ? "ops" : "analytics",
-    key: `analysis.${tab}`,
-    ...extra,
-  };
-}
-
-function marketingLeaf(tab: MarketingTabId, extra?: Partial<NavLeaf>): NavLeaf {
-  const meta = MARKETING_TAB_META[tab];
-  return {
-    kind: "leaf",
-    id: `marketing:${tab}`,
-    label: meta.label,
-    icon: meta.icon,
-    href: adminHref("marketing", tab),
-    description: meta.description,
-    mode: "config",
-    key: `marketing.${tab}`,
-    ...extra,
-  };
-}
-
 /**
- * Domain-centric workspace tree.
- *
- * Instead of splitting "Settings" and "Analytics" into separate halves of the
- * sidebar, each business domain groups its live operations/analytics alongside
- * its configuration screens. URLs and permission keys are completely unchanged.
+ * Areas → pages, derived from the route registry (`adminRoutes.tsx`). A page
+ * leaf carries the permission of its first view; pages with several views are
+ * reachable when any of their views is (see `canOpenPage`).
  */
-export const NAV_TREE: NavNode[] = [
-  configLeaf("overview"),
-  {
-    kind: "group",
-    id: "domain-commerce",
-    label: "Commerce & Orders",
-    icon: <ShoppingBag className="size-4" />,
-    description: "Fulfillment, payments, products, memberships, and markets.",
-    children: [
-      {
-        kind: "group",
-        id: "commerce-ops",
-        label: "Orders & Sales",
-        children: [
-          analysisLeaf("orders"),
-          analysisLeaf("payments"),
-          analysisLeaf("invoices"),
-          analysisLeaf("products"),
-        ],
-      },
-      {
-        kind: "group",
-        id: "commerce-catalog",
-        label: "Catalog & Pricing",
-        children: [
-          catalogLeaf("print"),
-          catalogLeaf("options"),
-          catalogLeaf("ebook"),
-          catalogLeaf("packs"),
-          configLeaf("memberships"),
-          configLeaf("markets"),
-          configLeaf("discounts"),
-        ],
-      },
-    ],
-  },
-  {
-    kind: "group",
-    id: "domain-customers",
-    label: "Customers & Books",
-    icon: <Users className="size-4" />,
-    description: "Who uses the product, what books they create, and their devices.",
-    children: [
-      analysisLeaf("users"),
-      analysisLeaf("projects"),
-      analysisLeaf("surveys"),
-      analysisLeaf("devices"),
-    ],
-  },
-  {
-    kind: "group",
-    id: "domain-finance",
-    label: "Economy & Finance",
-    icon: <Coins className="size-4" />,
-    description: "P&L, AI and fulfillment costs, the Sparks economy, and currencies.",
-    children: [
-      {
-        kind: "group",
-        id: "finance-analytics",
-        label: "Performance & Costs",
-        children: [
-          analysisLeaf("finance"),
-          analysisLeaf("costs"),
-        ],
-      },
-      {
-        kind: "group",
-        id: "finance-config",
-        label: "Economy Settings",
-        children: [
-          configLeaf("sparks"),
-          configLeaf("financial"),
-        ],
-      },
-    ],
-  },
-  {
-    kind: "group",
-    id: "domain-growth",
-    label: "Growth & Marketing",
-    icon: <TrendingUp className="size-4" />,
-    description: "Acquisition programs, promotions, content, SEO, and QR codes.",
-    children: [
-      {
-        kind: "group",
-        id: "growth-programs",
-        label: "Programs (Configure)",
-        children: [
-          marketingLeaf("referrals"),
-          marketingLeaf("affiliates"),
-          marketingLeaf("campaigns"),
-          marketingLeaf("coupons"),
-          marketingLeaf("links"),
-          marketingLeaf("surveys"),
-        ],
-      },
-      {
-        kind: "group",
-        id: "growth-analytics",
-        label: "Program Performance",
-        children: [
-          analysisLeaf("channels"),
-          analysisLeaf("referrals"),
-          analysisLeaf("affiliates"),
-          analysisLeaf("campaigns"),
-          analysisLeaf("coupons"),
-          analysisLeaf("qrCodes"),
-        ],
-      },
-      {
-        kind: "group",
-        id: "growth-site",
-        label: "Site & Content",
-        children: [
-          marketingLeaf("homepage"),
-          marketingLeaf("announcements"),
-          marketingLeaf("blog"),
-          marketingLeaf("landingPages"),
-          marketingLeaf("seo"),
-          marketingLeaf("branding"),
-          marketingLeaf("qrCodes"),
-        ],
-      },
-    ],
-  },
-  {
-    kind: "group",
-    id: "domain-studio",
-    label: "Studio & AI",
-    icon: <Wand2 className="size-4" />,
-    description: "Guided studio flow, creative defaults, AI models, and prompts.",
-    children: [
-      {
-        kind: "group",
-        id: "studio-experience",
-        label: "Book Studio",
-        children: [
-          configLeaf("guide"),
-          analysisLeaf("flows"),
-          configLeaf("audience"),
-          configLeaf("artStyles"),
-          configLeaf("layouts"),
-          configLeaf("storyCraft"),
-          configLeaf("bookLanguages"),
-          configLeaf("typography"),
-        ],
-      },
-      {
-        kind: "group",
-        id: "studio-ai",
-        label: "AI Pipeline",
-        children: [
-          configLeaf("models"),
-          configLeaf("prompts"),
-        ],
-      },
-    ],
-  },
-  {
-    kind: "group",
-    id: "domain-ops",
-    label: "Operations & Legal",
-    icon: <ShieldCheck className="size-4" />,
-    description: "Customer inbox, emails, Slack alerts, legal compliance, and access.",
-    children: [
-      {
-        kind: "group",
-        id: "ops-inbox",
-        label: "Inbox & Notifications",
-        children: COMMUNICATION_TABS.map((tab) => ({
-          kind: "leaf" as const,
-          id: `communication:${tab.id}`,
-          label: tab.label,
-          icon: tab.icon,
-          href: adminHref("communication", tab.id),
-          description: tab.description,
-          mode: (tab.id === "contact" ? "ops" : "config") as NavMode,
-          key: `communication.${tab.id}` as PermissionKey,
-        })),
-      },
-      {
-        kind: "group",
-        id: "ops-legal",
-        label: "Legal & Privacy",
-        children: LEGAL_TABS.map((tab) => ({
-          kind: "leaf" as const,
-          id: `legal:${tab.id}`,
-          label: tab.label,
-          icon: tab.icon,
-          href: adminHref("legal", tab.id),
-          description: tab.description,
-          mode: (tab.id === "gdpr" ? "ops" : "config") as NavMode,
-          key: `legal.${tab.id}` as PermissionKey,
-        })),
-      },
-      {
-        kind: "group",
-        id: "ops-platform",
-        label: "Platform & Access",
-        children: [
-          analysisLeaf("logs"),
-          configLeaf("system"),
-          {
-            kind: "leaf",
-            id: "permissions:home",
-            label: "Permissions",
-            icon: <KeyRound className="size-4" />,
-            href: adminHref("permissions"),
-            description: "Who can open this dashboard, and what they can read or change.",
-            mode: "ops",
-            ownerOnly: true,
-          },
-        ],
-      },
-    ],
-  },
-];
+export const NAV_TREE: NavNode[] = ADMIN_AREAS.map((area) => ({
+  kind: "group" as const,
+  id: area.id,
+  label: area.label,
+  icon: area.icon,
+  description: area.pages.map((p) => p.label).join(", "),
+  children: area.pages.map((page) => {
+    const first = ADMIN_VIEWS.find((v) => v.page === page)!;
+    return {
+      kind: "leaf" as const,
+      id: `${area.id}:${page.id}`,
+      label: page.label,
+      icon: page.icon,
+      href: first.pageHref,
+      description: page.description,
+      mode: MODE_FOR_KIND[first.view.kind],
+      key: first.key,
+      ownerOnly: first.ownerOnly,
+    };
+  }),
+}));
 
-/**
- * Paired Configure ↔ Analytics screens within the same domain.
- * When the admin is on either side of a pair, `AdminPageHeader` shows a
- * 1-click segmented switch between configuring the feature and viewing its
- * live analytics.
- */
-export interface PairedView {
-  configHref: string;
-  configLabel: string;
-  configKey: PermissionKey;
-  analyticsHref: string;
-  analyticsLabel: string;
-  analyticsKey: PermissionKey;
-}
-
-const PAIRED_VIEW_LIST: PairedView[] = [
-  {
-    configHref: adminHref("marketing", "referrals"),
-    configLabel: "Configure rules",
-    configKey: "marketing.referrals",
-    analyticsHref: adminHref("analysis", "referrals"),
-    analyticsLabel: "Funnel & payouts",
-    analyticsKey: "analysis.referrals",
-  },
-  {
-    configHref: adminHref("marketing", "affiliates"),
-    configLabel: "Configure program",
-    configKey: "marketing.affiliates",
-    analyticsHref: adminHref("analysis", "affiliates"),
-    analyticsLabel: "Partner stats",
-    analyticsKey: "analysis.affiliates",
-  },
-  {
-    configHref: adminHref("marketing", "campaigns"),
-    configLabel: "Configure campaigns",
-    configKey: "marketing.campaigns",
-    analyticsHref: adminHref("analysis", "campaigns"),
-    analyticsLabel: "Campaign results",
-    analyticsKey: "analysis.campaigns",
-  },
-  {
-    configHref: adminHref("marketing", "coupons"),
-    configLabel: "Manage codes",
-    configKey: "marketing.coupons",
-    analyticsHref: adminHref("analysis", "coupons"),
-    analyticsLabel: "Redemptions",
-    analyticsKey: "analysis.coupons",
-  },
-  {
-    configHref: adminHref("marketing", "surveys"),
-    configLabel: "Configure questions",
-    configKey: "marketing.surveys",
-    analyticsHref: adminHref("analysis", "surveys"),
-    analyticsLabel: "Customer profile",
-    analyticsKey: "analysis.surveys",
-  },
-  {
-    configHref: adminHref("marketing", "links"),
-    configLabel: "Manage links",
-    configKey: "marketing.links",
-    analyticsHref: adminHref("analysis", "channels"),
-    analyticsLabel: "Channel results",
-    analyticsKey: "analysis.channels",
-  },
-  {
-    configHref: adminHref("marketing", "qrCodes"),
-    configLabel: "Manage QR codes",
-    configKey: "marketing.qrCodes",
-    analyticsHref: adminHref("analysis", "qrCodes"),
-    analyticsLabel: "Scan stats",
-    analyticsKey: "analysis.qrCodes",
-  },
-  {
-    configHref: adminHref("configuration", "guide"),
-    configLabel: "Configure studio",
-    configKey: "configuration.guide",
-    analyticsHref: adminHref("analysis", "flows"),
-    analyticsLabel: "Flow analytics",
-    analyticsKey: "analysis.flows",
-  },
-  {
-    configHref: adminHref("configuration", "catalog"),
-    configLabel: "Edit catalog",
-    configKey: "configuration.catalog",
-    analyticsHref: adminHref("analysis", "products"),
-    analyticsLabel: "Product sales",
-    analyticsKey: "analysis.products",
-  },
-  {
-    configHref: adminHref("configuration", "models"),
-    configLabel: "Models & rates",
-    configKey: "configuration.models",
-    analyticsHref: adminHref("analysis", "costs"),
-    analyticsLabel: "AI & print costs",
-    analyticsKey: "analysis.costs",
-  },
-  {
-    configHref: adminHref("configuration", "financial"),
-    configLabel: "Currencies & tax",
-    configKey: "configuration.financial",
-    analyticsHref: adminHref("analysis", "finance"),
-    analyticsLabel: "Finance & P&L",
-    analyticsKey: "analysis.finance",
-  },
-];
-
-export function findPairedView(canonicalPath: string): PairedView | undefined {
-  return PAIRED_VIEW_LIST.find(
-    (p) => p.configHref === canonicalPath || p.analyticsHref === canonicalPath,
-  );
-}
-
-/** One entry in the command palette's flat, searchable list. */
+/** One entry in the command palette's flat, searchable list: one per view (tab). */
 export interface NavEntry {
   id: string;
   label: string;
@@ -851,50 +487,27 @@ export interface NavEntry {
   key?: PermissionKey;
   /** True for entries only owners should ever see (the Permissions page itself). */
   ownerOnly?: boolean;
+  /** The page label when this entry is one tab of a multi-tab page. */
+  pageLabel: string;
 }
 
-function buildNavIndex(): NavEntry[] {
-  const entries: NavEntry[] = [];
-
-  const walk = (nodes: NavNode[], domainLabel?: string, subGroupLabel?: string) => {
-    for (const node of nodes) {
-      if (node.kind === "leaf") {
-        entries.push({
-          id: node.id,
-          label: node.label,
-          description: node.description,
-          icon: node.icon,
-          sectionLabel: domainLabel ?? "Home",
-          groupLabel: subGroupLabel,
-          mode: node.mode,
-          keywords:
-            node.id === "configuration:models"
-              ? "model costs pricing rates llm openai gemini"
-              : node.id === "analysis:logs"
-                ? "logs diagnostics errors fatal crash debugging traces timeline ai root cause"
-              : node.id.startsWith("configuration:catalog:")
-                ? "catalog print ebook packs hardcover softcover pdf"
-                : node.id === "configuration:overview"
-                  ? "home dashboard overview summary control center pulse"
-                  : undefined,
-          href: node.href,
-          key: node.key,
-          ownerOnly: node.ownerOnly,
-        });
-      } else if (!domainLabel) {
-        walk(node.children, node.label, undefined);
-      } else {
-        walk(node.children, domainLabel, node.label);
-      }
-    }
+/** Every navigable view in the admin dashboard, flattened for search. */
+export const NAV_INDEX: NavEntry[] = ADMIN_VIEWS.map((v) => {
+  const multi = v.page.views.length > 1;
+  return {
+    id: `${v.area.id}:${v.page.id}:${v.view.id}`,
+    label: multi ? `${v.page.label} › ${v.view.label}` : v.page.label,
+    pageLabel: v.page.label,
+    description: v.page.description,
+    icon: v.page.icon,
+    sectionLabel: v.area.label,
+    mode: MODE_FOR_KIND[v.view.kind],
+    keywords: [v.page.keywords, v.view.keywords].filter(Boolean).join(" "),
+    href: v.href,
+    key: v.key,
+    ownerOnly: v.ownerOnly,
   };
-
-  walk(NAV_TREE);
-  return entries;
-}
-
-/** Every navigable tab in the admin dashboard, flattened for search. */
-export const NAV_INDEX: NavEntry[] = buildNavIndex();
+});
 
 export function navLeaves(nodes: NavNode[]): NavLeaf[] {
   return nodes.flatMap((node) => (node.kind === "leaf" ? [node] : navLeaves(node.children)));
@@ -916,86 +529,20 @@ export function filterNavTree(
   return next;
 }
 
-/** True when this href is the page the admin is looking at, including Catalog segments. */
+/** True when this href is the page the admin is looking at. */
 export function hrefIsActive(
   href: string,
   pathname: string,
-  catalogSegment: CatalogSegment,
+  _catalogSegment?: CatalogSegment,
 ): boolean {
-  const [path, query] = href.split("?");
-  const canonical = canonicalAdminPath(pathname);
-  if (path !== canonical) return false;
-  if (canonical === adminHref("configuration", "catalog")) {
-    const wanted = parseCatalogSegment(new URLSearchParams(query ?? "").get("segment"));
-    return wanted === catalogSegment;
-  }
-  return true;
-}
-
-export function treeContainsActive(
-  node: NavNode,
-  pathname: string,
-  catalogSegment: CatalogSegment,
-): boolean {
-  if (node.kind === "leaf") return hrefIsActive(node.href, pathname, catalogSegment);
-  return node.children.some((child) => treeContainsActive(child, pathname, catalogSegment));
-}
-
-export interface ResolvedAdminPage {
-  title: string;
-  description: string;
-  domainLabel?: string;
-  groupLabel?: string;
-  mode?: NavMode;
-  pair?: PairedView;
-  canonicalPath: string;
-}
-
-export function resolveAdminPage(
-  pathname: string,
-  catalogSegment: CatalogSegment,
-): ResolvedAdminPage {
-  const canonical = canonicalAdminPath(pathname);
-  const pair = findPairedView(canonical);
-
-  if (canonical === adminHref("configuration", "catalog")) {
-    const meta = CATALOG_SEGMENT_META[catalogSegment];
-    return {
-      title: meta.label,
-      description: meta.description,
-      domainLabel: "Commerce & Orders",
-      groupLabel: "Catalog & Pricing",
-      mode: "config",
-      pair,
-      canonicalPath: canonical,
-    };
-  }
-
-  const entry = NAV_INDEX.find((item) => {
-    const [path] = item.href.split("?");
-    return path === canonical && !item.href.includes("segment=");
-  });
-
-  if (entry) {
-    return {
-      title: entry.label,
-      description: entry.description,
-      domainLabel: entry.sectionLabel === "Home" ? undefined : entry.sectionLabel,
-      groupLabel: entry.groupLabel,
-      mode: entry.mode,
-      pair,
-      canonicalPath: canonical,
-    };
-  }
-
-  return { title: "Admin", description: "", canonicalPath: canonical };
+  return href.split("?")[0] === canonicalAdminPath(pathname);
 }
 
 export const MODE_BADGE_META: Record<
   Exclude<NavMode, "overview">,
   { label: string; icon: ReactNode }
 > = {
-  config: { label: "Config", icon: <Settings2 className="size-3" /> },
+  config: { label: "Settings", icon: <Settings2 className="size-3" /> },
   analytics: { label: "Stats", icon: <BarChart3 className="size-3" /> },
   ops: { label: "Live", icon: <BarChart3 className="size-3" /> },
 };

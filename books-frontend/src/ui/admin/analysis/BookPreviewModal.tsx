@@ -94,7 +94,7 @@ function BookPicture({
         // eslint-disable-next-line @next/next/no-img-element -- an object URL for an authenticated fetch
         <img src={url} alt={alt} className="size-full object-contain" />
       ) : (
-        <div className="flex size-full flex-col items-center justify-center gap-1 text-[11px] text-ink-300">
+        <div className="flex size-full flex-col items-center justify-center gap-1 text-2xs text-ink-300">
           {!blobId ? (
             <>
               <ImageOff className="size-4" />
@@ -129,7 +129,7 @@ function Person({ person, bookKey }: { person: BookPreviewPerson; bookKey: strin
       />
       <div className="min-w-0">
         <div className="truncate text-xs font-medium text-ink-800">{person.name || "Unnamed"}</div>
-        {detail && <div className="truncate text-[11px] text-ink-400">{detail}</div>}
+        {detail && <div className="truncate text-2xs text-ink-400">{detail}</div>}
       </div>
     </li>
   );
@@ -146,11 +146,11 @@ function Page({ page, bookKey }: { page: BookPreviewPage; bookKey: string }) {
         className="aspect-[4/3] w-full"
       />
       <div className="space-y-1 p-2.5">
-        <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-400">{page.label}</div>
+        <div className="text-2xs font-semibold uppercase tracking-wide text-ink-400">{page.label}</div>
         {page.text ? (
           <p className="whitespace-pre-line text-xs leading-relaxed text-ink-700">{page.text}</p>
         ) : (
-          <p className="text-[11px] italic text-ink-300">No words on this page.</p>
+          <p className="text-2xs italic text-ink-300">No words on this page.</p>
         )}
       </div>
     </li>
@@ -188,7 +188,7 @@ function Body({ book }: { book: BookPreview }) {
           started {fmtDateTime(book.createdAt)} · last saved{" "}
           <span title={fmtDateTime(book.savedAt)}>{fmtRelative(book.savedAt)}</span>
         </p>
-        <p className="text-[11px] text-ink-300">
+        <p className="text-2xs text-ink-300">
           This is the last saved copy. The owner may have newer changes that have not synced yet.
         </p>
       </div>
@@ -289,7 +289,7 @@ export function BookPreviewModal() {
       title={target ? `${title}${target.ownerLabel ? ` · ${target.ownerLabel}` : ""}` : "Book"}
       footer={
         <div className="flex w-full flex-wrap items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1 text-[11px] text-ink-400">
+          <span className="inline-flex items-center gap-1 text-2xs text-ink-400">
             <ShieldCheck className="size-3.5" /> Opening a book is logged in the audit trail.
           </span>
           {target && (

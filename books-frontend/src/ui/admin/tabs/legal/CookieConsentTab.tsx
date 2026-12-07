@@ -15,6 +15,7 @@ import {
   type CookieConfig,
 } from "../../../../core/config/cookieConfig";
 import { Section, TextField } from "../products/parts";
+import { useUnsavedChanges } from "../../unsavedChanges";
 
 const CATEGORY_FIELD_LABELS: Record<CookieCategory, string> = {
   necessary: "Strictly necessary (always on)",
@@ -50,6 +51,7 @@ export function CookieConsentTab() {
 
   const [draft, setDraft] = useState<CookieConfig>(stored);
   const [dirty, setDirty] = useState(false);
+  useUnsavedChanges(dirty, { save: () => onSave() });
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -161,7 +163,7 @@ export function CookieConsentTab() {
       >
         {COOKIE_CATEGORIES.map((cat) => (
           <div key={cat} className="space-y-2 rounded-lg bg-white/60 p-2.5 ring-1 ring-inset ring-ink-100">
-            <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-400">
+            <div className="text-2xs font-semibold uppercase tracking-wide text-ink-400">
               {CATEGORY_FIELD_LABELS[cat]}
             </div>
             <TextField

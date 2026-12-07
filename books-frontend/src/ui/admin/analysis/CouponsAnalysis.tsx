@@ -41,6 +41,8 @@ import { Button } from "../../components/Button";
 import { Tabs } from "../../components/Tabs";
 import { cn } from "../../lib/cn";
 import { fmtDateTime, fmtMoney, fmtNumber, fmtRelative } from "./format";
+import { adminConfirm } from "../ConfirmDialog";
+import { useUrlNumber } from "../useUrlState";
 
 const WINDOWS = [
   { id: "7", label: "Last 7d" },
@@ -72,7 +74,7 @@ function StatCard({
               : "bg-white ring-ink-100",
       )}
     >
-      <div className="text-[11px] uppercase tracking-wide text-ink-400">{label}</div>
+      <div className="text-2xs uppercase tracking-wide text-ink-400">{label}</div>
       <div
         className={cn(
           "text-base font-semibold",
@@ -87,7 +89,7 @@ function StatCard({
       >
         {value}
       </div>
-      {note && <div className="text-[11px] leading-relaxed text-ink-400">{note}</div>}
+      {note && <div className="text-2xs leading-relaxed text-ink-400">{note}</div>}
     </div>
   );
 }
@@ -98,7 +100,7 @@ export function CouponsAnalysis() {
   const baseCurrency = useAppConfigStore((s) => s.pricingSettings.baseCurrency);
   const openMarketingTab = useAdminTab((s) => s.openMarketingTab);
 
-  const [days, setDays] = useState(30);
+  const [days, setDays] = useUrlNumber("days", 30, WINDOWS.map((w) => Number(w.id)));
   const [nonce, setNonce] = useState(0);
   const [enabled, setEnabled] = useState(true);
   const [rows, setRows] = useState<CouponRow[]>([]);
@@ -277,13 +279,13 @@ function CouponCard({
           <CardTitle className="text-sm">{coupon.name}</CardTitle>
           <div className="flex items-center gap-1.5">
             {row.sharedCode && (
-              <span className="rounded-full bg-ink-100 px-2 py-0.5 font-mono text-[10px] text-ink-600">
+              <span className="rounded-full bg-ink-100 px-2 py-0.5 font-mono text-2xs text-ink-600">
                 {formatCouponCode(row.sharedCode)}
               </span>
             )}
             <span
               className={cn(
-                "rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide",
+                "rounded-full px-2 py-0.5 text-2xs font-semibold uppercase tracking-wide",
                 coupon.status === "active"
                   ? "bg-success-100 text-success-800"
                   : coupon.status === "paused"
@@ -376,14 +378,14 @@ function CouponCard({
         </div>
 
         {totals.restored > 0 && (
-          <p className="text-[11px] text-ink-400">
+          <p className="text-2xs text-ink-400">
             {fmtNumber(totals.restored)} use{totals.restored === 1 ? "" : "s"} handed back after a refund.
           </p>
         )}
 
         {rejections.length > 0 && (
           <div className="space-y-1.5 rounded-lg bg-ink-50 px-3 py-2">
-            <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-500">
+            <div className="text-2xs font-semibold uppercase tracking-wide text-ink-500">
               Why codes were refused
             </div>
             <div className="space-y-1">
@@ -395,7 +397,7 @@ function CouponCard({
               ))}
             </div>
             {worstRejection && totals.rejected > totals.accepted && (
-              <p className="text-[11px] leading-relaxed text-accent-800">
+              <p className="text-2xs leading-relaxed text-accent-800">
                 Most attempts are failing, and mostly on one thing: {worstRejection.label.toLowerCase()}. If this code
                 is printed somewhere, that&apos;s a support queue rather than a metric —{" "}
                 <button type="button" onClick={onOpenConfig} className="font-semibold underline">
@@ -408,7 +410,7 @@ function CouponCard({
         )}
 
         {row.codeCount > 0 && (
-          <p className="text-[11px] text-ink-400">
+          <p className="text-2xs text-ink-400">
             {fmtNumber(row.liveCodeCount)} of {fmtNumber(row.codeCount)} codes still live.
           </p>
         )}
@@ -448,12 +450,10 @@ function RedemptionsPanel({ currency, nonce }: { currency: string; nonce: number
 
   const onVoid = async (row: CouponRedemptionRow) => {
     if (
-      !window.confirm(
-        `Void this redemption? ${row.uid} gets the use back and the ${fmtMoney(
+      !(await adminConfirm({ message: `Void this redemption? ${row.uid} gets the use back and the ${fmtMoney(
           row.discountAmount,
           row.currency,
-        )} already taken off their order is NOT recovered — this only affects the coupon's counters.`,
-      )
+        )} already taken off their order is NOT recovered — this only affects the coupon's counters.`, confirmLabel: "Void", danger: true }))
     ) {
       return;
     }
@@ -498,7 +498,7 @@ function RedemptionsPanel({ currency, nonce }: { currency: string; nonce: number
                   <td className="whitespace-nowrap py-1 pr-3 text-ink-500">{fmtDateTime(row.createdAt)}</td>
                   <td className="py-1 pr-3 text-ink-700">{row.couponName}</td>
                   <td className="py-1 pr-3 font-mono text-ink-500">{row.code ?? "—"}</td>
-                  <td className="py-1 pr-3 font-mono text-[10px] text-ink-400">{row.uid.slice(0, 10)}…</td>
+                  <td className="py-1 pr-3 font-mono text-2xs text-ink-400">{row.uid.slice(0, 10)}…</td>
                   <td className="py-1 pr-3 text-ink-700">
                     {fmtMoney(row.discountAmount, row.currency)}
                     <span className="text-ink-400"> ({row.percentOff}%)</span>
@@ -507,7 +507,7 @@ function RedemptionsPanel({ currency, nonce }: { currency: string; nonce: number
                   <td className="py-1 pr-3">
                     <span
                       className={cn(
-                        "rounded-full px-1.5 py-0.5 text-[10px] font-semibold",
+                        "rounded-full px-1.5 py-0.5 text-2xs font-semibold",
                         row.status === "redeemed"
                           ? "bg-success-100 text-success-800"
                           : row.status === "reserved"
@@ -538,7 +538,7 @@ function RedemptionsPanel({ currency, nonce }: { currency: string; nonce: number
             </tbody>
           </table>
         </div>
-        <p className="mt-2 text-[11px] leading-relaxed text-ink-400">
+        <p className="mt-2 text-2xs leading-relaxed text-ink-400">
           Voiding hands the use back to the account and corrects the counters. It does not move money — a discount
           already applied to a paid order is refunded through the payment, not here. Currency shown is what the
           customer was charged; totals above are converted to {currency}.

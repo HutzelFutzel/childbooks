@@ -156,7 +156,7 @@ function MessageRow({
             </span>
             <span className="font-medium text-ink-800">{meta.label}</span>
             {meta.timeSensitive && !handled && (
-              <span className="flex items-center gap-1 rounded-full bg-accent-100 px-2 py-0.5 text-[11px] font-semibold text-accent-800">
+              <span className="flex items-center gap-1 rounded-full bg-accent-100 px-2 py-0.5 text-2xs font-semibold text-accent-800">
                 <Clock className="size-3" /> time-sensitive
               </span>
             )}

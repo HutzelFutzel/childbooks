@@ -6,6 +6,10 @@
   utilities via @theme (e.g. bg-brand-500, text-ink-700).
 */
 @theme {
+  /* Smallest UI text (badges, meta labels): one readable minimum instead of ad-hoc 10/11px. */
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 1.5;
+
   --font-sans: "Inter", "Avenir", "Helvetica", "Arial", sans-serif;
   /* Distinctive, friendly display face for headings + brand — this is a
      platform for creative products, so the chrome should feel creative too. */
@@ -536,4 +540,132 @@
     opacity: 1;
     animation: none;
   }
+}
+
+/*
+  Admin theme.
+  The admin is a work tool, not the storefront: neutral surfaces, an Inter UI
+  face for headings, and a fixed indigo accent. It is set on <body> (so dialogs,
+  which portal into <body>, get it too) and overrides the brand ramp that the
+  public Branding settings inject on <html> — changing the shop's colours no
+  longer recolours the admin. `.admin-public-brand` restores the shop's own
+  colours, greys and display face inside the admin, for previews of the
+  public site.
+*/
+:root {
+  --public-brand-50: var(--color-brand-50);
+  --public-brand-100: var(--color-brand-100);
+  --public-brand-200: var(--color-brand-200);
+  --public-brand-300: var(--color-brand-300);
+  --public-brand-400: var(--color-brand-400);
+  --public-brand-500: var(--color-brand-500);
+  --public-brand-600: var(--color-brand-600);
+  --public-brand-700: var(--color-brand-700);
+  --public-brand-800: var(--color-brand-800);
+  --public-brand-900: var(--color-brand-900);
+  --public-brand-foreground: var(--color-brand-foreground);
+  --public-ink-50: var(--color-ink-50);
+  --public-ink-100: var(--color-ink-100);
+  --public-ink-200: var(--color-ink-200);
+  --public-ink-300: var(--color-ink-300);
+  --public-ink-400: var(--color-ink-400);
+  --public-ink-500: var(--color-ink-500);
+  --public-ink-600: var(--color-ink-600);
+  --public-ink-700: var(--color-ink-700);
+  --public-ink-800: var(--color-ink-800);
+  --public-ink-900: var(--color-ink-900);
+  --public-canvas: var(--color-canvas);
+  --public-font-display: var(--font-display);
+}
+
+body.admin-theme {
+  --color-brand-50: #eef2ff;
+  --color-brand-100: #e0e7ff;
+  --color-brand-200: #c7d2fe;
+  --color-brand-300: #a5b4fc;
+  --color-brand-400: #818cf8;
+  --color-brand-500: #6366f1;
+  --color-brand-600: #4f46e5;
+  --color-brand-700: #4338ca;
+  --color-brand-800: #3730a3;
+  --color-brand-900: #312e81;
+  --color-brand-foreground: #ffffff;
+
+  /* Cool neutral greys instead of the storybook's indigo-tinted ink. */
+  --color-ink-50: #f8f9fb;
+  --color-ink-100: #f1f3f6;
+  --color-ink-200: #e3e6eb;
+  --color-ink-300: #cdd2da;
+  --color-ink-400: #9aa1ad;
+  --color-ink-500: #6b7280;
+  --color-ink-600: #4b5260;
+  --color-ink-700: #363b47;
+  --color-ink-800: #22262f;
+  --color-ink-900: #13161c;
+
+  --color-canvas: #f9fafb;
+  --font-display: var(--font-sans);
+  background-color: var(--color-canvas);
+}
+
+body.admin-theme .admin-public-brand {
+  --color-brand-50: var(--public-brand-50);
+  --color-brand-100: var(--public-brand-100);
+  --color-brand-200: var(--public-brand-200);
+  --color-brand-300: var(--public-brand-300);
+  --color-brand-400: var(--public-brand-400);
+  --color-brand-500: var(--public-brand-500);
+  --color-brand-600: var(--public-brand-600);
+  --color-brand-700: var(--public-brand-700);
+  --color-brand-800: var(--public-brand-800);
+  --color-brand-900: var(--public-brand-900);
+  --color-brand-foreground: var(--public-brand-foreground);
+  --color-ink-50: var(--public-ink-50);
+  --color-ink-100: var(--public-ink-100);
+  --color-ink-200: var(--public-ink-200);
+  --color-ink-300: var(--public-ink-300);
+  --color-ink-400: var(--public-ink-400);
+  --color-ink-500: var(--public-ink-500);
+  --color-ink-600: var(--public-ink-600);
+  --color-ink-700: var(--public-ink-700);
+  --color-ink-800: var(--public-ink-800);
+  --color-ink-900: var(--public-ink-900);
+  --color-canvas: var(--public-canvas);
+  --font-display: var(--public-font-display);
+}
+
+/* Admin tables: tabular figures, one header style, a quiet row hover. In the
+   base layer so any table's own utility classes still win. */
+@layer base {
+  body.admin-theme main table {
+    font-variant-numeric: tabular-nums;
+  }
+  body.admin-theme main thead th {
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  body.admin-theme main tbody tr {
+    transition: background-color 120ms;
+  }
+  body.admin-theme main tbody tr:hover {
+    background-color: color-mix(in srgb, var(--color-ink-100) 55%, transparent);
+  }
+}
+
+/* ⌘K "jump to setting": the found label flashes once so the eye lands on it. */
+@keyframes admin-find-flash {
+  0%, 60% { background-color: color-mix(in srgb, var(--color-warning-200, #fde68a) 90%, transparent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-warning-200, #fde68a) 90%, transparent); }
+  100% { background-color: transparent; box-shadow: 0 0 0 4px transparent; }
+}
+.admin-find-flash {
+  border-radius: 4px;
+  animation: admin-find-flash 2.4s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .admin-find-flash { animation-duration: 0.01s; outline: 2px solid var(--color-brand-500); outline-offset: 2px; }
+}
+
+/* Compact density: every admin size is in rem, so one root size scales it all. */
+html:has(body.admin-theme.admin-compact) {
+  font-size: 93.75%;
 }

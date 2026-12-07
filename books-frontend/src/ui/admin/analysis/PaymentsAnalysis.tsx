@@ -188,7 +188,7 @@ function MarketVolumeTable({ rows }: { rows: CountryRollup[] }) {
 function Stat({ label, value, accent }: { label: string; value: string; accent?: boolean }) {
   return (
     <div className="rounded-xl border border-ink-100 bg-white px-3 py-2.5">
-      <p className="text-[11px] font-medium uppercase tracking-wide text-ink-400">{label}</p>
+      <p className="text-2xs font-medium uppercase tracking-wide text-ink-400">{label}</p>
       <p className={`mt-0.5 text-sm font-semibold ${accent ? "text-success-600" : "text-ink-800"}`}>
         {value}
       </p>
@@ -251,7 +251,7 @@ function PaymentsTable({ payments }: { payments: PaymentListItem[] }) {
                 <td className="px-4 py-2.5">
                   <span className="text-ink-800">{p.description || p.kind}</span>
                   {p.testOrder && (
-                    <span className="ml-1.5 rounded bg-accent-100 px-1 text-[10px] font-medium uppercase text-accent-800">
+                    <span className="ml-1.5 rounded bg-accent-100 px-1 text-2xs font-medium uppercase text-accent-800">
                       test order
                     </span>
                   )}

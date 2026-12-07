@@ -24,6 +24,7 @@ import { Button } from "../../components/Button";
 import { Tabs } from "../../components/Tabs";
 import { cn } from "../../lib/cn";
 import { fmtNumber, fmtRelative } from "./format";
+import { useUrlNumber } from "../useUrlState";
 
 const WINDOWS = [
   { id: "7", label: "Last 7d" },
@@ -63,7 +64,7 @@ function StatCard({
               : "bg-white ring-ink-100",
       )}
     >
-      <div className="text-[11px] uppercase tracking-wide text-ink-400">{label}</div>
+      <div className="text-2xs uppercase tracking-wide text-ink-400">{label}</div>
       <div
         className={cn(
           "text-base font-semibold",
@@ -78,7 +79,7 @@ function StatCard({
       >
         {value}
       </div>
-      {note && <div className="text-[11px] text-ink-400">{note}</div>}
+      {note && <div className="text-2xs text-ink-400">{note}</div>}
     </div>
   );
 }
@@ -89,7 +90,7 @@ export function CampaignsAnalysis() {
   const baseCurrency = useAppConfigStore((s) => s.pricingSettings.baseCurrency);
   const openMarketingTab = useAdminTab((s) => s.openMarketingTab);
 
-  const [days, setDays] = useState(30);
+  const [days, setDays] = useUrlNumber("days", 30, WINDOWS.map((w) => Number(w.id)));
   // Bumped by Refresh. The window alone can't drive a re-fetch, because refreshing
   // without changing it has to still hit the server.
   const [nonce, setNonce] = useState(0);
@@ -192,7 +193,7 @@ export function CampaignsAnalysis() {
                 <CardTitle className="text-sm">{campaign.name}</CardTitle>
                 <span
                   className={cn(
-                    "rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide",
+                    "rounded-full px-2 py-0.5 text-2xs font-semibold uppercase tracking-wide",
                     campaign.status === "active"
                       ? "bg-success-100 text-success-800"
                       : "bg-accent-100 text-accent-800",
@@ -258,7 +259,7 @@ export function CampaignsAnalysis() {
               </div>
 
               {!measurable && totals.cost > 0 && (
-                <p className="rounded-lg border border-accent-200 bg-accent-50 px-2.5 py-2 text-[11px] leading-relaxed text-accent-800">
+                <p className="rounded-lg border border-accent-200 bg-accent-50 px-2.5 py-2 text-2xs leading-relaxed text-accent-800">
                   This campaign has paid out {money(totals.cost, baseCurrency)} and there is no way to tell how much of
                   it changed anything. A holdout of even 5% would make every number above answerable.
                 </p>

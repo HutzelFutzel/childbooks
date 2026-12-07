@@ -185,7 +185,7 @@ export function GdprTab() {
                   <ShieldAlert className="size-4" />
                   Erase account &amp; data (irreversible)
                 </div>
-                <p className="text-[11px] leading-relaxed text-danger-700/80">
+                <p className="text-2xs leading-relaxed text-danger-700/80">
                   Type the account email <strong>{user.email}</strong> to confirm.
                 </p>
                 <div className="flex flex-wrap items-end gap-2">
@@ -222,7 +222,7 @@ export function GdprTab() {
 function Detail({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
   return (
     <div>
-      <dt className="text-[11px] uppercase tracking-wide text-ink-400">{label}</dt>
+      <dt className="text-2xs uppercase tracking-wide text-ink-400">{label}</dt>
       <dd className={`truncate text-ink-800 ${mono ? "font-mono text-xs" : ""}`}>{value}</dd>
     </div>
   );

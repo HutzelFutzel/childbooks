@@ -61,7 +61,7 @@ export function ProjectFilterBar() {
         >
           Filters
           {active > 0 && (
-            <span className="ml-1.5 rounded-full bg-brand-100 px-1.5 text-[10px] font-semibold text-brand-700">
+            <span className="ml-1.5 rounded-full bg-brand-100 px-1.5 text-2xs font-semibold text-brand-700">
               {active}
             </span>
           )}
@@ -195,7 +195,7 @@ export function ProjectFilterBar() {
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <label className="block">
-      <span className="mb-1 block text-[11px] uppercase tracking-wide text-ink-400">{label}</span>
+      <span className="mb-1 block text-2xs uppercase tracking-wide text-ink-400">{label}</span>
       {children}
     </label>
   );

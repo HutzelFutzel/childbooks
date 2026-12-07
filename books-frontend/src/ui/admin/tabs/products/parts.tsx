@@ -162,7 +162,7 @@ export function TabIntro({
  */
 export function ImpactNote({ children }: { children: ReactNode }) {
   return (
-    <p className="rounded-lg border border-accent-200 bg-accent-50 px-2.5 py-2 text-[11px] leading-relaxed text-accent-800">
+    <p className="rounded-lg border border-accent-200 bg-accent-50 px-2.5 py-2 text-2xs leading-relaxed text-accent-800">
       {children}
     </p>
   );
@@ -195,7 +195,7 @@ export function Disclosure({
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="flex w-full items-center gap-1.5 px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wide text-ink-500 hover:text-ink-700"
+        className="flex w-full items-center gap-1.5 px-3 py-2 text-left text-2xs font-semibold uppercase tracking-wide text-ink-500 hover:text-ink-700"
       >
         <ChevronRight className={`size-3.5 transition-transform ${open ? "rotate-90" : ""}`} />
         {label}

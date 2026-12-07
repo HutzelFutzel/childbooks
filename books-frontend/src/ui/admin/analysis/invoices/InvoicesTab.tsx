@@ -12,6 +12,7 @@ import { Tabs } from "../../../components/Tabs";
 import { InvoiceRegisterView } from "./InvoiceRegisterView";
 import { InvoiceSettingsView } from "./InvoiceSettingsView";
 import { UninvoicedView } from "./UninvoicedView";
+import { useUrlState } from "../../useUrlState";
 
 const VIEWS = [
   { id: "register", label: "Register" },
@@ -20,7 +21,7 @@ const VIEWS = [
 ];
 
 export function InvoicesTab() {
-  const [view, setView] = useState("register");
+  const [view, setView] = useUrlState("view", "register", VIEWS.map((v) => v.id));
   // Bumped when invoices are issued elsewhere, so the register reloads.
   const [registerKey, setRegisterKey] = useState(0);
   return (

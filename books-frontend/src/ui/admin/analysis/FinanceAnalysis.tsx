@@ -686,7 +686,7 @@ function AlertRow({ alert, onResolve }: { alert: AdminAlertRow; onResolve: () =>
     <li className={cn("flex items-start gap-3 px-4 py-3", alert.resolvedAt && "opacity-50")}>
       <span
         className={cn(
-          "mt-0.5 shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold",
+          "mt-0.5 shrink-0 rounded-full px-2 py-0.5 text-2xs font-semibold",
           SEVERITY_BADGE[alert.severity],
         )}
       >

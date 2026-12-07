@@ -17,6 +17,7 @@ import { useAppConfigStore } from "../../../state/appConfigStore";
 import { Button } from "../../components/Button";
 import { Field, Input } from "../../components/Input";
 import { Grid, Section, num } from "./products/parts";
+import { useUnsavedChanges } from "../unsavedChanges";
 
 const BAND_FIELDS: { key: keyof FontBand; label: string; hint: string }[] = [
   { key: "minPt", label: "Min (pt)", hint: "Smallest age-appropriate size." },
@@ -32,6 +33,7 @@ export function TypographyTab() {
 
   const [draft, setDraft] = useState<TypographyConfig>(stored);
   const [dirty, setDirty] = useState(false);
+  useUnsavedChanges(dirty, { save: () => onSave() });
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -169,7 +171,7 @@ export function TypographyTab() {
         hint="Recommended range for a text column ~70% of the page width, read-aloud mode."
       >
         <div className="overflow-x-auto">
-          <table className="w-full min-w-lg border-collapse text-[11px]">
+          <table className="w-full min-w-lg border-collapse text-2xs">
             <thead>
               <tr className="text-left text-ink-400">
                 <th className="py-1 pr-3 font-semibold">Format</th>
@@ -206,7 +208,7 @@ export function TypographyTab() {
             </tbody>
           </table>
         </div>
-        <p className="mt-2 text-[11px] text-ink-400">
+        <p className="mt-2 text-2xs text-ink-400">
           Built-in defaults: floor {DEFAULT_TYPOGRAPHY.floorPt}pt · advance{" "}
           {DEFAULT_TYPOGRAPHY.avgAdvanceEm}em. Shown as min–max (ideal).
         </p>

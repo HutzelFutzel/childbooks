@@ -13,7 +13,7 @@ export function BookStateBadge({ ordered, orderedAt }: { ordered: boolean; order
       <Badge
         tone="success"
         title={orderedAt ? `Paid for ${fmtDateTime(orderedAt)}` : "Paid for"}
-        className="px-2 py-0.5 text-[11px]"
+        className="px-2 py-0.5 text-2xs"
       >
         <CircleCheck className="size-3" />
         Ready
@@ -21,7 +21,7 @@ export function BookStateBadge({ ordered, orderedAt }: { ordered: boolean; order
     );
   }
   return (
-    <Badge tone="neutral" title="Not paid for yet" className="px-2 py-0.5 text-[11px]">
+    <Badge tone="neutral" title="Not paid for yet" className="px-2 py-0.5 text-2xs">
       <PencilLine className="size-3" />
       Draft
     </Badge>
