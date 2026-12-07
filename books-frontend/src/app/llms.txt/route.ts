@@ -79,8 +79,8 @@ export async function GET() {
   for (const product of formats) {
     out.push(`- [${line(product.name)}](${base}/print-pricing/${formatSlug(product.spec)}): ${truncateAtWord(product.tagline || product.description, 160)}`);
   }
-  out.push(`- [Contact](${base}/contact): reach the team`);
-  out.push(`- [Affiliate program](${base}/affiliates)`);
+  out.push(`- [Contact](${base}/contact): reach the team by letter or email; a person replies, usually within 2–4 hours on business days`);
+  out.push(`- [Affiliate program](${base}/affiliates): commission for creators who refer families; free to join, no minimum audience, hand-approved`);
   out.push("");
 
   if (landingLinks.length > 0) {

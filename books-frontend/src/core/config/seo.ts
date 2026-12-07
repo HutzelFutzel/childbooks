@@ -111,12 +111,12 @@ export function defaultSeoPageMeta(path: SeoPageId, siteName = "Childbook Studio
     case "/contact":
       return {
         title: "Contact",
-        description: `Get in touch with the ${siteName} team.`,
+        description: `Contact the ${siteName} team about orders, printing, billing or privacy. A real person replies by email, usually within 2–4 hours on business days.`,
       };
     case "/affiliates":
       return {
         title: "Affiliate program",
-        description: `Earn commission by sharing ${siteName} with your audience. Apply to join our curated affiliate program.`,
+        description: `Earn commission when families you refer make personalized children's books with ${siteName}. Free to join, no minimum audience, every partner approved by hand.`,
       };
     case "/blog":
       return {
