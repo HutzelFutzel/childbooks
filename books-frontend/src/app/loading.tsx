@@ -7,7 +7,7 @@ export default function RootLoading() {
       role="status"
       aria-live="polite"
     >
-      <Loader2 className="size-7 animate-spin text-brand-500" />
+      <Loader2 className="size-7 animate-spin text-brand-600" />
       <p className="text-sm font-medium">Loading…</p>
     </div>
   );

@@ -138,7 +138,7 @@ export function CostSection({
         }
       >
         {cost.table.quantityBreaks.length === 0 ? (
-          <p className="text-[11px] text-ink-400">None.</p>
+          <p className="text-2xs text-ink-400">None.</p>
         ) : (
           cost.table.quantityBreaks.map((b, i) => (
             <Grid key={i} cols={3}>
@@ -164,7 +164,7 @@ export function CostSection({
         }
       >
         {cost.surcharges.length === 0 ? (
-          <p className="text-[11px] text-ink-400">None.</p>
+          <p className="text-2xs text-ink-400">None.</p>
         ) : (
           cost.surcharges.map((s, i) => {
             const patch = (p: Partial<typeof s>) => setCost({ surcharges: cost.surcharges.map((x, idx) => (idx === i ? { ...x, ...p } : x)) });
@@ -203,7 +203,7 @@ function WorkedExample({ product }: { product: ProductDefinition }) {
   const { basePerUnit, perPage } = product.cost.table;
   if (basePerUnit === 0 && perPage === 0) {
     return (
-      <p className="rounded-lg bg-ink-50 px-3 py-2 text-[11px] leading-relaxed text-ink-500">
+      <p className="rounded-lg bg-ink-50 px-3 py-2 text-2xs leading-relaxed text-ink-500">
         No cost measured yet, so every margin on this product is currently meaningless — with a cost
         of zero, the whole price looks like profit. Measure it above.
       </p>
@@ -215,7 +215,7 @@ function WorkedExample({ product }: { product: ProductDefinition }) {
   );
   const total = basePerUnit + perPage * pages;
   return (
-    <p className="rounded-lg bg-ink-50 px-3 py-2 text-[11px] leading-relaxed text-ink-600">
+    <p className="rounded-lg bg-ink-50 px-3 py-2 text-2xs leading-relaxed text-ink-600">
       A <span className="font-medium">{pages}-page</span> book costs you{" "}
       <span className="tabular-nums">{fmtMoney(basePerUnit, product.cost.currency)}</span> +{" "}
       <span className="tabular-nums">
@@ -269,8 +269,8 @@ function VariantCostTable({ product }: { product: ProductDefinition }) {
       hint={`What each combination of print quality and paper costs to make. Cover finish is left out — gloss and matte cost the same. Totals shown for a ${pages}-page book.`}
     >
       <div className="overflow-x-auto">
-        <table className="min-w-[420px] text-[11px]">
-          <thead className="text-[10px] uppercase tracking-wide text-ink-400">
+        <table className="min-w-[420px] text-2xs">
+          <thead className="text-2xs uppercase tracking-wide text-ink-400">
             <tr>
               <th className="pb-1 pr-4 text-left font-medium">Print &amp; paper</th>
               <th className="pb-1 pr-4 text-right font-medium">Per page</th>
@@ -390,7 +390,7 @@ function CalibrateCard({
       }
     >
       {measurement && !result && (
-        <p className="text-[11px] text-ink-500">
+        <p className="text-2xs text-ink-500">
           Last measured {new Date(measurement.at).toLocaleDateString()} against{" "}
           <span className="font-medium">{measurement.env}</span>, shipping to {measurement.destination} —{" "}
           {measurement.variantsMeasured} of {measurement.variantsOffered} variants priced.
@@ -401,7 +401,7 @@ function CalibrateCard({
           {result.variants.length > 0 && (
             <div className="overflow-x-auto">
               <table className="min-w-[320px] text-xs">
-                <thead className="text-[10px] uppercase tracking-wide text-ink-400">
+                <thead className="text-2xs uppercase tracking-wide text-ink-400">
                   <tr>
                     <th className="pr-4 text-left font-medium">Variant</th>
                     <th className="pr-4 text-right font-medium">Cost / page</th>
@@ -421,13 +421,13 @@ function CalibrateCard({
             </div>
           )}
           {result.samples.length > 0 && (
-            <details className="text-[11px] text-ink-500">
+            <details className="text-2xs text-ink-500">
               <summary className="cursor-pointer select-none">
                 {result.samples.length} price checks taken
               </summary>
               <div className="overflow-x-auto">
               <table className="mt-1 min-w-[280px] text-xs">
-                <thead className="text-[10px] uppercase tracking-wide text-ink-400">
+                <thead className="text-2xs uppercase tracking-wide text-ink-400">
                   <tr>
                     <th className="pr-4 text-left font-medium">Pages</th>
                     <th className="pr-4 text-left font-medium">Copies</th>
@@ -504,7 +504,7 @@ function TierTable({
       <div className="overflow-x-auto">
         <table className="w-full min-w-[480px] border-separate border-spacing-y-1.5 text-sm">
           <thead>
-            <tr className="text-left text-[10px] uppercase tracking-wide text-ink-400">
+            <tr className="text-left text-2xs uppercase tracking-wide text-ink-400">
               <th className="w-20 font-medium">Pages from</th>
               <th className="w-20 font-medium">to</th>
               {currencies.map((c) => (
@@ -531,7 +531,7 @@ function TierTable({
                   <td key={c} className="pr-2">
                     <div className="relative">
                       <Input type="number" min={0} step="0.01" value={String(t.prices[c] ?? 0)} onChange={(e) => setPrice(i, c, Number(e.target.value) || 0)} className="h-9 pr-9" />
-                      <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] text-ink-400">{c}</span>
+                      <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-2xs text-ink-400">{c}</span>
                     </div>
                   </td>
                 ))}
@@ -623,7 +623,7 @@ function RangeLadderBuilder({
 
   return (
     <Disclosure label="Generate page ranges">
-      <p className="text-[11px] leading-relaxed text-ink-400">
+      <p className="text-2xs leading-relaxed text-ink-400">
         Draw a ladder of rows instead of adding them one at a time: fine steps near the short end, coarser steps
         further out. Prices land at zero (or carried over, when appending) — use "Apply to price rows" below to fill
         them all at once from a target margin.
@@ -676,7 +676,7 @@ function RangeLadderBuilder({
         <Button variant="ghost" size="sm" leftIcon={<Plus className="size-4" />} onClick={addBand}>
           Add step
         </Button>
-        <p className="text-[11px] text-ink-500">
+        <p className="text-2xs text-ink-500">
           {preview.length > 0
             ? `Generates ${preview.length} row${preview.length === 1 ? "" : "s"}, pages ${preview[0].minPages}–${
                 preview[preview.length - 1].maxPages
@@ -795,7 +795,7 @@ function MarginPlanner({
           {Math.min(target, cap)}%
         </span>
       </div>
-      <p className="text-[11px] text-ink-400">
+      <p className="text-2xs text-ink-400">
         Saved target: {saved.pct}%{" "}
         {saved.source === "binding" ? `for every ${bindingNoun(saved.binding)}` : "(the catalog default)"}, set in
         Financial settings.
@@ -811,7 +811,7 @@ function MarginPlanner({
       </p>
 
       {headroom && (
-        <div className="flex flex-wrap gap-2 text-[11px]">
+        <div className="flex flex-wrap gap-2 text-2xs">
           <Pill
             label="Max sale without a loss"
             value={`${headroom.breakEvenDiscountPct}%`}
@@ -831,7 +831,7 @@ function MarginPlanner({
 
       <div className="overflow-x-auto">
         <table className="min-w-80 text-xs">
-          <thead className="text-[10px] uppercase tracking-wide text-ink-400">
+          <thead className="text-2xs uppercase tracking-wide text-ink-400">
             <tr>
               <th className="pr-4 text-left font-medium">Pages</th>
               {settings.currencies.map((c) => (
@@ -864,7 +864,7 @@ function MarginPlanner({
       </div>
 
       {suggestion.unreachable.length > 0 && (
-        <p className="text-[11px] text-accent-700">
+        <p className="text-2xs text-accent-700">
           {suggestion.unreachable.join(", ")}: fees and tax leave less than {Math.min(target, cap)}% — those rows are
           unchanged.
         </p>
@@ -1038,7 +1038,7 @@ function MarginInfo({ product, settings }: { product: ProductDefinition; setting
       )}
 
       <div className="rounded-lg bg-white p-3 ring-1 ring-inset ring-ink-100">
-        <div className="mb-2 flex items-center gap-2 text-[11px]">
+        <div className="mb-2 flex items-center gap-2 text-2xs">
           <span className={live?.live ? "rounded bg-success-50 px-1.5 py-0.5 font-medium text-success-700" : "rounded bg-ink-100 px-1.5 py-0.5 text-ink-500"}>
             {live?.live ? "Live quote" : "Estimate"}
           </span>
@@ -1078,7 +1078,7 @@ function MarginInfo({ product, settings }: { product: ProductDefinition; setting
           </MetricGroup>
         </div>
         {shown.underwaterAtMaxDiscount && (
-          <div className="mt-2 flex items-center gap-1.5 rounded-md bg-danger-50 px-2 py-1.5 text-[11px] font-medium text-danger-700 ring-1 ring-inset ring-danger-200">
+          <div className="mt-2 flex items-center gap-1.5 rounded-md bg-danger-50 px-2 py-1.5 text-2xs font-medium text-danger-700 ring-1 ring-inset ring-danger-200">
             <AlertTriangle className="size-3.5" />
             The max discount ({shown.maxDiscountPct}%) exceeds break-even ({shown.breakEvenDiscountPct}%) — would sell at a loss in {cur}.
           </div>
@@ -1091,7 +1091,7 @@ function MarginInfo({ product, settings }: { product: ProductDefinition; setting
 function MetricGroup({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="space-y-1 rounded-md bg-ink-50/50 p-2.5">
-      <div className="text-[10px] font-semibold uppercase tracking-wide text-ink-400">{title}</div>
+      <div className="text-2xs font-semibold uppercase tracking-wide text-ink-400">{title}</div>
       <dl className="space-y-1">{children}</dl>
     </div>
   );

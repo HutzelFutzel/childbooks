@@ -79,7 +79,7 @@ export function FormatPicker({
 
   return (
     <fieldset className={cn("space-y-3", className)}>
-      <legend className="flex items-center gap-1.5 text-[13px] font-semibold text-ink-800">
+      <legend className="flex items-center gap-1.5 text-sm font-semibold text-ink-800">
         Binding
         {quiet && (
           <InfoHint title="Binding">
@@ -88,7 +88,7 @@ export function FormatPicker({
         )}
       </legend>
       {!quiet && (
-        <p className="-mt-2 text-[11px] text-ink-500">
+        <p className="-mt-2 text-xs text-ink-500">
           How the book is held together. Every option prints the same pages at the same size.
         </p>
       )}
@@ -124,7 +124,7 @@ export function FormatPicker({
                   // only where the padding is large enough to be a reason to pick
                   // another binding — on every card it read as noise.
                   row.fits && row.plan.status === "padded-heavy" ? (
-                    <span className="text-[10px] text-ink-500">
+                    <span className="text-xs text-ink-500">
                       {row.plan.story} + {row.plan.blank} blank = {row.pageCount} printed pages
                     </span>
                   ) : undefined

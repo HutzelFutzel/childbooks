@@ -64,8 +64,8 @@ export function ShadowFlyout({
         className="w-56 p-2.5"
       >
         <div className="px-0.5 pb-2.5">
-          <p className="text-[11px] font-medium text-ink-600">Shadow</p>
-          <p className="text-[10px] text-ink-400">
+          <p className="text-xs font-medium text-ink-600">Shadow</p>
+          <p className="text-xs text-ink-400">
             {textGlyphs ? "Lift the letters off the page" : "Lift this shape off the page"}
           </p>
         </div>

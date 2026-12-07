@@ -40,8 +40,8 @@ export function SpineStampFields({
     <div className="space-y-3 rounded-xl border border-ink-100 bg-ink-50/50 p-3.5">
       <div className="flex items-start justify-between gap-2">
         <div>
-          <p className="text-[12px] font-semibold text-ink-800">Spine stamp</p>
-          <p className="text-[11px] leading-relaxed text-ink-500">
+          <p className="text-xs font-semibold text-ink-800">Spine stamp</p>
+          <p className="text-xs leading-relaxed text-ink-500">
             Stamped in {foilLabel.toLowerCase()} foil down the spine. Up to {FOIL_STAMP_MAX_CHARS} characters for
             both lines together.
           </p>
@@ -50,7 +50,7 @@ export function SpineStampFields({
           <button
             type="button"
             onClick={() => onChange(defaults)}
-            className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-brand-700 hover:underline"
+            className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-brand-700 hover:underline"
           >
             <RotateCcw className="size-3" /> Use book title
           </button>
@@ -78,7 +78,7 @@ export function SpineStampFields({
           />
         </Field>
       </div>
-      <div id="spine-preview" aria-live="polite" className="space-y-1 text-[11px] leading-relaxed">
+      <div id="spine-preview" aria-live="polite" className="space-y-1 text-xs leading-relaxed">
         <p className="flex items-baseline justify-between gap-2">
           <span className="min-w-0 text-ink-700">
             {report.stamp ? (

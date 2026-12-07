@@ -65,7 +65,7 @@ function StatusContent({ state }: { state: StatusState }) {
     case "revising":
       return (
         <>
-          <span className="flex min-w-0 items-center gap-2.5 text-[12.5px] text-ink-500">
+          <span className="flex min-w-0 items-center gap-2.5 text-xs text-ink-500">
             <LoaderCircle className="size-4 shrink-0 animate-spin text-magic-600" aria-hidden />
             <span className="truncate">
               {state.kind === "revising"
@@ -77,7 +77,7 @@ function StatusContent({ state }: { state: StatusState }) {
             <button
               type="button"
               onClick={state.onStop}
-              className="ml-auto inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[10px] px-2.5 text-[12.5px] font-medium text-ink-600 transition hover:bg-ink-900/[0.05] hover:text-ink-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-magic-300"
+              className="ml-auto inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xl px-2.5 text-xs font-medium text-ink-600 transition hover:bg-ink-900/[0.05] hover:text-ink-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-magic-300"
             >
               <Square className="size-3 fill-current" aria-hidden />
               {t("stopWriting")}
@@ -88,7 +88,7 @@ function StatusContent({ state }: { state: StatusState }) {
     case "edit":
       return (
         <>
-          <span className="flex min-w-0 items-center gap-2.5 whitespace-nowrap text-[12.5px] text-ink-500">
+          <span className="flex min-w-0 items-center gap-2.5 whitespace-nowrap text-xs text-ink-500">
             <span className="tabular-nums">{t("words", { count: state.words })}</span>
             {state.readiness === "ready" ? (
               <span className="hidden items-center gap-1 font-medium text-success-700 sm:inline-flex">
@@ -106,7 +106,7 @@ function StatusContent({ state }: { state: StatusState }) {
               <button
                 type="button"
                 onClick={state.onOpenNotes}
-                className="h-8 rounded-[10px] px-2.5 text-[12.5px] font-medium text-ink-600 transition hover:bg-ink-900/[0.04] hover:text-ink-900"
+                className="h-8 rounded-xl px-2.5 text-xs font-medium text-ink-600 transition hover:bg-ink-900/[0.04] hover:text-ink-900"
               >
                 {t("notes")}
               </button>
@@ -132,7 +132,7 @@ function StatusContent({ state }: { state: StatusState }) {
       const done = state.views.filter((view) => state.decisions?.[view.id]).length;
       return (
         <>
-          <span className="flex min-w-0 items-center gap-2.5 whitespace-nowrap text-[12.5px] text-ink-500">
+          <span className="flex min-w-0 items-center gap-2.5 whitespace-nowrap text-xs text-ink-500">
             <span className="hidden gap-1 sm:flex" aria-hidden>
               {state.views.map((view) => (
                 <span
@@ -170,7 +170,7 @@ function StatusContent({ state }: { state: StatusState }) {
               type="button"
               disabled={state.saving}
               onClick={state.onRejectAll}
-              className="inline-flex h-8 items-center gap-1.5 rounded-[10px] px-2.5 text-[12.5px] font-medium text-ink-600 transition hover:bg-ink-900/[0.04] hover:text-ink-900 disabled:opacity-45"
+              className="inline-flex h-8 items-center gap-1.5 rounded-xl px-2.5 text-xs font-medium text-ink-600 transition hover:bg-ink-900/[0.04] hover:text-ink-900 disabled:opacity-45"
             >
               <X className="size-3.5" aria-hidden />
               <span className="hidden sm:inline">{t("rejectAll")}</span>
@@ -202,7 +202,7 @@ function IconButton({ label, onClick, children }: { label: string; onClick: () =
       onClick={onClick}
       aria-label={label}
       title={label}
-      className="grid size-8 place-items-center rounded-[10px] text-ink-500 transition hover:bg-ink-900/[0.04] hover:text-ink-900"
+      className="grid size-8 place-items-center rounded-xl text-ink-500 transition hover:bg-ink-900/[0.04] hover:text-ink-900"
     >
       {children}
     </button>

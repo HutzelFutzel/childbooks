@@ -102,6 +102,7 @@ export function LoadingState({
     <div
       className={cn("flex min-h-64 flex-col items-center justify-center gap-3 py-16 text-ink-500", className)}
       role="status"
+      data-admin-loading
       aria-live="polite"
     >
       {(immediate || noticeable) && (
@@ -117,7 +118,7 @@ export function LoadingState({
 /** Placeholder shaped like an admin page (a few cards) while its data arrives. */
 export function PanelSkeleton({ rows = 3, className }: { rows?: number; className?: string }) {
   return (
-    <div className={cn("space-y-4", className)} role="status" aria-busy="true" aria-label="Loading">
+    <div className={cn("space-y-4", className)} role="status" aria-busy="true" aria-label="Loading" data-admin-loading>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {Array.from({ length: 4 }, (_, i) => (
           <Skeleton key={i} className="h-24" />

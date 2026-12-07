@@ -190,7 +190,7 @@ export function StoryPolishPage({
           role="status"
           initial={{ opacity: 0, y: -6 }}
           animate={{ opacity: 1, y: 0, transition: { ...moveSlow, delay: 0.15 } }}
-          className="absolute inset-x-0 -top-7 mx-auto flex w-fit max-w-full items-center gap-2 rounded-full bg-white/95 px-3.5 py-1.5 text-[12.5px] font-medium text-magic-700 shadow-soft ring-1 ring-magic-200 backdrop-blur-sm"
+          className="absolute inset-x-0 -top-7 mx-auto flex w-fit max-w-full items-center gap-2 rounded-full bg-white/95 px-3.5 py-1.5 text-xs font-medium text-magic-700 shadow-soft ring-1 ring-magic-200 backdrop-blur-sm"
         >
           <Sparkles className="size-3.5 shrink-0" aria-hidden />
           <span className="truncate">{label}</span>

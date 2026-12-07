@@ -87,7 +87,7 @@ export default async function ContactPage() {
           <section className="mx-auto grid max-w-6xl items-center gap-12 px-6 pb-16 pt-32 sm:pt-36 lg:grid-cols-[1.25fr_1fr] lg:pb-20">
             <div>
               <p data-rise className="mb-5 inline-flex items-center gap-2 rounded-full border border-brand-200 bg-brand-50/80 px-3.5 py-1 text-xs font-semibold uppercase tracking-[0.16em] text-brand-700">
-                <StorybookSparkle className="size-3.5 text-brand-500" />
+                <StorybookSparkle className="size-3.5 text-brand-600" />
                 Contact {brand}
               </p>
               <h1
@@ -123,7 +123,7 @@ export default async function ContactPage() {
                     key={label}
                     className="inline-flex items-center gap-2 rounded-full border border-ink-900/[0.08] bg-white px-4 py-2 text-sm font-medium text-ink-700 shadow-soft"
                   >
-                    <Icon className="size-4 text-brand-500" />
+                    <Icon className="size-4 text-brand-600" />
                     {label}
                   </li>
                 ))}
@@ -188,8 +188,8 @@ export default async function ContactPage() {
                 <span className="flex size-12 items-center justify-center rounded-2xl bg-brand-50 text-brand-600 ring-1 ring-brand-100">
                   <Clock className="size-6" strokeWidth={1.75} />
                 </span>
-                <h3 className="mt-5 font-display text-xl font-semibold text-ink-900">Friendly human replies</h3>
-                <p className="mt-2 text-[15px] leading-relaxed text-ink-600">
+                <h3 className="mt-5 font-editorial text-xl font-semibold text-ink-900">Friendly human replies</h3>
+                <p className="mt-2 text-base leading-relaxed text-ink-600">
                   We read and answer every message ourselves. Most questions get a reply within
                   2 to 4 hours on business days, and always within 24 hours.
                 </p>
@@ -208,7 +208,7 @@ export default async function ContactPage() {
                     <li key={l.href}>
                       <Link
                         href={l.href}
-                        className="group flex items-center justify-between py-3 text-[15px] font-medium text-ink-700 transition hover:text-brand-600"
+                        className="group flex items-center justify-between py-3 text-base font-medium text-ink-700 transition hover:text-brand-600"
                       >
                         {l.label}
                         <ArrowRight className="size-4 text-ink-300 transition-transform group-hover:translate-x-1 group-hover:text-brand-600" />

@@ -143,7 +143,7 @@ export function StorySurvey({ c, t }: { c: SurveyController; t: SurveyT }) {
     <section
       ref={root}
       aria-label={c.survey.intro}
-      className="relative overflow-hidden rounded-[28px] bg-paper-50 p-5 ring-1 ring-paper-400 sm:p-6"
+      className="relative overflow-hidden rounded-3xl bg-paper-50 p-5 ring-1 ring-paper-400 sm:p-6"
       style={{
         backgroundImage:
           "repeating-linear-gradient(to bottom, transparent 0 39px, color-mix(in srgb, var(--color-info-300) 22%, transparent) 39px 40px)",
@@ -158,7 +158,7 @@ export function StorySurvey({ c, t }: { c: SurveyController; t: SurveyT }) {
           <p className="inline-flex items-center gap-1.5 font-hand text-[22px] leading-none text-brand-600">
             <PenLine className="size-4" /> {t("storyKicker")}
           </p>
-          <p className="mt-1.5 text-[13px] leading-snug text-ink-500">{c.survey.intro}</p>
+          <p className="mt-1.5 text-sm leading-snug text-ink-500">{c.survey.intro}</p>
           {c.reward && (
             <div className="mt-2">
               <RewardPill reward={c.reward} unlocked={false} t={t} />
@@ -221,7 +221,7 @@ export function StorySurvey({ c, t }: { c: SurveyController; t: SurveyT }) {
       <div ref={tray} className="relative mt-4 pl-2">
         {activeQ && (
           <div key={activeQ.id}>
-            <p data-tray-label className="mb-2 text-[11.5px] font-semibold tracking-wide text-ink-400 uppercase">
+            <p data-tray-label className="mb-2 text-xs font-semibold tracking-wide text-ink-400 uppercase">
               {activeQ.prompt}
             </p>
             <div className="flex flex-wrap gap-2">
@@ -232,13 +232,14 @@ export function StorySurvey({ c, t }: { c: SurveyController; t: SurveyT }) {
                     key={o.id}
                     type="button"
                     data-chip
+                    aria-pressed={chosen}
                     onClick={(e) => {
                       pop(e.currentTarget);
                       c.setAnswer({ ...c.answerFor(activeQ.id), optionIds: [o.id], text: "" });
                       moveOn(activeQ.id);
                     }}
                     className={cn(
-                      "rounded-full px-3.5 py-2 text-[13px] font-medium ring-1 ring-inset transition-colors outline-none focus-visible:ring-2 focus-visible:ring-brand-400",
+                      "rounded-full px-3.5 py-2 pointer-coarse:min-h-11 text-sm font-medium ring-1 ring-inset transition-colors outline-none focus-visible:ring-2 focus-visible:ring-brand-400",
                       chosen
                         ? "bg-brand-600 text-white ring-brand-600"
                         : "bg-white text-ink-700 shadow-[0_1px_0_rgba(20,22,58,0.05)] ring-ink-200 hover:-translate-y-px hover:ring-brand-300",
@@ -253,7 +254,7 @@ export function StorySurvey({ c, t }: { c: SurveyController; t: SurveyT }) {
                   type="button"
                   data-chip
                   onClick={() => setTyping(true)}
-                  className="rounded-full border border-dashed border-ink-300 bg-white/60 px-3.5 py-2 text-[13px] font-medium text-ink-500 transition hover:border-brand-300 hover:text-ink-800"
+                  className="rounded-full border border-dashed border-ink-300 bg-white/60 px-3.5 py-2 pointer-coarse:min-h-11 text-sm font-medium text-ink-500 transition hover:border-brand-300 hover:text-ink-800"
                 >
                   {t("somethingElse")}
                 </button>
@@ -276,7 +277,7 @@ export function StorySurvey({ c, t }: { c: SurveyController; t: SurveyT }) {
           </div>
         )}
         {!activeQ && blanks.length > 0 && !allBlanksFilled && (
-          <p data-tray-label className="text-[12px] text-ink-400">{t("storyHint")}</p>
+          <p data-tray-label className="text-xs text-ink-400">{t("storyHint")}</p>
         )}
       </div>
 
@@ -285,7 +286,7 @@ export function StorySurvey({ c, t }: { c: SurveyController; t: SurveyT }) {
           {blanks.length > 0 && <p className="font-hand text-2xl leading-none text-ink-500">{t("storyPs")}</p>}
           {extras.map((q) => (
             <div key={q.id}>
-              <p className="text-[14px] font-medium text-ink-800">
+              <p className="text-sm font-medium text-ink-800">
                 {q.prompt}
                 {q.required && <span className="ml-1 text-brand-500">*</span>}
               </p>
@@ -310,7 +311,6 @@ export function StorySurvey({ c, t }: { c: SurveyController; t: SurveyT }) {
           loading={c.busy}
           disabled={c.busy || !c.canSend}
           onClick={() => void c.send()}
-          className={cn(allBlanksFilled && c.canSend && "shadow-lifted")}
         >
           {t("send")} <Send className="size-3.5" />
         </Button>
@@ -344,7 +344,7 @@ function StoryThanks({ c, t, blanks }: { c: SurveyController; t: SurveyT; blanks
     <div
       ref={root}
       role="status"
-      className="relative overflow-hidden rounded-[28px] bg-paper-50 p-5 ring-1 ring-paper-400 sm:p-6"
+      className="relative overflow-hidden rounded-3xl bg-paper-50 p-5 ring-1 ring-paper-400 sm:p-6"
     >
       <span
         data-end
@@ -360,7 +360,7 @@ function StoryThanks({ c, t, blanks }: { c: SurveyController; t: SurveyT; blanks
         </p>
       </div>
       {words.length > 0 && (
-        <p data-recap className="mt-3 font-editorial text-[15px] text-ink-500">
+        <p data-recap className="mt-3 font-editorial text-base text-ink-500">
           {words.map((w, i) => (
             <span key={i}>
               {i > 0 && " · "}

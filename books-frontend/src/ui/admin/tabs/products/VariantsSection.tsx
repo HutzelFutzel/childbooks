@@ -149,7 +149,7 @@ export function VariantsSection({ product, update }: { product: ProductDefinitio
                   <span>{exclusionLabel(rule)}</span>
                   <button
                     type="button"
-                    className="text-[11px] font-medium text-ink-500 hover:text-ink-800"
+                    className="text-2xs font-medium text-ink-500 hover:text-ink-800"
                     onClick={() => removeExclusion(i)}
                   >
                     Remove
@@ -231,12 +231,12 @@ function SuggestDeltas({
         </label>
       </div>
       {measured === 0 ? (
-        <p className="text-[11px] text-accent-700">
+        <p className="text-2xs text-accent-700">
           No variant costs measured yet. Run <span className="font-medium">Measure cost from the provider</span>{" "}
           on the Pricing tab, then come back.
         </p>
       ) : (
-        <p className="text-[11px] text-ink-500">
+        <p className="text-2xs text-ink-500">
           {measured} variant{measured === 1 ? " has" : "s have"} a measured cost to price from.
         </p>
       )}
@@ -283,7 +283,7 @@ function AxisEditor({
     <div className="space-y-2">
       <div>
         <p className="text-[12px] font-semibold text-ink-800">{def.label}</p>
-        <p className="text-[11px] text-ink-500">{def.hint}</p>
+        <p className="text-2xs text-ink-500">{def.hint}</p>
       </div>
       <div className="space-y-2">
         {options.map((opt) => {
@@ -319,14 +319,14 @@ function AxisEditor({
                     <span className="text-[12px] font-medium text-ink-800">
                       {opt.label}
                       {isBase && (
-                        <span className="ml-1.5 rounded bg-brand-50 px-1 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-brand-700">
+                        <span className="ml-1.5 rounded bg-brand-50 px-1 py-0.5 text-2xs font-semibold uppercase tracking-wide text-brand-700">
                           base
                         </span>
                       )}
                     </span>
-                    <span className="block text-[11px] text-ink-500">{opt.hint}</span>
+                    <span className="block text-2xs text-ink-500">{opt.hint}</span>
                     {unstocked && (
-                      <span className="block text-[11px] font-medium text-danger-700">
+                      <span className="block text-2xs font-medium text-danger-700">
                         The printer doesn&apos;t stock this for this binding — turn it off.
                       </span>
                     )}
@@ -336,7 +336,7 @@ function AxisEditor({
                   <div className="space-y-1 pl-6">
                     <div className="flex flex-wrap gap-x-3 gap-y-1.5">
                       {currencies.map((currency) => (
-                        <span key={currency} className="flex items-center gap-1 text-[11px] text-ink-500">
+                        <span key={currency} className="flex items-center gap-1 text-2xs text-ink-500">
                           <span className="w-8 font-medium text-ink-600">{currency}</span>
                           <input
                             type="number"
@@ -350,7 +350,7 @@ function AxisEditor({
                               onDelta(opt.value, currency, "perCopy", raw === "" ? 0 : Number(raw));
                             }}
                           />
-                          <span className="text-[10px] text-ink-400">/copy</span>
+                          <span className="text-2xs text-ink-400">/copy</span>
                           {costly && (
                             <>
                               <input
@@ -365,13 +365,13 @@ function AxisEditor({
                                   onDelta(opt.value, currency, "perPage", raw === "" ? 0 : Number(raw));
                                 }}
                               />
-                              <span className="text-[10px] text-ink-400">/page</span>
+                              <span className="text-2xs text-ink-400">/page</span>
                             </>
                           )}
                         </span>
                       ))}
                     </div>
-                    <p className="text-[10px] leading-snug text-ink-400">
+                    <p className="text-2xs leading-snug text-ink-400">
                       {costly
                         ? "Added to the page-tier price versus the base variant. This option changes what a page costs to print, so price it per page — a flat amount would earn on a short book and lose on a long one. Measure costs, then use Suggest to fill these in."
                         : "Added to the page-tier price versus the base variant. This option costs the same to produce at any length, so any charge here is positioning, not cost recovery."}

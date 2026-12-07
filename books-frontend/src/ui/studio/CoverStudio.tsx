@@ -364,7 +364,7 @@ export function CoverToolsPanel({
           <div className="flex items-start gap-2">
             <RefreshCw className="mt-0.5 size-3.5 shrink-0 text-accent-700" />
             <div className="min-w-0 flex-1 space-y-2">
-              <p className="text-[11px] leading-relaxed text-accent-800">
+              <p className="text-xs leading-relaxed text-accent-800">
                 Title is now <span className="font-semibold">“{frontDrift.current.title || "—"}”</span>{" "}
                 but the art still shows{" "}
                 <span className="font-semibold">“{frontDrift.baked.title || "—"}”</span>.
@@ -448,7 +448,7 @@ export function CoverToolsPanel({
             placeholder="Ava under a glowing moon; warm night colors; curious, not scared"
           />
         </Field>
-        <p className="text-[11px] leading-snug text-ink-400">
+        <p className="text-xs leading-snug text-ink-400">
           Describe the cover moment — who, where, the mood. Skip “generate an
           image of…” or style instructions.
         </p>
@@ -466,7 +466,7 @@ export function CoverToolsPanel({
                 <p className="text-xs font-medium text-ink-700">
                   Paint title into illustration
                 </p>
-                <p className="text-[11px] text-ink-400">
+                <p className="text-xs text-ink-400">
                   Otherwise the title stays editable
                 </p>
               </div>
@@ -481,7 +481,7 @@ export function CoverToolsPanel({
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-xs font-medium text-ink-700">Continue scene onto back</p>
-            <p className="text-[11px] text-ink-400">Creates one connected cover scene</p>
+            <p className="text-xs text-ink-400">Creates one connected cover scene</p>
           </div>
           <Toggle checked={wrap} onChange={setWrap} label="Continue the front scene onto the back" />
         </div>
@@ -547,7 +547,7 @@ function CoverCreationStart({
   return (
     <div className="space-y-4 p-4">
       <div>
-        <p className="text-[11px] font-semibold uppercase tracking-wide text-brand-600">
+        <p className="text-xs font-semibold uppercase tracking-wide text-brand-600">
           Create front &amp; back covers
         </p>
         <h3 className="mt-1 line-clamp-2 text-lg font-semibold leading-tight text-ink-900">
@@ -564,7 +564,7 @@ function CoverCreationStart({
         </span>
         <div>
           <p className="text-sm font-semibold text-ink-800">One wraparound illustration</p>
-          <p className="mt-0.5 text-[11px] leading-relaxed text-ink-500">
+          <p className="mt-0.5 text-xs leading-relaxed text-ink-500">
             The back continues naturally from the front for a polished, cohesive book cover.
           </p>
         </div>

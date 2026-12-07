@@ -113,7 +113,7 @@ export function SparksTab() {
           <NumberField label="Markup" value={draft.markupMultiplier} step="0.1" suffix="×" onChange={(n) => set({ markupMultiplier: n })} />
           <NumberField label="Negative buffer" value={draft.maxNegativeSparks} step="1" suffix="✦" onChange={(n) => set({ maxNegativeSparks: n })} />
         </Grid>
-        <p className="text-[11px] text-ink-400">
+        <p className="text-2xs text-ink-400">
           The negative buffer lets an in-flight render finish even if its real cost lands above the
           estimate — never fail a book mid-generation. The user tops up before the next action.
         </p>
@@ -140,7 +140,7 @@ export function SparksTab() {
             onChange={(n) => set({ grants: { ...draft.grants, verifyBonusSparks: n } })}
           />
         </Grid>
-        <p className="text-[11px] text-ink-400">
+        <p className="text-2xs text-ink-400">
           Free Sparks are granted as a ladder: guests get a taste before signing up, creating an
           account adds the signup bonus, and verifying the email unlocks the rest. Each rung is
           one-time per user; guest grants are additionally rate-limited per IP.
@@ -219,7 +219,7 @@ export function SparksTab() {
             onChange={(n) => set({ printPrep: { ...draft.printPrep, usdPerImage: n } })}
           />
         </Grid>
-        <p className="text-[11px] text-ink-400">
+        <p className="text-2xs text-ink-400">
           Goes through the same markup as provider cost: ≈{" "}
           {draft.sparkValueUsd > 0
             ? `${((draft.printPrep.usdPerImage * draft.markupMultiplier) / draft.sparkValueUsd).toFixed(2)} ✦`

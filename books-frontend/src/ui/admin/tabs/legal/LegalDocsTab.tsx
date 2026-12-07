@@ -31,6 +31,8 @@ import {
 } from "../../../../core/config/legal";
 import { Grid, Section, TextField } from "../products/parts";
 import { LegalTextEditor } from "./LegalTextEditor";
+import { useUnsavedChanges } from "../../unsavedChanges";
+import { adminConfirm } from "../../ConfirmDialog";
 
 const ROLE_OPTIONS: { value: string; label: string }[] = [
   { value: "", label: "None (extra document)" },
@@ -80,7 +82,7 @@ function statusOf(config: LegalConfig, link: LegalLink | undefined): Status {
 
 function StatusBadge({ status }: { status: Status }) {
   return (
-    <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${status.className}`}>{status.label}</span>
+    <span className={`rounded-full px-2 py-0.5 text-2xs font-semibold ${status.className}`}>{status.label}</span>
   );
 }
 
@@ -106,6 +108,7 @@ export function LegalDocsTab() {
 
   const [draft, setDraft] = useState<LegalConfig>(stored);
   const [dirty, setDirty] = useState(false);
+  useUnsavedChanges(dirty, { save: () => onSave() });
   const [saving, setSaving] = useState(false);
   const [notifying, setNotifying] = useState<string | null>(null);
   const [openEditor, setOpenEditor] = useState<string | null>(null);
@@ -154,12 +157,10 @@ export function LegalDocsTab() {
 
   const addBlank = () => patchDraft((d) => ({ ...d, links: [...d.links, blankLegalLink()] }));
 
-  const remove = (link: LegalLink) => {
+  const remove = async (link: LegalLink) => {
     if (
       storedById.get(link.id)?.localesWithText.length &&
-      !window.confirm(
-        `Remove "${link.label}"? Its pasted texts and archive are kept, and come back if you re-add the same document.`,
-      )
+      !(await adminConfirm({ message: `Remove "${link.label}"? Its pasted texts and archive are kept, and come back if you re-add the same document.`, confirmLabel: "Remove", danger: true }))
     )
       return;
     patchDraft((d) => ({ ...d, links: d.links.filter((l) => l.id !== link.id) }));
@@ -184,9 +185,7 @@ export function LegalDocsTab() {
       return;
     }
     if (
-      !window.confirm(
-        `Email ALL users about the updated "${label}"? This sends the "Policy update" email once per user for the current version.`,
-      )
+      !(await adminConfirm({ message: `Email ALL users about the updated "${label}"? This sends the "Policy update" email once per user for the current version.`, confirmLabel: "Send emails", danger: true }))
     )
       return;
     setNotifying(role);
@@ -283,13 +282,13 @@ export function LegalDocsTab() {
             return (
               <li key={entry.role} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
                 <span
-                  className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ring-1 ring-inset ${NEED_STYLE[entry.need]}`}
+                  className={`rounded-full px-2 py-0.5 text-2xs font-semibold uppercase tracking-wide ring-1 ring-inset ${NEED_STYLE[entry.need]}`}
                 >
                   {entry.need}
                 </span>
                 <span className="text-sm font-medium text-ink-800">{entry.label}</span>
                 {entry.region !== "all" && (
-                  <span className="text-[11px] font-semibold text-ink-400">{entry.region.toUpperCase()}</span>
+                  <span className="text-2xs font-semibold text-ink-400">{entry.region.toUpperCase()}</span>
                 )}
                 <StatusBadge status={link ? statusFor(link) : statusOf(draft, undefined)} />
                 <span className="basis-full text-xs text-ink-500 sm:basis-auto sm:flex-1">{entry.why}</span>

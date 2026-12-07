@@ -31,7 +31,7 @@ export function CloseButton({
       aria-label={label}
       title={label}
       className={cn(
-        "-mt-1 -mr-1 flex size-8 shrink-0 items-center justify-center rounded-full transition outline-none focus-visible:ring-2",
+        "-mt-1 -mr-1 flex size-8 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-full transition outline-none focus-visible:ring-2",
         tone === "paper"
           ? "text-ink-300 hover:bg-ink-900/5 hover:text-ink-600 focus-visible:ring-brand-300"
           : "text-white/40 hover:bg-white/10 hover:text-white focus-visible:ring-accent-300",
@@ -67,7 +67,7 @@ export function SkippedLine({ c, t }: { c: SurveyController; t: SurveyT }) {
       <button
         type="button"
         onClick={c.neverAgain}
-        className="text-xs font-medium text-ink-500 underline decoration-ink-200 underline-offset-2 transition hover:text-ink-700"
+        className="text-xs font-medium text-ink-500 underline pointer-coarse:min-h-11 decoration-ink-200 underline-offset-2 transition hover:text-ink-700"
       >
         {t("neverAgain")}
       </button>
@@ -84,7 +84,7 @@ export function NeverAgainLink({ c, t, tone = "paper" }: { c: SurveyController; 
       onClick={c.neverAgain}
       disabled={c.busy}
       className={cn(
-        "text-[11.5px] underline underline-offset-2 transition",
+        "text-xs underline underline-offset-2 transition pointer-coarse:min-h-11",
         tone === "paper"
           ? "text-ink-400 decoration-ink-200 hover:text-ink-600"
           : "text-white/45 decoration-white/20 hover:text-white/80",
@@ -134,7 +134,7 @@ export function RewardPill({
     <span
       data-reward
       className={cn(
-        "inline-flex max-w-full items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-semibold",
+        "inline-flex max-w-full items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold",
         tone === "paper"
           ? "bg-success-50 text-success-800 ring-1 ring-success-200 ring-inset"
           : unlocked
@@ -143,7 +143,7 @@ export function RewardPill({
       )}
     >
       <Icon className="size-3.5 shrink-0" />
-      {tone === "night" && !unlocked && <span className="font-medium opacity-70">{t("sparksUnlock")} ·</span>}
+      {tone === "night" && !unlocked && <span className="hidden shrink-0 font-medium opacity-70 sm:inline">{t("sparksUnlock")} ·</span>}
       {unlocked && <span className="font-medium opacity-70">{t("rewardEarned")} ·</span>}
       <span className="truncate">{reward}</span>
     </span>

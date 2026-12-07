@@ -40,19 +40,19 @@ export function BlankPagesTile({ horizontal = false }: { horizontal?: boolean })
         horizontal && "w-44 shrink-0",
       )}
     >
-      <p className="text-[11px] font-semibold text-ink-700">
+      <p className="text-xs font-semibold text-ink-700">
         {plan.blank === 1 ? "1 blank page" : `${plan.blank} blank pages`}
         <span className="font-normal text-ink-500"> · added automatically</span>
       </p>
-      <p className="mt-0.5 text-[11px] tabular-nums text-ink-600">
+      <p className="mt-0.5 text-xs tabular-nums text-ink-600">
         {plan.story} + {plan.blank} blank = {plan.printed} printed pages
       </p>
-      <p className="mt-1 text-[10px] leading-snug text-ink-500">{detail}</p>
+      <p className="mt-1 text-xs leading-snug text-ink-500">{detail}</p>
       <Popover
         align="start"
         side="top"
         trigger={
-          <span className="mt-1.5 inline-flex min-h-8 items-center gap-1.5 rounded-md bg-white px-2 text-[11px] font-medium text-brand-700 shadow-sm ring-1 ring-inset ring-ink-200 transition hover:bg-brand-50">
+          <span className="mt-1.5 inline-flex min-h-8 items-center gap-1.5 rounded-md bg-white px-2 text-xs font-medium text-brand-700 shadow-sm ring-1 ring-inset ring-ink-200 transition hover:bg-brand-50">
             <FilePlus2 className="size-3.5" /> Use this page
           </span>
         }
@@ -60,7 +60,7 @@ export function BlankPagesTile({ horizontal = false }: { horizontal?: boolean })
       >
         {(close) => (
           <div className="space-y-0.5">
-            <p className="px-2 pb-1 pt-0.5 text-[10px] text-ink-500">
+            <p className="px-2 pb-1 pt-0.5 text-xs text-ink-500">
               Turn a spare page into something. You can edit it afterwards.
             </p>
             {templates.map((t) => (
@@ -74,7 +74,7 @@ export function BlankPagesTile({ horizontal = false }: { horizontal?: boolean })
                 className="flex min-h-9 w-full items-center justify-between gap-2 rounded-lg px-2 text-left text-xs font-medium text-ink-700 transition hover:bg-ink-50"
               >
                 {t.label}
-                <span className="text-[10px] font-normal text-ink-400">
+                <span className="text-xs font-normal text-ink-400">
                   {t.position === "front" ? "at the start" : "at the end"}
                 </span>
               </button>

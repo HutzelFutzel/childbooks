@@ -144,7 +144,7 @@ export function JourneyStrip({
               </span>
               <span
                 className={cn(
-                  "truncate text-[11px] leading-none tracking-tight transition-colors duration-500",
+                  "truncate text-xs leading-none tracking-tight transition-colors duration-500",
                   now ? "font-display font-semibold text-ink-900" : done ? "text-ink-600" : "text-ink-400",
                 )}
               >

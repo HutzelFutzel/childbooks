@@ -34,7 +34,7 @@ export function ToolbarSlider({
 
   return (
     <div className="space-y-1.5">
-      <div className="flex items-center justify-between gap-2 text-[11px] text-ink-500">
+      <div className="flex items-center justify-between gap-2 text-xs text-ink-500">
         <span>{label}</span>
         {format && (
           <span className="tabular-nums text-ink-400">{format(local)}</span>

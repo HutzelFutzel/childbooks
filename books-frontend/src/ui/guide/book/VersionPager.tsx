@@ -42,7 +42,7 @@ export function VersionPager({
       <Step label={t("earlierPicture")} disabled={!earlier} onClick={() => void stepPicture(target, -1)}>
         <ChevronLeft className="size-3.5" />
       </Step>
-      <span className="min-w-8 text-center text-[11px] font-medium tabular-nums" aria-hidden>
+      <span className="min-w-8 text-center text-xs font-medium tabular-nums" aria-hidden>
         {history.at + 1} / {history.count}
       </span>
       <Step label={t("laterPicture")} disabled={!later} onClick={() => void stepPicture(target, 1)}>

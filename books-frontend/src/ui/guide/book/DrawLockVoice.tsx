@@ -66,7 +66,7 @@ export function DrawLockNote({ reason, className }: { reason: DrawLockReason | n
     <p
       role="status"
       className={cn(
-        "flex items-start gap-1.5 rounded-md bg-magic-50 px-2 py-1.5 text-[11px] leading-snug text-magic-800 ring-1 ring-inset ring-magic-200",
+        "flex items-start gap-1.5 rounded-md bg-magic-50 px-2 py-1.5 text-xs leading-snug text-magic-800 ring-1 ring-inset ring-magic-200",
         className,
       )}
     >

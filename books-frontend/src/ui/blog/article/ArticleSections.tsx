@@ -40,7 +40,7 @@ export function Takeaways({ items }: { items: string[] }) {
       <ul className="mt-4 list-none space-y-3 p-0">
         {items.map((item) => (
           <li key={item} className="flex gap-3 text-[17px] leading-relaxed text-ink-800">
-            <svg viewBox="0 0 24 24" aria-hidden className="mt-1 size-5 shrink-0 text-brand-500">
+            <svg viewBox="0 0 24 24" aria-hidden className="mt-1 size-5 shrink-0 text-brand-600">
               <path
                 d="M3.5 12.5c2.2 1.6 4 3.6 5.4 6 2.8-5.6 6.6-10 11.6-13.6"
                 fill="none"
@@ -70,7 +70,7 @@ export function InlineToc({ items }: { items: { id: string; label: string }[] })
         <ol className="mt-2 list-none space-y-1.5 p-0 pb-1">
           {items.map((item) => (
             <li key={item.id}>
-              <a href={`#${item.id}`} className="text-[15px] text-ink-600 underline-offset-2 hover:text-ink-900 hover:underline">
+              <a href={`#${item.id}`} className="text-base text-ink-600 underline-offset-2 hover:text-ink-900 hover:underline">
                 {item.label}
               </a>
             </li>
@@ -125,7 +125,7 @@ export function Sources({ items }: { items: BlogSource[] }) {
       >
         Sources
       </h2>
-      <ol className="mt-4 list-decimal space-y-2 pl-6 text-[15px] leading-relaxed text-ink-600 marker:text-ink-400">
+      <ol className="mt-4 list-decimal space-y-2 pl-6 text-base leading-relaxed text-ink-600 marker:text-ink-400">
         {items.map((s) => (
           <li key={s.url} className="pl-1">
             <a
@@ -172,7 +172,7 @@ export function AuthorCard({
       <div>
         <p className="text-sm text-ink-500">Written by</p>
         <p className="font-editorial text-lg font-semibold text-ink-900">{author.name}</p>
-        {author.bio && <p className="mt-1 max-w-xl text-[15px] leading-relaxed text-ink-600">{author.bio}</p>}
+        {author.bio && <p className="mt-1 max-w-xl text-base leading-relaxed text-ink-600">{author.bio}</p>}
         <p className="mt-3 text-xs text-ink-500">
           Published <time dateTime={new Date(publishedAt).toISOString()}>{formatPostDate(publishedAt)}</time>
           {updated && (

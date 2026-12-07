@@ -196,7 +196,9 @@ export function BlogBoard({ posts, topics, colors, initialTopic, title }: BlogBo
               data-flip-item
               data-flip-id={`post:${post.slug}`}
               className={cn(
-                variant === "feature" && "sm:col-span-2 lg:row-span-2",
+                variant === "feature" && "sm:col-span-2",
+                // Only the big photo is tall enough to fill two rows.
+                variant === "feature" && post.coverImage?.imageUrl && "lg:row-span-2",
                 !visible.has(post.slug) && "hidden",
               )}
             >

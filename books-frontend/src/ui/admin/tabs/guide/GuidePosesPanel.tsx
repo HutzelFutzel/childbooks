@@ -70,7 +70,7 @@ export function GuidePosesSection({ readOnly, guideName }: { readOnly: boolean; 
                   setPreview(pose);
                 }}
                 className={cn(
-                  "rounded-full px-2.5 py-1 text-[11px] font-medium transition",
+                  "rounded-full px-2.5 py-1 text-2xs font-medium transition",
                   pose === preview ? "bg-ink-900 text-white" : "bg-white text-ink-600 ring-1 ring-ink-200 hover:bg-ink-50",
                 )}
               >
@@ -87,7 +87,7 @@ export function GuidePosesSection({ readOnly, guideName }: { readOnly: boolean; 
             {playing ? "Pause" : "Play all states"}
           </Button>
           {!hasPoses && (
-            <span className="rounded-full bg-accent-50 px-2 py-0.5 text-[10px] font-medium text-accent-800">
+            <span className="rounded-full bg-accent-50 px-2 py-0.5 text-2xs font-medium text-accent-800">
               Placeholder: avatar with animated props
             </span>
           )}
@@ -106,7 +106,7 @@ export function GuidePosesSection({ readOnly, guideName }: { readOnly: boolean; 
           </ul>
           <details className="group rounded-lg bg-ink-50 px-3 py-2">
             <summary className="cursor-pointer text-xs font-medium text-ink-700">Animated loops (optional)</summary>
-            <ul className="mt-2 space-y-1 text-[11px] leading-relaxed text-ink-600">
+            <ul className="mt-2 space-y-1 text-2xs leading-relaxed text-ink-600">
               {GUIDE_POSE_MOTION_SPEC.map((rule) => (
                 <li key={rule} className="flex gap-2">
                   <Check className="mt-0.5 size-3 shrink-0 text-success-600" aria-hidden />
@@ -117,7 +117,7 @@ export function GuidePosesSection({ readOnly, guideName }: { readOnly: boolean; 
           </details>
           <details className="group rounded-lg bg-ink-50 px-3 py-2">
             <summary className="cursor-pointer text-xs font-medium text-ink-700">Shared prompt rules</summary>
-            <pre className="mt-2 whitespace-pre-wrap text-[11px] leading-relaxed text-ink-600">{GUIDE_POSE_BASE_PROMPT}</pre>
+            <pre className="mt-2 whitespace-pre-wrap text-2xs leading-relaxed text-ink-600">{GUIDE_POSE_BASE_PROMPT}</pre>
           </details>
           <ImpactNote>
             Generate the idle pose first, then attach it as the reference for every other pose so size, scarf and
@@ -229,7 +229,7 @@ function PoseCard({
           // eslint-disable-next-line @next/next/no-img-element
           <img src={url} alt="" className="absolute inset-0 size-full object-contain" />
         ) : (
-          <span className="absolute inset-0 flex items-center justify-center text-[11px] text-ink-400">
+          <span className="absolute inset-0 flex items-center justify-center text-2xs text-ink-400">
             {fallback ? "Uses the idle pose" : "Placeholder"}
           </span>
         )}
@@ -246,14 +246,14 @@ function PoseCard({
           <p className="text-sm font-semibold text-ink-900">{meta.label}</p>
           <span
             className={cn(
-              "rounded-full px-2 py-0.5 text-[10px] font-medium",
+              "rounded-full px-2 py-0.5 text-2xs font-medium",
               url ? "bg-success-50 text-success-700" : "bg-accent-50 text-accent-800",
             )}
           >
             {url ? "Uploaded" : fallback ? "Idle stands in" : "Placeholder"}
           </span>
         </div>
-        <p className="mt-0.5 text-[11px] leading-snug text-ink-500">{meta.when}</p>
+        <p className="mt-0.5 text-2xs leading-snug text-ink-500">{meta.when}</p>
       </div>
       <div className="mt-auto flex flex-wrap gap-1.5">
         {!readOnly && (
@@ -388,7 +388,7 @@ function MotionRow({
       </span>
       <div className="min-w-0 flex-1">
         <p className="text-xs font-medium text-ink-800">Animated loop</p>
-        <p className="text-[11px] leading-snug text-ink-500">{url ? "Plays at medium sizes and up" : "Optional · the still pose is used"}</p>
+        <p className="text-2xs leading-snug text-ink-500">{url ? "Plays at medium sizes and up" : "Optional · the still pose is used"}</p>
       </div>
       <div className="flex shrink-0 gap-1">
         {!readOnly && (

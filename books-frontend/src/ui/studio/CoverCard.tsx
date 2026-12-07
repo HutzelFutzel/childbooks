@@ -159,7 +159,7 @@ function CoverCardBody({ coverId, spec }: { coverId: string; spec: CoverSpec }) 
       )}
 
       {drift ? (
-        <p className="rounded-md bg-accent-50 px-2 py-1 text-[11px] leading-snug text-accent-800 ring-1 ring-inset ring-accent-200" role="status">
+        <p className="rounded-md bg-accent-50 px-2 py-1 text-xs leading-snug text-accent-800 ring-1 ring-inset ring-accent-200" role="status">
           The picture shows “{drift.baked.title || "—"}”, painted in. Draw it again to match the new words.
         </p>
       ) : null}
@@ -184,7 +184,7 @@ function CoverCardBody({ coverId, spec }: { coverId: string; spec: CoverSpec }) 
       <div className="space-y-1.5">
         <p className="text-xs font-medium text-ink-600">Who's here</p>
         {people.length === 0 ? (
-          <p className="text-[11px] leading-snug text-ink-400">Nobody is in the book yet.</p>
+          <p className="text-xs leading-snug text-ink-400">Nobody is in the book yet.</p>
         ) : (
           <div className="flex flex-wrap gap-1.5">
             {people.map((anchor) => (
@@ -210,7 +210,7 @@ function CoverCardBody({ coverId, spec }: { coverId: string; spec: CoverSpec }) 
 
       <div className="space-y-2 border-t border-ink-100 pt-4">
         {drawn && illo.isStale ? (
-          <p className="rounded-md bg-accent-50 px-2 py-1 text-[11px] leading-snug text-accent-800 ring-1 ring-inset ring-accent-200" role="status">
+          <p className="rounded-md bg-accent-50 px-2 py-1 text-xs leading-snug text-accent-800 ring-1 ring-inset ring-accent-200" role="status">
             Someone or somewhere on this cover has changed since it was drawn.
           </p>
         ) : null}
@@ -226,7 +226,7 @@ function CoverCardBody({ coverId, spec }: { coverId: string; spec: CoverSpec }) 
                 placeholder="Arthur's hat is red, or: a new picture at night"
               />
             </Field>
-            <p className="text-[11px] leading-snug text-ink-400">
+            <p className="text-xs leading-snug text-ink-400">
               {change
                 ? "Changes the picture you have. The rest stays as it is."
                 : "Leave it empty to draw this cover again from its description."}
@@ -238,7 +238,7 @@ function CoverCardBody({ coverId, spec }: { coverId: string; spec: CoverSpec }) 
           {!drawn ? "Draw the cover" : keepsPicture ? "Change the picture" : "Draw a new picture"}
           <SparkEstimateCost range={range} action="coverIllustration" />
         </Button>
-        <p className="text-[11px] leading-snug text-ink-400">Nothing is drawn until you tap. The price is on the button.</p>
+        <p className="text-xs leading-snug text-ink-400">Nothing is drawn until you tap. The price is on the button.</p>
       </div>
 
       <details className="rounded-xl border border-ink-100 bg-ink-50/40 px-3 py-2">

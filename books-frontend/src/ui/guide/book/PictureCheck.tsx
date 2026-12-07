@@ -18,6 +18,7 @@ import { getCursor } from "../../../core/versioning";
 import { useJobsStore } from "../../../state/jobsStore";
 import { cn } from "../../lib/cn";
 import { useGuideT } from "../intl";
+import { Button } from "../../components/Button";
 
 function versionCount(project: Project, unitId: string): number {
   return Object.keys(project.illustrations?.[unitId]?.nodes ?? {}).length;
@@ -91,22 +92,22 @@ export function PictureCheck({
       )}
     >
       <span className="mr-1 whitespace-nowrap">{t("pictureCheck")}</span>
-      <button
+      <Button
         type="button"
         onClick={onFine}
-        className="inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-ink-600 transition hover:bg-ink-50 hover:text-ink-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-500"
+        variant="ghost" size="xs"
       >
         <Check className="size-3.5" aria-hidden />
         {t("pictureCheckYes")}
-      </button>
-      <button
+      </Button>
+      <Button
         type="button"
         onClick={onWrong}
-        className="inline-flex h-7 items-center gap-1 rounded-full bg-ink-900 px-2.5 text-white transition hover:bg-ink-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-500"
+        variant="dark" size="xs"
       >
         <MessageSquareWarning className="size-3.5" aria-hidden />
         {t("pictureCheckFix")}
-      </button>
+      </Button>
     </div>
   );
 }

@@ -84,7 +84,7 @@ function PanelShell({
         </span>
         <div className="min-w-0 flex-1 leading-tight">
           <p className="truncate text-sm font-semibold text-ink-800">{title}</p>
-          {subtitle && <p className="truncate text-[11px] text-ink-400">{subtitle}</p>}
+          {subtitle && <p className="truncate text-xs text-ink-400">{subtitle}</p>}
         </div>
         <button
           type="button"
@@ -295,7 +295,7 @@ function ArtworkSectionTabs({
           aria-selected={active === section.id}
           onClick={() => onChange(section.id)}
           className={cn(
-            "relative min-h-10 px-1 text-[11px] font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-400",
+            "relative min-h-10 px-1 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-400",
             active === section.id ? "text-brand-700" : "text-ink-400 hover:text-ink-700",
           )}
         >
@@ -363,7 +363,7 @@ function ArrangePanel({ pages }: { pages: ArrangePageRef[] }) {
   const multi = pages.length > 1;
   return (
     <div className="space-y-4">
-      <p className="px-0.5 text-[11px] leading-snug text-ink-400">
+      <p className="px-0.5 text-xs leading-snug text-ink-400">
         Top of each list is in front.
         {multi ? " Reorder within a page — not across pages." : " Drag to reorder."}
       </p>
@@ -467,7 +467,7 @@ function PageLayerSection({
       )}
 
       {rows.length === 0 ? (
-        <p className="px-1 text-[11px] leading-relaxed text-ink-400">Nothing on this page yet.</p>
+        <p className="px-1 text-xs leading-relaxed text-ink-400">Nothing on this page yet.</p>
       ) : (
         <>
           {selectedId && selectedIdx >= 0 && (
@@ -534,7 +534,7 @@ function PageLayerSection({
                   <span className="min-w-0 flex-1 truncate">
                     {row.label}
                     {row.pageArt && (
-                      <span className="ml-1.5 text-[10px] font-medium uppercase tracking-wide text-ink-400">
+                      <span className="ml-1.5 text-xs font-medium uppercase tracking-wide text-ink-400">
                         Art
                       </span>
                     )}

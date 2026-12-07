@@ -96,7 +96,7 @@ export function ContentsSheet({
       aria-label="Site contents"
       inert={!open}
       style={{ paddingTop: topOffset }}
-      className="fixed inset-0 opacity-0 [clip-path:inset(0_0_100%_0)] z-40 overflow-y-auto overscroll-contain bg-canvas lg:hidden"
+      className="fixed inset-0 opacity-0 [clip-path:inset(0_0_100%_0)] z-[46] overflow-y-auto overscroll-contain bg-canvas lg:hidden"
     >
       {/* Faint paper grain: a soft coral wash in the corner */}
       <div
@@ -107,7 +107,7 @@ export function ContentsSheet({
       <div className="relative mx-auto flex min-h-full max-w-xl flex-col px-6 pt-8 pb-[max(2rem,env(safe-area-inset-bottom))] sm:px-8">
         <p
           data-toc-entry
-          className="font-display text-[11px] font-semibold uppercase tracking-[0.16em] text-ink-400"
+          className="font-display text-xs font-semibold uppercase tracking-[0.16em] text-ink-400"
         >
           Contents
         </p>
@@ -124,7 +124,7 @@ export function ContentsSheet({
                     aria-current={active ? (item.section ? "location" : "page") : undefined}
                     className="group flex items-baseline gap-3 rounded-lg py-3.5 text-ink-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900"
                   >
-                    <span className="w-6 shrink-0 font-display text-xs font-semibold tabular-nums text-ink-300 transition-colors group-hover:text-brand-600">
+                    <span className="w-6 shrink-0 font-display text-xs font-semibold tabular-nums text-ink-400 transition-colors group-hover:text-brand-600">
                       {String(i + 1).padStart(2, "0")}
                     </span>
                     <span
@@ -160,7 +160,7 @@ export function ContentsSheet({
               key={item.href}
               href={item.href}
               onClick={handleItem(item)}
-              className="inline-flex min-h-11 items-center font-display text-[15px] font-medium text-ink-600 transition-colors hover:text-ink-900 focus-visible:outline-2 focus-visible:outline-ink-900"
+              className="inline-flex min-h-11 items-center font-display text-base font-medium text-ink-600 transition-colors hover:text-ink-900 focus-visible:outline-2 focus-visible:outline-ink-900"
             >
               {item.label}
             </Link>

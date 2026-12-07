@@ -236,7 +236,7 @@ export function EditableImage({
         />
       ) : (
         <div className="flex size-full flex-col items-center justify-center gap-2 bg-brand-50/60 bg-grid p-6 text-center">
-          <span className="flex size-10 items-center justify-center rounded-xl bg-white/80 text-brand-500 shadow-soft">
+          <span className="flex size-10 items-center justify-center rounded-xl bg-white/80 text-brand-600 shadow-soft">
             <ImageIcon className="size-5" />
           </span>
           <span className="text-sm font-semibold text-brand-700">{resolvedLabel}</span>
@@ -290,7 +290,7 @@ export function EditableImage({
               <X className="size-4.5 stroke-[2.5]" />
             </button>
           </div>
-          <span className="rounded-full bg-black/60 px-2 py-0.5 text-[11px] font-semibold text-white drop-shadow">
+          <span className="rounded-full bg-black/60 px-2 py-0.5 text-xs font-semibold text-white drop-shadow">
             {busy ? "Uploading…" : "Save photo?"}
           </span>
         </div>

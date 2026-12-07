@@ -65,7 +65,7 @@ function meta(path: string) {
 function MetaHint({ path }: { path: string }) {
   const info = meta(path);
   return (
-    <div className="space-y-1 text-[11px] leading-relaxed text-ink-500">
+    <div className="space-y-1 text-2xs leading-relaxed text-ink-500">
       {info.effect && <p>{info.effect}</p>}
       {info.appearsIn && (
         <p>
@@ -143,7 +143,7 @@ function NumberSetting({
           if (Number.isFinite(parsed)) onChange(Math.min(range.max, Math.max(range.min, parsed)));
         }}
       />
-      <p className="text-[11px] text-ink-400">
+      <p className="text-2xs text-ink-400">
         Allowed: {range.min}–{range.max}
       </p>
     </Setting>
@@ -388,7 +388,7 @@ export function GuideSkillsPanel({ agent, onChange, readOnly }: PanelProps) {
                 </div>
               )}
             <div className="overflow-hidden rounded-xl bg-white ring-1 ring-ink-100">
-              <div className="grid grid-cols-[1fr_5rem_7rem] gap-4 border-b border-ink-100 px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-ink-400">
+              <div className="grid grid-cols-[1fr_5rem_7rem] gap-4 border-b border-ink-100 px-4 py-2 text-2xs font-semibold uppercase tracking-wide text-ink-400">
                 <span>{AREA_LABELS[area]}</span>
                 <span>On</span>
                 <span>Always confirm</span>
@@ -409,39 +409,39 @@ export function GuideSkillsPanel({ agent, onChange, readOnly }: PanelProps) {
                       <div className="flex flex-wrap items-center gap-1.5">
                         <p className="text-sm font-semibold text-ink-900">{skillName(id)}</p>
                         {def.paid && (
-                          <span className="rounded-full bg-accent-50 px-2 py-0.5 text-[10px] font-semibold text-accent-800">
+                          <span className="rounded-full bg-accent-50 px-2 py-0.5 text-2xs font-semibold text-accent-800">
                             Uses Sparks, always a button
                           </span>
                         )}
                         {def.alwaysConfirm && (
-                          <span className="rounded-full bg-ink-100 px-2 py-0.5 text-[10px] font-semibold text-ink-600">
+                          <span className="rounded-full bg-ink-100 px-2 py-0.5 text-2xs font-semibold text-ink-600">
                             Always confirms
                           </span>
                         )}
                         {def.impact && !def.alwaysConfirm && (
-                          <span className="rounded-full bg-ink-100 px-2 py-0.5 text-[10px] font-semibold text-ink-600">
+                          <span className="rounded-full bg-ink-100 px-2 py-0.5 text-2xs font-semibold text-ink-600">
                             Confirms when it would remove something
                           </span>
                         )}
                         {stageOf(id) === "after" && !def.paid && (
-                          <span className="rounded-full bg-success-50 px-2 py-0.5 text-[10px] font-semibold text-success-800">
+                          <span className="rounded-full bg-success-50 px-2 py-0.5 text-2xs font-semibold text-success-800">
                             Free, nothing is redrawn
                           </span>
                         )}
                         {def.aimsAtPages && (
-                          <span className="rounded-full bg-ink-100 px-2 py-0.5 text-[10px] font-semibold text-ink-600">
+                          <span className="rounded-full bg-ink-100 px-2 py-0.5 text-2xs font-semibold text-ink-600">
                             Understands “page 18”
                           </span>
                         )}
                       </div>
                       <p className="text-xs leading-relaxed text-ink-600">{def.help}</p>
                       {def.examples[0] && (
-                        <p className="text-[11px] text-ink-400">
+                        <p className="text-2xs text-ink-400">
                           Parents say: “{def.examples.slice(0, 2).join("”, “")}”
                         </p>
                       )}
                       {def.requires.length > 0 && (
-                        <p className="text-[11px] text-ink-400">
+                        <p className="text-2xs text-ink-400">
                           Needs first: {def.requires.map((r) => REQUIREMENTS[r].label.toLowerCase()).join("; ")}
                         </p>
                       )}
@@ -524,7 +524,7 @@ function ColorNames({ agent, onChange, readOnly }: PanelProps) {
             set({ colors: parseColorLines(e.target.value) });
           }}
         />
-        <p className="text-[11px] text-ink-400">
+        <p className="text-2xs text-ink-400">
           One per line as <code>name = #rrggbb</code>. {parsed.length} saved
           {lines > parsed.length ? `; ${lines - parsed.length} line${lines - parsed.length === 1 ? " is" : "s are"} not valid and will be dropped` : ""}.
         </p>
@@ -549,7 +549,7 @@ function ColorNames({ agent, onChange, readOnly }: PanelProps) {
             set({ hidden: normalizePalette({ hidden: parseList(e.target.value) }).hidden });
           }}
         />
-        <p className="text-[11px] text-ink-400">Comma-separated built-in names, English or German.</p>
+        <p className="text-2xs text-ink-400">Comma-separated built-in names, English or German.</p>
       </Setting>
     </Section>
   );
@@ -777,12 +777,12 @@ export function GuidePersonaPanel({ agent, onChange, readOnly }: PanelProps) {
                   {persona.name.trim() || "Guide"}
                 </p>
                 {!persona.name.trim() && (
-                  <span className="rounded-full bg-ink-100 px-2 py-0.5 text-[10px] font-medium text-ink-500">
+                  <span className="rounded-full bg-ink-100 px-2 py-0.5 text-2xs font-medium text-ink-500">
                     Placeholder name
                   </span>
                 )}
                 {!guideAvatar?.imageUrl && (
-                  <span className="rounded-full bg-accent-50 px-2 py-0.5 text-[10px] font-medium text-accent-800">
+                  <span className="rounded-full bg-accent-50 px-2 py-0.5 text-2xs font-medium text-accent-800">
                     Placeholder avatar
                   </span>
                 )}
@@ -1083,7 +1083,7 @@ export function GuideHelpPanel({ agent, onChange, readOnly }: PanelProps) {
       action={<ResetButton readOnly={readOnly} onClick={() => setArticles([])} />}
     >
       {meta("help.articles").caution && <ImpactNote>{meta("help.articles").caution}</ImpactNote>}
-      <p className="text-[11px] leading-relaxed text-ink-500">
+      <p className="text-2xs leading-relaxed text-ink-500">
         Shows up in: {meta("help.articles").appearsIn}. The guide also knows this book's state (who's in it, whether
         portraits are drawn, the story's length) and the skills that are on, so articles only need the general rules.
         Blank fields use the shipped text.
@@ -1144,7 +1144,7 @@ export function GuideHelpPanel({ agent, onChange, readOnly }: PanelProps) {
               onChange={(e) => upsert({ ...entry, body: e.target.value })}
             />
             {(!entry.title.trim() || !entry.body.trim()) && (
-              <p className="text-[11px] text-accent-700">An article needs a title and a body before the guide uses it.</p>
+              <p className="text-2xs text-accent-700">An article needs a title and a body before the guide uses it.</p>
             )}
           </div>
         ))}
@@ -1202,7 +1202,7 @@ export function GuideLanguagePanel({ agent, onChange, readOnly }: PanelProps) {
             readOnly={readOnly}
           />
         </div>
-        <p className="text-[11px] text-ink-500">
+        <p className="text-2xs text-ink-500">
           The composer and answer models, and their temperature and length, are set per task under Configuration →
           Models (“Guide persona composer”, “Guide help answers”).
         </p>
@@ -1300,7 +1300,7 @@ export function GuideIdeasPanel({ agent, onChange, readOnly }: PanelProps) {
             </div>
           ))}
         </div>
-        <p className="text-[11px] text-ink-400">The chip text is translated in the app's message files (guide.ideas).</p>
+        <p className="text-2xs text-ink-400">The chip text is translated in the app's message files (guide.ideas).</p>
       </Setting>
     </Section>
   );

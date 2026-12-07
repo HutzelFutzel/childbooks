@@ -26,6 +26,7 @@ import { Select } from "../../../components/Select";
 import { StarRating } from "../../../marketing/StarRating";
 import { cn } from "../../../lib/cn";
 import { Section } from "../products/parts";
+import { useUnsavedChanges } from "../../unsavedChanges";
 
 const LANGUAGE_OPTIONS = [
   { value: "", label: "Not set (can’t be translated)" },
@@ -104,6 +105,7 @@ export function CustomerStoriesPanel() {
   }, [loadCustomerStories, refreshTranslations]);
 
   const dirty = useMemo(() => saved !== null && JSON.stringify(saved) !== JSON.stringify(draft), [saved, draft]);
+  useUnsavedChanges(dirty, { save: () => save() });
 
   // While anything is queued or running, look again, quickly at first and then less
   // often (3s → 20s). No cut-off: a slow model must not leave a stale "Queued" chip.
@@ -295,7 +297,7 @@ function StoryEditor({
           <span className="truncate text-sm font-semibold text-ink-900">{story.author.trim() || "New story"}</span>
           <span
             className={cn(
-              "rounded-full px-2 py-0.5 text-[11px] font-medium",
+              "rounded-full px-2 py-0.5 text-2xs font-medium",
               story.published ? "bg-success-50 text-success-800" : "bg-ink-100 text-ink-600",
             )}
           >
@@ -370,7 +372,7 @@ function StoryEditor({
 
       <div className="grid gap-3 md:grid-cols-2">
         <div className="space-y-2 rounded-lg bg-ink-50/70 p-3 ring-1 ring-inset ring-ink-100">
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-500">Private — never shown to visitors</p>
+          <p className="text-2xs font-semibold uppercase tracking-wide text-ink-500">Private — never shown to visitors</p>
           <label className="flex items-start gap-2 text-sm text-ink-800">
             <input
               type="checkbox"
@@ -385,7 +387,7 @@ function StoryEditor({
           </Field>
         </div>
         <div className="space-y-1 rounded-lg bg-ink-50/70 p-3 ring-1 ring-inset ring-ink-100">
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-500">Visibility</p>
+          <p className="text-2xs font-semibold uppercase tracking-wide text-ink-500">Visibility</p>
           <label className={cn("flex items-start gap-2 text-sm text-ink-800", blocker && !story.published && "opacity-60")}>
             <input
               type="checkbox"
@@ -430,7 +432,7 @@ function TranslationsBlock({
 
   return (
     <div className="space-y-2 rounded-lg ring-1 ring-inset ring-ink-100 p-3">
-      <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-500">
+      <p className="flex items-center gap-1.5 text-2xs font-semibold uppercase tracking-wide text-ink-500">
         <Languages className="size-3.5" aria-hidden /> Translations
       </p>
       {targets.map((locale) => (
@@ -486,8 +488,8 @@ function TranslationRow({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <span className="text-sm font-medium text-ink-800">{languageLabel(locale, "en")}</span>
-          <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", meta.tone)}>{meta.label}</span>
-          {item?.model && state === "ready" && <span className="text-[11px] text-ink-400">{item.model}</span>}
+          <span className={cn("rounded-full px-2 py-0.5 text-2xs font-medium", meta.tone)}>{meta.label}</span>
+          {item?.model && state === "ready" && <span className="text-2xs text-ink-400">{item.model}</span>}
         </div>
         {!editing && (
           <div className="flex items-center gap-1">

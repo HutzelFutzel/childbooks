@@ -94,6 +94,7 @@ import { useChatJourney, type ChatJourney, type ChatWell } from "./useChatJourne
 import { useGuideMemory } from "./useGuideMemory";
 import { useCardHold, useWellConversation } from "./useWellConversation";
 import { isQuietMessage, latestTurn } from "../../core/guide/conversation";
+import { Button } from "../components/Button";
 
 export function GuideStudio() {
   const project = useProjectsStore((s) => s.current());
@@ -931,7 +932,7 @@ function EntryShortcuts({
           <Wand2 className="size-[18px] text-white transition-transform duration-300 group-hover:-rotate-12" aria-hidden />
         </span>
         <span className="relative flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="font-display text-[15px] font-semibold tracking-tight">{guideLabel}</span>
+          <span className="font-display text-base font-semibold tracking-tight">{guideLabel}</span>
           <span className="text-xs leading-snug text-white/70">{t("guideMeHint")}</span>
         </span>
         <ArrowRight
@@ -951,7 +952,7 @@ function EntryShortcuts({
           <PenLine className="size-[18px] text-accent-600 transition-transform duration-300 group-hover:-rotate-12" aria-hidden />
         </span>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="font-display text-[15px] font-semibold tracking-tight">{ownLabel}</span>
+          <span className="font-display text-base font-semibold tracking-tight">{ownLabel}</span>
           <span className="text-xs leading-snug text-ink-500">{t("ownWordsHintEntry")}</span>
         </span>
         <ArrowRight
@@ -1014,15 +1015,15 @@ function StoryReadyBar({ waiting }: { waiting: boolean }) {
   const label = useGuideLabel();
   const handOver = useHandOverStory();
   return (
-    <button
+    <Button
       type="button"
       onClick={handOver}
       disabled={waiting}
-      className="inline-flex min-h-10 items-center gap-2 self-start rounded-full bg-ink-900 px-4 text-sm font-semibold text-white shadow-soft transition hover:bg-ink-800 disabled:cursor-not-allowed disabled:bg-ink-200 disabled:text-ink-500"
+      variant="dark" size="sm" className="self-start"
     >
       {label("storyIsReady")}
       <ArrowRight className="size-4" aria-hidden />
-    </button>
+    </Button>
   );
 }
 
@@ -1199,7 +1200,7 @@ function ChatHead({ project, journey }: { project: Project; journey: ChatJourney
   const t = useGuideT("chrome");
   return (
     <div className={cn("flex h-12 shrink-0 items-center justify-between gap-2 px-3.5", bookBarSurface)}>
-      <span className="inline-flex min-w-0 items-center gap-2 font-display text-[14px] font-medium tracking-[-0.01em] text-ink-800">
+      <span className="inline-flex min-w-0 items-center gap-2 font-display text-sm font-medium tracking-[-0.01em] text-ink-800">
         <span aria-hidden className="flex size-6 shrink-0 items-center justify-center rounded-[7px] bg-magic-100 text-magic-700 ring-1 ring-inset ring-magic-300/60">
           <MessagesSquare className="size-3.5" />
         </span>
@@ -1310,7 +1311,7 @@ function MobileLayout({
           {lastLine && (
             <div className="mb-3 flex items-start gap-2.5">
               <GuideAvatar size="sm" className="mt-0.5" />
-              <p className="font-display text-[15.5px] leading-7 text-ink-900 [text-wrap:pretty]">
+              <p className="font-display text-base leading-7 text-ink-900 [text-wrap:pretty]">
                 {lastLine}
               </p>
             </div>
@@ -1338,12 +1339,12 @@ function MobileLayout({
             <span className="flex items-start justify-between gap-2.5">
               <span className="flex min-w-0 items-start gap-2">
                 <GuideAvatar size="xs" className="mt-0.5" />
-                <span className="line-clamp-2 font-display text-[15px] leading-snug text-ink-900">
+                <span className="line-clamp-2 font-display text-base leading-snug text-ink-900">
                   {lastLine ?? t("continueInConversation")}
                 </span>
               </span>
               {hasTask && (
-                <span className="shrink-0 rounded-full bg-magic-50 px-2 py-1 text-[10px] font-semibold text-magic-700">
+                <span className="shrink-0 rounded-full bg-magic-50 px-2 py-1 text-xs font-semibold text-magic-700">
                   {t("actionWaiting")}
                 </span>
               )}
@@ -1463,7 +1464,7 @@ function ActivityStatus({
               )}
             </div>
           </div>
-          {hint && <p className="mt-0.5 truncate text-[11px] text-ink-500">{hint}</p>}
+          {hint && <p className="mt-0.5 truncate text-xs text-ink-500">{hint}</p>}
           {progress !== null && (
             <span className="mt-1.5 block h-1 overflow-hidden rounded-full bg-magic-100">
               <motion.span

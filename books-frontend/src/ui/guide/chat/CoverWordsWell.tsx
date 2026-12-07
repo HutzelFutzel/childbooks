@@ -108,7 +108,7 @@ function CoverPreview({
       </span>
       {lines.subtitle && <span className="max-w-full text-sm leading-snug text-balance text-ink-700">{lines.subtitle}</span>}
       {lines.author && (
-        <span className="mt-2 max-w-full text-[11px] font-medium tracking-[0.14em] text-ink-500 uppercase">
+        <span className="mt-2 max-w-full text-xs font-medium tracking-[0.14em] text-ink-500 uppercase">
           {lines.author}
         </span>
       )}
@@ -138,7 +138,7 @@ function IdeaRow({
     );
   return (
     <div className="flex flex-col gap-1.5">
-      <span className="px-0.5 text-[10px] font-semibold tracking-[0.12em] text-ink-500 uppercase">{label}</span>
+      <span className="px-0.5 text-xs font-semibold tracking-[0.12em] text-ink-500 uppercase">{label}</span>
       <div className="flex flex-wrap gap-1.5">
         {shown.map((idea) => (
           <button key={idea} type="button" aria-pressed={idea === chosen} onClick={() => onPick(idea)} className={chip(idea === chosen)}>

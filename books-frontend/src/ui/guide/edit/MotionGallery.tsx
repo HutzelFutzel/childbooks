@@ -144,7 +144,7 @@ export function MotionGallery() {
       <header className="mx-auto mb-10 flex max-w-6xl flex-wrap items-end justify-between gap-6">
         <div className="max-w-2xl">
           <h1 className="font-display text-3xl font-semibold tracking-tight">Motion gallery</h1>
-          <p className="mt-2 text-[15px] leading-relaxed text-ink-600">
+          <p className="mt-2 text-base leading-relaxed text-ink-600">
             Every change the guide can make to the book, played by the studio&apos;s own choreographer. Each one reads the
             same way: a violet sweep while the guide works, the change in the way of its kind, and a coral ring that holds
             for {DURATION.settle}s. Undo and redo play in violet. The language is <code>docs/MOTION.md</code>.
@@ -258,13 +258,13 @@ function KindCard({ kind, reduced, round, delay }: { kind: EditMotionKind; reduc
             </button>
           )}
         </div>
-        <p className="text-[13px] leading-relaxed text-ink-600">{MOTION_DESCRIPTIONS[kind]}</p>
+        <p className="text-sm leading-relaxed text-ink-600">{MOTION_DESCRIPTIONS[kind]}</p>
         <ul className="mt-1 flex flex-wrap gap-1">
           {skills.map((s) => (
             <li
               key={s.id}
               title={s.why}
-              className="rounded-md bg-ink-50 px-1.5 py-0.5 font-mono text-[11px] text-ink-600"
+              className="rounded-md bg-ink-50 px-1.5 py-0.5 font-mono text-xs text-ink-600"
             >
               {s.id}
               {s.part ? <span className="text-ink-400"> · {s.part}</span> : null}
@@ -312,7 +312,7 @@ function DomSample({ kind, after }: { kind: EditMotionKind; after: boolean }) {
             <div
               key={name}
               data-edit={selected ? "*:style" : undefined}
-              className={cn("flex h-24 w-20 items-end justify-center rounded-xl bg-white pb-2 text-[11px] text-ink-600 ring-1", selected ? "ring-2 ring-ink-900" : "ring-ink-900/5")}
+              className={cn("flex h-24 w-20 items-end justify-center rounded-xl bg-white pb-2 text-xs text-ink-600 ring-1", selected ? "ring-2 ring-ink-900" : "ring-ink-900/5")}
             >
               {name}
             </div>
@@ -323,7 +323,7 @@ function DomSample({ kind, after }: { kind: EditMotionKind; after: boolean }) {
   }
   // review
   return (
-    <div data-edit="*:story" className="w-56 rounded-2xl bg-paper-50 p-4 font-serif text-[13px] leading-relaxed text-ink-700 shadow-soft ring-1 ring-ink-900/5">
+    <div data-edit="*:story" className="w-56 rounded-2xl bg-paper-50 p-4 font-serif text-sm leading-relaxed text-ink-700 shadow-soft ring-1 ring-ink-900/5">
       {after ? "Maya woke before the sun and tiptoed to the shore." : "Maya woke up early and went to the beach."}
     </div>
   );
@@ -389,7 +389,7 @@ function StudioPath({ reduced }: { reduced: boolean }) {
       </div>
       <div className="flex max-w-md flex-col gap-2">
         <h2 className="font-display text-lg font-semibold">Through the studio</h2>
-        <p className="text-[13px] leading-relaxed text-ink-600">
+        <p className="text-sm leading-relaxed text-ink-600">
           The book changes in the store and redraws at once (after the guide thinks, for the last one); the write is
           saved ({SAVE_MS}ms); only then is the play queued. The new page must never show before its change plays.
         </p>

@@ -18,7 +18,7 @@ export function Features({ text }: { text: SiteTextMap }) {
             multiline
             defaultValue="Why parents & kids love our books"
             serverValue={text["features.heading"]}
-            className="font-display text-3xl font-bold tracking-tight text-ink-900 sm:text-4xl"
+            className="font-editorial text-3xl font-semibold tracking-tight text-ink-900 sm:text-4xl"
           />
           <EditableText
             slotId="features.subhead"
@@ -43,7 +43,7 @@ export function Features({ text }: { text: SiteTextMap }) {
                 as="h3"
                 defaultValue="100% customizable stories"
                 serverValue={text["features.0.title"]}
-                className="mt-6 font-display text-xl font-bold text-ink-900"
+                className="mt-6 font-editorial text-xl font-semibold text-ink-900"
               />
               <EditableText
                 slotId={"features.0.body" as SiteTextSlot}
@@ -67,7 +67,7 @@ export function Features({ text }: { text: SiteTextMap }) {
                 as="h3"
                 defaultValue="Digital, print, or both"
                 serverValue={text["features.1.title"]}
-                className="mt-6 font-display text-xl font-bold text-ink-900"
+                className="mt-6 font-editorial text-xl font-semibold text-ink-900"
               />
               <EditableText
                 slotId={"features.1.body" as SiteTextSlot}
@@ -91,7 +91,7 @@ export function Features({ text }: { text: SiteTextMap }) {
                 as="h3"
                 defaultValue="Softcover or heirloom hardcover"
                 serverValue={text["features.2.title"]}
-                className="mt-6 font-display text-xl font-bold text-ink-900"
+                className="mt-6 font-editorial text-xl font-semibold text-ink-900"
               />
               <EditableText
                 slotId={"features.2.body" as SiteTextSlot}

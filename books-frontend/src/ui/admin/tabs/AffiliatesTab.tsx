@@ -40,6 +40,7 @@ import { fmtMoney, fmtRelative } from "../analysis/format";
 import { Section, TabIntro } from "./products/parts";
 import { cn } from "../../lib/cn";
 import { useReadOnly } from "../../components/ReadOnlyContext";
+import { useUnsavedChanges } from "../unsavedChanges";
 
 function KindChecks({
   selected,
@@ -61,7 +62,7 @@ function KindChecks({
             disabled={disabled}
             onClick={() => onChange(on ? selected.filter((k) => k !== kind) : [...selected, kind])}
             className={cn(
-              "rounded-full px-2.5 py-1 text-[11px] font-medium ring-1 ring-inset transition-colors",
+              "rounded-full px-2.5 py-1 text-2xs font-medium ring-1 ring-inset transition-colors",
               on
                 ? "bg-success-50 text-success-700 ring-success-200"
                 : "bg-white text-ink-400 ring-ink-200 hover:text-ink-600",
@@ -87,7 +88,7 @@ function CheckLine({ ok, label, hint }: { ok: boolean; label: string; hint?: str
       )}
       <div className="min-w-0">
         <div className={cn("text-xs font-medium", ok ? "text-ink-700" : "text-ink-500")}>{label}</div>
-        {hint && <p className="text-[11px] leading-relaxed text-ink-400">{hint}</p>}
+        {hint && <p className="text-2xs leading-relaxed text-ink-400">{hint}</p>}
       </div>
     </div>
   );
@@ -141,6 +142,8 @@ export function AffiliatesTab() {
   useEffect(() => {
     void refresh(true);
   }, [refresh]);
+
+  useUnsavedChanges(Boolean(draft && overview && JSON.stringify(draft) !== JSON.stringify(overview.config)), { save: () => onSave() });
 
   if (loading && !draft) {
     return (
@@ -262,7 +265,7 @@ export function AffiliatesTab() {
         <div className="flex items-center justify-between gap-3 rounded-lg bg-white px-3 py-2.5 ring-1 ring-inset ring-ink-100">
           <div className="min-w-0">
             <div className="text-sm font-medium text-ink-700">Program enabled</div>
-            <p className="text-[11px] leading-relaxed text-ink-400">
+            <p className="text-2xs leading-relaxed text-ink-400">
               Off means no referral is ever written onto a Stripe customer, so nothing can earn —
               the safest way to pause the program without touching Rewardful.
             </p>
@@ -273,7 +276,7 @@ export function AffiliatesTab() {
             label="Program enabled"
           />
         </div>
-        <p className="text-[11px] text-ink-400">
+        <p className="text-2xs text-ink-400">
           Last sync {fmtRelative(overview.sync.lastOkAt)}
           {overview.sync.lastError ? ` · last error: ${overview.sync.lastError}` : ""}
         </p>
@@ -298,18 +301,18 @@ export function AffiliatesTab() {
                       <div className="flex items-center gap-1.5 text-sm font-medium text-ink-800">
                         {c.name || c.id}
                         {c.isDefault && (
-                          <span className="rounded bg-ink-100 px-1.5 py-0.5 text-[10px] text-ink-500">
+                          <span className="rounded bg-ink-100 px-1.5 py-0.5 text-2xs text-ink-500">
                             default
                           </span>
                         )}
                       </div>
-                      <p className="text-[11px] text-ink-400">{campaignTerms(c)}</p>
+                      <p className="text-2xs text-ink-400">{campaignTerms(c)}</p>
                     </div>
                     <a
                       href={rewardfulCampaignUrl(c.id)}
                       target="_blank"
                       rel="noreferrer"
-                      className="flex shrink-0 items-center gap-1 text-[11px] text-brand-600 hover:underline"
+                      className="flex shrink-0 items-center gap-1 text-2xs text-brand-600 hover:underline"
                     >
                       Rewardful <ExternalLink className="size-3" />
                     </a>
@@ -320,7 +323,7 @@ export function AffiliatesTab() {
                     disabled={readOnly}
                   />
                   {kinds.length === 0 && (
-                    <p className="text-[11px] text-accent-700">
+                    <p className="text-2xs text-accent-700">
                       Nothing selected — affiliates in this campaign earn nothing.
                     </p>
                   )}
@@ -331,7 +334,7 @@ export function AffiliatesTab() {
         )}
 
         {orphanScopes.length > 0 && (
-          <div className="flex gap-2 rounded-lg border border-accent-200 bg-accent-50 px-2.5 py-2 text-[11px] leading-relaxed text-accent-800">
+          <div className="flex gap-2 rounded-lg border border-accent-200 bg-accent-50 px-2.5 py-2 text-2xs leading-relaxed text-accent-800">
             <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
             <div>
               {orphanScopes.length} scoped campaign(s) no longer exist in Rewardful (
@@ -360,7 +363,7 @@ export function AffiliatesTab() {
                 >
                   <div className="min-w-0">
                     <div className="text-sm text-ink-800">{p.name || p.email || p.id}</div>
-                    <p className="text-[11px] text-ink-400">
+                    <p className="text-2xs text-ink-400">
                       {p.campaignName ?? "no campaign"} ·{" "}
                       {override
                         ? "custom scope"
@@ -394,7 +397,7 @@ export function AffiliatesTab() {
             {busy && <Loader2 className="size-3.5 animate-spin" />}
             Save affiliate program
           </Button>
-          {dirty && <span className="text-[11px] text-accent-700">Unsaved changes</span>}
+          {dirty && <span className="text-2xs text-accent-700">Unsaved changes</span>}
         </div>
       )}
     </div>

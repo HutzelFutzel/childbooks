@@ -176,7 +176,7 @@ export function PrintCalibrationCard() {
               })}
             </tbody>
           </table>
-          <p className="border-t border-ink-50 px-4 py-2 text-[11px] text-ink-400">
+          <p className="border-t border-ink-50 px-4 py-2 text-2xs text-ink-400">
             Positive drift = the provider charges MORE than your cost table assumes (margins and
             safe-discount numbers in the Discount planner are optimistic — update the product&apos;s
             cost table). &ldquo;No estimate&rdquo; counts orders placed before estimates were
@@ -209,7 +209,7 @@ function MarketDriftTable({ rows }: { rows: CalibrationMarketRow[] }) {
     <div className="border-t border-ink-100">
       <div className="px-4 pb-1 pt-3">
         <h4 className="text-xs font-semibold text-ink-700">Drift by shipping destination</h4>
-        <p className="text-[11px] text-ink-400">
+        <p className="text-2xs text-ink-400">
           Markets with at least two comparable orders, worst drift first.
         </p>
       </div>

@@ -28,6 +28,7 @@ import { useSparksStore } from "../../../state/sparksStore";
 import { cn } from "../../lib/cn";
 import { useGuideLabel, useGuideT } from "../intl";
 import { SparkPackPicker } from "./SparkPackPicker";
+import { Button } from "../../components/Button";
 
 export function PaidAction({
   purpose,
@@ -96,9 +97,9 @@ export function PaidAction({
         disabled={!quote || starting || otherStarting}
         aria-busy={starting || otherStarting}
         className={cn(
-          "inline-flex min-h-11 items-center gap-2 rounded-full bg-linear-to-b from-brand-400 to-brand-500 px-5 text-[15px] font-semibold text-white shadow-[0_4px_14px_-4px_rgba(249,106,77,0.5),inset_0_1px_0_rgba(255,255,255,0.28)] ring-1 ring-brand-600/80 transition",
+          "inline-flex min-h-11 items-center gap-2 rounded-full bg-linear-to-b from-brand-600 to-brand-700 px-5 text-base font-semibold text-white shadow-[0_4px_14px_-4px_rgba(249,106,77,0.5),inset_0_1px_0_rgba(255,255,255,0.28)] ring-1 ring-brand-600/80 transition",
           // No lift on hover: a button that moves out from under the pointer flickers at its edge.
-          "hover:from-brand-500 hover:to-brand-600 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:ring-offset-2",
+          "hover:from-brand-700 hover:to-brand-800 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:ring-offset-2",
           "disabled:cursor-default disabled:opacity-70",
         )}
       >
@@ -106,7 +107,7 @@ export function PaidAction({
         {label}
         {/* The price lives on the button it buys, once. */}
         {quote && (
-          <span className="-mr-2 ml-0.5 inline-flex items-center gap-1 rounded-full bg-white/22 px-2 py-0.5 text-[12.5px] font-semibold tabular-nums ring-1 ring-inset ring-white/30">
+          <span className="-mr-2 ml-0.5 inline-flex items-center gap-1 rounded-full bg-white/22 px-2 py-0.5 text-xs font-semibold tabular-nums ring-1 ring-inset ring-white/30">
             <Sparkles className="size-3" aria-hidden />
             <span className="sr-only">{t("sparks", { sparks: quote.maximumSparks })}</span>
             <span aria-hidden>{quote.maximumSparks}</span>
@@ -183,13 +184,13 @@ export function TopUp({ needed, quote, quoteSlot }: { needed: number; quote: Gen
   if (accessLevel === "guest") {
     return (
       <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="flex flex-col items-start gap-1.5">
-        <button
+        <Button
           type="button"
           onClick={() => openAuthDialog("drawBook")}
-          className="inline-flex min-h-11 items-center gap-2 rounded-full bg-brand-500 px-5 text-[15px] font-semibold text-white shadow-soft transition hover:bg-brand-600 active:scale-[0.98]"
+          
         >
           {label("createAccount")}
-        </button>
+        </Button>
       </motion.div>
     );
   }

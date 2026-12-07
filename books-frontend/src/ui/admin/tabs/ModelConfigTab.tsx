@@ -68,6 +68,7 @@ import { TextActionParams } from "./models/TextActionParams";
 import { ModelChecksPanel, PreviousCheckRunNotice, checkedSaveButton } from "./models/ModelChecksPanel";
 import { runActive, type ModelCheckRun } from "../../../core/ai/modelProbe";
 import { useModelChecks } from "./models/useModelChecks";
+import { useUrlState } from "../useUrlState";
 
 const PROVIDER_LABELS: Record<ProviderId, string> = {
   openai: "OpenAI",
@@ -186,7 +187,7 @@ function ModalityBadge({ modality }: { modality: Modality }) {
   return (
     <span
       className={
-        "inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide " +
+        "inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-2xs font-semibold uppercase tracking-wide " +
         (text ? "bg-info-100 text-info-700" : "bg-magic-100 text-magic-700")
       }
     >
@@ -266,7 +267,7 @@ export function ModelConfigTab() {
   const [openCostTarget, setOpenCostTarget] = useState("");
   const [pendingRates, setPendingRates] = useState<Record<string, PendingRate>>({});
   const [editorSeed, setEditorSeed] = useState(0);
-  const [panel, setPanel] = useState<Panel>("slots");
+  const [panel, setPanel] = useUrlState<Panel>("panel", "slots", ["slots", "assignments", "quality"]);
   const [adding, setAdding] = useState(false);
 
   useEffect(() => {
@@ -748,7 +749,7 @@ export function ModelConfigTab() {
           <div className="mb-4 rounded-xl bg-ink-50/70 p-3 ring-1 ring-inset ring-ink-100">
             <div className="mb-3">
               <div className="text-xs font-semibold text-ink-700">Advanced rates</div>
-              <p className="text-[11px] text-ink-500">
+              <p className="text-2xs text-ink-500">
                 Usually filled from official documentation. Edit only when the provider has
                 changed its billing structure.
               </p>

@@ -8,7 +8,7 @@ import { useSparksStore } from "../../state/sparksStore";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { cn } from "../lib/cn";
 import { gsap, prefersReducedMotion } from "../lib/gsap";
-import { useImageActionRange } from "./SparkCost";
+import { usePageSparkEstimate } from "./SparkCost";
 import { SparksBadge } from "./SparksBadge";
 import { ContactDialog } from "../contact/ContactDialog";
 import { dockDivider, dockItem, dockItemOpen, dockTrack } from "./chrome";
@@ -65,7 +65,7 @@ export function AccountDock({
   const watchSparks = useSparksStore((s) => s.watch);
   const balance = useSparksStore((s) => s.balance);
   const balanceLoading = useSparksStore((s) => s.loading);
-  const page = useImageActionRange("pageIllustration");
+  const perPage = usePageSparkEstimate();
   const signedIn = Boolean(user) && !user?.isAnonymous;
   const phone = useMediaQuery("(max-width: 639px)");
   const panelId = useId();
@@ -86,7 +86,7 @@ export function AccountDock({
 
   const showSparks = sparks && accessLevel !== "loading";
   const outOf = !balanceLoading && balance <= 0;
-  const low = outOf || (!balanceLoading && (page?.maxSparks ?? 0) > 0 && balance < (page?.maxSparks ?? 0));
+  const low = outOf || (!balanceLoading && perPage > 0 && balance < perPage);
 
   // The landing page has no workspace shell to start the Sparks listener.
   useEffect(() => {
@@ -275,7 +275,7 @@ export function AccountDock({
             />
           </button>
         ) : (
-          <button type="button" onClick={() => openAuthDialog()} className={cn(dockItem, "pr-3")}>
+          <button type="button" onClick={() => openAuthDialog(undefined, { mode: "signin" })} className={cn(dockItem, "pr-3")}>
             <LogIn aria-hidden className="size-4 text-ink-400" />
             Sign in
           </button>

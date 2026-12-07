@@ -48,7 +48,7 @@ export const WellCard = forwardRef<
           aria-hidden
           className="pointer-events-none absolute inset-0 [filter:drop-shadow(0_12px_18px_rgba(20,22,58,0.09))_drop-shadow(0_2px_3px_rgba(20,22,58,0.06))_drop-shadow(0_0_0.5px_rgba(20,22,58,0.45))]"
         >
-          <span className="absolute inset-0 rounded-[20px] bg-[linear-gradient(180deg,#fff_0%,#fffdf9_100%)] [clip-path:polygon(0_0,calc(100%_-_20px)_0,100%_20px,100%_100%,0_100%)]" />
+          <span className="absolute inset-0 rounded-2xl bg-[linear-gradient(180deg,#fff_0%,#fffdf9_100%)] [clip-path:polygon(0_0,calc(100%_-_20px)_0,100%_20px,100%_100%,0_100%)]" />
           {/* The folded flap under the cut corner */}
           <span
             className={cn(

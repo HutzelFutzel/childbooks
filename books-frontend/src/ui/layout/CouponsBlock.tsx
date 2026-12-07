@@ -55,7 +55,7 @@ export function CouponsBlock({ open }: { open: boolean }) {
 
   return (
     <div className="space-y-2">
-      <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-500">
+      <div className="text-xs font-semibold uppercase tracking-wide text-ink-500">
         Discounts
       </div>
 
@@ -64,7 +64,7 @@ export function CouponsBlock({ open }: { open: boolean }) {
       ))}
 
       {wallet.history.length > 0 && (
-        <p className="text-[11px] text-ink-400">
+        <p className="text-xs text-ink-400">
           You&apos;ve saved {money(saved, wallet.history[0]!.currency)} with{" "}
           {wallet.history.length === 1 ? "a discount" : `${wallet.history.length} discounts`} so far.
         </p>
@@ -75,7 +75,7 @@ export function CouponsBlock({ open }: { open: boolean }) {
 
 function CouponRow({ coupon }: { coupon: HeldCoupon }) {
   return (
-    <div className="rounded-lg bg-success-50 px-3 py-2 text-[11px] text-success-800">
+    <div className="rounded-lg bg-success-50 px-3 py-2 text-xs text-success-800">
       <div className="flex items-start gap-1.5">
         {coupon.automatic ? (
           <BadgePercent className="mt-0.5 size-3.5 shrink-0" />

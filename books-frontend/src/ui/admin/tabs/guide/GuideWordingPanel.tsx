@@ -122,9 +122,9 @@ export function GuideWordingPanel({
               <div className="min-w-0 space-y-1.5">
                 <div className="flex items-baseline gap-2">
                   <span className="text-sm font-semibold text-ink-900">{humanize(key)}</span>
-                  {wording[key] && <span className="text-[10px] font-semibold uppercase text-brand-600">edited</span>}
+                  {wording[key] && <span className="text-2xs font-semibold uppercase text-brand-600">edited</span>}
                 </div>
-                {GUIDE_COPY_HELP[key] && <p className="text-[11px] text-ink-500">{GUIDE_COPY_HELP[key]}</p>}
+                {GUIDE_COPY_HELP[key] && <p className="text-2xs text-ink-500">{GUIDE_COPY_HELP[key]}</p>}
                 <Textarea
                   value={value}
                   placeholder={DEFAULT_GUIDE_COPY[key]}
@@ -141,7 +141,7 @@ export function GuideWordingPanel({
         })}
         {keys.length === 0 && <p className="py-8 text-center text-sm text-ink-400">No wording matches.</p>}
       </div>
-      <p className="text-[11px] text-ink-400">
+      <p className="text-2xs text-ink-400">
         Placeholders: {"{names}"}, {"{n}"}, {"{sparks}"}, {"{price}"}, {"{count}"}, {"{shape}"}, {"{min}"},{" "}
         {"{language}"}. The preview fills them with sample values.
       </p>

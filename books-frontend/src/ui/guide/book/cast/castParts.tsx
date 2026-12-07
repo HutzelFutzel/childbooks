@@ -211,7 +211,7 @@ export function PlateInput({
         if (event.key === "Enter") event.currentTarget.blur();
       }}
       className={cn(
-        "bg-transparent transition placeholder:text-ink-300 focus:outline-none disabled:opacity-100",
+        "bg-transparent transition placeholder:text-ink-400 focus:outline-none disabled:opacity-100",
         className,
       )}
     />

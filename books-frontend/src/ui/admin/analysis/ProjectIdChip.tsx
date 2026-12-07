@@ -19,7 +19,7 @@ export function ProjectIdChip({ projectId, className = "" }: { projectId: string
           () => toast.error("Could not copy the project id."),
         );
       }}
-      className={`inline-flex max-w-full items-center gap-1 font-mono text-[11px] text-ink-400 hover:text-brand-600 ${className}`}
+      className={`inline-flex max-w-full items-center gap-1 font-mono text-2xs text-ink-400 hover:text-brand-600 ${className}`}
     >
       <span className="truncate">{projectId}</span>
       <Copy className="size-3 shrink-0" />

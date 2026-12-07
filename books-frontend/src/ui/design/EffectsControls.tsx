@@ -90,7 +90,7 @@ export function EffectsControls({
         <div className="space-y-2 rounded-lg bg-ink-50 p-2">
           {showShadowTarget && (
             <div>
-              <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-ink-400">
+              <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-ink-400">
                 Shadow on
               </p>
               <div className="inline-flex rounded-lg border border-ink-200 bg-white p-0.5">

@@ -5,7 +5,7 @@ import { Sparkles, X } from "lucide-react";
 import { useAppConfigStore } from "../../state/appConfigStore";
 import { useAuthStore } from "../../state/authStore";
 import { useSparksStore } from "../../state/sparksStore";
-import { useImageActionRange } from "./SparkCost";
+import { usePageSparkEstimate } from "./SparkCost";
 
 /**
  * A slim nudge for guests whose Sparks are running out: the next Sparks for
@@ -27,8 +27,7 @@ export function LowSparksBanner() {
   });
 
   // "Low" = can't afford one more page render (upper bound of the estimate).
-  const pageRange = useImageActionRange("pageIllustration");
-  const pageEstimate = pageRange?.maxSparks ?? 0;
+  const pageEstimate = usePageSparkEstimate();
   const low = pageEstimate > 0 && balance < pageEstimate;
 
   const bonus = sparks.grants.signupBonusSparks;

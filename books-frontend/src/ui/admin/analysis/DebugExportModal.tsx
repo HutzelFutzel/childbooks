@@ -147,7 +147,7 @@ export function DebugExportModal() {
                         {d.title}
                         {!allowed && <Lock className="size-3 text-ink-400" />}
                         {result && (
-                          <span className={`rounded-full px-1.5 py-px text-[10px] font-semibold ring-1 ring-inset ${STATUS_TONE[result.status]}`}>
+                          <span className={`rounded-full px-1.5 py-px text-2xs font-semibold ring-1 ring-inset ${STATUS_TONE[result.status]}`}>
                             {result.status === "ok" ? fmtSize(sectionSizes[d.id] ?? 0) : result.status}
                           </span>
                         )}
@@ -175,7 +175,7 @@ export function DebugExportModal() {
                 />
                 <span>
                   <span className="text-ink-800">{o.label}</span>
-                  <span className="block text-[11px] text-ink-500">{o.hint}</span>
+                  <span className="block text-2xs text-ink-500">{o.hint}</span>
                 </span>
               </label>
             ))}

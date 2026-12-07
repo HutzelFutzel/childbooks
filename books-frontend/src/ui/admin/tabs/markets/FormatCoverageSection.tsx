@@ -126,7 +126,7 @@ export function FormatCoverageSection({ markets }: { markets: readonly string[] 
       }
     >
       {rows.length === 0 ? (
-        <p className="rounded-lg bg-accent-50 px-3 py-2 text-[11px] leading-relaxed text-accent-800 ring-1 ring-inset ring-accent-100">
+        <p className="rounded-lg bg-accent-50 px-3 py-2 text-2xs leading-relaxed text-accent-800 ring-1 ring-inset ring-accent-100">
           No format has been checked yet. Until one is, every format is offered in every open market
           and the printer&apos;s refusal arrives at order time instead. It&apos;s a short run — one
           request per format per market.
@@ -134,7 +134,7 @@ export function FormatCoverageSection({ markets }: { markets: readonly string[] 
       ) : (
         <>
           {broken > 0 && (
-            <p className="rounded-lg bg-danger-50 px-3 py-2 text-[11px] leading-relaxed text-danger-700 ring-1 ring-inset ring-danger-100">
+            <p className="rounded-lg bg-danger-50 px-3 py-2 text-2xs leading-relaxed text-danger-700 ring-1 ring-inset ring-danger-100">
               {broken} format/market {broken === 1 ? "pair has" : "pairs have"} no sellable speed.
               Those combinations are already withheld from the storefront, so nobody can order them —
               but the format is advertised everywhere else, so the gap is invisible until you look
@@ -178,7 +178,7 @@ export function FormatCoverageSection({ markets }: { markets: readonly string[] 
           </div>
         </>
       )}
-      <p className="text-[10px] leading-relaxed text-ink-400">
+      <p className="text-2xs leading-relaxed text-ink-400">
         Measured at a representative page count per format, since shipping is priced by weight and
         each binding accepts a different range. A blank cell is a market opened since the last check,
         not a refusal — those fall back to the country-level coverage above until the next sweep.
@@ -208,7 +208,7 @@ function CoverageCell({
     <span
       title={title}
       className={cn(
-        "inline-flex min-w-7 justify-center rounded px-1.5 py-0.5 text-[10px] font-semibold",
+        "inline-flex min-w-7 justify-center rounded px-1.5 py-0.5 text-2xs font-semibold",
         verdict === "ok" && "bg-success-50 text-success-700",
         verdict === "none" && "bg-danger-50 text-danger-600",
         verdict === "unknown" && "bg-accent-50 text-accent-700",

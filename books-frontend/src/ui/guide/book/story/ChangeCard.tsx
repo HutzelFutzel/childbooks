@@ -82,7 +82,7 @@ export function ChangeCard({
           {view.n}
         </span>
         <span
-          className="text-[10px] font-semibold uppercase tracking-[0.12em]"
+          className="text-xs font-semibold uppercase tracking-[0.12em]"
           style={{ color: folded ? "#9195b8" : colors.solid }}
         >
           {t(`kind_${view.kind}`)}
@@ -110,9 +110,9 @@ export function ChangeCard({
 
       {!folded && (
         <>
-          {reason && <p className="mt-2 text-[12.5px] leading-snug text-ink-600">{reason}</p>}
+          {reason && <p className="mt-2 text-xs leading-snug text-ink-600">{reason}</p>}
           <div
-            className="mt-2.5 rounded-xl px-2.5 py-2 text-[13.5px] leading-normal text-ink-900"
+            className="mt-2.5 rounded-xl px-2.5 py-2 text-sm leading-normal text-ink-900"
             style={{ ...pageFont, backgroundColor: colors.tint }}
           >
             {view.kind === "add" ? (
@@ -155,12 +155,12 @@ export function ChangeCard({
 }
 
 const BUTTON =
-  "inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-[10px] px-2.5 text-[12.5px] font-medium transition active:scale-[0.97] disabled:pointer-events-none disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-400";
+  "inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-medium transition active:scale-[0.97] disabled:pointer-events-none disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-400";
 
 function Row({ label, muted = false, children }: { label: string; muted?: boolean; children: React.ReactNode }) {
   return (
     <div className="grid grid-cols-[2.6rem_1fr] items-baseline gap-1.5 border-black/10 [&+&]:mt-1.5 [&+&]:border-t [&+&]:border-dashed [&+&]:pt-1.5">
-      <span className="font-sans text-[9.5px] font-semibold uppercase tracking-[0.1em] text-ink-400">{label}</span>
+      <span className="font-sans text-xs font-semibold uppercase tracking-[0.1em] text-ink-400">{label}</span>
       <span className={cn("whitespace-pre-wrap", muted && "text-ink-500")}>{children || "—"}</span>
     </div>
   );

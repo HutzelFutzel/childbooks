@@ -51,7 +51,7 @@ export function NavLinks({
               if (scrollToSectionInPlace(item, prefersReducedMotion())) e.preventDefault();
             }}
             className={cn(
-              "relative rounded-md py-2.5 font-display text-[15px] font-medium tracking-[-0.01em] transition-colors duration-200",
+              "relative rounded-md py-2.5 font-display text-base font-medium tracking-[-0.01em] transition-colors duration-200",
               "focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink-900",
               lit || active ? "text-ink-900" : "text-ink-600 hover:text-ink-900",
             )}

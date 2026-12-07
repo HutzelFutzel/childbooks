@@ -243,12 +243,12 @@ function TranslationNote({
   const fill = (template: string) => template.replace("{language}", language);
   return (
     <div className="mt-3 text-sm leading-snug">
-      <p className="inline-flex items-center gap-1.5 rounded-full bg-ink-50 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-ink-600 ring-1 ring-inset ring-ink-100">
+      <p className="inline-flex items-center gap-1.5 rounded-full bg-ink-50 px-2.5 py-1 text-xs font-semibold uppercase tracking-wide text-ink-600 ring-1 ring-inset ring-ink-100">
         <Languages className="size-3" aria-hidden />
         {fill(translatedLabel?.trim() || "Translated from {language}")}
       </p>
       <div className="mt-3 rounded-lg bg-ink-50/70 px-3 py-2.5 ring-1 ring-inset ring-ink-100">
-        <p className="text-[11px] font-medium uppercase tracking-wide text-ink-500">
+        <p className="text-xs font-medium uppercase tracking-wide text-ink-500">
           {fill(originalLabel?.trim() || "Original ({language})")}
         </p>
         <p lang={translation.fromLanguage} className="font-editorial mt-1 italic text-ink-700">

@@ -34,7 +34,7 @@ const TONES: Record<CalloutTone, { wrap: string; icon: string; defaultIcon: Luci
   },
   brand: {
     wrap: "border-brand-200 bg-brand-50 text-brand-800",
-    icon: "text-brand-500",
+    icon: "text-brand-600",
     defaultIcon: Sparkles,
   },
 };

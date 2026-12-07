@@ -60,7 +60,7 @@ export function PortraitAgeRow({
         </>
       )}
       {member.visualAge && member.age === undefined && member.ageMonths === undefined && (
-        <span className="rounded-full bg-magic-50 px-2 py-1 text-[10px] font-medium text-magic-700">
+        <span className="rounded-full bg-magic-50 px-2 py-1 text-xs font-medium text-magic-700">
           {t("estimated")}
         </span>
       )}

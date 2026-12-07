@@ -34,6 +34,8 @@ import { Select } from "../../../components/Select";
 import { Toggle } from "../../../components/Toggle";
 import { useReadOnly } from "../../../components/ReadOnlyContext";
 import { EditorTabs, Grid, Section, TextField } from "../../tabs/products/parts";
+import { useUnsavedChanges } from "../../unsavedChanges";
+import { adminConfirm } from "../../ConfirmDialog";
 
 type Patch<T> = (patch: Partial<T>) => void;
 
@@ -101,6 +103,7 @@ export function InvoiceSettingsView() {
   }, []);
 
   const dirty = useMemo(() => JSON.stringify(draft) !== JSON.stringify(stored), [draft, stored]);
+  useUnsavedChanges(dirty, { save: () => onSave() });
 
   if (!draft || !stored) {
     return (
@@ -317,7 +320,7 @@ function CounterRow({ counter, onCounters, readOnly }: { counter: CounterState; 
         loading={busy}
         disabled={readOnly || Number(value) === counter.next}
         onClick={async () => {
-          if (!window.confirm(`Continue ${counter.series} at ${value}? This can't be moved back.`)) return;
+          if (!(await adminConfirm({ message: `Continue ${counter.series} at ${value}? This can't be moved back.`, confirmLabel: "Set counter" }))) return;
           setBusy(true);
           try {
             onCounters(await setInvoiceCounter(counter.series, Number(value)));
@@ -398,8 +401,8 @@ function TextsSection({
               size="sm"
               variant="ghost"
               leftIcon={<RotateCcw className="size-3.5" />}
-              onClick={() => {
-                if (window.confirm(`Reset all ${INVOICE_LANGUAGE_LABELS[lang]} texts and labels to the defaults?`)) {
+              onClick={async () => {
+                if ((await adminConfirm({ message: `Reset all ${INVOICE_LANGUAGE_LABELS[lang]} texts and labels to the defaults?`, confirmLabel: "Reset" }))) {
                   setTexts(defaultInvoiceTexts(lang));
                 }
               }}
@@ -646,7 +649,7 @@ function PreviewPane({
             <Loader2 className="mr-2 size-4 animate-spin" /> Rendering preview…
           </div>
         )}
-        <p className="mt-2 text-[11px] leading-relaxed text-ink-500">
+        <p className="mt-2 text-2xs leading-relaxed text-ink-500">
           Rendered by the same code as real invoices, with your unsaved changes. Nothing is issued and no number is used.
         </p>
       </div>

@@ -48,7 +48,7 @@ export function FounderStory({ images, text }: { images: SiteImagesMap; text: Si
                     multiline
                     defaultValue="When my toddler needed surgery, I couldn't find a single picture book gentle enough to help him understand what was about to happen. So I made one myself - and that book became Childbook Studio."
                     serverValue={text["founder.quote"]}
-                    className="mt-4 font-display text-xl font-semibold leading-snug text-ink-900 sm:text-2xl"
+                    className="mt-4 font-editorial text-xl font-semibold leading-snug text-ink-900 sm:text-2xl"
                   />
                 </blockquote>
                 <figcaption className="mt-6 flex items-center justify-center gap-2 text-sm text-ink-500 sm:justify-start">

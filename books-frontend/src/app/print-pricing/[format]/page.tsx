@@ -1,3 +1,4 @@
+import "@fontsource/fraunces/600.css";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -158,7 +159,7 @@ export default async function FormatPricingPage({
         </nav>
 
         <header className="max-w-xl">
-          <h1 className="font-display text-3xl font-bold capitalize tracking-tight text-ink-900 sm:text-4xl">
+          <h1 className="font-editorial text-3xl font-semibold capitalize tracking-tight text-ink-900 sm:text-4xl">
             See what this {bindingNoun(product.spec.binding)} will cost
           </h1>
           <p className="mt-3 text-base leading-relaxed text-ink-600">
@@ -193,7 +194,7 @@ export default async function FormatPricingPage({
           </summary>
           <div className="space-y-9 pb-6">
             <section aria-labelledby="brackets">
-              <h2 id="brackets" className="font-display text-lg font-bold tracking-tight text-ink-900">
+              <h2 id="brackets" className="font-editorial text-lg font-semibold tracking-tight text-ink-900">
                 Price by page count
               </h2>
               <p className="mb-5 mt-1 max-w-2xl text-sm leading-relaxed text-ink-600">
@@ -209,7 +210,7 @@ export default async function FormatPricingPage({
             </section>
 
             <section aria-labelledby="shipping">
-              <h2 id="shipping" className="font-display text-lg font-bold tracking-tight text-ink-900">
+              <h2 id="shipping" className="font-editorial text-lg font-semibold tracking-tight text-ink-900">
                 Delivery for one copy
               </h2>
               <p className="mb-5 mt-1 max-w-2xl text-sm leading-relaxed text-ink-600">
@@ -221,7 +222,7 @@ export default async function FormatPricingPage({
 
             {product.description && (
               <section aria-labelledby="about" className="max-w-2xl">
-                <h2 id="about" className="font-display text-lg font-bold tracking-tight text-ink-900">
+                <h2 id="about" className="font-editorial text-lg font-semibold tracking-tight text-ink-900">
                   About this format
                 </h2>
                 <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-ink-600">
@@ -232,7 +233,7 @@ export default async function FormatPricingPage({
 
             {others.length > 0 && (
               <section aria-labelledby="other-formats" className="max-w-2xl border-t border-ink-100 pt-6">
-                <h2 id="other-formats" className="font-display text-lg font-bold tracking-tight text-ink-900">
+                <h2 id="other-formats" className="font-editorial text-lg font-semibold tracking-tight text-ink-900">
                   Other book formats
                 </h2>
                 <ul className="mt-3 grid gap-2 sm:grid-cols-2">
@@ -258,7 +259,7 @@ export default async function FormatPricingPage({
 
         {faq.length > 0 && (
           <section aria-labelledby="format-faq" className="mx-auto mt-16 max-w-4xl">
-            <h2 id="format-faq" className="font-display text-xl font-bold tracking-tight text-ink-900">
+            <h2 id="format-faq" className="font-editorial text-xl font-semibold tracking-tight text-ink-900">
               Common questions
             </h2>
             <PricingFaq items={faq} className="mt-4" />

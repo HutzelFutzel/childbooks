@@ -438,9 +438,9 @@ function Caption({ style }: { style: ArtStyleDefinition }) {
   );
   return (
     <div ref={root} className="min-w-0 flex-1" aria-live="polite">
-      <p className="truncate font-display text-[15px] leading-tight font-medium text-ink-900">{style.label}</p>
+      <p className="truncate font-display text-base leading-tight font-medium text-ink-900">{style.label}</p>
       {style.description && (
-        <p className="mt-0.5 line-clamp-2 text-[12px] leading-snug text-ink-500 italic">{style.description}</p>
+        <p className="mt-0.5 line-clamp-2 text-xs leading-snug text-ink-500 italic">{style.description}</p>
       )}
     </div>
   );
@@ -526,7 +526,7 @@ function Thumb({
       </span>
       <span
         className={cn(
-          "mt-1.5 block truncate px-0.5 text-[11px] leading-tight transition-colors",
+          "mt-1.5 block truncate px-0.5 text-xs leading-tight transition-colors",
           current ? "font-medium text-ink-900" : "text-ink-500 group-hover:text-ink-800",
         )}
       >

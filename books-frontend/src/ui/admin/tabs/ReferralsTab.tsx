@@ -52,6 +52,8 @@ import { impactBlocks, referralImpact } from "../../../core/config/referralImpac
 import type { DiscountItemType } from "../../../core/config/discountImpact";
 import type { ProductDefinition } from "../../../core/config/products";
 import { Grid, ImpactNote, NumberField, Section, TabIntro, fmtMoney } from "./products/parts";
+import { useUnsavedChanges } from "../unsavedChanges";
+import { adminConfirm } from "../ConfirmDialog";
 
 const KIND_OPTIONS: { value: RewardKind | "none"; label: string }[] = [
   { value: "none", label: "Nothing" },
@@ -90,7 +92,7 @@ function SwitchField({
       <Toggle checked={checked} onChange={onChange} disabled={disabled} label={label} />
       <div className="min-w-0">
         <div className="text-sm font-medium text-ink-700">{label}</div>
-        {hint && <p className="text-[11px] leading-relaxed text-ink-400">{hint}</p>}
+        {hint && <p className="text-2xs leading-relaxed text-ink-400">{hint}</p>}
       </div>
     </div>
   );
@@ -125,6 +127,7 @@ export function ReferralsTab() {
 
   const [draft, setDraft] = useState<ReferralConfig>(stored);
   const [dirty, setDirty] = useState(false);
+  useUnsavedChanges(dirty, { save: () => onSave() });
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
   const [products, setProducts] = useState<ProductDefinition[]>([]);
@@ -209,9 +212,7 @@ export function ReferralsTab() {
 
   const onVoidUnaccepted = async () => {
     if (
-      !window.confirm(
-        "Void every still-unaccepted invitation? Accepted invitations stay honored. This cannot be undone.",
-      )
+      !(await adminConfirm({ message: "Void every still-unaccepted invitation? Accepted invitations stay honored. This cannot be undone.", confirmLabel: "Void", danger: true }))
     ) {
       return;
     }
@@ -313,7 +314,7 @@ export function ReferralsTab() {
             />
           </Field>
         </div>
-        <p className="text-[11px] text-ink-500">
+        <p className="text-2xs text-ink-500">
           Live teaser: <span className="font-medium text-ink-700">{inviteTeaser(terms)}</span>
           {terms.referrerSummary || terms.referredSummary ? (
             <>
@@ -493,9 +494,9 @@ function RuleEditor({
           </button>
         )}
       </div>
-      <p className="text-[11px] text-ink-400">{meta.description}</p>
+      <p className="text-2xs text-ink-400">{meta.description}</p>
       {meta.prePayment && (
-        <p className="flex items-start gap-1.5 text-[11px] text-accent-700">
+        <p className="flex items-start gap-1.5 text-2xs text-accent-700">
           <AlertTriangle className="mt-0.5 size-3 shrink-0" />
           Pre-payment trigger — only discounts are allowed (no Sparks or free months).
         </p>
@@ -599,7 +600,7 @@ function SideRewardEditor({
 
   return (
     <div className="space-y-2 rounded-md bg-ink-50/60 p-2.5">
-      <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-500">{label}</div>
+      <div className="text-2xs font-semibold uppercase tracking-wide text-ink-500">{label}</div>
       <Select
         value={kind}
         options={allowed}
@@ -659,8 +660,8 @@ function SideRewardEditor({
                   }}
                   className={
                     on
-                      ? "rounded-full bg-brand-100 px-2 py-0.5 text-[11px] font-semibold text-brand-800"
-                      : "rounded-full bg-white px-2 py-0.5 text-[11px] text-ink-500 ring-1 ring-inset ring-ink-200"
+                      ? "rounded-full bg-brand-100 px-2 py-0.5 text-2xs font-semibold text-brand-800"
+                      : "rounded-full bg-white px-2 py-0.5 text-2xs text-ink-500 ring-1 ring-inset ring-ink-200"
                   }
                 >
                   {item.label}
@@ -679,7 +680,7 @@ function SideRewardEditor({
         />
       )}
       {reward && (
-        <p className="text-[11px] text-ink-500">{describeReward(reward, { plain: true })}</p>
+        <p className="text-2xs text-ink-500">{describeReward(reward, { plain: true })}</p>
       )}
     </div>
   );
@@ -715,7 +716,7 @@ function ImpactPanel({
       </div>
 
       {impact.payback && (
-        <p className="text-[11px] text-ink-500">
+        <p className="text-2xs text-ink-500">
           Payback: a referred customer must buy ~{impact.payback.salesPerReferral}× of your best sale (
           {impact.payback.itemLabel}, {fmtMoney(impact.payback.netProfit, baseCurrency)} net) before the referral
           pays for itself.
@@ -725,7 +726,7 @@ function ImpactPanel({
       {impact.rows.length > 0 && (
         <div className="overflow-x-auto rounded-lg ring-1 ring-inset ring-ink-100">
           <table className="w-full text-left text-xs">
-            <thead className="bg-ink-50 text-[11px] uppercase tracking-wide text-ink-500">
+            <thead className="bg-ink-50 text-2xs uppercase tracking-wide text-ink-500">
               <tr>
                 <th className="px-2.5 py-1.5 font-semibold">Trigger</th>
                 <th className="px-2.5 py-1.5 font-semibold">Side</th>
@@ -756,8 +757,8 @@ function ImpactPanel({
           key={`${w.severity}-${i}`}
           className={
             w.severity === "block"
-              ? "flex gap-2 rounded-lg border border-danger-200 bg-danger-50 px-2.5 py-2 text-[11px] text-danger-800"
-              : "flex gap-2 rounded-lg border border-accent-200 bg-accent-50 px-2.5 py-2 text-[11px] text-accent-800"
+              ? "flex gap-2 rounded-lg border border-danger-200 bg-danger-50 px-2.5 py-2 text-2xs text-danger-800"
+              : "flex gap-2 rounded-lg border border-accent-200 bg-accent-50 px-2.5 py-2 text-2xs text-accent-800"
           }
         >
           {w.severity === "block" ? (
@@ -775,9 +776,9 @@ function ImpactPanel({
 function StatCard({ label, value, note }: { label: string; value: string; note?: string }) {
   return (
     <div className="rounded-lg bg-white px-3 py-2 ring-1 ring-inset ring-ink-100">
-      <div className="text-[11px] uppercase tracking-wide text-ink-400">{label}</div>
+      <div className="text-2xs uppercase tracking-wide text-ink-400">{label}</div>
       <div className="text-base font-semibold text-ink-800">{value}</div>
-      {note && <div className="text-[11px] text-ink-400">{note}</div>}
+      {note && <div className="text-2xs text-ink-400">{note}</div>}
     </div>
   );
 }
@@ -807,7 +808,7 @@ function HeldRewardsPanel({
   const act = async (id: string, verdict: "release" | "decline") => {
     if (
       verdict === "decline" &&
-      !window.confirm("Decline this reward? It will never be paid. This cannot be undone.")
+      !(await adminConfirm({ message: "Decline this reward? It will never be paid. This cannot be undone.", confirmLabel: "Decline", danger: true }))
     ) {
       return;
     }
@@ -839,11 +840,11 @@ function HeldRewardsPanel({
                 <span className="font-semibold">{row.summary}</span> to the {row.side}{" "}
                 <span className="text-ink-500">({row.email ?? row.uid.slice(0, 8)})</span>
               </p>
-              <p className="text-[11px] text-ink-500">
+              <p className="text-2xs text-ink-500">
                 {row.unlocks} · {fmtMoney(row.cost, baseCurrency)} ·{" "}
                 {new Date(row.at).toLocaleDateString()}
               </p>
-              {row.note && <p className="mt-0.5 text-[11px] text-accent-800">{row.note}</p>}
+              {row.note && <p className="mt-0.5 text-2xs text-accent-800">{row.note}</p>}
             </div>
             <div className="flex shrink-0 gap-2">
               {canDangerous ? (
@@ -867,7 +868,7 @@ function HeldRewardsPanel({
                   </Button>
                 </>
               ) : (
-                <span className="text-[11px] text-ink-400">Owner action</span>
+                <span className="text-2xs text-ink-400">Owner action</span>
               )}
             </div>
           </div>

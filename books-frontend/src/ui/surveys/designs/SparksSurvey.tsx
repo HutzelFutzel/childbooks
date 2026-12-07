@@ -19,6 +19,7 @@
  */
 import { useEffect, useRef } from "react";
 import { Check, Sparkles } from "lucide-react";
+import { Button } from "../../components/Button";
 import { gsap, prefersReducedMotion, useGSAP } from "../../lib/gsap";
 import { cn } from "../../lib/cn";
 import { CloseButton, NeverAgainLink, RewardPill } from "../chrome";
@@ -52,19 +53,6 @@ export function SparksSurvey({ c, t }: { c: SurveyController; t: SurveyT }) {
       gsap.to("[data-spark-icon]", { rotate: 14, scale: 1.08, duration: 1.6, ease: "sine.inOut", yoyo: true, repeat: -1 });
     },
     { scope: root },
-  );
-
-  // Once there's something to send, a sheen runs across the button.
-  useGSAP(
-    () => {
-      if (!c.canSend || prefersReducedMotion()) return;
-      gsap.fromTo(
-        "[data-sheen]",
-        { xPercent: -150 },
-        { xPercent: 450, duration: 1.4, ease: "power2.inOut", repeat: -1, repeatDelay: 1.2 },
-      );
-    },
-    { scope: root, dependencies: [c.canSend], revertOnUpdate: true },
   );
 
   const { contextSafe } = useGSAP({ scope: root });
@@ -158,7 +146,7 @@ export function SparksSurvey({ c, t }: { c: SurveyController; t: SurveyT }) {
     <section
       ref={root}
       aria-label={c.survey.intro}
-      className="relative isolate overflow-hidden rounded-[28px] bg-[linear-gradient(150deg,#1b1d4a_0%,#14163a_45%,#2a1858_100%)] p-5 text-white shadow-[0_24px_60px_-24px_rgba(76,29,149,0.65)] ring-1 ring-white/10 sm:p-6"
+      className="relative isolate overflow-hidden rounded-3xl bg-[linear-gradient(150deg,#1b1d4a_0%,#14163a_45%,#2a1858_100%)] p-5 text-white shadow-[0_24px_60px_-24px_rgba(76,29,149,0.65)] ring-1 ring-white/10 sm:p-6"
     >
       <div aria-hidden className="pointer-events-none absolute inset-0 -z-10">
         <div data-orb="a" className="absolute -top-16 -left-10 size-56 rounded-full bg-magic-500/35 blur-3xl" />
@@ -172,7 +160,7 @@ export function SparksSurvey({ c, t }: { c: SurveyController; t: SurveyT }) {
           <Sparkles data-spark-icon className="size-5 text-ink-900" />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="font-display text-[17px] leading-snug font-medium sm:text-lg">{c.survey.intro}</p>
+          <p className="font-display text-base leading-snug font-medium sm:text-lg">{c.survey.intro}</p>
           {c.reward && (
             <div className="mt-2">
               <RewardPill reward={c.reward} unlocked={finished} t={t} tone="night" />
@@ -201,7 +189,7 @@ export function SparksSurvey({ c, t }: { c: SurveyController; t: SurveyT }) {
             );
           })}
         </div>
-        <p className="mt-1.5 text-[11.5px] font-medium text-white/55 tabular-nums" aria-live="polite">
+        <p className="mt-1.5 text-xs font-medium text-white/55 tabular-nums" aria-live="polite">
           {finished || done === total ? t("sparksAllLit") : t("sparksLit", { n: done, total })}
         </p>
       </div>
@@ -211,7 +199,7 @@ export function SparksSurvey({ c, t }: { c: SurveyController; t: SurveyT }) {
           <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-accent-300 text-ink-900">
             <Check className="size-5" strokeWidth={3} />
           </span>
-          <p className="font-display text-[17px] leading-snug">{c.thanks}</p>
+          <p className="font-display text-base leading-snug">{c.thanks}</p>
         </div>
       ) : (
         <>
@@ -224,14 +212,14 @@ export function SparksSurvey({ c, t }: { c: SurveyController; t: SurveyT }) {
                     data-badge
                     aria-hidden
                     className={cn(
-                      "mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold tabular-nums transition-colors duration-300",
+                      "mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-bold tabular-nums transition-colors duration-300",
                       answered ? "bg-accent-300 text-ink-900" : "bg-white/10 text-white/60 ring-1 ring-white/15",
                     )}
                   >
                     {answered ? <Check className="size-3.5" strokeWidth={3} /> : i + 1}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="text-[14.5px] leading-snug font-medium text-white">
+                    <p className="text-sm leading-snug font-medium text-white">
                       {q.prompt}
                       {q.required && <span className="ml-1 text-accent-300">*</span>}
                     </p>
@@ -246,28 +234,17 @@ export function SparksSurvey({ c, t }: { c: SurveyController; t: SurveyT }) {
             })}
           </ol>
 
-          <button
+          <Button
             ref={sendRef}
-            type="button"
+            variant="inverse"
+            loading={c.busy}
             disabled={c.busy || !c.canSend}
             onClick={() => void finish()}
-            className={cn(
-              "group relative mt-6 flex w-full items-center justify-center gap-2 overflow-hidden rounded-2xl py-3 text-sm font-semibold transition outline-none focus-visible:ring-2 focus-visible:ring-accent-300",
-              c.canSend
-                ? "bg-gradient-to-r from-accent-300 via-accent-400 to-brand-400 text-ink-900 shadow-[0_10px_30px_-10px_rgba(255,179,31,0.7)] hover:brightness-105 active:scale-[0.99]"
-                : "cursor-not-allowed bg-white/10 text-white/40",
-            )}
+            leftIcon={<Sparkles className="size-4" />}
+            className="mt-6 w-full"
           >
-            {c.canSend && (
-              <span
-                aria-hidden
-                data-sheen
-                className="absolute inset-y-0 left-0 w-1/3 skew-x-[-20deg] bg-white/40 blur-md"
-              />
-            )}
-            <Sparkles className="relative size-4" />
-            <span className="relative">{c.busy ? "…" : t("send")}</span>
-          </button>
+            {t("send")}
+          </Button>
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
             <PrivacyNote t={t} tone="night" />
             <NeverAgainLink c={c} t={t} tone="night" />

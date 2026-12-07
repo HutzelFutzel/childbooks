@@ -119,7 +119,7 @@ function Dock({ c, onClosed }: { c: NonNullable<ReturnType<typeof useLiveSurvey>
   return (
     <div
       ref={root}
-      className="fixed inset-x-3 bottom-3 z-40 max-h-[calc(100dvh-1.5rem)] overflow-y-auto overscroll-contain rounded-[30px] shadow-[0_30px_80px_-20px_rgba(20,22,58,0.45)] sm:inset-x-auto sm:right-6 sm:bottom-6 sm:w-[420px]"
+      className="fixed inset-x-3 bottom-3 z-40 max-h-[calc(100dvh-1.5rem)] overflow-y-auto overscroll-contain rounded-3xl shadow-[0_30px_80px_-20px_rgba(20,22,58,0.45)] sm:inset-x-auto sm:right-6 sm:bottom-6 sm:w-[420px]"
     >
       {c.phase === "gone" ? null : <SurveyStage c={c} />}
     </div>

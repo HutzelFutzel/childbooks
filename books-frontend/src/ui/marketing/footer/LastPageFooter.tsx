@@ -7,7 +7,7 @@ import "@fontsource/caveat/600.css";
 
 import Link from "next/link";
 import { useRef, type CSSProperties } from "react";
-import { ArrowUpRight, ChevronRight } from "lucide-react";
+import { ArrowRight, ChevronRight } from "lucide-react";
 import { BrandMark } from "../../layout/BrandMark";
 import { CookieSettingsButton } from "../../consent/CookieSettingsButton";
 import { FooterMascots } from "../FooterMascots";
@@ -15,6 +15,7 @@ import { StorybookSparkle } from "../BotanicalSprigs";
 import { GSAP_BREAKPOINTS, gsap, useGSAP } from "../../lib/gsap";
 import { cn } from "../../lib/cn";
 import { PAPER, PageCurl } from "./PageCurl";
+import { ButtonLink } from "../../components/Button";
 
 export interface FooterLink {
   href: string;
@@ -84,9 +85,9 @@ export function LastPageFooter({
           ease: rich ? "elastic.out(1, 0.55)" : "power3.out",
         });
         tl.from("[data-line]", { yPercent: 108, duration: 0.95, stagger: 0.12 }, 0.1);
-        tl.from("[data-fade]", { autoAlpha: 0, y: 16, duration: 0.7, stagger: 0.08 }, 0.35);
+        tl.from("[data-fade]", { opacity: 0, y: 16, duration: 0.7, stagger: 0.08 }, 0.35);
         tl.from("[data-rule]", { scaleX: 0, transformOrigin: "0% 50%", duration: 1.1, stagger: 0.12, ease: "power2.inOut" }, 0.3);
-        tl.from("[data-chapter]", { autoAlpha: 0, y: 18, duration: 0.7, stagger: 0.1 }, 0.4);
+        tl.from("[data-chapter]", { opacity: 0, y: 18, duration: 0.7, stagger: 0.1 }, 0.4);
         tl.from("[data-note]", { clipPath: "inset(0 100% 0 0)", duration: 1.1, ease: "power1.inOut" }, rich ? 0.9 : 0.6);
         tl.from("[data-note-arrow]", { strokeDashoffset: 60, duration: 0.6, ease: "power1.out" }, rich ? 1.7 : 1.2);
 
@@ -176,13 +177,13 @@ export function LastPageFooter({
               </p>
 
               <div data-fade className="mt-9">
-                <Link
+                <ButtonLink
                   href="/studio"
-                  className="group inline-flex items-center gap-2.5 rounded-full bg-brand-600 px-7 py-3.5 font-editorial text-lg font-semibold text-(--color-brand-foreground) shadow-[0_10px_24px_-12px_color-mix(in_srgb,var(--color-brand-600)_70%,transparent)] transition-[background-color,box-shadow,transform] duration-300 hover:-translate-y-0.5 hover:bg-brand-700 hover:shadow-[0_16px_30px_-14px_color-mix(in_srgb,var(--color-brand-700)_75%,transparent)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-500"
+                  size="lg"
                 >
                   Create their storybook
-                  <ArrowUpRight className="size-5 transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-                </Link>
+                  <ArrowRight aria-hidden className="size-4.5" />
+                </ButtonLink>
               </div>
             </div>
 

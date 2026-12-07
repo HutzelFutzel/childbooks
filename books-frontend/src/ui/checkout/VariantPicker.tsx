@@ -117,11 +117,11 @@ export function VariantPicker({
 
         return (
           <fieldset key={axis} className="space-y-3">
-            <legend className="flex items-center gap-1.5 text-[13px] font-semibold text-ink-800">
+            <legend className="flex items-center gap-1.5 text-sm font-semibold text-ink-800">
               {def.label}
               {quiet && def.hint && <InfoHint title={def.label}>{def.hint}</InfoHint>}
             </legend>
-            {!quiet && <p className="-mt-2 text-[11px] text-ink-500">{def.hint}</p>}
+            {!quiet && <p className="-mt-2 text-xs text-ink-500">{def.hint}</p>}
             <LayoutGroup id={`variant-${axis}`}>
               <div className={cn("grid gap-2.5", chip ? CHIP_GRID : "sm:grid-cols-2")}>
                 {options.map((o) => {

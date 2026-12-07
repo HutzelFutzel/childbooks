@@ -1252,6 +1252,23 @@ export const useAppConfigStore = create<AppConfigState>((set, get) => ({
         // to re-derive it (either doc can arrive first).
         if (!get().referralDocExists) set({ referral: referralConfigFromLegacy(sparks.referral) });
       });
+      // With `models` and `sparks`, everything a picture is priced from: the
+      // account page and wallet quote "pages left" too, not just the studio.
+      listen("generationTuning", (snap) => {
+        set({
+          generationTuning: normalizeGenerationTuningConfig(
+            snap.exists() ? snap.data() : undefined,
+          ),
+        });
+      });
+      // The public projection (per-image estimates only); the raw rate table
+      // is admin-only and subscribed separately via subscribeAdminModelCosts.
+      listen("modelCostsPublic", (snap) => {
+        set({ modelCosts: normalizeModelCostTable(snap.exists() ? snap.data() : undefined) });
+      });
+      listen("imageCostStats", (snap) => {
+        set({ imageCostStats: normalizeImageCostStats(snap.exists() ? snap.data() : undefined) });
+      });
       listen("referral", (snap) => {
         // The backend projects the OLD `sparks.referral` settings until an admin
         // saves the new program once, so the client has to project them too —
@@ -1293,13 +1310,6 @@ export const useAppConfigStore = create<AppConfigState>((set, get) => ({
       listen("layouts", (snap) => {
         set({ layouts: normalizeLayoutsConfig(snap.exists() ? snap.data() : undefined) });
       });
-      listen("generationTuning", (snap) => {
-        set({
-          generationTuning: normalizeGenerationTuningConfig(
-            snap.exists() ? snap.data() : undefined,
-          ),
-        });
-      });
       listen("imageMasks", (snap) => {
         set({ imageMasks: normalizeImageMasksConfig(snap.exists() ? snap.data() : undefined) });
       });
@@ -1325,14 +1335,6 @@ export const useAppConfigStore = create<AppConfigState>((set, get) => ({
         set({
           bookLanguages: normalizeBookLanguagesConfig(snap.exists() ? snap.data() : undefined),
         });
-      });
-      // The public projection (per-image estimates only); the raw rate table
-      // is admin-only and subscribed separately via subscribeAdminModelCosts.
-      listen("modelCostsPublic", (snap) => {
-        set({ modelCosts: normalizeModelCostTable(snap.exists() ? snap.data() : undefined) });
-      });
-      listen("imageCostStats", (snap) => {
-        set({ imageCostStats: normalizeImageCostStats(snap.exists() ? snap.data() : undefined) });
       });
       listen("latencyStats", (snap) => {
         set({ latencyStats: normalizeLatencyStats(snap.exists() ? snap.data() : undefined) });

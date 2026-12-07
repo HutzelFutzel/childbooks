@@ -29,9 +29,9 @@ function nodeText(node: ReactNode): string {
 }
 
 const HEADING_CLASS = {
-  h1: "mt-10 font-display text-3xl font-bold tracking-tight text-ink-900",
-  h2: "mt-10 font-display text-2xl font-bold tracking-tight text-ink-900",
-  h3: "mt-8 font-display text-xl font-semibold text-ink-900",
+  h1: "mt-10 font-editorial text-3xl font-semibold tracking-tight text-ink-900",
+  h2: "mt-10 font-editorial text-2xl font-semibold tracking-tight text-ink-900",
+  h3: "mt-8 font-editorial text-xl font-semibold text-ink-900",
   h4: "mt-6 text-lg font-semibold text-ink-900",
   h5: "mt-5 font-semibold text-ink-900",
   h6: "mt-5 font-semibold text-ink-800",

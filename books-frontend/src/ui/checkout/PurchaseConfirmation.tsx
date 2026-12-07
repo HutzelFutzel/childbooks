@@ -265,7 +265,7 @@ function Hero({
       >
         {icon}
       </span>
-      <p className="mt-4 text-xs font-semibold uppercase tracking-wide text-brand-500">{eyebrow}</p>
+      <p className="mt-4 text-xs font-semibold uppercase tracking-wide text-brand-600">{eyebrow}</p>
       <h1 className="mt-1 font-display text-2xl font-bold text-ink-900 sm:text-3xl">{title}</h1>
       <p className="mt-2 max-w-md text-sm leading-relaxed text-ink-500">{subtitle}</p>
     </div>
@@ -314,7 +314,7 @@ function Settling({ what }: { what: string }) {
   }, []);
   return (
     <div className="mt-8 flex flex-col items-center gap-3 rounded-2xl border border-ink-100 bg-white px-4 py-10 text-center shadow-soft">
-      <Loader2 className="size-6 animate-spin text-brand-500" />
+      <Loader2 className="size-6 animate-spin text-brand-600" />
       <p className="text-sm font-medium text-ink-700">
         {late ? "Still confirming your payment…" : "Confirming your payment…"}
       </p>
@@ -564,7 +564,7 @@ function FulfillmentPanel({
             <PrepProgress progress={payment.printPrepProgress} />
           )}
           {order && (
-            <p className="mt-1.5 text-[11px] text-ink-400">
+            <p className="mt-1.5 text-xs text-ink-400">
               Order <span className="font-mono">{order.id}</span>
             </p>
           )}
@@ -616,7 +616,7 @@ function PrepProgress({ progress }: { progress: PrintPrepProgress | null }) {
         )}
       </div>
       {progress && (
-        <p className="mt-1 text-[11px] text-ink-500">
+        <p className="mt-1 text-xs text-ink-500">
           {PREP_STAGE_LABEL[progress.stage]} · {progress.done} of {progress.total}
         </p>
       )}
@@ -750,7 +750,7 @@ function SparksBody({ paymentId }: { paymentId: string | null }) {
           <div className="flex items-center justify-between">
             <span className="text-sm text-ink-500">Your balance</span>
             <span className="flex items-center gap-1.5 text-xl font-bold text-ink-900">
-              <Sparkles className="size-4 text-brand-500" />
+              <Sparkles className="size-4 text-brand-600" />
               {balance.toLocaleString()}
             </span>
           </div>

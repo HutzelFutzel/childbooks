@@ -72,7 +72,7 @@ export function StoryboardView({ project, drawOffered }: { project: Project; /**
         <button
           type="button"
           onClick={() => void useChatStudio.getState().focusComposer()}
-          className="group flex w-full items-center gap-2.5 border-l-2 border-magic-200/80 py-0.5 pl-3 text-left text-[13px] leading-snug text-ink-600 transition hover:text-ink-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-400"
+          className="group flex w-full items-center gap-2.5 border-l-2 border-magic-200/80 py-0.5 pl-3 text-left text-sm leading-snug text-ink-600 transition hover:text-ink-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-400"
         >
           <Sparkles className="size-3.5 shrink-0 text-magic-600" aria-hidden />
           <span className="min-w-0 flex-1">
@@ -103,7 +103,7 @@ export function StoryboardView({ project, drawOffered }: { project: Project; /**
                 <span className="mt-0.5 w-12 shrink-0 text-xs font-semibold text-ink-400">Page {number}</span>
                 <span className="min-w-0 flex-1 space-y-1">
                   {page.text.trim() ? (
-                    <span className={cn("block whitespace-pre-wrap font-serif text-[15px] leading-relaxed text-ink-800", !open && "line-clamp-3")}>
+                    <span className={cn("block whitespace-pre-wrap font-serif text-base leading-relaxed text-ink-800", !open && "line-clamp-3")}>
                       {page.text.trim()}
                     </span>
                   ) : (
@@ -115,7 +115,7 @@ export function StoryboardView({ project, drawOffered }: { project: Project; /**
                 </span>
                 <span
                   className={cn(
-                    "mt-0.5 inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset",
+                    "mt-0.5 inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset",
                     STATUS_TONE[status],
                   )}
                 >
@@ -160,7 +160,7 @@ export function StoryboardView({ project, drawOffered }: { project: Project; /**
           <RecentlyRemoved className="border-0 p-0" side="top" />
         </li>
       </ol>
-      <p className="shrink-0 border-t border-ink-100 px-4 py-2 text-[11px] text-ink-400 sm:px-5">
+      <p className="shrink-0 border-t border-ink-100 px-4 py-2 text-xs text-ink-400 sm:px-5">
         {pages.length} {pages.length === 1 ? "page" : "pages"} · {words.toLocaleString()} {words === 1 ? "word" : "words"}
       </p>
     </div>

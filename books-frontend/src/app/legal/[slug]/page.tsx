@@ -1,3 +1,4 @@
+import "@fontsource/fraunces/600.css";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -87,7 +88,7 @@ export default async function LegalDocumentPage({ params, searchParams }: Params
 
         <header className="mb-8 border-b border-ink-100 pb-6">
           {!ownTitle && (
-            <h1 className="font-display text-3xl font-bold tracking-tight text-ink-900 sm:text-4xl">
+            <h1 className="font-editorial text-3xl font-semibold tracking-tight text-ink-900 sm:text-4xl">
               {link.label}
             </h1>
           )}

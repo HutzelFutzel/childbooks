@@ -250,7 +250,7 @@ function LanguagePanel({ project, groups, onDone }: { project: Project; groups: 
                 }}
                 aria-label={t("storyLanguageFind")}
                 placeholder={t("storyLanguageFind")}
-                className="min-w-0 flex-1 border-0 bg-transparent p-0 text-sm text-ink-900 placeholder:text-ink-300 focus:outline-none focus:ring-0"
+                className="min-w-0 flex-1 border-0 bg-transparent p-0 text-sm text-ink-900 placeholder:text-ink-400 focus:outline-none focus:ring-0"
               />
               <button
                 type="button"
@@ -283,12 +283,12 @@ function LanguagePanel({ project, groups, onDone }: { project: Project; groups: 
           </>
         )}
         {!shownOwn && shownOthers.length === 0 && (
-          <p className="px-3 py-6 text-center text-[13px] text-ink-400">{t("storyLanguageNoMatch", { query })}</p>
+          <p className="px-3 py-6 text-center text-sm text-ink-400">{t("storyLanguageNoMatch", { query })}</p>
         )}
       </div>
 
       {written && (
-        <p className="shrink-0 border-t border-ink-100 bg-ink-50/40 px-3.5 py-2.5 text-[11.5px] leading-snug text-ink-500">
+        <p className="shrink-0 border-t border-ink-100 bg-ink-50/40 px-3.5 py-2.5 text-xs leading-snug text-ink-500">
           {t("storyLanguageFooter")}
         </p>
       )}
@@ -298,7 +298,7 @@ function LanguagePanel({ project, groups, onDone }: { project: Project; groups: 
 
 function SectionLabel({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
-    <p className={cn("px-2.5 pb-1 pt-1.5 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-ink-400", className)}>
+    <p className={cn("px-2.5 pb-1 pt-1.5 text-xs font-semibold uppercase tracking-[0.12em] text-ink-400", className)}>
       {children}
     </p>
   );
@@ -344,7 +344,7 @@ function GroupRow({
         <span
           aria-hidden
           className={cn(
-            "grid size-8 shrink-0 place-items-center rounded-lg text-[11px] font-semibold uppercase tracking-wide",
+            "grid size-8 shrink-0 place-items-center rounded-lg text-xs font-semibold uppercase tracking-wide",
             isOwn ? "bg-ink-900 text-white" : "bg-white text-ink-500 ring-1 ring-ink-200",
           )}
         >
@@ -354,11 +354,11 @@ function GroupRow({
           <span className="block truncate text-sm font-medium text-ink-900">{group.endonym}</span>
           {/* The English name, and on hover the language's own "Once upon a time…". */}
           {group.englishName === group.endonym ? (
-            <span lang={preferred.id} className="block truncate font-serif text-[11.5px] italic leading-tight text-ink-400">
+            <span lang={preferred.id} className="block truncate font-serif text-xs italic leading-tight text-ink-400">
               {preferred.storyGreeting}
             </span>
           ) : (
-          <span className="grid text-[11.5px] leading-tight">
+          <span className="grid text-xs leading-tight">
             <span className="col-start-1 row-start-1 truncate text-ink-400 transition-opacity duration-200 group-hover/row:opacity-0 group-focus-visible/row:opacity-0">
               {group.englishName}
             </span>
@@ -371,7 +371,7 @@ function GroupRow({
         {saved && (
           <span
             title={t("storyLanguageKeptTitle")}
-            className="inline-flex shrink-0 items-center gap-1 rounded-full bg-success-50 px-2 py-0.5 text-[10.5px] font-medium text-success-700 ring-1 ring-success-100"
+            className="inline-flex shrink-0 items-center gap-1 rounded-full bg-success-50 px-2 py-0.5 text-xs font-medium text-success-700 ring-1 ring-success-100"
           >
             <Check className="size-3" strokeWidth={3} aria-hidden />
             {t("storyLanguageSavedInstant")}
@@ -380,14 +380,14 @@ function GroupRow({
         {stale && (
           <span
             title={t("storyLanguageStaleTitle")}
-            className="shrink-0 rounded-full bg-accent-50 px-2 py-0.5 text-[10.5px] font-medium text-accent-700 ring-1 ring-accent-100"
+            className="shrink-0 rounded-full bg-accent-50 px-2 py-0.5 text-xs font-medium text-accent-700 ring-1 ring-accent-100"
           >
             {t("storyLanguageUpdate")}
           </span>
         )}
         {isOwn && !many && <Check className="size-4 shrink-0 text-ink-700" aria-hidden />}
         {many && !isOwn && !open && !saved && !stale && (
-          <span className="shrink-0 text-[11px] tabular-nums text-ink-300">
+          <span className="shrink-0 text-xs tabular-nums text-ink-400">
             {group.variants.map((variant) => variant.regionShort).join(" · ")}
           </span>
         )}
@@ -433,7 +433,7 @@ function GroupRow({
                 );
               })}
             </div>
-            {isOwn && <p className="-mt-1 pb-2.5 pl-[3.25rem] pr-2.5 text-[11px] text-ink-400">{t("storyLanguageRegionHint")}</p>}
+            {isOwn && <p className="-mt-1 pb-2.5 pl-[3.25rem] pr-2.5 text-xs text-ink-400">{t("storyLanguageRegionHint")}</p>}
           </motion.div>
         )}
       </AnimatePresence>

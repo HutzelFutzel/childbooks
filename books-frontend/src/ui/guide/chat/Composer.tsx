@@ -163,7 +163,7 @@ export function Composer({
         )}
         <div
           className={cn(
-            "relative flex items-end gap-2 rounded-[22px] bg-white py-2 pr-2 pl-3.5 ring-1 transition-[box-shadow,background-color] duration-300",
+            "relative flex items-end gap-2 rounded-3xl bg-white py-2 pr-2 pl-3.5 ring-1 transition-[box-shadow,background-color] duration-300",
             "shadow-[0_10px_28px_-12px_rgba(20,22,58,0.16),0_1px_2px_rgba(20,22,58,0.05)]",
             // Focus: a soft violet halo rather than a darker ring.
             "focus-within:shadow-[0_0_0_4px_rgba(196,181,253,0.35),0_14px_32px_-12px_rgba(20,22,58,0.20),0_1px_3px_rgba(20,22,58,0.06)] focus-within:ring-magic-300",
@@ -271,7 +271,7 @@ export function Composer({
             }}
             placeholder={placeholder}
             aria-label={placeholder}
-            className="min-h-9 flex-1 resize-none bg-transparent py-1.5 text-[15px] leading-6 text-ink-900 placeholder:text-ink-400 placeholder:transition-opacity focus:outline-none focus:placeholder:text-ink-300"
+            className="min-h-9 flex-1 resize-none bg-transparent py-1.5 text-base leading-6 text-ink-900 placeholder:text-ink-400 placeholder:transition-opacity focus:outline-none focus:placeholder:text-ink-400"
           />
           {tools && <div className="flex shrink-0 items-center self-end">{tools}</div>}
           <button
@@ -287,7 +287,7 @@ export function Composer({
               // Something to send: the coral button wakes up. Empty: a quiet ink
               // circle (Enter then takes the card's recommended choice).
               hasText && !sending
-                ? "bg-linear-to-b from-brand-400 to-brand-500 shadow-[0_4px_12px_-3px_rgba(249,106,77,0.55),inset_0_1px_0_rgba(255,255,255,0.3)] hover:from-brand-500 hover:to-brand-600"
+                ? "bg-linear-to-b from-brand-600 to-brand-700 shadow-[0_4px_12px_-3px_rgba(249,106,77,0.55),inset_0_1px_0_rgba(255,255,255,0.3)] hover:from-brand-700 hover:to-brand-800"
                 : "bg-ink-900/85 hover:bg-ink-900",
               sending && "cursor-wait bg-ink-900/60",
             )}

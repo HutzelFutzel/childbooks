@@ -128,7 +128,7 @@ export function InvoiceDetailDrawer({
             </dl>
 
             {doc.deliveredAt && (
-              <p className="flex gap-2 rounded-lg bg-ink-50 p-2.5 text-[11px] leading-relaxed text-ink-600">
+              <p className="flex gap-2 rounded-lg bg-ink-50 p-2.5 text-2xs leading-relaxed text-ink-600">
                 <Lock className="mt-0.5 size-3.5 shrink-0" />
                 <span>
                   {deliveredLabel(doc.deliveredAt, doc.deliveredVia)} The PDF is kept exactly as it was sent, so design
@@ -263,7 +263,7 @@ function CreditForm({
       <Field label="Reason (printed on the credit note)">
         <Textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
       </Field>
-      <p className="text-[11px] text-ink-500">This doesn&apos;t move money: refund in Payments (that also credits automatically, if switched on).</p>
+      <p className="text-2xs text-ink-500">This doesn&apos;t move money: refund in Payments (that also credits automatically, if switched on).</p>
       <div className="flex gap-2">
         <Button size="sm" disabled={!valid} loading={busy} onClick={() => onSubmit(full ? undefined : minor, reason.trim())}>
           Issue credit note
@@ -296,7 +296,7 @@ function CorrectForm({
   return (
     <div className="space-y-3 rounded-xl border border-ink-100 bg-ink-50/50 p-3">
       <p className="text-xs font-semibold text-ink-700">Correct customer details</p>
-      <p className="text-[11px] leading-relaxed text-ink-500">
+      <p className="text-2xs leading-relaxed text-ink-500">
         The invoice is credited in full and re-issued with these details under a new number. Amounts stay the same.
       </p>
       <Field label="Name">

@@ -54,6 +54,7 @@ import { effectiveBaseSize, minContentWidthPct } from "./textFit";
 import { isBubble } from "./shapes";
 import type { SpanRef } from "./TextBoxView";
 import { illustrationLeaf } from "../../core/book/pairSurface";
+import { Button } from "../components/Button";
 
 const MIN_PX = 16;
 const SNAP_PX = 6;
@@ -2768,7 +2769,7 @@ function ReframeOverlay({
               <Crop className="size-3.5" />
               Cropping
             </span>
-            <span className="hidden px-1 text-[11px] text-ink-400 sm:inline">
+            <span className="hidden px-1 text-xs text-ink-400 sm:inline">
               Corners resize · drag to pan · Esc
             </span>
             <span className="mx-0.5 h-5 w-px shrink-0 bg-ink-200" />
@@ -2787,6 +2788,7 @@ function ReframeOverlay({
               step={0.05}
               value={zoom}
               title={`${zoom.toFixed(1)}×`}
+              aria-label="Zoom"
               onChange={(e) => setZoom(Number(e.target.value))}
               className="w-24"
             />
@@ -2798,18 +2800,18 @@ function ReframeOverlay({
             >
               <PlusIcon className="size-4" />
             </button>
-            <span className="w-8 text-center text-[11px] font-medium tabular-nums text-ink-500">
+            <span className="w-8 text-center text-xs font-medium tabular-nums text-ink-500">
               {zoom.toFixed(1)}×
             </span>
             <span className="mx-0.5 h-5 w-px shrink-0 bg-ink-200" />
-            <button
+            <Button
               type="button"
-              className="inline-flex items-center gap-1 rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-700"
+              size="xs"
               onClick={onDone}
             >
               <Check className="size-3.5" />
               Done
-            </button>
+            </Button>
           </div>
         </FloatingBarPortal>
       )}

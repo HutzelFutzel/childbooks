@@ -46,7 +46,7 @@ export function MotionScope({ children, className }: { children: ReactNode; clas
 
           const rise = q("[data-rise]");
           if (rise.length) {
-            intro.from(rise, { y: 22, autoAlpha: 0, duration: 0.7, stagger: 0.08 }, splits.length ? 0.35 : 0);
+            intro.from(rise, { y: 22, opacity: 0, duration: 0.7, stagger: 0.08 }, splits.length ? 0.35 : 0);
           }
 
           const draw = q("[data-draw]");
@@ -69,7 +69,7 @@ export function MotionScope({ children, className }: { children: ReactNode; clas
             const targets = items.length ? items : [section];
             gsap.from(targets, {
               y: desktop ? 36 : 20,
-              autoAlpha: 0,
+              opacity: 0,
               duration: 0.75,
               ease: "power3.out",
               stagger: desktop ? 0.09 : 0.06,

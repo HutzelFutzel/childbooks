@@ -78,13 +78,13 @@ export function IdeaMenu({
     >
       {(close) => (
         <div className="max-h-[min(26rem,70vh)] overflow-y-auto py-2">
-          <p className="flex items-center gap-1.5 px-4 pt-1 pb-2 font-display text-[13px] font-semibold tracking-tight text-ink-900">
+          <p className="flex items-center gap-1.5 px-4 pt-1 pb-2 font-display text-sm font-semibold tracking-tight text-ink-900">
             <Lightbulb className="size-3.5 text-accent-500" aria-hidden />
             {t("menuTitle")}
           </p>
           {answers && (
             <section aria-label={t("groupQuestion")} className="pb-1">
-              <h3 className="px-4 pt-2 pb-1 text-[11px] font-semibold text-ink-400">{t("groupQuestion")}</h3>
+              <h3 className="px-4 pt-2 pb-1 text-xs font-semibold text-ink-400">{t("groupQuestion")}</h3>
               {answers.tip && (
                 <p className="mx-3 mb-1 rounded-xl bg-paper-100 px-3 py-2 text-xs leading-5 text-ink-700 ring-1 ring-inset ring-accent-900/8">
                   {tExamples(`${answers.question}.tip`, exampleVars)}
@@ -119,7 +119,7 @@ export function IdeaMenu({
                   {t("menuElsewhere")}
                 </p>
               )}
-              <h3 className="px-4 pt-2 pb-1 text-[11px] font-semibold text-ink-400">{t(GROUP_KEYS[group])}</h3>
+              <h3 className="px-4 pt-2 pb-1 text-xs font-semibold text-ink-400">{t(GROUP_KEYS[group])}</h3>
               <ul>
                 {ideas.map((idea) => {
                   const text = t(idea.id, { name: idea.vars?.name ?? "" });

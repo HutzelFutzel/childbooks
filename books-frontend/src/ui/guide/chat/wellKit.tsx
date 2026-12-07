@@ -37,7 +37,7 @@ const BUTTON: Record<WellButtonKind, string> = {
 
 const SIZE = {
   md: "min-h-10 gap-1.5 rounded-full px-4 text-sm",
-  sm: "min-h-9 gap-1.5 rounded-full px-3.5 text-[13px]",
+  sm: "min-h-9 gap-1.5 rounded-full px-3.5 text-sm",
 } as const;
 
 export const WellButton = forwardRef<
@@ -91,7 +91,7 @@ export const WellField = forwardRef<
         )}
         {...rest}
       />
-      {suffix && <span className="shrink-0 text-[10px] font-medium text-ink-400">{suffix}</span>}
+      {suffix && <span className="shrink-0 text-xs font-medium text-ink-400">{suffix}</span>}
     </label>
   );
 });
@@ -112,7 +112,7 @@ export function WellPanel({ className, children }: { className?: string; childre
 
 /** The card's explanatory line. */
 export function WellNote({ className, children }: { className?: string; children: ReactNode }) {
-  return <p className={cn("max-w-prose text-[13.5px] leading-snug text-ink-600", className)}>{children}</p>;
+  return <p className={cn("max-w-prose text-sm leading-snug text-ink-600", className)}>{children}</p>;
 }
 
 /** A small pill: a person, a suggestion, a filter. `pressed` marks the chosen one. */
@@ -126,7 +126,7 @@ export const WellChip = forwardRef<
       type={type ?? "button"}
       aria-pressed={pressed}
       className={cn(
-        "inline-flex min-h-9 items-center gap-1.5 rounded-full py-1 text-[13px] font-medium ring-1 transition duration-150 active:scale-[0.97]",
+        "inline-flex min-h-9 items-center gap-1.5 rounded-full py-1 text-sm font-medium ring-1 transition duration-150 active:scale-[0.97]",
         leading ? "pr-3 pl-1" : "px-3",
         pressed
           ? "bg-magic-50 text-magic-900 ring-2 ring-magic-500"
@@ -212,13 +212,13 @@ export function WellTile({
           <span
             className={cn(
               "font-display font-semibold tracking-tight text-ink-900",
-              size === "sm" ? "text-[13.5px] leading-tight" : "text-[14.5px]",
+              size === "sm" ? "text-sm leading-tight" : "text-sm",
             )}
           >
             {title}
           </span>
           {hint && (
-            <span className={cn("mt-0.5 leading-snug text-ink-500", size === "sm" ? "text-[11.5px]" : "text-xs")}>{hint}</span>
+            <span className={cn("mt-0.5 leading-snug text-ink-500", size === "sm" ? "text-xs" : "text-xs")}>{hint}</span>
           )}
         </span>
         <span
@@ -327,7 +327,7 @@ const PICK_SETTLES_MS = 2500;
 /** A small heading over a group inside a card ("Or use your own"). */
 export function WellLabel({ className, children }: { className?: string; children: ReactNode }) {
   return (
-    <p className={cn("px-0.5 text-[10px] font-semibold tracking-[0.12em] text-ink-500 uppercase", className)}>{children}</p>
+    <p className={cn("px-0.5 text-xs font-semibold tracking-[0.12em] text-ink-500 uppercase", className)}>{children}</p>
   );
 }
 

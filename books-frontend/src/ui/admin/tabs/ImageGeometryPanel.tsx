@@ -74,7 +74,7 @@ function compact<T extends object>(value: T): T | undefined {
 function Fact({ label, value }: { label: string; value: string }) {
   return (
     <div className="min-w-0">
-      <div className="text-[10px] font-semibold uppercase tracking-wide text-ink-400">
+      <div className="text-2xs font-semibold uppercase tracking-wide text-ink-400">
         {label}
       </div>
       <div className="mt-0.5 text-xs leading-relaxed text-ink-700">{value}</div>
@@ -157,16 +157,16 @@ function ModelCard({
             <span className="truncate font-mono text-xs font-semibold text-ink-800">
               {modelId}
             </span>
-            <span className="rounded bg-info-50 px-1.5 py-0.5 text-[10px] font-medium text-info-700">
+            <span className="rounded bg-info-50 px-1.5 py-0.5 text-2xs font-medium text-info-700">
               {caps.profile}
             </span>
             {overridden && (
-              <span className="rounded bg-accent-50 px-1.5 py-0.5 text-[10px] font-medium text-accent-700">
+              <span className="rounded bg-accent-50 px-1.5 py-0.5 text-2xs font-medium text-accent-700">
                 Custom
               </span>
             )}
           </div>
-          <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-ink-500">
+          <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-2xs text-ink-500">
             <span>
               {caps.outputs.backgrounds.includes("transparent")
                 ? "Transparent output"
@@ -212,7 +212,7 @@ function ModelCard({
         </div>
 
         {cropped.length > 0 && (
-          <div className="flex items-start gap-2 rounded-lg bg-accent-50 px-3 py-2 text-[11px] leading-relaxed text-accent-800">
+          <div className="flex items-start gap-2 rounded-lg bg-accent-50 px-3 py-2 text-2xs leading-relaxed text-accent-800">
             <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
             <span>
               {cropped.length} sold {cropped.length === 1 ? "surface is" : "surfaces are"} outside
@@ -222,11 +222,11 @@ function ModelCard({
         )}
 
         <details className="rounded-lg bg-ink-50/60 ring-1 ring-inset ring-ink-100">
-          <summary className="cursor-pointer px-3 py-2 text-[11px] font-semibold text-ink-600">
+          <summary className="cursor-pointer px-3 py-2 text-2xs font-semibold text-ink-600">
             Output geometry
           </summary>
           <div className="overflow-x-auto border-t border-ink-100">
-            <table className="w-full min-w-136 text-[11px]">
+            <table className="w-full min-w-136 text-2xs">
               <thead className="text-ink-500">
                 <tr>
                   <th className="px-3 py-2 text-left font-medium">Surface</th>
@@ -270,11 +270,11 @@ function ModelCard({
 
         {!readOnly && (
           <details className="rounded-lg bg-ink-50/60 ring-1 ring-inset ring-ink-100">
-            <summary className="cursor-pointer px-3 py-2 text-[11px] font-semibold text-ink-600">
+            <summary className="cursor-pointer px-3 py-2 text-2xs font-semibold text-ink-600">
               Override detected values
             </summary>
             <div className="space-y-4 border-t border-ink-100 p-3">
-              <p className="text-[11px] leading-relaxed text-ink-500">
+              <p className="text-2xs leading-relaxed text-ink-500">
                 Use only when the provider&apos;s documented behavior differs from the detected
                 profile. Model routing does not need changes here.
               </p>
@@ -356,7 +356,7 @@ function ModelCard({
               </div>
 
               <details>
-                <summary className="cursor-pointer text-[11px] font-medium text-ink-500">
+                <summary className="cursor-pointer text-2xs font-medium text-ink-500">
                   Restrict output shapes
                 </summary>
                 <div className="mt-2 flex flex-wrap gap-1">
@@ -377,7 +377,7 @@ function ModelCard({
                           patch({ ratios: ratios.length ? ratios : undefined });
                         }}
                         className={cn(
-                          "rounded px-1.5 py-1 font-mono text-[10px] ring-1 ring-inset focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500",
+                          "rounded px-1.5 py-1 font-mono text-2xs ring-1 ring-inset focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500",
                           selected
                             ? "bg-brand-500 text-white ring-brand-500"
                             : "bg-white text-ink-500 ring-ink-200 hover:bg-ink-50",

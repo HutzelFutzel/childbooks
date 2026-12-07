@@ -629,3 +629,12 @@ export const plansConfigSchema = z.object({
   version: z.literal(1),
   plans: z.array(planSchema),
 });
+
+/**
+ * The one paid plan to lead with: the first badged one in display order. Other
+ * badges still show, quietly; highlighting two plans highlights neither.
+ */
+export function featuredPlanId(plans: readonly PublicPlan[]): string | null {
+  const badged = plans.filter((p) => p.status === "active" && !p.isFree && p.badges.length > 0);
+  return [...badged].sort((a, b) => a.sortOrder - b.sortOrder)[0]?.id ?? null;
+}

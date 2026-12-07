@@ -44,8 +44,8 @@ export function BrandMark({
   className,
   onClick,
 }: BrandMarkProps) {
-  const stampDim = size === "sm" ? "size-7 text-sm" : "size-8 text-[15px]";
-  const wordSize = size === "sm" ? "text-[15px]" : "text-[17px]";
+  const stampDim = size === "sm" ? "size-7 text-sm" : "size-8 text-base";
+  const wordSize = size === "sm" ? "text-base" : "text-[17px]";
 
   const stamp = (extra?: string) => (
     <span
@@ -66,18 +66,23 @@ export function BrandMark({
     </span>
   );
 
+  // A compact bar shows the square icon until there is room for the logo. With
+  // no icon uploaded it keeps the logo: a lone initial is nobody's brand.
+  const compactIcon = wordmark === "lg" && iconUrl;
+
   const content = logoUrl ? (
     <>
-      {/* An uploaded logo usually carries its own wordmark; when the bar is
-          compact, fall back to the stamp until there is room for it. */}
-      {wordmark === "lg" && stamp("lg:hidden")}
+      {compactIcon && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={iconUrl} alt="" className={cn("shrink-0 rounded-lg object-contain lg:hidden", size === "sm" ? "size-7" : "size-8")} />
+      )}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src={logoUrl}
         alt={siteName}
         className={cn(
           size === "sm" ? "h-7 w-auto shrink-0" : "h-8 w-auto shrink-0",
-          wordmark === "lg" && "hidden lg:block",
+          compactIcon && "hidden lg:block",
         )}
       />
     </>
@@ -94,7 +99,7 @@ export function BrandMark({
           {siteName}
         </span>
         {tagline && (
-          <span className="hidden truncate text-[11px] font-normal text-ink-400 sm:block">
+          <span className="hidden truncate text-xs font-normal text-ink-400 sm:block">
             {tagline}
           </span>
         )}

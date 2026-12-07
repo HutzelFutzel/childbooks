@@ -349,7 +349,7 @@ export function ColorField({
             onMouseDown={(e) => e.stopPropagation()}
           >
             {label && (
-              <p className="mb-2 text-[11px] font-medium text-ink-600">{label}</p>
+              <p className="mb-2 text-xs font-medium text-ink-600">{label}</p>
             )}
             <RgbColorPicker
               color={{ r: draft.r, g: draft.g, b: draft.b }}
@@ -408,7 +408,7 @@ export function ColorField({
 
             {colorHistory.length > 0 && (
               <div className="mt-3">
-                <span className="mb-1 block text-[10px] font-medium uppercase tracking-wide text-ink-400">
+                <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-ink-400">
                   Recent
                 </span>
                 <div className="flex flex-wrap gap-1">
@@ -428,7 +428,7 @@ export function ColorField({
             )}
 
             <div className="mt-3">
-              <span className="mb-1 block text-[10px] font-medium uppercase tracking-wide text-ink-400">
+              <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-ink-400">
                 Palette
               </span>
               <div className="flex flex-wrap gap-1">

@@ -17,7 +17,7 @@ export function PatternPicker({
         <button
           onClick={() => onChange(undefined)}
           className={cn(
-            "flex aspect-square items-center justify-center rounded-lg border text-[10px] text-ink-400",
+            "flex aspect-square items-center justify-center rounded-lg border text-xs text-ink-400",
             !value ? "border-brand-500 bg-brand-50" : "border-ink-200 hover:border-brand-300",
           )}
           title="No pattern"

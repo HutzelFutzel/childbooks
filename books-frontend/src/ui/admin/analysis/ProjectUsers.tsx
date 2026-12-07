@@ -151,7 +151,7 @@ export function ProjectUsers() {
                 >
                   <td className="px-4 py-2.5">
                     <div className="flex items-center gap-1.5">
-                      <span className="font-mono text-[11px] text-ink-600">{u.uid}</span>
+                      <span className="font-mono text-2xs text-ink-600">{u.uid}</span>
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
@@ -163,7 +163,7 @@ export function ProjectUsers() {
                         <Copy className="size-3" />
                       </button>
                     </div>
-                    <div className="text-[10px] text-ink-400">
+                    <div className="text-2xs text-ink-400">
                       {u.ordered > 0 && <span className="text-success-600">{u.ordered} ordered</span>}
                       {u.ordered > 0 && u.stalled > 0 && " · "}
                       {u.stalled > 0 && <span>{u.stalled} never rendered</span>}
@@ -194,7 +194,7 @@ export function ProjectUsers() {
                   >
                     {fmtPct(reworkRate(u))}
                     {u.failureRate > 0 && (
-                      <div className="text-[10px] text-danger-500">{fmtPct(u.failureRate)} failed</div>
+                      <div className="text-2xs text-danger-500">{fmtPct(u.failureRate)} failed</div>
                     )}
                   </td>
                   <td className="px-4 py-2.5 text-right tabular-nums text-ink-700">
@@ -204,7 +204,7 @@ export function ProjectUsers() {
                     {fmtSparks(u.sparksCharged)}
                     {u.sparksFree > 0 && (
                       <div
-                        className="text-[10px] text-ink-400"
+                        className="text-2xs text-ink-400"
                         title="Of the Sparks charged, how many came from grants rather than purchases."
                       >
                         {fmtSparks(u.sparksFree)} free
@@ -218,7 +218,7 @@ export function ProjectUsers() {
                   >
                     {fmtUsd(u.netUsd)}
                   </td>
-                  <td className="px-4 py-2.5 text-[10px] text-ink-500">
+                  <td className="px-4 py-2.5 text-2xs text-ink-500">
                     {u.topTier && <div className="uppercase">{u.topTier}</div>}
                     {u.topArtStyle && <div>{u.topArtStyle}</div>}
                     {u.topModel && (
@@ -227,7 +227,7 @@ export function ProjectUsers() {
                       </div>
                     )}
                   </td>
-                  <td className="px-4 py-2.5 text-[11px] text-ink-600">
+                  <td className="px-4 py-2.5 text-2xs text-ink-600">
                     <div className="font-medium">{describeFlowArm(u.arm)}</div>
                     {(u.finished > 0 || u.checkoutStarted > 0) && (
                       <div className="text-ink-400">

@@ -191,7 +191,7 @@ function PageCardBody({ spread }: { spread: ScreenplaySpread }) {
             {earlier ? "Put the picture back" : "Add a picture"}
           </Button>
           {earlier ? (
-            <p className="text-[11px] leading-snug text-ink-400">
+            <p className="text-xs leading-snug text-ink-400">
               Free. The last picture was kept. To draw a different one, put it back and draw again.
             </p>
           ) : null}
@@ -207,7 +207,7 @@ function PageCardBody({ spread }: { spread: ScreenplaySpread }) {
                 type="button"
                 onClick={() => void suggest()}
                 disabled={locked || suggesting || !(words.value.trim() || scene.value.trim() || spread.text.trim())}
-                className="inline-flex min-h-7 items-center gap-1 rounded-md px-1.5 text-[11px] font-medium text-brand-700 transition hover:bg-brand-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 disabled:pointer-events-none disabled:opacity-40"
+                className="inline-flex min-h-7 items-center gap-1 rounded-md px-1.5 text-xs font-medium text-brand-700 transition hover:bg-brand-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 disabled:pointer-events-none disabled:opacity-40"
                 title="Free. Reads the words and the pages around this one."
               >
                 <Sparkles className="size-3" aria-hidden />
@@ -233,7 +233,7 @@ function PageCardBody({ spread }: { spread: ScreenplaySpread }) {
           <div className="space-y-1.5">
             <p className="text-xs font-medium text-ink-600">Who's here</p>
             {people.length === 0 ? (
-              <p className="text-[11px] leading-snug text-ink-400">Nobody is in the book yet.</p>
+              <p className="text-xs leading-snug text-ink-400">Nobody is in the book yet.</p>
             ) : (
               <div className="flex flex-wrap gap-1.5">
                 {people.map((anchor) => (
@@ -259,11 +259,11 @@ function PageCardBody({ spread }: { spread: ScreenplaySpread }) {
 
           <div className="space-y-2 border-t border-ink-100 pt-4">
             {staleness === "scene" ? (
-              <p className="rounded-md bg-accent-50 px-2 py-1 text-[11px] leading-snug text-accent-800 ring-1 ring-inset ring-accent-200" role="status">
+              <p className="rounded-md bg-accent-50 px-2 py-1 text-xs leading-snug text-accent-800 ring-1 ring-inset ring-accent-200" role="status">
                 The picture shows what this page said before. Draw it again to match.
               </p>
             ) : staleness === "looks" ? (
-              <p className="rounded-md bg-accent-50 px-2 py-1 text-[11px] leading-snug text-accent-800 ring-1 ring-inset ring-accent-200" role="status">
+              <p className="rounded-md bg-accent-50 px-2 py-1 text-xs leading-snug text-accent-800 ring-1 ring-inset ring-accent-200" role="status">
                 Someone or somewhere in this picture has changed since it was drawn.
               </p>
             ) : null}
@@ -293,7 +293,7 @@ function PageCardBody({ spread }: { spread: ScreenplaySpread }) {
                     placeholder="Arthur's hat is red, or: a new picture at night"
                   />
                 </Field>
-                <p className="text-[11px] leading-snug text-ink-400">
+                <p className="text-xs leading-snug text-ink-400">
                   {!change
                     ? "Leave it empty to draw this page again from its description."
                     : mode === "edit"
@@ -313,7 +313,7 @@ function PageCardBody({ spread }: { spread: ScreenplaySpread }) {
               {!drawn ? "Draw this page" : keepsPicture ? "Change the picture" : "Draw a new picture"}
               <SparkEstimateCost range={range} action="pageIllustration" />
             </Button>
-            <p className="text-[11px] leading-snug text-ink-400">
+            <p className="text-xs leading-snug text-ink-400">
               {!hasDescription
                 ? "Say what happens on this page first, or give it words."
                 : "Nothing is drawn until you tap. The price is on the button."}

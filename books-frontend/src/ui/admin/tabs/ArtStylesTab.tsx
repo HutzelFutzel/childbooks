@@ -25,6 +25,7 @@ import { Button } from "../../components/Button";
 import { Field, Input, Textarea } from "../../components/Input";
 import { Toggle } from "../../components/Toggle";
 import { cn } from "../../lib/cn";
+import { useUnsavedChanges } from "../unsavedChanges";
 
 function readBase64(file: File): Promise<{ base64: string; mimeType: string }> {
   return new Promise((resolve, reject) => {
@@ -101,7 +102,7 @@ function PreviewThumb({
         />
       </div>
       <div className="flex items-center justify-between gap-2 px-2.5 py-2">
-        <span className="text-[11px] font-medium text-ink-500">
+        <span className="text-2xs font-medium text-ink-500">
           {index === 0 ? "Primary preview" : `Example ${index + 1}`}
         </span>
         <div className="flex items-center gap-0.5">
@@ -539,6 +540,7 @@ export function ArtStylesTab() {
     () => JSON.stringify(normalizeOrders(draft)) !== JSON.stringify(normalizeOrders(stored)),
     [draft, stored],
   );
+  useUnsavedChanges(dirty, { save: () => persist() });
 
   useEffect(() => {
     if (!dirty) setDraft(stored);
@@ -710,7 +712,7 @@ export function ArtStylesTab() {
                       <span className="block truncate text-sm font-semibold text-ink-800">
                         {style.label}
                       </span>
-                      <span className="block text-[11px] text-ink-500">
+                      <span className="block text-2xs text-ink-500">
                         {style.enabled ? "Available" : "Removed"} ·{" "}
                         {style.examples.length} picture
                         {style.examples.length === 1 ? "" : "s"}

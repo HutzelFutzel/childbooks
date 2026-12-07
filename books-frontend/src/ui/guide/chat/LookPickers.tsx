@@ -44,7 +44,7 @@ export function StartNote({ estimate, className }: { estimate: StartEstimate; cl
   const list = useGuideList();
   if (!estimate || estimate.names.length === 0) return null;
   return (
-    <p className={cn("text-[11px] leading-snug text-ink-500", className)}>
+    <p className={cn("text-xs leading-snug text-ink-500", className)}>
       {t(estimate.names.length > 1 ? "startsNowMany" : "startsNow", { names: list(estimate.names) })}
       {estimate.maxSparks > 0 && (
         <>
@@ -79,7 +79,7 @@ function UploadFailed({ reason }: { reason: string }) {
   return (
     <p role="alert" className="text-xs leading-snug text-danger-700">
       {t("uploadFailed")}
-      {reason && <span className="mt-0.5 block text-[11px] text-ink-500">{reason}</span>}
+      {reason && <span className="mt-0.5 block text-xs text-ink-500">{reason}</span>}
     </p>
   );
 }
@@ -618,7 +618,7 @@ export function DrawingPanel({
         <div className="flex flex-col items-start gap-1.5">
           <p role="status" className="text-xs leading-snug text-ink-600">
             {t("styleNotRead")}
-            {unread && <span className="mt-0.5 block text-[11px] text-ink-500">{unread}</span>}
+            {unread && <span className="mt-0.5 block text-xs text-ink-500">{unread}</span>}
           </p>
           <PrimaryButton onClick={() => void retry()}>{t("styleRetry")}</PrimaryButton>
         </div>

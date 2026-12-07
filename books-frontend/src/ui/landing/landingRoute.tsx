@@ -164,7 +164,7 @@ export async function LandingRoutePage({ locale, slug }: { locale: string; slug:
             <div className="mx-auto max-w-6xl px-6">
               <h2
                 id="lp-related"
-                className="font-display text-2xl font-bold tracking-tight text-ink-900"
+                className="font-editorial text-2xl font-semibold tracking-tight text-ink-900"
               >
                 Related reading for parents
               </h2>

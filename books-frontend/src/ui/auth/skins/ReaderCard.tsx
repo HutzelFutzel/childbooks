@@ -92,7 +92,7 @@ export const ReaderCard = forwardRef<
           aria-hidden
           className="h-3 bg-[radial-gradient(circle_at_6px_0,transparent_4px,#f3e4c7_4.5px)] bg-[length:12px_12px] bg-repeat-x"
         />
-        <div className="flex items-baseline justify-between gap-3 border-b border-dashed border-[#d9c6a0] px-6 pb-3 pt-4 pr-14 font-mono text-[11px] uppercase tracking-[0.18em] text-[#8a7350]">
+        <div className="flex items-baseline justify-between gap-3 border-b border-dashed border-[#d9c6a0] px-6 pb-3 pt-4 pr-14 font-mono text-xs uppercase tracking-[0.18em] text-[#8a7350]">
           <span className="truncate">{kicker}</span>
           <span className="shrink-0 tabular-nums">No. {number}</span>
         </div>
@@ -105,9 +105,9 @@ export const ReaderCard = forwardRef<
           aria-hidden
           className="pointer-events-none invisible absolute right-6 top-14 flex size-36 flex-col items-center justify-center rounded-full border-[5px] border-brand-600 text-brand-600 opacity-0 mix-blend-multiply shadow-[inset_0_0_0_3px_#fffaf0,inset_0_0_0_6px_var(--color-brand-600)]"
         >
-          <span className="font-mono text-[10px] tracking-[0.24em]">{stampTop}</span>
+          <span className="font-mono text-xs tracking-[0.24em]">{stampTop}</span>
           <span className="font-editorial text-lg font-semibold leading-tight">No. {number}</span>
-          <span className="font-mono text-[10px] tracking-[0.18em]">{stampBottom}</span>
+          <span className="font-mono text-xs tracking-[0.18em]">{stampBottom}</span>
         </div>
       </div>
     </div>

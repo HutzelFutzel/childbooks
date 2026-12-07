@@ -138,7 +138,7 @@ export function GuideStoryPanel({
             if (ids.length === 0) return null;
             return (
               <div key={group.id} className={cn(groupIndex > 0 && "border-t border-ink-100")}>
-                <p className="bg-ink-50/60 px-4 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-400">
+                <p className="bg-ink-50/60 px-4 py-1.5 text-2xs font-semibold uppercase tracking-wide text-ink-400">
                   {group.label}
                 </p>
                 {ids.map((id) => (
@@ -164,7 +164,7 @@ export function GuideStoryPanel({
         {offered.length > 0 && (
           <div className="flex flex-wrap gap-1.5" aria-label="Card preview">
             {offered.map((id) => (
-              <span key={id} className="rounded-full bg-white px-2.5 py-1 text-[11px] text-ink-700 ring-1 ring-ink-200">
+              <span key={id} className="rounded-full bg-white px-2.5 py-1 text-2xs text-ink-700 ring-1 ring-ink-200">
                 {STORY_DETAILS[id].label}
                 {brief.details[id] === "ask" && <span className="text-ink-400"> · asked</span>}
               </span>
@@ -194,7 +194,7 @@ function DetailRow({
         <p className="text-sm font-semibold text-ink-900">{def.label}</p>
         <p className="text-xs leading-relaxed text-ink-500">{def.effect}</p>
         {policy === "ask" && (
-          <p className="mt-1 text-[11px] text-ink-400">
+          <p className="mt-1 text-2xs text-ink-400">
             The guide asks: “{def.question.replace(/\{names\}/g, "Maya")}”
           </p>
         )}
