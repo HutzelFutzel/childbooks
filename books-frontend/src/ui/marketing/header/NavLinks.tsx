@@ -48,7 +48,7 @@ export function NavLinks({
             onBlur={() => setHovered(null)}
             onClick={(e) => {
               if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-              if (scrollToSectionInPlace(item, prefersReducedMotion())) e.preventDefault();
+              if (scrollToSectionInPlace(item)) e.preventDefault();
             }}
             className={cn(
               "relative rounded-md py-2.5 font-display text-base font-medium tracking-[-0.01em] transition-colors duration-200",

@@ -14,6 +14,7 @@ import { FooterMascots } from "../FooterMascots";
 import { StorybookSparkle } from "../BotanicalSprigs";
 import { GSAP_BREAKPOINTS, gsap, useGSAP } from "../../lib/gsap";
 import { cn } from "../../lib/cn";
+import { handleInPageLinkClick } from "../../lib/smoothNav";
 import { PAPER, PageCurl } from "./PageCurl";
 import { ButtonLink } from "../../components/Button";
 
@@ -55,6 +56,10 @@ const GRAIN =
  * ribbon drops in and settles, the headline rises out of its lines, chapter
  * rules draw across, the handwritten note writes itself, and the curl is
  * scrubbed to the scroll position.
+ *
+ * Links to the page the reader is already on (`/#faq` on the landing,
+ * `/pricing` on pricing) glide there in place instead of re-navigating
+ * (`lib/smoothNav.ts`).
  */
 export function LastPageFooter({
   siteName,
@@ -306,7 +311,7 @@ const linkClass =
 
 function ChapterLink({ href, children }: { href: string; children: React.ReactNode }) {
   return (
-    <Link href={href} className={cn(linkClass, "group")}>
+    <Link href={href} onClick={handleInPageLinkClick} className={cn(linkClass, "group")}>
       <span className="bg-[linear-gradient(currentColor,currentColor)] bg-[length:0%_1px] bg-left-bottom bg-no-repeat pb-px transition-[background-size] duration-300 ease-out group-hover:bg-[length:100%_1px]">
         {children}
       </span>

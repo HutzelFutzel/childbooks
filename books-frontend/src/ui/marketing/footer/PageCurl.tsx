@@ -1,7 +1,7 @@
 "use client";
 
 import { useId } from "react";
-import { prefersReducedMotion } from "../../lib/gsap";
+import { smoothScrollTo } from "../../lib/smoothNav";
 
 /** Paper tones shared by the sheet, the curl and the stack beneath it. */
 export const PAPER = {
@@ -32,7 +32,7 @@ export function PageCurl() {
   const id = (name: string) => `${name}-${uid}`;
 
   const backToTop = () => {
-    window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? "auto" : "smooth" });
+    void smoothScrollTo("top");
   };
 
   // Fold line: where the paper leaves the page, bowed slightly toward the corner.

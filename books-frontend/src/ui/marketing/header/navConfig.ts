@@ -2,6 +2,8 @@
  * Marketing header information architecture. One source for the desktop
  * margin links, the mobile Table of Contents and scroll-spy.
  */
+import { scrollInPlace } from "../../lib/smoothNav";
+
 export interface NavItem {
   href: string;
   label: string;
@@ -42,15 +44,10 @@ export function routeActiveHref(pathname: string | null): string | null {
 }
 
 /**
- * If `item` targets a section that exists on the current page, scroll to it in
+ * If `item` targets a section of the page the reader is on, glide to it in
  * place (respecting `scroll-mt-*` on the section) and return true so the
- * caller can cancel the route navigation.
+ * caller can cancel the route navigation. See `lib/smoothNav.ts`.
  */
-export function scrollToSectionInPlace(item: NavItem, reduceMotion: boolean): boolean {
-  if (!item.section || typeof document === "undefined") return false;
-  const el = document.getElementById(item.section);
-  if (!el) return false;
-  el.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
-  history.replaceState(null, "", `#${item.section}`);
-  return true;
+export function scrollToSectionInPlace(item: NavItem): boolean {
+  return !!item.section && scrollInPlace(item.href);
 }

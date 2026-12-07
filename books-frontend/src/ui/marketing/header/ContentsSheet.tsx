@@ -84,7 +84,7 @@ export function ContentsSheet({
   const handleItem = (item: NavItem) => (e: React.MouseEvent<HTMLAnchorElement>) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
     onClose();
-    if (scrollToSectionInPlace(item, prefersReducedMotion())) e.preventDefault();
+    if (scrollToSectionInPlace(item)) e.preventDefault();
   };
 
   return (
