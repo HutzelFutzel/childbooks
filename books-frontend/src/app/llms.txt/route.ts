@@ -57,11 +57,15 @@ export async function GET() {
 
   const facts: string[] = [];
   facts.push(`- Website: ${base}`);
+  facts.push("- Creating and previewing a complete illustrated book is free; no account or card is needed");
   if (seo.organization.foundingDate) facts.push(`- Founded: ${seo.organization.foundingDate}`);
   for (const offer of print.print) {
     facts.push(
       `- ${offer.label} printed books from ${money(offer.fromPrice, print.currency)} (${offer.trim}, ${offer.minPages}+ pages; ${print.taxInclusive ? "tax included" : "plus tax"}, shipping extra)`,
     );
+  }
+  if (formats.length > 0) {
+    facts.push("- Printing is priced per copy in page brackets: adding pages within a bracket does not change the price");
   }
   if (print.ebook) facts.push(`- eBook (digital download): ${money(print.ebook.price, print.currency)}`);
   for (const plan of paidPlans) {
