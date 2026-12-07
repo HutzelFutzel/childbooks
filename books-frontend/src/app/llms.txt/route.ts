@@ -98,7 +98,8 @@ export async function GET() {
     out.push("## Optional", "");
     out.push(`- [Journal](${base}/blog): all articles`);
     for (const post of posts.slice(0, 30)) {
-      out.push(`- [${line(post.title)}](${base}/blog/${post.slug})${post.excerpt ? `: ${line(post.excerpt)}` : ""}`);
+      // The `.md` copy: the same article as clean Markdown, cheaper to read.
+      out.push(`- [${line(post.title)}](${base}/blog/${post.slug}.md)${post.excerpt ? `: ${line(post.excerpt)}` : ""}`);
     }
     out.push("");
   }

@@ -51,6 +51,8 @@ const nextConfig: NextConfig = {
     return [
       { source: "/__/auth/:path*", destination: `${authHost}/__/auth/:path*` },
       { source: "/__/firebase/init.json", destination: `${authHost}/__/firebase/init.json` },
+      // Each article as clean Markdown for AI assistants (llms.txt links these).
+      { source: "/blog/:slug.md", destination: "/blog-md/:slug" },
     ];
   },
   images: {

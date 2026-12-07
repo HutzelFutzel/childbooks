@@ -20,6 +20,7 @@ import {
   blogPostSchema,
   normalizeBlogPost,
   toBlogSummary,
+  topicSlug,
   type BlogImage,
   type BlogIndex,
   type BlogPost,
@@ -103,7 +104,13 @@ export async function upsertBlogPost(
   }
 
   const index = await rebuildBlogIndex();
-  await triggerRevalidate(["/blog", `/blog/${post.slug}`, ...(prevSlug ? [`/blog/${prevSlug}`] : [])]);
+  await triggerRevalidate([
+    "/blog",
+    `/blog/${post.slug}`,
+    ...(prevSlug ? [`/blog/${prevSlug}`] : []),
+    // Topic hubs list the post's card, so they change with it.
+    ...post.tags.map((t) => `/blog/topic/${topicSlug(t)}`),
+  ]);
   return { post, index };
 }
 

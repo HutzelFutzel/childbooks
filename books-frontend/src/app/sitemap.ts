@@ -5,6 +5,7 @@ import { getPublicProducts } from "../server/products";
 import { getLandingIndex } from "../server/landingPages";
 import { getLegalConfig } from "../server/legal";
 import { isLegalLinkLive, legalPagePath } from "../core/config/legal";
+import { collectTopics, postHasTopic } from "../core/config/blog";
 import { landingSitemapEntries } from "../core/config/landingPages";
 import { publishedLocales } from "../core/i18n/publish";
 import { formatSlug, offerablePublicProducts } from "../core/config/products";
@@ -67,5 +68,16 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: "monthly" as const,
       priority: 0.6,
     })),
+    // Topic hubs with at least two articles (one-article hubs are noindex).
+    ...collectTopics(posts)
+      .filter((topic) => topic.count >= 2)
+      .map((topic) => ({
+        url: `${seo.siteUrl}/blog/topic/${topic.slug}`,
+        lastModified: new Date(
+          Math.max(...posts.filter((p) => postHasTopic(p, topic.slug)).map((p) => p.updatedAt)),
+        ),
+        changeFrequency: "weekly" as const,
+        priority: 0.5,
+      })),
   ];
 }
