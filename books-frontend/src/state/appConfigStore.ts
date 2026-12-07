@@ -789,7 +789,9 @@ interface AppConfigState {
   loadSurveysConfig: () => Promise<SurveysConfig>;
   saveSurveysConfig: (config: SurveysConfig) => Promise<SurveysConfig>;
   /** Answers cross-tabulated against lifetime revenue, per survey. */
-  loadSurveyReports: (surveyId?: string) => Promise<SurveyReport[]>;
+  loadSurveyReports: (surveyId?: string, filter?: SurveyReportFilter) => Promise<SurveyReport[]>;
+  /** Download one survey's responses as a CSV, with the same filter as the report. */
+  downloadSurveyCsv: (surveyId: string, filter?: SurveyReportFilter) => Promise<void>;
   /** The market registry with admin notes (admin-only doc, so an explicit fetch). */
   loadMarketsConfig: () => Promise<MarketsConfig>;
   saveMarketsConfig: (config: MarketsConfig) => Promise<MarketsConfig>;
@@ -1719,12 +1721,28 @@ export const useAppConfigStore = create<AppConfigState>((set, get) => ({
     return normalizeSurveysConfig(await putJson("/admin/config/surveys", config));
   },
 
-  async loadSurveyReports(surveyId) {
-    const qs = surveyId ? `?surveyId=${encodeURIComponent(surveyId)}` : "";
+  async loadSurveyReports(surveyId, filter) {
+    const qs = surveyReportQuery({ surveyId, ...filter });
     const res = await backendFetch(`/admin/surveys/report${qs}`);
     if (!res.ok) throw new Error((await safeError(res)) ?? "Could not load survey answers.");
     const json = (await res.json()) as { reports?: SurveyReport[] };
     return json.reports ?? [];
+  },
+
+  async downloadSurveyCsv(surveyId, filter) {
+    const res = await backendFetch(`/admin/surveys/export${surveyReportQuery({ surveyId, ...filter })}`);
+    if (!res.ok) throw new Error((await safeError(res)) ?? "Could not export answers.");
+    const blob = await res.blob();
+    const name =
+      /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1] ?? `survey-${surveyId}.csv`;
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   },
 
   async simulateCampaign(campaign, event) {
@@ -2731,3 +2749,17 @@ export const useAppConfigStore = create<AppConfigState>((set, get) => ({
     return (await res.json()) as SkuVerifySummary;
   },
 }));
+
+/** Narrows the survey report and export: one country ("??" = unknown) and/or a recent period. */
+export interface SurveyReportFilter {
+  country?: string | null;
+  days?: number | null;
+}
+
+function surveyReportQuery(args: { surveyId?: string } & SurveyReportFilter): string {
+  const qs = new URLSearchParams();
+  if (args.surveyId) qs.set("surveyId", args.surveyId);
+  if (args.country) qs.set("country", args.country);
+  if (args.days) qs.set("days", String(args.days));
+  return qs.size ? `?${qs}` : "";
+}

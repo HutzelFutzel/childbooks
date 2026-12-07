@@ -53,6 +53,8 @@ import { z } from "zod";
 import { stableFraction } from "./campaigns";
 import { BUYER_ROLES, BUYER_ROLE_LABELS, type BuyerRole } from "./buyerRoles";
 import type { DiscountItemType } from "./discountImpact";
+import { DEFAULT_LOCALE } from "../i18n/locales";
+import { LOCALES_WITH_CATALOGUE } from "../i18n/publish";
 
 // ---- Questions -------------------------------------------------------------
 
@@ -108,6 +110,12 @@ export interface SurveyQuestion {
   prompt: string;
   /** Smaller print under the prompt; empty to omit. */
   hint: string;
+  /**
+   * The "Fill in the story" design only: the words before the blank, e.g. "This
+   * book is for". Empty falls back to the prompt itself. Written as the start of a
+   * sentence; the answer is lower-cased into it and a full stop added.
+   */
+  storyLead: string;
   /**
    * Required questions block submission. Keep almost none of them: a required
    * question on a card the customer can close converts a dismissal out of someone
@@ -166,6 +174,7 @@ export function createQuestion(
     kind,
     prompt: "",
     hint: "",
+    storyLead: "",
     required: false,
     // New questions repeat by default: a question worth adding is usually about
     // the order in front of the customer, and the ones that aren't are the
@@ -221,11 +230,144 @@ export const SURVEY_ITEM_LABELS: Record<SurveyItemType, string> = {
   plan: "Membership",
 };
 
+/**
+ * The moment a survey is asked at.
+ *
+ * Each trigger is a place in the product where a customer is *between* things —
+ * finished with what they came to do and not yet started on the next — because
+ * that is the only moment a question isn't an interruption.
+ *
+ *   - `purchase`: the confirmation screen, once the payment has settled. The
+ *     customer is present and well-disposed, and the order in front of them is
+ *     what most questions are about.
+ *   - `signup`: the first calm visit to the library after the account is verified.
+ *     This is the only way to hear from the people who sign up and never buy —
+ *     usually most accounts — and the moment "how did you find us?" is freshest.
+ *
+ * Deliberately a closed list rather than free-form: every trigger needs a place in
+ * the UI that asks, and a trigger an admin can pick that nothing ever fires would
+ * be a survey that looks live and collects nothing. New ones (first book created,
+ * print delivered) are added here AND given a host component together.
+ */
+export const SURVEY_TRIGGERS = ["purchase", "signup"] as const;
+export type SurveyTrigger = (typeof SURVEY_TRIGGERS)[number];
+
+export const SURVEY_TRIGGER_LABELS: Record<SurveyTrigger, string> = {
+  purchase: "After a purchase",
+  signup: "After signing up",
+};
+
+export const SURVEY_TRIGGER_HINTS: Record<SurveyTrigger, string> = {
+  purchase:
+    "On the order confirmation, once the payment has gone through. Best for questions about the order: who it's for, the occasion.",
+  signup:
+    "A small card on their library a few seconds into a visit, in the first days after they verify their email. The only way to hear from people who never buy.",
+};
+
+/** Default window for a signup survey, in days since the account was created. */
+export const DEFAULT_SIGNUP_WINDOW_DAYS = 14;
+export const MAX_SIGNUP_WINDOW_DAYS = 90;
+
+/**
+ * How the card looks and moves. Three designs, each built around a different
+ * reason people answer rather than skip:
+ *
+ *   - `deck` — **one at a time.** A short stack of cards; tapping an answer flies
+ *     the card away and the next one rises. Never shows the whole form, so it
+ *     never looks like work, and the stack's thinning edge is the progress bar.
+ *   - `story` — **fill in the story.** Choice questions become blanks in one
+ *     sentence ("I'm making this for ___ for ___"). Answering reads like writing a
+ *     line of a picture book, which is what the customer came here to do anyway.
+ *   - `sparks` — **light it up.** Each answer fills a meter and the finish lands
+ *     with a burst. Pairs with a campaign reward for answering, but the momentum
+ *     works without one.
+ *
+ * Per survey rather than global so they can be compared: the report breaks the
+ * response rate down by design, and the one that's skipped least wins.
+ */
+export const SURVEY_PRESENTATIONS = ["deck", "story", "sparks"] as const;
+export type SurveyPresentation = (typeof SURVEY_PRESENTATIONS)[number];
+
+export const SURVEY_PRESENTATION_LABELS: Record<SurveyPresentation, string> = {
+  deck: "Card deck",
+  story: "Fill in the story",
+  sparks: "Spark meter",
+};
+
+/**
+ * What the admin picks: one design, or `rotate` — every design in play, each
+ * customer kept on one of them, so the report can say which is skipped least.
+ */
+export const SURVEY_PRESENTATION_SETTINGS = [
+  ...SURVEY_PRESENTATIONS,
+  "rotate",
+] as const;
+export type SurveyPresentationSetting =
+  (typeof SURVEY_PRESENTATION_SETTINGS)[number];
+
+export const ROTATE_LABEL = "Test all three";
+export const ROTATE_HINT =
+  "Each customer is shown one of the three designs, picked at random and kept for every later ask. The report compares their response rates; switch to the winner once it's clear.";
+
+/**
+ * The design one customer sees for one survey.
+ *
+ * Deterministic on uid + survey, so a reload, a second ask and the admin's "why
+ * did they see this?" all agree, and nobody watches the card change shape between
+ * two orders.
+ */
+export function resolvePresentation(
+  setting: SurveyPresentationSetting,
+  uid: string,
+  surveyId: string,
+): SurveyPresentation {
+  if (setting !== "rotate") return setting;
+  const n = SURVEY_PRESENTATIONS.length;
+  const i = Math.min(n - 1, Math.floor(stableFraction(uid, `${surveyId}#design`) * n));
+  return SURVEY_PRESENTATIONS[i];
+}
+
+export const SURVEY_PRESENTATION_HINTS: Record<SurveyPresentation, string> = {
+  deck: "One question per card. Tap an answer and the next card rises. Feels like three taps, not a form.",
+  story:
+    "Choice questions become blanks in a sentence the customer completes. On-brand and playful; best when most questions are 'pick one'.",
+  sparks:
+    "Every answer charges a meter and the finish bursts into sparks. Strongest with a reward for answering.",
+};
+
 export interface Survey {
   id: string;
   /** Admin-facing name; never shown to the customer. */
   name: string;
   enabled: boolean;
+  /** When it's asked. See {@link SURVEY_TRIGGERS}. */
+  trigger: SurveyTrigger;
+  /**
+   * How the card looks — one design, or `rotate` to compare all three. See
+   * {@link SURVEY_PRESENTATIONS}. A survey handed to the client always carries a
+   * resolved design, never `rotate`.
+   */
+  presentation: SurveyPresentationSetting;
+  /**
+   * `signup` only: ask within this many days of the account being created.
+   * Past it, "you just joined" isn't true any more and the answers to "how did you
+   * find us?" have started to fade.
+   */
+  signupWindowDays: number;
+  /**
+   * Where it's asked: ISO-2 countries, empty for everywhere. Matched against the
+   * account's country — the same fact campaigns target on — and an account whose
+   * country is unknown is NOT asked a country-limited survey. Asking a German
+   * question set of someone who might be in Ohio is the worse mistake.
+   */
+  countries: string[];
+  /**
+   * The survey in other languages: locale → field key → text. Keys come from
+   * {@link translatableFields}. Anything missing or blank falls back to the base
+   * (English) text field by field, so a half-finished translation still renders —
+   * just partly in English.
+   */
+  translations: Record<string, SurveyStrings>;
   /** One line above the questions, explaining why we're asking. */
   intro: string;
   /**
@@ -241,7 +383,7 @@ export interface Survey {
   introRepeat: string;
   /** Shown in place of the questions once they've answered. */
   thanks: string;
-  /** Which purchases bring it up. Empty means every purchase. */
+  /** `purchase` only: which purchases bring it up. Empty means every purchase. */
   appliesTo: SurveyItemType[];
   /**
    * Only ask accounts with at least this many completed purchases. `1` (the
@@ -288,6 +430,101 @@ export interface AskPolicy {
   stopAfterDismissals: number;
 }
 
+/** One language's text for a survey, keyed by {@link translatableFields}. */
+export type SurveyStrings = Record<string, string>;
+
+/**
+ * The languages a survey can be translated into: every locale with a message
+ * catalogue except the base one, which is what the survey's own fields are
+ * written in.
+ */
+export const SURVEY_TRANSLATION_LOCALES: readonly string[] =
+  LOCALES_WITH_CATALOGUE.filter((l) => l !== DEFAULT_LOCALE);
+
+export const MAX_SURVEY_COUNTRIES = 60;
+
+export interface TranslatableField {
+  key: string;
+  /** Where it sits, for the admin: "Question 2 · option". */
+  where: string;
+  /** The base-language text it translates. */
+  base: string;
+}
+
+/**
+ * Every customer-facing string in a survey, in the order a customer meets them.
+ *
+ * The keys are built from ids, never positions, so reordering questions or
+ * options keeps every translation attached to the right text, and deleting one
+ * simply orphans its keys (dropped on the next save).
+ */
+export function translatableFields(survey: Survey): TranslatableField[] {
+  const out: TranslatableField[] = [];
+  const add = (key: string, where: string, base: string) => {
+    if (base.trim()) out.push({ key, where, base });
+  };
+  add("intro", "Opening line", survey.intro);
+  add("introRepeat", "Opening line, second time", survey.introRepeat);
+  add("thanks", "Thank you", survey.thanks);
+  survey.questions.forEach((q, i) => {
+    const at = `Question ${i + 1}`;
+    add(`q.${q.id}.prompt`, at, q.prompt);
+    add(`q.${q.id}.hint`, `${at} · smaller print`, q.hint);
+    if (q.kind === "single") add(`q.${q.id}.storyLead`, `${at} · story line`, q.storyLead);
+    if (isChoiceQuestion(q.kind)) {
+      for (const o of q.options) add(`q.${q.id}.o.${o.id}`, `${at} · option`, o.label);
+    }
+    if (q.kind === "scale") {
+      add(`q.${q.id}.scaleLow`, `${at} · label for 1`, q.scaleLowLabel);
+      add(`q.${q.id}.scaleHigh`, `${at} · label for ${q.scaleMax}`, q.scaleHighLabel);
+    }
+    if (q.kind === "text") add(`q.${q.id}.placeholder`, `${at} · placeholder`, q.placeholder);
+  });
+  return out;
+}
+
+/** How much of a survey is translated into one language. */
+export function translationCoverage(
+  survey: Survey,
+  locale: string,
+): { done: number; total: number; missing: TranslatableField[] } {
+  const fields = translatableFields(survey);
+  const strings = survey.translations[locale] ?? {};
+  const missing = fields.filter((f) => !strings[f.key]?.trim());
+  return { done: fields.length - missing.length, total: fields.length, missing };
+}
+
+/**
+ * The survey as one customer reads it: every field in their language where a
+ * translation exists, the base text where it doesn't, and the translation table
+ * itself stripped — a customer is sent one language, not all of them.
+ *
+ * Only text changes. Ids, kinds and options stay exactly as configured, so an
+ * answer given in German is stored against the same option ids as one given in
+ * English and the two land in the same column of the report.
+ */
+export function localizeSurvey(survey: Survey, locale: string | null | undefined): Survey {
+  const strings = (locale && survey.translations[locale]) || {};
+  const tr = (key: string, base: string) => strings[key]?.trim() || base;
+  return {
+    ...survey,
+    translations: {},
+    intro: tr("intro", survey.intro),
+    introRepeat: survey.introRepeat ? tr("introRepeat", survey.introRepeat) : "",
+    thanks: tr("thanks", survey.thanks),
+    questions: survey.questions.map((q) => ({
+      ...q,
+      prompt: tr(`q.${q.id}.prompt`, q.prompt),
+      hint: q.hint ? tr(`q.${q.id}.hint`, q.hint) : "",
+      storyLead: q.storyLead ? tr(`q.${q.id}.storyLead`, q.storyLead) : "",
+      options: q.options.map((o) => ({ ...o, label: tr(`q.${q.id}.o.${o.id}`, o.label) })),
+      scaleLowLabel: q.scaleLowLabel ? tr(`q.${q.id}.scaleLow`, q.scaleLowLabel) : "",
+      scaleHighLabel: q.scaleHighLabel ? tr(`q.${q.id}.scaleHigh`, q.scaleHighLabel) : "",
+      placeholder: q.placeholder ? tr(`q.${q.id}.placeholder`, q.placeholder) : "",
+    })),
+  };
+}
+
 export interface SurveysConfig {
   /** Master switch. Off means no customer is asked anything, whatever's enabled. */
   enabled: boolean;
@@ -305,6 +542,11 @@ export function createSurvey(id = newId("s")): Survey {
     id,
     name: "New survey",
     enabled: false,
+    trigger: "purchase",
+    presentation: "deck",
+    signupWindowDays: DEFAULT_SIGNUP_WINDOW_DAYS,
+    countries: [],
+    translations: {},
     intro: "One quick thing — it helps us make better books.",
     introRepeat: "",
     thanks: "Thank you. That genuinely helps.",
@@ -319,8 +561,10 @@ export function createSurvey(id = newId("s")): Survey {
 /**
  * The starter set, shipped with the master switch off.
  *
- * Two surveys rather than one, because they're aimed at different people and
- * asking everything at once is how you get answers to nothing.
+ * Three surveys rather than one, because they're aimed at different people and
+ * asking everything at once is how you get answers to nothing. The welcome survey
+ * is asked at signup and reaches the accounts that never buy; the other two hang
+ * off purchases.
  *
  * The first survey is built as a SERIES, which is the whole design in miniature.
  * "Who is this one for?" repeats on every ask and carries buyer-role tags, so
@@ -343,15 +587,132 @@ export function createSurvey(id = newId("s")): Survey {
  * are free to change forever.
  */
 export function createDefaultSurveysConfig(): SurveysConfig {
+  const config = seedSurveys();
+  for (const survey of config.surveys) {
+    const de = SEED_GERMAN[survey.id];
+    if (!de) continue;
+    // Only the shared strings this survey actually has text for.
+    const keys = new Set(translatableFields(survey).map((f) => f.key));
+    const all = { ...SEED_GERMAN_SHARED, ...de };
+    survey.translations = {
+      de: Object.fromEntries(Object.entries(all).filter(([k]) => keys.has(k))),
+    };
+  }
+  return config;
+}
+
+/** German for the option and question text the starter surveys share. */
+const SEED_GERMAN_SHARED: SurveyStrings = {
+  "q.discovery.prompt": "Wie hast du zum ersten Mal von uns gehört?",
+  "q.discovery.hint": "Das hilft uns wirklich – Mundpropaganda sehen wir sonst nicht.",
+  "q.discovery.storyLead": "Auf euch aufmerksam geworden bin ich durch",
+  "q.discovery.o.search": "Eine Websuche",
+  "q.discovery.o.social": "Soziale Medien",
+  "q.discovery.o.friend": "Freunde oder Familie",
+  "q.discovery.o.ad": "Eine Anzeige",
+  "q.discovery.o.gift": "Einen Geschenkcode",
+  "q.discovery.o.press": "Einen Artikel, Blog oder Newsletter",
+};
+
+const SEED_RECIPIENTS_DE = (q: string): SurveyStrings => ({
+  [`q.${q}.o.own_child`]: "Mein eigenes Kind",
+  [`q.${q}.o.grandchild`]: "Mein Enkelkind",
+  [`q.${q}.o.relative`]: "Eine Nichte, einen Neffen oder Cousin",
+  [`q.${q}.o.friends_child`]: "Das Kind von Freunden",
+  [`q.${q}.o.classroom`]: "Eine Klasse oder Gruppe, die ich unterrichte",
+  [`q.${q}.o.myself`]: "Mich selbst",
+});
+
+const SEED_GERMAN: Record<string, SurveyStrings> = {
+  welcome: {
+    intro: "Willkommen! Zwei Klicks, damit deine Bücher noch besser werden?",
+    thanks: "Danke – und viel Spaß beim Gestalten!",
+    "q.making_for.prompt": "Für wen wirst du Bücher gestalten?",
+    "q.making_for.storyLead": "Ich gestalte Bücher für",
+    ...SEED_RECIPIENTS_DE("making_for"),
+  },
+  profile: {
+    intro: "Ein paar kurze Fragen? Sie helfen uns, bessere Bücher zu machen – und bessere Angebote für dich.",
+    introRepeat: "Noch einmal, jetzt wo ein weiteres Buch unterwegs ist?",
+    thanks: "Danke – das hilft uns wirklich.",
+    "q.audience.prompt": "Für wen ist dieses Buch?",
+    "q.audience.storyLead": "Dieses Buch ist für",
+    ...SEED_RECIPIENTS_DE("audience"),
+    "q.occasion.prompt": "Was ist der Anlass?",
+    "q.occasion.storyLead": "Der Anlass ist",
+    "q.occasion.o.birthday": "Ein Geburtstag",
+    "q.occasion.o.holiday": "Ein Festtagsgeschenk",
+    "q.occasion.o.new_baby": "Ein neues Baby",
+    "q.occasion.o.bedtime": "Einfach zum Vorlesen",
+    "q.occasion.o.milestone": "Eine große Veränderung – Umzug, neue Schule, ein Geschwisterchen",
+    "q.occasion.o.no_occasion": "Kein besonderer Grund",
+  },
+  repeat: {
+    intro: "Zwei Fragen, jetzt wo du schon einmal bestellt hast?",
+    thanks: "Danke – genau diese Rückmeldung hilft uns.",
+    "q.hesitation.prompt": "Hätte dich beim ersten Mal fast etwas abgehalten?",
+    "q.hesitation.hint": "Freiwillig, und ein Mensch liest es.",
+    "q.hesitation.placeholder": "Zu teuer, unsicher wegen der Qualität, hat zu lange gedauert…",
+    "q.recommend.prompt": "Wie wahrscheinlich ist es, dass du uns weiterempfiehlst?",
+    "q.recommend.scaleLow": "Sehr unwahrscheinlich",
+    "q.recommend.scaleHigh": "Sehr wahrscheinlich",
+  },
+};
+
+function seedSurveys(): SurveysConfig {
   return {
     enabled: false,
     policy: createAskPolicy(),
     updatedAt: 0,
     surveys: [
       {
+        id: "welcome",
+        name: "Welcome (new accounts)",
+        // Off until someone decides to ask at signup: it's the one survey that
+        // reaches people who haven't bought anything.
+        enabled: false,
+        trigger: "signup",
+        presentation: "deck",
+        signupWindowDays: DEFAULT_SIGNUP_WINDOW_DAYS,
+        countries: [],
+        translations: {},
+        intro: "Welcome! Two taps to help us make your books better?",
+        introRepeat: "",
+        thanks: "Thank you — and happy making!",
+        appliesTo: [],
+        minPurchases: 0,
+        sampleRate: 1,
+        maxAsks: 1,
+        questions: [
+          {
+            ...createQuestion("single", "making_for"),
+            prompt: "Who will you be making books for?",
+            storyLead: "I'll be making books for",
+            allowOther: true,
+            askOnce: true,
+            // Same option ids and role tags as "Who is this book for?", so a signup
+            // answer and a purchase answer land in the same buyer-role columns.
+            options: [
+              { id: "own_child", label: "My own child", buyerRole: "parent" },
+              { id: "grandchild", label: "My grandchild", buyerRole: "grandparent" },
+              { id: "relative", label: "A niece, nephew or cousin", buyerRole: null },
+              { id: "friends_child", label: "A friend's child", buyerRole: null },
+              { id: "classroom", label: "A class or group I teach", buyerRole: "educator" },
+              { id: "myself", label: "Myself", buyerRole: "self" },
+            ],
+          },
+          discoveryQuestion(),
+        ],
+      },
+      {
         id: "profile",
         name: "Post-purchase profiling",
         enabled: true,
+        trigger: "purchase",
+        presentation: "story",
+        signupWindowDays: DEFAULT_SIGNUP_WINDOW_DAYS,
+        countries: [],
+        translations: {},
         intro:
           "A couple of quick questions? It helps us make better books — and better offers for you.",
         introRepeat: "One more time, now that there's another book on the way?",
@@ -366,6 +727,7 @@ export function createDefaultSurveysConfig(): SurveysConfig {
           {
             ...createQuestion("single", "audience"),
             prompt: "Who is this book for?",
+            storyLead: "This book is for",
             required: false,
             allowOther: true,
             askOnce: false,
@@ -385,6 +747,7 @@ export function createDefaultSurveysConfig(): SurveysConfig {
           {
             ...createQuestion("single", "occasion"),
             prompt: "What's the occasion?",
+            storyLead: "The occasion is",
             allowOther: true,
             askOnce: false,
             options: [
@@ -400,29 +763,20 @@ export function createDefaultSurveysConfig(): SurveysConfig {
               { id: "no_occasion", label: "No special reason", buyerRole: null },
             ],
           },
-          {
-            ...createQuestion("single", "discovery"),
-            prompt: "How did you first hear about us?",
-            hint: "This one's genuinely useful — we can't see word of mouth any other way.",
-            allowOther: true,
-            // A fact about the account, so it's asked on the first ask and never
-            // again. On later asks the card is two questions shorter.
-            askOnce: true,
-            options: [
-              { id: "search", label: "A web search", buyerRole: null },
-              { id: "social", label: "Social media", buyerRole: null },
-              { id: "friend", label: "A friend or family member", buyerRole: null },
-              { id: "ad", label: "An advert", buyerRole: null },
-              { id: "gift", label: "I was given a gift code", buyerRole: null },
-              { id: "press", label: "An article, blog or newsletter", buyerRole: null },
-            ],
-          },
+          // Shared with the signup survey, under the same id: answered there, it
+          // drops out of this card. See `crossSurveyAnswered`.
+          discoveryQuestion(),
         ],
       },
       {
         id: "repeat",
         name: "Repeat buyers",
         enabled: false,
+        trigger: "purchase",
+        presentation: "sparks",
+        signupWindowDays: DEFAULT_SIGNUP_WINDOW_DAYS,
+        countries: [],
+        translations: {},
         intro: "Two questions, now that you've been through this once?",
         introRepeat: "",
         thanks: "Thank you — this is the useful kind of feedback.",
@@ -447,6 +801,31 @@ export function createDefaultSurveysConfig(): SurveysConfig {
           },
         ],
       },
+    ],
+  };
+}
+
+/**
+ * "How did you first hear about us?" — the one question that belongs to two
+ * surveys. Built in one place so the id and option ids can't drift apart: they
+ * are what makes an answer given at signup count for the purchase survey too.
+ */
+function discoveryQuestion(): SurveyQuestion {
+  return {
+    ...createQuestion("single", "discovery"),
+    prompt: "How did you first hear about us?",
+    hint: "This one's genuinely useful — we can't see word of mouth any other way.",
+    storyLead: "I first heard about you through",
+    allowOther: true,
+    // A fact about the account, so it's asked once and never again.
+    askOnce: true,
+    options: [
+      { id: "search", label: "A web search", buyerRole: null },
+      { id: "social", label: "Social media", buyerRole: null },
+      { id: "friend", label: "A friend or family member", buyerRole: null },
+      { id: "ad", label: "An advert", buyerRole: null },
+      { id: "gift", label: "I was given a gift code", buyerRole: null },
+      { id: "press", label: "An article, blog or newsletter", buyerRole: null },
     ],
   };
 }
@@ -617,6 +996,16 @@ export function emptyHistoryEntry(surveyId: string): SurveyHistoryEntry {
 
 export interface SurveyAudience {
   uid: string;
+  /**
+   * Which moment is asking. Only surveys with this trigger are considered; the
+   * guard rails below (opt-out, dismissals, cooldown) apply across all of them.
+   * Absent means `purchase`, which is what every ask was before triggers existed.
+   */
+  trigger?: SurveyTrigger;
+  /** When the account was created, ms epoch; 0 when unknown. `signup` needs it. */
+  accountCreatedAt?: number;
+  /** The account's country, ISO-2; null when unknown. */
+  country?: string | null;
   /** What they just bought, when the ask is hung off a purchase. */
   itemType?: SurveyItemType;
   /** Completed purchases INCLUDING the one that triggered this. */
@@ -742,15 +1131,32 @@ export function pickSurveyVerbose(
   }
 
   const byId = new Map(audience.history.map((h) => [h.surveyId, h]));
+  const trigger = audience.trigger ?? "purchase";
+  const answeredAnywhere = crossSurveyAnswered(audience.history);
 
+  // List order is priority: the first survey that qualifies is the one asked, so
+  // the admin's ordering of the list is the whole of the tie-break.
   for (const survey of config.surveys) {
     if (!survey.enabled) continue;
     if (survey.questions.length === 0) continue;
-    if (survey.appliesTo.length > 0) {
-      if (!audience.itemType || !survey.appliesTo.includes(audience.itemType))
-        continue;
+    if (survey.trigger !== trigger) continue;
+    if (survey.countries.length > 0) {
+      const country = audience.country?.toUpperCase() ?? "";
+      if (!country || !survey.countries.includes(country)) continue;
     }
-    if (audience.purchaseCount < survey.minPurchases) continue;
+    if (survey.trigger === "purchase") {
+      if (survey.appliesTo.length > 0) {
+        if (!audience.itemType || !survey.appliesTo.includes(audience.itemType))
+          continue;
+      }
+      if (audience.purchaseCount < survey.minPurchases) continue;
+    } else if (survey.trigger === "signup") {
+      // Unknown creation time fails closed: asking a two-year-old account
+      // "welcome, how did you find us?" is worse than missing a new one.
+      const created = audience.accountCreatedAt ?? 0;
+      if (created <= 0) continue;
+      if (audience.now - created > survey.signupWindowDays * DAY_MS) continue;
+    }
     if (
       survey.sampleRate < 1 &&
       stableFraction(audience.uid, survey.id) >= survey.sampleRate
@@ -762,10 +1168,18 @@ export function pickSurveyVerbose(
     if (entry.asks >= Math.max(1, survey.maxAsks)) continue;
 
     const askNumber = entry.asks + 1;
-    const prepared = prepareSurvey(survey, askNumber, entry.answeredQuestionIds);
+    const prepared = prepareSurvey(survey, askNumber, [
+      ...entry.answeredQuestionIds,
+      ...answeredAnywhere,
+    ]);
     // Everything left is a question they've already answered once and that only
     // wanted asking once. There's nothing to put on the card.
     if (prepared.questions.length === 0) continue;
+    prepared.presentation = resolvePresentation(
+      survey.presentation,
+      audience.uid,
+      survey.id,
+    );
 
     return { prompt: { survey: prepared, askNumber }, reason: null };
   }
@@ -773,6 +1187,21 @@ export function pickSurveyVerbose(
 }
 
 const HOUR_MS = 3_600_000;
+const DAY_MS = 24 * HOUR_MS;
+
+/**
+ * Question ids this account has answered in ANY survey.
+ *
+ * An ask-once question is skipped once answered under the same id anywhere, not
+ * just in its own survey. That's what lets "how did you find us?" live in both the
+ * signup and the purchase survey without anyone being asked it twice: whichever
+ * card reaches them first gets the answer, and the other drops the question.
+ * Questions only share an id when somebody meant them to — the admin mints fresh
+ * ids for every new question.
+ */
+export function crossSurveyAnswered(history: SurveyHistoryEntry[]): string[] {
+  return unique(history.flatMap((h) => h.answeredQuestionIds));
+}
 
 /**
  * Map a confirmation screen's purchase kind onto the targeting vocabulary.
@@ -1173,6 +1602,46 @@ export interface SurveyQuestionReport {
   samples: string[];
 }
 
+/**
+ * How one card design fared. The comparison the three designs exist for: the
+ * response rate is the headline, and the opt-out rate is the check that a design
+ * isn't winning answers by wearing people out.
+ */
+export interface SurveyDesignReport {
+  presentation: SurveyPresentation | "unknown";
+  label: string;
+  asked: number;
+  responses: number;
+  dismissed: number;
+  optedOut: number;
+  responseRate: number;
+  optOutRate: number;
+}
+
+/** How one country answered — where to trust the numbers, and where to ask differently. */
+export interface SurveyCountryReport {
+  country: string;
+  /** "Germany"; "Unknown" for accounts with no country on file. */
+  label: string;
+  asked: number;
+  responses: number;
+  respondents: number;
+  responseRate: number;
+  /** Lifetime revenue across this country's respondents, once each. */
+  revenueUsd: number;
+}
+
+/**
+ * One sentence the admin can act on, generated from the numbers below it.
+ *
+ * `insight` is something true about the customers; `action` suggests what to do
+ * about the survey itself; `caution` is a reason to trust the rest less.
+ */
+export interface SurveyFinding {
+  tone: "insight" | "action" | "caution";
+  text: string;
+}
+
 export interface SurveyReport {
   surveyId: string;
   name: string;
@@ -1207,6 +1676,12 @@ export interface SurveyReport {
   segments: SurveySegmentReport[];
   /** First orders versus later ones. */
   ordinals: SurveyOrdinalReport[];
+  /** Response rate per card design, most asked first. */
+  designs: SurveyDesignReport[];
+  /** Per country, most asked first. */
+  countries: SurveyCountryReport[];
+  /** The handful of things worth knowing, in plain words. Empty until there's enough data. */
+  findings: SurveyFinding[];
   /** How buyers moved between one of their orders and the next. */
   transitions: SurveyTransition[];
   /** True when the response scan hit its cap and the report is a sample. */
@@ -1266,6 +1741,10 @@ export interface SurveyResponseRow {
   askNumber: number;
   /** They pressed "don't ask again" from this card. */
   optedOut: boolean;
+  /** The design the card was shown in; null on rows from before designs existed. */
+  presentation: SurveyPresentation | null;
+  /** The account's country when asked, ISO-2; null when unknown. */
+  country: string | null;
   /**
    * Which purchase this row hangs off, 1-based; 0 when it couldn't be placed.
    *
@@ -1428,7 +1907,7 @@ export function buildSurveyReport(
     };
   }).filter((slice) => slice.responses > 0);
 
-  return {
+  const report: SurveyReport = {
     surveyId: survey.id,
     name: survey.name,
     asked: rows.length,
@@ -1449,8 +1928,162 @@ export function buildSurveyReport(
     segments,
     ordinals,
     transitions: buildTransitions(tagged),
+    designs: buildDesignReports(rows),
+    countries: buildCountryReports(rows),
+    findings: [],
     truncated: opts.truncated ?? false,
   };
+  report.findings = buildFindings(report);
+  return report;
+}
+
+function buildCountryReports(rows: SurveyResponseRow[]): SurveyCountryReport[] {
+  return groupBy(rows, (r) => r.country?.toUpperCase() || "??")
+    .map(([country, group]) => {
+      const answeredRows = group.filter((r) => r.status === "answered");
+      return {
+        country,
+        label: country === "??" ? "Unknown" : countryName(country),
+        asked: group.length,
+        responses: answeredRows.length,
+        respondents: new Set(answeredRows.map((r) => r.uid)).size,
+        responseRate: group.length > 0 ? answeredRows.length / group.length : 0,
+        revenueUsd: round2(sumByAccount(answeredRows)),
+      };
+    })
+    .sort((a, b) => b.asked - a.asked);
+}
+
+/** Below this many people, a finding is an anecdote. */
+export const MIN_RESPONDENTS_FOR_FINDINGS = 20;
+/** And a group within it needs at least this many to be called out. */
+const MIN_GROUP = 5;
+
+/**
+ * Turn the report into the few sentences an admin would otherwise have to work
+ * out from the charts — the point of asking anybody anything.
+ *
+ * Deliberately conservative: nothing is said below {@link
+ * MIN_RESPONDENTS_FOR_FINDINGS} respondents, no group smaller than five people
+ * is singled out, and "worth more" needs a real margin (1.3× the average), not a
+ * rounding difference. A confident sentence about eight people is how a dashboard
+ * talks somebody into a bad decision.
+ */
+export function buildFindings(report: SurveyReport): SurveyFinding[] {
+  const out: SurveyFinding[] = [];
+  if (report.respondents < MIN_RESPONDENTS_FOR_FINDINGS) return out;
+  const pct = (n: number) => `${Math.round(n * 100)}%`;
+  const money = (n: number) => `$${n >= 100 ? Math.round(n) : n.toFixed(2)}`;
+  const average = report.respondents > 0 ? report.revenueUsd / report.respondents : 0;
+
+  // Who is worth the most, relative to how many of them there are.
+  const segments = report.segments.filter((s) => s.role !== "unknown" && s.accounts >= MIN_GROUP);
+  const richest = [...segments].sort((a, b) => b.revenuePerAccount - a.revenuePerAccount)[0];
+  if (richest && average > 0 && richest.revenuePerAccount >= average * 1.3) {
+    const revenueShare = report.revenueUsd > 0 ? richest.revenueUsd / report.revenueUsd : 0;
+    out.push({
+      tone: "insight",
+      text: `The “${richest.label}” group is ${pct(richest.share)} of answers but ${pct(revenueShare)} of revenue — ${money(richest.revenuePerAccount)} per person against ${money(average)} on average. A campaign aimed at them is the best-paying thing in this report.`,
+    });
+  }
+
+  // The most common answer, and any answer whose people are worth notably more.
+  for (const q of report.questions) {
+    if (!isChoiceQuestion(q.kind) || q.responses < MIN_RESPONDENTS_FOR_FINDINGS) continue;
+    const top = q.options[0];
+    if (top && top.optionId !== OTHER_OPTION_ID && top.share >= 0.3) {
+      out.push({
+        tone: "insight",
+        text: `“${top.label}” is the most common answer to “${q.prompt}” (${pct(top.share)}).`,
+      });
+    }
+    const standout = q.options
+      .filter((o) => o.accounts >= MIN_GROUP && o.optionId !== OTHER_OPTION_ID)
+      .sort((a, b) => b.revenuePerAccount - a.revenuePerAccount)[0];
+    if (standout && standout !== top && average > 0 && standout.revenuePerAccount >= average * 1.5) {
+      out.push({
+        tone: "insight",
+        text: `People who answered “${standout.label}” to “${q.prompt}” are worth ${money(standout.revenuePerAccount)} each — ${(standout.revenuePerAccount / average).toFixed(1)}× the average.`,
+      });
+    }
+    const other = q.options.find((o) => o.optionId === OTHER_OPTION_ID);
+    if (other && other.share >= 0.15) {
+      out.push({
+        tone: "action",
+        text: `${pct(other.share)} typed their own answer to “${q.prompt}”. Read them below — an option you're missing is probably in there.`,
+      });
+    }
+  }
+
+  // Ratings in one line each.
+  for (const q of report.questions) {
+    if (q.kind === "scale" && q.responses >= MIN_RESPONDENTS_FOR_FINDINGS && q.average > 0) {
+      out.push({ tone: "insight", text: `Average answer to “${q.prompt}”: ${q.average}.` });
+    }
+  }
+
+  // Who first books are for, against who later ones are for.
+  const first = report.ordinals.find((o) => o.bucket === "first");
+  const later =
+    report.ordinals.find((o) => o.bucket === "later") ??
+    report.ordinals.find((o) => o.bucket === "second");
+  const firstRole = first?.roles.find((r) => r.id !== "unknown");
+  const laterRole = later?.roles.find((r) => r.id !== "unknown");
+  if (
+    first &&
+    later &&
+    firstRole &&
+    laterRole &&
+    first.responses >= MIN_GROUP &&
+    later.responses >= MIN_GROUP &&
+    firstRole.id !== laterRole.id
+  ) {
+    out.push({
+      tone: "insight",
+      text: `First orders come mostly from the “${firstRole.label}” group (${pct(firstRole.share)}); later ones from the “${laterRole.label}” group (${pct(laterRole.share)}). Repeat-purchase offers should speak to the second group.`,
+    });
+  }
+
+  // Where the card lands and where it doesn't.
+  const countries = report.countries.filter(
+    (c) => c.country !== "??" && c.asked >= MIN_RESPONDENTS_FOR_FINDINGS,
+  );
+  if (countries.length >= 2) {
+    const sorted = [...countries].sort((a, b) => b.responseRate - a.responseRate);
+    const best = sorted[0];
+    const worst = sorted[sorted.length - 1];
+    if (best.responseRate - worst.responseRate >= 0.15) {
+      out.push({
+        tone: "action",
+        text: `${pct(best.responseRate)} answer in ${best.label} but only ${pct(worst.responseRate)} in ${worst.label}. Check the card reads naturally there — a translation, or a survey of its own, may help.`,
+      });
+    }
+  }
+
+  return out.slice(0, 6);
+}
+
+function buildDesignReports(rows: SurveyResponseRow[]): SurveyDesignReport[] {
+  return groupBy(rows, (r) => r.presentation ?? ("unknown" as const))
+    .map(([presentation, group]) => {
+      const responses = group.filter((r) => r.status === "answered").length;
+      const dismissed = group.filter((r) => r.status === "dismissed").length;
+      const optedOut = group.filter((r) => r.optedOut).length;
+      return {
+        presentation,
+        label:
+          presentation === "unknown"
+            ? "Before designs"
+            : SURVEY_PRESENTATION_LABELS[presentation],
+        asked: group.length,
+        responses,
+        dismissed,
+        optedOut,
+        responseRate: group.length > 0 ? responses / group.length : 0,
+        optOutRate: group.length > 0 ? optedOut / group.length : 0,
+      };
+    })
+    .sort((a, b) => b.asked - a.asked);
 }
 
 /**
@@ -1671,10 +2304,30 @@ function normalizeSurvey(input: unknown): Survey | null {
   if (!id) return null;
   const questions = Array.isArray(raw.questions) ? raw.questions : [];
   const seen = new Set<string>();
-  return {
+  const survey: Survey = {
     id,
     name: str(raw.name, id, 80),
     enabled: raw.enabled === true,
+    // Surveys saved before triggers existed were all asked after a purchase, in
+    // the one design there was — closest to today's card deck.
+    trigger: SURVEY_TRIGGERS.includes(raw.trigger as SurveyTrigger)
+      ? (raw.trigger as SurveyTrigger)
+      : "purchase",
+    presentation: SURVEY_PRESENTATION_SETTINGS.includes(
+      raw.presentation as SurveyPresentationSetting,
+    )
+      ? (raw.presentation as SurveyPresentationSetting)
+      : "deck",
+    signupWindowDays: clampInt(
+      raw.signupWindowDays,
+      1,
+      MAX_SIGNUP_WINDOW_DAYS,
+      DEFAULT_SIGNUP_WINDOW_DAYS,
+    ),
+    countries: normalizeCountries(raw.countries),
+    // Filled in below, once the questions are known: a translation key only
+    // survives if the text it translates still exists.
+    translations: {},
     intro: str(raw.intro, "", 240),
     introRepeat: str(raw.introRepeat, "", 240),
     thanks: str(raw.thanks, "Thank you.", 240),
@@ -1698,6 +2351,42 @@ function normalizeSurvey(input: unknown): Survey | null {
       })
       .slice(0, MAX_QUESTIONS_PER_SURVEY),
   };
+  survey.translations = normalizeTranslations(raw.translations, survey);
+  return survey;
+}
+
+function normalizeCountries(input: unknown): string[] {
+  if (!Array.isArray(input)) return [];
+  return unique(
+    input
+      .filter((c): c is string => typeof c === "string")
+      .map((c) => c.trim().toUpperCase())
+      .filter((c) => /^[A-Z]{2}$/.test(c)),
+  ).slice(0, MAX_SURVEY_COUNTRIES);
+}
+
+const MAX_TRANSLATION_LENGTH = 240;
+
+/**
+ * Keep the languages we can serve and the keys that still translate something.
+ * Orphans — the text for an option since deleted — are dropped here, so the
+ * stored document doesn't accumulate translations of nothing.
+ */
+function normalizeTranslations(input: unknown, survey: Survey): Record<string, SurveyStrings> {
+  const raw = (input ?? {}) as Record<string, unknown>;
+  const keys = new Set(translatableFields(survey).map((f) => f.key));
+  const out: Record<string, SurveyStrings> = {};
+  for (const locale of SURVEY_TRANSLATION_LOCALES) {
+    const table = (raw[locale] ?? {}) as Record<string, unknown>;
+    const clean: SurveyStrings = {};
+    for (const [key, value] of Object.entries(table)) {
+      if (!keys.has(key) || typeof value !== "string") continue;
+      const text = value.trim().slice(0, MAX_TRANSLATION_LENGTH);
+      if (text) clean[key] = text;
+    }
+    if (Object.keys(clean).length > 0) out[locale] = clean;
+  }
+  return out;
 }
 
 function normalizeQuestion(input: unknown): SurveyQuestion | null {
@@ -1716,6 +2405,7 @@ function normalizeQuestion(input: unknown): SurveyQuestion | null {
     kind,
     prompt: str(raw.prompt, "", 200),
     hint: str(raw.hint, "", 200),
+    storyLead: kind === "single" ? str(raw.storyLead, "", 80) : "",
     required: raw.required === true,
     askOnce: raw.askOnce === true,
     // Only choice questions keep options; a leftover set on a rating question
@@ -1763,6 +2453,7 @@ const questionSchema = z.object({
   kind: z.enum(QUESTION_KINDS),
   prompt: z.string().max(200),
   hint: z.string().max(200),
+  storyLead: z.string().max(80),
   required: z.boolean(),
   askOnce: z.boolean(),
   options: z.array(optionSchema).max(MAX_OPTIONS_PER_QUESTION),
@@ -1779,6 +2470,16 @@ const surveySchema = z.object({
   id: z.string().min(1).max(64),
   name: z.string().max(80),
   enabled: z.boolean(),
+  trigger: z.enum(SURVEY_TRIGGERS),
+  presentation: z.enum(SURVEY_PRESENTATION_SETTINGS),
+  signupWindowDays: z.number().int().min(1).max(MAX_SIGNUP_WINDOW_DAYS),
+  countries: z
+    .array(z.string().regex(/^[A-Z]{2}$/, "Countries are two-letter codes, like DE or US."))
+    .max(MAX_SURVEY_COUNTRIES),
+  translations: z.record(
+    z.string(),
+    z.record(z.string().max(160), z.string().max(MAX_TRANSLATION_LENGTH)),
+  ),
   intro: z.string().max(240),
   introRepeat: z.string().max(240),
   thanks: z.string().max(240),
@@ -1911,6 +2612,16 @@ export const surveysConfigSchema = z
         });
       }
 
+      // A signup is a once-in-an-account moment: there is no second signup to ask
+      // at, so a limit above one would read as a series that can never happen.
+      if (survey.trigger === "signup" && survey.maxAsks > 1) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["surveys", i, "maxAsks"],
+          message: `"${survey.name}" is asked after signing up, which only happens once — set "ask at most" to 1.`,
+        });
+      }
+
       // A survey set to repeat whose every question is ask-once has nothing left to
       // put on the card from the second ask onwards. It would look configured to
       // build a series and quietly behave like a one-off.
@@ -1932,6 +2643,17 @@ export const surveysConfigSchema = z
 
 /** One line describing when a survey comes up, for the admin's list. */
 export function describeSurveyAudience(survey: Survey): string {
+  const sampleLine =
+    survey.sampleRate >= 1
+      ? ""
+      : `, shown to ${Math.round(survey.sampleRate * 100)}% of them`;
+  const where =
+    survey.countries.length === 0
+      ? ""
+      : ` in ${joinList(survey.countries.map(countryName), "or")}`;
+  if (survey.trigger === "signup") {
+    return `In the first ${survey.signupWindowDays} day${survey.signupWindowDays === 1 ? "" : "s"} after signing up${where}${sampleLine}, once ever.`;
+  }
   const what =
     survey.appliesTo.length === 0
       ? "any purchase"
@@ -1948,7 +2670,7 @@ export function describeSurveyAudience(survey: Survey): string {
       : `, shown to ${Math.round(survey.sampleRate * 100)}% of them`;
   const times =
     survey.maxAsks <= 1 ? ", once ever" : `, up to ${survey.maxAsks} times`;
-  return `After ${what}${who}${sample}${times}.`;
+  return `After ${what}${where}${who}${sample}${times}.`;
 }
 
 /**
@@ -2005,6 +2727,15 @@ export function estimateSeconds(survey: Survey): number {
 }
 
 // ---- Helpers ---------------------------------------------------------------
+
+/** "DE" → "Germany", in English; the code itself if the runtime can't say. */
+export function countryName(code: string): string {
+  try {
+    return new Intl.DisplayNames(["en"], { type: "region" }).of(code) ?? code;
+  } catch {
+    return code;
+  }
+}
 
 function newId(prefix: string): string {
   return `${prefix}_${Math.random().toString(36).slice(2, 8)}`;
