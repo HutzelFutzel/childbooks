@@ -27,7 +27,7 @@ import type {
   AnalysisTabId,
   CommunicationTabId,
   LegalTabId,
-} from "../../ui/admin/adminTabStore";
+} from "./adminTabs";
 
 export type AdminRole = "t1" | "t2" | "admin";
 export type PermissionLevel = "read" | "write";
@@ -51,7 +51,7 @@ export const ADMIN_ROLE_LABELS: Record<AdminRole, string> = {
  *
  * Hand-maintained (not derived from the nav arrays, to avoid pulling
  * React-bearing modules into the backend bundle) — kept in sync with
- * `adminTabStore.ts` by the compile-time exhaustiveness check right below and
+ * `adminTabs.ts` by the compile-time exhaustiveness check right below and
  * `scripts/permission-invariants.ts`.
  */
 export type PermissionKey =
@@ -64,7 +64,7 @@ export type PermissionKey =
 
 // Each map below is a real object literal, so TypeScript enforces it has
 // EXACTLY the keys of its tab-id union — add/remove/rename a tab in
-// `adminTabStore.ts` without updating the matching map here and this file
+// `adminTabs.ts` without updating the matching map here and this file
 // fails to compile. That's the compile-time trip wire; the arrays used to
 // build `ALL_PERMISSION_KEYS` are just `Object.keys()` of these maps.
 const CONFIG_TAB_EXHAUSTIVE: Record<ConfigTabId, true> = {
