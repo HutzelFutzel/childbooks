@@ -48,6 +48,7 @@ import { ClickBreakdown } from "./ClickBreakdown";
 import { cn } from "../../lib/cn";
 import { downloadCsv } from "./csv";
 import { fmtDayKey, fmtMoney, fmtNumber, fmtRelative } from "./format";
+import { useUrlNumber } from "../useUrlState";
 
 const DAY_MS = 86_400_000;
 const WINDOWS = [
@@ -127,7 +128,7 @@ function StatCard({
 export function QrCodesAnalysis() {
   const load = useAppConfigStore((s) => s.loadQrAnalysis);
   const openMarketingTab = useAdminTab((s) => s.openMarketingTab);
-  const [days, setDays] = useState(30);
+  const [days, setDays] = useUrlNumber("days", 30, WINDOWS.map((w) => Number(w.id)));
   const [nonce, setNonce] = useState(0);
   const [report, setReport] = useState<QrAnalysisReport | null>(null);
   const [loading, setLoading] = useState(false);

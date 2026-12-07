@@ -37,6 +37,7 @@ import { FEATURES, featureGated } from "../../../core/config/features";
 import { QUOTAS } from "../../../core/config/quotas";
 import { useAdminTab } from "../adminTabStore";
 import { Grid, ImpactNote, NumberField, Section, TabIntro, TextField, EditorTabs, fmtMoney } from "./products/parts";
+import { useUrlState } from "../useUrlState";
 
 const STATUSES: { value: PlanStatus; label: string }[] = [
   { value: "draft", label: "Draft (hidden)" },
@@ -282,7 +283,7 @@ function PlanCard({
   // regular ebook price). It lives on the shared pricingSettings doc, so it's
   // edited here as local state and persisted alongside the plan on Save.
   const ebook = pricingSettings.ebook;
-  const [panel, setPanel] = useState("overview");
+  const [panel, setPanel] = useUrlState("panel", "overview", ["overview", "perks", "billing", "impact"]);
   const [memberEbook, setMemberEbook] = useState<Record<string, number> | null>(
     () => ebook.planPrices[plan.id] ?? null,
   );
@@ -352,7 +353,7 @@ function PlanCard({
           { id: "impact", label: "Impact" },
         ]}
         value={panel}
-        onChange={setPanel}
+        onChange={(id) => setPanel(id as typeof panel)}
       />
 
       {panel === "overview" && (

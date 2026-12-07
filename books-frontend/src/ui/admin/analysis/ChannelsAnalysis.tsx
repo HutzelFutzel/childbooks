@@ -33,6 +33,7 @@ import { cn } from "../../lib/cn";
 import { downloadCsv } from "./csv";
 import { ClickBreakdown } from "./ClickBreakdown";
 import { fmtDayKey, fmtNumber, fmtRelative } from "./format";
+import { useUrlNumber } from "../useUrlState";
 
 const DAY_MS = 86_400_000;
 const PERIODS = [
@@ -82,7 +83,7 @@ function readIntroDismissed(): boolean {
 export function ChannelsAnalysis() {
   const country = useAdminMarket((s) => s.country);
   const openMarketingTab = useAdminTab((s) => s.openMarketingTab);
-  const [days, setDays] = useState(90);
+  const [days, setDays] = useUrlNumber("days", 90, PERIODS.map((w) => Number(w.id)));
   const [win, setWin] = useState<ChannelWindow>(30);
   const [model, setModel] = useState<AttributionModel>("first");
   const [audience, setAudience] = useState<ChannelAudience>("new");

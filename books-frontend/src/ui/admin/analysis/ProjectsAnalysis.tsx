@@ -42,6 +42,7 @@ import { useAdminAccess } from "../../../state/adminAccessStore";
 import { ProjectIdChip } from "./ProjectIdChip";
 import { ProjectUsers } from "./ProjectUsers";
 import { RangePicker } from "./RangePicker";
+import { useUrlState } from "../useUrlState";
 
 type View = "library" | "books" | "users" | "behaviour";
 
@@ -164,7 +165,7 @@ export function ProjectsAnalysis() {
   const setQuery = useAdminProjects((s) => s.setQuery);
   const refresh = useAdminProjects((s) => s.refresh);
 
-  const [view, setView] = useState<View>("library");
+  const [view, setView] = useUrlState<View>("view", "library", VIEWS.map((v) => v.id));
   const onLibrary = view === "library";
 
   // The Library reads its own endpoint and ignores the date range, so the economics

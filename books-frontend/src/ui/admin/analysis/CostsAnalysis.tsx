@@ -15,6 +15,7 @@ import { downloadCsv } from "./csv";
 import { fmtDateTime, fmtNumber, fmtSparks, fmtUsd } from "./format";
 import { RangePicker } from "./RangePicker";
 import { BookCostsCard } from "./BookCostsCard";
+import { useUrlState } from "../useUrlState";
 
 type View = "books" | "runs" | "actions";
 
@@ -47,7 +48,7 @@ function runGroup(r: ActionRunRow): "image" | "text" {
  * confusing.
  */
 export function CostsAnalysis() {
-  const [view, setView] = useState<View>("books");
+  const [view, setView] = useUrlState<View>("view", "books", VIEWS.map((v) => v.id));
   return (
     <div className="space-y-5">
       <Tabs items={VIEWS} value={view} onChange={(id) => setView(id as View)} />

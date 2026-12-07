@@ -68,6 +68,7 @@ import { TextActionParams } from "./models/TextActionParams";
 import { ModelChecksPanel, PreviousCheckRunNotice, checkedSaveButton } from "./models/ModelChecksPanel";
 import { runActive, type ModelCheckRun } from "../../../core/ai/modelProbe";
 import { useModelChecks } from "./models/useModelChecks";
+import { useUrlState } from "../useUrlState";
 
 const PROVIDER_LABELS: Record<ProviderId, string> = {
   openai: "OpenAI",
@@ -266,7 +267,7 @@ export function ModelConfigTab() {
   const [openCostTarget, setOpenCostTarget] = useState("");
   const [pendingRates, setPendingRates] = useState<Record<string, PendingRate>>({});
   const [editorSeed, setEditorSeed] = useState(0);
-  const [panel, setPanel] = useState<Panel>("slots");
+  const [panel, setPanel] = useUrlState<Panel>("panel", "slots", ["slots", "assignments", "quality"]);
   const [adding, setAdding] = useState(false);
 
   useEffect(() => {

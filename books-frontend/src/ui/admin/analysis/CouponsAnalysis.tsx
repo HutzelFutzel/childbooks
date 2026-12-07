@@ -42,6 +42,7 @@ import { Tabs } from "../../components/Tabs";
 import { cn } from "../../lib/cn";
 import { fmtDateTime, fmtMoney, fmtNumber, fmtRelative } from "./format";
 import { adminConfirm } from "../ConfirmDialog";
+import { useUrlNumber } from "../useUrlState";
 
 const WINDOWS = [
   { id: "7", label: "Last 7d" },
@@ -99,7 +100,7 @@ export function CouponsAnalysis() {
   const baseCurrency = useAppConfigStore((s) => s.pricingSettings.baseCurrency);
   const openMarketingTab = useAdminTab((s) => s.openMarketingTab);
 
-  const [days, setDays] = useState(30);
+  const [days, setDays] = useUrlNumber("days", 30, WINDOWS.map((w) => Number(w.id)));
   const [nonce, setNonce] = useState(0);
   const [enabled, setEnabled] = useState(true);
   const [rows, setRows] = useState<CouponRow[]>([]);

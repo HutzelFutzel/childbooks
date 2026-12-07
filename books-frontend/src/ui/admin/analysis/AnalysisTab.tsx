@@ -122,6 +122,9 @@ export function AnalysisTab() {
 
   useEffect(() => {
     if (section !== "users") return;
+    // ⌘K "Find users matching …" arrives with ?search=; apply it before the first fetch.
+    const fromUrl = new URLSearchParams(window.location.search).get("search")?.trim();
+    if (fromUrl) useAdminAnalytics.setState({ search: fromUrl });
     void init();
   }, [init, section]);
 

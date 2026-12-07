@@ -45,6 +45,7 @@ import { ShippingPolicySection } from "./markets/ShippingPolicySection";
 import { EditorTabs, OverflowItem, OverflowMenu, Section, TabIntro } from "./products/parts";
 import { AdminSaveBar } from "../AdminPageHeader";
 import { useUnsavedChanges } from "../unsavedChanges";
+import { useUrlState } from "../useUrlState";
 
 type Filter = "all" | "enabled" | "available" | "mismatch";
 type Panel = "countries" | "shipping" | "formats";
@@ -97,7 +98,7 @@ export function MarketsTab() {
   const [saving, setSaving] = useState(false);
   const [sweeping, setSweeping] = useState(false);
   const [filter, setFilter] = useState<Filter>("enabled");
-  const [panel, setPanel] = useState<Panel>("countries");
+  const [panel, setPanel] = useUrlState<Panel>("panel", "countries", ["countries", "shipping", "formats"]);
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);

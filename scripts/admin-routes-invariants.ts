@@ -123,5 +123,16 @@ for (const area of ADMIN_AREAS) {
 }
 check("the sidebar stays short (≤ 10 areas)", ADMIN_AREAS.length <= 10);
 
+// ---- Settings search ---------------------------------------------------------
+// Every page must say which component renders it, so ⌘K can index its settings.
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const searchRoots: Record<string, unknown> = require("./admin-search-roots.json");
+for (const v of ADMIN_VIEWS) {
+  check(`${v.href} has a settings-search root (scripts/admin-search-roots.json)`, v.href in searchRoots);
+}
+for (const href of Object.keys(searchRoots)) {
+  check(`search root ${href} is a registry view`, hrefs.includes(href));
+}
+
 console.log(`  ${passes} passed, ${failures} failed`);
 if (failures) process.exitCode = 1;

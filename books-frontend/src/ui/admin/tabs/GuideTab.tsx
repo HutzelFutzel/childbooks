@@ -47,6 +47,7 @@ import { GuideStoryPanel } from "./guide/GuideStoryPanel";
 import { GuideWordingPanel } from "./guide/GuideWordingPanel";
 import { Section, TabIntro } from "./products/parts";
 import { useUnsavedChanges } from "../unsavedChanges";
+import { useUrlState } from "../useUrlState";
 
 /** A 0–1 confidence as the percentage an admin is actually thinking in. */
 function percent(value: number): string {
@@ -198,7 +199,7 @@ export function GuideTab() {
   const [dirty, setDirty] = useState(false);
   useUnsavedChanges(dirty, { save: () => onSave() });
   const [saving, setSaving] = useState(false);
-  const [panel, setPanel] = useState<PanelId>("facts");
+  const [panel, setPanel] = useUrlState<PanelId>("panel", "facts", PANEL_GROUPS.flatMap((g) => g.items.map((i) => i.id)));
 
   // Follow the live document while the admin has no unsaved edits, so a change
   // made in another tab or by another owner shows up here instead of being

@@ -24,6 +24,7 @@ import { Button } from "../../components/Button";
 import { Tabs } from "../../components/Tabs";
 import { cn } from "../../lib/cn";
 import { fmtNumber, fmtRelative } from "./format";
+import { useUrlNumber } from "../useUrlState";
 
 const WINDOWS = [
   { id: "7", label: "Last 7d" },
@@ -89,7 +90,7 @@ export function CampaignsAnalysis() {
   const baseCurrency = useAppConfigStore((s) => s.pricingSettings.baseCurrency);
   const openMarketingTab = useAdminTab((s) => s.openMarketingTab);
 
-  const [days, setDays] = useState(30);
+  const [days, setDays] = useUrlNumber("days", 30, WINDOWS.map((w) => Number(w.id)));
   // Bumped by Refresh. The window alone can't drive a re-fetch, because refreshing
   // without changing it has to still hit the server.
   const [nonce, setNonce] = useState(0);

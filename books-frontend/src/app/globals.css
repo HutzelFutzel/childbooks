@@ -651,3 +651,16 @@ body.admin-theme .admin-public-brand {
     background-color: color-mix(in srgb, var(--color-ink-100) 55%, transparent);
   }
 }
+
+/* ⌘K "jump to setting": the found label flashes once so the eye lands on it. */
+@keyframes admin-find-flash {
+  0%, 60% { background-color: color-mix(in srgb, var(--color-warning-200, #fde68a) 90%, transparent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-warning-200, #fde68a) 90%, transparent); }
+  100% { background-color: transparent; box-shadow: 0 0 0 4px transparent; }
+}
+.admin-find-flash {
+  border-radius: 4px;
+  animation: admin-find-flash 2.4s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .admin-find-flash { animation-duration: 0.01s; outline: 2px solid var(--color-brand-500); outline-offset: 2px; }
+}

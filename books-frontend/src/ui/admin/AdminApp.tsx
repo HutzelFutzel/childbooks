@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { CheckCircle2, Eye, Loader2, Lock, ShieldAlert } from "lucide-react";
@@ -34,6 +34,7 @@ import { SidebarShortcut, usePaletteActions } from "./adminActions";
 import { AdminSidebarNav } from "./AdminSidebarNav";
 import { AdminPageHeader } from "./AdminPageHeader";
 import { CommandPalette } from "./CommandPalette";
+import { FindOnPage, useRecordSource, useSettingsSource } from "./adminSettingsSearch";
 import { AdminProgressBar, LoadingState, useAdminBusy } from "./LoadingState";
 import { ConfigReady, configDocsForPage } from "./ConfigReady";
 import { AdminConfirmHost } from "./ConfirmDialog";
@@ -306,6 +307,16 @@ export default function AdminApp() {
   const collapsed = useAdminPrefs((s) => s.sidebarCollapsed);
   const setCollapsed = useAdminPrefs((s) => s.setSidebarCollapsed);
   const paletteActions = usePaletteActions({ current, search, systemHref: adminHref("configuration", "system") });
+  const canOpenHref = useCallback(
+    (href: string) => {
+      const view = viewForPath(href);
+      return Boolean(view && canOpen(view));
+    },
+    [canOpen],
+  );
+  const settingsSource = useSettingsSource(canOpenHref);
+  const recordSource = useRecordSource(canOpenHref);
+  const paletteSources = useMemo(() => [settingsSource, recordSource], [settingsSource, recordSource]);
   const ready_ = isAdmin && accessLoaded;
 
   return (
@@ -449,8 +460,9 @@ export default function AdminApp() {
       <PlansDialog />
       <SparksBadge walletOnly />
       <OrdersDialog open={ordersOpen} onClose={closeOrders} />
-      {ready_ && <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} actions={paletteActions} />}
+      {ready_ && <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} actions={paletteActions} extraSources={paletteSources} />}
       {ready_ && <SidebarShortcut collapsed={collapsed} setCollapsed={setCollapsed} />}
+      {ready_ && <FindOnPage container={contentRef} />}
       <AdminConfirmHost />
       <AdminNavigationGuard />
     </div>
