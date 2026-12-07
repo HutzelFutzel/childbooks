@@ -88,6 +88,7 @@ import {
   SEED_MARKETS,
 } from "../books-frontend/src/core/config/markets";
 import {
+  currencyForBuyer,
   currencyForMarket,
   isMeasurable,
   PROBE_ADDRESS,
@@ -1126,6 +1127,29 @@ for (const target of [25, 45]) {
     "every seeded market resolves to a currency the catalog prices in",
     unpriceable.length === 0,
     unpriceable.join(", "),
+  );
+}
+
+// ---- Digital goods are billed in the buyer's currency -----------------------
+
+{
+  // The bug this replaced: Sparks, ebooks and memberships always sent the base
+  // currency, so a German buyer paid dollars for them.
+  const always = () => true;
+  check(
+    "a eurozone buyer pays for a digital item in euros when it is priced in them",
+    currencyForBuyer("DE", ["USD", "EUR"], "USD", always) === "EUR",
+  );
+  // A market can support EUR for print before every digital item has a EUR
+  // price; that item must still be sellable, in the base.
+  check(
+    "a digital item without a local price falls back to the base currency",
+    currencyForBuyer("DE", ["USD", "EUR"], "USD", (c) => c === "USD") === "USD",
+  );
+  check(
+    "an unknown buyer country pays in the base currency",
+    currencyForBuyer("", ["USD", "EUR"], "USD", always) === "USD" &&
+      currencyForBuyer(null, ["USD", "EUR"], "USD", always) === "USD",
   );
 }
 

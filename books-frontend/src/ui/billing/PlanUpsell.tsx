@@ -18,6 +18,7 @@ import { findPublicPlanByPriceId, type PublicPlan } from "../../core/config/plan
 import { ebookPlanPrice, type CurrencyCode } from "../../core/config/products";
 import { activeSubscription } from "../../platform/subscriptions";
 import { useAppConfigStore } from "../../state/appConfigStore";
+import { usePlanCurrency } from "../hooks/useBuyerCurrency";
 import { useBillingUiStore } from "../../state/billingUiStore";
 import { useSubscriptionStore } from "../../state/subscriptionStore";
 import { Button } from "../components/Button";
@@ -132,9 +133,9 @@ export function PlanUpsell({
   variant?: "card" | "inline";
   className?: string;
 }) {
-  const baseCurrency = useAppConfigStore((s) => s.pricingSettings.baseCurrency);
+  const currency = usePlanCurrency();
   const openPlans = useBillingUiStore((s) => s.openPlans);
-  const offer = useOffer(context, baseCurrency);
+  const offer = useOffer(context, currency);
   if (!offer) return null;
 
   const { plan, monthly, benefit } = offer;
@@ -151,7 +152,7 @@ export function PlanUpsell({
       >
         <Sparkles className="size-3.5 shrink-0 text-brand-400" />
         <span>
-          {plan.name} members get {benefit} — from {money(monthly, baseCurrency)}/mo.{" "}
+          {plan.name} members get {benefit} — from {money(monthly, currency)}/mo.{" "}
           <span className="font-medium underline decoration-ink-300 underline-offset-2">
             See plans
           </span>
@@ -173,7 +174,7 @@ export function PlanUpsell({
       <div className="min-w-0 flex-1">
         <p className="text-sm font-semibold text-ink-800">Creating stories regularly?</p>
         <p className="mt-0.5 text-xs leading-relaxed text-ink-600">
-          {plan.name} membership includes {benefit}, from {money(monthly, baseCurrency)} a month.
+          {plan.name} membership includes {benefit}, from {money(monthly, currency)} a month.
           Printed books are ordered separately. Cancel anytime.
         </p>
       </div>

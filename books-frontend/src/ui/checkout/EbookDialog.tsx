@@ -16,7 +16,7 @@ import { pageTrimForConfig } from "../../core/book";
 import { renderFingerprint } from "../../core/print/fingerprint";
 import { fetchRenderAvailability, renderBook } from "../../platform/renders";
 import type { BookDesign, Project } from "../../core/types";
-import { useAppConfigStore } from "../../state/appConfigStore";
+import { useEbookCurrency } from "../hooks/useBuyerCurrency";
 import {
   CheckoutPriceChangedError,
   fetchEbookQuote,
@@ -65,7 +65,7 @@ export function EbookCheckout({
   /** Told when buying starts and stops, so the surrounding stage holds Back still. */
   onBusyChange?: (busy: boolean) => void;
 }) {
-  const baseCurrency = useAppConfigStore((s) => s.pricingSettings.baseCurrency);
+  const currency = useEbookCurrency();
   const openConfirmation = useCheckoutUiStore((s) => s.openConfirmation);
   // The PDF is rendered at the book's own trim (minus the print bleed), so the
   // digital edition is the same book in the same shape — worth saying, since the
@@ -149,7 +149,7 @@ export function EbookCheckout({
     setError(null);
     setPricing(true);
     let cancelled = false;
-    void fetchEbookQuote(project.id, baseCurrency, codeRef.current || undefined)
+    void fetchEbookQuote(project.id, currency, codeRef.current || undefined)
       .then((q) => {
         if (cancelled) return;
         setQuote(q);
@@ -175,7 +175,7 @@ export function EbookCheckout({
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [project.id, baseCurrency, initialQuote, codeVersion, refresh]);
+  }, [project.id, currency, initialQuote, codeVersion, refresh]);
 
   /**
    * A book that hasn't changed since it was last rendered doesn't need to be
@@ -228,7 +228,7 @@ export function EbookCheckout({
       const result = await startEbookCheckout({
         projectId: project.id,
         title: project.title,
-        currency: quote?.currency ?? baseCurrency,
+        currency: quote?.currency ?? currency,
         fingerprint,
         // The quote being paid, and the code it applied. A free grant has neither.
         quoteId: free ? undefined : priceQuote?.quoteId,
@@ -450,7 +450,7 @@ export function EbookCheckout({
                       : null
                   }
                   rejection={codeMessage}
-                  currency={quote?.currency ?? baseCurrency}
+                  currency={quote?.currency ?? currency}
                   pending={pricing}
                   onApply={(code) => {
                     codeRef.current = code;

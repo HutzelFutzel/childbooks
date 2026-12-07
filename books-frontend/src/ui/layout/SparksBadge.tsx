@@ -23,6 +23,7 @@ import { gsap, prefersReducedMotion, useGSAP } from "../lib/gsap";
 import { useSparksStore } from "../../state/sparksStore";
 import { useSparksUiStore } from "../../state/sparksUiStore";
 import { useAppConfigStore } from "../../state/appConfigStore";
+import { useSparkPackCurrency } from "../hooks/useBuyerCurrency";
 import { useAuthStore } from "../../state/authStore";
 import {
   CheckoutPriceChangedError,
@@ -86,7 +87,7 @@ export function SparksBadge(_props: { /** Kept for call sites; the pill now live
   const balanceLoading = useSparksStore((s) => s.loading);
   const ledger = useSparksStore((s) => s.ledger);
   const sparks = useAppConfigStore((s) => s.sparks);
-  const baseCurrency = useAppConfigStore((s) => s.pricingSettings.baseCurrency);
+  const currency = useSparkPackCurrency();
   const walletOpen = useSparksUiStore((s) => s.walletOpen);
   const needed = useSparksUiStore((s) => s.needed);
   const closeWallet = useSparksUiStore((s) => s.closeWallet);
@@ -118,7 +119,7 @@ export function SparksBadge(_props: { /** Kept for call sites; the pill now live
 
   const packs = sparks.packs.filter((p) => p.active).sort((a, b) => a.sortOrder - b.sortOrder);
   const priceOf = (pack: (typeof packs)[number]) => {
-    const raw = pack.prices[baseCurrency];
+    const raw = pack.prices[currency];
     return typeof raw === "number" && raw > 0 ? raw : null;
   };
 
@@ -169,13 +170,13 @@ export function SparksBadge(_props: { /** Kept for call sites; the pill now live
       const { url } = asGift
         ? await buySparkGift({
             packId: selected.id,
-            currency: baseCurrency,
+            currency,
             couponCode: quote?.discount?.code ?? undefined,
             quoteId: quote?.quoteId,
           })
         : await buySparkPack(
             selected.id,
-            baseCurrency,
+            currency,
             quote?.discount?.code ?? undefined,
             undefined,
             undefined,
@@ -370,7 +371,7 @@ export function SparksBadge(_props: { /** Kept for call sites; the pill now live
                       type="button"
                       role="radio"
                       aria-checked={on}
-                      aria-label={`${total.toLocaleString()} Sparks${price !== null ? `, ${fmtMoney(price, baseCurrency)}` : ""}`}
+                      aria-label={`${total.toLocaleString()} Sparks${price !== null ? `, ${fmtMoney(price, currency)}` : ""}`}
                       data-wallet-tile
                       disabled={price === null}
                       onClick={(e) => pickPack(pack.id, e.currentTarget)}
@@ -408,7 +409,7 @@ export function SparksBadge(_props: { /** Kept for call sites; the pill now live
                         )}
                       </span>
                       <span className="mt-0.5 text-base font-semibold text-ink-800">
-                        {price !== null ? fmtMoney(price, baseCurrency) : "—"}
+                        {price !== null ? fmtMoney(price, currency) : "—"}
                       </span>
                     </button>
                   );
@@ -420,8 +421,8 @@ export function SparksBadge(_props: { /** Kept for call sites; the pill now live
                   <p className="text-center text-sm text-ink-500">
                     {[
                       pageEstimate > 0 ? `≈ ${Math.floor(selectedTotal / pageEstimate).toLocaleString()} pages of art` : null,
-                      selectedPrice !== null && perSpark(selectedPrice, selectedTotal, baseCurrency)
-                        ? `${perSpark(selectedPrice, selectedTotal, baseCurrency)} per Spark`
+                      selectedPrice !== null && perSpark(selectedPrice, selectedTotal, currency)
+                        ? `${perSpark(selectedPrice, selectedTotal, currency)} per Spark`
                         : null,
                     ]
                       .filter(Boolean)
@@ -437,7 +438,7 @@ export function SparksBadge(_props: { /** Kept for call sites; the pill now live
                   {busy ? <Loader2 className="size-5 animate-spin" /> : asGift ? <Gift className="size-5" /> : <SparkGlyph className="size-5" />}
                   <span ref={ctaLabelRef} className="inline-block">
                     {asGift ? "Gift" : "Add"} {selectedTotal.toLocaleString()} Sparks
-                    {shownPrice !== null && <> · {fmtMoney(shownPrice, baseCurrency)}</>}
+                    {shownPrice !== null && <> · {fmtMoney(shownPrice, currency)}</>}
                   </span>
                 </Button>
                 {asGift && (
@@ -449,7 +450,7 @@ export function SparksBadge(_props: { /** Kept for call sites; the pill now live
                       <PackCouponBox
                         key={selected.id}
                         packId={selected.id}
-                        currency={baseCurrency}
+                        currency={currency}
                         resetKey={couponReset}
                         onQuote={setQuote}
                       />

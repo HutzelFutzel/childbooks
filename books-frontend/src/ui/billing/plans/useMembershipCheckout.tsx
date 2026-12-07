@@ -6,6 +6,7 @@ import { useAppConfigStore } from "../../../state/appConfigStore";
 import { useSubscriptionStore } from "../../../state/subscriptionStore";
 import { openBillingPortal, startSubscriptionCheckout } from "../../../platform/payments";
 import { findPublicPlanByPriceId, type BillingInterval, type PublicPlan } from "../../../core/config/plans";
+import { usePlanCurrency } from "../../hooks/useBuyerCurrency";
 import { CouponField } from "../../checkout/CouponField";
 import { Button } from "../../components/Button";
 import { useLegalT } from "../../i18n/legalT";
@@ -23,7 +24,6 @@ export function useMembershipCheckout(interval: BillingInterval) {
   const { t: legalT } = useLegalT();
   const plans = useAppConfigStore((s) => s.plans.plans);
   const configLoaded = useAppConfigStore((s) => s.loaded);
-  const currency = useAppConfigStore((s) => s.pricingSettings.baseCurrency);
   const ebook = useAppConfigStore((s) => s.pricingSettings.ebook);
   const subscriptions = useSubscriptionStore((s) => s.subscriptions);
   const subscriptionsLoading = useSubscriptionStore((s) => s.loading);
@@ -41,6 +41,7 @@ export function useMembershipCheckout(interval: BillingInterval) {
   );
   const subscribed = Boolean(currentPlan && !currentPlan.isFree);
   const visible = useMemo(() => storefrontPlans(plans), [plans]);
+  const currency = usePlanCurrency();
   // Don't mark the free plan as current until we know there is no paid one.
   const currentPlanId =
     currentPlan?.id ?? (!subscriptionsLoading ? (visible.find((p) => p.isFree)?.id ?? null) : null);

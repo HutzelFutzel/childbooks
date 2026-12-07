@@ -243,6 +243,29 @@ export function currencyForMarket(
 }
 
 /**
+ * What to charge for a DIGITAL item (Spark pack, ebook, membership) a buyer in
+ * this country is about to see.
+ *
+ * Print takes its currency from the shipping address; digital goods have none,
+ * so the buyer's own country stands in for it. Before this, every digital
+ * checkout sent the base currency, so a German buyer paid for Sparks in dollars
+ * while their printed book next to it was billed in euros.
+ *
+ * `isPriced` says whether the thing on screen has a price in a currency. The
+ * local currency is used only when it does: a catalog that supports EUR for
+ * print but has no EUR price on a pack must still sell that pack, in the base.
+ */
+export function currencyForBuyer(
+  country: string | null | undefined,
+  supported: readonly string[],
+  base: string,
+  isPriced: (currency: string) => boolean,
+): string {
+  const local = currencyForMarket(country, supported, base);
+  return local !== base && isPriced(local) ? local : base;
+}
+
+/**
  * Countries we refuse regardless of what the printer quotes.
  *
  * Not a legal nicety deferred to later: the payment processor declines these

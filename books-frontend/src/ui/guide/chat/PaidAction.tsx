@@ -13,6 +13,7 @@ import type { GenerationQuote, GenerationQuoteUnit } from "../../../core/billing
 import type { SparkPack } from "../../../core/config/sparks";
 import { buySparkPack } from "../../../platform/payments";
 import { useAppConfigStore } from "../../../state/appConfigStore";
+import { useSparkPackCurrency } from "../../hooks/useBuyerCurrency";
 import { useAuthStore } from "../../../state/authStore";
 import { notify } from "../../lib/notify";
 import {
@@ -162,7 +163,7 @@ function SparksArriving({ quoteId, children }: { quoteId: string; children: Reac
 export function TopUp({ needed, quote, quoteSlot }: { needed: number; quote: GenerationQuote; quoteSlot: string }) {
   const label = useGuideLabel();
   const packs = useAppConfigStore((s) => s.sparks.packs);
-  const currency = useAppConfigStore((s) => s.pricingSettings.baseCurrency);
+  const currency = useSparkPackCurrency();
   const projectId = useProjectsStore((s) => s.currentId);
   const balance = useSparksStore((s) => s.balance);
   const accessLevel = useAuthStore((s) => s.accessLevel);
