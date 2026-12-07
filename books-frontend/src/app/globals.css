@@ -408,6 +408,53 @@
   .bg-blush-band {
     background-color: color-mix(in srgb, var(--color-brand-100) 35%, var(--color-paper-200));
   }
+
+  /* Letter stationery (contact + affiliate forms): warm paper with faint
+     ruled lines and a coral margin rule, like a page from a writing pad. */
+  .paper-letter {
+    background-color: var(--color-paper-50);
+    background-image:
+      linear-gradient(
+        to right,
+        transparent 2.25rem,
+        color-mix(in srgb, var(--color-brand-400) 30%, transparent) 2.25rem,
+        color-mix(in srgb, var(--color-brand-400) 30%, transparent) calc(2.25rem + 1px),
+        transparent calc(2.25rem + 1px)
+      ),
+      repeating-linear-gradient(
+        to bottom,
+        transparent 0,
+        transparent 1.95rem,
+        color-mix(in srgb, var(--color-ink-300) 28%, transparent) 1.95rem,
+        color-mix(in srgb, var(--color-ink-300) 28%, transparent) 2rem
+      );
+  }
+
+  /* Postage-stamp edge: perforations punched out of the element's border. */
+  .stamp-edge {
+    --hole: 5px;
+    -webkit-mask:
+      radial-gradient(circle at center, transparent calc(var(--hole) / 2 - 0.5px), #000 calc(var(--hole) / 2))
+        0 0 / var(--hole) var(--hole) round,
+      linear-gradient(#000, #000) var(--hole) var(--hole) / calc(100% - var(--hole) * 2)
+        calc(100% - var(--hole) * 2) no-repeat;
+    mask:
+      radial-gradient(circle at center, transparent calc(var(--hole) / 2 - 0.5px), #000 calc(var(--hole) / 2))
+        0 0 / var(--hole) var(--hole) round,
+      linear-gradient(#000, #000) var(--hole) var(--hole) / calc(100% - var(--hole) * 2)
+        calc(100% - var(--hole) * 2) no-repeat;
+  }
+
+  /* Envelope airmail border (coral + ink diagonal stripes). */
+  .airmail-border {
+    background-image: repeating-linear-gradient(
+      -45deg,
+      var(--color-brand-500) 0 10px,
+      var(--color-paper-50) 10px 16px,
+      var(--color-ink-700) 16px 26px,
+      var(--color-paper-50) 26px 32px
+    );
+  }
 }
 
 /* Respect reduced-motion for all the decorative animation above. */
