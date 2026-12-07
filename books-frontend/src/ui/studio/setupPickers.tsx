@@ -583,7 +583,7 @@ function SelectDot({ selected }: { selected: boolean }) {
       className={cn(
         "mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border transition",
         selected
-          ? "border-brand-500 bg-brand-500 text-white"
+          ? "border-brand-600 bg-brand-600 text-white"
           : "border-ink-300 bg-white text-transparent",
       )}
     >

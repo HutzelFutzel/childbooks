@@ -251,7 +251,7 @@ export function OurStory({ images, text }: { images: SiteImagesMap; text: SiteTe
             />
             <StorybookSparkle
               data-story-decor
-              className="pointer-events-none absolute -top-3 left-[6%] size-5 text-brand-500 sm:size-6"
+              className="pointer-events-none absolute -top-3 left-[6%] size-5 text-brand-600 sm:size-6"
             />
           </div>
         </div>

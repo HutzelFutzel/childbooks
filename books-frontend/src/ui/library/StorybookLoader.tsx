@@ -217,7 +217,7 @@ export function StorybookLoader({ label }: Props) {
         ))}
         <span data-word className="-ml-[0.2em] inline-flex" aria-hidden>
           {[0, 1, 2].map((d) => (
-            <span key={d} data-dot className="text-brand-500">
+            <span key={d} data-dot className="text-brand-600">
               .
             </span>
           ))}

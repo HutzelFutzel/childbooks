@@ -89,7 +89,7 @@ export function EmptyPage({
 }) {
   return (
     <div className="flex flex-col items-center rounded-[6px_24px_24px_6px] border border-dashed border-paper-500 bg-paper-100 px-6 py-12 text-center">
-      <span className="flex size-14 -rotate-3 items-center justify-center rounded-2xl bg-white text-brand-500 shadow-soft ring-1 ring-paper-400">
+      <span className="flex size-14 -rotate-3 items-center justify-center rounded-2xl bg-white text-brand-600 shadow-soft ring-1 ring-paper-400">
         {icon}
       </span>
       <p className="mt-5 font-editorial text-xl font-semibold text-ink-900">{title}</p>
@@ -102,7 +102,7 @@ export function EmptyPage({
 export function LoadingLine({ children }: { children: ReactNode }) {
   return (
     <div className="flex items-center justify-center gap-2 py-14 text-sm text-ink-500" role="status">
-      <Loader2 className="size-4 animate-spin text-brand-500" />
+      <Loader2 className="size-4 animate-spin text-brand-600" />
       {children}
     </div>
   );

@@ -25,9 +25,9 @@
   --color-brand-300: #ffab94;
   --color-brand-400: #ff8266;
   --color-brand-500: #f96a4d;
-  --color-brand-600: #e04f2e;
-  --color-brand-700: #b93d20;
-  --color-brand-800: #93301a;
+  --color-brand-600: #c93a1d;
+  --color-brand-700: #a83118;
+  --color-brand-800: #882714;
   --color-brand-900: #6e2513;
   --color-brand-foreground: #ffffff;
 
@@ -48,7 +48,7 @@
   --color-ink-100: #efeff8;
   --color-ink-200: #e0e1f0;
   --color-ink-300: #c6c8de;
-  --color-ink-400: #9195b8;
+  --color-ink-400: #656998; /* AA (4.5:1) as text on every light surface */
   --color-ink-500: #626695;
   --color-ink-600: #484c78;
   --color-ink-700: #363a61;

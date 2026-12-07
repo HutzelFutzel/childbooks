@@ -1582,7 +1582,7 @@ function OrderAction({
         "inline-flex items-center gap-2 rounded-full transition active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:ring-offset-2",
         quiet
           ? "min-h-9 bg-white px-4 text-sm font-medium text-ink-800 ring-1 ring-ink-900/12 hover:ring-magic-300"
-          : "min-h-11 bg-brand-500 px-5 text-[15px] font-semibold text-white shadow-soft hover:bg-brand-600",
+          : "min-h-11 bg-brand-600 px-5 text-[15px] font-semibold text-white shadow-soft hover:bg-brand-700",
       )}
     >
       {label("orderBook")}

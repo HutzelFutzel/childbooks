@@ -250,7 +250,7 @@ function LanguagePanel({ project, groups, onDone }: { project: Project; groups: 
                 }}
                 aria-label={t("storyLanguageFind")}
                 placeholder={t("storyLanguageFind")}
-                className="min-w-0 flex-1 border-0 bg-transparent p-0 text-sm text-ink-900 placeholder:text-ink-300 focus:outline-none focus:ring-0"
+                className="min-w-0 flex-1 border-0 bg-transparent p-0 text-sm text-ink-900 placeholder:text-ink-400 focus:outline-none focus:ring-0"
               />
               <button
                 type="button"
@@ -387,7 +387,7 @@ function GroupRow({
         )}
         {isOwn && !many && <Check className="size-4 shrink-0 text-ink-700" aria-hidden />}
         {many && !isOwn && !open && !saved && !stale && (
-          <span className="shrink-0 text-[11px] tabular-nums text-ink-300">
+          <span className="shrink-0 text-[11px] tabular-nums text-ink-400">
             {group.variants.map((variant) => variant.regionShort).join(" · ")}
           </span>
         )}

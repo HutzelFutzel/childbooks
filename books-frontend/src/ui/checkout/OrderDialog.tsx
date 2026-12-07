@@ -95,7 +95,7 @@ import { useShipCountry } from "../hooks/useShipCountry";
 import { Button } from "../components/Button";
 import { PageCountNotice } from "./PageCountNotice";
 import { Card, CardBody, CardHeader, CardTitle } from "../components/Card";
-import { Field, Input, fieldMessageId } from "../components/Input";
+import { Field, Input } from "../components/Input";
 import { Select } from "../components/Select";
 import { Toggle } from "../components/Toggle";
 import { InfoHint } from "../components/InfoHint";
@@ -590,6 +590,16 @@ export function OrderCheckout({
   // customer has been charged.
   const [taxId, setTaxId] = useState("");
   const [formatTouched, setFormatTouched] = useState({ phone: false, taxId: false });
+  // Presses of the pay button that the address held up: from the first on, its
+  // empty fields say so, and every press takes the customer to the first one.
+  const [addressAttempts, setAddressAttempts] = useState(0);
+  const addressFormRef = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (addressAttempts === 0) return;
+    const field = addressFormRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    field?.scrollIntoView({ block: "center" });
+    field?.focus({ preventScroll: true });
+  }, [addressAttempts]);
   // Corrected to something this destination actually offers as soon as the
   // catalog and the country are both known. A fixed default was wrong for most
   // countries — the printer runs a different set of services in each — and the
@@ -1220,6 +1230,18 @@ export function OrderCheckout({
     !requirementError &&
     !addressNeedsReview;
 
+  // Held up by the address fields alone: the pay button stays pressable and shows
+  // which ones, instead of sitting there disabled.
+  const addressFixable =
+    !canOrder &&
+    !drawing.busy &&
+    marketsLoaded &&
+    !requirementError &&
+    totalCopies >= 1 &&
+    (!addressComplete || unserviced || regionUnrecognised);
+  const missing = (value: string, message: string) =>
+    addressAttempts > 0 && !value.trim() ? message : undefined;
+
   const checkoutBlockReason = drawing.busy
     ? busyReason(drawing)
     : !accessGate.ok
@@ -1359,6 +1381,11 @@ export function OrderCheckout({
     }
     if (!accessGate.ok) {
       notify.error("This product is only available with a subscription. Upgrade your plan to order it.");
+      return;
+    }
+    if (addressFixable) {
+      setFormatTouched({ phone: true, taxId: true });
+      setAddressAttempts((n) => n + 1);
       return;
     }
     if (addressUnverifiable) {
@@ -1624,7 +1651,7 @@ export function OrderCheckout({
             <Button
               onClick={() => void beginRender()}
               loading={busy}
-              disabled={busy || !canOrder || !accessGate.ok}
+              disabled={busy || !(canOrder || addressFixable) || !accessGate.ok}
               leftIcon={ready && !busy ? <Lock className="size-4" /> : undefined}
             >
               {checkoutCtaLabel}
@@ -1922,6 +1949,7 @@ export function OrderCheckout({
                     Country comes first: it decides which fields, which delivery
                     speeds and which currency everything below applies to. */}
                 <form
+                  ref={addressFormRef}
                   className="grid grid-cols-1 gap-3 sm:grid-cols-2"
                   onSubmit={(e) => e.preventDefault()}
                 >
@@ -1958,7 +1986,7 @@ export function OrderCheckout({
                       autoComplete="shipping country"
                     />
                   </Field>
-                  <Field label="Recipient name" required className="sm:col-span-2">
+                  <Field label="Recipient name" required className="sm:col-span-2" error={missing(name, "Enter the recipient's name.")}>
                     <Input
                       value={name}
                       onChange={(e) => editAddr(setName, e.target.value)}
@@ -1966,7 +1994,7 @@ export function OrderCheckout({
                       autoComplete="shipping name"
                     />
                   </Field>
-                  <Field label="Address" required className="sm:col-span-2">
+                  <Field label="Address" required className="sm:col-span-2" error={missing(line1, "Enter the street address.")}>
                     <Input
                       value={line1}
                       onChange={(e) => editAddr(setLine1, e.target.value)}
@@ -1996,7 +2024,7 @@ export function OrderCheckout({
                       Add apartment, suite, etc.
                     </button>
                   )}
-                  <Field label="City" required>
+                  <Field label="City" required error={missing(city, "Enter the city.")}>
                     <Input
                       value={city}
                       onChange={(e) => editAddr(setCity, e.target.value)}
@@ -2007,7 +2035,13 @@ export function OrderCheckout({
                     <Field
                       label="State / Province"
                       required={regionRequired}
-                      error={regionUnrecognised ? "Please pick this from the list." : undefined}
+                      error={
+                        regionUnrecognised
+                          ? "Please pick this from the list."
+                          : regionRequired
+                            ? missing(region, "Enter the state or province.")
+                            : undefined
+                      }
                       hint={
                         regionOptions.length > 0
                           ? undefined
@@ -2037,7 +2071,7 @@ export function OrderCheckout({
                       )}
                     </Field>
                   )}
-                  <Field label="Postal / ZIP" required>
+                  <Field label="Postal / ZIP" required error={missing(postal, "Enter the postal code.")}>
                     <Input
                       value={postal}
                       onChange={(e) => editAddr(setPostal, e.target.value)}
@@ -2058,7 +2092,7 @@ export function OrderCheckout({
                     required
                     htmlFor="order-phone"
                     tip="Only for the carrier, if there's a problem delivering it."
-                    error={phoneShown ? (phoneError ?? undefined) : undefined}
+                    error={(phoneShown ? phoneError : null) ?? missing(phone, "Enter a phone number.")}
                   >
                     <Input
                       id="order-phone"
@@ -2066,8 +2100,6 @@ export function OrderCheckout({
                       value={phone}
                       onChange={(e) => editAddr(setPhone, e.target.value)}
                       onBlur={() => setFormatTouched((t) => ({ ...t, phone: true }))}
-                      aria-invalid={phoneShown && phoneError ? true : undefined}
-                      aria-describedby={fieldMessageId("order-phone")}
                       autoComplete="shipping tel"
                     />
                   </Field>
@@ -2089,15 +2121,13 @@ export function OrderCheckout({
                       htmlFor="order-tax-id"
                       className="sm:col-span-2"
                       hint="Customs in this country requires the recipient's tax number before a parcel can clear."
-                      error={taxIdShown ? (taxIdError ?? undefined) : undefined}
+                      error={(taxIdShown ? taxIdError : null) ?? missing(taxId, `Enter the ${taxIdLabel}.`)}
                     >
                       <Input
                         id="order-tax-id"
                         value={taxId}
                         onChange={(e) => editAddr(setTaxId, e.target.value)}
                         onBlur={() => setFormatTouched((t) => ({ ...t, taxId: true }))}
-                        aria-invalid={taxIdShown && taxIdError ? true : undefined}
-                        aria-describedby={fieldMessageId("order-tax-id")}
                       />
                     </Field>
                   )}
@@ -2222,7 +2252,7 @@ export function OrderCheckout({
                                 aria-hidden
                                 className={cn(
                                   "relative flex size-10 shrink-0 items-center justify-center rounded-xl transition-colors duration-300",
-                                  selected ? "bg-brand-500 text-white" : "bg-ink-100 text-ink-500",
+                                  selected ? "bg-brand-600 text-white" : "bg-ink-100 text-ink-500",
                                 )}
                               >
                                 <Icon className="size-[18px]" />
@@ -2264,7 +2294,7 @@ export function OrderCheckout({
                                       animate={{ scale: 1, opacity: 1 }}
                                       exit={{ scale: 0, opacity: 0, transition: { duration: 0.12 } }}
                                       transition={spring}
-                                      className="flex size-5 items-center justify-center rounded-full bg-brand-500 text-white"
+                                      className="flex size-5 items-center justify-center rounded-full bg-brand-600 text-white"
                                     >
                                       <Check className="size-3" strokeWidth={3.5} />
                                     </motion.span>
@@ -2493,7 +2523,7 @@ export function OrderCheckout({
                   className="w-full"
                   onClick={() => void beginRender()}
                   loading={busy}
-                  disabled={busy || !canOrder || !accessGate.ok}
+                  disabled={busy || !(canOrder || addressFixable) || !accessGate.ok}
                   leftIcon={ready && !busy ? <Lock className="size-4" /> : undefined}
                 >
                   {checkoutCtaLabel}
@@ -2629,7 +2659,7 @@ function CheckoutSteps({ steps, onJump }: { steps: CheckoutStep[]; onJump: (id: 
                   className={cn(
                     "relative flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold transition-colors duration-300 motion-reduce:transition-none",
                     done || step.ready
-                      ? "bg-brand-500 text-white"
+                      ? "bg-brand-600 text-white"
                       : active
                         ? "bg-ink-900 text-white"
                         : "bg-white text-ink-400 ring-1 ring-inset ring-ink-200",

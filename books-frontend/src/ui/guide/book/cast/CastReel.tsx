@@ -140,7 +140,7 @@ function ReelCard({
             className={cn(
               "truncate font-editorial text-[15px] leading-tight transition-colors",
               staged ? "text-ink-900" : "text-ink-700 group-hover/reel:text-ink-900",
-              !name && "italic text-ink-300",
+              !name && "italic text-ink-400",
             )}
           >
             {name || t("name")}

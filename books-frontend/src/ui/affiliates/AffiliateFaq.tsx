@@ -24,7 +24,7 @@ export function AffiliateFaq({ items }: { items: AffiliateFaqItem[] }) {
         >
           <span aria-hidden className={`absolute -top-2.5 left-1/2 h-5 w-16 -translate-x-1/2 -rotate-2 rounded-sm ${TAPES[i % TAPES.length]}`} />
           <dt className="flex gap-3 font-editorial text-lg font-semibold leading-snug text-ink-900">
-            <span aria-hidden className="tabular-nums text-brand-500">{String(i + 1).padStart(2, "0")}</span>
+            <span aria-hidden className="tabular-nums text-brand-600">{String(i + 1).padStart(2, "0")}</span>
             <span>{item.question}</span>
           </dt>
           <dd className="mt-2.5 pl-9 text-[14.5px] leading-relaxed text-ink-600">{item.answer}</dd>

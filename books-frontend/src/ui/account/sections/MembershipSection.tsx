@@ -278,7 +278,7 @@ export function MembershipSection() {
                             </span>
                           )}
                           {badge && (
-                            <span className="rounded-full bg-brand-500 px-2.5 py-0.5 text-xs font-semibold text-white">
+                            <span className="rounded-full bg-brand-600 px-2.5 py-0.5 text-xs font-semibold text-white">
                               {badge}
                             </span>
                           )}

@@ -60,6 +60,10 @@ export function CookieBanner({
   const [customizing, setCustomizing] = useState(false);
   const [choice, setChoice] = useState({ analytics: storedAnalytics, marketing: storedMarketing });
   const exitKind = useRef<Exit>("other");
+  // The uninvited prompt sits UNDER dialogs, the header and its menu (all z-50),
+  // so it never covers their buttons. Opened on purpose ("Cookie settings",
+  // which can live inside one of those), it goes on top.
+  const [onTop, setOnTop] = useState(false);
 
   const root = useRef<HTMLDivElement>(null);
   const card = useRef<HTMLElement>(null);
@@ -75,6 +79,7 @@ export function CookieBanner({
   useEffect(() => {
     if (!open) return;
     setPresent(true);
+    setOnTop(decided);
     setCustomizing(false);
     setChoice({ analytics: storedAnalytics, marketing: storedMarketing });
     exitKind.current = "other";
@@ -285,7 +290,10 @@ export function CookieBanner({
   return (
     <div
       ref={root}
-      className="pointer-events-none fixed inset-x-0 bottom-0 z-[100] px-3 pb-5 pt-8 sm:px-6 sm:pb-8"
+      className={cn(
+        "pointer-events-none fixed inset-x-0 bottom-0 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-8 sm:px-6 sm:pb-8",
+        onTop ? "z-[100]" : "z-[45]",
+      )}
     >
       <section
         ref={card}
@@ -317,12 +325,12 @@ export function CookieBanner({
             </button>
           )}
 
-          <div className="relative grid gap-5 py-5 pl-[4.75rem] pr-5 sm:py-6 sm:pl-[7.75rem] sm:pr-7 md:grid-cols-[minmax(0,1fr)_auto] md:items-center md:gap-8">
+          <div className="relative grid gap-3 p-4 sm:gap-5 sm:py-6 sm:pl-[7.75rem] sm:pr-7 md:grid-cols-[minmax(0,1fr)_auto] md:items-center md:gap-8">
             {/* Copy */}
             <div className="min-w-0">
               <h2
                 id={titleId}
-                className="font-editorial text-[1.45rem] font-semibold leading-[1.15] tracking-[-0.01em] text-ink-900 sm:text-[1.85rem]"
+                className="font-editorial text-lg font-semibold leading-[1.15] tracking-[-0.01em] text-ink-900 sm:text-[1.85rem]"
                 style={{ fontVariationSettings: '"SOFT" 100, "WONK" 1' } as CSSProperties}
               >
                 {words.map((w, i) => {
@@ -361,7 +369,7 @@ export function CookieBanner({
                   );
                 })}
               </h2>
-              <p id={bodyId} className="cb-body mt-2.5 max-w-[34rem] text-[0.9rem] leading-relaxed text-ink-600">
+              <p id={bodyId} className="cb-body mt-1 max-w-[34rem] text-[0.8125rem] leading-snug sm:mt-2.5 sm:text-[0.9rem] sm:leading-relaxed text-ink-600">
                 {config.body}{" "}
                 {policyUrl && (
                   <a
@@ -377,9 +385,9 @@ export function CookieBanner({
             </div>
 
             {/* Actions */}
-            <div className="relative -ml-[3.25rem] flex min-w-0 items-stretch sm:ml-0 md:pl-8">
+            <div className="relative flex min-w-0 items-stretch md:pl-8">
               <span aria-hidden className="cb-divider absolute inset-y-1 left-0 hidden w-px md:block" />
-              <div className="grid w-full grid-cols-2 gap-2.5 md:w-[21rem]">
+              <div className="grid w-full grid-cols-2 gap-x-2.5 gap-y-1 sm:gap-2.5 md:w-[21rem]">
                 {/* The two mandatory, equal-weight actions: same size, one click each. */}
                 {/* Accept gets the focus through color + one gentle halo — never through
                     size: its cell is exactly as big as Reject's. */}
@@ -414,7 +422,7 @@ export function CookieBanner({
             </div>
 
             {customizing && (
-              <div className="cb-panel -ml-[3.25rem] overflow-hidden sm:ml-0 md:col-span-2">
+              <div className="cb-panel overflow-hidden md:col-span-2">
                 <div className="grid gap-3 pt-1 sm:grid-cols-3">
                   {COOKIE_CATEGORIES.map((cat, i) => (
                     <Chapter
@@ -467,7 +475,7 @@ function Chapter({
     <>
       <span className="flex items-center justify-between gap-3">
         <span className="flex items-baseline gap-2">
-          <span className="font-editorial text-sm italic text-brand-500">{numeral}.</span>
+          <span className="font-editorial text-sm italic text-brand-600">{numeral}.</span>
           <span className="text-sm font-semibold text-ink-900">{label}</span>
         </span>
         {locked ? (
@@ -508,13 +516,13 @@ function Chapter({
 function Bookmark({ uid }: { uid: string }) {
   const maskId = `cb-bite-${uid}`;
   return (
-    <div aria-hidden className="cb-ribbon pointer-events-none absolute -top-3 left-4 h-[8.25rem] w-11 sm:-bottom-5 sm:left-8 sm:h-auto sm:w-[3.75rem]">
+    <div aria-hidden className="cb-ribbon pointer-events-none absolute -bottom-5 -top-3 left-8 hidden w-[3.75rem] sm:block">
       <div className="cb-ribbon-band absolute inset-0">
         <span className="cb-ribbon-stitch absolute inset-y-0 left-1.5 right-1.5" />
         <span className="cb-ribbon-fold absolute inset-x-0 top-0 h-3" />
       </div>
 
-      <div className="cb-medal absolute left-1/2 top-[3.1rem] -ml-[1.125rem] size-9 sm:top-[4.4rem] sm:-ml-[1.5rem] sm:size-12">
+      <div className="cb-medal absolute left-1/2 top-[4.4rem] -ml-[1.5rem] size-12">
         <div className="cb-medal-face relative size-full">
           <svg viewBox="0 0 48 48" className="size-full overflow-visible">
             <defs>
@@ -614,7 +622,7 @@ const BANNER_CSS = `
 .cb-btn:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--color-canvas), 0 0 0 5px var(--color-brand-400); }
 .cb-btn-accept {
   color: var(--color-brand-foreground);
-  background: linear-gradient(180deg, var(--color-brand-500), var(--color-brand-600));
+  background: linear-gradient(180deg, var(--color-brand-600), var(--color-brand-700));
   box-shadow: inset 0 1px 0 rgba(255,255,255,.28), inset 0 -2px 0 color-mix(in srgb, var(--color-brand-800) 35%, transparent), 0 8px 18px -8px color-mix(in srgb, var(--color-brand-600) 75%, transparent);
 }
 .cb-btn-accept:hover { transform: translateY(-1px); box-shadow: inset 0 1px 0 rgba(255,255,255,.28), inset 0 -2px 0 color-mix(in srgb, var(--color-brand-800) 35%, transparent), 0 12px 22px -8px color-mix(in srgb, var(--color-brand-600) 85%, transparent); }

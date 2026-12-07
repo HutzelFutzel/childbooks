@@ -96,9 +96,9 @@ export function PaidAction({
         disabled={!quote || starting || otherStarting}
         aria-busy={starting || otherStarting}
         className={cn(
-          "inline-flex min-h-11 items-center gap-2 rounded-full bg-linear-to-b from-brand-400 to-brand-500 px-5 text-[15px] font-semibold text-white shadow-[0_4px_14px_-4px_rgba(249,106,77,0.5),inset_0_1px_0_rgba(255,255,255,0.28)] ring-1 ring-brand-600/80 transition",
+          "inline-flex min-h-11 items-center gap-2 rounded-full bg-linear-to-b from-brand-600 to-brand-700 px-5 text-[15px] font-semibold text-white shadow-[0_4px_14px_-4px_rgba(249,106,77,0.5),inset_0_1px_0_rgba(255,255,255,0.28)] ring-1 ring-brand-600/80 transition",
           // No lift on hover: a button that moves out from under the pointer flickers at its edge.
-          "hover:from-brand-500 hover:to-brand-600 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:ring-offset-2",
+          "hover:from-brand-700 hover:to-brand-800 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:ring-offset-2",
           "disabled:cursor-default disabled:opacity-70",
         )}
       >
@@ -186,7 +186,7 @@ export function TopUp({ needed, quote, quoteSlot }: { needed: number; quote: Gen
         <button
           type="button"
           onClick={() => openAuthDialog("drawBook")}
-          className="inline-flex min-h-11 items-center gap-2 rounded-full bg-brand-500 px-5 text-[15px] font-semibold text-white shadow-soft transition hover:bg-brand-600 active:scale-[0.98]"
+          className="inline-flex min-h-11 items-center gap-2 rounded-full bg-brand-600 px-5 text-[15px] font-semibold text-white shadow-soft transition hover:bg-brand-700 active:scale-[0.98]"
         >
           {label("createAccount")}
         </button>

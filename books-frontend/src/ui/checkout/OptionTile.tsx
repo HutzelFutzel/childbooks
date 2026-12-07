@@ -258,7 +258,7 @@ export function OptionTile({
           animate={{ scale: 1, rotate: 0, opacity: 1 }}
           exit={{ scale: 0, opacity: 0, transition: { duration: 0.12 } }}
           transition={spring}
-          className="pointer-events-none flex size-5 items-center justify-center rounded-full bg-brand-500 text-white shadow-md ring-2 ring-white"
+          className="pointer-events-none flex size-5 items-center justify-center rounded-full bg-brand-600 text-white shadow-md ring-2 ring-white"
         >
           <Check className="size-3" strokeWidth={3.5} />
         </motion.span>

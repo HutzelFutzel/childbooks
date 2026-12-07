@@ -92,7 +92,7 @@ function RenameMarked({ id, name }: { id: string; name: string }) {
             onChange={(event) => setValue(event.target.value)}
             placeholder={t("renamePlaceholder")}
             maxLength={60}
-            className="h-8 min-w-0 flex-1 rounded-[10px] bg-white px-2.5 text-[13px] text-ink-900 ring-1 ring-ink-200 placeholder:text-ink-300 focus:outline-none focus:ring-2 focus:ring-magic-300"
+            className="h-8 min-w-0 flex-1 rounded-[10px] bg-white px-2.5 text-[13px] text-ink-900 ring-1 ring-ink-200 placeholder:text-ink-400 focus:outline-none focus:ring-2 focus:ring-magic-300"
           />
           <button
             type="submit"

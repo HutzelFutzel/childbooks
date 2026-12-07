@@ -84,9 +84,9 @@ export function LastPageFooter({
           ease: rich ? "elastic.out(1, 0.55)" : "power3.out",
         });
         tl.from("[data-line]", { yPercent: 108, duration: 0.95, stagger: 0.12 }, 0.1);
-        tl.from("[data-fade]", { autoAlpha: 0, y: 16, duration: 0.7, stagger: 0.08 }, 0.35);
+        tl.from("[data-fade]", { opacity: 0, y: 16, duration: 0.7, stagger: 0.08 }, 0.35);
         tl.from("[data-rule]", { scaleX: 0, transformOrigin: "0% 50%", duration: 1.1, stagger: 0.12, ease: "power2.inOut" }, 0.3);
-        tl.from("[data-chapter]", { autoAlpha: 0, y: 18, duration: 0.7, stagger: 0.1 }, 0.4);
+        tl.from("[data-chapter]", { opacity: 0, y: 18, duration: 0.7, stagger: 0.1 }, 0.4);
         tl.from("[data-note]", { clipPath: "inset(0 100% 0 0)", duration: 1.1, ease: "power1.inOut" }, rich ? 0.9 : 0.6);
         tl.from("[data-note-arrow]", { strokeDashoffset: 60, duration: 0.6, ease: "power1.out" }, rich ? 1.7 : 1.2);
 

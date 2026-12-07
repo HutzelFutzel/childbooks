@@ -96,7 +96,7 @@ export function ContentsSheet({
       aria-label="Site contents"
       inert={!open}
       style={{ paddingTop: topOffset }}
-      className="fixed inset-0 opacity-0 [clip-path:inset(0_0_100%_0)] z-40 overflow-y-auto overscroll-contain bg-canvas lg:hidden"
+      className="fixed inset-0 opacity-0 [clip-path:inset(0_0_100%_0)] z-[46] overflow-y-auto overscroll-contain bg-canvas lg:hidden"
     >
       {/* Faint paper grain: a soft coral wash in the corner */}
       <div
@@ -124,7 +124,7 @@ export function ContentsSheet({
                     aria-current={active ? (item.section ? "location" : "page") : undefined}
                     className="group flex items-baseline gap-3 rounded-lg py-3.5 text-ink-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900"
                   >
-                    <span className="w-6 shrink-0 font-display text-xs font-semibold tabular-nums text-ink-300 transition-colors group-hover:text-brand-600">
+                    <span className="w-6 shrink-0 font-display text-xs font-semibold tabular-nums text-ink-400 transition-colors group-hover:text-brand-600">
                       {String(i + 1).padStart(2, "0")}
                     </span>
                     <span

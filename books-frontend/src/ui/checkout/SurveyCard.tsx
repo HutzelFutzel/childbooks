@@ -374,7 +374,7 @@ function ChoiceAnswer({
       </div>
       {question.allowOther && (
         <input
-          className="mt-2 w-full rounded-lg border border-ink-200 px-3 py-2 text-xs text-ink-700 placeholder:text-ink-300 focus:border-brand-400 focus:outline-none"
+          className="mt-2 w-full rounded-lg border border-ink-200 px-3 py-2 text-xs text-ink-700 placeholder:text-ink-400 focus:border-brand-400 focus:outline-none"
           placeholder="Something else…"
           maxLength={200}
           value={answer.text}

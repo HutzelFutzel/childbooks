@@ -177,7 +177,7 @@ export function SparkPackPicker({
               )}
               <span className="max-w-full truncate font-display text-[13px] font-medium text-ink-500">{pack.label}</span>
               <span className="flex items-center gap-1 font-display text-2xl leading-none font-semibold tabular-nums sm:text-[26px]">
-                <Sparkles className="size-4 shrink-0 text-brand-500" aria-hidden />
+                <Sparkles className="size-4 shrink-0 text-brand-600" aria-hidden />
                 {packTotalSparks(pack)}
                 <span className="sr-only"> Sparks</span>
               </span>
@@ -203,8 +203,8 @@ export function SparkPackPicker({
           onClick={() => onBuy(chosen)}
           disabled={busy}
           className={cn(
-            "inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-linear-to-b from-brand-400 to-brand-500 px-5 text-[15px] font-semibold text-white shadow-[0_6px_16px_-6px_rgba(249,106,77,0.6),inset_0_1px_0_rgba(255,255,255,0.28)] ring-1 ring-brand-600/80 transition",
-            "hover:from-brand-500 hover:to-brand-600 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:ring-offset-2",
+            "inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-linear-to-b from-brand-600 to-brand-700 px-5 text-[15px] font-semibold text-white shadow-[0_6px_16px_-6px_rgba(249,106,77,0.6),inset_0_1px_0_rgba(255,255,255,0.28)] ring-1 ring-brand-600/80 transition",
+            "hover:from-brand-700 hover:to-brand-800 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:ring-offset-2",
             "disabled:cursor-default disabled:opacity-70",
           )}
         >

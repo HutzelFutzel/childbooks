@@ -159,7 +159,7 @@ function TitleField({
       placeholder={placeholder}
       aria-label={label}
       className={cn(
-        "-mx-1 w-full rounded-md bg-transparent px-1 py-0.5 transition placeholder:text-ink-300 hover:bg-ink-900/[0.03] focus:bg-white/80 focus:outline-none focus:ring-1 focus:ring-ink-300 disabled:hover:bg-transparent",
+        "-mx-1 w-full rounded-md bg-transparent px-1 py-0.5 transition placeholder:text-ink-400 hover:bg-ink-900/[0.03] focus:bg-white/80 focus:outline-none focus:ring-1 focus:ring-ink-300 disabled:hover:bg-transparent",
         className,
       )}
     />

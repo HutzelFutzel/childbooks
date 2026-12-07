@@ -30,7 +30,7 @@ export default function AppError({ error, reset }: { error: Error & { digest?: s
         <button
           type="button"
           onClick={reset}
-          className="inline-flex min-h-11 items-center rounded-full bg-brand-500 px-5 text-sm font-semibold text-white shadow-soft transition hover:bg-brand-600"
+          className="inline-flex min-h-11 items-center rounded-full bg-brand-600 px-5 text-sm font-semibold text-white shadow-soft transition hover:bg-brand-700"
         >
           Try again
         </button>

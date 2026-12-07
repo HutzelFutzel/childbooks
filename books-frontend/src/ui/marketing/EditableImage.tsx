@@ -236,7 +236,7 @@ export function EditableImage({
         />
       ) : (
         <div className="flex size-full flex-col items-center justify-center gap-2 bg-brand-50/60 bg-grid p-6 text-center">
-          <span className="flex size-10 items-center justify-center rounded-xl bg-white/80 text-brand-500 shadow-soft">
+          <span className="flex size-10 items-center justify-center rounded-xl bg-white/80 text-brand-600 shadow-soft">
             <ImageIcon className="size-5" />
           </span>
           <span className="text-sm font-semibold text-brand-700">{resolvedLabel}</span>

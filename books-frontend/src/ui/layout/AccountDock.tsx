@@ -275,7 +275,7 @@ export function AccountDock({
             />
           </button>
         ) : (
-          <button type="button" onClick={() => openAuthDialog()} className={cn(dockItem, "pr-3")}>
+          <button type="button" onClick={() => openAuthDialog(undefined, { mode: "signin" })} className={cn(dockItem, "pr-3")}>
             <LogIn aria-hidden className="size-4 text-ink-400" />
             Sign in
           </button>

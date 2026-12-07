@@ -86,7 +86,7 @@ export function OrderVersions({
                         aria-hidden
                         className={cn(
                           "flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold",
-                          row.active ? "bg-brand-500 text-white" : "bg-ink-100 text-ink-600",
+                          row.active ? "bg-brand-600 text-white" : "bg-ink-100 text-ink-600",
                         )}
                       >
                         {i + 1}
@@ -180,7 +180,7 @@ export function OrderVersions({
           "hover:border-brand-400 hover:bg-brand-50/40 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:border-ink-300 disabled:hover:bg-white/60",
         )}
       >
-        <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-ink-100 text-ink-600 transition group-hover/add:bg-brand-500 group-hover/add:text-white group-disabled/add:bg-ink-100 group-disabled/add:text-ink-600">
+        <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-ink-100 text-ink-600 transition group-hover/add:bg-brand-600 group-hover/add:text-white group-disabled/add:bg-ink-100 group-disabled/add:text-ink-600">
           {several ? <Plus className="size-4" /> : <Layers className="size-4" />}
         </span>
         <span className="min-w-0 flex-1">

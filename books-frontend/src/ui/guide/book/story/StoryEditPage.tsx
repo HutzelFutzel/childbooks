@@ -97,7 +97,7 @@ function AutoTextarea({ ref, minRows = 2, className, style, value, ...props }: A
       style={{ ...pageFont, minHeight: `${minRows * 1.85}em`, ...style }}
       className={cn(
         PAGE_TEXT,
-        "resize-none overflow-hidden border-0 bg-transparent p-0 placeholder:text-ink-300 focus:outline-none focus:ring-0 read-only:cursor-default",
+        "resize-none overflow-hidden border-0 bg-transparent p-0 placeholder:text-ink-400 focus:outline-none focus:ring-0 read-only:cursor-default",
         className,
       )}
     />

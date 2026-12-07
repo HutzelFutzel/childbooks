@@ -53,7 +53,7 @@ export function HeroOnRamp({ text }: { text: SiteTextMap }) {
         <button
           type="submit"
           disabled={isSubmitting}
-          className="inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-full bg-linear-to-b from-brand-500 to-brand-600 px-6 text-base font-medium text-(--color-brand-foreground) [text-shadow:0_1px_1.5px_rgba(20,22,58,0.2)] shadow-soft transition-all hover:from-brand-600 hover:to-brand-700 active:scale-[0.98] disabled:opacity-80"
+          className="inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-full bg-linear-to-b from-brand-600 to-brand-700 px-6 text-base font-medium text-(--color-brand-foreground) [text-shadow:0_1px_1.5px_rgba(20,22,58,0.2)] shadow-soft transition-all hover:from-brand-700 hover:to-brand-800 active:scale-[0.98] disabled:opacity-80"
         >
           {isSubmitting ? (
             <>
@@ -77,7 +77,7 @@ export function HeroOnRamp({ text }: { text: SiteTextMap }) {
       {/* Playful name ideas for instant inspiration */}
       <div className="mt-3 flex flex-wrap items-center justify-center gap-2 text-xs text-ink-500 lg:justify-start">
         <span className="inline-flex items-center gap-1 font-medium text-ink-400">
-          <Sparkles className="size-3 text-brand-500" />
+          <Sparkles className="size-3 text-brand-600" />
           Try:
         </span>
         {SUGGESTIONS.map((sug) => (

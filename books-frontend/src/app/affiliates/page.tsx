@@ -86,7 +86,7 @@ export default async function AffiliatesPage() {
           <section className="relative mx-auto grid max-w-6xl items-center gap-14 px-6 pb-20 pt-32 sm:pt-36 lg:grid-cols-[1.2fr_1fr] lg:gap-10 lg:pb-28">
             <div>
               <p data-rise className="mb-5 inline-flex items-center gap-2 rounded-full border border-brand-200 bg-brand-50/80 px-3.5 py-1 text-xs font-semibold uppercase tracking-[0.16em] text-brand-700">
-                <StorybookSparkle className="size-3.5 text-brand-500" />
+                <StorybookSparkle className="size-3.5 text-brand-600" />
                 {brand} affiliate program
               </p>
               <h1
@@ -108,7 +108,7 @@ export default async function AffiliatesPage() {
               <div data-rise className="mt-8 flex flex-wrap items-center gap-3">
                 <a
                   href="#apply"
-                  className="group inline-flex h-13 items-center gap-2 rounded-2xl bg-gradient-to-b from-brand-500 to-brand-600 px-7 font-display text-base font-semibold text-(--color-brand-foreground) shadow-soft transition hover:from-brand-600 hover:to-brand-700"
+                  className="group inline-flex h-13 items-center gap-2 rounded-2xl bg-gradient-to-b from-brand-600 to-brand-700 px-7 font-display text-base font-semibold text-(--color-brand-foreground) shadow-soft transition hover:from-brand-700 hover:to-brand-800"
                 >
                   Apply to join
                   <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" />
@@ -223,7 +223,7 @@ export default async function AffiliatesPage() {
                   <ul className="mt-4 space-y-3">
                     {GOOD_FIT.map((item) => (
                       <li key={item} className="flex gap-3 text-[15px] leading-snug text-ink-700">
-                        <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-brand-500 text-white">
+                        <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-brand-600 text-white">
                           <Check className="size-3" strokeWidth={3} />
                         </span>
                         {item}

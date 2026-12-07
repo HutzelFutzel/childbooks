@@ -195,7 +195,7 @@ export function CastView({ project, locked }: { project: Project; locked: boolea
           <section aria-label={views("cast")}>
             <SheetLabel>
               {views("cast")}
-              <span className="ml-2 text-ink-300 tabular-nums">{cast.length}</span>
+              <span className="ml-2 tabular-nums text-ink-400">{cast.length}</span>
             </SheetLabel>
             <CastReel
               ref={reel}

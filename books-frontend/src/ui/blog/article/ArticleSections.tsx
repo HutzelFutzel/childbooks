@@ -40,7 +40,7 @@ export function Takeaways({ items }: { items: string[] }) {
       <ul className="mt-4 list-none space-y-3 p-0">
         {items.map((item) => (
           <li key={item} className="flex gap-3 text-[17px] leading-relaxed text-ink-800">
-            <svg viewBox="0 0 24 24" aria-hidden className="mt-1 size-5 shrink-0 text-brand-500">
+            <svg viewBox="0 0 24 24" aria-hidden className="mt-1 size-5 shrink-0 text-brand-600">
               <path
                 d="M3.5 12.5c2.2 1.6 4 3.6 5.4 6 2.8-5.6 6.6-10 11.6-13.6"
                 fill="none"

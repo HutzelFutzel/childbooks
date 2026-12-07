@@ -63,7 +63,7 @@ export function DownloadsContent({ active = true }: { active?: boolean }) {
       </div>
     ) : downloads.length === 0 ? (
       <div className="flex flex-col items-center gap-2 py-12 text-center">
-        <span className="flex size-12 items-center justify-center rounded-2xl bg-brand-50 text-brand-500">
+        <span className="flex size-12 items-center justify-center rounded-2xl bg-brand-50 text-brand-600">
           <Download className="size-6" />
         </span>
         <p className="text-sm font-medium text-ink-700">No downloads yet</p>
@@ -136,7 +136,7 @@ function DownloadCard({ download }: { download: DownloadEntitlement }) {
             {TYPE_LABEL[download.type] ?? "Download"} · bought {formatDate(download.purchasedAt)}
           </p>
         </div>
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-500">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600">
           {download.type === "ebook" ? <Tablet className="size-4" /> : <Download className="size-4" />}
         </span>
       </div>

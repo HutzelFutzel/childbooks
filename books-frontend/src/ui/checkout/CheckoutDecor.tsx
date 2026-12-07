@@ -111,7 +111,7 @@ export function SectionNumeral({ n, done }: { n: number; done?: boolean }) {
       aria-hidden
       className={cn(
         "relative flex size-11 shrink-0 items-center justify-center rounded-2xl font-editorial text-lg font-semibold italic transition-colors duration-500",
-        done ? "bg-brand-500 text-white shadow-soft" : "bg-paper-200 text-ink-700 ring-1 ring-inset ring-paper-400",
+        done ? "bg-brand-600 text-white shadow-soft" : "bg-paper-200 text-ink-700 ring-1 ring-inset ring-paper-400",
       )}
     >
       {done ? <DrawnCheck className="size-5" /> : String(n).padStart(2, "0")}

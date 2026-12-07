@@ -75,7 +75,7 @@ export function Faq({
         const copy = root.querySelectorAll("[data-faq-copy]");
         if (copy.length) {
           gsap.from(copy, {
-            autoAlpha: 0,
+            opacity: 0,
             y: 26,
             duration: 0.8,
             stagger: 0.1,
@@ -86,7 +86,7 @@ export function Faq({
         const rows = root.querySelectorAll("[data-faq-item]");
         if (rows.length) {
           gsap.from(rows, {
-            autoAlpha: 0,
+            opacity: 0,
             y: 28,
             duration: 0.7,
             stagger: 0.07,
@@ -99,7 +99,7 @@ export function Faq({
       mm.add(GSAP_BREAKPOINTS.mobile, () => {
         root.querySelectorAll("[data-faq-copy]").forEach((el) =>
           gsap.from(el, {
-            autoAlpha: 0,
+            opacity: 0,
             y: 22,
             duration: 0.7,
             ease: "power2.out",
@@ -110,7 +110,7 @@ export function Faq({
         const list = root.querySelector("[data-faq-list]");
         if (list) {
           gsap.from(list, {
-            autoAlpha: 0,
+            opacity: 0,
             y: 22,
             duration: 0.7,
             ease: "power2.out",
@@ -196,7 +196,7 @@ export function Faq({
                         className={cn(
                           "mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full border transition-colors duration-300",
                           isOpen
-                            ? "border-brand-500 bg-brand-500 text-white"
+                            ? "border-brand-600 bg-brand-600 text-white"
                             : "border-ink-200 text-ink-600 group-hover:border-brand-400 group-hover:text-brand-600",
                         )}
                       >

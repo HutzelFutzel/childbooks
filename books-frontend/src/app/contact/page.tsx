@@ -87,7 +87,7 @@ export default async function ContactPage() {
           <section className="mx-auto grid max-w-6xl items-center gap-12 px-6 pb-16 pt-32 sm:pt-36 lg:grid-cols-[1.25fr_1fr] lg:pb-20">
             <div>
               <p data-rise className="mb-5 inline-flex items-center gap-2 rounded-full border border-brand-200 bg-brand-50/80 px-3.5 py-1 text-xs font-semibold uppercase tracking-[0.16em] text-brand-700">
-                <StorybookSparkle className="size-3.5 text-brand-500" />
+                <StorybookSparkle className="size-3.5 text-brand-600" />
                 Contact {brand}
               </p>
               <h1
@@ -123,7 +123,7 @@ export default async function ContactPage() {
                     key={label}
                     className="inline-flex items-center gap-2 rounded-full border border-ink-900/[0.08] bg-white px-4 py-2 text-sm font-medium text-ink-700 shadow-soft"
                   >
-                    <Icon className="size-4 text-brand-500" />
+                    <Icon className="size-4 text-brand-600" />
                     {label}
                   </li>
                 ))}

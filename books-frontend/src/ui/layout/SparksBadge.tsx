@@ -24,6 +24,7 @@ import { useSparksStore } from "../../state/sparksStore";
 import { useSparksUiStore } from "../../state/sparksUiStore";
 import { useAppConfigStore } from "../../state/appConfigStore";
 import { useAuthStore } from "../../state/authStore";
+import { useConsentStore } from "../../state/consentStore";
 import {
   CheckoutPriceChangedError,
   buySparkGift,
@@ -120,9 +121,11 @@ export function SparksBadge(_props: { /** Kept for call sites; the pill now live
   // Welcome moment: the first time a guest's starter grant lands, pop the
   // wallet once so they learn they have Sparks to spend (and what's next on
   // the ladder). Waiting for balance > 0 means the modal always shows the
-  // granted amount, never an empty zero.
+  // granted amount, never an empty zero. One ask at a time: it also waits for
+  // the cookie prompt to be answered.
+  const consentOpen = useConsentStore((s) => s.open);
   useEffect(() => {
-    if (accessLevel !== "guest" || balance <= 0) return;
+    if (accessLevel !== "guest" || balance <= 0 || consentOpen) return;
     try {
       if (localStorage.getItem("sparksWelcomeShown")) return;
       localStorage.setItem("sparksWelcomeShown", "1");
@@ -130,7 +133,7 @@ export function SparksBadge(_props: { /** Kept for call sites; the pill now live
       return; // storage unavailable — skip rather than nag on every visit
     }
     openWallet();
-  }, [accessLevel, balance, openWallet]);
+  }, [accessLevel, balance, consentOpen, openWallet]);
 
   const packs = sparks.packs.filter((p) => p.active).sort((a, b) => a.sortOrder - b.sortOrder);
   const priceOf = (pack: (typeof packs)[number]) => {

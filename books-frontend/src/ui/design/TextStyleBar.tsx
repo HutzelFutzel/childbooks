@@ -582,7 +582,7 @@ function FontField({ value, onChange }: { value: string; onChange: (family: stri
                 className={cn(
                   "shrink-0 rounded-md px-2 py-0.5 text-[11px] font-medium transition",
                   categoryFilter === "all"
-                    ? "bg-brand-500 text-white"
+                    ? "bg-brand-600 text-white"
                     : "bg-ink-100/60 text-ink-600 hover:bg-ink-100",
                 )}
               >
@@ -600,7 +600,7 @@ function FontField({ value, onChange }: { value: string; onChange: (family: stri
                     className={cn(
                       "shrink-0 rounded-md px-2 py-0.5 text-[11px] font-medium transition",
                       active
-                        ? "bg-brand-500 text-white"
+                        ? "bg-brand-600 text-white"
                         : "bg-ink-100/60 text-ink-600 hover:bg-ink-100",
                     )}
                   >

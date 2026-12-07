@@ -208,7 +208,7 @@ function CoverThumbnail({ disp }: { disp: Extract<DisplaySpread, { kind: "pair" 
         {side && side.kind === "page" ? (
           <PagePreview entry={side.entry} />
         ) : (
-          <div className="flex aspect-3/4 w-full items-center justify-center bg-ink-50 text-[10px] font-medium text-ink-300">
+          <div className="flex aspect-3/4 w-full items-center justify-center bg-ink-50 text-[10px] font-medium text-ink-400">
             No cover
           </div>
         )}

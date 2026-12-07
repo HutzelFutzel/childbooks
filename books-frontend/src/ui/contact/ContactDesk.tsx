@@ -131,7 +131,7 @@ export function ContactDesk({ privacyUrl, mascotUrl }: { privacyUrl?: string; ma
                 "group stamp-edge text-left transition-[transform,box-shadow] duration-300 focus-visible:outline-none",
                 "focus-visible:[&>div]:ring-2 focus-visible:[&>div]:ring-ink-900",
                 topic
-                  ? cn("p-1", selected ? "bg-brand-500" : "bg-white hover:-translate-y-0.5")
+                  ? cn("p-1", selected ? "bg-brand-600" : "bg-white hover:-translate-y-0.5")
                   : cn("bg-white p-2 shadow-soft hover:-translate-y-1.5 hover:rotate-0 hover:shadow-lifted", TILTS[i % TILTS.length]),
               )}
             >
@@ -139,7 +139,7 @@ export function ContactDesk({ privacyUrl, mascotUrl }: { privacyUrl?: string; ma
                 className={cn(
                   "flex h-full",
                   topic
-                    ? cn("items-center gap-2 px-3 py-2", selected ? "bg-brand-500 text-white" : "bg-paper-50 text-ink-700")
+                    ? cn("items-center gap-2 px-3 py-2", selected ? "bg-brand-600 text-white" : "bg-paper-50 text-ink-700")
                     : "flex-col gap-4 border border-ink-900/[0.06] bg-paper-50 p-6",
                 )}
               >

@@ -71,16 +71,16 @@ export function CtaBand({ text, images }: { text: SiteTextMap; images?: SiteImag
           scrollTrigger: { trigger: root, start: "top 72%", once: true },
           defaults: { ease: "power3.out" },
         });
-        tl.from("[data-cta-copy]", { autoAlpha: 0, y: 28, duration: 0.8, stagger: 0.12 });
-        tl.from("[data-cta-mascots]", { autoAlpha: 0, y: 56, duration: 1 }, 0.35);
-        tl.from("[data-cta-spark]", { autoAlpha: 0, scale: 0.4, duration: 0.7, stagger: 0.1 }, 0.5);
+        tl.from("[data-cta-copy]", { opacity: 0, y: 28, duration: 0.8, stagger: 0.12 });
+        tl.from("[data-cta-mascots]", { opacity: 0, y: 56, duration: 1 }, 0.35);
+        tl.from("[data-cta-spark]", { opacity: 0, scale: 0.4, duration: 0.7, stagger: 0.1 }, 0.5);
         // Fade only: the flipped sprig carries its own inline scaleX(-1), which a scale tween would fight.
-        tl.from("[data-cta-sprig]", { autoAlpha: 0, duration: 1 }, 0.6);
+        tl.from("[data-cta-sprig]", { opacity: 0, duration: 1 }, 0.6);
       });
 
       mm.add(GSAP_BREAKPOINTS.mobile, () => {
         gsap.from("[data-cta-copy], [data-cta-mascots]", {
-          autoAlpha: 0,
+          opacity: 0,
           y: 22,
           duration: 0.7,
           stagger: 0.1,

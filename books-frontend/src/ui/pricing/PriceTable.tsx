@@ -103,7 +103,7 @@ export function PriceTable({
                       {fits ? (
                         formatMoney(publicUnitPrice(p, settings, { currency, pages: n }), currency)
                       ) : (
-                        <span className="text-ink-300" title={`${bindingNoun(p.spec.binding)} doesn't take ${n} pages`}>
+                        <span className="text-ink-400" title={`${bindingNoun(p.spec.binding)} doesn't take ${n} pages`}>
                           —
                         </span>
                       )}

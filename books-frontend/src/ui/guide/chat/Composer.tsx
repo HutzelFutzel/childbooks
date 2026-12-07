@@ -271,7 +271,7 @@ export function Composer({
             }}
             placeholder={placeholder}
             aria-label={placeholder}
-            className="min-h-9 flex-1 resize-none bg-transparent py-1.5 text-[15px] leading-6 text-ink-900 placeholder:text-ink-400 placeholder:transition-opacity focus:outline-none focus:placeholder:text-ink-300"
+            className="min-h-9 flex-1 resize-none bg-transparent py-1.5 text-[15px] leading-6 text-ink-900 placeholder:text-ink-400 placeholder:transition-opacity focus:outline-none focus:placeholder:text-ink-400"
           />
           {tools && <div className="flex shrink-0 items-center self-end">{tools}</div>}
           <button
@@ -287,7 +287,7 @@ export function Composer({
               // Something to send: the coral button wakes up. Empty: a quiet ink
               // circle (Enter then takes the card's recommended choice).
               hasText && !sending
-                ? "bg-linear-to-b from-brand-400 to-brand-500 shadow-[0_4px_12px_-3px_rgba(249,106,77,0.55),inset_0_1px_0_rgba(255,255,255,0.3)] hover:from-brand-500 hover:to-brand-600"
+                ? "bg-linear-to-b from-brand-600 to-brand-700 shadow-[0_4px_12px_-3px_rgba(249,106,77,0.55),inset_0_1px_0_rgba(255,255,255,0.3)] hover:from-brand-700 hover:to-brand-800"
                 : "bg-ink-900/85 hover:bg-ink-900",
               sending && "cursor-wait bg-ink-900/60",
             )}

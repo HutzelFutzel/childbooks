@@ -134,7 +134,7 @@ export function Pricing({
         const copyEls = root.querySelectorAll("[data-pricing-copy]");
         if (copyEls.length) {
           gsap.from(copyEls, {
-            autoAlpha: 0,
+            opacity: 0,
             y: 26,
             duration: 0.8,
             stagger: 0.1,
@@ -145,7 +145,7 @@ export function Pricing({
         const cards = root.querySelectorAll("[data-price-card]");
         if (cards.length) {
           gsap.from(cards, {
-            autoAlpha: 0,
+            opacity: 0,
             y: 48,
             duration: 0.9,
             stagger: 0.14,
@@ -156,7 +156,7 @@ export function Pricing({
         const rest = root.querySelectorAll("[data-pricing-after]");
         rest.forEach((el) =>
           gsap.from(el, {
-            autoAlpha: 0,
+            opacity: 0,
             y: 20,
             duration: 0.7,
             ease: "power3.out",
@@ -199,7 +199,7 @@ export function Pricing({
           .querySelectorAll("[data-pricing-copy], [data-price-card], [data-pricing-after]")
           .forEach((el) =>
             gsap.from(el, {
-              autoAlpha: 0,
+              opacity: 0,
               y: 22,
               duration: 0.7,
               ease: "power2.out",

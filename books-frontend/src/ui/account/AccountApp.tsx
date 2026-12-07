@@ -219,7 +219,7 @@ export default function AccountApp() {
           visitor must get the sign-in prompt, not an endless spinner. */}
       {!ready || (user && accessLevel === "loading") ? (
         <div className="flex min-h-[60vh] items-center justify-center">
-          <Loader2 className="size-6 animate-spin text-brand-500" />
+          <Loader2 className="size-6 animate-spin text-brand-600" />
         </div>
       ) : !signedIn ? (
         <main className="mx-auto flex min-h-[72vh] max-w-md flex-col items-center justify-center px-6 text-center">
@@ -236,7 +236,7 @@ export default function AccountApp() {
           <p className="mt-2 text-[15px] leading-relaxed text-ink-500">
             Sign in to manage Sparks, orders, downloads and invitations.
           </p>
-          <Button className="mt-6" onClick={() => openAuthDialog()}>
+          <Button className="mt-6" onClick={() => openAuthDialog(undefined, { mode: "signin" })}>
             Sign in
           </Button>
         </main>
