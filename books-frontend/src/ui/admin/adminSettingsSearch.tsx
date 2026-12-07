@@ -15,6 +15,7 @@ import { toast } from "sonner";
 import { ADMIN_SEARCH_INDEX } from "./adminSearchIndex.generated";
 import { viewForPath } from "./adminRoutes";
 import type { PaletteItem } from "./CommandPalette";
+import { scrollToElement } from "./adminMotion";
 
 export const FIND_PARAM = "find";
 
@@ -151,9 +152,11 @@ export function FindOnPage({ container }: { container: React.RefObject<HTMLEleme
       done = true;
       observer.disconnect();
       window.clearTimeout(giveUp);
-      el.scrollIntoView({ block: "center", behavior: "smooth" });
-      el.classList.add("admin-find-flash");
-      window.setTimeout(() => el.classList.remove("admin-find-flash"), 2600);
+      // Glide the page to the field, then flash it once it is in view.
+      scrollToElement(root, el, () => {
+        el.classList.add("admin-find-flash");
+        window.setTimeout(() => el.classList.remove("admin-find-flash"), 2600);
+      });
       clearParam();
     };
     const observer = new MutationObserver(tryFind);

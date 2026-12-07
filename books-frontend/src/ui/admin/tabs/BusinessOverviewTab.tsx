@@ -51,6 +51,7 @@ import { adminHref, useAdminTab } from "../adminTabStore";
 import { ConfigHealthPanel } from "./ConfigHealthPanel";
 import { fmtMoney } from "./products/parts";
 import { useUrlState } from "../useUrlState";
+import { CountUp, PresenceList } from "../adminMotion";
 
 type OverviewSection = "all" | "directory" | "business";
 
@@ -942,31 +943,32 @@ function NeedsAttention({
           All clear — nothing is waiting on you.
         </div>
       ) : (
-        <ul className="divide-y divide-ink-100 overflow-hidden rounded-xl bg-white ring-1 ring-inset ring-ink-200/70">
-          {items.map((item) => (
-            <li key={item.id}>
-              <Link
-                href={item.href}
-                scroll={false}
-                className="group flex items-center gap-3 px-4 py-3 transition hover:bg-ink-50"
+        <PresenceList
+          items={items}
+          getKey={(item) => item.id}
+          className="divide-y divide-ink-100 overflow-hidden rounded-xl bg-white ring-1 ring-inset ring-ink-200/70"
+          render={(item) => (
+            <Link
+              href={item.href}
+              scroll={false}
+              className="group flex items-center gap-3 px-4 py-3 transition hover:bg-ink-50"
+            >
+              <span
+                className={cn(
+                  "flex size-8 shrink-0 items-center justify-center rounded-lg",
+                  item.tone === "warn" ? "bg-accent-100 text-accent-800" : "bg-brand-50 text-brand-700",
+                )}
               >
-                <span
-                  className={cn(
-                    "flex size-8 shrink-0 items-center justify-center rounded-lg",
-                    item.tone === "warn" ? "bg-accent-100 text-accent-800" : "bg-brand-50 text-brand-700",
-                  )}
-                >
-                  {item.icon}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-medium text-ink-900">{item.title}</span>
-                  {item.detail && <span className="block truncate text-xs text-ink-500">{item.detail}</span>}
-                </span>
-                <ArrowRight className="size-4 shrink-0 text-ink-300 transition group-hover:translate-x-0.5 group-hover:text-ink-600" />
-              </Link>
-            </li>
-          ))}
-        </ul>
+                {item.icon}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-medium text-ink-900">{item.title}</span>
+                {item.detail && <span className="block truncate text-xs text-ink-500">{item.detail}</span>}
+              </span>
+              <ArrowRight className="size-4 shrink-0 text-ink-300 transition group-hover:translate-x-0.5 group-hover:text-ink-600" />
+            </Link>
+          )}
+        />
       )}
     </section>
   );
@@ -1021,8 +1023,8 @@ function PulseCard({
         {loading ? (
           <Skeleton className="h-7 w-28" rounded="lg" />
         ) : (
-          <div className={cn("text-lg font-bold tracking-tight", failed ? "text-accent-800" : "text-ink-900")}>
-            {value}
+          <div className={cn("text-lg font-bold tracking-tight tabular-nums", failed ? "text-accent-800" : "text-ink-900")}>
+            <CountUp text={value} />
           </div>
         )}
       </div>

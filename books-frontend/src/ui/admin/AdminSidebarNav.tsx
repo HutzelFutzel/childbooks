@@ -12,7 +12,7 @@
  * - Only one item is highlighted: the one just clicked while it loads,
  *   otherwise the current page.
  */
-import { createContext, useContext, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronRight, Loader2, PanelLeftClose, PanelLeftOpen, Search, Star, X } from "lucide-react";
@@ -22,6 +22,7 @@ import { canonicalAdminPath } from "./adminTabStore";
 import { useAdminBusy } from "./LoadingState";
 import { useAdminPrefs } from "./adminPrefs";
 import { searchKeyLabel } from "./adminShortcuts";
+import { Collapse, revealIn } from "./adminMotion";
 
 /** The href the admin just clicked, while its page loads. */
 const PendingContext = createContext<{ pendingHref: string | null; setPendingHref: (href: string | null) => void }>({
@@ -140,9 +141,9 @@ export function AdminSidebarNav({
           </span>
           <span className="min-w-0 flex-1 truncate">{area.label}</span>
           {containsCurrent && !open && <span className="size-1.5 rounded-full bg-brand-500" aria-hidden />}
-          <ChevronRight className={cn("size-3.5 shrink-0 text-ink-400 transition-transform", open && "rotate-90")} />
+          <ChevronRight className={cn("size-3.5 shrink-0 text-ink-400 transition-transform duration-200 ease-out", open && "rotate-90")} />
         </button>
-        {open && (
+        <Collapse open={open}>
           <div className="mb-1 ml-[15px] space-y-px border-l border-ink-200/70 py-0.5 pl-2.5">
             {pages.map((p) => (
               <NavItem
@@ -156,7 +157,7 @@ export function AdminSidebarNav({
               />
             ))}
           </div>
-        )}
+        </Collapse>
       </div>
     );
   };
@@ -343,6 +344,10 @@ function RailFlyout({
   }, [open]);
 
   useEffect(() => setOpen(false), [current]);
+
+  useLayoutEffect(() => {
+    if (open && panelRef.current) revealIn(panelRef.current, { shift: 4 });
+  }, [open]);
 
   return (
     <>

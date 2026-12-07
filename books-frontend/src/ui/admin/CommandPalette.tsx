@@ -20,6 +20,7 @@ import { useAdminPrefs } from "./adminPrefs";
 import { revealWithin } from "./AdminSidebarNav";
 import { clientLog } from "../../platform/clientLogger";
 import { modKey } from "./adminShortcuts";
+import { useGlide } from "./adminMotion";
 
 export interface PaletteItem {
   id: string;
@@ -214,6 +215,19 @@ export function CommandPalette({
     revealWithin(el ?? null);
   }, [highlighted]);
 
+  // One highlight that glides between rows as the selection moves, and jumps
+  // when the results change under it.
+  const highlightRef = useRef<HTMLSpanElement>(null);
+  useGlide({
+    containerRef: listRef,
+    indicatorRef: highlightRef,
+    findActive: (list) => list.querySelector<HTMLElement>(`[data-index="${highlighted}"]`),
+    key: highlighted,
+    // Opening counts as new results: the list (and this highlight) only exist while open.
+    jumpKey: open ? results : null,
+    axis: "y",
+  });
+
   const select = (item: PaletteItem, newTab = false) => {
     onOpenChange(false);
     if (item.run) return item.run();
@@ -258,7 +272,12 @@ export function CommandPalette({
           <span className="w-6 shrink-0" aria-hidden />
         </div>
 
-        <div ref={listRef} id="admin-palette-results" role="listbox" className="max-h-[60vh] overflow-y-auto p-2">
+        <div ref={listRef} id="admin-palette-results" role="listbox" className="relative max-h-[60vh] overflow-y-auto p-2">
+          <span
+            ref={highlightRef}
+            aria-hidden
+            className="pointer-events-none invisible absolute inset-x-2 top-0 rounded-lg bg-brand-50"
+          />
           {results.length === 0 ? (
             <p className="px-2 py-10 text-center text-sm text-ink-400">Nothing matches &ldquo;{query}&rdquo;.</p>
           ) : (
@@ -278,8 +297,8 @@ export function CommandPalette({
                     onClick={(e) => select(item, e.metaKey || e.ctrlKey)}
                     onMouseMove={() => !active && setHighlighted(i)}
                     className={cn(
-                      "flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left text-sm",
-                      active ? "bg-brand-50 text-ink-900" : "text-ink-700",
+                      "relative flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left text-sm",
+                      active ? "text-ink-900" : "text-ink-700",
                     )}
                   >
                     <span

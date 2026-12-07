@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { CheckCircle2, Eye, Loader2, Lock, ShieldAlert } from "lucide-react";
@@ -36,6 +36,8 @@ import { AdminPageHeader } from "./AdminPageHeader";
 import { CommandPalette } from "./CommandPalette";
 import { FindOnPage, useRecordSource, useSettingsSource } from "./adminSettingsSearch";
 import { AdminShortcuts, ShortcutHelp } from "./adminShortcuts";
+import { MOTION, PageReveal, dur, motionOn } from "./adminMotion";
+import { gsap } from "../lib/gsap";
 import { AdminProgressBar, LoadingState, useAdminBusy } from "./LoadingState";
 import { ConfigReady, configDocsForPage } from "./ConfigReady";
 import { AdminConfirmHost } from "./ConfirmDialog";
@@ -340,6 +342,22 @@ export default function AdminApp() {
   const paletteSources = useMemo(() => [settingsSource, recordSource], [settingsSource, recordSource]);
   const ready_ = isAdmin && accessLoaded;
 
+  // The sidebar eases between full width and the icon rail. The width comes
+  // from the class (rem-based, so density applies); only the change is tweened.
+  const asideRef = useRef<HTMLElement>(null);
+  const asideWidth = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const el = asideRef.current;
+    if (!el) return;
+    gsap.killTweensOf(el);
+    gsap.set(el, { clearProps: "width" });
+    const to = el.offsetWidth;
+    const from = asideWidth.current;
+    asideWidth.current = to;
+    if (from === null || from === to || !motionOn()) return;
+    gsap.fromTo(el, { width: from }, { width: to, duration: dur(MOTION.base), ease: MOTION.easeInOut, clearProps: "width" });
+  }, [collapsed, ready_]);
+
   return (
     <div
       className={cn(
@@ -365,8 +383,9 @@ export default function AdminApp() {
         ) : (
           <>
             <aside
+              ref={asideRef}
               className={cn(
-                "hidden shrink-0 border-r border-ink-200/70 bg-ink-50/40 pt-3 transition-[width] duration-150 lg:block",
+                "hidden shrink-0 overflow-hidden border-r border-ink-200/70 bg-ink-50/40 pt-3 lg:block",
                 collapsed ? "w-14" : "w-60",
               )}
             >
@@ -414,6 +433,7 @@ export default function AdminApp() {
                   </div>
                 )}
 
+                <PageReveal key={canonicalPath}>
                 {blocked ? (
                   <NoAccess
                     fallbackHref={fallbackView?.href}
@@ -469,6 +489,7 @@ export default function AdminApp() {
                 )}
                   </>
                 )}
+                </PageReveal>
               </div>
             </div>
           </>

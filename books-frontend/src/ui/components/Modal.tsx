@@ -29,6 +29,21 @@ export interface ModalProps {
   bare?: boolean;
 }
 
+// The storefront's dialogs land with a soft spring; the admin is a work tool,
+// so its dialogs open with a short, plain ease (no overshoot).
+const SOFT_MOTION = {
+  initial: { opacity: 0, y: 8, scale: 0.96 },
+  animate: { opacity: 1, y: 0, scale: 1 },
+  exit: { opacity: 0, y: 8, scale: 0.96 },
+  transition: { type: "spring", stiffness: 320, damping: 28 },
+} as const;
+const CRISP_MOTION = {
+  initial: { opacity: 0, scale: 0.98 },
+  animate: { opacity: 1, scale: 1 },
+  exit: { opacity: 0, scale: 0.98, transition: { duration: 0.12, ease: [0.4, 0, 1, 1] } },
+  transition: { duration: 0.16, ease: [0.33, 1, 0.68, 1] },
+} as const;
+
 export function Modal({
   open,
   onClose,
@@ -42,6 +57,7 @@ export function Modal({
   bare = false,
 }: ModalProps) {
   const paper = Boolean(icon);
+  const crisp = typeof document !== "undefined" && document.body.classList.contains("admin-theme");
   const titleId = useId();
   // Focus management: initial focus inside, Tab trapped, focus restored on close.
   const panelRef = useDialogFocus<HTMLDivElement>(open);
@@ -89,10 +105,7 @@ export function Modal({
               !bare && (paper ? panelSurface : "rounded-3xl bg-white shadow-lifted"),
               size,
             )}
-            initial={{ opacity: 0, y: 8, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 8, scale: 0.96 }}
-            transition={{ type: "spring", stiffness: 320, damping: 28 }}
+            {...(crisp ? CRISP_MOTION : SOFT_MOTION)}
           >
             {bare ? (
               <>
