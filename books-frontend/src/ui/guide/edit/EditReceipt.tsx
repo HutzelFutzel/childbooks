@@ -15,6 +15,7 @@
 import { useRef } from "react";
 import { Redo2, RotateCcw } from "lucide-react";
 import { briefOf } from "../../../core/story/brief";
+import { isPerson } from "../../../core/story/castKinds";
 import { joinGuideNames } from "../../../core/guide/copy";
 import type { GuideSlotId } from "../../../core/guide/slots";
 import { pageNumberOf } from "../../../core/book/pageRefs";
@@ -60,8 +61,12 @@ function useWhere(project: Project) {
     const all = event.units.map(nameOf);
     if (all.length > 1 && all.every(Boolean)) {
       if (all.length === 2) return joinGuideNames(all as string[], t("editAnd"));
-      const people = event.units.every((u) => cast.some((m) => m.id === u));
-      return t(people ? "editPeopleCount" : "editPlacesCount", { n: all.length });
+      // The cast holds the family dog and a favorite teddy too: only people are "people".
+      const members = event.units.map((u) => cast.find((m) => m.id === u));
+      if (members.every(Boolean)) {
+        return t(members.every((m) => isPerson(m!)) ? "editPeopleCount" : "editCharactersCount", { n: all.length });
+      }
+      return t("editPlacesCount", { n: all.length });
     }
     const more = event.units.length > 1 ? ` +${event.units.length - 1}` : "";
     if (unit === COVER_FRONT_ID || unit === COVER_BACK_ID) {

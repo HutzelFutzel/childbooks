@@ -1041,7 +1041,7 @@
       "editPartPages": "Seiten",
       "editPartStory": "Geschichte",
       "editPartCast": "Figuren",
-      "editPartPerson": "Person",
+      "editPartPerson": "Figur",
       "editPartPortrait": "Porträt",
       "editPartPlace": "Ort",
       "editPartStyle": "Malstil",
@@ -1056,6 +1056,7 @@
       "editFactCastLooks": "Aussehen",
       "editFactStoryIdea": "Idee für die Geschichte",
       "editPeopleCount": "{n} Personen",
+      "editCharactersCount": "{n} Figuren",
       "editPlacesCount": "{n} Orte",
       "editAnd": "und"
     },
