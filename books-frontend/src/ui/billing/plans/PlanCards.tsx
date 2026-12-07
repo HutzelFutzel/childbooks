@@ -13,7 +13,7 @@ import { cn } from "../../lib/cn";
 import { gsap, prefersReducedMotion, useGSAP } from "../../lib/gsap";
 import { formatMoney } from "../../pricing/format";
 import { annualSavingPct, planPerks } from "./perks";
-import { RollingPrice } from "./RollingPrice";
+import { RollingPrice } from "../../components/RollingPrice";
 
 export type PlanLayout = "columns" | "rows";
 
@@ -203,7 +203,7 @@ export function PlanCards({
           <>
             <p className="flex flex-wrap items-baseline gap-x-1.5">
               <RollingPrice
-                amount={price.amount}
+                value={price.amount}
                 currency={currency}
                 className="font-editorial text-4xl font-bold tracking-[-0.02em]"
               />

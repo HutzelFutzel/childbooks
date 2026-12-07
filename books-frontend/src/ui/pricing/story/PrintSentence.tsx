@@ -20,7 +20,7 @@ import { formatMoney, trimLabel } from "../format";
 import { BracketSlider, type SliderBracket } from "./BracketSlider";
 import { InlineChoice } from "./InlineChoice";
 import { ButtonLink } from "../../components/Button";
-import { RollingPrice } from "./RollingPrice";
+import { RollingPrice } from "../../components/RollingPrice";
 import { StoryBook } from "./StoryBook";
 
 /** Fallback labels for shipping speeds a product hasn't renamed. */
