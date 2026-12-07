@@ -20,6 +20,7 @@ import {
 } from "../../../../core/config/seo";
 import { Grid, Section, TextField } from "../products/parts";
 import { useUnsavedChanges } from "../../unsavedChanges";
+import { PricingFaqEditor } from "./PricingFaqEditor";
 
 /** Recommended meta-description length window (Google typically truncates ~160). */
 const DESC_MIN = 120;
@@ -353,7 +354,7 @@ export function SeoTab() {
       {/* ---- FAQ (single source of truth) ---- */}
       <Section
         title="FAQ"
-        hint="Shown on the landing page (in this order) AND emitted as FAQPage structured data (rich results). Drag the handle to reorder. One source of truth."
+        hint="Shown on the landing page (in this order) AND emitted as FAQPage structured data (rich results). Drag the handle to reorder. Questions about prices belong in the Pricing FAQ below."
         action={
           <Button variant="secondary" size="sm" leftIcon={<Plus className="size-3.5" />} onClick={addFaq}>
             Add question
@@ -426,6 +427,9 @@ export function SeoTab() {
           {draft.faq.length === 0 && <p className="text-xs text-ink-400">No FAQ entries yet.</p>}
         </div>
       </Section>
+
+      {/* ---- Pricing FAQ (templates filled from the live catalog) ---- */}
+      <PricingFaqEditor value={draft.pricingFaq} onChange={(pricingFaq) => set({ pricingFaq })} />
 
       {/* ---- Live previews ---- */}
       <Section title="Previews" hint="Approximate how the page appears in search and social.">

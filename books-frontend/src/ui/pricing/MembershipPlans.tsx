@@ -8,12 +8,7 @@ import { cn } from "../lib/cn";
 import { PlanCards } from "../billing/plans/PlanCards";
 import { PlanIntervalToggle } from "../billing/plans/PlanIntervalToggle";
 import { annualSavingLabel, storefrontPlans } from "../billing/plans/perks";
-
-function currencyFor(plan: PublicPlan, preferredCurrency?: string): string {
-  if (preferredCurrency && plan.prices[preferredCurrency]) return preferredCurrency;
-  if (plan.prices.USD) return "USD";
-  return Object.keys(plan.prices)[0] ?? "USD";
-}
+import { currencyFor } from "./plans";
 
 /**
  * The public pricing page's memberships: the same cards as the account and

@@ -237,8 +237,8 @@ export function PlanCards({
             className={cn(
               "relative isolate overflow-hidden",
               rows
-                ? "grid gap-6 rounded-[6px_24px_24px_6px] border-l-[6px] p-6 sm:p-7 @2xl:grid-cols-[minmax(0,1fr)_14rem] @2xl:gap-10"
-                : "flex h-full flex-col rounded-3xl border-t-[6px] p-7 sm:p-8",
+                ? "grid gap-6 rounded-[6px_24px_24px_6px] p-6 sm:p-7 @2xl:grid-cols-[minmax(0,1fr)_14rem] @2xl:gap-10"
+                : "flex h-full flex-col rounded-3xl p-7 sm:p-8",
               featured
                 ? cn(
                     "bg-ink-900 text-white shadow-lifted",
@@ -254,6 +254,8 @@ export function PlanCards({
                         ? "border-l-accent-200"
                         : "border-t-accent-200",
                   ),
+              // Last, so the all-round `border` above can't reset the spine's width.
+              rows ? "border-l-[6px]" : "border-t-[6px]",
             )}
           >
             {featured && (
