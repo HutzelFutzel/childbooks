@@ -76,6 +76,7 @@ import {
 } from "./products/parts";
 import { Chips, SwitchField } from "./campaigns/parts";
 import { useUnsavedChanges } from "../unsavedChanges";
+import { adminConfirm } from "../ConfirmDialog";
 
 const KIND_OPTIONS = QUESTION_KINDS.map((value) => ({
   value,
@@ -113,7 +114,7 @@ export function SurveysTab() {
   const [draft, setDraft] = useState<SurveysConfig | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
-  useUnsavedChanges(dirty);
+  useUnsavedChanges(dirty, { save: () => onSave() });
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -189,12 +190,10 @@ export function SurveysTab() {
     toast.success("Copied, switched off.");
   };
 
-  const removeSurvey = (survey: Survey) => {
+  const removeSurvey = async (survey: Survey) => {
     if (
-      !window.confirm(
-        `Delete "${survey.name}"? The answers already collected stay in the database, but there'll be ` +
-          `no questions left to tabulate them against, so the report disappears. Switching it off keeps both.`,
-      )
+      !(await adminConfirm({ message: `Delete "${survey.name}"? The answers already collected stay in the database, but there'll be ` +
+          `no questions left to tabulate them against, so the report disappears. Switching it off keeps both.`, confirmLabel: "Delete", danger: true }))
     ) {
       return;
     }
@@ -309,7 +308,7 @@ export function SurveysTab() {
           />
         </Grid>
         {draft.policy.cooldownHours >= 24 && (
-          <p className="text-[11px] leading-relaxed text-ink-400">
+          <p className="text-2xs leading-relaxed text-ink-400">
             A gap this long makes purchase positions sparse: you&apos;ll hold
             answers for somebody&apos;s first, fourth and seventh orders rather
             than their first three. Good enough for &ldquo;first versus
@@ -390,7 +389,7 @@ function SurveyList({
                 {survey.name}
               </span>
             </div>
-            <div className="mt-0.5 text-[11px] text-ink-400">
+            <div className="mt-0.5 text-2xs text-ink-400">
               {survey.questions.length} question
               {survey.questions.length === 1 ? "" : "s"} ·{" "}
               {estimateSeconds(survey)}s
@@ -567,7 +566,7 @@ function SurveyEditor({
           )}
         </Disclosure>
 
-        <p className="text-[11px] leading-relaxed text-ink-400">
+        <p className="text-2xs leading-relaxed text-ink-400">
           {describeBuyerRoleCoverage(survey)}
         </p>
       </Section>
@@ -712,7 +711,7 @@ function QuestionEditor({
         )}
       </div>
 
-      <p className="text-[11px] leading-relaxed text-ink-400">
+      <p className="text-2xs leading-relaxed text-ink-400">
         {QUESTION_KIND_HINTS[question.kind]}
       </p>
 
@@ -728,7 +727,7 @@ function QuestionEditor({
 
       {isChoiceQuestion(question.kind) && (
         <div className="space-y-1.5">
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-500">
+          <div className="text-2xs font-semibold uppercase tracking-wide text-ink-500">
             Options
           </div>
           {question.options.map((option) => (

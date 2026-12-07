@@ -269,7 +269,7 @@ export function ProjectsAnalysis() {
       {view === "behaviour" && <ProjectBehaviour />}
 
       {allocate && unallocated > 0 && (
-        <p className="text-[11px] text-ink-400">
+        <p className="text-2xs text-ink-400">
           {fmtUsd(unallocated)} of subscription revenue stayed unallocated — those subscribers
           generated nothing in the month they paid for, so there was no book to credit it to.
         </p>
@@ -395,7 +395,7 @@ function BooksView() {
             const drop = prev > 0 ? ((prev - m.count) / prev) * 100 : 0;
             return (
               <div key={m.key} className="rounded-xl bg-ink-50/60 p-3 ring-1 ring-inset ring-ink-100">
-                <div className="text-[11px] uppercase tracking-wide text-ink-400">{m.label}</div>
+                <div className="text-2xs uppercase tracking-wide text-ink-400">{m.label}</div>
                 <div className="mt-0.5 text-lg font-semibold tabular-nums text-ink-900">
                   {fmtNumber(m.count)}
                 </div>
@@ -403,7 +403,7 @@ function BooksView() {
                   <div className="h-full rounded-full bg-brand-500" style={{ width: `${pct}%` }} />
                 </div>
                 {i > 0 && drop > 0 && (
-                  <div className="mt-1 text-[10px] text-ink-400">−{drop.toFixed(0)}%</div>
+                  <div className="mt-1 text-2xs text-ink-400">−{drop.toFixed(0)}%</div>
                 )}
               </div>
             );
@@ -554,15 +554,15 @@ function BooksView() {
                       <td className="px-4 py-2.5">
                         <div className="flex items-center gap-1.5 font-medium text-ink-800">
                           <span
-                            className="rounded bg-ink-100 px-1.5 py-0.5 text-[10px] font-semibold text-ink-500"
+                            className="rounded bg-ink-100 px-1.5 py-0.5 text-2xs font-semibold text-ink-500"
                             title={`This user's book #${p.seq}`}
                           >
                             #{p.seq}
                           </span>
                           {p.derived.title ?? "Untitled"}
                         </div>
-                        <div className="font-mono text-[10px] text-ink-300">{p.uid}</div>
-                        <ProjectIdChip projectId={p.projectId} className="!text-[10px]" />
+                        <div className="font-mono text-2xs text-ink-300">{p.uid}</div>
+                        <ProjectIdChip projectId={p.projectId} className="!text-2xs" />
                       </td>
                       <td className="px-4 py-2.5 text-xs text-ink-500">
                         {p.derived.anchors.total} cast · {p.derived.pageCount} pages
@@ -573,7 +573,7 @@ function BooksView() {
                       <td className="px-4 py-2.5 text-right tabular-nums text-ink-700">
                         {fmtNumber(p.counters.runs)}
                         {p.counters.failures > 0 && (
-                          <span className="ml-1 text-[10px] text-danger-500">
+                          <span className="ml-1 text-2xs text-danger-500">
                             {p.counters.failures} failed
                           </span>
                         )}
@@ -687,7 +687,7 @@ function BookDetail({
           <DetailRow label="Revenue after refunds" value={fmtUsd(revenueAfterRefunds(p))} bold />
           <DetailRow label="Net" value={fmtUsd(m.netUsd)} bold />
           {p.cost.providerUsd - m.providerUsd > 0.0001 && (
-            <div className="mt-1.5 text-[10px] leading-snug text-ink-400">
+            <div className="mt-1.5 text-2xs leading-snug text-ink-400">
               Lifetime AI spend on this book is {fmtUsd(p.cost.providerUsd)}; the rest was outside
               the selected window.
             </div>
@@ -727,7 +727,7 @@ function BookDetail({
           ))}
           {models.length > 0 ? (
             <>
-              <div className="mt-2 text-[10px] uppercase tracking-wide text-ink-400">
+              <div className="mt-2 text-2xs uppercase tracking-wide text-ink-400">
                 Images by model
               </div>
               {models.map(([model, count]) => (
@@ -738,14 +738,14 @@ function BookDetail({
             // Books rendered before per-model counting only know which models
             // were touched, not how much each drew.
             p.models.imageModels.length > 0 && (
-              <div className="mt-2 text-[10px] text-ink-400">
+              <div className="mt-2 text-2xs text-ink-400">
                 {p.models.imageModels.join(", ")}
               </div>
             )
           )}
           {lots.length > 0 && (
             <>
-              <div className="mt-2 text-[10px] uppercase tracking-wide text-ink-400">
+              <div className="mt-2 text-2xs uppercase tracking-wide text-ink-400">
                 Sparks by source
               </div>
               {lots.map(([source, amount]) => (
@@ -796,7 +796,7 @@ function DetailTitle({ children }: { children: React.ReactNode }) {
 
 function DetailGroup({ children }: { children: React.ReactNode }) {
   return (
-    <div className="mt-2 text-[10px] font-semibold uppercase tracking-wide text-ink-400">
+    <div className="mt-2 text-2xs font-semibold uppercase tracking-wide text-ink-400">
       {children}
     </div>
   );
@@ -833,7 +833,7 @@ function Stat({
       className="rounded-xl bg-white p-3 ring-1 ring-ink-100 shadow-soft"
       {...(hint ? { title: hint } : {})}
     >
-      <div className="text-[11px] uppercase tracking-wide text-ink-400">{label}</div>
+      <div className="text-2xs uppercase tracking-wide text-ink-400">{label}</div>
       <div
         className={`mt-0.5 text-lg font-semibold tabular-nums ${
           tone === "cost" ? "text-danger-600" : tone === "revenue" ? "text-success-600" : "text-ink-900"

@@ -46,23 +46,23 @@ export function RepricePanel({
         const more = list.length - shown.length;
         return (
           <div key={plan.productId} className="space-y-0.5 border-t border-ink-100 pt-1.5 first:border-t-0">
-            <div className="flex items-baseline justify-between gap-2 text-[11px]">
+            <div className="flex items-baseline justify-between gap-2 text-2xs">
               <span className="min-w-0 flex-1 truncate text-ink-700">{plan.productName}</span>
               <span className="shrink-0 text-ink-500">
                 {plan.target.pct}% {plan.target.source === "binding" ? `(${bindingNoun(plan.target.binding)})` : "(default)"}
               </span>
             </div>
             {plan.status === "needs-cost" ? (
-              <p className="text-[10px] text-accent-700">No measured cost yet — run Measure costs first. Left as it is.</p>
+              <p className="text-2xs text-accent-700">No measured cost yet — run Measure costs first. Left as it is.</p>
             ) : plan.status === "unreachable" ? (
-              <p className="text-[10px] text-danger-600">
+              <p className="text-2xs text-danger-600">
                 {plan.target.pct}% can&apos;t be reached in {plan.unreachable.join(", ")} after fees and tax. Lower the
                 target. Left as it is.
               </p>
             ) : !planChangesPrices(plan) ? (
-              <p className="text-[10px] text-success-700">Already on target.</p>
+              <p className="text-2xs text-success-700">Already on target.</p>
             ) : (
-              <p className="text-[10px] tabular-nums text-ink-500">
+              <p className="text-2xs tabular-nums text-ink-500">
                 {shown
                   .map(
                     (c) =>

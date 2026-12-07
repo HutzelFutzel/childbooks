@@ -83,6 +83,7 @@ import {
 import { Chips, DateField, SwitchField } from "./campaigns/parts";
 import { useReadOnly } from "../../components/ReadOnlyContext";
 import { useUnsavedChanges } from "../unsavedChanges";
+import { adminConfirm } from "../ConfirmDialog";
 
 const STATUS_OPTIONS = (["draft", "active", "paused", "ended"] as CouponStatus[]).map((value) => ({
   value,
@@ -253,15 +254,13 @@ export function CouponsTab() {
     toast.success("Copied as a new draft. Give it its own code.");
   };
 
-  const removeCoupon = (coupon: Coupon) => {
+  const removeCoupon = async (coupon: Coupon) => {
     if (
-      !window.confirm(
-        coupon.status === "draft"
+      !(await adminConfirm({ message: coupon.status === "draft"
           ? `Delete "${coupon.name}"?`
           : `Delete "${coupon.name}"? Its codes stop working immediately and anyone holding one gets ` +
               `"that code isn't valid". Redemptions already settled are unaffected. Pausing it instead ` +
-              `keeps the record and the report.`,
-      )
+              `keeps the record and the report.`, confirmLabel: "Delete", danger: true }))
     ) {
       return;
     }
@@ -485,7 +484,7 @@ function CouponList({
                   <span className="block truncate text-xs text-ink-400">{couponListLine(coupon)}</span>
                 </span>
                 {flaggedIds.has(coupon.id) && (
-                  <span className="shrink-0 rounded bg-accent-100 px-1.5 py-0.5 text-[10px] font-semibold text-accent-800">
+                  <span className="shrink-0 rounded bg-accent-100 px-1.5 py-0.5 text-2xs font-semibold text-accent-800">
                     Above ceiling
                   </span>
                 )}
@@ -518,7 +517,7 @@ function PerkStackNote({
   planPerks: { name: string; pct: number }[];
 }) {
   return (
-    <div className="rounded-lg border border-ink-100 bg-ink-50 px-2.5 py-2 text-[11px] leading-relaxed text-ink-600">
+    <div className="rounded-lg border border-ink-100 bg-ink-50 px-2.5 py-2 text-2xs leading-relaxed text-ink-600">
       <p className="font-semibold text-ink-700">Stacked with a member plan&apos;s print discount</p>
       <ul className="mt-1 space-y-0.5">
         {planPerks.map((p) => {
@@ -703,7 +702,7 @@ function OfferFields({
           <p
             key={issue.code}
             role="alert"
-            className="rounded-lg border border-danger-200 bg-danger-50 px-2.5 py-2 text-[11px] leading-relaxed text-danger-800"
+            className="rounded-lg border border-danger-200 bg-danger-50 px-2.5 py-2 text-2xs leading-relaxed text-danger-800"
           >
             {issue.message}
           </p>
@@ -1170,12 +1169,10 @@ function CodesPanel({ coupon, saved }: { coupon: Coupon; saved: boolean }) {
 
   const onRevoke = async (batchId?: string) => {
     if (
-      !window.confirm(
-        batchId
+      !(await adminConfirm({ message: batchId
           ? `Revoke every code in batch ${batchId}? They stop working immediately.`
           : `Revoke EVERY code for "${coupon.name}"? Anyone holding one gets "that code isn't valid" from now on. ` +
-              `Redemptions already settled are unaffected.`,
-      )
+              `Redemptions already settled are unaffected.`, confirmLabel: "Revoke", danger: true }))
     ) {
       return;
     }
@@ -1379,12 +1376,10 @@ function GrantsPanel({ coupon, saved }: { coupon: Coupon; saved: boolean }) {
   const onRevoke = async (row: CouponGrantRow) => {
     const who = row.email ?? row.uid;
     if (
-      !window.confirm(
-        row.redeemedCount > 0
+      !(await adminConfirm({ message: row.redeemedCount > 0
           ? `Take this coupon back off ${who}? They've already used it ${row.redeemedCount} time(s) — those ` +
               `redemptions stand; this only stops further use.`
-          : `Take this coupon back off ${who}? It disappears from their wallet and stops validating.`,
-      )
+          : `Take this coupon back off ${who}? It disappears from their wallet and stops validating.`, confirmLabel: "Take it back", danger: true }))
     ) {
       return;
     }

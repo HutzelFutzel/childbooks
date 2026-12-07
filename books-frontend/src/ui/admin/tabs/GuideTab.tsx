@@ -196,7 +196,7 @@ export function GuideTab() {
 
   const [draft, setDraft] = useState<GuideConfig>(stored);
   const [dirty, setDirty] = useState(false);
-  useUnsavedChanges(dirty);
+  useUnsavedChanges(dirty, { save: () => onSave() });
   const [saving, setSaving] = useState(false);
   const [panel, setPanel] = useState<PanelId>("facts");
 
@@ -237,7 +237,7 @@ export function GuideTab() {
           >
             {PANEL_GROUPS.map((group) => (
               <div key={group.label} className="space-y-1">
-                <span className="block px-1 text-[10px] font-semibold uppercase tracking-wider text-ink-400">
+                <span className="block px-1 text-2xs font-semibold uppercase tracking-wider text-ink-400">
                   {group.label}
                 </span>
                 <div className="flex flex-wrap gap-1 rounded-xl bg-ink-100/70 p-1">
@@ -394,7 +394,7 @@ function ConfidencePanel({
                 );
               }}
             />
-            <p className="mt-1 text-[11px] leading-relaxed text-ink-400">{field.detail}</p>
+            <p className="mt-1 text-2xs leading-relaxed text-ink-400">{field.detail}</p>
           </Field>
         ))}
       </div>

@@ -72,7 +72,7 @@ export function AdminTopBar({
           >
             <Search className="size-3.5 shrink-0" />
             <span className="flex-1 truncate text-left">Search pages, settings, actions…</span>
-            <kbd className="hidden rounded border border-ink-200 bg-white px-1 text-[10px] font-medium text-ink-400 sm:inline">⌘K</kbd>
+            <kbd className="hidden rounded border border-ink-200 bg-white px-1 text-2xs font-medium text-ink-400 sm:inline">⌘K</kbd>
           </button>
         )}
       </div>

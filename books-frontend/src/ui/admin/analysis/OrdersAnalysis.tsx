@@ -66,10 +66,10 @@ function StateBadge({ state }: { state: PrintOrderState }) {
 /** A rehearsal (sandbox printer, or an admin's test order) is labelled so it is never mistaken for a real one. */
 function RehearsalTag({ order }: { order: Pick<PrintOrderRecord, "env" | "testOrder"> }) {
   if (order.testOrder) {
-    return <span className="ml-1.5 rounded bg-accent-100 px-1 text-[10px] font-medium uppercase text-accent-800">test order</span>;
+    return <span className="ml-1.5 rounded bg-accent-100 px-1 text-2xs font-medium uppercase text-accent-800">test order</span>;
   }
   if (order.env !== "sandbox") return null;
-  return <span className="ml-1.5 rounded bg-ink-100 px-1 text-[10px] font-medium uppercase text-ink-500">sandbox</span>;
+  return <span className="ml-1.5 rounded bg-ink-100 px-1 text-2xs font-medium uppercase text-ink-500">sandbox</span>;
 }
 
 export function OrdersAnalysis() {
@@ -511,7 +511,7 @@ function PrintPrepSettingsForm({ initial, onSaved }: { initial: PrintPrepSetting
     <label className="block">
       <span className="text-xs font-medium text-ink-600">{label}</span>
       {el}
-      <span className="mt-0.5 block text-[11px] text-ink-400">{hint}</span>
+      <span className="mt-0.5 block text-2xs text-ink-400">{hint}</span>
     </label>
   );
 
@@ -815,7 +815,7 @@ function Pipeline({ analytics }: { analytics: OrderAnalytics }) {
                 active ? "border-brand-400 bg-brand-50" : "border-ink-100 bg-white hover:bg-ink-50"
               } ${n === 0 ? "opacity-60" : ""}`}
             >
-              <p className="text-[11px] font-medium uppercase tracking-wide text-ink-400">{PRINT_ORDER_STATE_LABEL[s]}</p>
+              <p className="text-2xs font-medium uppercase tracking-wide text-ink-400">{PRINT_ORDER_STATE_LABEL[s]}</p>
               <p className="text-lg font-semibold tabular-nums text-ink-800">{fmtNumber(n)}</p>
             </button>
           );
@@ -853,7 +853,7 @@ function Throughput({ analytics }: { analytics: OrderAnalytics }) {
           </div>
         ))}
       </div>
-      <div className="mt-1 flex justify-between text-[10px] text-ink-400">
+      <div className="mt-1 flex justify-between text-2xs text-ink-400">
         <span>{rows[0]?.day}</span>
         <span>{rows[rows.length - 1]?.day}</span>
       </div>
@@ -1032,7 +1032,7 @@ function Money({ analytics }: { analytics: OrderAnalytics }) {
 function Stat({ label, value, good, bad }: { label: string; value: string; good?: boolean; bad?: boolean }) {
   return (
     <div className="rounded-xl border border-ink-100 bg-white px-3 py-2.5">
-      <p className="text-[11px] font-medium uppercase tracking-wide text-ink-400">{label}</p>
+      <p className="text-2xs font-medium uppercase tracking-wide text-ink-400">{label}</p>
       <p className={`mt-0.5 text-sm font-semibold ${bad ? "text-danger-600" : good ? "text-success-600" : "text-ink-800"}`}>{value}</p>
     </div>
   );

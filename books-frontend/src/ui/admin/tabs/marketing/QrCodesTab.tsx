@@ -43,6 +43,7 @@ import { Field, Input } from "../../../components/Input";
 import { Toggle } from "../../../components/Toggle";
 import { Disclosure, Grid, NumberField, Section, TabIntro, TextField, fileToBase64 } from "../products/parts";
 import { useUnsavedChanges } from "../../unsavedChanges";
+import { adminConfirm } from "../../ConfirmDialog";
 
 /** Every brand-image slot a logo can be copied from, in the same order the
  *  Branding tab lists them. */
@@ -425,7 +426,7 @@ function QrCodeCard({
   // new) starts dirty, so "Save changes" is enabled without the admin having
   // to touch a field first — otherwise a continued edit could look saved.
   const [dirty, setDirty] = useState(() => isNew || JSON.stringify(draft) !== JSON.stringify(freshDraft));
-  useUnsavedChanges(dirty);
+  useUnsavedChanges(dirty, { save: () => onSave() });
   // Collapsed to a compact summary row once there's nothing pending — a
   // library of a dozen codes shouldn't each take a screen's worth of space.
   // Mid-edit (including a just-restored unsaved draft) starts expanded.
@@ -623,7 +624,7 @@ function QrCodeCard({
 
   const onDelete = async () => {
     if (!code) return;
-    if (!window.confirm(`Delete "${code.name}"? This can't be undone.`)) return;
+    if (!(await adminConfirm({ message: `Delete "${code.name}"? This can't be undone.`, confirmLabel: "Delete", danger: true }))) return;
     setDeleting(true);
     try {
       await removeQrCode(code.id);
@@ -665,12 +666,12 @@ function QrCodeCard({
               <div className="flex items-center gap-2">
                 <span className="truncate text-sm font-medium text-ink-800">{draft.name || "Untitled QR code"}</span>
                 {draft.tracked && (
-                  <span className="shrink-0 rounded-full bg-brand-100 px-2 py-0.5 text-[10px] font-medium text-brand-700">
+                  <span className="shrink-0 rounded-full bg-brand-100 px-2 py-0.5 text-2xs font-medium text-brand-700">
                     Tracked
                   </span>
                 )}
                 {dirty && (
-                  <span className="shrink-0 rounded-full bg-accent-100 px-2 py-0.5 text-[10px] font-medium text-accent-700">
+                  <span className="shrink-0 rounded-full bg-accent-100 px-2 py-0.5 text-2xs font-medium text-accent-700">
                     Unsaved edits
                   </span>
                 )}
@@ -778,7 +779,7 @@ function QrCodeCard({
                 </Field>
               </Grid>
               {draft.logoEnabled && draft.format === "svg" && (
-                <p className="text-[11px] leading-relaxed text-accent-700">
+                <p className="text-2xs leading-relaxed text-accent-700">
                   A logo can&apos;t be composited onto vector SVG — this will render as PNG instead.
                 </p>
               )}
@@ -813,7 +814,7 @@ function QrCodeCard({
                       />
                     )}
                     {draft.dotsStyle !== "square" || draft.cornerSquareStyle || draft.cornerDotStyle ? (
-                      <p className="text-[11px] leading-relaxed text-ink-400">
+                      <p className="text-2xs leading-relaxed text-ink-400">
                         Ignored while any shape below isn&apos;t plain squares — the styling renderer picks its own.
                       </p>
                     ) : null}
@@ -969,7 +970,7 @@ function QrCodeCard({
           </div>
 
           <div className="w-full">
-            <div className="mb-1.5 text-[11px] font-medium text-ink-500">Live preview</div>
+            <div className="mb-1.5 text-2xs font-medium text-ink-500">Live preview</div>
             <div className="relative flex aspect-square w-full items-center justify-center overflow-hidden rounded-lg bg-ink-50 ring-1 ring-inset ring-ink-100">
               {preview ? (
                 // eslint-disable-next-line @next/next/no-img-element
@@ -980,9 +981,9 @@ function QrCodeCard({
                   className="max-h-full max-w-full object-contain p-2"
                 />
               ) : previewError ? (
-                <span className="p-2 text-center text-[11px] text-danger-600">{previewError}</span>
+                <span className="p-2 text-center text-2xs text-danger-600">{previewError}</span>
               ) : (
-                <span className="p-2 text-center text-[11px] text-ink-400">Enter a URL to preview</span>
+                <span className="p-2 text-center text-2xs text-ink-400">Enter a URL to preview</span>
               )}
               {previewLoading && (
                 <div className="absolute inset-0 flex items-center justify-center bg-white/60">
@@ -991,7 +992,7 @@ function QrCodeCard({
               )}
             </div>
             {code?.rendered && (
-              <p className="mt-1.5 text-[11px] leading-relaxed text-ink-400">
+              <p className="mt-1.5 text-2xs leading-relaxed text-ink-400">
                 &ldquo;Copy URL&rdquo;/&ldquo;Open&rdquo; point at the last <em>saved</em> render, not this live preview.
               </p>
             )}
@@ -1073,7 +1074,7 @@ function TrackedPanel({
           created — offering it now would let you download an image pointing at an id that doesn&apos;t exist yet.
         </p>
       ) : !draft.tracked ? (
-        <p className="text-[11px] leading-relaxed text-ink-400">
+        <p className="text-2xs leading-relaxed text-ink-400">
           Off: the destination above is encoded straight into the image. Nothing counts the scan, and the URL is fixed
           for as long as the code exists in print. Turning this on re-renders the image — anything already printed
           keeps working, because the old image still encodes the old URL.
@@ -1116,7 +1117,7 @@ function TrackedPanel({
             )}
           </div>
           {!siteUrl && (
-            <p className="text-[11px] leading-relaxed text-accent-700">
+            <p className="text-2xs leading-relaxed text-accent-700">
               No site URL is set in SEO settings, so there&apos;s no absolute address to encode — this code still
               renders, but with the destination encoded directly and nothing tracked. Set the site URL and save again.
             </p>
@@ -1140,14 +1141,14 @@ function CopyRow({
 }) {
   return (
     <div className="space-y-1">
-      <div className="text-[11px] uppercase tracking-wide text-ink-400">{label}</div>
+      <div className="text-2xs uppercase tracking-wide text-ink-400">{label}</div>
       <div className="flex items-center gap-2">
         <code className="min-w-0 flex-1 truncate rounded-lg bg-ink-50 px-2 py-1.5 text-xs text-ink-700">{value}</code>
         <Button variant="secondary" size="sm" leftIcon={<Copy className="size-3.5" />} onClick={onCopy}>
           Copy
         </Button>
       </div>
-      {hint && <p className="text-[11px] leading-relaxed text-ink-400">{hint}</p>}
+      {hint && <p className="text-2xs leading-relaxed text-ink-400">{hint}</p>}
     </div>
   );
 }
@@ -1259,7 +1260,7 @@ function LogoSection({
                       </option>
                     ))}
                   </select>
-                  <p className="mt-1 text-[11px] text-ink-400">
+                  <p className="mt-1 text-2xs text-ink-400">
                     If preview fails saying the file is missing, re-upload that image in Marketing → Branding — the
                     config can outlive the Storage file after a local emulator reset.
                   </p>
@@ -1331,7 +1332,7 @@ function LogoSection({
               onChange={(e) => patch({ logoQuietPct: Number(e.target.value) })}
               className="mt-1 w-full"
             />
-            <p className="mt-1 text-[11px] text-ink-400">
+            <p className="mt-1 text-2xs text-ink-400">
               Padding around the logo (as a % of logo size). Clears nearby modules without a hard square — 0% sits
               flush on the code.
             </p>
@@ -1344,7 +1345,7 @@ function LogoSection({
           />
           <button
             type="button"
-            className="text-[11px] font-medium text-brand-600 hover:underline"
+            className="text-2xs font-medium text-brand-600 hover:underline"
             onClick={() => patch({ logoQuietColor: draft.colorLight })}
           >
             Match QR background
@@ -1381,7 +1382,7 @@ function VersionsStrip({
 
   return (
     <div className="space-y-1.5 border-t border-ink-100 pt-2">
-      <div className="text-[11px] font-medium text-ink-500">Version history ({history.length})</div>
+      <div className="text-2xs font-medium text-ink-500">Version history ({history.length})</div>
       <div className="flex flex-wrap gap-2">
         {history.map((v) => (
           <div key={v.storagePath} className="w-14 shrink-0">
@@ -1408,8 +1409,8 @@ function VersionsStrip({
                 type="button"
                 title="Delete permanently"
                 disabled={busy === v.storagePath}
-                onClick={() => {
-                  if (window.confirm("Permanently delete this version? This can't be undone.")) {
+                onClick={async () => {
+                  if ((await adminConfirm({ message: "Permanently delete this version? This can't be undone.", confirmLabel: "Delete", danger: true }))) {
                     void run(v.storagePath, () => onDelete(v.storagePath), "Version deleted.");
                   }
                 }}

@@ -110,7 +110,7 @@ function StatCard({
             : "bg-white ring-ink-100",
       )}
     >
-      <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-400">{label}</p>
+      <p className="text-2xs font-semibold uppercase tracking-wide text-ink-400">{label}</p>
       <p
         className={cn(
           "mt-0.5 text-xl font-semibold tabular-nums",
@@ -119,7 +119,7 @@ function StatCard({
       >
         {value}
       </p>
-      {note && <p className="mt-0.5 text-[11px] leading-relaxed text-ink-400">{note}</p>}
+      {note && <p className="mt-0.5 text-2xs leading-relaxed text-ink-400">{note}</p>}
     </div>
   );
 }
@@ -485,11 +485,11 @@ function FunnelCard({ totals }: { totals: QrAnalysisWindowTotals }) {
       <CardBody className="grid gap-2 pt-3 sm:grid-cols-4">
         {stages.map((stage, index) => (
           <div key={stage.label} className="relative rounded-xl bg-ink-50 px-3 py-3">
-            <p className="text-[10px] font-semibold uppercase tracking-wide text-ink-400">
+            <p className="text-2xs font-semibold uppercase tracking-wide text-ink-400">
               {index + 1}. {stage.label}
             </p>
             <p className="mt-1 text-2xl font-semibold tabular-nums text-ink-800">{fmtNumber(stage.value)}</p>
-            {stage.rate && <p className="text-[11px] text-ink-400">{stage.rate}</p>}
+            {stage.rate && <p className="text-2xs text-ink-400">{stage.rate}</p>}
             {index < stages.length - 1 && (
               <ArrowRight className="absolute -right-3 top-1/2 z-10 hidden size-4 -translate-y-1/2 text-ink-300 sm:block" />
             )}
@@ -515,7 +515,7 @@ function HealthRow({
     <div className="flex items-start justify-between gap-3">
       <div>
         <p className="text-xs font-medium text-ink-700">{label}</p>
-        <p className="text-[11px] text-ink-400">{note}</p>
+        <p className="text-2xs text-ink-400">{note}</p>
       </div>
       <span
         className={cn(
@@ -573,45 +573,45 @@ function CodeTable({
                 <tr key={code.qrId} className="border-t border-ink-100 align-top">
                   <td className="py-3 pr-4">
                     <p className="font-semibold text-ink-800">{code.name || code.qrId}</p>
-                    <p className="max-w-60 truncate font-mono text-[10px] text-ink-400">{code.qrId}</p>
+                    <p className="max-w-60 truncate font-mono text-2xs text-ink-400">{code.qrId}</p>
                     <a
                       href={code.destination}
                       target="_blank"
                       rel="noreferrer"
-                      className="mt-0.5 flex max-w-60 items-center gap-1 truncate text-[10px] text-brand-600 hover:underline"
+                      className="mt-0.5 flex max-w-60 items-center gap-1 truncate text-2xs text-brand-600 hover:underline"
                     >
                       <span className="truncate">{destinationLabel(code.destination)}</span>
                       <ExternalLink className="size-2.5 shrink-0" />
                     </a>
-                    <p className="mt-0.5 text-[10px] text-ink-400">
+                    <p className="mt-0.5 text-2xs text-ink-400">
                       Last scan {code.lastScanAt ? fmtRelative(code.lastScanAt) : "never"}
                     </p>
                   </td>
                   <td className="py-3 pr-4 text-right tabular-nums text-ink-700">
                     <p className="font-semibold">{fmtNumber(code.totals.scans)}</p>
                     {code.visitors ? (
-                      <p className="text-[10px] text-ink-400">{fmtNumber(code.visitors)} visitors</p>
+                      <p className="text-2xs text-ink-400">{fmtNumber(code.visitors)} visitors</p>
                     ) : null}
-                    <p className="text-[10px] text-ink-400">{fmtNumber(code.lifetime.scans)} lifetime</p>
+                    <p className="text-2xs text-ink-400">{fmtNumber(code.lifetime.scans)} lifetime</p>
                   </td>
                   <td className="py-3 pr-4 text-right tabular-nums text-ink-700">
                     <p>{fmtNumber(code.lifetime.identifiedAccounts)}</p>
-                    <p className="text-[10px] text-ink-400">{code.rates.scanToIdentifiedPct ?? 0}% lifetime</p>
+                    <p className="text-2xs text-ink-400">{code.rates.scanToIdentifiedPct ?? 0}% lifetime</p>
                   </td>
                   <td className="py-3 pr-4 text-right tabular-nums text-ink-700">
                     {fmtNumber(code.totals.firstTouchAccounts)}
                   </td>
                   <td className="py-3 pr-4 text-right tabular-nums text-ink-700">
                     <p>{fmtNumber(code.totals.couponGrants)}</p>
-                    <p className="text-[10px] text-ink-400">{code.rates.scanToGrantPct ?? 0}% of scans</p>
+                    <p className="text-2xs text-ink-400">{code.rates.scanToGrantPct ?? 0}% of scans</p>
                   </td>
                   <td className="py-3 pr-4 text-right tabular-nums text-ink-700">
                     <p className="font-semibold">{fmtNumber(code.totals.couponRedemptions)}</p>
-                    <p className="text-[10px] text-ink-400">{code.rates.grantToRedemptionPct ?? 0}% of grants</p>
+                    <p className="text-2xs text-ink-400">{code.rates.grantToRedemptionPct ?? 0}% of grants</p>
                   </td>
                   <td className="py-3 pr-4 text-ink-600">
                     <p>{moneyList(code.totals.orderValueByCurrency)}</p>
-                    <p className="text-[10px] text-ink-400">
+                    <p className="text-2xs text-ink-400">
                       {moneyList(code.totals.discountByCurrency)} discount
                     </p>
                   </td>
@@ -622,7 +622,7 @@ function CodeTable({
                           <span
                             key={coupon.id}
                             className={cn(
-                              "rounded-full px-2 py-0.5 text-[10px] font-medium",
+                              "rounded-full px-2 py-0.5 text-2xs font-medium",
                               coupon.status === "active"
                                 ? "bg-success-50 text-success-700"
                                 : "bg-ink-100 text-ink-500",
@@ -633,7 +633,7 @@ function CodeTable({
                         ))}
                       </div>
                     ) : (
-                      <span className="rounded-full bg-accent-50 px-2 py-0.5 text-[10px] font-medium text-accent-700">
+                      <span className="rounded-full bg-accent-50 px-2 py-0.5 text-2xs font-medium text-accent-700">
                         None
                       </span>
                     )}
@@ -685,7 +685,7 @@ function WhoScans({ report }: { report: QrAnalysisReport }) {
       <CardBody className="space-y-3 pt-2">
         <ClickBreakdown breakdown={breakdown} />
         {(report.scansWithoutBreakdown ?? 0) > 0 && (
-          <p className="text-[11px] text-ink-400">
+          <p className="text-2xs text-ink-400">
             {fmtNumber(report.scansWithoutBreakdown ?? 0)} older scans have no details (recorded before details existed).
           </p>
         )}

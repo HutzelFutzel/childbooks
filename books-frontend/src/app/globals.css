@@ -6,6 +6,10 @@
   utilities via @theme (e.g. bg-brand-500, text-ink-700).
 */
 @theme {
+  /* Smallest UI text (badges, meta labels): one readable minimum instead of ad-hoc 10/11px. */
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 1.5;
+
   --font-sans: "Inter", "Avenir", "Helvetica", "Arial", sans-serif;
   /* Distinctive, friendly display face for headings + brand — this is a
      platform for creative products, so the chrome should feel creative too. */
@@ -545,7 +549,8 @@
   which portal into <body>, get it too) and overrides the brand ramp that the
   public Branding settings inject on <html> — changing the shop's colours no
   longer recolours the admin. `.admin-public-brand` restores the shop's own
-  colours inside the admin, for previews of the public site.
+  colours, greys and display face inside the admin, for previews of the
+  public site.
 */
 :root {
   --public-brand-50: var(--color-brand-50);
@@ -559,6 +564,16 @@
   --public-brand-800: var(--color-brand-800);
   --public-brand-900: var(--color-brand-900);
   --public-brand-foreground: var(--color-brand-foreground);
+  --public-ink-50: var(--color-ink-50);
+  --public-ink-100: var(--color-ink-100);
+  --public-ink-200: var(--color-ink-200);
+  --public-ink-300: var(--color-ink-300);
+  --public-ink-400: var(--color-ink-400);
+  --public-ink-500: var(--color-ink-500);
+  --public-ink-600: var(--color-ink-600);
+  --public-ink-700: var(--color-ink-700);
+  --public-ink-800: var(--color-ink-800);
+  --public-ink-900: var(--color-ink-900);
   --public-canvas: var(--color-canvas);
   --public-font-display: var(--font-display);
 }
@@ -605,5 +620,34 @@ body.admin-theme .admin-public-brand {
   --color-brand-800: var(--public-brand-800);
   --color-brand-900: var(--public-brand-900);
   --color-brand-foreground: var(--public-brand-foreground);
+  --color-ink-50: var(--public-ink-50);
+  --color-ink-100: var(--public-ink-100);
+  --color-ink-200: var(--public-ink-200);
+  --color-ink-300: var(--public-ink-300);
+  --color-ink-400: var(--public-ink-400);
+  --color-ink-500: var(--public-ink-500);
+  --color-ink-600: var(--public-ink-600);
+  --color-ink-700: var(--public-ink-700);
+  --color-ink-800: var(--public-ink-800);
+  --color-ink-900: var(--public-ink-900);
+  --color-canvas: var(--public-canvas);
   --font-display: var(--public-font-display);
+}
+
+/* Admin tables: tabular figures, one header style, a quiet row hover. In the
+   base layer so any table's own utility classes still win. */
+@layer base {
+  body.admin-theme main table {
+    font-variant-numeric: tabular-nums;
+  }
+  body.admin-theme main thead th {
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  body.admin-theme main tbody tr {
+    transition: background-color 120ms;
+  }
+  body.admin-theme main tbody tr:hover {
+    background-color: color-mix(in srgb, var(--color-ink-100) 55%, transparent);
+  }
 }

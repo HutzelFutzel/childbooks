@@ -253,7 +253,7 @@ export function UserStudioModal({ uid, onClose }: { uid: string | null; onClose:
                     key={f.id}
                     type="button"
                     onClick={() => setFilter(f.id)}
-                    className={`rounded-full px-2.5 py-1 text-[11px] ring-1 ring-inset transition ${
+                    className={`rounded-full px-2.5 py-1 text-2xs ring-1 ring-inset transition ${
                       filter === f.id
                         ? "bg-ink-900 text-white ring-ink-900"
                         : "bg-white text-ink-600 ring-ink-200 hover:bg-ink-50"
@@ -286,7 +286,7 @@ export function UserStudioModal({ uid, onClose }: { uid: string | null; onClose:
                 ))}
               </ol>
             )}
-            <p className="mt-1.5 text-[11px] text-ink-400">
+            <p className="mt-1.5 text-2xs text-ink-400">
               Showing the newest {fmtNumber(report.timeline.length)} lines. The reader&apos;s own words are{" "}
               {report.wordsRevealed ? "shown (this view was logged)" : "hidden"}; everything else here is
               written by the system.
@@ -312,7 +312,7 @@ function TimelineRow({
         {fmtDateTime(entry.at)}
       </span>
       <span
-        className={`mt-px w-16 shrink-0 rounded-full px-2 py-0.5 text-center text-[10px] font-medium ${KIND_TONE[entry.kind]}`}
+        className={`mt-px w-16 shrink-0 rounded-full px-2 py-0.5 text-center text-2xs font-medium ${KIND_TONE[entry.kind]}`}
       >
         {KIND_LABEL[entry.kind]}
       </span>
@@ -347,7 +347,7 @@ function Tile({
 }) {
   return (
     <div className="rounded-xl bg-ink-50/60 p-3 ring-1 ring-inset ring-ink-100" title={title}>
-      <div className="text-[11px] uppercase tracking-wide text-ink-400">{label}</div>
+      <div className="text-2xs uppercase tracking-wide text-ink-400">{label}</div>
       <div
         className={`mt-0.5 text-lg font-semibold tabular-nums ${tone === "warn" ? "text-accent-600" : "text-ink-900"}`}
       >

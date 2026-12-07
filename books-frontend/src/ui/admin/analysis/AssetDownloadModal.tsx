@@ -103,7 +103,7 @@ export function AssetDownloadModal() {
                         <span className="flex flex-wrap items-center gap-2 font-medium text-ink-800">
                           {g.title}
                           {g.sensitive && items.length > 0 && (
-                            <span className="rounded-full bg-accent-50 px-1.5 py-px text-[10px] font-semibold text-accent-700 ring-1 ring-inset ring-accent-100">
+                            <span className="rounded-full bg-accent-50 px-1.5 py-px text-2xs font-semibold text-accent-700 ring-1 ring-inset ring-accent-100">
                               real photos of people
                             </span>
                           )}

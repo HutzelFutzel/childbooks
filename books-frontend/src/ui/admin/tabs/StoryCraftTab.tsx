@@ -101,7 +101,7 @@ function OptionRow({
           className="h-9 flex-1 text-sm"
           aria-label="Label"
         />
-        <code className="hidden shrink-0 rounded bg-ink-100 px-1.5 py-1 text-[10px] text-ink-500 sm:block">
+        <code className="hidden shrink-0 rounded bg-ink-100 px-1.5 py-1 text-2xs text-ink-500 sm:block">
           {option.id}
         </code>
         <button
@@ -195,7 +195,7 @@ export function StoryCraftTab({
 
   const [draft, setDraft] = useState<StoryCraftConfig>(stored);
   const [dirty, setDirty] = useState(false);
-  useUnsavedChanges(dirty);
+  useUnsavedChanges(dirty, { save: () => onSave() });
   const [saving, setSaving] = useState(false);
   // Story Craft is editable before a band is offered to customers. Do not use
   // enabledAudienceProfiles here: newly-created bands start hidden by design.
@@ -344,7 +344,7 @@ export function StoryCraftTab({
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h3 className="text-sm font-semibold text-ink-800">Creative choices for {bandLabel}</h3>
-            <p className="mt-0.5 text-[11px] leading-relaxed text-ink-500">
+            <p className="mt-0.5 text-2xs leading-relaxed text-ink-500">
               Themes, storytelling devices and settings offered when an author creates a story.
             </p>
           </div>
@@ -352,7 +352,7 @@ export function StoryCraftTab({
         </div>
       )}
 
-      <p className="px-1 text-[11px] text-ink-400">
+      <p className="px-1 text-2xs text-ink-400">
         {counts}
         {draft.bands[bandId] ? (
           <>
@@ -374,7 +374,7 @@ export function StoryCraftTab({
 
       <div className="flex flex-col gap-2 rounded-lg bg-ink-50/60 p-3 ring-1 ring-inset ring-ink-100 sm:flex-row sm:items-end">
         <label className="min-w-0 flex-1">
-          <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-ink-500">
+          <span className="mb-1 block text-2xs font-semibold uppercase tracking-wide text-ink-500">
             Start from another band
           </span>
           <Select
@@ -421,10 +421,10 @@ export function StoryCraftTab({
       </div>
 
       <details className="rounded-lg ring-1 ring-inset ring-ink-100">
-        <summary className="cursor-pointer list-none px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-ink-500">
+        <summary className="cursor-pointer list-none px-3 py-2 text-2xs font-semibold uppercase tracking-wide text-ink-500">
           {hasShippedDefault ? "Built-in defaults" : "Unconfigured baseline"} for {bandLabel}
         </summary>
-        <div className="space-y-1 border-t border-ink-100 p-3 text-[11px] leading-relaxed text-ink-500">
+        <div className="space-y-1 border-t border-ink-100 p-3 text-2xs leading-relaxed text-ink-500">
           <p>
             <span className="font-semibold text-ink-700">Themes:</span>{" "}
             {defaults.themes.map((t) => t.label).join(", ")}

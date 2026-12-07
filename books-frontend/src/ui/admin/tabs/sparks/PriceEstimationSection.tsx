@@ -120,7 +120,7 @@ export function PriceEstimationSection({
             {price ? (
               <>
                 <div className="text-lg font-semibold text-ink-900 tabular-nums">{price.sparks} ✦</div>
-                <div className="text-[11px] text-ink-400" title={ESTIMATE_LEVEL_INFO[price.estimate.level]}>
+                <div className="text-2xs text-ink-400" title={ESTIMATE_LEVEL_INFO[price.estimate.level]}>
                   {fmtMoney(price.estimate.usd, baseCurrency)} cost · {levelLabel(price.estimate.level)}
                   {price.estimate.samples > 0 ? ` · ${price.estimate.samples} renders` : ""}
                 </div>
@@ -156,13 +156,13 @@ export function PriceEstimationSection({
             />
           )}
         </Grid>
-        <p className="text-[11px] text-ink-400">
+        <p className="text-2xs text-ink-400">
           {est.costBasis === "full"
             ? "Readers always pay the price they confirmed. Retries and repair passes are spread across the window's average instead of being charged to whoever hit them."
             : "Readers always pay the price they confirmed. Retries and repair passes are not in the price; their cost comes out of the markup."}
         </p>
         {est.costBasis === "full" && retryDroppingScopes.length > 0 && (
-          <p className="rounded-md bg-accent-50 px-2.5 py-1.5 text-[11px] text-accent-800">
+          <p className="rounded-md bg-accent-50 px-2.5 py-1.5 text-2xs text-accent-800">
             {retryDroppingScopes.join(", ")} {retryDroppingScopes.length === 1 ? "uses" : "use"} a statistic that
             ignores the most expensive renders — which are the ones that needed a retry — so their cost won’t reach
             the price. Use the mean or a percentile above 50.
@@ -198,13 +198,13 @@ export function PriceEstimationSection({
                 }`}
               >
                 <div className="text-sm font-medium text-ink-900">{s.label}</div>
-                <div className="mt-1 text-[11px] leading-snug text-success-700">+ {s.pro}</div>
-                <div className="text-[11px] leading-snug text-accent-700">− {s.con}</div>
+                <div className="mt-1 text-2xs leading-snug text-success-700">+ {s.pro}</div>
+                <div className="text-2xs leading-snug text-accent-700">− {s.con}</div>
               </button>
             );
           })}
         </div>
-        <p className="text-[11px] text-ink-400">
+        <p className="text-2xs text-ink-400">
           {info.label}: {info.pro} {info.con}
         </p>
       </div>
@@ -234,7 +234,7 @@ export function PriceEstimationSection({
 
       <div className="space-y-1.5">
         <div className="text-xs font-medium text-ink-600">Would this have charged right?</div>
-        <p className="text-[11px] text-ink-400">
+        <p className="text-2xs text-ink-400">
           Each past render priced from the renders before it with these settings, against its cost × markup.
         </p>
         <table className="w-full text-sm">
@@ -271,7 +271,7 @@ export function PriceEstimationSection({
                 <tr key={a.id} className="border-t border-ink-100">
                   <td className="py-1.5 pr-3 text-ink-800">{a.label}</td>
                   <td className="py-1.5 pr-3">
-                    <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${verdict.tone}`}>{verdict.text}</span>
+                    <span className={`rounded-full px-2 py-0.5 text-2xs font-medium ${verdict.tone}`}>{verdict.text}</span>
                   </td>
                   <td className="py-1.5 pr-3 tabular-nums">{signedPct(b.bias)}</td>
                   <td className="py-1.5 pr-3 text-xs text-ink-500 tabular-nums" title="Average miss per render, and how often it was charged above cost × markup.">
@@ -290,7 +290,7 @@ export function PriceEstimationSection({
       </div>
 
       <details className="rounded-lg ring-1 ring-inset ring-ink-100">
-        <summary className="cursor-pointer px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-ink-500">
+        <summary className="cursor-pointer px-3 py-2 text-2xs font-semibold uppercase tracking-wide text-ink-500">
           Cost groups ({health.length})
         </summary>
         <div className="overflow-x-auto px-3 pb-3">
@@ -307,7 +307,7 @@ export function PriceEstimationSection({
               {health.map((g) => (
                 <tr key={`${g.action}|${g.tier}|${g.label}`} className="border-t border-ink-100">
                   <td className="py-1 pr-3 text-ink-700">{IMAGE_ACTIONS.find((a) => a.id === g.action)?.label ?? g.action}</td>
-                  <td className="py-1 pr-3 font-mono text-[11px] text-ink-600">{g.label}</td>
+                  <td className="py-1 pr-3 font-mono text-2xs text-ink-600">{g.label}</td>
                   <td className="py-1 pr-3 tabular-nums">
                     <span className={g.enough ? "text-success-700" : "text-accent-700"}>{g.usable}</span>
                     <span className="text-ink-400"> / {g.stored}</span>
@@ -322,11 +322,11 @@ export function PriceEstimationSection({
       </details>
 
       <details className="rounded-lg ring-1 ring-inset ring-ink-100">
-        <summary className="cursor-pointer px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-ink-500">
+        <summary className="cursor-pointer px-3 py-2 text-2xs font-semibold uppercase tracking-wide text-ink-500">
           Quality factors
         </summary>
         <div className="space-y-2 px-3 pb-3">
-          <p className="text-[11px] text-ink-400">
+          <p className="text-2xs text-ink-400">
             Relative cost of each quality. Only used to price a quality that has no renders yet (for
             example right after switching pages from low to high); real renders replace it.
           </p>

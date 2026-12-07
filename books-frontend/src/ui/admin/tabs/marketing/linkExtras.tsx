@@ -134,7 +134,7 @@ export function LinkDetailsDrawer({
             <div className="space-y-2">
               <p className="text-sm font-semibold text-ink-800">Who clicks</p>
               <ClickBreakdown breakdown={detail.breakdown} />
-              <p className="text-[11px] leading-relaxed text-ink-400">
+              <p className="text-2xs leading-relaxed text-ink-400">
                 Counted without cookies and without storing anything about a person: each detail is only added to a
                 total. {detail.daysWithoutBreakdown > 0
                   ? `${detail.daysWithoutBreakdown} earlier day${detail.daysWithoutBreakdown === 1 ? "" : "s"} only have totals (before details were recorded).`
@@ -153,9 +153,9 @@ export function LinkDetailsDrawer({
 function Stat({ label, value, note }: { label: string; value: string; note: string }) {
   return (
     <div className="rounded-xl bg-white px-3 py-2.5 ring-1 ring-ink-100">
-      <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-400">{label}</p>
+      <p className="text-2xs font-semibold uppercase tracking-wide text-ink-400">{label}</p>
       <p className="text-lg font-semibold tabular-nums text-ink-800">{value}</p>
-      <p className="text-[10px] text-ink-400">{note}</p>
+      <p className="text-2xs text-ink-400">{note}</p>
     </div>
   );
 }
@@ -228,18 +228,18 @@ export function LinkCouponSection({ slug, readOnly }: { slug: string; readOnly: 
             <p className="text-xs text-accent-700">This coupon is {linked.status}: nobody gets it until it's active.</p>
           )}
           {linked && linked.otherTargets.length > 0 && (
-            <p className="text-[11px] text-ink-500">Also given to people arriving via: {linked.otherTargets.join(", ")}.</p>
+            <p className="text-2xs text-ink-500">Also given to people arriving via: {linked.otherTargets.join(", ")}.</p>
           )}
           {covering.length > 0 && (
-            <p className="text-[11px] text-ink-500">
+            <p className="text-2xs text-ink-500">
               Already applies to everyone arriving through a link: {covering.map((c) => c.name).join(", ")}.
             </p>
           )}
           {data && !data.canEdit && !readOnly && (
-            <p className="text-[11px] text-ink-400">Changing it needs write access to Marketing → Coupons.</p>
+            <p className="text-2xs text-ink-400">Changing it needs write access to Marketing → Coupons.</p>
           )}
           {linked && (
-            <p className="text-[11px] text-ink-400">
+            <p className="text-2xs text-ink-400">
               Visitors through this link may keep the link on their device before answering the cookie banner, so the
               discount isn't lost.
             </p>
@@ -280,7 +280,7 @@ export function ChannelsDialog({
         : null;
   const used = (cid: string) => links.filter((l) => l.channel === cid).length;
   const dirty = JSON.stringify(list) !== JSON.stringify(channels);
-  useUnsavedChanges(dirty);
+  useUnsavedChanges(dirty, { save: () => save() });
 
   const add = () => {
     if (!name.trim() || idProblem) return;
@@ -340,7 +340,7 @@ export function ChannelsDialog({
                 <li key={c.id} className="flex items-center justify-between gap-3 px-3 py-2">
                   <div className="min-w-0">
                     <p className="text-sm font-medium text-ink-800">{c.label}</p>
-                    <p className="text-[11px] text-ink-400">
+                    <p className="text-2xs text-ink-400">
                       utm_source={c.id} · {LINK_CHANNEL_MEDIUMS.find((m) => m.id === c.medium)?.label ?? c.medium}
                       {n > 0 ? ` · used by ${n} link${n === 1 ? "" : "s"}` : ""}
                     </p>
@@ -519,7 +519,7 @@ export function AdSpendDialog({
                     {linkChannel(e.channel, channels).label}
                     {e.campaign ? <span className="text-ink-500"> · {e.campaign}</span> : null}
                   </p>
-                  <p className="text-[11px] text-ink-400">
+                  <p className="text-2xs text-ink-400">
                     {e.fromDay} – {e.toDay}
                     {e.note ? ` · ${e.note}` : ""}
                   </p>

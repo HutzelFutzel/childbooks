@@ -208,14 +208,14 @@ export function PackPicturesSection({ packs }: { packs: SparkPack[] }) {
             hint={`${(pack.sparks + pack.bonusSparks).toLocaleString()} ✦`}
             badge={
               pack.active ? undefined : (
-                <span className="shrink-0 rounded bg-ink-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-ink-500">
+                <span className="shrink-0 rounded bg-ink-100 px-1.5 py-0.5 text-2xs font-semibold uppercase tracking-wide text-ink-500">
                   off
                 </span>
               )
             }
           />
         ))}
-        {sorted.length === 0 && <p className="text-[11px] text-ink-400">No packs yet.</p>}
+        {sorted.length === 0 && <p className="text-2xs text-ink-400">No packs yet.</p>}
       </div>
     </Section>
   );

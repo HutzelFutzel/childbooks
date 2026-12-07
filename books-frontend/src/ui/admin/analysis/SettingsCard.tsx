@@ -140,7 +140,7 @@ function InfraCostSettingsBlock() {
   const tableValue = table ?? settings.infra.bigQueryTable ?? "";
   const budgetValue = budget ?? (settings.infra.monthlyBudgetUsd?.toString() ?? "");
   const dirty = table !== null || budget !== null;
-  useUnsavedChanges(dirty);
+  useUnsavedChanges(dirty, { save: () => save() });
   const configured = Boolean(settings.infra.bigQueryTable) || Boolean(settings.infra.monthlyBudgetUsd);
   const showGuide = !configured || guideOpen;
 
@@ -205,7 +205,7 @@ function InfraCostSettingsBlock() {
               : `Budget fallback active ($${settings.infra.monthlyBudgetUsd}/month)`}
           </span>
           {settings.infra.bigQueryTable && (
-            <code className="rounded bg-ink-50 px-1.5 py-0.5 text-[11px] text-ink-600">
+            <code className="rounded bg-ink-50 px-1.5 py-0.5 text-2xs text-ink-600">
               {settings.infra.bigQueryTable}
             </code>
           )}
@@ -342,7 +342,7 @@ function InfraSetupGuide({ exportEnabled }: { exportEnabled: boolean }) {
       <ol className="space-y-2">
         {steps.map((step, i) => (
           <li key={step.title} className="flex gap-2.5 text-xs text-ink-600">
-            <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-brand-100 text-[11px] font-semibold text-brand-700">
+            <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-brand-100 text-2xs font-semibold text-brand-700">
               {i + 1}
             </span>
             <span>
@@ -363,7 +363,7 @@ function InfraSetupGuide({ exportEnabled }: { exportEnabled: boolean }) {
 
 function Code({ children }: { children: React.ReactNode }) {
   return (
-    <code className="break-all rounded bg-white px-1 py-0.5 text-[11px] text-ink-700 ring-1 ring-ink-100">
+    <code className="break-all rounded bg-white px-1 py-0.5 text-2xs text-ink-700 ring-1 ring-ink-100">
       {children}
     </code>
   );

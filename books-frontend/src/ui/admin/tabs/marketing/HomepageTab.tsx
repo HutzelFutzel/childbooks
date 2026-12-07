@@ -239,7 +239,7 @@ export function HomepageTab() {
                 Copy style bible
               </Button>
             </div>
-            <pre className="max-h-36 overflow-y-auto whitespace-pre-wrap rounded-lg bg-white p-2.5 font-mono text-[11px] leading-relaxed text-ink-600 ring-1 ring-inset ring-ink-100">
+            <pre className="max-h-36 overflow-y-auto whitespace-pre-wrap rounded-lg bg-white p-2.5 font-mono text-2xs leading-relaxed text-ink-600 ring-1 ring-inset ring-ink-100">
               {SITE_IMAGE_STYLE_BIBLE}
             </pre>
           </div>
@@ -263,7 +263,7 @@ export function HomepageTab() {
                 Copy full prompt
               </Button>
             </div>
-            <pre className="max-h-36 overflow-y-auto whitespace-pre-wrap rounded-lg bg-white p-2.5 font-mono text-[11px] leading-relaxed text-ink-600 ring-1 ring-inset ring-ink-100">
+            <pre className="max-h-36 overflow-y-auto whitespace-pre-wrap rounded-lg bg-white p-2.5 font-mono text-2xs leading-relaxed text-ink-600 ring-1 ring-inset ring-ink-100">
               {SITE_IMAGE_CHARACTER_SHEET_PROMPT}
             </pre>
           </div>
@@ -482,7 +482,7 @@ function SiteImageCard({
           ) : (
             <div className="flex flex-col items-center gap-1 p-2 text-center">
               <ImageIcon className="size-5 text-ink-300" />
-              <span className="font-mono text-[10px] text-ink-400">{meta.ratio}</span>
+              <span className="font-mono text-2xs text-ink-400">{meta.ratio}</span>
             </div>
           )}
           <span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-ink-900/45 opacity-0 transition-opacity group-hover:opacity-100">
@@ -494,29 +494,29 @@ function SiteImageCard({
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="truncate text-xs font-semibold text-ink-900">{meta.label}</span>
-            <code className="rounded bg-ink-100 px-1.5 py-0.5 font-mono text-[10px] text-ink-600">
+            <code className="rounded bg-ink-100 px-1.5 py-0.5 font-mono text-2xs text-ink-600">
               {meta.slot}
             </code>
             {meta.legacy && (
-              <span className="rounded bg-accent-50 px-1.5 py-0.5 text-[10px] font-semibold text-accent-700">
+              <span className="rounded bg-accent-50 px-1.5 py-0.5 text-2xs font-semibold text-accent-700">
                 Legacy
               </span>
             )}
             {hasCustom ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-success-50 px-2 py-0.5 text-[10px] font-semibold text-success-700">
+              <span className="inline-flex items-center gap-1 rounded-full bg-success-50 px-2 py-0.5 text-2xs font-semibold text-success-700">
                 <CheckCircle2 className="size-2.5" /> Live
               </span>
             ) : (
-              <span className="rounded-full bg-ink-100 px-2 py-0.5 text-[10px] font-medium text-ink-500">
+              <span className="rounded-full bg-ink-100 px-2 py-0.5 text-2xs font-medium text-ink-500">
                 Placeholder
               </span>
             )}
           </div>
 
-          <p className="text-[11px] text-ink-500">
+          <p className="text-2xs text-ink-500">
             {meta.whereUsed} · <span className="font-mono text-ink-600">{meta.spec}</span>
           </p>
-          <p className="text-[11px] leading-relaxed text-ink-400">{meta.hint}</p>
+          <p className="text-2xs leading-relaxed text-ink-400">{meta.hint}</p>
 
           <div className="flex flex-wrap items-center gap-1.5 pt-1">
             <Button
@@ -566,7 +566,7 @@ function SiteImageCard({
 
       {/* SEO Alt Text field */}
       <div className="flex items-center gap-2 border-t border-ink-100/80 pt-2.5">
-        <span className="shrink-0 text-[11px] font-medium text-ink-500">SEO Alt:</span>
+        <span className="shrink-0 text-2xs font-medium text-ink-500">SEO Alt:</span>
         <input
           type="text"
           value={altDraft}
@@ -621,7 +621,7 @@ function SiteTextCard({
   }
 
   const isDirty = draft.trim() !== effectiveValue.trim();
-  useUnsavedChanges(isDirty);
+  useUnsavedChanges(isDirty, { save: () => onSave() });
   const isOverridden = override !== undefined;
 
   const onSave = async () => {
@@ -662,17 +662,17 @@ function SiteTextCard({
         <div className="flex flex-wrap items-center justify-between gap-1.5">
           <div className="flex items-center gap-1.5">
             <span className="text-xs font-semibold text-ink-900">{meta.label}</span>
-            <code className="rounded bg-ink-100 px-1.5 py-0.5 font-mono text-[10px] text-ink-500">
+            <code className="rounded bg-ink-100 px-1.5 py-0.5 font-mono text-2xs text-ink-500">
               {meta.slot}
             </code>
           </div>
           <div className="flex items-center gap-1.5">
             {isOverridden ? (
-              <span className="rounded-full bg-brand-50 px-2 py-0.5 text-[10px] font-semibold text-brand-700">
+              <span className="rounded-full bg-brand-50 px-2 py-0.5 text-2xs font-semibold text-brand-700">
                 Custom override
               </span>
             ) : (
-              <span className="text-[10px] text-ink-400">Default</span>
+              <span className="text-2xs text-ink-400">Default</span>
             )}
           </div>
         </div>
@@ -696,7 +696,7 @@ function SiteTextCard({
       </div>
 
       <div className="flex items-center justify-between gap-2 pt-0.5">
-        <span className="truncate text-[11px] text-ink-400" title={meta.defaultValue}>
+        <span className="truncate text-2xs text-ink-400" title={meta.defaultValue}>
           Default: “{meta.defaultValue.replace(/\n/g, " ↵ ") || "(live catalog)"}”
         </span>
         <div className="flex shrink-0 items-center gap-1.5">
@@ -772,7 +772,7 @@ function SiteImageInspectorModal({
           <span>
             <strong className="font-medium text-ink-700">Where used:</strong> {meta.whereUsed}
           </span>
-          <span className="rounded bg-ink-100 px-2 py-0.5 font-mono text-[11px] text-ink-600">
+          <span className="rounded bg-ink-100 px-2 py-0.5 font-mono text-2xs text-ink-600">
             {meta.spec} · ratio {meta.ratio}
           </span>
         </div>
@@ -811,7 +811,7 @@ function SiteImageInspectorModal({
                 Copy with Style Bible
               </Button>
             </div>
-            <p className="font-mono text-[11px] leading-relaxed text-ink-600">{meta.prompt}</p>
+            <p className="font-mono text-2xs leading-relaxed text-ink-600">{meta.prompt}</p>
           </div>
         )}
 
@@ -855,7 +855,7 @@ function SiteImageInspectorModal({
             )}
           </div>
           {asset?.updatedAt && (
-            <span className="text-[11px] text-ink-400">
+            <span className="text-2xs text-ink-400">
               Updated {new Date(asset.updatedAt).toLocaleDateString()}
             </span>
           )}

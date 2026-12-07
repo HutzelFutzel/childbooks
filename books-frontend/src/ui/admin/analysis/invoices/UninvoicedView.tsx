@@ -14,6 +14,7 @@ import { Field, Input } from "../../../components/Input";
 import { useReadOnly } from "../../../components/ReadOnlyContext";
 import { cn } from "../../../lib/cn";
 import { PERIODS } from "./InvoiceRegisterView";
+import { adminConfirm } from "../../ConfirmDialog";
 
 function money(amount: number, currency: string): string {
   try {
@@ -49,7 +50,7 @@ export function UninvoicedView({ onIssued }: { onIssued: () => void }) {
   }, [load]);
 
   const issue = async () => {
-    if (!window.confirm(`Issue ${selected.size} invoice(s) now? Each one uses the next invoice number.`)) return;
+    if (!(await adminConfirm({ message: `Issue ${selected.size} invoice(s) now? Each one uses the next invoice number.`, confirmLabel: "Issue invoices" }))) return;
     setIssuing(true);
     try {
       const results = await issueInvoices([...selected]);

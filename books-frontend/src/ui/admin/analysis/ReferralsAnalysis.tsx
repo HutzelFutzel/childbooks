@@ -95,9 +95,9 @@ function FunnelStages({ totals }: { totals: ReferralDayStats }) {
 function StatCard({ label, value, note }: { label: string; value: string; note?: string }) {
   return (
     <div className="rounded-lg bg-white px-3 py-2 ring-1 ring-inset ring-ink-100">
-      <div className="text-[11px] uppercase tracking-wide text-ink-400">{label}</div>
+      <div className="text-2xs uppercase tracking-wide text-ink-400">{label}</div>
       <div className="text-base font-semibold text-ink-800">{value}</div>
-      {note && <div className="text-[11px] text-ink-400">{note}</div>}
+      {note && <div className="text-2xs text-ink-400">{note}</div>}
     </div>
   );
 }
@@ -188,7 +188,7 @@ export function ReferralsAnalysis() {
                 <StatCard label="Clawbacks" value={fmtNumber(stats.totals.clawbacks)} />
                 {stats.pendingReview > 0 && (
                   <div className="rounded-lg bg-accent-50 px-3 py-2 ring-1 ring-inset ring-accent-100 sm:col-span-2">
-                    <div className="text-[11px] uppercase tracking-wide text-accent-700">Needs a decision</div>
+                    <div className="text-2xs uppercase tracking-wide text-accent-700">Needs a decision</div>
                     <button
                       type="button"
                       onClick={openHeldPayouts}
@@ -211,7 +211,7 @@ export function ReferralsAnalysis() {
               <CardBody className="pt-2">
                 <div className="overflow-x-auto rounded-lg ring-1 ring-inset ring-ink-100">
                   <table className="w-full text-left text-xs">
-                    <thead className="bg-ink-50 text-[11px] uppercase tracking-wide text-ink-500">
+                    <thead className="bg-ink-50 text-2xs uppercase tracking-wide text-ink-500">
                       <tr>
                         <th className="px-2.5 py-1.5 font-semibold">Inviter</th>
                         <th className="px-2.5 py-1.5 font-semibold">Sent</th>
@@ -226,7 +226,7 @@ export function ReferralsAnalysis() {
                           <td className="px-2.5 py-1.5 text-ink-700">
                             {row.email ?? row.uid.slice(0, 8)}
                             {row.needsReview && (
-                              <span className="ml-1.5 rounded bg-accent-100 px-1.5 py-0.5 text-[10px] font-semibold text-accent-800">
+                              <span className="ml-1.5 rounded bg-accent-100 px-1.5 py-0.5 text-2xs font-semibold text-accent-800">
                                 review
                               </span>
                             )}

@@ -79,7 +79,7 @@ export function TextActionParams({
       <button
         type="button"
         onClick={() => setOpen((value) => !value)}
-        className="flex items-center gap-1.5 text-[11px] text-ink-400 hover:text-ink-700"
+        className="flex items-center gap-1.5 text-2xs text-ink-400 hover:text-ink-700"
         aria-expanded={open}
       >
         <ChevronDown className={cn("size-3 transition", open && "rotate-180")} />
@@ -102,7 +102,7 @@ export function TextActionParams({
               }
               className="mt-1 h-9 text-xs"
             />
-            <span className="mt-1 block text-[11px] leading-relaxed text-ink-400">
+            <span className="mt-1 block text-2xs leading-relaxed text-ink-400">
               {REASONING_HINT[params.reasoning ?? ""]}
             </span>
           </label>
@@ -127,7 +127,7 @@ export function TextActionParams({
               }
               className="mt-1 h-9 w-full rounded-lg border border-ink-200 bg-white px-2 text-xs"
             />
-            <span className="mt-1 block text-[11px] leading-relaxed text-ink-400">
+            <span className="mt-1 block text-2xs leading-relaxed text-ink-400">
               Higher varies the wording more between calls. Keep reading tasks near 0; the persona composer reads
               best around 0.6–0.8. Blank keeps the value the code passes.
             </span>
@@ -153,7 +153,7 @@ export function TextActionParams({
               }
               className="mt-1 h-9 w-full rounded-lg border border-ink-200 bg-white px-2 text-xs"
             />
-            <span className="mt-1 block text-[11px] leading-relaxed text-ink-400">
+            <span className="mt-1 block text-2xs leading-relaxed text-ink-400">
               A hard cap. Too low cuts answers off mid-sentence, which fails validation and falls back. Thinking
               tokens count against it on some models.
             </span>
@@ -179,7 +179,7 @@ export function TextActionParams({
               }
               className="mt-1 h-9 w-full rounded-lg border border-ink-200 bg-white px-2 text-xs"
             />
-            <span className="mt-1 block text-[11px] leading-relaxed text-ink-400">
+            <span className="mt-1 block text-2xs leading-relaxed text-ink-400">
               The call is abandoned after this long. For the chat composer the configured wording is shown instead;
               for the story the reader sees an error. Blank uses the provider default (minutes).
             </span>
@@ -194,7 +194,7 @@ export function TextActionParams({
             />
             <span>
               <span className="font-medium text-ink-700">Never run this on the other provider</span>
-              <span className="block text-[11px] leading-relaxed text-ink-400">
+              <span className="block text-2xs leading-relaxed text-ink-400">
                 On: if the bound provider has no key or an empty slot, the task fails instead of quietly using the
                 other provider. Use it for tasks whose accuracy you measured on one model. Off: the app keeps
                 working during an outage, possibly with different quality.
@@ -205,7 +205,7 @@ export function TextActionParams({
             <button
               type="button"
               onClick={() => onChange({ ...shippedParams }, shippedFallback)}
-              className="flex items-center gap-1 justify-self-start text-[11px] font-medium text-ink-600 hover:text-ink-900"
+              className="flex items-center gap-1 justify-self-start text-2xs font-medium text-ink-600 hover:text-ink-900"
             >
               <RotateCcw className="size-3" />
               Reset to shipped values

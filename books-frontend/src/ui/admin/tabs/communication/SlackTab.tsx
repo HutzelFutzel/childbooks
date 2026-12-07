@@ -36,7 +36,7 @@ export function SlackTab() {
 
   const [draft, setDraft] = useState<SlackConfig>(stored);
   const [dirty, setDirty] = useState(false);
-  useUnsavedChanges(dirty);
+  useUnsavedChanges(dirty, { save: () => onSave() });
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState<SlackChannel | null>(null);
 
@@ -141,13 +141,13 @@ export function SlackTab() {
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
                     <span className="text-sm font-semibold text-ink-800">{meta.label}</span>
-                    <span className="rounded-full bg-ink-100 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-ink-500">
+                    <span className="rounded-full bg-ink-100 px-1.5 py-0.5 text-2xs font-medium uppercase tracking-wide text-ink-500">
                       {CHANNEL_LABEL[meta.channel]}
                     </span>
                   </div>
-                  <p className="mt-0.5 text-[11px] leading-relaxed text-ink-400">{meta.description}</p>
+                  <p className="mt-0.5 text-2xs leading-relaxed text-ink-400">{meta.description}</p>
                   {meta.id === "admin_alert" && enabled === false && (
-                    <p className="mt-1 flex items-center gap-1 text-[11px] font-medium text-accent-600">
+                    <p className="mt-1 flex items-center gap-1 text-2xs font-medium text-accent-600">
                       <AlertTriangle className="size-3" />
                       Operational alerts are off — you won&apos;t be pinged about failures.
                     </p>

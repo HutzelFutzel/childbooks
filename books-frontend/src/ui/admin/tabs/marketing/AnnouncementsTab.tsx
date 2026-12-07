@@ -144,7 +144,7 @@ export function AnnouncementsTab() {
 
   const [draft, setDraft] = useState<AnnouncementsConfig>(stored);
   const [dirty, setDirty] = useState(false);
-  useUnsavedChanges(dirty);
+  useUnsavedChanges(dirty, { save: () => onSave() });
   const [saving, setSaving] = useState(false);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   // Ticks the previews' countdowns while this tab is open.
@@ -256,7 +256,7 @@ export function AnnouncementsTab() {
                     <span className="truncate text-sm font-medium text-ink-800">
                       {a.name || "Untitled announcement"}
                     </span>
-                    <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${badge.className}`}>
+                    <span className={`shrink-0 rounded-full px-2 py-0.5 text-2xs font-semibold ${badge.className}`}>
                       {badge.label}
                     </span>
                   </span>
@@ -462,7 +462,7 @@ export function AnnouncementsTab() {
                   </div>
 
                   <div className="space-y-1.5">
-                    <div className="text-[11px] font-medium text-ink-500">Live preview</div>
+                    <div className="text-2xs font-medium text-ink-500">Live preview</div>
                     <div className="relative flex h-56 items-end overflow-hidden rounded-lg bg-ink-100 ring-1 ring-inset ring-ink-200">
                       <div
                         className={
@@ -473,10 +473,12 @@ export function AnnouncementsTab() {
                               : "flex w-full justify-start p-3"
                         }
                       >
-                        <AnnouncementCard announcement={a} now={now} onDismiss={() => {}} />
+                        <div className="admin-public-brand contents">
+                          <AnnouncementCard announcement={a} now={now} onDismiss={() => {}} />
+                        </div>
                       </div>
                     </div>
-                    <p className="text-[11px] leading-relaxed text-ink-400">
+                    <p className="text-2xs leading-relaxed text-ink-400">
                       Exactly how it renders on the site (grayed box stands in for the page).
                     </p>
                   </div>

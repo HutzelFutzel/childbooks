@@ -285,12 +285,12 @@ function RunTimeline({ runs }: { runs: ActionRunRow[] }) {
                   </span>
                   {r.tier && <span className="ml-1.5 uppercase text-ink-400">{r.tier}</span>}
                   {r.kind !== "fresh" && (
-                    <span className="ml-1.5 rounded-full bg-info-50 px-1.5 text-[10px] text-info-600">
+                    <span className="ml-1.5 rounded-full bg-info-50 px-1.5 text-2xs text-info-600">
                       {r.kind}
                     </span>
                   )}
                   {r.outcome !== "ok" && (
-                    <span className="ml-1.5 rounded-full bg-danger-50 px-1.5 text-[10px] text-danger-600">
+                    <span className="ml-1.5 rounded-full bg-danger-50 px-1.5 text-2xs text-danger-600">
                       {r.outcome}
                     </span>
                   )}
@@ -308,7 +308,7 @@ function RunTimeline({ runs }: { runs: ActionRunRow[] }) {
                 >
                   {fmtUsd(r.costUsd.total)}
                   {r.group && (
-                    <span className="ml-1.5 text-[10px] uppercase text-ink-300">{r.group}</span>
+                    <span className="ml-1.5 text-2xs uppercase text-ink-300">{r.group}</span>
                   )}
                 </td>
                 <td className="px-3 py-1.5 text-right tabular-nums text-ink-800">
@@ -337,7 +337,7 @@ function Tile({
 }) {
   return (
     <div className="rounded-xl bg-ink-50/60 p-3 ring-1 ring-inset ring-ink-100">
-      <div className="text-[11px] uppercase tracking-wide text-ink-400">{label}</div>
+      <div className="text-2xs uppercase tracking-wide text-ink-400">{label}</div>
       <div
         className={`mt-0.5 text-lg font-semibold tabular-nums ${
           tone === "cost" ? "text-danger-600" : tone === "revenue" ? "text-success-600" : "text-ink-900"

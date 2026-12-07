@@ -33,7 +33,7 @@ export function SwitchField({
       <Toggle checked={checked} onChange={onChange} disabled={disabled} label={label} />
       <div className="min-w-0">
         <div className="text-sm font-medium text-ink-700">{label}</div>
-        {hint && <p className="text-[11px] leading-relaxed text-ink-400">{hint}</p>}
+        {hint && <p className="text-2xs leading-relaxed text-ink-400">{hint}</p>}
       </div>
     </div>
   );
@@ -83,8 +83,8 @@ export function Chips({
               onClick={() => toggle(option.value)}
               className={
                 on
-                  ? "rounded-full bg-brand-100 px-2.5 py-0.5 text-[11px] font-semibold text-brand-800"
-                  : "rounded-full bg-white px-2.5 py-0.5 text-[11px] text-ink-500 ring-1 ring-inset ring-ink-200 transition hover:text-ink-700 disabled:cursor-default"
+                  ? "rounded-full bg-brand-100 px-2.5 py-0.5 text-2xs font-semibold text-brand-800"
+                  : "rounded-full bg-white px-2.5 py-0.5 text-2xs text-ink-500 ring-1 ring-inset ring-ink-200 transition hover:text-ink-700 disabled:cursor-default"
               }
             >
               {option.label}
@@ -93,7 +93,7 @@ export function Chips({
         })}
       </div>
       {selected.length === 0 && (
-        <p className="text-[11px] text-ink-400">{emptyHint ?? "Nothing selected — this covers everything."}</p>
+        <p className="text-2xs text-ink-400">{emptyHint ?? "Nothing selected — this covers everything."}</p>
       )}
     </div>
   );
@@ -103,9 +103,9 @@ export function Chips({
 export function StatCard({ label, value, note }: { label: string; value: string; note?: ReactNode }) {
   return (
     <div className="rounded-lg bg-white px-3 py-2 ring-1 ring-inset ring-ink-100">
-      <div className="text-[11px] uppercase tracking-wide text-ink-400">{label}</div>
+      <div className="text-2xs uppercase tracking-wide text-ink-400">{label}</div>
       <div className="text-base font-semibold text-ink-800">{value}</div>
-      {note && <div className="text-[11px] text-ink-400">{note}</div>}
+      {note && <div className="text-2xs text-ink-400">{note}</div>}
     </div>
   );
 }

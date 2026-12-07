@@ -181,11 +181,11 @@ export function PictureRow({
             <span className="truncate text-xs font-semibold text-ink-800">{label}</span>
             {badge}
           </span>
-          {hint && <span className="mt-0.5 block truncate text-[11px] text-ink-500">{hint}</span>}
+          {hint && <span className="mt-0.5 block truncate text-2xs text-ink-500">{hint}</span>}
         </span>
         <span
           className={cn(
-            "shrink-0 text-[11px]",
+            "shrink-0 text-2xs",
             own > 0 ? "font-medium text-ink-600" : inherited ? "text-accent-600" : "text-ink-400",
           )}
         >
@@ -232,7 +232,7 @@ function PictureDialog({
         <p className="text-xs leading-relaxed text-ink-500">
           {hint ? `${hint} ` : ""}
           {scopeNote(mediaKey)} Filed under{" "}
-          <span className="font-mono text-[11px]">{mediaKey}</span>. Retiring one keeps it here so
+          <span className="font-mono text-2xs">{mediaKey}</span>. Retiring one keeps it here so
           you can bring it back.
         </p>
 
@@ -267,7 +267,7 @@ function PictureDialog({
                 />
               ))}
             </div>
-            <p className="text-[11px] text-accent-700">
+            <p className="text-2xs text-accent-700">
               Edit these under the <span className="font-medium">Default pictures</span> row — they
               stand in for every item without its own.
             </p>
@@ -454,9 +454,9 @@ function PictureRowItem({
       />
       <div className="min-w-0 flex-1">
         <p className="truncate text-xs font-medium text-ink-700">{photo.alt || "(no description)"}</p>
-        {photo.caption && <p className="truncate text-[11px] text-ink-500">{photo.caption}</p>}
+        {photo.caption && <p className="truncate text-2xs text-ink-500">{photo.caption}</p>}
         {isPrimary && (
-          <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-brand-50 px-1.5 py-0.5 text-[10px] font-semibold text-brand-700">
+          <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-brand-50 px-1.5 py-0.5 text-2xs font-semibold text-brand-700">
             <Star className="size-2.5" /> Thumbnail
           </span>
         )}
@@ -466,7 +466,7 @@ function PictureRowItem({
           <Button
             size="sm"
             variant="ghost"
-            className="h-7 px-2 text-[11px]"
+            className="h-7 px-2 text-2xs"
             loading={busy}
             leftIcon={<Star className="size-3" />}
             onClick={() => void run(() => patch(mediaKey, photo.storagePath, { makePrimary: true }), "Could not promote.")}
@@ -477,7 +477,7 @@ function PictureRowItem({
         <Button
           size="sm"
           variant="ghost"
-          className="h-7 px-2 text-[11px]"
+          className="h-7 px-2 text-2xs"
           loading={busy}
           leftIcon={photo.active ? <EyeOff className="size-3" /> : <RotateCcw className="size-3" />}
           onClick={() =>
@@ -493,7 +493,7 @@ function PictureRowItem({
           <Button
             size="sm"
             variant="danger"
-            className="h-7 px-2 text-[11px]"
+            className="h-7 px-2 text-2xs"
             loading={busy}
             onClick={() => void run(() => remove(mediaKey, photo.storagePath), "Could not delete.")}
           >
@@ -503,7 +503,7 @@ function PictureRowItem({
           <Button
             size="sm"
             variant="ghost"
-            className="h-7 px-2 text-[11px] text-danger-600"
+            className="h-7 px-2 text-2xs text-danger-600"
             leftIcon={<Trash2 className="size-3" />}
             onClick={() => setConfirming(true)}
           >

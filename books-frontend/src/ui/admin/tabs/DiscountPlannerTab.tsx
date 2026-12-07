@@ -121,7 +121,7 @@ export function DiscountPlannerTab() {
             />
           </Field>
         </div>
-        <p className="text-[11px] text-ink-400">
+        <p className="text-2xs text-ink-400">
           Plan perks (print discounts, member ebook prices, Spark multipliers) change each item&apos;s
           real margin. &ldquo;Worst case per item&rdquo; prices every row for its most expensive
           eligible buyer — a sale that survives that survives everyone. Membership rows are always
@@ -163,7 +163,7 @@ export function DiscountPlannerTab() {
           <ImpactTable impacts={impacts} discount={discount} minMarginPct={settings.minMarginPct} />
         )}
         {productsFailed && impacts.length > 0 && (
-          <p className="text-[11px] text-accent-700">
+          <p className="text-2xs text-accent-700">
             Print products could not be loaded — only the digital edition, packs and plans are shown.
           </p>
         )}
@@ -187,7 +187,7 @@ function ImpactTable({
     <div className="overflow-x-auto rounded-lg ring-1 ring-inset ring-ink-100">
       <table className="w-full min-w-[720px] text-xs">
         <thead>
-          <tr className="bg-ink-50/70 text-left text-[11px] uppercase tracking-wide text-ink-400">
+          <tr className="bg-ink-50/70 text-left text-2xs uppercase tracking-wide text-ink-400">
             <th className="px-3 py-2 font-semibold">Item</th>
             <th className="px-3 py-2 font-semibold">List price</th>
             <th className="px-3 py-2 font-semibold">Sale price</th>
@@ -225,7 +225,7 @@ function ImpactTable({
                         </span>
                       )}
                     </span>
-                    <span className="pl-5 text-[10px] uppercase tracking-wide text-ink-400">
+                    <span className="pl-5 text-2xs uppercase tracking-wide text-ink-400">
                       {DISCOUNT_ITEM_LABELS[impact.itemType]}
                       {impact.buyerPlanId != null || impact.buyerLabel !== NEUTRAL_BUYER.planName
                         ? ` · ${impact.buyerLabel}`
@@ -243,7 +243,7 @@ function ImpactTable({
                   <td className="px-3 py-2 text-ink-600">{impact.breakEvenDiscountPct}%</td>
                   <td className="px-3 py-2 font-semibold text-ink-800">{impact.safeMaxDiscountPct}%</td>
                   <td className="px-3 py-2">
-                    <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${status.cls}`}>{status.label}</span>
+                    <span className={`rounded px-1.5 py-0.5 text-2xs font-semibold ${status.cls}`}>{status.label}</span>
                   </td>
                 </tr>
                 {open && (
@@ -292,9 +292,9 @@ function WaterfallDetail({ impact, discount }: { impact: DiscountImpact; discoun
       </div>
       {impact.perBuyer && impact.perBuyer.length > 1 && (
         <div className="overflow-x-auto rounded-md bg-white ring-1 ring-inset ring-ink-100">
-          <table className="w-full text-[11px]">
+          <table className="w-full text-2xs">
             <thead>
-              <tr className="bg-ink-50/70 text-left text-[10px] uppercase tracking-wide text-ink-400">
+              <tr className="bg-ink-50/70 text-left text-2xs uppercase tracking-wide text-ink-400">
                 <th className="px-2.5 py-1.5 font-semibold">Per buyer (at full price)</th>
                 <th className="px-2.5 py-1.5 font-semibold">They pay</th>
                 <th className="px-2.5 py-1.5 font-semibold">Net profit</th>
@@ -327,7 +327,7 @@ function WaterfallDetail({ impact, discount }: { impact: DiscountImpact; discoun
         </div>
       )}
       {impact.notes.length > 0 && (
-        <ul className="list-inside list-disc space-y-0.5 text-[11px] text-ink-400">
+        <ul className="list-inside list-disc space-y-0.5 text-2xs text-ink-400">
           {impact.notes.map((n) => (
             <li key={n}>{n}</li>
           ))}
@@ -340,7 +340,7 @@ function WaterfallDetail({ impact, discount }: { impact: DiscountImpact; discoun
 function DetailGroup({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="space-y-1 rounded-md bg-white p-2.5 ring-1 ring-inset ring-ink-100">
-      <div className="text-[10px] font-semibold uppercase tracking-wide text-ink-400">{title}</div>
+      <div className="text-2xs font-semibold uppercase tracking-wide text-ink-400">{title}</div>
       <dl className="space-y-1">{children}</dl>
     </div>
   );

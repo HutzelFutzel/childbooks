@@ -47,7 +47,7 @@ export function BookLanguagesTab() {
   const save = useAppConfigStore((state) => state.saveBookLanguages);
   const [draft, setDraft] = useState<BookLanguagesConfig>(stored);
   const [dirty, setDirty] = useState(false);
-  useUnsavedChanges(dirty);
+  useUnsavedChanges(dirty, { save: () => onSave() });
   const [saving, setSaving] = useState(false);
   const [openId, setOpenId] = useState<string>("en-US");
   const [searchQuery, setSearchQuery] = useState("");
@@ -164,7 +164,7 @@ export function BookLanguagesTab() {
       {/* Overview Metric Banner */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div className="rounded-2xl bg-white p-4 shadow-soft ring-1 ring-ink-100">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-400">
+          <span className="text-2xs font-semibold uppercase tracking-wider text-ink-400">
             Offered in Studio
           </span>
           <p className="mt-1 font-display text-2xl font-bold tracking-tight text-ink-900">
@@ -174,7 +174,7 @@ export function BookLanguagesTab() {
         </div>
 
         <div className="rounded-2xl bg-white p-4 shadow-soft ring-1 ring-ink-100">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-400">
+          <span className="text-2xs font-semibold uppercase tracking-wider text-ink-400">
             Extended Latin
           </span>
           <p className="mt-1 font-display text-2xl font-bold tracking-tight text-brand-600">
@@ -183,7 +183,7 @@ export function BookLanguagesTab() {
         </div>
 
         <div className="rounded-2xl bg-white p-4 shadow-soft ring-1 ring-ink-100">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-400">
+          <span className="text-2xs font-semibold uppercase tracking-wider text-ink-400">
             Certified Fonts
           </span>
           <p className="mt-1 font-display text-2xl font-bold tracking-tight text-ink-900">
@@ -192,7 +192,7 @@ export function BookLanguagesTab() {
         </div>
 
         <div className="rounded-2xl bg-white p-4 shadow-soft ring-1 ring-ink-100">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-400">
+          <span className="text-2xs font-semibold uppercase tracking-wider text-ink-400">
             Status
           </span>
           <p className="mt-1 font-display text-base font-bold tracking-tight">
@@ -276,21 +276,21 @@ export function BookLanguagesTab() {
             <button
               type="button"
               onClick={() => handleBulkEnable(() => true)}
-              className="rounded-lg px-2 py-1 text-[11px] font-semibold text-ink-600 hover:bg-ink-100 transition"
+              className="rounded-lg px-2 py-1 text-2xs font-semibold text-ink-600 hover:bg-ink-100 transition"
             >
               Enable all
             </button>
             <button
               type="button"
               onClick={() => handleBulkEnable((l) => l.fontProfile === "western-latin")}
-              className="rounded-lg px-2 py-1 text-[11px] font-semibold text-ink-600 hover:bg-ink-100 transition"
+              className="rounded-lg px-2 py-1 text-2xs font-semibold text-ink-600 hover:bg-ink-100 transition"
             >
               Enable Western
             </button>
             <button
               type="button"
               onClick={handleBulkDisable}
-              className="rounded-lg px-2 py-1 text-[11px] font-semibold text-ink-600 hover:bg-ink-100 transition"
+              className="rounded-lg px-2 py-1 text-2xs font-semibold text-ink-600 hover:bg-ink-100 transition"
             >
               Disable all
             </button>
@@ -424,7 +424,7 @@ function LanguageCard({
             <span className="font-display text-xl font-bold tracking-tight text-ink-900">
               {language.endonym}
             </span>
-            <span className="rounded bg-ink-100/80 px-1.5 py-0.5 font-mono text-[10px] text-ink-500 font-semibold">
+            <span className="rounded bg-ink-100/80 px-1.5 py-0.5 font-mono text-2xs text-ink-500 font-semibold">
               {language.id}
             </span>
           </div>
@@ -436,7 +436,7 @@ function LanguageCard({
               </span>
               <span className="text-xs text-ink-400">• {language.region}</span>
               {language.fontProfile === "extended-latin" && (
-                <span className="rounded-md bg-magic-50 px-2 py-0.5 text-[10px] font-semibold text-magic-700 ring-1 ring-magic-200/60">
+                <span className="rounded-md bg-magic-50 px-2 py-0.5 text-2xs font-semibold text-magic-700 ring-1 ring-magic-200/60">
                   Extended Latin
                 </span>
               )}
@@ -525,13 +525,13 @@ function LanguageCard({
 
               {/* Prompt instruction snippet */}
               <div className="rounded-2xl bg-white p-4 ring-1 ring-ink-100">
-                <span className="text-[10px] font-semibold uppercase tracking-wider text-ink-400">
+                <span className="text-2xs font-semibold uppercase tracking-wider text-ink-400">
                   Active AI Prompt Instruction
                 </span>
                 <p className="mt-1 text-xs leading-relaxed text-ink-700 italic">
                   &ldquo;{language.promptInstruction}&rdquo;
                 </p>
-                <div className="mt-2 flex items-center gap-2 text-[11px] text-ink-400">
+                <div className="mt-2 flex items-center gap-2 text-2xs text-ink-400">
                   <span>Target length calibration factor:</span>
                   <span className="font-mono font-semibold text-ink-700">
                     {language.wordCountFactor}×
@@ -548,14 +548,14 @@ function LanguageCard({
                     <Sparkles className="size-3.5" />
                     Live Language Typography Preview
                   </h4>
-                  <span className="font-mono text-[10px] text-ink-400">
+                  <span className="font-mono text-2xs text-ink-400">
                     {language.fontProfile}
                   </span>
                 </div>
 
                 {/* Sample Title Preview */}
                 <div className="rounded-xl bg-ink-50/70 p-3 ring-1 ring-ink-100">
-                  <span className="text-[10px] font-medium text-ink-400 uppercase">Cover Title ({defaultTitleFont?.label ?? "Default"})</span>
+                  <span className="text-2xs font-medium text-ink-400 uppercase">Cover Title ({defaultTitleFont?.label ?? "Default"})</span>
                   <p
                     style={{ fontFamily: defaultTitleFont ? fontStack(defaultTitleFont.family) : fontStack("Itim") }}
                     className="mt-0.5 text-xl font-bold tracking-tight text-ink-900"
@@ -566,7 +566,7 @@ function LanguageCard({
 
                 {/* Sample Body Prose Preview */}
                 <div className="rounded-xl bg-ink-50/70 p-3 ring-1 ring-ink-100">
-                  <span className="text-[10px] font-medium text-ink-400 uppercase">Body Story Prose ({defaultBodyFont?.label ?? "Default"})</span>
+                  <span className="text-2xs font-medium text-ink-400 uppercase">Body Story Prose ({defaultBodyFont?.label ?? "Default"})</span>
                   <p
                     style={{ fontFamily: defaultBodyFont ? fontStack(defaultBodyFont.family) : fontStack("Itim") }}
                     className="mt-0.5 text-sm leading-relaxed text-ink-800"
@@ -577,7 +577,7 @@ function LanguageCard({
 
                 {/* Required Character Glyph Test Strip */}
                 <div>
-                  <span className="text-[10px] font-medium text-ink-400 uppercase">Certified Glyphs Coverage</span>
+                  <span className="text-2xs font-medium text-ink-400 uppercase">Certified Glyphs Coverage</span>
                   <div className="mt-1 flex flex-wrap gap-1">
                     {Array.from(new Set(language.requiredGlyphs)).map((glyph) => (
                       <span
@@ -640,7 +640,7 @@ function LanguageCard({
                 if (fonts.length === 0) return null;
                 return (
                   <div key={category}>
-                    <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-ink-400">
+                    <p className="mb-2 text-2xs font-semibold uppercase tracking-wider text-ink-400">
                       {CATEGORY_LABEL[category]} ({fonts.length})
                     </p>
                     <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">

@@ -54,7 +54,7 @@ export function EmailTab() {
 
   const [draft, setDraft] = useState<EmailConfig>(stored);
   const [dirty, setDirty] = useState(false);
-  useUnsavedChanges(dirty);
+  useUnsavedChanges(dirty, { save: () => onSave() });
   const [saving, setSaving] = useState(false);
   const [previewId, setPreviewId] = useState<EmailTemplateId | null>(null);
   const [testing, setTesting] = useState<EmailTemplateId | null>(null);
@@ -344,7 +344,7 @@ export function EmailTab() {
                     <div className="flex items-center gap-2">
                       <span className="text-sm font-semibold text-ink-800">{meta.label}</span>
                       <span
-                        className={`rounded-full px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide ${
+                        className={`rounded-full px-1.5 py-0.5 text-2xs font-medium uppercase tracking-wide ${
                           meta.category === "marketing"
                             ? "bg-accent-100 text-accent-700"
                             : "bg-ink-100 text-ink-500"
@@ -353,7 +353,7 @@ export function EmailTab() {
                         {meta.category}
                       </span>
                     </div>
-                    <p className="mt-0.5 text-[11px] leading-relaxed text-ink-400">{meta.description}</p>
+                    <p className="mt-0.5 text-2xs leading-relaxed text-ink-400">{meta.description}</p>
                   </div>
                   <Toggle
                     checked={t.enabled}
@@ -380,7 +380,7 @@ export function EmailTab() {
                 </Grid>
 
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-ink-400">
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-2xs text-ink-400">
                     <span>Sent {s.sent}</span>
                     <span>Delivered {pct(s.delivered, s.sent)}</span>
                     <span>Open {pct(s.opened, s.delivered)}</span>
@@ -437,11 +437,11 @@ function Stat({
 }) {
   return (
     <div className="rounded-lg bg-white p-2.5 ring-1 ring-inset ring-ink-100">
-      <div className="text-[11px] uppercase tracking-wide text-ink-400">{label}</div>
+      <div className="text-2xs uppercase tracking-wide text-ink-400">{label}</div>
       <div className={`text-lg font-semibold ${tone === "warn" && value > 0 ? "text-accent-600" : "text-ink-800"}`}>
         {value.toLocaleString()}
       </div>
-      {sub && <div className="text-[11px] text-ink-400">{sub}</div>}
+      {sub && <div className="text-2xs text-ink-400">{sub}</div>}
     </div>
   );
 }

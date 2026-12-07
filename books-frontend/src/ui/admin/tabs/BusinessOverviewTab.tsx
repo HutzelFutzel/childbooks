@@ -435,12 +435,12 @@ export function BusinessOverviewTab() {
                 badge={
                   orderAnalytics ? (
                     attentionCount > 0 ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-accent-100 px-2 py-0.5 text-[11px] font-semibold text-accent-800">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-accent-100 px-2 py-0.5 text-2xs font-semibold text-accent-800">
                         <AlertTriangle className="size-3" />
                         {attentionCount} need attention
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-success-50 px-2 py-0.5 text-[11px] font-medium text-success-700">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-success-50 px-2 py-0.5 text-2xs font-medium text-success-700">
                         <CheckCircle2 className="size-3" />
                         All clear
                       </span>
@@ -474,7 +474,7 @@ export function BusinessOverviewTab() {
                 }
                 badge={
                   unresolvedAlerts.length > 0 ? (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-accent-100 px-2 py-0.5 text-[11px] font-semibold text-accent-800">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-accent-100 px-2 py-0.5 text-2xs font-semibold text-accent-800">
                       <AlertTriangle className="size-3" />
                       {unresolvedAlerts.length} alert{unresolvedAlerts.length === 1 ? "" : "s"}
                     </span>
@@ -507,7 +507,7 @@ export function BusinessOverviewTab() {
                 }
                 badge={
                   newInboxCount && newInboxCount > 0 ? (
-                    <span className="inline-flex items-center rounded-full bg-brand-100 px-2 py-0.5 text-[11px] font-semibold text-brand-800">
+                    <span className="inline-flex items-center rounded-full bg-brand-100 px-2 py-0.5 text-2xs font-semibold text-brand-800">
                       Needs reply
                     </span>
                   ) : null
@@ -534,7 +534,7 @@ export function BusinessOverviewTab() {
                 runtime ? (
                   <span
                     className={cn(
-                      "inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold",
+                      "inline-flex items-center rounded-full px-2 py-0.5 text-2xs font-semibold",
                       isLive
                         ? "bg-danger-100 text-danger-700"
                         : "bg-info-100 text-info-700",
@@ -901,7 +901,7 @@ function PulseCard({
           </div>
         )}
       </div>
-      <div className="mt-3 flex w-full items-center justify-between gap-2 border-t border-ink-100/80 pt-2.5 text-[11px] text-ink-500">
+      <div className="mt-3 flex w-full items-center justify-between gap-2 border-t border-ink-100/80 pt-2.5 text-2xs text-ink-500">
         {loading ? <Skeleton className="h-3 w-40" rounded="lg" /> : <span className="truncate">{detail}</span>}
         {failed ? (
           <RefreshCw className="size-3.5 shrink-0 text-accent-600" />
@@ -944,7 +944,7 @@ function DomainDirectoryCard({ domain }: { domain: NavGroup }) {
 
         {subGroups.map((sub) => (
           <div key={sub.id} className="space-y-1">
-            <p className="px-2 text-[10px] font-semibold uppercase tracking-wider text-ink-400">
+            <p className="px-2 text-2xs font-semibold uppercase tracking-wider text-ink-400">
               {sub.label}
             </p>
             <div className="grid grid-cols-1 gap-0.5">
@@ -980,7 +980,7 @@ function DirectoryLeafLink({ leaf }: { leaf: NavLeaf }) {
         {badge && (
           <span
             className={cn(
-              "rounded px-1.5 py-0.5 text-[10px] font-medium",
+              "rounded px-1.5 py-0.5 text-2xs font-medium",
               leaf.mode === "config"
                 ? "bg-ink-100/80 text-ink-500"
                 : leaf.mode === "ops"
@@ -1042,7 +1042,7 @@ function Table({ head, rows }: { head: string[]; rows: string[][] }) {
     <div className="overflow-x-auto rounded-xl ring-1 ring-inset ring-ink-100">
       <table className="w-full text-xs">
         <thead>
-          <tr className="bg-ink-50/70 text-left text-[11px] uppercase tracking-wide text-ink-400">
+          <tr className="bg-ink-50/70 text-left text-2xs uppercase tracking-wide text-ink-400">
             {head.map((h) => (
               <th key={h} className="px-3 py-2 font-semibold">
                 {h}
@@ -1092,12 +1092,12 @@ function MiniStat({
       onClick={onClick}
       className="flex flex-col items-start gap-1 rounded-xl bg-ink-50/50 p-3.5 text-left ring-1 ring-inset ring-ink-100 transition hover:bg-ink-50 hover:ring-ink-200"
     >
-      <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-500">
+      <span className="flex items-center gap-1.5 text-2xs font-semibold uppercase tracking-wide text-ink-500">
         {icon}
         {label}
       </span>
       <span className="text-lg font-bold text-ink-900">{value}</span>
-      <span className="whitespace-pre-line text-[11px] leading-relaxed text-ink-400">
+      <span className="whitespace-pre-line text-2xs leading-relaxed text-ink-400">
         {detail}
       </span>
     </button>

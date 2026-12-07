@@ -62,7 +62,7 @@ export function Kpis({
               {delta !== null && delta !== 0 && <Delta pct={delta} />}
             </div>
             {!k.lifetime && (
-              <div className="mt-0.5 text-[11px] text-ink-400">
+              <div className="mt-0.5 text-2xs text-ink-400">
                 {comparable
                   ? `${fmtNumber(previous[k.key])} previous period`
                   : "no comparable baseline"}
@@ -80,7 +80,7 @@ function Delta({ pct }: { pct: number }) {
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-0.5 text-[11px] font-semibold tabular-nums",
+        "inline-flex items-center gap-0.5 text-2xs font-semibold tabular-nums",
         up ? "text-success-600" : "text-danger-600",
       )}
     >

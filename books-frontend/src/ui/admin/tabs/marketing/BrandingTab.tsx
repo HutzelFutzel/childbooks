@@ -43,6 +43,7 @@ import {
 } from "../../../marketing/FooterMascots";
 import { EditorTabs, Section, TextField } from "../products/parts";
 import { useUnsavedChanges } from "../../unsavedChanges";
+import { adminConfirm } from "../../ConfirmDialog";
 
 /** Read a File as bare base64 (no data: prefix) + its mime type. */
 function readBase64(file: File): Promise<{ base64: string; mimeType: string }> {
@@ -303,7 +304,7 @@ export function BrandingTab() {
   const [tagline, setTagline] = useState(branding.tagline);
   const [colors, setColors] = useState<BrandColors>(branding.colors);
   const [dirty, setDirty] = useState(false);
-  useUnsavedChanges(dirty);
+  useUnsavedChanges(dirty, { save: () => onSaveInfo() });
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -557,7 +558,7 @@ export function BrandingTab() {
                     <Sparkles className="size-3.5 text-brand-500" />
                     Contact & Studio Companions
                   </div>
-                  <p className="mt-0.5 text-[11px] text-ink-500">
+                  <p className="mt-0.5 text-2xs text-ink-500">
                     Hugo (Contact modal) &amp; Studio Guide (Chat)
                   </p>
                 </div>
@@ -602,7 +603,7 @@ export function BrandingTab() {
               <div className="flex items-center justify-between gap-3 rounded-lg bg-white px-3.5 py-2.5 ring-1 ring-inset ring-ink-100">
                 <div className="min-w-0">
                   <div className="text-xs font-semibold text-ink-800">Footer Colophon Ledge</div>
-                  <p className="mt-0.5 text-[11px] text-ink-500">
+                  <p className="mt-0.5 text-2xs text-ink-500">
                     Live preview of Scout along the footer rule
                   </p>
                 </div>
@@ -726,13 +727,13 @@ function LiveIdentityStrip({
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
           <span
-            className="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold text-white shadow-2xs"
+            className="inline-flex items-center rounded-full px-2 py-0.5 text-2xs font-semibold text-white shadow-2xs"
             style={{ backgroundColor: /^#[0-9a-fA-F]{6}$/.test(colors.primary) ? colors.primary : "#f96a4d" }}
           >
             Primary
           </span>
           <span
-            className="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold text-ink-900 shadow-2xs"
+            className="inline-flex items-center rounded-full px-2 py-0.5 text-2xs font-semibold text-ink-900 shadow-2xs"
             style={{ backgroundColor: /^#[0-9a-fA-F]{6}$/.test(colors.accent) ? colors.accent : "#f79b04" }}
           >
             Accent
@@ -756,7 +757,7 @@ function LiveIdentityStrip({
             </span>
           )}
         </div>
-        <span className="shrink-0 rounded bg-white/10 px-1.5 py-0.5 text-[10px] text-white/70">
+        <span className="shrink-0 rounded bg-white/10 px-1.5 py-0.5 text-2xs text-white/70">
           {branding.logoDark?.imageUrl ? "Dark logo" : "Dark surface"}
         </span>
       </div>
@@ -774,12 +775,12 @@ function LiveIdentityStrip({
           ) : (
             <Globe className="size-3.5 shrink-0 text-ink-400" />
           )}
-          <span className="truncate text-[11px] font-medium text-ink-800">
+          <span className="truncate text-2xs font-medium text-ink-800">
             {displayName}
             {tagline.trim() ? ` — ${tagline.trim()}` : ""}
           </span>
         </div>
-        <span className="shrink-0 text-[10px] font-medium text-ink-400">Browser tab</span>
+        <span className="shrink-0 text-2xs font-medium text-ink-400">Browser tab</span>
       </div>
     </div>
   );
@@ -936,32 +937,32 @@ function CompactAssetRow({
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="truncate text-xs font-semibold text-ink-900">{meta.label}</span>
           {hasCustom ? (
-            <span className="inline-flex items-center gap-1 rounded-full bg-success-50 px-1.5 py-0.2 text-[10px] font-medium text-success-700 ring-1 ring-inset ring-success-200/60">
+            <span className="inline-flex items-center gap-1 rounded-full bg-success-50 px-1.5 py-0.2 text-2xs font-medium text-success-700 ring-1 ring-inset ring-success-200/60">
               <CheckCircle2 className="size-2.5" />
               Custom
             </span>
           ) : inheritedFrom ? (
-            <span className="inline-flex items-center rounded-full bg-info-50 px-1.5 py-0.2 text-[10px] font-medium text-info-700 ring-1 ring-inset ring-info-200/60">
+            <span className="inline-flex items-center rounded-full bg-info-50 px-1.5 py-0.2 text-2xs font-medium text-info-700 ring-1 ring-inset ring-info-200/60">
               Inherits {inheritedFrom.label}
             </span>
           ) : hasBuiltInSvg || meta.fallbackLabel ? (
-            <span className="inline-flex items-center rounded-full bg-accent-50/90 px-1.5 py-0.2 text-[10px] font-medium text-accent-800 ring-1 ring-inset ring-accent-200/60">
+            <span className="inline-flex items-center rounded-full bg-accent-50/90 px-1.5 py-0.2 text-2xs font-medium text-accent-800 ring-1 ring-inset ring-accent-200/60">
               {meta.fallbackLabel ?? "Built-in SVG"}
             </span>
           ) : (
-            <span className="inline-flex items-center rounded-full bg-ink-100 px-1.5 py-0.2 text-[10px] font-medium text-ink-500">
+            <span className="inline-flex items-center rounded-full bg-ink-100 px-1.5 py-0.2 text-2xs font-medium text-ink-500">
               Empty
             </span>
           )}
         </div>
 
-        <p className="truncate text-[11px] text-ink-500" title={meta.hint}>
+        <p className="truncate text-2xs text-ink-500" title={meta.hint}>
           <span className="font-medium text-ink-600">{meta.whereUsed}</span>
           {" · "}
           <span className="text-ink-400">{meta.spec}</span>
         </p>
 
-        <p className="line-clamp-1 text-[11px] text-ink-400" title={meta.hint}>
+        <p className="line-clamp-1 text-2xs text-ink-400" title={meta.hint}>
           {meta.hint}
         </p>
       </div>
@@ -980,7 +981,7 @@ function CompactAssetRow({
             type="button"
             onClick={onInspect}
             title={`${history.length} previous version${history.length === 1 ? "" : "s"} — click to restore or manage`}
-            className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-[11px] font-medium text-ink-500 transition hover:bg-ink-100 hover:text-ink-800"
+            className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-2xs font-medium text-ink-500 transition hover:bg-ink-100 hover:text-ink-800"
           >
             <History className="size-3.5" />
             <span className="tabular-nums">{history.length}</span>
@@ -1072,7 +1073,7 @@ function DefaultCoversSection({
                 <span>{s.shortLabel}</span>
                 <span
                   className={cn(
-                    "rounded-full px-1.5 py-0.2 text-[10px] tabular-nums",
+                    "rounded-full px-1.5 py-0.2 text-2xs tabular-nums",
                     count === 2
                       ? "bg-success-100 text-success-800"
                       : count === 1
@@ -1139,11 +1140,11 @@ function DefaultCoversSection({
                 <span className="text-xs font-semibold text-ink-800">
                   {activeShape.label} Spread Preview
                 </span>
-                <span className="rounded bg-white px-1.5 py-0.5 text-[10px] font-medium text-ink-500 ring-1 ring-ink-100">
+                <span className="rounded bg-white px-1.5 py-0.5 text-2xs font-medium text-ink-500 ring-1 ring-ink-100">
                   {activeShape.spec}
                 </span>
               </div>
-              <p className="max-w-md text-[11px] leading-relaxed text-ink-500">
+              <p className="max-w-md text-2xs leading-relaxed text-ink-500">
                 How an unillustrated {activeShape.shortLabel.toLowerCase()} book appears in the customer&apos;s library.
                 {(!ownFront?.imageUrl || !ownBack?.imageUrl) && activeShape.id !== "square" && (
                   <span className="text-ink-600">
@@ -1175,7 +1176,7 @@ function DefaultCoversSection({
                     )}
                   />
                 ) : (
-                  <div className="flex size-full items-center justify-center px-2 text-center text-[10px] text-ink-400">
+                  <div className="flex size-full items-center justify-center px-2 text-center text-2xs text-ink-400">
                     Back
                   </div>
                 )}
@@ -1206,7 +1207,7 @@ function DefaultCoversSection({
                     )}
                   />
                 ) : (
-                  <div className="flex size-full items-center justify-center px-2 text-center text-[10px] text-ink-400">
+                  <div className="flex size-full items-center justify-center px-2 text-center text-2xs text-ink-400">
                     Front
                   </div>
                 )}
@@ -1271,7 +1272,7 @@ function BackCoverLogoSection({
   const sizeCm = branding.backCoverLogoSizeCm ?? DEFAULT_BACK_COVER_LOGO_SIZE_CM;
   const [value, setValue] = useState(String(sizeCm));
   const [dirty, setDirty] = useState(false);
-  useUnsavedChanges(dirty);
+  useUnsavedChanges(dirty, { save: () => onSave() });
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -1351,7 +1352,7 @@ function BackCoverLogoSection({
             <span className="text-xs font-semibold text-ink-800">
               Fixed edge size ({MIN_BACK_COVER_LOGO_SIZE_CM}–{MAX_BACK_COVER_LOGO_SIZE_CM} cm)
             </span>
-            <span className="text-[11px] text-ink-500">
+            <span className="text-2xs text-ink-500">
               Landscape = height · Portrait = width
             </span>
           </div>
@@ -1396,7 +1397,7 @@ function BackCoverLogoSection({
             )}
           </div>
           {!valid && (
-            <p className="text-[11px] text-danger-500">
+            <p className="text-2xs text-danger-500">
               Enter a size between {MIN_BACK_COVER_LOGO_SIZE_CM} and {MAX_BACK_COVER_LOGO_SIZE_CM} cm.
             </p>
           )}
@@ -1492,17 +1493,17 @@ function WatermarkCard() {
           <div className="flex items-center gap-1.5">
             <span className="text-xs font-semibold text-ink-900">Watermark overlay</span>
             {hasCustom ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-success-50 px-1.5 py-0.2 text-[10px] font-medium text-success-700 ring-1 ring-inset ring-success-200/60">
+              <span className="inline-flex items-center gap-1 rounded-full bg-success-50 px-1.5 py-0.2 text-2xs font-medium text-success-700 ring-1 ring-inset ring-success-200/60">
                 <CheckCircle2 className="size-2.5" />
                 Active
               </span>
             ) : (
-              <span className="inline-flex items-center rounded-full bg-ink-100 px-1.5 py-0.2 text-[10px] font-medium text-ink-500">
+              <span className="inline-flex items-center rounded-full bg-ink-100 px-1.5 py-0.2 text-2xs font-medium text-ink-500">
                 None set
               </span>
             )}
           </div>
-          <p className="text-[11px] text-ink-500">
+          <p className="text-2xs text-ink-500">
             SVG or transparent PNG · Rendered over shared book pages
           </p>
         </div>
@@ -1520,7 +1521,7 @@ function WatermarkCard() {
               type="button"
               onClick={() => setHistoryOpen(true)}
               title={`${watermarkHistory.length} previous version${watermarkHistory.length === 1 ? "" : "s"}`}
-              className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-[11px] font-medium text-ink-500 transition hover:bg-ink-100 hover:text-ink-800"
+              className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-2xs font-medium text-ink-500 transition hover:bg-ink-100 hover:text-ink-800"
             >
               <History className="size-3.5" />
               <span className="tabular-nums">{watermarkHistory.length}</span>
@@ -1566,7 +1567,7 @@ function WatermarkCard() {
               style={{ width: `${Math.round(scale * 100)}%`, opacity }}
             />
           ) : (
-            <div className="flex size-full items-center justify-center text-[10px] text-ink-400">
+            <div className="flex size-full items-center justify-center text-2xs text-ink-400">
               No watermark
             </div>
           )}
@@ -1687,7 +1688,7 @@ function AssetInspectorModal({
           <span>
             <strong className="font-medium text-ink-700">Where used:</strong> {meta.whereUsed}
           </span>
-          <span className="rounded bg-ink-100 px-2 py-0.5 font-mono text-[11px] text-ink-600">
+          <span className="rounded bg-ink-100 px-2 py-0.5 font-mono text-2xs text-ink-600">
             {meta.spec}
           </span>
         </div>
@@ -1713,7 +1714,7 @@ function AssetInspectorModal({
           ) : meta.fallbackRender ? (
             <div className="flex flex-col items-center gap-2 text-center">
               <div className="scale-125">{meta.fallbackRender()}</div>
-              <span className="text-[11px] text-ink-400">
+              <span className="text-2xs text-ink-400">
                 Currently using built-in SVG illustration
               </span>
             </div>
@@ -1754,7 +1755,7 @@ function AssetInspectorModal({
             )}
           </div>
           {asset?.updatedAt && (
-            <span className="text-[11px] text-ink-400">
+            <span className="text-2xs text-ink-400">
               Updated {new Date(asset.updatedAt).toLocaleDateString()}
             </span>
           )}
@@ -1768,7 +1769,7 @@ function AssetInspectorModal({
             onDelete={(sp) => deleteVersion(meta.slot, sp)}
           />
         ) : (
-          <p className="border-t border-ink-100 pt-3 text-[11px] text-ink-400">
+          <p className="border-t border-ink-100 pt-3 text-2xs text-ink-400">
             No previous versions yet. Replacing an image keeps the old one here so you can restore it anytime.
           </p>
         )}
@@ -1841,7 +1842,7 @@ function VersionHistory({
                       "Version restored.",
                     )
                   }
-                  className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-ink-600 hover:bg-ink-100 hover:text-brand-600 disabled:opacity-50"
+                  className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-2xs font-medium text-ink-600 hover:bg-ink-100 hover:text-brand-600 disabled:opacity-50"
                 >
                   <RotateCcw className="size-3" />
                   Restore
@@ -1850,11 +1851,9 @@ function VersionHistory({
                   type="button"
                   title="Delete permanently"
                   disabled={busy === v.storagePath}
-                  onClick={() => {
+                  onClick={async () => {
                     if (
-                      window.confirm(
-                        "Permanently delete this version? This can't be undone.",
-                      )
+                      (await adminConfirm({ message: "Permanently delete this version? This can't be undone.", confirmLabel: "Delete", danger: true }))
                     ) {
                       void run(
                         v.storagePath!,

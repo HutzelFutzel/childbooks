@@ -348,7 +348,7 @@ export function ChannelsAnalysis() {
 function Control({ label, hint, children }: { label: string; hint?: React.ReactNode; children: React.ReactNode }) {
   return (
     <label className="flex flex-col gap-1">
-      <span className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-ink-400">
+      <span className="flex items-center gap-1 text-2xs font-semibold uppercase tracking-wide text-ink-400">
         {label}
         {hint}
       </span>
@@ -421,7 +421,7 @@ function Stat({ label, value, note, tone = "plain" }: { label: string; value: st
         tone === "good" ? "bg-success-50 ring-success-100" : tone === "warn" ? "bg-accent-50 ring-accent-100" : "bg-white ring-ink-100",
       )}
     >
-      <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-400">{label}</p>
+      <p className="text-2xs font-semibold uppercase tracking-wide text-ink-400">{label}</p>
       <p
         className={cn(
           "mt-0.5 text-xl font-semibold tabular-nums",
@@ -430,7 +430,7 @@ function Stat({ label, value, note, tone = "plain" }: { label: string; value: st
       >
         {value}
       </p>
-      {note && <p className="mt-0.5 text-[11px] leading-relaxed text-ink-400">{note}</p>}
+      {note && <p className="mt-0.5 text-2xs leading-relaxed text-ink-400">{note}</p>}
     </div>
   );
 }
@@ -455,7 +455,7 @@ function EmptyReport({ onCreate }: { onCreate: () => void }) {
 
 function Th({ children, hint, className }: { children: React.ReactNode; hint?: React.ReactNode; className?: string }) {
   return (
-    <th className={cn("whitespace-nowrap px-3 py-2 text-right text-[11px] font-semibold uppercase tracking-wide text-ink-400", className)}>
+    <th className={cn("whitespace-nowrap px-3 py-2 text-right text-2xs font-semibold uppercase tracking-wide text-ink-400", className)}>
       <span className="inline-flex items-center gap-1">
         {children}
         {hint}
@@ -514,13 +514,13 @@ function ChannelTable({ report, window }: { report: ChannelReport; window: numbe
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="text-ink-800">{r.label}</span>
                     {!isTotal && (
-                      <span className="rounded-full bg-ink-50 px-1.5 py-0.5 text-[10px] font-medium text-ink-500 ring-1 ring-ink-100">
+                      <span className="rounded-full bg-ink-50 px-1.5 py-0.5 text-2xs font-medium text-ink-500 ring-1 ring-ink-100">
                         {TYPE_BADGE[r.type]}
                       </span>
                     )}
                   </div>
                   {dim && r.accounts > 0 && (
-                    <p className="mt-0.5 text-[11px] text-ink-400">
+                    <p className="mt-0.5 text-2xs text-ink-400">
                       {r.matureAccounts < r.accounts
                         ? `${r.matureAccounts} of ${r.accounts} accounts have had ${window} days — too few to judge yet`
                         : "Too few accounts to judge yet"}
@@ -530,7 +530,7 @@ function ChannelTable({ report, window }: { report: ChannelReport; window: numbe
                 <td className="px-3 py-2.5 text-right tabular-nums text-ink-600">
                   {r.clicks === null ? "—" : fmtNumber(r.clicks)}
                   {r.rates.accountsPer100Clicks !== null && r.clicks !== null && r.clicks > 0 && (
-                    <p className="text-[11px] text-ink-400">{r.rates.accountsPer100Clicks} accounts / 100</p>
+                    <p className="text-2xs text-ink-400">{r.rates.accountsPer100Clicks} accounts / 100</p>
                   )}
                 </td>
                 <td className="px-3 py-2.5 text-right tabular-nums text-ink-600">{r.uniqueVisitors === null ? "—" : fmtNumber(r.uniqueVisitors)}</td>
@@ -608,7 +608,7 @@ function WhoClicks({ report }: { report: ChannelReport }) {
       </div>
       <ClickBreakdown breakdown={breakdown} />
       {report.clicksWithoutBreakdown > 0 && (
-        <p className="text-[11px] text-ink-400">
+        <p className="text-2xs text-ink-400">
           {fmtNumber(report.clicksWithoutBreakdown)} older clicks and scans have no details (recorded before details existed).
         </p>
       )}

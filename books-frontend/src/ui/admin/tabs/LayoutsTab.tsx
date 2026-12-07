@@ -98,7 +98,7 @@ function AvailabilityMatrix({
       {rows.map(({ key, product, availability }) => (
         <div
           key={key}
-          className="flex items-center justify-between gap-2 rounded-lg bg-ink-50 px-2.5 py-1.5 text-[11px]"
+          className="flex items-center justify-between gap-2 rounded-lg bg-ink-50 px-2.5 py-1.5 text-2xs"
         >
           <span className="font-medium text-ink-600">
             {key.replace("x", " × ")}″ · {bookSizeFromAspect(product.aspect)}
@@ -187,7 +187,7 @@ function ExampleGallery({ layoutId }: { layoutId: string }) {
       </div>
 
       {examples.length === 0 ? (
-        <p className="text-[11px] text-ink-400">
+        <p className="text-2xs text-ink-400">
           No showcase images yet — the picker falls back to a schematic drawn from the layout's own
           geometry. For a real comparison, upload the same page of the same story in each layout, so
           only the layout differs.
@@ -201,7 +201,7 @@ function ExampleGallery({ layoutId }: { layoutId: string }) {
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={ex.imageUrl} alt={ex.alt ?? ""} className="h-20 w-full object-cover" />
-              <div className="px-1.5 py-1 text-[10px] text-ink-500">
+              <div className="px-1.5 py-1 text-2xs text-ink-500">
                 {[ex.shape ?? "any", ex.side ?? "any"].join(" · ")}
               </div>
             </div>
@@ -476,7 +476,7 @@ function LayoutEditor({
                         label: `${t.label} (${t.mechanism})`,
                       }))}
                     />
-                    <span className="min-w-0 flex-1 text-[11px] text-ink-400">
+                    <span className="min-w-0 flex-1 text-2xs text-ink-400">
                       {treatment.description}
                       {treatment.mechanism === "prompt" && treatment.fallback
                         ? ` Falls back to “${getTreatment(treatment.fallback).label}”.`
@@ -507,7 +507,7 @@ export function LayoutsTab() {
 
   const [draft, setDraft] = useState<LayoutsConfig>(stored);
   const [dirty, setDirty] = useState(false);
-  useUnsavedChanges(dirty);
+  useUnsavedChanges(dirty, { save: () => onSave() });
   const [saving, setSaving] = useState(false);
 
   // Showcase images upload immediately and land in `stored`; pull them into the
@@ -583,7 +583,7 @@ export function LayoutsTab() {
         <Section title="Checks" hint="Run live against the book sizes you sell.">
           <ul className="space-y-1.5">
             {findings.map((f, i) => (
-              <li key={i} className="flex items-start gap-2 text-[11px] leading-relaxed">
+              <li key={i} className="flex items-start gap-2 text-2xs leading-relaxed">
                 <span
                   className={cn(
                     "mt-1 size-1.5 shrink-0 rounded-full",
@@ -647,7 +647,7 @@ export function LayoutsTab() {
             />
           </Field>
         </div>
-        <p className="mt-2 max-w-2xl text-[11px] leading-relaxed text-ink-400">
+        <p className="mt-2 max-w-2xl text-2xs leading-relaxed text-ink-400">
           A redraw is never charged to the reader who triggered it. Its cost is part of the page's
           full cost, so with the &ldquo;full cost&rdquo; basis in Sparks pricing it reaches the price
           as part of the window&rsquo;s average.
@@ -686,7 +686,7 @@ export function LayoutsTab() {
                 }}
               />
             </Field>
-            <p className="max-w-2xl text-[11px] leading-relaxed text-ink-500">
+            <p className="max-w-2xl text-2xs leading-relaxed text-ink-500">
               {compositionSettings.pictureScale >= 1
                 ? "The picture fills the whole page."
                 : `The picture covers ${Math.round(compositionSettings.pictureScale * 100)}% of the page width and height. ` +

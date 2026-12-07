@@ -13,6 +13,7 @@
 import { useEffect, useId, useRef } from "react";
 import { create } from "zustand";
 import { adminConfirm } from "./ConfirmDialog";
+import { useReadOnly } from "../components/ReadOnlyContext";
 
 interface Entry {
   label?: string;
@@ -53,9 +54,12 @@ export function useUnsavedChanges(
   options?: { label?: string; save?: () => unknown },
 ): void {
   const id = useId();
+  const readOnly = useReadOnly();
   const saveRef = useRef(options?.save);
   saveRef.current = options?.save;
-  const hasSave = Boolean(options?.save);
+  const busyRef = useRef(false);
+  // A read-only admin can't save, so ⌘S offers nothing to them.
+  const hasSave = Boolean(options?.save) && !readOnly;
   const label = options?.label;
   useEffect(() => {
     const store = useUnsavedStore.getState();
@@ -65,7 +69,18 @@ export function useUnsavedChanges(
     }
     store.set(id, {
       label,
-      save: hasSave ? () => saveRef.current?.() : undefined,
+      save: hasSave
+        ? async () => {
+            // Holding ⌘S, or pressing it twice, must not start a second save.
+            if (busyRef.current) return;
+            busyRef.current = true;
+            try {
+              await saveRef.current?.();
+            } finally {
+              busyRef.current = false;
+            }
+          }
+        : undefined,
     });
     return () => useUnsavedStore.getState().set(id, null);
   }, [dirty, hasSave, id, label]);

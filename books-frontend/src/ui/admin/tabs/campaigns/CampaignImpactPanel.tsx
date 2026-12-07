@@ -68,7 +68,7 @@ export function CampaignImpactPanel({
       </div>
 
       {impact.payback && (
-        <p className="text-[11px] text-ink-500">
+        <p className="text-2xs text-ink-500">
           Payback: an account has to buy ~{impact.payback.salesPerAccount}× of your best sale (
           {impact.payback.itemLabel}, {fmtMoney(impact.payback.netProfit, currency)} net) before this campaign pays
           for itself.
@@ -78,7 +78,7 @@ export function CampaignImpactPanel({
       {impact.rows.length > 0 && (
         <div className="overflow-x-auto rounded-lg ring-1 ring-inset ring-ink-100">
           <table className="w-full text-left text-xs">
-            <thead className="bg-ink-50 text-[11px] uppercase tracking-wide text-ink-500">
+            <thead className="bg-ink-50 text-2xs uppercase tracking-wide text-ink-500">
               <tr>
                 <th className="px-2.5 py-1.5 font-semibold">When</th>
                 <th className="px-2.5 py-1.5 font-semibold">They get</th>
@@ -109,8 +109,8 @@ export function CampaignImpactPanel({
           key={`${w.severity}-${w.ruleId ?? "campaign"}-${i}`}
           className={
             w.severity === "block"
-              ? "flex gap-2 rounded-lg border border-danger-200 bg-danger-50 px-2.5 py-2 text-[11px] leading-relaxed text-danger-800"
-              : "flex gap-2 rounded-lg border border-accent-200 bg-accent-50 px-2.5 py-2 text-[11px] leading-relaxed text-accent-800"
+              ? "flex gap-2 rounded-lg border border-danger-200 bg-danger-50 px-2.5 py-2 text-2xs leading-relaxed text-danger-800"
+              : "flex gap-2 rounded-lg border border-accent-200 bg-accent-50 px-2.5 py-2 text-2xs leading-relaxed text-accent-800"
           }
         >
           {w.severity === "block" ? (
@@ -198,7 +198,7 @@ export function CampaignSimulatorPanel({
       </Grid>
 
       {!result && (
-        <p className="text-[11px] text-ink-400">
+        <p className="text-2xs text-ink-400">
           Nothing has been projected yet. The numbers are a WORST CASE by construction: every eligible account is
           assumed to perform the event and trigger every rule.
         </p>
@@ -226,10 +226,10 @@ export function CampaignSimulatorPanel({
           </div>
 
           <div className="rounded-lg bg-white px-3 py-2.5 ring-1 ring-inset ring-ink-100">
-            <div className="text-[11px] uppercase tracking-wide text-ink-400">What the customer will read</div>
+            <div className="text-2xs uppercase tracking-wide text-ink-400">What the customer will read</div>
             <p className="text-sm text-ink-800">{result.summary || "— nothing, this campaign promises nothing."}</p>
             {result.notes.length > 0 && (
-              <ul className="mt-1 list-inside list-disc text-[11px] text-ink-500">
+              <ul className="mt-1 list-inside list-disc text-2xs text-ink-500">
                 {result.notes.map((note) => (
                   <li key={note}>{note}</li>
                 ))}
@@ -240,7 +240,7 @@ export function CampaignSimulatorPanel({
           {result.worst.length > 0 && (
             <div className="overflow-x-auto rounded-lg ring-1 ring-inset ring-ink-100">
               <table className="w-full text-left text-xs">
-                <thead className="bg-ink-50 text-[11px] uppercase tracking-wide text-ink-500">
+                <thead className="bg-ink-50 text-2xs uppercase tracking-wide text-ink-500">
                   <tr>
                     <th className="px-2.5 py-1.5 font-semibold">Account</th>
                     <th className="px-2.5 py-1.5 font-semibold">Rules fired</th>
@@ -251,7 +251,7 @@ export function CampaignSimulatorPanel({
                 <tbody>
                   {result.worst.map((row) => (
                     <tr key={row.uid} className="border-t border-ink-100">
-                      <td className="px-2.5 py-1.5 font-mono text-[11px] text-ink-600">{row.uid.slice(0, 10)}</td>
+                      <td className="px-2.5 py-1.5 font-mono text-2xs text-ink-600">{row.uid.slice(0, 10)}</td>
                       <td className="px-2.5 py-1.5 text-ink-700">{row.matchedRuleIds.join(", ") || "—"}</td>
                       <td className="px-2.5 py-1.5 text-ink-700">{row.sparks || "—"}</td>
                       <td className="px-2.5 py-1.5 font-medium text-ink-800">{fmtMoney(row.costUsd, currency)}</td>
@@ -261,7 +261,7 @@ export function CampaignSimulatorPanel({
               </table>
             </div>
           )}
-          <p className="text-[11px] text-ink-400">
+          <p className="text-2xs text-ink-400">
             The most expensive accounts are listed because that&apos;s where a misconfiguration shows up first — a
             single account far above the rest usually means a rule is matching something you didn&apos;t intend.
           </p>

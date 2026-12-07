@@ -244,7 +244,7 @@ export function CommandPalette({
               const active = i === highlighted;
               return (
                 <div key={item.id}>
-                  {header && <p className="px-2 pb-1 pt-2.5 text-[11px] font-medium text-ink-400 first:pt-1">{header}</p>}
+                  {header && <p className="px-2 pb-1 pt-2.5 text-2xs font-medium text-ink-400 first:pt-1">{header}</p>}
                   <button
                     type="button"
                     id={`admin-palette-${i}`}
@@ -270,7 +270,7 @@ export function CommandPalette({
                       <span className="flex items-center gap-2">
                         <span className="truncate font-medium">{item.label}</span>
                         {item.badge && (
-                          <span className={cn("shrink-0 rounded px-1.5 py-px text-[10px] font-medium", BADGE_TONE[item.badge.tone])}>
+                          <span className={cn("shrink-0 rounded px-1.5 py-px text-2xs font-medium", BADGE_TONE[item.badge.tone])}>
                             {item.badge.label}
                           </span>
                         )}
@@ -288,7 +288,7 @@ export function CommandPalette({
           )}
         </div>
 
-        <div className="flex items-center gap-4 border-t border-ink-200/70 bg-ink-50/60 px-4 py-2 text-[11px] text-ink-400">
+        <div className="flex items-center gap-4 border-t border-ink-200/70 bg-ink-50/60 px-4 py-2 text-2xs text-ink-400">
           <span>
             <kbd className="font-sans">↑↓</kbd> move
           </span>

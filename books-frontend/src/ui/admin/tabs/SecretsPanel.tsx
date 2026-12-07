@@ -39,6 +39,7 @@ import { Field, Input } from "../../components/Input";
 import { Modal } from "../../components/Modal";
 import { cn } from "../../lib/cn";
 import { backendFetch } from "../../../platform/backend";
+import { adminConfirm } from "../ConfirmDialog";
 
 const GROUP_LABEL: Record<SecretGroup, string> = {
   ai: "AI providers",
@@ -304,7 +305,7 @@ function SecretRow({ secret: s, canEdit, onEdit }: { secret: SecretItem; canEdit
 
   const rollBack = async () => {
     if (!prevVersion) return;
-    if (!window.confirm(`Serve version ${prevVersion} of ${s.name} again?`)) return;
+    if (!(await adminConfirm({ message: `Serve version ${prevVersion} of ${s.name} again?`, confirmLabel: "Roll back" }))) return;
     const out = await restore(s.name, prevVersion);
     setNeedsReauth(!out.ok && out.reauth === true);
     setNotice(out.message);

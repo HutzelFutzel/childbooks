@@ -178,7 +178,7 @@ export function AdminSidebarNav({
               {!collapsed && (
                 <>
                   <span className="flex-1 text-left">Search…</span>
-                  <kbd className="rounded border border-ink-200 px-1 text-[10px] font-medium text-ink-400">⌘K</kbd>
+                  <kbd className="rounded border border-ink-200 px-1 text-2xs font-medium text-ink-400">⌘K</kbd>
                 </>
               )}
             </button>
@@ -192,7 +192,7 @@ export function AdminSidebarNav({
         >
           {pinned.length > 0 && !collapsed && (
             <div className="mb-3">
-              <p className="px-2 pb-1 text-[11px] font-medium text-ink-400">Pinned</p>
+              <p className="px-2 pb-1 text-2xs font-medium text-ink-400">Pinned</p>
               {pinned.map((pin) => (
                 <div key={pin.href} className="group/pin relative">
                   <NavItem
@@ -368,7 +368,7 @@ function RailFlyout({
           style={{ top: Math.max(8, pos.top), left: pos.left }}
           className="fixed z-[70] w-56 rounded-lg bg-white p-1.5 shadow-lg ring-1 ring-ink-200"
         >
-          <p className="px-2 pb-1 pt-0.5 text-[11px] font-medium text-ink-400">{area.label}</p>
+          <p className="px-2 pb-1 pt-0.5 text-2xs font-medium text-ink-400">{area.label}</p>
           {pages.map((p) => (
             <NavItem
               key={p.page.id}

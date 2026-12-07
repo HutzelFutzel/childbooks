@@ -84,7 +84,7 @@ export function ShippingPolicySection({ loading }: { loading: boolean }) {
     () => JSON.stringify(comparable(config)) !== JSON.stringify(comparable(stored)),
     [config, stored],
   );
-  useUnsavedChanges(dirty);
+  useUnsavedChanges(dirty, { save: () => commit() });
 
   // Any edit invalidates the diff. Leaving a stale one on screen would be worse
   // than showing none: it describes a policy that is no longer the one the save
@@ -238,10 +238,10 @@ export function ShippingPolicySection({ loading }: { loading: boolean }) {
         )}
 
         <div className="space-y-1.5">
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-500">
+          <div className="text-2xs font-semibold uppercase tracking-wide text-ink-500">
             Speeds we sell
           </div>
-          <p className="text-[11px] leading-relaxed text-ink-400">
+          <p className="text-2xs leading-relaxed text-ink-400">
             {pricing.mode === "passthrough"
               ? "Ticked means “sell it wherever the printer runs it”. Opening a new market needs no work here — coverage decides what actually appears at checkout."
               : "Each speed needs its own rate below. Under this mode a ticked speed with no rate can't be sold, because there'd be no price to charge for it."}
@@ -269,7 +269,7 @@ export function ShippingPolicySection({ loading }: { loading: boolean }) {
                     />
                     <span className="truncate">{methodLabel(config, method)}</span>
                   </label>
-                  <span className="flex-1 text-[11px] text-ink-400">{METHOD_HINTS[method]}</span>
+                  <span className="flex-1 text-2xs text-ink-400">{METHOD_HINTS[method]}</span>
                   {pricing.mode === "flat" && setting.offered && (
                     <span className="flex items-center gap-1.5">
                       <Input
@@ -287,7 +287,7 @@ export function ShippingPolicySection({ loading }: { loading: boolean }) {
                           patch({ ...config, pricing: { ...pricing, flatPerMethod: next } });
                         }}
                       />
-                      <span className="text-[11px] text-ink-400">{pricing.flatCurrency}</span>
+                      <span className="text-2xs text-ink-400">{pricing.flatCurrency}</span>
                     </span>
                   )}
                 </li>
@@ -316,7 +316,7 @@ function PreviewPanel({ diff }: { diff: ShippingPreview }) {
 
   if (nothing) {
     return (
-      <p className="rounded-lg bg-ink-50 px-3 py-2 text-[11px] text-ink-500 ring-1 ring-inset ring-ink-100">
+      <p className="rounded-lg bg-ink-50 px-3 py-2 text-2xs text-ink-500 ring-1 ring-inset ring-ink-100">
         Nothing the storefront shows would change. The edit affects settings that don&apos;t reach
         the published rates — labels, or a mode&apos;s unused fields.
       </p>
@@ -325,7 +325,7 @@ function PreviewPanel({ diff }: { diff: ShippingPreview }) {
 
   return (
     <div className="space-y-2 rounded-lg bg-white p-3 ring-1 ring-inset ring-ink-100">
-      <div className="flex flex-wrap gap-2 text-[11px]">
+      <div className="flex flex-wrap gap-2 text-2xs">
         {totals.lost > 0 && (
           <Pill tone="bad">{totals.lost} routes withdrawn</Pill>
         )}
@@ -337,7 +337,7 @@ function PreviewPanel({ diff }: { diff: ShippingPreview }) {
       </div>
 
       {diff.availability.length > 0 && (
-        <ul className="max-h-40 space-y-0.5 overflow-y-auto text-[11px]">
+        <ul className="max-h-40 space-y-0.5 overflow-y-auto text-2xs">
           {diff.availability.map((c, i) => (
             <li
               key={`${c.productSku}-${c.country}-${c.method}-${i}`}
@@ -351,7 +351,7 @@ function PreviewPanel({ diff }: { diff: ShippingPreview }) {
       )}
 
       {diff.prices.length > 0 && (
-        <ul className="max-h-40 space-y-0.5 overflow-y-auto text-[11px] text-ink-600">
+        <ul className="max-h-40 space-y-0.5 overflow-y-auto text-2xs text-ink-600">
           {diff.prices.map((c, i) => (
             <li key={`${c.productSku}-${c.country}-${c.method}-${i}`}>
               {countryLabel(c.country)} · {c.method}: {c.before.toFixed(2)} →{" "}
@@ -363,7 +363,7 @@ function PreviewPanel({ diff }: { diff: ShippingPreview }) {
       )}
 
       {diff.truncated && (
-        <p className="text-[10px] text-ink-400">
+        <p className="text-2xs text-ink-400">
           Only the first rows are listed; the counts above cover the whole change.
         </p>
       )}

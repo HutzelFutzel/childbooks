@@ -57,6 +57,7 @@ import { HeldPayoutsPanel } from "./campaigns/HeldPayoutsPanel";
 import { DateField, SwitchField } from "./campaigns/parts";
 import { useReadOnly } from "../../components/ReadOnlyContext";
 import { useUnsavedChanges } from "../unsavedChanges";
+import { adminConfirm } from "../ConfirmDialog";
 
 const STATUS_OPTIONS = (["draft", "active", "paused", "ended"] as CampaignStatus[]).map((value) => ({
   value,
@@ -78,7 +79,7 @@ export function CampaignsTab() {
   const [draft, setDraft] = useState<CampaignsConfig | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
-  useUnsavedChanges(dirty);
+  useUnsavedChanges(dirty, { save: () => onSave() });
   const [saving, setSaving] = useState(false);
   const [products, setProducts] = useState<ProductDefinition[]>([]);
 
@@ -147,14 +148,12 @@ export function CampaignsTab() {
     toast.success("Copied as a new draft.");
   };
 
-  const removeCampaign = (campaign: Campaign) => {
+  const removeCampaign = async (campaign: Campaign) => {
     if (
-      !window.confirm(
-        campaign.status === "draft"
+      !(await adminConfirm({ message: campaign.status === "draft"
           ? `Delete "${campaign.name}"?`
           : `Delete "${campaign.name}"? Anyone already enrolled keeps the terms they were promised — those are frozen ` +
-              `on the enrollment — but nobody new can earn anything. Ending it instead keeps the record.`,
-      )
+              `on the enrollment — but nobody new can earn anything. Ending it instead keeps the record.`, confirmLabel: "Delete", danger: true }))
     ) {
       return;
     }
@@ -327,7 +326,7 @@ function CampaignList({
               <span className={`size-1.5 shrink-0 rounded-full ${STATUS_DOT[campaign.status]}`} />
               <span className="truncate text-sm font-medium text-ink-800">{campaign.name}</span>
             </div>
-            <p className="mt-0.5 line-clamp-2 text-[11px] leading-relaxed text-ink-400">
+            <p className="mt-0.5 line-clamp-2 text-2xs leading-relaxed text-ink-400">
               {campaignTeaser(campaign)}
             </p>
           </button>
@@ -469,20 +468,20 @@ function CampaignEditor({
           </Field>
         </div>
         <div className="rounded-lg bg-white px-3 py-2.5 ring-1 ring-inset ring-ink-100">
-          <div className="text-[11px] uppercase tracking-wide text-ink-400">Preview</div>
+          <div className="text-2xs uppercase tracking-wide text-ink-400">Preview</div>
           <p className="text-sm font-medium text-ink-800">{terms.summary || "— nothing to show yet."}</p>
           {campaign.presentation.subline && (
-            <p className="text-[11px] text-ink-500">{campaign.presentation.subline}</p>
+            <p className="text-2xs text-ink-500">{campaign.presentation.subline}</p>
           )}
           {terms.notes.length > 0 && (
-            <ul className="mt-1 list-inside list-disc text-[11px] text-ink-500">
+            <ul className="mt-1 list-inside list-disc text-2xs text-ink-500">
               {terms.notes.map((note) => (
                 <li key={note}>{note}</li>
               ))}
             </ul>
           )}
         </div>
-        <p className="text-[11px] text-ink-400">
+        <p className="text-2xs text-ink-400">
           Those footnotes are generated from the rules&apos; own conditions and caps, and they&apos;re shown wherever the
           offer is. A cap the customer can&apos;t see is how &quot;get your Sparks back&quot; turns into a chargeback.
         </p>
@@ -630,7 +629,7 @@ function CampaignEditor({
           </div>
         </Grid>
         {campaign.holdoutPct > 0 && (
-          <p className="text-[11px] text-ink-400">
+          <p className="text-2xs text-ink-400">
             {campaign.holdoutPct}% of the eligible audience will be held back. They see the same &quot;this offer
             isn&apos;t running&quot; message as everyone outside the campaign — a holdout that knows it&apos;s a holdout
             isn&apos;t a control group.

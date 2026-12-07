@@ -34,7 +34,7 @@ function ModalityBadge({ modality }: { modality: "text" | "image" }) {
   return (
     <span
       className={
-        "inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide " +
+        "inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-2xs font-semibold uppercase tracking-wide " +
         (text ? "bg-info-100 text-info-700" : "bg-magic-100 text-magic-700")
       }
     >
@@ -60,8 +60,8 @@ function Section({
     <div className="space-y-2 rounded-lg bg-ink-50/50 p-3 ring-1 ring-inset ring-ink-100">
       <div className="flex items-start justify-between gap-2">
         <div className="space-y-0.5">
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-500">{title}</div>
-          {hint && <p className="text-[11px] leading-relaxed text-ink-400">{hint}</p>}
+          <div className="text-2xs font-semibold uppercase tracking-wide text-ink-500">{title}</div>
+          {hint && <p className="text-2xs leading-relaxed text-ink-400">{hint}</p>}
         </div>
         {action}
       </div>
@@ -264,7 +264,7 @@ function ImageCostEditor({ cost, onChange }: { cost: ImageCost; onChange: (c: Im
         )}
         {out.mode === "perImageBySize" && (
           <div className="space-y-3">
-            <p className="text-[11px] leading-relaxed text-ink-400">
+            <p className="text-2xs leading-relaxed text-ink-400">
               Matched against the requested output size (captured for OpenAI image calls). Any size
               not listed uses the fallback.
             </p>
@@ -360,7 +360,7 @@ export function ModelCostsTab() {
 
   const [rows, setRows] = useState<Row[]>(() => tableToRows(stored));
   const [dirty, setDirty] = useState(false);
-  useUnsavedChanges(dirty);
+  useUnsavedChanges(dirty, { save: () => onSave() });
   const [saving, setSaving] = useState(false);
   const [suggesting, setSuggesting] = useState<number | null>(null);
   // Suggestion notes keyed by cost key (provider:modelId) so they survive rows
@@ -731,7 +731,7 @@ export function ModelCostsTab() {
             )}
 
             {conflict && (
-              <div className="space-y-2 rounded-lg bg-accent-50 p-2.5 text-[11px] leading-relaxed text-accent-900 ring-1 ring-inset ring-accent-300">
+              <div className="space-y-2 rounded-lg bg-accent-50 p-2.5 text-2xs leading-relaxed text-accent-900 ring-1 ring-inset ring-accent-300">
                 <div className="flex items-center gap-1.5 text-xs font-semibold">
                   <AlertTriangle className="size-3.5" />
                   The docs suggest different rates than your current values
@@ -760,7 +760,7 @@ export function ModelCostsTab() {
             )}
 
             {rowMeta && (
-              <div className="space-y-1 rounded-lg bg-info-50 p-2.5 text-[11px] leading-relaxed text-info-800 ring-1 ring-inset ring-info-200">
+              <div className="space-y-1 rounded-lg bg-info-50 p-2.5 text-2xs leading-relaxed text-info-800 ring-1 ring-inset ring-info-200">
                 <div className="flex items-center gap-1.5 font-medium">
                   <Sparkles className="size-3.5" />
                   Suggested from the {PROVIDER_LABELS[row.provider]} pricing docs — verify before saving.

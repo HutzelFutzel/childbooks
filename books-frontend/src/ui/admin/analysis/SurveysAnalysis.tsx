@@ -210,7 +210,7 @@ function SurveyReportCard({ report }: { report: SurveyReport }) {
         )}
 
         {report.truncated && (
-          <p className="text-[11px] text-ink-400">
+          <p className="text-2xs text-ink-400">
             Showing the most recent responses only — there are more than the
             report scans in one pass.
           </p>
@@ -259,7 +259,7 @@ function SegmentsBlock({ report }: { report: SurveyReport }) {
   return (
     <div className="rounded-lg bg-ink-50/50 p-3 ring-1 ring-inset ring-ink-100">
       <p className="text-sm font-medium text-ink-700">Who&apos;s buying</p>
-      <p className="mt-0.5 text-[11px] text-ink-400">
+      <p className="mt-0.5 text-2xs text-ink-400">
         Read from the answers, counted per answer; the money is counted once per
         person.
       </p>
@@ -270,7 +270,7 @@ function SegmentsBlock({ report }: { report: SurveyReport }) {
               <span className="text-xs font-medium text-ink-700">
                 {segment.label}
               </span>
-              <span className="text-[11px] tabular-nums text-ink-400">
+              <span className="text-2xs tabular-nums text-ink-400">
                 {fmtNumber(segment.responses)} answers ·{" "}
                 {fmtNumber(segment.accounts)}{" "}
                 {segment.accounts === 1 ? "person" : "people"} ·{" "}
@@ -288,7 +288,7 @@ function SegmentsBlock({ report }: { report: SurveyReport }) {
               </span>
             </div>
             {segment.subjects.length > 0 && (
-              <p className="mt-1 text-[11px] leading-relaxed text-ink-500">
+              <p className="mt-1 text-2xs leading-relaxed text-ink-500">
                 Books about{" "}
                 {segment.subjects
                   .slice(0, 3)
@@ -298,7 +298,7 @@ function SegmentsBlock({ report }: { report: SurveyReport }) {
               </p>
             )}
             {segment.ordinals.length > 0 && (
-              <p className="mt-0.5 text-[11px] text-ink-400">
+              <p className="mt-0.5 text-2xs text-ink-400">
                 {segment.ordinals
                   .map((o) => `${o.label.toLowerCase()}: ${Math.round(o.share * 100)}%`)
                   .join(" · ")}
@@ -339,7 +339,7 @@ function OrdinalsBlock({ report }: { report: SurveyReport }) {
             key={slice.bucket}
             className="rounded-md bg-white p-2.5 ring-1 ring-inset ring-ink-100"
           >
-            <div className="text-[11px] uppercase tracking-wide text-ink-400">
+            <div className="text-2xs uppercase tracking-wide text-ink-400">
               {slice.label}
             </div>
             <div className="text-sm font-semibold text-ink-800">
@@ -351,7 +351,7 @@ function OrdinalsBlock({ report }: { report: SurveyReport }) {
                 {slice.roles.slice(0, 4).map((role) => (
                   <li
                     key={role.id}
-                    className="flex items-baseline justify-between gap-2 text-[11px]"
+                    className="flex items-baseline justify-between gap-2 text-2xs"
                   >
                     <span className="min-w-0 truncate text-ink-600">
                       {role.label}
@@ -364,7 +364,7 @@ function OrdinalsBlock({ report }: { report: SurveyReport }) {
               </ul>
             )}
             {slice.subjects.length > 0 && (
-              <p className="mt-1 text-[11px] leading-relaxed text-ink-500">
+              <p className="mt-1 text-2xs leading-relaxed text-ink-500">
                 Often {slice.subjects[0].label}
                 {slice.subjects[1] ? ` or ${slice.subjects[1].label}` : ""}.
               </p>
@@ -373,7 +373,7 @@ function OrdinalsBlock({ report }: { report: SurveyReport }) {
         ))}
       </div>
       {report.ordinals.some((o) => o.bucket === "unknown") && (
-        <p className="mt-2 text-[11px] text-ink-400">
+        <p className="mt-2 text-2xs text-ink-400">
           Some answers couldn&apos;t be placed in a purchase order — a
           confirmation with no payment record, or a payment outside the report&apos;s
           scan. They&apos;re left out above rather than counted as first orders.
@@ -404,7 +404,7 @@ function TransitionsBlock({ report }: { report: SurveyReport }) {
       <p className="text-sm font-medium text-ink-700">
         From one order to the next
       </p>
-      <p className="mt-0.5 text-[11px] text-ink-400">
+      <p className="mt-0.5 text-2xs text-ink-400">
         People who answered at least twice. {fmtNumber(moved.length)} of{" "}
         {fmtNumber(report.transitions.length)} paths are a change of recipient.
       </p>
@@ -446,7 +446,7 @@ function QuestionBlock({ question }: { question: SurveyQuestionReport }) {
     <div className="rounded-lg bg-ink-50/50 p-3 ring-1 ring-inset ring-ink-100">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <p className="text-sm font-medium text-ink-700">{question.prompt}</p>
-        <p className="text-[11px] text-ink-400">
+        <p className="text-2xs text-ink-400">
           {fmtNumber(question.responses)} answered
           {question.kind === "scale" &&
             question.average > 0 &&
@@ -499,7 +499,7 @@ function QuestionBlock({ question }: { question: SurveyQuestionReport }) {
 
       {question.samples.length > 0 && (
         <div className="mt-2 space-y-1">
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-400">
+          <div className="text-2xs font-semibold uppercase tracking-wide text-ink-400">
             In their words
           </div>
           {/* Deliberately not summarized or counted. Free text is where the option
@@ -515,7 +515,7 @@ function QuestionBlock({ question }: { question: SurveyQuestionReport }) {
             ))}
           </ul>
           {question.samples.length > 8 && (
-            <p className="text-[11px] text-ink-400">
+            <p className="text-2xs text-ink-400">
               …and {question.samples.length - 8} more.
             </p>
           )}
@@ -523,7 +523,7 @@ function QuestionBlock({ question }: { question: SurveyQuestionReport }) {
       )}
 
       {question.responses === 0 && (
-        <p className="mt-1 text-[11px] text-ink-400">
+        <p className="mt-1 text-2xs text-ink-400">
           Nobody has answered this one. If it&apos;s being skipped while the
           others aren&apos;t, the question is the problem.
         </p>
@@ -554,7 +554,7 @@ function Stat({
             : "bg-white ring-ink-100",
       )}
     >
-      <div className="text-[11px] uppercase tracking-wide text-ink-400">
+      <div className="text-2xs uppercase tracking-wide text-ink-400">
         {label}
       </div>
       <div
@@ -569,7 +569,7 @@ function Stat({
       >
         {value}
       </div>
-      {note && <div className="text-[11px] text-ink-400">{note}</div>}
+      {note && <div className="text-2xs text-ink-400">{note}</div>}
     </div>
   );
 }
