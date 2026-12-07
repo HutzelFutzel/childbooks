@@ -24,6 +24,7 @@ import { useEditStage } from "../../../state/editStage";
 import { cn } from "../../lib/cn";
 import { useGuideT } from "../intl";
 import { useLineUndo } from "../chat/lineUndo";
+import { EDIT_TONE } from "../motion";
 
 /** Receipts show at most this many chips; the rest are counted. */
 const SHOWN = 4;
@@ -144,7 +145,13 @@ function Chip({
         undone && "text-ink-400 line-through decoration-ink-300",
       )}
     >
-      <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", undone ? "bg-magic-500" : "bg-brand-500")} />
+      {/* The fixed edit tones (docs/MOTION.md), not the themeable brand: coral here means
+          "your change landed", violet "taken back". */}
+      <span
+        aria-hidden
+        className="size-1.5 shrink-0 rounded-full"
+        style={{ backgroundColor: undone ? EDIT_TONE.working : EDIT_TONE.landed }}
+      />
       <span className="truncate font-medium">{name}</span>
       {where && <span className="shrink-0 text-ink-400">· {where}</span>}
     </button>
