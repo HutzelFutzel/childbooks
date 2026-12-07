@@ -109,8 +109,8 @@ export function CampaignImpactPanel({
           key={`${w.severity}-${w.ruleId ?? "campaign"}-${i}`}
           className={
             w.severity === "block"
-              ? "flex gap-2 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-2 text-[11px] leading-relaxed text-rose-800"
-              : "flex gap-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-[11px] leading-relaxed text-amber-800"
+              ? "flex gap-2 rounded-lg border border-danger-200 bg-danger-50 px-2.5 py-2 text-[11px] leading-relaxed text-danger-800"
+              : "flex gap-2 rounded-lg border border-accent-200 bg-accent-50 px-2.5 py-2 text-[11px] leading-relaxed text-accent-800"
           }
         >
           {w.severity === "block" ? (

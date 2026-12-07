@@ -77,7 +77,7 @@ export function OrderVersions({
                     transition={spring}
                     className={cn(
                       "rounded-2xl bg-white px-3 py-2.5 ring-1 ring-inset transition-colors motion-reduce:transition-none",
-                      row.active ? "bg-brand-50/60 ring-brand-300" : row.problem ? "ring-rose-200" : "ring-ink-200",
+                      row.active ? "bg-brand-50/60 ring-brand-300" : row.problem ? "ring-danger-200" : "ring-ink-200",
                     )}
                   >
                     <div className="flex items-center gap-3">
@@ -146,7 +146,7 @@ export function OrderVersions({
                         type="button"
                         onClick={() => onRemove(row.id)}
                         aria-label={`Remove ${row.label} from the order`}
-                        className="flex size-8 items-center justify-center rounded-xl text-ink-400 transition hover:bg-rose-50 hover:text-rose-600"
+                        className="flex size-8 items-center justify-center rounded-xl text-ink-400 transition hover:bg-danger-50 hover:text-danger-600"
                       >
                         <X className="size-4" />
                       </button>
@@ -155,7 +155,7 @@ export function OrderVersions({
                       <p
                         className={cn(
                           "mt-1.5 flex items-start gap-1.5 pl-10 text-xs leading-relaxed",
-                          row.problem ? "text-rose-600" : "text-ink-500",
+                          row.problem ? "text-danger-600" : "text-ink-500",
                         )}
                       >
                         {row.problem && <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />}

@@ -90,8 +90,8 @@ export function PrinterWebhookCard() {
               hooks === null
                 ? "bg-ink-50 text-ink-500"
                 : active
-                  ? "bg-emerald-50 text-emerald-600"
-                  : "bg-amber-50 text-amber-600",
+                  ? "bg-success-50 text-success-600"
+                  : "bg-accent-50 text-accent-600",
             )}
           >
             <Link2 className="size-4.5" />
@@ -132,13 +132,13 @@ export function PrinterWebhookCard() {
       </div>
 
       {error ? (
-        <div className="mt-3 flex items-center gap-2 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700 ring-1 ring-red-100">
+        <div className="mt-3 flex items-center gap-2 rounded-xl bg-danger-50 px-3 py-2 text-sm text-danger-700 ring-1 ring-danger-100">
           <AlertTriangle className="size-4 shrink-0" />
           {error}
         </div>
       ) : null}
       {notice ? (
-        <p className="mt-3 flex items-center gap-2 text-sm text-emerald-700">
+        <p className="mt-3 flex items-center gap-2 text-sm text-success-700">
           <CheckCircle2 className="size-4 shrink-0" />
           {notice}
         </p>
@@ -149,9 +149,9 @@ export function PrinterWebhookCard() {
           {hooks.map((hook) => (
             <li key={hook.id} className="flex flex-wrap items-center gap-3 py-2">
               {hook.isActive ? (
-                <CheckCircle2 className="size-4 shrink-0 text-emerald-500" />
+                <CheckCircle2 className="size-4 shrink-0 text-success-500" />
               ) : (
-                <XCircle className="size-4 shrink-0 text-rose-500" />
+                <XCircle className="size-4 shrink-0 text-danger-500" />
               )}
               <span className="min-w-0 flex-1 truncate font-mono text-xs text-ink-700" title={hook.url}>
                 {hook.url}

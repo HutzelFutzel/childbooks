@@ -200,7 +200,7 @@ export function StoryBriefWell({
               "flex w-full items-center justify-between gap-3 rounded-2xl px-3 py-2.5 text-left transition duration-150 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-magic-400",
               activeToggle
                 ? "bg-magic-50/80 text-ink-900 ring-1 ring-magic-300"
-                : "bg-[#fbf8f2]/70 text-ink-700 ring-1 ring-inset ring-amber-900/8 hover:bg-white hover:ring-magic-200",
+                : "bg-paper-100/70 text-ink-700 ring-1 ring-inset ring-accent-900/8 hover:bg-white hover:ring-magic-200",
             )}
           >
             <span className="flex min-w-0 items-center gap-2.5">
@@ -283,7 +283,7 @@ function DetailOptions({
   };
 
   return (
-    <div className="flex flex-col gap-2 rounded-xl bg-[#fbf8f2]/80 p-3 ring-1 ring-inset ring-amber-900/8">
+    <div className="flex flex-col gap-2 rounded-xl bg-paper-100/80 p-3 ring-1 ring-inset ring-accent-900/8">
       <div className="flex items-center justify-between gap-2 px-0.5">
         <span className="text-[10px] font-semibold tracking-[0.12em] text-ink-500 uppercase">
           {t(`fields.${id}`)}

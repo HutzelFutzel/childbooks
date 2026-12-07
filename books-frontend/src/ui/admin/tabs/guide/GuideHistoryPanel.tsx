@@ -76,11 +76,11 @@ export function GuideHistoryPanel({ dirty, readOnly }: { dirty: boolean; readOnl
       hint="Each save keeps what it replaced. Restoring a version puts those settings live at once; what is live now is kept in turn."
     >
       {dirty && (
-        <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
+        <p className="rounded-lg bg-accent-50 px-3 py-2 text-xs font-medium text-accent-800">
           You have unsaved edits. Save or discard them before restoring a version, so nothing is lost.
         </p>
       )}
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      {error && <p className="text-sm text-danger-600">{error}</p>}
       {!versions && !error && <p className="text-sm text-ink-500">Loading…</p>}
       {versions && versions.length === 0 && <p className="text-sm text-ink-500">Nothing has been replaced yet.</p>}
       {versions && versions.length > 0 && (

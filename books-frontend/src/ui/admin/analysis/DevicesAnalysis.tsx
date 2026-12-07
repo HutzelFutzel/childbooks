@@ -114,7 +114,7 @@ export function DevicesAnalysis() {
       </div>
 
       {report.capped && (
-        <div className="rounded-xl bg-amber-50 px-4 py-2.5 text-xs text-amber-700 ring-1 ring-amber-100">
+        <div className="rounded-xl bg-accent-50 px-4 py-2.5 text-xs text-accent-700 ring-1 ring-accent-100">
           Showing a partial scan (project exceeds the per-request user cap) — counts are a lower
           bound, and the cross-device rates below are withheld rather than estimated from a
           truncated sample.
@@ -383,12 +383,12 @@ function CohortRow({ cohort: c }: { cohort: CrossDeviceCohort }) {
           count={c.paidSameDevice}
         />
         {lift != null && lift >= 1.5 && (
-          <span className="rounded-full bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-700 ring-1 ring-emerald-100">
+          <span className="rounded-full bg-success-50 px-2 py-0.5 font-semibold text-success-700 ring-1 ring-success-100">
             {lift.toFixed(1)}× better after switching — worth making the hand-off easy
           </span>
         )}
         {lift != null && lift <= 0.67 && (
-          <span className="rounded-full bg-amber-50 px-2 py-0.5 font-semibold text-amber-700 ring-1 ring-amber-100">
+          <span className="rounded-full bg-accent-50 px-2 py-0.5 font-semibold text-accent-700 ring-1 ring-accent-100">
             Converts better without switching — this device finishes the job
           </span>
         )}
@@ -493,7 +493,7 @@ function SegmentTable({
                       {r.users > 0 ? fmtNumber(r.users) : "—"}
                     </td>
                     {!compact && (
-                      <td className="py-2 text-right tabular-nums text-emerald-600">
+                      <td className="py-2 text-right tabular-nums text-success-600">
                         {r.signups > 0 ? fmtNumber(r.signups) : "—"}
                       </td>
                     )}
@@ -509,7 +509,7 @@ function SegmentTable({
                       {r.conversionPct == null ? "—" : `${r.conversionPct}%`}
                     </td>
                     {!compact && (
-                      <td className="py-2 text-right tabular-nums text-rose-600">
+                      <td className="py-2 text-right tabular-nums text-danger-600">
                         {r.refundRatePct == null || r.refundRatePct === 0
                           ? "—"
                           : `${r.refundRatePct}%`}
@@ -552,7 +552,7 @@ function ViewportCard({
       <CardBody className="pt-1">
         {rows.length === 0 ? (
           <div className="flex items-start gap-2 py-4 text-xs text-ink-500">
-            <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-amber-500" />
+            <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-accent-500" />
             <span>
               Nothing recorded yet. Screen size is only measured for visitors who accepted analytics
               cookies — everything else on this tab comes from request headers and needs no consent.

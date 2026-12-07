@@ -139,14 +139,14 @@ function OrderTrack({ stage }: { stage: OrderStage }) {
             {i > 0 && (
               <span
                 aria-hidden
-                className={cn("absolute top-[7px] right-[calc(100%-8px)] h-0.5 w-[calc(100%-16px)] rounded-full", done ? "bg-emerald-400" : "bg-ink-100")}
+                className={cn("absolute top-[7px] right-[calc(100%-8px)] h-0.5 w-[calc(100%-16px)] rounded-full", done ? "bg-success-400" : "bg-ink-100")}
               />
             )}
             <span
               aria-hidden
               className={cn(
                 "relative z-10 flex size-4 items-center justify-center rounded-full ring-4 ring-white",
-                done ? "bg-emerald-500" : "bg-ink-200",
+                done ? "bg-success-500" : "bg-ink-200",
               )}
             >
               {done && <span className="size-1.5 rounded-full bg-white" />}
@@ -193,7 +193,7 @@ function OrderCard({ order, productLabel }: { order: OrderRecord; productLabel: 
         <div
           className={cn(
             "mt-4 flex items-start gap-2 rounded-xl px-3.5 py-2.5 text-sm",
-            order.stage === "error" || order.stage === "cancelled" ? "bg-rose-50 text-rose-800" : "bg-amber-50 text-amber-900",
+            order.stage === "error" || order.stage === "cancelled" ? "bg-danger-50 text-danger-800" : "bg-accent-50 text-accent-900",
           )}
         >
           <AlertTriangle className="mt-0.5 size-4 shrink-0" />
@@ -273,10 +273,10 @@ function OrderCard({ order, productLabel }: { order: OrderRecord; productLabel: 
 }
 
 function StageDot({ stage }: { stage: OrderStage }) {
-  if (stage === "complete") return <CheckCircle2 className="size-3.5 text-emerald-500" />;
-  if (stage === "error" || stage === "cancelled") return <XCircle className="size-3.5 text-rose-500" />;
-  if (stage === "onHold") return <AlertTriangle className="size-3.5 text-amber-500" />;
-  return <span className="block size-3.5 rounded-full border-[3px] border-white bg-sky-400" />;
+  if (stage === "complete") return <CheckCircle2 className="size-3.5 text-success-500" />;
+  if (stage === "error" || stage === "cancelled") return <XCircle className="size-3.5 text-danger-500" />;
+  if (stage === "onHold") return <AlertTriangle className="size-3.5 text-accent-500" />;
+  return <span className="block size-3.5 rounded-full border-[3px] border-white bg-info-400" />;
 }
 
 const PAYMENT_STATUS: Record<PaymentStatus, { label: string; tone: ChipTone }> = {
@@ -316,7 +316,7 @@ function PaymentRow({ payment }: { payment: UserPaymentRecord }) {
   return (
     <PaperCard as="li" className="p-5">
       <div className="flex items-start gap-4">
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#f6f1e8] text-ink-600 ring-1 ring-[#ece4d6]">
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-paper-200 text-ink-600 ring-1 ring-paper-400">
           {payment.kind === "order" ? <Package className="size-4.5" /> : <Receipt className="size-4.5" />}
         </span>
         <div className="min-w-0 flex-1">
@@ -358,7 +358,7 @@ function PaymentRow({ payment }: { payment: UserPaymentRecord }) {
         />
       )}
 
-      {reorderError && <p className="mt-2 text-xs text-rose-600 sm:pl-14">{reorderError}</p>}
+      {reorderError && <p className="mt-2 text-xs text-danger-600 sm:pl-14">{reorderError}</p>}
 
       {(hasInvoiceDocument(payment) || canReorder) && (
         <div className="mt-4 flex flex-wrap items-center gap-2 sm:pl-14">

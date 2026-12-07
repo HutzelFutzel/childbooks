@@ -66,7 +66,7 @@ export function ContractDeclarationForm({ initialType = "cancel" }: { initialTyp
 
   if (receipt) {
     return (
-      <div role="status" className="rounded-3xl border border-emerald-200 bg-emerald-50 p-6 text-emerald-900">
+      <div role="status" className="rounded-3xl border border-success-200 bg-success-50 p-6 text-success-900">
         <p className="flex items-center gap-2 font-semibold">
           <CheckCircle2 className="size-5" /> {t("contracts.doneTitle")}
         </p>
@@ -173,7 +173,7 @@ export function ContractDeclarationForm({ initialType = "cancel" }: { initialTyp
       />
 
       {error && (
-        <p role="alert" className="text-sm text-rose-600">
+        <p role="alert" className="text-sm text-danger-600">
           {error}
         </p>
       )}

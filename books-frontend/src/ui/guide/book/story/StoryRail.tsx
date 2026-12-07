@@ -98,7 +98,7 @@ export function RailHead({ state, compact = false }: { state: RailHeadState; com
   return (
     <div
       className={cn(
-        "relative shrink-0 overflow-hidden border-b border-[#efe7db] bg-[#fffdf9]",
+        "relative shrink-0 overflow-hidden border-b border-paper-300 bg-paper-50",
         compact ? "h-12 px-4" : "h-16 px-4",
       )}
     >
@@ -117,7 +117,7 @@ export function RailHead({ state, compact = false }: { state: RailHeadState; com
               compact ? "size-7" : "size-[30px]",
               tone === "plain" && "bg-ink-50 text-ink-500",
               tone === "magic" && "bg-linear-to-br from-magic-100 to-magic-50 text-magic-700",
-              tone === "warn" && "bg-amber-50 text-amber-700",
+              tone === "warn" && "bg-accent-50 text-accent-700",
             )}
           >
             {icon}
@@ -183,11 +183,11 @@ export function LengthNote({ words, min, max, band }: { words: number; min: numb
       <p className="mt-1 text-[12.5px] leading-snug text-ink-500">{text}</p>
       <div className="relative mt-3 h-1.5 rounded-full bg-ink-100">
         <span
-          className="absolute inset-y-0 rounded-full bg-emerald-600/20"
+          className="absolute inset-y-0 rounded-full bg-success-600/20"
           style={{ left: `${(min / cap) * 100}%`, width: `${((max - min) / cap) * 100}%` }}
         />
         <motion.span
-          className="absolute -top-[3px] -ml-1.5 size-3 rounded-full bg-emerald-600 shadow-[0_0_0_3px_#fff]"
+          className="absolute -top-[3px] -ml-1.5 size-3 rounded-full bg-success-600 shadow-[0_0_0_3px_#fff]"
           animate={{ left: `${Math.min(words / cap, 1) * 100}%` }}
           transition={layoutMove}
         />

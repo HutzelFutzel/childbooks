@@ -103,7 +103,7 @@ function RenameMarked({ id, name }: { id: string; name: string }) {
           </button>
         </div>
         {problem && (
-          <p role="alert" className="mt-2 text-xs text-amber-700">
+          <p role="alert" className="mt-2 text-xs text-accent-700">
             {t(problem === "busy" ? "renameBusy" : "renameTaken")}
           </p>
         )}

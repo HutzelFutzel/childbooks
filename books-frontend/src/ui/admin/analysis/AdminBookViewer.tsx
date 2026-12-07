@@ -169,7 +169,7 @@ export default function AdminBookViewer({ book, onFallback }: { book: BookPrevie
     <ViewerBoundary
       fallback={
         <div className="flex flex-col items-center gap-2 py-10 text-center">
-          <AlertTriangle className="size-6 text-amber-500" />
+          <AlertTriangle className="size-6 text-accent-500" />
           <p className="text-sm text-ink-600">This book could not be drawn here.</p>
           <button type="button" className="text-sm font-medium text-brand-600 hover:underline" onClick={onFallback}>
             Show the page list instead

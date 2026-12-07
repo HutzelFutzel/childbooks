@@ -186,7 +186,7 @@ export function UsersTable() {
                     {u.displayName && <span>{u.displayName}</span>}
                     <SourceBadge source={u.source} isAnonymous={u.isAnonymous} />
                     {!u.isAnonymous && !u.emailVerified && (
-                      <span className="text-amber-500">unverified</span>
+                      <span className="text-accent-500">unverified</span>
                     )}
                   </div>
                   <UidChip uid={u.uid} />
@@ -408,7 +408,7 @@ function PlanCell({ row }: { row: AnalyticsUserRow }) {
           <span>{fmtMoney(row.subscriptionAmount, row.subscriptionCurrency)}</span>
         )}
         {row.subscriptionStatus && row.subscriptionStatus !== "active" && (
-          <span className="text-amber-500">{row.subscriptionStatus}</span>
+          <span className="text-accent-500">{row.subscriptionStatus}</span>
         )}
       </div>
     </div>
@@ -524,8 +524,8 @@ function SourceBadge({ source, isAnonymous }: { source: string | null; isAnonymo
   const tone = isAnonymous
     ? "bg-ink-100 text-ink-500"
     : source === "google.com"
-      ? "bg-sky-100 text-sky-700"
-      : "bg-emerald-100 text-emerald-700";
+      ? "bg-info-100 text-info-700"
+      : "bg-success-100 text-success-700";
   return (
     <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${tone}`}>
       {label}

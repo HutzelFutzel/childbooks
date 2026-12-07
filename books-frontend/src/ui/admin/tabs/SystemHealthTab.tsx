@@ -23,9 +23,9 @@ import { SecretsPanel } from "./SecretsPanel";
 import { useAdminAccess } from "../../../state/adminAccessStore";
 
 const ICON = {
-  pass: <CheckCircle2 className="size-4 shrink-0 text-emerald-500" />,
-  warn: <AlertTriangle className="size-4 shrink-0 text-amber-500" />,
-  fail: <XCircle className="size-4 shrink-0 text-rose-500" />,
+  pass: <CheckCircle2 className="size-4 shrink-0 text-success-500" />,
+  warn: <AlertTriangle className="size-4 shrink-0 text-accent-500" />,
+  fail: <XCircle className="size-4 shrink-0 text-danger-500" />,
 } as const;
 
 /**
@@ -71,8 +71,8 @@ export function SystemHealthTab() {
                 !report
                   ? "bg-ink-50 text-ink-500"
                   : report.ok
-                    ? "bg-emerald-50 text-emerald-600"
-                    : "bg-rose-50 text-rose-600",
+                    ? "bg-success-50 text-success-600"
+                    : "bg-danger-50 text-danger-600",
               )}
             >
               <ShieldCheck className="size-4.5" />
@@ -100,7 +100,7 @@ export function SystemHealthTab() {
         </div>
 
         {error && (
-          <div className="mt-3 flex items-center gap-2 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700 ring-1 ring-red-100">
+          <div className="mt-3 flex items-center gap-2 rounded-xl bg-danger-50 px-3 py-2 text-sm text-danger-700 ring-1 ring-danger-100">
             <AlertTriangle className="size-4 shrink-0" />
             {error}
           </div>
@@ -160,14 +160,14 @@ function ModeCard() {
           <span
             className={cn(
               "flex size-9 items-center justify-center rounded-xl",
-              isLive ? "bg-rose-50 text-rose-600" : "bg-sky-50 text-sky-600",
+              isLive ? "bg-danger-50 text-danger-600" : "bg-info-50 text-info-600",
             )}
           >
             {isLive ? <Rocket className="size-4.5" /> : <FlaskConical className="size-4.5" />}
           </span>
           <div>
             <p className="text-sm font-semibold text-ink-800">
-              Mode: <span className={isLive ? "text-rose-600" : "text-sky-600"}>{isLive ? "Live" : "Sandbox"}</span>
+              Mode: <span className={isLive ? "text-danger-600" : "text-info-600"}>{isLive ? "Live" : "Sandbox"}</span>
             </p>
             <p className="text-xs text-ink-500">
               {isLive
@@ -189,7 +189,7 @@ function ModeCard() {
             onClick={() => void onSwitch("sandbox")}
             className={cn(
               "px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50",
-              !isLive ? "bg-sky-500 text-white" : "bg-white text-ink-600 hover:bg-ink-50",
+              !isLive ? "bg-info-500 text-white" : "bg-white text-ink-600 hover:bg-ink-50",
             )}
           >
             Sandbox
@@ -200,7 +200,7 @@ function ModeCard() {
             onClick={() => void onSwitch("live")}
             className={cn(
               "px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50",
-              isLive ? "bg-rose-500 text-white" : "bg-white text-ink-600 hover:bg-ink-50",
+              isLive ? "bg-danger-500 text-white" : "bg-white text-ink-600 hover:bg-ink-50",
             )}
           >
             Live
@@ -209,7 +209,7 @@ function ModeCard() {
       </div>
 
       {modeError && (
-        <div className="mt-3 flex items-start gap-2 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700 ring-1 ring-red-100">
+        <div className="mt-3 flex items-start gap-2 rounded-xl bg-danger-50 px-3 py-2 text-sm text-danger-700 ring-1 ring-danger-100">
           <AlertTriangle className="size-4 shrink-0" />
           {modeError}
         </div>
@@ -226,7 +226,7 @@ function ModeCard() {
           Check go-live readiness
         </Button>
         {readiness && (
-          <span className={cn("text-xs font-medium", readiness.ok ? "text-emerald-600" : "text-rose-600")}>
+          <span className={cn("text-xs font-medium", readiness.ok ? "text-success-600" : "text-danger-600")}>
             {readiness.ok ? "Ready to go live." : "Not ready — see below."}
           </span>
         )}
@@ -284,9 +284,9 @@ function CheckRow({ check }: { check: HealthCheck }) {
       className={cn(
         "rounded-xl border px-3 py-2.5 text-sm",
         check.status === "fail"
-          ? "border-rose-200 bg-rose-50/50"
+          ? "border-danger-200 bg-danger-50/50"
           : check.status === "warn"
-            ? "border-amber-200 bg-amber-50/50"
+            ? "border-accent-200 bg-accent-50/50"
             : "border-ink-100",
       )}
     >

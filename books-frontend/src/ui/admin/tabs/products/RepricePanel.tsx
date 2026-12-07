@@ -53,14 +53,14 @@ export function RepricePanel({
               </span>
             </div>
             {plan.status === "needs-cost" ? (
-              <p className="text-[10px] text-amber-700">No measured cost yet — run Measure costs first. Left as it is.</p>
+              <p className="text-[10px] text-accent-700">No measured cost yet — run Measure costs first. Left as it is.</p>
             ) : plan.status === "unreachable" ? (
-              <p className="text-[10px] text-red-600">
+              <p className="text-[10px] text-danger-600">
                 {plan.target.pct}% can&apos;t be reached in {plan.unreachable.join(", ")} after fees and tax. Lower the
                 target. Left as it is.
               </p>
             ) : !planChangesPrices(plan) ? (
-              <p className="text-[10px] text-emerald-700">Already on target.</p>
+              <p className="text-[10px] text-success-700">Already on target.</p>
             ) : (
               <p className="text-[10px] tabular-nums text-ink-500">
                 {shown

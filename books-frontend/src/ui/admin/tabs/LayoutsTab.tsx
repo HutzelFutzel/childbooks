@@ -103,9 +103,9 @@ function AvailabilityMatrix({
             {key.replace("x", " × ")}″ · {bookSizeFromAspect(product.aspect)}
           </span>
           {availability.ok ? (
-            <span className="text-emerald-600">Available</span>
+            <span className="text-success-600">Available</span>
           ) : (
-            <span className="text-right text-amber-600">{availability.reason}</span>
+            <span className="text-right text-accent-600">{availability.reason}</span>
           )}
         </div>
       ))}
@@ -234,7 +234,7 @@ function PageShapePreview({ pictureScale, textWidth }: { pictureScale: number; t
       aria-label={`Page preview: picture at ${Math.round(pictureScale * 100)}% of the page, text box at ${Math.round(textWidth * 100)}% of its area`}
     >
       <div
-        className="absolute bg-sky-200/80"
+        className="absolute bg-info-200/80"
         style={{ left: `${inset}%`, top: `${inset}%`, right: `${inset}%`, bottom: `${inset}%` }}
       />
       <div
@@ -586,9 +586,9 @@ export function LayoutsTab() {
                   className={cn(
                     "mt-1 size-1.5 shrink-0 rounded-full",
                     f.severity === "error"
-                      ? "bg-rose-500"
+                      ? "bg-danger-500"
                       : f.severity === "warning"
-                        ? "bg-amber-500"
+                        ? "bg-accent-500"
                         : "bg-ink-300",
                   )}
                 />

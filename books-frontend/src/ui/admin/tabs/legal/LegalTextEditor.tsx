@@ -117,7 +117,7 @@ export function LegalTextEditor({
 
   if (!saved) {
     return (
-      <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+      <p className="rounded-lg bg-accent-50 px-3 py-2 text-xs text-accent-800">
         Save the document list first — then you can paste this document&apos;s text here.
       </p>
     );
@@ -220,7 +220,7 @@ export function LegalTextEditor({
               }
             >
               {l.name}
-              <span className={has ? "ml-1.5 text-emerald-400" : "ml-1.5 text-ink-300"}>{has ? "●" : "○"}</span>
+              <span className={has ? "ml-1.5 text-success-400" : "ml-1.5 text-ink-300"}>{has ? "●" : "○"}</span>
             </button>
           );
         })}
@@ -286,7 +286,7 @@ export function LegalTextEditor({
             }}
           />
           <div className="flex flex-wrap items-center gap-2">
-            <span className={tooLong ? "text-xs font-medium text-red-600" : "text-xs text-ink-400"}>
+            <span className={tooLong ? "text-xs font-medium text-danger-600" : "text-xs text-ink-400"}>
               {body.length.toLocaleString()} / {MAX_LEGAL_TEXT_CHARS.toLocaleString()} characters
             </span>
             {!readOnly && (
@@ -400,7 +400,7 @@ function ChapterCheck({
   return (
     <div className="space-y-2 rounded-lg bg-white p-3 text-xs ring-1 ring-inset ring-ink-100">
       {missing.length > 0 && (
-        <p className="rounded-md bg-amber-50 px-2 py-1.5 text-amber-800">
+        <p className="rounded-md bg-accent-50 px-2 py-1.5 text-accent-800">
           No heading found for:{" "}
           {missing.map((s) => `${s.label} (${s.anchors.join(" / ") || "no heading set"})`).join(", ")}. Add
           that chapter to the text, or fix the chapter&apos;s heading under its document.
@@ -418,7 +418,7 @@ function ChapterCheck({
                   title={`#${h.anchor}`}
                   className={
                     s
-                      ? "rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-700 ring-1 ring-inset ring-emerald-100"
+                      ? "rounded-full bg-success-50 px-2 py-0.5 text-success-700 ring-1 ring-inset ring-success-100"
                       : "rounded-full bg-ink-50 px-2 py-0.5 text-ink-600"
                   }
                 >

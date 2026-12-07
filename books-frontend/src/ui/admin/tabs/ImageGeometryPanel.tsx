@@ -157,11 +157,11 @@ function ModelCard({
             <span className="truncate font-mono text-xs font-semibold text-ink-800">
               {modelId}
             </span>
-            <span className="rounded bg-sky-50 px-1.5 py-0.5 text-[10px] font-medium text-sky-700">
+            <span className="rounded bg-info-50 px-1.5 py-0.5 text-[10px] font-medium text-info-700">
               {caps.profile}
             </span>
             {overridden && (
-              <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700">
+              <span className="rounded bg-accent-50 px-1.5 py-0.5 text-[10px] font-medium text-accent-700">
                 Custom
               </span>
             )}
@@ -212,7 +212,7 @@ function ModelCard({
         </div>
 
         {cropped.length > 0 && (
-          <div className="flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-[11px] leading-relaxed text-amber-800">
+          <div className="flex items-start gap-2 rounded-lg bg-accent-50 px-3 py-2 text-[11px] leading-relaxed text-accent-800">
             <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
             <span>
               {cropped.length} sold {cropped.length === 1 ? "surface is" : "surfaces are"} outside
@@ -238,7 +238,7 @@ function ModelCard({
               </thead>
               <tbody className="divide-y divide-ink-100">
                 {rows.map((row) => (
-                  <tr key={row.label} className={cn(!row.producible && "bg-amber-50/60")}>
+                  <tr key={row.label} className={cn(!row.producible && "bg-accent-50/60")}>
                     <td className="px-3 py-2 text-ink-600">{row.label}</td>
                     <td className="px-3 py-2 text-right font-mono text-ink-400">
                       {row.target.toFixed(2)}
@@ -250,10 +250,10 @@ function ModelCard({
                       className={cn(
                         "px-3 py-2 text-right font-mono",
                         row.error > MAX_ASPECT_MISMATCH
-                          ? "text-rose-600"
+                          ? "text-danger-600"
                           : row.error > 0.02
-                            ? "text-amber-600"
-                            : "text-emerald-600",
+                            ? "text-accent-600"
+                            : "text-success-600",
                       )}
                     >
                       {row.error < 0.0005 ? "none" : `${(row.error * 100).toFixed(1)}%`}

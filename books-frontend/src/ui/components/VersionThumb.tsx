@@ -72,7 +72,7 @@ export function VersionThumb({
           }}
           title="Delete this version"
           aria-label={`Delete version ${index}`}
-          className="absolute -right-1 -top-1 hidden rounded-full bg-ink-900/80 p-0.5 text-white transition hover:bg-red-600 group-hover:block"
+          className="absolute -right-1 -top-1 hidden rounded-full bg-ink-900/80 p-0.5 text-white transition hover:bg-danger-600 group-hover:block"
         >
           <Trash2 className="size-3" />
         </button>

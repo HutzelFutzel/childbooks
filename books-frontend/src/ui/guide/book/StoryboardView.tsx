@@ -45,9 +45,9 @@ const STATUS_LABEL: Record<PageStatus, string> = {
 };
 
 const STATUS_TONE: Record<PageStatus, string> = {
-  drawn: "bg-emerald-50 text-emerald-700 ring-emerald-200",
-  needsDrawing: "bg-amber-50 text-amber-800 ring-amber-200",
-  outOfDate: "bg-amber-50 text-amber-800 ring-amber-200",
+  drawn: "bg-success-50 text-success-700 ring-success-200",
+  needsDrawing: "bg-accent-50 text-accent-800 ring-accent-200",
+  outOfDate: "bg-accent-50 text-accent-800 ring-accent-200",
   noPicture: "bg-ink-50 text-ink-500 ring-ink-200",
 };
 

@@ -183,7 +183,7 @@ function BalanceCard({
         )}
         Sparks are only used for pictures — writing and editing are always free.
       </p>
-      {note && <p className="mt-3 inline-flex rounded-full bg-amber-400/15 px-3 py-1 text-sm font-medium text-amber-200">{note}</p>}
+      {note && <p className="mt-3 inline-flex rounded-full bg-accent-400/15 px-3 py-1 text-sm font-medium text-accent-200">{note}</p>}
       <div className="mt-7 flex flex-wrap gap-2.5">
         <a
           href="#add-sparks"
@@ -314,8 +314,8 @@ function TopUp({ pageEstimate }: { pageEstimate: number }) {
       ) : packs.length === 0 || !selected ? (
         <p className="text-sm text-ink-500">No top-up packs are available right now.</p>
       ) : (
-        <section ref={rootRef} data-topup aria-label="Add Sparks" className="rounded-[6px_24px_24px_6px] border border-[#ece4d6] bg-[#fbf8f2] p-5 sm:p-7">
-          <div role="radiogroup" aria-label="Who are the Sparks for?" className="relative grid max-w-xs grid-cols-2 rounded-full bg-white p-1 ring-1 ring-[#ece4d6]">
+        <section ref={rootRef} data-topup aria-label="Add Sparks" className="rounded-[6px_24px_24px_6px] border border-paper-400 bg-paper-100 p-5 sm:p-7">
+          <div role="radiogroup" aria-label="Who are the Sparks for?" className="relative grid max-w-xs grid-cols-2 rounded-full bg-white p-1 ring-1 ring-paper-400">
             <span ref={pillRef} aria-hidden className="absolute inset-y-1 left-1 w-[calc(50%-0.25rem)] rounded-full bg-ink-900" />
             {[
               { gift: false, label: "For me", icon: <Sparkles className="size-4" /> },
@@ -474,7 +474,7 @@ function lineIcon(line: ActivityLine) {
   if (line.total >= 0) return { icon: <Sparkles className="size-4" />, tone: "bg-magic-50 text-magic-600" };
   if (line.kind === "Page art") return { icon: <ImageIcon className="size-4" />, tone: "bg-brand-50 text-brand-600" };
   if (line.kind === "Cover art") return { icon: <BookOpen className="size-4" />, tone: "bg-accent-50 text-accent-700" };
-  if (line.kind === "Character art") return { icon: <UserRound className="size-4" />, tone: "bg-sky-50 text-sky-700" };
+  if (line.kind === "Character art") return { icon: <UserRound className="size-4" />, tone: "bg-info-50 text-info-700" };
   return { icon: <ImageIcon className="size-4" />, tone: "bg-ink-50 text-ink-500" };
 }
 
@@ -556,7 +556,7 @@ function Activity({ ledger }: { ledger: SparksLedgerEntry[] }) {
               <p className="text-xs font-semibold text-magic-700">Added this month</p>
               <p className="mt-0.5 font-editorial text-2xl font-semibold text-magic-900 tabular-nums">+{added.toLocaleString()}</p>
             </div>
-            <div className="rounded-2xl bg-[#f6f1e8] px-4 py-3">
+            <div className="rounded-2xl bg-paper-200 px-4 py-3">
               <p className="text-xs font-semibold text-ink-600">Used this month</p>
               <p className="mt-0.5 font-editorial text-2xl font-semibold text-ink-900 tabular-nums">−{used.toLocaleString()}</p>
             </div>

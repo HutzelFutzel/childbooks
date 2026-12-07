@@ -130,7 +130,7 @@ export function PrintOptionsPanel() {
       <p
         className={cn(
           "rounded-lg px-3 py-2 text-xs",
-          missingCount === 0 ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-800",
+          missingCount === 0 ? "bg-success-50 text-success-800" : "bg-accent-50 text-accent-800",
         )}
       >
         {missingCount === 0

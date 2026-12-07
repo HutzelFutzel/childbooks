@@ -371,7 +371,7 @@ function GroupRow({
         {saved && (
           <span
             title={t("storyLanguageKeptTitle")}
-            className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10.5px] font-medium text-emerald-700 ring-1 ring-emerald-100"
+            className="inline-flex shrink-0 items-center gap-1 rounded-full bg-success-50 px-2 py-0.5 text-[10.5px] font-medium text-success-700 ring-1 ring-success-100"
           >
             <Check className="size-3" strokeWidth={3} aria-hidden />
             {t("storyLanguageSavedInstant")}
@@ -380,7 +380,7 @@ function GroupRow({
         {stale && (
           <span
             title={t("storyLanguageStaleTitle")}
-            className="shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-[10.5px] font-medium text-amber-700 ring-1 ring-amber-100"
+            className="shrink-0 rounded-full bg-accent-50 px-2 py-0.5 text-[10.5px] font-medium text-accent-700 ring-1 ring-accent-100"
           >
             {t("storyLanguageUpdate")}
           </span>
@@ -427,7 +427,7 @@ function GroupRow({
                     <span aria-hidden>{variant.flag}</span>
                     {variant.regionShort}
                     {state === "current" && !here && (
-                      <span aria-hidden className="absolute -right-0.5 -top-0.5 size-2 rounded-full bg-emerald-500 ring-2 ring-white" />
+                      <span aria-hidden className="absolute -right-0.5 -top-0.5 size-2 rounded-full bg-success-500 ring-2 ring-white" />
                     )}
                   </button>
                 );

@@ -35,7 +35,7 @@ export function CharacterAvatar({
   return (
     <span
       className={cn(
-        "relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-white bg-[#eee8de] font-display font-semibold text-ink-500 shadow-sm ring-1 ring-ink-900/10",
+        "relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-white bg-paper-300 font-display font-semibold text-ink-500 shadow-sm ring-1 ring-ink-900/10",
         className,
       )}
       aria-label={name}

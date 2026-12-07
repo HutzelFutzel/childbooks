@@ -144,7 +144,7 @@ export function InlineError({
     <div
       role="alert"
       className={cn(
-        "flex items-center justify-between gap-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 ring-1 ring-inset ring-amber-100",
+        "flex items-center justify-between gap-3 rounded-lg bg-accent-50 px-3 py-2 text-xs text-accent-800 ring-1 ring-inset ring-accent-100",
         className,
       )}
     >
@@ -156,7 +156,7 @@ export function InlineError({
         <button
           type="button"
           onClick={onRetry}
-          className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 font-semibold text-amber-900 transition hover:bg-amber-100"
+          className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 font-semibold text-accent-900 transition hover:bg-accent-100"
         >
           <RotateCw className="size-3" />
           Retry

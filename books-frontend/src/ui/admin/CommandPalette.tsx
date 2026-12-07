@@ -134,8 +134,8 @@ export function CommandPalette({
                           entry.mode === "config"
                             ? "bg-ink-100 text-ink-600"
                             : entry.mode === "ops"
-                              ? "bg-amber-100/80 text-amber-800"
-                              : "bg-sky-100/80 text-sky-800"
+                              ? "bg-accent-100/80 text-accent-800"
+                              : "bg-info-100/80 text-info-800"
                         }`}
                       >
                         {badge.label}

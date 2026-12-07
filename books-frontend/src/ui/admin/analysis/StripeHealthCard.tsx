@@ -7,9 +7,9 @@ import { Button } from "../../components/Button";
 import { cn } from "../../lib/cn";
 
 const ICON = {
-  pass: <CheckCircle2 className="size-4 shrink-0 text-emerald-500" />,
-  warn: <AlertTriangle className="size-4 shrink-0 text-amber-500" />,
-  fail: <XCircle className="size-4 shrink-0 text-rose-500" />,
+  pass: <CheckCircle2 className="size-4 shrink-0 text-success-500" />,
+  warn: <AlertTriangle className="size-4 shrink-0 text-accent-500" />,
+  fail: <XCircle className="size-4 shrink-0 text-danger-500" />,
 } as const;
 
 /**
@@ -36,8 +36,8 @@ export function StripeHealthCard() {
               !health
                 ? "bg-ink-50 text-ink-500"
                 : health.ok
-                  ? "bg-emerald-50 text-emerald-600"
-                  : "bg-rose-50 text-rose-600",
+                  ? "bg-success-50 text-success-600"
+                  : "bg-danger-50 text-danger-600",
             )}
           >
             <ShieldCheck className="size-4.5" />
@@ -65,7 +65,7 @@ export function StripeHealthCard() {
       </div>
 
       {error && (
-        <div className="mt-3 flex items-center gap-2 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700 ring-1 ring-red-100">
+        <div className="mt-3 flex items-center gap-2 rounded-xl bg-danger-50 px-3 py-2 text-sm text-danger-700 ring-1 ring-danger-100">
           <AlertTriangle className="size-4 shrink-0" />
           {error}
         </div>
@@ -101,9 +101,9 @@ function CheckRow({ check }: { check: HealthCheck }) {
       className={cn(
         "rounded-xl border px-3 py-2.5 text-sm",
         check.status === "fail"
-          ? "border-rose-200 bg-rose-50/50"
+          ? "border-danger-200 bg-danger-50/50"
           : check.status === "warn"
-            ? "border-amber-200 bg-amber-50/50"
+            ? "border-accent-200 bg-accent-50/50"
             : "border-ink-100",
       )}
     >

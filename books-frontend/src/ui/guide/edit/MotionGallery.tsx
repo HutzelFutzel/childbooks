@@ -231,7 +231,7 @@ function KindCard({ kind, reduced, round, delay }: { kind: EditMotionKind; reduc
 
   return (
     <section className="flex flex-col overflow-hidden rounded-2xl bg-white shadow-soft ring-1 ring-ink-900/5">
-      <div ref={root} className="relative flex h-64 items-center justify-center bg-[#f4f1ea]">
+      <div ref={root} className="relative flex h-64 items-center justify-center bg-paper-200">
         {demo?.page && (
           <div data-edit-page={UNIT} className="relative h-[13.5rem] w-[10rem] shadow-[0_10px_24px_-14px_rgb(20_22_58/0.45)]">
             <canvas ref={canvas} className="absolute inset-0 size-full" />
@@ -323,7 +323,7 @@ function DomSample({ kind, after }: { kind: EditMotionKind; after: boolean }) {
   }
   // review
   return (
-    <div data-edit="*:story" className="w-56 rounded-2xl bg-[#fffdf9] p-4 font-serif text-[13px] leading-relaxed text-ink-700 shadow-soft ring-1 ring-ink-900/5">
+    <div data-edit="*:story" className="w-56 rounded-2xl bg-paper-50 p-4 font-serif text-[13px] leading-relaxed text-ink-700 shadow-soft ring-1 ring-ink-900/5">
       {after ? "Maya woke before the sun and tiptoed to the shore." : "Maya woke up early and went to the beach."}
     </div>
   );
@@ -381,7 +381,7 @@ function StudioPath({ reduced }: { reduced: boolean }) {
 
   return (
     <section className="mx-auto mb-5 flex max-w-6xl flex-wrap items-center gap-6 rounded-2xl bg-white p-4 shadow-soft ring-1 ring-ink-900/5">
-      <div data-reduced={reduced} className="relative flex h-64 w-72 items-center justify-center bg-[#f4f1ea]">
+      <div data-reduced={reduced} className="relative flex h-64 w-72 items-center justify-center bg-paper-200">
         <div data-edit-page={UNIT} className="relative h-[13.5rem] w-[10rem]">
           <canvas ref={canvas} data-studio-path className="absolute inset-0 size-full" />
         </div>

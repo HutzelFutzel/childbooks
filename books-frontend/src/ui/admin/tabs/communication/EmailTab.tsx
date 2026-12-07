@@ -191,7 +191,7 @@ export function EmailTab() {
       </div>
 
       {configured === false && (
-        <div className="flex items-start gap-2 rounded-lg bg-amber-50 p-3 text-xs text-amber-800 ring-1 ring-inset ring-amber-200">
+        <div className="flex items-start gap-2 rounded-lg bg-accent-50 p-3 text-xs text-accent-800 ring-1 ring-inset ring-accent-200">
           <AlertTriangle className="mt-0.5 size-4 shrink-0" />
           <span>
             Email isn&apos;t fully configured yet — set the <code>ZEPTOMAIL_TOKEN</code>{" "}
@@ -436,7 +436,7 @@ function Stat({
   return (
     <div className="rounded-lg bg-white p-2.5 ring-1 ring-inset ring-ink-100">
       <div className="text-[11px] uppercase tracking-wide text-ink-400">{label}</div>
-      <div className={`text-lg font-semibold ${tone === "warn" && value > 0 ? "text-amber-600" : "text-ink-800"}`}>
+      <div className={`text-lg font-semibold ${tone === "warn" && value > 0 ? "text-accent-600" : "text-ink-800"}`}>
         {value.toLocaleString()}
       </div>
       {sub && <div className="text-[11px] text-ink-400">{sub}</div>}

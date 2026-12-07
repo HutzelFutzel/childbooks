@@ -324,7 +324,7 @@ export function MarketsTab() {
   if (loadError) {
     return (
       <Section title="Markets unavailable">
-        <div className="space-y-3 py-3 text-sm text-red-700">
+        <div className="space-y-3 py-3 text-sm text-danger-700">
           <p>{loadError} No market or shipping controls were enabled, so stored configuration cannot be overwritten by defaults.</p>
           <Button variant="secondary" size="sm" onClick={() => setLoadAttempt((value) => value + 1)}>
             Retry loading
@@ -350,7 +350,7 @@ export function MarketsTab() {
             {attention > 0 ? (
               <>
                 <span className="text-ink-300"> · </span>
-                <span className="text-amber-800">{attention} need attention</span>
+                <span className="text-accent-800">{attention} need attention</span>
               </>
             ) : null}
           </p>
@@ -415,7 +415,7 @@ export function MarketsTab() {
       )}
 
       {staleProjection ? (
-        <div className="flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+        <div className="flex flex-wrap items-center gap-2 rounded-lg bg-accent-50 px-3 py-2 text-sm text-accent-800">
           <span className="flex-1">
             The storefront is serving a catalog published before the latest market, coverage or
             shipping change.
@@ -431,12 +431,12 @@ export function MarketsTab() {
           </Button>
         </div>
       ) : capability.sweptAt === 0 ? (
-        <p className="text-sm text-amber-800">
+        <p className="text-sm text-accent-800">
           Coverage has never been checked. Discover it to see which of these countries the printer
           actually ships to.
         </p>
       ) : stale ? (
-        <p className="text-sm text-amber-800">
+        <p className="text-sm text-accent-800">
           Coverage was last checked {daysSince(capability.sweptAt)} days ago. Re-check before
           treating it as current.
         </p>
@@ -588,13 +588,13 @@ function CountryRow({
     : null;
 
   return (
-    <tr className={cn("border-t border-ink-100 align-top", attention && "bg-amber-50/60")}>
+    <tr className={cn("border-t border-ink-100 align-top", attention && "bg-accent-50/60")}>
       <td className="py-2 pr-3">
         <div className="font-medium text-ink-800">
           {countryFlag(country)} {countryLabel(country)}{" "}
           <span className="font-normal text-ink-400">{country}</span>
         </div>
-        {reason ? <p className="mt-0.5 text-xs text-amber-800">{reason}</p> : null}
+        {reason ? <p className="mt-0.5 text-xs text-accent-800">{reason}</p> : null}
         {(STATE_CODE_REQUIRED.has(country) || TAX_ID_REQUIRED.has(country)) && (
           <p className="mt-0.5 text-xs text-ink-400">
             {STATE_CODE_REQUIRED.has(country) ? "State required" : null}
@@ -642,7 +642,7 @@ function CountryRow({
                     globallyOff
                       ? "cursor-not-allowed bg-ink-50 text-ink-300 line-through"
                       : selling
-                        ? "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                        ? "bg-success-50 text-success-700 hover:bg-success-100"
                         : "bg-ink-100 text-ink-400 line-through hover:bg-ink-200",
                   )}
                 >
@@ -705,8 +705,8 @@ function Tag({
       title={title}
       className={cn(
         "shrink-0 rounded px-1.5 py-0.5 text-xs font-medium",
-        tone === "ok" && "bg-emerald-50 text-emerald-700",
-        tone === "bad" && "bg-red-50 text-red-600",
+        tone === "ok" && "bg-success-50 text-success-700",
+        tone === "bad" && "bg-danger-50 text-danger-600",
         tone === "muted" && "bg-ink-100 text-ink-500",
       )}
     >

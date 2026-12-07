@@ -174,7 +174,7 @@ export function FinanceAnalysis() {
       </div>
 
       {s.error && (
-        <div className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700">
+        <div className="flex items-center gap-2 rounded-xl border border-danger-200 bg-danger-50 px-3.5 py-2.5 text-sm text-danger-700">
           <AlertTriangle className="size-4 shrink-0" /> {s.error}
         </div>
       )}
@@ -208,7 +208,7 @@ export function FinanceAnalysis() {
             />
           </div>
           {sum.capped && (
-            <p className="text-xs text-amber-600">
+            <p className="text-xs text-accent-600">
               The window contains more events than one scan covers — totals are a lower bound.
               Narrow the window for exact numbers.
             </p>
@@ -234,7 +234,7 @@ export function FinanceAnalysis() {
                   <p
                     className={cn(
                       "mt-1 text-lg font-bold",
-                      (c?.netUsd ?? 0) >= 0 ? "text-emerald-600" : "text-rose-600",
+                      (c?.netUsd ?? 0) >= 0 ? "text-success-600" : "text-danger-600",
                     )}
                   >
                     {signed(c?.netUsd ?? 0)}
@@ -284,16 +284,16 @@ export function FinanceAnalysis() {
                         {kindLabel(k.kind)}
                       </td>
                       <td className="px-4 py-2 text-ink-500">{k.category}</td>
-                      <td className="px-4 py-2 text-right text-emerald-600">
+                      <td className="px-4 py-2 text-right text-success-600">
                         {k.revenueUsd > 0 ? fmtUsd(k.revenueUsd) : "—"}
                       </td>
-                      <td className="px-4 py-2 text-right text-rose-600">
+                      <td className="px-4 py-2 text-right text-danger-600">
                         {k.costUsd > 0 ? fmtUsd(k.costUsd) : "—"}
                       </td>
                       <td
                         className={cn(
                           "px-4 py-2 text-right font-semibold",
-                          k.netUsd >= 0 ? "text-emerald-700" : "text-rose-700",
+                          k.netUsd >= 0 ? "text-success-700" : "text-danger-700",
                         )}
                       >
                         {signed(k.netUsd)}
@@ -352,7 +352,7 @@ export function FinanceAnalysis() {
             <h3 className="flex items-center gap-1.5 text-sm font-semibold text-ink-800">
               <BellRing className="size-4" /> Alerts
               {openAlerts.length > 0 && (
-                <span className="rounded-full bg-rose-100 px-2 py-0.5 text-xs font-semibold text-rose-700">
+                <span className="rounded-full bg-danger-100 px-2 py-0.5 text-xs font-semibold text-danger-700">
                   {openAlerts.length} open
                 </span>
               )}
@@ -426,7 +426,7 @@ function KpiCard({
       <p
         className={cn(
           "mt-1 text-2xl font-bold",
-          tone === "good" ? "text-emerald-600" : "text-rose-600",
+          tone === "good" ? "text-success-600" : "text-danger-600",
         )}
       >
         {value}
@@ -494,13 +494,13 @@ function MarketTable({ rows }: { rows: FinanceCountryRow[] }) {
                 <td className="px-4 py-2 text-ink-700">
                   {countryFlag(c.key)} {countryLabel(c.key)}
                 </td>
-                <td className="px-4 py-2 text-right tabular-nums text-emerald-600">
+                <td className="px-4 py-2 text-right tabular-nums text-success-600">
                   {c.revenueUsd > 0 ? fmtUsd(c.revenueUsd) : "—"}
                 </td>
                 <td
                   className={cn(
                     "px-4 py-2 text-right font-semibold tabular-nums",
-                    c.netUsd >= 0 ? "text-emerald-700" : "text-rose-700",
+                    c.netUsd >= 0 ? "text-success-700" : "text-danger-700",
                   )}
                 >
                   {signed(c.netUsd)}
@@ -553,13 +553,13 @@ function ProductTable({ rows }: { rows: FinanceProductRow[] }) {
             {rows.map((p) => (
               <tr key={p.key} className="border-t border-ink-50">
                 <td className="max-w-[180px] truncate px-4 py-2 text-ink-700">{p.key}</td>
-                <td className="px-4 py-2 text-right tabular-nums text-emerald-600">
+                <td className="px-4 py-2 text-right tabular-nums text-success-600">
                   {p.revenueUsd > 0 ? fmtUsd(p.revenueUsd) : "—"}
                 </td>
                 <td
                   className={cn(
                     "px-4 py-2 text-right font-semibold tabular-nums",
-                    p.netUsd >= 0 ? "text-emerald-700" : "text-rose-700",
+                    p.netUsd >= 0 ? "text-success-700" : "text-danger-700",
                   )}
                 >
                   {signed(p.netUsd)}
@@ -652,16 +652,16 @@ function GroupTable({
                 <td className="max-w-[160px] truncate px-4 py-2 font-mono text-xs text-ink-600">
                   {g.key}
                 </td>
-                <td className="px-4 py-2 text-right text-emerald-600">
+                <td className="px-4 py-2 text-right text-success-600">
                   {g.revenueUsd > 0 ? fmtUsd(g.revenueUsd) : "—"}
                 </td>
-                <td className="px-4 py-2 text-right text-rose-600">
+                <td className="px-4 py-2 text-right text-danger-600">
                   {g.costUsd > 0 ? fmtUsd(g.costUsd) : "—"}
                 </td>
                 <td
                   className={cn(
                     "px-4 py-2 text-right font-semibold",
-                    g.netUsd >= 0 ? "text-emerald-700" : "text-rose-700",
+                    g.netUsd >= 0 ? "text-success-700" : "text-danger-700",
                   )}
                 >
                   {signed(g.netUsd)}
@@ -676,9 +676,9 @@ function GroupTable({
 }
 
 const SEVERITY_BADGE: Record<AdminAlertRow["severity"], string> = {
-  info: "bg-sky-100 text-sky-700",
-  warning: "bg-amber-100 text-amber-700",
-  critical: "bg-rose-100 text-rose-700",
+  info: "bg-info-100 text-info-700",
+  warning: "bg-accent-100 text-accent-700",
+  critical: "bg-danger-100 text-danger-700",
 };
 
 function AlertRow({ alert, onResolve }: { alert: AdminAlertRow; onResolve: () => void }) {

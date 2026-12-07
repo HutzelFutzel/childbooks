@@ -74,7 +74,7 @@ export function BookFormatChoice({
               media={
                 <span
                   className={cn(
-                    "block rounded-r-[3px] rounded-l-[1px] border-[1.5px] bg-linear-to-br from-white to-[#f6f1e7] shadow-[2px_3px_0_rgba(20,22,58,0.08)] transition",
+                    "block rounded-r-[3px] rounded-l-[1px] border-[1.5px] bg-linear-to-br from-white to-paper-200 shadow-[2px_3px_0_rgba(20,22,58,0.08)] transition",
                     active ? "border-magic-600" : "border-ink-400 group-hover:border-magic-400",
                   )}
                   style={{ width, height }}

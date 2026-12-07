@@ -75,7 +75,7 @@ function CheckChip({ name, view }: { name: string; view: CheckView }) {
   if (view.state === "running") {
     return (
       <span
-        className={`${base} ${view.stalled ? "bg-amber-50 text-amber-800 ring-amber-200" : "bg-sky-50 text-sky-800 ring-sky-200"}`}
+        className={`${base} ${view.stalled ? "bg-accent-50 text-accent-800 ring-accent-200" : "bg-info-50 text-info-800 ring-info-200"}`}
         title={view.stalled ? "Running far longer than any model call can take: its worker may have stopped." : undefined}
       >
         <Loader2 className="size-3 animate-spin" /> {name}
@@ -86,10 +86,10 @@ function CheckChip({ name, view }: { name: string; view: CheckView }) {
   const { result, reused } = view;
   const tone =
     result.status === "pass"
-      ? "bg-emerald-50 text-emerald-800 ring-emerald-200"
+      ? "bg-success-50 text-success-800 ring-success-200"
       : result.status === "corrected"
-        ? "bg-amber-50 text-amber-800 ring-amber-200"
-        : "bg-red-50 text-red-800 ring-red-200";
+        ? "bg-accent-50 text-accent-800 ring-accent-200"
+        : "bg-danger-50 text-danger-800 ring-danger-200";
   const Icon = result.status === "pass" ? CheckCircle2 : result.status === "corrected" ? AlertTriangle : XCircle;
   return (
     <span className={`${base} ${tone}`} title={reused ? "Result from an earlier check (kept for 30 days)" : undefined}>
@@ -122,7 +122,7 @@ function ProbeRow({ probe, checks }: { probe: PlannedProbe; checks: ModelChecks 
       {notes.map((n) => (
         <p
           key={n.name}
-          className={`mt-2 break-words text-xs ${n.view.result.status === "fail" ? "text-red-800" : "text-amber-800"}`}
+          className={`mt-2 break-words text-xs ${n.view.result.status === "fail" ? "text-danger-800" : "text-accent-800"}`}
         >
           <span className="font-medium">{PROBE_CHECK_LABELS[n.name]}:</span> {n.view.result.detail}
         </p>
@@ -134,9 +134,9 @@ function ProbeRow({ probe, checks }: { probe: PlannedProbe; checks: ModelChecks 
 function ProgressBar({ done, total }: { done: number; total: number }) {
   if (!total) return null;
   return (
-    <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white ring-1 ring-inset ring-sky-100">
+    <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white ring-1 ring-inset ring-info-100">
       <div
-        className="h-full rounded-full bg-sky-500 transition-[width] duration-300"
+        className="h-full rounded-full bg-info-500 transition-[width] duration-300"
         style={{ width: `${Math.round((done / total) * 100)}%` }}
       />
     </div>
@@ -162,50 +162,50 @@ export const ModelChecksPanel = forwardRef<
       case "planning":
         return { icon: <Loader2 className="size-4 animate-spin text-ink-500" />, text: "Working out which model calls need a check…", tone: "bg-ink-50/70 ring-ink-100" };
       case "plan-error":
-        return { icon: <XCircle className="size-4 text-red-700" />, text: `Could not prepare the checks: ${checks.planError}`, tone: "bg-red-50/60 ring-red-200" };
+        return { icon: <XCircle className="size-4 text-danger-700" />, text: `Could not prepare the checks: ${checks.planError}`, tone: "bg-danger-50/60 ring-danger-200" };
       case "none-needed":
         return {
-          icon: <ShieldCheck className="size-4 text-emerald-700" />,
+          icon: <ShieldCheck className="size-4 text-success-700" />,
           text: "Nothing to check: this change makes no model call that isn't already in use. Saving publishes it right away.",
-          tone: "bg-emerald-50/60 ring-emerald-200",
+          tone: "bg-success-50/60 ring-success-200",
         };
       case "needed":
         return {
-          icon: <ShieldAlert className="size-4 text-amber-700" />,
+          icon: <ShieldAlert className="size-4 text-accent-700" />,
           text: `Before this can be saved, ${calls(pending)} must pass a live check. They run on the server as the first step of saving, or now.`,
-          tone: "bg-amber-50/60 ring-amber-200",
+          tone: "bg-accent-50/60 ring-accent-200",
         };
       case "running":
         return {
-          icon: <Loader2 className="size-4 animate-spin text-sky-700" />,
+          icon: <Loader2 className="size-4 animate-spin text-info-700" />,
           text: checks.stalled
             ? `Checking on the server… ${progress.done} of ${progress.total} done. One check has been running far longer than any model call can take — its worker may have stopped. Resume re-queues it.`
             : run?.publish
               ? `Checking on the server… ${progress.done} of ${progress.total} done. The change is saved automatically when all pass — you can close this tab.`
               : `Checking on the server… ${progress.done} of ${progress.total} done. You can close this tab; the results are kept.`,
-          tone: checks.stalled ? "bg-amber-50/60 ring-amber-200" : "bg-sky-50/60 ring-sky-200",
+          tone: checks.stalled ? "bg-accent-50/60 ring-accent-200" : "bg-info-50/60 ring-info-200",
         };
       case "publishing":
-        return { icon: <Loader2 className="size-4 animate-spin text-emerald-700" />, text: "All checks passed — publishing…", tone: "bg-emerald-50/60 ring-emerald-200" };
+        return { icon: <Loader2 className="size-4 animate-spin text-success-700" />, text: "All checks passed — publishing…", tone: "bg-success-50/60 ring-success-200" };
       case "passed":
         return {
-          icon: <ShieldCheck className="size-4 text-emerald-700" />,
+          icon: <ShieldCheck className="size-4 text-success-700" />,
           text: `All checks passed${checks.reusedCount ? ` (${checks.reusedCount} from earlier runs)` : ""}.${title === "Checks before saving" ? " Ready to save." : ""}`,
-          tone: "bg-emerald-50/60 ring-emerald-200",
+          tone: "bg-success-50/60 ring-success-200",
         };
       case "failed":
         return {
-          icon: <XCircle className="size-4 text-red-700" />,
+          icon: <XCircle className="size-4 text-danger-700" />,
           text: `${checks.failedCount} check${checks.failedCount === 1 ? "" : "s"} failed${
             title === "Checks before saving" ? " — this change can't be saved. Change the model or its settings, or check again." : "."
           }`,
-          tone: "bg-red-50/60 ring-red-200",
+          tone: "bg-danger-50/60 ring-danger-200",
         };
       case "publish-failed":
         return {
-          icon: <AlertTriangle className="size-4 text-amber-700" />,
+          icon: <AlertTriangle className="size-4 text-accent-700" />,
           text: `The checks passed, but the change was not published: ${checks.message ?? "the save was refused."}`,
-          tone: "bg-amber-50/60 ring-amber-200",
+          tone: "bg-accent-50/60 ring-accent-200",
         };
     }
   })();
@@ -322,7 +322,7 @@ export function PreviousCheckRunNotice({
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="flex min-w-0 items-start gap-2">
           {going ? (
-            <Loader2 className="mt-0.5 size-4 shrink-0 animate-spin text-sky-700" />
+            <Loader2 className="mt-0.5 size-4 shrink-0 animate-spin text-info-700" />
           ) : (
             <History className="mt-0.5 size-4 shrink-0 text-ink-500" />
           )}
@@ -333,7 +333,7 @@ export function PreviousCheckRunNotice({
             {prev.publish && going ? " It will be saved when every check passes." : ""}
             {prev.message && !going ? ` ${prev.message}` : ""}
             {failed.length > 0 && (
-              <ul className="mt-1 list-disc pl-4 text-red-800">
+              <ul className="mt-1 list-disc pl-4 text-danger-800">
                 {failed.slice(0, 3).map((c) => (
                   <li key={`${c.signature}#${c.name}`} className="break-words">
                     {prev.probes.find((p) => p.signature === c.signature)?.modelId ?? "model"} · {PROBE_CHECK_LABELS[c.name]}:{" "}

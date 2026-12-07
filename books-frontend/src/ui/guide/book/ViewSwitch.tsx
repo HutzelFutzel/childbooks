@@ -97,7 +97,7 @@ export function ViewSwitch({
             {fresh && (
               <motion.span
                 aria-hidden
-                className="pointer-events-none absolute inset-0 rounded-full bg-amber-200/80"
+                className="pointer-events-none absolute inset-0 rounded-full bg-accent-200/80"
                 initial={{ opacity: 0.95 }}
                 animate={{ opacity: 0 }}
                 transition={{ duration: DURATION.settle, ease: EASE_OUT }}
@@ -119,7 +119,7 @@ export function ViewSwitch({
             {attention?.has(view) && (
               <span
                 aria-hidden
-                className="relative size-1.5 shrink-0 rounded-full bg-amber-400 ring-2 ring-white"
+                className="relative size-1.5 shrink-0 rounded-full bg-accent-400 ring-2 ring-white"
               />
             )}
           </motion.button>

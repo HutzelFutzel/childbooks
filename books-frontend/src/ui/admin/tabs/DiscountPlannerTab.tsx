@@ -132,8 +132,8 @@ export function DiscountPlannerTab() {
           <div
             className={
               discount > storewide.pct
-                ? "rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800"
-                : "rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800"
+                ? "rounded-lg border border-accent-200 bg-accent-50 px-3 py-2 text-xs text-accent-800"
+                : "rounded-lg border border-success-200 bg-success-50 px-3 py-2 text-xs text-success-800"
             }
           >
             <span className="font-semibold">
@@ -163,7 +163,7 @@ export function DiscountPlannerTab() {
           <ImpactTable impacts={impacts} discount={discount} minMarginPct={settings.minMarginPct} />
         )}
         {productsFailed && impacts.length > 0 && (
-          <p className="text-[11px] text-amber-700">
+          <p className="text-[11px] text-accent-700">
             Print products could not be loaded — only the digital edition, packs and plans are shown.
           </p>
         )}
@@ -205,10 +205,10 @@ function ImpactTable({
             const open = openId === key;
             const status =
               wf.netProfit < 0
-                ? { label: "LOSS", cls: "bg-rose-100 text-rose-700" }
+                ? { label: "LOSS", cls: "bg-danger-100 text-danger-700" }
                 : wf.marginPct < minMarginPct
-                  ? { label: "THIN", cls: "bg-amber-100 text-amber-700" }
-                  : { label: "OK", cls: "bg-emerald-50 text-emerald-700" };
+                  ? { label: "THIN", cls: "bg-accent-100 text-accent-700" }
+                  : { label: "OK", cls: "bg-success-50 text-success-700" };
             return (
               <Fragment key={key}>
                 <tr
@@ -221,7 +221,7 @@ function ImpactTable({
                       {impact.itemLabel}
                       {impact.costIsEstimate && (
                         <span title="Cost is a static estimate — no live provider quote.">
-                          <AlertTriangle className="size-3 text-amber-500" />
+                          <AlertTriangle className="size-3 text-accent-500" />
                         </span>
                       )}
                     </span>
@@ -234,10 +234,10 @@ function ImpactTable({
                   </td>
                   <td className="px-3 py-2 text-ink-600">{fmtMoney(impact.listPrice, impact.currency)}</td>
                   <td className="px-3 py-2 font-semibold text-ink-800">{fmtMoney(wf.discountedPrice, impact.currency)}</td>
-                  <td className={`px-3 py-2 font-semibold ${wf.netProfit < 0 ? "text-rose-600" : "text-ink-800"}`}>
+                  <td className={`px-3 py-2 font-semibold ${wf.netProfit < 0 ? "text-danger-600" : "text-ink-800"}`}>
                     {fmtMoney(wf.netProfit, impact.currency)}
                   </td>
-                  <td className={`px-3 py-2 ${wf.netProfit < 0 ? "text-rose-600" : wf.marginPct < minMarginPct ? "text-amber-600" : "text-ink-600"}`}>
+                  <td className={`px-3 py-2 ${wf.netProfit < 0 ? "text-danger-600" : wf.marginPct < minMarginPct ? "text-accent-600" : "text-ink-600"}`}>
                     {wf.marginPct}%
                   </td>
                   <td className="px-3 py-2 text-ink-600">{impact.breakEvenDiscountPct}%</td>
@@ -307,13 +307,13 @@ function WaterfallDetail({ impact, discount }: { impact: DiscountImpact; discoun
               {impact.perBuyer.map((b) => {
                 const isShown = b.label === impact.buyerLabel;
                 return (
-                  <tr key={b.label} className={`border-t border-ink-50 ${isShown ? "bg-amber-50/50" : ""}`}>
+                  <tr key={b.label} className={`border-t border-ink-50 ${isShown ? "bg-accent-50/50" : ""}`}>
                     <td className="px-2.5 py-1.5 font-medium text-ink-700">
                       {b.label}
-                      {isShown && <span className="ml-1 text-[9px] uppercase text-amber-600">shown above</span>}
+                      {isShown && <span className="ml-1 text-[9px] uppercase text-accent-600">shown above</span>}
                     </td>
                     <td className="px-2.5 py-1.5 text-ink-600">{fmtMoney(b.effectivePrice, cur)}</td>
-                    <td className={`px-2.5 py-1.5 font-semibold ${b.netProfit < 0 ? "text-rose-600" : "text-ink-800"}`}>
+                    <td className={`px-2.5 py-1.5 font-semibold ${b.netProfit < 0 ? "text-danger-600" : "text-ink-800"}`}>
                       {fmtMoney(b.netProfit, cur)}
                     </td>
                     <td className="px-2.5 py-1.5 text-ink-600">{b.marginPct}%</td>
@@ -359,11 +359,11 @@ function DetailRow({
 }) {
   const color =
     accent === "good"
-      ? "text-emerald-600"
+      ? "text-success-600"
       : accent === "bad"
-        ? "text-rose-600"
+        ? "text-danger-600"
         : accent === "warn"
-          ? "text-amber-600"
+          ? "text-accent-600"
           : muted
             ? "text-ink-500"
             : "text-ink-800";

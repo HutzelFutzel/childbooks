@@ -286,9 +286,9 @@ export function HugoCanvas({
       className={cn(
         "absolute inset-0 overflow-hidden",
         className,
-        "bg-[#f7f2e8] [background-image:radial-gradient(rgba(120,100,80,0.07)_1px,transparent_1px)] [background-size:14px_14px]",
+        "bg-paper-200 [background-image:radial-gradient(rgba(120,100,80,0.07)_1px,transparent_1px)] [background-size:14px_14px]",
         "ring-1 ring-inset",
-        painting ? "ring-magic-300/60" : kind === "failed" ? "ring-amber-300" : "ring-ink-900/10",
+        painting ? "ring-magic-300/60" : kind === "failed" ? "ring-accent-300" : "ring-ink-900/10",
       )}
     >
       {/* The picture being painted. */}
@@ -349,7 +349,7 @@ export function HugoCanvas({
           className={cn(
             "inline-flex items-center gap-1.5 bg-white/90 font-display font-medium leading-tight text-ink-800 shadow-soft ring-1 backdrop-blur-sm",
             roomy ? "rounded-2xl px-2.5 py-1 text-[13px]" : "rounded-xl px-2 py-1 text-[10px]",
-            painting ? "ring-magic-200" : kind === "failed" ? "ring-amber-200" : "ring-ink-900/8",
+            painting ? "ring-magic-200" : kind === "failed" ? "ring-accent-200" : "ring-ink-900/8",
           )}
         >
           {label}
@@ -389,7 +389,7 @@ export function HugoCanvas({
             data-slot-spark
             className={cn(
               "absolute -ml-1.5 -mt-1.5 size-3 opacity-0",
-              ["text-amber-400", "text-magic-400", "text-rose-400", "text-sky-400"][i % 4],
+              ["text-accent-400", "text-magic-400", "text-danger-400", "text-info-400"][i % 4],
             )}
           />
         ))}
@@ -407,7 +407,7 @@ function Face({ anchor, overlap }: { anchor: Anchor; overlap: boolean }) {
     <span
       title={anchor.name}
       className={cn(
-        "inline-flex size-6 items-center justify-center overflow-hidden rounded-full bg-[#eee8de] shadow-soft ring-2 ring-white",
+        "inline-flex size-6 items-center justify-center overflow-hidden rounded-full bg-paper-300 shadow-soft ring-2 ring-white",
         overlap && "-ml-1.5",
       )}
     >

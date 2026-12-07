@@ -207,7 +207,7 @@ export function StyleCard({
       onPointerUp={() => press(false)}
       onPointerCancel={() => press(false)}
       className={cn(
-        "relative rounded-[1.6rem] bg-[#fffdf9] p-4 transition-[outline-color,opacity] duration-500 ease-out sm:p-5",
+        "relative rounded-[1.6rem] bg-paper-50 p-4 transition-[outline-color,opacity] duration-500 ease-out sm:p-5",
         "shadow-soft ring-1 ring-ink-900/6 outline-2 outline-offset-2 outline-transparent",
         "has-[button:focus-visible]:outline-magic-400",
         selected && "ring-2 ring-ink-900",
@@ -271,7 +271,7 @@ export function StyleCard({
             <span
               ref={panel}
               aria-hidden
-              className="pointer-events-none absolute -inset-3 rounded-[1.1rem] bg-[#fffdf9] opacity-0 shadow-[0_2px_6px_rgb(20_22_58/0.06),0_28px_60px_-20px_rgb(20_22_58/0.35)] ring-1 ring-ink-900/6"
+              className="pointer-events-none absolute -inset-3 rounded-[1.1rem] bg-paper-50 opacity-0 shadow-[0_2px_6px_rgb(20_22_58/0.06),0_28px_60px_-20px_rgb(20_22_58/0.35)] ring-1 ring-ink-900/6"
             />
             <div ref={stage} className="relative aspect-16/10">
               <PlateStack

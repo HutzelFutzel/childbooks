@@ -159,7 +159,7 @@ function UndoConflictCard({ well }: { well: Extract<AgentWell, { kind: "undoConf
   const sending = useChatStudio((s) => s.sending);
   return (
     <div className="flex w-full flex-col items-start gap-3">
-      <ul className="w-full list-disc space-y-1 rounded-xl bg-[#fbf8f2]/70 py-2.5 pr-3.5 pl-8 text-sm leading-snug text-ink-700 ring-1 ring-inset ring-amber-900/8 marker:text-amber-500">
+      <ul className="w-full list-disc space-y-1 rounded-xl bg-paper-100/70 py-2.5 pr-3.5 pl-8 text-sm leading-snug text-ink-700 ring-1 ring-inset ring-accent-900/8 marker:text-accent-500">
         <li>{t("impactOverwritesNewer", { pages: well.pages, count: well.count })}</li>
       </ul>
       <div className="flex flex-wrap gap-2">
@@ -204,11 +204,11 @@ function ConfirmCard({
   return (
     <div className="flex w-full flex-col items-start gap-3">
       {impact.effects.length > 0 && (
-        <ul className="w-full list-disc space-y-1 rounded-xl bg-[#fbf8f2]/70 py-2.5 pr-3.5 pl-8 text-sm leading-snug text-ink-700 ring-1 ring-inset ring-amber-900/8 marker:text-amber-500">
+        <ul className="w-full list-disc space-y-1 rounded-xl bg-paper-100/70 py-2.5 pr-3.5 pl-8 text-sm leading-snug text-ink-700 ring-1 ring-inset ring-accent-900/8 marker:text-accent-500">
           {impact.effects.map((effect, index) => (
             <ImpactLine key={`${effect.kind}:${index}`} effect={effect} />
           ))}
-          {impact.level === "irreversible" && <li className="font-medium text-rose-700 marker:text-rose-500">{t("cannotUndo")}</li>}
+          {impact.level === "irreversible" && <li className="font-medium text-danger-700 marker:text-danger-500">{t("cannotUndo")}</li>}
         </ul>
       )}
       <div className="flex flex-wrap gap-2">

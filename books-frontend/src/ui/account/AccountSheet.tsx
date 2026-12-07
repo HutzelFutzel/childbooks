@@ -71,16 +71,16 @@ export function AccountSheet({
       <div
         data-sheet-under
         aria-hidden
-        className="absolute inset-0 translate-x-2 translate-y-2 rounded-[6px_24px_24px_6px] border border-[#ece4d6] bg-[#f6f1e8] sm:translate-x-2.5 sm:translate-y-2.5"
+        className="absolute inset-0 translate-x-2 translate-y-2 rounded-[6px_24px_24px_6px] border border-paper-400 bg-paper-200 sm:translate-x-2.5 sm:translate-y-2.5"
       />
       <article
         data-sheet
-        className="relative rounded-[6px_24px_24px_6px] border border-[#ece4d6] bg-white px-5 pt-7 pb-8 shadow-[0_1px_2px_rgba(20,22,58,0.04),0_28px_56px_-28px_color-mix(in_srgb,var(--color-brand-600)_28%,transparent)] sm:px-10 sm:pt-10 sm:pb-11 lg:px-12"
+        className="relative rounded-[6px_24px_24px_6px] border border-paper-400 bg-white px-5 pt-7 pb-8 shadow-[0_1px_2px_rgba(20,22,58,0.04),0_28px_56px_-28px_color-mix(in_srgb,var(--color-brand-600)_28%,transparent)] sm:px-10 sm:pt-10 sm:pb-11 lg:px-12"
       >
         {/* A faint spine shadow along the bound edge. */}
         <div
           aria-hidden
-          className="pointer-events-none absolute inset-y-0 left-0 w-6 rounded-l-[6px] bg-gradient-to-r from-[#14163a]/[0.04] to-transparent"
+          className="pointer-events-none absolute inset-y-0 left-0 w-6 rounded-l-[6px] bg-gradient-to-r from-ink-900/[0.04] to-transparent"
         />
         <header>
           <p data-sheet-kicker className="text-xs font-semibold tracking-[0.16em] text-brand-600 uppercase">

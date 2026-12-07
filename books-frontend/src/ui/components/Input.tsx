@@ -85,7 +85,7 @@ export function Field({ label, hint, error, required, children, className, htmlF
       )}
       {children}
       {error ? (
-        <p id={messageId} role="alert" className="text-xs text-red-600">
+        <p id={messageId} role="alert" className="text-xs text-danger-600">
           {error}
         </p>
       ) : hint ? (

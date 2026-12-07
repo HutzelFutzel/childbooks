@@ -180,12 +180,12 @@ export function GdprTab() {
               </div>
 
               {/* Danger zone — typed confirmation before an irreversible erase. */}
-              <div className="mt-2 space-y-2 rounded-lg border border-red-200 bg-red-50 p-3">
-                <div className="flex items-center gap-2 text-sm font-semibold text-red-700">
+              <div className="mt-2 space-y-2 rounded-lg border border-danger-200 bg-danger-50 p-3">
+                <div className="flex items-center gap-2 text-sm font-semibold text-danger-700">
                   <ShieldAlert className="size-4" />
                   Erase account &amp; data (irreversible)
                 </div>
-                <p className="text-[11px] leading-relaxed text-red-700/80">
+                <p className="text-[11px] leading-relaxed text-danger-700/80">
                   Type the account email <strong>{user.email}</strong> to confirm.
                 </p>
                 <div className="flex flex-wrap items-end gap-2">

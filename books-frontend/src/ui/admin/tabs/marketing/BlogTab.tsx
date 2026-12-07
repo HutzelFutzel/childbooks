@@ -407,7 +407,7 @@ function StatCell({ value, thClass = "" }: { value?: number; thClass?: string })
 
 function StatusPill({ status }: { status: BlogPost["status"] }) {
   return status === "published" ? (
-    <span className="inline-flex rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-200">
+    <span className="inline-flex rounded-full bg-success-50 px-2 py-0.5 text-[11px] font-semibold text-success-700 ring-1 ring-inset ring-success-200">
       Published
     </span>
   ) : (
@@ -561,7 +561,7 @@ function PostEditor({
             rows={2}
             value={draft.excerpt}
             onChange={(e) => set({ excerpt: e.target.value })}
-            className={excerptLen > EXCERPT_MAX ? "ring-amber-400" : undefined}
+            className={excerptLen > EXCERPT_MAX ? "ring-accent-400" : undefined}
           />
         </Field>
       </Section>

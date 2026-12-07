@@ -310,7 +310,7 @@ function AuthDialogBody() {
       <h2 className="mb-4 pr-8 font-display text-2xl font-semibold text-ink-900">{title}</h2>
 
       {!error && isSessionReauth && mode !== "reset" && (
-        <div className="mb-4 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-800">
+        <div className="mb-4 flex items-start gap-2 rounded-xl border border-accent-200 bg-accent-50 px-3 py-2.5 text-sm text-accent-800">
           <AlertCircle className="mt-0.5 size-4 shrink-0" />
           <span>{t("sessionEnded")}</span>
         </div>
@@ -331,7 +331,7 @@ function AuthDialogBody() {
       {mode === "reset" && resetSentTo && (
         <div
           role="status"
-          className="mb-4 flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-sm text-emerald-800"
+          className="mb-4 flex items-start gap-2 rounded-xl border border-success-200 bg-success-50 px-3 py-2.5 text-sm text-success-800"
         >
           <MailCheck className="mt-0.5 size-4 shrink-0" />
           <span>{t.rich("reset.sent", { email: resetSentTo, b: bold })}</span>
@@ -341,7 +341,7 @@ function AuthDialogBody() {
       {error && (
         <div
           role="alert"
-          className="mb-4 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700"
+          className="mb-4 flex items-start gap-2 rounded-xl border border-danger-200 bg-danger-50 px-3 py-2.5 text-sm text-danger-700"
         >
           <AlertCircle className="mt-0.5 size-4 shrink-0" />
           <span>{error}</span>

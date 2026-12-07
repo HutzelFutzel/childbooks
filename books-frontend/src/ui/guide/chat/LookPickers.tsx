@@ -57,7 +57,7 @@ export function StartNote({ estimate, className }: { estimate: StartEstimate; cl
 }
 
 export function PanelShell({ children }: { children: React.ReactNode }) {
-  return <div className="flex flex-col gap-2.5 rounded-xl bg-[#fbf8f2]/80 p-3 ring-1 ring-inset ring-amber-900/8">{children}</div>;
+  return <div className="flex flex-col gap-2.5 rounded-xl bg-paper-100/80 p-3 ring-1 ring-inset ring-accent-900/8">{children}</div>;
 }
 
 /** The portrait was drawn from photos that have since been deleted, as the consent promises. */
@@ -77,7 +77,7 @@ function uploadError(err: unknown): string {
 function UploadFailed({ reason }: { reason: string }) {
   const t = useGuideT("looks");
   return (
-    <p role="alert" className="text-xs leading-snug text-rose-700">
+    <p role="alert" className="text-xs leading-snug text-danger-700">
       {t("uploadFailed")}
       {reason && <span className="mt-0.5 block text-[11px] text-ink-500">{reason}</span>}
     </p>
@@ -336,7 +336,7 @@ export function PhotoPanel({
   return (
     <PanelShell>
       <p className="flex items-start gap-2 text-xs leading-relaxed text-ink-600">
-        <ShieldCheck className="mt-0.5 size-3.5 shrink-0 text-emerald-600" aria-hidden />
+        <ShieldCheck className="mt-0.5 size-3.5 shrink-0 text-success-600" aria-hidden />
         <span>
           {t("consent", { name })}
           {privacyUrl && (
@@ -369,7 +369,7 @@ export function PhotoPanel({
           t("photoExpired")
         ) : slots.length > 0 ? (
           <>
-            <Check className="size-3.5 shrink-0 text-emerald-600" aria-hidden />
+            <Check className="size-3.5 shrink-0 text-success-600" aria-hidden />
             {t("photoCount", { count: slots.length, max: LIKENESS_PHOTOS_MAX })}
             {room > 0 && <span className="text-ink-500">· {t("photoMore")}</span>}
           </>
@@ -596,7 +596,7 @@ export function DrawingPanel({
               t("readingDrawing")
             ) : has ? (
               <span className="inline-flex items-center gap-1.5">
-                <Check className="size-3.5 shrink-0 text-emerald-600" aria-hidden />
+                <Check className="size-3.5 shrink-0 text-success-600" aria-hidden />
                 {t("pictureChosen", { name })}
               </span>
             ) : (

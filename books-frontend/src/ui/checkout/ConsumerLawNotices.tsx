@@ -80,7 +80,7 @@ export function DigitalWaiverCheckbox({
         </span>
       </label>
       {showRequired && !checked && (
-        <p id="digital-waiver-required" role="alert" className="mt-2 font-medium text-rose-600">
+        <p id="digital-waiver-required" role="alert" className="mt-2 font-medium text-danger-600">
           {t("checkout.legal.digitalWaiverRequired")}
         </p>
       )}

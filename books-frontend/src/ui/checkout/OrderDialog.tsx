@@ -1624,7 +1624,7 @@ export function OrderCheckout({
               <div
                 role="status"
                 aria-live="polite"
-                className="mb-6 flex items-start gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-sm text-amber-800"
+                className="mb-6 flex items-start gap-2 rounded-2xl border border-accent-200 bg-accent-50 px-3.5 py-3 text-sm text-accent-800"
               >
                 <Loader2 className="mt-0.5 size-4 shrink-0 animate-spin motion-reduce:animate-none" />
                 <span>{busyReason(drawing)} Ordering is on hold so the book prints as you see it.</span>
@@ -1689,7 +1689,7 @@ export function OrderCheckout({
                 <AnimatePresence initial={false}>
                   {!accessGate.ok && (
                     <Collapse key="gate" stacked>
-                      <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-sm text-amber-800">
+                      <div className="flex items-start gap-2 rounded-xl border border-accent-200 bg-accent-50 px-3.5 py-3 text-sm text-accent-800">
                         <ShieldCheck className="mt-0.5 size-4 shrink-0" />
                         <span>
                           {accessGate.mode === "subscribersOnly"
@@ -1708,7 +1708,7 @@ export function OrderCheckout({
                     <Collapse key="requirement" stacked>
                       <div
                         role="alert"
-                        className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-3 text-sm text-rose-700"
+                        className="flex items-start gap-2 rounded-xl border border-danger-200 bg-danger-50 px-3.5 py-3 text-sm text-danger-700"
                       >
                         <TriangleAlert className="mt-0.5 size-4 shrink-0" />
                         <span>{requirementError}</span>
@@ -1850,7 +1850,7 @@ export function OrderCheckout({
                 <AnimatePresence initial={false}>
                 {preflight.length > 0 && (
                   <Collapse key="preflight" stacked>
-                  <div className="rounded-xl border border-amber-200 bg-amber-50 text-sm text-amber-800">
+                  <div className="rounded-xl border border-accent-200 bg-accent-50 text-sm text-accent-800">
                     <button
                       type="button"
                       onClick={() => setCheckOpen((o) => !o)}
@@ -1873,7 +1873,7 @@ export function OrderCheckout({
                     <AnimatePresence initial={false}>
                     {checkOpen && (
                       <Collapse key="preflight-detail">
-                      <div className="space-y-2.5 border-t border-amber-200 px-3.5 pb-3 pt-2.5">
+                      <div className="space-y-2.5 border-t border-accent-200 px-3.5 pb-3 pt-2.5">
                         <ul className="space-y-1 pl-5 text-xs leading-relaxed">
                           {preflight.slice(0, 6).map((issue) => (
                             <li key={`${issue.code}:${issue.pageId}`} className="list-disc">
@@ -2420,7 +2420,7 @@ export function OrderCheckout({
                     </div>
                   ) : quoteError ? (
                     <div role="alert" className="space-y-2">
-                      <p className="leading-relaxed text-rose-600">{quoteError}</p>
+                      <p className="leading-relaxed text-danger-600">{quoteError}</p>
                       <Button size="sm" variant="secondary" onClick={() => setQuoteRetry((n) => n + 1)}>
                         Try again
                       </Button>
@@ -2528,9 +2528,9 @@ export function OrderCheckout({
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, y: -6 }}
                         transition={{ duration: 0.2 }}
-                        className="flex items-center gap-2 rounded-2xl bg-emerald-50 px-3.5 py-3 text-sm font-medium text-emerald-700 ring-1 ring-inset ring-emerald-100"
+                        className="flex items-center gap-2 rounded-2xl bg-success-50 px-3.5 py-3 text-sm font-medium text-success-700 ring-1 ring-inset ring-success-100"
                       >
-                        <span className="flex size-5 items-center justify-center rounded-full bg-emerald-500 text-white">
+                        <span className="flex size-5 items-center justify-center rounded-full bg-success-500 text-white">
                           <Check className="size-3" strokeWidth={3.5} />
                         </span>
                         Everything&apos;s ready — you can pay.
@@ -2575,9 +2575,9 @@ export function OrderCheckout({
                 )}
 
                 {isAdmin && (
-                  <div className="rounded-2xl border border-dashed border-amber-300 bg-amber-50/70 px-3.5 py-3">
+                  <div className="rounded-2xl border border-dashed border-accent-300 bg-accent-50/70 px-3.5 py-3">
                     <div className="flex items-center justify-between gap-3">
-                      <p className="text-sm font-semibold text-amber-900">Test order</p>
+                      <p className="text-sm font-semibold text-accent-900">Test order</p>
                       <Toggle
                         checked={testOrderChosen}
                         onChange={setTestOrderChosen}
@@ -2585,7 +2585,7 @@ export function OrderCheckout({
                         label="Test order"
                       />
                     </div>
-                    <p className="mt-1 text-xs leading-relaxed text-amber-800">
+                    <p className="mt-1 text-xs leading-relaxed text-accent-800">
                       Admins only. Runs the whole order, print preparation and upscaling included, but
                       nothing is charged and nothing goes to the printer. Download the print package from
                       Admin → Orders.
@@ -2855,7 +2855,7 @@ function SpeedBadge({ tone, children }: { tone: "green" | "brand"; children: str
     <span
       className={cn(
         "rounded-full px-1.5 py-px text-[10px] font-semibold uppercase tracking-wide",
-        tone === "green" ? "bg-emerald-100 text-emerald-700" : "bg-brand-100 text-brand-700",
+        tone === "green" ? "bg-success-100 text-success-700" : "bg-brand-100 text-brand-700",
       )}
     >
       {children}
@@ -2934,7 +2934,7 @@ function QuoteLines({
           .filter((d) => d.amountMinor > 0)
           .map((d, i) => (
             <Collapse key={`discount-${i}-${d.source}`}>
-              <div className="flex items-center justify-between text-emerald-700">
+              <div className="flex items-center justify-between text-success-700">
                 <span>
                   {d.label}
                   {d.percentOff > 0 && !quote.discount?.atCost ? ` (${d.percentOff}%)` : ""}

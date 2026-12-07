@@ -497,12 +497,12 @@ function SiteImageCard({
               {meta.slot}
             </code>
             {meta.legacy && (
-              <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700">
+              <span className="rounded bg-accent-50 px-1.5 py-0.5 text-[10px] font-semibold text-accent-700">
                 Legacy
               </span>
             )}
             {hasCustom ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+              <span className="inline-flex items-center gap-1 rounded-full bg-success-50 px-2 py-0.5 text-[10px] font-semibold text-success-700">
                 <CheckCircle2 className="size-2.5" /> Live
               </span>
             ) : (

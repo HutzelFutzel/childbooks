@@ -151,7 +151,7 @@ function DownloadCard({ download }: { download: DownloadEntitlement }) {
 
   return (
     <PaperCard as="li" className="flex flex-col overflow-hidden">
-      <div className="relative flex items-end justify-center bg-[#f6f1e8] px-8 pt-8 pb-6">
+      <div className="relative flex items-end justify-center bg-paper-200 px-8 pt-8 pb-6">
         {isNew && (
           <Chip tone="brand" className="absolute top-4 right-4">
             New
@@ -162,7 +162,7 @@ function DownloadCard({ download }: { download: DownloadEntitlement }) {
         </div>
         <span
           aria-hidden
-          className="absolute inset-x-6 bottom-5 h-px bg-[#e2d7c3]"
+          className="absolute inset-x-6 bottom-5 h-px bg-paper-500"
         />
       </div>
       <div className="flex flex-1 flex-col px-5 pt-5 pb-5">

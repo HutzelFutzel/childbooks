@@ -35,8 +35,8 @@ const PLACEMENT_LABELS: Record<AnnouncementPlacement, string> = {
 
 const TONE_SWATCH: Record<AnnouncementTone, string> = {
   brand: "bg-brand-600",
-  amber: "bg-amber-500",
-  rose: "bg-rose-600",
+  amber: "bg-accent-500",
+  rose: "bg-danger-600",
   magic: "bg-gradient-to-br from-magic-500 to-magic-700",
   ink: "bg-ink-900",
 };
@@ -120,9 +120,9 @@ function fromDatetimeLocal(v: string): number | null {
 function statusBadge(a: Announcement): { label: string; className: string } {
   if (!a.enabled) return { label: "Off", className: "bg-ink-100 text-ink-500" };
   const now = Date.now();
-  if (a.startAt != null && now < a.startAt) return { label: "Scheduled", className: "bg-sky-100 text-sky-700" };
+  if (a.startAt != null && now < a.startAt) return { label: "Scheduled", className: "bg-info-100 text-info-700" };
   if (a.endAt != null && now > a.endAt) return { label: "Ended", className: "bg-ink-100 text-ink-500" };
-  if (isAnnouncementLive(a, now)) return { label: "Live now", className: "bg-emerald-100 text-emerald-700" };
+  if (isAnnouncementLive(a, now)) return { label: "Live now", className: "bg-success-100 text-success-700" };
   return { label: "Off", className: "bg-ink-100 text-ink-500" };
 }
 

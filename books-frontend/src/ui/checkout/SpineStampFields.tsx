@@ -91,12 +91,12 @@ export function SpineStampFields({
               "Plain spine — nothing stamped."
             )}
           </span>
-          <span className={over ? "shrink-0 font-medium text-amber-700" : "shrink-0 text-ink-400"}>
+          <span className={over ? "shrink-0 font-medium text-accent-700" : "shrink-0 text-ink-400"}>
             {Math.min(report.length, 999)} / {FOIL_STAMP_MAX_CHARS}
           </span>
         </p>
         {notes.map((n) => (
-          <p key={n} className="text-amber-700">
+          <p key={n} className="text-accent-700">
             {n}
           </p>
         ))}

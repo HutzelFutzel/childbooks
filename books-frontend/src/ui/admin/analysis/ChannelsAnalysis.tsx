@@ -248,14 +248,14 @@ export function ChannelsAnalysis() {
       </div>
 
       {error && (
-        <div className="flex items-center gap-2 rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700 ring-1 ring-rose-100">
+        <div className="flex items-center gap-2 rounded-xl bg-danger-50 px-4 py-3 text-sm text-danger-700 ring-1 ring-danger-100">
           <AlertTriangle className="size-4 shrink-0" />
           {error}
         </div>
       )}
 
       {report?.capped && (
-        <div className="flex items-start gap-2 rounded-xl bg-amber-50 px-4 py-3 text-xs leading-relaxed text-amber-800 ring-1 ring-amber-100">
+        <div className="flex items-start gap-2 rounded-xl bg-accent-50 px-4 py-3 text-xs leading-relaxed text-accent-800 ring-1 ring-accent-100">
           <AlertTriangle className="mt-0.5 size-4 shrink-0" />
           This report hit a read limit, so some numbers are lower than reality. Try a shorter period.
         </div>
@@ -418,14 +418,14 @@ function Stat({ label, value, note, tone = "plain" }: { label: string; value: st
     <div
       className={cn(
         "rounded-xl px-3.5 py-3 ring-1 ring-inset",
-        tone === "good" ? "bg-emerald-50 ring-emerald-100" : tone === "warn" ? "bg-amber-50 ring-amber-100" : "bg-white ring-ink-100",
+        tone === "good" ? "bg-success-50 ring-success-100" : tone === "warn" ? "bg-accent-50 ring-accent-100" : "bg-white ring-ink-100",
       )}
     >
       <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-400">{label}</p>
       <p
         className={cn(
           "mt-0.5 text-xl font-semibold tabular-nums",
-          tone === "good" ? "text-emerald-800" : tone === "warn" ? "text-amber-800" : "text-ink-800",
+          tone === "good" ? "text-success-800" : tone === "warn" ? "text-accent-800" : "text-ink-800",
         )}
       >
         {value}
@@ -545,7 +545,7 @@ function ChannelTable({ report, window }: { report: ChannelReport; window: numbe
                     dim
                       ? "text-ink-300"
                       : (r.rates.contributionPerAccountUsd ?? 0) < 0
-                        ? "text-rose-700"
+                        ? "text-danger-700"
                         : "text-ink-700",
                   )}
                 >
@@ -560,8 +560,8 @@ function ChannelTable({ report, window }: { report: ChannelReport; window: numbe
                     r.rates.returnOnSpend === null || dim
                       ? "text-ink-300"
                       : r.rates.returnOnSpend >= 1
-                        ? "text-emerald-700"
-                        : "text-amber-700",
+                        ? "text-success-700"
+                        : "text-accent-700",
                   )}
                 >
                   {r.rates.returnOnSpend === null ? "—" : `${r.rates.returnOnSpend.toFixed(2)}×`}

@@ -107,7 +107,7 @@ function OptionRow({
           type="button"
           onClick={onRemove}
           aria-label={`Remove ${option.label || "option"}`}
-          className="flex size-8 shrink-0 items-center justify-center rounded-lg text-ink-400 transition hover:bg-rose-50 hover:text-rose-600"
+          className="flex size-8 shrink-0 items-center justify-center rounded-lg text-ink-400 transition hover:bg-danger-50 hover:text-danger-600"
         >
           <Trash2 className="size-3.5" />
         </button>
@@ -364,7 +364,7 @@ export function StoryCraftTab({
       </p>
 
       {isUnconfigured && (
-        <div className="rounded-lg border border-amber-200/80 bg-amber-50/70 px-3 py-2 text-xs leading-relaxed text-amber-800">
+        <div className="rounded-lg border border-accent-200/80 bg-accent-50/70 px-3 py-2 text-xs leading-relaxed text-accent-800">
           This age band has no Story Craft choices yet. Add choices below or copy a nearby band. It
           will not silently use another age band&apos;s catalog.
         </div>

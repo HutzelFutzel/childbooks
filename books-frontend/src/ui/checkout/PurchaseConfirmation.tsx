@@ -183,16 +183,16 @@ function InviteAfterPurchase({ onInvite }: { onInvite: () => void }) {
         onInvite();
         router.push("/account/invites");
       }}
-      className="mt-6 flex w-full items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/80 px-4 py-3 text-left transition hover:bg-emerald-50"
+      className="mt-6 flex w-full items-center gap-3 rounded-2xl border border-success-200 bg-success-50/80 px-4 py-3 text-left transition hover:bg-success-50"
     >
-      <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
+      <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-success-100 text-success-700">
         <Users className="size-5" />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-sm font-semibold text-emerald-900">Know another parent who&apos;d love this?</span>
-        <span className="block text-xs text-emerald-800/80">{teaser}</span>
+        <span className="block text-sm font-semibold text-success-900">Know another parent who&apos;d love this?</span>
+        <span className="block text-xs text-success-800/80">{teaser}</span>
       </span>
-      <ArrowRight className="size-4 shrink-0 text-emerald-700" />
+      <ArrowRight className="size-4 shrink-0 text-success-700" />
     </button>
   );
 }
@@ -445,7 +445,7 @@ function OrderBody({ paymentId }: { paymentId: string | null }) {
       ) : (
         <div className="mt-8 space-y-4">
           {payment.testOrder && (
-            <p className="rounded-2xl border border-dashed border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            <p className="rounded-2xl border border-dashed border-accent-300 bg-accent-50 px-4 py-3 text-sm text-accent-900">
               <strong>Test order.</strong> Nothing was charged and nothing goes to the printer. Once the files are
               ready, download the print package from Admin → Orders.
             </p>
@@ -525,10 +525,10 @@ function FulfillmentPanel({
           : "success";
 
   const TONES = {
-    info: "border-sky-200 bg-sky-50",
-    success: "border-emerald-200 bg-emerald-50",
-    warning: "border-amber-200 bg-amber-50",
-    danger: "border-rose-200 bg-rose-50",
+    info: "border-info-200 bg-info-50",
+    success: "border-success-200 bg-success-50",
+    warning: "border-accent-200 bg-accent-50",
+    danger: "border-danger-200 bg-danger-50",
   } as const;
 
   return (
@@ -536,13 +536,13 @@ function FulfillmentPanel({
       <div className="flex items-start gap-3">
         <span className="mt-0.5 shrink-0">
           {tone === "danger" ? (
-            <TriangleAlert className="size-5 text-rose-600" />
+            <TriangleAlert className="size-5 text-danger-600" />
           ) : tone === "warning" ? (
-            <Truck className="size-5 text-amber-600" />
+            <Truck className="size-5 text-accent-600" />
           ) : tone === "info" ? (
-            <Loader2 className="size-5 animate-spin text-sky-600" />
+            <Loader2 className="size-5 animate-spin text-info-600" />
           ) : (
-            <CheckCircle2 className="size-5 text-emerald-600" />
+            <CheckCircle2 className="size-5 text-success-600" />
           )}
         </span>
         <div className="min-w-0 flex-1">
@@ -598,18 +598,18 @@ function PrepProgress({ progress }: { progress: PrintPrepProgress | null }) {
         aria-valuemax={progress?.total ?? 1}
         aria-valuenow={progress?.done ?? 0}
         aria-label="Preparing print files"
-        className="relative h-1.5 overflow-hidden rounded-full bg-sky-100"
+        className="relative h-1.5 overflow-hidden rounded-full bg-info-100"
       >
         {percent != null ? (
           <motion.div
-            className="h-full rounded-full bg-sky-500"
+            className="h-full rounded-full bg-info-500"
             initial={false}
             animate={{ width: `${percent}%` }}
             transition={{ duration: 0.5, ease: "easeOut" }}
           />
         ) : (
           <motion.div
-            className="absolute inset-y-0 w-1/3 rounded-full bg-sky-500"
+            className="absolute inset-y-0 w-1/3 rounded-full bg-info-500"
             animate={{ x: ["-100%", "300%"] }}
             transition={{ duration: 1.4, ease: "easeInOut", repeat: Infinity }}
           />

@@ -953,8 +953,8 @@ function EntryShortcuts({
           "bg-[linear-gradient(180deg,#fff_0%,#fdfbf7_100%)] text-ink-900 shadow-[0_10px_28px_-16px_rgba(20,22,58,0.3)] ring-1 ring-ink-900/10 hover:-translate-y-0.5 hover:ring-magic-300 hover:shadow-[0_14px_30px_-14px_rgba(124,58,237,0.35)]",
         )}
       >
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-amber-50 ring-1 ring-amber-900/10">
-          <PenLine className="size-[18px] text-amber-600 transition-transform duration-300 group-hover:-rotate-12" aria-hidden />
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-accent-50 ring-1 ring-accent-900/10">
+          <PenLine className="size-[18px] text-accent-600 transition-transform duration-300 group-hover:-rotate-12" aria-hidden />
         </span>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="font-display text-[15px] font-semibold tracking-tight">{ownLabel}</span>
@@ -1130,7 +1130,7 @@ function BookPane({
                 {!busy.busy && journey.phase === "order" && (
                   <span
                     aria-hidden
-                    className="size-1.5 rounded-full bg-emerald-300 shadow-[0_0_6px_rgba(110,231,183,0.95)]"
+                    className="size-1.5 rounded-full bg-success-300 shadow-[0_0_6px_rgba(110,231,183,0.95)]"
                     title={orderT("statusReady")}
                   />
                 )}

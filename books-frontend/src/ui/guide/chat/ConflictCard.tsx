@@ -48,7 +48,7 @@ export function ConflictCard() {
     >
       <div className="flex flex-col gap-3">
         <div className="flex items-start gap-2.5">
-          <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700 ring-1 ring-amber-900/10">
+          <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-accent-100 text-accent-700 ring-1 ring-accent-900/10">
             <ArrowLeftRight className="size-3.5" aria-hidden />
           </span>
           <div className="flex min-w-0 flex-col gap-0.5">

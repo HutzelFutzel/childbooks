@@ -50,9 +50,9 @@ const SOURCE_OPTIONS: { value: LegalSource; label: string }[] = [
 ];
 
 const NEED_STYLE: Record<LegalNeed, string> = {
-  required: "bg-red-50 text-red-700 ring-red-100",
-  conditional: "bg-amber-50 text-amber-700 ring-amber-100",
-  recommended: "bg-sky-50 text-sky-700 ring-sky-100",
+  required: "bg-danger-50 text-danger-700 ring-danger-100",
+  conditional: "bg-accent-50 text-accent-700 ring-accent-100",
+  recommended: "bg-info-50 text-info-700 ring-info-100",
 };
 
 type Status = { label: string; className: string };
@@ -61,7 +61,7 @@ type Status = { label: string; className: string };
 function statusOf(config: LegalConfig, link: LegalLink | undefined): Status {
   if (!link) return { label: "Not added", className: "bg-ink-100 text-ink-500" };
   if (!isLegalLinkPublished(config, link)) {
-    const warn = "bg-amber-50 text-amber-700";
+    const warn = "bg-accent-50 text-accent-700";
     if (link.source === "page") return { label: "Needs text", className: warn };
     if (link.source === "external") return { label: "Needs URL", className: warn };
     const parent = legalSectionParent(config, link);
@@ -75,7 +75,7 @@ function statusOf(config: LegalConfig, link: LegalLink | undefined): Status {
       className: "bg-ink-100 text-ink-600",
     };
   }
-  return { label: "Live", className: "bg-emerald-50 text-emerald-700" };
+  return { label: "Live", className: "bg-success-50 text-success-700" };
 }
 
 function StatusBadge({ status }: { status: Status }) {

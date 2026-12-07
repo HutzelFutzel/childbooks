@@ -341,9 +341,9 @@ export function CoverToolsPanel({
         </button>
       )}
       {!setupOnly && coverIllo.isStale && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2">
+        <div className="rounded-xl border border-accent-200 bg-accent-50 px-3 py-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs text-amber-800">
+            <span className="text-xs text-accent-800">
               Cast or looks changed — update when you’ve finished editing.
             </span>
             <Button
@@ -360,11 +360,11 @@ export function CoverToolsPanel({
         </div>
       )}
       {frontDrift && !optionsOnly && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 p-3">
+        <div className="rounded-xl border border-accent-200 bg-accent-50 p-3">
           <div className="flex items-start gap-2">
-            <RefreshCw className="mt-0.5 size-3.5 shrink-0 text-amber-700" />
+            <RefreshCw className="mt-0.5 size-3.5 shrink-0 text-accent-700" />
             <div className="min-w-0 flex-1 space-y-2">
-              <p className="text-[11px] leading-relaxed text-amber-800">
+              <p className="text-[11px] leading-relaxed text-accent-800">
                 Title is now <span className="font-semibold">“{frontDrift.current.title || "—"}”</span>{" "}
                 but the art still shows{" "}
                 <span className="font-semibold">“{frontDrift.baked.title || "—"}”</span>.
@@ -571,7 +571,7 @@ function CoverCreationStart({
       </div>
 
       {!hasTitle && (
-        <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+        <p className="rounded-xl border border-accent-200 bg-accent-50 px-3 py-2 text-xs text-accent-800">
           Add a title under Customize before creating the cover.
         </p>
       )}

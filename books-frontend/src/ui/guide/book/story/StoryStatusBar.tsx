@@ -41,7 +41,7 @@ export type StatusState =
 
 export function StoryStatusBar({ state }: { state: StatusState }) {
   return (
-    <footer className="relative h-[54px] shrink-0 overflow-hidden border-t border-[#efe7db] bg-[#fcf9f4]">
+    <footer className="relative h-[54px] shrink-0 overflow-hidden border-t border-paper-300 bg-paper-50">
       <AnimatePresence initial={false} mode="popLayout">
         <motion.div
           key={state.kind}
@@ -91,12 +91,12 @@ function StatusContent({ state }: { state: StatusState }) {
           <span className="flex min-w-0 items-center gap-2.5 whitespace-nowrap text-[12.5px] text-ink-500">
             <span className="tabular-nums">{t("words", { count: state.words })}</span>
             {state.readiness === "ready" ? (
-              <span className="hidden items-center gap-1 font-medium text-emerald-700 sm:inline-flex">
+              <span className="hidden items-center gap-1 font-medium text-success-700 sm:inline-flex">
                 <Check className="size-3.5" strokeWidth={3} aria-hidden />
                 {t("statusReady")}
               </span>
             ) : (
-              <span className={cn("hidden sm:inline", state.readiness === "short" ? "text-amber-700" : "text-ink-400")}>
+              <span className={cn("hidden sm:inline", state.readiness === "short" ? "text-accent-700" : "text-ink-400")}>
                 {t(state.readiness === "short" ? "statusShort" : "statusWaiting")}
               </span>
             )}
@@ -140,7 +140,7 @@ function StatusContent({ state }: { state: StatusState }) {
                   className={cn(
                     "h-1.5 w-[18px] rounded-full transition-colors duration-300",
                     state.decisions?.[view.id] === "accepted"
-                      ? "bg-emerald-600"
+                      ? "bg-success-600"
                       : state.decisions?.[view.id]
                         ? "bg-ink-400"
                         : "bg-ink-200",

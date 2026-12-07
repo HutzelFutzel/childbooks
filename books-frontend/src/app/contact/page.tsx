@@ -70,7 +70,7 @@ export default async function ContactPage() {
           <div className="space-y-4">
             <div className="rounded-3xl border border-ink-100 bg-white p-6 shadow-soft">
               <div className="flex items-start gap-3.5">
-                <div className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600 ring-1 ring-emerald-100">
+                <div className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-success-50 text-success-600 ring-1 ring-success-100">
                   <Clock className="size-5" />
                 </div>
                 <div>

@@ -131,17 +131,17 @@ export function AddressSuggestion({
   // reads as an error and checkout stays blocked behind it.
   if (validation.severity === "error") {
     return (
-      <div className="rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-3">
-        <p className="flex items-center gap-1.5 text-sm font-semibold text-rose-900">
+      <div className="rounded-xl border border-danger-300 bg-danger-50 px-3.5 py-3">
+        <p className="flex items-center gap-1.5 text-sm font-semibold text-danger-900">
           <TriangleAlert className="size-4 shrink-0" />
           We couldn&apos;t verify this address
         </p>
-        <p className="mt-0.5 text-xs leading-relaxed text-rose-800">
+        <p className="mt-0.5 text-xs leading-relaxed text-danger-800">
           Our print partner won&apos;t accept an address it can&apos;t confirm, so please double-check
           the street, city and postal code before paying.
         </p>
         {warnings.length > 0 && (
-          <ul className="mt-1.5 space-y-0.5 pl-5 text-xs text-rose-800">
+          <ul className="mt-1.5 space-y-0.5 pl-5 text-xs text-danger-800">
             {friendlyAddressWarnings(warnings, "invalid").map((line) => (
               <li key={line} className="list-disc">
                 {line}
@@ -181,7 +181,7 @@ export function AddressSuggestion({
     return (
       <div className="rounded-2xl border border-ink-200 bg-white px-3.5 py-3">
         <p className="flex items-center gap-1.5 text-sm font-semibold text-ink-800">
-          <CircleCheck className="size-4 shrink-0 text-emerald-600" />
+          <CircleCheck className="size-4 shrink-0 text-success-600" />
           Shipping address confirmed
         </p>
         <div className="mt-1.5 text-xs leading-relaxed text-ink-600">
@@ -201,20 +201,20 @@ export function AddressSuggestion({
   }
 
   return (
-    <div role="group" aria-label="Confirm your shipping address" className="rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3.5">
-      <p className="flex items-center gap-1.5 text-sm font-semibold text-amber-900">
+    <div role="group" aria-label="Confirm your shipping address" className="rounded-2xl border border-accent-300 bg-accent-50 px-4 py-3.5">
+      <p className="flex items-center gap-1.5 text-sm font-semibold text-accent-900">
         <MapPin className="size-4 shrink-0" />
         Is this the right address?
       </p>
-      <p className="mt-0.5 text-xs leading-relaxed text-amber-800">
+      <p className="mt-0.5 text-xs leading-relaxed text-accent-800">
         The delivery carrier would write it slightly differently. We recommend their version — it&apos;s
         the one their system can deliver to.
       </p>
 
-      <div className="mt-3 rounded-xl border border-emerald-200 bg-white px-3.5 py-2.5">
+      <div className="mt-3 rounded-xl border border-success-200 bg-white px-3.5 py-2.5">
         <p className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-400">
           Recommended
-          <span className="rounded-full bg-emerald-100 px-1.5 py-px text-[10px] font-medium normal-case tracking-normal text-emerald-700">
+          <span className="rounded-full bg-success-100 px-1.5 py-px text-[10px] font-medium normal-case tracking-normal text-success-700">
             Changes highlighted
           </span>
         </p>
@@ -223,7 +223,7 @@ export function AddressSuggestion({
         </div>
       </div>
 
-      <p className="mt-2 text-xs leading-relaxed text-amber-800/90">
+      <p className="mt-2 text-xs leading-relaxed text-accent-800/90">
         <span className="font-medium">You typed:</span> {formatLines(entered).join(" · ")}
       </p>
 
@@ -234,7 +234,7 @@ export function AddressSuggestion({
         <button
           type="button"
           onClick={onKeepEntered}
-          className="text-xs font-medium text-amber-900 underline decoration-amber-400 underline-offset-2 transition hover:text-amber-950"
+          className="text-xs font-medium text-accent-900 underline decoration-accent-400 underline-offset-2 transition hover:text-accent-900"
         >
           Keep what I typed
         </button>
@@ -262,7 +262,7 @@ function AddressLines({
     if (!text) return null;
     const changed = highlight && text !== other.trim();
     return changed ? (
-      <mark className="rounded bg-emerald-100 px-0.5 font-medium text-emerald-900">{text}</mark>
+      <mark className="rounded bg-success-100 px-0.5 font-medium text-success-900">{text}</mark>
     ) : (
       <span>{text}</span>
     );

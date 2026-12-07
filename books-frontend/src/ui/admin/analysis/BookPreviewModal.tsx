@@ -194,7 +194,7 @@ function Body({ book }: { book: BookPreview }) {
       </div>
 
       {book.partial && (
-        <div className="flex items-start gap-2 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-800 ring-1 ring-inset ring-amber-200">
+        <div className="flex items-start gap-2 rounded-xl bg-accent-50 px-3 py-2 text-xs text-accent-800 ring-1 ring-inset ring-accent-200">
           <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
           <span>
             This book was saved in an older version, so its pages can&apos;t be shown. The story and
@@ -348,7 +348,7 @@ export function BookPreviewModal() {
         </p>
       ) : incompatible ? (
         <div className="mx-auto flex max-w-md flex-col items-center gap-2 py-10 text-center">
-          <AlertTriangle className="size-6 text-amber-500" />
+          <AlertTriangle className="size-6 text-accent-500" />
           <p className="text-sm font-medium text-ink-800">This book can&apos;t be shown here</p>
           <p className="text-sm text-ink-500">
             It was saved in an older version that the admin viewer doesn&apos;t understand, so its
@@ -358,7 +358,7 @@ export function BookPreviewModal() {
         </div>
       ) : error ? (
         <div className="space-y-3 py-10 text-center">
-          <p className="text-sm text-red-600">{error}</p>
+          <p className="text-sm text-danger-600">{error}</p>
           {target && (
             <Button variant="secondary" size="sm" onClick={() => void openBook(target)}>
               Try again

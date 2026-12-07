@@ -61,7 +61,7 @@ export function AddressCorrectionNote({
         "flex items-start gap-2 rounded-xl border px-3 py-2 text-xs",
         keptOwn
           ? "border-ink-200 bg-ink-50 text-ink-700"
-          : "border-amber-200 bg-amber-50 text-amber-800",
+          : "border-accent-200 bg-accent-50 text-accent-800",
         className,
       )}
     >

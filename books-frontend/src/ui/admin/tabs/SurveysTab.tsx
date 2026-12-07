@@ -382,7 +382,7 @@ function SurveyList({
           >
             <div className="flex items-center gap-2">
               <span
-                className={`size-1.5 shrink-0 rounded-full ${survey.enabled ? "bg-emerald-500" : "bg-ink-300"}`}
+                className={`size-1.5 shrink-0 rounded-full ${survey.enabled ? "bg-success-500" : "bg-ink-300"}`}
               />
               <span className="truncate text-sm font-medium text-ink-800">
                 {survey.name}

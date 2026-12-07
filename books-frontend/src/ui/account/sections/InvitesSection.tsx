@@ -128,11 +128,11 @@ export function InvitesSection() {
                     {addresses.length > 1 ? `Send ${addresses.length} invitations` : "Send invitation"}
                   </Button>
                 </div>
-                {tooMany && <p className="text-xs text-rose-600">Up to {MAX_RECIPIENTS} addresses at a time, please.</p>}
+                {tooMany && <p className="text-xs text-danger-600">Up to {MAX_RECIPIENTS} addresses at a time, please.</p>}
                 {results && <SendResults results={results} />}
               </PaperCard>
             ) : (
-              <p className="rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
+              <p className="rounded-2xl bg-accent-50 px-4 py-3 text-sm text-accent-900">
                 {overview.cannotInviteReason ?? "Invitations aren't available for your account yet."}
               </p>
             )}
@@ -141,7 +141,7 @@ export function InvitesSection() {
           <SheetSection title="Or share your link">
             <PaperCard spine="accent" className="p-5">
               <p className="text-sm text-ink-500">Paste it anywhere — the reward follows the link.</p>
-              <div className="mt-3 flex items-center gap-2 rounded-xl bg-[#f6f1e8] p-1.5 pl-3.5 ring-1 ring-[#ece4d6]">
+              <div className="mt-3 flex items-center gap-2 rounded-xl bg-paper-200 p-1.5 pl-3.5 ring-1 ring-paper-400">
                 <Link2 className="size-4 shrink-0 text-ink-400" />
                 <span className="min-w-0 flex-1 truncate font-mono text-xs text-ink-700">{overview.shareUrl}</span>
                 <button
@@ -149,7 +149,7 @@ export function InvitesSection() {
                   onClick={copyLink}
                   className={cn(
                     "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition outline-none focus-visible:ring-2 focus-visible:ring-brand-400/50",
-                    copied ? "bg-emerald-600 text-white" : "bg-white text-ink-800 shadow-sm hover:bg-ink-50",
+                    copied ? "bg-success-600 text-white" : "bg-white text-ink-800 shadow-sm hover:bg-ink-50",
                   )}
                   aria-live="polite"
                 >
@@ -257,9 +257,9 @@ function SendResults({ results }: { results: SendResult[] }) {
         return (
           <li key={`${r.email}_${r.outcome}`} className="flex items-center gap-2 text-xs">
             {copy.tone === "ok" ? (
-              <Check className="size-3.5 shrink-0 text-emerald-600" />
+              <Check className="size-3.5 shrink-0 text-success-600" />
             ) : (
-              <X className={cn("size-3.5 shrink-0", copy.tone === "bad" ? "text-rose-500" : "text-amber-500")} />
+              <X className={cn("size-3.5 shrink-0", copy.tone === "bad" ? "text-danger-500" : "text-accent-500")} />
             )}
             <span className="truncate font-medium text-ink-700">{r.email}</span>
             <span className="text-ink-500">— {copy.text}</span>
@@ -306,13 +306,13 @@ function InvitationRow({ invitation }: { invitation: InvitationView }) {
               key={s.label}
               className={cn(
                 "flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium",
-                s.done ? "bg-emerald-50 text-emerald-800" : "bg-ink-50 text-ink-500",
+                s.done ? "bg-success-50 text-success-800" : "bg-ink-50 text-ink-500",
               )}
             >
               <span
                 className={cn(
                   "flex size-4 shrink-0 items-center justify-center rounded-full",
-                  s.done ? "bg-emerald-500 text-white" : "border border-dashed border-ink-300",
+                  s.done ? "bg-success-500 text-white" : "border border-dashed border-ink-300",
                 )}
               >
                 {s.done && <Check className="size-2.5" />}

@@ -302,10 +302,10 @@ function MenuItem({
       onClick={onClick}
       className={cn(
         "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors",
-        danger ? "text-red-600 hover:bg-red-50" : "hover:bg-ink-50 hover:text-ink-900",
+        danger ? "text-danger-600 hover:bg-danger-50" : "hover:bg-ink-50 hover:text-ink-900",
       )}
     >
-      <Icon className={cn("size-4", danger ? "text-red-500" : "text-ink-400")} />
+      <Icon className={cn("size-4", danger ? "text-danger-500" : "text-ink-400")} />
       {children}
     </button>
   );
@@ -315,15 +315,15 @@ function StatusDot({ status }: { status: LibraryStatus }) {
   if (status === "drawing") {
     return (
       <span aria-hidden className="relative flex size-2">
-        <span className="absolute inset-0 animate-ping rounded-full bg-violet-400/70" />
-        <span className="relative size-2 rounded-full bg-violet-500" />
+        <span className="absolute inset-0 animate-ping rounded-full bg-magic-400/70" />
+        <span className="relative size-2 rounded-full bg-magic-500" />
       </span>
     );
   }
   return (
     <span
       aria-hidden
-      className={cn("size-2 rounded-full", status === "illustrated" ? "bg-emerald-500" : "bg-amber-400")}
+      className={cn("size-2 rounded-full", status === "illustrated" ? "bg-success-500" : "bg-accent-400")}
     />
   );
 }

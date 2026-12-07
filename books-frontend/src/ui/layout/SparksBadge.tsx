@@ -890,12 +890,12 @@ function GiftsAndInvites({ open }: { open: boolean }) {
         (usableRewards.length > 0 || pendingRewards.length > 0) && (
           <div className="space-y-1.5">
             {usableRewards.map((r) => (
-              <div key={r.id} className="rounded-2xl bg-emerald-50 px-4 py-2.5 text-xs text-emerald-800">
+              <div key={r.id} className="rounded-2xl bg-success-50 px-4 py-2.5 text-xs text-success-800">
                 <span className="font-semibold">{r.summary}</span>
                 {r.expiresAt ? (
-                  <span className="text-emerald-700"> · use by {new Date(r.expiresAt).toLocaleDateString()}</span>
+                  <span className="text-success-700"> · use by {new Date(r.expiresAt).toLocaleDateString()}</span>
                 ) : null}
-                <span className="block text-emerald-700">Applies automatically at checkout.</span>
+                <span className="block text-success-700">Applies automatically at checkout.</span>
               </div>
             ))}
             {pendingRewards.map((r) => (
@@ -920,7 +920,7 @@ function GiftsAndInvites({ open }: { open: boolean }) {
                   <span
                     className={cn(
                       "rounded-full px-2 py-0.5 text-[11px] font-medium",
-                      g.status === "claimed" ? "bg-emerald-50 text-emerald-700" : "bg-accent-50 text-accent-800",
+                      g.status === "claimed" ? "bg-success-50 text-success-700" : "bg-accent-50 text-accent-800",
                     )}
                   >
                     {g.status === "claimed" ? "Redeemed" : "Not redeemed yet"}

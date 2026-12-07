@@ -83,7 +83,7 @@ export function WithdrawalControl({ payment }: { payment: UserPaymentRecord }) {
         })}
       </p>
       {error && (
-        <p role="alert" className="text-rose-600">
+        <p role="alert" className="text-danger-600">
           {error}
         </p>
       )}

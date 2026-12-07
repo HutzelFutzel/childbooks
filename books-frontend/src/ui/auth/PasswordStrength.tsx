@@ -16,11 +16,11 @@ export function scorePassword(pw: string): number {
 }
 
 const META: Record<number, { label: string; color: string }> = {
-  0: { label: "Too short", color: "bg-red-400" },
-  1: { label: "Weak", color: "bg-red-400" },
-  2: { label: "Fair", color: "bg-amber-400" },
-  3: { label: "Good", color: "bg-lime-500" },
-  4: { label: "Strong", color: "bg-emerald-500" },
+  0: { label: "Too short", color: "bg-danger-400" },
+  1: { label: "Weak", color: "bg-danger-400" },
+  2: { label: "Fair", color: "bg-accent-400" },
+  3: { label: "Good", color: "bg-success-400" },
+  4: { label: "Strong", color: "bg-success-500" },
 };
 
 export function PasswordStrength({ password }: { password: string }) {
@@ -44,7 +44,7 @@ export function PasswordStrength({ password }: { password: string }) {
       <p
         className={cn(
           "text-xs",
-          score <= 1 ? "text-red-600" : score === 2 ? "text-amber-600" : "text-ink-500",
+          score <= 1 ? "text-danger-600" : score === 2 ? "text-accent-600" : "text-ink-500",
         )}
       >
         Password strength: {label}

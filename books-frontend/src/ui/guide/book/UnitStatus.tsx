@@ -180,7 +180,7 @@ export function UnitStatus({
             working
               ? "bg-white/95 text-magic-700 ring-1 ring-magic-300/80"
               : failed
-                ? "bg-white/95 text-amber-800 ring-1 ring-amber-300"
+                ? "bg-white/95 text-accent-800 ring-1 ring-accent-300"
                 : "bg-white/95 text-ink-600 ring-1 ring-ink-200",
           )}
         >
@@ -192,7 +192,7 @@ export function UnitStatus({
               <span className="relative size-2 rounded-full bg-magic-500" />
             </span>
           ) : failed ? (
-            <AlertTriangle className="size-3 shrink-0 text-amber-600" aria-hidden />
+            <AlertTriangle className="size-3 shrink-0 text-accent-600" aria-hidden />
           ) : (
             <Clock className="size-3 shrink-0 text-ink-400" aria-hidden />
           )}

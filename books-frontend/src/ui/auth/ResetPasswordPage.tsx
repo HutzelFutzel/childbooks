@@ -101,7 +101,7 @@ function ResetPasswordBody() {
           <>
             <div
               role="alert"
-              className="mt-4 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700"
+              className="mt-4 flex items-start gap-2 rounded-xl border border-danger-200 bg-danger-50 px-3 py-2.5 text-sm text-danger-700"
             >
               <AlertCircle className="mt-0.5 size-4 shrink-0" />
               <span>{phase.error ? errorText(phase.error) : t("page.missingCode")}</span>
@@ -125,7 +125,7 @@ function ResetPasswordBody() {
             {error && (
               <div
                 role="alert"
-                className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700"
+                className="flex items-start gap-2 rounded-xl border border-danger-200 bg-danger-50 px-3 py-2.5 text-sm text-danger-700"
               >
                 <AlertCircle className="mt-0.5 size-4 shrink-0" />
                 <span>{error}</span>

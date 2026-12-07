@@ -115,7 +115,7 @@ export function LibrarySkeleton({ columns }: { columns: number }) {
               style={{ gridColumn: j + 1, gridRow: 1, paddingBottom: SHELF_STAND, paddingInline: "calc(var(--lib-gap) / 2)" }}
             >
               <div
-                className="mx-auto aspect-square animate-pulse rounded-[3px_5px_5px_3px] bg-[#efe5d3] shadow-[0_1px_1px_rgba(44,23,7,0.2),3px_8px_14px_-4px_rgba(44,23,7,0.18)]"
+                className="mx-auto aspect-square animate-pulse rounded-[3px_5px_5px_3px] bg-paper-400 shadow-[0_1px_1px_rgba(44,23,7,0.2),3px_8px_14px_-4px_rgba(44,23,7,0.18)]"
                 style={{ width: bookWidth("square"), animationDelay: `${j * 120}ms` }}
               />
             </div>
