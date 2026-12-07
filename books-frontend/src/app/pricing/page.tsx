@@ -90,7 +90,7 @@ export default async function PricingPage({
   // The answer, first, in one paragraph. Written from live numbers so it is
   // always true; this is the sentence a search snippet or an assistant quotes.
   const answer = [
-    "Creating and previewing your personalised picture book is free — no account or card needed.",
+    "Creating and previewing your personalized picture book is free — no account or card needed.",
     cheapest
       ? `A printed ${cheapest.label} starts at ${formatMoney(cheapest.price, currency)}${
           hardcover && hardcover !== cheapest ? `, a hardcover at ${formatMoney(hardcover.price, currency)}` : ""
