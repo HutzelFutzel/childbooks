@@ -32,7 +32,7 @@ const TINTS: Record<ContactTopicId, string> = {
   order: "bg-brand-100 text-brand-700",
   billing: "bg-accent-100 text-accent-800",
   bug: "bg-ink-100 text-ink-700",
-  privacy: "bg-success-100 text-success-800",
+  privacy: "bg-accent-50 text-accent-700",
   press: "bg-brand-50 text-brand-600",
   other: "bg-paper-300 text-ink-700",
 };

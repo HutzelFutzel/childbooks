@@ -27,7 +27,7 @@ export const TOPIC_HELP: Record<ContactTopicId, TopicHelp> = {
     answers: [
       {
         q: "My book arrived damaged or misprinted",
-        a: "Send us a photo with your order number. If there's a print defect or shipping damage, we'll reprint and reship it at no cost or refund you.",
+        a: "Send us a photo and your order number, and we'll work out the right fix with you.",
       },
       {
         q: "What do print formats and shipping cost?",

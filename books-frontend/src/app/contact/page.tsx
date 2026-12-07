@@ -5,7 +5,7 @@ import "@fontsource/caveat/500.css";
 import "@fontsource/caveat/600.css";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, Clock, HeartHandshake, Mail, ShieldCheck } from "lucide-react";
+import { ArrowRight, Clock, HeartHandshake, Mail } from "lucide-react";
 import { getBrandingConfig } from "../../server/branding";
 import { getLegalConfig } from "../../server/legal";
 import { getSeoConfig } from "../../server/seo";
@@ -31,7 +31,7 @@ import { ContactMascot } from "../../ui/contact/ContactMascot";
  * (`?topic=order`). The in-app `ContactDialog` stays for quick help from inside
  * the product; both share `ContactForm`.
  *
- * Reply-time and guarantee facts are plain server-rendered text so search and
+ * Reply-time facts are plain server-rendered text so search and
  * AI answer engines can quote them.
  */
 export const revalidate = 60;
@@ -117,7 +117,6 @@ export default async function ContactPage() {
                 {[
                   { icon: HeartHandshake, label: "Real humans, no bots" },
                   { icon: Clock, label: "Replies within 24h" },
-                  { icon: ShieldCheck, label: "Print happiness guarantee" },
                 ].map(({ icon: Icon, label }) => (
                   <li
                     data-rise
@@ -134,7 +133,7 @@ export default async function ContactPage() {
             {/* Hero art: Hugo at the post */}
             <div aria-hidden className="relative mx-auto h-80 w-full max-w-sm sm:h-[22rem]">
               <div className="absolute inset-x-4 bottom-6 top-10 rounded-[3rem] bg-gradient-to-br from-brand-50 via-accent-50 to-paper-200" />
-              <BotanicalSprig className="absolute bottom-4 left-0 h-32 text-success-600/70" />
+              <BotanicalSprig className="absolute bottom-4 left-0 h-32 text-accent-600/70" />
               <BotanicalSprig flip className="absolute bottom-10 right-0 h-24 text-brand-400/70" />
 
               {/* Floating envelope */}
@@ -184,9 +183,9 @@ export default async function ContactPage() {
               </h2>
             </div>
 
-            <div data-reveal className="mt-12 grid gap-6 lg:grid-cols-3">
+            <div data-reveal className="mt-12 grid gap-6 lg:grid-cols-2">
               <div data-reveal-item className="rounded-3xl border border-ink-900/[0.07] bg-white p-7 shadow-soft">
-                <span className="flex size-12 items-center justify-center rounded-2xl bg-success-50 text-success-700 ring-1 ring-success-100">
+                <span className="flex size-12 items-center justify-center rounded-2xl bg-brand-50 text-brand-600 ring-1 ring-brand-100">
                   <Clock className="size-6" strokeWidth={1.75} />
                 </span>
                 <h3 className="mt-5 font-display text-xl font-semibold text-ink-900">Friendly human replies</h3>
@@ -200,17 +199,6 @@ export default async function ContactPage() {
                     {email}
                   </a>
                 )}
-              </div>
-
-              <div data-reveal-item className="rounded-3xl border border-ink-900/[0.07] bg-white p-7 shadow-soft">
-                <span className="flex size-12 items-center justify-center rounded-2xl bg-brand-50 text-brand-600 ring-1 ring-brand-100">
-                  <ShieldCheck className="size-6" strokeWidth={1.75} />
-                </span>
-                <h3 className="mt-5 font-display text-xl font-semibold text-ink-900">Print happiness guarantee</h3>
-                <p className="mt-2 text-[15px] leading-relaxed text-ink-600">
-                  If your hardcover or paperback arrives with a print defect or shipping damage,
-                  we&apos;ll reprint and reship it at no cost, or refund you promptly.
-                </p>
               </div>
 
               <div data-reveal-item className="rounded-3xl border border-ink-900/[0.07] bg-paper-50 p-7">

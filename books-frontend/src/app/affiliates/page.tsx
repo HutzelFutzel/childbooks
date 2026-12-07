@@ -123,7 +123,7 @@ export default async function AffiliatesPage() {
               <ul className="mt-10 flex flex-wrap gap-x-6 gap-y-2.5">
                 {PROGRAM_FACTS.map((fact) => (
                   <li data-rise key={fact} className="flex items-center gap-2 text-sm font-medium text-ink-700">
-                    <span className="flex size-5 items-center justify-center rounded-full bg-success-100 text-success-700">
+                    <span className="flex size-5 items-center justify-center rounded-full bg-brand-100 text-brand-600">
                       <Check className="size-3" strokeWidth={3} />
                     </span>
                     {fact}
@@ -135,7 +135,7 @@ export default async function AffiliatesPage() {
             {/* Hero art: your link becomes a family's book */}
             <div aria-hidden className="relative mx-auto h-[23rem] w-full max-w-md sm:h-[26rem]">
               <div className="absolute inset-6 rounded-[3rem] bg-gradient-to-br from-accent-100 via-brand-50 to-paper-200" />
-              <BotanicalSprig className="absolute -left-2 bottom-6 h-36 text-success-600/70" />
+              <BotanicalSprig className="absolute -left-2 bottom-6 h-36 text-accent-600/70" />
               <BotanicalSprig flip className="absolute -right-1 top-2 h-28 text-brand-400/70" />
 
               {/* Link card */}
@@ -217,12 +217,12 @@ export default async function AffiliatesPage() {
               </div>
 
               <div className="grid gap-5 sm:grid-cols-2">
-                <div data-reveal-item className="rounded-3xl border border-success-200 bg-success-50/60 p-7">
-                  <h3 className="font-display text-lg font-semibold text-success-800">A great fit</h3>
+                <div data-reveal-item className="rounded-3xl border border-brand-200 bg-brand-50 p-7 shadow-soft">
+                  <h3 className="font-display text-lg font-semibold text-brand-700">A great fit</h3>
                   <ul className="mt-4 space-y-3">
                     {GOOD_FIT.map((item) => (
                       <li key={item} className="flex gap-3 text-[15px] leading-snug text-ink-700">
-                        <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-success-500 text-white">
+                        <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-brand-500 text-white">
                           <Check className="size-3" strokeWidth={3} />
                         </span>
                         {item}
