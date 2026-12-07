@@ -106,7 +106,7 @@ import {
   simulateCampaign,
   voidRedemption,
 } from "./campaigns";
-import { surveyReport, surveyReports } from "./surveys/report";
+import { surveyCsv, surveyReport, surveyReports, type ReportFilter } from "./surveys/report";
 import {
   normalizeCampaignsConfig,
   type CampaignTrigger,
@@ -2593,15 +2593,45 @@ export function registerAdminRoutes(app: Express): void {
    * and the analysis tab shows them together; a per-survey round trip would just
    * re-scan the same cached payment table each time.
    */
+  // `?country=DE` (or `??` for unknown) and `?days=90` narrow every report the
+  // same way, so the headline numbers and the charts describe the same people.
+  const reportFilter = (req: Request): ReportFilter => {
+    const country = typeof req.query.country === "string" ? req.query.country.trim() : "";
+    const days = Number(req.query.days);
+    return {
+      country: /^([A-Za-z]{2}|\?\?)$/.test(country) ? country.toUpperCase() : null,
+      days: Number.isFinite(days) && days > 0 ? Math.min(3650, Math.round(days)) : null,
+    };
+  };
+
   app.get("/admin/surveys/report", async (req: Request, res: Response) => {
     try {
       const id = typeof req.query.surveyId === "string" ? req.query.surveyId : "";
+      const filter = reportFilter(req);
       if (id) {
-        const report = await surveyReport(id);
+        const report = await surveyReport(id, filter);
         res.json({ reports: report ? [report] : [] });
         return;
       }
-      res.json({ reports: await surveyReports() });
+      res.json({ reports: await surveyReports(filter) });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  app.get("/admin/surveys/export", async (req: Request, res: Response) => {
+    try {
+      const id = typeof req.query.surveyId === "string" ? req.query.surveyId : "";
+      const csv = id ? await surveyCsv(id, reportFilter(req)) : null;
+      if (csv === null) {
+        res.status(404).json({ error: { message: "No such survey." } });
+        return;
+      }
+      const name = `survey-${id.replace(/[^A-Za-z0-9_-]/g, "_")}-${new Date().toISOString().slice(0, 10)}.csv`;
+      res.setHeader("Content-Type", "text/csv; charset=utf-8");
+      res.setHeader("Content-Disposition", `attachment; filename="${name}"`);
+      res.setHeader("Cache-Control", "no-store");
+      res.send(csv);
     } catch (err) {
       handleError(res, err);
     }

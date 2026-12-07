@@ -38,6 +38,7 @@ import { z } from "zod";
 import type { AuthedRequest } from "../auth";
 import {
   SURVEY_TRIGGERS,
+  localizeSurvey,
   pickSurvey,
   prepareSurvey,
   resolvePresentation,
@@ -73,6 +74,7 @@ const ITEM_TYPES = ["print", "ebook", "pack", "plan"] as const;
 
 const contextSchema = z.object({
   trigger: z.enum(SURVEY_TRIGGERS).optional(),
+  locale: z.string().max(12).optional(),
   itemType: z.enum(ITEM_TYPES).optional(),
   productId: z.string().max(120).optional(),
   projectId: z.string().max(120).optional(),
@@ -119,6 +121,9 @@ export function registerSurveyRoutes(app: Express): void {
       const uid = req.uid!;
       const hint = contextFrom(req.query);
       const trigger = parseTrigger(req.query.trigger);
+      // The language the card is read in. Only text changes with it — ids and
+      // options don't — so answers in any language land in the same report.
+      const locale = typeof req.query.locale === "string" ? req.query.locale.slice(0, 12) : null;
       const config = await getSurveysConfig();
       if (!config.enabled) {
         res.json({ survey: null });
@@ -151,7 +156,10 @@ export function registerSurveyRoutes(app: Express): void {
       const pending = forThisPurchase.find((row) => row.status === "asked");
       if (pending) {
         const survey = resumeSurvey(config.surveys, pending, uid);
-        res.json({ survey, askNumber: pending.askNumber });
+        res.json({
+          survey: survey ? localizeSurvey(survey, locale) : null,
+          askNumber: pending.askNumber,
+        });
         return;
       }
 
@@ -160,6 +168,7 @@ export function registerSurveyRoutes(app: Express): void {
         uid,
         trigger,
         accountCreatedAt: facts.createdAt,
+        country: facts.country,
         itemType: hint.itemType,
         purchaseCount: facts.purchaseCount,
         history: history.entries,
@@ -193,7 +202,10 @@ export function registerSurveyRoutes(app: Express): void {
         },
       });
 
-      res.json({ survey: prompt.survey, askNumber: prompt.askNumber });
+      res.json({
+        survey: localizeSurvey(prompt.survey, locale),
+        askNumber: prompt.askNumber,
+      });
     } catch (err) {
       console.warn("[surveys] pick failed", err);
       res.json({ survey: null });
@@ -307,7 +319,8 @@ export function registerSurveyRoutes(app: Express): void {
           });
         }
 
-        res.json({ ok: true, thanks: survey.thanks || "Thank you." });
+        const thanks = localizeSurvey(configured, hint.locale).thanks;
+        res.json({ ok: true, thanks: thanks || "Thank you." });
       } catch (err) {
         console.warn("[surveys] submit failed", err);
         // A customer who answered honestly and lost the answers to a Firestore blip
@@ -455,8 +468,9 @@ function parseTrigger(value: unknown): SurveyTrigger {
     : "purchase";
 }
 
-function contextFrom(raw: Record<string, unknown>): ContextHint {
+function contextFrom(raw: Record<string, unknown>): ContextHint & { locale: string | null } {
   return {
+    locale: str(raw.locale),
     itemType: parseItemType(raw.itemType),
     productId: str(raw.productId),
     projectId: str(raw.projectId),

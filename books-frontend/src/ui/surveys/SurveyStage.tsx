@@ -6,14 +6,22 @@
  * hand it a controller and get the right card, or the quiet line a skip leaves.
  */
 import type { SurveyController } from "./controller";
-import { useSurveyT } from "./copy";
+import { surveyT, useSurveyT } from "./copy";
 import { SkippedLine } from "./chrome";
 import { DeckSurvey } from "./designs/DeckSurvey";
 import { StorySurvey } from "./designs/StorySurvey";
 import { SparksSurvey } from "./designs/SparksSurvey";
 
-export function SurveyStage({ c }: { c: SurveyController }) {
-  const t = useSurveyT();
+export function SurveyStage({
+  c,
+  locale,
+}: {
+  c: SurveyController;
+  /** Force the card's own wording into a language — the admin preview's switch. */
+  locale?: string;
+}) {
+  const browserT = useSurveyT();
+  const t = locale ? surveyT(locale) : browserT;
   if (c.phase === "gone") return null;
   if (c.phase === "skipped") return <SkippedLine c={c} t={t} />;
   switch (c.presentation) {

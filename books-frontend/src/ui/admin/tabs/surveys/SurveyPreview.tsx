@@ -14,6 +14,8 @@ import { RotateCcw } from "lucide-react";
 import {
   SURVEY_PRESENTATIONS,
   SURVEY_PRESENTATION_LABELS,
+  SURVEY_TRANSLATION_LOCALES,
+  localizeSurvey,
   prepareSurvey,
   type Survey,
   type SurveyPresentation,
@@ -23,6 +25,7 @@ import { cn } from "../../../lib/cn";
 import { usePreviewSurvey } from "../../../surveys/controller";
 import { SurveyStage } from "../../../surveys/SurveyStage";
 import { Section } from "../products/parts";
+import { localeName } from "./TranslationsSection";
 
 const SAMPLE_REWARD = "Get 20 Sparks";
 
@@ -32,6 +35,7 @@ export function SurveyPreview({ survey }: { survey: Survey }) {
   );
   const [later, setLater] = useState(false);
   const [reward, setReward] = useState(false);
+  const [locale, setLocale] = useState("en");
   const [run, setRun] = useState(0);
 
   // Follow the editor when the survey's own design changes.
@@ -48,8 +52,9 @@ export function SurveyPreview({ survey }: { survey: Survey }) {
       later ? 2 : 1,
       later ? survey.questions.filter((q) => q.askOnce).map((q) => q.id) : [],
     );
-    return { ...prepared, presentation: design };
-  }, [survey, later, design]);
+    // Exactly what the server would send a customer reading this language.
+    return { ...localizeSurvey(prepared, locale), presentation: design };
+  }, [survey, later, design, locale]);
 
   const replay = () => setRun((n) => n + 1);
   const canRepeat = survey.trigger === "purchase" && survey.maxAsks > 1;
@@ -90,6 +95,29 @@ export function SurveyPreview({ survey }: { survey: Survey }) {
           <Toggle checked={later} onChange={(v) => { setLater(v); replay(); }} label="Later ask" />
         )}
         <Toggle checked={reward} onChange={(v) => { setReward(v); replay(); }} label="With a reward" />
+        {SURVEY_TRANSLATION_LOCALES.length > 0 && (
+          <div role="tablist" aria-label="Language" className="inline-flex rounded-lg bg-ink-50 p-0.5 ring-1 ring-ink-100 ring-inset">
+            {["en", ...SURVEY_TRANSLATION_LOCALES].map((l) => (
+              <button
+                key={l}
+                type="button"
+                role="tab"
+                aria-selected={locale === l}
+                onClick={() => {
+                  setLocale(l);
+                  replay();
+                }}
+                className={cn(
+                  "rounded-md px-2 py-1 text-xs font-medium uppercase transition",
+                  locale === l ? "bg-white text-ink-900 shadow-sm" : "text-ink-500 hover:text-ink-800",
+                )}
+                title={localeName(l)}
+              >
+                {l}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {shown.questions.length === 0 ? (
@@ -100,11 +128,11 @@ export function SurveyPreview({ survey }: { survey: Survey }) {
         </p>
       ) : survey.trigger === "signup" ? (
         <LibraryFrame>
-          <PreviewCard key={`${run}-${design}`} survey={shown} design={design} reward={reward} askNumber={later ? 2 : 1} />
+          <PreviewCard key={`${run}-${design}-${locale}`} survey={shown} design={design} reward={reward} askNumber={later ? 2 : 1} locale={locale} />
         </LibraryFrame>
       ) : (
         <ConfirmationFrame>
-          <PreviewCard key={`${run}-${design}`} survey={shown} design={design} reward={reward} askNumber={later ? 2 : 1} />
+          <PreviewCard key={`${run}-${design}-${locale}`} survey={shown} design={design} reward={reward} askNumber={later ? 2 : 1} locale={locale} />
         </ConfirmationFrame>
       )}
     </Section>
@@ -116,11 +144,13 @@ function PreviewCard({
   design,
   reward,
   askNumber,
+  locale,
 }: {
   survey: Survey;
   design: SurveyPresentation;
   reward: boolean;
   askNumber: number;
+  locale: string;
 }) {
   const c = usePreviewSurvey(survey, design, { reward: reward ? SAMPLE_REWARD : null, askNumber });
   if (c.phase === "gone") {
@@ -133,7 +163,7 @@ function PreviewCard({
       </p>
     );
   }
-  return <SurveyStage c={c} />;
+  return <SurveyStage c={c} locale={locale} />;
 }
 
 /** A sketch of the order confirmation the purchase card sits under. */

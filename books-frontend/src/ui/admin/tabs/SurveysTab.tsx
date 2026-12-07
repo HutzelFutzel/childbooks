@@ -59,6 +59,7 @@ import {
   estimateSeconds,
   isChoiceQuestion,
   normalizeSurveysConfig,
+  countryName,
   MAX_SIGNUP_WINDOW_DAYS,
   ROTATE_HINT,
   ROTATE_LABEL,
@@ -87,6 +88,7 @@ import {
 } from "./products/parts";
 import { Chips, SwitchField } from "./campaigns/parts";
 import { SurveyPreview } from "./surveys/SurveyPreview";
+import { TranslationsSection } from "./surveys/TranslationsSection";
 import { cn } from "../../lib/cn";
 
 const KIND_OPTIONS = QUESTION_KINDS.map((value) => ({
@@ -117,6 +119,8 @@ const ROLE_OPTIONS = [
 export function SurveysTab() {
   const readOnly = useReadOnly();
   const load = useAppConfigStore((s) => s.loadSurveysConfig);
+  const loadMarkets = useAppConfigStore((s) => s.loadMarketsConfig);
+  const [markets, setMarkets] = useState<string[]>([]);
   const save = useAppConfigStore((s) => s.saveSurveysConfig);
   const campaigns = useAppConfigStore((s) => s.campaigns);
   const setMarketingTab = useAdminTab((s) => s.setMarketingTab);
@@ -144,6 +148,20 @@ export function SurveysTab() {
       live = false;
     };
   }, [load]);
+
+  // The country picker offers the markets you sell in. Best-effort: without them
+  // the picker still shows whatever a survey already targets.
+  useEffect(() => {
+    let live = true;
+    void loadMarkets()
+      .then((cfg) => {
+        if (live) setMarkets(cfg.markets.filter((m) => m.enabled).map((m) => m.country.toUpperCase()));
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [loadMarkets]);
 
   if (!draft) return <p className="text-sm text-ink-400">Loading surveys…</p>;
 
@@ -184,6 +202,8 @@ export function SurveysTab() {
     copy.trigger = source.trigger;
     copy.presentation = source.presentation;
     copy.signupWindowDays = source.signupWindowDays;
+    copy.countries = [...source.countries];
+    copy.translations = JSON.parse(JSON.stringify(source.translations));
     copy.intro = source.intro;
     copy.introRepeat = source.introRepeat;
     copy.thanks = source.thanks;
@@ -372,6 +392,7 @@ export function SurveysTab() {
           {selected ? (
             <SurveyEditor
               survey={selected}
+              markets={markets}
               onChange={(patch) => setSurvey(selected.id, patch)}
               onDuplicate={() => duplicateSurvey(selected)}
               onRemove={() => removeSurvey(selected)}
@@ -614,11 +635,13 @@ function DesignGlyph({
 
 function SurveyEditor({
   survey,
+  markets,
   onChange,
   onDuplicate,
   onRemove,
 }: {
   survey: Survey;
+  markets: string[];
   onChange: (patch: Partial<Survey>) => void;
   onDuplicate: () => void;
   onRemove: () => void;
@@ -765,6 +788,26 @@ function SurveyEditor({
           </Field>
         )}
 
+        <Field
+          label="Where"
+          hint={
+            survey.countries.length === 0
+              ? "Every country. Pick some to ask this survey only there — e.g. one question set for Germany and another for the US. Accounts with no country on file aren't asked a country-limited survey."
+              : `Only accounts in ${survey.countries.map(countryName).join(", ")}. Accounts with no country on file aren't asked.`
+          }
+        >
+          <Chips
+            options={[...new Set([...markets, ...survey.countries])].map((c) => ({
+              value: c,
+              label: `${flag(c)} ${countryName(c)}`,
+            }))}
+            selected={survey.countries}
+            onChange={(next) => onChange({ countries: next })}
+            allowEmpty
+            emptyHint="Everywhere."
+          />
+        </Field>
+
         <Disclosure label="Who gets asked">
           <Grid cols={2}>
             {survey.trigger === "signup" && (
@@ -906,6 +949,8 @@ function SurveyEditor({
           </div>
         )}
       </Section>
+
+      <TranslationsSection survey={survey} onChange={onChange} />
     </div>
   );
 }
@@ -935,6 +980,14 @@ function QuestionEditor({
         o.id === id ? { ...o, ...patch } : o,
       ),
     });
+
+  const moveOption = (index: number, delta: number) => {
+    const next = [...question.options];
+    const target = index + delta;
+    if (target < 0 || target >= next.length) return;
+    [next[index], next[target]] = [next[target], next[index]];
+    onChange({ options: next });
+  };
 
   return (
     <div className="space-y-2.5 rounded-lg bg-white p-3 ring-1 ring-inset ring-ink-100">
@@ -1028,8 +1081,32 @@ function QuestionEditor({
           <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-500">
             Options
           </div>
-          {question.options.map((option) => (
+          {question.options.map((option, optionIndex) => (
             <div key={option.id} className="flex items-center gap-1.5">
+              {/* Order is what the customer reads, top to bottom. The ids don't
+                  move, so reordering never splits a column in the report. */}
+              {!readOnly && question.options.length > 1 && (
+                <div className="flex shrink-0 flex-col">
+                  <button
+                    type="button"
+                    aria-label={`Move “${option.label || "option"}” up`}
+                    disabled={optionIndex === 0}
+                    onClick={() => moveOption(optionIndex, -1)}
+                    className="rounded p-0.5 text-ink-300 hover:bg-ink-100 hover:text-ink-700 disabled:opacity-30"
+                  >
+                    <ArrowUp className="size-3" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Move “${option.label || "option"}” down`}
+                    disabled={optionIndex === question.options.length - 1}
+                    onClick={() => moveOption(optionIndex, 1)}
+                    className="rounded p-0.5 text-ink-300 hover:bg-ink-100 hover:text-ink-700 disabled:opacity-30"
+                  >
+                    <ArrowDown className="size-3" />
+                  </button>
+                </div>
+              )}
               <Input
                 value={option.label}
                 placeholder="A birthday"
@@ -1162,4 +1239,10 @@ function QuestionEditor({
       )}
     </div>
   );
+}
+
+/** 🇩🇪 from "DE" — regional indicator letters. */
+function flag(code: string): string {
+  if (!/^[A-Z]{2}$/.test(code)) return "";
+  return String.fromCodePoint(...[...code].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65));
 }

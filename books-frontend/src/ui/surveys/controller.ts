@@ -28,6 +28,7 @@ import {
   submitSurvey,
   type SurveyContext,
 } from "../../platform/surveys";
+import { useSurveyLocale } from "./copy";
 
 export type SurveyPhase = "asking" | "skipped" | "gone";
 
@@ -114,6 +115,10 @@ export function useLiveSurvey({
   /** Called when the server had nothing for this person — lets a host stop asking. */
   onNothingToAsk?: () => void;
 }): SurveyController | null {
+  // The question text comes back in this language; ids and options never change
+  // with it, so answers in every language count together.
+  const locale = useSurveyLocale();
+  context = { ...context, locale };
   const [survey, setSurvey] = useState<Survey | null>(null);
   const [askNumber, setAskNumber] = useState(1);
   const [thanks, setThanks] = useState<string | null>(null);

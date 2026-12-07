@@ -32,6 +32,8 @@ export type {
 export interface SurveyContext {
   /** Absent means `purchase`. */
   trigger?: SurveyTrigger;
+  /** The customer's language; the server sends the questions translated into it. */
+  locale?: string;
   itemType?: SurveyItemType;
   productId?: string;
   projectId?: string;

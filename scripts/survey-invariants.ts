@@ -72,6 +72,11 @@ import {
   pickSurveyVerbose,
   prepareSurvey,
   resolvePresentation,
+  localizeSurvey,
+  translatableFields,
+  translationCoverage,
+  buildFindings,
+  MIN_RESPONDENTS_FOR_FINDINGS,
   rolesFromAnswers,
   surveysConfigSchema,
   validateAnswers,
@@ -172,6 +177,7 @@ function row(over: Partial<SurveyResponseRow> = {}): SurveyResponseRow {
     askNumber: 1,
     optedOut: false,
     presentation: null,
+    country: null,
     ordinal: 1,
     context: facets(),
     revenueUsd: 0,
@@ -1867,6 +1873,220 @@ function row(over: Partial<SurveyResponseRow> = {}): SurveyResponseRow {
   check(
     "the design report adds up to every ask",
     report.designs.reduce((n, d) => n + d.asked, 0) === report.asked,
+  );
+}
+
+// ---- Location, language, findings ------------------------------------------
+//
+// Location is a promise about WHO is asked; a translation is a promise that
+// only the words change. The quiet failures: a German survey shown to an account
+// with no country, a translated option that stores a different id, a finding
+// confidently stated about eight people.
+
+{
+  const de = survey({ id: "de_only", countries: ["DE"] });
+  const us = survey({ id: "us_only", countries: ["US"] });
+  const both = config([de, us]);
+
+  check(
+    "a country-limited survey is asked in its country",
+    pickSurvey(both, audience({ country: "DE" }))?.survey.id === "de_only",
+  );
+  check(
+    "each country gets its own survey",
+    pickSurvey(both, audience({ country: "US" }))?.survey.id === "us_only",
+  );
+  check(
+    "country codes match case-insensitively",
+    pickSurvey(both, audience({ country: "de" }))?.survey.id === "de_only",
+  );
+  check(
+    "a country-limited survey is not asked elsewhere",
+    pickSurvey(both, audience({ country: "FR" })) === null,
+  );
+  check(
+    "an unknown country is not asked a country-limited survey",
+    pickSurvey(both, audience({ country: null })) === null,
+    "a German question set for someone who might be in Ohio is the worse mistake",
+  );
+  check(
+    "a survey with no countries is asked everywhere, unknown included",
+    pickSurvey(config([survey()]), audience({ country: null })) !== null &&
+      pickSurvey(config([survey()]), audience({ country: "JP" })) !== null,
+  );
+  check(
+    "a country survey listed first beats the everywhere survey for its country only",
+    pickSurvey(config([de, survey({ id: "all" })]), audience({ country: "DE" }))?.survey.id ===
+      "de_only" &&
+      pickSurvey(config([de, survey({ id: "all" })]), audience({ country: "US" }))?.survey.id ===
+        "all",
+  );
+  check(
+    "countries are normalised to upper-case two-letter codes",
+    normalizeSurveysConfig({
+      surveys: [{ id: "x", countries: ["de", "USA", " us ", 7, "DE"] }],
+    }).surveys[0].countries.join() === "DE,US",
+  );
+  check(
+    "a malformed country is refused at save time",
+    !surveysConfigSchema.safeParse(config([survey({ countries: ["Germany"] })])).success,
+  );
+
+  // Translation.
+  const q = choice({ id: "who", storyLead: "This book is for" });
+  const s = survey({
+    intro: "Hello",
+    thanks: "Thanks",
+    questions: [q],
+    translations: {
+      de: {
+        intro: "Hallo",
+        "q.who.prompt": "Für wen?",
+        "q.who.o.a": "Ein Kind",
+        "q.who.storyLead": "  ",
+      },
+    },
+  });
+  const local = localizeSurvey(s, "de");
+  check("translated text replaces the base text", local.intro === "Hallo" && local.questions[0].prompt === "Für wen?");
+  check("an untranslated field falls back to the base text", local.thanks === "Thanks");
+  check(
+    "a blank translation falls back too",
+    local.questions[0].storyLead === "This book is for",
+  );
+  check(
+    "translating never changes an id",
+    local.questions[0].id === "who" &&
+      local.questions[0].options.map((o) => o.id).join() === q.options.map((o) => o.id).join(),
+  );
+  check(
+    "a translated option label is used",
+    local.questions[0].options.find((o) => o.id === "a")?.label === "Ein Kind",
+  );
+  check(
+    "a customer is sent one language, not the translation table",
+    Object.keys(local.translations).length === 0,
+  );
+  check(
+    "an unknown language gets the base text",
+    localizeSurvey(s, "fr").intro === "Hello" && localizeSurvey(s, null).intro === "Hello",
+  );
+  check(
+    "answers validate the same in any language",
+    validateAnswers(local, [answer({ questionId: "who", optionIds: ["a"] })]).answers.length === 1,
+  );
+
+  const normalized = normalizeSurveysConfig({
+    surveys: [
+      {
+        ...s,
+        translations: {
+          de: { intro: "Hallo", "q.gone.prompt": "Weg", "q.who.o.zzz": "Nie" },
+          fr: { intro: "Bonjour" },
+        },
+      },
+    ],
+  }).surveys[0];
+  check(
+    "translations of deleted text are dropped on save",
+    !("q.gone.prompt" in (normalized.translations.de ?? {})) &&
+      !("q.who.o.zzz" in (normalized.translations.de ?? {})),
+  );
+  check(
+    "only languages we can serve are kept",
+    normalized.translations.de?.intro === "Hallo" && !("fr" in normalized.translations),
+  );
+  check(
+    "translation keys follow ids, not positions",
+    translatableFields(survey({ questions: [choice({ id: "b" }), choice({ id: "a" })] }))
+      .some((f) => f.key === "q.a.prompt"),
+  );
+  const cov = translationCoverage(s, "de");
+  check(
+    "coverage counts what's translated",
+    cov.done === 3 && cov.total === translatableFields(s).length && cov.missing.length === cov.total - 3,
+  );
+  const defaults = defaultsForTriggers();
+  check(
+    "the starter surveys ship with German",
+    defaults.surveys.every((x) => translationCoverage(x, "de").done > 0),
+  );
+  check(
+    "the starter German translations only translate text that exists",
+    defaults.surveys.every((x) => {
+      const keys = new Set(translatableFields(x).map((f) => f.key));
+      return Object.keys(x.translations.de ?? {}).every((k) => keys.has(k));
+    }),
+  );
+  check(
+    "the starter welcome survey is fully translated",
+    (() => {
+      const w = defaults.surveys.find((x) => x.id === "welcome")!;
+      const c = translationCoverage(w, "de");
+      return c.done === c.total;
+    })(),
+  );
+
+  // Country report.
+  const report = buildSurveyReport(survey(), [
+    row({ uid: "a", country: "DE", status: "answered", revenueUsd: 10 }),
+    row({ uid: "b", country: "DE", status: "dismissed" }),
+    row({ uid: "c", country: "US", status: "answered", revenueUsd: 30 }),
+    row({ uid: "d", country: null, status: "asked" }),
+  ]);
+  const deRow = report.countries.find((c) => c.country === "DE");
+  check(
+    "the country report counts each country's own asks",
+    deRow?.asked === 2 && deRow.responses === 1 && deRow.responseRate === 0.5 && deRow.revenueUsd === 10,
+  );
+  check(
+    "accounts with no country are reported, not dropped",
+    report.countries.some((c) => c.country === "??" && c.label === "Unknown"),
+  );
+  check(
+    "the country report adds up to every ask",
+    report.countries.reduce((n, c) => n + c.asked, 0) === report.asked,
+  );
+
+  // Findings.
+  check(
+    "no findings below the minimum number of respondents",
+    buildFindings(report).length === 0,
+    "a confident sentence about four people is how a dashboard misleads",
+  );
+  const many: SurveyResponseRow[] = [];
+  for (let i = 0; i < 40; i++) {
+    // Ten grandparents worth $200 each; thirty parents worth $20.
+    const grand = i < 10;
+    many.push(
+      row({
+        uid: `u${i}`,
+        country: i % 2 ? "DE" : "US",
+        revenueUsd: grand ? 200 : 20,
+        answers: [answer({ questionId: "q_choice", optionIds: [grand ? "b" : "a"] })],
+      }),
+    );
+  }
+  const rich = buildSurveyReport(survey(), many);
+  check(
+    "findings appear once there are enough respondents",
+    rich.respondents >= MIN_RESPONDENTS_FOR_FINDINGS && rich.findings.length > 0,
+  );
+  check(
+    "the most valuable group is called out",
+    rich.findings.some((f) => f.text.includes("Grandparent") && f.text.includes("revenue")),
+  );
+  check(
+    "the most common answer is named",
+    rich.findings.some((f) => f.text.includes("A child") && f.text.includes("most common")),
+  );
+  check(
+    "findings are capped",
+    rich.findings.length <= 6,
+  );
+  check(
+    "findings never pluralise a label by gluing on an 's'",
+    rich.findings.every((f) => !/Grandparents|Parents /.test(f.text)),
   );
 }
 

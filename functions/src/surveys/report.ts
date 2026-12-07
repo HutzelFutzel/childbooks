@@ -33,7 +33,9 @@
  *     one in two places is how a dashboard starts contradicting itself.
  */
 import {
+  OTHER_OPTION_ID,
   buildSurveyReport,
+  type Survey,
   type SurveyReport,
   type SurveyResponseRow,
 } from "../../../books-frontend/src/core/config/surveys";
@@ -50,9 +52,40 @@ import { listResponses, MAX_REPORT_ROWS } from "./store";
  * nothing and someone always wants last quarter's numbers back — but there are no
  * questions left to tabulate them against, so there's no report to build.
  */
+/**
+ * Narrow a report to one market or one period.
+ *
+ * Filtered before the report is built rather than after, so every number in it —
+ * response rate, revenue per person, the findings — describes the same people.
+ * Filtering the charts after the fact would leave the headline counting everyone.
+ */
+export interface ReportFilter {
+  /** ISO-2, or "??" for accounts with no country on file. */
+  country?: string | null;
+  /** Only asks from the last this-many days. */
+  days?: number | null;
+}
+
 export async function surveyReport(
   surveyId: string,
+  filter: ReportFilter = {},
 ): Promise<SurveyReport | null> {
+  const loaded = await loadRows(surveyId, filter);
+  if (!loaded) return null;
+  const { survey, rows, truncated, labels } = loaded;
+  return buildSurveyReport(survey, rows, { truncated, labels });
+}
+
+/** The survey and its joined, filtered rows — shared by the report and the export. */
+async function loadRows(
+  surveyId: string,
+  filter: ReportFilter,
+): Promise<{
+  survey: Survey;
+  rows: SurveyResponseRow[];
+  truncated: boolean;
+  labels: Record<string, string>;
+} | null> {
   const config = await getSurveysConfig();
   const survey = config.surveys.find((s) => s.id === surveyId);
   if (!survey) return null;
@@ -73,6 +106,7 @@ export async function surveyReport(
     askNumber: row.askNumber,
     optedOut: row.optedOut,
     presentation: row.presentation,
+    country: row.facets.country ? row.facets.country.toUpperCase() : null,
     answers: row.answers,
     context: row.context,
     // Zero means "couldn't place this purchase" — a payment outside the scan, or a
@@ -84,15 +118,104 @@ export async function surveyReport(
     revenueUsd: revenue.get(row.uid)?.total ?? 0,
   }));
 
-  return buildSurveyReport(survey, joined, { truncated, labels });
+  const since = filter.days && filter.days > 0 ? Date.now() - filter.days * 86_400_000 : 0;
+  const country = filter.country ? filter.country.toUpperCase() : null;
+  const filtered = joined.filter(
+    (row) =>
+      (!since || row.askedAt >= since) &&
+      (!country || (row.country ?? "??") === country),
+  );
+  return { survey, rows: filtered, truncated, labels };
+}
+
+/**
+ * Every response as a spreadsheet, one row per ask.
+ *
+ * For the questions the dashboard doesn't answer — anything joined against data
+ * the admin has and we don't. Answers are written as the option LABELS in the
+ * base language (the ids are what the report counts on; a person reading a sheet
+ * wants words), and the account id is included so a row can be followed back to a
+ * customer in support. Only admins can reach this, and it holds nothing the
+ * Users table doesn't already show them.
+ */
+export async function surveyCsv(surveyId: string, filter: ReportFilter = {}): Promise<string | null> {
+  const loaded = await loadRows(surveyId, filter);
+  if (!loaded) return null;
+  const { survey, rows } = loaded;
+
+  const header = [
+    "asked_at",
+    "answered_at",
+    "status",
+    "opted_out",
+    "trigger",
+    "design",
+    "country",
+    "ask_number",
+    "purchase_ordinal",
+    "item_type",
+    "lifetime_revenue_usd",
+    "account",
+    ...survey.questions.map((q) => q.prompt || q.id),
+  ];
+
+  const lines = [header.map(csvCell).join(",")];
+  for (const row of rows) {
+    const answers = survey.questions.map((q) => {
+      const a = row.answers.find((x) => x.questionId === q.id);
+      if (!a) return "";
+      if (q.kind === "scale") return a.value > 0 ? String(a.value) : "";
+      if (q.kind === "text") return a.text;
+      const labels = a.optionIds.map(
+        (id) => q.options.find((o) => o.id === id)?.label ?? (id === OTHER_OPTION_ID ? "Something else" : id),
+      );
+      if (a.text.trim()) labels.push(`Other: ${a.text.trim()}`);
+      return labels.join("; ");
+    });
+    lines.push(
+      [
+        iso(row.askedAt),
+        iso(row.answeredAt),
+        row.status,
+        row.optedOut ? "yes" : "no",
+        survey.trigger,
+        row.presentation ?? "",
+        row.country ?? "",
+        String(row.askNumber),
+        row.ordinal ? String(row.ordinal) : "",
+        row.context.itemType ?? "",
+        row.revenueUsd.toFixed(2),
+        row.uid,
+        ...answers,
+      ]
+        .map(csvCell)
+        .join(","),
+    );
+  }
+  // A byte-order mark so Excel opens the umlauts in German answers correctly.
+  return "\uFEFF" + lines.join("\r\n") + "\r\n";
+}
+
+function iso(ms: number): string {
+  return ms > 0 ? new Date(ms).toISOString() : "";
+}
+
+/**
+ * One CSV cell, quoted, with spreadsheet formulas defused: a free-text answer
+ * starting with "=" would otherwise run as a formula in whoever opens the file.
+ */
+export function csvCell(value: string): string {
+  let v = value ?? "";
+  if (/^[=+\-@\t\r]/.test(v)) v = `'${v}`;
+  return `"${v.replace(/"/g, '""')}"`;
 }
 
 /** Every survey's report, for the analysis tab's overview. */
-export async function surveyReports(): Promise<SurveyReport[]> {
+export async function surveyReports(filter: ReportFilter = {}): Promise<SurveyReport[]> {
   const config = await getSurveysConfig();
   const out: SurveyReport[] = [];
   for (const survey of config.surveys) {
-    const report = await surveyReport(survey.id);
+    const report = await surveyReport(survey.id, filter);
     if (report) out.push(report);
   }
   return out;

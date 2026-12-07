@@ -41,7 +41,11 @@ export function surveyT(locale: string): SurveyT {
   };
 }
 
+/** The language the card is shown in — also what the server translates the questions into. */
+export function useSurveyLocale(): string {
+  return useSyncExternalStore(noSubscribe, uiLocale, () => "en");
+}
+
 export function useSurveyT(): SurveyT {
-  const locale = useSyncExternalStore(noSubscribe, uiLocale, () => "en");
-  return surveyT(locale);
+  return surveyT(useSurveyLocale());
 }
