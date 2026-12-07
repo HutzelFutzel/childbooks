@@ -183,6 +183,8 @@ export const DEFAULT_TEXT_PARAMS: Partial<Record<TextActionId, TextCallParams>> 
   guideSpeak: { reasoning: "none", timeoutMs: 6_000 },
   guideCompose: { reasoning: "none", temperature: 0.7, maxOutputTokens: 400, timeoutMs: 4_000 },
   guideAnswer: { reasoning: "none", temperature: 0.3, maxOutputTokens: 700, timeoutMs: 8_000 },
+  // One word and a number; the reader is waiting, and a late answer is asked about instead.
+  guideReadOpening: { reasoning: "none", temperature: 0, maxOutputTokens: 60, timeoutMs: 4_000 },
 };
 
 export const DEFAULT_TEXT_FALLBACK: Partial<Record<TextActionId, TextFallback>> = {
@@ -322,6 +324,8 @@ export function createDefaultModelConfig(): ModelConfig {
       guideCompose: { provider: "google", speed: "ultrafast" },
       guideAnswer: { provider: "google", speed: "ultrafast" },
       guideExtractCast: { provider: "google", speed: "fast" },
+      // Story or idea: a one-word reading the reader waits on, on OpenAI's lite slot.
+      guideReadOpening: { provider: "openai", speed: "ultrafast" },
       pageScene: { provider: "google", speed: "fast" },
       extractArtStyle: { provider: "google", speed: "fast" },
       extractArtLook: { provider: "google", speed: "fast" },

@@ -54,7 +54,7 @@ import {
 } from "../core/guide/readingAge";
 import { briefStage, detailQuestion } from "../core/guide/briefPolicy";
 import type { DetailPatch, StoryDetailId } from "../core/guide/storyDetails";
-import { classifyOpeningText } from "../core/guide/manuscript";
+import { decideOpeningText, quickOpeningKind, type OpeningReading } from "../core/guide/manuscript";
 import { storyHandedOver } from "../core/guide/ownWords";
 import { statedCast } from "../core/guide/castList";
 import { EMPTY_DECK, type CardDeck } from "../core/guide/cardDeck";
@@ -125,6 +125,7 @@ import {
 import type { GuideEntry, Project } from "../core/types";
 import {
   guideAskNextRemote,
+  guideReadOpeningRemote,
   guideSpeakRemote,
   reportGuideEventRemote,
   reportGuideTurnOutcomeRemote,
@@ -186,6 +187,8 @@ const REVEAL_BUDGET_MS = 3500;
  * with its retry, and the composer is free again.
  */
 const TURN_TIMEOUT_MS = 120_000;
+/** How long the parent waits for "story or idea?" before being asked instead. */
+const OPENING_READ_TIMEOUT_MS = 6_000;
 /** A quote closer than this to expiry is renewed before a job is started against it. */
 const QUOTE_START_MARGIN_MS = 10 * 60_000;
 
@@ -1519,14 +1522,37 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
           return;
         }
         if (!locked && !project.config.storyText.trim()) {
-          const kind = classifyOpeningText(message, { entry: authoringOf(project).entry });
+          const entry = authoringOf(project).entry ?? null;
+          // A short message is settled in code; a longer one is read by a small model, in any
+          // language. A reading that fails or is late is asked about, never guessed.
+          const quick = quickOpeningKind(message);
+          let reading: OpeningReading | null = null;
+          if (!quick) {
+            reading = await guideReadOpeningRemote(
+              { projectId, text: message, entry },
+              AbortSignal.timeout(OPENING_READ_TIMEOUT_MS),
+            ).catch(() => null);
+          }
+          const kind = quick ?? decideOpeningText(reading, { entry });
+          const why: GuideEventDetail = {
+            chars: message.length,
+            ...(entry ? { entry } : {}),
+            ...(quick ? {} : { reading: reading?.kind ?? "failed", confidence: reading?.confidence ?? 0 }),
+          };
           if (kind === "manuscript") {
-            track("typed", { route: "manuscript", chars: message.length });
+            track("typed", { route: "manuscript", ...why });
             await get().keepManuscript(message);
             return;
           }
+          if (kind === "brief" && reading) {
+            // Read as a description of the book wanted: the guide writes from it, as if the
+            // parent had tapped "It's an idea", and nothing of it is kept as the story's words.
+            track("typed", { route: "brief", ...why });
+            await interpretMessage(message, history, project, { forceBrief: true, mark });
+            return;
+          }
           if (kind === "ambiguous") {
-            track("typed", { route: "manuscriptAsk", chars: message.length });
+            track("typed", { route: "manuscriptAsk", ...why });
             set({ sending: false, pendingManuscript: message });
             get().say([{ key: "manuscriptAsk", priority: "question" }]);
             return;

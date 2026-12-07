@@ -38,6 +38,7 @@ import { checkGuideMentions } from "./guide-mentions-invariants";
 import { checkGuideConversation } from "./guide-conversation-invariants";
 import { checkGuideCover } from "./guide-cover-invariants";
 import { checkGuideOwnWords } from "./guide-own-words-invariants";
+import { checkGuideOpening } from "./guide-opening-invariants";
 import { checkGuideStream } from "./guide-stream-invariants";
 import { checkGuideLooks } from "./guide-looks-invariants";
 import { checkGuideCast } from "./guide-cast-invariants";
@@ -285,6 +286,11 @@ const ownWordsChecks = checkGuideOwnWords();
 failures.push(...ownWordsChecks.failures);
 notes.push(...ownWordsChecks.notes);
 cases += ownWordsChecks.cases;
+
+const openingChecks = checkGuideOpening();
+failures.push(...openingChecks.failures);
+notes.push(...openingChecks.notes);
+cases += openingChecks.cases;
 
 const redrawChecks = checkGuideRedraw();
 failures.push(...redrawChecks.failures);

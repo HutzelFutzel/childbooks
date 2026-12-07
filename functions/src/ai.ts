@@ -106,6 +106,8 @@ import {
   skillsHelpText,
 } from "../../books-frontend/src/core/guide/agent/help";
 import { extractManuscriptCast, OWN_WORDS_MAX_CHARS } from "../../books-frontend/src/core/guide/ownWords";
+import { readOpeningText } from "../../books-frontend/src/core/guide/openingRead";
+import { OPENING_READ_MAX_CHARS } from "../../books-frontend/src/core/guide/manuscript";
 import { recordGuideEvent, recordGuideTurn, recordGuideTurnOutcome } from "./guideTurns";
 import { isGuideEventKind } from "../../books-frontend/src/core/guide/events";
 import { downloadBlobBase64 } from "./storage";
@@ -375,6 +377,8 @@ function syncActionFor(path: string, body: { spreadId?: unknown } | undefined): 
       return "guideAnswer";
     case "/guide/extract-cast":
       return "guideExtractCast";
+    case "/guide/read-opening":
+      return "guideReadOpening";
     case "/page-scene":
       return "pageScene";
     case "/anchor-image":
@@ -1623,6 +1627,52 @@ export function registerAiRoutes(app: Express): void {
       await meterAndSettle({
         uid: req.uid!,
         action: "guideExtractCast",
+        events,
+        stats,
+        ...(typeof body.projectId === "string" && body.projectId ? { projectId: body.projectId } : {}),
+        kind: "fresh",
+        source: "sync",
+        startedAt,
+        models: { text: model },
+      });
+      res.json(value);
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  /**
+   * Read a parent's first longer message: the finished story, or a description of
+   * the story they want written. Only a reading; the client decides, and asks the
+   * parent whenever this is unsure, fails or is late.
+   */
+  app.post("/ai/guide/read-opening", json, async (req: AuthedRequest, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as { projectId?: unknown; text?: unknown; entry?: unknown };
+      const text = typeof body.text === "string" ? body.text.slice(0, OPENING_READ_MAX_CHARS) : "";
+      if (!text.trim()) {
+        res.status(400).json({ error: { message: "There's nothing to read yet." } });
+        return;
+      }
+      const entry = body.entry === "guided" || body.entry === "own" ? body.entry : null;
+      const [model, prompts] = await Promise.all([resolveText("guideReadOpening"), loadPromptContext()]);
+      const startedAt = Date.now();
+      const { value, events, stats } = await withUsage(
+        () =>
+          readOpeningText({
+            text,
+            entry,
+            creds: { apiKey: apiKeyFor(model.provider) },
+            model: model.id,
+            providerId: model.provider,
+            prompts,
+            signal: requestDeadline(),
+          }),
+        model.params,
+      );
+      await meterAndSettle({
+        uid: req.uid!,
+        action: "guideReadOpening",
         events,
         stats,
         ...(typeof body.projectId === "string" && body.projectId ? { projectId: body.projectId } : {}),
