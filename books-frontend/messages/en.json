@@ -456,7 +456,25 @@
       "send": "Send",
       "skipped": "No problem — we won't ask about this order again.",
       "neverAgain": "Don't ask again",
-      "somethingElse": "Something else…"
+      "somethingElse": "Something else…",
+      "kicker": "Quick question",
+      "progress": "{n} of {total}",
+      "seconds": "About {s} seconds",
+      "back": "Back",
+      "next": "Next",
+      "close": "Close",
+      "skippedSignup": "No problem — we won't ask again.",
+      "storyKicker": "Fill in your story",
+      "storyHint": "Tap a blank to fill it in.",
+      "storyEnd": "The end",
+      "storyPs": "P.S.",
+      "sparksLit": "{n} of {total} lit",
+      "sparksAllLit": "All lit — thank you!",
+      "sparksUnlock": "Answer to unlock",
+      "rewardEarned": "Unlocked",
+      "pickSeveral": "Pick as many as fit",
+      "pickUpTo": "Pick up to {n}",
+      "done": "Done"
     },
     "status": {
       "stage": {

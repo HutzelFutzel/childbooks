@@ -216,6 +216,8 @@ function SurveyReportCard({ report }: { report: SurveyReport }) {
           </p>
         )}
 
+        <DesignsBlock report={report} />
+
         {report.questions.map((question) => (
           <QuestionBlock key={question.questionId} question={question} />
         ))}
@@ -224,6 +226,66 @@ function SurveyReportCard({ report }: { report: SurveyReport }) {
         <OrdinalsBlock report={report} />
         <TransitionsBlock report={report} />
       </CardBody>
+    </div>
+  );
+}
+
+/**
+ * Which card design people skip least.
+ *
+ * Only shown once at least one ask has a design recorded. A "best" is only called
+ * when every design in play has enough asks behind it to mean something: below
+ * that, the difference between 40% and 55% is a handful of people.
+ */
+const MIN_ASKS_TO_COMPARE = 30;
+
+function DesignsBlock({ report }: { report: SurveyReport }) {
+  const designs = (report.designs ?? []).filter((d) => d.asked > 0);
+  if (!designs.some((d) => d.presentation !== "unknown")) return null;
+  const known = designs.filter((d) => d.presentation !== "unknown");
+  const comparable =
+    known.length > 1 && known.every((d) => d.asked >= MIN_ASKS_TO_COMPARE);
+  const best = comparable
+    ? known.reduce((a, b) => (b.responseRate > a.responseRate ? b : a))
+    : null;
+
+  return (
+    <div>
+      <p className="text-xs font-semibold text-ink-700">By card design</p>
+      <p className="mt-0.5 text-[11px] leading-relaxed text-ink-400">
+        {comparable
+          ? "Each design's own asks. Check the opt-out column too — a design that wins answers by wearing people out isn't winning."
+          : known.length > 1
+            ? `Too early to call: every design needs at least ${MIN_ASKS_TO_COMPARE} asks before the difference means much.`
+            : "Set the design to “Test all three” to compare them."}
+      </p>
+      <div className="mt-2 space-y-1.5">
+        {designs.map((d) => {
+          const rate = Math.round(d.responseRate * 100);
+          const winner = best?.presentation === d.presentation;
+          return (
+            <div
+              key={d.presentation}
+              className="grid grid-cols-[110px_minmax(0,1fr)_auto] items-center gap-3 text-xs"
+            >
+              <span className={winner ? "font-semibold text-ink-900" : "text-ink-600"}>
+                {d.label}
+                {winner && <span className="ml-1 text-success-600">★</span>}
+              </span>
+              <span className="relative h-2 overflow-hidden rounded-full bg-ink-50">
+                <span
+                  className={`absolute inset-y-0 left-0 rounded-full ${winner ? "bg-success-500" : "bg-brand-300"}`}
+                  style={{ width: `${Math.max(2, rate)}%` }}
+                />
+              </span>
+              <span className="text-right text-ink-500 tabular-nums">
+                <span className="font-semibold text-ink-800">{rate}%</span> of{" "}
+                {fmtNumber(d.asked)} · {Math.round(d.optOutRate * 100)}% stop
+              </span>
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }

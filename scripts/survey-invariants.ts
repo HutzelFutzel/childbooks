@@ -1812,6 +1812,23 @@ function row(over: Partial<SurveyResponseRow> = {}): SurveyResponseRow {
     surveysConfigSchema.safeParse(config([signup])).success,
   );
 
+  const leads = normalizeSurveysConfig({
+    surveys: [
+      {
+        id: "x",
+        questions: [
+          { id: "a", kind: "single", storyLead: "This book is for" },
+          { id: "b", kind: "scale", storyLead: "Leftover" },
+        ],
+      },
+    ],
+  }).surveys[0].questions;
+  check(
+    "a story line is kept on pick-one questions and dropped elsewhere",
+    leads[0].storyLead === "This book is for" && leads[1].storyLead === "",
+    "only a pick-one question becomes a blank in the story design",
+  );
+
   // Defaults.
   const defaults = defaultsForTriggers();
   const welcome = defaults.surveys.find((s) => s.trigger === "signup");

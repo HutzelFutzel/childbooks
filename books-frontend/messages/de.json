@@ -456,7 +456,25 @@
       "send": "Senden",
       "skipped": "Kein Problem – wir fragen zu dieser Bestellung nicht noch einmal.",
       "neverAgain": "Nicht mehr fragen",
-      "somethingElse": "Etwas anderes…"
+      "somethingElse": "Etwas anderes…",
+      "kicker": "Kurze Frage",
+      "progress": "{n} von {total}",
+      "seconds": "Etwa {s} Sekunden",
+      "back": "Zurück",
+      "next": "Weiter",
+      "close": "Schließen",
+      "skippedSignup": "Kein Problem – wir fragen nicht noch einmal.",
+      "storyKicker": "Vervollständige deine Geschichte",
+      "storyHint": "Tippe auf eine Lücke, um sie zu füllen.",
+      "storyEnd": "Ende",
+      "storyPs": "PS",
+      "sparksLit": "{n} von {total} leuchten",
+      "sparksAllLit": "Alles leuchtet – danke!",
+      "sparksUnlock": "Antworten und freischalten",
+      "rewardEarned": "Freigeschaltet",
+      "pickSeveral": "Wähle alles, was passt",
+      "pickUpTo": "Wähle bis zu {n}",
+      "done": "Fertig"
     },
     "status": {
       "stage": {

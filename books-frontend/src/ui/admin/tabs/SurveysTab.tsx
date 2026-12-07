@@ -31,7 +31,7 @@
  * every survey.
  */
 import { useEffect, useState } from "react";
-import { Copy, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Copy, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "../../components/Button";
 import { Field, Input } from "../../components/Input";
@@ -59,6 +59,17 @@ import {
   estimateSeconds,
   isChoiceQuestion,
   normalizeSurveysConfig,
+  MAX_SIGNUP_WINDOW_DAYS,
+  ROTATE_HINT,
+  ROTATE_LABEL,
+  SURVEY_PRESENTATION_HINTS,
+  SURVEY_PRESENTATION_LABELS,
+  SURVEY_PRESENTATION_SETTINGS,
+  SURVEY_TRIGGERS,
+  SURVEY_TRIGGER_HINTS,
+  SURVEY_TRIGGER_LABELS,
+  type SurveyPresentationSetting,
+  type SurveyTrigger,
   type BuyerRole,
   type Survey,
   type SurveyOption,
@@ -75,6 +86,8 @@ import {
   TabIntro,
 } from "./products/parts";
 import { Chips, SwitchField } from "./campaigns/parts";
+import { SurveyPreview } from "./surveys/SurveyPreview";
+import { cn } from "../../lib/cn";
 
 const KIND_OPTIONS = QUESTION_KINDS.map((value) => ({
   value,
@@ -168,6 +181,9 @@ export function SurveysTab() {
     const copy = createSurvey();
     copy.name = `${source.name} (copy)`;
     copy.enabled = false;
+    copy.trigger = source.trigger;
+    copy.presentation = source.presentation;
+    copy.signupWindowDays = source.signupWindowDays;
     copy.intro = source.intro;
     copy.introRepeat = source.introRepeat;
     copy.thanks = source.thanks;
@@ -185,6 +201,16 @@ export function SurveysTab() {
     setConfig({ surveys: [...draft.surveys, copy] });
     setSelectedId(copy.id);
     toast.success("Copied, switched off.");
+  };
+
+  /** List order is priority: the first survey that qualifies is the one asked. */
+  const moveSurvey = (id: string, delta: number) => {
+    const next = [...draft.surveys];
+    const from = next.findIndex((s) => s.id === id);
+    const to = from + delta;
+    if (from < 0 || to < 0 || to >= next.length) return;
+    [next[from], next[to]] = [next[to], next[from]];
+    setConfig({ surveys: next });
   };
 
   const removeSurvey = (survey: Survey) => {
@@ -242,12 +268,14 @@ export function SurveysTab() {
           { label: "Campaigns", onClick: () => setMarketingTab("campaigns") },
         ]}
       >
-        A few questions asked once, just after checkout — the one moment a
-        customer is present, finished and well-disposed. The dashboard can tell
-        you what people bought; only this can tell you that a third of them were
-        grandparents buying against a deadline. Each survey is asked once per
-        account, ever, and closing the card counts as an answer: it&apos;s never
-        shown to that person again, and it keeps the response rate honest.
+        A few questions at the moments a customer is between things — just after
+        checkout, or in their first days after signing up. The dashboard can
+        tell you what people bought; only this can tell you that a third of them
+        were grandparents buying against a deadline, or why most signups never
+        buy at all. One card at a time, at most one a day across every survey,
+        and closing it counts as an answer that keeps the response rate honest.
+        Each survey picks one of three card designs — or tests all three to find
+        the one people skip least.
       </TabIntro>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -311,8 +339,8 @@ export function SurveysTab() {
             A gap this long makes purchase positions sparse: you&apos;ll hold
             answers for somebody&apos;s first, fourth and seventh orders rather
             than their first three. Good enough for &ldquo;first versus
-            later&rdquo;, which is the question worth asking; not good enough for
-            &ldquo;exactly the second&rdquo;.
+            later&rdquo;, which is the question worth asking; not good enough
+            for &ldquo;exactly the second&rdquo;.
           </p>
         )}
       </Section>
@@ -339,6 +367,7 @@ export function SurveysTab() {
             surveys={draft.surveys}
             selectedId={selectedId}
             onSelect={setSelectedId}
+            onMove={moveSurvey}
           />
           {selected ? (
             <SurveyEditor
@@ -356,47 +385,230 @@ export function SurveysTab() {
   );
 }
 
+/**
+ * The surveys, in priority order. When two could be asked at the same moment, the
+ * one higher up wins — so the arrows here are the whole of the tie-break, and the
+ * list is grouped by trigger only visually: order still matters within each.
+ */
 function SurveyList({
   surveys,
   selectedId,
   onSelect,
+  onMove,
 }: {
   surveys: Survey[];
   selectedId: string | null;
   onSelect: (id: string) => void;
+  onMove: (id: string, delta: number) => void;
 }) {
+  const readOnly = useReadOnly();
   return (
     <div className="space-y-1.5">
-      {surveys.map((survey) => {
+      <p className="px-1 text-[11px] leading-snug text-ink-400">
+        Highest first. When two surveys could be asked at the same moment, the
+        one higher up wins.
+      </p>
+      {surveys.map((survey, index) => {
         const active = survey.id === selectedId;
+        // Competing means: same trigger, both on. That's when order decides.
+        const rank =
+          surveys
+            .slice(0, index)
+            .filter((s) => s.enabled && s.trigger === survey.trigger).length +
+          1;
         return (
-          <button
+          <div
             key={survey.id}
-            type="button"
-            onClick={() => onSelect(survey.id)}
-            className={`w-full rounded-lg px-3 py-2 text-left ring-1 ring-inset transition ${
+            className={cn(
+              "group flex items-stretch rounded-lg ring-1 ring-inset transition",
               active
                 ? "bg-white ring-brand-300"
-                : "bg-ink-50/50 ring-ink-100 hover:bg-white"
-            }`}
+                : "bg-ink-50/50 ring-ink-100 hover:bg-white",
+            )}
           >
-            <div className="flex items-center gap-2">
-              <span
-                className={`size-1.5 shrink-0 rounded-full ${survey.enabled ? "bg-success-500" : "bg-ink-300"}`}
-              />
-              <span className="truncate text-sm font-medium text-ink-800">
-                {survey.name}
+            <button
+              type="button"
+              onClick={() => onSelect(survey.id)}
+              className="min-w-0 flex-1 px-3 py-2 text-left"
+            >
+              <div className="flex items-center gap-2">
+                <span
+                  className={`size-1.5 shrink-0 rounded-full ${survey.enabled ? "bg-success-500" : "bg-ink-300"}`}
+                />
+                <span className="truncate text-sm font-medium text-ink-800">
+                  {survey.name}
+                </span>
+              </div>
+              <div className="mt-1 flex flex-wrap items-center gap-1 text-[11px] text-ink-400">
+                <span
+                  className={cn(
+                    "rounded px-1.5 py-px font-medium",
+                    survey.trigger === "signup"
+                      ? "bg-magic-50 text-magic-700"
+                      : "bg-brand-50 text-brand-700",
+                  )}
+                >
+                  {survey.trigger === "signup" ? "Signup" : "Purchase"}
+                  {survey.enabled && ` #${rank}`}
+                </span>
+                <span>
+                  {presentationLabel(survey.presentation)} ·{" "}
+                  {survey.questions.length}q · {estimateSeconds(survey)}s
+                </span>
+              </div>
+            </button>
+            {!readOnly && surveys.length > 1 && (
+              <div className="flex flex-col justify-center pr-1 opacity-60 transition group-hover:opacity-100">
+                <button
+                  type="button"
+                  aria-label={`Move ${survey.name} up`}
+                  disabled={index === 0}
+                  onClick={() => onMove(survey.id, -1)}
+                  className="rounded p-1 text-ink-400 hover:bg-ink-100 hover:text-ink-700 disabled:opacity-30"
+                >
+                  <ArrowUp className="size-3" />
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Move ${survey.name} down`}
+                  disabled={index === surveys.length - 1}
+                  onClick={() => onMove(survey.id, 1)}
+                  className="rounded p-1 text-ink-400 hover:bg-ink-100 hover:text-ink-700 disabled:opacity-30"
+                >
+                  <ArrowDown className="size-3" />
+                </button>
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function presentationLabel(p: SurveyPresentationSetting): string {
+  return p === "rotate" ? ROTATE_LABEL : SURVEY_PRESENTATION_LABELS[p];
+}
+
+const TRIGGER_OPTIONS = SURVEY_TRIGGERS.map((value) => ({
+  value,
+  label: SURVEY_TRIGGER_LABELS[value],
+}));
+
+/** Four cards: the three designs, and "test all three". */
+function DesignPicker({
+  value,
+  onChange,
+}: {
+  value: SurveyPresentationSetting;
+  onChange: (next: SurveyPresentationSetting) => void;
+}) {
+  const readOnly = useReadOnly();
+  return (
+    <div
+      role="radiogroup"
+      aria-label="Card design"
+      className="grid gap-2 sm:grid-cols-2"
+    >
+      {SURVEY_PRESENTATION_SETTINGS.map((p) => {
+        const active = value === p;
+        return (
+          <button
+            key={p}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            disabled={readOnly}
+            onClick={() => onChange(p)}
+            className={cn(
+              "flex gap-3 rounded-xl p-3 text-left ring-1 ring-inset transition",
+              active
+                ? "bg-brand-50/60 ring-brand-400"
+                : "bg-white ring-ink-100 hover:ring-ink-200",
+            )}
+          >
+            <DesignGlyph presentation={p} />
+            <span className="min-w-0">
+              <span className="block text-[13px] font-semibold text-ink-800">
+                {presentationLabel(p)}
               </span>
-            </div>
-            <div className="mt-0.5 text-[11px] text-ink-400">
-              {survey.questions.length} question
-              {survey.questions.length === 1 ? "" : "s"} ·{" "}
-              {estimateSeconds(survey)}s
-            </div>
+              <span className="mt-0.5 block text-[11px] leading-snug text-ink-400">
+                {p === "rotate" ? ROTATE_HINT : SURVEY_PRESENTATION_HINTS[p]}
+              </span>
+            </span>
           </button>
         );
       })}
     </div>
+  );
+}
+
+/** A thumbnail of each design, drawn rather than screenshotted so it never goes stale. */
+function DesignGlyph({
+  presentation,
+}: {
+  presentation: SurveyPresentationSetting;
+}) {
+  const box = "relative size-12 shrink-0 overflow-hidden rounded-lg";
+  if (presentation === "deck") {
+    return (
+      <span aria-hidden className={cn(box, "bg-paper-100")}>
+        <span className="absolute inset-x-2.5 top-3 bottom-1.5 rounded-md bg-white/70 ring-1 ring-ink-900/5" />
+        <span className="absolute inset-x-1.5 top-1.5 bottom-3 rounded-md bg-white shadow-sm ring-1 ring-ink-900/10">
+          <span className="absolute top-2 left-1.5 h-1 w-5 rounded-full bg-ink-800" />
+          <span className="absolute top-4.5 left-1.5 h-1.5 w-3 rounded-full bg-ink-900" />
+          <span className="absolute top-4.5 left-5.5 h-1.5 w-3 rounded-full ring-1 ring-ink-200" />
+        </span>
+      </span>
+    );
+  }
+  if (presentation === "story") {
+    return (
+      <span
+        aria-hidden
+        className={cn(box, "bg-paper-50 ring-1 ring-paper-400")}
+      >
+        <span className="absolute inset-y-0 left-1.5 w-px bg-brand-200" />
+        <span className="absolute top-3 left-3 h-1 w-4 rounded-full bg-ink-300" />
+        <span className="absolute top-2.5 left-8 h-1.5 w-2.5 rounded-sm border-b-2 border-brand-500" />
+        <span className="absolute top-6.5 left-3 h-1 w-3 rounded-full bg-ink-300" />
+        <span className="absolute top-6 left-7 h-1.5 w-3 rounded-sm border-b-2 border-ink-300" />
+        <span className="absolute bottom-2 left-3 font-hand text-[9px] leading-none text-brand-600">
+          the end
+        </span>
+      </span>
+    );
+  }
+  if (presentation === "sparks") {
+    return (
+      <span
+        aria-hidden
+        className={cn(box, "bg-[linear-gradient(150deg,#1b1d4a,#2a1858)]")}
+      >
+        <span className="absolute -top-2 -left-2 size-6 rounded-full bg-magic-500/50 blur-md" />
+        <span className="absolute inset-x-2 top-3 flex gap-0.5">
+          <span className="h-1 flex-1 rounded-full bg-accent-300 shadow-[0_0_6px_#ffcb4d]" />
+          <span className="h-1 flex-1 rounded-full bg-accent-300 shadow-[0_0_6px_#ffcb4d]" />
+          <span className="h-1 flex-1 rounded-full bg-white/15" />
+        </span>
+        <span className="absolute inset-x-2 bottom-2 h-2 rounded bg-gradient-to-r from-accent-300 to-brand-400" />
+        <span className="absolute top-6 left-4 size-1 rounded-full bg-accent-200 shadow-[0_0_4px_#ffe08a]" />
+        <span className="absolute top-5 right-3 size-0.5 rounded-full bg-white" />
+      </span>
+    );
+  }
+  return (
+    <span
+      aria-hidden
+      className={cn(box, "grid grid-cols-3 gap-px bg-ink-100 p-px")}
+    >
+      <span className="rounded-l-[7px] bg-paper-100" />
+      <span className="bg-paper-50" />
+      <span className="rounded-r-[7px] bg-[linear-gradient(150deg,#1b1d4a,#2a1858)]" />
+      <span className="absolute inset-0 flex items-center justify-center text-[10px] font-bold text-ink-700">
+        A·B·C
+      </span>
+    </span>
   );
 }
 
@@ -452,7 +664,12 @@ function SurveyEditor({
               >
                 <Copy className="size-3.5" /> Duplicate
               </Button>
-              <Button type="button" size="sm" variant="ghost" onClick={onRemove}>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={onRemove}
+              >
                 <Trash2 className="size-3.5" />
               </Button>
             </div>
@@ -478,6 +695,25 @@ function SurveyEditor({
             />
           </div>
         </Grid>
+
+        <Field
+          label="When it's asked"
+          hint={SURVEY_TRIGGER_HINTS[survey.trigger]}
+        >
+          <Select
+            options={TRIGGER_OPTIONS}
+            value={survey.trigger}
+            onChange={(e) => {
+              const trigger = e.target.value as SurveyTrigger;
+              // A signup happens once, so a signup survey is asked once.
+              onChange(
+                trigger === "signup"
+                  ? { trigger, maxAsks: 1, minPurchases: 0, appliesTo: [] }
+                  : { trigger, minPurchases: Math.max(1, survey.minPurchases) },
+              );
+            }}
+          />
+        </Field>
 
         <Field
           label="Opening line"
@@ -512,30 +748,51 @@ function SurveyEditor({
           />
         </Field>
 
-        <Field
-          label="After which purchases"
-          hint="Nothing selected means every purchase. Narrow it when the questions only make sense for one thing — asking about the printed book after a Spark top-up reads as a form letter."
-        >
-          <Chips
-            options={ITEM_OPTIONS}
-            selected={survey.appliesTo}
-            onChange={(next) =>
-              onChange({ appliesTo: next as Survey["appliesTo"] })
-            }
-            allowEmpty
-            emptyHint="Any purchase."
-          />
-        </Field>
+        {survey.trigger === "purchase" && (
+          <Field
+            label="After which purchases"
+            hint="Nothing selected means every purchase. Narrow it when the questions only make sense for one thing — asking about the printed book after a Spark top-up reads as a form letter."
+          >
+            <Chips
+              options={ITEM_OPTIONS}
+              selected={survey.appliesTo}
+              onChange={(next) =>
+                onChange({ appliesTo: next as Survey["appliesTo"] })
+              }
+              allowEmpty
+              emptyHint="Any purchase."
+            />
+          </Field>
+        )}
 
         <Disclosure label="Who gets asked">
           <Grid cols={2}>
-            <NumberField
-              label="Only after this many purchases"
-              value={survey.minPurchases}
-              min={0}
-              onChange={(n) => onChange({ minPurchases: n })}
-              hint="1 asks first-time buyers, which is usually right: the answers are about why they came, and that memory fades fast. Raise it to profile repeat customers instead."
-            />
+            {survey.trigger === "signup" && (
+              <NumberField
+                label="Within this many days of signing up"
+                value={survey.signupWindowDays}
+                min={1}
+                suffix="days"
+                onChange={(n) =>
+                  onChange({
+                    signupWindowDays: Math.min(
+                      MAX_SIGNUP_WINDOW_DAYS,
+                      Math.max(1, n),
+                    ),
+                  })
+                }
+                hint="Past this, “welcome” isn't true any more and “how did you find us?” has started to fade. Two weeks covers the people who sign up and come back a few days later."
+              />
+            )}
+            {survey.trigger === "purchase" && (
+              <NumberField
+                label="Only after this many purchases"
+                value={survey.minPurchases}
+                min={0}
+                onChange={(n) => onChange({ minPurchases: n })}
+                hint="1 asks first-time buyers, which is usually right: the answers are about why they came, and that memory fades fast. Raise it to profile repeat customers instead."
+              />
+            )}
             <NumberField
               label="Show to this share of them"
               value={Math.round(survey.sampleRate * 100)}
@@ -546,21 +803,25 @@ function SurveyEditor({
               }
               hint="Asking isn't free — the card competes with the download button. Sample when you only need a read on the population, not a census."
             />
-            <NumberField
-              label="Ask at most this many times"
-              value={survey.maxAsks}
-              min={1}
-              onChange={(n) =>
-                onChange({ maxAsks: Math.min(MAX_ASKS_PER_SURVEY, Math.max(1, n)) })
-              }
-              hint="1 is a one-off profile. Above 1 builds a series — one row per purchase — which is what makes “their first book was for their own child, their third was a gift” a fact rather than a hunch. Mark the questions that shouldn't repeat as ask-once."
-            />
+            {survey.trigger === "purchase" && (
+              <NumberField
+                label="Ask at most this many times"
+                value={survey.maxAsks}
+                min={1}
+                onChange={(n) =>
+                  onChange({
+                    maxAsks: Math.min(MAX_ASKS_PER_SURVEY, Math.max(1, n)),
+                  })
+                }
+                hint="1 is a one-off profile. Above 1 builds a series — one row per purchase — which is what makes “their first book was for their own child, their third was a gift” a fact rather than a hunch. Mark the questions that shouldn't repeat as ask-once."
+              />
+            )}
           </Grid>
           {survey.maxAsks > 1 && repeating === 0 && (
             <ImpactNote>
-              Every question here is ask-once, so from the second ask there&apos;d
-              be nothing to show. Let one repeat, or set the limit back to 1 —
-              saving will refuse this as it stands.
+              Every question here is ask-once, so from the second ask
+              there&apos;d be nothing to show. Let one repeat, or set the limit
+              back to 1 — saving will refuse this as it stands.
             </ImpactNote>
           )}
         </Disclosure>
@@ -569,6 +830,28 @@ function SurveyEditor({
           {describeBuyerRoleCoverage(survey)}
         </p>
       </Section>
+
+      <Section
+        title="Card design"
+        hint="How the card looks and moves. Analysis shows each design's response rate, so “Test all three” settles which one your customers skip least."
+      >
+        <DesignPicker
+          value={survey.presentation}
+          onChange={(presentation) => onChange({ presentation })}
+        />
+        {survey.presentation === "story" &&
+          survey.questions.some(
+            (q) => q.kind === "single" && !q.storyLead.trim(),
+          ) && (
+            <p className="text-[11px] leading-relaxed text-ink-400">
+              Pick-one questions without a story line show their prompt before
+              the blank. Give each one a lead like &ldquo;This book is
+              for&rdquo; to make the paragraph read as a sentence.
+            </p>
+          )}
+      </Section>
+
+      <SurveyPreview survey={survey} />
 
       <Section
         title="Questions"
@@ -648,7 +931,9 @@ function QuestionEditor({
   const readOnly = useReadOnly();
   const setOption = (id: string, patch: Partial<SurveyOption>) =>
     onChange({
-      options: question.options.map((o) => (o.id === id ? { ...o, ...patch } : o)),
+      options: question.options.map((o) =>
+        o.id === id ? { ...o, ...patch } : o,
+      ),
     });
 
   return (
@@ -714,6 +999,20 @@ function QuestionEditor({
         {QUESTION_KIND_HINTS[question.kind]}
       </p>
 
+      {question.kind === "single" && (
+        <Field
+          label="Story line"
+          hint="For the “Fill in the story” design: the words before the blank, e.g. “This book is for”. Empty shows the question itself."
+        >
+          <Input
+            value={question.storyLead}
+            placeholder="This book is for"
+            maxLength={80}
+            onChange={(e) => onChange({ storyLead: e.target.value })}
+          />
+        </Field>
+      )}
+
       <Field
         label="Smaller print"
         hint="Optional. Use it to say why you're asking, if that isn't obvious."
@@ -734,7 +1033,9 @@ function QuestionEditor({
               <Input
                 value={option.label}
                 placeholder="A birthday"
-                onChange={(e) => setOption(option.id, { label: e.target.value })}
+                onChange={(e) =>
+                  setOption(option.id, { label: e.target.value })
+                }
               />
               {/* What choosing this tells you about the BUYER, which is the half of
                   the answer marketing runs on: "my grandchild" identifies a
@@ -757,7 +1058,9 @@ function QuestionEditor({
                   variant="ghost"
                   onClick={() =>
                     onChange({
-                      options: question.options.filter((o) => o.id !== option.id),
+                      options: question.options.filter(
+                        (o) => o.id !== option.id,
+                      ),
                     })
                   }
                 >

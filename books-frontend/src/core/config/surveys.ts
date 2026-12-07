@@ -109,6 +109,12 @@ export interface SurveyQuestion {
   /** Smaller print under the prompt; empty to omit. */
   hint: string;
   /**
+   * The "Fill in the story" design only: the words before the blank, e.g. "This
+   * book is for". Empty falls back to the prompt itself. Written as the start of a
+   * sentence; the answer is lower-cased into it and a full stop added.
+   */
+  storyLead: string;
+  /**
    * Required questions block submission. Keep almost none of them: a required
    * question on a card the customer can close converts a dismissal out of someone
    * who would have answered the other four.
@@ -166,6 +172,7 @@ export function createQuestion(
     kind,
     prompt: "",
     hint: "",
+    storyLead: "",
     required: false,
     // New questions repeat by default: a question worth adding is usually about
     // the order in front of the customer, and the ones that aren't are the
@@ -492,6 +499,7 @@ export function createDefaultSurveysConfig(): SurveysConfig {
           {
             ...createQuestion("single", "making_for"),
             prompt: "Who will you be making books for?",
+            storyLead: "I'll be making books for",
             allowOther: true,
             askOnce: true,
             // Same option ids and role tags as "Who is this book for?", so a signup
@@ -529,6 +537,7 @@ export function createDefaultSurveysConfig(): SurveysConfig {
           {
             ...createQuestion("single", "audience"),
             prompt: "Who is this book for?",
+            storyLead: "This book is for",
             required: false,
             allowOther: true,
             askOnce: false,
@@ -548,6 +557,7 @@ export function createDefaultSurveysConfig(): SurveysConfig {
           {
             ...createQuestion("single", "occasion"),
             prompt: "What's the occasion?",
+            storyLead: "The occasion is",
             allowOther: true,
             askOnce: false,
             options: [
@@ -613,6 +623,7 @@ function discoveryQuestion(): SurveyQuestion {
     ...createQuestion("single", "discovery"),
     prompt: "How did you first hear about us?",
     hint: "This one's genuinely useful — we can't see word of mouth any other way.",
+    storyLead: "I first heard about you through",
     allowOther: true,
     // A fact about the account, so it's asked once and never again.
     askOnce: true,
@@ -1996,6 +2007,7 @@ function normalizeQuestion(input: unknown): SurveyQuestion | null {
     kind,
     prompt: str(raw.prompt, "", 200),
     hint: str(raw.hint, "", 200),
+    storyLead: kind === "single" ? str(raw.storyLead, "", 80) : "",
     required: raw.required === true,
     askOnce: raw.askOnce === true,
     // Only choice questions keep options; a leftover set on a rating question
@@ -2043,6 +2055,7 @@ const questionSchema = z.object({
   kind: z.enum(QUESTION_KINDS),
   prompt: z.string().max(200),
   hint: z.string().max(200),
+  storyLead: z.string().max(80),
   required: z.boolean(),
   askOnce: z.boolean(),
   options: z.array(optionSchema).max(MAX_OPTIONS_PER_QUESTION),
