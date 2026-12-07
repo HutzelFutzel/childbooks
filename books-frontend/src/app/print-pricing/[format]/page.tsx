@@ -129,7 +129,11 @@ export default async function FormatPricingPage({
   const planId = requestedPlanId(plans.plans, askedPlan);
   const name = formatName(product);
   const slug = formatSlug(product.spec);
-  const faq = pricingFaq([product], settings, currency);
+  const faq = pricingFaq([product], settings, currency, {
+    plans: plans.plans,
+    page: "formats",
+    templates: seo.pricingFaq,
+  });
   const others = siblings.filter((p) => p.sku !== product.sku);
 
   return (

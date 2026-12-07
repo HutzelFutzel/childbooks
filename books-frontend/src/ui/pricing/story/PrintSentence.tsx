@@ -307,14 +307,7 @@ export function PrintSentence({
               </>
             ) : null}
             , with{" "}
-            <a
-              href="#pages-slider"
-              className="inline-choice"
-              onClick={(e) => {
-                e.preventDefault();
-                root.current?.querySelector<HTMLInputElement>("#pages-slider input")?.focus();
-              }}
-            >
+            <a href="#pages-slider" className="inline-choice">
               {pages} pages
             </a>{" "}
             —{" "}
@@ -338,7 +331,7 @@ export function PrintSentence({
             .
           </p>
 
-          <div id="pages-slider" data-sentence-part className="mt-10">
+          <div id="pages-slider" data-scroll-focus="input[type=range]" data-sentence-part className="mt-10 scroll-mt-40">
             <div className="flex items-baseline justify-between gap-4">
               <p className="font-hand text-2xl text-accent-200">Turn the pages</p>
               <p className="text-xs text-white/50">price per copy</p>

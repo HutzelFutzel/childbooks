@@ -12,6 +12,12 @@
  * Writes go only through the admin-gated backend (`/admin/config/seo`).
  */
 import { z } from "zod";
+import {
+  defaultPricingFaq,
+  normalizePricingFaq,
+  pricingFaqSchema,
+  type PricingFaqTemplate,
+} from "./pricingFaq";
 
 export interface SeoOrganization {
   /** Legal / brand name used in Organization structured data. */
@@ -88,6 +94,11 @@ export interface SeoConfig {
   verification: SeoVerification;
   /** FAQ content — powers the on-page accordion AND the FAQPage JSON-LD. */
   faq: SeoFaqItem[];
+  /**
+   * The pricing pages' FAQ, as templates whose `{tokens}` are filled with live
+   * catalog values. See `pricingFaq.ts`.
+   */
+  pricingFaq: PricingFaqTemplate[];
   /**
    * Optional title/description overrides for fixed marketing routes. Missing or
    * blank fields fall back to {@link defaultSeoPageMeta}.
@@ -207,6 +218,7 @@ export function createDefaultSeoConfig(): SeoConfig {
           "No. Subscriptions are completely optional for regular makers who want monthly creation credits and print discounts. You can always create and order single books on demand whenever you like.",
       },
     ],
+    pricingFaq: defaultPricingFaq(),
     pages: {},
     updatedAt: Date.now(),
   };
@@ -302,6 +314,7 @@ export function normalizeSeoConfig(input: unknown): SeoConfig {
       bing: str(ver.bing, "", 200),
     },
     faq: normalizeFaq(s.faq),
+    pricingFaq: normalizePricingFaq(s.pricingFaq),
     pages: normalizePages(s.pages),
     updatedAt: typeof s.updatedAt === "number" ? s.updatedAt : Date.now(),
   };
@@ -338,6 +351,7 @@ export const seoConfigSchema = z.object({
   faq: z
     .array(z.object({ question: z.string().max(300), answer: z.string().max(2000) }))
     .optional(),
+  pricingFaq: pricingFaqSchema.optional(),
   pages: z
     .record(
       z.string(),

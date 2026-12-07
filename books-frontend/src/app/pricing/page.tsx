@@ -71,7 +71,11 @@ export default async function PricingPage({
   const products = offerablePublicProducts(catalog.products);
   const currency = requestedCurrency(settings, askedCurrency);
   const planId = requestedPlanId(plans.plans, askedPlan);
-  const faq = pricingFaq(products, settings, currency, plans.plans);
+  const faq = pricingFaq(products, settings, currency, {
+    plans: plans.plans,
+    page: "pricing",
+    templates: seo.pricingFaq,
+  });
   const summary = pricingSummary(products, settings, plans.plans, currency);
   const { title, description } = resolveSeoPage(seo, PATH);
   const updated = catalog.projectedAt > 0 ? new Date(catalog.projectedAt) : null;

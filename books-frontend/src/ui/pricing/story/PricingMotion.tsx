@@ -1,7 +1,7 @@
 "use client";
 
-import { useRef, type ReactNode } from "react";
-import { GSAP_BREAKPOINTS, ScrollTrigger, gsap, useGSAP } from "../../lib/gsap";
+import { useEffect, useRef, type ReactNode } from "react";
+import { GSAP_BREAKPOINTS, ScrollTrigger, gsap, prefersReducedMotion, useGSAP } from "../../lib/gsap";
 
 /**
  * Scroll choreography for the server-rendered parts of `/pricing`.
@@ -77,6 +77,47 @@ export function PricingMotion({ children, className }: { children: ReactNode; cl
     { scope: root },
   );
 
+  // Every same-page link ("#memberships", the contents page, "Price a printed
+  // book") glides to its section instead of jumping. One delegated listener,
+  // so links added later — or inside client components — are covered too.
+  useEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    let tween: gsap.core.Tween | null = null;
+    const onClick = (e: MouseEvent) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const link = (e.target as Element | null)?.closest<HTMLAnchorElement>('a[href^="#"]');
+      const id = link ? decodeURIComponent(link.getAttribute("href")!.slice(1)) : "";
+      const target = id ? document.getElementById(id) : null;
+      if (!target) return;
+      e.preventDefault();
+      tween?.kill();
+      // Honour the section's own scroll-margin (clears the sticky header).
+      const offset = parseFloat(getComputedStyle(target).scrollMarginTop) || 0;
+      const done = () => {
+        history.replaceState(null, "", `#${id}`);
+        focusTarget(target);
+      };
+      if (prefersReducedMotion()) {
+        target.scrollIntoView({ behavior: "auto", block: "start" });
+        done();
+        return;
+      }
+      const distance = Math.abs(target.getBoundingClientRect().top - offset);
+      tween = gsap.to(window, {
+        scrollTo: { y: target, offsetY: offset, autoKill: true },
+        duration: gsap.utils.clamp(0.6, 1.4, distance / 1800),
+        ease: "power3.inOut",
+        onComplete: done,
+      });
+    };
+    el.addEventListener("click", onClick);
+    return () => {
+      el.removeEventListener("click", onClick);
+      tween?.kill();
+    };
+  }, []);
+
   return (
     <div ref={root} className={className}>
       {children}
@@ -94,4 +135,20 @@ function ScrollBatch(targets: HTMLElement[], y: number, stagger = 0.1) {
     onEnter: (batch) =>
       gsap.to(batch, { autoAlpha: 1, y: 0, duration: 0.8, stagger, ease: "power3.out", overwrite: true }),
   });
+}
+
+/**
+ * Move keyboard focus to where the reader scrolled, without a second jump:
+ * the control a target names in `data-scroll-focus` (the page slider), else
+ * the target itself.
+ */
+function focusTarget(target: HTMLElement) {
+  const selector = target.dataset.scrollFocus;
+  const inner = selector ? target.querySelector<HTMLElement>(selector) : null;
+  if (inner) {
+    inner.focus({ preventScroll: true });
+    return;
+  }
+  if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
+  target.focus({ preventScroll: true });
 }
