@@ -5,7 +5,9 @@ import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { cn } from "../../lib/cn";
 import { gsap, prefersReducedMotion, useGSAP } from "../../lib/gsap";
-import { scrollToSectionInPlace, type NavItem } from "./navConfig";
+import type { NavItem } from "./navConfig";
+import { isPlainClick } from "../../lib/smoothNav";
+import { useSiteLinkClick } from "../../lib/pageTransition";
 import { MobileAccountCard } from "./MobileAccountCard";
 
 /**
@@ -81,10 +83,11 @@ export function ContentsSheet({
     else t.timeScale(1.9).reverse();
   }, [open]);
 
-  const handleItem = (item: NavItem) => (e: React.MouseEvent<HTMLAnchorElement>) => {
-    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+  const onLinkClick = useSiteLinkClick();
+  const handleItem = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (!isPlainClick(e)) return;
     onClose();
-    if (scrollToSectionInPlace(item)) e.preventDefault();
+    onLinkClick(e);
   };
 
   return (
@@ -120,7 +123,7 @@ export function ContentsSheet({
                 <li key={item.href} data-toc-entry>
                   <Link
                     href={item.href}
-                    onClick={handleItem(item)}
+                    onClick={handleItem}
                     aria-current={active ? (item.section ? "location" : "page") : undefined}
                     className="group flex items-baseline gap-3 rounded-lg py-3.5 text-ink-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900"
                   >
@@ -159,7 +162,7 @@ export function ContentsSheet({
             <Link
               key={item.href}
               href={item.href}
-              onClick={handleItem(item)}
+              onClick={handleItem}
               className="inline-flex min-h-11 items-center font-display text-base font-medium text-ink-600 transition-colors hover:text-ink-900 focus-visible:outline-2 focus-visible:outline-ink-900"
             >
               {item.label}

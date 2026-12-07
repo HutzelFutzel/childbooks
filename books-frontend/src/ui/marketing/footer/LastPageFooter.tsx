@@ -14,7 +14,7 @@ import { FooterMascots } from "../FooterMascots";
 import { StorybookSparkle } from "../BotanicalSprigs";
 import { GSAP_BREAKPOINTS, gsap, useGSAP } from "../../lib/gsap";
 import { cn } from "../../lib/cn";
-import { handleInPageLinkClick } from "../../lib/smoothNav";
+import { useSiteLinkClick } from "../../lib/pageTransition";
 import { PAPER, PageCurl } from "./PageCurl";
 import { ButtonLink } from "../../components/Button";
 
@@ -59,7 +59,8 @@ const GRAIN =
  *
  * Links to the page the reader is already on (`/#faq` on the landing,
  * `/pricing` on pricing) glide there in place instead of re-navigating
- * (`lib/smoothNav.ts`).
+ * (`lib/smoothNav.ts`); links to another page turn the page
+ * (`lib/pageTransition.ts`).
  */
 export function LastPageFooter({
   siteName,
@@ -310,8 +311,9 @@ const linkClass =
   "inline-flex items-center gap-1 rounded-sm py-1.5 font-display text-[1.05rem] text-ink-800 transition-colors duration-200 hover:text-ink-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500";
 
 function ChapterLink({ href, children }: { href: string; children: React.ReactNode }) {
+  const onClick = useSiteLinkClick();
   return (
-    <Link href={href} onClick={handleInPageLinkClick} className={cn(linkClass, "group")}>
+    <Link href={href} onClick={onClick} className={cn(linkClass, "group")}>
       <span className="bg-[linear-gradient(currentColor,currentColor)] bg-[length:0%_1px] bg-left-bottom bg-no-repeat pb-px transition-[background-size] duration-300 ease-out group-hover:bg-[length:100%_1px]">
         {children}
       </span>

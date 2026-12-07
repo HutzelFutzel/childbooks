@@ -13,8 +13,8 @@ import { gsap, prefersReducedMotion } from "./gsap";
  *   - `/#faq` while on `/` → eased scroll to the FAQ section;
  *   - `/pricing` while on `/pricing` → eased scroll back to the top.
  *
- * Links to another page are left to Next. Arriving there with a hash is
- * lined up by the header (`Nav.tsx`).
+ * Links to another page turn the page (`pageTransition.ts`). Arriving there
+ * with a hash is lined up by the header (`Nav.tsx`).
  *
  * The match is on the pathname, not only the id: `/pricing` and
  * `/affiliates` have their own `#faq` and `#how-it-works`, and a link to the
@@ -34,7 +34,7 @@ export function isPlainClick(e: MouseEvent<HTMLAnchorElement>): boolean {
   );
 }
 
-const samePath = (a: string, b: string) => a.replace(/\/+$/, "") === b.replace(/\/+$/, "");
+export const samePath = (a: string, b: string) => a.replace(/\/+$/, "") === b.replace(/\/+$/, "");
 
 /**
  * Glide the window to `target` (an element, honouring its `scroll-margin-top`
@@ -114,10 +114,4 @@ export function scrollInPlace(href: string): boolean {
     if (main instanceof HTMLElement) focusLanding(main);
   });
   return true;
-}
-
-/** `onClick` for a `<Link>`: glide in place when the target is on this page. */
-export function handleInPageLinkClick(e: MouseEvent<HTMLAnchorElement>) {
-  if (!isPlainClick(e)) return;
-  if (scrollInPlace(e.currentTarget.getAttribute("href") ?? "")) e.preventDefault();
 }
