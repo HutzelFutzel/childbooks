@@ -51,7 +51,7 @@ import { confirmStillValid, planTurn } from "../books-frontend/src/core/guide/ag
 import { presentBeats } from "../books-frontend/src/core/guide/agent/present";
 import { commandCoverageProblems, commandPromptLines, GUIDE_COMMANDS } from "../books-frontend/src/core/guide/agent/registry";
 import { motionProblems } from "../books-frontend/src/core/guide/agent/motion";
-import { editEventFor, FACT_MOTION, normalizeEdits, rewindEvents, storedEdits } from "../books-frontend/src/core/guide/edit/events";
+import { editEventFor, FACT_MOTION, factEvents, normalizeEdits, rewindEvents, storedEdits } from "../books-frontend/src/core/guide/edit/events";
 import { personNeedsStatedAge, REQUIREMENTS } from "../books-frontend/src/core/guide/agent/requirements";
 import { screenCommandCalls } from "../books-frontend/src/core/guide/agent/screen";
 import type { Beat, CommandCall, CommandContext } from "../books-frontend/src/core/guide/agent/types";
@@ -1465,6 +1465,20 @@ const FINISHED = ["largerText", "smallerText", "centerText", "textColor", "chang
     for (const [fact, motion] of Object.entries(FACT_MOTION)) {
       for (const problem of motionProblems(fact, motion)) check(false, `Fact motion: ${problem}`);
     }
+  }
+
+  // One receipt per change: adding people and noting their ages in one turn is one chip, not two over
+  // the same people ("Cast · Nile +5" and "Person · Nile +5", December 2026).
+  {
+    const nobody = { ...twins, config: { ...twins.config, storyBrief: { ...briefOf(twins.config), cast: [] } } } as Project;
+    const turn = factEvents(["heroAges", "relations", "heroes", "storyIdea"], nobody, twins, "t");
+    const people = turn.filter((e) => e.part === "cast" || e.part === "person");
+    check(
+      people.length === 1 && "fact" in people[0]!.source && people[0]!.source.fact === "heroes" && people[0]!.units.length === 2,
+      "Adding people and noting their ages in one turn showed more than one receipt for the same people.",
+    );
+    const agesOnly = factEvents(["heroAges"], { ...twins, config: { ...twins.config, storyBrief: { ...briefOf(twins.config), cast: briefOf(twins.config).cast!.map((m) => ({ ...m, age: undefined })) } } } as Project, twins, "t");
+    check(agesOnly.length === 1 && agesOnly[0]!.part === "person", "Noting ages alone showed no receipt.");
   }
 
   // Font: a name from the book's own list, a kind asks which, anything else is said no to.

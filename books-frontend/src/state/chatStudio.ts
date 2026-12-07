@@ -2081,7 +2081,12 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
    * about it never depends on the wording (`core/guide/people.ts`). The turn keeps one undo snapshot that
    * covers the people and the story together, so Undo takes them back as one.
    */
-  async function addNamedPeople(message: string, outcome: Awaited<ReturnType<typeof sendGuideTurn>>, project: Project): Promise<boolean> {
+  async function addNamedPeople(
+    message: string,
+    outcome: Awaited<ReturnType<typeof sendGuideTurn>>,
+    project: Project,
+    turnStart: Project,
+  ): Promise<boolean> {
     if (journeyEntry(project) !== "guided") return false;
     const found = peopleToAdd(
       project,
@@ -2111,11 +2116,15 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
     const owed = after ? withStoryOwed(after, joinedPeople(before, after), wasDraftCurrent(before)) : null;
     const status = owed ? storyOwedStatus(owed) : { state: "none" as const };
     if (status.state === "ready") announcedStory = new Set(status.members.map((member) => member.id));
+    // Everyone who joined this turn, not only the ones added here: the turn's facts may already have
+    // added most of them, and "I've added Aren and Amira" then reads as if the others were left out.
+    const joinedThisTurn = after ? joinedPeople(turnStart, after).map((member) => member.name) : [];
+    const announced = joinedThisTurn.length > names.length ? joinedThisTurn : names;
     get().say([
       {
         key: status.state === "ready" ? "peopleAddedStory" : status.state === "waiting" ? "peopleAddedAge" : "peopleAdded",
         priority: "result",
-        vars: { names: joinGuideNames(names) },
+        vars: { names: joinGuideNames(announced) },
       },
     ]);
     return true;
@@ -2389,7 +2398,7 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
       }
     }
     // Everyone the parent named belongs in the book, in whatever words they said it.
-    const addedPeople = await addNamedPeople(message, outcome, live() ?? after);
+    const addedPeople = await addNamedPeople(message, outcome, live() ?? after, project);
     if (addedPeople) after = live() ?? after;
     const answered = factsOf([...outcome.applied, ...outcome.unchanged]);
     const openOptional = openAskedFacts(after);

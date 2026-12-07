@@ -1048,7 +1048,16 @@
       "editPartSetup": "Buch-Einstellungen",
       "editChange": "Änderung",
       "editShow": "Im Buch zeigen",
-      "editMore": "+{n} weitere"
+      "editMore": "+{n} weitere",
+      "editFactHeroes": "Hinzugefügt",
+      "editFactAges": "Alter",
+      "editFactCastKinds": "Wer ist wer",
+      "editFactRelations": "Familie",
+      "editFactCastLooks": "Aussehen",
+      "editFactStoryIdea": "Idee für die Geschichte",
+      "editPeopleCount": "{n} Personen",
+      "editPlacesCount": "{n} Orte",
+      "editAnd": "und"
     },
     "storyEditor": {
       "headStory": "Geschichte",

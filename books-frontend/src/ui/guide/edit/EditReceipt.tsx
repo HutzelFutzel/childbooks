@@ -15,6 +15,8 @@
 import { useRef } from "react";
 import { Redo2, RotateCcw } from "lucide-react";
 import { briefOf } from "../../../core/story/brief";
+import { joinGuideNames } from "../../../core/guide/copy";
+import type { GuideSlotId } from "../../../core/guide/slots";
 import { pageNumberOf } from "../../../core/book/pageRefs";
 import type { EditEvent } from "../../../core/guide/edit/events";
 import type { GuideMessage } from "../../../core/guide/session";
@@ -29,13 +31,38 @@ import { EDIT_TONE } from "../motion";
 /** Receipts show at most this many chips; the rest are counted. */
 const SHOWN = 4;
 
+/** Facts whose receipt says what happened, rather than naming the part it landed on. */
+const FACT_LABEL: Partial<Record<GuideSlotId, string>> = {
+  heroes: "editFactHeroes",
+  heroAges: "editFactAges",
+  sameAge: "editFactAges",
+  castKinds: "editFactCastKinds",
+  relations: "editFactRelations",
+  castLooks: "editFactCastLooks",
+  storyIdea: "editFactStoryIdea",
+};
+
 function useWhere(project: Project) {
   const t = useGuideT("chrome");
   const cast = briefOf(project.config).cast ?? [];
   const places = project.anchors ?? [];
-  return (event: EditEvent): string | null => {
+  const nameOf = (unit: string) => cast.find((m) => m.id === unit)?.name || places.find((p) => p.id === unit)?.name || null;
+  /** Everyone a change landed on, by name, for the chip's hover. Null when they are not people or places. */
+  const names = (event: EditEvent): string | null => {
+    const named = event.units.map(nameOf);
+    if (named.length < 2 || named.some((name) => !name)) return null;
+    return joinGuideNames(named as string[], t("editAnd"));
+  };
+  const where = (event: EditEvent): string | null => {
     const unit = event.units[0];
     if (!unit) return null;
+    // Several people or places: "Nile and Mama", then a count, never "Nile +5".
+    const all = event.units.map(nameOf);
+    if (all.length > 1 && all.every(Boolean)) {
+      if (all.length === 2) return joinGuideNames(all as string[], t("editAnd"));
+      const people = event.units.every((u) => cast.some((m) => m.id === u));
+      return t(people ? "editPeopleCount" : "editPlacesCount", { n: all.length });
+    }
     const more = event.units.length > 1 ? ` +${event.units.length - 1}` : "";
     if (unit === COVER_FRONT_ID || unit === COVER_BACK_ID) {
       return event.part === "title" || event.part === "subtitle" || event.part === "author" ? null : `${t("cover")}${more}`;
@@ -48,6 +75,7 @@ function useWhere(project: Project) {
     if (place?.name) return `${place.name}${more}`;
     return null;
   };
+  return { where, names };
 }
 
 export function EditReceipt({
@@ -65,7 +93,13 @@ export function EditReceipt({
   onUndo: (id: string) => void;
 }) {
   const t = useGuideT("chrome");
-  const where = useWhere(project);
+  const { where, names } = useWhere(project);
+  const nameFor = (event: EditEvent): string => {
+    if (event.label) return event.label;
+    const fact = "fact" in event.source ? FACT_LABEL[event.source.fact] : undefined;
+    if (fact) return t(fact);
+    return event.part ? t(`editPart${event.part[0]!.toUpperCase()}${event.part.slice(1)}`) : t("editChange");
+  };
   const redo = useChatStudio((s) => s.redo);
   const { undone, undoable, redoable } = useLineUndo(reader, editable);
   const point = useEditStage((s) => s.point);
@@ -79,8 +113,9 @@ export function EditReceipt({
         <Chip
           key={event.id}
           event={event}
-          name={event.label ?? (event.part ? t(`editPart${event.part[0]!.toUpperCase()}${event.part.slice(1)}`) : t("editChange"))}
+          name={nameFor(event)}
           where={where(event)}
+          names={names(event)}
           undone={undone}
           showLabel={t("editShow")}
           onPoint={point}
@@ -116,6 +151,7 @@ function Chip({
   event,
   name,
   where,
+  names,
   undone,
   showLabel,
   onPoint,
@@ -124,6 +160,8 @@ function Chip({
   event: EditEvent;
   name: string;
   where: string | null;
+  /** Everyone the change landed on, when the chip only counts them. */
+  names: string | null;
   undone: boolean;
   showLabel: string;
   onPoint: (event: EditEvent | null, anchor?: HTMLElement) => void;
@@ -134,7 +172,7 @@ function Chip({
     <button
       ref={el}
       type="button"
-      title={showLabel}
+      title={names ? `${names}. ${showLabel}` : showLabel}
       onPointerEnter={() => el.current && onPoint(event, el.current)}
       onPointerLeave={() => onPoint(null)}
       onFocus={() => el.current && onPoint(event, el.current)}

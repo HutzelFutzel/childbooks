@@ -151,12 +151,26 @@ export function editEventFor(args: {
   };
 }
 
-/** The events for the facts a turn wrote. Facts that changed nothing on the book are left out. */
+/**
+ * The events for the facts a turn wrote. Facts that changed nothing on the book are left out.
+ *
+ * People facts all land on the same people (the turn's before and after), so a turn that adds six
+ * people and notes their ages would show two chips over the same six. One receipt per change the
+ * parent can see: adding them comes first and covers their ages, kinds and ties; later people facts
+ * on the same people are left out.
+ */
 export function factEvents(applied: readonly GuideSlotId[], before: Project, after: Project, idPrefix: string): EditEvent[] {
   const out: EditEvent[] = [];
-  for (const fact of applied) {
+  const order = [...applied].sort((a, b) => Number(b === "heroes") - Number(a === "heroes"));
+  const people = new Set<string>();
+  for (const fact of order) {
     const event = editEventFor({ id: `${idPrefix}:${fact}`, motion: FACT_MOTION[fact], source: { fact }, before, after });
-    if (event) out.push(event);
+    if (!event) continue;
+    if (event.part && PEOPLE_PARTS.has(event.part)) {
+      if (event.units.length > 0 && event.units.every((unit) => people.has(unit))) continue;
+      event.units.forEach((unit) => people.add(unit));
+    }
+    out.push(event);
   }
   return out;
 }
