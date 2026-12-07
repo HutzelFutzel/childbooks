@@ -70,7 +70,7 @@ import { phoneProblem, taxIdProblem } from "../../core/fulfillment/recipientForm
 import { SpineStampFields, type SpineLines } from "./SpineStampFields";
 import { BASE_VARIANT } from "../../core/fulfillment/lulu/products";
 import { skuForVariant, variantFromSku } from "../../core/fulfillment/lulu/skuAxes";
-import { COVER_FRONT_ID, type BookDesign, type Project } from "../../core/types";
+import type { BookDesign, Project } from "../../core/types";
 import { addressSummary, type SavedAddress } from "../../core/profile/types";
 import { createFulfillment } from "../../platform/fulfillment";
 import {
@@ -98,14 +98,15 @@ import { Card, CardBody, CardHeader, CardTitle } from "../components/Card";
 import { Field, Input, fieldMessageId } from "../components/Input";
 import { Select } from "../components/Select";
 import { Toggle } from "../components/Toggle";
+import { InfoHint } from "../components/InfoHint";
 import { cn } from "../lib/cn";
 import { notify } from "../lib/notify";
 import { spring, springSoft } from "../lib/motion";
 import { optionMediaKey, resolvedPhotosFor } from "../../core/config/catalogMedia";
-import { AnimatedMoney, AnimatedSwap, Collapse, EASE_OUT, Enter } from "./CheckoutKit";
+import { AnimatedMoney, AnimatedSwap, Collapse, EASE_OUT } from "./CheckoutKit";
+import { CheckoutCover, CoverStage, DrawnCheck, PricePulse, SectionNumeral, TearLine } from "./CheckoutDecor";
 import { OptionVisual, type SwatchKind } from "./OptionTile";
 import { insetPageText, type DesignPage } from "../design/designInit";
-import { BookMockup } from "../components/BookMockup";
 import { buildCoverPlan } from "../design/printTargets";
 import { busyReason } from "../../core/guide/bookBusy";
 import { useBookBusy } from "../../state/useBookBusy";
@@ -168,18 +169,18 @@ export function OrderCheckout({
   project,
   pages,
   design,
-  onChooseEbook,
+  onBusyChange,
 }: {
   onBack: () => void;
   project: Project;
   pages: DesignPage[];
   design: BookDesign;
   /**
-   * Offered when the caller can also sell the digital edition from here. A
-   * customer who finds the printed price or the delivery step more than they
-   * wanted should be able to step sideways, not back out to find another door.
+   * Told when the order starts and stops being prepared for payment, so the
+   * surrounding stage (`CheckoutStage`) can hold its Back button and format
+   * switch still while the customer is on their way to Stripe.
    */
-  onChooseEbook?: () => void;
+  onBusyChange?: (busy: boolean) => void;
 }) {
   const provider = useMemo(() => createFulfillment(), []);
   const email = useAuthStore((s) => s.user?.email ?? "");
@@ -1253,7 +1254,6 @@ export function OrderCheckout({
   // browser works out: no discount subtraction, no tax estimate, no rounding here.
   // Converted to major units only to be formatted.
   const locale = typeof navigator === "undefined" ? "en" : navigator.language;
-  const cover = pages.find((p) => p.id === COVER_FRONT_ID) ?? pages[0];
 
   // Preflight items the app can repair itself: layout-owned or reader-placed text
   // sitting outside the safe area. A gutter-crossing line or a page with no art
@@ -1474,6 +1474,9 @@ export function OrderCheckout({
   }
 
   const busy = phase === "rendering" || phase === "submitting";
+  useEffect(() => {
+    onBusyChange?.(busy);
+  }, [busy, onBusyChange]);
   // § 312j(3) BGB: the button that leads to the binding, paid order says so
   // ("zahlungspflichtig bestellen" / "Buy now"), in the buyer's language.
   const buyNowLabel = legalT("checkout.legal.buyNow");
@@ -1582,39 +1585,7 @@ export function OrderCheckout({
       : null;
 
   return (
-    <div className="min-h-full bg-aurora">
-      <div className="mx-auto w-full max-w-6xl px-4 pt-6 sm:px-6 lg:pt-8">
-        <motion.header
-          initial={{ opacity: 0, y: -8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.4, ease: EASE_OUT }}
-          className="flex items-start gap-4"
-        >
-          <Button
-            variant="ghost"
-            size="sm"
-            leftIcon={<ArrowLeft className="size-4" />}
-            onClick={leave}
-            disabled={phase === "submitting"}
-            className="mt-0.5 shrink-0"
-          >
-            Back
-          </Button>
-          <div className="min-w-0 flex-1">
-            <h1 className="font-display text-2xl font-bold tracking-tight text-ink-900 sm:text-3xl">
-              Order your printed book
-            </h1>
-            <p className="mt-1 text-sm leading-relaxed text-ink-500">
-              Choose your book, tell us where to send it, then pay securely.
-            </p>
-          </div>
-          <span className="mt-1 hidden shrink-0 items-center gap-1.5 rounded-full bg-white/80 px-3 py-1.5 text-xs font-medium text-ink-600 shadow-soft ring-1 ring-ink-100 backdrop-blur sm:inline-flex">
-            <Lock className="size-3.5 text-brand-600" />
-            Secure checkout
-          </span>
-        </motion.header>
-      </div>
-
+    <div className="min-h-full">
       <CheckoutSteps steps={steps} onJump={scrollToStep} />
 
       <div className="mx-auto w-full max-w-6xl px-4 pb-28 pt-6 sm:px-6 lg:pb-12">
@@ -1670,8 +1641,8 @@ export function OrderCheckout({
               <legend className="sr-only">Order details</legend>
 
               {/* ---- 1 · Your book ------------------------------------------- */}
-              <Enter delay={0.05}>
-              <Card id="order-book-section" className="scroll-mt-20">
+              <div data-reveal>
+              <Card id="order-book-section" className="scroll-mt-20 rounded-[28px]">
               <CardBody className="p-5 sm:p-6">
               <section className="[&>*+*]:mt-5" aria-labelledby="order-book-heading">
                 <SectionHeading
@@ -1728,6 +1699,7 @@ export function OrderCheckout({
                   contentPages={contentPages}
                   currency={currency}
                   locale={locale}
+                  quiet
                 />
 
                 {/* Whenever blank pages get added: a quiet note for a page or two,
@@ -1756,6 +1728,7 @@ export function OrderCheckout({
                   locale={locale}
                   pages={pageCount}
                   visibleAxes={CUSTOMER_VARIANT_AXES}
+                  quiet
                 />
 
                 <AnimatePresence initial={false}>
@@ -1811,7 +1784,7 @@ export function OrderCheckout({
                       <Plus className="size-4" />
                     </button>
                   </div>
-                  {Number.isFinite(maxCopies) && (
+                  {Number.isFinite(maxCopies) && copies >= activeMaxCopies && (
                     <p className="mt-1.5 text-[11px] text-ink-500">
                       {mixedOrder && Number.isFinite(orderCopyCap)
                         ? `Up to ${orderCopyCap} books across the whole order.`
@@ -1903,11 +1876,11 @@ export function OrderCheckout({
               </section>
               </CardBody>
               </Card>
-              </Enter>
+              </div>
 
               {/* ---- 2 · Delivery -------------------------------------------- */}
-              <Enter delay={0.12}>
-              <Card id="order-delivery-section" className="scroll-mt-20">
+              <div data-reveal>
+              <Card id="order-delivery-section" className="scroll-mt-20 rounded-[28px]">
               <CardBody className="p-5 sm:p-6">
               <section className="[&>*+*]:mt-5" aria-labelledby="order-delivery-heading">
                 <SectionHeading
@@ -2084,7 +2057,7 @@ export function OrderCheckout({
                     label="Phone"
                     required
                     htmlFor="order-phone"
-                    hint="For the carrier, if there's a delivery problem."
+                    tip="Only for the carrier, if there's a problem delivering it."
                     error={phoneShown ? (phoneError ?? undefined) : undefined}
                   >
                     <Input
@@ -2098,7 +2071,7 @@ export function OrderCheckout({
                       autoComplete="shipping tel"
                     />
                   </Field>
-                  <Field label="Email" className="sm:col-span-2" hint="For shipping updates.">
+                  <Field label="Email" className="sm:col-span-2" tip="We send shipping updates here.">
                     <Input
                       type="email"
                       value={contactEmail}
@@ -2174,7 +2147,7 @@ export function OrderCheckout({
                     onChange={(e) => setSaveForNextTime(e.target.checked)}
                     className="size-4 rounded border-ink-300 text-brand-600 focus:ring-brand-400"
                   />
-                  Save this address for next time
+                  Save for next time
                 </label>
 
                 {/* Delivery speed. Cards rather than a dropdown because the choice
@@ -2308,51 +2281,42 @@ export function OrderCheckout({
               </section>
               </CardBody>
               </Card>
-              </Enter>
+              </div>
             </fieldset>
 
         <aside id="order-summary" className="scroll-mt-20 lg:sticky lg:top-20">
-          <Enter delay={0.18}>
-            <Card className="overflow-hidden">
+          <div data-reveal>
+            <Card className="overflow-hidden rounded-[28px] shadow-lifted">
               {/* The book itself, large — the thing being bought, before the numbers. */}
-              <div className="relative overflow-hidden bg-linear-to-b from-brand-50 via-brand-50/40 to-white px-5 pb-5 pt-7">
-                <div aria-hidden className="bg-grid absolute inset-0 opacity-60" />
-                <div className="relative">
-                  <motion.div
-                    key={product.sku}
-                    initial={{ scale: 0.93, opacity: 0.5, y: 6 }}
-                    animate={{ scale: 1, opacity: 1, y: 0 }}
-                    transition={spring}
-                  >
-                    <BookMockup
-                      blobId={cover?.blobId}
-                      title={project.title}
-                      pageDesign={design.pages[COVER_FRONT_ID]}
-                      aspect={cover?.aspect ?? product.trim.widthIn / product.trim.heightIn}
-                      width={116}
-                      variant="flat"
-                    />
-                  </motion.div>
-                  <div className="mt-5 text-center">
-                    <p className="truncate font-display text-base font-semibold text-ink-900">
-                      {project.title || "Your storybook"}
-                    </p>
-                    <p className="mt-0.5 flex items-center justify-center gap-1.5 text-xs text-ink-500">
-                      <span>
-                        {product.trim.widthIn}×{product.trim.heightIn}″
-                      </span>
-                      <span aria-hidden>·</span>
-                      <AnimatedSwap
-                        value={mixedOrder ? `${versions.length} versions` : `${pageCount} printed pages`}
-                      />
-                      <span aria-hidden>·</span>
-                      <AnimatedSwap value={`${totalCopies} ${totalCopies === 1 ? "copy" : "copies"}`} />
-                    </p>
-                  </div>
-                </div>
+              <CoverStage className="px-5 pb-6 pt-8">
+                <motion.div
+                  key={product.sku}
+                  initial={{ scale: 0.93, opacity: 0.5, y: 6 }}
+                  animate={{ scale: 1, opacity: 1, y: 0 }}
+                  transition={spring}
+                >
+                  <CheckoutCover project={project} width={product.trim.widthIn >= product.trim.heightIn ? 168 : 132} />
+                </motion.div>
+              </CoverStage>
+              <div className="px-5 pt-4 text-center">
+                <p className="font-hand text-lg font-semibold leading-none text-brand-600">your order</p>
+                <p className="mt-1 truncate font-editorial text-xl font-semibold text-ink-900">
+                  {project.title || "Your storybook"}
+                </p>
+                <p className="mt-1 flex items-center justify-center gap-1.5 text-xs text-ink-500">
+                  <span>
+                    {product.trim.widthIn}×{product.trim.heightIn}″
+                  </span>
+                  <span aria-hidden>·</span>
+                  <AnimatedSwap
+                    value={mixedOrder ? `${versions.length} versions` : `${pageCount} printed pages`}
+                  />
+                  <span aria-hidden>·</span>
+                  <AnimatedSwap value={`${totalCopies} ${totalCopies === 1 ? "copy" : "copies"}`} />
+                </p>
               </div>
 
-              <CardBody className="space-y-5 pt-1">
+              <CardBody className="space-y-5 pt-4">
                 {/* What was chosen, each with the picture of it — so the last look
                     before paying is the same cloth, foil and binding they picked. */}
                 {/* With several versions, the list of them instead: the pictures
@@ -2385,7 +2349,8 @@ export function OrderCheckout({
                   </AnimatePresence>
                 </div>
 
-                <div className="border-t border-ink-100 pt-4 text-sm">
+                <TearLine className="!my-0" />
+                <div className="text-sm">
                   {quote ? (
                     <div className="relative">
                       <div
@@ -2503,39 +2468,24 @@ export function OrderCheckout({
                   )}
                 </AnimatePresence>
 
-                {/* Not a wall of requirements: only what is still missing, and it
-                    shrinks as each one is done. */}
-                <AnimatePresence initial={false} mode="wait">
-                  {!busy &&
-                    (remaining.length > 0 ? (
-                      <motion.ul
-                        key="remaining"
-                        initial={{ opacity: 0, y: 6 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -6 }}
-                        transition={{ duration: 0.2 }}
-                        aria-label="Still to do"
-                        className="space-y-1.5 rounded-2xl bg-ink-50/80 px-3.5 py-3"
-                      >
-                        {checklist.map((item) => (
-                          <ChecklistItem key={item.id} label={item.label} done={item.done} />
-                        ))}
-                      </motion.ul>
-                    ) : (
-                      <motion.p
-                        key="ready"
-                        initial={{ opacity: 0, y: 6 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -6 }}
-                        transition={{ duration: 0.2 }}
-                        className="flex items-center gap-2 rounded-2xl bg-success-50 px-3.5 py-3 text-sm font-medium text-success-700 ring-1 ring-inset ring-success-100"
-                      >
-                        <span className="flex size-5 items-center justify-center rounded-full bg-success-500 text-white">
-                          <Check className="size-3" strokeWidth={3.5} />
-                        </span>
-                        Everything&apos;s ready — you can pay.
-                      </motion.p>
-                    ))}
+                {/* What's still missing is the step bar's job; here only the moment
+                    everything is ready gets said. */}
+                <AnimatePresence initial={false}>
+                  {!busy && remaining.length === 0 && (
+                    <motion.p
+                      key="ready"
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -6 }}
+                      transition={{ duration: 0.2 }}
+                      className="flex items-center gap-2 rounded-2xl bg-success-50 px-3.5 py-3 text-sm font-medium text-success-700 ring-1 ring-inset ring-success-100"
+                    >
+                      <span className="flex size-5 items-center justify-center rounded-full bg-success-500 text-white">
+                        <Check className="size-3" strokeWidth={3.5} />
+                      </span>
+                      Everything&apos;s ready — you can pay.
+                    </motion.p>
+                  )}
                 </AnimatePresence>
 
                 <Button
@@ -2564,16 +2514,6 @@ export function OrderCheckout({
                   )}
                 </AnimatePresence>
 
-                {onChooseEbook && !busy && (
-                  <button
-                    type="button"
-                    onClick={onChooseEbook}
-                    className="-mt-2 block w-full text-center text-xs font-medium text-ink-500 underline decoration-ink-300 underline-offset-2 transition hover:text-ink-700"
-                  >
-                    Prefer a digital copy? Get the ebook instead
-                  </button>
-                )}
-
                 {isAdmin && (
                   <div className="rounded-2xl border border-dashed border-accent-300 bg-accent-50/70 px-3.5 py-3">
                     <div className="flex items-center justify-between gap-3">
@@ -2593,14 +2533,17 @@ export function OrderCheckout({
                   </div>
                 )}
 
-                <p className="flex items-start gap-1.5 text-[11px] leading-relaxed text-ink-400">
-                  <ShieldCheck className="mt-0.5 size-3.5 shrink-0" />
-                  Stripe securely handles payment and shows tax before you pay. Your book goes to
-                  print only after payment succeeds.
+                <p className="flex items-center justify-center gap-1.5 text-[11px] text-ink-400">
+                  <ShieldCheck className="size-3.5 shrink-0" />
+                  Secure payment with Stripe
+                  <InfoHint title="Secure payment" side="top">
+                    Stripe handles the payment and shows any tax before you pay. Your book goes to
+                    print only after payment succeeds.
+                  </InfoHint>
                 </p>
               </CardBody>
             </Card>
-          </Enter>
+          </div>
         </aside>
       </div>
       </div>
@@ -2626,48 +2569,18 @@ function SectionHeading({
   summary?: string;
 }) {
   return (
-    <div className="flex items-start gap-3">
-      <span
-        aria-hidden
-        className={cn(
-          "relative mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white transition-colors duration-300 motion-reduce:transition-none",
-          done ? "bg-brand-500" : "bg-ink-900",
-        )}
-      >
-        <AnimatePresence mode="popLayout" initial={false}>
-          {done ? (
-            <motion.span
-              key="done"
-              initial={{ scale: 0, rotate: -70 }}
-              animate={{ scale: 1, rotate: 0 }}
-              exit={{ scale: 0 }}
-              transition={spring}
-              className="flex"
-            >
-              <Check className="size-3.5" strokeWidth={3.25} />
-            </motion.span>
-          ) : (
-            <motion.span
-              key="n"
-              initial={{ scale: 0.4, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.4, opacity: 0 }}
-              transition={spring}
-              className="flex"
-            >
-              {n}
-            </motion.span>
-          )}
-        </AnimatePresence>
-      </span>
-      <div className="min-w-0 flex-1">
-        <h2 id={id} className="font-display text-lg font-semibold leading-7 text-ink-900">
+    <div className="flex items-start gap-3.5">
+      <SectionNumeral n={n} done={done} />
+      <div className="min-w-0 flex-1 pt-0.5">
+        <h2 id={id} className="flex items-center gap-2 font-editorial text-[1.35rem] font-semibold leading-7 tracking-tight text-ink-900">
           {title}
+          <InfoHint title={title} align="start" className="font-sans">
+            {hint}
+          </InfoHint>
         </h2>
-        <p className="text-xs leading-relaxed text-ink-500">{hint}</p>
       </div>
       {summary && (
-        <span className="mt-1 hidden max-w-[45%] shrink-0 rounded-full bg-ink-50 px-3 py-1 text-xs font-medium text-ink-600 ring-1 ring-inset ring-ink-100 sm:inline-flex">
+        <span className="mt-1.5 hidden max-w-[45%] shrink-0 rounded-full bg-paper-100 px-3 py-1 text-xs font-medium text-ink-600 ring-1 ring-inset ring-paper-400 sm:inline-flex">
           <AnimatedSwap value={summary} className="capitalize" />
         </span>
       )}
@@ -2697,7 +2610,7 @@ function CheckoutSteps({ steps, onJump }: { steps: CheckoutStep[]; onJump: (id: 
   return (
     <nav
       aria-label="Order progress"
-      className="sticky top-0 z-20 mt-4 border-y border-ink-100/70 bg-canvas/75 backdrop-blur-xl"
+      className="sticky top-0 z-20 mt-6 border-y border-paper-300/80 bg-canvas/80 backdrop-blur-xl"
     >
       <ol className="mx-auto flex w-full max-w-6xl items-center px-4 py-2.5 sm:px-6">
         {steps.map((step, i) => {
@@ -2740,7 +2653,7 @@ function CheckoutSteps({ steps, onJump }: { steps: CheckoutStep[]; onJump: (id: 
                       className="flex"
                     >
                       {done ? (
-                        <Check className="size-3.5" strokeWidth={3.25} />
+                        <DrawnCheck className="size-3.5" />
                       ) : step.ready ? (
                         <Lock className="size-3.5" />
                       ) : (
@@ -2805,40 +2718,6 @@ function SpecRow({ row }: { row: SpecRowData }) {
         <AnimatedSwap value={value} className="w-full text-[13px] font-medium text-ink-800" />
       </span>
     </div>
-  );
-}
-
-/** A line of "what's still to do" that ticks itself off. */
-function ChecklistItem({ label, done }: { label: string; done: boolean }) {
-  return (
-    <li className="flex items-center gap-2.5 text-[13px]">
-      <span
-        aria-hidden
-        className={cn(
-          "flex size-4 shrink-0 items-center justify-center rounded-full transition-colors duration-300 motion-reduce:transition-none",
-          done ? "bg-brand-500 text-white" : "bg-white ring-1 ring-inset ring-ink-300",
-        )}
-      >
-        <AnimatePresence initial={false}>
-          {done && (
-            <motion.span
-              key="tick"
-              initial={{ scale: 0 }}
-              animate={{ scale: 1 }}
-              exit={{ scale: 0 }}
-              transition={spring}
-              className="flex"
-            >
-              <Check className="size-2.5" strokeWidth={4} />
-            </motion.span>
-          )}
-        </AnimatePresence>
-      </span>
-      <span className={cn("transition-colors duration-300", done ? "text-ink-400 line-through" : "text-ink-700")}>
-        {label}
-      </span>
-      <span className="sr-only">{done ? "(done)" : "(still to do)"}</span>
-    </li>
   );
 }
 
@@ -2955,11 +2834,13 @@ function QuoteLines({
       <div className="!my-3 h-px bg-ink-100" />
       <div className="flex items-baseline justify-between gap-3">
         <span className="font-semibold text-ink-800">{totalLabel(quote)}</span>
-        <AnimatedMoney
-          value={major(lines.totalMinor)}
-          currency={currency}
-          className="font-display text-xl font-semibold text-ink-900"
-        />
+        <PricePulse value={lines.totalMinor}>
+          <AnimatedMoney
+            value={major(lines.totalMinor)}
+            currency={currency}
+            className="font-editorial text-2xl font-semibold text-ink-900"
+          />
+        </PricePulse>
       </div>
       {!exclusive && lines.taxMinor > 0 && (
         <p className="text-[11px] text-ink-400">Includes {money(String(major(lines.taxMinor)), currency)} tax.</p>

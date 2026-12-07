@@ -1,6 +1,7 @@
 "use client";
 import { AnimatePresence, motion } from "framer-motion";
 import { Layers, Minus, Pencil, Plus, TriangleAlert, X } from "lucide-react";
+import { InfoHint } from "../components/InfoHint";
 import { cn } from "../lib/cn";
 import { spring } from "../lib/motion";
 import { AnimatedSwap, Collapse } from "./CheckoutKit";
@@ -54,11 +55,11 @@ export function OrderVersions({
     <div className="space-y-2.5">
       {several && (
         <div>
-          <p className="text-[13px] font-semibold text-ink-800" id="order-versions-label">
+          <p className="flex items-center gap-1.5 text-[13px] font-semibold text-ink-800" id="order-versions-label">
             In this order
-          </p>
-          <p className="text-xs text-ink-500">
-            One order, one shipping charge, all to the same address. Pick a version to change it above.
+            <InfoHint title="In this order">
+              One order, one shipping charge, all to the same address. Pick a version to change it above.
+            </InfoHint>
           </p>
         </div>
       )}
@@ -185,10 +186,7 @@ export function OrderVersions({
         <span className="min-w-0 flex-1">
           <span className="block text-sm font-medium text-ink-800">Add another version</span>
           <span className="block text-xs text-ink-500">
-            {addBlockedReason ??
-              (several
-                ? "Another binding or finish of the same book, with no extra shipping charge."
-                : "A hardcover and a paperback? Order both together and pay shipping once.")}
+            {addBlockedReason ?? "Same shipping charge"}
           </span>
         </span>
       </button>

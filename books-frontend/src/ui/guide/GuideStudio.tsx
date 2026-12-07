@@ -44,10 +44,9 @@ import { useRevisionActivity } from "./useRevisionActivity";
 import { takeMark, useStoryMark } from "../../state/storyMark";
 import { setProjectConflictResolver, useProjectsStore } from "../../state/projectsStore";
 import { mergeBooks } from "../../core/guide/merge";
-import { OrderCheckout } from "../checkout/OrderDialog";
+import { CheckoutStage, type EbookAccess } from "../checkout/CheckoutStage";
 import { useMilestoneReached, usePreviewReached } from "../studio/useMilestoneReached";
 import { reportGuideEventRemote } from "../../platform/aiClient";
-import { EbookCheckout } from "../checkout/EbookDialog";
 import { useAuthStore } from "../../state/authStore";
 import { Drawer } from "../components/Drawer";
 import { cn } from "../lib/cn";
@@ -188,15 +187,20 @@ function ChatShell({
   const t = useGuideT("chrome");
   const label = useGuideLabel();
   const { displays, pages, design, editingDispId, setEditingDisp } = useStudio();
-  // The digital edition is sold from the same overlay as the printed one: one
-  // step sideways from the order screen, rather than a door only the legacy
-  // studio had. Offered to full accounts only, as the purchase itself requires.
+  // The digital edition is sold from the same stage as the printed one, as an
+  // equal choice at the top. Buying it needs a verified account; anyone else is
+  // shown the choice with what unlocks it, instead of not seeing it at all.
   const ebookEnabled = useAppConfigStore((s) => s.pricingSettings.ebook.enabled);
   const accessLevel = useAuthStore((s) => s.accessLevel);
-  const [buyingEbook, setBuyingEbook] = useState(false);
-  useEffect(() => {
-    if (!ordering) setBuyingEbook(false);
-  }, [ordering]);
+  const ebookAccess: EbookAccess = !ebookEnabled
+    ? "off"
+    : accessLevel === "full"
+      ? "available"
+      : accessLevel === "guest"
+        ? "guest"
+        : accessLevel === "unverified"
+          ? "unverified"
+          : "off";
   const session = useChatStudio((s) => s.session);
   const loaded = useChatStudio((s) => s.loaded);
   const sending = useChatStudio((s) => s.sending);
@@ -878,26 +882,16 @@ function ChatShell({
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 12 }}
               transition={moveBase}
+              data-checkout-scroller
               className="absolute inset-0 z-40 overflow-y-auto bg-canvas"
             >
-              {buyingEbook ? (
-                <EbookCheckout
-                  onBack={() => onOrdering(false)}
-                  project={project}
-                  design={design}
-                  cover={pages.find((p) => p.id === COVER_FRONT_ID) ?? pages[0]}
-                />
-              ) : (
-                <OrderCheckout
-                  onBack={() => onOrdering(false)}
-                  project={project}
-                  pages={pages}
-                  design={design}
-                  onChooseEbook={
-                    ebookEnabled && accessLevel === "full" ? () => setBuyingEbook(true) : undefined
-                  }
-                />
-              )}
+              <CheckoutStage
+                onBack={() => onOrdering(false)}
+                project={project}
+                pages={pages}
+                design={design}
+                ebookAccess={ebookAccess}
+              />
             </motion.div>
           )}
         </AnimatePresence>

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { BookOpen, Check, Images, Maximize2 } from "lucide-react";
 import type { CatalogPhoto } from "../../core/config/catalogMedia";
+import { InfoHint } from "../components/InfoHint";
 import { cn } from "../lib/cn";
 import { spring, springSoft } from "../lib/motion";
 import { EASE_OUT } from "./CheckoutKit";
@@ -212,6 +213,11 @@ export interface OptionTileProps {
   onOpenPhotos?: () => void;
   /** Extra small print under the description. */
   note?: ReactNode;
+  /**
+   * `text` prints the description under the label; `hint` tucks it behind a
+   * small "?" by the tile (hover, or tap on touch), for a calmer picker.
+   */
+  descriptionAs?: "text" | "hint";
 }
 
 /**
@@ -236,8 +242,10 @@ export function OptionTile({
   layout = "card",
   onOpenPhotos,
   note,
+  descriptionAs = "text",
 }: OptionTileProps) {
   const chip = layout === "chip";
+  const hinted = descriptionAs === "hint" && Boolean(description) && !chip;
   const photo = photos[0];
   const blocked = disabled && !selected;
 
@@ -331,6 +339,7 @@ export function OptionTile({
         </div>
       )}
 
+      <div className="relative">
       <button
         type="button"
         disabled={blocked}
@@ -340,6 +349,7 @@ export function OptionTile({
           "relative z-[1] flex w-full flex-col text-left focus:outline-none disabled:cursor-not-allowed",
           chip ? "gap-0.5 px-2 pb-2 pt-1.5" : "gap-0.5 px-3 pb-2.5 pt-2",
           !showVisual && "pt-2.5",
+          hinted && "pr-9",
         )}
       >
         <span className="flex items-center justify-between gap-2">
@@ -354,7 +364,7 @@ export function OptionTile({
         {chip && delta && !blocked && (
           <span className="text-[10px] font-medium tabular-nums text-ink-500">{delta}</span>
         )}
-        {description && !chip && (
+        {description && !chip && !hinted && (
           <span className="text-[11px] leading-snug text-ink-500">{description}</span>
         )}
         {blocked && (
@@ -364,6 +374,15 @@ export function OptionTile({
         )}
         {note}
       </button>
+      {/* A sibling of the tile's button, not inside it: a control can't nest in a button. */}
+      {hinted && (
+        <span className={cn("absolute right-3 z-[7] flex", showVisual ? "top-2.5" : "top-3")}>
+          <InfoHint title={label} align="end" side="top">
+            {description}
+          </InfoHint>
+        </span>
+      )}
+      </div>
     </div>
   );
 }

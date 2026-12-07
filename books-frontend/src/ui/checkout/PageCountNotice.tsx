@@ -8,6 +8,7 @@ import {
   type PageCountPlan,
 } from "../../core/print/pageCountPlan";
 import { Button } from "../components/Button";
+import { InfoHint } from "../components/InfoHint";
 import { cn } from "../lib/cn";
 
 /**
@@ -72,8 +73,14 @@ export function PageCountNotice({
     >
       <Icon className="mt-0.5 size-4 shrink-0" />
       <div className="min-w-0 space-y-1.5">
-        <p className="font-medium">{headline}</p>
-        {detail && <p className="text-xs leading-relaxed">{detail}</p>}
+        <p className="flex items-center gap-1.5 font-medium">
+          {headline}
+          {detail && (
+            <InfoHint title={headline} align="start" className="text-current opacity-70 hover:opacity-100">
+              {detail}
+            </InfoHint>
+          )}
+        </p>
         {tooLong && !alternative && (
           <p className="text-xs leading-relaxed">
             No binding at this size holds a book this long. Remove some pages, or split it into two books.
@@ -86,14 +93,14 @@ export function PageCountNotice({
             </Button>
             <span className="text-xs">
               {alternative.plan.blank === 0
-                ? `Fits your book exactly — ${alternative.plan.printed} pages, no blank pages.`
-                : `${alternative.plan.printed} pages, ${alternative.plan.blank} blank.`}
+                ? "No blank pages"
+                : `${alternative.plan.printed} pages · ${alternative.plan.blank} blank`}
             </span>
           </div>
         )}
         {canUseSpare && (
           <div className="space-y-1.5 pt-1">
-            <p className="text-xs font-medium">Rather not have blank pages? Use one for:</p>
+            <p className="text-xs font-medium">Or fill a blank page:</p>
             <div className="flex flex-wrap gap-1.5">
               {spareTemplates.map((template) => (
                 <button
@@ -108,17 +115,14 @@ export function PageCountNotice({
               ))}
             </div>
             {onEditInStudio && (
-              <p className="text-xs">
-                Want a dedication or &ldquo;this book belongs to&rdquo; page at the front?{" "}
-                <button
-                  type="button"
-                  onClick={onEditInStudio}
-                  className="font-semibold underline underline-offset-2 hover:no-underline"
-                >
-                  Add it in the studio
-                </button>
-                .
-              </p>
+              <button
+                type="button"
+                onClick={onEditInStudio}
+                title="A dedication or “this book belongs to” page goes at the front, which is done in the studio."
+                className="text-xs font-semibold underline underline-offset-2 hover:no-underline"
+              >
+                Add a dedication page in the studio
+              </button>
             )}
           </div>
         )}

@@ -17,6 +17,7 @@ import {
 } from "../../core/config/variants";
 import { formatMoneyDelta } from "../../core/i18n/format";
 import { useAppConfigStore } from "../../state/appConfigStore";
+import { InfoHint } from "../components/InfoHint";
 import { cn } from "../lib/cn";
 import { MediaLightboxModal } from "./MediaLightboxModal";
 import { OptionDetail, OptionTile, type SwatchKind } from "./OptionTile";
@@ -36,6 +37,7 @@ export function VariantPicker({
   media: mediaOverride,
   visibleAxes = VARIANT_AXES,
   className,
+  quiet = false,
 }: {
   policy: ProductVariantPolicy;
   value: VariantSelection;
@@ -56,6 +58,8 @@ export function VariantPicker({
    * subscriptions to show a handful of thumbnails.
    */
   media?: CatalogMediaConfig;
+  /** Explanations behind "?" hints instead of printed under every option. */
+  quiet?: boolean;
   /** Product attributes this surface intentionally lets a customer choose. */
   visibleAxes?: readonly VariantAxisId[];
   className?: string;
@@ -113,8 +117,11 @@ export function VariantPicker({
 
         return (
           <fieldset key={axis} className="space-y-3">
-            <legend className="text-[13px] font-semibold text-ink-800">{def.label}</legend>
-            <p className="-mt-2 text-[11px] text-ink-500">{def.hint}</p>
+            <legend className="flex items-center gap-1.5 text-[13px] font-semibold text-ink-800">
+              {def.label}
+              {quiet && def.hint && <InfoHint title={def.label}>{def.hint}</InfoHint>}
+            </legend>
+            {!quiet && <p className="-mt-2 text-[11px] text-ink-500">{def.hint}</p>}
             <LayoutGroup id={`variant-${axis}`}>
               <div className={cn("grid gap-2.5", chip ? CHIP_GRID : "sm:grid-cols-2")}>
                 {options.map((o) => {
@@ -130,6 +137,7 @@ export function VariantPicker({
                       key={o.v}
                       label={o.opt?.label ?? o.v}
                       description={o.opt?.hint}
+                      descriptionAs={quiet ? "hint" : "text"}
                       delta={
                         Math.abs(switchDelta) >= 0.005 && ok
                           ? formatMoneyDelta(locale, switchDelta, currency)
