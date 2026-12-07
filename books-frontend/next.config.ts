@@ -43,9 +43,9 @@ const nextConfig: NextConfig = {
   // Firebase's sign-in helper pages, served from our own origin. Google's
   // redirect sign-in (the fallback when a popup is blocked) only works in
   // Safari and other browsers that partition third-party storage when the
-  // auth domain is same-site with the app. Harmless until
-  // NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN is switched to the site's own domain; see
-  // docs/GOOGLE-SIGN-IN.md for the remaining one-time console steps.
+  // auth domain is same-site with the app. Production's
+  // NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN is the site's own domain, so all Google
+  // sign-in goes through these rewrites; see docs/GOOGLE-SIGN-IN.md.
   async rewrites() {
     const authHost = `https://${process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || "childbook-60f89"}.firebaseapp.com`;
     return [
