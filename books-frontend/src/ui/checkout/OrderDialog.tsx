@@ -102,7 +102,8 @@ import { cn } from "../lib/cn";
 import { notify } from "../lib/notify";
 import { spring, springSoft } from "../lib/motion";
 import { optionMediaKey, resolvedPhotosFor } from "../../core/config/catalogMedia";
-import { AnimatedMoney, AnimatedSwap, Collapse, EASE_OUT, Enter } from "./CheckoutKit";
+import { AnimatedMoney, AnimatedSwap, Collapse, EASE_OUT } from "./CheckoutKit";
+import { CoverStage, DrawnCheck, PricePulse, SectionNumeral, TearLine } from "./CheckoutDecor";
 import { OptionVisual, type SwatchKind } from "./OptionTile";
 import { insetPageText, type DesignPage } from "../design/designInit";
 import { BookMockup } from "../components/BookMockup";
@@ -168,18 +169,18 @@ export function OrderCheckout({
   project,
   pages,
   design,
-  onChooseEbook,
+  onBusyChange,
 }: {
   onBack: () => void;
   project: Project;
   pages: DesignPage[];
   design: BookDesign;
   /**
-   * Offered when the caller can also sell the digital edition from here. A
-   * customer who finds the printed price or the delivery step more than they
-   * wanted should be able to step sideways, not back out to find another door.
+   * Told when the order starts and stops being prepared for payment, so the
+   * surrounding stage (`CheckoutStage`) can hold its Back button and format
+   * switch still while the customer is on their way to Stripe.
    */
-  onChooseEbook?: () => void;
+  onBusyChange?: (busy: boolean) => void;
 }) {
   const provider = useMemo(() => createFulfillment(), []);
   const email = useAuthStore((s) => s.user?.email ?? "");
@@ -1474,6 +1475,9 @@ export function OrderCheckout({
   }
 
   const busy = phase === "rendering" || phase === "submitting";
+  useEffect(() => {
+    onBusyChange?.(busy);
+  }, [busy, onBusyChange]);
   // § 312j(3) BGB: the button that leads to the binding, paid order says so
   // ("zahlungspflichtig bestellen" / "Buy now"), in the buyer's language.
   const buyNowLabel = legalT("checkout.legal.buyNow");
@@ -1582,39 +1586,7 @@ export function OrderCheckout({
       : null;
 
   return (
-    <div className="min-h-full bg-aurora">
-      <div className="mx-auto w-full max-w-6xl px-4 pt-6 sm:px-6 lg:pt-8">
-        <motion.header
-          initial={{ opacity: 0, y: -8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.4, ease: EASE_OUT }}
-          className="flex items-start gap-4"
-        >
-          <Button
-            variant="ghost"
-            size="sm"
-            leftIcon={<ArrowLeft className="size-4" />}
-            onClick={leave}
-            disabled={phase === "submitting"}
-            className="mt-0.5 shrink-0"
-          >
-            Back
-          </Button>
-          <div className="min-w-0 flex-1">
-            <h1 className="font-display text-2xl font-bold tracking-tight text-ink-900 sm:text-3xl">
-              Order your printed book
-            </h1>
-            <p className="mt-1 text-sm leading-relaxed text-ink-500">
-              Choose your book, tell us where to send it, then pay securely.
-            </p>
-          </div>
-          <span className="mt-1 hidden shrink-0 items-center gap-1.5 rounded-full bg-white/80 px-3 py-1.5 text-xs font-medium text-ink-600 shadow-soft ring-1 ring-ink-100 backdrop-blur sm:inline-flex">
-            <Lock className="size-3.5 text-brand-600" />
-            Secure checkout
-          </span>
-        </motion.header>
-      </div>
-
+    <div className="min-h-full">
       <CheckoutSteps steps={steps} onJump={scrollToStep} />
 
       <div className="mx-auto w-full max-w-6xl px-4 pb-28 pt-6 sm:px-6 lg:pb-12">
@@ -1670,8 +1642,8 @@ export function OrderCheckout({
               <legend className="sr-only">Order details</legend>
 
               {/* ---- 1 · Your book ------------------------------------------- */}
-              <Enter delay={0.05}>
-              <Card id="order-book-section" className="scroll-mt-20">
+              <div data-reveal>
+              <Card id="order-book-section" className="scroll-mt-20 rounded-[28px]">
               <CardBody className="p-5 sm:p-6">
               <section className="[&>*+*]:mt-5" aria-labelledby="order-book-heading">
                 <SectionHeading
@@ -1903,11 +1875,11 @@ export function OrderCheckout({
               </section>
               </CardBody>
               </Card>
-              </Enter>
+              </div>
 
               {/* ---- 2 · Delivery -------------------------------------------- */}
-              <Enter delay={0.12}>
-              <Card id="order-delivery-section" className="scroll-mt-20">
+              <div data-reveal>
+              <Card id="order-delivery-section" className="scroll-mt-20 rounded-[28px]">
               <CardBody className="p-5 sm:p-6">
               <section className="[&>*+*]:mt-5" aria-labelledby="order-delivery-heading">
                 <SectionHeading
@@ -2308,51 +2280,49 @@ export function OrderCheckout({
               </section>
               </CardBody>
               </Card>
-              </Enter>
+              </div>
             </fieldset>
 
         <aside id="order-summary" className="scroll-mt-20 lg:sticky lg:top-20">
-          <Enter delay={0.18}>
-            <Card className="overflow-hidden">
+          <div data-reveal>
+            <Card className="overflow-hidden rounded-[28px] shadow-lifted">
               {/* The book itself, large — the thing being bought, before the numbers. */}
-              <div className="relative overflow-hidden bg-linear-to-b from-brand-50 via-brand-50/40 to-white px-5 pb-5 pt-7">
-                <div aria-hidden className="bg-grid absolute inset-0 opacity-60" />
-                <div className="relative">
-                  <motion.div
-                    key={product.sku}
-                    initial={{ scale: 0.93, opacity: 0.5, y: 6 }}
-                    animate={{ scale: 1, opacity: 1, y: 0 }}
-                    transition={spring}
-                  >
-                    <BookMockup
-                      blobId={cover?.blobId}
-                      title={project.title}
-                      pageDesign={design.pages[COVER_FRONT_ID]}
-                      aspect={cover?.aspect ?? product.trim.widthIn / product.trim.heightIn}
-                      width={116}
-                      variant="flat"
-                    />
-                  </motion.div>
-                  <div className="mt-5 text-center">
-                    <p className="truncate font-display text-base font-semibold text-ink-900">
-                      {project.title || "Your storybook"}
-                    </p>
-                    <p className="mt-0.5 flex items-center justify-center gap-1.5 text-xs text-ink-500">
-                      <span>
-                        {product.trim.widthIn}×{product.trim.heightIn}″
-                      </span>
-                      <span aria-hidden>·</span>
-                      <AnimatedSwap
-                        value={mixedOrder ? `${versions.length} versions` : `${pageCount} printed pages`}
-                      />
-                      <span aria-hidden>·</span>
-                      <AnimatedSwap value={`${totalCopies} ${totalCopies === 1 ? "copy" : "copies"}`} />
-                    </p>
-                  </div>
-                </div>
+              <CoverStage className="px-5 pb-6 pt-8">
+                <motion.div
+                  key={product.sku}
+                  initial={{ scale: 0.93, opacity: 0.5, y: 6 }}
+                  animate={{ scale: 1, opacity: 1, y: 0 }}
+                  transition={spring}
+                >
+                  <BookMockup
+                    blobId={cover?.blobId}
+                    title={project.title}
+                    pageDesign={design.pages[COVER_FRONT_ID]}
+                    aspect={cover?.aspect ?? product.trim.widthIn / product.trim.heightIn}
+                    width={132}
+                    variant="flat"
+                  />
+                </motion.div>
+              </CoverStage>
+              <div className="px-5 pt-4 text-center">
+                <p className="font-hand text-lg font-semibold leading-none text-brand-600">your order</p>
+                <p className="mt-1 truncate font-editorial text-xl font-semibold text-ink-900">
+                  {project.title || "Your storybook"}
+                </p>
+                <p className="mt-1 flex items-center justify-center gap-1.5 text-xs text-ink-500">
+                  <span>
+                    {product.trim.widthIn}×{product.trim.heightIn}″
+                  </span>
+                  <span aria-hidden>·</span>
+                  <AnimatedSwap
+                    value={mixedOrder ? `${versions.length} versions` : `${pageCount} printed pages`}
+                  />
+                  <span aria-hidden>·</span>
+                  <AnimatedSwap value={`${totalCopies} ${totalCopies === 1 ? "copy" : "copies"}`} />
+                </p>
               </div>
 
-              <CardBody className="space-y-5 pt-1">
+              <CardBody className="space-y-5 pt-4">
                 {/* What was chosen, each with the picture of it — so the last look
                     before paying is the same cloth, foil and binding they picked. */}
                 {/* With several versions, the list of them instead: the pictures
@@ -2385,7 +2355,8 @@ export function OrderCheckout({
                   </AnimatePresence>
                 </div>
 
-                <div className="border-t border-ink-100 pt-4 text-sm">
+                <TearLine className="!my-0" />
+                <div className="text-sm">
                   {quote ? (
                     <div className="relative">
                       <div
@@ -2564,16 +2535,6 @@ export function OrderCheckout({
                   )}
                 </AnimatePresence>
 
-                {onChooseEbook && !busy && (
-                  <button
-                    type="button"
-                    onClick={onChooseEbook}
-                    className="-mt-2 block w-full text-center text-xs font-medium text-ink-500 underline decoration-ink-300 underline-offset-2 transition hover:text-ink-700"
-                  >
-                    Prefer a digital copy? Get the ebook instead
-                  </button>
-                )}
-
                 {isAdmin && (
                   <div className="rounded-2xl border border-dashed border-accent-300 bg-accent-50/70 px-3.5 py-3">
                     <div className="flex items-center justify-between gap-3">
@@ -2600,7 +2561,7 @@ export function OrderCheckout({
                 </p>
               </CardBody>
             </Card>
-          </Enter>
+          </div>
         </aside>
       </div>
       </div>
@@ -2626,48 +2587,16 @@ function SectionHeading({
   summary?: string;
 }) {
   return (
-    <div className="flex items-start gap-3">
-      <span
-        aria-hidden
-        className={cn(
-          "relative mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white transition-colors duration-300 motion-reduce:transition-none",
-          done ? "bg-brand-500" : "bg-ink-900",
-        )}
-      >
-        <AnimatePresence mode="popLayout" initial={false}>
-          {done ? (
-            <motion.span
-              key="done"
-              initial={{ scale: 0, rotate: -70 }}
-              animate={{ scale: 1, rotate: 0 }}
-              exit={{ scale: 0 }}
-              transition={spring}
-              className="flex"
-            >
-              <Check className="size-3.5" strokeWidth={3.25} />
-            </motion.span>
-          ) : (
-            <motion.span
-              key="n"
-              initial={{ scale: 0.4, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.4, opacity: 0 }}
-              transition={spring}
-              className="flex"
-            >
-              {n}
-            </motion.span>
-          )}
-        </AnimatePresence>
-      </span>
-      <div className="min-w-0 flex-1">
-        <h2 id={id} className="font-display text-lg font-semibold leading-7 text-ink-900">
+    <div className="flex items-start gap-3.5">
+      <SectionNumeral n={n} done={done} />
+      <div className="min-w-0 flex-1 pt-0.5">
+        <h2 id={id} className="font-editorial text-[1.35rem] font-semibold leading-7 tracking-tight text-ink-900">
           {title}
         </h2>
-        <p className="text-xs leading-relaxed text-ink-500">{hint}</p>
+        <p className="mt-0.5 text-xs leading-relaxed text-ink-500">{hint}</p>
       </div>
       {summary && (
-        <span className="mt-1 hidden max-w-[45%] shrink-0 rounded-full bg-ink-50 px-3 py-1 text-xs font-medium text-ink-600 ring-1 ring-inset ring-ink-100 sm:inline-flex">
+        <span className="mt-1.5 hidden max-w-[45%] shrink-0 rounded-full bg-paper-100 px-3 py-1 text-xs font-medium text-ink-600 ring-1 ring-inset ring-paper-400 sm:inline-flex">
           <AnimatedSwap value={summary} className="capitalize" />
         </span>
       )}
@@ -2697,7 +2626,7 @@ function CheckoutSteps({ steps, onJump }: { steps: CheckoutStep[]; onJump: (id: 
   return (
     <nav
       aria-label="Order progress"
-      className="sticky top-0 z-20 mt-4 border-y border-ink-100/70 bg-canvas/75 backdrop-blur-xl"
+      className="sticky top-0 z-20 mt-6 border-y border-paper-300/80 bg-canvas/80 backdrop-blur-xl"
     >
       <ol className="mx-auto flex w-full max-w-6xl items-center px-4 py-2.5 sm:px-6">
         {steps.map((step, i) => {
@@ -2740,7 +2669,7 @@ function CheckoutSteps({ steps, onJump }: { steps: CheckoutStep[]; onJump: (id: 
                       className="flex"
                     >
                       {done ? (
-                        <Check className="size-3.5" strokeWidth={3.25} />
+                        <DrawnCheck className="size-3.5" />
                       ) : step.ready ? (
                         <Lock className="size-3.5" />
                       ) : (
@@ -2955,11 +2884,13 @@ function QuoteLines({
       <div className="!my-3 h-px bg-ink-100" />
       <div className="flex items-baseline justify-between gap-3">
         <span className="font-semibold text-ink-800">{totalLabel(quote)}</span>
-        <AnimatedMoney
-          value={major(lines.totalMinor)}
-          currency={currency}
-          className="font-display text-xl font-semibold text-ink-900"
-        />
+        <PricePulse value={lines.totalMinor}>
+          <AnimatedMoney
+            value={major(lines.totalMinor)}
+            currency={currency}
+            className="font-editorial text-2xl font-semibold text-ink-900"
+          />
+        </PricePulse>
       </div>
       {!exclusive && lines.taxMinor > 0 && (
         <p className="text-[11px] text-ink-400">Includes {money(String(major(lines.taxMinor)), currency)} tax.</p>

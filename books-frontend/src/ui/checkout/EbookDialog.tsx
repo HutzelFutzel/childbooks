@@ -11,7 +11,7 @@
  * re-renders and swaps in a fresh PDF at no charge.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, BookOpen, Check, Download, Loader2, ShieldCheck } from "lucide-react";
+import { BookOpen, Download, Loader2, ShieldCheck, Tablet } from "lucide-react";
 import { pageTrimForConfig } from "../../core/book";
 import { renderFingerprint } from "../../core/print/fingerprint";
 import { fetchRenderAvailability, renderBook } from "../../platform/renders";
@@ -31,7 +31,8 @@ import { useCheckoutUiStore } from "../../state/checkoutUiStore";
 import { bookSaveProblem, flushProjectSaves } from "../../state/projectsStore";
 import { Button } from "../components/Button";
 import { BookMockup } from "../components/BookMockup";
-import { Card, CardBody, CardHeader, CardTitle } from "../components/Card";
+import { Card, CardBody } from "../components/Card";
+import { CoverStage, FlatCover, PricePulse, TearLine } from "./CheckoutDecor";
 import type { DesignPage } from "../design/designInit";
 import { notify } from "../lib/notify";
 import { DIGITAL_WAIVER_TEXT_VERSION } from "../../core/config/consumerLaw";
@@ -47,6 +48,7 @@ export function EbookCheckout({
   design,
   cover,
   initialQuote = null,
+  onBusyChange,
 }: {
   onBack: () => void;
   project: Project;
@@ -63,6 +65,8 @@ export function EbookCheckout({
    * final word.
    */
   initialQuote?: EbookQuote | null;
+  /** Told when buying starts and stops, so the surrounding stage holds Back still. */
+  onBusyChange?: (busy: boolean) => void;
 }) {
   const baseCurrency = useAppConfigStore((s) => s.pricingSettings.baseCurrency);
   const openConfirmation = useCheckoutUiStore((s) => s.openConfirmation);
@@ -114,11 +118,6 @@ export function EbookCheckout({
     },
     [],
   );
-  function leave() {
-    runRef.current += 1;
-    setPhase("ready");
-    onBack();
-  }
   const fingerprint = useMemo(() => renderFingerprint(project, design), [project, design]);
   // Whether the owned copy might be behind the current design. Unknown for
   // entitlements delivered before we tracked this (`ownedFingerprint` null) —
@@ -270,124 +269,153 @@ export function EbookCheckout({
   }
 
   const busy = phase === "rendering" || phase === "redirecting";
+  useEffect(() => {
+    onBusyChange?.(busy);
+  }, [busy, onBusyChange]);
+  const aspect = cover?.aspect ?? trim.widthIn / trim.heightIn;
+  const coverDesign = design.pages[COVER_FRONT_ID];
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:py-8">
-      <header className="flex items-start gap-4">
-        <Button
-          variant="ghost"
-          size="sm"
-          leftIcon={<ArrowLeft className="size-4" />}
-          onClick={leave}
-          disabled={phase === "redirecting"}
-          className="mt-0.5 shrink-0"
-        >
-          Back
-        </Button>
-        <div>
-          <h1 className="font-display text-2xl font-bold tracking-tight text-ink-900 sm:text-3xl">
-            Your digital edition
-          </h1>
-          <p className="mt-1 text-sm leading-relaxed text-ink-500">
-            Keep the finished book as a high-quality PDF you can read anywhere.
-          </p>
-        </div>
-      </header>
+    <div className="mx-auto w-full max-w-6xl px-4 pb-16 pt-8 sm:px-6 lg:pt-10">
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+        <div className="min-w-0 space-y-6">
+          <div data-reveal>
+            <Card className="overflow-hidden rounded-[28px]">
+              {/* The printed book steps back, the screen steps forward: the same
+                  story, made portable. */}
+              <CoverStage className="px-5 pb-10 pt-10 sm:pb-12">
+                <div className="relative mx-auto flex w-fit items-end justify-center">
+                  <div className="absolute -left-32 bottom-0 hidden sm:block" style={{ transform: "scale(0.85) rotate(-5deg)" }}>
+                    <BookMockup
+                      blobId={cover?.blobId}
+                      title={project.title}
+                      pageDesign={coverDesign}
+                      aspect={aspect}
+                      width={120}
+                      variant="flat"
+                    />
+                  </div>
+                  <div className="relative rounded-[26px] bg-ink-900 p-2.5 shadow-lifted ring-1 ring-ink-700">
+                    <span aria-hidden className="absolute left-1/2 top-1 size-1 -translate-x-1/2 rounded-full bg-ink-600" />
+                    <div className="overflow-hidden rounded-[18px]">
+                      <FlatCover
+                        blobId={cover?.blobId}
+                        pageDesign={coverDesign}
+                        aspect={aspect}
+                        width={aspect >= 1 ? 230 : 172}
+                        title={project.title}
+                      />
+                    </div>
+                  </div>
+                  <span className="absolute -right-6 -top-4 rotate-6 rounded-full bg-white px-3 py-1 font-hand text-lg font-semibold text-brand-600 shadow-soft ring-1 ring-brand-100">
+                    {quote?.owned ? "it's yours!" : "PDF"}
+                  </span>
+                </div>
+              </CoverStage>
+              <CardBody className="p-5 sm:p-7">
+                <h2 className="font-editorial text-2xl font-semibold tracking-tight text-ink-900 sm:text-[1.7rem]">
+                  {quote?.owned ? "Ready whenever you are" : "The same story, made portable"}
+                </h2>
+                <p className="mt-2 max-w-prose text-sm leading-relaxed text-ink-600">
+                  Your complete {trim.widthIn} × {trim.heightIn} in book, prepared as a crisp PDF for
+                  tablets, phones and computers.
+                </p>
+                <ul className="mt-5 grid gap-2.5 sm:grid-cols-3">
+                  {[
+                    { icon: <BookOpen className="size-4" />, text: "Every illustrated page, in reading order" },
+                    { icon: <Tablet className="size-4" />, text: "One file for any device" },
+                    { icon: <Download className="size-4" />, text: "Download again anytime" },
+                  ].map((item) => (
+                    <li
+                      key={item.text}
+                      className="flex items-start gap-2.5 rounded-2xl bg-paper-100 px-3 py-2.5 text-[13px] leading-snug text-ink-700 ring-1 ring-inset ring-paper-300"
+                    >
+                      <span className="mt-0.5 text-brand-600">{item.icon}</span>
+                      <span>{item.text}</span>
+                    </li>
+                  ))}
+                </ul>
 
-      <div className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        <Card>
-          <CardBody className="grid gap-7 p-5 sm:p-7 md:grid-cols-[13rem_minmax(0,1fr)] md:items-center">
-            <div className="flex min-h-64 items-center justify-center rounded-2xl bg-ink-50 p-5">
-              <BookMockup
-                blobId={cover?.blobId}
-                title={project.title}
-                pageDesign={design.pages[COVER_FRONT_ID]}
-                aspect={cover?.aspect ?? trim.widthIn / trim.heightIn}
-                width={150}
-                variant="flat"
-              />
-            </div>
+                {quote?.owned && mayBeStale && (
+                  <div className="mt-6 flex flex-col gap-3 rounded-2xl border border-accent-200 bg-accent-50/70 px-4 py-3.5 sm:flex-row sm:items-center">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold text-ink-800">Your design has changed</p>
+                      <p className="mt-0.5 text-xs leading-relaxed text-ink-500">
+                        Refresh the PDF with your latest edits at no extra cost.
+                      </p>
+                    </div>
+                    <Button variant="secondary" loading={busy} onClick={() => void buy()}>
+                      Update digital edition
+                    </Button>
+                  </div>
+                )}
+              </CardBody>
+            </Card>
+          </div>
 
-            <div>
-              <span className="flex size-10 items-center justify-center rounded-xl bg-brand-50 text-brand-600">
-                <BookOpen className="size-5" />
-              </span>
-              <h2 className="mt-4 font-display text-2xl font-bold tracking-tight text-ink-900">
-                {quote?.owned ? "Ready whenever you are" : "The same story, made portable"}
-              </h2>
-              <p className="mt-2 text-sm leading-relaxed text-ink-600">
-                Your complete {trim.widthIn} × {trim.heightIn} in book, prepared as a crisp PDF
-                for tablets, phones and computers.
-              </p>
-              <ul className="mt-5 space-y-3 text-sm text-ink-700">
+          {/* How buying it works, said once, in three beats. */}
+          {!quote?.owned && (
+            <div data-reveal>
+              <ol className="grid gap-3 sm:grid-cols-3">
                 {[
-                  "Every illustrated page in reading order",
-                  "One file to keep and read on any device",
-                  "Available again anytime from Downloads",
-                ].map((item) => (
-                  <li key={item} className="flex items-start gap-2.5">
-                    <Check className="mt-0.5 size-4 shrink-0 text-brand-600" />
-                    <span>{item}</span>
+                  {
+                    title: quote?.included ? "Add it" : "Pay securely",
+                    text: quote?.included ? "It's part of your plan — no payment." : "Stripe handles the payment; tax is shown first.",
+                  },
+                  { title: "We prepare it", text: "Your book is turned into a PDF — usually about a minute." },
+                  { title: "Read anywhere", text: "Download right away, and again anytime from Downloads." },
+                ].map((step, i) => (
+                  <li key={step.title} className="rounded-[22px] bg-white/70 p-4 ring-1 ring-ink-100 backdrop-blur">
+                    <span className="font-editorial text-sm font-semibold italic text-brand-600">
+                      {String(i + 1).padStart(2, "0")}
+                    </span>
+                    <p className="mt-1 font-display text-[15px] font-semibold text-ink-900">{step.title}</p>
+                    <p className="mt-0.5 text-xs leading-relaxed text-ink-500">{step.text}</p>
                   </li>
                 ))}
-              </ul>
-
-              {quote?.owned && mayBeStale && (
-                <div className="mt-6 rounded-2xl border border-ink-200 bg-ink-50 px-4 py-3">
-                  <p className="text-sm font-semibold text-ink-800">Your design has changed</p>
-                  <p className="mt-1 text-xs leading-relaxed text-ink-500">
-                    Refresh the PDF with your latest edits at no extra cost.
-                  </p>
-                  <Button
-                    className="mt-3"
-                    variant="secondary"
-                    loading={busy}
-                    onClick={() => void buy()}
-                  >
-                    Update digital edition
-                  </Button>
-                </div>
-              )}
+              </ol>
             </div>
-          </CardBody>
-        </Card>
+          )}
+        </div>
 
-        <aside className="lg:sticky lg:top-4">
-          <Card>
-            <CardHeader>
-              <CardTitle>Digital edition</CardTitle>
-            </CardHeader>
-            <CardBody className="space-y-5">
-              <div>
-                <p className="truncate text-sm font-semibold text-ink-900">{project.title}</p>
-                <p className="mt-1 text-xs text-ink-500">High-quality PDF · Downloadable</p>
+        <aside className="lg:sticky lg:top-6" data-reveal>
+          <Card className="overflow-hidden rounded-[28px] shadow-lifted">
+            <CardBody className="space-y-5 p-5">
+              <div className="text-center">
+                <p className="font-hand text-lg font-semibold leading-none text-brand-600">your order</p>
+                <p className="mt-1 truncate font-editorial text-xl font-semibold text-ink-900">
+                  {project.title || "Your storybook"}
+                </p>
+                <p className="mt-1 text-xs text-ink-500">Digital edition · High-quality PDF</p>
               </div>
 
-              <div className="border-y border-ink-100 py-4">
+              <TearLine className="!my-0" />
+
+              <div>
                 {phase === "quote" ? (
                   <div className="flex items-center gap-2 text-sm text-ink-500">
-                    <Loader2 className="size-4 animate-spin" /> Checking availability…
+                    <Loader2 className="size-4 animate-spin motion-reduce:animate-none" /> Checking availability…
                   </div>
                 ) : quote ? (
                   <div className="flex items-baseline justify-between gap-3">
-                    <span className="text-sm text-ink-600">
-                      {quote.owned ? "Your copy" : "Total"}
-                    </span>
+                    <span className="text-sm font-semibold text-ink-800">{quote.owned ? "Your copy" : "Total"}</span>
                     <span className="text-right">
                       {!quote.owned && priceReady && due < quote.listPrice && (
                         <span className="mr-2 text-xs text-ink-400 line-through">
                           {money(quote.listPrice, quote.currency)}
                         </span>
                       )}
-                      <span className="text-xl font-bold text-ink-900">
-                        {quote.owned
-                          ? "Purchased"
-                          : quote.included
-                            ? "Included"
-                            : priceReady
-                              ? money(due, quote.currency)
-                              : "…"}
-                      </span>
+                      <PricePulse value={quote.owned || quote.included || !priceReady ? -1 : due}>
+                        <span className="font-editorial text-2xl font-semibold text-ink-900">
+                          {quote.owned
+                            ? "Purchased"
+                            : quote.included
+                              ? "Included"
+                              : priceReady
+                                ? money(due, quote.currency)
+                                : "…"}
+                        </span>
+                      </PricePulse>
                     </span>
                   </div>
                 ) : (
@@ -476,8 +504,12 @@ export function EbookCheckout({
               )}
 
               {busy && (
-                <div className="flex items-center gap-2 rounded-xl bg-brand-50 px-3 py-2.5 text-xs text-brand-700">
-                  <Loader2 className="size-4 animate-spin" /> {status}
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className="flex items-center gap-2 rounded-2xl bg-brand-50 px-3.5 py-3 text-sm text-brand-700 ring-1 ring-inset ring-brand-100"
+                >
+                  <Loader2 className="size-4 shrink-0 animate-spin motion-reduce:animate-none" /> {status}
                 </div>
               )}
               {error && quote && <p className="text-xs leading-relaxed text-danger-600">{error}</p>}
