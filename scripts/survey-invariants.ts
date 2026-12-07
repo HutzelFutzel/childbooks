@@ -64,9 +64,14 @@ import {
   normalizeBuyerProfile,
   normalizeSurveysConfig,
   ordinalBucket,
+  SURVEY_PRESENTATIONS,
+  buildSurveyReport,
+  createDefaultSurveysConfig as defaultsForTriggers,
+  crossSurveyAnswered,
   pickSurvey,
   pickSurveyVerbose,
   prepareSurvey,
+  resolvePresentation,
   rolesFromAnswers,
   surveysConfigSchema,
   validateAnswers,
@@ -166,6 +171,7 @@ function row(over: Partial<SurveyResponseRow> = {}): SurveyResponseRow {
     answers: [],
     askNumber: 1,
     optedOut: false,
+    presentation: null,
     ordinal: 1,
     context: facets(),
     revenueUsd: 0,
@@ -1617,6 +1623,233 @@ function row(over: Partial<SurveyResponseRow> = {}): SurveyResponseRow {
   check(
     "generated ids are unique",
     new Set([...Array(200)].map(() => createSurvey().id)).size > 190,
+  );
+}
+
+// ---- Trigger points, design and priority ------------------------------------
+//
+// A trigger is a promise about WHEN somebody is asked. The failures are a signup
+// card on a confirmation screen, a "welcome!" to a two-year-old account, and the
+// same "how did you find us?" asked once at signup and again at checkout.
+
+{
+  const DAY = 24 * HOUR;
+  const purchase = survey({ id: "buy", trigger: "purchase" });
+  const signup = survey({
+    id: "hello",
+    trigger: "signup",
+    signupWindowDays: 14,
+    minPurchases: 0,
+  });
+  const both = config([signup, purchase]);
+  const fresh = { accountCreatedAt: NOW - 2 * DAY };
+
+  check(
+    "a purchase ask never shows a signup survey",
+    pickSurvey(both, audience({ ...fresh }))?.survey.id === "buy",
+  );
+  check(
+    "an ask without a trigger is a purchase ask",
+    pickSurvey(both, audience({ ...fresh, trigger: undefined }))?.survey.id === "buy",
+  );
+  check(
+    "a signup ask shows the signup survey",
+    pickSurvey(both, audience({ ...fresh, trigger: "signup", purchaseCount: 0 }))?.survey.id ===
+      "hello",
+  );
+  check(
+    "a signup ask never shows a purchase survey",
+    pickSurvey(config([purchase]), audience({ ...fresh, trigger: "signup" })) === null,
+  );
+  check(
+    "a signup survey stops once the window has passed",
+    pickSurvey(
+      both,
+      audience({ trigger: "signup", accountCreatedAt: NOW - 15 * DAY }),
+    ) === null,
+  );
+  check(
+    "a signup survey with an unknown creation time is not asked",
+    pickSurvey(both, audience({ trigger: "signup", accountCreatedAt: 0 })) === null,
+    "unknown fails closed: 'welcome' to an old account is worse than a missed new one",
+  );
+  check(
+    "a signup survey ignores what was bought",
+    pickSurvey(
+      config([{ ...signup, appliesTo: ["print"] }]),
+      audience({ ...fresh, trigger: "signup", itemType: undefined }),
+    )?.survey.id === "hello",
+  );
+  check(
+    "the cooldown spans triggers",
+    pickSurveyVerbose(
+      both,
+      audience({ ...fresh, trigger: "signup", lastAskedAt: NOW - 2 * HOUR }),
+    ).reason === "cooldown",
+    "a signup card and a checkout card on the same evening is two cards",
+  );
+  check(
+    "an opt-out spans triggers",
+    pickSurveyVerbose(both, audience({ ...fresh, trigger: "signup", optedOut: true }))
+      .reason === "optedOut",
+  );
+
+  // Priority is list order.
+  const a = survey({ id: "first" });
+  const b = survey({ id: "second" });
+  check(
+    "the first qualifying survey in the list wins",
+    pickSurvey(config([a, b]), audience())?.survey.id === "first" &&
+      pickSurvey(config([b, a]), audience())?.survey.id === "second",
+  );
+
+  // Ask-once across surveys.
+  const shared = choice({ id: "discovery", askOnce: true });
+  const repeats = choice({ id: "who", askOnce: false });
+  const withShared = survey({ id: "buy", questions: [repeats, shared] });
+  const answeredAtSignup = [
+    entry({ surveyId: "hello", asks: 1, answers: 1, answeredQuestionIds: ["discovery"] }),
+  ];
+  const picked = pickSurvey(config([withShared]), audience({ history: answeredAtSignup }));
+  check(
+    "an ask-once question answered in another survey drops out",
+    picked !== null && picked.survey.questions.map((q) => q.id).join() === "who",
+  );
+  check(
+    "a repeating question is kept even if another survey asked it",
+    pickSurvey(
+      config([withShared]),
+      audience({
+        history: [entry({ surveyId: "hello", asks: 1, answeredQuestionIds: ["who"] })],
+      }),
+    )?.survey.questions.some((q) => q.id === "who") === true,
+  );
+  check(
+    "a survey left with nothing to ask is skipped, not shown empty",
+    pickSurvey(
+      config([survey({ id: "buy", questions: [shared] })]),
+      audience({ history: answeredAtSignup }),
+    ) === null,
+  );
+  check(
+    "cross-survey answered ids are a union without duplicates",
+    crossSurveyAnswered([
+      entry({ surveyId: "x", answeredQuestionIds: ["a", "b"] }),
+      entry({ surveyId: "y", answeredQuestionIds: ["b", "c"] }),
+    ]).join() === "a,b,c",
+  );
+
+  // Designs.
+  check(
+    "a fixed design is handed over as is",
+    pickSurvey(config([survey({ presentation: "story" })]), audience())?.survey
+      .presentation === "story",
+  );
+  const rotated = [...Array(600)].map((_, i) =>
+    pickSurvey(config([survey({ presentation: "rotate" })]), audience({ uid: `u_${i}` }))
+      ?.survey.presentation,
+  );
+  check(
+    "the client never receives 'rotate'",
+    rotated.every((p) => p !== undefined && (SURVEY_PRESENTATIONS as readonly string[]).includes(p)),
+  );
+  check(
+    "rotation uses every design, roughly evenly",
+    SURVEY_PRESENTATIONS.every((p) => {
+      const n = rotated.filter((r) => r === p).length;
+      return n > 140 && n < 260;
+    }),
+  );
+  check(
+    "a customer keeps their design",
+    [...Array(50)].every(
+      (_, i) =>
+        resolvePresentation("rotate", `u_${i}`, "s1") ===
+        resolvePresentation("rotate", `u_${i}`, "s1"),
+    ),
+  );
+  check(
+    "design assignment is independent of sampling",
+    (() => {
+      // Among sampled-in accounts at 50%, every design still appears.
+      const seen = new Set<string>();
+      for (let i = 0; i < 400; i++) {
+        const p = pickSurvey(
+          config([survey({ presentation: "rotate", sampleRate: 0.5 })]),
+          audience({ uid: `u_${i}` }),
+        );
+        if (p) seen.add(p.survey.presentation);
+      }
+      return seen.size === SURVEY_PRESENTATIONS.length;
+    })(),
+  );
+
+  // Normalization and save-time rules.
+  const legacy = normalizeSurveysConfig({
+    enabled: true,
+    surveys: [{ id: "old", name: "Old", enabled: true, questions: [] }],
+  }).surveys[0];
+  check(
+    "a survey saved before triggers is a purchase survey in the deck design",
+    legacy.trigger === "purchase" && legacy.presentation === "deck",
+  );
+  check(
+    "an unknown trigger is read as purchase",
+    normalizeSurveysConfig({ surveys: [{ id: "x", trigger: "launch" }] }).surveys[0]
+      .trigger === "purchase",
+  );
+  check(
+    "the signup window is clamped",
+    normalizeSurveysConfig({ surveys: [{ id: "x", signupWindowDays: 9999 }] }).surveys[0]
+      .signupWindowDays <= 90,
+  );
+  check(
+    "a signup survey asked more than once is refused",
+    !surveysConfigSchema.safeParse(config([{ ...signup, maxAsks: 2 }])).success,
+  );
+  check(
+    "a signup survey asked once is accepted",
+    surveysConfigSchema.safeParse(config([signup])).success,
+  );
+
+  // Defaults.
+  const defaults = defaultsForTriggers();
+  const welcome = defaults.surveys.find((s) => s.trigger === "signup");
+  const profile = defaults.surveys.find((s) => s.id === "profile");
+  check("the defaults include a signup survey", welcome !== undefined);
+  check(
+    "the signup default ships switched off",
+    welcome?.enabled === false,
+  );
+  check(
+    "the defaults still pass the save-time rules",
+    surveysConfigSchema.safeParse({ ...defaults, enabled: true }).success,
+  );
+  check(
+    "signup and checkout share 'how did you find us?' under one id",
+    welcome?.questions.some((q) => q.id === "discovery" && q.askOnce) === true &&
+      profile?.questions.some((q) => q.id === "discovery" && q.askOnce) === true,
+  );
+
+  // Report by design.
+  const report = buildSurveyReport(survey(), [
+    row({ presentation: "deck", status: "answered" }),
+    row({ presentation: "deck", status: "dismissed", uid: "u2" }),
+    row({ presentation: "story", status: "answered", uid: "u3" }),
+    row({ presentation: null, status: "asked", uid: "u4" }),
+  ]);
+  const deck = report.designs.find((d) => d.presentation === "deck");
+  check(
+    "the design report counts each design's own asks",
+    deck?.asked === 2 && deck.responses === 1 && deck.responseRate === 0.5,
+  );
+  check(
+    "rows from before designs are kept, not dropped",
+    report.designs.some((d) => d.presentation === "unknown" && d.asked === 1),
+  );
+  check(
+    "the design report adds up to every ask",
+    report.designs.reduce((n, d) => n + d.asked, 0) === report.asked,
   );
 }
 

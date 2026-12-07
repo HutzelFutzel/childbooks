@@ -2,7 +2,9 @@
  * The customer-facing survey surface: four small routes, all of them deliberately
  * unable to fail loudly.
  *
- *   - `GET  /account/survey`         "is there anything to ask this person?"
+ *   - `GET  /account/survey`         "is there anything to ask this person?" —
+ *                                    `?trigger=purchase` (the default, with the
+ *                                    payment as context) or `?trigger=signup`
  *   - `POST /account/survey`         answers
  *   - `POST /account/survey/dismiss` "no thanks", recorded and respected
  *   - `POST /account/survey/opt-out` "don't ask again", honoured everywhere
@@ -35,11 +37,14 @@ import express, { type Express, type Response } from "express";
 import { z } from "zod";
 import type { AuthedRequest } from "../auth";
 import {
+  SURVEY_TRIGGERS,
   pickSurvey,
   prepareSurvey,
+  resolvePresentation,
   validateAnswers,
   type Survey,
   type SurveyItemType,
+  type SurveyTrigger,
 } from "../../../books-frontend/src/core/config/surveys";
 import { getSurveysConfig } from "../appConfig";
 import { userFacts } from "../campaigns/facts";
@@ -51,6 +56,8 @@ import {
   setSurveyOptOut,
 } from "./profile";
 import {
+  SIGNUP_KEY,
+  askKey,
   keyForAsk,
   listResponsesForUser,
   markAsked,
@@ -65,6 +72,7 @@ import {
 const ITEM_TYPES = ["print", "ebook", "pack", "plan"] as const;
 
 const contextSchema = z.object({
+  trigger: z.enum(SURVEY_TRIGGERS).optional(),
   itemType: z.enum(ITEM_TYPES).optional(),
   productId: z.string().max(120).optional(),
   projectId: z.string().max(120).optional(),
@@ -110,6 +118,7 @@ export function registerSurveyRoutes(app: Express): void {
     try {
       const uid = req.uid!;
       const hint = contextFrom(req.query);
+      const trigger = parseTrigger(req.query.trigger);
       const config = await getSurveysConfig();
       if (!config.enabled) {
         res.json({ survey: null });
@@ -123,10 +132,13 @@ export function registerSurveyRoutes(app: Express): void {
       ]);
 
       const now = Date.now();
-      const key = purchaseKey(hint.paymentId ?? null, now);
+      // A signup has no payment to hang off, and must never borrow the paymentless
+      // purchase fallback (the day): the two would collide on the day someone signs
+      // up and buys. It gets a key of its own.
+      const key = askKey(trigger, hint.paymentId ?? null, now);
       const forThisPurchase = rows.filter((row) => row.key === key);
 
-      // Already dealt with this purchase. Re-asking about the same order after a
+      // Already dealt with this purchase (or this signup). Re-asking about the same order after a
       // dismissal is the one thing guaranteed to annoy somebody.
       if (forThisPurchase.some((row) => row.status !== "asked")) {
         res.json({ survey: null });
@@ -138,7 +150,7 @@ export function registerSurveyRoutes(app: Express): void {
       // and make the card vanish underneath someone mid-answer.
       const pending = forThisPurchase.find((row) => row.status === "asked");
       if (pending) {
-        const survey = resumeSurvey(config.surveys, pending);
+        const survey = resumeSurvey(config.surveys, pending, uid);
         res.json({ survey, askNumber: pending.askNumber });
         return;
       }
@@ -146,6 +158,8 @@ export function registerSurveyRoutes(app: Express): void {
       const history = summarizeHistory(rows);
       const prompt = pickSurvey(config, {
         uid,
+        trigger,
+        accountCreatedAt: facts.createdAt,
         itemType: hint.itemType,
         purchaseCount: facts.purchaseCount,
         history: history.entries,
@@ -165,6 +179,12 @@ export function registerSurveyRoutes(app: Express): void {
         key,
         askNumber: prompt.askNumber,
         askedQuestionIds: prompt.survey.questions.map((q) => q.id),
+        trigger,
+        presentation: resolvePresentation(
+          prompt.survey.presentation,
+          uid,
+          prompt.survey.id,
+        ),
         context: await purchaseFacetsFor(uid, hint),
         facets: {
           country: facts.country,
@@ -220,7 +240,10 @@ export function registerSurveyRoutes(app: Express): void {
 
         const hint = contextFrom(parsed.data);
         const rows = await listResponsesForUser(uid);
-        const key = keyForAsk(rows, configured.id, hint.paymentId ?? null);
+        const key =
+          configured.trigger === "signup"
+            ? SIGNUP_KEY
+            : keyForAsk(rows, configured.id, hint.paymentId ?? null);
         const asked = rows.find(
           (row) => row.surveyId === configured.id && row.key === key,
         );
@@ -261,6 +284,7 @@ export function registerSurveyRoutes(app: Express): void {
           uid,
           surveyId: survey.id,
           key,
+          trigger: configured.trigger,
           answers: validation.answers,
           context,
           facets: {
@@ -365,19 +389,41 @@ async function resolveKey(
 ): Promise<string> {
   if (paymentId && paymentId.trim()) return purchaseKey(paymentId);
   try {
+    // The survey says which moment it belongs to, so the client doesn't have to:
+    // a signup card's row is always the signup row.
+    const config = await getSurveysConfig();
+    if (config.surveys.find((s) => s.id === surveyId)?.trigger === "signup") {
+      return SIGNUP_KEY;
+    }
+  } catch {
+    // Fall through to the open-ask lookup.
+  }
+  try {
     return keyForAsk(await listResponsesForUser(uid), surveyId, null);
   } catch {
     return purchaseKey(null);
   }
 }
 
-/** Re-render an ask that's already recorded, exactly as it was recorded. */
-function resumeSurvey(surveys: Survey[], row: ResponseDoc): Survey | null {
+/**
+ * Re-render an ask that's already recorded, exactly as it was recorded —
+ * including its design, so a reload doesn't swap the card for a different one.
+ */
+function resumeSurvey(
+  surveys: Survey[],
+  row: ResponseDoc,
+  uid: string,
+): Survey | null {
   const configured = surveys.find((s) => s.id === row.surveyId);
   if (!configured) return null;
   const survey = restrictTo(configured, row.askedQuestionIds);
   if (survey.questions.length === 0) return null;
-  return prepareSurvey(survey, row.askNumber);
+  return {
+    ...prepareSurvey(survey, row.askNumber),
+    presentation:
+      row.presentation ??
+      resolvePresentation(configured.presentation, uid, configured.id),
+  };
 }
 
 /**
@@ -400,6 +446,13 @@ function parseItemType(value: unknown): SurveyItemType | undefined {
     (ITEM_TYPES as readonly string[]).includes(value)
     ? (value as SurveyItemType)
     : undefined;
+}
+
+function parseTrigger(value: unknown): SurveyTrigger {
+  return typeof value === "string" &&
+    (SURVEY_TRIGGERS as readonly string[]).includes(value)
+    ? (value as SurveyTrigger)
+    : "purchase";
 }
 
 function contextFrom(raw: Record<string, unknown>): ContextHint {

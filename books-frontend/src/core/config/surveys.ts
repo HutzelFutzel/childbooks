@@ -221,11 +221,130 @@ export const SURVEY_ITEM_LABELS: Record<SurveyItemType, string> = {
   plan: "Membership",
 };
 
+/**
+ * The moment a survey is asked at.
+ *
+ * Each trigger is a place in the product where a customer is *between* things —
+ * finished with what they came to do and not yet started on the next — because
+ * that is the only moment a question isn't an interruption.
+ *
+ *   - `purchase`: the confirmation screen, once the payment has settled. The
+ *     customer is present and well-disposed, and the order in front of them is
+ *     what most questions are about.
+ *   - `signup`: the first calm visit to the library after the account is verified.
+ *     This is the only way to hear from the people who sign up and never buy —
+ *     usually most accounts — and the moment "how did you find us?" is freshest.
+ *
+ * Deliberately a closed list rather than free-form: every trigger needs a place in
+ * the UI that asks, and a trigger an admin can pick that nothing ever fires would
+ * be a survey that looks live and collects nothing. New ones (first book created,
+ * print delivered) are added here AND given a host component together.
+ */
+export const SURVEY_TRIGGERS = ["purchase", "signup"] as const;
+export type SurveyTrigger = (typeof SURVEY_TRIGGERS)[number];
+
+export const SURVEY_TRIGGER_LABELS: Record<SurveyTrigger, string> = {
+  purchase: "After a purchase",
+  signup: "After signing up",
+};
+
+export const SURVEY_TRIGGER_HINTS: Record<SurveyTrigger, string> = {
+  purchase:
+    "On the order confirmation, once the payment has gone through. Best for questions about the order: who it's for, the occasion.",
+  signup:
+    "A small card on their library a few seconds into a visit, in the first days after they verify their email. The only way to hear from people who never buy.",
+};
+
+/** Default window for a signup survey, in days since the account was created. */
+export const DEFAULT_SIGNUP_WINDOW_DAYS = 14;
+export const MAX_SIGNUP_WINDOW_DAYS = 90;
+
+/**
+ * How the card looks and moves. Three designs, each built around a different
+ * reason people answer rather than skip:
+ *
+ *   - `deck` — **one at a time.** A short stack of cards; tapping an answer flies
+ *     the card away and the next one rises. Never shows the whole form, so it
+ *     never looks like work, and the stack's thinning edge is the progress bar.
+ *   - `story` — **fill in the story.** Choice questions become blanks in one
+ *     sentence ("I'm making this for ___ for ___"). Answering reads like writing a
+ *     line of a picture book, which is what the customer came here to do anyway.
+ *   - `sparks` — **light it up.** Each answer fills a meter and the finish lands
+ *     with a burst. Pairs with a campaign reward for answering, but the momentum
+ *     works without one.
+ *
+ * Per survey rather than global so they can be compared: the report breaks the
+ * response rate down by design, and the one that's skipped least wins.
+ */
+export const SURVEY_PRESENTATIONS = ["deck", "story", "sparks"] as const;
+export type SurveyPresentation = (typeof SURVEY_PRESENTATIONS)[number];
+
+export const SURVEY_PRESENTATION_LABELS: Record<SurveyPresentation, string> = {
+  deck: "Card deck",
+  story: "Fill in the story",
+  sparks: "Spark meter",
+};
+
+/**
+ * What the admin picks: one design, or `rotate` — every design in play, each
+ * customer kept on one of them, so the report can say which is skipped least.
+ */
+export const SURVEY_PRESENTATION_SETTINGS = [
+  ...SURVEY_PRESENTATIONS,
+  "rotate",
+] as const;
+export type SurveyPresentationSetting =
+  (typeof SURVEY_PRESENTATION_SETTINGS)[number];
+
+export const ROTATE_LABEL = "Test all three";
+export const ROTATE_HINT =
+  "Each customer is shown one of the three designs, picked at random and kept for every later ask. The report compares their response rates; switch to the winner once it's clear.";
+
+/**
+ * The design one customer sees for one survey.
+ *
+ * Deterministic on uid + survey, so a reload, a second ask and the admin's "why
+ * did they see this?" all agree, and nobody watches the card change shape between
+ * two orders.
+ */
+export function resolvePresentation(
+  setting: SurveyPresentationSetting,
+  uid: string,
+  surveyId: string,
+): SurveyPresentation {
+  if (setting !== "rotate") return setting;
+  const n = SURVEY_PRESENTATIONS.length;
+  const i = Math.min(n - 1, Math.floor(stableFraction(uid, `${surveyId}#design`) * n));
+  return SURVEY_PRESENTATIONS[i];
+}
+
+export const SURVEY_PRESENTATION_HINTS: Record<SurveyPresentation, string> = {
+  deck: "One question per card. Tap an answer and the next card rises. Feels like three taps, not a form.",
+  story:
+    "Choice questions become blanks in a sentence the customer completes. On-brand and playful; best when most questions are 'pick one'.",
+  sparks:
+    "Every answer charges a meter and the finish bursts into sparks. Strongest with a reward for answering.",
+};
+
 export interface Survey {
   id: string;
   /** Admin-facing name; never shown to the customer. */
   name: string;
   enabled: boolean;
+  /** When it's asked. See {@link SURVEY_TRIGGERS}. */
+  trigger: SurveyTrigger;
+  /**
+   * How the card looks — one design, or `rotate` to compare all three. See
+   * {@link SURVEY_PRESENTATIONS}. A survey handed to the client always carries a
+   * resolved design, never `rotate`.
+   */
+  presentation: SurveyPresentationSetting;
+  /**
+   * `signup` only: ask within this many days of the account being created.
+   * Past it, "you just joined" isn't true any more and the answers to "how did you
+   * find us?" have started to fade.
+   */
+  signupWindowDays: number;
   /** One line above the questions, explaining why we're asking. */
   intro: string;
   /**
@@ -241,7 +360,7 @@ export interface Survey {
   introRepeat: string;
   /** Shown in place of the questions once they've answered. */
   thanks: string;
-  /** Which purchases bring it up. Empty means every purchase. */
+  /** `purchase` only: which purchases bring it up. Empty means every purchase. */
   appliesTo: SurveyItemType[];
   /**
    * Only ask accounts with at least this many completed purchases. `1` (the
@@ -305,6 +424,9 @@ export function createSurvey(id = newId("s")): Survey {
     id,
     name: "New survey",
     enabled: false,
+    trigger: "purchase",
+    presentation: "deck",
+    signupWindowDays: DEFAULT_SIGNUP_WINDOW_DAYS,
     intro: "One quick thing — it helps us make better books.",
     introRepeat: "",
     thanks: "Thank you. That genuinely helps.",
@@ -319,8 +441,10 @@ export function createSurvey(id = newId("s")): Survey {
 /**
  * The starter set, shipped with the master switch off.
  *
- * Two surveys rather than one, because they're aimed at different people and
- * asking everything at once is how you get answers to nothing.
+ * Three surveys rather than one, because they're aimed at different people and
+ * asking everything at once is how you get answers to nothing. The welcome survey
+ * is asked at signup and reaches the accounts that never buy; the other two hang
+ * off purchases.
  *
  * The first survey is built as a SERIES, which is the whole design in miniature.
  * "Who is this one for?" repeats on every ask and carries buyer-role tags, so
@@ -349,9 +473,48 @@ export function createDefaultSurveysConfig(): SurveysConfig {
     updatedAt: 0,
     surveys: [
       {
+        id: "welcome",
+        name: "Welcome (new accounts)",
+        // Off until someone decides to ask at signup: it's the one survey that
+        // reaches people who haven't bought anything.
+        enabled: false,
+        trigger: "signup",
+        presentation: "deck",
+        signupWindowDays: DEFAULT_SIGNUP_WINDOW_DAYS,
+        intro: "Welcome! Two taps to help us make your books better?",
+        introRepeat: "",
+        thanks: "Thank you — and happy making!",
+        appliesTo: [],
+        minPurchases: 0,
+        sampleRate: 1,
+        maxAsks: 1,
+        questions: [
+          {
+            ...createQuestion("single", "making_for"),
+            prompt: "Who will you be making books for?",
+            allowOther: true,
+            askOnce: true,
+            // Same option ids and role tags as "Who is this book for?", so a signup
+            // answer and a purchase answer land in the same buyer-role columns.
+            options: [
+              { id: "own_child", label: "My own child", buyerRole: "parent" },
+              { id: "grandchild", label: "My grandchild", buyerRole: "grandparent" },
+              { id: "relative", label: "A niece, nephew or cousin", buyerRole: null },
+              { id: "friends_child", label: "A friend's child", buyerRole: null },
+              { id: "classroom", label: "A class or group I teach", buyerRole: "educator" },
+              { id: "myself", label: "Myself", buyerRole: "self" },
+            ],
+          },
+          discoveryQuestion(),
+        ],
+      },
+      {
         id: "profile",
         name: "Post-purchase profiling",
         enabled: true,
+        trigger: "purchase",
+        presentation: "story",
+        signupWindowDays: DEFAULT_SIGNUP_WINDOW_DAYS,
         intro:
           "A couple of quick questions? It helps us make better books — and better offers for you.",
         introRepeat: "One more time, now that there's another book on the way?",
@@ -400,29 +563,18 @@ export function createDefaultSurveysConfig(): SurveysConfig {
               { id: "no_occasion", label: "No special reason", buyerRole: null },
             ],
           },
-          {
-            ...createQuestion("single", "discovery"),
-            prompt: "How did you first hear about us?",
-            hint: "This one's genuinely useful — we can't see word of mouth any other way.",
-            allowOther: true,
-            // A fact about the account, so it's asked on the first ask and never
-            // again. On later asks the card is two questions shorter.
-            askOnce: true,
-            options: [
-              { id: "search", label: "A web search", buyerRole: null },
-              { id: "social", label: "Social media", buyerRole: null },
-              { id: "friend", label: "A friend or family member", buyerRole: null },
-              { id: "ad", label: "An advert", buyerRole: null },
-              { id: "gift", label: "I was given a gift code", buyerRole: null },
-              { id: "press", label: "An article, blog or newsletter", buyerRole: null },
-            ],
-          },
+          // Shared with the signup survey, under the same id: answered there, it
+          // drops out of this card. See `crossSurveyAnswered`.
+          discoveryQuestion(),
         ],
       },
       {
         id: "repeat",
         name: "Repeat buyers",
         enabled: false,
+        trigger: "purchase",
+        presentation: "sparks",
+        signupWindowDays: DEFAULT_SIGNUP_WINDOW_DAYS,
         intro: "Two questions, now that you've been through this once?",
         introRepeat: "",
         thanks: "Thank you — this is the useful kind of feedback.",
@@ -447,6 +599,30 @@ export function createDefaultSurveysConfig(): SurveysConfig {
           },
         ],
       },
+    ],
+  };
+}
+
+/**
+ * "How did you first hear about us?" — the one question that belongs to two
+ * surveys. Built in one place so the id and option ids can't drift apart: they
+ * are what makes an answer given at signup count for the purchase survey too.
+ */
+function discoveryQuestion(): SurveyQuestion {
+  return {
+    ...createQuestion("single", "discovery"),
+    prompt: "How did you first hear about us?",
+    hint: "This one's genuinely useful — we can't see word of mouth any other way.",
+    allowOther: true,
+    // A fact about the account, so it's asked once and never again.
+    askOnce: true,
+    options: [
+      { id: "search", label: "A web search", buyerRole: null },
+      { id: "social", label: "Social media", buyerRole: null },
+      { id: "friend", label: "A friend or family member", buyerRole: null },
+      { id: "ad", label: "An advert", buyerRole: null },
+      { id: "gift", label: "I was given a gift code", buyerRole: null },
+      { id: "press", label: "An article, blog or newsletter", buyerRole: null },
     ],
   };
 }
@@ -617,6 +793,14 @@ export function emptyHistoryEntry(surveyId: string): SurveyHistoryEntry {
 
 export interface SurveyAudience {
   uid: string;
+  /**
+   * Which moment is asking. Only surveys with this trigger are considered; the
+   * guard rails below (opt-out, dismissals, cooldown) apply across all of them.
+   * Absent means `purchase`, which is what every ask was before triggers existed.
+   */
+  trigger?: SurveyTrigger;
+  /** When the account was created, ms epoch; 0 when unknown. `signup` needs it. */
+  accountCreatedAt?: number;
   /** What they just bought, when the ask is hung off a purchase. */
   itemType?: SurveyItemType;
   /** Completed purchases INCLUDING the one that triggered this. */
@@ -742,15 +926,28 @@ export function pickSurveyVerbose(
   }
 
   const byId = new Map(audience.history.map((h) => [h.surveyId, h]));
+  const trigger = audience.trigger ?? "purchase";
+  const answeredAnywhere = crossSurveyAnswered(audience.history);
 
+  // List order is priority: the first survey that qualifies is the one asked, so
+  // the admin's ordering of the list is the whole of the tie-break.
   for (const survey of config.surveys) {
     if (!survey.enabled) continue;
     if (survey.questions.length === 0) continue;
-    if (survey.appliesTo.length > 0) {
-      if (!audience.itemType || !survey.appliesTo.includes(audience.itemType))
-        continue;
+    if (survey.trigger !== trigger) continue;
+    if (survey.trigger === "purchase") {
+      if (survey.appliesTo.length > 0) {
+        if (!audience.itemType || !survey.appliesTo.includes(audience.itemType))
+          continue;
+      }
+      if (audience.purchaseCount < survey.minPurchases) continue;
+    } else if (survey.trigger === "signup") {
+      // Unknown creation time fails closed: asking a two-year-old account
+      // "welcome, how did you find us?" is worse than missing a new one.
+      const created = audience.accountCreatedAt ?? 0;
+      if (created <= 0) continue;
+      if (audience.now - created > survey.signupWindowDays * DAY_MS) continue;
     }
-    if (audience.purchaseCount < survey.minPurchases) continue;
     if (
       survey.sampleRate < 1 &&
       stableFraction(audience.uid, survey.id) >= survey.sampleRate
@@ -762,10 +959,18 @@ export function pickSurveyVerbose(
     if (entry.asks >= Math.max(1, survey.maxAsks)) continue;
 
     const askNumber = entry.asks + 1;
-    const prepared = prepareSurvey(survey, askNumber, entry.answeredQuestionIds);
+    const prepared = prepareSurvey(survey, askNumber, [
+      ...entry.answeredQuestionIds,
+      ...answeredAnywhere,
+    ]);
     // Everything left is a question they've already answered once and that only
     // wanted asking once. There's nothing to put on the card.
     if (prepared.questions.length === 0) continue;
+    prepared.presentation = resolvePresentation(
+      survey.presentation,
+      audience.uid,
+      survey.id,
+    );
 
     return { prompt: { survey: prepared, askNumber }, reason: null };
   }
@@ -773,6 +978,21 @@ export function pickSurveyVerbose(
 }
 
 const HOUR_MS = 3_600_000;
+const DAY_MS = 24 * HOUR_MS;
+
+/**
+ * Question ids this account has answered in ANY survey.
+ *
+ * An ask-once question is skipped once answered under the same id anywhere, not
+ * just in its own survey. That's what lets "how did you find us?" live in both the
+ * signup and the purchase survey without anyone being asked it twice: whichever
+ * card reaches them first gets the answer, and the other drops the question.
+ * Questions only share an id when somebody meant them to — the admin mints fresh
+ * ids for every new question.
+ */
+export function crossSurveyAnswered(history: SurveyHistoryEntry[]): string[] {
+  return unique(history.flatMap((h) => h.answeredQuestionIds));
+}
 
 /**
  * Map a confirmation screen's purchase kind onto the targeting vocabulary.
@@ -1173,6 +1393,22 @@ export interface SurveyQuestionReport {
   samples: string[];
 }
 
+/**
+ * How one card design fared. The comparison the three designs exist for: the
+ * response rate is the headline, and the opt-out rate is the check that a design
+ * isn't winning answers by wearing people out.
+ */
+export interface SurveyDesignReport {
+  presentation: SurveyPresentation | "unknown";
+  label: string;
+  asked: number;
+  responses: number;
+  dismissed: number;
+  optedOut: number;
+  responseRate: number;
+  optOutRate: number;
+}
+
 export interface SurveyReport {
   surveyId: string;
   name: string;
@@ -1207,6 +1443,8 @@ export interface SurveyReport {
   segments: SurveySegmentReport[];
   /** First orders versus later ones. */
   ordinals: SurveyOrdinalReport[];
+  /** Response rate per card design, most asked first. */
+  designs: SurveyDesignReport[];
   /** How buyers moved between one of their orders and the next. */
   transitions: SurveyTransition[];
   /** True when the response scan hit its cap and the report is a sample. */
@@ -1266,6 +1504,8 @@ export interface SurveyResponseRow {
   askNumber: number;
   /** They pressed "don't ask again" from this card. */
   optedOut: boolean;
+  /** The design the card was shown in; null on rows from before designs existed. */
+  presentation: SurveyPresentation | null;
   /**
    * Which purchase this row hangs off, 1-based; 0 when it couldn't be placed.
    *
@@ -1449,8 +1689,32 @@ export function buildSurveyReport(
     segments,
     ordinals,
     transitions: buildTransitions(tagged),
+    designs: buildDesignReports(rows),
     truncated: opts.truncated ?? false,
   };
+}
+
+function buildDesignReports(rows: SurveyResponseRow[]): SurveyDesignReport[] {
+  return groupBy(rows, (r) => r.presentation ?? ("unknown" as const))
+    .map(([presentation, group]) => {
+      const responses = group.filter((r) => r.status === "answered").length;
+      const dismissed = group.filter((r) => r.status === "dismissed").length;
+      const optedOut = group.filter((r) => r.optedOut).length;
+      return {
+        presentation,
+        label:
+          presentation === "unknown"
+            ? "Before designs"
+            : SURVEY_PRESENTATION_LABELS[presentation],
+        asked: group.length,
+        responses,
+        dismissed,
+        optedOut,
+        responseRate: group.length > 0 ? responses / group.length : 0,
+        optOutRate: group.length > 0 ? optedOut / group.length : 0,
+      };
+    })
+    .sort((a, b) => b.asked - a.asked);
 }
 
 /**
@@ -1675,6 +1939,22 @@ function normalizeSurvey(input: unknown): Survey | null {
     id,
     name: str(raw.name, id, 80),
     enabled: raw.enabled === true,
+    // Surveys saved before triggers existed were all asked after a purchase, in
+    // the one design there was — closest to today's card deck.
+    trigger: SURVEY_TRIGGERS.includes(raw.trigger as SurveyTrigger)
+      ? (raw.trigger as SurveyTrigger)
+      : "purchase",
+    presentation: SURVEY_PRESENTATION_SETTINGS.includes(
+      raw.presentation as SurveyPresentationSetting,
+    )
+      ? (raw.presentation as SurveyPresentationSetting)
+      : "deck",
+    signupWindowDays: clampInt(
+      raw.signupWindowDays,
+      1,
+      MAX_SIGNUP_WINDOW_DAYS,
+      DEFAULT_SIGNUP_WINDOW_DAYS,
+    ),
     intro: str(raw.intro, "", 240),
     introRepeat: str(raw.introRepeat, "", 240),
     thanks: str(raw.thanks, "Thank you.", 240),
@@ -1779,6 +2059,9 @@ const surveySchema = z.object({
   id: z.string().min(1).max(64),
   name: z.string().max(80),
   enabled: z.boolean(),
+  trigger: z.enum(SURVEY_TRIGGERS),
+  presentation: z.enum(SURVEY_PRESENTATION_SETTINGS),
+  signupWindowDays: z.number().int().min(1).max(MAX_SIGNUP_WINDOW_DAYS),
   intro: z.string().max(240),
   introRepeat: z.string().max(240),
   thanks: z.string().max(240),
@@ -1911,6 +2194,16 @@ export const surveysConfigSchema = z
         });
       }
 
+      // A signup is a once-in-an-account moment: there is no second signup to ask
+      // at, so a limit above one would read as a series that can never happen.
+      if (survey.trigger === "signup" && survey.maxAsks > 1) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["surveys", i, "maxAsks"],
+          message: `"${survey.name}" is asked after signing up, which only happens once — set "ask at most" to 1.`,
+        });
+      }
+
       // A survey set to repeat whose every question is ask-once has nothing left to
       // put on the card from the second ask onwards. It would look configured to
       // build a series and quietly behave like a one-off.
@@ -1932,6 +2225,13 @@ export const surveysConfigSchema = z
 
 /** One line describing when a survey comes up, for the admin's list. */
 export function describeSurveyAudience(survey: Survey): string {
+  const sampleLine =
+    survey.sampleRate >= 1
+      ? ""
+      : `, shown to ${Math.round(survey.sampleRate * 100)}% of them`;
+  if (survey.trigger === "signup") {
+    return `In the first ${survey.signupWindowDays} day${survey.signupWindowDays === 1 ? "" : "s"} after signing up${sampleLine}, once ever.`;
+  }
   const what =
     survey.appliesTo.length === 0
       ? "any purchase"

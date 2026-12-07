@@ -72,6 +72,7 @@ export async function surveyReport(
     answeredAt: row.answeredAt,
     askNumber: row.askNumber,
     optedOut: row.optedOut,
+    presentation: row.presentation,
     answers: row.answers,
     context: row.context,
     // Zero means "couldn't place this purchase" — a payment outside the scan, or a
