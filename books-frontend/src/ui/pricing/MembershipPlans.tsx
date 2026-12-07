@@ -13,6 +13,23 @@ function currencyFor(plan: PublicPlan, preferredCurrency?: string): string {
   return Object.keys(plan.prices)[0] ?? "USD";
 }
 
+/**
+ * What paying yearly saves over twelve monthly payments, as the toggle's badge.
+ * Whole percent, rounded down so it never over-promises; "up to" when plans
+ * differ. Null when yearly saves nothing.
+ */
+function annualSavingLabel(plans: readonly PublicPlan[], currency: string): string | null {
+  const savings = plans.flatMap((plan) => {
+    if (plan.isFree) return [];
+    const { month, year } = plan.prices[currencyFor(plan, currency)] ?? {};
+    if (!month || !year || month.amount <= 0) return [];
+    return [Math.max(0, Math.floor((1 - year.amount / (month.amount * 12)) * 100))];
+  });
+  const best = Math.max(0, ...savings);
+  if (best === 0) return null;
+  return savings.every((pct) => pct === best) ? `Save ${best}%` : `Save up to ${best}%`;
+}
+
 function bulletsForPlan(plan: PublicPlan): string[] {
   const out: string[] = [];
   if (plan.grant.monthlySparks > 0) {
@@ -28,7 +45,7 @@ function bulletsForPlan(plan: PublicPlan): string[] {
     out.push("No watermark on shared stories");
   }
   if (plan.isFree) {
-    out.push("Make a complete book for free");
+    out.push("Start your book for free");
     out.push("Full story & illustration preview online");
     out.push("Order high-quality print anytime at standard price");
   }
@@ -57,6 +74,8 @@ export function MembershipPlans({
   );
 
   const hasAnnual = sortedPlans.some((p) => Boolean(p.prices[currency]?.year || p.prices.USD?.year));
+
+  const annualSaving = annualSavingLabel(sortedPlans, currency);
 
   if (sortedPlans.length === 0) return null;
 
@@ -89,9 +108,11 @@ export function MembershipPlans({
               )}
             >
               <span>Annual billing</span>
-              <span className="rounded-full bg-brand-100 px-2 py-0.5 text-xs font-bold text-brand-700">
-                Save ~20%
-              </span>
+              {annualSaving && (
+                <span className="rounded-full bg-brand-100 px-2 py-0.5 text-xs font-bold text-brand-700">
+                  {annualSaving}
+                </span>
+              )}
             </button>
           </div>
         </div>

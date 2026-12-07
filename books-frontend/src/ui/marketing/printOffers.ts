@@ -85,22 +85,28 @@ function round2(n: number): number {
  *
  * One plan, not every tier: a second member price per card is clutter, and
  * mixing "from $27.99 or $24.99 depending on which club" is the original
- * confusion again. Prefer a badged plan (the one the admin marked as the
- * storefront pick); otherwise the cheapest monthly plan that actually
- * discounts something we sell.
+ * confusion again. The homepage says members save "up to" this much, so it is
+ * the plan with the deepest discount on something we sell; on a tie, the
+ * cheapest monthly one.
  */
 export function pickOverlayPlan(
   plans: readonly PublicPlan[],
   products: readonly PublicProduct[],
 ): PublicPlan | null {
   const paid = plans.filter((p) => !p.isFree && p.status === "active");
-  const withDiscount = paid.filter((p) =>
-    products.some((prod) => (prod.planPrintDiscountPct[p.id] ?? 0) > 0),
+  const deepest = (p: PublicPlan) =>
+    products.reduce((max, prod) => Math.max(max, prod.planPrintDiscountPct[p.id] ?? 0), 0);
+  const withDiscount = paid.filter((p) => deepest(p) > 0);
+  return (
+    withDiscount.sort((a, b) => {
+      const byDiscount = deepest(b) - deepest(a);
+      if (byDiscount !== 0) return byDiscount;
+      const priceA = monthlyAmount(a);
+      const priceB = monthlyAmount(b);
+      // Not a subtraction: two plans without a monthly price are both Infinity.
+      return priceA === priceB ? 0 : priceA < priceB ? -1 : 1;
+    })[0] ?? null
   );
-  if (withDiscount.length === 0) return null;
-  const badged = withDiscount.find((p) => p.badges.length > 0);
-  if (badged) return badged;
-  return [...withDiscount].sort((a, b) => monthlyAmount(a) - monthlyAmount(b))[0] ?? null;
 }
 
 function monthlyAmount(plan: PublicPlan): number {
