@@ -51,6 +51,9 @@ const RIBBON_H_CONDENSED = 38;
 const RIBBON_NOTCHED = "polygon(0% 0%, 100% 0%, 100% 100%, 50% 91%, 0% 100%)";
 const RIBBON_FLAT = "polygon(0% 0%, 100% 0%, 100% 100%, 50% 100%, 0% 100%)";
 
+/** The header plays its entrance on the first page of a visit only. */
+let navIntroPlayed = false;
+
 /**
  * Marketing header — the top margin of a printed picture book.
  *
@@ -122,7 +125,10 @@ export function Nav({ siteName, logoUrl }: { siteName: string; logoUrl?: string 
           const { reduce, ribbon } = ctx.conditions as { reduce: boolean; ribbon: boolean };
           const m = reduce ? 0 : 1;
 
-          if (!reduce) {
+          // Once per visit: every page mounts its own header, and on a page
+          // turn (`lib/pageTransition.ts`) it should simply stay put.
+          if (!reduce && !navIntroPlayed) {
+            navIntroPlayed = true;
             gsap
               .timeline({ defaults: { ease: "power3.out" } })
               .fromTo(hairlineRef.current, { scaleX: 0 }, { scaleX: 1, duration: 0.7, ease: "expo.out" }, 0)
@@ -397,7 +403,7 @@ export function Nav({ siteName, logoUrl }: { siteName: string; logoUrl?: string 
         ref={headerRef}
         onFocusCapture={showHeader}
         className={cn(
-          "group/header fixed inset-x-0 z-50 transition-[top] duration-200",
+          "group/header fixed inset-x-0 z-50 transition-[top] duration-200 [view-transition-name:site-header]",
           bannerOffset ? "top-6" : "top-0",
         )}
       >

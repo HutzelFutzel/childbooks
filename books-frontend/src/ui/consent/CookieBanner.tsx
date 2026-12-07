@@ -291,7 +291,9 @@ export function CookieBanner({
     <div
       ref={root}
       className={cn(
-        "pointer-events-none fixed inset-x-0 bottom-0 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-8 sm:px-6 sm:pb-8",
+        // Named so a page turn (`lib/pageTransition.ts`) leaves it in place
+        // instead of cross-fading it with itself.
+        "pointer-events-none fixed inset-x-0 bottom-0 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-8 sm:px-6 sm:pb-8 [view-transition-name:cookie-banner]",
         onTop ? "z-[100]" : "z-[45]",
       )}
     >

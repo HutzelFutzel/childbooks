@@ -3,9 +3,9 @@
 import { useRef, useState } from "react";
 import Link from "next/link";
 import { cn } from "../../lib/cn";
-import { prefersReducedMotion } from "../../lib/gsap";
+import { useSiteLinkClick } from "../../lib/pageTransition";
 import { InkUnderline, useInkUnderline } from "../../components/InkUnderline";
-import { scrollToSectionInPlace, type NavItem } from "./navConfig";
+import type { NavItem } from "./navConfig";
 
 /**
  * Desktop margin links, marked by the shared hand-inked coral underline
@@ -22,6 +22,7 @@ export function NavLinks({
 }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [hovered, setHovered] = useState<string | null>(null);
+  const onLinkClick = useSiteLinkClick();
   const target = hovered ?? activeHref;
   const { markRef, pathRef } = useInkUnderline(
     wrapRef,
@@ -46,10 +47,7 @@ export function NavLinks({
             onMouseEnter={() => setHovered(item.href)}
             onFocus={() => setHovered(item.href)}
             onBlur={() => setHovered(null)}
-            onClick={(e) => {
-              if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-              if (scrollToSectionInPlace(item, prefersReducedMotion())) e.preventDefault();
-            }}
+            onClick={onLinkClick}
             className={cn(
               "relative rounded-md py-2.5 font-display text-base font-medium tracking-[-0.01em] transition-colors duration-200",
               "focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink-900",
