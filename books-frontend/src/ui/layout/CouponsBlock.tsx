@@ -75,7 +75,7 @@ export function CouponsBlock({ open }: { open: boolean }) {
 
 function CouponRow({ coupon }: { coupon: HeldCoupon }) {
   return (
-    <div className="rounded-lg bg-emerald-50 px-3 py-2 text-[11px] text-emerald-800">
+    <div className="rounded-lg bg-success-50 px-3 py-2 text-[11px] text-success-800">
       <div className="flex items-start gap-1.5">
         {coupon.automatic ? (
           <BadgePercent className="mt-0.5 size-3.5 shrink-0" />
@@ -84,21 +84,21 @@ function CouponRow({ coupon }: { coupon: HeldCoupon }) {
         )}
         <div className="min-w-0">
           <span className="font-semibold">{coupon.summary}</span>
-          <span className="block text-emerald-700/80">
+          <span className="block text-success-700/80">
             {coupon.automatic
               ? "Applies automatically at checkout — there's no code to enter."
               : `Enter ${coupon.code} at checkout.`}
             {coupon.endsAt > 0 ? ` Use it by ${new Date(coupon.endsAt).toLocaleDateString()}.` : ""}
           </span>
           {coupon.notes.length > 0 && (
-            <ul className="mt-1 space-y-0.5 text-emerald-700/70">
+            <ul className="mt-1 space-y-0.5 text-success-700/70">
               {coupon.notes.map((note) => (
                 <li key={note}>· {note}</li>
               ))}
             </ul>
           )}
           {coupon.usesLeft !== null && coupon.usesLeft > 1 && (
-            <span className="mt-1 block text-emerald-700/60">
+            <span className="mt-1 block text-success-700/60">
               {coupon.usesLeft} uses left.
             </span>
           )}

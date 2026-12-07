@@ -87,14 +87,14 @@ export function OpeningScene() {
 
         {/* Doodles */}
         <Doodle className="top-4 left-[54%]">
-          <path d="M8 1 L10 6 L15 8 L10 10 L8 15 L6 10 L1 8 L6 6 Z" className="fill-amber-300" />
+          <path d="M8 1 L10 6 L15 8 L10 10 L8 15 L6 10 L1 8 L6 6 Z" className="fill-accent-300" />
         </Doodle>
         <Doodle className="top-14 right-4">
-          <path d="M8 13 C 2 9, 1 5, 4 3 C 6 2, 8 3, 8 5 C 8 3, 10 2, 12 3 C 15 5, 14 9, 8 13 Z" className="fill-rose-300" />
+          <path d="M8 13 C 2 9, 1 5, 4 3 C 6 2, 8 3, 8 5 C 8 3, 10 2, 12 3 C 15 5, 14 9, 8 13 Z" className="fill-danger-300" />
         </Doodle>
         <Doodle className="top-24 left-3">
-          <path d="M2 14 L11 5 L14 8 L5 17 L1 18 Z" className="fill-amber-200 stroke-amber-500" strokeWidth={1.2} strokeLinejoin="round" />
-          <path d="M11 5 L13 3 L16 6 L14 8" className="fill-rose-300 stroke-rose-400" strokeWidth={1.2} strokeLinejoin="round" />
+          <path d="M2 14 L11 5 L14 8 L5 17 L1 18 Z" className="fill-accent-200 stroke-accent-500" strokeWidth={1.2} strokeLinejoin="round" />
+          <path d="M11 5 L13 3 L16 6 L14 8" className="fill-danger-300 stroke-danger-400" strokeWidth={1.2} strokeLinejoin="round" />
         </Doodle>
         <Doodle className="right-[30%] bottom-[46%]">
           <circle cx="8" cy="8" r="2.5" className="fill-magic-300" />

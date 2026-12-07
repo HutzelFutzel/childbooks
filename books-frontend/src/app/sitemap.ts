@@ -3,6 +3,9 @@ import { getSeoConfig } from "../server/seo";
 import { getPublishedPosts } from "../server/blog";
 import { getPublicProducts } from "../server/products";
 import { getLandingIndex } from "../server/landingPages";
+import { getLegalConfig } from "../server/legal";
+import { isLegalLinkLive, legalPagePath } from "../core/config/legal";
+import { collectTopics, postHasTopic } from "../core/config/blog";
 import { landingSitemapEntries } from "../core/config/landingPages";
 import { publishedLocales } from "../core/i18n/publish";
 import { formatSlug, offerablePublicProducts } from "../core/config/products";
@@ -15,12 +18,15 @@ import { formatSlug, offerablePublicProducts } from "../core/config/products";
 export const dynamic = "force-dynamic";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const [seo, posts, catalog, landingIndex] = await Promise.all([
+  const [seo, posts, catalog, landingIndex, legal] = await Promise.all([
     getSeoConfig(),
     getPublishedPosts(),
     getPublicProducts(),
     getLandingIndex(),
+    getLegalConfig(),
   ]);
+  // Hosted legal pages that are live (have a text, market switched on).
+  const legalPages = legal.links.filter((l) => l.source === "page" && isLegalLinkLive(legal, l));
   // Use the admin's last SEO/content edit as the change signal instead of
   // "now" on every crawl — a stable lastModified is what tells crawlers a page
   // actually changed.
@@ -50,11 +56,28 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 0.7,
       ...(entry.languages ? { alternates: { languages: entry.languages } } : {}),
     })),
+    ...legalPages.map((link) => ({
+      url: `${seo.siteUrl}${legalPagePath(link)}`,
+      lastModified: new Date(legal.updatedAt),
+      changeFrequency: "yearly" as const,
+      priority: 0.2,
+    })),
     ...posts.map((post) => ({
       url: `${seo.siteUrl}/blog/${post.slug}`,
       lastModified: new Date(post.updatedAt),
       changeFrequency: "monthly" as const,
       priority: 0.6,
     })),
+    // Topic hubs with at least two articles (one-article hubs are noindex).
+    ...collectTopics(posts)
+      .filter((topic) => topic.count >= 2)
+      .map((topic) => ({
+        url: `${seo.siteUrl}/blog/topic/${topic.slug}`,
+        lastModified: new Date(
+          Math.max(...posts.filter((p) => postHasTopic(p, topic.slug)).map((p) => p.updatedAt)),
+        ),
+        changeFrequency: "weekly" as const,
+        priority: 0.5,
+      })),
   ];
 }

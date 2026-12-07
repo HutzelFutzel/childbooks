@@ -56,7 +56,7 @@ export function GuidePosesSection({ readOnly, guideName }: { readOnly: boolean; 
     >
       <div className="grid gap-4 lg:grid-cols-[minmax(0,260px)_minmax(0,1fr)]">
         {/* Live preview */}
-        <div className="flex flex-col items-center gap-3 rounded-xl bg-linear-to-b from-amber-50/70 to-white p-4 ring-1 ring-ink-100">
+        <div className="flex flex-col items-center gap-3 rounded-xl bg-linear-to-b from-accent-50/70 to-white p-4 ring-1 ring-ink-100">
           <div className="flex h-44 items-end justify-center">
             <GuideCharacter pose={preview} size="hero" label={`${guideName}: ${GUIDE_POSE_META[preview].label}`} />
           </div>
@@ -87,7 +87,7 @@ export function GuidePosesSection({ readOnly, guideName }: { readOnly: boolean; 
             {playing ? "Pause" : "Play all states"}
           </Button>
           {!hasPoses && (
-            <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-800">
+            <span className="rounded-full bg-accent-50 px-2 py-0.5 text-[10px] font-medium text-accent-800">
               Placeholder: avatar with animated props
             </span>
           )}
@@ -99,7 +99,7 @@ export function GuidePosesSection({ readOnly, guideName }: { readOnly: boolean; 
           <ul className="space-y-1 text-xs leading-relaxed text-ink-600">
             {GUIDE_POSE_FILE_SPEC.map((rule) => (
               <li key={rule} className="flex gap-2">
-                <Check className="mt-0.5 size-3.5 shrink-0 text-emerald-600" aria-hidden />
+                <Check className="mt-0.5 size-3.5 shrink-0 text-success-600" aria-hidden />
                 <span>{rule}</span>
               </li>
             ))}
@@ -109,7 +109,7 @@ export function GuidePosesSection({ readOnly, guideName }: { readOnly: boolean; 
             <ul className="mt-2 space-y-1 text-[11px] leading-relaxed text-ink-600">
               {GUIDE_POSE_MOTION_SPEC.map((rule) => (
                 <li key={rule} className="flex gap-2">
-                  <Check className="mt-0.5 size-3 shrink-0 text-emerald-600" aria-hidden />
+                  <Check className="mt-0.5 size-3 shrink-0 text-success-600" aria-hidden />
                   <span>{rule}</span>
                 </li>
               ))}
@@ -247,7 +247,7 @@ function PoseCard({
           <span
             className={cn(
               "rounded-full px-2 py-0.5 text-[10px] font-medium",
-              url ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800",
+              url ? "bg-success-50 text-success-700" : "bg-accent-50 text-accent-800",
             )}
           >
             {url ? "Uploaded" : fallback ? "Idle stands in" : "Placeholder"}

@@ -489,6 +489,18 @@
           "detail": "We couldn't get this book onto the press. Our team has been alerted and will be in touch about a reprint or a refund. You won't be charged twice."
         }
       }
+    },
+    "legal": {
+      "buyNow": "Buy now",
+      "buyNowPrice": "Buy now · {price}",
+      "subscribeNow": "Subscribe now",
+      "digitalWaiver": "I expressly agree that delivery of the ebook begins before the withdrawal period ends. I understand that I lose my right of withdrawal once delivery has begun.",
+      "digitalWaiverRequired": "Please tick the box above to continue.",
+      "withdrawalLink": "Right of withdrawal",
+      "termsLink": "Terms",
+      "personalisedNote": "Your book is printed to your own specifications, so it is excluded from the statutory right of withdrawal.",
+      "bindingOrderNote": "Clicking “{button}” takes you to secure payment, where you place a binding order with an obligation to pay.",
+      "termsApply": "Our <terms>Terms</terms> apply."
     }
   },
   "consent": {
@@ -740,6 +752,16 @@
       "estimating": "Getting the price…",
       "estimateFailed": "Couldn't get the price. Try again.",
       "sparksArriving": "Payment received. Waiting for your Sparks to arrive…",
+      "packsLabel": "Sparks packs",
+      "packHave": "You have <b>{balance, number}</b> · this needs <b>{cost, number}</b>",
+      "packRecommended": "Recommended",
+      "packBonus": "+{bonus, number} bonus",
+      "packSave": "Save {percent}%",
+      "packTooSmall": "Not enough for this",
+      "packBuy": "Get <n></n> Sparks",
+      "packThenMore": "Covers this, then about {count, plural, one {# more picture} other {# more pictures}}.",
+      "packAbout": "About {count, plural, one {# picture} other {# pictures}}.",
+      "packCheckout": "Secure checkout, then straight back here.",
       "howToWrite": "How to write it",
       "sendFailed": "Didn't send.",
       "working": "Drawing",
@@ -988,7 +1010,27 @@
       "setupChosen": "Chosen",
       "setupCollapse": "Hide",
       "later": "Later",
-      "laterLabel": "Ask me later"
+      "laterLabel": "Ask me later",
+      "editPartTitle": "Title",
+      "editPartSubtitle": "Subtitle",
+      "editPartAuthor": "Author",
+      "editPartCoverWords": "Cover words",
+      "editPartPageWords": "Words",
+      "editPartPageText": "Text",
+      "editPartPaper": "Paper",
+      "editPartArt": "Picture",
+      "editPartElements": "Bubbles and shapes",
+      "editPartPages": "Pages",
+      "editPartStory": "Story",
+      "editPartCast": "Cast",
+      "editPartPerson": "Person",
+      "editPartPortrait": "Portrait",
+      "editPartPlace": "Place",
+      "editPartStyle": "Art style",
+      "editPartSetup": "Book setup",
+      "editChange": "Change",
+      "editShow": "Show on the book",
+      "editMore": "+{n} more"
     },
     "storyEditor": {
       "headStory": "Story",
@@ -1484,6 +1526,145 @@
       "waiting": "Not drawn yet",
       "drawingNow": "Being drawn",
       "empty": "Nothing has been changed yet."
+    }
+  },
+  "auth": {
+    "title": {
+      "signin": "Sign in",
+      "signup": "Create account",
+      "keep": "Keep your storybook",
+      "reset": "Reset your password"
+    },
+    "pitch": {
+      "keep": "Your storybook and Sparks come with you — nothing is lost.",
+      "bonus": "Get <b>+{signup} ✦</b> instantly.",
+      "bonusVerify": "Get <b>+{signup} ✦</b> instantly — and +{verify} ✦ more when you verify your email."
+    },
+    "purpose": {
+      "drawBook": "Create a free account to draw your book — your story comes with you.",
+      "saveBook": "Sign in to save this book to your account."
+    },
+    "sessionEnded": "Your session ended. Sign in again to pick up right where you left off.",
+    "fields": {
+      "email": "Email",
+      "emailPlaceholder": "you@example.com",
+      "password": "Password",
+      "show": "Show password",
+      "hide": "Hide password"
+    },
+    "marketing": "Send me occasional product news and tips. You can unsubscribe anytime. (Optional)",
+    "actions": {
+      "signin": "Sign in",
+      "signup": "Create free account",
+      "sendReset": "Send reset link",
+      "sendAgain": "Send again",
+      "google": "Continue with Google",
+      "forgot": "Forgot password?",
+      "backToSignin": "Back to sign in",
+      "createOne": "Create one",
+      "copyLink": "Copy link",
+      "copied": "Link copied"
+    },
+    "or": "or",
+    "switch": {
+      "noAccount": "Don't have an account?",
+      "haveAccount": "Already have an account?"
+    },
+    "reset": {
+      "intro": "Enter the email you signed up with and we'll send you a link to choose a new password.",
+      "sent": "If an account exists for <b>{email}</b>, a reset link is on its way. Check your inbox (and spam folder)."
+    },
+    "google": {
+      "waiting": "A Google window opened. Finish signing in there — if you don't see it, your browser may have blocked the pop-up.",
+      "inApp": "Google sign-in doesn't work inside {app}. Use your email below, or open this page in Safari or Chrome to continue with Google."
+    },
+    "legal": {
+      "agree": "By creating an account, you agree to our <links></links>.",
+      "and": "and"
+    },
+    "toast": {
+      "signedInAgain": "You're signed in again",
+      "resumed": "Picking up where you left off.",
+      "retry": "Go ahead and retry what you were doing."
+    },
+    "page": {
+      "title": "Choose a new password",
+      "checking": "Checking your link…",
+      "missingCode": "This link is missing its reset code. Ask for a new one.",
+      "requestNew": "Ask for a new link",
+      "for": "For <b>{email}</b>. You'll be signed in right after.",
+      "newPassword": "New password",
+      "save": "Save and continue"
+    },
+    "errors": {
+      "invalid-email": "That email address looks invalid.",
+      "missing-email": "Enter your email address first.",
+      "missing-password": "Please enter a password.",
+      "weak-password": "Password should be at least 6 characters.",
+      "email-already-in-use": "An account with that email already exists. Please sign in instead.",
+      "account-exists-with-different-credential": "This email is already registered with a different sign-in method. Try that option instead.",
+      "credential-already-in-use": "That account is already linked to another user.",
+      "invalid-credential": "Incorrect email or password.",
+      "wrong-password": "Incorrect email or password.",
+      "user-not-found": "No account found for that email.",
+      "user-disabled": "This account has been disabled.",
+      "too-many-requests": "Too many attempts. Please wait a moment and try again.",
+      "network-request-failed": "Network error. Check your connection and try again.",
+      "popup-blocked": "Your browser blocked the sign-in pop-up. Allow pop-ups and try again.",
+      "requires-recent-login": "Please sign in again to continue.",
+      "operation-not-allowed": "That sign-in method isn't enabled for this project.",
+      "internal-error": "Something went wrong. Please try again.",
+      "expired-action-code": "This reset link has expired. Ask for a new one from the sign-in screen.",
+      "invalid-action-code": "This reset link has already been used or is broken. Ask for a new one.",
+      "disallowed-useragent": "Google doesn't allow signing in from this in-app browser. Use your email, or open this page in Safari or Chrome."
+    },
+    "book": {
+      "kicker": "Chapter one",
+      "headline": "Keep the story you started.",
+      "untitled": "Your storybook"
+    },
+    "card": {
+      "kicker": "Reader's card",
+      "stampTop": "Member",
+      "welcome": "Welcome",
+      "welcomeBack": "Welcome back"
+    }
+  },
+  "contracts": {
+    "footerLink": "Cancel contracts here",
+    "pageTitle": "Cancel or withdraw from a contract",
+    "pageIntro": "Use this form to cancel a subscription, or to withdraw from a purchase that still has a right of withdrawal. You don't need to sign in. We'll email you a confirmation with the date and time we received your declaration.",
+    "typeLabel": "What would you like to do?",
+    "typeCancel": "Cancel a contract (e.g. a subscription)",
+    "typeWithdraw": "Withdraw from a contract",
+    "modeLabel": "Type of cancellation",
+    "modeOrdinary": "Ordinary cancellation",
+    "modeExtraordinary": "Extraordinary cancellation (for good cause)",
+    "reasonLabel": "Reason for the extraordinary cancellation",
+    "nameLabel": "Your name",
+    "emailLabel": "Email address for the confirmation",
+    "contractLabel": "Which contract?",
+    "contractHint": "For example the plan's name, an order or payment reference, or the email address of your account.",
+    "endDateLabel": "End the contract",
+    "endDateEarliest": "At the earliest possible date",
+    "endDateOn": "On a specific date",
+    "submitCancel": "Cancel now",
+    "submitWithdraw": "Confirm withdrawal",
+    "sending": "Sending…",
+    "doneTitle": "We've received your declaration",
+    "doneBody": "Received on {receivedAt}. Reference: {ref}. A confirmation is on its way to {email}.",
+    "error": "We couldn't send your declaration. Please try again, or email us — your declaration is valid either way.",
+    "account": {
+      "withdraw": "Withdraw from contract",
+      "withdrawTitle": "Withdraw from this contract?",
+      "withdrawBody": "You can withdraw from “{description}” until {deadline}. We'll refund your payment within 14 days of receiving your withdrawal.",
+      "confirm": "Confirm withdrawal",
+      "keep": "Keep contract",
+      "sending": "Sending…",
+      "done": "Withdrawal received on {receivedAt}. We've emailed you a confirmation.",
+      "withdrawn": "Withdrawal received",
+      "error": "We couldn't record your withdrawal. Please try again, or use the form at /cancel.",
+      "otherContracts": "Cancel a subscription or withdraw from another contract"
     }
   }
 }

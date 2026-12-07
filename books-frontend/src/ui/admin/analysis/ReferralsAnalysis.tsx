@@ -62,7 +62,7 @@ function FunnelStages({ totals }: { totals: ReferralDayStats }) {
               <div
                 className={cn(
                   "h-full rounded-lg transition-all",
-                  i === stages.length - 1 ? "bg-emerald-400/70" : "bg-brand-400/70",
+                  i === stages.length - 1 ? "bg-success-400/70" : "bg-brand-400/70",
                 )}
                 style={{ width: `${width}%` }}
               />
@@ -77,7 +77,7 @@ function FunnelStages({ totals }: { totals: ReferralDayStats }) {
                 <span
                   className={cn(
                     "font-semibold",
-                    stepPct >= 50 ? "text-emerald-600" : stepPct >= 20 ? "text-amber-600" : "text-rose-600",
+                    stepPct >= 50 ? "text-success-600" : stepPct >= 20 ? "text-accent-600" : "text-danger-600",
                   )}
                 >
                   {stepPct}%
@@ -155,7 +155,7 @@ export function ReferralsAnalysis() {
       </div>
 
       {error && (
-        <div className="flex items-center gap-2 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700 ring-1 ring-red-100">
+        <div className="flex items-center gap-2 rounded-xl bg-danger-50 px-4 py-3 text-sm text-danger-700 ring-1 ring-danger-100">
           <AlertTriangle className="size-4 shrink-0" />
           {error}
         </div>
@@ -187,12 +187,12 @@ export function ReferralsAnalysis() {
                 />
                 <StatCard label="Clawbacks" value={fmtNumber(stats.totals.clawbacks)} />
                 {stats.pendingReview > 0 && (
-                  <div className="rounded-lg bg-amber-50 px-3 py-2 ring-1 ring-inset ring-amber-100 sm:col-span-2">
-                    <div className="text-[11px] uppercase tracking-wide text-amber-700">Needs a decision</div>
+                  <div className="rounded-lg bg-accent-50 px-3 py-2 ring-1 ring-inset ring-accent-100 sm:col-span-2">
+                    <div className="text-[11px] uppercase tracking-wide text-accent-700">Needs a decision</div>
                     <button
                       type="button"
                       onClick={openHeldPayouts}
-                      className="mt-0.5 flex items-center gap-1 text-sm font-semibold text-amber-800 hover:underline"
+                      className="mt-0.5 flex items-center gap-1 text-sm font-semibold text-accent-800 hover:underline"
                     >
                       {stats.pendingReview} held reward{stats.pendingReview === 1 ? "" : "s"} waiting in
                       Marketing → Referrals <ArrowRight className="size-3.5" />
@@ -226,7 +226,7 @@ export function ReferralsAnalysis() {
                           <td className="px-2.5 py-1.5 text-ink-700">
                             {row.email ?? row.uid.slice(0, 8)}
                             {row.needsReview && (
-                              <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                              <span className="ml-1.5 rounded bg-accent-100 px-1.5 py-0.5 text-[10px] font-semibold text-accent-800">
                                 review
                               </span>
                             )}

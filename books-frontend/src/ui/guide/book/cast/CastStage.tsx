@@ -20,6 +20,7 @@ import { Flip, gsap, prefersReducedMotion, useGSAP } from "../../../lib/gsap";
 import { cn } from "../../../lib/cn";
 import { renameCastMember, updateCastMember } from "../../bookActions";
 import { useGuideT } from "../../intl";
+import { DURATION, GSAP_EASE } from "../../motion";
 import { UnitStatus } from "../UnitStatus";
 import { HistoryPanel, historyCount } from "../history/PictureHistory";
 import { VersionDeck, type DeckPreview } from "../history/VersionDeck";
@@ -72,7 +73,6 @@ export function CastStage({
   const showHistory = hasPictureHistory(project, target);
   const shownUrl = useRef(url);
   const mountedAt = useRef(0);
-  const fine = useRef(false);
 
   const painting = usePortraitPainting(member, Boolean(url), working, preparing);
   const source = lookSourceOf(member);
@@ -89,11 +89,10 @@ export function CastStage({
           : t("drawingFromStory");
 
   // The entrance: once, when this person comes on stage.
-  const { contextSafe } = useGSAP(
+  useGSAP(
     () => {
       const el = root.current;
       if (!el) return;
-      fine.current = window.matchMedia("(pointer: fine)").matches;
       mountedAt.current = performance.now();
       const frame = el.querySelector<HTMLElement>("[data-stage-frame]");
       const portrait = el.querySelector<HTMLElement>("[data-stage-portrait]");
@@ -104,30 +103,30 @@ export function CastStage({
       const flip = takeFlip();
 
       if (prefersReducedMotion()) {
-        gsap.from([portrait, ...meta, ...words], { autoAlpha: 0, duration: 0.25, ease: "none" });
+        gsap.from([portrait, ...meta, ...words], { autoAlpha: 0, duration: DURATION.base, ease: GSAP_EASE });
         return;
       }
 
       const tl = gsap.timeline({ defaults: { ease: CAST_EASE.land } });
       if (flip && frame) {
-        tl.add(Flip.from(flip, { targets: frame, duration: 0.75, ease: CAST_EASE.travel, scale: true }), 0);
+        tl.add(Flip.from(flip, { targets: frame, duration: DURATION.travel, ease: CAST_EASE.travel, scale: true }), 0);
       } else if (portrait) {
         tl.fromTo(
           portrait,
           { clipPath: `inset(0% 0% 100% 0% round ${RADIUS}px)` },
-          { clipPath: `inset(0% 0% 0% 0% round ${RADIUS}px)`, duration: 1.1, clearProps: "clipPath" },
+          { clipPath: `inset(0% 0% 0% 0% round ${RADIUS}px)`, duration: DURATION.travel, clearProps: "clipPath" },
           0,
         );
-        if (art) tl.from(art, { scale: 1.14, duration: 1.6 }, 0);
+        if (art) tl.from(art, { scale: 1.14, duration: DURATION.travel }, 0);
       }
-      if (glow) tl.from(glow, { autoAlpha: 0, scale: 0.6, duration: 1.4 }, 0);
-      if (words.length) tl.from(words, { yPercent: 115, duration: 0.95, stagger: 0.07 }, flip ? 0.22 : 0.3);
-      tl.from(meta, { y: 16, autoAlpha: 0, duration: 0.8, stagger: 0.07 }, "<0.12");
+      if (glow) tl.from(glow, { autoAlpha: 0, scale: 0.6, duration: DURATION.travel }, 0);
+      if (words.length) tl.from(words, { yPercent: 115, duration: DURATION.slow, stagger: 0.07 }, flip ? 0.22 : 0.3);
+      tl.from(meta, { y: 16, autoAlpha: 0, duration: DURATION.slow, stagger: 0.07 }, "<0.12");
     },
     { scope: root },
   );
 
-  // A portrait drawn while the reader watches develops like a print: blurred and pale, then sharp.
+  // A portrait drawn while the reader watches develops like a print: faint, then full.
   // One that merely finished loading as the person came on stage just fades in.
   useGSAP(
     () => {
@@ -138,47 +137,28 @@ export function CastStage({
       if (!art) return;
       const justLoaded = !hadOne && performance.now() - mountedAt.current < 2500;
       if (prefersReducedMotion() || justLoaded) {
-        gsap.from(art, { autoAlpha: 0, duration: 0.3 });
+        gsap.from(art, { autoAlpha: 0, duration: DURATION.base });
         return;
       }
       gsap.fromTo(
         art,
-        { filter: "blur(18px) saturate(0.15) brightness(1.2)", scale: hadOne ? 1.03 : 1.1, autoAlpha: hadOne ? 1 : 0 },
+        { scale: hadOne ? 1.03 : 1.1, autoAlpha: hadOne ? 0.4 : 0 },
         {
-          filter: "blur(0px) saturate(1) brightness(1)",
           scale: 1,
           autoAlpha: 1,
-          duration: 1.7,
-          ease: "power2.out",
-          clearProps: "filter",
+          duration: DURATION.settle,
+          ease: GSAP_EASE,
         },
       );
     },
     { dependencies: [url], scope: root },
   );
 
-  // A slight lean toward the pointer, on a mouse only.
-  const lean = contextSafe((event: React.PointerEvent<HTMLElement>) => {
-    if (!fine.current || prefersReducedMotion()) return;
-    const box = event.currentTarget.getBoundingClientRect();
-    const x = (event.clientX - box.left) / box.width - 0.5;
-    const y = (event.clientY - box.top) / box.height - 0.5;
-    gsap.to(event.currentTarget, {
-      rotateY: x * 7,
-      rotateX: -y * 7,
-      transformPerspective: 1000,
-      duration: 0.7,
-      ease: "power3.out",
-    });
-  });
-  const settle = contextSafe((event: React.PointerEvent<HTMLElement>) => {
-    gsap.to(event.currentTarget, { rotateY: 0, rotateX: 0, duration: 0.9, ease: "elastic.out(1, 0.6)" });
-  });
-
   return (
     <section
       ref={root}
       data-stage
+      data-edit={`${member.id}:person`}
       aria-label={name || t("name")}
       className="relative grid items-center gap-8 @2xl:grid-cols-[minmax(0,23rem)_minmax(0,1fr)] @2xl:gap-12"
     >
@@ -189,20 +169,19 @@ export function CastStage({
           aria-hidden
           className={cn(
             "pointer-events-none absolute -inset-10 -z-10 rounded-full blur-3xl transition-colors duration-700",
-            linked ? "bg-magic-300/45" : "bg-[#f3e6cf]/70",
+            linked ? "bg-magic-300/45" : "bg-paper-400/70",
           )}
         />
         <div data-stage-frame data-flip-id={castFlipId(member.id)} className="relative">
           <button
             type="button"
             data-stage-portrait
+            data-edit={`${member.id}:portrait`}
             onClick={url ? onEnlarge : undefined}
-            onPointerMove={lean}
-            onPointerLeave={settle}
             disabled={!url}
             aria-label={url ? t("enlarge", { name }) : name || t("name")}
             className={cn(
-              "group/portrait relative block w-full overflow-hidden bg-gradient-to-b from-[#f7f1e6] to-[#efe6d6] shadow-[0_30px_60px_-28px_rgb(20_22_58/0.45),0_2px_6px_rgb(20_22_58/0.06)] ring-1 ring-ink-900/5 transition-shadow duration-500 will-change-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-500 disabled:cursor-default",
+              "group/portrait relative block w-full overflow-hidden bg-gradient-to-b from-paper-200 to-paper-400 shadow-[0_30px_60px_-28px_rgb(20_22_58/0.45),0_2px_6px_rgb(20_22_58/0.06)] ring-1 ring-ink-900/5 transition-shadow duration-500 will-change-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-500 disabled:cursor-default",
               url && "cursor-zoom-in",
             )}
             style={{ aspectRatio: PORTRAIT_ASPECT, borderRadius: RADIUS }}
@@ -329,7 +308,7 @@ export function CastStage({
           </div>
         )}
         {nameProblem && (
-          <p role="alert" className="text-sm text-amber-700">
+          <p role="alert" className="text-sm text-accent-700">
             {t(nameProblem === "busy" ? "nameBusy" : "nameTaken")}
           </p>
         )}
@@ -400,7 +379,7 @@ function PortraitPreview({ url, number, radius }: { url: string; number: number;
   useGSAP(
     () => {
       if (prefersReducedMotion()) return;
-      gsap.fromTo(root.current, { autoAlpha: 0, scale: 1.02 }, { autoAlpha: 1, scale: 1, duration: 0.35, ease: "power2.out" });
+      gsap.fromTo(root.current, { autoAlpha: 0, scale: 1.02 }, { autoAlpha: 1, scale: 1, duration: DURATION.base, ease: GSAP_EASE });
     },
     { dependencies: [url], scope: root },
   );
@@ -408,7 +387,7 @@ function PortraitPreview({ url, number, radius }: { url: string; number: number;
     <span
       ref={root}
       aria-hidden
-      className="pointer-events-none absolute inset-0 z-10 overflow-hidden bg-[#f3ecdf]"
+      className="pointer-events-none absolute inset-0 z-10 overflow-hidden bg-paper-300"
       style={{ borderRadius: radius }}
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}

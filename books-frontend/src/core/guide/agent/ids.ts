@@ -60,6 +60,7 @@ export const GUIDE_COMMAND_IDS = [
   "restorePage",
   "duplicatePage",
   "movePage",
+  "swapPages",
   "listChanges",
   "setTextEmphasis",
   "setLineSpacing",

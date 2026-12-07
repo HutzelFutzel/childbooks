@@ -5,13 +5,13 @@ import {
   AlertTriangle,
   CheckCircle2,
   ChevronDown,
-  FileText,
   Loader2,
   Package,
   Truck,
   XCircle,
 } from "lucide-react";
 import { Receipt } from "lucide-react";
+import { InvoiceLink, hasInvoiceDocument } from "./InvoiceLink";
 import type { OrderRecord, OrderStage } from "../../core/fulfillment/types";
 import type { PaymentStatus, UserPaymentRecord } from "../../platform/payments";
 import { startReorderCheckout } from "../../platform/payments";
@@ -34,6 +34,7 @@ import { Button } from "../components/Button";
 import { Modal } from "../components/Modal";
 import { Tabs } from "../components/Tabs";
 import { cn } from "../lib/cn";
+import { OtherContractsLink, WithdrawalControl } from "./WithdrawalControl";
 
 const STAGE = STAGE_STATUS;
 
@@ -111,8 +112,8 @@ export function OrdersContent() {
             </span>
             <p className="text-sm font-medium text-ink-700">No orders yet</p>
             <p className="max-w-sm text-sm text-ink-500">
-              When you order a printed book it'll show up here with live status, tracking and the
-              print files we sent to the press.
+              When you order a printed book it'll show up here with live status, tracking and your
+              invoice.
             </p>
           </div>
         ) : (
@@ -143,16 +144,17 @@ export function OrdersContent() {
           ))}
         </div>
       )}
+      <OtherContractsLink />
     </>
   );
 }
 
 const PAYMENT_STATUS: Record<PaymentStatus, { label: string; badge: string }> = {
-  pending: { label: "Pending", badge: "bg-amber-100 text-amber-700" },
-  paid: { label: "Paid", badge: "bg-emerald-100 text-emerald-700" },
-  failed: { label: "Failed", badge: "bg-rose-100 text-rose-700" },
+  pending: { label: "Pending", badge: "bg-accent-100 text-accent-700" },
+  paid: { label: "Paid", badge: "bg-success-100 text-success-700" },
+  failed: { label: "Failed", badge: "bg-danger-100 text-danger-700" },
   refunded: { label: "Refunded", badge: "bg-ink-100 text-ink-600" },
-  partially_refunded: { label: "Partly refunded", badge: "bg-sky-100 text-sky-700" },
+  partially_refunded: { label: "Partly refunded", badge: "bg-info-100 text-info-700" },
 };
 
 function PaymentCard({ payment }: { payment: UserPaymentRecord }) {
@@ -241,11 +243,13 @@ function PaymentCard({ payment }: { payment: UserPaymentRecord }) {
         />
       )}
 
-      {reorderError && <p className="mt-2 text-xs text-rose-600">{reorderError}</p>}
+      {reorderError && <p className="mt-2 text-xs text-danger-600">{reorderError}</p>}
 
-      {(payment.receiptUrl || canReorder) && (
+      <WithdrawalControl payment={payment} />
+
+      {(hasInvoiceDocument(payment) || canReorder) && (
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          {payment.receiptUrl && <FileLink href={payment.receiptUrl} label="View receipt" />}
+          <InvoiceLink payment={payment} />
           {canReorder && (
             <>
               <Button size="sm" variant="secondary" onClick={viewStatus}>
@@ -263,10 +267,10 @@ function PaymentCard({ payment }: { payment: UserPaymentRecord }) {
 }
 
 const FULFILLMENT_TONE: Record<"info" | "success" | "warning" | "danger", string> = {
-  info: "border-sky-200 bg-sky-50 text-sky-800",
-  success: "border-emerald-200 bg-emerald-50 text-emerald-800",
-  warning: "border-amber-200 bg-amber-50 text-amber-800",
-  danger: "border-rose-200 bg-rose-50 text-rose-800",
+  info: "border-info-200 bg-info-50 text-info-800",
+  success: "border-success-200 bg-success-50 text-success-800",
+  warning: "border-accent-200 bg-accent-50 text-accent-800",
+  danger: "border-danger-200 bg-danger-50 text-danger-800",
 };
 
 /** One paid order's progress towards the press, in the customer's words. */
@@ -318,7 +322,7 @@ function OrderCard({
     <div
       className={cn(
         "rounded-2xl border bg-white p-4",
-        needsAttention ? "border-amber-200" : "border-ink-100",
+        needsAttention ? "border-accent-200" : "border-ink-100",
       )}
     >
       <div className="flex items-start justify-between gap-3">
@@ -348,8 +352,8 @@ function OrderCard({
           className={cn(
             "mt-3 flex items-start gap-2 rounded-xl border px-3 py-2 text-xs",
             order.stage === "error" || order.stage === "cancelled"
-              ? "border-rose-200 bg-rose-50 text-rose-800"
-              : "border-amber-200 bg-amber-50 text-amber-800",
+              ? "border-danger-200 bg-danger-50 text-danger-800"
+              : "border-accent-200 bg-accent-50 text-accent-800",
           )}
         >
           <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
@@ -414,16 +418,6 @@ function OrderCard({
         </div>
       )}
 
-      {/* Print files */}
-      {(order.fileUrls.interior || order.fileUrls.cover) && (
-        <div className="mt-3 flex flex-wrap gap-2">
-          {order.fileUrls.interior && (
-            <FileLink href={order.fileUrls.interior} label="Interior PDF" />
-          )}
-          {order.fileUrls.cover && <FileLink href={order.fileUrls.cover} label="Cover PDF" />}
-        </div>
-      )}
-
       {/* History toggle */}
       {order.statusHistory.length > 0 && (
         <div className="mt-3 border-t border-ink-100 pt-2">
@@ -460,28 +454,14 @@ function OrderCard({
   );
 }
 
-function FileLink({ href, label }: { href: string; label: string }) {
-  return (
-    <a
-      href={href}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="inline-flex items-center gap-1.5 rounded-lg bg-ink-50 px-2.5 py-1.5 text-xs font-medium text-ink-700 transition hover:bg-ink-100"
-    >
-      <FileText className="size-3.5" />
-      {label}
-    </a>
-  );
-}
-
 function StageDot({ stage }: { stage: OrderStage }) {
   if (stage === "complete")
-    return <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-emerald-500" />;
+    return <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-success-500" />;
   if (stage === "error" || stage === "cancelled")
-    return <XCircle className="mt-0.5 size-3.5 shrink-0 text-rose-500" />;
+    return <XCircle className="mt-0.5 size-3.5 shrink-0 text-danger-500" />;
   if (stage === "onHold")
-    return <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-amber-500" />;
-  return <span className="mt-1 size-2 shrink-0 rounded-full bg-sky-400" />;
+    return <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-accent-500" />;
+  return <span className="mt-1 size-2 shrink-0 rounded-full bg-info-400" />;
 }
 
 /** Toolbar trigger: opens the orders dialog. Shows a dot when any need attention. */
@@ -500,7 +480,7 @@ export function OrdersButton() {
           <span className="relative">
             <Package className="size-4" />
             {needsAttention && (
-              <span className="absolute -right-1 -top-1 size-2 rounded-full bg-amber-500 ring-2 ring-white" />
+              <span className="absolute -right-1 -top-1 size-2 rounded-full bg-accent-500 ring-2 ring-white" />
             )}
           </span>
         }

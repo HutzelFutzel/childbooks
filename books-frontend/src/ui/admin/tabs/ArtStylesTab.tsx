@@ -128,7 +128,7 @@ function PreviewThumb({
             disabled={busy}
             aria-label="Remove preview"
             onClick={onRemove}
-            className="rounded-md p-1.5 text-ink-400 transition hover:bg-red-50 hover:text-red-600 disabled:opacity-25"
+            className="rounded-md p-1.5 text-ink-400 transition hover:bg-danger-50 hover:text-danger-600 disabled:opacity-25"
           >
             <Trash2 className="size-3.5" />
           </button>
@@ -404,7 +404,7 @@ function StyleEditor({
                 type="button"
                 disabled={busy}
                 onClick={() => void removeReference()}
-                className="mt-2 text-xs font-medium text-red-600 underline decoration-red-200 underline-offset-2 hover:text-red-700 disabled:opacity-40"
+                className="mt-2 text-xs font-medium text-danger-600 underline decoration-danger-200 underline-offset-2 hover:text-danger-700 disabled:opacity-40"
               >
                 Stop using this reference for new books
               </button>

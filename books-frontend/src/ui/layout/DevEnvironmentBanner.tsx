@@ -53,7 +53,7 @@ export function DevEnvironmentBanner() {
       className={cn(
         "flex h-6 shrink-0 items-center justify-center gap-1.5",
         "text-[11px] font-semibold uppercase tracking-wide text-white shadow-sm",
-        emulated ? "bg-amber-600" : "bg-red-600",
+        emulated ? "bg-accent-600" : "bg-danger-600",
       )}
     >
       {emulated ? <FlaskConical className="size-3.5" /> : <AlertTriangle className="size-3.5" />}

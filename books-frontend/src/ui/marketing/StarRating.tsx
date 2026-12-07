@@ -23,7 +23,7 @@ export function StarRating({
     <span
       role="img"
       aria-label={`Rated ${whole} out of 5 stars`}
-      className={cn("inline-flex items-center gap-0.5 text-[#e8a02e]", className)}
+      className={cn("inline-flex items-center gap-0.5 text-accent-400", className)}
     >
       {[1, 2, 3, 4, 5].map((n) => (
         <svg

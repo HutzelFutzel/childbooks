@@ -59,7 +59,7 @@ export function PipelineStepper({
                 active
                   ? "border-brand-200 bg-brand-50"
                   : done
-                    ? "border-emerald-100 bg-emerald-50/60"
+                    ? "border-success-100 bg-success-50/60"
                     : "border-ink-100 bg-white/60",
               )}
             >
@@ -67,7 +67,7 @@ export function PipelineStepper({
                 className={cn(
                   "flex size-9 shrink-0 items-center justify-center rounded-xl shadow-soft transition-colors",
                   done
-                    ? "bg-emerald-500 text-white"
+                    ? "bg-success-500 text-white"
                     : active
                       ? "bg-brand-600 text-(--color-brand-foreground)"
                       : "bg-ink-100 text-ink-400",

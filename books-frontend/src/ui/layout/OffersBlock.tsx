@@ -78,7 +78,7 @@ function EarnedRow({ redemption }: { redemption: RedemptionView }) {
       className={
         pending
           ? "rounded-lg bg-ink-50/70 px-3 py-2 text-[11px] text-ink-600"
-          : "rounded-lg bg-emerald-50 px-3 py-2 text-[11px] text-emerald-800"
+          : "rounded-lg bg-success-50 px-3 py-2 text-[11px] text-success-800"
       }
     >
       <div className="flex items-start gap-1.5">
@@ -94,7 +94,7 @@ function EarnedRow({ redemption }: { redemption: RedemptionView }) {
               On its way — we check these by hand, so give it a day or two.
             </span>
           ) : (
-            <span className="block text-emerald-700/80">
+            <span className="block text-success-700/80">
               Applies automatically at checkout — there&apos;s no code to enter.
               {redemption.expiresAt
                 ? ` Use it by ${new Date(redemption.expiresAt).toLocaleDateString()}.`

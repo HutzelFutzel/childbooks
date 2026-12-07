@@ -162,7 +162,7 @@ export function PriceEstimationSection({
             : "Readers always pay the price they confirmed. Retries and repair passes are not in the price; their cost comes out of the markup."}
         </p>
         {est.costBasis === "full" && retryDroppingScopes.length > 0 && (
-          <p className="rounded-md bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-800">
+          <p className="rounded-md bg-accent-50 px-2.5 py-1.5 text-[11px] text-accent-800">
             {retryDroppingScopes.join(", ")} {retryDroppingScopes.length === 1 ? "uses" : "use"} a statistic that
             ignores the most expensive renders — which are the ones that needed a retry — so their cost won’t reach
             the price. Use the mean or a percentile above 50.
@@ -198,8 +198,8 @@ export function PriceEstimationSection({
                 }`}
               >
                 <div className="text-sm font-medium text-ink-900">{s.label}</div>
-                <div className="mt-1 text-[11px] leading-snug text-emerald-700">+ {s.pro}</div>
-                <div className="text-[11px] leading-snug text-amber-700">− {s.con}</div>
+                <div className="mt-1 text-[11px] leading-snug text-success-700">+ {s.pro}</div>
+                <div className="text-[11px] leading-snug text-accent-700">− {s.con}</div>
               </button>
             );
           })}
@@ -263,10 +263,10 @@ export function PriceEstimationSection({
               }
               const verdict =
                 Math.abs(b.bias) <= BACKTEST_ON_TARGET
-                  ? { text: "On target", tone: "bg-emerald-50 text-emerald-700" }
+                  ? { text: "On target", tone: "bg-success-50 text-success-700" }
                   : b.bias > 0
-                    ? { text: "Overcharges", tone: "bg-amber-50 text-amber-700" }
-                    : { text: "Undercharges", tone: "bg-rose-50 text-rose-700" };
+                    ? { text: "Overcharges", tone: "bg-accent-50 text-accent-700" }
+                    : { text: "Undercharges", tone: "bg-danger-50 text-danger-700" };
               return (
                 <tr key={a.id} className="border-t border-ink-100">
                   <td className="py-1.5 pr-3 text-ink-800">{a.label}</td>
@@ -309,7 +309,7 @@ export function PriceEstimationSection({
                   <td className="py-1 pr-3 text-ink-700">{IMAGE_ACTIONS.find((a) => a.id === g.action)?.label ?? g.action}</td>
                   <td className="py-1 pr-3 font-mono text-[11px] text-ink-600">{g.label}</td>
                   <td className="py-1 pr-3 tabular-nums">
-                    <span className={g.enough ? "text-emerald-700" : "text-amber-700"}>{g.usable}</span>
+                    <span className={g.enough ? "text-success-700" : "text-accent-700"}>{g.usable}</span>
                     <span className="text-ink-400"> / {g.stored}</span>
                     {!g.enough && <span className="text-ink-400"> · borrows</span>}
                   </td>

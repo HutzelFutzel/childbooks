@@ -76,13 +76,13 @@ function sourceFiles(relativeDir: string): string[] {
 }
 
 // Coral is the paid action only; violet is running work only. A coral class on
-// anything but the paid button, the top-up or Order dilutes the one signal the
-// reader relies on before spending.
+// anything but the paid button, the top-up (its Sparks packs included) or Order
+// dilutes the one signal the reader relies on before spending.
 {
   for (const file of sourceFiles("books-frontend/src/ui/guide")) {
     const source = readFileSync(join(ROOT, file), "utf8");
     cases += 1;
-    if (/\bbg-brand-\d/.test(source) && !/PaidAction|ComposerWell/.test(file)) {
+    if (/\bbg-brand-\d/.test(source) && !/PaidAction|SparkPackPicker|ComposerWell/.test(file)) {
       fail(`${file} uses the paid-action colour outside the paid action.`);
     }
   }

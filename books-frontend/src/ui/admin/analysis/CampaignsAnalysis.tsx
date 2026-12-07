@@ -55,11 +55,11 @@ function StatCard({
       className={cn(
         "rounded-lg px-3 py-2 ring-1 ring-inset",
         tone === "good"
-          ? "bg-emerald-50 ring-emerald-100"
+          ? "bg-success-50 ring-success-100"
           : tone === "bad"
-            ? "bg-rose-50 ring-rose-100"
+            ? "bg-danger-50 ring-danger-100"
             : tone === "unknown"
-              ? "bg-amber-50 ring-amber-100"
+              ? "bg-accent-50 ring-accent-100"
               : "bg-white ring-ink-100",
       )}
     >
@@ -68,11 +68,11 @@ function StatCard({
         className={cn(
           "text-base font-semibold",
           tone === "good"
-            ? "text-emerald-800"
+            ? "text-success-800"
             : tone === "bad"
-              ? "text-rose-800"
+              ? "text-danger-800"
               : tone === "unknown"
-                ? "text-amber-800"
+                ? "text-accent-800"
                 : "text-ink-800",
         )}
       >
@@ -152,7 +152,7 @@ export function CampaignsAnalysis() {
       </div>
 
       {error && (
-        <div className="flex items-center gap-2 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700 ring-1 ring-red-100">
+        <div className="flex items-center gap-2 rounded-xl bg-danger-50 px-4 py-3 text-sm text-danger-700 ring-1 ring-danger-100">
           <AlertTriangle className="size-4 shrink-0" />
           {error}
         </div>
@@ -194,8 +194,8 @@ export function CampaignsAnalysis() {
                   className={cn(
                     "rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide",
                     campaign.status === "active"
-                      ? "bg-emerald-100 text-emerald-800"
-                      : "bg-amber-100 text-amber-800",
+                      ? "bg-success-100 text-success-800"
+                      : "bg-accent-100 text-accent-800",
                   )}
                 >
                   {campaign.status}
@@ -258,7 +258,7 @@ export function CampaignsAnalysis() {
               </div>
 
               {!measurable && totals.cost > 0 && (
-                <p className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-[11px] leading-relaxed text-amber-800">
+                <p className="rounded-lg border border-accent-200 bg-accent-50 px-2.5 py-2 text-[11px] leading-relaxed text-accent-800">
                   This campaign has paid out {money(totals.cost, baseCurrency)} and there is no way to tell how much of
                   it changed anything. A holdout of even 5% would make every number above answerable.
                 </p>
@@ -268,7 +268,7 @@ export function CampaignsAnalysis() {
                 <button
                   type="button"
                   onClick={openConfig}
-                  className="flex items-center gap-1 text-xs font-semibold text-amber-800 hover:underline"
+                  className="flex items-center gap-1 text-xs font-semibold text-accent-800 hover:underline"
                 >
                   {totals.held} payout{totals.held === 1 ? "" : "s"} waiting in Marketing → Campaigns{" "}
                   <ArrowRight className="size-3.5" />

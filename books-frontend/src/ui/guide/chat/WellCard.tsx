@@ -16,14 +16,14 @@ export type WellTone = "choose" | "ready" | "attention";
 
 const EDGE: Record<WellTone, string> = {
   choose: "from-magic-400 to-magic-300",
-  ready: "from-brand-400 to-amber-300",
-  attention: "from-amber-400 to-amber-300",
+  ready: "from-brand-400 to-accent-300",
+  attention: "from-accent-400 to-accent-300",
 };
 
 const CORNER: Record<WellTone, string> = {
   choose: "from-magic-200 to-magic-100",
   ready: "from-brand-200 to-brand-100",
-  attention: "from-amber-200 to-amber-100",
+  attention: "from-accent-200 to-accent-100",
 };
 
 export const WellCard = forwardRef<

@@ -90,7 +90,7 @@ export function IconButton({
         active
           ? "border-brand-500 bg-brand-50 text-brand-700"
           : "border-ink-200 text-ink-600 hover:bg-ink-50",
-        danger && "hover:border-red-300 hover:bg-red-50 hover:text-red-600",
+        danger && "hover:border-danger-300 hover:bg-danger-50 hover:text-danger-600",
         disabled && "pointer-events-none opacity-40",
       )}
     >
@@ -123,7 +123,7 @@ export function IconToggle({
         active
           ? "border-brand-500 bg-brand-50 text-brand-700"
           : mixed
-            ? "border-amber-400 bg-amber-50 text-amber-700"
+            ? "border-accent-400 bg-accent-50 text-accent-700"
             : "border-ink-200 text-ink-600 hover:bg-ink-50",
       )}
     >

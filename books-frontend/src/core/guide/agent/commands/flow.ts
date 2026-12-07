@@ -27,6 +27,7 @@ export const FLOW_COMMANDS: CommandDef[] = [
   {
     id: "setStyle",
     area: "style",
+    motion: { kind: "choice", part: "style" },
     suggest: [
       { id: "chooseLook", lead: true, relevant: whenLookToChoose },
       { id: "changeLook", relevant: whenLookChosen },
@@ -71,6 +72,7 @@ export const FLOW_COMMANDS: CommandDef[] = [
   {
     id: "drawBook",
     area: "generation",
+    motion: { kind: "picture", part: "art" },
     suggest: [{ id: "drawBook", views: ["pages"], lead: true }],
     summary: "Start drawing the pages of the book. Shows the paid button once everything before it is done.",
     args: [],
@@ -83,6 +85,7 @@ export const FLOW_COMMANDS: CommandDef[] = [
   {
     id: "offerSparks",
     area: "account",
+    motion: { kind: "none", why: "Opens the Sparks screen; the book does not change." },
     suggest: false, // the Sparks badge covers it
     summary: "The reader wants to buy or top up Sparks (credits).",
     args: [],
@@ -94,6 +97,7 @@ export const FLOW_COMMANDS: CommandDef[] = [
   {
     id: "signIn",
     area: "account",
+    motion: { kind: "none", why: "Opens sign-in; the book does not change." },
     suggest: false, // the account card covers it
     summary: "The reader wants to create an account or sign in.",
     args: [],
@@ -106,6 +110,7 @@ export const FLOW_COMMANDS: CommandDef[] = [
   {
     id: "openView",
     area: "conversation",
+    motion: { kind: "navigate" },
     suggest: [{ id: "showCover", views: [], duringDrawing: true, relevant: whenStory }],
     summary:
       "Show a part of the book on the right: style (the look), story (with the title and author), cast (the characters) or pages (the finished book, front cover first). Only for looking at something that already exists. Never for choosing or changing the look (that is setStyle) or for asking what is next.",
@@ -126,6 +131,7 @@ export const FLOW_COMMANDS: CommandDef[] = [
   {
     id: "undo",
     area: "conversation",
+    motion: { kind: "rewind" },
     suggest: false, // every change has its own undo
     summary: "Undo the guide's last change to the book.",
     args: [],
@@ -137,6 +143,7 @@ export const FLOW_COMMANDS: CommandDef[] = [
   {
     id: "redo",
     area: "conversation",
+    motion: { kind: "rewind" },
     suggest: false, // the undone message has its own Redo
     summary: "Put back the change the reader just undid.",
     args: [],
@@ -148,6 +155,7 @@ export const FLOW_COMMANDS: CommandDef[] = [
   {
     id: "skipField",
     area: "conversation",
+    motion: { kind: "none", why: "Moves the conversation past an optional question; nothing on the book changes." },
     suggest: false, // it answers a question; it is never a first move
     summary: "The reader doesn't want to answer the optional question the guide just asked.",
     args: [],

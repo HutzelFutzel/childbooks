@@ -29,6 +29,7 @@ import { Check } from "lucide-react";
 import { cn } from "../../../lib/cn";
 import { gsap, prefersReducedMotion, ScrollTrigger, useGSAP } from "../../../lib/gsap";
 import { useGuideT } from "../../intl";
+import { DURATION, GSAP_EASE, layoutMove, moveBase } from "../../motion";
 import { MAX_PLATES, PlateStack, SPREAD_IN, SPREAD_OUT } from "./PlateStack";
 
 /** A faint paper grain, drawn once as an SVG noise tile. */
@@ -176,13 +177,13 @@ export function StyleCard({
     { scope: card, dependencies: [popped] },
   );
 
-  // A tap presses the pictures down a touch, then lets them spring back.
+  // A tap presses the pictures down a touch, then lets them settle back.
   const press = contextSafe((down: boolean) => {
     if (!stage.current || prefersReducedMotion()) return;
     gsap.to(stage.current, {
       scale: down ? 0.975 : 1,
-      duration: down ? 0.18 : 0.5,
-      ease: down ? "power2.out" : "power3.out",
+      duration: down ? DURATION.fast : DURATION.slow,
+      ease: GSAP_EASE,
       overwrite: true,
     });
   });
@@ -191,6 +192,7 @@ export function StyleCard({
     <div
       ref={card}
       data-style-card
+      data-edit={selected ? "*:style" : undefined}
       data-active={active}
       data-popped={popped}
       onPointerEnter={(event) => {
@@ -205,7 +207,7 @@ export function StyleCard({
       onPointerUp={() => press(false)}
       onPointerCancel={() => press(false)}
       className={cn(
-        "relative rounded-[1.6rem] bg-[#fffdf9] p-4 transition-[outline-color,opacity] duration-500 ease-out sm:p-5",
+        "relative rounded-[1.6rem] bg-paper-50 p-4 transition-[outline-color,opacity] duration-500 ease-out sm:p-5",
         "shadow-soft ring-1 ring-ink-900/6 outline-2 outline-offset-2 outline-transparent",
         "has-[button:focus-visible]:outline-magic-400",
         selected && "ring-2 ring-ink-900",
@@ -242,7 +244,7 @@ export function StyleCard({
       {selected && (
         <motion.span
           layoutId={SELECTED_TAB_ID}
-          transition={{ type: "spring", stiffness: 420, damping: 36, opacity: { duration: 0.35, ease: "easeOut" } }}
+          transition={{ ...layoutMove, opacity: moveBase }}
           // Steps aside while the pictures are popped out, so it never sits on one.
           initial={false}
           animate={{ opacity: popped ? 0 : 1 }}
@@ -269,7 +271,7 @@ export function StyleCard({
             <span
               ref={panel}
               aria-hidden
-              className="pointer-events-none absolute -inset-3 rounded-[1.1rem] bg-[#fffdf9] opacity-0 shadow-[0_2px_6px_rgb(20_22_58/0.06),0_28px_60px_-20px_rgb(20_22_58/0.35)] ring-1 ring-ink-900/6"
+              className="pointer-events-none absolute -inset-3 rounded-[1.1rem] bg-paper-50 opacity-0 shadow-[0_2px_6px_rgb(20_22_58/0.06),0_28px_60px_-20px_rgb(20_22_58/0.35)] ring-1 ring-ink-900/6"
             />
             <div ref={stage} className="relative aspect-16/10">
               <PlateStack

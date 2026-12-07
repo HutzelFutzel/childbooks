@@ -38,6 +38,7 @@ function SubTabLoader() {
 
 const PaymentsAnalysis = dynamic(() => import("./PaymentsAnalysis").then((m) => m.PaymentsAnalysis), { loading: SubTabLoader });
 const OrdersAnalysis = dynamic(() => import("./OrdersAnalysis").then((m) => m.OrdersAnalysis), { loading: SubTabLoader });
+const InvoicesTab = dynamic(() => import("./invoices/InvoicesTab").then((m) => m.InvoicesTab), { loading: SubTabLoader });
 const FinanceAnalysis = dynamic(() => import("./FinanceAnalysis").then((m) => m.FinanceAnalysis), { loading: SubTabLoader });
 const CostsAnalysis = dynamic(() => import("./CostsAnalysis").then((m) => m.CostsAnalysis), { loading: SubTabLoader });
 const ProjectsAnalysis = dynamic(() => import("./ProjectsAnalysis").then((m) => m.ProjectsAnalysis), { loading: SubTabLoader });
@@ -198,6 +199,7 @@ export function AnalysisTab() {
       {section === "products" && <ProductsAnalysis />}
       {section === "payments" && <PaymentsAnalysis />}
       {section === "orders" && <OrdersAnalysis />}
+      {section === "invoices" && <InvoicesTab />}
       {section === "finance" && <FinanceAnalysis />}
       {section === "referrals" && <ReferralsAnalysis />}
       {section === "affiliates" && <AffiliatesAnalysis />}
@@ -279,7 +281,7 @@ export function AnalysisTab() {
           )}
 
           {error && (
-            <div className="flex items-center gap-2 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700 ring-1 ring-red-100">
+            <div className="flex items-center gap-2 rounded-xl bg-danger-50 px-4 py-3 text-sm text-danger-700 ring-1 ring-danger-100">
               <AlertTriangle className="size-4 shrink-0" />
               {error}
             </div>
@@ -299,13 +301,13 @@ export function AnalysisTab() {
           {overview && grid && (
             <>
               {overview.capped && (
-                <div className="rounded-xl bg-amber-50 px-4 py-2.5 text-xs text-amber-700 ring-1 ring-amber-100">
+                <div className="rounded-xl bg-accent-50 px-4 py-2.5 text-xs text-accent-700 ring-1 ring-accent-100">
                   Showing a partial scan (project exceeds the per-request user cap) — totals are a
                   lower bound.
                 </div>
               )}
               {overview.eventsCapped && (
-                <div className="rounded-xl bg-amber-50 px-4 py-2.5 text-xs text-amber-700 ring-1 ring-amber-100">
+                <div className="rounded-xl bg-accent-50 px-4 py-2.5 text-xs text-accent-700 ring-1 ring-accent-100">
                   The auth event log exceeded the per-request scan cap for this window — login and
                   activity counts are a lower bound. Narrow the window for exact numbers.
                 </div>

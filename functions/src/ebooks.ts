@@ -19,6 +19,7 @@
 import { getFirestore, FieldValue } from "firebase-admin/firestore";
 import { ensureAdmin } from "./storage";
 import { publicUrlForPath } from "./assets";
+import { sendEbookPurchaseEmail } from "./email/triggers";
 import {
   getAdminPayment,
   hasPaidPrintOrder,
@@ -213,6 +214,23 @@ export async function deliverPaidEbook(paymentId: string): Promise<void> {
     uid: payment.ownerUid,
     event: "ebook.delivered",
   });
+}
+
+/**
+ * Tell the buyer a PAID digital edition is in their Downloads, and where the
+ * invoice is. Free grants and re-deliveries don't call this. Best-effort and
+ * once per payment (the email dedupes on the payment id).
+ */
+export async function announcePaidEbook(paymentId: string): Promise<void> {
+  try {
+    const payment = await getAdminPayment(paymentId);
+    if (!payment || payment.kind !== "ebook" || !payment.ebook?.projectId) return;
+    // One email per purchase: the contract confirmation on a durable medium (§ 312f(3) BGB),
+    // restating any § 356(5) consent, with the download link. Deduped per payment.
+    await sendEbookPurchaseEmail({ paymentId });
+  } catch (err) {
+    console.warn("[ebooks] purchase email failed", paymentId, err);
+  }
 }
 
 /**

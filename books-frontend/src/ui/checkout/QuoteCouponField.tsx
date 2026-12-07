@@ -56,16 +56,16 @@ export function QuoteCouponField({
   if (applied?.code) {
     return (
       <div
-        className={`flex items-start gap-1.5 rounded-lg bg-emerald-50 px-2.5 py-2 text-xs text-emerald-800 ${className}`}
+        className={`flex items-start gap-1.5 rounded-lg bg-success-50 px-2.5 py-2 text-xs text-success-800 ${className}`}
       >
         <Tag className="mt-0.5 size-3.5 shrink-0" />
         <div className="min-w-0 flex-1">
           <span className="font-semibold">{applied.summary}</span>
-          <span className="block text-emerald-700/80">
+          <span className="block text-success-700/80">
             {money(fromMinorUnits(applied.amountMinor, currency), currency)} off with {applied.code}
           </span>
           {applied.notes.length > 0 && (
-            <ul className="mt-0.5 space-y-0.5 text-emerald-700/70">
+            <ul className="mt-0.5 space-y-0.5 text-success-700/70">
               {applied.notes.map((note) => (
                 <li key={note}>· {note}</li>
               ))}
@@ -76,7 +76,7 @@ export function QuoteCouponField({
           type="button"
           onClick={onRemove}
           aria-label="Remove code"
-          className="rounded p-0.5 text-emerald-700/70 transition hover:bg-emerald-100 hover:text-emerald-900"
+          className="rounded p-0.5 text-success-700/70 transition hover:bg-success-100 hover:text-success-900"
         >
           <X className="size-3.5" />
         </button>
@@ -126,7 +126,7 @@ export function QuoteCouponField({
         </button>
       </div>
       {rejection && (
-        <p role="status" className="text-xs text-rose-700">
+        <p role="status" className="text-xs text-danger-700">
           {rejection}
         </p>
       )}

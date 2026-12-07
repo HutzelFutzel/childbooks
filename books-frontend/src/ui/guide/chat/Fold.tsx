@@ -14,7 +14,7 @@
  */
 import { useRef, type ReactNode } from "react";
 import { gsap, prefersReducedMotion, useGSAP } from "../../lib/gsap";
-import { DURATION, GSAP_EASE } from "../motion";
+import { DURATION, GSAP_EASE, GSAP_EASE_EXIT } from "../motion";
 
 export function Fold({ open, children, id }: { open: boolean; children: ReactNode; id?: string }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -56,7 +56,7 @@ export function Fold({ open, children, id }: { open: boolean; children: ReactNod
         opacity: 0,
         y: -4,
         duration: DURATION.fast + 0.06,
-        ease: "power2.in",
+        ease: GSAP_EASE_EXIT,
         onComplete: () => {
           gsap.set(el, { display: "none" });
         },

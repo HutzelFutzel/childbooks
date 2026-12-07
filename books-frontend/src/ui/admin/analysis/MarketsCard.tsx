@@ -73,7 +73,7 @@ export function MarketsCard({
                     <td className="py-2 text-right tabular-nums text-ink-800">
                       {fmtNumber(c.totalUsers)}
                     </td>
-                    <td className="py-2 text-right tabular-nums text-emerald-600">
+                    <td className="py-2 text-right tabular-nums text-success-600">
                       {c.signups > 0 ? fmtNumber(c.signups) : "—"}
                     </td>
                     <td className="py-2 text-right tabular-nums text-ink-600">

@@ -15,7 +15,7 @@ import { gsap } from "../../lib/gsap";
 import { cn } from "../../lib/cn";
 import { GuideCharacter } from "./GuideCharacter";
 import { useGuideT } from "../intl";
-import { lineRise } from "../motion";
+import { DURATION, GSAP_EASE, GSAP_EASE_STEADY, GSAP_EASE_SWING, lineRise, WHILE_WORKING } from "../motion";
 
 const SLOW_MS = 15_000;
 
@@ -45,26 +45,26 @@ export function WorkingCard({ activity }: { activity: GuideActivity }) {
     if (!el || reduce) return;
     const ctx = gsap.context(() => {
       if (shape === "lines") {
-        const tl = gsap.timeline({ repeat: -1, repeatDelay: 0.4 });
+        const tl = gsap.timeline({ repeat: WHILE_WORKING, repeatDelay: 0.4 });
         tl.fromTo(
           "[data-line]",
           { scaleX: 0, transformOrigin: "0% 50%" },
-          { scaleX: 1, duration: 0.7, ease: "power1.inOut", stagger: 0.45 },
-        ).to("[data-line]", { opacity: 0, duration: 0.35, stagger: 0.05 }, "+=0.6");
+          { scaleX: 1, duration: DURATION.slow, ease: GSAP_EASE_STEADY, stagger: 0.45 },
+        ).to("[data-line]", { opacity: 0, duration: DURATION.base, stagger: 0.05 }, "+=0.6");
       } else if (shape === "pages") {
-        const tl = gsap.timeline({ repeat: -1, repeatDelay: 0.5 });
+        const tl = gsap.timeline({ repeat: WHILE_WORKING, repeatDelay: 0.5 });
         tl.fromTo(
           "[data-page-fill]",
           { scaleY: 0, transformOrigin: "50% 100%" },
-          { scaleY: 1, duration: 0.45, ease: "power2.out", stagger: 0.3 },
+          { scaleY: 1, duration: DURATION.slow, ease: GSAP_EASE, stagger: 0.3 },
         )
-          .fromTo("[data-page]", { y: 0 }, { y: -3, duration: 0.15, yoyo: true, repeat: 1, stagger: 0.3 }, 0)
-          .to("[data-page-fill]", { opacity: 0, duration: 0.3 }, "+=0.5");
+          .fromTo("[data-page]", { y: 0 }, { y: -3, duration: DURATION.fast, yoyo: true, repeat: 1, stagger: 0.3 }, 0)
+          .to("[data-page-fill]", { opacity: 0, duration: DURATION.base }, "+=0.5");
       } else {
         gsap.fromTo(
           "[data-scan]",
           { yPercent: -120 },
-          { yPercent: 520, duration: 1.8, ease: "sine.inOut", repeat: -1, yoyo: true },
+          { yPercent: 520, duration: DURATION.beat * 2, ease: GSAP_EASE_SWING, repeat: WHILE_WORKING, yoyo: true },
         );
       }
     }, el);
@@ -107,7 +107,7 @@ export function WorkingCard({ activity }: { activity: GuideActivity }) {
 /** A page with lines being written onto it. */
 function SketchLines() {
   return (
-    <div className="space-y-2 rounded-lg bg-[#fbf8f2] px-3 py-3 ring-1 ring-inset ring-amber-900/8">
+    <div className="space-y-2 rounded-lg bg-paper-100 px-3 py-3 ring-1 ring-inset ring-accent-900/8">
       {["w-[92%]", "w-[78%]", "w-[86%]", "w-[54%]"].map((width, i) => (
         <span key={i} className={cn("block h-1.5", width)}>
           <span data-line className="block h-full rounded-full bg-ink-900/12" />
@@ -125,11 +125,11 @@ function SketchPages() {
         <span
           key={i}
           data-page
-          className="relative aspect-[4/5] w-full max-w-14 overflow-hidden rounded-[4px] bg-[#fbf8f2] ring-1 ring-inset ring-amber-900/10"
+          className="relative aspect-[4/5] w-full max-w-14 overflow-hidden rounded-[4px] bg-paper-100 ring-1 ring-inset ring-accent-900/10"
         >
           <span
             data-page-fill
-            className="absolute inset-x-1.5 top-1.5 bottom-3 rounded-[2px] bg-linear-to-b from-amber-100 to-magic-100"
+            className="absolute inset-x-1.5 top-1.5 bottom-3 rounded-[2px] bg-linear-to-b from-accent-100 to-magic-100"
           />
           <span className="absolute inset-x-2 bottom-1.5 h-0.5 rounded-full bg-ink-900/10" />
         </span>
@@ -141,7 +141,7 @@ function SketchPages() {
 /** A page being read, a soft band moving down it. */
 function SketchScan() {
   return (
-    <div className="relative h-14 overflow-hidden rounded-lg bg-[#fbf8f2] px-3 py-2.5 ring-1 ring-inset ring-amber-900/8">
+    <div className="relative h-14 overflow-hidden rounded-lg bg-paper-100 px-3 py-2.5 ring-1 ring-inset ring-accent-900/8">
       <div className="space-y-2">
         {["w-[88%]", "w-[72%]", "w-[80%]"].map((width, i) => (
           <span key={i} className={cn("block h-1.5 rounded-full bg-ink-900/10", width)} />

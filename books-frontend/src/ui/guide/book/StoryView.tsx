@@ -124,6 +124,7 @@ export function StoryView({ project, locked, drawOffered = false }: { project: P
   return (
     <div className="flex h-full min-h-0 overflow-hidden px-4 py-5 sm:px-6">
       <div
+        data-edit="*:story"
         onFocus={() => {
           window.clearTimeout(leaveTimer.current);
           setTyping(true);
@@ -132,7 +133,7 @@ export function StoryView({ project, locked, drawOffered = false }: { project: P
           if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
           leaveTimer.current = window.setTimeout(() => setTyping(false), 350);
         }}
-        className="mx-auto flex h-full min-h-0 w-full max-w-6xl flex-col overflow-hidden rounded-3xl bg-[#fffdf9] shadow-lifted ring-1 ring-ink-900/5"
+        className="mx-auto flex h-full min-h-0 w-full max-w-6xl flex-col overflow-hidden rounded-3xl bg-paper-50 shadow-lifted ring-1 ring-ink-900/5"
       >
         <TitleFields project={project} locked={locked} busy={writing} />
         {locked ? (

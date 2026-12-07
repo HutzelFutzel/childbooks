@@ -220,9 +220,9 @@ export function PlansTab() {
                 {plan.isFree ? (
                   <span className="text-[11px] text-ink-400">Free</span>
                 ) : plan.billing.stripeProductId ? (
-                  <span className="size-1.5 shrink-0 rounded-full bg-emerald-500" title="Synced" />
+                  <span className="size-1.5 shrink-0 rounded-full bg-success-500" title="Synced" />
                 ) : (
-                  <span className="size-1.5 shrink-0 rounded-full bg-amber-400" title="Not synced" />
+                  <span className="size-1.5 shrink-0 rounded-full bg-accent-400" title="Not synced" />
                 )}
               </button>
             </li>
@@ -322,11 +322,11 @@ function PlanCard({
           {plan.isFree && <span className="rounded bg-ink-100 px-1.5 py-0.5 text-[11px] font-medium text-ink-600">Free</span>}
           <span className="inline-flex items-center gap-1 text-xs text-ink-400">
             {plan.billing.stripeProductId ? (
-              <><Check className="size-3 text-emerald-500" /> Synced</>
+              <><Check className="size-3 text-success-500" /> Synced</>
             ) : plan.isFree ? (
               "No billing"
             ) : (
-              <><AlertCircle className="size-3 text-amber-500" /> Not synced</>
+              <><AlertCircle className="size-3 text-accent-500" /> Not synced</>
             )}
           </span>
         </div>
@@ -424,8 +424,8 @@ function PlanCard({
                     <span
                       className={
                         gatedSomewhere
-                          ? "rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700"
-                          : "rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700"
+                          ? "rounded bg-accent-50 px-1.5 py-0.5 text-[10px] font-medium text-accent-700"
+                          : "rounded bg-success-50 px-1.5 py-0.5 text-[10px] font-medium text-success-700"
                       }
                     >
                       {gatedSomewhere ? "gated — only checked plans" : "free for everyone"}
@@ -720,7 +720,7 @@ function PlanImpact({
 
   const liabilityTone =
     !plan.isFree && monthlyPrice > 0 && monthly.liabilityPctOfPrice > 50
-      ? "text-rose-600"
+      ? "text-danger-600"
       : "text-ink-800";
 
   return (
@@ -768,7 +768,7 @@ function PlanImpact({
             {monthlyImpact && monthlyAtList && (
               <tr className="border-b border-ink-50">
                 <td className="bg-ink-50/50 px-3 py-2 font-medium text-ink-700">Net after fees (monthly)</td>
-                <td className={`px-3 py-2 font-semibold ${monthlyAtList.netProfit < 0 ? "text-rose-600" : "text-ink-800"}`}>
+                <td className={`px-3 py-2 font-semibold ${monthlyAtList.netProfit < 0 ? "text-danger-600" : "text-ink-800"}`}>
                   {fmtMoney(monthlyAtList.netProfit, currency)} ({monthlyAtList.marginPct}%)
                 </td>
                 <td className="px-3 py-2 text-ink-400">
@@ -819,7 +819,7 @@ function PlanImpact({
       </div>
 
       {overDiscounted.length > 0 && (
-        <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+        <div className="rounded-lg border border-accent-200 bg-accent-50 px-3 py-2 text-xs text-accent-800">
           <span className="font-semibold">Print discount sells below cost:</span>{" "}
           {overDiscounted.map((p) => `${p.name} (break-even ${p.breakEven}%)`).join(", ")}.
           Subscribers get the full {plan.entitlements.printDiscountPct}% at checkout, so each of
@@ -829,7 +829,7 @@ function PlanImpact({
       )}
 
       {riskyMultipliers.length > 0 && (
-        <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+        <div className="rounded-lg border border-accent-200 bg-accent-50 px-3 py-2 text-xs text-accent-800">
           <span className="font-semibold">Spark discounts near/below cost:</span>{" "}
           {riskyMultipliers
             .map((x) => `${x.label} (${x.m}× ⇒ effective markup ${x.eff}×)`)

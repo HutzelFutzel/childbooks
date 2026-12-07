@@ -5,6 +5,7 @@
  * contextual inspector), and per-item generation progress. One provider wraps
  * the sidebar, the book canvas and the inspector.
  */
+import { editStageActive, rewinding } from "../../state/editStage";
 import {
   createContext,
   startTransition,
@@ -1149,18 +1150,14 @@ export function StudioProvider({
     const page = pages.find((id) => id !== "*");
     if (!page) return;
     const chat = useChatStudio.getState();
-    if (!chat.looking.includes(page)) chat.jumpToPage(page);
-    chat.setHoverUnit(page);
-    window.setTimeout(() => {
-      if (useChatStudio.getState().hoverUnit === page) useChatStudio.getState().setHoverUnit(null);
-    }, 1400);
+    // The Chat studio's edit stage brings it into view and rings it; elsewhere, open the page.
+    if (!chat.looking.includes(page) && !editStageActive()) chat.jumpToPage(page);
   }, []);
 
   const undo = useCallback(() => {
     coalesceKey.current = null;
-    void useBookHistory
-      .getState()
-      .undo(projectId)
+    // In the Chat studio the change is played back where it happened (state/editStage.ts).
+    void rewinding(() => useBookHistory.getState().undo(projectId))
       .then((outcome) => {
         const next = useProjectsStore.getState().current();
         if (next) sanitizeSelection(next);
@@ -1170,9 +1167,8 @@ export function StudioProvider({
 
   const redo = useCallback(() => {
     coalesceKey.current = null;
-    void useBookHistory
-      .getState()
-      .redo(projectId)
+    // In the Chat studio the change is played back where it happened (state/editStage.ts).
+    void rewinding(() => useBookHistory.getState().redo(projectId))
       .then((outcome) => {
         const next = useProjectsStore.getState().current();
         if (next) sanitizeSelection(next);

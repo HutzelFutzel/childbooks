@@ -562,7 +562,7 @@ function FilmstripCell({
                         onRequestDelete(page.id);
                         close();
                       }}
-                      className="flex min-h-9 w-full items-center gap-2 rounded-lg px-2 text-left text-xs font-medium text-red-600 transition hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
+                      className="flex min-h-9 w-full items-center gap-2 rounded-lg px-2 text-left text-xs font-medium text-danger-600 transition hover:bg-danger-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger-400"
                     >
                       <Trash2 className="size-3.5" />
                       Remove page

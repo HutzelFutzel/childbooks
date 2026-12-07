@@ -83,7 +83,7 @@ import { Fold } from "./Fold";
 import { CastAgesWell } from "./CastAgesWell";
 import { PaidAction } from "./PaidAction";
 import { WellCard, type WellTone } from "./WellCard";
-import { WELL_FIELD_CLASS, WellButton, WellChip, WellNote, WellPanel, WellTile } from "./wellKit";
+import { WELL_FIELD_CLASS, WellButton, WellChip, WellLabel, WellNote, WellPanel, WellTile, WellTileGroup } from "./wellKit";
 import { AgentWellBody, agentWellTitle, isAgentWellItem } from "./AgentWells";
 import { StoryBriefWell } from "./StoryBriefWell";
 import { CastLooksWell } from "./CastLooksWell";
@@ -533,7 +533,7 @@ function TaskHeader({
           <span
             className={cn(
               "flex size-8 shrink-0 items-center justify-center rounded-full",
-              attention ? "bg-amber-50 text-amber-600" : ready ? "bg-brand-50 text-brand-600" : "bg-magic-50 text-magic-600",
+              attention ? "bg-accent-50 text-accent-600" : ready ? "bg-brand-50 text-brand-600" : "bg-magic-50 text-magic-600",
             )}
           >
             <Icon className="size-4" aria-hidden />
@@ -572,7 +572,7 @@ function TaskHeader({
         </span>
       )}
       <span className="flex items-center gap-1.5 font-display text-[15px] font-semibold tracking-[-0.01em] text-ink-900">
-        {attention && <Icon className="size-4 shrink-0 text-amber-600" aria-hidden />}
+        {attention && <Icon className="size-4 shrink-0 text-accent-600" aria-hidden />}
         {title}
       </span>
       </span>
@@ -1078,11 +1078,11 @@ function HardcoverChoice({
     },
   ];
   return (
-    <div className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2">
+    <WellTileGroup className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2">
       {options.map((option) => (
         <WellTile key={option.id} title={option.title} hint={option.hint} onClick={option.run} />
       ))}
-    </div>
+    </WellTileGroup>
   );
 }
 
@@ -1226,9 +1226,7 @@ function PortraitsAction({
     <div className="flex w-full flex-col gap-3">
       {cast.length > 0 && (
         <WellPanel className="p-3">
-          <p className="mb-2.5 text-[10px] font-semibold tracking-[0.12em] text-ink-400 uppercase">
-            {t("ageForPortrait")}
-          </p>
+          <WellLabel className="mb-2.5 px-0">{t("ageForPortrait")}</WellLabel>
           <div className="flex flex-col gap-2">
             {cast.map((member) => (
               <PortraitAgeRow key={member.id} project={project} member={member} />
@@ -1327,7 +1325,7 @@ function PeopleRow({
   return (
     <div className="flex w-full items-center justify-between gap-3 px-3 py-2.5 text-sm">
       <div className="min-w-0 flex-1">
-        <span className="block text-[10px] font-semibold tracking-wide text-ink-400 uppercase">{t("people")}</span>
+        <span className="block text-[10px] font-semibold tracking-[0.12em] text-ink-500 uppercase">{t("people")}</span>
         <div className="mt-1 flex flex-wrap items-center gap-1.5">
           {cast.map((member) => {
             const picked = selectedId === member.id;
@@ -1394,7 +1392,7 @@ function BookLookRow({ project, onChange }: { project: Project; onChange: () => 
   return (
     <div className="flex w-full items-center justify-between gap-3 px-3 py-2.5">
       <div className="flex min-w-0 items-center gap-2.5">
-        <span className="relative flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[#eee8de] ring-1 ring-ink-900/8">
+        <span className="relative flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-paper-300 ring-1 ring-ink-900/8">
           {imageUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
@@ -1410,7 +1408,7 @@ function BookLookRow({ project, onChange }: { project: Project; onChange: () => 
           )}
         </span>
         <div className="min-w-0">
-          <span className="block text-[10px] font-semibold tracking-wide text-ink-400 uppercase">{t("look")}</span>
+          <span className="block text-[10px] font-semibold tracking-[0.12em] text-ink-500 uppercase">{t("look")}</span>
           <span className="mt-0.5 block truncate text-[13px] font-medium text-ink-900">{styleName}</span>
         </div>
       </div>
@@ -1484,7 +1482,10 @@ function PrintFixAction({
   const moveInward = async () => {
     const target = pages.find((p) => p.id === unitId);
     const current = design.pages[unitId];
-    if (!target || !current) return;
+    if (!target || !current) {
+      useChatStudio.setState({ error: "That page isn't in the book any more, so there's no text to move." });
+      return;
+    }
     await setDesign({ ...design, pages: { ...design.pages, [unitId]: insetPageText(target, current, true) } });
   };
   return (
@@ -1549,7 +1550,12 @@ function RedrawAction({
       units={units}
       extraKey={parts?.extraKey ?? ""}
       label={text}
-      start={echoWhenStarted(text, (quote) => startRedraw(quote, redrawInstructions(request), request.region))}
+      start={echoWhenStarted(text, async (quote) => {
+        const started = await startRedraw(quote, redrawInstructions(request), request.region);
+        // This card's own request is done once it has started; other redraws leave it alone.
+        if (started !== false) useChatStudio.getState().clearRedraw();
+        return started;
+      })}
       onDefault={onDefault}
     />
   );

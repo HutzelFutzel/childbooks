@@ -60,7 +60,7 @@ export function IdeaChips({
     const vars = { name: questionName || "Maya" };
     return (
       <div className="flex flex-wrap items-center gap-1.5" aria-label={tAgent("examplesLabel")}>
-        <Lightbulb className="size-3.5 text-amber-500" aria-hidden />
+        <Lightbulb className="size-3.5 text-accent-500" aria-hidden />
         {answers.examples.slice(0, config.ideas.max).map((example) => {
           const text = tExamples(example.key, vars);
           return (
@@ -71,7 +71,7 @@ export function IdeaChips({
                 useIdeaUse.getState().use(example.id);
                 onPick(text);
               }}
-              className="rounded-full bg-[#fdf8ee] px-3 py-1.5 text-xs text-ink-700 ring-1 ring-amber-900/10 transition duration-150 hover:-translate-y-px hover:bg-white hover:text-ink-900 hover:shadow-[0_4px_10px_-6px_rgba(124,58,237,0.4)] hover:ring-magic-300 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-magic-400"
+              className="rounded-full bg-paper-100 px-3 py-1.5 text-xs text-ink-700 ring-1 ring-accent-900/10 transition duration-150 hover:-translate-y-px hover:bg-white hover:text-ink-900 hover:shadow-[0_4px_10px_-6px_rgba(124,58,237,0.4)] hover:ring-magic-300 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-magic-400"
             >
               {text}
             </button>
@@ -83,7 +83,7 @@ export function IdeaChips({
   if (ideas.length === 0) return null;
   return (
     <div className="flex flex-wrap items-center gap-1.5" aria-label={tAgent("ideasLabel")}>
-      <Lightbulb className="size-3.5 text-amber-500" aria-hidden />
+      <Lightbulb className="size-3.5 text-accent-500" aria-hidden />
       {ideas.map((idea) => {
         const text = t(idea.id, { name: idea.vars?.name ?? "" });
         const fills = text.endsWith("…");
@@ -124,7 +124,7 @@ export function IdeaChips({
             key={idea.id}
             type="button"
             onClick={choose}
-            className="rounded-full bg-[#fdf8ee] px-3 py-1.5 text-xs text-ink-700 ring-1 ring-amber-900/10 transition duration-150 hover:-translate-y-px hover:bg-white hover:text-ink-900 hover:shadow-[0_4px_10px_-6px_rgba(124,58,237,0.4)] hover:ring-magic-300 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-magic-400"
+            className="rounded-full bg-paper-100 px-3 py-1.5 text-xs text-ink-700 ring-1 ring-accent-900/10 transition duration-150 hover:-translate-y-px hover:bg-white hover:text-ink-900 hover:shadow-[0_4px_10px_-6px_rgba(124,58,237,0.4)] hover:ring-magic-300 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-magic-400"
           >
             {text}
           </button>

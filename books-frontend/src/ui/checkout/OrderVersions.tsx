@@ -1,6 +1,7 @@
 "use client";
 import { AnimatePresence, motion } from "framer-motion";
 import { Layers, Minus, Pencil, Plus, TriangleAlert, X } from "lucide-react";
+import { InfoHint } from "../components/InfoHint";
 import { cn } from "../lib/cn";
 import { spring } from "../lib/motion";
 import { AnimatedSwap, Collapse } from "./CheckoutKit";
@@ -54,11 +55,11 @@ export function OrderVersions({
     <div className="space-y-2.5">
       {several && (
         <div>
-          <p className="text-[13px] font-semibold text-ink-800" id="order-versions-label">
+          <p className="flex items-center gap-1.5 text-[13px] font-semibold text-ink-800" id="order-versions-label">
             In this order
-          </p>
-          <p className="text-xs text-ink-500">
-            One order, one shipping charge, all to the same address. Pick a version to change it above.
+            <InfoHint title="In this order">
+              One order, one shipping charge, all to the same address. Pick a version to change it above.
+            </InfoHint>
           </p>
         </div>
       )}
@@ -77,7 +78,7 @@ export function OrderVersions({
                     transition={spring}
                     className={cn(
                       "rounded-2xl bg-white px-3 py-2.5 ring-1 ring-inset transition-colors motion-reduce:transition-none",
-                      row.active ? "bg-brand-50/60 ring-brand-300" : row.problem ? "ring-rose-200" : "ring-ink-200",
+                      row.active ? "bg-brand-50/60 ring-brand-300" : row.problem ? "ring-danger-200" : "ring-ink-200",
                     )}
                   >
                     <div className="flex items-center gap-3">
@@ -146,7 +147,7 @@ export function OrderVersions({
                         type="button"
                         onClick={() => onRemove(row.id)}
                         aria-label={`Remove ${row.label} from the order`}
-                        className="flex size-8 items-center justify-center rounded-xl text-ink-400 transition hover:bg-rose-50 hover:text-rose-600"
+                        className="flex size-8 items-center justify-center rounded-xl text-ink-400 transition hover:bg-danger-50 hover:text-danger-600"
                       >
                         <X className="size-4" />
                       </button>
@@ -155,7 +156,7 @@ export function OrderVersions({
                       <p
                         className={cn(
                           "mt-1.5 flex items-start gap-1.5 pl-10 text-xs leading-relaxed",
-                          row.problem ? "text-rose-600" : "text-ink-500",
+                          row.problem ? "text-danger-600" : "text-ink-500",
                         )}
                       >
                         {row.problem && <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />}
@@ -185,10 +186,7 @@ export function OrderVersions({
         <span className="min-w-0 flex-1">
           <span className="block text-sm font-medium text-ink-800">Add another version</span>
           <span className="block text-xs text-ink-500">
-            {addBlockedReason ??
-              (several
-                ? "Another binding or finish of the same book, with no extra shipping charge."
-                : "A hardcover and a paperback? Order both together and pay shipping once.")}
+            {addBlockedReason ?? "Same shipping charge"}
           </span>
         </span>
       </button>

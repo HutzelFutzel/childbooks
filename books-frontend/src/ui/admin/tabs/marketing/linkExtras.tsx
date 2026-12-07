@@ -198,7 +198,7 @@ export function LinkCouponSection({ slug, readOnly }: { slug: string; readOnly: 
       <p className="flex items-center gap-1.5 text-sm font-semibold text-ink-800">
         <Ticket className="size-4 text-ink-400" /> Discount for people who come through this link
       </p>
-      {error && <p className="text-xs text-red-600">{error}</p>}
+      {error && <p className="text-xs text-danger-600">{error}</p>}
       {!data && !error && <Loader2 className="size-4 animate-spin text-ink-400" />}
       {data && (
         <>
@@ -224,7 +224,7 @@ export function LinkCouponSection({ slug, readOnly }: { slug: string; readOnly: 
             <p className="text-sm text-ink-800">{linked ? `${linked.name} — ${linked.summary}` : "No coupon"}</p>
           )}
           {linked && linked.status !== "active" && (
-            <p className="text-xs text-amber-700">This coupon is {linked.status}: nobody gets it until it's active.</p>
+            <p className="text-xs text-accent-700">This coupon is {linked.status}: nobody gets it until it's active.</p>
           )}
           {linked && linked.otherTargets.length > 0 && (
             <p className="text-[11px] text-ink-500">Also given to people arriving via: {linked.otherTargets.join(", ")}.</p>
@@ -348,7 +348,7 @@ export function ChannelsDialog({
                     disabled={n > 0}
                     title={n > 0 ? "Move its links to another channel first" : "Remove"}
                     onClick={() => setList((l) => l.filter((x) => x.id !== c.id))}
-                    className="rounded-lg p-1.5 text-ink-400 hover:bg-ink-100 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-40"
+                    className="rounded-lg p-1.5 text-ink-400 hover:bg-ink-100 hover:text-danger-600 disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     <Trash2 className="size-4" />
                   </button>
@@ -505,7 +505,7 @@ export function AdSpendDialog({
           </div>
         )}
 
-        {error && <p className="text-xs text-red-600">{error}</p>}
+        {error && <p className="text-xs text-danger-600">{error}</p>}
         {!entries && !error && <Loader2 className="size-4 animate-spin text-ink-400" />}
         {entries && entries.length === 0 && <p className="text-sm text-ink-400">Nothing entered yet.</p>}
         {entries && entries.length > 0 && (
@@ -529,7 +529,7 @@ export function AdSpendDialog({
                       type="button"
                       onClick={() => void remove(e.id)}
                       aria-label="Delete entry"
-                      className="rounded-lg p-1.5 text-ink-400 hover:bg-ink-100 hover:text-red-600"
+                      className="rounded-lg p-1.5 text-ink-400 hover:bg-ink-100 hover:text-danger-600"
                     >
                       <Trash2 className="size-4" />
                     </button>

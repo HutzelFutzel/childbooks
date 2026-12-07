@@ -19,7 +19,7 @@ import { ArrowUp, Loader2, PenLine, X } from "lucide-react";
 import { cn } from "../../lib/cn";
 import { gsap, prefersReducedMotion } from "../../lib/gsap";
 import { noteSend } from "./choiceFlight";
-import { DURATION, GSAP_POP } from "../motion";
+import { DURATION, GSAP_EASE } from "../motion";
 import { useGuideT } from "../intl";
 
 export function Composer({
@@ -125,10 +125,10 @@ export function Composer({
       return;
     }
     if (sending) return;
-    // The words fly up into the thread; the button gives a small pop.
+    // The words fly up into the thread; the button gives a small press.
     noteSend(field.current);
     if (sendButton.current && !prefersReducedMotion()) {
-      gsap.fromTo(sendButton.current, { scale: 0.82 }, { scale: 1, duration: DURATION.slow, ease: GSAP_POP, clearProps: "transform" });
+      gsap.fromTo(sendButton.current, { scale: 0.9 }, { scale: 1, duration: DURATION.slow, ease: GSAP_EASE, clearProps: "transform" });
     }
     onSend(text);
   };

@@ -172,7 +172,7 @@ export function LikenessPhotoField({
               </>
             ) : hasUsablePhoto ? (
               <>
-                <Check className="size-3.5 text-emerald-600" />
+                <Check className="size-3.5 text-success-600" />
                 <span className="truncate">Photo added for {subjectName}</span>
               </>
             ) : expired ? (
@@ -208,7 +208,7 @@ export function LikenessPhotoField({
               disabled={disabled || working}
               title="Remove photo"
               aria-label={`Remove photo for ${subjectName}`}
-              className="flex size-8 items-center justify-center rounded-lg text-ink-400 transition hover:bg-red-50 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300 disabled:opacity-50"
+              className="flex size-8 items-center justify-center rounded-lg text-ink-400 transition hover:bg-danger-50 hover:text-danger-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger-300 disabled:opacity-50"
             >
               <Trash2 className="size-3.5" />
             </button>
@@ -229,7 +229,7 @@ export function LikenessPhotoField({
       </div>
 
       <p className="mt-2 flex items-start gap-1.5 border-t border-ink-100 pt-2 text-[10px] leading-relaxed text-ink-400">
-        <ShieldCheck className="mt-0.5 size-3 shrink-0 text-emerald-600" />
+        <ShieldCheck className="mt-0.5 size-3 shrink-0 text-success-600" />
         <span>
           {hasUsablePhoto
             ? `Deleted after ${subjectName}’s illustrated look is created, or within 24 hours.`

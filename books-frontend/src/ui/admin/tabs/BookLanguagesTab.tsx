@@ -195,13 +195,13 @@ export function BookLanguagesTab() {
           </span>
           <p className="mt-1 font-display text-base font-bold tracking-tight">
             {dirty ? (
-              <span className="inline-flex items-center gap-1.5 text-amber-600">
-                <span className="size-2 rounded-full bg-amber-500 animate-pulse" />
+              <span className="inline-flex items-center gap-1.5 text-accent-600">
+                <span className="size-2 rounded-full bg-accent-500 animate-pulse" />
                 Unsaved edits
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1.5 text-emerald-600">
-                <span className="size-2 rounded-full bg-emerald-500" />
+              <span className="inline-flex items-center gap-1.5 text-success-600">
+                <span className="size-2 rounded-full bg-success-500" />
                 Live synced
               </span>
             )}
@@ -229,7 +229,7 @@ export function BookLanguagesTab() {
               onClick={() => setStatusFilter("offered")}
               className={cn(
                 "rounded-lg px-2.5 py-1 transition",
-                statusFilter === "offered" ? "bg-white text-emerald-700 shadow-xs" : "text-ink-600 hover:text-ink-900",
+                statusFilter === "offered" ? "bg-white text-success-700 shadow-xs" : "text-ink-600 hover:text-ink-900",
               )}
             >
               Offered ({enabledCount})
@@ -434,7 +434,7 @@ function LanguageCard({
               </span>
               <span className="text-xs text-ink-400">• {language.region}</span>
               {language.fontProfile === "extended-latin" && (
-                <span className="rounded-md bg-purple-50 px-2 py-0.5 text-[10px] font-semibold text-purple-700 ring-1 ring-purple-200/60">
+                <span className="rounded-md bg-magic-50 px-2 py-0.5 text-[10px] font-semibold text-magic-700 ring-1 ring-magic-200/60">
                   Extended Latin
                 </span>
               )}
@@ -674,7 +674,7 @@ function LanguageCard({
             </div>
 
             {enabled && offered.size === 0 && (
-              <div className="mt-4 rounded-xl bg-red-50 p-3 text-xs font-semibold text-red-700 ring-1 ring-red-200">
+              <div className="mt-4 rounded-xl bg-danger-50 p-3 text-xs font-semibold text-danger-700 ring-1 ring-danger-200">
                 ⚠️ Select at least one font before saving this enabled language.
               </div>
             )}

@@ -489,6 +489,18 @@
           "detail": "Wir konnten dieses Buch nicht in den Druck geben. Unser Team ist informiert und meldet sich wegen Nachdruck oder Erstattung. Es wird nichts doppelt berechnet."
         }
       }
+    },
+    "legal": {
+      "buyNow": "Zahlungspflichtig bestellen",
+      "buyNowPrice": "Zahlungspflichtig bestellen · {price}",
+      "subscribeNow": "Zahlungspflichtig abonnieren",
+      "digitalWaiver": "Ich stimme ausdrücklich zu, dass vor Ablauf der Widerrufsfrist mit der Bereitstellung des E-Books begonnen wird. Mir ist bekannt, dass ich mit Beginn der Bereitstellung mein Widerrufsrecht verliere.",
+      "digitalWaiverRequired": "Bitte setze oben das Häkchen, um fortzufahren.",
+      "withdrawalLink": "Widerrufsbelehrung",
+      "termsLink": "AGB",
+      "personalisedNote": "Dein Buch wird nach deinen individuellen Vorgaben gedruckt. Deshalb besteht kein gesetzliches Widerrufsrecht.",
+      "bindingOrderNote": "Mit „{button}“ gelangst du zur sicheren Zahlung, wo du eine verbindliche, zahlungspflichtige Bestellung abgibst.",
+      "termsApply": "Es gelten unsere <terms>AGB</terms>."
     }
   },
   "consent": {
@@ -740,6 +752,16 @@
       "estimating": "Preis wird ermittelt…",
       "estimateFailed": "Preis nicht verfügbar. Erneut versuchen.",
       "sparksArriving": "Zahlung erhalten. Deine Sparks sind gleich da…",
+      "packsLabel": "Sparks-Pakete",
+      "packHave": "Du hast <b>{balance, number}</b> · das braucht <b>{cost, number}</b>",
+      "packRecommended": "Empfohlen",
+      "packBonus": "+{bonus, number} Bonus",
+      "packSave": "{percent} % günstiger",
+      "packTooSmall": "Reicht hierfür nicht",
+      "packBuy": "<n></n> Sparks holen",
+      "packThenMore": "Reicht hierfür und dann für etwa {count, plural, one {# weiteres Bild} other {# weitere Bilder}}.",
+      "packAbout": "Etwa {count, plural, one {# Bild} other {# Bilder}}.",
+      "packCheckout": "Sichere Bezahlung, danach geht es direkt hier weiter.",
       "howToWrite": "Wie geschrieben wird",
       "sendFailed": "Nicht gesendet.",
       "working": "Wird gezeichnet",
@@ -988,7 +1010,27 @@
       "setupChosen": "Gewählt",
       "setupCollapse": "Ausblenden",
       "later": "Später",
-      "laterLabel": "Später fragen"
+      "laterLabel": "Später fragen",
+      "editPartTitle": "Titel",
+      "editPartSubtitle": "Untertitel",
+      "editPartAuthor": "Autor",
+      "editPartCoverWords": "Text auf dem Cover",
+      "editPartPageWords": "Worte",
+      "editPartPageText": "Text",
+      "editPartPaper": "Papier",
+      "editPartArt": "Bild",
+      "editPartElements": "Sprechblasen und Formen",
+      "editPartPages": "Seiten",
+      "editPartStory": "Geschichte",
+      "editPartCast": "Figuren",
+      "editPartPerson": "Person",
+      "editPartPortrait": "Porträt",
+      "editPartPlace": "Ort",
+      "editPartStyle": "Malstil",
+      "editPartSetup": "Buch-Einstellungen",
+      "editChange": "Änderung",
+      "editShow": "Im Buch zeigen",
+      "editMore": "+{n} weitere"
     },
     "storyEditor": {
       "headStory": "Geschichte",
@@ -1484,6 +1526,145 @@
       "waiting": "Noch nicht gezeichnet",
       "drawingNow": "Wird gezeichnet",
       "empty": "Noch nichts geändert."
+    }
+  },
+  "auth": {
+    "title": {
+      "signin": "Anmelden",
+      "signup": "Konto erstellen",
+      "keep": "Behalte dein Buch",
+      "reset": "Passwort zurücksetzen"
+    },
+    "pitch": {
+      "keep": "Dein Buch und deine Sparks kommen mit – nichts geht verloren.",
+      "bonus": "Erhalte sofort <b>+{signup} ✦</b>.",
+      "bonusVerify": "Erhalte sofort <b>+{signup} ✦</b> – und +{verify} ✦ mehr, sobald du deine E-Mail bestätigst."
+    },
+    "purpose": {
+      "drawBook": "Erstelle ein kostenloses Konto, um dein Buch zu illustrieren – deine Geschichte kommt mit.",
+      "saveBook": "Melde dich an, um dieses Buch in deinem Konto zu speichern."
+    },
+    "sessionEnded": "Deine Sitzung ist abgelaufen. Melde dich erneut an, um genau dort weiterzumachen.",
+    "fields": {
+      "email": "E-Mail",
+      "emailPlaceholder": "du@beispiel.de",
+      "password": "Passwort",
+      "show": "Passwort anzeigen",
+      "hide": "Passwort verbergen"
+    },
+    "marketing": "Schickt mir ab und zu Neuigkeiten und Tipps. Abmelden geht jederzeit. (Optional)",
+    "actions": {
+      "signin": "Anmelden",
+      "signup": "Kostenloses Konto erstellen",
+      "sendReset": "Link zum Zurücksetzen senden",
+      "sendAgain": "Erneut senden",
+      "google": "Weiter mit Google",
+      "forgot": "Passwort vergessen?",
+      "backToSignin": "Zurück zur Anmeldung",
+      "createOne": "Jetzt erstellen",
+      "copyLink": "Link kopieren",
+      "copied": "Link kopiert"
+    },
+    "or": "oder",
+    "switch": {
+      "noAccount": "Noch kein Konto?",
+      "haveAccount": "Schon ein Konto?"
+    },
+    "reset": {
+      "intro": "Gib die E-Mail-Adresse ein, mit der du dich registriert hast. Wir schicken dir einen Link für ein neues Passwort.",
+      "sent": "Falls es ein Konto für <b>{email}</b> gibt, ist ein Link unterwegs. Schau in dein Postfach (und in den Spam-Ordner)."
+    },
+    "google": {
+      "waiting": "Ein Google-Fenster wurde geöffnet. Melde dich dort an – falls du es nicht siehst, hat dein Browser das Pop-up vielleicht blockiert.",
+      "inApp": "Die Google-Anmeldung funktioniert nicht in {app}. Nutze unten deine E-Mail oder öffne diese Seite in Safari oder Chrome, um mit Google fortzufahren."
+    },
+    "legal": {
+      "agree": "Mit dem Erstellen eines Kontos stimmst du unseren <links></links> zu.",
+      "and": "und"
+    },
+    "toast": {
+      "signedInAgain": "Du bist wieder angemeldet",
+      "resumed": "Es geht genau dort weiter, wo du warst.",
+      "retry": "Versuch es jetzt einfach noch einmal."
+    },
+    "page": {
+      "title": "Neues Passwort wählen",
+      "checking": "Dein Link wird geprüft …",
+      "missingCode": "In diesem Link fehlt der Code. Fordere einen neuen an.",
+      "requestNew": "Neuen Link anfordern",
+      "for": "Für <b>{email}</b>. Danach bist du direkt angemeldet.",
+      "newPassword": "Neues Passwort",
+      "save": "Speichern und weiter"
+    },
+    "errors": {
+      "invalid-email": "Diese E-Mail-Adresse sieht ungültig aus.",
+      "missing-email": "Gib zuerst deine E-Mail-Adresse ein.",
+      "missing-password": "Bitte gib ein Passwort ein.",
+      "weak-password": "Das Passwort sollte mindestens 6 Zeichen haben.",
+      "email-already-in-use": "Für diese E-Mail gibt es schon ein Konto. Bitte melde dich an.",
+      "account-exists-with-different-credential": "Diese E-Mail ist mit einer anderen Anmeldemethode registriert. Versuch es damit.",
+      "credential-already-in-use": "Dieses Konto ist bereits mit einem anderen Nutzer verknüpft.",
+      "invalid-credential": "E-Mail oder Passwort ist falsch.",
+      "wrong-password": "E-Mail oder Passwort ist falsch.",
+      "user-not-found": "Für diese E-Mail gibt es kein Konto.",
+      "user-disabled": "Dieses Konto wurde deaktiviert.",
+      "too-many-requests": "Zu viele Versuche. Bitte warte kurz und versuch es noch einmal.",
+      "network-request-failed": "Netzwerkfehler. Prüfe deine Verbindung und versuch es noch einmal.",
+      "popup-blocked": "Dein Browser hat das Anmelde-Pop-up blockiert. Erlaube Pop-ups und versuch es noch einmal.",
+      "requires-recent-login": "Bitte melde dich erneut an, um fortzufahren.",
+      "operation-not-allowed": "Diese Anmeldemethode ist nicht aktiviert.",
+      "internal-error": "Etwas ist schiefgelaufen. Bitte versuch es noch einmal.",
+      "expired-action-code": "Dieser Link ist abgelaufen. Fordere über die Anmeldung einen neuen an.",
+      "invalid-action-code": "Dieser Link wurde schon benutzt oder ist fehlerhaft. Fordere einen neuen an.",
+      "disallowed-useragent": "Google erlaubt keine Anmeldung aus diesem In-App-Browser. Nutze deine E-Mail oder öffne die Seite in Safari oder Chrome."
+    },
+    "book": {
+      "kicker": "Kapitel eins",
+      "headline": "Behalte die Geschichte, die du begonnen hast.",
+      "untitled": "Dein Buch"
+    },
+    "card": {
+      "kicker": "Leseausweis",
+      "stampTop": "Mitglied",
+      "welcome": "Willkommen",
+      "welcomeBack": "Willkommen zurück"
+    }
+  },
+  "contracts": {
+    "footerLink": "Verträge hier kündigen",
+    "pageTitle": "Vertrag kündigen oder widerrufen",
+    "pageIntro": "Mit diesem Formular kannst du ein Abo kündigen oder einen Kauf widerrufen, für den noch ein Widerrufsrecht besteht. Eine Anmeldung ist nicht nötig. Du erhältst per E-Mail eine Bestätigung mit Datum und Uhrzeit des Eingangs deiner Erklärung.",
+    "typeLabel": "Was möchtest du tun?",
+    "typeCancel": "Vertrag kündigen (z. B. ein Abo)",
+    "typeWithdraw": "Vertrag widerrufen",
+    "modeLabel": "Art der Kündigung",
+    "modeOrdinary": "Ordentliche Kündigung",
+    "modeExtraordinary": "Außerordentliche Kündigung (aus wichtigem Grund)",
+    "reasonLabel": "Grund für die außerordentliche Kündigung",
+    "nameLabel": "Dein Name",
+    "emailLabel": "E-Mail-Adresse für die Bestätigung",
+    "contractLabel": "Welcher Vertrag?",
+    "contractHint": "Zum Beispiel der Name des Tarifs, eine Bestell- oder Zahlungsnummer oder die E-Mail-Adresse deines Kontos.",
+    "endDateLabel": "Vertrag beenden",
+    "endDateEarliest": "Zum nächstmöglichen Zeitpunkt",
+    "endDateOn": "Zu einem bestimmten Datum",
+    "submitCancel": "Jetzt kündigen",
+    "submitWithdraw": "Widerruf bestätigen",
+    "sending": "Wird gesendet…",
+    "doneTitle": "Deine Erklärung ist bei uns eingegangen",
+    "doneBody": "Eingegangen am {receivedAt}. Referenz: {ref}. Eine Bestätigung ist unterwegs an {email}.",
+    "error": "Deine Erklärung konnte nicht gesendet werden. Bitte versuche es erneut oder schreib uns eine E-Mail – deine Erklärung ist so oder so wirksam.",
+    "account": {
+      "withdraw": "Vertrag widerrufen",
+      "withdrawTitle": "Diesen Vertrag widerrufen?",
+      "withdrawBody": "Du kannst „{description}“ bis zum {deadline} widerrufen. Wir erstatten deine Zahlung innerhalb von 14 Tagen nach Eingang des Widerrufs.",
+      "confirm": "Widerruf bestätigen",
+      "keep": "Vertrag behalten",
+      "sending": "Wird gesendet…",
+      "done": "Widerruf eingegangen am {receivedAt}. Wir haben dir eine Bestätigung per E-Mail geschickt.",
+      "withdrawn": "Widerruf eingegangen",
+      "error": "Dein Widerruf konnte nicht gespeichert werden. Bitte versuche es erneut oder nutze das Formular unter /cancel.",
+      "otherContracts": "Abo kündigen oder einen anderen Vertrag widerrufen"
     }
   }
 }

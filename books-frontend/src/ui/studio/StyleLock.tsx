@@ -63,7 +63,7 @@ export function StyleLockNote({
     <p
       className={cn(
         "text-[11px] leading-snug",
-        asked ? "rounded-md bg-amber-50 px-2 py-1 text-amber-800 ring-1 ring-inset ring-amber-200" : "text-ink-400",
+        asked ? "rounded-md bg-accent-50 px-2 py-1 text-accent-800 ring-1 ring-inset ring-accent-200" : "text-ink-400",
         className,
       )}
       role={asked ? "status" : undefined}

@@ -1,0 +1,590 @@
+/**
+ * Our own invoices: settings, numbering, issuing, credit notes and the PDFs.
+ *
+ * Records:
+ *   - `adminSettings/invoices`: the settings (admin-only, holds tax ids).
+ *   - `invoiceCounters/{series}`: the running number of each series.
+ *   - `invoices/{number}`: one issued invoice or credit note, immutable apart
+ *     from bookkeeping fields (`pdfPath`, `creditedMinor`, `creditNotes`,
+ *     `correctedBy`, `deliveredAt`). The document id is the number itself, so a number can
+ *     never be used twice.
+ *   - `payments/{id}` and `users/{uid}/payments/{id}`: `invoiceNumber` and
+ *     `creditNoteNumbers`, so the buyer's order history can offer them.
+ *   - Storage `invoices/{year}/{number}.pdf`: the rendered PDF, rendered from
+ *     the record. Until the PDF first leaves us (the buyer downloads it, an
+ *     admin downloads it, or it goes out in an export) it can be re-rendered
+ *     with a new design. From then on it is LOCKED: the file the recipient got
+ *     is the one we keep (GoBD: the document as sent). Only if the file is lost
+ *     is it rendered again from the record, and that is recorded.
+ *
+ * Numbers are assigned inside one Firestore transaction together with the
+ * invoice record and the link on the payment, so two clicks can't issue two
+ * invoices for one sale, and a number is only consumed by an invoice that
+ * exists: no gaps, no duplicates.
+ */
+import { FieldValue, getFirestore, type Transaction } from "firebase-admin/firestore";
+import { ensureAdmin, blobBucket } from "../storage";
+import { getAdminPayment, type AdminPaymentRecord } from "../payments";
+import { getBrandingConfig } from "../appConfig";
+import {
+  createDefaultInvoiceSettings,
+  kindIsInvoiced,
+  normalizeInvoiceSettings,
+  type InvoiceSettings,
+} from "../../../books-frontend/src/core/invoices/settings";
+import {
+  formatInvoiceNumber,
+  invoiceSeries,
+  isoDateIn,
+  summarizeTaxes,
+  sumTotals,
+  type InvoiceBuyer,
+  type InvoiceDocType,
+  type InvoiceDocument,
+} from "../../../books-frontend/src/core/invoices/document";
+import { buildInvoiceDraft, creditLines, type InvoiceDraft } from "./build";
+import { loadLogoPng, renderInvoicePdf } from "./render";
+
+const SETTINGS_DOC = "adminSettings/invoices";
+const COUNTERS = "invoiceCounters";
+const INVOICES = "invoices";
+
+function db() {
+  ensureAdmin();
+  return getFirestore();
+}
+
+/** Thrown for anything the admin or customer should see as a plain message. */
+export class InvoiceError extends Error {
+  constructor(
+    message: string,
+    readonly status = 400,
+  ) {
+    super(message);
+  }
+}
+
+// ---- Settings ----------------------------------------------------------------
+
+let settingsCache: { value: InvoiceSettings; at: number } | null = null;
+const SETTINGS_TTL_MS = 30_000;
+
+export async function getInvoiceSettings(): Promise<InvoiceSettings> {
+  if (settingsCache && Date.now() - settingsCache.at < SETTINGS_TTL_MS) return settingsCache.value;
+  const snap = await db().doc(SETTINGS_DOC).get();
+  const value = snap.exists ? normalizeInvoiceSettings(snap.data()) : createDefaultInvoiceSettings();
+  settingsCache = { value, at: Date.now() };
+  return value;
+}
+
+export async function saveInvoiceSettings(input: unknown): Promise<InvoiceSettings> {
+  const value = normalizeInvoiceSettings({ ...(input as object), updatedAt: Date.now() });
+  await db().doc(SETTINGS_DOC).set(value);
+  settingsCache = { value, at: Date.now() };
+  return value;
+}
+
+// ---- Counters ------------------------------------------------------------------
+
+export interface CounterState {
+  series: string;
+  /** The number the next document in this series gets. */
+  next: number;
+  /** What that number will look like. */
+  preview: string;
+}
+
+/** The next invoice and credit-note numbers for the current year. */
+export async function counterStates(settings: InvoiceSettings): Promise<CounterState[]> {
+  const year = Number(isoDateIn(settings.timeZone).slice(0, 4));
+  const types: InvoiceDocType[] = ["invoice", "creditNote"];
+  return Promise.all(
+    types.map(async (type) => {
+      const series = invoiceSeries(type, settings.numbering, year);
+      const snap = await db().doc(`${COUNTERS}/${series}`).get();
+      const next = (snap.get("next") as number | undefined) ?? 1;
+      return { series, next, preview: formatInvoiceNumber(type, settings.numbering, year, next) };
+    }),
+  );
+}
+
+/**
+ * Set where a series continues, e.g. when moving over from another invoicing
+ * system. Only forwards: going back would hand out numbers already used.
+ */
+export async function setCounterNext(series: string, next: number): Promise<void> {
+  if (!/^(invoice|creditNote)(-\d{4})?$/.test(series)) throw new InvoiceError("Unknown number series.");
+  if (!Number.isInteger(next) || next < 1 || next > 1e9) throw new InvoiceError("Enter a whole number of 1 or more.");
+  await db().runTransaction(async (tx) => {
+    const ref = db().doc(`${COUNTERS}/${series}`);
+    const current = ((await tx.get(ref)).get("next") as number | undefined) ?? 1;
+    if (next < current) {
+      throw new InvoiceError(`Numbers can only move forward: ${current - 1} is already used in this series.`);
+    }
+    tx.set(ref, { next, updatedAt: Date.now() }, { merge: true });
+  });
+}
+
+/** Draw the next number of a series inside a transaction. Reads must come before writes. */
+async function drawNumber(
+  tx: Transaction,
+  type: InvoiceDocType,
+  settings: InvoiceSettings,
+  at: number,
+): Promise<{ number: string; series: string; sequence: number; issueDate: string; write: () => void }> {
+  const issueDate = isoDateIn(settings.timeZone, at);
+  const year = Number(issueDate.slice(0, 4));
+  const series = invoiceSeries(type, settings.numbering, year);
+  const ref = db().doc(`${COUNTERS}/${series}`);
+  const sequence = ((await tx.get(ref)).get("next") as number | undefined) ?? 1;
+  const number = formatInvoiceNumber(type, settings.numbering, year, sequence);
+  // A changed prefix or digit count could in theory recreate an older number.
+  if ((await tx.get(db().doc(`${INVOICES}/${number}`))).exists) {
+    throw new InvoiceError(`Invoice number ${number} already exists. Move the counter forward in the settings.`, 409);
+  }
+  return {
+    number,
+    series,
+    sequence,
+    issueDate,
+    write: () => tx.set(ref, { next: sequence + 1, updatedAt: at }, { merge: true }),
+  };
+}
+
+// ---- Stored records --------------------------------------------------------------
+
+export interface StoredInvoice extends InvoiceDocument {
+  pdfPath: string | null;
+  /** Invoices: gross amount credited so far, in minor units (positive). */
+  creditedMinor: number;
+  /** Invoices: numbers of the credit notes issued against it. */
+  creditNotes: string[];
+  /** Invoices: the corrected invoice that replaced this one. */
+  correctedBy: string | null;
+  /** Who issued it: "customer", "webhook", "admin:{uid}". */
+  issuedBy: string;
+  /**
+   * When the PDF first left us, and how. From then on the stored PDF is the
+   * document as sent and is never replaced.
+   */
+  deliveredAt: number | null;
+  deliveredVia: DeliveryChannel | null;
+}
+
+/** How a PDF left us: the buyer's download, an admin's download, an export. */
+export type DeliveryChannel = "customer" | "admin" | "export";
+
+function toStored(data: Record<string, unknown>): StoredInvoice {
+  return {
+    ...(data as unknown as InvoiceDocument),
+    pdfPath: typeof data.pdfPath === "string" ? data.pdfPath : null,
+    creditedMinor: typeof data.creditedMinor === "number" ? data.creditedMinor : 0,
+    creditNotes: Array.isArray(data.creditNotes) ? (data.creditNotes as string[]) : [],
+    correctedBy: typeof data.correctedBy === "string" ? data.correctedBy : null,
+    issuedBy: typeof data.issuedBy === "string" ? data.issuedBy : "",
+    deliveredAt: typeof data.deliveredAt === "number" ? data.deliveredAt : null,
+    deliveredVia: typeof data.deliveredVia === "string" ? (data.deliveredVia as DeliveryChannel) : null,
+  };
+}
+
+export async function getInvoice(number: string): Promise<StoredInvoice | null> {
+  if (!number || number.includes("/")) return null;
+  const snap = await db().doc(`${INVOICES}/${number}`).get();
+  return snap.exists ? toStored(snap.data() as Record<string, unknown>) : null;
+}
+
+/** Firestore can't store `undefined`; the document is plain JSON anyway. */
+function plain<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
+function linkOnPayment(tx: Transaction, payment: AdminPaymentRecord, patch: Record<string, unknown>): void {
+  tx.set(db().doc(`payments/${payment.id}`), patch, { merge: true });
+  if (payment.ownerUid) tx.set(db().doc(`users/${payment.ownerUid}/payments/${payment.id}`), patch, { merge: true });
+}
+
+// ---- Issuing ----------------------------------------------------------------------
+
+export interface IssueOptions {
+  /** Who is asking, for the audit field. */
+  by: string;
+  /** Issue even when the kind is excluded or invoicing is off (an admin's explicit request). */
+  force?: boolean;
+}
+
+function paidLike(payment: AdminPaymentRecord): boolean {
+  return payment.status === "paid" || payment.status === "refunded" || payment.status === "partially_refunded";
+}
+
+/**
+ * The invoice for a payment: the existing one, or a new one issued now.
+ * Idempotent and safe to call concurrently.
+ */
+export async function issueInvoiceForPayment(paymentId: string, opts: IssueOptions): Promise<StoredInvoice> {
+  const settings = await getInvoiceSettings();
+  const payment = await getAdminPayment(paymentId);
+  if (!payment) throw new InvoiceError("Payment not found.", 404);
+  if (payment.invoiceNumber) {
+    const existing = await getInvoice(payment.invoiceNumber);
+    if (existing) return existing;
+  }
+  if (!paidLike(payment)) throw new InvoiceError("Only paid purchases get an invoice.", 409);
+  if (payment.testOrder && !opts.force) throw new InvoiceError("Test orders get no invoice.", 409);
+  if (!opts.force && !kindIsInvoiced(settings, payment.kind)) {
+    throw new InvoiceError("This kind of purchase isn't invoiced.", 404);
+  }
+
+  const draft = await buildInvoiceDraft(payment, settings);
+  const stored = await commitDocument(draft, "invoice", settings, payment, opts.by, null);
+
+  // A purchase refunded before anyone asked for its invoice: the invoice and
+  // its credit note go together, so the books show both the sale and the refund.
+  if (payment.refundedAmount > 0 && settings.automation.autoCreditNotes) {
+    await reconcileRefundCredit(payment.id, opts.by).catch((err) =>
+      console.warn("[invoices] credit for an earlier refund failed", payment.id, err),
+    );
+  }
+  await ensurePdf(stored).catch((err) => console.warn("[invoices] PDF render failed; will retry on download", err));
+  return (await getInvoice(stored.number)) ?? stored;
+}
+
+/**
+ * Assign a number and write the record + the payment link in one transaction.
+ *
+ * `related` is the invoice a credit note credits, or the invoice a corrected
+ * invoice replaces. A plain new invoice (no `related`) for a payment that got
+ * one meanwhile returns that one instead: two clicks, one invoice.
+ */
+async function commitDocument(
+  draft: InvoiceDraft,
+  type: InvoiceDocType,
+  settings: InvoiceSettings,
+  payment: AdminPaymentRecord,
+  by: string,
+  related: StoredInvoice | null,
+): Promise<StoredInvoice> {
+  const original = related;
+  const at = Date.now();
+  return db().runTransaction(async (tx) => {
+    const paymentRef = db().doc(`payments/${payment.id}`);
+    const paymentSnap = await tx.get(paymentRef);
+    const already = paymentSnap.get("invoiceNumber") as string | undefined;
+    if (type === "invoice" && already && !original) {
+      const snap = await tx.get(db().doc(`${INVOICES}/${already}`));
+      if (snap.exists) return toStored(snap.data() as Record<string, unknown>);
+    }
+    if (type === "invoice" && original && already !== original.number) {
+      throw new InvoiceError("The payment's invoice changed meanwhile. Reload and try again.", 409);
+    }
+    let originalLive: StoredInvoice | null = null;
+    if (original) {
+      const snap = await tx.get(db().doc(`${INVOICES}/${original.number}`));
+      originalLive = snap.exists ? toStored(snap.data() as Record<string, unknown>) : null;
+    }
+    const drawn = await drawNumber(tx, type, settings, at);
+    const doc: StoredInvoice = {
+      ...draft,
+      type,
+      number: drawn.number,
+      series: drawn.series,
+      sequence: drawn.sequence,
+      issueDate: drawn.issueDate,
+      issuedAt: at,
+      pdfPath: null,
+      creditedMinor: 0,
+      creditNotes: [],
+      correctedBy: null,
+      issuedBy: by,
+      deliveredAt: null,
+      deliveredVia: null,
+    };
+    drawn.write();
+    tx.set(db().doc(`${INVOICES}/${doc.number}`), plain(doc));
+    if (type === "invoice") {
+      linkOnPayment(tx, payment, { invoiceNumber: doc.number, invoiceIssuedAt: at });
+      if (originalLive) tx.set(db().doc(`${INVOICES}/${originalLive.number}`), { correctedBy: doc.number }, { merge: true });
+    } else if (originalLive) {
+      tx.set(
+        db().doc(`${INVOICES}/${originalLive.number}`),
+        { creditedMinor: originalLive.creditedMinor - doc.totals.grossMinor, creditNotes: FieldValue.arrayUnion(doc.number) },
+        { merge: true },
+      );
+      linkOnPayment(tx, payment, { creditNoteNumbers: FieldValue.arrayUnion(doc.number) });
+    }
+    return doc;
+  });
+}
+
+/** Issue a credit note against an invoice: the whole remaining amount, or `amountMinor` of it. */
+export async function issueCreditNote(
+  invoiceNumber: string,
+  opts: { amountMinor?: number; reason: string; by: string },
+): Promise<StoredInvoice> {
+  const settings = await getInvoiceSettings();
+  const original = await getInvoice(invoiceNumber);
+  if (!original || original.type !== "invoice") throw new InvoiceError("Invoice not found.", 404);
+  const remaining = original.totals.grossMinor - original.creditedMinor;
+  if (remaining <= 0) throw new InvoiceError("This invoice is already fully credited.", 409);
+  const amount = opts.amountMinor === undefined ? remaining : Math.round(opts.amountMinor);
+  if (amount <= 0 || amount > remaining) {
+    throw new InvoiceError("The amount must be more than 0 and at most what's left to credit.");
+  }
+  const payment = await getAdminPayment(original.refs.paymentId);
+  if (!payment) throw new InvoiceError("The invoice's payment no longer exists.", 404);
+
+  // Crediting everything that's left of an untouched invoice reverses it line by line.
+  const full = original.creditedMinor === 0 && amount === original.totals.grossMinor;
+  const labels = settings.texts[original.language]?.labels ?? settings.texts[settings.defaultLanguage].labels;
+  const lines = creditLines(original, full ? undefined : amount, labels.refund);
+  const draft: InvoiceDraft = {
+    ...stripStored(original),
+    type: "creditNote",
+    seller: { ...settings.seller },
+    lines,
+    taxes: summarizeTaxes(lines),
+    totals: sumTotals(lines),
+    supplyDate: original.supplyDate,
+    refs: { ...original.refs, correctsNumber: original.number, reason: opts.reason.slice(0, 300) },
+  };
+  const stored = await commitDocument(draft, "creditNote", settings, payment, opts.by, original);
+  await ensurePdf(stored).catch((err) => console.warn("[invoices] credit note PDF failed; will retry", err));
+  return stored;
+}
+
+function stripStored(s: StoredInvoice): InvoiceDraft {
+  const {
+    number: _n,
+    series: _s,
+    sequence: _q,
+    issueDate: _d,
+    issuedAt: _a,
+    pdfPath: _p,
+    creditedMinor: _c,
+    creditNotes: _cn,
+    correctedBy: _cb,
+    issuedBy: _ib,
+    deliveredAt: _da,
+    deliveredVia: _dv,
+    ...rest
+  } = s;
+  return rest;
+}
+
+/**
+ * Bring the credit notes of a payment's invoice level with what Stripe has
+ * refunded. Called from the refund webhook; safe to repeat.
+ */
+export async function reconcileRefundCredit(paymentId: string, by: string): Promise<StoredInvoice | null> {
+  const payment = await getAdminPayment(paymentId);
+  if (!payment?.invoiceNumber) return null;
+  const invoice = await getInvoice(payment.invoiceNumber);
+  if (!invoice) return null;
+  const refundedMinor = Math.round(payment.refundedAmount * 10 ** minorDigits(invoice.currency));
+  const owed = Math.min(refundedMinor, invoice.totals.grossMinor) - invoice.creditedMinor;
+  if (owed <= 0) return null;
+  const settings = await getInvoiceSettings();
+  const reason = settings.texts[invoice.language]?.labels.refund ?? "Refund";
+  return issueCreditNote(invoice.number, { amountMinor: owed, reason, by });
+}
+
+function minorDigits(currency: string): number {
+  try {
+    return new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2;
+  } catch {
+    return 2;
+  }
+}
+
+/**
+ * Correct an invoice: credit it in full and issue a new one with the changed
+ * buyer details (a company name or VAT id added after the fact, a typo).
+ * The original stays on record; the payment now points to the new invoice.
+ */
+export async function correctInvoice(
+  invoiceNumber: string,
+  opts: { buyer: Partial<InvoiceBuyer>; reason: string; by: string },
+): Promise<{ creditNote: StoredInvoice; invoice: StoredInvoice }> {
+  const original = await getInvoice(invoiceNumber);
+  if (!original || original.type !== "invoice") throw new InvoiceError("Invoice not found.", 404);
+  if (original.correctedBy) throw new InvoiceError(`Already corrected by ${original.correctedBy}.`, 409);
+  if (original.creditedMinor > 0) {
+    throw new InvoiceError("This invoice already has a credit note; issue a new invoice from the payment instead.", 409);
+  }
+  const settings = await getInvoiceSettings();
+  const payment = await getAdminPayment(original.refs.paymentId);
+  if (!payment) throw new InvoiceError("The invoice's payment no longer exists.", 404);
+
+  const creditNote = await issueCreditNote(invoiceNumber, { reason: opts.reason, by: opts.by });
+  const clean = (v: unknown, max = 200) => (typeof v === "string" ? v.trim().slice(0, max) : undefined);
+  const buyer: InvoiceBuyer = {
+    ...original.buyer,
+    ...(clean(opts.buyer.name) !== undefined ? { name: clean(opts.buyer.name)! } : {}),
+    ...(clean(opts.buyer.company) !== undefined ? { company: clean(opts.buyer.company)! } : {}),
+    ...(clean(opts.buyer.email) !== undefined ? { email: clean(opts.buyer.email)! } : {}),
+    ...(clean(opts.buyer.vatId, 40) !== undefined ? { vatId: clean(opts.buyer.vatId, 40)! } : {}),
+    ...(clean(opts.buyer.country, 2) !== undefined ? { country: clean(opts.buyer.country, 2)!.toUpperCase() } : {}),
+    ...(Array.isArray(opts.buyer.addressLines)
+      ? { addressLines: opts.buyer.addressLines.map((l) => String(l).trim().slice(0, 200)).filter(Boolean).slice(0, 6) }
+      : {}),
+  };
+  const draft: InvoiceDraft = {
+    ...stripStored(original),
+    type: "invoice",
+    seller: { ...settings.seller },
+    buyer,
+    refs: { ...original.refs, correctsNumber: original.number, reason: opts.reason.slice(0, 300) },
+  };
+  const invoice = await commitDocument(draft, "invoice", settings, payment, opts.by, original);
+  await ensurePdf(invoice).catch(() => {});
+  return { creditNote, invoice };
+}
+
+// ---- PDFs ----------------------------------------------------------------------------
+
+function pdfPathFor(doc: InvoiceDocument): string {
+  return `invoices/${doc.issueDate.slice(0, 4)}/${doc.number}.pdf`;
+}
+
+export async function renderDocument(doc: InvoiceDocument, settings?: InvoiceSettings): Promise<Uint8Array> {
+  const s = settings ?? (await getInvoiceSettings());
+  const branding = await getBrandingConfig();
+  const logoPng = s.design.showLogo ? await loadLogoPng(branding.logo?.imageUrl) : null;
+  return renderInvoicePdf(doc, { settings: s, brandName: branding.brandName, logoPng });
+}
+
+/**
+ * The stored PDF, rendered and stored first if there is none yet.
+ *
+ * `force` re-renders with the current design, which is refused once the PDF
+ * has been delivered: the file the recipient got is the one we keep. A
+ * delivered PDF that has gone missing from Storage is rendered again from the
+ * record (the content is identical; only the look can differ), and the
+ * restore is recorded on the invoice.
+ */
+export async function ensurePdf(doc: StoredInvoice, force = false): Promise<Uint8Array> {
+  if (force && doc.deliveredAt) {
+    throw new InvoiceError(
+      `${doc.number} was already delivered, so its PDF is locked: the document as sent is the one that is kept.`,
+      409,
+    );
+  }
+  const bucket = blobBucket();
+  let restoring = false;
+  if (doc.pdfPath && !force) {
+    try {
+      const [bytes] = await bucket.file(doc.pdfPath).download();
+      return new Uint8Array(bytes);
+    } catch {
+      // Gone from Storage: render again below.
+      restoring = Boolean(doc.deliveredAt);
+    }
+  }
+  const bytes = await renderDocument(doc);
+  const objectPath = pdfPathFor(doc);
+  await bucket.file(objectPath).save(Buffer.from(bytes), {
+    contentType: "application/pdf",
+    resumable: false,
+    metadata: { cacheControl: "private, max-age=0" },
+  });
+  const now = Date.now();
+  if (restoring) console.warn(`[invoices] delivered PDF of ${doc.number} was missing; rendered again from the record`);
+  await db()
+    .doc(`${INVOICES}/${doc.number}`)
+    .set(
+      { pdfPath: objectPath, renderedAt: now, ...(restoring ? { pdfRestoredAt: FieldValue.arrayUnion(now) } : {}) },
+      { merge: true },
+    );
+  doc.pdfPath = objectPath;
+  return bytes;
+}
+
+/**
+ * The PDF for sending out: the stored file, after recording that it has been
+ * delivered (which locks it). Only the first delivery is recorded.
+ */
+export async function deliverPdf(doc: StoredInvoice, via: DeliveryChannel): Promise<Uint8Array> {
+  const bytes = await ensurePdf(doc);
+  if (!doc.deliveredAt) {
+    const ref = db().doc(`${INVOICES}/${doc.number}`);
+    const at = Date.now();
+    await db().runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (typeof snap.get("deliveredAt") === "number") return;
+      tx.set(ref, { deliveredAt: at, deliveredVia: via }, { merge: true });
+    });
+    doc.deliveredAt = at;
+    doc.deliveredVia = via;
+  }
+  return bytes;
+}
+
+export function pdfFileName(doc: Pick<InvoiceDocument, "number" | "type">): string {
+  return `${doc.number}.pdf`;
+}
+
+// ---- Listing -------------------------------------------------------------------------
+
+export interface InvoiceListQuery {
+  /** Inclusive, YYYY-MM-DD. */
+  from?: string;
+  /** Inclusive, YYYY-MM-DD. */
+  to?: string;
+  type?: InvoiceDocType;
+  limit?: number;
+}
+
+export async function listInvoices(q: InvoiceListQuery): Promise<StoredInvoice[]> {
+  let query = db().collection(INVOICES).orderBy("issuedAt", "desc") as FirebaseFirestore.Query;
+  if (q.from) query = query.where("issuedAt", ">=", Date.parse(`${q.from}T00:00:00Z`) - 14 * 3600_000);
+  if (q.to) query = query.where("issuedAt", "<=", Date.parse(`${q.to}T23:59:59Z`) + 14 * 3600_000);
+  const snap = await query.limit(Math.min(q.limit ?? 2000, 5000)).get();
+  return snap.docs
+    .map((d) => toStored(d.data() as Record<string, unknown>))
+    .filter((d) => (!q.type || d.type === q.type) && (!q.from || d.issueDate >= q.from) && (!q.to || d.issueDate <= q.to));
+}
+
+/** Paid purchases in a period that should have, but don't yet have, an invoice. */
+export async function listUninvoiced(fromMs: number, toMs: number): Promise<AdminPaymentRecord[]> {
+  const settings = await getInvoiceSettings();
+  const snap = await db()
+    .collection("payments")
+    .where("createdAt", ">=", new Date(fromMs))
+    .where("createdAt", "<=", new Date(toMs))
+    .orderBy("createdAt", "desc")
+    .limit(2000)
+    .get();
+  const out: AdminPaymentRecord[] = [];
+  for (const doc of snap.docs) {
+    const d = doc.data();
+    if (d.invoiceNumber || d.testOrder === true) continue;
+    if (!["paid", "refunded", "partially_refunded"].includes(String(d.status))) continue;
+    if (!kindIsInvoiced(settings, String(d.kind ?? "order"))) continue;
+    const payment = await getAdminPayment(doc.id);
+    if (payment) out.push(payment);
+  }
+  return out;
+}
+
+/** Issue invoices for many payments, one after another. Never throws; reports each. */
+export async function issueMany(
+  paymentIds: string[],
+  by: string,
+): Promise<{ paymentId: string; number?: string; error?: string }[]> {
+  const results: { paymentId: string; number?: string; error?: string }[] = [];
+  for (const paymentId of paymentIds.slice(0, 500)) {
+    try {
+      const inv = await issueInvoiceForPayment(paymentId, { by });
+      results.push({ paymentId, number: inv.number });
+    } catch (err) {
+      results.push({ paymentId, error: err instanceof Error ? err.message : String(err) });
+    }
+  }
+  return results;
+}
+
+/** Whether a newly paid purchase should be invoiced right away (see the automation settings). */
+export async function shouldIssueAtPayment(kind: string, buyerHasVatId: boolean): Promise<boolean> {
+  const settings = await getInvoiceSettings();
+  if (!kindIsInvoiced(settings, kind)) return false;
+  return settings.automation.issueAtPayment || (settings.automation.issueAtPaymentForBusiness && buyerHasVatId);
+}

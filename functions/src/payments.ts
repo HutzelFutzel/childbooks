@@ -23,6 +23,7 @@ import { normalizeCountry, UNKNOWN_COUNTRY } from "../../books-frontend/src/core
 import type { BillingEnv } from "../../books-frontend/src/core/config/plans";
 import type { OrderDraft } from "../../books-frontend/src/core/fulfillment/types";
 import type { DocumentRequest } from "./renders";
+import type { DigitalWaiverConsent } from "../../books-frontend/src/core/config/consumerLaw";
 
 function db() {
   ensureAdmin();
@@ -298,6 +299,12 @@ export interface CreatePendingPaymentArgs {
   fulfillment?: FulfillmentPlan | null;
   /** Present for `ebook` payments — drives digital delivery after payment. */
   ebook?: EbookFulfillment | null;
+  /**
+   * The buyer's § 356(5) BGB consent to immediate delivery of digital content,
+   * when given at checkout. On BOTH copies: the buyer's order page and the
+   * withdrawal function read it, and it is the trader's proof of consent.
+   */
+  digitalWaiver?: DigitalWaiverConsent | null;
   /** Free-form item summary for admin/user display. */
   items?: { label: string; amount: number; quantity: number }[];
   /**
@@ -353,6 +360,11 @@ export async function createPendingPayment(args: CreatePendingPaymentArgs): Prom
     description: args.description,
     items: args.items ?? [],
     receiptUrl: null,
+    // Our invoice for the sale, once issued (see `invoices/store.ts`), and any
+    // credit notes against it. The PDFs are only served through the
+    // authenticated `/account/...` routes, never linked from here.
+    invoiceNumber: null,
+    creditNoteNumbers: [],
     refundedAmount: 0,
     orderId: null,
     // Only print orders have a fulfillment leg to report on; for everything else
@@ -361,6 +373,7 @@ export async function createPendingPayment(args: CreatePendingPaymentArgs): Prom
       ? { fulfillmentState: "pending" as FulfillmentState, fulfillmentIssue: null }
       : {}),
     ...(args.testOrder ? { testOrder: true } : {}),
+    ...(args.digitalWaiver ? { digitalWaiver: args.digitalWaiver } : {}),
     createdAt: now,
     updatedAt: now,
   });
@@ -404,9 +417,23 @@ export interface AdminPaymentRecord {
   stripePaymentIntentId: string | null;
   stripeChargeId: string | null;
   stripeCustomerId: string | null;
+  /** A Stripe invoice for this sale (memberships; sales before our own invoicing). */
+  stripeInvoiceId: string | null;
+  /** The Checkout Session the buyer paid through (what invoices are built from). */
+  stripeSessionId: string | null;
+  /** Our own invoice for this sale, once issued (see `invoices/`). */
+  invoiceNumber: string | null;
+  /** Credit notes issued against that invoice, oldest first. */
+  creditNoteNumbers: string[];
   orderId: string | null;
   fulfillment: FulfillmentPlan | null;
   ebook: EbookFulfillment | null;
+  /** § 356(5) BGB consent recorded at checkout (ebooks), if any. */
+  digitalWaiver: DigitalWaiverConsent | null;
+  /** Set once the buyer withdrew from the contract (§ 356a BGB). */
+  withdrawal: PaymentWithdrawal | null;
+  /** When checkout started (≈ contract conclusion), ms; null if unreadable. */
+  createdAtMs: number | null;
   /** Form factor checkout was started on, or null for pre-capture payments. */
   device: string | null;
   /** Retry bookkeeping for paid orders whose print placement failed. */
@@ -429,6 +456,28 @@ export interface AdminPaymentRecord {
 }
 
 /** Fetch the admin payment record (with the fulfillment plan) by our id. */
+/** A buyer's withdrawal from the contract (§ 356a BGB), as stamped on the payment. */
+export interface PaymentWithdrawal {
+  /** Server time the declaration was received, ms. */
+  requestedAt: number;
+  /** `contractDeclarations/{id}`, the declaration's own record. */
+  declarationId: string;
+  /** Whether support has refunded it yet. */
+  refunded: boolean;
+}
+
+function timestampMs(value: unknown): number | null {
+  if (typeof value === "number") return value;
+  if (value && typeof (value as { toMillis?: unknown }).toMillis === "function") {
+    try {
+      return (value as { toMillis: () => number }).toMillis();
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
 export async function getAdminPayment(paymentId: string): Promise<AdminPaymentRecord | null> {
   const snap = await db().doc(`payments/${paymentId}`).get();
   if (!snap.exists) return null;
@@ -446,9 +495,18 @@ export async function getAdminPayment(paymentId: string): Promise<AdminPaymentRe
     stripePaymentIntentId: (d.stripePaymentIntentId as string) ?? null,
     stripeChargeId: (d.stripeChargeId as string) ?? null,
     stripeCustomerId: (d.stripeCustomerId as string) ?? null,
+    stripeInvoiceId: typeof d.stripeInvoiceId === "string" ? d.stripeInvoiceId : null,
+    stripeSessionId: typeof d.stripeSessionId === "string" ? d.stripeSessionId : null,
+    invoiceNumber: typeof d.invoiceNumber === "string" ? d.invoiceNumber : null,
+    creditNoteNumbers: Array.isArray(d.creditNoteNumbers)
+      ? (d.creditNoteNumbers as unknown[]).filter((x): x is string => typeof x === "string")
+      : [],
     orderId: (d.orderId as string) ?? null,
     fulfillment: (d.fulfillment as FulfillmentPlan) ?? null,
     ebook: (d.ebook as EbookFulfillment) ?? null,
+    digitalWaiver: (d.digitalWaiver as DigitalWaiverConsent) ?? null,
+    withdrawal: (d.withdrawal as PaymentWithdrawal) ?? null,
+    createdAtMs: timestampMs(d.createdAt),
     device: typeof d.device === "string" ? d.device : null,
     fulfillmentAttempts: (d.fulfillmentAttempts as number) ?? 0,
     fulfillmentFailedAt: (d.fulfillmentFailedAt as number) ?? null,

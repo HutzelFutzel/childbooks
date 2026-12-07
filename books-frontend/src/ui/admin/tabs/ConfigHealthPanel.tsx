@@ -43,7 +43,7 @@ export function ConfigHealthPanel({
 
   if (findings.length === 0) {
     return (
-      <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/60 px-3.5 py-2.5 text-xs text-emerald-800">
+      <div className="flex items-center gap-2 rounded-xl border border-success-200 bg-success-50/60 px-3.5 py-2.5 text-xs text-success-800">
         <ShieldCheck className="size-4 shrink-0" />
         <span>
           <span className="font-semibold">Config health: all clear.</span> No sale loses money for
@@ -82,9 +82,9 @@ export function ConfigHealthPanel({
           onClick={() => goto(f)}
           className={`flex w-full items-start gap-2 rounded-xl border px-3.5 py-2.5 text-left text-xs transition hover:brightness-[0.98] ${
             f.severity === "error"
-              ? "border-rose-200 bg-rose-50 text-rose-800"
+              ? "border-danger-200 bg-danger-50 text-danger-800"
               : f.severity === "warning"
-                ? "border-amber-200 bg-amber-50 text-amber-800"
+                ? "border-accent-200 bg-accent-50 text-accent-800"
                 : "border-ink-100 bg-ink-50/60 text-ink-600"
           }`}
         >

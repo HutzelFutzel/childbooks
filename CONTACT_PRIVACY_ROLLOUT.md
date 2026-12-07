@@ -107,21 +107,18 @@ places an email address can leak besides the ones this codebase controls.
 **What:** Add the new alias addresses (once item 1 exists) as plain contact
 text in your Imprint/Impressum and Privacy Policy documents.
 
-**Why it matters even though nothing breaks without it:** `firestore.rules`
-and `books-frontend/src/core/config/legal.ts` only store a **label + URL** per
-legal document — the documents themselves are hosted outside this repo (e.g. a
-separate site, Notion, Google Docs). I have no access to edit that content;
-this is unavoidably manual. Depending on your jurisdiction, a monitored
-contact address in the imprint may also be a legal requirement, not just a
-courtesy.
+**Why it matters even though nothing breaks without it:** depending on your
+jurisdiction, a monitored contact address in the imprint may be a legal
+requirement, not just a courtesy.
 
 **How:**
-1. Open wherever your Imprint and Privacy Policy are actually hosted.
+1. Admin → Legal & Privacy → Documents → *Imprint* / *Privacy Policy* →
+   **Paste text** (or edit the external document, if that's where it lives).
+   See `docs/LEGAL_TEXTS.md`.
 2. Add `legal@childbook.studio` (imprint) and `privacy@childbook.studio`
    (privacy policy) as plain text — not an image, not obfuscated; legal texts
    are expected to be plain and machine-readable.
-3. No code change needed — Admin → Legal & Privacy already just links to
-   whatever URL is configured.
+3. Save the text — it's live immediately; no deploy needed.
 
 ---
 

@@ -244,19 +244,19 @@ export function ProjectsAnalysis() {
           <ProjectFilterBar />
 
           {error && (
-            <div className="flex items-center gap-2 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700 ring-1 ring-red-100">
+            <div className="flex items-center gap-2 rounded-xl bg-danger-50 px-4 py-3 text-sm text-danger-700 ring-1 ring-danger-100">
               <AlertTriangle className="size-4 shrink-0" />
               {error}
             </div>
           )}
           {capped && (
-            <div className="rounded-xl bg-amber-50 px-4 py-2.5 text-xs text-amber-700 ring-1 ring-amber-100">
+            <div className="rounded-xl bg-accent-50 px-4 py-2.5 text-xs text-accent-700 ring-1 ring-accent-100">
               The finance scan hit its safety cap — per-project revenue is a lower bound. Narrow the
               window for exact numbers.
             </div>
           )}
           {truncated && (
-            <div className="rounded-xl bg-amber-50 px-4 py-2.5 text-xs text-amber-700 ring-1 ring-amber-100">
+            <div className="rounded-xl bg-accent-50 px-4 py-2.5 text-xs text-accent-700 ring-1 ring-accent-100">
               More books matched than fit in one page — everything below describes the {fmtNumber(300)}{" "}
               most recently active of them. Narrow the window or add a filter to describe the whole set.
             </div>
@@ -573,14 +573,14 @@ function BooksView() {
                       <td className="px-4 py-2.5 text-right tabular-nums text-ink-700">
                         {fmtNumber(p.counters.runs)}
                         {p.counters.failures > 0 && (
-                          <span className="ml-1 text-[10px] text-red-500">
+                          <span className="ml-1 text-[10px] text-danger-500">
                             {p.counters.failures} failed
                           </span>
                         )}
                       </td>
                       <td
                         className={`px-4 py-2.5 text-right tabular-nums ${
-                          rw > 0.5 ? "text-amber-600" : "text-ink-600"
+                          rw > 0.5 ? "text-accent-600" : "text-ink-600"
                         }`}
                       >
                         {p.counters.runs > 0 ? fmtPct(rw) : "—"}
@@ -601,7 +601,7 @@ function BooksView() {
                         {fmtUsd(revenueAfterRefunds(p))}
                       </td>
                       <td
-                        className={`px-4 py-2.5 text-right tabular-nums font-medium ${n >= 0 ? "text-emerald-600" : "text-red-600"}`}
+                        className={`px-4 py-2.5 text-right tabular-nums font-medium ${n >= 0 ? "text-success-600" : "text-danger-600"}`}
                       >
                         {fmtUsd(n)}
                       </td>
@@ -836,7 +836,7 @@ function Stat({
       <div className="text-[11px] uppercase tracking-wide text-ink-400">{label}</div>
       <div
         className={`mt-0.5 text-lg font-semibold tabular-nums ${
-          tone === "cost" ? "text-red-600" : tone === "revenue" ? "text-emerald-600" : "text-ink-900"
+          tone === "cost" ? "text-danger-600" : tone === "revenue" ? "text-success-600" : "text-ink-900"
         }`}
       >
         {value}

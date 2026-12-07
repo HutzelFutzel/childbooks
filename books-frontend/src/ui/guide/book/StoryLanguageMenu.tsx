@@ -49,8 +49,7 @@ import { Popover } from "../../components/Popover";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { cn } from "../../lib/cn";
 import { useGuideT } from "../intl";
-
-const EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
+import { DURATION, EASE_EXIT, exitFast, moveBase } from "../motion";
 
 export function StoryLanguageMenu({
   project,
@@ -231,8 +230,8 @@ function LanguagePanel({ project, groups, onDone }: { project: Project; groups: 
         {query && (
           <motion.div
             initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1, transition: { duration: 0.22, ease: EASE } }}
-            exit={{ height: 0, opacity: 0, transition: { duration: 0.15 } }}
+            animate={{ height: "auto", opacity: 1, transition: moveBase }}
+            exit={{ height: 0, opacity: 0, transition: exitFast }}
             className="shrink-0 overflow-hidden border-b border-ink-100"
           >
             <label className="flex items-center gap-2 px-3.5 py-2.5">
@@ -372,7 +371,7 @@ function GroupRow({
         {saved && (
           <span
             title={t("storyLanguageKeptTitle")}
-            className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10.5px] font-medium text-emerald-700 ring-1 ring-emerald-100"
+            className="inline-flex shrink-0 items-center gap-1 rounded-full bg-success-50 px-2 py-0.5 text-[10.5px] font-medium text-success-700 ring-1 ring-success-100"
           >
             <Check className="size-3" strokeWidth={3} aria-hidden />
             {t("storyLanguageSavedInstant")}
@@ -381,7 +380,7 @@ function GroupRow({
         {stale && (
           <span
             title={t("storyLanguageStaleTitle")}
-            className="shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-[10.5px] font-medium text-amber-700 ring-1 ring-amber-100"
+            className="shrink-0 rounded-full bg-accent-50 px-2 py-0.5 text-[10.5px] font-medium text-accent-700 ring-1 ring-accent-100"
           >
             {t("storyLanguageUpdate")}
           </span>
@@ -398,8 +397,8 @@ function GroupRow({
         {chips && (
           <motion.div
             initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1, transition: { duration: 0.25, ease: EASE } }}
-            exit={{ height: 0, opacity: 0, transition: { duration: 0.16 } }}
+            animate={{ height: "auto", opacity: 1, transition: moveBase }}
+            exit={{ height: 0, opacity: 0, transition: exitFast }}
             className="overflow-hidden"
           >
             <div className="flex flex-wrap gap-1.5 pb-2.5 pl-[3.25rem] pr-2.5 pt-0.5">
@@ -428,7 +427,7 @@ function GroupRow({
                     <span aria-hidden>{variant.flag}</span>
                     {variant.regionShort}
                     {state === "current" && !here && (
-                      <span aria-hidden className="absolute -right-0.5 -top-0.5 size-2 rounded-full bg-emerald-500 ring-2 ring-white" />
+                      <span aria-hidden className="absolute -right-0.5 -top-0.5 size-2 rounded-full bg-success-500 ring-2 ring-white" />
                     )}
                   </button>
                 );
@@ -494,8 +493,8 @@ function LanguageSheet({
                   aria-modal="true"
                   aria-label={t("storyLanguageSection")}
                   initial={{ y: "100%" }}
-                  animate={{ y: 0, transition: { duration: 0.32, ease: EASE } }}
-                  exit={{ y: "100%", transition: { duration: 0.22, ease: "easeIn" } }}
+                  animate={{ y: 0, transition: moveBase }}
+                  exit={{ y: "100%", transition: { duration: DURATION.base, ease: EASE_EXIT } }}
                   className="absolute inset-x-0 bottom-0 overflow-hidden rounded-t-3xl bg-white pb-[env(safe-area-inset-bottom)] shadow-lifted"
                 >
                   <div className="flex items-center justify-between px-4 pb-1 pt-2.5">

@@ -11,11 +11,11 @@
  * re-renders and swaps in a fresh PDF at no charge.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, BookOpen, Check, Download, Loader2, ShieldCheck } from "lucide-react";
+import { Download, Loader2, ShieldCheck } from "lucide-react";
 import { pageTrimForConfig } from "../../core/book";
 import { renderFingerprint } from "../../core/print/fingerprint";
 import { fetchRenderAvailability, renderBook } from "../../platform/renders";
-import { COVER_FRONT_ID, type BookDesign, type Project } from "../../core/types";
+import type { BookDesign, Project } from "../../core/types";
 import { useAppConfigStore } from "../../state/appConfigStore";
 import {
   CheckoutPriceChangedError,
@@ -30,10 +30,14 @@ import { OfferPreviewNote } from "./OfferPreviewNote";
 import { useCheckoutUiStore } from "../../state/checkoutUiStore";
 import { bookSaveProblem, flushProjectSaves } from "../../state/projectsStore";
 import { Button } from "../components/Button";
-import { BookMockup } from "../components/BookMockup";
-import { Card, CardBody, CardHeader, CardTitle } from "../components/Card";
-import type { DesignPage } from "../design/designInit";
+import { Card, CardBody } from "../components/Card";
+import { InfoHint } from "../components/InfoHint";
+import { CheckoutCover, CoverStage, PricePulse, ScreenCover, TearLine } from "./CheckoutDecor";
 import { notify } from "../lib/notify";
+import { DIGITAL_WAIVER_TEXT_VERSION } from "../../core/config/consumerLaw";
+import { useShipCountry } from "../hooks/useShipCountry";
+import { useLegalT } from "../i18n/legalT";
+import { BindingOrderNote, DigitalWaiverCheckbox, useEuConsumerRules } from "./ConsumerLawNotices";
 
 type Phase = "quote" | "ready" | "rendering" | "redirecting";
 
@@ -41,17 +45,16 @@ export function EbookCheckout({
   onBack,
   project,
   design,
-  cover,
   initialQuote = null,
+  onBusyChange,
 }: {
   onBack: () => void;
   project: Project;
   /** Only for the fingerprint now — the server renders from the saved book. */
   design: BookDesign;
-  cover?: DesignPage;
   /**
-   * A quote the caller already fetched (e.g. the order screen, so its "Get the
-   * ebook" card can read "Download your ebook" before this dialog ever opens).
+   * A quote the caller already fetched (the checkout stage, so the format
+   * switch can show the price or "Already yours" before this screen opens).
    * Seeds state so an owner doesn't see a "Checking the price…" flash for a
    * fact already known. A fresh quote is still fetched in the background —
    * price and ownership are server-authoritative and this is about to either
@@ -59,6 +62,8 @@ export function EbookCheckout({
    * final word.
    */
   initialQuote?: EbookQuote | null;
+  /** Told when buying starts and stops, so the surrounding stage holds Back still. */
+  onBusyChange?: (busy: boolean) => void;
 }) {
   const baseCurrency = useAppConfigStore((s) => s.pricingSettings.baseCurrency);
   const openConfirmation = useCheckoutUiStore((s) => s.openConfirmation);
@@ -82,6 +87,18 @@ export function EbookCheckout({
   const [pricing, setPricing] = useState(false);
   // Something to pay for at all: not owned, not covered by the plan, not free.
   const payable = Boolean(quote && quote.enabled && !quote.owned && !quote.included && quote.price > 0);
+  const { t: legalT, locale: legalLocale } = useLegalT();
+  // § 356(5) BGB: an EU buyer must expressly agree to immediate delivery and
+  // acknowledge losing the right of withdrawal before paying for the ebook.
+  // The server enforces the same rule; when it knows better (`waiver_required`)
+  // the box appears even if this browser's guess said otherwise.
+  const { detected: detectedCountry } = useShipCountry();
+  const euRules = useEuConsumerRules(detectedCountry);
+  const [serverWantsWaiver, setServerWantsWaiver] = useState(false);
+  const waiverNeeded = payable && (euRules || serverWantsWaiver);
+  const [waiverAccepted, setWaiverAccepted] = useState(false);
+  const [waiverNudge, setWaiverNudge] = useState(false);
+  const buyLabel = legalT("checkout.legal.buyNow");
   const priceQuote = quote?.priceQuote ?? null;
   // What is charged is the server's quote — the browser adds and subtracts nothing.
   const due = priceQuote ? fromMinorUnits(priceQuote.lines.totalMinor, priceQuote.lines.currency) : (quote?.price ?? 0);
@@ -98,11 +115,6 @@ export function EbookCheckout({
     },
     [],
   );
-  function leave() {
-    runRef.current += 1;
-    setPhase("ready");
-    onBack();
-  }
   const fingerprint = useMemo(() => renderFingerprint(project, design), [project, design]);
   // Whether the owned copy might be behind the current design. Unknown for
   // entitlements delivered before we tracked this (`ownedFingerprint` null) —
@@ -172,6 +184,10 @@ export function EbookCheckout({
    * the second copy is byte-identical to the first.
    */
   async function buy() {
+    if (waiverNeeded && !waiverAccepted) {
+      setWaiverNudge(true);
+      return;
+    }
     const run = ++runRef.current;
     setError(null);
     setPhase("rendering");
@@ -217,6 +233,10 @@ export function EbookCheckout({
         // The quote being paid, and the code it applied. A free grant has neither.
         quoteId: free ? undefined : priceQuote?.quoteId,
         couponCode: free ? undefined : (priceQuote?.discount?.code ?? undefined),
+        digitalWaiver:
+          !free && waiverAccepted
+            ? { accepted: true, textVersion: DIGITAL_WAIVER_TEXT_VERSION, locale: legalLocale }
+            : undefined,
       });
       if (runRef.current !== run) return;
       if ("granted" in result) {
@@ -238,132 +258,142 @@ export function EbookCheckout({
       // The price the customer approved no longer holds: show the new one before
       // anything is charged.
       if (err instanceof CheckoutPriceChangedError) setRefresh((n) => n + 1);
+      if (err instanceof Error && (err as { code?: string }).code === "waiver_required") {
+        setServerWantsWaiver(true);
+        setWaiverNudge(true);
+      }
     }
   }
 
   const busy = phase === "rendering" || phase === "redirecting";
+  useEffect(() => {
+    onBusyChange?.(busy);
+  }, [busy, onBusyChange]);
+  const aspect = trim.widthIn / trim.heightIn;
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:py-8">
-      <header className="flex items-start gap-4">
-        <Button
-          variant="ghost"
-          size="sm"
-          leftIcon={<ArrowLeft className="size-4" />}
-          onClick={leave}
-          disabled={phase === "redirecting"}
-          className="mt-0.5 shrink-0"
-        >
-          Back
-        </Button>
-        <div>
-          <h1 className="font-display text-2xl font-bold tracking-tight text-ink-900 sm:text-3xl">
-            Your digital edition
-          </h1>
-          <p className="mt-1 text-sm leading-relaxed text-ink-500">
-            Keep the finished book as a high-quality PDF you can read anywhere.
-          </p>
-        </div>
-      </header>
+    <div className="mx-auto w-full max-w-6xl px-4 pb-16 pt-8 sm:px-6 lg:pt-10">
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+        <div className="min-w-0 space-y-6">
+          <div data-reveal>
+            <Card className="overflow-hidden rounded-[28px]">
+              {/* The printed book steps back, the screen steps forward: the same
+                  story, made portable. */}
+              <CoverStage className="px-5 pb-10 pt-10 sm:pb-12">
+                <div className="relative mx-auto flex w-fit items-end justify-center">
+                  <div className="absolute -left-32 bottom-0 hidden sm:block" style={{ transform: "scale(0.85) rotate(-5deg)" }}>
+                    <CheckoutCover project={project} width={120} interactive={false} />
+                  </div>
+                  <div className="relative rounded-[26px] bg-ink-900 p-2.5 shadow-lifted ring-1 ring-ink-700">
+                    <span aria-hidden className="absolute left-1/2 top-1 size-1 -translate-x-1/2 rounded-full bg-ink-600" />
+                    <div className="overflow-hidden rounded-[18px]">
+                      <ScreenCover project={project} width={aspect >= 1 ? 230 : 172} />
+                    </div>
+                  </div>
+                  <span className="absolute -right-6 -top-4 rotate-6 rounded-full bg-white px-3 py-1 font-hand text-lg font-semibold text-brand-600 shadow-soft ring-1 ring-brand-100">
+                    {quote?.owned ? "it's yours!" : "PDF"}
+                  </span>
+                </div>
+              </CoverStage>
+              <CardBody className="p-5 sm:p-7">
+                <h2 className="font-editorial text-2xl font-semibold tracking-tight text-ink-900 sm:text-[1.7rem]">
+                  {quote?.owned ? "Ready whenever you are" : "The same story, made portable"}
+                </h2>
+                <p className="mt-1.5 flex items-center gap-1.5 text-sm text-ink-500">
+                  PDF · {trim.widthIn} × {trim.heightIn} in · every page
+                  <InfoHint title="What you get">
+                    Your complete book in reading order, as one crisp PDF for tablets, phones and
+                    computers. Download it again anytime from Downloads.
+                  </InfoHint>
+                </p>
 
-      <div className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        <Card>
-          <CardBody className="grid gap-7 p-5 sm:p-7 md:grid-cols-[13rem_minmax(0,1fr)] md:items-center">
-            <div className="flex min-h-64 items-center justify-center rounded-2xl bg-ink-50 p-5">
-              <BookMockup
-                blobId={cover?.blobId}
-                title={project.title}
-                pageDesign={design.pages[COVER_FRONT_ID]}
-                aspect={cover?.aspect ?? trim.widthIn / trim.heightIn}
-                width={150}
-                variant="flat"
-              />
-            </div>
+                {quote?.owned && mayBeStale && (
+                  <div className="mt-6 flex flex-col gap-3 rounded-2xl border border-accent-200 bg-accent-50/70 px-4 py-3.5 sm:flex-row sm:items-center">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold text-ink-800">Your design has changed</p>
+                      <p className="mt-0.5 text-xs leading-relaxed text-ink-500">
+                        Refresh the PDF with your latest edits at no extra cost.
+                      </p>
+                    </div>
+                    <Button variant="secondary" loading={busy} onClick={() => void buy()}>
+                      Update digital edition
+                    </Button>
+                  </div>
+                )}
+              </CardBody>
+            </Card>
+          </div>
 
-            <div>
-              <span className="flex size-10 items-center justify-center rounded-xl bg-brand-50 text-brand-600">
-                <BookOpen className="size-5" />
-              </span>
-              <h2 className="mt-4 font-display text-2xl font-bold tracking-tight text-ink-900">
-                {quote?.owned ? "Ready whenever you are" : "The same story, made portable"}
-              </h2>
-              <p className="mt-2 text-sm leading-relaxed text-ink-600">
-                Your complete {trim.widthIn} × {trim.heightIn} in book, prepared as a crisp PDF
-                for tablets, phones and computers.
-              </p>
-              <ul className="mt-5 space-y-3 text-sm text-ink-700">
+          {/* How buying it works, in three beats; the detail is one hover or tap away. */}
+          {!quote?.owned && (
+            <div data-reveal>
+              <ol className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[22px] bg-white/70 px-4 py-3 ring-1 ring-ink-100 backdrop-blur">
                 {[
-                  "Every illustrated page in reading order",
-                  "One file to keep and read on any device",
-                  "Available again anytime from Downloads",
-                ].map((item) => (
-                  <li key={item} className="flex items-start gap-2.5">
-                    <Check className="mt-0.5 size-4 shrink-0 text-brand-600" />
-                    <span>{item}</span>
+                  {
+                    title: quote?.included ? "Add it" : "Pay",
+                    text: quote?.included
+                      ? "It's part of your plan, so there's nothing to pay."
+                      : "Stripe handles the payment and shows any tax first.",
+                  },
+                  { title: "We make the PDF", text: "Your book is turned into a PDF, usually in about a minute." },
+                  { title: "Read anywhere", text: "Download it right away, and again anytime from Downloads." },
+                ].map((step, i) => (
+                  <li key={step.title} className="flex items-center gap-1.5">
+                    {i > 0 && <span aria-hidden className="mr-1.5 h-px w-5 bg-ink-200" />}
+                    <span className="font-editorial text-sm font-semibold italic text-brand-600">
+                      {String(i + 1).padStart(2, "0")}
+                    </span>
+                    <span className="text-sm font-semibold text-ink-800">{step.title}</span>
+                    <InfoHint title={step.title}>{step.text}</InfoHint>
                   </li>
                 ))}
-              </ul>
-
-              {quote?.owned && mayBeStale && (
-                <div className="mt-6 rounded-2xl border border-ink-200 bg-ink-50 px-4 py-3">
-                  <p className="text-sm font-semibold text-ink-800">Your design has changed</p>
-                  <p className="mt-1 text-xs leading-relaxed text-ink-500">
-                    Refresh the PDF with your latest edits at no extra cost.
-                  </p>
-                  <Button
-                    className="mt-3"
-                    variant="secondary"
-                    loading={busy}
-                    onClick={() => void buy()}
-                  >
-                    Update digital edition
-                  </Button>
-                </div>
-              )}
+              </ol>
             </div>
-          </CardBody>
-        </Card>
+          )}
+        </div>
 
-        <aside className="lg:sticky lg:top-4">
-          <Card>
-            <CardHeader>
-              <CardTitle>Digital edition</CardTitle>
-            </CardHeader>
-            <CardBody className="space-y-5">
-              <div>
-                <p className="truncate text-sm font-semibold text-ink-900">{project.title}</p>
-                <p className="mt-1 text-xs text-ink-500">High-quality PDF · Downloadable</p>
+        <aside className="lg:sticky lg:top-6" data-reveal>
+          <Card className="overflow-hidden rounded-[28px] shadow-lifted">
+            <CardBody className="space-y-5 p-5">
+              <div className="text-center">
+                <p className="font-hand text-lg font-semibold leading-none text-brand-600">your order</p>
+                <p className="mt-1 truncate font-editorial text-xl font-semibold text-ink-900">
+                  {project.title || "Your storybook"}
+                </p>
+                <p className="mt-1 text-xs text-ink-500">Digital edition · High-quality PDF</p>
               </div>
 
-              <div className="border-y border-ink-100 py-4">
+              <TearLine className="!my-0" />
+
+              <div>
                 {phase === "quote" ? (
                   <div className="flex items-center gap-2 text-sm text-ink-500">
-                    <Loader2 className="size-4 animate-spin" /> Checking availability…
+                    <Loader2 className="size-4 animate-spin motion-reduce:animate-none" /> Checking availability…
                   </div>
                 ) : quote ? (
                   <div className="flex items-baseline justify-between gap-3">
-                    <span className="text-sm text-ink-600">
-                      {quote.owned ? "Your copy" : "Total"}
-                    </span>
+                    <span className="text-sm font-semibold text-ink-800">{quote.owned ? "Your copy" : "Total"}</span>
                     <span className="text-right">
                       {!quote.owned && priceReady && due < quote.listPrice && (
                         <span className="mr-2 text-xs text-ink-400 line-through">
                           {money(quote.listPrice, quote.currency)}
                         </span>
                       )}
-                      <span className="text-xl font-bold text-ink-900">
-                        {quote.owned
-                          ? "Purchased"
-                          : quote.included
-                            ? "Included"
-                            : priceReady
-                              ? money(due, quote.currency)
-                              : "…"}
-                      </span>
+                      <PricePulse value={quote.owned || quote.included || !priceReady ? -1 : due}>
+                        <span className="font-editorial text-2xl font-semibold text-ink-900">
+                          {quote.owned
+                            ? "Purchased"
+                            : quote.included
+                              ? "Included"
+                              : priceReady
+                                ? money(due, quote.currency)
+                                : "…"}
+                        </span>
+                      </PricePulse>
                     </span>
                   </div>
                 ) : (
-                  <p className="text-sm text-rose-600">{error ?? "Price unavailable."}</p>
+                  <p className="text-sm text-danger-600">{error ?? "Price unavailable."}</p>
                 )}
               </div>
 
@@ -377,7 +407,7 @@ export function EbookCheckout({
                   {priceQuote.lines.discounts
                     .filter((d) => d.amountMinor > 0)
                     .map((d, i) => (
-                      <div key={`${i}-${d.source}`} className="flex items-center justify-between text-emerald-700">
+                      <div key={`${i}-${d.source}`} className="flex items-center justify-between text-success-700">
                         <span>
                           {d.label}
                           {d.percentOff > 0 ? ` (${d.percentOff}%)` : ""}
@@ -389,17 +419,17 @@ export function EbookCheckout({
               )}
 
               {quote?.included && quote.planName && (
-                <p className="text-xs leading-relaxed text-emerald-700">
+                <p className="text-xs leading-relaxed text-success-700">
                   Included with your {quote.planName} plan.
                 </p>
               )}
               {quote && !quote.included && quote.planName && !(priceReady && priceQuote) && (
-                <p className="text-xs leading-relaxed text-emerald-700">
+                <p className="text-xs leading-relaxed text-success-700">
                   Your {quote.planName} member price is applied.
                 </p>
               )}
               {quote && quote.discountPct > 0 && !(priceReady && priceQuote) && (
-                <p className="text-xs leading-relaxed text-emerald-700">
+                <p className="text-xs leading-relaxed text-success-700">
                   Includes your {quote.discountPct}% printed-book owner discount.
                 </p>
               )}
@@ -448,11 +478,26 @@ export function EbookCheckout({
               )}
 
               {busy && (
-                <div className="flex items-center gap-2 rounded-xl bg-brand-50 px-3 py-2.5 text-xs text-brand-700">
-                  <Loader2 className="size-4 animate-spin" /> {status}
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className="flex items-center gap-2 rounded-2xl bg-brand-50 px-3.5 py-3 text-sm text-brand-700 ring-1 ring-inset ring-brand-100"
+                >
+                  <Loader2 className="size-4 shrink-0 animate-spin motion-reduce:animate-none" /> {status}
                 </div>
               )}
-              {error && quote && <p className="text-xs leading-relaxed text-rose-600">{error}</p>}
+              {error && quote && <p className="text-xs leading-relaxed text-danger-600">{error}</p>}
+
+              {waiverNeeded && !quote?.owned && (
+                <DigitalWaiverCheckbox
+                  checked={waiverAccepted}
+                  onChange={(v) => {
+                    setWaiverAccepted(v);
+                    if (v) setWaiverNudge(false);
+                  }}
+                  showRequired={waiverNudge}
+                />
+              )}
 
               {quote?.owned ? (
                 <Button
@@ -469,7 +514,7 @@ export function EbookCheckout({
                   className="w-full"
                   size="lg"
                   loading={busy}
-                  disabled={!priceReady}
+                  disabled={!priceReady || (waiverNeeded && !waiverAccepted && !busy)}
                   onClick={() => void buy()}
                 >
                   {busy
@@ -477,7 +522,7 @@ export function EbookCheckout({
                     : quote.included
                       ? "Add to Downloads"
                       : priceReady
-                        ? `Continue to payment · ${money(due, quote.currency)}`
+                        ? legalT("checkout.legal.buyNowPrice", { price: money(due, quote.currency) })
                         : "Updating price…"}
                 </Button>
               ) : (
@@ -486,14 +531,20 @@ export function EbookCheckout({
                 </Button>
               )}
 
-              <p className="flex items-start gap-1.5 text-[11px] leading-relaxed text-ink-400">
-                <ShieldCheck className="mt-0.5 size-3.5 shrink-0" />
+              <p className="flex items-center justify-center gap-1.5 text-[11px] text-ink-400">
+                <ShieldCheck className="size-3.5 shrink-0" />
                 {quote?.owned
-                  ? "This ebook is already in your account."
+                  ? "Already in your account"
                   : quote?.included
-                    ? "No payment is needed."
-                    : "Stripe securely handles payment. Your download unlocks right after purchase."}
+                    ? "No payment needed"
+                    : "Secure payment with Stripe"}
+                {payable && (
+                  <InfoHint title="Secure payment" side="top">
+                    Stripe handles the payment. Your download unlocks right after purchase.
+                  </InfoHint>
+                )}
               </p>
+              {payable && <BindingOrderNote button={buyLabel} />}
             </CardBody>
           </Card>
         </aside>

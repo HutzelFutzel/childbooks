@@ -75,6 +75,52 @@
   --color-magic-800: #5b21b6;
   --color-magic-900: #4c1d95;
 
+  /* Status: semantic feedback colors. Use these — never raw Tailwind
+     palettes (emerald, red, rose, sky, amber …) — for success, error and
+     informational states. Warnings use the accent ramp. Values match
+     Tailwind's emerald / red / sky so the switch to tokens is invisible. */
+  --color-success-50: oklch(97.9% 0.021 166.113);
+  --color-success-100: oklch(95% 0.052 163.051);
+  --color-success-200: oklch(90.5% 0.093 164.15);
+  --color-success-300: oklch(84.5% 0.143 164.978);
+  --color-success-400: oklch(76.5% 0.177 163.223);
+  --color-success-500: oklch(69.6% 0.17 162.48);
+  --color-success-600: oklch(59.6% 0.145 163.225);
+  --color-success-700: oklch(50.8% 0.118 165.612);
+  --color-success-800: oklch(43.2% 0.095 166.913);
+  --color-success-900: oklch(37.8% 0.077 168.94);
+
+  --color-danger-50: oklch(97.1% 0.013 17.38);
+  --color-danger-100: oklch(93.6% 0.032 17.717);
+  --color-danger-200: oklch(88.5% 0.062 18.334);
+  --color-danger-300: oklch(80.8% 0.114 19.571);
+  --color-danger-400: oklch(70.4% 0.191 22.216);
+  --color-danger-500: oklch(63.7% 0.237 25.331);
+  --color-danger-600: oklch(57.7% 0.245 27.325);
+  --color-danger-700: oklch(50.5% 0.213 27.518);
+  --color-danger-800: oklch(44.4% 0.177 26.899);
+  --color-danger-900: oklch(39.6% 0.141 25.723);
+
+  --color-info-50: oklch(97.7% 0.013 236.62);
+  --color-info-100: oklch(95.1% 0.026 236.824);
+  --color-info-200: oklch(90.1% 0.058 230.902);
+  --color-info-300: oklch(82.8% 0.111 230.318);
+  --color-info-400: oklch(74.6% 0.16 232.661);
+  --color-info-500: oklch(68.5% 0.169 237.323);
+  --color-info-600: oklch(58.8% 0.158 241.966);
+  --color-info-700: oklch(50% 0.134 242.749);
+  --color-info-800: oklch(44.3% 0.11 240.79);
+  --color-info-900: oklch(39.1% 0.09 240.876);
+
+  /* Paper: warm cream tones for book-like chrome (studio wells, story
+     editor, account sheets). Lightest to darkest; borders sit at 400. */
+  --color-paper-50: #fffdf9;
+  --color-paper-100: #fbf8f2;
+  --color-paper-200: #f6f1e8;
+  --color-paper-300: #eee8de;
+  --color-paper-400: #ece4d6;
+  --color-paper-500: #e2d7c3;
+
   --radius-xl2: 1.25rem;
 
   /* Shadows tinted by the live brand hue — warm glow, not office grey. */
@@ -360,7 +406,54 @@
     background-color: color-mix(in srgb, var(--color-brand-600) 35%, var(--color-ink-200));
   }
   .bg-blush-band {
-    background-color: #f9ebe2;
+    background-color: color-mix(in srgb, var(--color-brand-100) 35%, var(--color-paper-200));
+  }
+
+  /* Letter stationery (contact + affiliate forms): warm paper with faint
+     ruled lines and a coral margin rule, like a page from a writing pad. */
+  .paper-letter {
+    background-color: var(--color-paper-50);
+    background-image:
+      linear-gradient(
+        to right,
+        transparent 2.25rem,
+        color-mix(in srgb, var(--color-brand-400) 30%, transparent) 2.25rem,
+        color-mix(in srgb, var(--color-brand-400) 30%, transparent) calc(2.25rem + 1px),
+        transparent calc(2.25rem + 1px)
+      ),
+      repeating-linear-gradient(
+        to bottom,
+        transparent 0,
+        transparent 1.95rem,
+        color-mix(in srgb, var(--color-ink-300) 28%, transparent) 1.95rem,
+        color-mix(in srgb, var(--color-ink-300) 28%, transparent) 2rem
+      );
+  }
+
+  /* Postage-stamp edge: perforations punched out of the element's border. */
+  .stamp-edge {
+    --hole: 5px;
+    -webkit-mask:
+      radial-gradient(circle at center, transparent calc(var(--hole) / 2 - 0.5px), #000 calc(var(--hole) / 2))
+        0 0 / var(--hole) var(--hole) round,
+      linear-gradient(#000, #000) var(--hole) var(--hole) / calc(100% - var(--hole) * 2)
+        calc(100% - var(--hole) * 2) no-repeat;
+    mask:
+      radial-gradient(circle at center, transparent calc(var(--hole) / 2 - 0.5px), #000 calc(var(--hole) / 2))
+        0 0 / var(--hole) var(--hole) round,
+      linear-gradient(#000, #000) var(--hole) var(--hole) / calc(100% - var(--hole) * 2)
+        calc(100% - var(--hole) * 2) no-repeat;
+  }
+
+  /* Envelope airmail border (coral + ink diagonal stripes). */
+  .airmail-border {
+    background-image: repeating-linear-gradient(
+      -45deg,
+      var(--color-brand-500) 0 10px,
+      var(--color-paper-50) 10px 16px,
+      var(--color-ink-700) 16px 26px,
+      var(--color-paper-50) 26px 32px
+    );
   }
 }
 

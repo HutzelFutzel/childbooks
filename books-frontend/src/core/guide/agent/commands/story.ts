@@ -20,6 +20,7 @@ export const STORY_COMMANDS: CommandDef[] = [
   {
     id: "draftStory",
     area: "story",
+    motion: { kind: "review", part: "story" },
     suggest: false, // the story card and the opening flow start it
     summary:
       "Write the story from the facts and story details the guide has (guided books only). Before the first draft: the reader says to go ahead. Afterwards: only when they ask for a new or fresh story, not for changes to the current one.",
@@ -57,6 +58,7 @@ export const STORY_COMMANDS: CommandDef[] = [
   {
     id: "reviseStory",
     area: "story",
+    motion: { kind: "review", part: "story" },
     suggest: [
       // Someone was added after the story was written: the pages only draw people the words name.
       // It shows beside the people too, since that is where they were added.
@@ -124,6 +126,7 @@ export const STORY_COMMANDS: CommandDef[] = [
   {
     id: "finishStory",
     area: "story",
+    motion: { kind: "choice", part: "story" },
     suggest: false, // the "My story is ready" button covers it
     summary:
       "The reader's own story (one they wrote or pasted) is finished and they want to go on: 'that's the whole story', 'I'm done writing', 'my story is ready'. Not for a story the guide wrote.",
@@ -139,6 +142,7 @@ export const STORY_COMMANDS: CommandDef[] = [
   {
     id: "checkStory",
     area: "story",
+    motion: { kind: "none", why: "Advice only: the guide answers in the chat and the story stays as it is." },
     suggest: [{ id: "checkStory", group: "check", instant: true, relevant: whenStory, offer: unreadStoryOffer }],
     summary: "Check whether the story suits the reader's age: length, words and themes. Advice only; changes nothing.",
     args: [],

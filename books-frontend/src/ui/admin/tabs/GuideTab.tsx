@@ -402,7 +402,7 @@ function ConfidencePanel({
         and asks before <em>changing</em> something already decided unless it is at least{" "}
         <strong>{percent(extraction.thresholds.overwrite)}</strong> sure.
         {extraction.thresholds.overwrite < extraction.thresholds.readBack && (
-          <span className="font-semibold text-amber-700">
+          <span className="font-semibold text-accent-700">
             {" "}
             That ordering is unusual: it will change settled facts more readily than it mentions new ones.
           </span>

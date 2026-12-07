@@ -149,7 +149,7 @@ export function DockSparks({
           dockItem,
           "gap-0 px-2",
           open && dockItemOpen,
-          low && "bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-200 hover:bg-amber-100",
+          low && "bg-accent-50 text-accent-800 ring-1 ring-inset ring-accent-200 hover:bg-accent-100",
         )}
       >
         <span className="sr-only">{loading ? "Sparks" : `Sparks balance: ${balance.toLocaleString()}`}</span>
@@ -158,7 +158,7 @@ export function DockSparks({
           aria-hidden
           className={cn(
             "size-4 shrink-0 transition-colors duration-300",
-            low ? "text-amber-600" : "text-magic-500",
+            low ? "text-accent-600" : "text-magic-500",
             glint > 0 && "animate-glint",
           )}
         />

@@ -30,8 +30,8 @@ export function RevealText({ text, at, className }: { text: string; at: number; 
     const each = Math.min(PER_WORD_S, MAX_TOTAL_S / Math.max(1, targets.length));
     const tween = gsap.fromTo(
       targets,
-      { opacity: 0, y: 3, filter: "blur(2px)" },
-      { opacity: 1, y: 0, filter: "blur(0px)", duration: DURATION.base, ease: GSAP_EASE, stagger: each, clearProps: "all" },
+      { opacity: 0, y: 3 },
+      { opacity: 1, y: 0, duration: DURATION.base, ease: GSAP_EASE, stagger: each, clearProps: "all" },
     );
     return () => {
       tween.kill();

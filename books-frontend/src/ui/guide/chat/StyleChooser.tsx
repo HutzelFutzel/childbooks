@@ -29,6 +29,7 @@ import { cn } from "../../lib/cn";
 import { Flip, gsap, Observer, prefersReducedMotion, useGSAP } from "../../lib/gsap";
 import { useStylePreviewUrls, useStyleStrip } from "../../hooks/useStylePreviews";
 import { useGuideT } from "../intl";
+import { DURATION, GSAP_EASE, GSAP_EASE_TRAVEL } from "../motion";
 import { WELL_FIELD_CLASS, WellButton } from "./wellKit";
 
 /** The most pictures the preview shows of one look. */
@@ -138,7 +139,7 @@ export function StyleChooser({
       return;
     }
     if (!stage.current || prefersReducedMotion()) return;
-    gsap.fromTo(stage.current, { x: -dir * 14 }, { x: 0, duration: 0.7, ease: "elastic.out(1, 0.55)", overwrite: true });
+    gsap.fromTo(stage.current, { x: -dir * 14 }, { x: 0, duration: DURATION.slow, ease: GSAP_EASE, overwrite: true });
   });
 
   // A swipe across the preview (touch only) moves to the next or previous look.
@@ -215,10 +216,10 @@ export function StyleChooser({
     if (!state || !strip.current) return;
     Flip.from(state, {
       targets: strip.current.querySelectorAll("[data-style-thumb]"),
-      duration: 0.45,
-      ease: "power3.inOut",
+      duration: DURATION.slow,
+      ease: GSAP_EASE_TRAVEL,
       scale: false,
-      onEnter: (els) => gsap.fromTo(els, { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: 0.3, ease: "power3.out" }),
+      onEnter: (els) => gsap.fromTo(els, { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: DURATION.base, ease: GSAP_EASE }),
     });
   }, [shown]);
 
@@ -340,7 +341,7 @@ function Sheet({ entry, onGone }: { entry: SheetEntry; onGone: () => void }) {
       const el = root.current;
       if (!el || enter.kind === "none" || prefersReducedMotion()) return;
       if (enter.kind === "slide") {
-        gsap.from(el, { xPercent: 9 * enter.dir, opacity: 0, duration: 0.55, ease: "power3.out" });
+        gsap.from(el, { xPercent: 9 * enter.dir, opacity: 0, duration: DURATION.slow, ease: GSAP_EASE });
         return;
       }
       const [main, ...rest] = gsap.utils.toArray<HTMLElement>("[data-slot]", el);
@@ -352,11 +353,11 @@ function Sheet({ entry, onGone }: { entry: SheetEntry; onGone: () => void }) {
           y: enter.from.top - to.top,
           scale: enter.from.width / to.width,
           transformOrigin: "0 0",
-          duration: 0.65,
-          ease: "power3.out",
+          duration: DURATION.travel,
+          ease: GSAP_EASE,
         });
       }
-      gsap.from(rest, { opacity: 0, y: 12, scale: 0.94, duration: 0.55, ease: "power3.out", stagger: 0.07, delay: 0.14 });
+      gsap.from(rest, { opacity: 0, y: 12, scale: 0.94, duration: DURATION.slow, ease: GSAP_EASE, stagger: 0.07, delay: 0.14 });
     },
     { scope: root },
   );
@@ -373,8 +374,8 @@ function Sheet({ entry, onGone }: { entry: SheetEntry; onGone: () => void }) {
       gsap.to(el, {
         opacity: 0,
         scale: 0.985,
-        duration: 0.35,
-        ease: "power2.out",
+        duration: DURATION.base,
+        ease: GSAP_EASE,
         overwrite: "auto",
         onComplete: () => goneRef.current(),
       });
@@ -431,7 +432,7 @@ function Caption({ style }: { style: ArtStyleDefinition }) {
   useGSAP(
     () => {
       if (!root.current || prefersReducedMotion()) return;
-      gsap.from(root.current, { opacity: 0, y: 5, duration: 0.4, ease: "power2.out" });
+      gsap.from(root.current, { opacity: 0, y: 5, duration: DURATION.slow, ease: GSAP_EASE });
     },
     { scope: root },
   );
@@ -503,7 +504,7 @@ function Thumb({
         className={cn(
           "block aspect-4/3 overflow-hidden rounded-md bg-ink-100 shadow-[0_1px_2px_rgb(20_22_58/0.08),0_6px_14px_-8px_rgb(20_22_58/0.35)] transition duration-300 ease-out",
           current
-            ? "ring-2 ring-magic-500 ring-offset-2 ring-offset-[#fffdf8]"
+            ? "ring-2 ring-magic-500 ring-offset-2 ring-offset-paper-50"
             : "ring-2 ring-white group-hover:-translate-y-0.5 group-hover:ring-magic-200",
           "group-focus-visible:ring-magic-400",
           (!image || broken) && "bg-linear-to-br",

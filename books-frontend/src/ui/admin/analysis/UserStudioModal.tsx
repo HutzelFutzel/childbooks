@@ -30,10 +30,10 @@ const KIND_LABEL: Record<StudioTimelineKind, string> = {
 const KIND_TONE: Record<StudioTimelineKind, string> = {
   signup: "bg-ink-100 text-ink-600",
   login: "bg-ink-100 text-ink-600",
-  milestone: "bg-emerald-50 text-emerald-700",
+  milestone: "bg-success-50 text-success-700",
   turn: "bg-brand-50 text-brand-700",
-  event: "bg-sky-50 text-sky-700",
-  run: "bg-violet-50 text-violet-700",
+  event: "bg-info-50 text-info-700",
+  run: "bg-magic-50 text-magic-700",
 };
 
 const FILTERS: { id: "all" | StudioTimelineKind | "flagged"; label: string }[] = [
@@ -126,7 +126,7 @@ export function UserStudioModal({ uid, onClose }: { uid: string | null; onClose:
           <Loader2 className="size-6 animate-spin" />
         </div>
       ) : error && !report ? (
-        <p className="py-10 text-center text-sm text-red-600">{error}</p>
+        <p className="py-10 text-center text-sm text-danger-600">{error}</p>
       ) : !report ? null : (
         <div className="space-y-5">
           <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -135,12 +135,12 @@ export function UserStudioModal({ uid, onClose }: { uid: string | null; onClose:
               {describeFlowArm(report.arm)}
             </span>
             {report.excluded && (
-              <span className="rounded-full bg-amber-50 px-2 py-0.5 font-medium text-amber-700 ring-1 ring-inset ring-amber-100">
+              <span className="rounded-full bg-accent-50 px-2 py-0.5 font-medium text-accent-700 ring-1 ring-inset ring-accent-100">
                 On the exclusion list — not counted in dashboards
               </span>
             )}
             {report.truncated && (
-              <span className="inline-flex items-center gap-1 text-amber-600">
+              <span className="inline-flex items-center gap-1 text-accent-600">
                 <AlertTriangle className="size-3" />
                 Heavy account: showing the newest records, so counts are a lower bound.
               </span>
@@ -319,7 +319,7 @@ function TimelineRow({
       <div className="min-w-0 flex-1">
         <div
           className={
-            entry.flag === "bad" ? "font-medium text-red-600" : entry.flag === "warn" ? "font-medium text-amber-700" : "text-ink-800"
+            entry.flag === "bad" ? "font-medium text-danger-600" : entry.flag === "warn" ? "font-medium text-accent-700" : "text-ink-800"
           }
         >
           {entry.label}
@@ -349,7 +349,7 @@ function Tile({
     <div className="rounded-xl bg-ink-50/60 p-3 ring-1 ring-inset ring-ink-100" title={title}>
       <div className="text-[11px] uppercase tracking-wide text-ink-400">{label}</div>
       <div
-        className={`mt-0.5 text-lg font-semibold tabular-nums ${tone === "warn" ? "text-amber-600" : "text-ink-900"}`}
+        className={`mt-0.5 text-lg font-semibold tabular-nums ${tone === "warn" ? "text-accent-600" : "text-ink-900"}`}
       >
         {value}
       </div>

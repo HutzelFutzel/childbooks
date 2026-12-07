@@ -104,9 +104,9 @@ function StatCard({
       className={cn(
         "rounded-xl px-3.5 py-3 ring-1 ring-inset",
         tone === "good"
-          ? "bg-emerald-50 ring-emerald-100"
+          ? "bg-success-50 ring-success-100"
           : tone === "warn"
-            ? "bg-amber-50 ring-amber-100"
+            ? "bg-accent-50 ring-accent-100"
             : "bg-white ring-ink-100",
       )}
     >
@@ -114,7 +114,7 @@ function StatCard({
       <p
         className={cn(
           "mt-0.5 text-xl font-semibold tabular-nums",
-          tone === "good" ? "text-emerald-800" : tone === "warn" ? "text-amber-800" : "text-ink-800",
+          tone === "good" ? "text-success-800" : tone === "warn" ? "text-accent-800" : "text-ink-800",
         )}
       >
         {value}
@@ -229,14 +229,14 @@ export function QrCodesAnalysis() {
       </div>
 
       {error && (
-        <div className="flex items-center gap-2 rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700 ring-1 ring-rose-100">
+        <div className="flex items-center gap-2 rounded-xl bg-danger-50 px-4 py-3 text-sm text-danger-700 ring-1 ring-danger-100">
           <AlertTriangle className="size-4 shrink-0" />
           {error}
         </div>
       )}
 
       {report && Object.values(report.capped).some(Boolean) && (
-        <div className="flex items-start gap-2 rounded-xl bg-amber-50 px-4 py-3 text-xs leading-relaxed text-amber-800 ring-1 ring-amber-100">
+        <div className="flex items-start gap-2 rounded-xl bg-accent-50 px-4 py-3 text-xs leading-relaxed text-accent-800 ring-1 ring-accent-100">
           <AlertTriangle className="mt-0.5 size-4 shrink-0" />
           One or more attribution collections reached the defensive read cap. Scan totals remain exact; identified
           accounts, grants, or redemptions are lower bounds. Narrowing the date window only reduces the redemption
@@ -520,7 +520,7 @@ function HealthRow({
       <span
         className={cn(
           "rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums",
-          ok ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700",
+          ok ? "bg-success-50 text-success-700" : "bg-accent-50 text-accent-700",
         )}
       >
         {fmtNumber(value)}
@@ -624,7 +624,7 @@ function CodeTable({
                             className={cn(
                               "rounded-full px-2 py-0.5 text-[10px] font-medium",
                               coupon.status === "active"
-                                ? "bg-emerald-50 text-emerald-700"
+                                ? "bg-success-50 text-success-700"
                                 : "bg-ink-100 text-ink-500",
                             )}
                           >
@@ -633,7 +633,7 @@ function CodeTable({
                         ))}
                       </div>
                     ) : (
-                      <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-700">
+                      <span className="rounded-full bg-accent-50 px-2 py-0.5 text-[10px] font-medium text-accent-700">
                         None
                       </span>
                     )}

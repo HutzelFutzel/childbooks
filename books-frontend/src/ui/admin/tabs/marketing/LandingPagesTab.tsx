@@ -434,7 +434,7 @@ export function LandingPagesTab() {
                           <button
                             type="button"
                             onClick={() => void changeStatus(page, "retired")}
-                            className="rounded-lg px-2 py-1 text-[11px] font-medium text-amber-700 transition hover:bg-amber-50"
+                            className="rounded-lg px-2 py-1 text-[11px] font-medium text-accent-700 transition hover:bg-accent-50"
                           >
                             Retire
                           </button>
@@ -443,7 +443,7 @@ export function LandingPagesTab() {
                           <button
                             type="button"
                             onClick={() => void changeStatus(page, "published")}
-                            className="rounded-lg px-2 py-1 text-[11px] font-medium text-emerald-700 transition hover:bg-emerald-50"
+                            className="rounded-lg px-2 py-1 text-[11px] font-medium text-success-700 transition hover:bg-success-50"
                           >
                             Republish
                           </button>
@@ -533,9 +533,9 @@ function StatCell({ value, thClass = "" }: { value?: number; thClass?: string })
 function StatusPill({ status }: { status: LandingStatus }) {
   const tone =
     status === "published"
-      ? "bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200"
+      ? "bg-success-50 text-success-700 ring-1 ring-inset ring-success-200"
       : status === "retired"
-        ? "bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-200"
+        ? "bg-accent-50 text-accent-700 ring-1 ring-inset ring-accent-200"
         : "bg-ink-100 text-ink-500";
   return (
     <span className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${tone}`}>
@@ -696,7 +696,7 @@ function PageEditor({
           All pages
         </Button>
         <div className="flex flex-wrap items-center gap-2">
-          {dirty && <span className="text-xs text-amber-700">Unsaved changes</span>}
+          {dirty && <span className="text-xs text-accent-700">Unsaved changes</span>}
           {!isNew && (
             <Button
               variant="ghost"
@@ -725,7 +725,7 @@ function PageEditor({
       <p className="-mt-2 text-right text-xs text-ink-500">
         {STATUS_HINT[draft.status]}
         {draft.status !== savedStatus && (
-          <span className="ml-1 font-medium text-amber-700">Takes effect when you save.</span>
+          <span className="ml-1 font-medium text-accent-700">Takes effect when you save.</span>
         )}
       </p>
 
@@ -854,7 +854,7 @@ function PageEditor({
                         {l.englishName}
                         <StatusPill status={sibling.status} />
                         {siblingStale && (
-                          <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700 ring-1 ring-inset ring-amber-200">
+                          <span className="rounded-full bg-accent-50 px-2 py-0.5 text-[11px] font-semibold text-accent-700 ring-1 ring-inset ring-accent-200">
                             Out of date
                           </span>
                         )}
@@ -1251,8 +1251,8 @@ function StatusSwitch({
 }) {
   const active: Record<LandingStatus, string> = {
     draft: "bg-ink-600 text-white",
-    published: "bg-emerald-600 text-white",
-    retired: "bg-amber-500 text-white",
+    published: "bg-success-600 text-white",
+    retired: "bg-accent-500 text-white",
   };
   return (
     <div
@@ -1314,8 +1314,8 @@ function IconButton({
 function Notice({ tone, children }: { tone: "amber" | "red"; children: React.ReactNode }) {
   const cls =
     tone === "red"
-      ? "bg-red-50 text-red-700 ring-red-200"
-      : "bg-amber-50 text-amber-800 ring-amber-200";
+      ? "bg-danger-50 text-danger-700 ring-danger-200"
+      : "bg-accent-50 text-accent-800 ring-accent-200";
   return (
     <div className={`flex items-start gap-2 rounded-xl px-3 py-2.5 text-xs ring-1 ring-inset ${cls}`}>
       <AlertTriangle className="mt-px size-3.5 shrink-0" />

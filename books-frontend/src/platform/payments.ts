@@ -22,6 +22,7 @@ import type {
 } from "../core/fulfillment/types";
 import type { VariantSelection } from "../core/config/variants";
 import type { DigitalQuoteView, PrintQuoteView } from "../core/billing/printQuote";
+import type { DigitalWaiverInput } from "../core/config/consumerLaw";
 
 export type PaymentStatus =
   | "pending"
@@ -45,7 +46,12 @@ export interface UserPaymentRecord {
   currency: string;
   description: string;
   items: { label: string; amount: number; quantity: number }[];
+  /** Stripe's card receipt. Only shown for payments made before invoices existed. */
   receiptUrl: string | null;
+  /** The number of our invoice for this sale, once issued (it is issued on first download). */
+  invoiceNumber: string | null;
+  /** Credit notes issued against that invoice (refunds, corrections). */
+  creditNoteNumbers: string[];
   refundedAmount: number;
   orderId: string | null;
   /** Print orders only; null for every other kind of purchase. */
@@ -62,6 +68,10 @@ export interface UserPaymentRecord {
   printPrepProgress: PrintPrepProgress | null;
   /** An admin's test order: nothing was charged and nothing goes to the printer. */
   testOrder: boolean;
+  /** § 356(5) BGB consent to immediate delivery, when given at checkout (ebooks). */
+  digitalWaiver: { accepted: boolean; acceptedAt: number } | null;
+  /** Set once the buyer withdrew from the contract (§ 356a BGB). */
+  withdrawal: { requestedAt: number; declarationId: string; refunded: boolean } | null;
   createdAt: number | null;
   updatedAt: number | null;
 }
@@ -131,7 +141,9 @@ async function checkoutError(res: Response, fallback: string): Promise<Error> {
   } catch {
     /* keep the fallback */
   }
-  return code === "price_changed" ? new CheckoutPriceChangedError(message) : new Error(message);
+  if (code === "price_changed") return new CheckoutPriceChangedError(message);
+  // Other codes (e.g. `waiver_required`) ride along for callers that branch on them.
+  return Object.assign(new Error(message), code ? { code } : {});
 }
 
 export interface CheckoutInput {
@@ -400,6 +412,8 @@ export async function startEbookCheckout(input: {
   quoteId?: string;
   /** The code that quote applied. */
   couponCode?: string;
+  /** § 356(5) BGB consent to immediate delivery, when the buyer gave it. */
+  digitalWaiver?: DigitalWaiverInput;
 }): Promise<{ url: string } | { granted: true }> {
   const res = await backendFetch("/checkout/ebook", {
     method: "POST",
@@ -411,6 +425,7 @@ export async function startEbookCheckout(input: {
       fingerprint: input.fingerprint,
       quoteId: input.quoteId,
       couponCode: input.couponCode,
+      digitalWaiver: input.digitalWaiver,
     }),
   });
   if (!res.ok) throw await checkoutError(res, "We couldn't start the ebook checkout.");
@@ -628,11 +643,23 @@ function mapPayment(id: string, d: Record<string, unknown>): UserPaymentRecord {
     printPrepState: mapPrintPrepState(kind, d.printPrep),
     printPrepProgress: mapPrintPrepProgress(kind, d.printPrep),
     testOrder: d.testOrder === true,
+    digitalWaiver:
+      d.digitalWaiver && typeof d.digitalWaiver === "object"
+        ? (d.digitalWaiver as { accepted: boolean; acceptedAt: number })
+        : null,
+    withdrawal:
+      d.withdrawal && typeof d.withdrawal === "object"
+        ? (d.withdrawal as { requestedAt: number; declarationId: string; refunded: boolean })
+        : null,
     amount: typeof d.amount === "number" ? d.amount : 0,
     currency: typeof d.currency === "string" ? d.currency : "USD",
     description: typeof d.description === "string" ? d.description : "",
     items,
     receiptUrl: typeof d.receiptUrl === "string" ? d.receiptUrl : null,
+    invoiceNumber: typeof d.invoiceNumber === "string" ? d.invoiceNumber : null,
+    creditNoteNumbers: Array.isArray(d.creditNoteNumbers)
+      ? (d.creditNoteNumbers as unknown[]).filter((x): x is string => typeof x === "string")
+      : [],
     refundedAmount: typeof d.refundedAmount === "number" ? d.refundedAmount : 0,
     orderId: typeof d.orderId === "string" ? d.orderId : null,
     createdAt: toMs(d.createdAt),

@@ -16,6 +16,7 @@ import { gsap } from "../../lib/gsap";
 import { cn } from "../../lib/cn";
 import { GuideCharacter } from "./GuideCharacter";
 import { useGuideT } from "../intl";
+import { DURATION, GSAP_EASE, GSAP_EASE_TRAVEL } from "../motion";
 
 const CHAPTERS = [
   { phase: "intake", key: "chapterIntake" },
@@ -88,13 +89,13 @@ export function JourneyStrip({
       const from = Number(gsap.getProperty(guide, "x")) || 0;
       const hops = Math.max(2, Math.round(Math.abs(x - from) / 40));
       const tl = gsap.timeline();
-      tl.to(guide, { x, duration: 0.18 * hops + 0.2, ease: "power1.inOut" }, 0)
+      tl.to(guide, { x, duration: DURATION.fast * (hops + 1), ease: GSAP_EASE_TRAVEL }, 0)
         .to(
           guide,
-          { y: -5, duration: 0.09, ease: "power1.out", yoyo: true, repeat: hops * 2 - 1 },
+          { y: -5, duration: DURATION.fast * 0.5, ease: GSAP_EASE, yoyo: true, repeat: hops * 2 - 1 },
           0,
         )
-        .to(fill.current, { width, duration: 0.18 * hops + 0.3, ease: "power2.inOut" }, 0);
+        .to(fill.current, { width, duration: DURATION.fast * hops + DURATION.base, ease: GSAP_EASE_TRAVEL }, 0);
     };
     place(placed.current);
     placed.current = true;
@@ -115,7 +116,7 @@ export function JourneyStrip({
         <span
           ref={fill}
           aria-hidden
-          className="absolute top-[5px] left-[10%] h-0.5 max-w-[80%] rounded-full bg-linear-to-r from-amber-300 to-magic-400"
+          className="absolute top-[5px] left-[10%] h-0.5 max-w-[80%] rounded-full bg-linear-to-r from-accent-300 to-magic-400"
           style={{ width: 0 }}
         />
         {CHAPTERS.map((chapter, index) => {
@@ -134,7 +135,7 @@ export function JourneyStrip({
                 aria-hidden
                 className={cn(
                   "relative z-[1] flex size-3 items-center justify-center rounded-full transition-colors duration-500",
-                  done && "bg-amber-400 text-white",
+                  done && "bg-accent-400 text-white",
                   now && "bg-white ring-2 ring-magic-500",
                   !done && !now && "bg-white ring-1 ring-ink-900/15",
                 )}

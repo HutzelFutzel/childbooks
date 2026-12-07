@@ -15,6 +15,7 @@ import { FileText, Sparkles, TextQuote, TriangleAlert, X } from "lucide-react";
 import { markExcerpt } from "../../../../core/story/storyMark";
 import { cn } from "../../../lib/cn";
 import { useGuideT } from "../../intl";
+import { exitFast, layoutMove, moveBase } from "../../motion";
 import { NoteCard } from "./NoteCard";
 import type { PolishReason } from "../../../../core/pipeline/storyDraft";
 
@@ -25,8 +26,6 @@ export type RailHeadState =
   | { kind: "revising"; instruction: string }
   | { kind: "review"; instruction: string; left: number; total: number; paused: boolean; onResume: () => void }
   | { kind: "error"; message: string; onDismiss: () => void };
-
-const EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
 export function RailHead({ state, compact = false }: { state: RailHeadState; compact?: boolean }) {
   const t = useGuideT("storyEditor");
@@ -99,7 +98,7 @@ export function RailHead({ state, compact = false }: { state: RailHeadState; com
   return (
     <div
       className={cn(
-        "relative shrink-0 overflow-hidden border-b border-[#efe7db] bg-[#fffdf9]",
+        "relative shrink-0 overflow-hidden border-b border-paper-300 bg-paper-50",
         compact ? "h-12 px-4" : "h-16 px-4",
       )}
     >
@@ -107,8 +106,8 @@ export function RailHead({ state, compact = false }: { state: RailHeadState; com
         <motion.div
           key={key}
           initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0, transition: { duration: 0.35, ease: EASE } }}
-          exit={{ opacity: 0, y: -10, transition: { duration: 0.2, ease: "easeIn" } }}
+          animate={{ opacity: 1, y: 0, transition: moveBase }}
+          exit={{ opacity: 0, y: -10, transition: exitFast }}
           className="flex h-full items-center gap-2.5"
           aria-live="polite"
         >
@@ -118,7 +117,7 @@ export function RailHead({ state, compact = false }: { state: RailHeadState; com
               compact ? "size-7" : "size-[30px]",
               tone === "plain" && "bg-ink-50 text-ink-500",
               tone === "magic" && "bg-linear-to-br from-magic-100 to-magic-50 text-magic-700",
-              tone === "warn" && "bg-amber-50 text-amber-700",
+              tone === "warn" && "bg-accent-50 text-accent-700",
             )}
           >
             {icon}
@@ -184,13 +183,13 @@ export function LengthNote({ words, min, max, band }: { words: number; min: numb
       <p className="mt-1 text-[12.5px] leading-snug text-ink-500">{text}</p>
       <div className="relative mt-3 h-1.5 rounded-full bg-ink-100">
         <span
-          className="absolute inset-y-0 rounded-full bg-emerald-600/20"
+          className="absolute inset-y-0 rounded-full bg-success-600/20"
           style={{ left: `${(min / cap) * 100}%`, width: `${((max - min) / cap) * 100}%` }}
         />
         <motion.span
-          className="absolute -top-[3px] -ml-1.5 size-3 rounded-full bg-emerald-600 shadow-[0_0_0_3px_#fff]"
+          className="absolute -top-[3px] -ml-1.5 size-3 rounded-full bg-success-600 shadow-[0_0_0_3px_#fff]"
           animate={{ left: `${Math.min(words / cap, 1) * 100}%` }}
-          transition={{ type: "tween", duration: 0.5, ease: EASE }}
+          transition={layoutMove}
         />
       </div>
       <div className="mt-2 flex justify-between text-[11px] tabular-nums text-ink-400">

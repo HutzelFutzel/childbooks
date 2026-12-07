@@ -63,7 +63,7 @@ function KindChecks({
             className={cn(
               "rounded-full px-2.5 py-1 text-[11px] font-medium ring-1 ring-inset transition-colors",
               on
-                ? "bg-emerald-50 text-emerald-700 ring-emerald-200"
+                ? "bg-success-50 text-success-700 ring-success-200"
                 : "bg-white text-ink-400 ring-ink-200 hover:text-ink-600",
               disabled && "cursor-not-allowed opacity-50",
             )}
@@ -81,9 +81,9 @@ function CheckLine({ ok, label, hint }: { ok: boolean; label: string; hint?: str
   return (
     <div className="flex items-start gap-2">
       {ok ? (
-        <Check className="mt-0.5 size-3.5 shrink-0 text-emerald-600" />
+        <Check className="mt-0.5 size-3.5 shrink-0 text-success-600" />
       ) : (
-        <X className="mt-0.5 size-3.5 shrink-0 text-rose-500" />
+        <X className="mt-0.5 size-3.5 shrink-0 text-danger-500" />
       )}
       <div className="min-w-0">
         <div className={cn("text-xs font-medium", ok ? "text-ink-700" : "text-ink-500")}>{label}</div>
@@ -320,7 +320,7 @@ export function AffiliatesTab() {
                     disabled={readOnly}
                   />
                   {kinds.length === 0 && (
-                    <p className="text-[11px] text-amber-700">
+                    <p className="text-[11px] text-accent-700">
                       Nothing selected — affiliates in this campaign earn nothing.
                     </p>
                   )}
@@ -331,7 +331,7 @@ export function AffiliatesTab() {
         )}
 
         {orphanScopes.length > 0 && (
-          <div className="flex gap-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-[11px] leading-relaxed text-amber-800">
+          <div className="flex gap-2 rounded-lg border border-accent-200 bg-accent-50 px-2.5 py-2 text-[11px] leading-relaxed text-accent-800">
             <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
             <div>
               {orphanScopes.length} scoped campaign(s) no longer exist in Rewardful (
@@ -394,7 +394,7 @@ export function AffiliatesTab() {
             {busy && <Loader2 className="size-3.5 animate-spin" />}
             Save affiliate program
           </Button>
-          {dirty && <span className="text-[11px] text-amber-700">Unsaved changes</span>}
+          {dirty && <span className="text-[11px] text-accent-700">Unsaved changes</span>}
         </div>
       )}
     </div>

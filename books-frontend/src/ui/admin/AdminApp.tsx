@@ -53,7 +53,7 @@ function StartupStep({ label, state }: { label: string; state: "done" | "active"
       )}
     >
       {state === "done" ? (
-        <CheckCircle2 className="size-4 text-emerald-500" />
+        <CheckCircle2 className="size-4 text-success-500" />
       ) : state === "active" ? (
         <Loader2 className="size-4 animate-spin text-brand-500" />
       ) : (
@@ -217,7 +217,7 @@ function BillingEnvBadge({ onOpenSystemHealth }: { onOpenSystemHealth: () => voi
       type="button"
       onClick={onOpenSystemHealth}
       title="Sandbox billing mode — click to manage in System health"
-      className="flex items-center gap-1.5 rounded-full bg-sky-100 px-2.5 py-1 text-xs font-semibold text-sky-700 transition-colors hover:bg-sky-200"
+      className="flex items-center gap-1.5 rounded-full bg-info-100 px-2.5 py-1 text-xs font-semibold text-info-700 transition-colors hover:bg-info-200"
     >
       <FlaskConical className="size-3.5" />
       <span className="hidden sm:inline">Sandbox</span>
@@ -445,7 +445,7 @@ export default function AdminApp() {
                 />
 
                 {viewAsUid && (
-                  <div className="mb-5 flex items-center justify-between gap-3 rounded-lg bg-amber-50 px-4 py-2.5 text-sm text-amber-800 ring-1 ring-amber-100">
+                  <div className="mb-5 flex items-center justify-between gap-3 rounded-lg bg-accent-50 px-4 py-2.5 text-sm text-accent-800 ring-1 ring-accent-100">
                     <span className="flex items-center gap-2">
                       <Eye className="size-4" />
                       Previewing as{" "}
@@ -526,7 +526,7 @@ export default function AdminApp() {
 function AccessDenied({ onLeave }: { onLeave: () => void }) {
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 text-center">
-      <span className="flex size-12 items-center justify-center rounded-2xl bg-amber-100 text-amber-600">
+      <span className="flex size-12 items-center justify-center rounded-2xl bg-accent-100 text-accent-600">
         <ShieldAlert className="size-6" />
       </span>
       <div>

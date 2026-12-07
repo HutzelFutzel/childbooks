@@ -2,14 +2,18 @@ import { create } from "zustand";
 import {
   createUserWithEmailAndPassword,
   EmailAuthProvider,
+  getRedirectResult,
   GoogleAuthProvider,
   linkWithCredential,
   linkWithPopup,
+  linkWithRedirect,
   onAuthStateChanged,
+  sendPasswordResetEmail,
   signInAnonymously,
   signInWithCredential,
   signInWithEmailAndPassword,
   signInWithPopup,
+  signInWithRedirect,
   signOut as firebaseSignOut,
   type Auth,
   type AuthError,
@@ -46,7 +50,15 @@ export interface SignupConsent {
   privacyVersion?: string;
 }
 
-async function requestWelcomeEmail(consent?: SignupConsent): Promise<void> {
+/**
+ * Fire-and-forget on purpose: the account already exists by the time this runs,
+ * so the sign-up dialog must not sit on a spinner while the mail goes out.
+ */
+function requestWelcomeEmail(consent?: SignupConsent): void {
+  void sendWelcomeEmail(consent);
+}
+
+async function sendWelcomeEmail(consent?: SignupConsent): Promise<void> {
   try {
     // Timezone is the signal that stops English-UI visitors in Germany being
     // stamped US. Locale is a language preference; the backend treats English
@@ -124,6 +136,113 @@ export async function ensureGuestSession(): Promise<boolean> {
   const auth = getFirebaseAuth();
   if (!auth.currentUser) await mintGuest(auth);
   return Boolean(auth.currentUser);
+}
+
+/**
+ * In-app browsers (Instagram, Facebook, TikTok, ...) embed a web view that
+ * Google refuses to sign in from ("disallowed_useragent"), popup or redirect
+ * alike. The dialog uses this to explain and offer email instead of letting the
+ * button fail.
+ */
+export function inAppBrowserName(): string | null {
+  if (typeof navigator === "undefined") return null;
+  const ua = navigator.userAgent;
+  if (/Instagram/i.test(ua)) return "Instagram";
+  if (/FBAN|FBAV|FB_IAB|FBIOS/i.test(ua)) return "Facebook";
+  if (/musical_ly|TikTok|Bytedance/i.test(ua)) return "TikTok";
+  if (/Snapchat/i.test(ua)) return "Snapchat";
+  if (/Pinterest/i.test(ua)) return "Pinterest";
+  if (/LinkedInApp/i.test(ua)) return "LinkedIn";
+  if (/\bLine\//i.test(ua)) return "LINE";
+  // Generic Android web view.
+  if (/Android/i.test(ua) && /\bwv\b/.test(ua)) return "this app";
+  return null;
+}
+
+/**
+ * Google via full-page redirect, for when the popup is blocked. What the
+ * popup flow keeps in memory survives the round trip in sessionStorage:
+ * the consent to record, and the guest's book list (on return the page
+ * starts fresh, before any books have loaded, so it couldn't be read then).
+ * No token is stored; the guest is still signed in on return and a fresh one
+ * is taken then. {@link completeGoogleRedirect} picks it up.
+ */
+const GOOGLE_REDIRECT_KEY = "cb.googleRedirect";
+
+interface PendingGoogleRedirect {
+  consent: SignupConsent | null;
+  guestProjects?: GuestMigration["projects"];
+}
+
+async function googleViaRedirect(
+  auth: Auth,
+  provider: GoogleAuthProvider,
+  consent: SignupConsent | undefined,
+): Promise<void> {
+  const current = auth.currentUser;
+  try {
+    const pending: PendingGoogleRedirect = { consent: consent ?? null };
+    if (current?.isAnonymous) {
+      const { useProjectsStore } = await import("./projectsStore");
+      pending.guestProjects = useProjectsStore.getState().projects.map((p) => ({ id: p.id, title: p.title }));
+    }
+    sessionStorage.setItem(GOOGLE_REDIRECT_KEY, JSON.stringify(pending));
+  } catch {
+    // Private mode without storage: the redirect still works, consent just isn't re-sent.
+  }
+  if (current?.isAnonymous) await linkWithRedirect(current, provider);
+  else await signInWithRedirect(auth, provider);
+  // The page is navigating away; never resolve, so the dialog keeps its spinner.
+  await new Promise<never>(() => undefined);
+}
+
+/**
+ * Finish a Google redirect started by {@link googleViaRedirect}, once, at
+ * startup. Mirrors the popup path: a linked guest gets the welcome email; an
+ * identity that already has an account signs into it and offers the guest's
+ * drafts for migration.
+ */
+async function completeGoogleRedirect(
+  auth: Auth,
+  set: (patch: Partial<AuthState>) => void,
+): Promise<void> {
+  let pending: PendingGoogleRedirect | null = null;
+  try {
+    const raw = sessionStorage.getItem(GOOGLE_REDIRECT_KEY);
+    if (!raw) return;
+    sessionStorage.removeItem(GOOGLE_REDIRECT_KEY);
+    pending = JSON.parse(raw) as PendingGoogleRedirect;
+  } catch {
+    return;
+  }
+  // Right after a page load `currentUser` is still null until Firebase has
+  // restored the persisted session; read it only once that has happened, or
+  // a returning guest is mistaken for nobody and their drafts aren't offered.
+  await auth.authStateReady();
+  const guestBefore = auth.currentUser?.isAnonymous ? auth.currentUser : null;
+  try {
+    const result = await getRedirectResult(auth);
+    if (!result) return;
+    set({ user: auth.currentUser, accessLevel: levelFor(auth.currentUser, true) });
+    requestWelcomeEmail(pending?.consent ?? undefined);
+  } catch (err) {
+    if (isIdentityCollision(err) && guestBefore) {
+      // The book list saved before leaving; the store hasn't loaded it yet.
+      const draft: GuestMigration = {
+        fromUid: guestBefore.uid,
+        guestToken: await guestBefore.getIdToken(),
+        projects: pending?.guestProjects ?? [],
+      };
+      const credential = GoogleAuthProvider.credentialFromError(err as AuthError);
+      if (credential) {
+        await signInWithCredential(auth, credential);
+        if (draft.projects.length > 0) set({ pendingMigration: draft });
+        return;
+      }
+    }
+    const { notify } = await import("../ui/lib/notify");
+    notify.error(authErrorMessage(err));
+  }
 }
 
 /** How the sign-in dialog ended — decides whether a pending re-auth resumes. */
@@ -222,6 +341,8 @@ interface AuthState {
   signUpEmail: (email: string, password: string, consent?: SignupConsent) => Promise<void>;
   signInGoogle: (consent?: SignupConsent) => Promise<void>;
   signInGuest: () => Promise<void>;
+  /** Email a password-reset link (Firebase's own reset flow). */
+  sendPasswordReset: (email: string) => Promise<void>;
   signOutUser: () => Promise<void>;
   /** Re-send the verification email to the current user. */
   resendVerification: () => Promise<void>;
@@ -288,6 +409,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       return;
     }
     set({ initialized: true });
+    void completeGoogleRedirect(auth, set).catch((err) =>
+      console.error("[auth] could not finish the Google redirect", err),
+    );
     onAuthStateChanged(auth, (user) => {
       const checkAdmin = Boolean(user && !user.isAnonymous);
       set({
@@ -352,7 +476,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({ user: auth.currentUser, accessLevel: levelFor(auth.currentUser, true) });
     // Send the branded welcome + verification email via the backend (which mints
     // the Firebase verification link) and record the signup consent. Fire-and-forget.
-    await requestWelcomeEmail(consent);
+    requestWelcomeEmail(consent);
   },
 
   async signInGoogle(consent) {
@@ -364,12 +488,15 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     // gets blocked — which feels like "I have to click twice."
     if (current?.isAnonymous) {
       try {
-        await linkWithPopup(current, provider);
+        await linkWithPopup(current, provider).catch(async (err) => {
+          if ((err as { code?: string })?.code !== "auth/popup-blocked") throw err;
+          await googleViaRedirect(auth, provider, consent);
+        });
         // Same uid → the listener may not fire; sync the derived level.
         set({ user: auth.currentUser, accessLevel: levelFor(auth.currentUser, true) });
         // New (Google-verified) account → send the plain welcome email + fire the
         // signup ping + record consent. Deduped server-side, so it goes out once.
-        await requestWelcomeEmail(consent);
+        requestWelcomeEmail(consent);
         return; // linked in place → same uid, drafts preserved, Google verified
       } catch (err) {
         if (!isIdentityCollision(err)) throw err;
@@ -389,14 +516,46 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         return;
       }
     }
-    await signInWithPopup(auth, provider);
+    try {
+      await signInWithPopup(auth, provider);
+    } catch (err) {
+      if ((err as { code?: string })?.code !== "auth/popup-blocked") throw err;
+      await googleViaRedirect(auth, provider, consent);
+    }
     // First-ever Google sign-in without a prior guest session: send the welcome
     // + fire the signup ping. Deduped server-side, so returning users are no-ops.
-    await requestWelcomeEmail(consent);
+    requestWelcomeEmail(consent);
   },
 
   async signInGuest() {
     await mintGuest(getFirebaseAuth());
+  },
+
+  async sendPasswordReset(email) {
+    // Our branded email first (links to our own /reset-password page). The
+    // backend answers the same for known and unknown addresses; it only says
+    // `delivered: false` when it could not send at all, and then Firebase's
+    // plain reset email is better than nothing.
+    let delivered = false;
+    try {
+      const res = await backendFetch("/password-reset", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      });
+      if (res.status === 429) {
+        throw Object.assign(new Error("rate limited"), { code: "auth/too-many-requests" });
+      }
+      if (res.status === 400) {
+        throw Object.assign(new Error("invalid email"), { code: "auth/invalid-email" });
+      }
+      if (res.ok) delivered = Boolean(((await res.json()) as { delivered?: boolean }).delivered);
+    } catch (err) {
+      const code = (err as { code?: string })?.code;
+      if (code === "auth/too-many-requests" || code === "auth/invalid-email") throw err;
+      // Network trouble with our backend: fall through to Firebase.
+    }
+    if (!delivered) await sendPasswordResetEmail(getFirebaseAuth(), email);
   },
 
   async signOutUser() {
@@ -475,11 +634,25 @@ export function whenAuthReady(timeoutMs = 6000): Promise<void> {
   });
 }
 
+/**
+ * Whether a real (non-guest) account is signed in.
+ *
+ * Use this instead of selecting `s.user` and reading `isAnonymous`: upgrading a
+ * guest LINKS the account in place, so Firebase mutates the same `User` object
+ * and a `s.user` selector never sees a change. The UI then keeps showing "Sign
+ * in" after a successful sign-up. This selector returns a primitive, which
+ * zustand re-evaluates on every store update.
+ */
+export function useIsSignedIn(): boolean {
+  return useAuthStore((s) => Boolean(s.user && !s.user.isAnonymous));
+}
+
 /** Map a Firebase auth error to a friendly message. */
 export function authErrorMessage(err: unknown): string {
   const code = (err as { code?: string })?.code ?? "";
   const map: Record<string, string> = {
     "auth/invalid-email": "That email address looks invalid.",
+    "auth/missing-email": "Enter your email address first.",
     "auth/missing-password": "Please enter a password.",
     "auth/weak-password": "Password should be at least 6 characters.",
     "auth/email-already-in-use": "An account with that email already exists. Please sign in instead.",
@@ -496,6 +669,8 @@ export function authErrorMessage(err: unknown): string {
     "auth/popup-closed-by-user": "Sign-in was canceled.",
     "auth/cancelled-popup-request": "Sign-in was canceled.",
     "auth/requires-recent-login": "Please sign in again to continue.",
+    "auth/expired-action-code": "This reset link has expired. Ask for a new one from the sign-in screen.",
+    "auth/invalid-action-code": "This reset link has already been used or is broken. Ask for a new one.",
     "auth/operation-not-allowed": "That sign-in method isn't enabled for this project.",
     "auth/internal-error": "Something went wrong. Please try again.",
   };

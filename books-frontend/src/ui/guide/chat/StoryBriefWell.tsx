@@ -7,7 +7,7 @@
  * is the one place to type. The card never has an input of its own.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, Check, ChevronDown, MessageSquareText, Moon, X } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, Moon, X } from "lucide-react";
 import { resolveStoryCraft } from "../../../core/config/storyCraft";
 import { offeredDetails } from "../../../core/guide/briefPolicy";
 import {
@@ -21,7 +21,7 @@ import type { Project } from "../../../core/types";
 import { useAppConfigStore } from "../../../state/appConfigStore";
 import { useChatStudio } from "../../../state/chatStudio";
 import { cn } from "../../lib/cn";
-import { WellButton, WellNote } from "./wellKit";
+import { WellButton, WellHint, WellNote } from "./wellKit";
 import { useGuideLabel, useGuideT } from "../intl";
 
 export function StoryBriefWell({
@@ -200,7 +200,7 @@ export function StoryBriefWell({
               "flex w-full items-center justify-between gap-3 rounded-2xl px-3 py-2.5 text-left transition duration-150 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-magic-400",
               activeToggle
                 ? "bg-magic-50/80 text-ink-900 ring-1 ring-magic-300"
-                : "bg-[#fbf8f2]/70 text-ink-700 ring-1 ring-inset ring-amber-900/8 hover:bg-white hover:ring-magic-200",
+                : "bg-paper-100/70 text-ink-700 ring-1 ring-inset ring-accent-900/8 hover:bg-white hover:ring-magic-200",
             )}
           >
             <span className="flex min-w-0 items-center gap-2.5">
@@ -237,14 +237,7 @@ export function StoryBriefWell({
         );
       })}
       {textOffered.length > 0 && (
-        <button
-          type="button"
-          onClick={focusComposer}
-          className="flex w-full items-center gap-2 rounded-xl border border-dashed border-ink-900/12 px-3 py-2 text-left text-xs leading-snug text-ink-500 transition hover:border-magic-300 hover:bg-magic-50/40 hover:text-ink-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-magic-400"
-        >
-          <MessageSquareText className="size-3.5 shrink-0 text-ink-400" aria-hidden />
-          <span>{t("typeBelowHint")}</span>
-        </button>
+        <WellHint onClick={focusComposer}>{t("typeBelowHint")}</WellHint>
       )}
 
       <div className="w-full border-t border-dashed border-ink-900/10 pt-3">
@@ -290,7 +283,7 @@ function DetailOptions({
   };
 
   return (
-    <div className="flex flex-col gap-2 rounded-xl bg-[#fbf8f2]/80 p-3 ring-1 ring-inset ring-amber-900/8">
+    <div className="flex flex-col gap-2 rounded-xl bg-paper-100/80 p-3 ring-1 ring-inset ring-accent-900/8">
       <div className="flex items-center justify-between gap-2 px-0.5">
         <span className="text-[10px] font-semibold tracking-[0.12em] text-ink-500 uppercase">
           {t(`fields.${id}`)}

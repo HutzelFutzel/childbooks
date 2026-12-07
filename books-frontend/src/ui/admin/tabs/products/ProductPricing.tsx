@@ -298,7 +298,7 @@ function VariantCostTable({ product }: { product: ProductDefinition }) {
                     {fmtMoney(total, product.cost.currency)}
                   </td>
                   <td className="py-1 text-ink-400">
-                    {rate != null ? "measured" : <span className="text-amber-600">base rate (not measured)</span>}
+                    {rate != null ? "measured" : <span className="text-accent-600">base rate (not measured)</span>}
                   </td>
                 </tr>
               );
@@ -461,11 +461,11 @@ function CalibrateCard({
             </p>
           )}
           {result.message && (
-            <p className={result.ok || result.throttled ? "text-amber-700" : "text-red-600"}>
+            <p className={result.ok || result.throttled ? "text-accent-700" : "text-danger-600"}>
               {result.message}
             </p>
           )}
-          {result.shippingMessage && <p className="text-amber-700">{result.shippingMessage}</p>}
+          {result.shippingMessage && <p className="text-accent-700">{result.shippingMessage}</p>}
         </div>
       )}
     </Section>
@@ -864,7 +864,7 @@ function MarginPlanner({
       </div>
 
       {suggestion.unreachable.length > 0 && (
-        <p className="text-[11px] text-amber-700">
+        <p className="text-[11px] text-accent-700">
           {suggestion.unreachable.join(", ")}: fees and tax leave less than {Math.min(target, cap)}% — those rows are
           unchanged.
         </p>
@@ -876,11 +876,11 @@ function MarginPlanner({
 function Pill({ label, value, tone }: { label: string; value: string; tone: "good" | "bad" | "warn" | "neutral" }) {
   const color =
     tone === "good"
-      ? "bg-emerald-50 text-emerald-700 ring-emerald-200"
+      ? "bg-success-50 text-success-700 ring-success-200"
       : tone === "bad"
-        ? "bg-red-50 text-red-700 ring-red-200"
+        ? "bg-danger-50 text-danger-700 ring-danger-200"
         : tone === "warn"
-          ? "bg-amber-50 text-amber-700 ring-amber-200"
+          ? "bg-accent-50 text-accent-700 ring-accent-200"
           : "bg-ink-100 text-ink-600 ring-ink-200";
   return (
     <span className={`rounded px-2 py-1 ring-1 ring-inset ${color}`}>
@@ -1039,7 +1039,7 @@ function MarginInfo({ product, settings }: { product: ProductDefinition; setting
 
       <div className="rounded-lg bg-white p-3 ring-1 ring-inset ring-ink-100">
         <div className="mb-2 flex items-center gap-2 text-[11px]">
-          <span className={live?.live ? "rounded bg-emerald-50 px-1.5 py-0.5 font-medium text-emerald-700" : "rounded bg-ink-100 px-1.5 py-0.5 text-ink-500"}>
+          <span className={live?.live ? "rounded bg-success-50 px-1.5 py-0.5 font-medium text-success-700" : "rounded bg-ink-100 px-1.5 py-0.5 text-ink-500"}>
             {live?.live ? "Live quote" : "Estimate"}
           </span>
           <span className="rounded bg-ink-100 px-1.5 py-0.5 text-ink-500">
@@ -1078,7 +1078,7 @@ function MarginInfo({ product, settings }: { product: ProductDefinition; setting
           </MetricGroup>
         </div>
         {shown.underwaterAtMaxDiscount && (
-          <div className="mt-2 flex items-center gap-1.5 rounded-md bg-red-50 px-2 py-1.5 text-[11px] font-medium text-red-700 ring-1 ring-inset ring-red-200">
+          <div className="mt-2 flex items-center gap-1.5 rounded-md bg-danger-50 px-2 py-1.5 text-[11px] font-medium text-danger-700 ring-1 ring-inset ring-danger-200">
             <AlertTriangle className="size-3.5" />
             The max discount ({shown.maxDiscountPct}%) exceeds break-even ({shown.breakEvenDiscountPct}%) — would sell at a loss in {cur}.
           </div>
@@ -1099,7 +1099,7 @@ function MetricGroup({ title, children }: { title: string; children: React.React
 
 function Metric({ label, value, muted, accent }: { label: string; value: string; muted?: boolean; accent?: "good" | "bad" | "warn" }) {
   const color =
-    accent === "good" ? "text-emerald-600" : accent === "bad" ? "text-red-600" : accent === "warn" ? "text-amber-600" : muted ? "text-ink-500" : "text-ink-800";
+    accent === "good" ? "text-success-600" : accent === "bad" ? "text-danger-600" : accent === "warn" ? "text-accent-600" : muted ? "text-ink-500" : "text-ink-800";
   return (
     <div className="flex items-center justify-between gap-2">
       <dt className="text-xs text-ink-500">{label}</dt>

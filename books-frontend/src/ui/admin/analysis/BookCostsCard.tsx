@@ -277,7 +277,7 @@ export function BookCostsCard() {
       </div>
 
       {error && (
-        <div className="flex items-center gap-2 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700 ring-1 ring-red-100">
+        <div className="flex items-center gap-2 rounded-xl bg-danger-50 px-4 py-3 text-sm text-danger-700 ring-1 ring-danger-100">
           <AlertTriangle className="size-4 shrink-0" />
           {error}
         </div>
@@ -361,7 +361,7 @@ function SampleLine({ r }: { r: BookCostReport }) {
       <span>
         <strong className="tabular-nums text-ink-900">{fmtNumber(r.books)}</strong> book{r.books === 1 ? "" : "s"} counted
         {short && (
-          <span className="text-amber-700">
+          <span className="text-accent-700">
             {" "}
             (you asked for {fmtNumber(r.quality.requested)}; that is all there is{q.range ? " in this window" : ""})
           </span>
@@ -400,7 +400,7 @@ function Big({
   return (
     <div className="rounded-2xl bg-white p-4 ring-1 ring-ink-100 shadow-soft" {...(hint ? { title: hint } : {})}>
       <div className="text-[11px] uppercase tracking-wide text-ink-400">{label}</div>
-      <div className={`mt-1 text-2xl font-semibold tabular-nums ${tone ? "text-red-600" : "text-ink-900"}`}>{value}</div>
+      <div className={`mt-1 text-2xl font-semibold tabular-nums ${tone ? "text-danger-600" : "text-ink-900"}`}>{value}</div>
       {sub && <div className="mt-0.5 text-[11px] text-ink-500">{sub}</div>}
     </div>
   );
@@ -607,7 +607,7 @@ function GrantPanel({ r }: { r: BookCostReport }) {
     <div className="rounded-2xl bg-white p-4 ring-1 ring-ink-100 shadow-soft">
       <h3 className="text-sm font-semibold text-ink-900">Sizing the free Sparks</h3>
       {!s.enabled && (
-        <p className="mt-1 text-xs text-amber-700">The Sparks economy is switched off right now; these figures are hypothetical.</p>
+        <p className="mt-1 text-xs text-accent-700">The Sparks economy is switched off right now; these figures are hypothetical.</p>
       )}
       <div className="mt-3 grid gap-3 lg:grid-cols-3">
         <div className="rounded-xl bg-ink-50 p-3">
@@ -634,7 +634,7 @@ function GrantPanel({ r }: { r: BookCostReport }) {
         </div>
       </div>
 
-      <div className="mt-3 flex items-start gap-2 rounded-xl bg-sky-50 px-3 py-2.5 text-xs text-sky-900 ring-1 ring-sky-100">
+      <div className="mt-3 flex items-start gap-2 rounded-xl bg-info-50 px-3 py-2.5 text-xs text-info-900 ring-1 ring-info-100">
         <Info className="mt-0.5 size-3.5 shrink-0" />
         <div className="space-y-1">
           <p>
@@ -674,7 +674,7 @@ function Notes({ r }: { r: BookCostReport }) {
     <div className="space-y-2">
       <div
         className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs ring-1 ${
-          q.componentsReconcile ? "bg-emerald-50 text-emerald-800 ring-emerald-100" : "bg-amber-50 text-amber-800 ring-amber-100"
+          q.componentsReconcile ? "bg-success-50 text-success-800 ring-success-100" : "bg-accent-50 text-accent-800 ring-accent-100"
         }`}
       >
         {q.componentsReconcile ? <CheckCircle2 className="size-4 shrink-0" /> : <AlertTriangle className="size-4 shrink-0" />}
@@ -686,7 +686,7 @@ function Notes({ r }: { r: BookCostReport }) {
         <ul className="space-y-1 rounded-xl bg-white px-4 py-3 text-xs text-ink-600 ring-1 ring-ink-100">
           {q.notes.map((n) => (
             <li key={n} className="flex gap-2">
-              <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-amber-500" />
+              <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-accent-500" />
               {n}
             </li>
           ))}

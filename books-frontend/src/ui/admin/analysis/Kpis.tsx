@@ -19,10 +19,10 @@ interface KpiDef {
 }
 
 const KPIS: KpiDef[] = [
-  { key: "newSignups", label: "New signups", icon: <UserPlus className="size-5" />, tone: "bg-emerald-50 text-emerald-600" },
-  { key: "logins", label: "Logins", icon: <LogIn className="size-5" />, tone: "bg-sky-50 text-sky-600", hint: "From the auth event log (forward-only)." },
-  { key: "activeUsers", label: "Active users", icon: <Activity className="size-5" />, tone: "bg-violet-50 text-violet-600" },
-  { key: "totalUsers", label: "Total accounts", icon: <Users className="size-5" />, tone: "bg-amber-50 text-amber-600", lifetime: true },
+  { key: "newSignups", label: "New signups", icon: <UserPlus className="size-5" />, tone: "bg-success-50 text-success-600" },
+  { key: "logins", label: "Logins", icon: <LogIn className="size-5" />, tone: "bg-info-50 text-info-600", hint: "From the auth event log (forward-only)." },
+  { key: "activeUsers", label: "Active users", icon: <Activity className="size-5" />, tone: "bg-magic-50 text-magic-600" },
+  { key: "totalUsers", label: "Total accounts", icon: <Users className="size-5" />, tone: "bg-accent-50 text-accent-600", lifetime: true },
   { key: "totalGuests", label: "Guests", icon: <UserCircle2 className="size-5" />, tone: "bg-ink-100 text-ink-500", lifetime: true },
 ];
 
@@ -81,7 +81,7 @@ function Delta({ pct }: { pct: number }) {
     <span
       className={cn(
         "inline-flex items-center gap-0.5 text-[11px] font-semibold tabular-nums",
-        up ? "text-emerald-600" : "text-rose-600",
+        up ? "text-success-600" : "text-danger-600",
       )}
     >
       {up ? <TrendingUp className="size-3" /> : <TrendingDown className="size-3" />}

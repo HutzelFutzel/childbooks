@@ -21,6 +21,7 @@ export const BOOK_COMMANDS: CommandDef[] = [
   {
     id: "chooseEntry",
     area: "path",
+    motion: { kind: "choice", part: "setup" },
     suggest: [{ id: "writeMyself", instant: true, beforeBook: true, relevant: whenCanWriteMyself }],
     summary:
       "The reader chooses how the story gets written: 'guided' (the guide asks and writes it) or 'own' (they write or paste it). Only before a story exists.",
@@ -39,6 +40,7 @@ export const BOOK_COMMANDS: CommandDef[] = [
   {
     id: "setTitle",
     area: "book",
+    motion: { kind: "words", part: "title" },
     suggest: [{ id: "changeTitle", group: "book", views: ["story", "pages"], relevant: whenStory }],
     summary: "Change the book's title.",
     args: [{ name: "title", kind: "text", required: true, hint: "the new title, exactly as the reader wrote it" }],
@@ -59,6 +61,7 @@ export const BOOK_COMMANDS: CommandDef[] = [
   {
     id: "setSubtitle",
     area: "book",
+    motion: { kind: "words", part: "subtitle" },
     suggest: [{ id: "changeSubtitle", relevant: whenStory }],
     summary:
       "Change or clear the subtitle on the cover. Also when the guide asked about the cover and the reader picks or writes a subtitle, or says they want none.",
@@ -81,6 +84,7 @@ export const BOOK_COMMANDS: CommandDef[] = [
   {
     id: "setAuthor",
     area: "book",
+    motion: { kind: "words", part: "author" },
     suggest: [{ id: "changeAuthor", relevant: whenStory }],
     summary:
       "Set or clear the author name printed on the cover. Also when the guide asked about the cover and the reader names who the book is from, or says they want no author.",
@@ -110,6 +114,7 @@ export const BOOK_COMMANDS: CommandDef[] = [
   {
     id: "confirmCoverWords",
     area: "book",
+    motion: { kind: "choice", part: "coverWords" },
     suggest: false, // the cover words card has the button
     summary:
       "The reader is happy with the words on the cover as the cover card shows them (title, subtitle, author) — 'looks good', 'perfect', 'keep it like that' after the guide asked about the cover.",
@@ -125,6 +130,7 @@ export const BOOK_COMMANDS: CommandDef[] = [
   {
     id: "changeCoverWords",
     area: "book",
+    motion: { kind: "choice", part: "coverWords" },
     suggest: [{ id: "changeCoverWords", relevant: whenStory }],
     summary:
       "The reader wants to look at the cover's words again after settling them: the guide shows the cover card with its subtitle and author ideas once more.",
@@ -144,6 +150,7 @@ export const BOOK_COMMANDS: CommandDef[] = [
   {
     id: "setBookLanguage",
     area: "book",
+    motion: { kind: "review", part: "story" },
     suggest: [{ id: "changeLanguage", views: ["story"], relevant: whenLanguageOpen }],
     summary:
       "Change the language the STORY is written in (not the chat). Only when the reader explicitly asks for the book or story in another language. Once the story is written it is translated, with the same people, plot and tone.",
@@ -196,6 +203,7 @@ export const BOOK_COMMANDS: CommandDef[] = [
   {
     id: "decideHardcover",
     area: "book",
+    motion: { kind: "choice", part: "setup" },
     suggest: false, // the hardcover card asks it when it matters
     summary:
       "Answer the hardcover question for a short story: 'spread' it over more pages, 'keep' it short (softcover), or accept 'thin' pages.",
@@ -217,6 +225,7 @@ export const BOOK_COMMANDS: CommandDef[] = [
   {
     id: "changeBookSetup",
     area: "book",
+    motion: { kind: "choice", part: "setup" },
     suggest: [{ id: "changeSize", relevant: whenBookSetUp }],
     summary:
       "The reader wants a different book shape and size ('format'), a different way the words and pictures share each page ('layout'), or both, after they were chosen. The guide asks the question again with its choices.",

@@ -58,7 +58,7 @@ export function AdminEditBar() {
         className={cn(
           "inline-flex items-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold shadow-lifted transition",
           enabled
-            ? "bg-emerald-600 text-white hover:bg-emerald-700"
+            ? "bg-success-600 text-white hover:bg-success-700"
             : "bg-white text-ink-800 ring-1 ring-ink-200 hover:bg-ink-50",
         )}
       >

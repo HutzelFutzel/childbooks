@@ -77,7 +77,7 @@ function MetaHint({ path }: { path: string }) {
           <span className="font-medium text-ink-600">Example:</span> {info.example}
         </p>
       )}
-      {info.caution && <p className="font-medium text-amber-700">{info.caution}</p>}
+      {info.caution && <p className="font-medium text-accent-700">{info.caution}</p>}
     </div>
   );
 }
@@ -409,7 +409,7 @@ export function GuideSkillsPanel({ agent, onChange, readOnly }: PanelProps) {
                       <div className="flex flex-wrap items-center gap-1.5">
                         <p className="text-sm font-semibold text-ink-900">{skillName(id)}</p>
                         {def.paid && (
-                          <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
+                          <span className="rounded-full bg-accent-50 px-2 py-0.5 text-[10px] font-semibold text-accent-800">
                             Uses Sparks, always a button
                           </span>
                         )}
@@ -424,7 +424,7 @@ export function GuideSkillsPanel({ agent, onChange, readOnly }: PanelProps) {
                           </span>
                         )}
                         {stageOf(id) === "after" && !def.paid && (
-                          <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
+                          <span className="rounded-full bg-success-50 px-2 py-0.5 text-[10px] font-semibold text-success-800">
                             Free, nothing is redrawn
                           </span>
                         )}
@@ -782,7 +782,7 @@ export function GuidePersonaPanel({ agent, onChange, readOnly }: PanelProps) {
                   </span>
                 )}
                 {!guideAvatar?.imageUrl && (
-                  <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-800">
+                  <span className="rounded-full bg-accent-50 px-2 py-0.5 text-[10px] font-medium text-accent-800">
                     Placeholder avatar
                   </span>
                 )}
@@ -1144,7 +1144,7 @@ export function GuideHelpPanel({ agent, onChange, readOnly }: PanelProps) {
               onChange={(e) => upsert({ ...entry, body: e.target.value })}
             />
             {(!entry.title.trim() || !entry.body.trim()) && (
-              <p className="text-[11px] text-amber-700">An article needs a title and a body before the guide uses it.</p>
+              <p className="text-[11px] text-accent-700">An article needs a title and a body before the guide uses it.</p>
             )}
           </div>
         ))}

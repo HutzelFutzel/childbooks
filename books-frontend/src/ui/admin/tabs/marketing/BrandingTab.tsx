@@ -150,6 +150,18 @@ const CHARACTER_ASSETS: AssetMeta[] = [
     fallbackRender: () => <HugoCourierSvg className="size-12" />,
   },
   {
+    slot: "affiliateMascot",
+    label: "Affiliate path rider",
+    whereUsed: "/affiliates — rides the “How it works” line",
+    spec: "~512×512 transparent PNG / SVG",
+    hint: "Travels down the inked referral line as visitors scroll. Falls back to the Contact mascot, then the built-in Hugo illustration.",
+    ratio: "1/1",
+    category: "characters",
+    keywords: "affiliate partner path rider hugo mascot character scroll line",
+    fallbackLabel: "Contact mascot / Hugo SVG",
+    fallbackRender: () => <HugoCourierSvg className="size-12" />,
+  },
+  {
     slot: "guideAvatar",
     label: "Studio guide avatar",
     whereUsed: "Chat studio & opening greeting",
@@ -417,7 +429,7 @@ export function BrandingTab() {
               className={cn(
                 "inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition ring-1 ring-inset",
                 onlyMissing
-                  ? "bg-amber-50 text-amber-800 ring-amber-200"
+                  ? "bg-accent-50 text-accent-800 ring-accent-200"
                   : "bg-white text-ink-600 ring-ink-200 hover:bg-ink-50",
               )}
               title="Show only slots that haven't had a custom file uploaded yet"
@@ -425,7 +437,7 @@ export function BrandingTab() {
               <span
                 className={cn(
                   "size-2 rounded-full",
-                  onlyMissing ? "bg-amber-500" : "bg-emerald-500",
+                  onlyMissing ? "bg-accent-500" : "bg-success-500",
                 )}
               />
               {onlyMissing
@@ -532,7 +544,7 @@ export function BrandingTab() {
       {showCharactersSection && (
         <Section
           title="Characters & Mascots"
-          hint="Storybook companions across the Contact card, Studio chat guide, and footer. Every slot has a built-in vector illustration when left empty."
+          hint="Storybook companions across the Contact card, the affiliate page, Studio chat guide, and footer. Every slot has a built-in vector illustration when left empty."
         >
           {/* Compact live stage showing the footer mascot & contact courier in context */}
           {!normalizedQuery && !onlyMissing && (
@@ -569,7 +581,7 @@ export function BrandingTab() {
                     type="button"
                     onClick={() => setInspectSlot("guideAvatar")}
                     title="Inspect Studio guide avatar"
-                    className="group relative flex size-11 items-center justify-center overflow-hidden rounded-full bg-linear-to-b from-amber-50 to-orange-100 p-1 ring-1 ring-amber-900/15 transition hover:ring-2 hover:ring-brand-400"
+                    className="group relative flex size-11 items-center justify-center overflow-hidden rounded-full bg-linear-to-b from-accent-50 to-accent-100 p-1 ring-1 ring-accent-900/15 transition hover:ring-2 hover:ring-brand-400"
                   >
                     {branding.guideAvatar?.imageUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
@@ -922,16 +934,16 @@ function CompactAssetRow({
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="truncate text-xs font-semibold text-ink-900">{meta.label}</span>
           {hasCustom ? (
-            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-1.5 py-0.2 text-[10px] font-medium text-emerald-700 ring-1 ring-inset ring-emerald-200/60">
+            <span className="inline-flex items-center gap-1 rounded-full bg-success-50 px-1.5 py-0.2 text-[10px] font-medium text-success-700 ring-1 ring-inset ring-success-200/60">
               <CheckCircle2 className="size-2.5" />
               Custom
             </span>
           ) : inheritedFrom ? (
-            <span className="inline-flex items-center rounded-full bg-sky-50 px-1.5 py-0.2 text-[10px] font-medium text-sky-700 ring-1 ring-inset ring-sky-200/60">
+            <span className="inline-flex items-center rounded-full bg-info-50 px-1.5 py-0.2 text-[10px] font-medium text-info-700 ring-1 ring-inset ring-info-200/60">
               Inherits {inheritedFrom.label}
             </span>
           ) : hasBuiltInSvg || meta.fallbackLabel ? (
-            <span className="inline-flex items-center rounded-full bg-amber-50/90 px-1.5 py-0.2 text-[10px] font-medium text-amber-800 ring-1 ring-inset ring-amber-200/60">
+            <span className="inline-flex items-center rounded-full bg-accent-50/90 px-1.5 py-0.2 text-[10px] font-medium text-accent-800 ring-1 ring-inset ring-accent-200/60">
               {meta.fallbackLabel ?? "Built-in SVG"}
             </span>
           ) : (
@@ -989,7 +1001,7 @@ function CompactAssetRow({
             disabled={busy}
             onClick={() => void onRemove()}
             title={`Remove custom ${meta.label.toLowerCase()}`}
-            className="inline-flex size-8 items-center justify-center rounded-lg text-ink-400 transition hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
+            className="inline-flex size-8 items-center justify-center rounded-lg text-ink-400 transition hover:bg-danger-50 hover:text-danger-600 disabled:opacity-50"
           >
             <Trash2 className="size-3.5" />
           </button>
@@ -1060,9 +1072,9 @@ function DefaultCoversSection({
                   className={cn(
                     "rounded-full px-1.5 py-0.2 text-[10px] tabular-nums",
                     count === 2
-                      ? "bg-emerald-100 text-emerald-800"
+                      ? "bg-success-100 text-success-800"
                       : count === 1
-                        ? "bg-amber-100 text-amber-800"
+                        ? "bg-accent-100 text-accent-800"
                         : "bg-ink-200/70 text-ink-500",
                   )}
                 >
@@ -1305,7 +1317,7 @@ function BackCoverLogoSection({
       <div className="flex flex-col gap-3 rounded-xl border border-ink-100 bg-ink-50/40 p-3 sm:flex-row sm:items-center">
         {/* Mini visual of bottom-left back cover corner */}
         <div
-          className="relative flex size-24 shrink-0 items-end justify-start overflow-hidden rounded-lg border border-ink-200 bg-linear-to-br from-amber-50/80 to-orange-100/70 p-2.5 shadow-2xs"
+          className="relative flex size-24 shrink-0 items-end justify-start overflow-hidden rounded-lg border border-ink-200 bg-linear-to-br from-accent-50/80 to-accent-100/70 p-2.5 shadow-2xs"
           title="Relative scale on a 21×21 cm square back cover"
         >
           <span className="absolute right-1.5 top-1 text-[9px] font-medium text-ink-400">
@@ -1381,7 +1393,7 @@ function BackCoverLogoSection({
             )}
           </div>
           {!valid && (
-            <p className="text-[11px] text-red-500">
+            <p className="text-[11px] text-danger-500">
               Enter a size between {MIN_BACK_COVER_LOGO_SIZE_CM} and {MAX_BACK_COVER_LOGO_SIZE_CM} cm.
             </p>
           )}
@@ -1459,7 +1471,7 @@ function WatermarkCard() {
     >
       {/* Upload Row */}
       <div className="flex items-center gap-3.5 rounded-xl bg-white p-3 ring-1 ring-inset ring-ink-100">
-        <div className="relative flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-linear-to-br from-brand-100 to-amber-100 ring-1 ring-inset ring-ink-100">
+        <div className="relative flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-linear-to-br from-brand-100 to-accent-100 ring-1 ring-inset ring-ink-100">
           {hasCustom ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
@@ -1477,7 +1489,7 @@ function WatermarkCard() {
           <div className="flex items-center gap-1.5">
             <span className="text-xs font-semibold text-ink-900">Watermark overlay</span>
             {hasCustom ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-1.5 py-0.2 text-[10px] font-medium text-emerald-700 ring-1 ring-inset ring-emerald-200/60">
+              <span className="inline-flex items-center gap-1 rounded-full bg-success-50 px-1.5 py-0.2 text-[10px] font-medium text-success-700 ring-1 ring-inset ring-success-200/60">
                 <CheckCircle2 className="size-2.5" />
                 Active
               </span>
@@ -1526,7 +1538,7 @@ function WatermarkCard() {
               disabled={busy}
               onClick={() => void onRemove()}
               title="Remove watermark"
-              className="inline-flex size-8 items-center justify-center rounded-lg text-ink-400 transition hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
+              className="inline-flex size-8 items-center justify-center rounded-lg text-ink-400 transition hover:bg-danger-50 hover:text-danger-600 disabled:opacity-50"
             >
               <Trash2 className="size-3.5" />
             </button>
@@ -1536,7 +1548,7 @@ function WatermarkCard() {
 
       {/* Compact Live Page Simulator + Sliders */}
       <div className="flex flex-col gap-3 rounded-xl border border-ink-100 bg-ink-50/40 p-3 sm:flex-row sm:items-center">
-        <div className="relative h-24 w-32 shrink-0 overflow-hidden rounded-lg border border-ink-200 bg-linear-to-br from-brand-100 via-amber-50 to-sky-100 shadow-2xs">
+        <div className="relative h-24 w-32 shrink-0 overflow-hidden rounded-lg border border-ink-200 bg-linear-to-br from-brand-100 via-accent-50 to-info-100 shadow-2xs">
           <span className="absolute left-1.5 top-1 text-[9px] font-medium text-ink-400">
             Shared page
           </span>
@@ -1848,7 +1860,7 @@ function VersionHistory({
                       );
                     }
                   }}
-                  className="rounded p-1 text-ink-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
+                  className="rounded p-1 text-ink-400 hover:bg-danger-50 hover:text-danger-600 disabled:opacity-50"
                 >
                   <Trash2 className="size-3" />
                 </button>

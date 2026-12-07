@@ -73,30 +73,30 @@ const SEVERITY_META: Record<
   fatal: {
     label: "Fatal (Slack #ops)",
     shortDesc: "Immediate action required — pages #ops",
-    badgeClass: "bg-rose-100 text-rose-800 ring-1 ring-inset ring-rose-200",
-    activeClass: "border-rose-300 bg-rose-50/70 ring-2 ring-rose-100",
-    icon: <AlertOctagon className="size-4 text-rose-600" />,
+    badgeClass: "bg-danger-100 text-danger-800 ring-1 ring-inset ring-danger-200",
+    activeClass: "border-danger-300 bg-danger-50/70 ring-2 ring-danger-100",
+    icon: <AlertOctagon className="size-4 text-danger-600" />,
   },
   error: {
     label: "Error",
     shortDesc: "Failed operation or unhandled exception",
-    badgeClass: "bg-red-50 text-red-700 ring-1 ring-inset ring-red-200",
-    activeClass: "border-red-300 bg-red-50/50 ring-2 ring-red-100",
-    icon: <AlertTriangle className="size-4 text-red-600" />,
+    badgeClass: "bg-danger-50 text-danger-700 ring-1 ring-inset ring-danger-200",
+    activeClass: "border-danger-300 bg-danger-50/50 ring-2 ring-danger-100",
+    icon: <AlertTriangle className="size-4 text-danger-600" />,
   },
   warn: {
     label: "Warning",
     shortDesc: "Degraded, retried, or auto-repaired",
-    badgeClass: "bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-200",
-    activeClass: "border-amber-300 bg-amber-50/50 ring-2 ring-amber-100",
-    icon: <AlertTriangle className="size-4 text-amber-500" />,
+    badgeClass: "bg-accent-50 text-accent-800 ring-1 ring-inset ring-accent-200",
+    activeClass: "border-accent-300 bg-accent-50/50 ring-2 ring-accent-100",
+    icon: <AlertTriangle className="size-4 text-accent-500" />,
   },
   info: {
     label: "Info",
     shortDesc: "High-signal milestones & state transitions",
-    badgeClass: "bg-sky-50 text-sky-700 ring-1 ring-inset ring-sky-200",
-    activeClass: "border-sky-300 bg-sky-50/50 ring-2 ring-sky-100",
-    icon: <Info className="size-4 text-sky-500" />,
+    badgeClass: "bg-info-50 text-info-700 ring-1 ring-inset ring-info-200",
+    activeClass: "border-info-300 bg-info-50/50 ring-2 ring-info-100",
+    icon: <Info className="size-4 text-info-500" />,
   },
 };
 
@@ -268,7 +268,7 @@ export function LogsAnalysis() {
             size="sm"
             leftIcon={
               copiedMode === "md" ? (
-                <Check className="size-3.5 text-emerald-600" />
+                <Check className="size-3.5 text-success-600" />
               ) : (
                 <Copy className="size-3.5" />
               )
@@ -284,7 +284,7 @@ export function LogsAnalysis() {
             size="sm"
             leftIcon={
               copiedMode === "json" ? (
-                <Check className="size-3.5 text-emerald-600" />
+                <Check className="size-3.5 text-success-600" />
               ) : (
                 <FileCode className="size-3.5" />
               )
@@ -344,9 +344,9 @@ export function LogsAnalysis() {
 
       {/* Unresolved Fatal Banner */}
       {s.counts.unresolvedFatal > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50/80 px-4 py-3 text-sm text-rose-900">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-danger-200 bg-danger-50/80 px-4 py-3 text-sm text-danger-900">
           <div className="flex items-center gap-2.5">
-            <AlertOctagon className="size-5 shrink-0 text-rose-600" />
+            <AlertOctagon className="size-5 shrink-0 text-danger-600" />
             <div>
               <span className="font-semibold">
                 {s.counts.unresolvedFatal} unresolved fatal incident
@@ -720,7 +720,7 @@ export function LogsAnalysis() {
         </form>
 
         {s.analysisError && (
-          <div className="mt-3 flex items-center gap-2 rounded-xl bg-red-50 px-3 py-2 text-xs text-red-700 ring-1 ring-red-100">
+          <div className="mt-3 flex items-center gap-2 rounded-xl bg-danger-50 px-3 py-2 text-xs text-danger-700 ring-1 ring-danger-100">
             <AlertTriangle className="size-4 shrink-0" />
             <span>{s.analysisError}</span>
           </div>
@@ -746,9 +746,9 @@ export function LogsAnalysis() {
                     className={cn(
                       "rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase",
                       s.analysisResult.analysis.confidence === "high"
-                        ? "bg-emerald-50 text-emerald-700"
+                        ? "bg-success-50 text-success-700"
                         : s.analysisResult.analysis.confidence === "medium"
-                          ? "bg-amber-50 text-amber-700"
+                          ? "bg-accent-50 text-accent-700"
                           : "bg-ink-100 text-ink-600",
                     )}
                   >
@@ -820,14 +820,14 @@ export function LogsAnalysis() {
 
       {/* Error Banner */}
       {s.error && (
-        <div className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+        <div className="flex items-center gap-2 rounded-xl border border-danger-200 bg-danger-50 px-4 py-3 text-sm text-danger-700">
           <AlertTriangle className="size-4 shrink-0" />
           <span>{s.error}</span>
         </div>
       )}
 
       {s.capped && (
-        <div className="rounded-xl bg-amber-50 px-4 py-2 text-xs text-amber-800 ring-1 ring-amber-200">
+        <div className="rounded-xl bg-accent-50 px-4 py-2 text-xs text-accent-800 ring-1 ring-accent-200">
           Showing the newest {fmtNumber(s.entries.length)} matching entries (scanned{" "}
           {fmtNumber(s.scanned)} docs). Narrow the time window or filter by User/Book ID for
           deeper history.
@@ -1145,13 +1145,13 @@ function LogRow({
             )}
 
             {entry.error?.code && (
-              <span className="rounded-md bg-red-50 px-1.5 py-0.5 font-mono text-[10px] font-medium text-red-700">
+              <span className="rounded-md bg-danger-50 px-1.5 py-0.5 font-mono text-[10px] font-medium text-danger-700">
                 code:{entry.error.code}
               </span>
             )}
 
             {entry.resolvedAt && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700">
+              <span className="inline-flex items-center gap-1 rounded-full bg-success-50 px-2 py-0.5 text-[10px] font-medium text-success-700">
                 <CheckCircle2 className="size-3" />
                 Resolved {entry.resolvedBy ? `by ${entry.resolvedBy}` : ""}
               </span>
@@ -1217,8 +1217,8 @@ function LogRow({
           </div>
 
           {entry.error && (
-            <div className="rounded-xl border border-red-200 bg-red-50/60 p-3">
-              <div className="font-mono text-xs font-semibold text-red-800">
+            <div className="rounded-xl border border-danger-200 bg-danger-50/60 p-3">
+              <div className="font-mono text-xs font-semibold text-danger-800">
                 {entry.error.name}
                 {entry.error.code ? ` (${entry.error.code})` : ""}
                 {entry.error.status ? ` [HTTP ${entry.error.status}]` : ""}
@@ -1226,7 +1226,7 @@ function LogRow({
                 {entry.error.message}
               </div>
               {entry.error.stack && (
-                <pre className="mt-2 max-h-60 overflow-auto whitespace-pre-wrap rounded-lg bg-white/90 p-2.5 font-mono text-[11px] leading-relaxed text-red-900 ring-1 ring-red-100">
+                <pre className="mt-2 max-h-60 overflow-auto whitespace-pre-wrap rounded-lg bg-white/90 p-2.5 font-mono text-[11px] leading-relaxed text-danger-900 ring-1 ring-danger-100">
                   {entry.error.stack}
                 </pre>
               )}

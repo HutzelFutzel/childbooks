@@ -49,9 +49,9 @@ const TIMEFRAMES: { id: Timeframe; label: string }[] = [
 
 const FAMILY_BADGE: Record<ProductFamily, string> = {
   print: "bg-brand-50 text-brand-700",
-  ebook: "bg-sky-50 text-sky-700",
-  pack: "bg-amber-50 text-amber-700",
-  plan: "bg-violet-50 text-violet-700",
+  ebook: "bg-info-50 text-info-700",
+  pack: "bg-accent-50 text-accent-700",
+  plan: "bg-magic-50 text-magic-700",
   other: "bg-ink-100 text-ink-600",
 };
 
@@ -115,7 +115,7 @@ export function ProductsAnalysis() {
       </div>
 
       {error && (
-        <div className="flex items-center gap-2 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700 ring-1 ring-red-100">
+        <div className="flex items-center gap-2 rounded-xl bg-danger-50 px-4 py-3 text-sm text-danger-700 ring-1 ring-danger-100">
           <AlertTriangle className="size-4 shrink-0" />
           {error}
         </div>
@@ -142,7 +142,7 @@ export function ProductsAnalysis() {
           </div>
 
           {report.capped && (
-            <p className="text-xs text-amber-600">
+            <p className="text-xs text-accent-600">
               The window contains more events than one scan covers — totals are a lower bound.
             </p>
           )}
@@ -229,14 +229,14 @@ function ProductRowView({
           </span>
         </td>
         <td className="px-4 py-2.5 text-right tabular-nums text-ink-700">{fmtNumber(p.units)}</td>
-        <td className="px-4 py-2.5 text-right tabular-nums text-emerald-600">{fmtUsd(p.revenueUsd)}</td>
-        <td className="px-4 py-2.5 text-right tabular-nums text-rose-600">
+        <td className="px-4 py-2.5 text-right tabular-nums text-success-600">{fmtUsd(p.revenueUsd)}</td>
+        <td className="px-4 py-2.5 text-right tabular-nums text-danger-600">
           {p.costUsd > 0 ? fmtUsd(p.costUsd) : "—"}
         </td>
         <td
           className={cn(
             "px-4 py-2.5 text-right font-semibold tabular-nums",
-            p.netUsd >= 0 ? "text-emerald-700" : "text-rose-700",
+            p.netUsd >= 0 ? "text-success-700" : "text-danger-700",
           )}
         >
           {fmtUsd(p.netUsd)}
@@ -250,7 +250,7 @@ function ProductRowView({
         <td
           className={cn(
             "px-4 py-2.5 text-right tabular-nums",
-            (p.refundRatePct ?? 0) > 5 ? "font-semibold text-rose-600" : "text-ink-500",
+            (p.refundRatePct ?? 0) > 5 ? "font-semibold text-danger-600" : "text-ink-500",
           )}
         >
           {p.refundRatePct === null || p.refundRatePct === 0 ? "—" : `${p.refundRatePct}%`}
@@ -365,7 +365,7 @@ function Stat({
       <p
         className={cn(
           "mt-0.5 text-sm font-semibold",
-          tone === "good" ? "text-emerald-600" : tone === "bad" ? "text-rose-600" : "text-ink-800",
+          tone === "good" ? "text-success-600" : tone === "bad" ? "text-danger-600" : "text-ink-800",
         )}
       >
         {value}

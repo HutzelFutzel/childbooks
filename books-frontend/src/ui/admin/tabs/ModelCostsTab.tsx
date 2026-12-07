@@ -34,7 +34,7 @@ function ModalityBadge({ modality }: { modality: "text" | "image" }) {
     <span
       className={
         "inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide " +
-        (text ? "bg-sky-100 text-sky-700" : "bg-violet-100 text-violet-700")
+        (text ? "bg-info-100 text-info-700" : "bg-magic-100 text-magic-700")
       }
     >
       {text ? <FileText className="size-3" /> : <ImageIcon className="size-3" />}
@@ -607,12 +607,12 @@ export function ModelCostsTab() {
       </p>
 
       {missing.length > 0 && (
-        <div className="space-y-2 rounded-xl bg-amber-50 p-3 ring-1 ring-inset ring-amber-200">
-          <div className="flex items-center gap-1.5 text-sm font-semibold text-amber-800">
+        <div className="space-y-2 rounded-xl bg-accent-50 p-3 ring-1 ring-inset ring-accent-200">
+          <div className="flex items-center gap-1.5 text-sm font-semibold text-accent-800">
             <AlertTriangle className="size-4" />
             {missing.length} configured model{missing.length === 1 ? "" : "s"} {missing.length === 1 ? "has" : "have"} no cost — usage won&apos;t be priced
           </div>
-          <p className="text-xs text-amber-700">
+          <p className="text-xs text-accent-700">
             These models are selected in the Models tab but aren&apos;t in the cost table. Add them
             to track spend.
           </p>
@@ -622,13 +622,13 @@ export function ModelCostsTab() {
                 key={`${m.provider}:${m.modelId}`}
                 type="button"
                 onClick={() => addMissing([m])}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-white px-2.5 py-1.5 text-xs font-medium text-amber-900 ring-1 ring-inset ring-amber-300 transition hover:bg-amber-100"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-white px-2.5 py-1.5 text-xs font-medium text-accent-900 ring-1 ring-inset ring-accent-300 transition hover:bg-accent-100"
               >
                 <Plus className="size-3.5" />
                 {m.modality === "image" ? (
-                  <ImageIcon className="size-3.5 text-violet-500" />
+                  <ImageIcon className="size-3.5 text-magic-500" />
                 ) : (
-                  <FileText className="size-3.5 text-sky-500" />
+                  <FileText className="size-3.5 text-info-500" />
                 )}
                 {PROVIDER_LABELS[m.provider]} · {m.modelId}
               </button>
@@ -677,7 +677,7 @@ export function ModelCostsTab() {
           <div
             key={`${seed}-${i}`}
             className={`space-y-3 rounded-xl ring-1 ring-inset p-3 ${
-              conflict ? "bg-amber-50/50 ring-amber-300" : "ring-ink-100"
+              conflict ? "bg-accent-50/50 ring-accent-300" : "ring-ink-100"
             }`}
           >
             <div className="flex items-center justify-between gap-2">
@@ -729,23 +729,23 @@ export function ModelCostsTab() {
             )}
 
             {conflict && (
-              <div className="space-y-2 rounded-lg bg-amber-50 p-2.5 text-[11px] leading-relaxed text-amber-900 ring-1 ring-inset ring-amber-300">
+              <div className="space-y-2 rounded-lg bg-accent-50 p-2.5 text-[11px] leading-relaxed text-accent-900 ring-1 ring-inset ring-accent-300">
                 <div className="flex items-center gap-1.5 text-xs font-semibold">
                   <AlertTriangle className="size-3.5" />
                   The docs suggest different rates than your current values
                 </div>
                 <div className="grid gap-1.5 sm:grid-cols-2">
-                  <div className="rounded-md bg-white/70 p-2 ring-1 ring-inset ring-amber-200">
-                    <div className="font-medium text-amber-700">Current (configured)</div>
+                  <div className="rounded-md bg-white/70 p-2 ring-1 ring-inset ring-accent-200">
+                    <div className="font-medium text-accent-700">Current (configured)</div>
                     <div className="font-mono">{summarizeCost(row.cost)}</div>
                   </div>
-                  <div className="rounded-md bg-white/70 p-2 ring-1 ring-inset ring-amber-200">
-                    <div className="font-medium text-amber-700">Suggested (docs)</div>
+                  <div className="rounded-md bg-white/70 p-2 ring-1 ring-inset ring-accent-200">
+                    <div className="font-medium text-accent-700">Suggested (docs)</div>
                     <div className="font-mono">{summarizeCost(conflict.suggested)}</div>
                   </div>
                 </div>
-                {conflict.sourceQuote && <div className="font-mono text-amber-700">“{conflict.sourceQuote}”</div>}
-                {conflict.notes && <div className="text-amber-600">{conflict.notes}</div>}
+                {conflict.sourceQuote && <div className="font-mono text-accent-700">“{conflict.sourceQuote}”</div>}
+                {conflict.notes && <div className="text-accent-600">{conflict.notes}</div>}
                 <div className="flex flex-wrap gap-2 pt-0.5">
                   <Button variant="primary" size="sm" leftIcon={<Sparkles className="size-3.5" />} onClick={() => acceptPending(rowKey)}>
                     Use suggested
@@ -758,7 +758,7 @@ export function ModelCostsTab() {
             )}
 
             {rowMeta && (
-              <div className="space-y-1 rounded-lg bg-sky-50 p-2.5 text-[11px] leading-relaxed text-sky-800 ring-1 ring-inset ring-sky-200">
+              <div className="space-y-1 rounded-lg bg-info-50 p-2.5 text-[11px] leading-relaxed text-info-800 ring-1 ring-inset ring-info-200">
                 <div className="flex items-center gap-1.5 font-medium">
                   <Sparkles className="size-3.5" />
                   Suggested from the {PROVIDER_LABELS[row.provider]} pricing docs — verify before saving.
@@ -768,8 +768,8 @@ export function ModelCostsTab() {
                     Docs id: <span className="font-mono">{rowMeta.canonicalModelId}</span>
                   </div>
                 )}
-                {rowMeta.sourceQuote && <div className="font-mono text-sky-700">“{rowMeta.sourceQuote}”</div>}
-                {rowMeta.notes && <div className="text-sky-600">{rowMeta.notes}</div>}
+                {rowMeta.sourceQuote && <div className="font-mono text-info-700">“{rowMeta.sourceQuote}”</div>}
+                {rowMeta.notes && <div className="text-info-600">{rowMeta.notes}</div>}
               </div>
             )}
           </div>

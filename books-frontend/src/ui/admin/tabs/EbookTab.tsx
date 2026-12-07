@@ -273,7 +273,7 @@ function EbookImpact({ settings, plans }: { settings: PricingSettings; plans: Pu
                   <td className="py-2 pr-3 font-medium text-ink-800">{c}</td>
                   <td className="py-2 pr-3 text-ink-600">{fmtMoney(impact.listPrice, c)}</td>
                   <td className="py-2 pr-3 text-ink-600">{fmtMoney(wf.paymentFee, c)}</td>
-                  <td className={`py-2 pr-3 font-medium ${underwater ? "text-rose-600" : "text-ink-800"}`}>
+                  <td className={`py-2 pr-3 font-medium ${underwater ? "text-danger-600" : "text-ink-800"}`}>
                     {fmtMoney(wf.netProfit, c)}
                   </td>
                   <td className="py-2 pr-3 text-ink-600">{wf.marginPct}%</td>
@@ -286,7 +286,7 @@ function EbookImpact({ settings, plans }: { settings: PricingSettings; plans: Pu
                     <td
                       className={`py-2 font-medium ${
                         worstDiffers && worstWf && worstWf.netProfit < 0
-                          ? "text-rose-600"
+                          ? "text-danger-600"
                           : "text-ink-800"
                       }`}
                     >

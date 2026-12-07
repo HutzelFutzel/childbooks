@@ -1,12 +1,15 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { AlertCircle, CheckCircle2, Send } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
+import { AlertCircle, Send } from "lucide-react";
 import { Button } from "../components/Button";
-import { Field, Input, Textarea } from "../components/Input";
-import { Select } from "../components/Select";
+import { Input, Textarea } from "../components/Input";
+import { cn } from "../lib/cn";
+import { gsap, prefersReducedMotion } from "../lib/gsap";
+import { SealedEnvelope } from "../letters/SealedEnvelope";
+import { LetterChips, LetterLabel, letterField } from "../letters/LetterParts";
 import { backendFetch } from "../../platform/backend";
-import { useAuthStore } from "../../state/authStore";
+import { useAuthStore, useIsSignedIn } from "../../state/authStore";
 import {
   AFFILIATE_AUDIENCE_IDS,
   AFFILIATE_AUDIENCE_LABELS,
@@ -17,13 +20,17 @@ import {
 } from "../../core/affiliates/application";
 
 /**
- * Public affiliate application form. Posts to the tokenless
- * `/affiliate-applications` endpoint (Firestore + Slack + ack email). Approval
- * is manual — this never creates a Rewardful partner on its own.
+ * Public affiliate application, written as a letter to the team. Posts to the
+ * tokenless `/affiliate-applications` endpoint (Firestore + Slack + ack email).
+ * Approval is manual — this never creates a Rewardful partner on its own.
+ *
+ * On success the letter is sealed into an envelope (`SealedEnvelope`).
  */
-export function AffiliateApplyForm({ privacyUrl }: { privacyUrl?: string }) {
+export function AffiliateApplyForm({ privacyUrl, brand }: { privacyUrl?: string; brand: string }) {
   const user = useAuthStore((s) => s.user);
-  const signedIn = Boolean(user && !user.isAnonymous);
+  const signedIn = useIsSignedIn();
+  const uid = useId();
+  const id = (k: string) => `${uid}-${k}`;
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -35,6 +42,7 @@ export function AffiliateApplyForm({ privacyUrl }: { privacyUrl?: string }) {
   const [busy, setBusy] = useState(false);
   const [ref, setRef] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
 
   const openedAt = useRef(typeof performance !== "undefined" ? performance.now() : Date.now());
   const elapsedMs = () =>
@@ -46,6 +54,13 @@ export function AffiliateApplyForm({ privacyUrl }: { privacyUrl?: string }) {
     setEmail((e) => e || user.email || "");
   }, [signedIn, user]);
 
+  // Bring the sealed envelope into view: the letter it replaces was much taller.
+  const sentRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (ref === null) return;
+    sentRef.current?.scrollIntoView({ block: "center", behavior: prefersReducedMotion() ? "auto" : "smooth" });
+  }, [ref]);
+
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -54,24 +69,17 @@ export function AffiliateApplyForm({ privacyUrl }: { privacyUrl?: string }) {
       const res = await backendFetch("/affiliate-applications", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name,
-          email,
-          channel,
-          channelUrl,
-          audience,
-          pitch,
-          company,
-          elapsedMs: elapsedMs(),
-        }),
+        body: JSON.stringify({ name, email, channel, channelUrl, audience, pitch, company, elapsedMs: elapsedMs() }),
       });
       if (!res.ok) {
-        const body = (await res.json().catch(() => null)) as
-          | { error?: { message?: string } }
-          | null;
+        const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
         throw new Error(body?.error?.message ?? "Could not submit your application.");
       }
       const body = (await res.json().catch(() => null)) as { ref?: string } | null;
+      // Fold the letter away before the envelope takes its place.
+      if (formRef.current && !prefersReducedMotion()) {
+        await gsap.to(formRef.current, { y: 30, scaleY: 0.6, autoAlpha: 0, duration: 0.4, ease: "power2.in", transformOrigin: "50% 100%" });
+      }
       setRef(body?.ref ?? "");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not submit your application.");
@@ -82,22 +90,18 @@ export function AffiliateApplyForm({ privacyUrl }: { privacyUrl?: string }) {
 
   if (ref !== null) {
     return (
-      <div className="flex flex-col items-center gap-3 rounded-2xl border border-ink-100 bg-white p-8 text-center">
-        <span className="flex size-12 items-center justify-center rounded-2xl bg-green-100 text-green-600">
-          <CheckCircle2 className="size-6" />
-        </span>
-        <h2 className="text-lg font-semibold text-ink-900">Application received</h2>
-        <p className="max-w-sm text-sm text-ink-500">
-          Thanks — we&apos;ll review your application and email{" "}
-          <span className="font-medium text-ink-700">{email}</span> with next steps,
-          usually within a few business days.
+      <div ref={sentRef} role="status" className="flex scroll-mt-28 flex-col items-center px-4 py-6 text-center sm:py-10">
+        <SealedEnvelope initial={brand} className="max-w-[18rem]" />
+        <p className="mt-8 font-hand text-2xl text-brand-600">Sealed & sent!</p>
+        <h3 className="mt-1 font-editorial text-2xl font-semibold text-ink-900">Your application is on its way</h3>
+        <p className="mt-2 max-w-sm text-sm leading-relaxed text-ink-600">
+          Thanks, {name.split(" ")[0] || "friend"}. We read every application by hand and will email{" "}
+          <span className="font-medium text-ink-900">{email}</span>, usually within a few business days.
         </p>
         {ref && (
-          <p className="mt-1 text-sm text-ink-500">
-            Your reference:{" "}
-            <span className="rounded-lg bg-ink-50 px-2 py-1 font-mono text-sm font-semibold text-ink-800">
-              {ref}
-            </span>
+          <p className="mt-4 inline-flex items-center gap-2 rounded-xl border border-dashed border-ink-900/20 bg-white/80 px-3.5 py-2 text-xs">
+            <span className="font-semibold uppercase tracking-[0.08em] text-ink-400">Ref.</span>
+            <span className="font-mono font-semibold text-ink-900">{ref}</span>
           </p>
         )}
       </div>
@@ -106,116 +110,94 @@ export function AffiliateApplyForm({ privacyUrl }: { privacyUrl?: string }) {
 
   return (
     <form
+      ref={formRef}
       onSubmit={submit}
-      className="relative space-y-4 rounded-2xl border border-ink-100 bg-white p-6 sm:p-8"
+      className="paper-letter relative overflow-hidden rounded-[1.75rem] border border-ink-900/10 px-6 pb-7 pt-8 shadow-lifted sm:px-10 sm:pb-9 sm:pl-14 sm:pt-10"
     >
+      <p aria-hidden className="font-hand text-3xl leading-none text-ink-800 sm:text-[2.1rem]">
+        Dear {brand} team,
+      </p>
+
       {error && (
-        <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700">
+        <div className="mt-5 flex items-start gap-2 rounded-xl border border-danger-200 bg-danger-50 px-3 py-2.5 text-sm text-danger-700">
           <AlertCircle className="mt-0.5 size-4 shrink-0" />
           <span>{error}</span>
         </div>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Your name" required>
-          <Input value={name} onChange={(e) => setName(e.target.value)} required autoComplete="name" />
-        </Field>
-        <Field
-          label="Email"
-          required
-          hint={signedIn ? "From your account — edit if you'd rather we replied elsewhere." : undefined}
-        >
-          <Input
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
+      <div className="mt-6 space-y-6">
+        <div className="grid gap-6 sm:grid-cols-2">
+          <div>
+            <LetterLabel htmlFor={id("name")}>My name is</LetterLabel>
+            <Input id={id("name")} value={name} onChange={(e) => setName(e.target.value)} required autoComplete="name" placeholder="Your name" className={letterField} />
+          </div>
+          <div>
+            <LetterLabel htmlFor={id("email")}>and you can reach me at</LetterLabel>
+            <Input id={id("email")} type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" placeholder="you@example.com" className={letterField} />
+          </div>
+        </div>
+
+        <LetterChips
+          label="I mostly share on"
+          value={channel}
+          onChange={setChannel}
+          options={AFFILIATE_CHANNEL_IDS.map((v) => ({ value: v, label: AFFILIATE_CHANNEL_LABELS[v] }))}
+        />
+
+        <div>
+          <LetterLabel htmlFor={id("url")}>where you can find me at</LetterLabel>
+          <Input id={id("url")} type="url" value={channelUrl} onChange={(e) => setChannelUrl(e.target.value)} required autoComplete="url" placeholder="https://" className={letterField} />
+        </div>
+
+        <LetterChips
+          label="and my audience is about"
+          value={audience}
+          onChange={setAudience}
+          options={AFFILIATE_AUDIENCE_IDS.map((v) => ({ value: v, label: AFFILIATE_AUDIENCE_LABELS[v] }))}
+        />
+
+        <div>
+          <LetterLabel htmlFor={id("pitch")}>A little about me and how I'd share {brand}:</LetterLabel>
+          <Textarea
+            id={id("pitch")}
+            rows={5}
+            value={pitch}
+            onChange={(e) => setPitch(e.target.value)}
             required
-            autoComplete="email"
-            placeholder="you@example.com"
+            minLength={20}
+            placeholder="I make content for parents of little ones, and I'd love to recommend personalized books in my holiday gift guide…"
+            className={cn(letterField, "resize-none leading-8")}
           />
-        </Field>
+        </div>
       </div>
-
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Primary channel" required>
-          <Select
-            value={channel}
-            onChange={(e) => setChannel(e.target.value as AffiliateChannelId)}
-            options={AFFILIATE_CHANNEL_IDS.map((id) => ({
-              value: id,
-              label: AFFILIATE_CHANNEL_LABELS[id],
-            }))}
-          />
-        </Field>
-        <Field label="Audience size" required>
-          <Select
-            value={audience}
-            onChange={(e) => setAudience(e.target.value as AffiliateAudienceId)}
-            options={AFFILIATE_AUDIENCE_IDS.map((id) => ({
-              value: id,
-              label: AFFILIATE_AUDIENCE_LABELS[id],
-            }))}
-          />
-        </Field>
-      </div>
-
-      <Field label="Channel or website URL" required hint="Your main profile, site, or newsletter page.">
-        <Input
-          type="url"
-          value={channelUrl}
-          onChange={(e) => setChannelUrl(e.target.value)}
-          required
-          autoComplete="url"
-          placeholder="https://"
-        />
-      </Field>
-
-      <Field
-        label="Tell us about yourself"
-        required
-        hint="Who you reach and how you'd share Childbook Studio — a few sentences is plenty."
-      >
-        <Textarea
-          rows={5}
-          value={pitch}
-          onChange={(e) => setPitch(e.target.value)}
-          required
-          minLength={20}
-          placeholder="I create content for parents of young kids and would love to recommend personalized books…"
-        />
-      </Field>
 
       <div aria-hidden="true" className="absolute left-[-9999px] top-auto h-px w-px overflow-hidden">
         <label>
           Company
-          <input
-            type="text"
-            name="company"
-            tabIndex={-1}
-            autoComplete="off"
-            value={company}
-            onChange={(e) => setCompany(e.target.value)}
-          />
+          <input type="text" name="company" tabIndex={-1} autoComplete="off" value={company} onChange={(e) => setCompany(e.target.value)} />
         </label>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="max-w-sm text-xs text-ink-400">
+      <div className="mt-8 flex flex-col-reverse gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <p className="max-w-xs text-xs leading-relaxed text-ink-500">
           We use your details only to review your application and reply.
           {privacyUrl && (
             <>
               {" "}
-              See our{" "}
-              <a href={privacyUrl} target="_blank" rel="noreferrer" className="underline hover:text-ink-600">
+              <a href={privacyUrl} target="_blank" rel="noreferrer" className="underline decoration-ink-300 underline-offset-2 hover:text-ink-800">
                 Privacy Policy
               </a>
-              .
             </>
           )}
         </p>
-        <Button type="submit" loading={busy} leftIcon={<Send className="size-4" />}>
-          Submit application
-        </Button>
+        <div className="flex flex-col items-stretch gap-1 sm:items-end">
+          <span aria-hidden className="font-hand text-xl text-ink-500">
+            Warmly, {name.trim().split(" ")[0] || "me"}
+          </span>
+          <Button type="submit" size="lg" loading={busy} leftIcon={<Send className="size-4" />} className="font-display">
+            Seal &amp; send application
+          </Button>
+        </div>
       </div>
     </form>
   );

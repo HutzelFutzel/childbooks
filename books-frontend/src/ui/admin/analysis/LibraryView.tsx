@@ -117,7 +117,7 @@ export function LibraryView() {
       </CardHeader>
 
       {error && (
-        <div className="mx-4 mb-3 flex items-center gap-2 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700 ring-1 ring-red-100">
+        <div className="mx-4 mb-3 flex items-center gap-2 rounded-xl bg-danger-50 px-4 py-3 text-sm text-danger-700 ring-1 ring-danger-100">
           <AlertTriangle className="size-4 shrink-0" />
           {error}
         </div>
@@ -180,7 +180,7 @@ export function LibraryView() {
                   <div>{fmtRelative(row.lastActionAt)}</div>
                   {row.deletedAt && (
                     <span
-                      className="mt-0.5 inline-block rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-700 ring-1 ring-inset ring-amber-100"
+                      className="mt-0.5 inline-block rounded-full bg-accent-50 px-2 py-0.5 text-[10px] font-medium text-accent-700 ring-1 ring-inset ring-accent-100"
                       title={`Deleted by its owner ${fmtDateTime(row.deletedAt)}. Open it to confirm.`}
                     >
                       Deleted

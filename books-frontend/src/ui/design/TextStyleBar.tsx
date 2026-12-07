@@ -331,7 +331,7 @@ function SizeStepper({ chrome }: { chrome: TextBoxToolbarChrome }) {
         className={cn(
           "min-w-9 rounded-lg px-1 py-1 text-center text-xs font-semibold tabular-nums transition",
           rec && sizePt < rec.floorPt
-            ? "text-amber-600 hover:bg-amber-50"
+            ? "text-accent-600 hover:bg-accent-50"
             : rec && sizePt >= rec.minPt && sizePt <= rec.maxPt
               ? "text-brand-700 hover:bg-brand-50"
               : "text-ink-700 hover:bg-ink-100",

@@ -58,7 +58,7 @@ function TestLine({ result }: { result: SecretTestResult | undefined }) {
     <p
       className={cn(
         "mt-1 flex items-center gap-1.5 text-xs",
-        result.status === "passed" ? "text-emerald-700" : result.status === "failed" ? "text-rose-700" : "text-ink-500",
+        result.status === "passed" ? "text-success-700" : result.status === "failed" ? "text-danger-700" : "text-ink-500",
       )}
     >
       <Icon className="size-3.5 shrink-0" />
@@ -129,7 +129,7 @@ export function SecretsPanel() {
       </div>
 
       {mode === "emulator" && (
-        <div className="mt-3 flex items-start gap-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800 ring-1 ring-amber-100">
+        <div className="mt-3 flex items-start gap-2 rounded-xl bg-accent-50 px-3 py-2 text-sm text-accent-800 ring-1 ring-accent-100">
           <AlertTriangle className="mt-0.5 size-4 shrink-0" />
           Local emulator: secrets come from <code className="rounded bg-white/60 px-1">functions/.env.local</code> — edit
           that file and restart the emulator. Change and roll back work on the deployed app; Test works here too.
@@ -137,7 +137,7 @@ export function SecretsPanel() {
       )}
 
       {error && (
-        <div className="mt-3 flex items-center gap-2 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700 ring-1 ring-red-100">
+        <div className="mt-3 flex items-center gap-2 rounded-xl bg-danger-50 px-3 py-2 text-sm text-danger-700 ring-1 ring-danger-100">
           <AlertTriangle className="size-4 shrink-0" />
           {error}
         </div>
@@ -285,7 +285,7 @@ function IntegrationSettingsCard() {
           Save settings
         </Button>
         {message && (
-          <span className={cn("text-xs", message.ok ? "text-emerald-700" : "text-rose-700")}>{message.text}</span>
+          <span className={cn("text-xs", message.ok ? "text-success-700" : "text-danger-700")}>{message.text}</span>
         )}
       </div>
     </div>
@@ -330,13 +330,13 @@ function SecretRow({ secret: s, canEdit, onEdit }: { secret: SecretItem; canEdit
             <code className="rounded bg-ink-50 px-1">{s.name}</code> · {s.hint}
           </p>
           {s.error && (
-            <p className="mt-1 flex items-center gap-1.5 text-xs text-amber-700">
+            <p className="mt-1 flex items-center gap-1.5 text-xs text-accent-700">
               <AlertTriangle className="size-3.5 shrink-0" />
               {s.error}
             </p>
           )}
           {s.parity === "env_only" && (
-            <p className="mt-1 text-xs text-amber-700">
+            <p className="mt-1 text-xs text-accent-700">
               Only present as a deploy-time binding — not readable from Secret Manager. Run{" "}
               <code>yarn secrets:bootstrap</code>.
             </p>
@@ -451,7 +451,7 @@ function EditSecretModal({ secret: s, onClose }: { secret: SecretItem; onClose: 
       <div className="space-y-3">
         <p className="text-sm text-ink-600">{s.hint}</p>
         {s.warning && (
-          <div className="flex items-start gap-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800 ring-1 ring-amber-100">
+          <div className="flex items-start gap-2 rounded-xl bg-accent-50 px-3 py-2 text-sm text-accent-800 ring-1 ring-accent-100">
             <AlertTriangle className="mt-0.5 size-4 shrink-0" />
             {s.warning}
           </div>
@@ -531,7 +531,7 @@ function EditSecretModal({ secret: s, onClose }: { secret: SecretItem; onClose: 
           <div
             className={cn(
               "flex items-start gap-2 rounded-xl px-3 py-2 text-sm ring-1",
-              result.ok ? "bg-emerald-50 text-emerald-800 ring-emerald-100" : "bg-red-50 text-red-700 ring-red-100",
+              result.ok ? "bg-success-50 text-success-800 ring-success-100" : "bg-danger-50 text-danger-700 ring-danger-100",
             )}
           >
             {result.ok ? <CheckCircle2 className="mt-0.5 size-4 shrink-0" /> : <XCircle className="mt-0.5 size-4 shrink-0" />}

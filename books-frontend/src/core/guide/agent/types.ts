@@ -16,6 +16,7 @@ import type { GuideEntry, Project } from "../../types";
 import type { GuideTarget } from "../target";
 import type { RedrawMode } from "../redrawMode";
 import type { GuideCommandId } from "./ids";
+import type { CommandMotion } from "./motion";
 
 export type CommandArgs = Record<string, string>;
 
@@ -320,6 +321,12 @@ export interface CommandDef {
   /** The write reshapes the page list (pages added, removed, moved or copied): the change log keeps whole-book snapshots for it. */
   structural?: boolean;
   area: CommandArea;
+  /**
+   * How the change is shown on the book and tied to the chat. Required: the studio plays every
+   * skill's change from this (travel, sweep, change, settle, receipt), so a new skill picks a kind
+   * and a part in `./motion` and never writes its own animation.
+   */
+  motion: CommandMotion;
   /** When to use it, for the interpreter. One or two sentences. */
   summary: string;
   args: readonly ArgSpec[];

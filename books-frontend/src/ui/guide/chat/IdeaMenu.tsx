@@ -70,7 +70,7 @@ export function IdeaMenu({
           tabIndex={0}
           aria-label={t("menuLabel")}
           title={t("menuLabel")}
-          className="flex size-9 items-center justify-center rounded-full text-ink-500 transition hover:bg-amber-50 hover:text-amber-600 aria-expanded:bg-amber-50 aria-expanded:text-amber-600"
+          className="flex size-9 items-center justify-center rounded-full text-ink-500 transition hover:bg-accent-50 hover:text-accent-600 aria-expanded:bg-accent-50 aria-expanded:text-accent-600"
         >
           <Lightbulb className="size-[18px]" aria-hidden />
         </span>
@@ -79,14 +79,14 @@ export function IdeaMenu({
       {(close) => (
         <div className="max-h-[min(26rem,70vh)] overflow-y-auto py-2">
           <p className="flex items-center gap-1.5 px-4 pt-1 pb-2 font-display text-[13px] font-semibold tracking-tight text-ink-900">
-            <Lightbulb className="size-3.5 text-amber-500" aria-hidden />
+            <Lightbulb className="size-3.5 text-accent-500" aria-hidden />
             {t("menuTitle")}
           </p>
           {answers && (
             <section aria-label={t("groupQuestion")} className="pb-1">
               <h3 className="px-4 pt-2 pb-1 text-[11px] font-semibold text-ink-400">{t("groupQuestion")}</h3>
               {answers.tip && (
-                <p className="mx-3 mb-1 rounded-xl bg-[#fdf8ee] px-3 py-2 text-xs leading-5 text-ink-700 ring-1 ring-inset ring-amber-900/8">
+                <p className="mx-3 mb-1 rounded-xl bg-paper-100 px-3 py-2 text-xs leading-5 text-ink-700 ring-1 ring-inset ring-accent-900/8">
                   {tExamples(`${answers.question}.tip`, exampleVars)}
                 </p>
               )}
@@ -145,7 +145,7 @@ export function IdeaMenu({
             </section>
           ))}
           {view === "story" && !pagesLocked(project) && (
-            <p className="mx-3 mt-2 rounded-xl bg-[#fdf8ee] px-3 py-2 text-xs leading-5 text-ink-700 ring-1 ring-inset ring-amber-900/8">
+            <p className="mx-3 mt-2 rounded-xl bg-paper-100 px-3 py-2 text-xs leading-5 text-ink-700 ring-1 ring-inset ring-accent-900/8">
               {t("menuMarkTip")}
             </p>
           )}

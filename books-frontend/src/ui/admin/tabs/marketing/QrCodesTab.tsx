@@ -668,7 +668,7 @@ function QrCodeCard({
                   </span>
                 )}
                 {dirty && (
-                  <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-medium text-amber-700">
+                  <span className="shrink-0 rounded-full bg-accent-100 px-2 py-0.5 text-[10px] font-medium text-accent-700">
                     Unsaved edits
                   </span>
                 )}
@@ -776,7 +776,7 @@ function QrCodeCard({
                 </Field>
               </Grid>
               {draft.logoEnabled && draft.format === "svg" && (
-                <p className="text-[11px] leading-relaxed text-amber-700">
+                <p className="text-[11px] leading-relaxed text-accent-700">
                   A logo can&apos;t be composited onto vector SVG — this will render as PNG instead.
                 </p>
               )}
@@ -978,7 +978,7 @@ function QrCodeCard({
                   className="max-h-full max-w-full object-contain p-2"
                 />
               ) : previewError ? (
-                <span className="p-2 text-center text-[11px] text-red-600">{previewError}</span>
+                <span className="p-2 text-center text-[11px] text-danger-600">{previewError}</span>
               ) : (
                 <span className="p-2 text-center text-[11px] text-ink-400">Enter a URL to preview</span>
               )}
@@ -1114,7 +1114,7 @@ function TrackedPanel({
             )}
           </div>
           {!siteUrl && (
-            <p className="text-[11px] leading-relaxed text-amber-700">
+            <p className="text-[11px] leading-relaxed text-accent-700">
               No site URL is set in SEO settings, so there&apos;s no absolute address to encode — this code still
               renders, but with the destination encoded directly and nothing tracked. Set the site URL and save again.
             </p>
@@ -1411,7 +1411,7 @@ function VersionsStrip({
                     void run(v.storagePath, () => onDelete(v.storagePath), "Version deleted.");
                   }
                 }}
-                className="rounded p-1 text-ink-500 hover:bg-ink-100 hover:text-red-600 disabled:opacity-50"
+                className="rounded p-1 text-ink-500 hover:bg-ink-100 hover:text-danger-600 disabled:opacity-50"
               >
                 <Trash2 className="size-3.5" />
               </button>

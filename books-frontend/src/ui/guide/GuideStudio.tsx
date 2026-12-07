@@ -16,6 +16,7 @@
  * (`useChatDrivers`), and every edit on the book pane goes through the same
  * project store the rest of the studio uses.
  */
+import { EditStage } from "./edit/EditStage";
 import type { AgentWell as ChatStudioAgentWell } from "../../state/guideAgent";
 import { BusyPill, showBusy, useBusyPhrase } from "./book/BusyPill";
 import { useBookBusy } from "../../state/useBookBusy";
@@ -43,10 +44,9 @@ import { useRevisionActivity } from "./useRevisionActivity";
 import { takeMark, useStoryMark } from "../../state/storyMark";
 import { setProjectConflictResolver, useProjectsStore } from "../../state/projectsStore";
 import { mergeBooks } from "../../core/guide/merge";
-import { OrderCheckout } from "../checkout/OrderDialog";
+import { CheckoutStage, type EbookAccess } from "../checkout/CheckoutStage";
 import { useMilestoneReached, usePreviewReached } from "../studio/useMilestoneReached";
 import { reportGuideEventRemote } from "../../platform/aiClient";
-import { EbookCheckout } from "../checkout/EbookDialog";
 import { useAuthStore } from "../../state/authStore";
 import { Drawer } from "../components/Drawer";
 import { cn } from "../lib/cn";
@@ -88,7 +88,7 @@ import { JourneyStrip, useChapterArrival } from "./chat/JourneyStrip";
 import { OpeningScene } from "./chat/OpeningScene";
 import { GuideIntl, useGuideLabel, useGuideList, useGuideT } from "./intl";
 import { useHandOverStory } from "./useHandOverStory";
-import { layoutMove, paneIn } from "./motion";
+import { fadeFast, layoutMove, moveBase, moveSlow, paneIn } from "./motion";
 import { useChatDrivers } from "./useChatDrivers";
 import { useChatJourney, type ChatJourney, type ChatWell } from "./useChatJourney";
 import { useGuideMemory } from "./useGuideMemory";
@@ -187,15 +187,20 @@ function ChatShell({
   const t = useGuideT("chrome");
   const label = useGuideLabel();
   const { displays, pages, design, editingDispId, setEditingDisp } = useStudio();
-  // The digital edition is sold from the same overlay as the printed one: one
-  // step sideways from the order screen, rather than a door only the legacy
-  // studio had. Offered to full accounts only, as the purchase itself requires.
+  // The digital edition is sold from the same stage as the printed one, as an
+  // equal choice at the top. Buying it needs a verified account; anyone else is
+  // shown the choice with what unlocks it, instead of not seeing it at all.
   const ebookEnabled = useAppConfigStore((s) => s.pricingSettings.ebook.enabled);
   const accessLevel = useAuthStore((s) => s.accessLevel);
-  const [buyingEbook, setBuyingEbook] = useState(false);
-  useEffect(() => {
-    if (!ordering) setBuyingEbook(false);
-  }, [ordering]);
+  const ebookAccess: EbookAccess = !ebookEnabled
+    ? "off"
+    : accessLevel === "full"
+      ? "available"
+      : accessLevel === "guest"
+        ? "guest"
+        : accessLevel === "unverified"
+          ? "unverified"
+          : "off";
   const session = useChatStudio((s) => s.session);
   const loaded = useChatStudio((s) => s.loaded);
   const sending = useChatStudio((s) => s.sending);
@@ -876,27 +881,17 @@ function ChatShell({
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 12 }}
-              transition={{ duration: 0.22 }}
+              transition={moveBase}
+              data-checkout-scroller
               className="absolute inset-0 z-40 overflow-y-auto bg-canvas"
             >
-              {buyingEbook ? (
-                <EbookCheckout
-                  onBack={() => onOrdering(false)}
-                  project={project}
-                  design={design}
-                  cover={pages.find((p) => p.id === COVER_FRONT_ID) ?? pages[0]}
-                />
-              ) : (
-                <OrderCheckout
-                  onBack={() => onOrdering(false)}
-                  project={project}
-                  pages={pages}
-                  design={design}
-                  onChooseEbook={
-                    ebookEnabled && accessLevel === "full" ? () => setBuyingEbook(true) : undefined
-                  }
-                />
-              )}
+              <CheckoutStage
+                onBack={() => onOrdering(false)}
+                project={project}
+                pages={pages}
+                design={design}
+                ebookAccess={ebookAccess}
+              />
             </motion.div>
           )}
         </AnimatePresence>
@@ -952,8 +947,8 @@ function EntryShortcuts({
           "bg-[linear-gradient(180deg,#fff_0%,#fdfbf7_100%)] text-ink-900 shadow-[0_10px_28px_-16px_rgba(20,22,58,0.3)] ring-1 ring-ink-900/10 hover:-translate-y-0.5 hover:ring-magic-300 hover:shadow-[0_14px_30px_-14px_rgba(124,58,237,0.35)]",
         )}
       >
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-amber-50 ring-1 ring-amber-900/10">
-          <PenLine className="size-[18px] text-amber-600 transition-transform duration-300 group-hover:-rotate-12" aria-hidden />
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-accent-50 ring-1 ring-accent-900/10">
+          <PenLine className="size-[18px] text-accent-600 transition-transform duration-300 group-hover:-rotate-12" aria-hidden />
         </span>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="font-display text-[15px] font-semibold tracking-tight">{ownLabel}</span>
@@ -1129,7 +1124,7 @@ function BookPane({
                 {!busy.busy && journey.phase === "order" && (
                   <span
                     aria-hidden
-                    className="size-1.5 rounded-full bg-emerald-300 shadow-[0_0_6px_rgba(110,231,183,0.95)]"
+                    className="size-1.5 rounded-full bg-success-300 shadow-[0_0_6px_rgba(110,231,183,0.95)]"
                     title={orderT("statusReady")}
                   />
                 )}
@@ -1153,7 +1148,7 @@ function BookPane({
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -4 }}
-            transition={{ duration: 0.2 }}
+            transition={fadeFast}
             className="absolute inset-0"
           >
             {view === "style" && <StyleView project={project} locked={journey.locked} />}
@@ -1171,6 +1166,7 @@ function BookPane({
             )}
           </motion.div>
         </AnimatePresence>
+        <EditStage />
       </div>
     </div>
   );
@@ -1273,7 +1269,7 @@ function PagesProgress({
           className="absolute inset-y-0 left-0 rounded-full bg-magic-500"
           initial={false}
           animate={{ width: `${Math.max(8, Math.round((done / Math.max(1, total)) * 100))}%` }}
-          transition={{ duration: 0.5, ease: "easeOut" }}
+          transition={moveSlow}
         />
       </span>
       <span className="tabular-nums">
@@ -1327,7 +1323,9 @@ function MobileLayout({
   }
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-view={view ?? undefined} data-phase={journey.phase}>
-      <div className="min-h-0 flex-1">{book}</div>
+      {/* A flex column, so the book pane's flex-1 fills it: as a plain block the
+          pane shrinks to its bar and every view below it is 0px tall. */}
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">{book}</div>
       <div className="shrink-0 rounded-t-3xl bg-canvas px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_-12px_rgba(15,23,42,0.18)] ring-1 ring-ink-900/5">
         {(lastLine || hasTask) && (
           <button
@@ -1472,7 +1470,7 @@ function ActivityStatus({
                 className="block h-full rounded-full bg-magic-500"
                 initial={false}
                 animate={{ width: `${progress}%` }}
-                transition={{ duration: 0.4, ease: "easeOut" }}
+                transition={moveSlow}
               />
             </span>
           )}

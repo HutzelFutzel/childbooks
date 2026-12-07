@@ -26,7 +26,7 @@ import {
 } from "../../../core/guide/poses";
 import { gsap } from "../../lib/gsap";
 import { cn } from "../../lib/cn";
-import { DURATION, GSAP_EASE, GSAP_POP } from "../motion";
+import { DURATION, GSAP_EASE } from "../motion";
 import { GuideAvatar } from "./GuideAvatar";
 
 export type GuideCharacterSize = "xs" | "sm" | "md" | "lg" | "hero";
@@ -133,7 +133,7 @@ export function GuideCharacter({
         gsap.fromTo(
           "[data-squash]",
           { scaleX: 1.05, scaleY: 0.93 },
-          { scaleX: 1, scaleY: 1, duration: DURATION.slow, ease: GSAP_POP },
+          { scaleX: 1, scaleY: 1, duration: DURATION.slow, ease: GSAP_EASE },
         );
       }
 
@@ -318,7 +318,7 @@ function PoseProps({ pose, mode }: { pose: GuidePose; mode: "pose" | "avatar" })
       fill="none"
       aria-hidden
     >
-      {pose === "idle" && <Spark {...common} x={118} y={top} r={6} className="fill-amber-300" />}
+      {pose === "idle" && <Spark {...common} x={118} y={top} r={6} className="fill-accent-300" />}
       {pose === "listening" && (
         <g strokeLinecap="round" className="stroke-magic-400" strokeWidth={3}>
           <path {...common} d={`M118 ${top + 22} q6 6 0 12`} />
@@ -340,8 +340,8 @@ function PoseProps({ pose, mode }: { pose: GuidePose; mode: "pose" | "avatar" })
       )}
       {pose === "drawing" && (
         <g>
-          <Spark {...common} x={120} y={top - 4} r={6} className="fill-amber-300" />
-          <Spark {...common} x={134} y={top + 14} r={4.5} className="fill-rose-300" />
+          <Spark {...common} x={120} y={top - 4} r={6} className="fill-accent-300" />
+          <Spark {...common} x={134} y={top + 14} r={4.5} className="fill-danger-300" />
           <Spark {...common} x={112} y={top + 22} r={3.5} className="fill-magic-300" />
         </g>
       )}
@@ -354,7 +354,7 @@ function PoseProps({ pose, mode }: { pose: GuidePose; mode: "pose" | "avatar" })
               x={75}
               y={top - 2}
               r={i % 2 ? 4.5 : 6.5}
-              className={["fill-amber-400", "fill-magic-400", "fill-rose-400", "fill-sky-400"][i % 4]}
+              className={["fill-accent-400", "fill-magic-400", "fill-danger-400", "fill-info-400"][i % 4]}
             />
           ))}
         </g>

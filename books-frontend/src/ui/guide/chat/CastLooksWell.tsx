@@ -18,7 +18,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { AlertCircle, Camera, ImagePlus, MessageSquareText, Sparkles } from "lucide-react";
+import { AlertCircle, Camera, ImagePlus, Sparkles } from "lucide-react";
 import { describeError, ProviderError } from "../../../core/errors";
 import {
   lookFocusOf,
@@ -43,9 +43,11 @@ import {
 import { cn } from "../../lib/cn";
 import { decideLooksFromStory } from "../bookActions";
 import { useGuideLabel, useGuideT } from "../intl";
+import { fadeFast } from "../motion";
 import { PaidAction } from "./PaidAction";
 import { DrawingPanel, PhotoPanel, photoWasUsedUp, StartNote } from "./LookPickers";
 import { PortraitAgeRow } from "./PortraitAgeRow";
+import { WellHint, WellLabel, WellLink, WellTile, WellTileGroup, WellTileIcon } from "./wellKit";
 
 type UploadPanel = "photo" | "drawing" | null;
 
@@ -170,13 +172,9 @@ export function CastLooksWell({
     <div className="flex w-full flex-col gap-3">
       {quiet && onClose && (
         <div className="flex items-center justify-end gap-3">
-          <button
-            type="button"
-            onClick={onClose}
-            className="shrink-0 rounded-md px-1.5 py-1 text-xs font-medium text-ink-600 underline decoration-ink-300 underline-offset-2 transition hover:text-ink-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-magic-400"
-          >
+          <WellLink onClick={onClose} className="shrink-0">
             {sheet("close")}
-          </button>
+          </WellLink>
         </div>
       )}
       <PortraitFailed castId={castId} name={name} onAddPhoto={() => setPanel("photo")} />
@@ -186,7 +184,7 @@ export function CastLooksWell({
         <button
           type="button"
           onClick={() => surprise([castId])}
-          className="group relative flex w-full items-start gap-3 overflow-hidden rounded-2xl bg-linear-to-br from-magic-50 via-white to-amber-50/60 px-3.5 py-3 text-left shadow-[0_6px_18px_-10px_rgba(124,58,237,0.45)] ring-1 ring-magic-200 transition duration-150 hover:-translate-y-px hover:shadow-[0_10px_24px_-10px_rgba(124,58,237,0.5)] hover:ring-magic-400 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-magic-500"
+          className="group relative flex w-full items-start gap-3 overflow-hidden rounded-2xl bg-linear-to-br from-magic-50 via-white to-accent-50/60 px-3.5 py-3 text-left shadow-[0_6px_18px_-10px_rgba(124,58,237,0.45)] ring-1 ring-magic-200 transition duration-150 hover:-translate-y-px hover:shadow-[0_10px_24px_-10px_rgba(124,58,237,0.5)] hover:ring-magic-400 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-magic-500"
         >
           <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-linear-to-b from-magic-500 to-magic-600 text-white shadow-[0_4px_10px_-4px_rgba(124,58,237,0.7)] transition group-hover:rotate-12">
             <Sparkles className="size-4" aria-hidden />
@@ -206,53 +204,38 @@ export function CastLooksWell({
         </button>
         {canSurpriseAll && (
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-2">
-            <button
-              type="button"
-              onClick={() => surprise(storyIds)}
-              className="rounded-full px-1 py-1 text-xs font-medium text-ink-600 underline decoration-ink-300 underline-offset-2 transition hover:text-ink-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-magic-400"
-            >
+            <WellLink onClick={() => surprise(storyIds)}>
               {t("surpriseAll", { count: idsCount(storyIds) })}
-            </button>
+            </WellLink>
             <StartNote estimate={estimates.everyone} />
           </div>
         )}
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <p className="px-0.5 text-[10px] font-semibold tracking-[0.12em] text-ink-400 uppercase">{t("ownRow")}</p>
-        <div className="grid w-full grid-cols-1 gap-1.5 sm:grid-cols-2">
+        <WellLabel>{t("ownRow")}</WellLabel>
+        <WellTileGroup className="grid w-full grid-cols-1 gap-1.5 sm:grid-cols-2">
           {options.map((option) => {
             const active = panel === option.id;
             const Icon = option.icon;
             return (
-              <button
+              <WellTile
                 key={option.id}
-                type="button"
+                size="sm"
                 aria-expanded={active}
+                pressed={active}
                 onClick={() => setPanel(active ? null : option.id)}
-                className={cn(
-                  "group flex items-start gap-2.5 rounded-xl px-2.5 py-2.5 text-left transition duration-150 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-magic-400",
-                  active
-                    ? "bg-magic-50 ring-2 ring-magic-500"
-                    : "bg-[linear-gradient(180deg,#fff_0%,#fdfbf7_100%)] ring-1 ring-ink-900/10 hover:ring-magic-300",
-                )}
-              >
-                <span
-                  className={cn(
-                    "flex size-7 shrink-0 items-center justify-center rounded-lg ring-1 transition",
-                    active ? "bg-magic-600 text-white ring-magic-600" : "bg-[#fbf8f2] text-ink-500 ring-amber-900/8 group-hover:text-magic-600",
-                  )}
-                >
-                  <Icon className="size-3.5" aria-hidden />
-                </span>
-                <span className="min-w-0">
-                  <span className="block text-[13px] font-medium leading-tight text-ink-800">{option.title}</span>
-                  <span className="mt-0.5 block text-[11px] leading-snug text-ink-500">{option.hint}</span>
-                </span>
-              </button>
+                leading={
+                  <WellTileIcon pressed={active}>
+                    <Icon className="size-3.5" aria-hidden />
+                  </WellTileIcon>
+                }
+                title={option.title}
+                hint={option.hint}
+              />
             );
           })}
-        </div>
+        </WellTileGroup>
         {styled && !quiet && <StartNote estimate={estimates.own} className="px-0.5" />}
       </div>
 
@@ -263,7 +246,7 @@ export function CastLooksWell({
             initial={{ opacity: 0, y: 4 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -2 }}
-            transition={{ duration: 0.15 }}
+            transition={fadeFast}
           >
             {panel === "photo" && (
               <PhotoPanel
@@ -290,14 +273,7 @@ export function CastLooksWell({
         </div>
       )}
 
-      <button
-        type="button"
-        onClick={focusComposer}
-        className="flex w-full items-center gap-2 rounded-xl border border-dashed border-ink-900/12 px-3 py-2 text-left text-xs leading-snug text-ink-500 transition hover:border-magic-300 hover:bg-magic-50/40 hover:text-ink-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-magic-400"
-      >
-        <MessageSquareText className="size-3.5 shrink-0 text-ink-400" aria-hidden />
-        <span>{t("describeBelowHint", { name })}</span>
-      </button>
+      <WellHint onClick={focusComposer}>{t("describeBelowHint", { name })}</WellHint>
 
       {stale && (
         <PaidAction
@@ -315,13 +291,9 @@ export function CastLooksWell({
             <>
               {" "}
               {t("photoUsedUp", { name })}{" "}
-              <button
-                type="button"
-                onClick={() => setPanel("photo")}
-                className="font-medium text-ink-800 underline decoration-ink-300 underline-offset-2 hover:text-ink-900"
-              >
+              <WellLink onClick={() => setPanel("photo")} className="px-0 py-0 text-ink-800">
                 {t("addPhotoAgain")}
-              </button>
+              </WellLink>
             </>
           )}
         </p>
@@ -361,9 +333,9 @@ function PortraitFailed({ castId, name, onAddPhoto }: { castId: string; name: st
   return (
     <div
       role="status"
-      className="flex items-start gap-2 rounded-xl bg-[linear-gradient(180deg,#fff8f8_0%,#fff1f2_100%)] px-3 py-2.5 text-xs leading-snug text-ink-800 ring-1 ring-inset ring-rose-200/70"
+      className="flex items-start gap-2 rounded-xl bg-[linear-gradient(180deg,#fff8f8_0%,#fff1f2_100%)] px-3 py-2.5 text-xs leading-snug text-ink-800 ring-1 ring-inset ring-danger-200/70"
     >
-      <AlertCircle className="mt-px size-3.5 shrink-0 text-rose-500" aria-hidden />
+      <AlertCircle className="mt-px size-3.5 shrink-0 text-danger-500" aria-hidden />
       {notVisible ? (
         <span>{t("portraitFailedNotVisible", { name })}</span>
       ) : (
@@ -376,7 +348,7 @@ function PortraitFailed({ castId, name, onAddPhoto }: { castId: string; name: st
             <button
               type="button"
               onClick={onAddPhoto}
-              className="font-medium underline decoration-rose-300 underline-offset-2 hover:text-ink-900"
+              className="font-medium underline decoration-danger-300 underline-offset-2 hover:text-ink-900"
             >
               {t("addPhotoAgain")}
             </button>

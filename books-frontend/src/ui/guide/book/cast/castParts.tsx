@@ -12,12 +12,13 @@ import type { Project, StoryCastMember } from "../../../../core/types";
 import { useBlobUrl } from "../../../hooks/useBlobUrl";
 import { cn } from "../../../lib/cn";
 import { useGuideT } from "../../intl";
+import { GSAP_EASE, GSAP_EASE_EXIT, GSAP_EASE_TRAVEL } from "../../motion";
 import { useUnitWorking } from "../UnitStatus";
 import type { HugoCanvasKind } from "../ArtSlot";
 import { useUnitDrawState } from "../useUnitDrawState";
 
-/** Shared easing for the sheet: long, soft landings; nothing bounces except a new arrival. */
-export const CAST_EASE = { land: "expo.out", travel: "expo.inOut", leave: "power2.in" } as const;
+/** Shared easing for the sheet: the studio's curves for landing, travel and leaving. */
+export const CAST_EASE = { land: GSAP_EASE, travel: GSAP_EASE_TRAVEL, leave: GSAP_EASE_EXIT } as const;
 
 /** The flip id a person's portrait carries, in the reel and on the stage, so one can grow into the other. */
 export const castFlipId = (castId: string) => `cast-${castId}`;

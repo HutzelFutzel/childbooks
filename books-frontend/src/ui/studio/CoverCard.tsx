@@ -159,7 +159,7 @@ function CoverCardBody({ coverId, spec }: { coverId: string; spec: CoverSpec }) 
       )}
 
       {drift ? (
-        <p className="rounded-md bg-amber-50 px-2 py-1 text-[11px] leading-snug text-amber-800 ring-1 ring-inset ring-amber-200" role="status">
+        <p className="rounded-md bg-accent-50 px-2 py-1 text-[11px] leading-snug text-accent-800 ring-1 ring-inset ring-accent-200" role="status">
           The picture shows “{drift.baked.title || "—"}”, painted in. Draw it again to match the new words.
         </p>
       ) : null}
@@ -210,7 +210,7 @@ function CoverCardBody({ coverId, spec }: { coverId: string; spec: CoverSpec }) 
 
       <div className="space-y-2 border-t border-ink-100 pt-4">
         {drawn && illo.isStale ? (
-          <p className="rounded-md bg-amber-50 px-2 py-1 text-[11px] leading-snug text-amber-800 ring-1 ring-inset ring-amber-200" role="status">
+          <p className="rounded-md bg-accent-50 px-2 py-1 text-[11px] leading-snug text-accent-800 ring-1 ring-inset ring-accent-200" role="status">
             Someone or somewhere on this cover has changed since it was drawn.
           </p>
         ) : null}

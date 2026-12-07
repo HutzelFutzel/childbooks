@@ -8,10 +8,8 @@
  * model's description of it.
  */
 import { useEffect, useRef, useState } from "react";
-import { Loader2 } from "lucide-react";
 import type { CommandArgs, ImpactEffect } from "../../../core/guide/agent/types";
-import { packTotalSparks } from "../../../core/config/sparks";
-import { formatMoney } from "../../../core/i18n/format";
+import type { SparkPack } from "../../../core/config/sparks";
 import type { BookViewId } from "../../../core/guide/journey";
 import { buySparkPack } from "../../../platform/payments";
 import { useAppConfigStore } from "../../../state/appConfigStore";
@@ -19,10 +17,13 @@ import { useAuthStore } from "../../../state/authStore";
 import { useChatStudio } from "../../../state/chatStudio";
 import type { AgentWell } from "../../../state/guideAgent";
 import { useProjectsStore } from "../../../state/projectsStore";
+import { useSparksStore } from "../../../state/sparksStore";
 import { useSparksUiStore } from "../../../state/sparksUiStore";
+import { useImageActionRange } from "../../layout/SparkCost";
 import { cn } from "../../lib/cn";
 import { notify } from "../../lib/notify";
 import { useGuideLabel, useGuideT } from "../intl";
+import { SparkPackPicker } from "./SparkPackPicker";
 import { WellButton, WellNote } from "./wellKit";
 
 export type AgentWellItem = Extract<AgentWell, { kind: "agentConfirm" | "agentAsk" | "agentBlocked" | "sparksOffer" | "undoConflict" }>;
@@ -158,7 +159,7 @@ function UndoConflictCard({ well }: { well: Extract<AgentWell, { kind: "undoConf
   const sending = useChatStudio((s) => s.sending);
   return (
     <div className="flex w-full flex-col items-start gap-3">
-      <ul className="w-full list-disc space-y-1 rounded-xl bg-[#fbf8f2]/70 py-2.5 pr-3.5 pl-8 text-sm leading-snug text-ink-700 ring-1 ring-inset ring-amber-900/8 marker:text-amber-500">
+      <ul className="w-full list-disc space-y-1 rounded-xl bg-paper-100/70 py-2.5 pr-3.5 pl-8 text-sm leading-snug text-ink-700 ring-1 ring-inset ring-accent-900/8 marker:text-accent-500">
         <li>{t("impactOverwritesNewer", { pages: well.pages, count: well.count })}</li>
       </ul>
       <div className="flex flex-wrap gap-2">
@@ -203,11 +204,11 @@ function ConfirmCard({
   return (
     <div className="flex w-full flex-col items-start gap-3">
       {impact.effects.length > 0 && (
-        <ul className="w-full list-disc space-y-1 rounded-xl bg-[#fbf8f2]/70 py-2.5 pr-3.5 pl-8 text-sm leading-snug text-ink-700 ring-1 ring-inset ring-amber-900/8 marker:text-amber-500">
+        <ul className="w-full list-disc space-y-1 rounded-xl bg-paper-100/70 py-2.5 pr-3.5 pl-8 text-sm leading-snug text-ink-700 ring-1 ring-inset ring-accent-900/8 marker:text-accent-500">
           {impact.effects.map((effect, index) => (
             <ImpactLine key={`${effect.kind}:${index}`} effect={effect} />
           ))}
-          {impact.level === "irreversible" && <li className="font-medium text-rose-700 marker:text-rose-500">{t("cannotUndo")}</li>}
+          {impact.level === "irreversible" && <li className="font-medium text-danger-700 marker:text-danger-500">{t("cannotUndo")}</li>}
         </ul>
       )}
       <div className="flex flex-wrap gap-2">
@@ -311,18 +312,19 @@ function SparksOffer() {
   const packs = useAppConfigStore((s) => s.sparks.packs);
   const currency = useAppConfigStore((s) => s.pricingSettings.baseCurrency);
   const projectId = useProjectsStore((s) => s.currentId);
+  const balance = useSparksStore((s) => s.balance);
+  const perPicture = useImageActionRange("pageIllustration")?.maxSparks;
   const openWallet = useSparksUiStore((s) => s.openWallet);
   const accessLevel = useAuthStore((s) => s.accessLevel);
   const openAuthDialog = useAuthStore((s) => s.openAuthDialog);
-  const [busy, setBusy] = useState<string | null>(null);
-  const active = [...packs].filter((p) => p.active).sort((a, b) => packTotalSparks(a) - packTotalSparks(b)).slice(0, 3);
-  const buy = async (packId: string) => {
-    setBusy(packId);
+  const [busy, setBusy] = useState(false);
+  const buy = async (pack: SparkPack) => {
+    setBusy(true);
     try {
-      const { url } = await buySparkPack(packId, currency, undefined, projectId ?? undefined);
+      const { url } = await buySparkPack(pack.id, currency, undefined, projectId ?? undefined);
       window.location.href = url;
     } catch (err) {
-      setBusy(null);
+      setBusy(false);
       notify.error(err, "Couldn't start checkout. Please try again.");
     }
   };
@@ -333,28 +335,24 @@ function SparksOffer() {
       </Choice>
     );
   }
-  if (active.length === 0) {
+  if (!packs.some((p) => p.active)) {
     return <WellNote className="px-1">{t("noPacks")}</WellNote>;
   }
   return (
-    <div className="flex w-full flex-col items-start gap-2">
-      <div className="flex flex-wrap gap-2">
-        {active.map((pack) => {
-          const price = pack.prices[currency];
-          return (
-            <Choice key={pack.id} disabled={busy !== null} onClick={() => void buy(pack.id)}>
-              {busy === pack.id && <Loader2 className="size-4 animate-spin" />}
-              {label("buyPack")} · {packTotalSparks(pack)} Sparks
-              {typeof price === "number" && (
-                <span className="font-normal text-ink-500">· {formatMoney(navigator.language, price, currency)}</span>
-              )}
-            </Choice>
-          );
-        })}
-      </div>
-      <Choice subtle onClick={() => openWallet()}>
-        {t("seeAllPacks")}
-      </Choice>
-    </div>
+    <SparkPackPicker
+      packs={packs}
+      currency={currency}
+      balance={balance}
+      perPicture={perPicture && perPicture > 0 ? perPicture : undefined}
+      busy={busy}
+      onBuy={(pack) => void buy(pack)}
+      footer={
+        <div className="flex justify-center">
+          <Choice subtle onClick={() => openWallet()}>
+            {t("seeAllPacks")}
+          </Choice>
+        </div>
+      }
+    />
   );
 }

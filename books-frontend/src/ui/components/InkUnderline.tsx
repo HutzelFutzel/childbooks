@@ -46,8 +46,17 @@ export function useInkUnderline(
     return { x, width: target.offsetWidth };
   };
 
-  // Disconnect the observer when the host unmounts.
-  useGSAP(() => () => ro.current?.disconnect(), []);
+  // Disconnect the observer when the host unmounts. useGSAP also reverts the
+  // glide tweens then, so forget them: a remount (Strict Mode, HMR) inks in afresh.
+  useGSAP(
+    () => () => {
+      ro.current?.disconnect();
+      glide.current = null;
+      glideFor.current = null;
+      shown.current = false;
+    },
+    [],
+  );
 
   useGSAP(
     () => {

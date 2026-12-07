@@ -9,7 +9,7 @@ import { ContactMascot } from "./ContactMascot";
 import { useSupportUiStore } from "../../state/supportUiStore";
 import { useAppConfigStore } from "../../state/appConfigStore";
 import { useConsentStore } from "../../state/consentStore";
-import { legalUrlByRole, visibleLegalLinks } from "../../core/config/legal";
+import { legalHref, legalUrlByRole, visibleLegalLinks } from "../../core/config/legal";
 import { useDialogFocus } from "../lib/dialogFocus";
 import { endpaperLift } from "../lib/motion";
 import { cn } from "../lib/cn";
@@ -111,7 +111,7 @@ export function ContactDialog() {
                   {links.map((l) => (
                     <a
                       key={l.id}
-                      href={l.url}
+                      href={legalHref(legal, l)}
                       target="_blank"
                       rel="noreferrer"
                       className="transition hover:text-ink-700"

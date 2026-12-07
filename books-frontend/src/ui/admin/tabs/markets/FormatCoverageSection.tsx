@@ -126,7 +126,7 @@ export function FormatCoverageSection({ markets }: { markets: readonly string[] 
       }
     >
       {rows.length === 0 ? (
-        <p className="rounded-lg bg-amber-50 px-3 py-2 text-[11px] leading-relaxed text-amber-800 ring-1 ring-inset ring-amber-100">
+        <p className="rounded-lg bg-accent-50 px-3 py-2 text-[11px] leading-relaxed text-accent-800 ring-1 ring-inset ring-accent-100">
           No format has been checked yet. Until one is, every format is offered in every open market
           and the printer&apos;s refusal arrives at order time instead. It&apos;s a short run — one
           request per format per market.
@@ -134,7 +134,7 @@ export function FormatCoverageSection({ markets }: { markets: readonly string[] 
       ) : (
         <>
           {broken > 0 && (
-            <p className="rounded-lg bg-red-50 px-3 py-2 text-[11px] leading-relaxed text-red-700 ring-1 ring-inset ring-red-100">
+            <p className="rounded-lg bg-danger-50 px-3 py-2 text-[11px] leading-relaxed text-danger-700 ring-1 ring-inset ring-danger-100">
               {broken} format/market {broken === 1 ? "pair has" : "pairs have"} no sellable speed.
               Those combinations are already withheld from the storefront, so nobody can order them —
               but the format is advertised everywhere else, so the gap is invisible until you look
@@ -209,9 +209,9 @@ function CoverageCell({
       title={title}
       className={cn(
         "inline-flex min-w-7 justify-center rounded px-1.5 py-0.5 text-[10px] font-semibold",
-        verdict === "ok" && "bg-emerald-50 text-emerald-700",
-        verdict === "none" && "bg-red-50 text-red-600",
-        verdict === "unknown" && "bg-amber-50 text-amber-700",
+        verdict === "ok" && "bg-success-50 text-success-700",
+        verdict === "none" && "bg-danger-50 text-danger-600",
+        verdict === "unknown" && "bg-accent-50 text-accent-700",
         verdict === "unswept" && "bg-ink-50 text-ink-300",
       )}
     >

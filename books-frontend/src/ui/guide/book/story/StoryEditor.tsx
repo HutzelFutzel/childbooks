@@ -38,6 +38,7 @@ import { gsap, prefersReducedMotion, useGSAP } from "../../../lib/gsap";
 import type { useStoryRevision } from "../../../studio/story/useStoryRevision";
 import type { StoryHistoryOptions } from "../../../studio/story/storyUndo";
 import { useGuideT } from "../../intl";
+import { DURATION, EASE_EXIT, exitFast, GSAP_EASE, moveBase } from "../../motion";
 import { StoryFacts } from "../StoryFacts";
 import { ChangeCard } from "./ChangeCard";
 import { NARROW_WIDTH, PAGE_COLUMN } from "./pageStyle";
@@ -55,7 +56,6 @@ import { useReviewLinks } from "./useReviewLinks";
 const READY_CHARS = 20;
 /** After the last decision: long enough to see it settle, and to undo it. */
 const AUTO_FINISH_MS = 1100;
-const EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
 type RevisionFlow = ReturnType<typeof useStoryRevision>;
 
@@ -368,7 +368,7 @@ export function StoryEditor({
               {streamed ? (
                 <AnimatePresence initial={false} mode="wait">
                   {polishWaiting ? (
-                    <motion.div key={`polish-${streamed.pass}`} exit={{ opacity: 0, transition: { duration: 0.28, ease: "easeIn" } }}>
+                    <motion.div key={`polish-${streamed.pass}`} exit={{ opacity: 0, transition: { duration: DURATION.base, ease: EASE_EXIT } }}>
                       <StoryPolishPage
                         previous={streamed.previous}
                         reason={polishReason}
@@ -380,9 +380,9 @@ export function StoryEditor({
                     <motion.div
                       key={`pass-${streamed.pass}`}
                       initial={{ opacity: 0 }}
-                      animate={{ opacity: 1, transition: { duration: 0.35, ease: EASE } }}
+                      animate={{ opacity: 1, transition: moveBase }}
                       // Into the polish the words stay where they are: the dimmed page takes over in place.
-                      exit={{ opacity: 1, transition: { duration: 0 } }}
+                      exit={{ opacity: 1, transition: { type: false } }}
                     >
                       <StoryStreamPage
                         text={streamed.story}
@@ -428,15 +428,15 @@ export function StoryEditor({
         </div>
 
         {!narrow && (
-          <aside className="relative z-[3] flex min-h-0 flex-col border-l border-[#efe7db] bg-linear-to-b from-[#f1ece4]/35 to-[#f1ece4]/15">
+          <aside className="relative z-[3] flex min-h-0 flex-col border-l border-paper-300 bg-linear-to-b from-paper-200/35 to-paper-200/15">
             <RailHead state={head} />
             <div ref={railViewRef} className="relative min-h-0 flex-1 overflow-hidden" onScroll={(e) => (e.currentTarget.scrollTop = 0)}>
               <AnimatePresence initial={false} mode="wait">
                 <motion.div
                   key={railKind}
                   initial={{ opacity: 0, x: 12 }}
-                  animate={{ opacity: 1, x: 0, transition: { duration: 0.35, ease: EASE } }}
-                  exit={{ opacity: 0, x: 12, transition: { duration: 0.2, ease: "easeIn" } }}
+                  animate={{ opacity: 1, x: 0, transition: moveBase }}
+                  exit={{ opacity: 0, x: 12, transition: exitFast }}
                   className="absolute inset-0"
                 >
                   {railKind === "review" ? (
@@ -473,9 +473,9 @@ export function StoryEditor({
           {narrow && notesOpen && !reviewing && (
             <motion.div
               initial={{ opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0, transition: { duration: 0.3, ease: EASE } }}
-              exit={{ opacity: 0, y: 16, transition: { duration: 0.18 } }}
-              className="absolute inset-x-3 bottom-3 z-10 flex max-h-[75%] flex-col gap-3 overflow-y-auto rounded-2xl bg-[#fffdf9] p-3.5 shadow-lifted ring-1 ring-ink-900/5"
+              animate={{ opacity: 1, y: 0, transition: moveBase }}
+              exit={{ opacity: 0, y: 16, transition: exitFast }}
+              className="absolute inset-x-3 bottom-3 z-10 flex max-h-[75%] flex-col gap-3 overflow-y-auto rounded-2xl bg-paper-50 p-3.5 shadow-lifted ring-1 ring-ink-900/5"
             >
               {notes}
             </motion.div>
@@ -512,7 +512,7 @@ function PopCard({
     el.style.left = `${left}px`;
     el.style.top = `${last.bottom - s.top + scroller.scrollTop + 8}px`;
     if (!prefersReducedMotion())
-      gsap.fromTo(el, { autoAlpha: 0, y: -6, scale: 0.98 }, { autoAlpha: 1, y: 0, scale: 1, duration: 0.28, ease: "power3.out" });
+      gsap.fromTo(el, { autoAlpha: 0, y: -6, scale: 0.98 }, { autoAlpha: 1, y: 0, scale: 1, duration: DURATION.base, ease: GSAP_EASE });
     },
     { scope: ref, dependencies: [anchorId, scrollerRef], revertOnUpdate: true },
   );

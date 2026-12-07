@@ -70,6 +70,41 @@ export const EMAIL_TEMPLATE_REGISTRY: Registry = {
     defaultSenderKey: "support",
     sample: { name: "Alex", orderRef: "CB-10428", refunded: true, amount: "$34.99" },
   },
+  ebook_purchase_confirmation: {
+    id: "ebook_purchase_confirmation",
+    label: "Ebook purchase confirmation",
+    description:
+      "Sent when an ebook is paid for. Confirms the contract and restates the buyer's consent to immediate delivery (loss of the right of withdrawal, § 356(5) BGB).",
+    category: "transactional",
+    defaultSenderKey: "default",
+    sample: {
+      name: "Alex",
+      title: "Mia and the Moon Kite",
+      amount: "€9.99",
+      paymentRef: "3f2c9a1e",
+      waiverAt: "4 Dec 2026, 14:03 UTC",
+      waiverTextVersion: "2026-12-1",
+      withdrawalUrl: "https://childbook.studio/legal/withdrawal",
+    },
+  },
+  contract_declaration_received: {
+    id: "contract_declaration_received",
+    label: "Cancellation / withdrawal received",
+    description:
+      "Sent when someone cancels a contract (§ 312k BGB) or withdraws from one (§ 356a BGB). Confirms the declaration's content and when it was received. Keep this on: the confirmation is a legal requirement.",
+    category: "transactional",
+    defaultSenderKey: "support",
+    sample: {
+      name: "Alex",
+      type: "cancel",
+      ref: "CX-7KQ2",
+      receivedAt: "4 Dec 2026, 14:03 UTC",
+      contract: "Storyteller plan",
+      mode: "ordinary",
+      endDate: "At the earliest possible date",
+      effectiveOn: "31 Dec 2026",
+    },
+  },
   subscription_started: {
     id: "subscription_started",
     label: "Subscription started",
@@ -107,6 +142,14 @@ export const EMAIL_TEMPLATE_REGISTRY: Registry = {
       drawn: 16,
       missing: 0,
     },
+  },
+  ebook_purchased: {
+    id: "ebook_purchased",
+    label: "Digital edition purchased",
+    description: "Sent when a paid digital edition is ready in the buyer's Downloads, with where to find the invoice.",
+    category: "transactional",
+    defaultSenderKey: "default",
+    sample: { name: "Alex", title: "Luna and the Lighthouse" },
   },
   gift_purchased: {
     id: "gift_purchased",
@@ -297,6 +340,19 @@ export const EMAIL_TEMPLATE_REGISTRY: Registry = {
     sample: {
       inviterName: "Alex",
       setPasswordUrl: "https://childbook.studio/studio?mode=resetPassword&oobCode=example",
+    },
+  },
+  password_reset: {
+    id: "password_reset",
+    label: "Password reset",
+    description:
+      "Sent when someone taps \"Forgot password?\" in the sign-in dialog. Carries a one-time link to the " +
+      "branded reset page. If this is disabled, the studio falls back to Firebase's plain reset email.",
+    category: "transactional",
+    defaultSenderKey: "default",
+    sample: {
+      name: "Alex",
+      resetUrl: "https://childbook.studio/reset-password?oobCode=example",
     },
   },
 };

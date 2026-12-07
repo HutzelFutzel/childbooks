@@ -72,7 +72,9 @@ import {
   type GuideReceipt,
   type GuideSession,
 } from "../core/guide/session";
-import { GUIDE_SLOTS, type GuideSlotId } from "../core/guide/slots";
+import { GUIDE_SLOTS, GUIDE_SLOT_IDS, type GuideSlotId } from "../core/guide/slots";
+import { factEvents, storedEdits, type EditEvent } from "../core/guide/edit/events";
+import { rewinding, useEditStage } from "./editStage";
 import { acceptGuideQuestion, assumesAnotherChild, arbitrateGuideLines, needsGuideSpeech, type GuideLineCandidate } from "../core/guide/speech";
 import { asksForEarlierPicture, pictureSubject } from "../core/guide/history";
 import { asksForNewPicture, isBareRestart, type RedrawMode } from "../core/guide/redrawMode";
@@ -590,6 +592,17 @@ function receiptFor(project: Project, applied: readonly GuideSlotId[]): GuideRec
   return parts.length > 0 ? { parts } : undefined;
 }
 
+/** A receipt that also carries the turn's changes to the book (or the changes alone). */
+function withEdits(receipt: GuideReceipt | undefined, edits: readonly EditEvent[], from: string | undefined): GuideReceipt | undefined {
+  if (edits.length === 0) return receipt;
+  return {
+    parts: receipt?.parts ?? [],
+    ...(receipt?.thumbs ? { thumbs: receipt.thumbs } : {}),
+    edits: storedEdits(edits),
+    ...(from ? { from } : {}),
+  };
+}
+
 /** Facts a set of applied or restated slots resolves. */
 function factsOf(slots: readonly GuideSlotId[]): GuideFactId[] {
   return (Object.keys(GUIDE_FACTS) as GuideFactId[]).filter(
@@ -851,6 +864,8 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
 
   // The reader just told the story in words the guide kept. The next question
   // says so first (and, for ages, why it asks), once.
+  /** What the facts of the turn in progress changed on the book, as the studio played it. */
+  let turnFactEdits: EditEvent[] = [];
   let heardStory = false;
   /** The parent's own words were saved with the book this turn (whether or not they were read). */
   let keptWords = false;
@@ -1642,13 +1657,16 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
       track("redo");
       const project = live();
       const target = get().session.messages.find((m) => m.id === messageId);
-      if (!project || !target?.changeId) return;
-      const outcome = await useBookHistory.getState().redoEntry(project.id, target.changeId);
+      if (!project || !target?.changeId) {
+        get().say([{ key: "nothingToRedo", priority: "result" }]);
+        return;
+      }
+      const outcome = await rewinding(() => useBookHistory.getState().redoEntry(project.id, target.changeId!));
       if (outcome.status === "conflict") {
         await speak([{ key: "redoBlocked", priority: "result", vars: { what: pagesPhrase(project, outcome.newer) } }]);
         return;
       }
-      if (outcome.status === "done") get().say([{ key: "redone", priority: "result" }]);
+      get().say([{ key: outcome.status === "done" ? "redone" : "nothingToRedo", priority: "result" }]);
       persist();
     },
 
@@ -1911,7 +1929,13 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
         if (existing.quote.expiresAt > Date.now() + 60_000) return;
       }
       const project = live();
-      if (!project || units.length === 0) return;
+      if (!project || units.length === 0) {
+        // Without this the button waits on "Estimating…" forever.
+        set((state) => ({
+          quotes: { ...state.quotes, [key]: { key, status: "error", error: "There's nothing to draw here right now." } },
+        }));
+        return;
+      }
       const kept = keptQuote(project.id, key);
       if (kept) {
         set((state) => ({ quotes: { ...state.quotes, [key]: { key, status: "ready", quote: kept } } }));
@@ -1933,7 +1957,12 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
 
     confirm: async (key, start) => {
       const slot = get().quotes[key];
-      if (get().starting || !slot || slot.status !== "ready") return;
+      // A tap never does nothing: if another start is still on its way, say so rather than ignore it.
+      if (get().starting) {
+        if (get().starting !== key) set({ error: "Something else is still starting. Give it a moment, then tap again." });
+        return;
+      }
+      if (!slot || slot.status !== "ready") return;
       set({ starting: key, error: null });
       try {
         let quote = slot.quote;
@@ -1941,7 +1970,10 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
         // few minutes after the tap if its first trigger is lost.
         if (quote.expiresAt < Date.now() + QUOTE_START_MARGIN_MS) {
           const project = live();
-          if (!project) return;
+          if (!project) {
+            set({ error: "This book isn't open any more. Open it again and tap once more." });
+            return;
+          }
           const fresh = await quoteFor(project, quote.purpose, quote.units);
           keepQuote(project.id, key, fresh);
           set((state) => ({ quotes: { ...state.quotes, [key]: { key, status: "ready", quote: fresh } } }));
@@ -1958,18 +1990,17 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
         if (started === false) {
           set({ error: "This book changed since the price was shown. Check it and try again." });
           keepQuote(quote.projectId, key, null);
-          set((state) => {
-            const quotes = { ...state.quotes };
-            delete quotes[key];
-            return { quotes };
-          });
+          // Refused, so the price is stale: the button offers a fresh one instead of "Estimating…" for good.
+          set((state) => ({
+            quotes: { ...state.quotes, [key]: { key, status: "error", error: "The book changed since this price." } },
+          }));
           return;
         }
         keepQuote(slot.quote.projectId, key, null);
         set((state) => {
           const quotes = { ...state.quotes };
           delete quotes[key];
-          return { quotes, redraw: key.startsWith("redraw:") ? null : state.redraw };
+          return { quotes };
         });
       } catch (err) {
         track("error", { where: "confirm" });
@@ -2168,6 +2199,9 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
     heardStory = false;
     keptWords = false;
     peopleToConfirm = null;
+    turnFactEdits = [];
+    // The book as it looks before this message: what the facts it writes are played from.
+    useEditStage.getState().capture();
     const firstTurn = !journeyEntry(project);
     let inferredEntry: GuideEntry | null = null;
     const pendingBefore = get().agentPending;
@@ -2186,6 +2220,8 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
       throw err;
     });
     set({ agentPending: null });
+    // Nothing heard to write: the book is not waiting for a play of this message's facts.
+    if (outcome.applied.length === 0) useEditStage.getState().play([]);
     placedNow = placedLooks(project, live() ?? project);
     const agent = agentConfig();
     if (agent.enabled) {
@@ -2361,7 +2397,11 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
         if (index >= 0) messages[index] = { ...messages[index]!, before: outcome.before };
         return { session: { ...state.session, messages } };
       });
-    }
+      // The facts it wrote are shown on the book like any other change, before the skills run.
+      const facts = outcome.applied.filter((slot): slot is GuideSlotId => (GUIDE_SLOT_IDS as readonly string[]).includes(slot));
+      turnFactEdits = factEvents(facts, project, live() ?? after, `${Date.now()}`);
+      useEditStage.getState().play(turnFactEdits);
+    } else useEditStage.getState().play([]);
 
     // The reader told the story and no idea was filed from it: not a refusal, but
     // the turn log should show it, because the draft then leans on the kept words alone.
@@ -2402,7 +2442,7 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
     // Skills the reader asked for. The facts above are already saved; the
     // skills run after them, so "add Brian, he's 6" finds Brian's age written.
     if (agent.enabled && (outcome.commands.length > 0 || outcome.overflowCommands.length > 0)) {
-      const receipt = receiptFor(live() ?? after, outcome.applied);
+      const receipt = withEdits(receiptFor(live() ?? after, outcome.applied), turnFactEdits, lastReaderId());
       await runAgentCalls(outcome.commands, outcome.overflowCommands, receipt, pendingBefore, options.mark ?? null, project, message);
       set({ sending: false });
       report([...outcome.applied, ...outcome.commands.map((call) => `skill:${call.id}`)]);
@@ -2489,7 +2529,7 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
     const settled = agent.enabled && outcome.applied.length > 0
       ? await settlePictures(project, outcome.applied.includes("artStyle"))
       : null;
-    const receipt = receiptFor(live() ?? after, outcome.applied);
+    const receipt = withEdits(receiptFor(live() ?? after, outcome.applied), turnFactEdits, lastReaderId());
     if (agent.enabled && outcome.applied.includes("storyIdea") && (await offerRewrite(receipt))) {
       if (settled) get().say([settled]);
       set({ sending: false });
@@ -2570,7 +2610,10 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
       ...(receipt?.parts ?? []),
       ...(utterance?.receipt ?? []).map((value) => ({ value })),
     ].slice(0, 8);
-    const fullReceipt = parts.length > 0 ? { parts } : undefined;
+    const fullReceipt =
+      parts.length > 0 || receipt?.edits?.length
+        ? { parts, ...(receipt?.edits?.length ? { edits: receipt.edits } : {}), ...(receipt?.from ? { from: receipt.from } : {}) }
+        : undefined;
     if (!utterance) {
       if (fullReceipt) get().say([], { receipt: fullReceipt });
       return;
@@ -2700,6 +2743,8 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
   ): Promise<void> {
     if (turn.restore) attachRestore(turn.restore);
     if (turn.changeId) attachChange(turn.changeId);
+    // The reply carries every change the turn made, facts and skills, as one receipt.
+    receipt = withEdits(receipt, [...(receipt?.edits ?? []), ...turn.edits], lastReaderId());
     const beats = [...turn.beats];
     let conflicted = false;
     if (turn.undo) {
@@ -2795,6 +2840,11 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
     return ids.includes("*") ? "the book" : describePages(project, ids);
   }
 
+  /** The reader message the turn in progress answers. */
+  function lastReaderId(): string | undefined {
+    return get().session.messages.findLast((m) => m.role === "reader")?.id;
+  }
+
   /** Keep the change-log entry on the reader's message, so Undo and Redo find it. */
   function attachChange(changeId: string): void {
     set((state) => {
@@ -2830,11 +2880,19 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
     messageId: string,
     options: { quiet?: boolean; mode?: "force" | "through" } = {},
   ): Promise<"done" | "conflict" | "missing"> {
+    return rewinding(() => undoMessageNow(messageId, options));
+  }
+
+  async function undoMessageNow(
+    messageId: string,
+    options: { quiet?: boolean; mode?: "force" | "through" },
+  ): Promise<"done" | "conflict" | "missing"> {
     const session = get().session;
     const target = session.messages.find((m) => m.id === messageId);
     if (!target) return "missing";
     const project = live();
     const legacy = Boolean(target.before || target.restore);
+    let logged = false;
     if (target.changeId && project) {
       const history = useBookHistory.getState();
       const entry = history.entry(project.id, target.changeId);
@@ -2847,6 +2905,7 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
           await offerUndoConflict(messageId, project, outcome.newer);
           return "conflict";
         }
+        logged = outcome.status === "done";
       }
     }
     if (legacy) {
@@ -2864,7 +2923,9 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
       if (!options.quiet) get().say([{ key: "undone", priority: "result" }]);
     } else if (target.changeId) {
       clearTurnState();
-      if (!options.quiet) get().say([{ key: "undone", priority: "result" }]);
+      // Said only when the change log really took it back: an "undone" that changed nothing misleads.
+      if (!options.quiet) get().say([{ key: logged ? "undone" : "nothingToUndo", priority: "result" }]);
+      if (!logged) return "missing";
     } else {
       const index = session.messages.findIndex((m) => m.id === messageId);
       set({ session: { ...session, messages: session.messages.slice(0, Math.max(0, index)) } });
@@ -2877,7 +2938,7 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
   async function redoLast(): Promise<boolean> {
     const project = live();
     if (!project) return false;
-    const outcome = await useBookHistory.getState().redo(project.id);
+    const outcome = await rewinding(() => useBookHistory.getState().redo(project.id));
     return outcome.status === "done";
   }
 
@@ -2894,7 +2955,7 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
     if (project && newest && (!legacy || newest.at >= legacy.at)) {
       const owner = earlier.findLast((m) => m.changeId === newest.id);
       if (owner) return (await undoMessage(owner.id, { quiet: true })) === "conflict" ? "conflict" : "done";
-      const outcome = await history.undo(project.id);
+      const outcome = await rewinding(() => history.undo(project.id));
       return outcome.status === "done" ? "done" : "none";
     }
     if (!legacy) return "none";
@@ -3076,7 +3137,11 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
     }
     const outcome = hold
       ? ("declined" as const)
-      : await autoStartRedraw(request, tappedUpTo !== undefined ? { tappedUpTo } : {}).catch(() => "declined" as const);
+      : await autoStartRedraw(request, tappedUpTo !== undefined ? { tappedUpTo } : {}).catch((err: unknown) => {
+          // Shown, not swallowed: otherwise the card says "tap redraw" and the tap fails the same way, unexplained.
+          set({ error: describeError(err) });
+          return "declined" as const;
+        });
     if (outcome === "started") return "redrawStarting";
     set({ redraw: request });
     return outcome === "needsSparks" ? "redrawNeedSparks" : "redrawReady";

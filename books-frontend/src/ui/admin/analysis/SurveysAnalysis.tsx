@@ -111,7 +111,7 @@ export function SurveysAnalysis() {
       </div>
 
       {error && (
-        <p className="flex items-center gap-2 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700">
+        <p className="flex items-center gap-2 rounded-lg bg-danger-50 px-3 py-2 text-xs text-danger-700">
           <TriangleAlert className="size-3.5 shrink-0" /> {error}
         </p>
       )}
@@ -133,7 +133,7 @@ export function SurveysAnalysis() {
       )}
 
       {!loading && reports.length > 0 && !anyAnswers && (
-        <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-800">
+        <p className="rounded-lg border border-accent-200 bg-accent-50 px-3 py-2 text-xs leading-relaxed text-accent-800">
           Nothing answered yet. The card only appears after a purchase settles,
           so answers arrive at roughly the rate you make sales — and only if the
           master switch under Marketing → Surveys is on.
@@ -191,7 +191,7 @@ function SurveyReportCard({ report }: { report: SurveyReport }) {
         </div>
 
         {optOutRate >= 5 && (
-          <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-800">
+          <p className="rounded-lg border border-accent-200 bg-accent-50 px-3 py-2 text-xs leading-relaxed text-accent-800">
             {optOutRate}% of asks ended with somebody switching these questions off
             for good. That&apos;s a permanent loss, not a skipped card: they&apos;re
             out of every future survey too. Shorten the card, ask less often, or
@@ -200,7 +200,7 @@ function SurveyReportCard({ report }: { report: SurveyReport }) {
         )}
 
         {thin && (
-          <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-800">
+          <p className="rounded-lg border border-accent-200 bg-accent-50 px-3 py-2 text-xs leading-relaxed text-accent-800">
             {rate}% answered, so everything below describes the{" "}
             {fmtNumber(report.respondents)} people willing to answer — not your
             customers in general. Treat the shares as directional, and lean on
@@ -278,7 +278,7 @@ function SegmentsBlock({ report }: { report: SurveyReport }) {
                   className={cn(
                     "font-medium",
                     best > 0 && segment.revenuePerAccount >= best * 0.9
-                      ? "text-emerald-700"
+                      ? "text-success-700"
                       : "text-ink-600",
                   )}
                 >
@@ -474,7 +474,7 @@ function QuestionBlock({ question }: { question: SurveyQuestionReport }) {
                     <span
                       className={cn(
                         "font-medium",
-                        strong ? "text-emerald-700" : "text-ink-600",
+                        strong ? "text-success-700" : "text-ink-600",
                       )}
                     >
                       {usd(option.revenuePerAccount)}
@@ -486,7 +486,7 @@ function QuestionBlock({ question }: { question: SurveyQuestionReport }) {
                   <div
                     className={cn(
                       "h-full rounded-full",
-                      strong ? "bg-emerald-500" : "bg-brand-400",
+                      strong ? "bg-success-500" : "bg-brand-400",
                     )}
                     style={{ width: `${width}%` }}
                   />
@@ -548,9 +548,9 @@ function Stat({
       className={cn(
         "rounded-lg px-3 py-2 ring-1 ring-inset",
         tone === "good"
-          ? "bg-emerald-50 ring-emerald-100"
+          ? "bg-success-50 ring-success-100"
           : tone === "warn"
-            ? "bg-amber-50 ring-amber-100"
+            ? "bg-accent-50 ring-accent-100"
             : "bg-white ring-ink-100",
       )}
     >
@@ -561,9 +561,9 @@ function Stat({
         className={cn(
           "text-base font-semibold",
           tone === "good"
-            ? "text-emerald-800"
+            ? "text-success-800"
             : tone === "warn"
-              ? "text-amber-800"
+              ? "text-accent-800"
               : "text-ink-800",
         )}
       >

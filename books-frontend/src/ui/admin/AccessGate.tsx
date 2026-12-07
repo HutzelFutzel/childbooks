@@ -48,7 +48,7 @@ export function AccessLoadState({
   }
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 text-center">
-      <span className="flex size-12 items-center justify-center rounded-2xl bg-amber-100 text-amber-600">
+      <span className="flex size-12 items-center justify-center rounded-2xl bg-accent-100 text-accent-600">
         <ShieldAlert className="size-6" />
       </span>
       <div>

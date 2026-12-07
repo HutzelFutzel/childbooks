@@ -611,7 +611,7 @@ function RefundEffectEditor({
       </Grid>
 
       {effect.maxRefundSparks === 0 && effect.maxPctOfPurchase === 0 && (
-        <p className="flex items-start gap-1.5 rounded-md border border-rose-200 bg-rose-50 px-2.5 py-2 text-[11px] text-rose-800">
+        <p className="flex items-start gap-1.5 rounded-md border border-danger-200 bg-danger-50 px-2.5 py-2 text-[11px] text-danger-800">
           <AlertTriangle className="mt-0.5 size-3 shrink-0" />
           With no ceiling at all, a customer can burn Sparks deliberately and claim them back against your cheapest
           product. Set at least one cap.
@@ -749,7 +749,7 @@ function PricingEffectEditor({
           allowEmpty
         />
       </Field>
-      <p className="rounded-md border border-amber-200 bg-amber-50 px-2.5 py-2 text-[11px] leading-relaxed text-amber-800">
+      <p className="rounded-md border border-accent-200 bg-accent-50 px-2.5 py-2 text-[11px] leading-relaxed text-accent-800">
         A price break costs you on every render, so its total is set by usage rather than by a redemption cap — the
         daily budget can&apos;t hold it back. Keep it short and watch Analysis → Costs while it runs.
       </p>

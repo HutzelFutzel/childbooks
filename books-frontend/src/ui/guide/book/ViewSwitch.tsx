@@ -12,7 +12,7 @@ import type { BookViewId } from "../../../core/guide/journey";
 import { cn } from "../../lib/cn";
 import { InkUnderline, useInkUnderline } from "../../components/InkUnderline";
 import { useGuideT } from "../intl";
-import { frameMove } from "../motion";
+import { DURATION, EASE_OUT, frameMove } from "../motion";
 
 const VIEW_ICONS: Record<BookViewId, React.ComponentType<{ className?: string }>> = {
   story: FileText,
@@ -90,17 +90,17 @@ export function ViewSwitch({
             transition={frameMove}
             data-view={view}
             className={cn(
-              "group relative inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-2.5 font-display text-[14px] font-medium tracking-[-0.01em] transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink-900 sm:px-3",
+              "group relative inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-2.5 font-display text-[14px] font-medium tracking-[-0.01em] transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink-900 sm:px-3",
               isActive ? "text-ink-900" : "text-ink-500 hover:bg-ink-900/[0.04] hover:text-ink-900",
             )}
           >
             {fresh && (
               <motion.span
                 aria-hidden
-                className="pointer-events-none absolute inset-0 rounded-full bg-amber-200/80"
+                className="pointer-events-none absolute inset-0 rounded-full bg-accent-200/80"
                 initial={{ opacity: 0.95 }}
                 animate={{ opacity: 0 }}
-                transition={{ duration: 1.15, ease: "easeOut" }}
+                transition={{ duration: DURATION.settle, ease: EASE_OUT }}
               />
             )}
             <Icon
@@ -119,7 +119,7 @@ export function ViewSwitch({
             {attention?.has(view) && (
               <span
                 aria-hidden
-                className="relative size-1.5 shrink-0 rounded-full bg-amber-400 ring-2 ring-white"
+                className="relative size-1.5 shrink-0 rounded-full bg-accent-400 ring-2 ring-white"
               />
             )}
           </motion.button>

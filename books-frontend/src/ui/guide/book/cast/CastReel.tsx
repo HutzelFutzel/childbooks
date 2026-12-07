@@ -13,6 +13,7 @@ import type { Project, StoryCastMember } from "../../../../core/types";
 import { gsap, prefersReducedMotion, useGSAP } from "../../../lib/gsap";
 import { cn } from "../../../lib/cn";
 import { useGuideT } from "../../intl";
+import { DURATION, GSAP_EASE } from "../../motion";
 import { AgeShort, castFlipId, useCastPortrait, usePortraitPainting } from "./castParts";
 import { HugoCanvas } from "../ArtSlot";
 import { LookBadge } from "./LookSource";
@@ -71,12 +72,12 @@ function ReelCard({
 
   const lift = contextSafe((up: boolean) => {
     if (prefersReducedMotion() || !window.matchMedia("(pointer: fine)").matches) return;
-    gsap.to(item.current!.querySelector("[data-reel-frame]"), { y: up ? -6 : 0, duration: 0.5, ease: "power3.out" });
-    gsap.to(item.current!.querySelector("[data-reel-art]"), { scale: up ? 1.07 : 1, duration: 0.8, ease: "power3.out" });
+    gsap.to(item.current!.querySelector("[data-reel-frame]"), { y: up ? -6 : 0, duration: DURATION.slow, ease: GSAP_EASE });
+    gsap.to(item.current!.querySelector("[data-reel-art]"), { scale: up ? 1.07 : 1, duration: DURATION.slow, ease: GSAP_EASE });
   });
 
   return (
-    <li ref={item} data-reel-item data-cast-id={member.id} className="w-28 shrink-0 snap-start @2xl:w-auto">
+    <li ref={item} data-reel-item data-cast-id={member.id} data-edit={`${member.id}:cast`} className="w-28 shrink-0 snap-start @2xl:w-auto">
       <button
         type="button"
         onClick={onPick}
@@ -91,7 +92,7 @@ function ReelCard({
           data-reel-frame
           data-flip-id={castFlipId(member.id)}
           className={cn(
-            "relative block w-full overflow-hidden rounded-2xl bg-gradient-to-b from-[#f7f1e6] to-[#efe6d6] ring-1 transition-[box-shadow,outline-color] duration-300 group-focus-visible/reel:ring-2 group-focus-visible/reel:ring-ink-500",
+            "relative block w-full overflow-hidden rounded-2xl bg-gradient-to-b from-paper-200 to-paper-400 ring-1 transition-[box-shadow,outline-color] duration-300 group-focus-visible/reel:ring-2 group-focus-visible/reel:ring-ink-500",
             staged
               ? "shadow-[0_14px_30px_-16px_rgb(20_22_58/0.55)] ring-ink-900/10 outline-2 outline-offset-3 outline-ink-900"
               : "shadow-soft ring-ink-900/5 outline-2 outline-offset-3 outline-transparent",
@@ -163,8 +164,8 @@ function AddCard({ onAdd }: { onAdd: () => void }) {
     gsap.to(item.current!.querySelector("[data-add-icon]"), {
       rotate: on ? 90 : 0,
       scale: on ? 1.1 : 1,
-      duration: 0.6,
-      ease: "back.out(2)",
+      duration: DURATION.slow,
+      ease: GSAP_EASE,
     });
   });
   return (

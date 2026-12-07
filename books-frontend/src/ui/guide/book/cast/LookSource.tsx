@@ -20,6 +20,7 @@ import { gsap, prefersReducedMotion, useGSAP } from "../../../lib/gsap";
 import { cn } from "../../../lib/cn";
 import { photoWasUsedUp } from "../../chat/LookPickers";
 import { useGuideT } from "../../intl";
+import { DURATION, GSAP_EASE, STAGGER } from "../../motion";
 
 export type LookStatus =
   | { kind: "photo"; count: number }
@@ -57,10 +58,10 @@ const ICONS: Record<LookStatus["kind"], LucideIcon> = {
 };
 
 const TONES: Record<LookStatus["kind"], string> = {
-  photo: "bg-sky-50 text-sky-700 ring-sky-200",
-  photoUsed: "bg-emerald-50 text-emerald-700 ring-emerald-200",
-  drawing: "bg-amber-50 text-amber-800 ring-amber-200",
-  describe: "bg-rose-50 text-rose-700 ring-rose-200",
+  photo: "bg-info-50 text-info-700 ring-info-200",
+  photoUsed: "bg-success-50 text-success-700 ring-success-200",
+  drawing: "bg-accent-50 text-accent-800 ring-accent-200",
+  describe: "bg-danger-50 text-danger-700 ring-danger-200",
   story: "bg-ink-50 text-ink-600 ring-ink-200",
   surprise: "bg-magic-50 text-magic-700 ring-magic-200",
   open: "bg-white text-ink-400 ring-ink-200 ring-dashed",
@@ -122,19 +123,12 @@ export function LookSourceRow({ project, member }: { project: Project; member: S
   const root = useRef<HTMLDivElement>(null);
   const Icon = ICONS[status.kind];
 
-  // A new source settles in: the pill pops, what was given follows.
+  // A new source settles in: the pill arrives, what was given follows.
   useGSAP(
     () => {
       if (prefersReducedMotion()) return;
-      gsap.from("[data-look-pill]", { scale: 0.85, autoAlpha: 0, duration: 0.6, ease: "back.out(2)" });
-      gsap.from("[data-look-extra]", { y: 6, autoAlpha: 0, duration: 0.6, stagger: 0.06, delay: 0.1, ease: "expo.out" });
-      if (status.kind === "surprise") {
-        gsap.fromTo(
-          "[data-look-icon]",
-          { rotate: -18 },
-          { rotate: 18, duration: 1.4, ease: "sine.inOut", yoyo: true, repeat: -1 },
-        );
-      }
+      gsap.from("[data-look-pill]", { scale: 0.9, autoAlpha: 0, duration: DURATION.slow, ease: GSAP_EASE });
+      gsap.from("[data-look-extra]", { y: 6, autoAlpha: 0, duration: DURATION.slow, stagger: STAGGER.base, delay: 0.1, ease: GSAP_EASE });
     },
     { scope: root, dependencies: [status.kind], revertOnUpdate: true },
   );
@@ -150,7 +144,7 @@ export function LookSourceRow({ project, member }: { project: Project; member: S
           status.kind === "open" && "border border-dashed border-ink-200 ring-0",
         )}
       >
-        <Icon data-look-icon className="size-3.5" aria-hidden />
+        <Icon className="size-3.5" aria-hidden />
         {label}
       </span>
       {status.kind === "drawing" && status.art.length > 0 && (
@@ -180,7 +174,7 @@ export function LookSourceRow({ project, member }: { project: Project; member: S
 function ArtThumb({ blobId }: { blobId: string }) {
   const url = useBlobUrl(blobId, "thumb");
   return (
-    <span className="relative size-11 overflow-hidden rounded-lg bg-[#efe6d6] shadow-soft ring-2 ring-white [&:nth-child(even)]:rotate-3 [&:nth-child(odd)]:-rotate-2">
+    <span className="relative size-11 overflow-hidden rounded-lg bg-paper-400 shadow-soft ring-2 ring-white [&:nth-child(even)]:rotate-3 [&:nth-child(odd)]:-rotate-2">
       {url && (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={url} alt="" className="size-full object-cover" />

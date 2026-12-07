@@ -257,10 +257,10 @@ export function CostIntelligenceTab() {
               </thead>
               <tbody className="divide-y divide-ink-100">
                 {report.actions.map((a) => (
-                  <tr key={`${a.action}:${a.tier ?? ""}`} className={a.underwaterAtP90 ? "bg-amber-50/60" : "bg-white"}>
+                  <tr key={`${a.action}:${a.tier ?? ""}`} className={a.underwaterAtP90 ? "bg-accent-50/60" : "bg-white"}>
                     <td className="px-3 py-2 font-medium text-ink-800">
                       <span className="flex items-center gap-1.5">
-                        {a.underwaterAtP90 && <AlertTriangle className="size-3.5 text-amber-500" />}
+                        {a.underwaterAtP90 && <AlertTriangle className="size-3.5 text-accent-500" />}
                         {ACTION_LABELS[a.action] ?? a.action}
                         {a.tier && (
                           <span
@@ -268,7 +268,7 @@ export function CostIntelligenceTab() {
                               "rounded-full px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ring-1 ring-inset " +
                               (a.tier === "premium"
                                 ? "bg-brand-50 text-brand-700 ring-brand-100"
-                                : "bg-amber-50 text-amber-700 ring-amber-200")
+                                : "bg-accent-50 text-accent-700 ring-accent-200")
                             }
                           >
                             {tierLabel(a.tier)}
@@ -285,7 +285,7 @@ export function CostIntelligenceTab() {
                     <td className="px-3 py-2 text-right tabular-nums font-medium text-brand-700">
                       {a.sparkPrice != null ? `${a.sparkPrice} ✦` : "free"}
                     </td>
-                    <td className={`px-3 py-2 text-right tabular-nums ${a.marginUsd != null && a.marginUsd < 0 ? "text-red-600" : "text-emerald-600"}`}>
+                    <td className={`px-3 py-2 text-right tabular-nums ${a.marginUsd != null && a.marginUsd < 0 ? "text-danger-600" : "text-success-600"}`}>
                       {a.marginUsd != null ? usd(a.marginUsd) : "—"}
                     </td>
                   </tr>
@@ -333,7 +333,7 @@ function ChartCard({ title, children }: { title: string; children: React.ReactNo
 
 function Banner({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex items-start gap-2 rounded-lg bg-amber-50 p-2.5 text-xs text-amber-800 ring-1 ring-inset ring-amber-200">
+    <div className="flex items-start gap-2 rounded-lg bg-accent-50 p-2.5 text-xs text-accent-800 ring-1 ring-inset ring-accent-200">
       <AlertTriangle className="mt-0.5 size-4 shrink-0" />
       <span>{children}</span>
     </div>

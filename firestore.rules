@@ -276,6 +276,19 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Legal texts pasted in the admin (Terms, Privacy, Imprint, …), one doc per
+    // document with one text per language. Public by nature, so world-readable
+    // for the `/legal/{slug}` pages. The `versions` archive (what each version
+    // said, kept as proof of what users accepted) is admin-only and read through
+    // the backend. Writes only ever happen through the admin-gated backend.
+    match /legalTexts/{id} {
+      allow read: if true;
+      allow write: if false;
+      match /versions/{key} {
+        allow read, write: if false;
+      }
+    }
+
     // Landing pages. Same shape as the blog: only PUBLISHED pages are
     // world-readable; drafts and retired pages stay hidden (a retired page's
     // redirect target lives in the `appConfig/landingPagesIndex` projection,

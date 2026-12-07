@@ -67,12 +67,12 @@ export function OfferPreviewNote({
 
   return (
     <div
-      className={`space-y-1 rounded-lg bg-emerald-50 px-2.5 py-2 ${className}`}
+      className={`space-y-1 rounded-lg bg-success-50 px-2.5 py-2 ${className}`}
     >
       {previews.map((preview) => (
         <p
           key={preview.campaignId}
-          className="flex items-start gap-1.5 text-xs text-emerald-800"
+          className="flex items-start gap-1.5 text-xs text-success-800"
         >
           <Gift className="mt-0.5 size-3.5 shrink-0" />
           <span>{preview.message}</span>

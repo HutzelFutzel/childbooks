@@ -197,7 +197,7 @@ function RunLog() {
       </div>
 
       {error && (
-        <div className="flex items-center gap-2 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700 ring-1 ring-red-100">
+        <div className="flex items-center gap-2 rounded-xl bg-danger-50 px-4 py-3 text-sm text-danger-700 ring-1 ring-danger-100">
           <AlertTriangle className="size-4 shrink-0" />
           {error}
         </div>
@@ -424,13 +424,13 @@ function ByActionRollup({ runs }: { runs: ActionRunRow[] }) {
                 {(r.sparks / r.runs).toFixed(1)} ✦
               </td>
               <td
-                className={`px-4 py-2.5 text-right tabular-nums ${r.margin >= 0 ? "text-emerald-600" : "text-red-600"}`}
+                className={`px-4 py-2.5 text-right tabular-nums ${r.margin >= 0 ? "text-success-600" : "text-danger-600"}`}
               >
                 {fmtUsd(r.margin / r.runs)}
               </td>
               <td className="px-4 py-2.5 text-right tabular-nums">
                 {r.overQuoted > 0 ? (
-                  <span className="text-amber-600">
+                  <span className="text-accent-600">
                     {Math.round((r.overQuoted / r.runs) * 100)}%
                   </span>
                 ) : (
@@ -481,12 +481,12 @@ function RunRow({
               </span>
             )}
             {r.kind !== "fresh" && (
-              <span className="rounded-full bg-sky-50 px-1.5 py-0.5 text-[10px] text-sky-600">
+              <span className="rounded-full bg-info-50 px-1.5 py-0.5 text-[10px] text-info-600">
                 {r.kind}
               </span>
             )}
             {r.outcome !== "ok" && (
-              <span className="rounded-full bg-red-50 px-1.5 py-0.5 text-[10px] text-red-600">
+              <span className="rounded-full bg-danger-50 px-1.5 py-0.5 text-[10px] text-danger-600">
                 {r.outcome}
               </span>
             )}
@@ -504,7 +504,7 @@ function RunRow({
         <td className="px-4 py-2.5 text-right tabular-nums text-ink-700">
           {fmtNumber(r.calls.total)}
           {r.calls.failures > 0 && (
-            <span className="ml-1 text-[10px] text-red-500">{r.calls.failures}✕</span>
+            <span className="ml-1 text-[10px] text-danger-500">{r.calls.failures}✕</span>
           )}
         </td>
         <td className="px-4 py-2.5 text-right tabular-nums text-ink-700">{fmtUsd(r.costUsd.total)}</td>
@@ -514,13 +514,13 @@ function RunRow({
         <td className="px-4 py-2.5 text-right tabular-nums text-ink-800">
           {fmtSparks(r.sparks.charged)}
           {overQuote && (
-            <div className="text-[10px] text-amber-600" title="Charged more than the pre-flight quote">
+            <div className="text-[10px] text-accent-600" title="Charged more than the pre-flight quote">
               quoted {r.sparks.quoted}
             </div>
           )}
         </td>
         <td
-          className={`px-4 py-2.5 text-right tabular-nums ${r.marginUsd >= 0 ? "text-emerald-600" : "text-red-600"}`}
+          className={`px-4 py-2.5 text-right tabular-nums ${r.marginUsd >= 0 ? "text-success-600" : "text-danger-600"}`}
         >
           {fmtUsd(r.marginUsd)}
         </td>
@@ -565,7 +565,7 @@ function RunRow({
                         {c.billable ? (
                           <span className="text-ink-500">billed</span>
                         ) : (
-                          <span className="text-amber-600">absorbed</span>
+                          <span className="text-accent-600">absorbed</span>
                         )}
                       </td>
                     </tr>
@@ -606,7 +606,7 @@ function Stat({
       <div className="text-[11px] uppercase tracking-wide text-ink-400">{label}</div>
       <div
         className={`mt-0.5 text-lg font-semibold tabular-nums ${
-          tone === "cost" ? "text-red-600" : tone === "revenue" ? "text-emerald-600" : "text-ink-900"
+          tone === "cost" ? "text-danger-600" : tone === "revenue" ? "text-success-600" : "text-ink-900"
         }`}
       >
         {value}

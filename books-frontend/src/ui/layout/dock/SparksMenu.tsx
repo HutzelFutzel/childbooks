@@ -60,7 +60,7 @@ export function SparksMenu({ close, compact = false }: { close: () => void; /** 
             <span className="text-[13px] font-medium tracking-normal text-ink-500">Sparks</span>
           </p>
           {reach && (
-            <p className={cn("mt-1 truncate text-[12.5px]", out || low ? "text-amber-700" : "text-ink-500")}>{reach}</p>
+            <p className={cn("mt-1 truncate text-[12.5px]", out || low ? "text-accent-700" : "text-ink-500")}>{reach}</p>
           )}
         </div>
       </div>

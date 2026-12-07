@@ -339,7 +339,7 @@ function PreviewPanel({ diff }: { diff: ShippingPreview }) {
           {diff.availability.map((c, i) => (
             <li
               key={`${c.productSku}-${c.country}-${c.method}-${i}`}
-              className={cn(c.kind === "lost" ? "text-red-600" : "text-emerald-700")}
+              className={cn(c.kind === "lost" ? "text-danger-600" : "text-success-700")}
             >
               {c.kind === "lost" ? "−" : "+"} {countryLabel(c.country)} · {c.method} ·{" "}
               <span className="text-ink-400">{c.productSku}</span>
@@ -374,8 +374,8 @@ function Pill({ children, tone }: { children: React.ReactNode; tone?: "ok" | "ba
     <span
       className={cn(
         "rounded-full px-2 py-0.5 font-medium",
-        tone === "ok" && "bg-emerald-50 text-emerald-700",
-        tone === "bad" && "bg-red-50 text-red-600",
+        tone === "ok" && "bg-success-50 text-success-700",
+        tone === "bad" && "bg-danger-50 text-danger-600",
         !tone && "bg-ink-100 text-ink-600",
       )}
     >
