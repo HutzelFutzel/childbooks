@@ -37,6 +37,9 @@ import { maxTargetMargin, targetMarginFor, tiersForMargin } from "../../../../co
 import { useAdminHealth } from "../../../../state/adminHealthStore";
 import type { CalibrationOutcome } from "../../../../state/appConfigStore";
 import { Slider } from "../../../components/Slider";
+import { MissingCurrencyNote, missingPriceInputClass } from "../../CurrencyCoverage";
+import { requiredCurrencies, tierGaps } from "../../../../core/config/currencyCoverage";
+import { cn } from "../../../lib/cn";
 import {
   buyerContextsFromPublicPlans,
   eligibleBuyers,
@@ -484,7 +487,7 @@ function TierTable({
   settings: PricingSettings;
 }) {
   const tiers = product.pricing.tiers;
-  const currencies = settings.currencies;
+  const currencies = requiredCurrencies(settings);
 
   const setTiers = (next: PageTier[]) => update((p) => ({ ...p, pricing: { ...p.pricing, tiers: next } }));
   const patchTier = (i: number, patch: Partial<PageTier>) => setTiers(tiers.map((t, idx) => (idx === i ? { ...t, ...patch } : t)));
@@ -530,7 +533,7 @@ function TierTable({
                 {currencies.map((c) => (
                   <td key={c} className="pr-2">
                     <div className="relative">
-                      <Input type="number" min={0} step="0.01" value={String(t.prices[c] ?? 0)} onChange={(e) => setPrice(i, c, Number(e.target.value) || 0)} className="h-9 pr-9" />
+                      <Input type="number" min={0} step="0.01" value={String(t.prices[c] ?? 0)} onChange={(e) => setPrice(i, c, Number(e.target.value) || 0)} aria-invalid={!((t.prices[c] ?? 0) > 0) || undefined} className={cn("h-9 pr-9", missingPriceInputClass(!((t.prices[c] ?? 0) > 0)))} />
                       <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-2xs text-ink-400">{c}</span>
                     </div>
                   </td>
@@ -543,6 +546,7 @@ function TierTable({
           </tbody>
         </table>
       </div>
+      <MissingCurrencyNote missing={tierGaps(tiers, currencies)} what="price on every page range" />
       <div className="flex flex-wrap items-end gap-2">
         <Button variant="secondary" size="sm" leftIcon={<Plus className="size-4" />} onClick={addTier}>
           Add page range

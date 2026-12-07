@@ -38,6 +38,8 @@ import { Field } from "../../../components/Input";
 import { cn } from "../../../lib/cn";
 import { useAdminTab } from "../../adminTabStore";
 import { PictureThumb } from "./Pictures";
+import { MissingCurrencyNote } from "../../CurrencyCoverage";
+import { requiredCurrencies, variantDeltaGaps } from "../../../../core/config/currencyCoverage";
 import { Section, TabIntro } from "./parts";
 
 type Update = (fn: (d: ProductDefinition) => ProductDefinition) => void;
@@ -51,7 +53,7 @@ type Update = (fn: (d: ProductDefinition) => ProductDefinition) => void;
 export function VariantsSection({ product, update }: { product: ProductDefinition; update: Update }) {
   const settings = useAppConfigStore((s) => s.pricingSettings);
   const openCatalog = useAdminTab((s) => s.openCatalog);
-  const currencies = settings.currencies;
+  const currencies = requiredCurrencies(settings);
   const base = variantFromSku(product.provider.sku);
   const binding = bindingOfSku(product.provider.sku);
   const policy = product.variants;
@@ -337,7 +339,16 @@ function AxisEditor({
                     <div className="flex flex-wrap gap-x-3 gap-y-1.5">
                       {currencies.map((currency) => (
                         <span key={currency} className="flex items-center gap-1 text-2xs text-ink-500">
-                          <span className="w-8 font-medium text-ink-600">{currency}</span>
+                          <span
+                            className={cn(
+                              "w-8 font-medium",
+                              choice && variantDeltaGaps(choice, currencies).includes(currency)
+                                ? "rounded bg-danger-100 px-1 text-danger-700"
+                                : "text-ink-600",
+                            )}
+                          >
+                            {currency}
+                          </span>
                           <input
                             type="number"
                             step="0.01"
@@ -371,6 +382,9 @@ function AxisEditor({
                         </span>
                       ))}
                     </div>
+                    {choice && (
+                      <MissingCurrencyNote missing={variantDeltaGaps(choice, currencies)} what="surcharge" />
+                    )}
                     <p className="text-2xs leading-snug text-ink-400">
                       {costly
                         ? "Added to the page-tier price versus the base variant. This option changes what a page costs to print, so price it per page — a flat amount would earn on a short book and lose on a long one. Measure costs, then use Suggest to fill these in."

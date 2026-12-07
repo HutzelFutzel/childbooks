@@ -97,6 +97,7 @@ import {
   TAX_ID_LABEL,
   TAX_ID_REQUIRED,
 } from "../books-frontend/src/core/config/countries";
+import { currencyGaps, variantDeltaGaps } from "../books-frontend/src/core/config/currencyCoverage";
 import { subdivisionsFor, SUBDIVISIONS } from "../books-frontend/src/core/config/subdivisions";
 import { skuForVariant, variantFromSku } from "../books-frontend/src/core/fulfillment/lulu/skuAxes";
 import { bindingPageStep, LULU_BOOK_FORMATS } from "../books-frontend/src/core/fulfillment/lulu/products";
@@ -1127,6 +1128,59 @@ for (const target of [25, 45]) {
     "every seeded market resolves to a currency the catalog prices in",
     unpriceable.length === 0,
     unpriceable.join(", "),
+  );
+}
+
+// ---- Every configured price exists in USD, EUR and GBP ----------------------
+
+{
+  const full = { USD: 9.99, EUR: 9.99, GBP: 8.99 };
+  const coverageSettings = {
+    ...settings,
+    baseCurrency: "USD",
+    currencies: ["USD", "EUR", "GBP"],
+    fx: { ...settings.fx, rates: { ...settings.fx.rates, EUR: 0.92, GBP: 0.79 } },
+    ebook: { ...settings.ebook, enabled: true, prices: full, planPrices: {} },
+  };
+  const product = (prices: Record<string, number>) => ({
+    id: "p",
+    status: "active",
+    presentation: { name: "Book" },
+    pricing: { tiers: [{ minPages: 0, maxPages: 100, prices }] },
+  });
+  const pack = (prices: Record<string, number>) => ({
+    id: "s", label: "Small", sparks: 100, bonusSparks: 0, prices, active: true, sortOrder: 0,
+  });
+  const plan = (prices: Record<string, { month?: unknown; year?: unknown }>) => ({
+    id: "pro", name: "Pro", isFree: false, status: "active", prices,
+  });
+  const complete = currencyGaps({
+    settings: coverageSettings,
+    packs: [pack(full)],
+    products: [product(full)],
+    plans: [plan({ USD: { month: {} }, EUR: { month: {} }, GBP: { month: {} } })],
+  });
+  check("a catalog priced in USD, EUR and GBP has no currency gaps", complete.length === 0, JSON.stringify(complete));
+
+  const gappy = currencyGaps({
+    settings: { ...coverageSettings, currencies: ["USD", "EUR"] },
+    packs: [pack({ USD: 2.99, EUR: 0 })],
+    products: [product({ USD: 30 })],
+    plans: [plan({ USD: { month: {}, year: {} }, EUR: { month: {} } })],
+  });
+  const missingFor = (area: string) => gappy.filter((g) => g.area === area).flatMap((g) => g.missing).sort().join(",");
+  check("a currency left out of the accepted list is reported", missingFor("settings").includes("GBP"));
+  check("a print tier missing EUR and GBP is reported", missingFor("print") === "EUR,GBP");
+  check("a pack priced 0 in EUR counts as missing", missingFor("pack") === "EUR,GBP");
+  check(
+    "a plan is asked for a yearly price only in the intervals it sells",
+    gappy.some((g) => g.area === "plan" && g.label.endsWith("monthly") && g.missing.join() === "GBP") &&
+      gappy.some((g) => g.area === "plan" && g.label.endsWith("yearly") && g.missing.join() === "EUR,GBP"),
+  );
+  check(
+    "a variant surcharge set in one currency only is a gap; none at all is not",
+    variantDeltaGaps({ value: "x", priceDelta: { USD: { perCopy: 2, perPage: 0 } } }, ["USD", "EUR", "GBP"]).join() === "EUR,GBP" &&
+      variantDeltaGaps({ value: "x" }, ["USD", "EUR", "GBP"]).length === 0,
   );
 }
 

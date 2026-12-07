@@ -40,6 +40,7 @@ import { MOTION, PageReveal, dur, motionOn } from "./adminMotion";
 import { gsap } from "../lib/gsap";
 import { AdminProgressBar, LoadingState, useAdminBusy } from "./LoadingState";
 import { ConfigReady, configDocsForPage } from "./ConfigReady";
+import { CurrencyCoverageBanner } from "./CurrencyCoverage";
 import { AdminConfirmHost } from "./ConfirmDialog";
 import { AdminNavigationGuard } from "./AdminNavigationGuard";
 
@@ -416,6 +417,8 @@ export default function AdminApp() {
             <div ref={contentRef} className="min-w-0 flex-1 overflow-y-auto">
               <div className="mx-auto w-full max-w-7xl px-5 py-6 sm:px-8">
                 {current && !blocked && <AdminPageHeader current={current} views={pageViews} search={search} />}
+
+                {!blocked && <CurrencyCoverageBanner />}
 
                 {viewAsUid && (
                   <div className="mb-5 flex items-center justify-between gap-3 rounded-lg bg-accent-50 px-4 py-2.5 text-sm text-accent-800 ring-1 ring-accent-100">
