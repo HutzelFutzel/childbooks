@@ -21,6 +21,7 @@ import { ADMIN_AREAS, ADMIN_VIEWS, type AdminAreaDef, type AdminPageDef, type Re
 import { canonicalAdminPath } from "./adminTabStore";
 import { useAdminBusy } from "./LoadingState";
 import { useAdminPrefs } from "./adminPrefs";
+import { searchKeyLabel } from "./adminShortcuts";
 
 /** The href the admin just clicked, while its page loads. */
 const PendingContext = createContext<{ pendingHref: string | null; setPendingHref: (href: string | null) => void }>({
@@ -168,7 +169,7 @@ export function AdminSidebarNav({
             <button
               type="button"
               onClick={onOpenPalette}
-              title="Search pages, settings and actions (⌘K)"
+              title={`Search pages, settings and actions (${searchKeyLabel()})`}
               className={cn(
                 "flex h-8 w-full items-center gap-2 rounded-md bg-white text-[13px] text-ink-400 ring-1 ring-inset ring-ink-200 transition hover:text-ink-700 hover:ring-ink-300",
                 collapsed ? "justify-center" : "px-2.5",
@@ -178,7 +179,7 @@ export function AdminSidebarNav({
               {!collapsed && (
                 <>
                   <span className="flex-1 text-left">Search…</span>
-                  <kbd className="rounded border border-ink-200 px-1 text-2xs font-medium text-ink-400">⌘K</kbd>
+                  <kbd className="rounded border border-ink-200 px-1 text-2xs font-medium text-ink-400">{searchKeyLabel()}</kbd>
                 </>
               )}
             </button>

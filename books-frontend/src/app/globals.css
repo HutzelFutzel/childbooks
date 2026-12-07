@@ -664,3 +664,8 @@ body.admin-theme .admin-public-brand {
 @media (prefers-reduced-motion: reduce) {
   .admin-find-flash { animation-duration: 0.01s; outline: 2px solid var(--color-brand-500); outline-offset: 2px; }
 }
+
+/* Compact density: every admin size is in rem, so one root size scales it all. */
+html:has(body.admin-theme.admin-compact) {
+  font-size: 93.75%;
+}

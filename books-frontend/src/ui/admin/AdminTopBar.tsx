@@ -14,6 +14,7 @@ import { ArrowUpRight, FlaskConical, Menu, Search } from "lucide-react";
 import { AccountDock } from "@/ui/layout/AccountDock";
 import { useAdminHealth } from "@/state/adminHealthStore";
 import { cn } from "../lib/cn";
+import { searchKeyLabel } from "./adminShortcuts";
 
 export function SandboxStrip({ systemHref }: { systemHref: string }) {
   const runtime = useAdminHealth((s) => s.runtime);
@@ -72,7 +73,7 @@ export function AdminTopBar({
           >
             <Search className="size-3.5 shrink-0" />
             <span className="flex-1 truncate text-left">Search pages, settings, actions…</span>
-            <kbd className="hidden rounded border border-ink-200 bg-white px-1 text-2xs font-medium text-ink-400 sm:inline">⌘K</kbd>
+            <kbd className="hidden rounded border border-ink-200 bg-white px-1 text-2xs font-medium text-ink-400 sm:inline">{searchKeyLabel()}</kbd>
           </button>
         )}
       </div>

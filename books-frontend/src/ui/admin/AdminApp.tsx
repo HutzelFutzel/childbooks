@@ -27,7 +27,7 @@ import {
   canonicalAdminPath,
   type ConfigTabId,
 } from "./adminTabStore";
-import { ADMIN_VIEWS, canonicalAdminUrl, viewForPath, type ResolvedView } from "./adminRoutes";
+import { ADMIN_VIEWS, canonicalAdminUrl, viewForPath, type AdminAreaDef, type ResolvedView } from "./adminRoutes";
 import { useAdminPrefs } from "./adminPrefs";
 import { AdminTopBar, SandboxStrip } from "./AdminTopBar";
 import { SidebarShortcut, usePaletteActions } from "./adminActions";
@@ -35,6 +35,7 @@ import { AdminSidebarNav } from "./AdminSidebarNav";
 import { AdminPageHeader } from "./AdminPageHeader";
 import { CommandPalette } from "./CommandPalette";
 import { FindOnPage, useRecordSource, useSettingsSource } from "./adminSettingsSearch";
+import { AdminShortcuts, ShortcutHelp } from "./adminShortcuts";
 import { AdminProgressBar, LoadingState, useAdminBusy } from "./LoadingState";
 import { ConfigReady, configDocsForPage } from "./ConfigReady";
 import { AdminConfirmHost } from "./ConfirmDialog";
@@ -219,6 +220,8 @@ export default function AdminApp() {
   const closeOrders = useAccountUiStore((s) => s.closeOrders);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const showHelp = useCallback(() => setHelpOpen(true), []);
 
   const initAccess = useAdminAccess((s) => s.init);
   const reloadAccess = useAdminAccess((s) => s.reload);
@@ -276,6 +279,13 @@ export default function AdminApp() {
     return () => document.body.classList.remove("admin-theme");
   }, []);
 
+  // Compact density scales the whole admin (every size is in rem) a notch down.
+  const density = useAdminPrefs((s) => s.density);
+  useEffect(() => {
+    document.body.classList.toggle("admin-compact", density === "compact");
+    return () => document.body.classList.remove("admin-compact");
+  }, [density]);
+
   const canOpen = useCallback(
     (v: ResolvedView) => (v.ownerOnly ? isOwnerAccess : !v.key || canRead(v.key)),
     // `me`/`viewAsUid` change what `canRead` answers without changing its identity.
@@ -306,7 +316,12 @@ export default function AdminApp() {
 
   const collapsed = useAdminPrefs((s) => s.sidebarCollapsed);
   const setCollapsed = useAdminPrefs((s) => s.setSidebarCollapsed);
-  const paletteActions = usePaletteActions({ current, search, systemHref: adminHref("configuration", "system") });
+  const paletteActions = usePaletteActions({
+    current,
+    search,
+    systemHref: adminHref("configuration", "system"),
+    onShowShortcuts: showHelp,
+  });
   const canOpenHref = useCallback(
     (href: string) => {
       const view = viewForPath(href);
@@ -316,6 +331,12 @@ export default function AdminApp() {
   );
   const settingsSource = useSettingsSource(canOpenHref);
   const recordSource = useRecordSource(canOpenHref);
+  const areaHref = useCallback(
+    (area: AdminAreaDef) => ADMIN_VIEWS.find((v) => v.area === area && canOpen(v))?.href ?? null,
+    [canOpen],
+  );
+  const openPalette = useCallback(() => setPaletteOpen(true), []);
+  const toggleHelp = useCallback(() => setHelpOpen((o) => !o), []);
   const paletteSources = useMemo(() => [settingsSource, recordSource], [settingsSource, recordSource]);
   const ready_ = isAdmin && accessLoaded;
 
@@ -463,6 +484,8 @@ export default function AdminApp() {
       {ready_ && <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} actions={paletteActions} extraSources={paletteSources} />}
       {ready_ && <SidebarShortcut collapsed={collapsed} setCollapsed={setCollapsed} />}
       {ready_ && <FindOnPage container={contentRef} />}
+      {ready_ && <AdminShortcuts onOpenPalette={openPalette} onToggleHelp={toggleHelp} areaHref={areaHref} />}
+      {ready_ && <ShortcutHelp open={helpOpen} onClose={() => setHelpOpen(false)} areaHref={areaHref} />}
       <AdminConfirmHost />
       <AdminNavigationGuard />
     </div>

@@ -5,7 +5,7 @@
  */
 import { useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
-import { ExternalLink, FlaskConical, Link as LinkIcon, PanelLeft, Star } from "lucide-react";
+import { ExternalLink, FlaskConical, Keyboard, Link as LinkIcon, PanelLeft, Rows3, Star } from "lucide-react";
 import { toast } from "sonner";
 import type { PaletteItem } from "./CommandPalette";
 import type { ResolvedView } from "./adminRoutes";
@@ -24,16 +24,20 @@ export function usePaletteActions({
   current,
   search,
   systemHref,
+  onShowShortcuts,
 }: {
   current: ResolvedView | undefined;
   search: string;
   systemHref: string;
+  onShowShortcuts: () => void;
 }): PaletteItem[] {
   const router = useRouter();
   const collapsed = useAdminPrefs((s) => s.sidebarCollapsed);
   const setCollapsed = useAdminPrefs((s) => s.setSidebarCollapsed);
   const pinned = useAdminPrefs((s) => s.pinned);
   const togglePin = useAdminPrefs((s) => s.togglePin);
+  const density = useAdminPrefs((s) => s.density);
+  const setDensity = useAdminPrefs((s) => s.setDensity);
 
   return useMemo(() => {
     const items: PaletteItem[] = [];
@@ -74,6 +78,23 @@ export function usePaletteActions({
         run: () => setCollapsed(!collapsed),
       },
       {
+        id: "action:density",
+        group: "Actions",
+        label: density === "compact" ? "Use comfortable spacing" : "Use compact spacing (fit more on screen)",
+        keywords: "density compact comfortable dense spacing zoom smaller bigger",
+        icon: <Rows3 className="size-3.5" />,
+        run: () => setDensity(density === "compact" ? "comfortable" : "compact"),
+      },
+      {
+        id: "action:shortcuts",
+        group: "Actions",
+        label: "Show keyboard shortcuts",
+        hint: "?",
+        keywords: "keyboard shortcuts hotkeys keys help",
+        icon: <Keyboard className="size-3.5" />,
+        run: onShowShortcuts,
+      },
+      {
         id: "action:billing-env",
         group: "Actions",
         label: "Switch billing between Sandbox and Live",
@@ -91,7 +112,7 @@ export function usePaletteActions({
       },
     );
     return items;
-  }, [collapsed, current, pinned, router, search, setCollapsed, systemHref, togglePin]);
+  }, [collapsed, current, density, onShowShortcuts, pinned, router, search, setCollapsed, setDensity, systemHref, togglePin]);
 }
 
 /** `[` toggles the sidebar between full width and the icon rail. */

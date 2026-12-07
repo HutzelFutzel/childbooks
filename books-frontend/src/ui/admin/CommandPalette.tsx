@@ -18,6 +18,8 @@ import { useAdminAccess } from "../../state/adminAccessStore";
 import { guardedPush } from "./AdminNavigationGuard";
 import { useAdminPrefs } from "./adminPrefs";
 import { revealWithin } from "./AdminSidebarNav";
+import { clientLog } from "../../platform/clientLogger";
+import { modKey } from "./adminShortcuts";
 
 export interface PaletteItem {
   id: string;
@@ -185,6 +187,28 @@ export function CommandPalette({
 
   useEffect(() => setHighlighted(0), [query]);
 
+  // A search that finds nothing is a missing synonym or a missing feature:
+  // log it (once per query, after the admin stops typing) so the index can
+  // learn the words admins actually use. Never log anything that looks like
+  // an email address.
+  const loggedMisses = useRef(new Set<string>());
+  // Record search answers any query ("Find users matching …"), so it doesn't count as a hit.
+  const hits = results.filter((r) => r.group !== "Records").length;
+  useEffect(() => {
+    const q = query.trim().toLowerCase();
+    if (!open || q.length < 3 || hits > 0 || q.includes("@") || loggedMisses.current.has(q)) return;
+    const timer = window.setTimeout(() => {
+      loggedMisses.current.add(q);
+      clientLog.info({
+        domain: "system",
+        event: "admin.search.no_results",
+        message: `Admin search found nothing for "${q.slice(0, 80)}"`,
+        context: { query: q.slice(0, 80) },
+      });
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [open, query, hits]);
+
   useEffect(() => {
     const el = listRef.current?.querySelector<HTMLElement>(`[data-index="${highlighted}"]`);
     revealWithin(el ?? null);
@@ -296,7 +320,7 @@ export function CommandPalette({
             <kbd className="font-sans">↵</kbd> open
           </span>
           <span>
-            <kbd className="font-sans">⌘↵</kbd> new tab
+            <kbd className="font-sans">{modKey()}↵</kbd> new tab
           </span>
           <span className="ml-auto">
             <kbd className="font-sans">?</kbd> keyboard shortcuts

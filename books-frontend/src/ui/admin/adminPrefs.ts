@@ -3,7 +3,7 @@
 /**
  * Per-browser admin preferences: sidebar shape, pinned pages (which double as
  * saved views — a pin keeps the full URL, filters included) and recently
- * visited pages. Stored in localStorage; nothing here is shared or synced.
+ * visited pages, and how dense the screens are. Stored in localStorage; nothing here is shared or synced.
  */
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
@@ -15,7 +15,6 @@ export interface PinnedView {
 }
 
 export type AdminDensity = "comfortable" | "compact";
-export type AdminColorMode = "light" | "dark" | "system";
 
 interface AdminPrefsState {
   sidebarCollapsed: boolean;
@@ -25,14 +24,12 @@ interface AdminPrefsState {
   /** Most recent first; canonical paths (no query). */
   recent: string[];
   density: AdminDensity;
-  colorMode: AdminColorMode;
   setSidebarCollapsed: (collapsed: boolean) => void;
   setAreaOpen: (id: string, open: boolean) => void;
   togglePin: (view: PinnedView) => void;
   renamePin: (href: string, label: string) => void;
   visit: (path: string) => void;
   setDensity: (density: AdminDensity) => void;
-  setColorMode: (mode: AdminColorMode) => void;
 }
 
 const MAX_RECENT = 8;
@@ -45,7 +42,6 @@ export const useAdminPrefs = create<AdminPrefsState>()(
       pinned: [],
       recent: [],
       density: "comfortable",
-      colorMode: "light",
       setSidebarCollapsed: (sidebarCollapsed) => set({ sidebarCollapsed }),
       setAreaOpen: (id, open) => set((s) => ({ openAreas: { ...s.openAreas, [id]: open } })),
       togglePin: (view) =>
@@ -59,7 +55,6 @@ export const useAdminPrefs = create<AdminPrefsState>()(
       visit: (path) =>
         set((s) => (s.recent[0] === path ? s : { recent: [path, ...s.recent.filter((p) => p !== path)].slice(0, MAX_RECENT) })),
       setDensity: (density) => set({ density }),
-      setColorMode: (colorMode) => set({ colorMode }),
     }),
     { name: "admin.prefs.v1" },
   ),
