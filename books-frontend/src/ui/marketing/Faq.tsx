@@ -1,14 +1,13 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { Plus } from "lucide-react";
+import { useRef } from "react";
 import { EditableLink } from "./EditableLink";
+import { FaqAccordion } from "./FaqAccordion";
 import { EditableText } from "./EditableText";
 import { SectionEyebrow } from "./SectionEyebrow";
 import type { SiteTextMap } from "./content";
 import { SITE_TEXT_SLOT_META, type SiteTextSlot } from "@/core/config/siteContent";
-import { GSAP_BREAKPOINTS, ScrollTrigger, gsap, useGSAP } from "../lib/gsap";
-import { cn } from "../lib/cn";
+import { GSAP_BREAKPOINTS, gsap, useGSAP } from "../lib/gsap";
 
 const def = (slot: SiteTextSlot): string => SITE_TEXT_SLOT_META[slot].defaultValue;
 
@@ -54,7 +53,6 @@ export function Faq({
   text: SiteTextMap;
 }) {
   const sectionRef = useRef<HTMLElement>(null);
-  const [open, setOpen] = useState<number | null>(0);
 
   useGSAP(
     () => {
@@ -168,73 +166,7 @@ export function Faq({
             </div>
           </div>
 
-          <ul data-faq-list className="lg:col-span-8">
-            {items.map((item, i) => {
-              const isOpen = open === i;
-              return (
-                <li key={`${i}-${item.q}`} data-faq-item className="border-b border-ink-200 first:border-t">
-                  <h3 className="m-0">
-                    <button
-                      type="button"
-                      id={`faq-q-${i}`}
-                      aria-expanded={isOpen}
-                      aria-controls={`faq-a-${i}`}
-                      onClick={() => setOpen(isOpen ? null : i)}
-                      className="group flex w-full items-start gap-4 py-5 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 sm:gap-6 sm:py-6"
-                    >
-                      <span
-                        aria-hidden
-                        className="font-editorial w-6 shrink-0 pt-1 text-sm font-semibold tabular-nums text-brand-600"
-                      >
-                        {String(i + 1).padStart(2, "0")}
-                      </span>
-                      <span className="font-editorial flex-1 text-[1.1rem] font-semibold leading-snug text-ink-900 sm:text-[1.25rem]">
-                        {item.q}
-                      </span>
-                      <span
-                        aria-hidden
-                        className={cn(
-                          "mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full border transition-colors duration-300",
-                          isOpen
-                            ? "border-brand-600 bg-brand-600 text-white"
-                            : "border-ink-200 text-ink-600 group-hover:border-brand-400 group-hover:text-brand-600",
-                        )}
-                      >
-                        <Plus
-                          className={cn(
-                            "size-4 transition-transform duration-300 motion-reduce:transition-none",
-                            isOpen && "rotate-45",
-                          )}
-                        />
-                      </span>
-                    </button>
-                  </h3>
-                  <div
-                    id={`faq-a-${i}`}
-                    role="region"
-                    aria-labelledby={`faq-q-${i}`}
-                    inert={!isOpen}
-                    onTransitionEnd={(e) => {
-                      // Opening or closing moves everything below; keep later triggers accurate.
-                      if (e.target === e.currentTarget && e.propertyName === "grid-template-rows") {
-                        ScrollTrigger.refresh();
-                      }
-                    }}
-                    className={cn(
-                      "grid transition-[grid-template-rows] duration-300 ease-out motion-reduce:transition-none",
-                      isOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
-                    )}
-                  >
-                    <div className="overflow-hidden">
-                      <p className="whitespace-pre-line pb-6 pl-10 pr-10 text-base leading-relaxed text-ink-700 sm:pl-12 sm:pr-14 sm:text-base">
-                        {item.a}
-                      </p>
-                    </div>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
+          <FaqAccordion items={items} className="lg:col-span-8" />
         </div>
       </div>
     </section>
