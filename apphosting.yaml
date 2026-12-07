@@ -70,8 +70,10 @@ env:
 - variable: NEXT_PUBLIC_FIREBASE_PROJECT_ID
   value: "childbook-60f89"
   availability: [ BUILD, RUNTIME ]
+# Our own domain, so Google's sign-in page names it. See docs/GOOGLE-SIGN-IN.md
+# before changing: a domain Google doesn't know breaks Google sign-in.
 - variable: NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN
-  value: "childbook-60f89.firebaseapp.com"
+  value: "childbook.studio"
   availability: [ BUILD, RUNTIME ]
 - variable: NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET
   value: "childbook-60f89.firebasestorage.app"

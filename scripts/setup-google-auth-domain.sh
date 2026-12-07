@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# One-time setup so Google sign-in's redirect fallback works in Safari:
-# serve Firebase's auth handler from our own domain. See docs/GOOGLE-SIGN-IN.md.
+# One-time setup so Google's sign-in page names our domain (not firebaseapp.com)
+# and the redirect fallback works in Safari: serve Firebase's auth handler from our own domain. See docs/GOOGLE-SIGN-IN.md.
 #
 #   scripts/setup-google-auth-domain.sh            # check, fix, then switch apphosting.yaml
 #   scripts/setup-google-auth-domain.sh --check    # only report, change nothing
@@ -51,11 +51,13 @@ FAILED=false
 
 # ---------------------------------------------------------------------------
 step "1. The site proxies Firebase's auth handler"
-init="$(curl -sS --max-time 15 "https://$DOMAIN/__/firebase/init.json" || true)"
-if [[ "$(jq -r '.projectId // empty' <<<"$init" 2>/dev/null)" == "$PROJECT" ]]; then
-  ok "https://$DOMAIN/__/firebase/init.json answers for $PROJECT"
+# Not /__/firebase/init.json: it only exists once Firebase Hosting has been
+# deployed, which this project (App Hosting) never does, so it's always a 404.
+page="$(curl -sS --max-time 15 "$HANDLER" || true)"
+if [[ "$page" == *fireauth.oauthhelper* ]]; then
+  ok "$HANDLER serves Firebase's sign-in page"
 else
-  bad "https://$DOMAIN/__/firebase/init.json doesn't return the Firebase config."
+  bad "$HANDLER doesn't serve Firebase's sign-in page."
   info "Deploy the branch with the /__/auth rewrite in books-frontend/next.config.ts first."
   FAILED=true
 fi
