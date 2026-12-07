@@ -36,10 +36,25 @@ import {
   type PermissionKey,
   type PermissionLevel,
 } from "../../../core/config/permissions";
+import { ADMIN_VIEWS } from "../adminRoutes";
 import { CONFIG_TAB_META, ANALYSIS_TAB_META, MARKETING_TAB_META, COMMUNICATION_TABS, LEGAL_TABS } from "../adminNav";
 
+/**
+ * What a grant opens, named the way the sidebar names it ("Marketing › Coupons ·
+ * Redemptions"), so an owner can match a grant to what the admin will see.
+ */
 function tabLabel(key: PermissionKey): string {
   if (key === "analysis.users.pii") return "Reveal customer PII (real email)";
+  const views = ADMIN_VIEWS.filter((v) => v.key === key);
+  if (views.length > 0) {
+    const area = views[0]!.area.label;
+    const names = views.map((v) => (v.page.views.length > 1 ? `${v.page.label} · ${v.view.label}` : v.page.label));
+    return area === names[0] ? area : `${area} › ${names.join(", ")}`;
+  }
+  return legacyTabLabel(key);
+}
+
+function legacyTabLabel(key: PermissionKey): string {
   const dot = key.indexOf(".");
   const prefix = key.slice(0, dot);
   const rest = key.slice(dot + 1);

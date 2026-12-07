@@ -537,3 +537,73 @@
     animation: none;
   }
 }
+
+/*
+  Admin theme.
+  The admin is a work tool, not the storefront: neutral surfaces, an Inter UI
+  face for headings, and a fixed indigo accent. It is set on <body> (so dialogs,
+  which portal into <body>, get it too) and overrides the brand ramp that the
+  public Branding settings inject on <html> — changing the shop's colours no
+  longer recolours the admin. `.admin-public-brand` restores the shop's own
+  colours inside the admin, for previews of the public site.
+*/
+:root {
+  --public-brand-50: var(--color-brand-50);
+  --public-brand-100: var(--color-brand-100);
+  --public-brand-200: var(--color-brand-200);
+  --public-brand-300: var(--color-brand-300);
+  --public-brand-400: var(--color-brand-400);
+  --public-brand-500: var(--color-brand-500);
+  --public-brand-600: var(--color-brand-600);
+  --public-brand-700: var(--color-brand-700);
+  --public-brand-800: var(--color-brand-800);
+  --public-brand-900: var(--color-brand-900);
+  --public-brand-foreground: var(--color-brand-foreground);
+  --public-canvas: var(--color-canvas);
+  --public-font-display: var(--font-display);
+}
+
+body.admin-theme {
+  --color-brand-50: #eef2ff;
+  --color-brand-100: #e0e7ff;
+  --color-brand-200: #c7d2fe;
+  --color-brand-300: #a5b4fc;
+  --color-brand-400: #818cf8;
+  --color-brand-500: #6366f1;
+  --color-brand-600: #4f46e5;
+  --color-brand-700: #4338ca;
+  --color-brand-800: #3730a3;
+  --color-brand-900: #312e81;
+  --color-brand-foreground: #ffffff;
+
+  /* Cool neutral greys instead of the storybook's indigo-tinted ink. */
+  --color-ink-50: #f8f9fb;
+  --color-ink-100: #f1f3f6;
+  --color-ink-200: #e3e6eb;
+  --color-ink-300: #cdd2da;
+  --color-ink-400: #9aa1ad;
+  --color-ink-500: #6b7280;
+  --color-ink-600: #4b5260;
+  --color-ink-700: #363b47;
+  --color-ink-800: #22262f;
+  --color-ink-900: #13161c;
+
+  --color-canvas: #f9fafb;
+  --font-display: var(--font-sans);
+  background-color: var(--color-canvas);
+}
+
+body.admin-theme .admin-public-brand {
+  --color-brand-50: var(--public-brand-50);
+  --color-brand-100: var(--public-brand-100);
+  --color-brand-200: var(--public-brand-200);
+  --color-brand-300: var(--public-brand-300);
+  --color-brand-400: var(--public-brand-400);
+  --color-brand-500: var(--public-brand-500);
+  --color-brand-600: var(--public-brand-600);
+  --color-brand-700: var(--public-brand-700);
+  --color-brand-800: var(--public-brand-800);
+  --color-brand-900: var(--public-brand-900);
+  --color-brand-foreground: var(--public-brand-foreground);
+  --font-display: var(--public-font-display);
+}

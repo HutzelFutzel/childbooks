@@ -86,6 +86,12 @@ jobs:
       - name: Check coupon invariants
         run: yarn check:coupons
 
+      # Admin dashboard routes: every admin screen keeps exactly one home in
+      # the route registry, every old admin URL still redirects to it, and
+      # every new URL is canonical and gated by a real permission key.
+      - name: Check admin route invariants
+        run: yarn check:admin-routes
+
       # Legal documents: older stored configs keep working, nothing is linked
       # before it has a text or URL, EU/US documents stay behind their market
       # switch, and visitors get the right language of each text.

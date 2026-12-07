@@ -2,63 +2,60 @@
 
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { BarChart3, ChevronRight, LayoutDashboard, Settings2 } from "lucide-react";
+import { BarChart3, ChevronRight, Radio, Settings2, Star } from "lucide-react";
 import { Button } from "../components/Button";
 import { cn } from "../lib/cn";
-import { CATALOG_SEGMENT_META, catalogHref, type PairedView } from "./adminNav";
-import { CATALOG_SEGMENTS, adminHref, type CatalogSegment } from "./adminTabStore";
-import type { PermissionKey } from "../../core/config/permissions";
+import type { ResolvedView, ViewKind } from "./adminRoutes";
+import { useAdminPrefs } from "./adminPrefs";
 import { useUnsavedChanges } from "./unsavedChanges";
 
+const KIND_ICON: Record<ViewKind, ReactNode> = {
+  overview: null,
+  settings: <Settings2 className="size-3.5" />,
+  stats: <BarChart3 className="size-3.5" />,
+  live: <Radio className="size-3.5" />,
+};
+
+/**
+ * The header every admin page shares: where you are (area › page), what the
+ * page is for, a pin to keep it in the sidebar, and — for pages with several
+ * views — the tabs between them. Tabs are links, so each has its own URL and
+ * works with Back/Forward, refresh, and "open in new tab".
+ */
 export function AdminPageHeader({
-  title,
-  description,
-  domainLabel,
-  groupLabel,
-  canonicalPath,
-  catalogSegment,
-  pair,
-  canRead,
+  current,
+  views,
+  search,
   actions,
 }: {
-  title: string;
-  description?: string;
-  domainLabel?: string;
-  groupLabel?: string;
-  canonicalPath?: string;
-  catalogSegment?: CatalogSegment;
-  pair?: PairedView;
-  canRead?: (key: PermissionKey) => boolean;
+  current: ResolvedView;
+  /** The views of this page the admin can open (tabs). */
+  views: ResolvedView[];
+  /** Current query string ("?…" or ""), kept when pinning. */
+  search: string;
   actions?: ReactNode;
 }) {
-  const isOverview = canonicalPath === adminHref("configuration", "overview");
-  const isCatalog = canonicalPath === adminHref("configuration", "catalog");
-
-  const showPairSwitcher =
-    pair &&
-    (!canRead || (canRead(pair.configKey) && canRead(pair.analyticsKey)));
+  const { area, page, view } = current;
+  const multi = views.length > 1;
+  const pinHref = `${current.href}${search}`;
+  const pinned = useAdminPrefs((s) => s.pinned.some((p) => p.href === pinHref));
+  const togglePin = useAdminPrefs((s) => s.togglePin);
+  const isHome = area.id === "home";
+  const pinLabel = multi ? `${page.label} · ${view.label}` : page.label;
 
   return (
-    <header className="mb-6 space-y-3 border-b border-ink-100 pb-4">
-      {/* Breadcrumb orientation bar */}
-      {!isOverview && domainLabel && (
-        <nav
-          aria-label="Breadcrumb"
-          className="flex flex-wrap items-center gap-1.5 text-xs text-ink-400"
-        >
-          <Link
-            href={adminHref("configuration", "overview")}
-            className="inline-flex items-center gap-1 font-medium text-ink-500 transition hover:text-ink-900"
-          >
-            <LayoutDashboard className="size-3.5" />
-            <span>Control Center</span>
+    <header className={cn("mb-6", multi ? "" : "border-b border-ink-200/70 pb-4")}>
+      {!isHome && (
+        <nav aria-label="Breadcrumb" className="mb-1.5 flex items-center gap-1 text-xs text-ink-400">
+          <span>{area.label}</span>
+          <ChevronRight className="size-3" />
+          <Link href={current.pageHref} className="text-ink-500 hover:text-ink-800">
+            {page.label}
           </Link>
-          <ChevronRight className="size-3 text-ink-300" />
-          <span className="font-medium text-ink-600">{domainLabel}</span>
-          {groupLabel && (
+          {multi && (
             <>
-              <ChevronRight className="size-3 text-ink-300" />
-              <span className="text-ink-500">{groupLabel}</span>
+              <ChevronRight className="size-3" />
+              <span className="text-ink-500">{view.label}</span>
             </>
           )}
         </nav>
@@ -66,70 +63,43 @@ export function AdminPageHeader({
 
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
-          <h1 className="text-xl font-semibold tracking-tight text-ink-900">{title}</h1>
-          {description ? (
-            <p className="mt-0.5 max-w-3xl text-sm text-ink-500">{description}</p>
-          ) : null}
-        </div>
-
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
-          {/* Segmented Configure <-> Analytics switcher for paired domain pages */}
-          {showPairSwitcher && pair && (
-            <div
-              className="inline-flex items-center rounded-xl bg-ink-100/80 p-1 ring-1 ring-inset ring-ink-200/60"
-              role="group"
-              aria-label="Switch between configuration and analytics"
+          <div className="flex items-center gap-2">
+            <h1 className="text-xl font-semibold tracking-tight text-ink-900">{page.label}</h1>
+            <button
+              type="button"
+              onClick={() => togglePin({ href: pinHref, label: pinLabel })}
+              title={pinned ? "Unpin from sidebar" : search ? "Pin this view (with its filters) to the sidebar" : "Pin to sidebar"}
+              aria-pressed={pinned}
+              className="rounded-md p-1 text-ink-300 transition hover:bg-ink-100 hover:text-ink-600"
             >
-              <Link
-                href={pair.configHref}
-                className={cn(
-                  "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors",
-                  canonicalPath === pair.configHref
-                    ? "bg-white text-ink-900 shadow-2xs"
-                    : "text-ink-600 hover:text-ink-900",
-                )}
-              >
-                <Settings2 className="size-3.5" />
-                <span>{pair.configLabel}</span>
-              </Link>
-              <Link
-                href={pair.analyticsHref}
-                className={cn(
-                  "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors",
-                  canonicalPath === pair.analyticsHref
-                    ? "bg-white text-ink-900 shadow-2xs"
-                    : "text-ink-600 hover:text-ink-900",
-                )}
-              >
-                <BarChart3 className="size-3.5" />
-                <span>{pair.analyticsLabel}</span>
-              </Link>
-            </div>
-          )}
-
-          {actions}
+              <Star className={cn("size-4", pinned && "fill-accent-300 text-accent-500")} />
+            </button>
+          </div>
+          <p className="mt-0.5 max-w-3xl text-sm text-ink-500">{page.description}</p>
         </div>
+        {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
       </div>
 
-      {/* Inline Catalog product switcher when on any Catalog segment */}
-      {isCatalog && catalogSegment && (
-        <div className="flex flex-wrap items-center gap-1.5 pt-1">
-          {CATALOG_SEGMENTS.map((seg) => {
-            const meta = CATALOG_SEGMENT_META[seg];
-            const active = catalogSegment === seg;
+      {multi && (
+        <div role="tablist" aria-label={`${page.label} views`} className="mt-4 flex gap-5 border-b border-ink-200/70">
+          {views.map((v) => {
+            const active = v.href === current.href;
             return (
               <Link
-                key={seg}
-                href={catalogHref(seg)}
+                key={v.href}
+                href={v.href}
+                scroll={false}
+                role="tab"
+                aria-selected={active}
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors",
+                  "-mb-px inline-flex items-center gap-1.5 border-b-2 pb-2.5 pt-1 text-sm font-medium transition-colors",
                   active
-                    ? "bg-ink-900 text-white"
-                    : "bg-white text-ink-600 ring-1 ring-inset ring-ink-200 hover:bg-ink-50 hover:text-ink-900",
+                    ? "border-brand-600 text-ink-900"
+                    : "border-transparent text-ink-500 hover:border-ink-300 hover:text-ink-800",
                 )}
               >
-                {meta.icon}
-                <span>{meta.label}</span>
+                <span className={active ? "text-brand-600" : "text-ink-400"}>{KIND_ICON[v.view.kind]}</span>
+                {v.view.label}
               </Link>
             );
           })}
