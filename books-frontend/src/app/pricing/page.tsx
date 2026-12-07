@@ -130,7 +130,7 @@ export default async function PricingPage({
             </p>
           </div>
 
-          <MembershipPlans plans={plans.plans} currency={currency} />
+          <MembershipPlans plans={plans.plans} currency={currency} ebook={settings.ebook} />
         </section>
 
         {/* Divider */}
