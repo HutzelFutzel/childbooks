@@ -7,7 +7,11 @@
 import { DEFAULT_AUDIENCE_PROFILES } from "./audienceCatalog";
 
 export type ProviderId = "openai" | "google";
-export type Modality = "text" | "image";
+/**
+ * What a model is used for. A "decision" model answers typed questions with
+ * calibrated probabilities instead of writing text (`core/ai/decision.ts`).
+ */
+export type Modality = "text" | "image" | "decision";
 export type ModelTier = "economy" | "premium";
 
 export type BookSize = "square" | "landscape" | "portrait";

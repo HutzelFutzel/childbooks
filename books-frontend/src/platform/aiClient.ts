@@ -30,6 +30,7 @@ import type {
 } from "../core/billing/generationQuote";
 import type { ManuscriptCast } from "../core/guide/ownWords";
 import type { OpeningReading } from "../core/guide/manuscript";
+import type { DecisionFallbackReason, DecisionSource } from "../core/ai/decision";
 import type { GuideEventDetail, GuideEventKind } from "../core/guide/events";
 
 export { IntentAmbiguousError };
@@ -644,10 +645,17 @@ export function guideExtractCastRemote(args: {
 }
 
 /** Read whether a first longer message is the finished story or a request for one. Only a reading. */
+/** A story-or-idea reading, with which model gave it and why the LLM was asked, if it was. */
+export interface OpeningReadingResult extends OpeningReading {
+  source?: DecisionSource;
+  fallbackReason?: DecisionFallbackReason;
+  decisionConfidence?: number;
+}
+
 export function guideReadOpeningRemote(
   args: { projectId: string; text: string; entry: GuideEntry | null },
   signal?: AbortSignal,
-): Promise<OpeningReading> {
+): Promise<OpeningReadingResult> {
   return postAi("/ai/guide/read-opening", args, signal);
 }
 

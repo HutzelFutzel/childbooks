@@ -187,7 +187,7 @@ import {
   modelConfigSchema,
   normalizeModelConfig,
 } from "../../books-frontend/src/core/config/modelConfig";
-import { classifyModel } from "../../books-frontend/src/core/models/catalog";
+import { classifyModel, isDecisionModelId } from "../../books-frontend/src/core/models/catalog";
 import {
   batchCostSuggestionSchema,
   suggestionToModelCost,
@@ -199,7 +199,7 @@ import { activeModelsNotLive, listProviderModels } from "./providers";
 import { ProbeGateError, assertModelChangesPass, planModelChecks, runModelCheck } from "./modelProbes";
 import { dismissCheckRun, resumeCheckRun, startCheckRun, stopCheckRun } from "./modelCheckRuns";
 import { MODEL_CHECK_TARGETS, type ModelCheckTarget } from "../../books-frontend/src/core/ai/modelProbe";
-import { modelCostTableSchema } from "../../books-frontend/src/core/config/modelCosts";
+import { costKindFor, modelCostTableSchema } from "../../books-frontend/src/core/config/modelCosts";
 
 function checkTarget(value: unknown): ModelCheckTarget {
   if ((MODEL_CHECK_TARGETS as readonly unknown[]).includes(value)) return value as ModelCheckTarget;
@@ -479,19 +479,26 @@ async function resolveLiveModel(
     }
   }
 
+  // Google's decision models are served by the Decisions API, which the model
+  // list may not include. Take the id as given; the live "Decision" check
+  // before saving proves it answers.
+  if (!match && isDecisionModelId(id) && candidates.includes("google") && failures.length < candidates.length) {
+    match = { provider: "google", model: { id } };
+  }
   if (!match) {
     const detail = failures.length === candidates.length ? ` ${failures.join(" ")}` : "";
     throw new Error(`"${id}" was not found in the live OpenAI or Google model catalog.${detail}`);
   }
   const classified = classifyModel(match.provider, match.model);
   if (!classified) {
-    throw new Error(`"${match.model.id}" exists, but it is not a supported text or image generation model.`);
+    throw new Error(`"${match.model.id}" exists, but it is not a supported text, image or decision model.`);
   }
 
   const { results, events } = await extractCostsForProvider(match.provider, [match.model.id]);
   const pricing = results[0];
   if (!pricing) throw new Error(`Could not inspect pricing for "${match.model.id}".`);
-  const wrongKind = pricing.modelCost && pricing.modelCost.kind !== classified.modality;
+  // A decision model is priced on a text row (input tokens only), so that is the kind to expect.
+  const wrongKind = pricing.modelCost && pricing.modelCost.kind !== costKindFor(classified.modality);
   return {
     events,
     result: {
@@ -499,7 +506,7 @@ async function resolveLiveModel(
       found: pricing.found && !wrongKind,
       modelCost: wrongKind ? null : pricing.modelCost,
       notes: wrongKind
-        ? `The pricing page classified this as ${pricing.modelCost?.kind}, but the live model is ${classified.modality}.`
+        ? `The pricing page classified this as ${pricing.modelCost?.kind}, but the live model is ${classified.modality} (priced as ${costKindFor(classified.modality)}).`
         : pricing.notes,
       modelId: match.model.id,
       modality: classified.modality,

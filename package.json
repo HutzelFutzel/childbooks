@@ -45,6 +45,7 @@
     "check:book-fonts": "node scripts/check-book-fonts.mjs",
     "check:generation": "node scripts/check-generation-tuning.mjs",
     "check:text-models": "node scripts/check-text-models.mjs",
+    "check:decisions": "node scripts/check-decisions.mjs",
     "probe:models": "node scripts/probe-models.mjs",
     "probe:shipping": "node scripts/compare-shipping-endpoints.mjs",
     "check:custom-styles": "node scripts/check-custom-styles.mjs",

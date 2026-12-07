@@ -12,11 +12,11 @@
  * or a slot is unset, so a half-configured app still runs.
  */
 import { z } from "zod";
-import { ALL_PROVIDERS } from "../providers";
-import type { ProviderId } from "./options";
+import { ALL_PROVIDERS, providerHasDecisions } from "../providers";
+import type { Modality, ProviderId } from "./options";
 import type { ModelSelection } from "../types";
 import { FALLBACK_MODELS } from "../models/catalog";
-import type { ImageActionId, TextActionId } from "../ai/actions";
+import { decisionActionInfo, type DecisionActionId, type ImageActionId, type TextActionId } from "../ai/actions";
 import { costKey, type ModelCostTable } from "./modelCosts";
 import { REASONING_EFFORTS, type ReasoningEffort } from "./textModelCapabilities";
 import {
@@ -29,6 +29,16 @@ export type ImageSpeed = "fast" | "slow";
 
 export const TEXT_SPEEDS: TextSpeed[] = ["ultrafast", "fast", "slow"];
 export const IMAGE_SPEEDS: ImageSpeed[] = ["fast", "slow"];
+
+/**
+ * Decision models come in one slot per provider for now; the type is a union so
+ * a faster or stronger decision tier can be added without a migration.
+ */
+export type DecisionSpeed = "standard";
+export const DECISION_SPEEDS: DecisionSpeed[] = ["standard"];
+export const DECISION_SPEED_LABELS: Record<DecisionSpeed, string> = {
+  standard: "Standard",
+};
 
 export const TEXT_SPEED_LABELS: Record<TextSpeed, string> = {
   ultrafast: "Ultra-fast",
@@ -119,6 +129,8 @@ export function resolveAnyImageModel(
 export interface ModelSlots {
   text: Record<ProviderId, Record<TextSpeed, string>>;
   image: Record<ProviderId, Record<ImageSpeed, string>>;
+  /** Decision models (`core/ai/decision.ts`). Only providers with a decision API fill theirs. */
+  decision: Record<ProviderId, Record<DecisionSpeed, string>>;
 }
 
 export interface TextSlotRef {
@@ -129,6 +141,41 @@ export interface ImageSlotRef {
   provider: ProviderId;
   speed: ImageSpeed;
 }
+
+/**
+ * Which decision slot a decision action uses, and whether it uses one at all.
+ * Off (`enabled: false`) sends every call straight to the action's fallback LLM.
+ */
+export interface DecisionBinding {
+  provider: ProviderId;
+  speed: DecisionSpeed;
+  enabled: boolean;
+}
+
+/**
+ * Per-action decision parameters.
+ * - `minConfidence`: below this, the decision counts as undecided and the
+ *   fallback LLM answers instead (calibrated probability of the top answer).
+ * - `timeoutMs`: abort the decision call after this long and fall back.
+ */
+export interface DecisionCallParams {
+  minConfidence?: number;
+  timeoutMs?: number;
+}
+
+export const DECISION_PARAM_LIMITS = {
+  minConfidence: { min: 0.5, max: 0.99 },
+  timeoutMs: { min: 500, max: 60_000 },
+} as const;
+
+/** Used for any decision action that ships without its own parameters. */
+export const DECISION_PARAM_FALLBACK: Required<DecisionCallParams> = { minConfidence: 0.8, timeoutMs: 5_000 };
+
+/** Shipped decision parameters. The parent waits on "story or idea", so its budget is short. */
+export const DEFAULT_DECISION_PARAMS: Partial<Record<DecisionActionId, DecisionCallParams>> = {
+  // With the LLM's 4 s behind it, the reader waits at most ~6.5 s before being asked.
+  guideReadOpening: { minConfidence: 0.8, timeoutMs: 2_500 },
+};
 
 /** Per-tier image slot references for one image action. */
 export type ImageTierBindings = Record<ImageTier, ImageSlotRef>;
@@ -184,7 +231,7 @@ export const DEFAULT_TEXT_PARAMS: Partial<Record<TextActionId, TextCallParams>> 
   guideCompose: { reasoning: "none", temperature: 0.7, maxOutputTokens: 400, timeoutMs: 4_000 },
   guideAnswer: { reasoning: "none", temperature: 0.3, maxOutputTokens: 700, timeoutMs: 8_000 },
   // One word and a number; the reader is waiting, and a late answer is asked about instead.
-  guideReadOpening: { reasoning: "none", temperature: 0, maxOutputTokens: 60, timeoutMs: 4_000 },
+  guideReadOpening: { reasoning: "none", temperature: 0, maxOutputTokens: 80, timeoutMs: 4_000 },
 };
 
 export const DEFAULT_TEXT_FALLBACK: Partial<Record<TextActionId, TextFallback>> = {
@@ -196,6 +243,10 @@ export interface ModelConfig {
   version: 1;
   slots: ModelSlots;
   textBindings: Record<TextActionId, TextSlotRef>;
+  /** Each decision action's decision slot (or off). Its fallback LLM is its text action's binding. */
+  decisionBindings: Record<DecisionActionId, DecisionBinding>;
+  /** Per-decision-action confidence threshold and timeout. */
+  decisionParams?: Partial<Record<DecisionActionId, DecisionCallParams>>;
   /** Per-action reasoning, temperature, output cap and timeout. */
   textParams?: Partial<Record<TextActionId, TextCallParams>>;
   /** Per-action fallback policy; absent means `crossProvider`. */
@@ -228,10 +279,17 @@ const DEFAULT_TEXT_SLOTS: Record<ProviderId, Record<TextSpeed, string>> = {
   openai: { ultrafast: "gpt-6-luna", fast: "gpt-6-sol", slow: "gpt-6-sol" },
 };
 
+/** Shipped decision slots: Google's Decisions API; OpenAI has none. */
+const DEFAULT_DECISION_SLOTS: Record<ProviderId, Record<DecisionSpeed, string>> = {
+  google: { standard: "gemini-decision-1" },
+  openai: { standard: "" },
+};
+
 /** Default slots seeded from the catalog fallbacks (admin overrides via the UI). */
 export function createDefaultSlots(): ModelSlots {
   const text = {} as ModelSlots["text"];
   const image = {} as ModelSlots["image"];
+  const decision = {} as ModelSlots["decision"];
   for (const p of ALL_PROVIDERS) {
     const premiumText = fallbackId(p, "text", false);
     const economyText = fallbackId(p, "text", true);
@@ -239,8 +297,9 @@ export function createDefaultSlots(): ModelSlots {
       ? { ...DEFAULT_TEXT_SLOTS[p] }
       : { ultrafast: economyText, fast: economyText, slow: premiumText };
     image[p] = { fast: fallbackId(p, "image", true), slow: fallbackId(p, "image", false) };
+    decision[p] = { ...(DEFAULT_DECISION_SLOTS[p] ?? { standard: "" }) };
   }
-  return { text, image };
+  return { text, image, decision };
 }
 
 function clampNumber(value: unknown, min: number, max: number): number | undefined {
@@ -291,6 +350,75 @@ export function textFallbackFor(cfg: ModelConfig, action: TextActionId): TextFal
   return cfg.textFallback?.[action] ?? DEFAULT_TEXT_FALLBACK[action] ?? "crossProvider";
 }
 
+/** A stored decision parameter block, repaired: out-of-range numbers are clamped, junk drops. */
+export function normalizeDecisionCallParams(input: unknown): DecisionCallParams | undefined {
+  if (!input || typeof input !== "object") return undefined;
+  const raw = input as Record<string, unknown>;
+  const out: DecisionCallParams = {};
+  const c = clampNumber(raw.minConfidence, DECISION_PARAM_LIMITS.minConfidence.min, DECISION_PARAM_LIMITS.minConfidence.max);
+  if (c !== undefined) out.minConfidence = Math.round(c * 100) / 100;
+  const ms = clampNumber(raw.timeoutMs, DECISION_PARAM_LIMITS.timeoutMs.min, DECISION_PARAM_LIMITS.timeoutMs.max);
+  if (ms !== undefined) out.timeoutMs = Math.round(ms);
+  return out;
+}
+
+/** The threshold and timeout a decision for this action runs with: stored, else shipped, else the general default. */
+export function decisionParamsFor(cfg: ModelConfig, action: DecisionActionId): Required<DecisionCallParams> {
+  return { ...DECISION_PARAM_FALLBACK, ...DEFAULT_DECISION_PARAMS[action], ...cfg.decisionParams?.[action] };
+}
+
+function normalizeDecisionParamsMap(input: unknown): Partial<Record<DecisionActionId, DecisionCallParams>> {
+  const out: Partial<Record<DecisionActionId, DecisionCallParams>> = { ...DEFAULT_DECISION_PARAMS };
+  if (!input || typeof input !== "object") return out;
+  for (const [action, raw] of Object.entries(input as Record<string, unknown>)) {
+    const params = normalizeDecisionCallParams(raw);
+    if (params) out[action as DecisionActionId] = params;
+  }
+  return out;
+}
+
+/** A raw stored decision binding (tolerant of missing fields). */
+function coerceDecisionBinding(raw: unknown, fallback: DecisionBinding): DecisionBinding {
+  const r = (raw ?? {}) as Partial<DecisionBinding>;
+  const provider: ProviderId = r.provider === "openai" || r.provider === "google" ? r.provider : fallback.provider;
+  const speed: DecisionSpeed = (DECISION_SPEEDS as string[]).includes(r.speed as string) ? (r.speed as DecisionSpeed) : fallback.speed;
+  return { provider, speed, enabled: typeof r.enabled === "boolean" ? r.enabled : fallback.enabled };
+}
+
+/** Why a decision action has no decision model to call. */
+export type DecisionUnavailableReason = "disabled" | "unset" | "noProvider";
+
+export type DecisionResolution =
+  | { kind: "model"; selection: ModelSelection; params: Required<DecisionCallParams>; fallback: TextActionId }
+  | { kind: "none"; reason: DecisionUnavailableReason; params: Required<DecisionCallParams>; fallback: TextActionId };
+
+/**
+ * The decision model an action calls, or why it calls none (and goes straight
+ * to its fallback LLM). Prefers the bound provider, then any other provider
+ * with a decision API at the same speed. `isAvailable` skips providers the
+ * server has no key for.
+ */
+export function resolveDecisionModel(
+  cfg: ModelConfig,
+  action: DecisionActionId,
+  isAvailable?: (p: ProviderId) => boolean,
+): DecisionResolution {
+  const params = decisionParamsFor(cfg, action);
+  const fallback = decisionActionInfo(action).fallback;
+  const binding = cfg.decisionBindings?.[action];
+  if (!binding || !binding.enabled) return { kind: "none", reason: "disabled", params, fallback };
+  const ok = (p: ProviderId) => providerHasDecisions(p) && (isAvailable ? isAvailable(p) : true);
+  const ordered: ProviderId[] = [binding.provider, ...ALL_PROVIDERS.filter((p) => p !== binding.provider)];
+  let anySlot = false;
+  for (const p of ordered) {
+    const id = cfg.slots.decision?.[p]?.[binding.speed] ?? "";
+    if (!slotFilled(id)) continue;
+    anySlot = true;
+    if (ok(p)) return { kind: "model", selection: { provider: p, id: id.trim() }, params, fallback };
+  }
+  return { kind: "none", reason: anySlot ? "noProvider" : "unset", params, fallback };
+}
+
 /**
  * Default action bindings, mirroring the previous auto-selection heuristics:
  * text leans on Google's fast model; page/cover images on OpenAI's quality
@@ -306,6 +434,11 @@ export function createDefaultModelConfig(): ModelConfig {
   return {
     version: 1,
     slots: createDefaultSlots(),
+    decisionBindings: {
+      // Story or idea: Google's decision model, the OpenAI lite LLM when it can't decide.
+      guideReadOpening: { provider: "google", speed: "standard", enabled: true },
+    },
+    decisionParams: { ...DEFAULT_DECISION_PARAMS },
     textBindings: {
       storyDraft: { provider: "google", speed: "slow" },
       storyEdit: { provider: "google", speed: "slow" },
@@ -460,14 +593,14 @@ export function resolveImageModel(
 export interface ConfiguredModelRef {
   provider: ProviderId;
   modelId: string;
-  modality: "text" | "image";
+  modality: Modality;
 }
 
 /** Distinct, non-empty model ids referenced by the slots (deduped by provider+id). */
 export function configuredModels(cfg: ModelConfig): ConfiguredModelRef[] {
   const seen = new Set<string>();
   const out: ConfiguredModelRef[] = [];
-  const add = (provider: ProviderId, raw: string, modality: "text" | "image") => {
+  const add = (provider: ProviderId, raw: string, modality: Modality) => {
     const modelId = raw.trim();
     if (!modelId) return;
     const key = `${provider}:${modelId}`;
@@ -478,6 +611,7 @@ export function configuredModels(cfg: ModelConfig): ConfiguredModelRef[] {
   for (const p of ALL_PROVIDERS) {
     for (const s of TEXT_SPEEDS) add(p, cfg.slots.text[p][s], "text");
     for (const s of IMAGE_SPEEDS) add(p, cfg.slots.image[p][s], "image");
+    for (const s of DECISION_SPEEDS) add(p, cfg.slots.decision?.[p]?.[s] ?? "", "decision");
   }
   return out;
 }
@@ -490,7 +624,7 @@ export function configuredModels(cfg: ModelConfig): ConfiguredModelRef[] {
 export function activeModels(cfg: ModelConfig): ConfiguredModelRef[] {
   const seen = new Set<string>();
   const out: ConfiguredModelRef[] = [];
-  const add = (provider: ProviderId, modelId: string, modality: "text" | "image") => {
+  const add = (provider: ProviderId, modelId: string, modality: Modality) => {
     const id = modelId.trim();
     const key = `${provider}:${id}:${modality}`;
     if (!id || seen.has(key)) return;
@@ -503,6 +637,10 @@ export function activeModels(cfg: ModelConfig): ConfiguredModelRef[] {
   for (const tiers of Object.values(cfg.imageBindings)) {
     const binding = tiers[CUSTOMER_IMAGE_TIER];
     add(binding.provider, cfg.slots.image[binding.provider][binding.speed], "image");
+  }
+  for (const binding of Object.values(cfg.decisionBindings ?? {})) {
+    if (!binding.enabled) continue;
+    add(binding.provider, cfg.slots.decision?.[binding.provider]?.[binding.speed] ?? "", "decision");
   }
   return out;
 }
@@ -549,9 +687,16 @@ export function normalizeModelConfig(input: unknown): ModelConfig {
   const slots = stored.slots ?? def.slots;
   const text = {} as ModelSlots["text"];
   const image = {} as ModelSlots["image"];
+  const decision = {} as ModelSlots["decision"];
   for (const p of ALL_PROVIDERS) {
     text[p] = { ...def.slots.text[p], ...slots.text?.[p] };
     image[p] = { ...def.slots.image[p], ...slots.image?.[p] };
+    // A document saved before decisions existed has no decision slots: the shipped ones apply.
+    decision[p] = { ...def.slots.decision[p], ...(slots as Partial<ModelSlots>).decision?.[p] };
+  }
+  const decisionBindings = {} as Record<DecisionActionId, DecisionBinding>;
+  for (const id of Object.keys(def.decisionBindings) as DecisionActionId[]) {
+    decisionBindings[id] = coerceDecisionBinding(stored.decisionBindings?.[id], def.decisionBindings[id]);
   }
   const imageBindings = {} as Record<ImageActionId, ImageTierBindings>;
   for (const id of Object.keys(def.imageBindings) as ImageActionId[]) {
@@ -562,8 +707,10 @@ export function normalizeModelConfig(input: unknown): ModelConfig {
     stored.imageTierUi ?? {};
   return {
     version: 1,
-    slots: { text, image },
+    slots: { text, image, decision },
     textBindings: { ...def.textBindings, ...stored.textBindings },
+    decisionBindings,
+    decisionParams: normalizeDecisionParamsMap(stored.decisionParams),
     imageBindings,
     imageTierLabels: {
       quick: typeof labels.quick === "string" && labels.quick.trim() ? labels.quick : def.imageTierLabels.quick,
@@ -615,6 +762,9 @@ const perProviderImage = z.object({
   fast: z.string(),
   slow: z.string(),
 });
+const perProviderDecision = z.object({
+  standard: z.string(),
+});
 
 const recordOf = <V extends z.ZodTypeAny>(value: V) =>
   z.object({ openai: value, google: value });
@@ -631,6 +781,8 @@ export const modelConfigSchema = z.object({
   slots: z.object({
     text: recordOf(perProviderText),
     image: recordOf(perProviderImage),
+    // Optional: documents saved before decisions existed have none.
+    decision: recordOf(perProviderDecision).optional(),
   }),
   // Bindings are validated as records of valid slot refs; `normalizeModelConfig`
   // fills in any missing action so the fixed key set stays authoritative.
@@ -664,4 +816,20 @@ export const modelConfigSchema = z.object({
     )
     .optional(),
   textFallback: z.record(z.string(), z.enum(["crossProvider", "strict"])).optional(),
+  decisionBindings: z
+    .record(z.string(), z.object({ provider: providerEnum, speed: z.enum(["standard"]), enabled: z.boolean() }))
+    .optional(),
+  decisionParams: z
+    .record(
+      z.string(),
+      z.object({
+        minConfidence: z
+          .number()
+          .min(DECISION_PARAM_LIMITS.minConfidence.min)
+          .max(DECISION_PARAM_LIMITS.minConfidence.max)
+          .optional(),
+        timeoutMs: z.number().int().min(DECISION_PARAM_LIMITS.timeoutMs.min).max(DECISION_PARAM_LIMITS.timeoutMs.max).optional(),
+      }),
+    )
+    .optional(),
 });

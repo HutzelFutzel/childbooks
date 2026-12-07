@@ -255,8 +255,10 @@ const hasTemperature = (model: string, params: TextCallParams) => "temperature" 
   const base = createDefaultModelConfig();
   const tuning = createDefaultGenerationTuningConfig();
   const plans = planModelProbes(base, tuning);
-  const covered = (ids: readonly string[]) => ids.every((id) => plans.filter((p) => (p.actions as string[]).includes(id)).length === 1);
-  check(covered(ALL_TEXT_ACTION_IDS) && covered(ALL_IMAGE_ACTION_IDS), "An action is probed zero or several times.");
+  // Per kind: a decision action shares its id with the text action that is its LLM fallback.
+  const covered = (kind: string, ids: readonly string[]) =>
+    ids.every((id) => plans.filter((p) => p.kind === kind && (p.actions as string[]).includes(id)).length === 1);
+  check(covered("text", ALL_TEXT_ACTION_IDS) && covered("image", ALL_IMAGE_ACTION_IDS), "An action is probed zero or several times.");
   check(plans.length < ALL_TEXT_ACTION_IDS.length + ALL_IMAGE_ACTION_IDS.length, "Identical call shapes were not shared.");
 
   // Only a change in what is actually CALLED is probed.

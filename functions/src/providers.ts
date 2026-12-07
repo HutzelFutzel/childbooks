@@ -10,7 +10,7 @@ import { getTextProvider } from "../../books-frontend/src/core/providers";
 import type { ProviderId } from "../../books-frontend/src/core/config/options";
 import type { RawModel } from "../../books-frontend/src/core/providers/types";
 import { activeModels, type ModelConfig } from "../../books-frontend/src/core/config/modelConfig";
-import { classifyModel } from "../../books-frontend/src/core/models/catalog";
+import { classifyModel, isDecisionModelId } from "../../books-frontend/src/core/models/catalog";
 
 const MODELS_TTL_MS = 10 * 60_000;
 const modelsCache = new Map<ProviderId, { at: number; models: RawModel[] }>();
@@ -48,6 +48,9 @@ export async function activeModelsNotLive(config: ModelConfig): Promise<string |
   }
   for (const ref of refs) {
     const live = catalogs.get(ref.provider)?.find((model) => model.id.toLowerCase() === ref.modelId.toLowerCase());
+    // Decision models are served by a separate API that the model list may not
+    // include; their live "Decision" check is what proves them.
+    if (!live && ref.modality === "decision" && isDecisionModelId(ref.modelId)) continue;
     if (!live) return `${ref.provider}:${ref.modelId} is not in the provider's live model catalog.`;
     const classified = classifyModel(ref.provider, live);
     if (!classified || classified.modality !== ref.modality) {

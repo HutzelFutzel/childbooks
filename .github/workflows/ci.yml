@@ -128,6 +128,12 @@ jobs:
       - name: Check text-model compatibility
         run: yarn check:text-models
 
+      # Decision models: the Gemini Decisions adapter reads only answers that fit
+      # the question, every failure or unsure answer falls back to the LLM, and the
+      # shipped and upgraded model configuration asks the decision model first.
+      - name: Check decision models
+        run: yarn check:decisions
+
       # Editing a page after drawing starts: the page plan's edits, and the book's
       # art style held out of reach of every page's text and prompt.
       - name: Check page editing invariants

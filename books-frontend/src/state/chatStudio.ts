@@ -54,7 +54,7 @@ import {
 } from "../core/guide/readingAge";
 import { briefStage, detailQuestion } from "../core/guide/briefPolicy";
 import type { DetailPatch, StoryDetailId } from "../core/guide/storyDetails";
-import { decideOpeningText, quickOpeningKind, type OpeningReading } from "../core/guide/manuscript";
+import { decideOpeningText, quickOpeningKind } from "../core/guide/manuscript";
 import { storyHandedOver } from "../core/guide/ownWords";
 import { statedCast } from "../core/guide/castList";
 import { EMPTY_DECK, type CardDeck } from "../core/guide/cardDeck";
@@ -126,6 +126,7 @@ import type { GuideEntry, Project } from "../core/types";
 import {
   guideAskNextRemote,
   guideReadOpeningRemote,
+  type OpeningReadingResult,
   guideSpeakRemote,
   reportGuideEventRemote,
   reportGuideTurnOutcomeRemote,
@@ -188,7 +189,8 @@ const REVEAL_BUDGET_MS = 3500;
  */
 const TURN_TIMEOUT_MS = 120_000;
 /** How long the parent waits for "story or idea?" before being asked instead. */
-const OPENING_READ_TIMEOUT_MS = 6_000;
+// Covers the decision model's 2.5 s and the LLM's 4 s behind it (admin defaults).
+const OPENING_READ_TIMEOUT_MS = 7_000;
 /** A quote closer than this to expiry is renewed before a job is started against it. */
 const QUOTE_START_MARGIN_MS = 10 * 60_000;
 
@@ -1526,7 +1528,7 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
           // A short message is settled in code; a longer one is read by a small model, in any
           // language. A reading that fails or is late is asked about, never guessed.
           const quick = quickOpeningKind(message);
-          let reading: OpeningReading | null = null;
+          let reading: OpeningReadingResult | null = null;
           if (!quick) {
             reading = await guideReadOpeningRemote(
               { projectId, text: message, entry },
@@ -1538,6 +1540,8 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
             chars: message.length,
             ...(entry ? { entry } : {}),
             ...(quick ? {} : { reading: reading?.kind ?? "failed", confidence: reading?.confidence ?? 0 }),
+            ...(reading?.source ? { readBy: reading.source } : {}),
+            ...(reading?.fallbackReason ? { fallback: reading.fallbackReason } : {}),
           };
           if (kind === "manuscript") {
             track("typed", { route: "manuscript", ...why });

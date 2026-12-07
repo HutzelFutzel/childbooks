@@ -45,12 +45,14 @@ function clock(at: number): string {
   return new Date(at).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" });
 }
 
-function calls(n: { text: number; image: number }): string {
+function calls(n: { text: number; image: number; decision: number }): string {
   const parts = [
     n.text ? `${n.text} text call${n.text === 1 ? "" : "s"}` : null,
     n.image ? `${n.image} image call${n.image === 1 ? "" : "s"}` : null,
+    n.decision ? `${n.decision} decision call${n.decision === 1 ? "" : "s"}` : null,
   ].filter(Boolean);
-  return parts.join(" and ") || "no calls";
+  if (parts.length < 2) return parts[0] ?? "no calls";
+  return `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
 }
 
 /** Run an action from a button, reporting a failure instead of throwing into React. */
@@ -384,7 +386,7 @@ export function checkedSaveButton(
   checks: ModelChecks,
   saveLabel: string,
 ): { label: string; status: string; loading: boolean; disabled: boolean; title?: string } {
-  const n = checks.pending.text + checks.pending.image;
+  const n = checks.pending.text + checks.pending.image + checks.pending.decision;
   switch (checks.phase) {
     case "planning":
       return { label: saveLabel, status: "Unsaved changes · preparing checks…", loading: false, disabled: true };

@@ -67,8 +67,10 @@ import {
   normalizeBookLanguagesConfig,
   type BookLanguagesConfig,
 } from "../../books-frontend/src/core/config/bookLanguages";
+import { providerHasDecisions } from "../../books-frontend/src/core/providers";
 import {
   costKey,
+  costKindFor,
   createDefaultModelCostTable,
   hasUsableModelCost,
   modelCostTableSchema,
@@ -1018,7 +1020,7 @@ export async function saveModelSetup(input: {
     if (!hasUsableModelCost(cost)) {
       throw new Error(`${model.provider}:${model.modelId} needs a non-zero cost before it can be used.`);
     }
-    if (cost.kind !== model.modality) {
+    if (cost.kind !== costKindFor(model.modality)) {
       throw new Error(
         `${model.provider}:${model.modelId} is configured as ${model.modality}, but its cost is ${cost.kind}.`,
       );
@@ -1034,6 +1036,15 @@ export async function saveModelSetup(input: {
     const binding = tiers[CUSTOMER_IMAGE_TIER];
     if (!config.slots.image[binding.provider]?.[binding.speed]?.trim()) {
       throw new Error(`${action} points to an empty production image model slot.`);
+    }
+  }
+  for (const [action, binding] of Object.entries(config.decisionBindings ?? {})) {
+    if (!binding.enabled) continue;
+    if (!providerHasDecisions(binding.provider)) {
+      throw new Error(`${action} uses a decision model on ${binding.provider}, which has no decision API.`);
+    }
+    if (!config.slots.decision?.[binding.provider]?.[binding.speed]?.trim()) {
+      throw new Error(`${action} points to an empty decision model slot. Pick one, or switch its decision model off.`);
     }
   }
 

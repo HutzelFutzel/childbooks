@@ -16,7 +16,7 @@ import express, { type Express, type Response } from "express";
 import { countGuestBook, normalizeGuestBookArrival } from "./acquisition";
 import { isAdminUid, isAnonymousToken, type AuthedRequest } from "./auth";
 import { backendPipelineEnv } from "./pipelineEnv";
-import { newSpendLedger, runWithSpendLedger, withUsage } from "./usage";
+import { newSpendLedger, runWithSpendLedger, withStep, withTextParams, withUsage } from "./usage";
 import { meterAndSettle, runKindOf } from "./actionRun";
 import { reportProviderOutage } from "./providerOutage";
 import { isClientMilestone, setProjectDeleted, touchProject } from "./projects";
@@ -42,6 +42,7 @@ import { ProviderError } from "../../books-frontend/src/core/errors";
 import {
   apiKeyFor,
   requireTier,
+  resolveDecisionAction,
   resolveImageModels,
   resolveTextAction,
   ServiceUnavailable,
@@ -106,7 +107,7 @@ import {
   skillsHelpText,
 } from "../../books-frontend/src/core/guide/agent/help";
 import { extractManuscriptCast, OWN_WORDS_MAX_CHARS } from "../../books-frontend/src/core/guide/ownWords";
-import { readOpeningText } from "../../books-frontend/src/core/guide/openingRead";
+import { decideOpeningKind, readOpeningText } from "../../books-frontend/src/core/guide/openingRead";
 import { OPENING_READ_MAX_CHARS } from "../../books-frontend/src/core/guide/manuscript";
 import { recordGuideEvent, recordGuideTurn, recordGuideTurnOutcome } from "./guideTurns";
 import { isGuideEventKind } from "../../books-frontend/src/core/guide/events";
@@ -1643,8 +1644,10 @@ export function registerAiRoutes(app: Express): void {
 
   /**
    * Read a parent's first longer message: the finished story, or a description of
-   * the story they want written. Only a reading; the client decides, and asks the
-   * parent whenever this is unsure, fails or is late.
+   * the story they want written. The decision model reads it first; the text
+   * binding's LLM answers when that one is off, fails or is unsure. Only a
+   * reading either way: the client decides, and asks the parent whenever this is
+   * unsure, fails or is late.
    */
   app.post("/ai/guide/read-opening", json, async (req: AuthedRequest, res: Response) => {
     try {
@@ -1655,21 +1658,49 @@ export function registerAiRoutes(app: Express): void {
         return;
       }
       const entry = body.entry === "guided" || body.entry === "own" ? body.entry : null;
-      const [model, prompts] = await Promise.all([resolveText("guideReadOpening"), loadPromptContext()]);
+      const [decision, prompts] = await Promise.all([resolveDecisionAction("guideReadOpening"), loadPromptContext()]);
       const startedAt = Date.now();
-      const { value, events, stats } = await withUsage(
-        () =>
-          readOpeningText({
-            text,
-            entry,
-            creds: { apiKey: apiKeyFor(model.provider) },
-            model: model.id,
-            providerId: model.provider,
-            prompts,
-            signal: requestDeadline(),
-          }),
-        model.params,
+      const signal = requestDeadline();
+      // The LLM is resolved only when it is needed, so a missing text binding
+      // never stands in the way of a decision model that can answer.
+      let fallbackModel: ModelSelection | undefined;
+      const { value: run, events, stats } = await withUsage(() =>
+        decideOpeningKind({
+          text,
+          entry,
+          prompts,
+          resolution: decision,
+          credentials: (provider) => {
+            try {
+              return { apiKey: apiKeyFor(provider) };
+            } catch {
+              return null;
+            }
+          },
+          // Each side is its own step in the run, so the debug export and the
+          // logs show which model answered, what it cost and why the LLM was asked.
+          scope: (phase, _timeoutMs, fn) => withStep(phase === "decision" ? "decision" : "decisionFallback", fn),
+          fallback: async () => {
+            const model = await resolveText(decision.fallback);
+            fallbackModel = model;
+            return withTextParams(model.params, () =>
+              readOpeningText({
+                text,
+                entry,
+                creds: { apiKey: apiKeyFor(model.provider) },
+                model: model.id,
+                providerId: model.provider,
+                prompts,
+                signal,
+              }),
+            );
+          },
+          signal,
+        }),
       );
+      if (run.fallbackReason === "error") {
+        console.warn(`[ai] story-or-idea decision failed, the LLM answered: ${run.decisionError ?? "unknown error"}`);
+      }
       await meterAndSettle({
         uid: req.uid!,
         action: "guideReadOpening",
@@ -1679,9 +1710,14 @@ export function registerAiRoutes(app: Express): void {
         kind: "fresh",
         source: "sync",
         startedAt,
-        models: { text: model },
+        models: { decision: run.decisionModel, text: fallbackModel },
       });
-      res.json(value);
+      res.json({
+        ...run.value,
+        source: run.source,
+        ...(run.fallbackReason ? { fallbackReason: run.fallbackReason } : {}),
+        ...(run.decisionConfidence !== undefined ? { decisionConfidence: run.decisionConfidence } : {}),
+      });
     } catch (err) {
       sendError(res, err);
     }
