@@ -63,6 +63,21 @@ export function useImageActionRange(
   );
 }
 
+/** The config docs the price of a picture is worked out from. */
+const PRICE_DOCS = ["models", "sparks", "generationTuning", "modelCostsPublic", "imageCostStats"];
+
+/**
+ * Sparks for one page illustration, or 0 while unknown. Until every pricing doc
+ * has arrived the store holds defaults, which quote a different price, so a
+ * "pages left" figure built on them would change under the reader.
+ */
+export function usePageSparkEstimate(): number {
+  const range = useImageActionRange("pageIllustration");
+  const ready = useAppConfigStore((s) => PRICE_DOCS.every((id) => s.loadedDocs[id] && !s.failedDocs[id]));
+  const overridesLoading = usePriceOverridesStore((s) => s.loading);
+  return ready && !overridesLoading ? (range?.maxSparks ?? 0) : 0;
+}
+
 /** One line of a batch estimate: `count` renders of one action, kind and planned reference count. */
 export interface ImageBatchItem {
   action: ImageActionId;
@@ -162,7 +177,7 @@ export function SparkEstimateCost({
     : "The price you pay. Images that fail to draw are free.";
   return (
     <span
-      className={`ml-1.5 inline-flex items-center gap-0.5 rounded-full bg-magic-100 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-magic-700 ring-1 ring-inset ring-magic-300/50 ${className}`}
+      className={`ml-1.5 inline-flex items-center gap-0.5 rounded-full bg-magic-100 px-1.5 py-0.5 text-xs font-semibold leading-none text-magic-700 ring-1 ring-inset ring-magic-300/50 ${className}`}
       title={title}
     >
       <Sparkles className="size-3" />{text}

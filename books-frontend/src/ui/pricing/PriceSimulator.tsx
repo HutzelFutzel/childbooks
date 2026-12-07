@@ -29,6 +29,7 @@ import { Field } from "../components/Input";
 import { Select } from "../components/Select";
 import { cn } from "../lib/cn";
 import { formatMoney, trimLabel } from "./format";
+import { ButtonLink } from "../components/Button";
 
 /** Fallback labels for shipping speeds a product hasn't renamed. */
 const SHIPPING_LABEL: Record<ShippingMethod, string> = {
@@ -473,12 +474,12 @@ export function PriceSimulator({
                 </div>
               </details>
 
-              <Link
+              <ButtonLink
                 href="/studio"
-                className="mt-6 flex w-full items-center justify-center rounded-2xl bg-brand-600 px-5 py-3 text-sm font-medium text-(--color-brand-foreground) [text-shadow:0_1px_1.5px_rgba(20,22,58,0.2)] shadow-soft transition hover:bg-brand-700"
+                className="mt-6 w-full"
               >
                 Start making your book
-              </Link>
+              </ButtonLink>
               <p className="mt-3 text-center text-xs leading-relaxed text-ink-500">
                 No purchase is required until you order.
               </p>

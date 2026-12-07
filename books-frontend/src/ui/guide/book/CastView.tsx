@@ -30,6 +30,7 @@ import { CastLightbox } from "./cast/CastLightbox";
 import { CastReel } from "./cast/CastReel";
 import { CastStage } from "./cast/CastStage";
 import { CAST_EASE, castFlipId } from "./cast/castParts";
+import { Button } from "../../components/Button";
 
 export function CastView({ project, locked }: { project: Project; locked: boolean }) {
   const chrome = useGuideT("chrome");
@@ -240,7 +241,7 @@ function SheetLabel({ children }: { children: React.ReactNode }) {
   return (
     <h3
       data-sheet-label
-      className="flex items-center gap-3 text-[11px] font-semibold uppercase tracking-[0.24em] text-ink-400 after:h-px after:flex-1 after:bg-gradient-to-r after:from-ink-900/10 after:to-transparent"
+      className="flex items-center gap-3 text-xs font-semibold uppercase tracking-[0.24em] text-ink-400 after:h-px after:flex-1 after:bg-gradient-to-r after:from-ink-900/10 after:to-transparent"
     >
       <span>{children}</span>
     </h3>
@@ -267,7 +268,7 @@ function EmptyStage({ onAdd }: { onAdd: () => void }) {
         type="button"
         onClick={onAdd}
         aria-label={t("addPerson")}
-        className="group flex w-48 items-center justify-center rounded-[28px] border-[1.5px] border-dashed border-ink-200 bg-white/50 transition duration-300 hover:border-ink-400 hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-500"
+        className="group flex w-48 items-center justify-center rounded-3xl border-[1.5px] border-dashed border-ink-200 bg-white/50 transition duration-300 hover:border-ink-400 hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-500"
         style={{ aspectRatio: PORTRAIT_ASPECT }}
       >
         <span
@@ -278,14 +279,14 @@ function EmptyStage({ onAdd }: { onAdd: () => void }) {
       </button>
       <h2 className="font-editorial text-4xl tracking-[-0.02em] text-ink-900">{t("emptyStage")}</h2>
       <p className="max-w-xs text-sm leading-relaxed text-ink-500">{t("emptyStageHint")}</p>
-      <button
+      <Button
         type="button"
         onClick={onAdd}
-        className="inline-flex min-h-11 items-center gap-2 rounded-full bg-ink-900 px-5 text-sm font-semibold text-white shadow-[0_12px_30px_-14px_rgb(20_22_58/0.7)] transition hover:bg-ink-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-500 focus-visible:ring-offset-2"
+        variant="dark"
       >
         <Plus className="size-4" aria-hidden />
         {t("addPerson")}
-      </button>
+      </Button>
     </div>
   );
 }
@@ -312,7 +313,7 @@ function PlaceCard({ place }: { place: Anchor }) {
       <span aria-hidden className="absolute top-4 right-4 size-7 rounded-full border border-dashed border-ink-900/10" />
       <p className="relative pr-8 font-editorial text-xl leading-tight text-ink-900">{place.name}</p>
       {active && (
-        <span className="relative mt-2 inline-flex items-center gap-1.5 rounded-full bg-magic-100/80 px-2.5 py-0.5 text-[11px] font-medium text-magic-700">
+        <span className="relative mt-2 inline-flex items-center gap-1.5 rounded-full bg-magic-100/80 px-2.5 py-0.5 text-xs font-medium text-magic-700">
           <span className="size-1.5 animate-ping rounded-full bg-magic-500 motion-reduce:animate-none" aria-hidden />
           {chrome("preparingUnit")}
         </span>

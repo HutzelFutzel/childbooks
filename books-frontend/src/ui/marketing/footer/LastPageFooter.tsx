@@ -7,7 +7,7 @@ import "@fontsource/caveat/600.css";
 
 import Link from "next/link";
 import { useRef, type CSSProperties } from "react";
-import { ArrowUpRight, ChevronRight } from "lucide-react";
+import { ArrowRight, ChevronRight } from "lucide-react";
 import { BrandMark } from "../../layout/BrandMark";
 import { CookieSettingsButton } from "../../consent/CookieSettingsButton";
 import { FooterMascots } from "../FooterMascots";
@@ -15,6 +15,7 @@ import { StorybookSparkle } from "../BotanicalSprigs";
 import { GSAP_BREAKPOINTS, gsap, useGSAP } from "../../lib/gsap";
 import { cn } from "../../lib/cn";
 import { PAPER, PageCurl } from "./PageCurl";
+import { ButtonLink } from "../../components/Button";
 
 export interface FooterLink {
   href: string;
@@ -176,13 +177,13 @@ export function LastPageFooter({
               </p>
 
               <div data-fade className="mt-9">
-                <Link
+                <ButtonLink
                   href="/studio"
-                  className="group inline-flex items-center gap-2.5 rounded-full bg-brand-600 px-7 py-3.5 font-editorial text-lg font-semibold text-(--color-brand-foreground) shadow-[0_10px_24px_-12px_color-mix(in_srgb,var(--color-brand-600)_70%,transparent)] transition-[background-color,box-shadow,transform] duration-300 hover:-translate-y-0.5 hover:bg-brand-700 hover:shadow-[0_16px_30px_-14px_color-mix(in_srgb,var(--color-brand-700)_75%,transparent)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-500"
+                  size="lg"
                 >
                   Create their storybook
-                  <ArrowUpRight className="size-5 transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-                </Link>
+                  <ArrowRight aria-hidden className="size-4.5" />
+                </ButtonLink>
               </div>
             </div>
 

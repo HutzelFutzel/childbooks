@@ -58,7 +58,7 @@ export function CastAgesWell({
         <div key={person.id} className="flex items-center gap-3 px-3 py-2">
           <span
             aria-hidden
-            className="flex size-7 shrink-0 items-center justify-center rounded-full bg-accent-100 font-display text-[12px] font-semibold text-accent-900 ring-1 ring-accent-900/10"
+            className="flex size-7 shrink-0 items-center justify-center rounded-full bg-accent-100 font-display text-xs font-semibold text-accent-900 ring-1 ring-accent-900/10"
           >
             {person.name.trim().charAt(0).toLocaleUpperCase()}
           </span>

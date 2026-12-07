@@ -198,7 +198,7 @@ function LibraryFrame({ children }: { children: React.ReactNode }) {
           ))}
         </div>
       </div>
-      <div className="absolute inset-x-3 bottom-3 max-h-[calc(100%-1.5rem)] overflow-y-auto overscroll-contain rounded-[30px] shadow-[0_30px_80px_-20px_rgba(20,22,58,0.45)] sm:inset-x-auto sm:right-5 sm:bottom-5 sm:w-[400px] sm:max-h-[calc(100%-2.5rem)]">
+      <div className="absolute inset-x-3 bottom-3 max-h-[calc(100%-1.5rem)] overflow-y-auto overscroll-contain rounded-3xl shadow-[0_30px_80px_-20px_rgba(20,22,58,0.45)] sm:inset-x-auto sm:right-5 sm:bottom-5 sm:w-[400px] sm:max-h-[calc(100%-2.5rem)]">
         {children}
       </div>
     </div>

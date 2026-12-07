@@ -81,7 +81,7 @@ export function SpotLayer({
           >
             <X className="size-3" />
           </span>
-          <span className="absolute bottom-0.5 left-0.5 max-w-[calc(100%-4px)] truncate rounded bg-white/90 px-1 py-0.5 text-[10px] leading-none text-ink-700 shadow-soft">
+          <span className="absolute bottom-0.5 left-0.5 max-w-[calc(100%-4px)] truncate rounded bg-white/90 px-1 py-0.5 text-xs leading-none text-ink-700 shadow-soft">
             {t("spotMarked")}
           </span>
         </div>
@@ -123,7 +123,7 @@ export function SpotLayer({
             setDrag(null);
           }}
         >
-          <span className="pointer-events-none absolute inset-x-1 bottom-1 rounded-md bg-white/95 px-2 py-1 text-center text-[11px] leading-tight font-medium text-ink-800 shadow-soft">
+          <span className="pointer-events-none absolute inset-x-1 bottom-1 rounded-md bg-white/95 px-2 py-1 text-center text-xs leading-tight font-medium text-ink-800 shadow-soft">
             {t("markSpotHint")}
           </span>
           {drag && (

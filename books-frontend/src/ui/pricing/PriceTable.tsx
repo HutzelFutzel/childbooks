@@ -91,7 +91,7 @@ export function PriceTable({
                   ) : (
                     <span className="capitalize">{name}</span>
                   )}
-                  <span className="mt-0.5 block text-[11px] font-normal text-ink-500">
+                  <span className="mt-0.5 block text-xs font-normal text-ink-500">
                     {p.conditions.pages.min}–{p.conditions.pages.max} pages, in{" "}
                     {p.conditions.pages.step}s
                   </span>

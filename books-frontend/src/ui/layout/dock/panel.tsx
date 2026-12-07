@@ -28,7 +28,7 @@ export function PanelTile({ tone = "ink", className, children }: { tone?: PanelT
     <span
       aria-hidden
       className={cn(
-        "flex size-9 shrink-0 items-center justify-center rounded-[10px] ring-1 ring-inset [&_svg]:size-4.5",
+        "flex size-9 shrink-0 items-center justify-center rounded-xl ring-1 ring-inset [&_svg]:size-4.5",
         tileTone[tone],
         className,
       )}
@@ -60,10 +60,10 @@ export function PanelHead({
     <div className={cn("flex items-center gap-3 px-4 pb-3 pt-4", className)}>
       {icon && <PanelTile tone={tone}>{icon}</PanelTile>}
       <div className="min-w-0 flex-1">
-        <p id={titleId} className="truncate font-display text-[16px] font-semibold leading-snug tracking-[-0.01em] text-ink-900">
+        <p id={titleId} className="truncate font-display text-base font-semibold leading-snug tracking-[-0.01em] text-ink-900">
           {title}
         </p>
-        {subtitle && <p className="truncate text-[12.5px] leading-snug text-ink-500">{subtitle}</p>}
+        {subtitle && <p className="truncate text-xs leading-snug text-ink-500">{subtitle}</p>}
       </div>
       {aside}
     </div>
@@ -104,7 +104,7 @@ export function PanelRow({
   tone?: "ink" | "danger" | "strong";
 }) {
   const className = cn(
-    "group/row flex min-h-10 w-full items-center gap-3 rounded-[10px] px-2.5 py-2 text-left font-display text-[14px] font-medium tracking-[-0.005em] transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink-900",
+    "group/row flex min-h-10 w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left font-display text-sm font-medium tracking-[-0.005em] transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink-900",
     tone === "danger"
       ? "text-ink-600 hover:bg-danger-50 hover:text-danger-700"
       : tone === "strong"
@@ -124,10 +124,10 @@ export function PanelRow({
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate">{label}</span>
-        {hint && <span className="block truncate font-sans text-[12px] font-normal text-ink-500">{hint}</span>}
+        {hint && <span className="block truncate font-sans text-xs font-normal text-ink-500">{hint}</span>}
       </span>
       {count != null && count > 0 ? (
-        <span className="rounded-full bg-brand-600 px-1.5 py-px font-sans text-[11px] font-semibold tabular-nums text-white">
+        <span className="rounded-full bg-brand-600 px-1.5 py-px font-sans text-xs font-semibold tabular-nums text-white">
           {count}
         </span>
       ) : attention ? (
@@ -165,7 +165,7 @@ export function PanelFoot({ children, className }: { children: ReactNode; classN
   return (
     <div
       className={cn(
-        "flex items-center justify-between gap-3 rounded-b-2xl border-t border-ink-900/[0.07] bg-ink-900/[0.025] px-4 py-2.5 text-[12px] text-ink-500",
+        "flex items-center justify-between gap-3 rounded-b-2xl border-t border-ink-900/[0.07] bg-ink-900/[0.025] px-4 py-2.5 text-xs text-ink-500",
         className,
       )}
     >

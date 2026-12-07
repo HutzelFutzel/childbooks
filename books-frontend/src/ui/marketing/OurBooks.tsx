@@ -270,7 +270,7 @@ export function OurBooks({ images, text }: { images: SiteImagesMap; text: SiteTe
                       multiline
                       defaultValue={book.defaultPillarBody}
                       serverValue={text[book.pillarBodySlot]}
-                      className="mx-auto mt-2 max-w-xs text-[15px] leading-relaxed text-ink-700"
+                      className="mx-auto mt-2 max-w-xs text-base leading-relaxed text-ink-700"
                     />
                   </div>
                 </div>

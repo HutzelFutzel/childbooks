@@ -35,7 +35,7 @@ export function MobileAccountCard({ onNavigate }: { onNavigate: () => void }) {
       ) : (
         <div className="flex items-center justify-between gap-3 p-4">
           <div className="min-w-0">
-            <p className="font-display text-[15px] font-semibold text-ink-900">
+            <p className="font-display text-base font-semibold text-ink-900">
               Have a library already?
             </p>
             <p className="text-xs text-ink-500">Sign in to open your saved books and Sparks.</p>

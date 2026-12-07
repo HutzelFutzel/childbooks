@@ -9,7 +9,7 @@ import { useAppConfigStore } from "../../state/appConfigStore";
 import { useBillingUiStore } from "../../state/billingUiStore";
 import { useSubscriptionStore } from "../../state/subscriptionStore";
 import { startSubscriptionCheckout, openBillingPortal } from "../../platform/payments";
-import { findPublicPlanByPriceId, type BillingInterval, type PublicPlan } from "../../core/config/plans";
+import { featuredPlanId, findPublicPlanByPriceId, type BillingInterval, type PublicPlan } from "../../core/config/plans";
 import { ebookPlanPrice, type EbookSettings } from "../../core/config/products";
 import { fmtMoney } from "../admin/tabs/products/parts";
 import { CouponField } from "../checkout/CouponField";
@@ -97,6 +97,7 @@ export function PlansContent() {
     .slice()
     .sort((a, b) => a.sortOrder - b.sortOrder);
 
+  const featuredId = featuredPlanId(visible);
   const hasAnnual = visible.some((p) => p.prices[baseCurrency]?.year);
 
   const subscribe = async (plan: PublicPlan) => {
@@ -174,8 +175,7 @@ export function PlansContent() {
                 currentPlan?.id === plan.id ||
                 (plan.isFree && !currentPlan && !subscriptionsLoading);
               const perks = planPerks(plan, interval, ebookSettings, baseCurrency);
-              // The plan the admin badged is the one we visually lead with.
-              const featured = Boolean(plan.badges[0]) && !plan.isFree;
+              const featured = plan.id === featuredId;
               return (
                 <div
                   key={plan.id}
@@ -190,10 +190,12 @@ export function PlansContent() {
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <h3 className="font-display text-base font-bold text-ink-900">{plan.name}</h3>
-                      {plan.tagline && <p className="text-[11px] text-ink-400">{plan.tagline}</p>}
+                      {plan.tagline && <p className="text-xs text-ink-400">{plan.tagline}</p>}
                     </div>
                     {plan.badges[0] && (
-                      <span className="rounded-full bg-brand-600 px-2 py-0.5 text-[10px] font-bold text-(--color-brand-foreground) shadow-soft">
+                      <span
+                        className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${featured ? "bg-brand-600 text-(--color-brand-foreground)" : "bg-ink-100 text-ink-600"}`}
+                      >
                         {plan.badges[0]}
                       </span>
                     )}

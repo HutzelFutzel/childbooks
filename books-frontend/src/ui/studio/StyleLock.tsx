@@ -31,7 +31,7 @@ export function StyleLockBadge({
   return (
     <span
       className={cn(
-        "inline-flex max-w-full items-center gap-1 rounded-full bg-ink-50 px-2 py-0.5 text-[11px] font-medium text-ink-600 ring-1 ring-inset ring-ink-200",
+        "inline-flex max-w-full items-center gap-1 rounded-full bg-ink-50 px-2 py-0.5 text-xs font-medium text-ink-600 ring-1 ring-inset ring-ink-200",
         className,
       )}
       title="Every page is drawn in the book's look. Change it for the whole book from the Style step before drawing starts."
@@ -62,7 +62,7 @@ export function StyleLockNote({
   return (
     <p
       className={cn(
-        "text-[11px] leading-snug",
+        "text-xs leading-snug",
         asked ? "rounded-md bg-accent-50 px-2 py-1 text-accent-800 ring-1 ring-inset ring-accent-200" : "text-ink-400",
         className,
       )}

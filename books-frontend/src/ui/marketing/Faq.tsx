@@ -160,7 +160,7 @@ export function Faq({
               <div data-faq-copy className="mt-6">
                 <EditableLink
                   href="/contact"
-                  className="inline-flex items-center gap-1.5 text-[15px] font-semibold text-brand-700 underline-offset-4 hover:underline"
+                  className="inline-flex items-center gap-1.5 text-base font-semibold text-brand-700 underline-offset-4 hover:underline"
                 >
                   <T slot="faq.supportLink" text={text} />
                 </EditableLink>
@@ -226,7 +226,7 @@ export function Faq({
                     )}
                   >
                     <div className="overflow-hidden">
-                      <p className="whitespace-pre-line pb-6 pl-10 pr-10 text-[15px] leading-relaxed text-ink-700 sm:pl-12 sm:pr-14 sm:text-base">
+                      <p className="whitespace-pre-line pb-6 pl-10 pr-10 text-base leading-relaxed text-ink-700 sm:pl-12 sm:pr-14 sm:text-base">
                         {item.a}
                       </p>
                     </div>

@@ -69,7 +69,7 @@ export function ResizeHint({
           exit={{ opacity: 0, y: 2 }}
           transition={{ duration: 0.12, ease: [0.16, 1, 0.3, 1] }}
           style={{ position: "fixed", left, top }}
-          className="pointer-events-none z-100 flex items-center gap-2 rounded-lg bg-ink-900/95 px-2 py-1.5 text-[11px] text-white shadow-lifted ring-1 ring-white/10 backdrop-blur-xs"
+          className="pointer-events-none z-100 flex items-center gap-2 rounded-lg bg-ink-900/95 px-2 py-1.5 text-xs text-white shadow-lifted ring-1 ring-white/10 backdrop-blur-xs"
         >
           <HintChip held={shift} keys={apple ? "⇧ Shift" : "Shift"} label="constrain" />
           <HintChip held={alt} keys={apple ? "⌥ Option" : "Alt"} label="from center" />

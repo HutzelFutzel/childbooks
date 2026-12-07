@@ -219,7 +219,7 @@ export function VersionDeck({
           <History className="size-3.5" aria-hidden />
           {t("open")}
           {historyCount > 0 && (
-            <span className="rounded-full bg-ink-900/[0.06] px-1.5 text-[10px] tabular-nums text-ink-500">
+            <span className="rounded-full bg-ink-900/[0.06] px-1.5 text-xs tabular-nums text-ink-500">
               {historyCount}
             </span>
           )}
@@ -290,7 +290,7 @@ function DeckCard({
         data-deck-number
         aria-hidden
         className={cn(
-          "text-[10px] font-semibold tabular-nums",
+          "text-xs font-semibold tabular-nums",
           version.current ? "text-magic-600" : tone === "dark" ? "text-white/70" : "text-ink-400",
         )}
       >

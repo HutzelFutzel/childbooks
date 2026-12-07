@@ -225,7 +225,7 @@ export function ReferralPath({
                 <h3 className="font-editorial text-xl font-semibold leading-snug text-ink-900 sm:text-2xl">
                   {step.title}
                 </h3>
-                <p className="mt-2 text-[15px] leading-relaxed text-ink-600">{step.body}</p>
+                <p className="mt-2 text-base leading-relaxed text-ink-600">{step.body}</p>
               </div>
             </div>
 

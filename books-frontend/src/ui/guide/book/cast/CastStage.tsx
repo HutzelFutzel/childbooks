@@ -267,7 +267,7 @@ export function CastStage({
       <div className="flex min-w-0 flex-col gap-5 text-center @2xl:text-left">
         <p
           data-stage-meta
-          className="text-[11px] font-semibold uppercase tracking-[0.24em] text-ink-400 tabular-nums"
+          className="text-xs font-semibold uppercase tracking-[0.24em] text-ink-400 tabular-nums"
         >
           {t("castOf", { n: index + 1, total })}
           {working && (
@@ -392,7 +392,7 @@ function PortraitPreview({ url, number, radius }: { url: string; number: number;
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={url} alt="" className="size-full object-cover object-top" />
-      <span className="absolute top-4 left-4 rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-semibold text-ink-800 shadow-soft">
+      <span className="absolute top-4 left-4 rounded-full bg-white/90 px-2.5 py-1 text-xs font-semibold text-ink-800 shadow-soft">
         {t("previewing", { n: number })}
       </span>
     </span>

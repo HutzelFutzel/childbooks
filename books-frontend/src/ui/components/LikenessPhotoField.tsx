@@ -181,7 +181,7 @@ export function LikenessPhotoField({
               "Create from a photo"
             )}
           </p>
-          <p className="mt-0.5 text-[11px] leading-relaxed text-ink-500">
+          <p className="mt-0.5 text-xs leading-relaxed text-ink-500">
             {expired
               ? "Add it again, or create this character from the written details."
               : hasUsablePhoto
@@ -228,7 +228,7 @@ export function LikenessPhotoField({
         )}
       </div>
 
-      <p className="mt-2 flex items-start gap-1.5 border-t border-ink-100 pt-2 text-[10px] leading-relaxed text-ink-400">
+      <p className="mt-2 flex items-start gap-1.5 border-t border-ink-100 pt-2 text-xs leading-relaxed text-ink-400">
         <ShieldCheck className="mt-0.5 size-3 shrink-0 text-success-600" />
         <span>
           {hasUsablePhoto

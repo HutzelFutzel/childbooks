@@ -16,10 +16,11 @@ import { cn } from "../lib/cn";
 import { PackCouponBox } from "../checkout/PackCouponBox";
 import { OffersBlock } from "../layout/OffersBlock";
 import { CouponsBlock } from "../layout/CouponsBlock";
-import { useImageActionRange } from "../layout/SparkCost";
+import { usePageSparkEstimate } from "../layout/SparkCost";
 import { labelFor } from "../layout/SparksBadge";
 import { fmtMoney } from "../admin/tabs/products/parts";
 import { SheetSection } from "./parts";
+import { Button } from "../components/Button";
 
 /** "2.4¢" — what one Spark costs in a pack, in the currency's small unit. */
 function perSpark(price: number, total: number, currency: string): string | null {
@@ -42,8 +43,7 @@ export function SparksAccountContent() {
   const loading = useSparksStore((s) => s.loading);
   const ledger = useSparksStore((s) => s.ledger);
   const accessLevel = useAuthStore((s) => s.accessLevel);
-  const pageRange = useImageActionRange("pageIllustration");
-  const pageEstimate = pageRange?.maxSparks ?? 0;
+  const pageEstimate = usePageSparkEstimate();
 
   const outOf = !loading && balance <= 0;
   const runningLow = !loading && !outOf && pageEstimate > 0 && balance < pageEstimate;
@@ -150,7 +150,7 @@ function BalanceCard({
     <section
       ref={cardRef}
       aria-label="Spark balance"
-      className="relative isolate overflow-hidden rounded-[28px] bg-ink-900 px-6 py-7 text-white sm:px-9 sm:py-9"
+      className="relative isolate overflow-hidden rounded-3xl bg-ink-900 px-6 py-7 text-white sm:px-9 sm:py-9"
     >
       <div
         data-glow
@@ -175,7 +175,7 @@ function BalanceCard({
       <p className="mt-4 font-editorial text-6xl leading-none font-bold tracking-[-0.02em] sm:text-7xl">
         {loading ? "—" : <AnimatedNumber value={balance} />}
       </p>
-      <p className="mt-4 max-w-md text-[15px] leading-relaxed text-ink-200">
+      <p className="mt-4 max-w-md text-base leading-relaxed text-ink-200">
         {pagesLeft !== null && (
           <span className="font-semibold text-white">
             Enough for about {pagesLeft.toLocaleString()} illustrated page{pagesLeft === 1 ? "" : "s"}.{" "}
@@ -362,14 +362,14 @@ function TopUp({ pageEstimate }: { pageEstimate: number }) {
                   disabled={price === null}
                   onClick={(e) => pick(pack.id, e.currentTarget)}
                   className={cn(
-                    "relative flex flex-col items-center rounded-[1.25rem] bg-white px-3 pt-6 pb-5 text-center transition-[box-shadow,translate] duration-200 outline-none focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:ring-offset-2 disabled:opacity-50",
+                    "relative flex flex-col items-center rounded-2xl bg-white px-3 pt-6 pb-5 text-center transition-[box-shadow,translate] duration-200 outline-none focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:ring-offset-2 disabled:opacity-50",
                     on
                       ? "-translate-y-1 shadow-[inset_0_0_0_2px_var(--color-brand-500),0_16px_32px_-16px_rgba(224,79,46,0.5)]"
                       : "shadow-[inset_0_0_0_1px_var(--color-ink-200)] hover:-translate-y-0.5 hover:shadow-[inset_0_0_0_1px_var(--color-ink-300),0_10px_22px_-16px_rgba(20,22,58,0.35)]",
                   )}
                 >
                   {pack.id === bestValueId && (
-                    <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 rounded-full bg-ink-900 px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap text-white">
+                    <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 rounded-full bg-ink-900 px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap text-white">
                       Best value
                     </span>
                   )}
@@ -384,7 +384,7 @@ function TopUp({ pageEstimate }: { pageEstimate: number }) {
                   <span className="mt-0.5 text-xs text-ink-500">{pack.label || "Sparks"}</span>
                   <span className="mt-2 flex min-h-5 items-center">
                     {pack.bonusSparks > 0 && (
-                      <span className="rounded-md bg-accent-100 px-1.5 py-0.5 text-[11px] font-semibold text-accent-800">
+                      <span className="rounded-md bg-accent-100 px-1.5 py-0.5 text-xs font-semibold text-accent-800">
                         includes {pack.bonusSparks.toLocaleString()} free
                       </span>
                     )}
@@ -397,19 +397,19 @@ function TopUp({ pageEstimate }: { pageEstimate: number }) {
           </div>
 
           <div className="mx-auto mt-7 max-w-md">
-            <button
+            <Button
               type="button"
               onClick={() => void checkout()}
               disabled={busy || selectedPrice === null}
-              className="flex h-14 w-full items-center justify-center gap-2.5 overflow-hidden rounded-[1.125rem] bg-brand-600 font-display text-lg font-semibold text-white shadow-[0_10px_24px_-10px_rgba(224,79,46,0.7)] transition outline-none hover:bg-brand-700 focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:ring-offset-2 active:scale-[0.99] disabled:opacity-60"
+              size="lg" className="w-full overflow-hidden"
             >
               {busy ? <Loader2 className="size-5 animate-spin" /> : asGift ? <Gift className="size-5" /> : <SparkGlyph className="size-5" />}
               <span ref={labelRef} className="inline-block">
                 {asGift ? "Gift" : "Add"} {selectedTotal.toLocaleString()} Sparks
                 {shownPrice !== null && <> · {fmtMoney(shownPrice, currency)}</>}
               </span>
-            </button>
-            <p className="mt-2.5 text-center text-[13px] text-ink-500">
+            </Button>
+            <p className="mt-2.5 text-center text-sm text-ink-500">
               {asGift
                 ? "You'll get a claim code to share with them."
                 : pageEstimate > 0
@@ -577,7 +577,7 @@ function Activity({ ledger }: { ledger: SparksLedgerEntry[] }) {
                     const { icon, tone } = lineIcon(line);
                     return (
                       <li key={line.key} className="flex items-center gap-3 py-2">
-                        <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-[0.625rem]", tone)}>{icon}</span>
+                        <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-xl", tone)}>{icon}</span>
                         <span className="min-w-0 flex-1 truncate text-sm text-ink-800">{describe(line)}</span>
                         <span
                           className={cn(

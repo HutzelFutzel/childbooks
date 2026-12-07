@@ -34,12 +34,12 @@ function Thumb({ page, active, onClick }: { page: DesignPage; active: boolean; o
         {url ? (
           <img src={url} alt="" className="size-full object-cover" />
         ) : (
-          <div className="flex size-full items-center justify-center bg-ink-100 text-[10px] text-ink-400">
+          <div className="flex size-full items-center justify-center bg-ink-100 text-xs text-ink-400">
             {page.isCover ? "cover" : "no art"}
           </div>
         )}
       </div>
-      <span className={cn("max-w-[80px] truncate text-[10px]", active ? "text-brand-600" : "text-ink-400")}>
+      <span className={cn("max-w-[80px] truncate text-xs", active ? "text-brand-600" : "text-ink-400")}>
         {page.label}
       </span>
     </button>

@@ -36,7 +36,7 @@ export interface TopBarProps {
 }
 
 const crumbLinkClass =
-  "rounded-md font-display text-[14.5px] font-medium tracking-[-0.01em] text-ink-500 transition-colors hover:text-ink-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900";
+  "rounded-md font-display text-sm font-medium tracking-[-0.01em] text-ink-500 transition-colors hover:text-ink-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900";
 
 function CrumbAction({ crumb, className, children }: { crumb: Crumb; className?: string; children: React.ReactNode }) {
   if (crumb.href && !crumb.onClick) {
@@ -101,10 +101,11 @@ export function TopBar({ crumbs = [], left, center, right }: TopBarProps) {
         <BrandMark
           siteName={branding.brandName}
           logoUrl={branding.logo?.imageUrl}
-          iconUrl={branding.icon?.imageUrl}
+          iconUrl={branding.icon?.imageUrl ?? branding.favicon?.imageUrl}
           size="sm"
           wordmark={crumbs.length > 0 ? "lg" : "always"}
-          className="shrink-0"
+          // Inside a book on a phone, the back chevron and the title need the room.
+          className={cn("shrink-0 pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:justify-center", parent && "max-sm:hidden")}
         />
 
         {current && (
@@ -113,7 +114,7 @@ export function TopBar({ crumbs = [], left, center, right }: TopBarProps) {
             {parent && (
               <CrumbAction
                 crumb={parent}
-                className="-ml-0.5 inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-ink-500 transition-colors hover:bg-ink-900/[0.05] hover:text-ink-900 focus-visible:outline-2 focus-visible:outline-ink-900 sm:hidden"
+                className="-ml-0.5 inline-flex size-9 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-lg text-ink-500 transition-colors hover:bg-ink-900/[0.05] hover:text-ink-900 focus-visible:outline-2 focus-visible:outline-ink-900 sm:hidden"
               >
                 <ChevronLeft className="size-4.5" />
                 <span className="sr-only">Back to {parent.label}</span>
@@ -129,7 +130,7 @@ export function TopBar({ crumbs = [], left, center, right }: TopBarProps) {
                       aria-hidden
                       data-crumb-sep
                       className={cn(
-                        "mx-1.5 hidden shrink-0 select-none font-display text-[15px] font-light text-ink-900/20 sm:mx-2 sm:block",
+                        "mx-1.5 hidden shrink-0 select-none font-display text-base font-light text-ink-900/20 sm:mx-2 sm:block",
                         // Phones show a slash only when there's no back chevron.
                         isCurrent && !parent && "block",
                       )}
@@ -147,7 +148,7 @@ export function TopBar({ crumbs = [], left, center, right }: TopBarProps) {
                           {crumb.leading}
                           <span
                             aria-current="page"
-                            className="truncate font-display text-[15px] font-semibold tracking-[-0.01em] text-ink-900"
+                            className="truncate font-display text-base font-semibold tracking-[-0.01em] text-ink-900"
                           >
                             {crumb.label}
                           </span>

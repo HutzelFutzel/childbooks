@@ -217,7 +217,7 @@ export function InviteFriendsContent({ active = true }: { active?: boolean }) {
 
 function SectionTitle({ icon, children }: { icon: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-500">
+    <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-ink-500">
       {icon}
       {children}
     </div>
@@ -252,12 +252,12 @@ function Offer({ overview }: { overview: ReferralOverview }) {
 function BenefitCard({ label, value, notes }: { label: string; value: string; notes?: string[] }) {
   return (
     <div className="rounded-xl bg-white/80 px-3 py-2">
-      <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-400">{label}</div>
+      <div className="text-xs font-semibold uppercase tracking-wide text-ink-400">{label}</div>
       <div className="text-sm font-medium text-ink-800">{value}</div>
       {notes && notes.length > 0 && (
         <ul className="mt-1 space-y-0.5">
           {notes.map((note) => (
-            <li key={note} className="text-[11px] text-ink-400">
+            <li key={note} className="text-xs text-ink-400">
               * {note}
             </li>
           ))}
@@ -326,12 +326,12 @@ function InvitationRow({ invitation }: { invitation: InvitationView }) {
             <p className="mt-0.5 text-xs text-ink-500">You earn {invitation.referrerSummary}</p>
           )}
           {invitation.referrerNotes.length > 0 && (
-            <p className="mt-0.5 text-[11px] text-ink-400">* {invitation.referrerNotes.join(" · ")}</p>
+            <p className="mt-0.5 text-xs text-ink-400">* {invitation.referrerNotes.join(" · ")}</p>
           )}
         </div>
         <span
           className={cn(
-            "shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide",
+            "shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold uppercase tracking-wide",
             invitation.status === "accepted"
               ? "bg-success-50 text-success-700"
               : invitation.status === "pending"
@@ -347,7 +347,7 @@ function InvitationRow({ invitation }: { invitation: InvitationView }) {
           {steps.map((s) => (
             <li
               key={s.label}
-              className={cn("flex items-center gap-1 text-[11px]", s.done ? "text-success-700" : "text-ink-400")}
+              className={cn("flex items-center gap-1 text-xs", s.done ? "text-success-700" : "text-ink-400")}
             >
               {s.done ? <CheckCircle2 className="size-3" /> : <Clock className="size-3" />}
               {s.label}
@@ -356,7 +356,7 @@ function InvitationRow({ invitation }: { invitation: InvitationView }) {
         </ol>
       )}
       {invitation.status === "pending" && invitation.expiresAt > 0 && (
-        <p className="mt-1.5 text-[11px] text-ink-400">
+        <p className="mt-1.5 text-xs text-ink-400">
           Expires {formatDate(invitation.expiresAt)}
           {invitation.remindersSent > 0 ? " · reminder sent" : ""}
         </p>
@@ -385,7 +385,7 @@ function RewardRow({ reward }: { reward: RewardView }) {
                 : reward.unlocks}
         </p>
       </div>
-      <span className="shrink-0 text-[11px] text-ink-400">{formatDate(reward.at)}</span>
+      <span className="shrink-0 text-xs text-ink-400">{formatDate(reward.at)}</span>
     </div>
   );
 }

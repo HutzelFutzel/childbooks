@@ -59,7 +59,7 @@ export function VersionThumb({
           instant
         />
         {!hideIndex && (
-          <span className="absolute bottom-0 right-0 rounded-tl bg-ink-900/60 px-1 text-[10px] text-white">
+          <span className="absolute bottom-0 right-0 rounded-tl bg-ink-900/60 px-1 text-xs text-white">
             {index}
           </span>
         )}

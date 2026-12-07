@@ -131,23 +131,23 @@ export function DeckSurvey({ c, t }: { c: SurveyController; t: SurveyT }) {
     <section
       ref={root}
       aria-label={c.survey.intro}
-      className="relative rounded-[28px] bg-gradient-to-b from-paper-100 to-paper-50 p-4 ring-1 ring-paper-400/80 sm:p-5"
+      className="relative rounded-3xl bg-gradient-to-b from-paper-100 to-paper-50 p-4 ring-1 ring-paper-400/80 sm:p-5"
     >
       <div data-deck-head className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-ink-900 px-2.5 py-1 text-[11px] font-semibold tracking-wide text-white uppercase">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-ink-900 px-2.5 py-1 text-xs font-semibold tracking-wide text-white uppercase">
               <span className="size-1.5 animate-pulse rounded-full bg-brand-400" />
               {t("kicker")}
             </span>
             {/* Only when it's an encouragement. "About 40 seconds" is a reason to skip. */}
             {seconds <= 30 && (
-              <span className="text-[11.5px] text-ink-400 tabular-nums">
+              <span className="text-xs text-ink-400 tabular-nums">
                 {t("seconds", { s: seconds })}
               </span>
             )}
           </div>
-          <p className="mt-2.5 font-display text-[17px] leading-snug font-medium text-ink-900 sm:text-lg">
+          <p className="mt-2.5 font-display text-base leading-snug font-medium text-ink-900 sm:text-lg">
             {c.survey.intro}
           </p>
           {c.reward && (
@@ -180,7 +180,7 @@ export function DeckSurvey({ c, t }: { c: SurveyController; t: SurveyT }) {
             key={`ghost-${i}`}
             data-ghost
             aria-hidden
-            className="absolute inset-x-0 top-0 rounded-[22px] bg-white shadow-[0_6px_16px_-10px_rgba(20,22,58,0.25)] ring-1 ring-ink-900/[0.07]"
+            className="absolute inset-x-0 top-0 rounded-2xl bg-white shadow-[0_6px_16px_-10px_rgba(20,22,58,0.25)] ring-1 ring-ink-900/[0.07]"
             style={{
               bottom: Math.min(remaining, 2) * 9,
               transform: `translateY(${(i + 1) * 9}px) scale(${1 - (i + 1) * 0.045})`,
@@ -193,18 +193,18 @@ export function DeckSurvey({ c, t }: { c: SurveyController; t: SurveyT }) {
         <div
           ref={card}
           key={question.id}
-          className="relative z-10 rounded-[22px] bg-white p-4 shadow-[0_1px_2px_rgba(20,22,58,0.05),0_14px_32px_-14px_rgba(224,79,46,0.28)] ring-1 ring-ink-900/[0.06] sm:p-5"
+          className="relative z-10 rounded-2xl bg-white p-4 shadow-[0_1px_2px_rgba(20,22,58,0.05),0_14px_32px_-14px_rgba(224,79,46,0.28)] ring-1 ring-ink-900/[0.06] sm:p-5"
           style={{ transformOrigin: "50% 100%" }}
         >
           <div data-card-body>
-            <p className="text-[11px] font-semibold tracking-wider text-brand-600 uppercase tabular-nums">
+            <p className="text-xs font-semibold tracking-wider text-brand-600 uppercase tabular-nums">
               {t("progress", { n: index + 1, total })}
             </p>
-            <h3 className="mt-1.5 font-display text-[19px] leading-snug font-medium text-ink-900">
+            <h3 className="mt-1.5 font-display text-lg leading-snug font-medium text-ink-900">
               {question.prompt}
               {question.required && <span className="ml-1 text-brand-500">*</span>}
             </h3>
-            {question.hint && <p className="mt-1 text-[12.5px] leading-snug text-ink-400">{question.hint}</p>}
+            {question.hint && <p className="mt-1 text-xs leading-snug text-ink-400">{question.hint}</p>}
           </div>
           <div className="mt-4">
             <AnswerControl
@@ -275,7 +275,7 @@ function DeckThanks({ c, t }: { c: SurveyController; t: SurveyT }) {
       <div
         ref={root}
         role="status"
-        className="flex items-center gap-4 rounded-[28px] bg-gradient-to-br from-success-50 to-paper-50 p-5 ring-1 ring-success-200"
+        className="flex items-center gap-4 rounded-3xl bg-gradient-to-br from-success-50 to-paper-50 p-5 ring-1 ring-success-200"
       >
         <DrawnCheck className="size-11 shrink-0 text-success-600" />
         <div className="min-w-0">

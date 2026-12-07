@@ -52,7 +52,7 @@ export function ConflictCard() {
             <ArrowLeftRight className="size-3.5" aria-hidden />
           </span>
           <div className="flex min-w-0 flex-col gap-0.5">
-            <p className="font-display text-[15px] font-semibold tracking-tight text-ink-900">{t("title")}</p>
+            <p className="font-display text-base font-semibold tracking-tight text-ink-900">{t("title")}</p>
             <WellNote>{t("body", { fields: names.join(", ") })}</WellNote>
           </div>
         </div>

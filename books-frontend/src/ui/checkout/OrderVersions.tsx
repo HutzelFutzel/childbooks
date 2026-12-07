@@ -55,7 +55,7 @@ export function OrderVersions({
     <div className="space-y-2.5">
       {several && (
         <div>
-          <p className="flex items-center gap-1.5 text-[13px] font-semibold text-ink-800" id="order-versions-label">
+          <p className="flex items-center gap-1.5 text-sm font-semibold text-ink-800" id="order-versions-label">
             In this order
             <InfoHint title="In this order">
               One order, one shipping charge, all to the same address. Pick a version to change it above.

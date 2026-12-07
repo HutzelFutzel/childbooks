@@ -96,7 +96,7 @@ export function AccountSheet({
               </span>
             ))}
           </h1>
-          <p data-sheet-lede className="mt-2 max-w-xl text-[15px] leading-relaxed text-ink-500">
+          <p data-sheet-lede className="mt-2 max-w-xl text-base leading-relaxed text-ink-500">
             {lede}
           </p>
         </header>

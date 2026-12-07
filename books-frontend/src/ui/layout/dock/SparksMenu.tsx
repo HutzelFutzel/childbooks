@@ -7,9 +7,10 @@ import { useSparksUiStore } from "../../../state/sparksUiStore";
 import { AnimatedNumber } from "../../components/AnimatedNumber";
 import { Skeleton } from "../../components/Skeleton";
 import { cn } from "../../lib/cn";
-import { useImageActionRange } from "../SparkCost";
+import { usePageSparkEstimate } from "../SparkCost";
 import { labelFor } from "../SparksBadge";
 import { PanelDivider, PanelFoot, PanelTile } from "./panel";
+import { Button } from "../../components/Button";
 
 const relative = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
 function ago(at: number): string {
@@ -30,9 +31,8 @@ export function SparksMenu({ close, compact = false }: { close: () => void; /** 
   const loading = useSparksStore((s) => s.loading);
   const ledger = useSparksStore((s) => s.ledger);
   const openWallet = useSparksUiStore((s) => s.openWallet);
-  const page = useImageActionRange("pageIllustration");
+  const perPage = usePageSparkEstimate();
 
-  const perPage = page?.maxSparks ?? 0;
   const pages = perPage > 0 ? Math.floor(balance / perPage) : null;
   const out = !loading && balance <= 0;
   const low = !loading && !out && pages !== null && pages < 1;
@@ -57,10 +57,10 @@ export function SparksMenu({ close, compact = false }: { close: () => void; /** 
         <div className="min-w-0 flex-1">
           <p className="flex items-baseline gap-1.5 font-display text-[22px] font-semibold leading-none tracking-[-0.02em] text-ink-900">
             {loading ? <Skeleton className="h-5 w-16" rounded="full" /> : <AnimatedNumber value={balance} className="tabular-nums" />}
-            <span className="text-[13px] font-medium tracking-normal text-ink-500">Sparks</span>
+            <span className="text-sm font-medium tracking-normal text-ink-500">Sparks</span>
           </p>
           {reach && (
-            <p className={cn("mt-1 truncate text-[12.5px]", out || low ? "text-accent-700" : "text-ink-500")}>{reach}</p>
+            <p className={cn("mt-1 truncate text-xs", out || low ? "text-accent-700" : "text-ink-500")}>{reach}</p>
           )}
         </div>
       </div>
@@ -70,7 +70,7 @@ export function SparksMenu({ close, compact = false }: { close: () => void; /** 
           <PanelDivider />
           <ul className="px-4 py-2.5" aria-label="Recent activity">
             {recent.map((e) => (
-              <li key={e.id} className="flex items-center justify-between gap-3 py-1 text-[12.5px]">
+              <li key={e.id} className="flex items-center justify-between gap-3 py-1 text-xs">
                 <span className="min-w-0 truncate text-ink-600">
                   {labelFor(e.type, e.reason)}
                   <span className="text-ink-400"> · {ago(e.at)}</span>
@@ -89,17 +89,17 @@ export function SparksMenu({ close, compact = false }: { close: () => void; /** 
         <Link href="/account/sparks" onClick={close} className="font-medium transition hover:text-ink-900">
           Wallet and activity
         </Link>
-        <button
+        <Button
           type="button"
           onClick={() => {
             close();
             openWallet();
           }}
-          className="inline-flex h-8 items-center gap-1 rounded-full bg-magic-500 px-3 font-display text-[13px] font-medium text-white shadow-[0_1px_2px_rgba(20,22,58,0.18)] transition hover:bg-magic-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900"
+          variant="magic" size="xs"
         >
           <Plus aria-hidden className="size-3.5" />
           Top up
-        </button>
+        </Button>
       </PanelFoot>
     </div>
   );

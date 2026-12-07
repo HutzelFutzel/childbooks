@@ -204,7 +204,7 @@ export function OurStory({ images, text }: { images: SiteImagesMap; text: SiteTe
                         serverValue={text[f.quoteSlot]}
                         className="font-hand mx-auto max-w-[17ch] text-[1.15rem] leading-[1.15] text-ink-800 sm:max-w-[22ch] sm:text-[1.45rem]"
                       />
-                      <p className="mt-2 text-[13px] text-ink-600">
+                      <p className="mt-2 text-sm text-ink-600">
                         <EditableText
                           slotId={f.nameSlot}
                           as="span"

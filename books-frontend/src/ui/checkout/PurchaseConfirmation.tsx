@@ -564,7 +564,7 @@ function FulfillmentPanel({
             <PrepProgress progress={payment.printPrepProgress} />
           )}
           {order && (
-            <p className="mt-1.5 text-[11px] text-ink-400">
+            <p className="mt-1.5 text-xs text-ink-400">
               Order <span className="font-mono">{order.id}</span>
             </p>
           )}
@@ -616,7 +616,7 @@ function PrepProgress({ progress }: { progress: PrintPrepProgress | null }) {
         )}
       </div>
       {progress && (
-        <p className="mt-1 text-[11px] text-ink-500">
+        <p className="mt-1 text-xs text-ink-500">
           {PREP_STAGE_LABEL[progress.stage]} · {progress.done} of {progress.total}
         </p>
       )}

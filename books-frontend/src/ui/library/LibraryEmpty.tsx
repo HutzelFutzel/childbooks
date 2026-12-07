@@ -89,7 +89,7 @@ export function LibraryEmpty({
               type="button"
               disabled={creating}
               onClick={() => create(title)}
-              className="inline-flex items-center gap-1.5 rounded-full border border-ink-200/80 bg-white/70 px-3.5 py-1.5 text-[13px] font-medium text-ink-700 transition hover:-translate-y-px hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700 active:translate-y-0 disabled:opacity-50"
+              className="inline-flex pointer-coarse:min-h-11 items-center gap-1.5 rounded-full border border-ink-200/80 bg-white/70 px-3.5 py-1.5 text-sm font-medium text-ink-700 transition hover:-translate-y-px hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700 active:translate-y-0 disabled:opacity-50"
             >
               <Sparkles className="size-3.5 text-brand-600" />
               {title}

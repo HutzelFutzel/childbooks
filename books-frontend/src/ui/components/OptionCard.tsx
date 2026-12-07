@@ -63,7 +63,7 @@ export function OptionCard({
       ) : current ? (
         <span
           className={cn(
-            "absolute right-2 top-2 rounded-full px-1.5 py-0.5 text-[10px] font-semibold",
+            "absolute right-2 top-2 rounded-full px-1.5 py-0.5 text-xs font-semibold",
             selected
               ? "bg-brand-100 text-brand-700"
               : "bg-ink-100 text-ink-600",

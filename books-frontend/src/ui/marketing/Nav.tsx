@@ -33,6 +33,11 @@ const SHEET_ID = "site-contents";
 const DEV_BANNER_HEIGHT_PX = DEV_BANNER_HEIGHT_REM * 16;
 /** Scroll distance before the header folds into its floating paper strip. */
 const CONDENSE_AT = 24;
+/**
+ * End of the "scrolled" triggers. Not `"max"`: a trigger turns inactive AT its
+ * end, so the header would go transparent again at the very bottom of the page.
+ */
+const PAST_PAGE_END = 1e7;
 /** Below this the header never hides, so it is always there near the top. */
 const HIDE_AFTER = 360;
 /** Minimum travel in one direction before the header hides or returns. */
@@ -173,7 +178,7 @@ export function Nav({ siteName, logoUrl }: { siteName: string; logoUrl?: string 
 
           ScrollTrigger.create({
             start: CONDENSE_AT,
-            end: "max",
+            end: PAST_PAGE_END,
             onToggle: (self) => {
               headerRef.current?.toggleAttribute("data-condensed", self.isActive);
               if (self.isActive) condense.play();
@@ -231,7 +236,7 @@ export function Nav({ siteName, logoUrl }: { siteName: string; logoUrl?: string 
       if (devBanner) {
         ScrollTrigger.create({
           start: DEV_BANNER_HEIGHT_PX,
-          end: "max",
+          end: PAST_PAGE_END,
           onToggle: (self) => setPastDevBanner(self.isActive),
         });
       }
@@ -441,7 +446,7 @@ export function Nav({ siteName, logoUrl }: { siteName: string; logoUrl?: string 
                   aria-label={entry.bookTitle ? `Continue “${entry.bookTitle}”` : undefined}
                   style={{ clipPath: RIBBON_NOTCHED }}
                   className={cn(
-                    "group/ribbon relative -mb-2.5 flex h-[calc(100%+10px)] items-center justify-center gap-2 bg-brand-600 px-4.5 pt-1 pb-2.5 font-display text-[14px] font-medium tracking-[0.005em] text-(--color-brand-foreground) [text-shadow:0_1px_1.5px_rgba(20,22,58,0.22)] shadow-soft transition-[translate,background-color] duration-200 ease-out",
+                    "group/ribbon relative -mb-2.5 flex h-[calc(100%+10px)] items-center justify-center gap-2 bg-brand-600 px-4.5 pt-1 pb-2.5 font-display text-sm font-medium tracking-[0.005em] text-(--color-brand-foreground) [text-shadow:0_1px_1.5px_rgba(20,22,58,0.22)] shadow-soft transition-[translate,background-color] duration-200 ease-out",
                     "hover:translate-y-1 hover:bg-brand-700 focus-visible:translate-y-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900 motion-reduce:hover:translate-y-0",
                     "group-data-condensed/header:hover:translate-y-0",
                   )}
@@ -463,7 +468,7 @@ export function Nav({ siteName, logoUrl }: { siteName: string; logoUrl?: string 
                       <>
                         <span>{entry.label}</span>
                         {entry.bookTitle && (
-                          <span className="max-w-[9rem] truncate font-editorial text-[14.5px] italic opacity-90 lg:max-w-[12rem]">
+                          <span className="max-w-[9rem] truncate font-editorial text-sm italic opacity-90 lg:max-w-[12rem]">
                             {entry.bookTitle}
                           </span>
                         )}
@@ -482,7 +487,7 @@ export function Nav({ siteName, logoUrl }: { siteName: string; logoUrl?: string 
                 aria-busy={openingStudio}
                 aria-label={entry.bookTitle ? `Continue “${entry.bookTitle}”` : undefined}
                 data-intro
-                className="nav-intro inline-flex min-h-10 items-center justify-center gap-1.5 overflow-hidden rounded-xl bg-brand-600 px-3.5 font-display text-[14px] font-medium text-(--color-brand-foreground) [text-shadow:0_1px_1.5px_rgba(20,22,58,0.22)] shadow-2xs transition-colors hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900 md:hidden"
+                className="nav-intro inline-flex min-h-11 items-center justify-center gap-1.5 overflow-hidden rounded-full bg-brand-600 px-3.5 font-display text-sm font-medium text-(--color-brand-foreground) [text-shadow:0_1px_1.5px_rgba(20,22,58,0.22)] shadow-2xs transition-colors hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900 md:hidden"
               >
                 <span
                   ref={tabContentRef}

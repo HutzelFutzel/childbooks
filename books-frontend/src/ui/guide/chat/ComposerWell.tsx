@@ -97,6 +97,7 @@ import {
   BookSetupSummary,
   PageLayoutChoice,
 } from "../book/BookSetupChoices";
+import { Button } from "../../components/Button";
 
 export function ComposerWell({
   well,
@@ -355,8 +356,8 @@ function FoldedStrip({
       >
         {leading}
         <span className="flex min-w-0 flex-1 flex-col">
-          <span className="text-[10.5px] font-semibold tracking-[0.06em] text-ink-500 uppercase">{label}</span>
-          <span className="truncate font-display text-[14px] font-semibold tracking-[-0.01em] text-ink-900">{title}</span>
+          <span className="text-xs font-semibold tracking-[0.06em] text-ink-500 uppercase">{label}</span>
+          <span className="truncate font-display text-sm font-semibold tracking-[-0.01em] text-ink-900">{title}</span>
         </span>
         <span className="inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium text-magic-700 ring-1 ring-magic-200 transition group-hover:bg-magic-50 group-hover:ring-magic-400">
           {t("foldOpen")}
@@ -412,8 +413,8 @@ function PersonHeader({
     <header className="flex items-center gap-3 pr-6">
       {avatar}
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="text-[10.5px] font-semibold tracking-[0.06em] text-ink-500 uppercase">{t("foldSelected")}</span>
-        <span className="truncate font-display text-[15px] font-semibold tracking-[-0.01em] text-ink-900">
+        <span className="text-xs font-semibold tracking-[0.06em] text-ink-500 uppercase">{t("foldSelected")}</span>
+        <span className="truncate font-display text-base font-semibold tracking-[-0.01em] text-ink-900">
           {tLooks("title", { name })}
         </span>
       </span>
@@ -553,7 +554,7 @@ function TaskHeader({
       {!attention && (
         <span
           className={cn(
-            "inline-flex items-center gap-1 text-[10.5px] font-semibold tracking-[0.06em] uppercase",
+            "inline-flex items-center gap-1 text-xs font-semibold tracking-[0.06em] uppercase",
             ready ? "text-brand-600" : "text-magic-600",
           )}
         >
@@ -571,7 +572,7 @@ function TaskHeader({
                   : t("statusChooseOne")}
         </span>
       )}
-      <span className="flex items-center gap-1.5 font-display text-[15px] font-semibold tracking-[-0.01em] text-ink-900">
+      <span className="flex items-center gap-1.5 font-display text-base font-semibold tracking-[-0.01em] text-ink-900">
         {attention && <Icon className="size-4 shrink-0 text-accent-600" aria-hidden />}
         {title}
       </span>
@@ -1325,7 +1326,7 @@ function PeopleRow({
   return (
     <div className="flex w-full items-center justify-between gap-3 px-3 py-2.5 text-sm">
       <div className="min-w-0 flex-1">
-        <span className="block text-[10px] font-semibold tracking-[0.12em] text-ink-500 uppercase">{t("people")}</span>
+        <span className="block text-xs font-semibold tracking-[0.12em] text-ink-500 uppercase">{t("people")}</span>
         <div className="mt-1 flex flex-wrap items-center gap-1.5">
           {cast.map((member) => {
             const picked = selectedId === member.id;
@@ -1408,8 +1409,8 @@ function BookLookRow({ project, onChange }: { project: Project; onChange: () => 
           )}
         </span>
         <div className="min-w-0">
-          <span className="block text-[10px] font-semibold tracking-[0.12em] text-ink-500 uppercase">{t("look")}</span>
-          <span className="mt-0.5 block truncate text-[13px] font-medium text-ink-900">{styleName}</span>
+          <span className="block text-xs font-semibold tracking-[0.12em] text-ink-500 uppercase">{t("look")}</span>
+          <span className="mt-0.5 block truncate text-sm font-medium text-ink-900">{styleName}</span>
         </div>
       </div>
       <button
@@ -1575,15 +1576,11 @@ function OrderAction({
   const price = useOrderPrice();
   useDefault(onDefault, onOrder);
   return (
-    <button
+    <Button
       type="button"
       onClick={onOrder}
-      className={cn(
-        "inline-flex items-center gap-2 rounded-full transition active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:ring-offset-2",
-        quiet
-          ? "min-h-9 bg-white px-4 text-sm font-medium text-ink-800 ring-1 ring-ink-900/12 hover:ring-magic-300"
-          : "min-h-11 bg-brand-600 px-5 text-[15px] font-semibold text-white shadow-soft hover:bg-brand-700",
-      )}
+      variant={quiet ? "secondary" : "primary"}
+      size={quiet ? "sm" : "md"}
     >
       {label("orderBook")}
       {price && (
@@ -1592,7 +1589,7 @@ function OrderAction({
         </span>
       )}
       <ArrowRight className="size-4" />
-    </button>
+    </Button>
   );
 }
 

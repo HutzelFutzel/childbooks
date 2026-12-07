@@ -5,9 +5,9 @@
  * and the person is left on a blank screen with no idea whether their book is
  * still there. Say what happened, record it, and offer the two ways out.
  */
-import Link from "next/link";
 import { useEffect } from "react";
 import { clientLog } from "../platform/clientLogger";
+import { Button, ButtonLink } from "../ui/components/Button";
 
 export default function AppError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   useEffect(() => {
@@ -27,19 +27,19 @@ export default function AppError({ error, reset }: { error: Error & { digest?: s
         reloading this page; if it keeps happening, go back to your library.
       </p>
       <div className="flex flex-wrap items-center justify-center gap-3">
-        <button
+        <Button
           type="button"
           onClick={reset}
-          className="inline-flex min-h-11 items-center rounded-full bg-brand-600 px-5 text-sm font-semibold text-white shadow-soft transition hover:bg-brand-700"
+          
         >
           Try again
-        </button>
-        <Link
+        </Button>
+        <ButtonLink
           href="/studio"
-          className="inline-flex min-h-11 items-center rounded-full px-5 text-sm font-medium text-ink-700 ring-1 ring-ink-200 transition hover:ring-ink-400"
+          variant="secondary"
         >
           Back to my library
-        </Link>
+        </ButtonLink>
       </div>
     </main>
   );

@@ -116,6 +116,12 @@ jobs:
       - name: Check motion language
         run: yarn check:motion
 
+      # The interface stays on its shared buttons and type scale (the ui-components
+      # skill): no hand-made buttons, one-off font sizes or text under 12px beyond
+      # the recorded baseline, which only ever goes down.
+      - name: Check UI components
+        run: yarn check:ui
+
       # One request shape for every model generation: reasoning levels snapped to
       # what each model takes, temperature kept off models that refuse it, refusals
       # learned once, and the admin publish gate probing exactly what changes.

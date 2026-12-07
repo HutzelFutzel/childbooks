@@ -302,13 +302,13 @@ export function CookieBanner({
         aria-labelledby={titleId}
         aria-describedby={bodyId}
         tabIndex={-1}
-        className="cb-card pointer-events-auto relative mx-auto max-w-[58rem] rounded-[26px] outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+        className="cb-card pointer-events-auto relative mx-auto max-w-[58rem] rounded-3xl outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
       >
         {/* The little stack of pages underneath. */}
-        <span aria-hidden className="cb-page cb-page-1 absolute inset-x-3 top-0 bottom-0 -z-10 rounded-[26px]" />
-        <span aria-hidden className="cb-page cb-page-2 absolute inset-x-6 top-0 bottom-0 -z-20 rounded-[26px]" />
+        <span aria-hidden className="cb-page cb-page-1 absolute inset-x-3 top-0 bottom-0 -z-10 rounded-3xl" />
+        <span aria-hidden className="cb-page cb-page-2 absolute inset-x-6 top-0 bottom-0 -z-20 rounded-3xl" />
 
-        <div className="cb-paper relative max-h-[calc(100dvh-3.5rem)] overflow-y-auto overflow-x-hidden overscroll-contain rounded-[26px]">
+        <div className="cb-paper relative max-h-[calc(100dvh-3.5rem)] overflow-y-auto overflow-x-hidden overscroll-contain rounded-3xl">
           {/* Printer's margin rule + soft corner light. */}
           <span aria-hidden className="cb-margin pointer-events-none absolute inset-y-0 left-[5.75rem] hidden w-px sm:block" />
           <span aria-hidden className="cb-glow pointer-events-none absolute -right-24 -top-24 size-64 rounded-full" />
@@ -479,7 +479,7 @@ function Chapter({
           <span className="text-sm font-semibold text-ink-900">{label}</span>
         </span>
         {locked ? (
-          <span className="inline-flex items-center gap-1 rounded-full bg-ink-100 px-2 py-0.5 text-[11px] font-semibold text-ink-500">
+          <span className="inline-flex items-center gap-1 rounded-full bg-ink-100 px-2 py-0.5 text-xs font-semibold text-ink-500">
             <Lock className="size-3" />
             On
           </span>
@@ -491,7 +491,7 @@ function Chapter({
           </span>
         )}
       </span>
-      <span className="mt-1.5 block text-left text-[12px] leading-relaxed text-ink-500">{text}</span>
+      <span className="mt-1.5 block text-left text-xs leading-relaxed text-ink-500">{text}</span>
     </>
   );
 

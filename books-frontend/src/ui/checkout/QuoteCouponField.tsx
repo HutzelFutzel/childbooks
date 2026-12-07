@@ -14,9 +14,10 @@
  * discount box sends people off hunting for codes.
  */
 import { useState } from "react";
-import { Loader2, Tag, X } from "lucide-react";
+import { Tag, X } from "lucide-react";
 import { fromMinorUnits } from "../../core/billing/printQuote";
 import { useAuthStore } from "../../state/authStore";
+import { Button } from "../components/Button";
 
 export function QuoteCouponField({
   applied,
@@ -113,17 +114,16 @@ export function QuoteCouponField({
           spellCheck={false}
           aria-label="Discount code"
           maxLength={40}
-          className="h-10 min-w-0 flex-1 rounded-xl2 bg-white px-3 font-mono text-sm uppercase tracking-wide text-ink-800 ring-1 ring-inset ring-ink-200 transition focus:outline-none focus:ring-2 focus:ring-brand-400"
+          className="h-11 min-w-0 flex-1 rounded-xl2 bg-white px-3 font-mono text-sm uppercase tracking-wide text-ink-800 ring-1 ring-inset ring-ink-200 transition focus:outline-none focus:ring-2 focus:ring-brand-400"
         />
-        <button
+        <Button
           type="button"
           onClick={submit}
-          disabled={!input.trim() || pending}
-          className="inline-flex h-10 items-center gap-1.5 rounded-xl2 bg-ink-900 px-3.5 text-sm font-semibold text-white transition hover:bg-ink-800 disabled:opacity-40"
+          disabled={!input.trim()}
+          variant="dark" loading={pending}
         >
-          {pending && <Loader2 className="size-3.5 animate-spin" />}
           Apply
-        </button>
+        </Button>
       </div>
       {rejection && (
         <p role="status" className="text-xs text-danger-700">

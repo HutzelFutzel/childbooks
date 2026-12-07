@@ -101,8 +101,8 @@ export function ChoiceChips({
               data-chip
               onClick={(e) => toggle(option.id, e.currentTarget)}
               className={cn(
-                "group/chip relative inline-flex items-center gap-1.5 rounded-full font-medium ring-1 ring-inset transition-colors duration-200 outline-none focus-visible:ring-2",
-                size === "lg" ? "px-4 py-2.5 text-sm" : "px-3.5 py-2 text-[13px]",
+                "group/chip relative inline-flex items-center gap-1.5 rounded-full text-sm font-medium ring-1 ring-inset transition-colors duration-200 outline-none focus-visible:ring-2 pointer-coarse:min-h-11",
+                size === "lg" ? "px-4 py-2.5" : "px-3.5 py-2",
                 tone === "paper"
                   ? active
                     ? "bg-ink-900 text-white ring-ink-900 focus-visible:ring-brand-400"
@@ -164,10 +164,10 @@ export function OtherInput({
     <input
       autoFocus={autoFocus}
       className={cn(
-        "mt-2.5 w-full rounded-xl px-3.5 py-2.5 text-[13px] transition outline-none",
+        "mt-2.5 w-full rounded-xl px-3.5 py-2.5 text-sm transition outline-none pointer-coarse:text-base",
         tone === "paper"
-          ? "border border-ink-200 bg-white text-ink-800 placeholder:text-ink-300 focus:border-brand-400 focus:ring-4 focus:ring-brand-100"
-          : "border border-white/15 bg-white/[0.06] text-white placeholder:text-white/40 focus:border-accent-300/60 focus:ring-4 focus:ring-accent-300/15",
+          ? "border border-ink-200 bg-white text-ink-800 placeholder:text-ink-400 focus:border-brand-400 focus:ring-4 focus:ring-brand-100"
+          : "border border-white/15 bg-white/[0.06] text-white placeholder:text-white/60 focus:border-accent-300/60 focus:ring-4 focus:ring-accent-300/15",
       )}
       placeholder={placeholder}
       maxLength={200}
@@ -227,7 +227,7 @@ export function ScaleRow({
                 if (next) onPicked?.(next);
               }}
               className={cn(
-                "h-10 min-w-0 rounded-lg text-[13px] font-semibold tabular-nums ring-1 ring-inset transition-colors duration-200 outline-none focus-visible:ring-2",
+                "h-10 min-w-0 rounded-xl text-sm pointer-coarse:h-11 font-semibold tabular-nums ring-1 ring-inset transition-colors duration-200 outline-none focus-visible:ring-2",
                 tone === "paper"
                   ? filled
                     ? active
@@ -249,7 +249,7 @@ export function ScaleRow({
       {(question.scaleLowLabel || question.scaleHighLabel) && (
         <div
           className={cn(
-            "mt-1.5 flex justify-between gap-4 text-[11px]",
+            "mt-1.5 flex justify-between gap-4 text-xs",
             tone === "paper" ? "text-ink-400" : "text-white/50",
           )}
         >
@@ -282,16 +282,16 @@ export function TextAnswer({
         value={answer.text}
         onChange={(e) => onChange({ ...answer, text: e.target.value })}
         className={cn(
-          "w-full resize-none rounded-xl px-3.5 py-3 text-sm leading-relaxed transition outline-none",
+          "w-full resize-none rounded-xl px-3.5 py-3 text-sm leading-relaxed transition outline-none pointer-coarse:text-base",
           tone === "paper"
-            ? "border border-ink-200 bg-white text-ink-800 placeholder:text-ink-300 focus:border-brand-400 focus:ring-4 focus:ring-brand-100"
-            : "border border-white/15 bg-white/[0.06] text-white placeholder:text-white/40 focus:border-accent-300/60 focus:ring-4 focus:ring-accent-300/15",
+            ? "border border-ink-200 bg-white text-ink-800 placeholder:text-ink-400 focus:border-brand-400 focus:ring-4 focus:ring-brand-100"
+            : "border border-white/15 bg-white/[0.06] text-white placeholder:text-white/60 focus:border-accent-300/60 focus:ring-4 focus:ring-accent-300/15",
         )}
       />
       {answer.text.length > question.maxLength * 0.8 && (
         <span
           className={cn(
-            "absolute right-3 bottom-2.5 text-[10px] tabular-nums",
+            "absolute right-3 bottom-2.5 text-xs tabular-nums",
             tone === "paper" ? "text-ink-300" : "text-white/40",
           )}
         >
@@ -325,7 +325,7 @@ export function AnswerControl(props: {
 /** "Optional, and it stays between us" — and the reward, when there is one. */
 export function PrivacyNote({ t, tone = "paper" }: { t: SurveyT; tone?: Tone }) {
   return (
-    <p className={cn("text-[11.5px] leading-snug", tone === "paper" ? "text-ink-400" : "text-white/50")}>
+    <p className={cn("text-xs leading-snug", tone === "paper" ? "text-ink-400" : "text-white/50")}>
       {t("privacyNote")}
     </p>
   );

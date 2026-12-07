@@ -247,20 +247,20 @@ export function Pricing({
             <div data-pricing-copy className="mt-6">
               <EditableLink
                 href="/pricing"
-                className="group inline-flex items-center gap-1.5 text-[15px] font-semibold text-brand-700 underline-offset-4 hover:underline"
+                className="group inline-flex items-center gap-1.5 text-base font-semibold text-brand-700 underline-offset-4 hover:underline"
               >
                 <T slot="pricing.compareLink" text={text} />
               </EditableLink>
             </div>
 
             <div data-pricing-copy className="mt-10 border-t border-ink-200/80 pt-6">
-              <p className="text-[15px] leading-relaxed text-ink-700">
+              <p className="text-base leading-relaxed text-ink-700">
                 <T slot="pricing.membershipPrompt" text={text} className="font-semibold text-ink-900" />
                 {memberSaving ? <> {memberSaving}</> : null}
               </p>
               <EditableLink
                 href="/pricing"
-                className="mt-2 inline-flex items-center gap-1.5 text-[15px] font-semibold text-brand-700 underline-offset-4 hover:underline"
+                className="mt-2 inline-flex items-center gap-1.5 text-base font-semibold text-brand-700 underline-offset-4 hover:underline"
               >
                 <T slot="pricing.membershipLink" text={text} />
               </EditableLink>
@@ -363,7 +363,7 @@ function PrintCard({
             text={text}
             as="p"
             multiline
-            className="mt-3 whitespace-pre-line text-[15px] leading-relaxed text-ink-700"
+            className="mt-3 whitespace-pre-line text-base leading-relaxed text-ink-700"
           />
           <div className="mt-auto flex items-center justify-between gap-3 pt-5">
             <span className="rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-700">

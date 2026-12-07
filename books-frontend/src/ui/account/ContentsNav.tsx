@@ -114,7 +114,7 @@ export function ContentsNav({ items, active }: { items: ContentsItem[]; active: 
           >
             <span
               className={cn(
-                "w-6 shrink-0 font-editorial text-[13px] font-semibold tabular-nums transition-colors",
+                "w-6 shrink-0 font-editorial text-sm font-semibold tabular-nums transition-colors",
                 current ? "text-brand-600" : "text-ink-400 group-hover:text-ink-600",
               )}
             >
@@ -123,7 +123,7 @@ export function ContentsNav({ items, active }: { items: ContentsItem[]; active: 
             <span
               data-toc-label={item.id}
               className={cn(
-                "text-[15px] transition-colors",
+                "text-base transition-colors",
                 current
                   ? "font-semibold text-ink-900"
                   : "font-medium text-ink-500 transition-[color,translate] duration-300 group-hover:translate-x-1 group-hover:text-ink-900 group-focus-visible:translate-x-1",

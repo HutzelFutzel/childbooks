@@ -118,7 +118,7 @@ function Swatch({ color, kind, label }: { color?: string; kind: SwatchKind; labe
       className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-linear-to-br from-ink-50 to-ink-100 px-2 text-center text-ink-300"
     >
       <BookOpen className="size-5" />
-      <span className="line-clamp-2 text-[10px] font-medium uppercase tracking-wide text-ink-400">{label}</span>
+      <span className="line-clamp-2 text-xs font-medium uppercase tracking-wide text-ink-400">{label}</span>
     </span>
   );
 }
@@ -326,7 +326,7 @@ export function OptionTile({
                   photos.length > 1 ? `View ${photos.length} photos of ${label}` : `View photo of ${label}`
                 }
                 className={cn(
-                  "absolute bottom-1.5 right-1.5 z-[6] inline-flex items-center gap-1 rounded-full bg-white/90 text-[10px] font-semibold text-ink-700 shadow-sm ring-1 ring-ink-900/10 backdrop-blur transition",
+                  "absolute bottom-1.5 right-1.5 z-[6] inline-flex items-center gap-1 rounded-full bg-white/90 text-xs font-semibold text-ink-700 shadow-sm ring-1 ring-ink-900/10 backdrop-blur transition",
                   "hover:bg-white hover:text-ink-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400",
                   chip ? "size-6 justify-center" : "h-6 px-2",
                 )}
@@ -353,22 +353,22 @@ export function OptionTile({
         )}
       >
         <span className="flex items-center justify-between gap-2">
-          <span className={cn("font-medium text-ink-800", chip ? "truncate text-[11px]" : "text-[13px]")}>
+          <span className={cn("font-medium text-ink-800", chip ? "truncate text-xs" : "text-sm")}>
             {label}
           </span>
           {!showVisual && <span className="shrink-0">{check}</span>}
           {delta && !blocked && !chip && (
-            <span className="shrink-0 text-[11px] font-medium tabular-nums text-ink-500">{delta}</span>
+            <span className="shrink-0 text-xs font-medium tabular-nums text-ink-500">{delta}</span>
           )}
         </span>
         {chip && delta && !blocked && (
-          <span className="text-[10px] font-medium tabular-nums text-ink-500">{delta}</span>
+          <span className="text-xs font-medium tabular-nums text-ink-500">{delta}</span>
         )}
         {description && !chip && !hinted && (
-          <span className="text-[11px] leading-snug text-ink-500">{description}</span>
+          <span className="text-xs leading-snug text-ink-500">{description}</span>
         )}
         {blocked && (
-          <span className="text-[10px] leading-snug text-ink-500">
+          <span className="text-xs leading-snug text-ink-500">
             {disabledReason ?? "Not available with the current selection"}
           </span>
         )}
@@ -435,14 +435,14 @@ export function OptionDetail({
             </span>
           )}
           <div className="min-w-0 flex-1">
-            <p className="text-[13px] font-semibold text-ink-800">{label}</p>
-            {description && <p className="text-[11px] leading-snug text-ink-500">{description}</p>}
+            <p className="text-sm font-semibold text-ink-800">{label}</p>
+            {description && <p className="text-xs leading-snug text-ink-500">{description}</p>}
           </div>
           {onOpenPhotos && photos.length > 0 && (
             <button
               type="button"
               onClick={onOpenPhotos}
-              className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[11px] font-medium text-ink-600 shadow-sm ring-1 ring-ink-200 transition hover:text-ink-900 hover:ring-ink-300"
+              className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white px-2.5 py-1 text-xs font-medium text-ink-600 shadow-sm ring-1 ring-ink-200 transition hover:text-ink-900 hover:ring-ink-300"
             >
               <Images className="size-3" />
               {photos.length > 1 ? `${photos.length} photos` : "Photo"}

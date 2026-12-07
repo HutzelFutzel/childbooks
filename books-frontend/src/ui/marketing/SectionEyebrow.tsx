@@ -26,7 +26,7 @@ export function SectionEyebrow({
     <div className={cn("flex items-center gap-4", className)}>
       <Tag
         id={id}
-        className="shrink-0 text-xs font-semibold uppercase tracking-[0.2em] text-brand-600 sm:text-[13px]"
+        className="shrink-0 text-xs font-semibold uppercase tracking-[0.2em] text-brand-600 sm:text-sm"
       >
         {children}
       </Tag>

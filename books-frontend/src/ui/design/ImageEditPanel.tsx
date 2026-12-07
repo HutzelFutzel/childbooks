@@ -61,7 +61,7 @@ function SceneBriefField({
           placeholder={SCENE_BRIEF_PLACEHOLDER}
         />
       </Field>
-      {hint ? <p className="text-[11px] leading-snug text-ink-400">{hint}</p> : null}
+      {hint ? <p className="text-xs leading-snug text-ink-400">{hint}</p> : null}
     </>
   );
 }
@@ -212,7 +212,7 @@ function FrameSection({
             </button>
           ))}
         </div>
-        <p className="mt-1.5 text-[11px] leading-snug text-ink-400">
+        <p className="mt-1.5 text-xs leading-snug text-ink-400">
           {isFill
             ? "Fills the frame — edges may be cropped. Use Position on the toolbar to drag the picture."
             : "Shows the whole picture. Leftover bars can be soft-filled or left clear."}
@@ -266,7 +266,7 @@ function FrameSection({
       )}
       {isFill && (
         <Section title="Framing">
-          <p className="mb-2 text-[11px] leading-snug text-ink-400">
+          <p className="mb-2 text-xs leading-snug text-ink-400">
             Drag the picture in Position mode, or nudge with these sliders.
           </p>
           <Slider
@@ -370,7 +370,7 @@ function CoverSetupDisclosure() {
       >
         <span className="min-w-0">
           <span className="block text-xs font-semibold text-ink-700">Cover details</span>
-          <span className="block text-[11px] text-ink-400">
+          <span className="block text-xs text-ink-400">
             Text and front/back generation settings
           </span>
         </span>
@@ -498,7 +498,7 @@ function PictureRefineBody({ illo }: { illo: ReturnType<typeof usePageIllustrati
               }}
             />
             {!coverMode && (
-              <p className="mt-1.5 text-[11px] leading-snug text-ink-400">
+              <p className="mt-1.5 text-xs leading-snug text-ink-400">
                 {edit.trim()
                   ? "Applies your tweak to the current drawing — same scene."
                   : "Leave blank for a fresh drawing of the same scene, or type a small tweak."}
@@ -535,7 +535,7 @@ function PictureRefineBody({ illo }: { illo: ReturnType<typeof usePageIllustrati
           {!coverMode && (
             <button
               type="button"
-              className="text-left text-[11px] font-medium text-brand-600 hover:text-brand-700"
+              className="text-left text-xs font-medium text-brand-600 hover:text-brand-700"
               onClick={() => useStudioPanelStore.getState().openToolPanel("page")}
             >
               Want a different scene? Describe this page →
@@ -579,7 +579,7 @@ function SceneSection({ illo }: { illo: ReturnType<typeof usePageIllustration> }
       {castOnPage.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           {castOnPage.map((a) => (
-            <Badge key={a.id} tone="brand" className="text-[11px]">
+            <Badge key={a.id} tone="brand" className="text-xs">
               {a.name}
             </Badge>
           ))}
@@ -607,7 +607,7 @@ function SceneSection({ illo }: { illo: ReturnType<typeof usePageIllustration> }
 
       <button
         type="button"
-        className="text-left text-[11px] font-medium text-brand-600 hover:text-brand-700"
+        className="text-left text-xs font-medium text-brand-600 hover:text-brand-700"
         onClick={() => openImageEdit("refine")}
       >
         Small tweak instead? Describe a change →
@@ -672,7 +672,7 @@ function StatusBanner({
           {action}
         </Button>
       </div>
-      {hint && <p className="mt-1 text-[11px] leading-relaxed text-accent-700">{hint}</p>}
+      {hint && <p className="mt-1 text-xs leading-relaxed text-accent-700">{hint}</p>}
     </div>
   );
 }

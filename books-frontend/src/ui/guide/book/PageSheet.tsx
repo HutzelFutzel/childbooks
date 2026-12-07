@@ -113,7 +113,7 @@ function PageHistorySection({ project, unitId }: { project: Project; unitId: str
   if (!hasPictureHistory(project, target)) return null;
   return (
     <section aria-label={t("kicker")} className="space-y-4 border-t border-ink-100 pt-4 pb-2">
-      <h3 className="text-[11px] font-semibold uppercase tracking-[0.24em] text-ink-400">{t("kicker")}</h3>
+      <h3 className="text-xs font-semibold uppercase tracking-[0.24em] text-ink-400">{t("kicker")}</h3>
       <VersionDeck project={project} target={target} aspect={4 / 3} size={56} />
       <PictureTimeline key={unitId} project={project} target={target} aspect={4 / 3} />
     </section>

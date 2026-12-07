@@ -31,6 +31,7 @@ import {
   PROGRAM_FACTS,
   referralSteps,
 } from "../../ui/affiliates/content";
+import { ButtonLink } from "../../ui/components/Button";
 
 /**
  * Public affiliate program landing + application form — "Pass the story on".
@@ -106,20 +107,20 @@ export default async function AffiliatesPage() {
                 approve every partner by hand.
               </p>
               <div data-rise className="mt-8 flex flex-wrap items-center gap-3">
-                <a
+                <ButtonLink
                   href="#apply"
-                  className="group inline-flex h-13 items-center gap-2 rounded-2xl bg-gradient-to-b from-brand-600 to-brand-700 px-7 font-display text-base font-semibold text-(--color-brand-foreground) shadow-soft transition hover:from-brand-700 hover:to-brand-800"
+                  size="lg"
                 >
                   Apply to join
-                  <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" />
-                </a>
-                <a
+                  <ArrowRight className="size-4" />
+                </ButtonLink>
+                <ButtonLink
                   href="#how-it-works"
-                  className="inline-flex h-13 items-center gap-2 rounded-2xl px-5 font-display text-base font-medium text-ink-700 transition hover:bg-ink-900/[0.05]"
+                  size="lg" variant="ghost"
                 >
                   How it works
                   <ArrowDown className="size-4" />
-                </a>
+                </ButtonLink>
               </div>
               <ul className="mt-10 flex flex-wrap gap-x-6 gap-y-2.5">
                 {PROGRAM_FACTS.map((fact) => (
@@ -141,8 +142,8 @@ export default async function AffiliatesPage() {
 
               {/* Link card */}
               <div data-float className="absolute left-0 top-10 w-64 rotate-[-4deg] rounded-2xl border border-ink-900/10 bg-white p-4 shadow-lifted sm:left-2">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-400">Your link</p>
-                <p className="mt-2 truncate rounded-xl bg-paper-100 px-3 py-2 font-mono text-[13px] text-ink-800">
+                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink-400">Your link</p>
+                <p className="mt-2 truncate rounded-xl bg-paper-100 px-3 py-2 font-mono text-sm text-ink-800">
                   {host}/?via=<span className="text-brand-600">you</span>
                 </p>
                 <div className="mt-3 flex items-center justify-between text-xs text-ink-500">
@@ -174,7 +175,7 @@ export default async function AffiliatesPage() {
               <div data-float className="stamp-edge absolute right-4 top-4 rotate-[8deg] bg-white p-1.5 shadow-soft sm:right-10">
                 <div className="flex size-20 flex-col items-center justify-center bg-accent-200 text-center">
                   <span className="font-editorial text-[26px] font-bold leading-none text-accent-800">%</span>
-                  <span className="mt-1 font-display text-[10px] font-semibold uppercase tracking-wider text-accent-800">
+                  <span className="mt-1 font-display text-xs font-semibold text-accent-800">
                     Commission
                   </span>
                 </div>
@@ -219,10 +220,10 @@ export default async function AffiliatesPage() {
 
               <div className="grid gap-5 sm:grid-cols-2">
                 <div data-reveal-item className="rounded-3xl border border-brand-200 bg-brand-50 p-7 shadow-soft">
-                  <h3 className="font-display text-lg font-semibold text-brand-700">A great fit</h3>
+                  <h3 className="font-editorial text-lg font-semibold text-brand-700">A great fit</h3>
                   <ul className="mt-4 space-y-3">
                     {GOOD_FIT.map((item) => (
-                      <li key={item} className="flex gap-3 text-[15px] leading-snug text-ink-700">
+                      <li key={item} className="flex gap-3 text-base leading-snug text-ink-700">
                         <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-brand-600 text-white">
                           <Check className="size-3" strokeWidth={3} />
                         </span>
@@ -232,10 +233,10 @@ export default async function AffiliatesPage() {
                   </ul>
                 </div>
                 <div data-reveal-item className="rounded-3xl border border-ink-900/[0.08] bg-white p-7 sm:mt-10">
-                  <h3 className="font-display text-lg font-semibold text-ink-800">Not a fit</h3>
+                  <h3 className="font-editorial text-lg font-semibold text-ink-800">Not a fit</h3>
                   <ul className="mt-4 space-y-3">
                     {NOT_A_FIT.map((item) => (
-                      <li key={item} className="flex gap-3 text-[15px] leading-snug text-ink-600">
+                      <li key={item} className="flex gap-3 text-base leading-snug text-ink-600">
                         <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-ink-200 text-ink-600">
                           <X className="size-3" strokeWidth={3} />
                         </span>

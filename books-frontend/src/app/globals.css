@@ -669,3 +669,23 @@ body.admin-theme .admin-public-brand {
 html:has(body.admin-theme.admin-compact) {
   font-size: 93.75%;
 }
+
+/*
+ * iOS Safari zooms the page when a field under 16px takes focus. On touch
+ * devices, fields styled smaller are lifted to 16px; larger ones keep their
+ * size. Unlayered, so it wins over the utilities it corrects.
+ */
+@media (pointer: coarse) {
+  :is(input, textarea, select):is(
+    .text-xs,
+    .text-sm,
+    [class~="text-[12px]"],
+    [class~="text-[12.5px]"],
+    [class~="text-[13px]"],
+    [class~="text-[13.5px]"],
+    [class~="text-[14px]"],
+    [class~="text-[15px]"]
+  ) {
+    font-size: 1rem;
+  }
+}

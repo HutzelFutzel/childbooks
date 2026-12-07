@@ -26,9 +26,10 @@ import type { StoryMark } from "../../../core/story/storyMark";
 import { renameCastMember, reviseStoryFor, updateCastMember } from "../bookActions";
 import { useGuideT } from "../intl";
 import { NoteCard } from "./story/NoteCard";
+import { Button } from "../../components/Button";
 
 const CHIP =
-  "inline-flex h-8 flex-1 items-center justify-center rounded-[10px] bg-ink-50 px-2.5 text-[12.5px] font-medium text-ink-700 transition hover:bg-ink-100 hover:text-ink-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-magic-500 disabled:opacity-50";
+  "inline-flex h-8 flex-1 items-center justify-center rounded-xl bg-ink-50 px-2.5 text-xs font-medium text-ink-700 transition hover:bg-ink-100 hover:text-ink-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-magic-500 disabled:opacity-50";
 
 export function StoryFacts({ project, mark }: { project: Project; mark: StoryMark | null }) {
   const cast = briefOf(project.config).cast;
@@ -81,7 +82,7 @@ function RenameMarked({ id, name }: { id: string; name: string }) {
           void submit();
         }}
       >
-        <label htmlFor={`rename-${id}`} className="flex items-center gap-2 text-[13px] font-semibold text-ink-900">
+        <label htmlFor={`rename-${id}`} className="flex items-center gap-2 text-sm font-semibold text-ink-900">
           <UserPen className="size-3.5 shrink-0 text-ink-500" aria-hidden />
           {t("renameEverywhere", { name })}
         </label>
@@ -92,15 +93,15 @@ function RenameMarked({ id, name }: { id: string; name: string }) {
             onChange={(event) => setValue(event.target.value)}
             placeholder={t("renamePlaceholder")}
             maxLength={60}
-            className="h-8 min-w-0 flex-1 rounded-[10px] bg-white px-2.5 text-[13px] text-ink-900 ring-1 ring-ink-200 placeholder:text-ink-400 focus:outline-none focus:ring-2 focus:ring-magic-300"
+            className="h-8 min-w-0 flex-1 rounded-xl bg-white px-2.5 text-sm text-ink-900 ring-1 ring-ink-200 placeholder:text-ink-400 focus:outline-none focus:ring-2 focus:ring-magic-300"
           />
-          <button
+          <Button
             type="submit"
             disabled={!value.trim() || working}
-            className="h-8 shrink-0 rounded-[10px] bg-ink-900 px-3 text-[12.5px] font-medium text-white transition hover:bg-ink-700 disabled:opacity-45"
+            variant="dark" size="xs" className="shrink-0"
           >
             {t("renameAction")}
-          </button>
+          </Button>
         </div>
         {problem && (
           <p role="alert" className="mt-2 text-xs text-accent-700">
@@ -128,7 +129,7 @@ function AgeMismatchNote({ mismatch, onDismiss }: { mismatch: AgeMismatch; onDis
   return (
     <NoteCard>
       <div className="flex items-start gap-2">
-        <p className="min-w-0 flex-1 text-[13px] leading-snug text-ink-700">
+        <p className="min-w-0 flex-1 text-sm leading-snug text-ink-700">
           {cast
             ? t("ageStoryDiffers", { name, story: label(story), cast: label(cast) })
             : t("ageStoryStates", { name, story: label(story) })}

@@ -24,7 +24,6 @@ import { useSparksStore } from "../../state/sparksStore";
 import { useSparksUiStore } from "../../state/sparksUiStore";
 import { useAppConfigStore } from "../../state/appConfigStore";
 import { useAuthStore } from "../../state/authStore";
-import { useConsentStore } from "../../state/consentStore";
 import {
   CheckoutPriceChangedError,
   buySparkGift,
@@ -38,7 +37,7 @@ import { packTotalSparks, type SparksLedgerEntry } from "../../core/config/spark
 import { fmtMoney } from "../admin/tabs/products/parts";
 import { PackCouponBox } from "../checkout/PackCouponBox";
 import { fromMinorUnits, type DigitalQuoteView } from "../../core/billing/printQuote";
-import { useImageActionRange } from "./SparkCost";
+import { usePageSparkEstimate } from "./SparkCost";
 import { OffersBlock } from "./OffersBlock";
 import { CouponsBlock } from "./CouponsBlock";
 
@@ -90,7 +89,6 @@ export function SparksBadge(_props: { /** Kept for call sites; the pill now live
   const baseCurrency = useAppConfigStore((s) => s.pricingSettings.baseCurrency);
   const walletOpen = useSparksUiStore((s) => s.walletOpen);
   const needed = useSparksUiStore((s) => s.needed);
-  const openWallet = useSparksUiStore((s) => s.openWallet);
   const closeWallet = useSparksUiStore((s) => s.closeWallet);
   const hasPaidPlans = useAppConfigStore((s) =>
     s.plans.plans.some((p) => p.status === "active" && !p.isFree && Object.keys(p.prices).length > 0),
@@ -118,23 +116,6 @@ export function SparksBadge(_props: { /** Kept for call sites; the pill now live
     setBusy(false);
   }, [walletOpen]);
 
-  // Welcome moment: the first time a guest's starter grant lands, pop the
-  // wallet once so they learn they have Sparks to spend (and what's next on
-  // the ladder). Waiting for balance > 0 means the modal always shows the
-  // granted amount, never an empty zero. One ask at a time: it also waits for
-  // the cookie prompt to be answered.
-  const consentOpen = useConsentStore((s) => s.open);
-  useEffect(() => {
-    if (accessLevel !== "guest" || balance <= 0 || consentOpen) return;
-    try {
-      if (localStorage.getItem("sparksWelcomeShown")) return;
-      localStorage.setItem("sparksWelcomeShown", "1");
-    } catch {
-      return; // storage unavailable — skip rather than nag on every visit
-    }
-    openWallet();
-  }, [accessLevel, balance, consentOpen, openWallet]);
-
   const packs = sparks.packs.filter((p) => p.active).sort((a, b) => a.sortOrder - b.sortOrder);
   const priceOf = (pack: (typeof packs)[number]) => {
     const raw = pack.prices[baseCurrency];
@@ -145,8 +126,7 @@ export function SparksBadge(_props: { /** Kept for call sites; the pill now live
   // = at/below zero. Uses the upper bound of the tier estimate to be safe.
   // Skip the amber "low" treatment while the first balance snapshot is in
   // flight so a real balance doesn't flash as zero.
-  const pageRange = useImageActionRange("pageIllustration");
-  const pageEstimate = pageRange?.maxSparks ?? 0;
+  const pageEstimate = usePageSparkEstimate();
   const outOf = !balanceLoading && balance <= 0;
   const runningLow = !balanceLoading && !outOf && pageEstimate > 0 && balance < pageEstimate;
 
@@ -395,7 +375,7 @@ export function SparksBadge(_props: { /** Kept for call sites; the pill now live
                       disabled={price === null}
                       onClick={(e) => pickPack(pack.id, e.currentTarget)}
                       className={cn(
-                        "relative flex flex-col items-center rounded-[1.25rem] bg-white px-1.5 pb-3.5 pt-4 transition-[box-shadow,translate] duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-400 disabled:opacity-50",
+                        "relative flex flex-col items-center rounded-2xl bg-white px-1.5 pb-3.5 pt-4 transition-[box-shadow,translate] duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-400 disabled:opacity-50",
                         on
                           ? "-translate-y-0.5 shadow-[inset_0_0_0_2px_var(--color-brand-500),0_14px_30px_-14px_rgba(224,79,46,0.45)]"
                           : "shadow-[inset_0_0_0_1px_var(--color-ink-200)] hover:shadow-[inset_0_0_0_1px_var(--color-ink-300),0_8px_20px_-14px_rgba(20,22,58,0.35)]",
@@ -404,7 +384,7 @@ export function SparksBadge(_props: { /** Kept for call sites; the pill now live
                       {tag && (
                         <span
                           className={cn(
-                            "absolute -top-2.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold",
+                            "absolute -top-2.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold",
                             tag === "Suggested" ? "bg-brand-600 text-white" : "bg-ink-900 text-white",
                           )}
                         >
@@ -422,12 +402,12 @@ export function SparksBadge(_props: { /** Kept for call sites; the pill now live
                       <span className="text-xs text-ink-500">Sparks</span>
                       <span className="flex min-h-5 items-center">
                         {pack.bonusSparks > 0 && (
-                          <span className="rounded-md bg-accent-100 px-1.5 py-0.5 text-[11px] font-semibold text-accent-800">
+                          <span className="rounded-md bg-accent-100 px-1.5 py-0.5 text-xs font-semibold text-accent-800">
                             +{pack.bonusSparks.toLocaleString()} free
                           </span>
                         )}
                       </span>
-                      <span className="mt-0.5 text-[15px] font-semibold text-ink-800">
+                      <span className="mt-0.5 text-base font-semibold text-ink-800">
                         {price !== null ? fmtMoney(price, baseCurrency) : "—"}
                       </span>
                     </button>
@@ -437,7 +417,7 @@ export function SparksBadge(_props: { /** Kept for call sites; the pill now live
 
               <div data-wallet-reveal className="space-y-2.5">
                 {(pageEstimate > 0 || selectedPrice !== null) && (
-                  <p className="text-center text-[13px] text-ink-500">
+                  <p className="text-center text-sm text-ink-500">
                     {[
                       pageEstimate > 0 ? `≈ ${Math.floor(selectedTotal / pageEstimate).toLocaleString()} pages of art` : null,
                       selectedPrice !== null && perSpark(selectedPrice, selectedTotal, baseCurrency)
@@ -448,18 +428,18 @@ export function SparksBadge(_props: { /** Kept for call sites; the pill now live
                       .join(" · ")}
                   </p>
                 )}
-                <button
+                <Button
                   type="button"
                   onClick={() => void checkout()}
                   disabled={busy || selectedPrice === null}
-                  className="flex h-14 w-full items-center justify-center gap-2.5 overflow-hidden rounded-[1.125rem] bg-brand-600 font-display text-lg font-semibold text-white shadow-[0_10px_24px_-10px_rgba(224,79,46,0.7)] transition hover:bg-brand-700 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-400 disabled:opacity-60"
+                  size="lg" className="w-full overflow-hidden"
                 >
                   {busy ? <Loader2 className="size-5 animate-spin" /> : asGift ? <Gift className="size-5" /> : <SparkGlyph className="size-5" />}
                   <span ref={ctaLabelRef} className="inline-block">
                     {asGift ? "Gift" : "Add"} {selectedTotal.toLocaleString()} Sparks
                     {shownPrice !== null && <> · {fmtMoney(shownPrice, baseCurrency)}</>}
                   </span>
-                </button>
+                </Button>
                 {asGift && (
                   <p className="text-center text-xs text-ink-500">You&apos;ll get a claim code to share with them.</p>
                 )}
@@ -493,7 +473,7 @@ export function SparksBadge(_props: { /** Kept for call sites; the pill now live
                 closeWallet();
                 router.push("/account/membership");
               }}
-              className="mx-auto block text-[13px] text-ink-500 underline decoration-ink-300 underline-offset-[3px] transition hover:text-ink-800"
+              className="mx-auto block text-sm text-ink-500 underline decoration-ink-300 underline-offset-[3px] transition hover:text-ink-800"
             >
               Make lots of books? A monthly plan is usually cheaper
             </button>
@@ -631,7 +611,7 @@ function BalanceHero({
           enough for about {pagesLeft.toLocaleString()} page{pagesLeft === 1 ? "" : "s"} of art
         </p>
       )}
-      <p className="mt-1 text-[13px] text-ink-500">Pictures use Sparks. Writing is always free.</p>
+      <p className="mt-1 text-sm text-ink-500">Pictures use Sparks. Writing is always free.</p>
       {note && (
         <p role="status" className="mt-3 rounded-full bg-white/80 px-3 py-1 text-xs font-medium text-accent-800">
           {note}
@@ -697,7 +677,7 @@ function RecentActivity({ ledger }: { ledger: SparksLedgerEntry[] }) {
           <button
             type="button"
             onClick={() => setAll((v) => !v)}
-            className="text-[13px] font-medium text-brand-700 underline-offset-[3px] hover:underline"
+            className="text-sm font-medium text-brand-700 underline-offset-[3px] hover:underline"
           >
             {all ? "Show less" : "See all"}
           </button>
@@ -706,7 +686,7 @@ function RecentActivity({ ledger }: { ledger: SparksLedgerEntry[] }) {
       <ul
         ref={listRef}
         className={cn(
-          "divide-y divide-ink-100 rounded-[1.125rem] bg-white ring-1 ring-inset ring-ink-100",
+          "divide-y divide-ink-100 rounded-2xl bg-white ring-1 ring-inset ring-ink-100",
           all && "max-h-72 overflow-y-auto",
         )}
       >
@@ -718,7 +698,7 @@ function RecentActivity({ ledger }: { ledger: SparksLedgerEntry[] }) {
               data-activity-extra={k >= ACTIVITY_PREVIEW ? "" : undefined}
               className="flex items-center gap-3 px-4 py-2.5"
             >
-              <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-[0.625rem]", tone)}>{icon}</span>
+              <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-xl", tone)}>{icon}</span>
               <span className="min-w-0 flex-1 truncate text-sm text-ink-800">
                 {g.label}
                 {g.count > 1 && <span className="text-ink-500"> × {g.count}</span>}
@@ -821,16 +801,16 @@ function GiftsAndInvites({ open }: { open: boolean }) {
 
   return (
     <section data-wallet-reveal aria-label="Gifts and invites" className="space-y-3">
-      <div className="divide-y divide-ink-100 overflow-hidden rounded-[1.125rem] bg-white ring-1 ring-inset ring-ink-100">
+      <div className="divide-y divide-ink-100 overflow-hidden rounded-2xl bg-white ring-1 ring-inset ring-ink-100">
         {referral?.enabled && (
           <button type="button" onClick={openInvite} className={rowClass}>
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-[0.875rem] bg-accent-50 text-accent-700">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-accent-50 text-accent-700">
               <Users className="size-5" />
             </span>
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="text-sm font-semibold text-ink-800">Invite a friend</span>
               {(referral.teaser || referral.headline) && (
-                <span className="text-[13px] text-ink-500">{referral.teaser || referral.headline}</span>
+                <span className="text-sm text-ink-500">{referral.teaser || referral.headline}</span>
               )}
             </span>
             <ChevronRight className="size-4.5 shrink-0 text-ink-400" />
@@ -844,12 +824,12 @@ function GiftsAndInvites({ open }: { open: boolean }) {
             onClick={() => setRedeemOpen((v) => !v)}
             className={rowClass}
           >
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-[0.875rem] bg-magic-50 text-magic-600">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-magic-50 text-magic-600">
               <Ticket className="size-5" />
             </span>
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="text-sm font-semibold text-ink-800">Redeem a gift code</span>
-              <span className="text-[13px] text-ink-500">Got Sparks from someone? Add them here.</span>
+              <span className="text-sm text-ink-500">Got Sparks from someone? Add them here.</span>
             </span>
             <ChevronDown className={cn("size-4.5 shrink-0 text-ink-400 transition-transform", redeemOpen && "rotate-180")} />
           </button>
@@ -870,16 +850,16 @@ function GiftsAndInvites({ open }: { open: boolean }) {
                 autoComplete="off"
                 spellCheck={false}
                 autoFocus
-                className="h-11 min-w-0 flex-1 rounded-2xl bg-ink-50 px-4 font-mono text-[15px] tracking-[0.08em] text-ink-900 ring-1 ring-inset ring-ink-200 transition placeholder:text-ink-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-400"
+                className="h-11 min-w-0 flex-1 rounded-2xl bg-ink-50 px-4 font-mono text-base tracking-[0.08em] text-ink-900 ring-1 ring-inset ring-ink-200 transition placeholder:text-ink-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-400"
               />
-              <button
+              <Button
                 type="submit"
                 disabled={!code.trim() || claiming}
-                className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-2xl bg-ink-900 px-4 text-sm font-semibold text-white transition hover:bg-ink-800 disabled:opacity-40"
+                variant="dark" className="shrink-0"
               >
                 {claiming && <Loader2 className="size-4 animate-spin" />}
                 Redeem
-              </button>
+              </Button>
             </form>
           )}
         </div>
@@ -914,7 +894,7 @@ function GiftsAndInvites({ open }: { open: boolean }) {
       {!loadingExtras && gifts.length > 0 && (
         <div className="space-y-2">
           <h3 className="font-display text-base font-semibold text-ink-900">Gifts you bought</h3>
-          <ul className="divide-y divide-ink-100 rounded-[1.125rem] bg-white ring-1 ring-inset ring-ink-100">
+          <ul className="divide-y divide-ink-100 rounded-2xl bg-white ring-1 ring-inset ring-ink-100">
             {gifts.map((g) => (
               <li key={g.code} className="flex items-center justify-between gap-3 px-4 py-2.5">
                 <span className="flex min-w-0 items-center gap-2 text-sm text-ink-700">
@@ -922,7 +902,7 @@ function GiftsAndInvites({ open }: { open: boolean }) {
                   {g.sparks.toLocaleString()} Sparks
                   <span
                     className={cn(
-                      "rounded-full px-2 py-0.5 text-[11px] font-medium",
+                      "rounded-full px-2 py-0.5 text-xs font-medium",
                       g.status === "claimed" ? "bg-success-50 text-success-700" : "bg-accent-50 text-accent-800",
                     )}
                   >

@@ -56,7 +56,7 @@ export function OffersBlock({ open }: { open: boolean }) {
 
   return (
     <div className="space-y-2">
-      <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-500">
+      <div className="text-xs font-semibold uppercase tracking-wide text-ink-500">
         Offers
       </div>
 
@@ -77,8 +77,8 @@ function EarnedRow({ redemption }: { redemption: RedemptionView }) {
     <div
       className={
         pending
-          ? "rounded-lg bg-ink-50/70 px-3 py-2 text-[11px] text-ink-600"
-          : "rounded-lg bg-success-50 px-3 py-2 text-[11px] text-success-800"
+          ? "rounded-lg bg-ink-50/70 px-3 py-2 text-xs text-ink-600"
+          : "rounded-lg bg-success-50 px-3 py-2 text-xs text-success-800"
       }
     >
       <div className="flex items-start gap-1.5">
@@ -109,7 +109,7 @@ function EarnedRow({ redemption }: { redemption: RedemptionView }) {
 
 function OfferRow({ offer }: { offer: OfferView }) {
   return (
-    <div className="rounded-lg bg-brand-50/70 px-3 py-2 text-[11px] text-brand-900">
+    <div className="rounded-lg bg-brand-50/70 px-3 py-2 text-xs text-brand-900">
       <div className="flex items-start gap-1.5">
         <Sparkles className="mt-0.5 size-3.5 shrink-0 text-brand-600" />
         <div className="min-w-0">

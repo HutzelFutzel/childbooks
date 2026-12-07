@@ -4,6 +4,7 @@ import { useRef } from "react";
 import { ArrowRight } from "lucide-react";
 import { EditableImage } from "./EditableImage";
 import { EditableLink } from "./EditableLink";
+import { buttonClass } from "../components/buttonStyles";
 import { EditableText } from "./EditableText";
 import { BotanicalSprig, StorybookSparkle } from "./BotanicalSprigs";
 import { useEditMode } from "./editMode";
@@ -101,7 +102,7 @@ export function CtaBand({ text, images }: { text: SiteTextMap; images?: SiteImag
         )}
       >
         {/* Inner keyline, so the band reads as a printed panel rather than a flat fill */}
-        <div aria-hidden className="pointer-events-none absolute inset-3 rounded-[1.5rem] ring-1 ring-white/20 sm:inset-4" />
+        <div aria-hidden className="pointer-events-none absolute inset-3 rounded-3xl ring-1 ring-white/20 sm:inset-4" />
         <div
           aria-hidden
           className="pointer-events-none absolute -right-24 -top-24 size-80 rounded-full bg-white/10 blur-3xl"
@@ -155,12 +156,12 @@ export function CtaBand({ text, images }: { text: SiteTextMap; images?: SiteImag
           <div data-cta-copy className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3">
             <EditableLink
               href="/studio"
-              className="group inline-flex h-13 items-center gap-2.5 rounded-full bg-canvas px-7 text-base font-semibold text-brand-700 shadow-soft transition-all hover:bg-white hover:shadow-lifted focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white active:scale-[0.98]"
+              className={buttonClass({ variant: "inverse", size: "lg", className: "focus-visible:outline-white" })}
             >
               <T slot="cta.button" text={text} />
               <ArrowRight
                 aria-hidden
-                className="size-4.5 transition-transform duration-300 group-hover:translate-x-1 motion-reduce:transition-none"
+                className="size-4.5"
               />
             </EditableLink>
             <T slot="cta.note" text={text} className="text-sm text-brand-100" />

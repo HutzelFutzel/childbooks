@@ -542,13 +542,13 @@ function FontField({ value, onChange }: { value: string; onChange: (family: stri
             onMouseDown={(e) => e.stopPropagation()}
           >
             {/* Header: Language certified notice */}
-            <div className="flex items-center justify-between border-b border-ink-100/80 bg-linear-to-r from-ink-50/70 to-brand-50/30 px-3 py-2 text-[11px]">
+            <div className="flex items-center justify-between border-b border-ink-100/80 bg-linear-to-r from-ink-50/70 to-brand-50/30 px-3 py-2 text-xs">
               <div className="flex items-center gap-1.5 font-medium text-ink-700">
                 <span className="text-sm select-none">{language.flag}</span>
                 <span>Certified for {language.endonym}</span>
-                <span className="font-mono text-[10px] text-ink-400">({language.regionShort})</span>
+                <span className="font-mono text-xs text-ink-400">({language.regionShort})</span>
               </div>
-              <span className="font-mono text-[10px] text-ink-400">
+              <span className="font-mono text-xs text-ink-400">
                 {availableFonts.length} fonts
               </span>
             </div>
@@ -580,7 +580,7 @@ function FontField({ value, onChange }: { value: string; onChange: (family: stri
                 type="button"
                 onClick={() => setCategoryFilter("all")}
                 className={cn(
-                  "shrink-0 rounded-md px-2 py-0.5 text-[11px] font-medium transition",
+                  "shrink-0 rounded-md px-2 py-0.5 text-xs font-medium transition",
                   categoryFilter === "all"
                     ? "bg-brand-600 text-white"
                     : "bg-ink-100/60 text-ink-600 hover:bg-ink-100",
@@ -598,7 +598,7 @@ function FontField({ value, onChange }: { value: string; onChange: (family: stri
                     type="button"
                     onClick={() => setCategoryFilter(cat)}
                     className={cn(
-                      "shrink-0 rounded-md px-2 py-0.5 text-[11px] font-medium transition",
+                      "shrink-0 rounded-md px-2 py-0.5 text-xs font-medium transition",
                       active
                         ? "bg-brand-600 text-white"
                         : "bg-ink-100/60 text-ink-600 hover:bg-ink-100",
@@ -670,7 +670,7 @@ function FontOptionList({
                 {f.label}
               </span>
               <div className="flex items-center gap-1.5 shrink-0">
-                <span className="rounded bg-ink-100/70 px-1.5 py-0.5 text-[9px] font-medium text-ink-500 uppercase">
+                <span className="rounded bg-ink-100/70 px-1.5 py-0.5 text-xs font-medium text-ink-500 uppercase">
                   {CATEGORY_LABEL[f.category]}
                 </span>
                 {isCurrent && <Check className="size-3.5 text-brand-600" strokeWidth={3} />}

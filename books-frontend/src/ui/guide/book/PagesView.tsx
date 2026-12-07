@@ -492,7 +492,7 @@ function Strip({
         type="button"
         onClick={onRead}
         title="Read it like a book, full screen"
-        className="inline-flex h-6.5 shrink-0 items-center gap-1.5 rounded-full bg-white/85 px-3 text-[11px] font-semibold text-ink-700 shadow-2xs ring-1 ring-ink-900/8 backdrop-blur-sm transition hover:bg-white hover:text-ink-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-500"
+        className="inline-flex h-6.5 shrink-0 items-center gap-1.5 rounded-full bg-white/85 px-3 text-xs font-semibold text-ink-700 shadow-2xs ring-1 ring-ink-900/8 backdrop-blur-sm transition hover:bg-white hover:text-ink-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-500"
       >
         <BookOpen className="size-3.5" aria-hidden />
         Read
@@ -552,7 +552,7 @@ function Strip({
         {label && (
           <>
             <span aria-hidden className="h-3 w-px bg-ink-900/10" />
-            <span className="shrink-0 text-[11px] font-semibold tracking-tight text-ink-600">
+            <span className="shrink-0 text-xs font-semibold tracking-tight text-ink-600">
               {label}
             </span>
           </>

@@ -9,7 +9,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { CheckCircle2, Loader2, XCircle } from "lucide-react";
 import { declineInvitation, previewInvitation } from "../../platform/referrals";
-import { Button } from "../components/Button";
+import { Button, ButtonLink } from "../components/Button";
 
 type Phase = "loading" | "confirm" | "done" | "missing";
 
@@ -75,12 +75,12 @@ export function DeclineInvitePage({ code }: { code: string }) {
             <Button type="button" variant="secondary" onClick={() => void confirm()} loading={busy}>
               Yes, decline
             </Button>
-            <Link
+            <ButtonLink
               href="/studio"
-              className="inline-flex h-11 items-center justify-center rounded-xl2 bg-brand-600 px-4 text-sm font-semibold text-white transition hover:bg-brand-700"
+              
             >
               Actually, I&apos;m curious
-            </Link>
+            </ButtonLink>
           </div>
         </>
       )}

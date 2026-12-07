@@ -127,7 +127,7 @@ function DownloadCard({ download }: { download: DownloadEntitlement }) {
               {download.title || "Your book"}
             </p>
             {isNew && (
-              <span className="shrink-0 rounded-full bg-brand-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-brand-700">
+              <span className="shrink-0 rounded-full bg-brand-100 px-2 py-0.5 text-xs font-semibold uppercase tracking-wide text-brand-700">
                 New
               </span>
             )}

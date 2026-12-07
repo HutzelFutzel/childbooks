@@ -134,7 +134,7 @@ export function UnitStatus({
                 {activeHeading}
               </span>
               {activeSubtitle && (
-                <span className="text-[11px] leading-snug text-ink-500">
+                <span className="text-xs leading-snug text-ink-500">
                   {activeSubtitle}
                 </span>
               )}
@@ -176,7 +176,7 @@ export function UnitStatus({
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0 }}
           className={cn(
-            "pointer-events-none absolute bottom-2.5 left-2.5 inline-flex max-w-[calc(100%-1.25rem)] items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium shadow-soft backdrop-blur-xs",
+            "pointer-events-none absolute bottom-2.5 left-2.5 inline-flex max-w-[calc(100%-1.25rem)] items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium shadow-soft backdrop-blur-xs",
             working
               ? "bg-white/95 text-magic-700 ring-1 ring-magic-300/80"
               : failed

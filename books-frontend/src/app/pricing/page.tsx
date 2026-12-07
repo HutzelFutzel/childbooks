@@ -1,3 +1,4 @@
+import "@fontsource/fraunces/600.css";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Sparkles, BookOpen, Calculator, HelpCircle } from "lucide-react";
@@ -83,7 +84,7 @@ export default async function PricingPage({
             <Sparkles className="size-3.5" />
             <span>Transparent, simple pricing</span>
           </span>
-          <h1 className="mt-4 font-display text-4xl font-bold tracking-tight text-ink-900 sm:text-5xl">
+          <h1 className="mt-4 font-editorial text-4xl font-semibold tracking-tight text-ink-900 sm:text-5xl">
             Everything you need to create bedtime magic
           </h1>
           <p className="mt-4 text-lg leading-relaxed text-ink-600 sm:text-xl">
@@ -120,7 +121,7 @@ export default async function PricingPage({
         {/* Section 1: Memberships */}
         <section id="memberships" className="scroll-mt-24 pt-16 sm:pt-20">
           <div className="mx-auto mb-10 max-w-2xl text-center">
-            <h2 className="font-display text-3xl font-bold tracking-tight text-ink-900">
+            <h2 className="font-editorial text-3xl font-semibold tracking-tight text-ink-900">
               Storyteller Memberships
             </h2>
             <p className="mt-3 text-base text-ink-600">
@@ -142,7 +143,7 @@ export default async function PricingPage({
               <BookOpen className="size-3.5" />
               <span>Printed Keepsakes</span>
             </span>
-            <h2 className="mt-3 font-display text-3xl font-bold tracking-tight text-ink-900">
+            <h2 className="mt-3 font-editorial text-3xl font-semibold tracking-tight text-ink-900">
               See what your printed book will cost
             </h2>
             <p className="mt-3 text-base text-ink-600">
@@ -191,7 +192,7 @@ export default async function PricingPage({
         {/* Section 3: FAQ */}
         {faq.length > 0 && (
           <section id="faq" aria-labelledby="pricing-faq" className="mx-auto mt-24 max-w-4xl scroll-mt-24">
-            <h2 id="pricing-faq" className="font-display text-2xl font-bold tracking-tight text-ink-900 sm:text-3xl text-center">
+            <h2 id="pricing-faq" className="font-editorial text-2xl font-semibold tracking-tight text-ink-900 sm:text-3xl text-center">
               Frequently asked questions
             </h2>
             <PricingFaq items={faq} className="mt-8" />

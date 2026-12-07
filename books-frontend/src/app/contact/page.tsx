@@ -188,8 +188,8 @@ export default async function ContactPage() {
                 <span className="flex size-12 items-center justify-center rounded-2xl bg-brand-50 text-brand-600 ring-1 ring-brand-100">
                   <Clock className="size-6" strokeWidth={1.75} />
                 </span>
-                <h3 className="mt-5 font-display text-xl font-semibold text-ink-900">Friendly human replies</h3>
-                <p className="mt-2 text-[15px] leading-relaxed text-ink-600">
+                <h3 className="mt-5 font-editorial text-xl font-semibold text-ink-900">Friendly human replies</h3>
+                <p className="mt-2 text-base leading-relaxed text-ink-600">
                   We read and answer every message ourselves. Most questions get a reply within
                   2 to 4 hours on business days, and always within 24 hours.
                 </p>
@@ -208,7 +208,7 @@ export default async function ContactPage() {
                     <li key={l.href}>
                       <Link
                         href={l.href}
-                        className="group flex items-center justify-between py-3 text-[15px] font-medium text-ink-700 transition hover:text-brand-600"
+                        className="group flex items-center justify-between py-3 text-base font-medium text-ink-700 transition hover:text-brand-600"
                       >
                         {l.label}
                         <ArrowRight className="size-4 text-ink-300 transition-transform group-hover:translate-x-1 group-hover:text-brand-600" />

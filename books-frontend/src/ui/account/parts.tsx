@@ -169,7 +169,7 @@ export function InkTabs<T extends string>({
             <span
               data-ink-tab={item.id}
               className={cn(
-                "text-[15px] transition-colors",
+                "text-base transition-colors",
                 selected ? "font-semibold text-ink-900" : "font-medium text-ink-500 hover:text-ink-800",
               )}
             >

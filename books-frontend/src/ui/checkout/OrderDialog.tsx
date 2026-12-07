@@ -1639,7 +1639,7 @@ export function OrderCheckout({
         >
           <div className="flex items-center gap-3">
             <div className="min-w-0 flex-1 pl-1">
-              <p className="text-[11px] font-medium text-ink-500">{totalLabel(quote)}</p>
+              <p className="text-xs font-medium text-ink-500">{totalLabel(quote)}</p>
               <p className="truncate text-sm font-bold text-ink-900">
                 {quote && quoteIsCurrent && priceIsCurrent && !drawing.busy ? (
                   <AnimatedMoney value={fromMinorUnits(quote.lines.totalMinor, quoteCurrency)} currency={quoteCurrency} />
@@ -1669,7 +1669,7 @@ export function OrderCheckout({
 
               {/* ---- 1 · Your book ------------------------------------------- */}
               <div data-reveal>
-              <Card id="order-book-section" className="scroll-mt-20 rounded-[28px]">
+              <Card id="order-book-section" className="scroll-mt-20 rounded-3xl">
               <CardBody className="p-5 sm:p-6">
               <section className="[&>*+*]:mt-5" aria-labelledby="order-book-heading">
                 <SectionHeading
@@ -1778,7 +1778,7 @@ export function OrderCheckout({
                 </AnimatePresence>
 
                 <div>
-                  <p className="text-[13px] font-semibold text-ink-800" id="copies-label">
+                  <p className="text-sm font-semibold text-ink-800" id="copies-label">
                     {versions.length > 1 ? "Copies of this version" : "Copies"}
                   </p>
                   <div
@@ -1812,7 +1812,7 @@ export function OrderCheckout({
                     </button>
                   </div>
                   {Number.isFinite(maxCopies) && copies >= activeMaxCopies && (
-                    <p className="mt-1.5 text-[11px] text-ink-500">
+                    <p className="mt-1.5 text-xs text-ink-500">
                       {mixedOrder && Number.isFinite(orderCopyCap)
                         ? `Up to ${orderCopyCap} books across the whole order.`
                         : `Up to ${maxCopies} at a time.`}
@@ -1907,7 +1907,7 @@ export function OrderCheckout({
 
               {/* ---- 2 · Delivery -------------------------------------------- */}
               <div data-reveal>
-              <Card id="order-delivery-section" className="scroll-mt-20 rounded-[28px]">
+              <Card id="order-delivery-section" className="scroll-mt-20 rounded-3xl">
               <CardBody className="p-5 sm:p-6">
               <section className="[&>*+*]:mt-5" aria-labelledby="order-delivery-heading">
                 <SectionHeading
@@ -2316,7 +2316,7 @@ export function OrderCheckout({
 
         <aside id="order-summary" className="scroll-mt-20 lg:sticky lg:top-20">
           <div data-reveal>
-            <Card className="overflow-hidden rounded-[28px] shadow-lifted">
+            <Card className="overflow-hidden rounded-3xl shadow-lifted">
               {/* The book itself, large — the thing being bought, before the numbers. */}
               <CoverStage className="px-5 pb-6 pt-8">
                 <motion.div
@@ -2361,10 +2361,10 @@ export function OrderCheckout({
                                 {i + 1}
                               </span>
                               <span className="min-w-0 flex-1">
-                                <span className="block text-[10px] font-semibold uppercase tracking-wider text-ink-400">
+                                <span className="block text-xs font-semibold uppercase tracking-wider text-ink-400">
                                   {v.copies} {v.copies === 1 ? "copy" : "copies"}
                                 </span>
-                                <span className="block truncate text-[13px] font-medium capitalize text-ink-800">
+                                <span className="block truncate text-sm font-medium capitalize text-ink-800">
                                   {v.label}
                                 </span>
                               </span>
@@ -2563,7 +2563,7 @@ export function OrderCheckout({
                   </div>
                 )}
 
-                <p className="flex items-center justify-center gap-1.5 text-[11px] text-ink-400">
+                <p className="flex items-center justify-center gap-1.5 text-xs text-ink-400">
                   <ShieldCheck className="size-3.5 shrink-0" />
                   Secure payment with Stripe
                   <InfoHint title="Secure payment" side="top">
@@ -2694,7 +2694,7 @@ function CheckoutSteps({ steps, onJump }: { steps: CheckoutStep[]; onJump: (id: 
                 </span>
                 <span
                   className={cn(
-                    "text-[13px] font-medium transition-colors duration-300 motion-reduce:transition-none",
+                    "text-sm font-medium transition-colors duration-300 motion-reduce:transition-none",
                     done || active ? "text-ink-900" : "text-ink-400 group-hover/step:text-ink-600",
                   )}
                 >
@@ -2744,8 +2744,8 @@ function SpecRow({ row }: { row: SpecRowData }) {
         )}
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-[10px] font-semibold uppercase tracking-wider text-ink-400">{row.label}</span>
-        <AnimatedSwap value={value} className="w-full text-[13px] font-medium text-ink-800" />
+        <span className="block text-xs font-semibold uppercase tracking-wider text-ink-400">{row.label}</span>
+        <AnimatedSwap value={value} className="w-full text-sm font-medium text-ink-800" />
       </span>
     </div>
   );
@@ -2763,7 +2763,7 @@ function SpeedBadge({ tone, children }: { tone: "green" | "brand"; children: str
   return (
     <span
       className={cn(
-        "rounded-full px-1.5 py-px text-[10px] font-semibold uppercase tracking-wide",
+        "rounded-full px-1.5 py-px text-xs font-semibold uppercase tracking-wide",
         tone === "green" ? "bg-success-100 text-success-700" : "bg-brand-100 text-brand-700",
       )}
     >
@@ -2873,12 +2873,12 @@ function QuoteLines({
         </PricePulse>
       </div>
       {!exclusive && lines.taxMinor > 0 && (
-        <p className="text-[11px] text-ink-400">Includes {money(String(major(lines.taxMinor)), currency)} tax.</p>
+        <p className="text-xs text-ink-400">Includes {money(String(major(lines.taxMinor)), currency)} tax.</p>
       )}
       {/* Said as what the buyer pays, not as a claim about how tax was treated: with no tax in the
           total, the total is all there is. */}
       {lines.taxMinor === 0 && (
-        <p className="text-[11px] text-ink-400">No tax is added to this order. The price you see is the price you pay.</p>
+        <p className="text-xs text-ink-400">No tax is added to this order. The price you see is the price you pay.</p>
       )}
     </div>
   );

@@ -107,7 +107,7 @@ export function ContentsSheet({
       <div className="relative mx-auto flex min-h-full max-w-xl flex-col px-6 pt-8 pb-[max(2rem,env(safe-area-inset-bottom))] sm:px-8">
         <p
           data-toc-entry
-          className="font-display text-[11px] font-semibold uppercase tracking-[0.16em] text-ink-400"
+          className="font-display text-xs font-semibold uppercase tracking-[0.16em] text-ink-400"
         >
           Contents
         </p>
@@ -160,7 +160,7 @@ export function ContentsSheet({
               key={item.href}
               href={item.href}
               onClick={handleItem(item)}
-              className="inline-flex min-h-11 items-center font-display text-[15px] font-medium text-ink-600 transition-colors hover:text-ink-900 focus-visible:outline-2 focus-visible:outline-ink-900"
+              className="inline-flex min-h-11 items-center font-display text-base font-medium text-ink-600 transition-colors hover:text-ink-900 focus-visible:outline-2 focus-visible:outline-ink-900"
             >
               {item.label}
             </Link>

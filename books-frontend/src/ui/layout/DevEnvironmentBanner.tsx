@@ -52,7 +52,7 @@ export function DevEnvironmentBanner() {
       role="status"
       className={cn(
         "flex h-6 shrink-0 items-center justify-center gap-1.5",
-        "text-[11px] font-semibold uppercase tracking-wide text-white shadow-sm",
+        "text-xs font-semibold uppercase tracking-wide text-white shadow-sm",
         emulated ? "bg-accent-600" : "bg-danger-600",
       )}
     >

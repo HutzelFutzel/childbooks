@@ -27,6 +27,8 @@ export interface ModalProps {
    * a close button. `title` is then used as the dialog's accessible name.
    */
   bare?: boolean;
+  /** Extra classes for the `bare` close button, when the drawn surface is inset from the panel. */
+  closeClassName?: string;
 }
 
 // The storefront's dialogs land with a soft spring; the admin is a work tool,
@@ -55,6 +57,7 @@ export function Modal({
   iconTone,
   subtitle,
   bare = false,
+  closeClassName,
 }: ModalProps) {
   const paper = Boolean(icon);
   const crisp = typeof document !== "undefined" && document.body.classList.contains("admin-theme");
@@ -114,7 +117,10 @@ export function Modal({
                     lands in the form, not on Close; it still sits top right. */}
                 <button
                   onClick={onClose}
-                  className="absolute right-3 top-3 z-30 flex size-9 items-center justify-center rounded-full text-ink-500 transition hover:bg-ink-900/[0.06] hover:text-ink-800 focus-visible:outline-2 focus-visible:outline-brand-500"
+                  className={cn(
+                    "absolute right-3 top-3 z-30 flex size-9 items-center justify-center rounded-full text-ink-500 transition hover:bg-ink-900/[0.06] hover:text-ink-800 focus-visible:outline-2 focus-visible:outline-brand-500",
+                    closeClassName,
+                  )}
                   aria-label="Close"
                 >
                   <X className="size-5" />

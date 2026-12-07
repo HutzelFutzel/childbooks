@@ -212,7 +212,7 @@ export function SizeQuestion({ config, compact }: PickerProps) {
                   <div className="flex items-center gap-1.5 pt-0.5">
                     <span
                       className={cn(
-                        "inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium transition",
+                        "inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium transition",
                         selectedKey === size.key
                           ? "bg-brand-100/90 text-brand-800"
                           : "bg-ink-100/80 text-ink-600",
@@ -331,11 +331,11 @@ export function LayoutQuestion({ config, compact }: PickerProps) {
           <div className="space-y-1">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-ink-800">{only.label}</span>
-              <span className="rounded-full bg-brand-100 px-1.5 py-0.5 text-[9px] font-semibold text-brand-700">
+              <span className="rounded-full bg-brand-100 px-1.5 py-0.5 text-xs font-semibold text-brand-700">
                 Standard
               </span>
             </div>
-            <p className="text-[11px] leading-relaxed text-ink-500">{only.description}</p>
+            <p className="text-xs leading-relaxed text-ink-500">{only.description}</p>
           </div>
         </div>
       );
@@ -365,12 +365,12 @@ export function LayoutQuestion({ config, compact }: PickerProps) {
             <div className="min-w-0 flex-1 space-y-2">
               <div className="flex items-center gap-2">
                 <h3 className="text-sm font-semibold text-ink-900">{only.label}</h3>
-                <span className="rounded-full bg-brand-100 px-2 py-0.5 text-[10px] font-semibold text-brand-700">
+                <span className="rounded-full bg-brand-100 px-2 py-0.5 text-xs font-semibold text-brand-700">
                   Standard layout
                 </span>
               </div>
               <p className="text-xs leading-relaxed text-ink-600">{only.description}</p>
-              <p className="text-[11px] text-ink-400">
+              <p className="text-xs text-ink-400">
                 {only.defaultMode === "inset-art"
                   ? "The illustration sits next to the story text, on its own part of the page."
                   : "Story text sits on the illustration in a calm band the artwork keeps clear."}
@@ -386,7 +386,7 @@ export function LayoutQuestion({ config, compact }: PickerProps) {
     <div className={cn("space-y-5", compact && "space-y-4")}>
       {groups.map((group) => (
         <div key={group.title} className={cn("space-y-2", compact && "space-y-2")}>
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-400">
+          <p className="text-xs font-semibold uppercase tracking-wide text-ink-400">
             {group.title}
           </p>
           {compact ? (
@@ -517,12 +517,12 @@ function CompactOptionRow({
       <span className="min-w-0 flex-1">
         <span className="block text-sm font-semibold leading-snug text-ink-800">{title}</span>
         {description && (
-          <span className="mt-0.5 line-clamp-1 block text-[11px] leading-snug text-ink-500">
+          <span className="mt-0.5 line-clamp-1 block text-xs leading-snug text-ink-500">
             {description}
           </span>
         )}
         {price && (
-          <span className="mt-0.5 block text-[11px] font-medium text-ink-500">
+          <span className="mt-0.5 block text-xs font-medium text-ink-500">
             {price}
           </span>
         )}
@@ -566,7 +566,7 @@ function CompactMediaCard({
         <span className="min-w-0 flex-1">
           <span className="block text-sm font-semibold leading-snug text-ink-800">{title}</span>
           {description && (
-            <span className="mt-0.5 line-clamp-2 block text-[11px] leading-snug text-ink-500">
+            <span className="mt-0.5 line-clamp-2 block text-xs leading-snug text-ink-500">
               {description}
             </span>
           )}
