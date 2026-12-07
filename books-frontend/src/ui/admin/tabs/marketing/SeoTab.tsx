@@ -19,6 +19,7 @@ import {
   type SeoPageMeta,
 } from "../../../../core/config/seo";
 import { Grid, Section, TextField } from "../products/parts";
+import { useUnsavedChanges } from "../../unsavedChanges";
 
 /** Recommended meta-description length window (Google typically truncates ~160). */
 const DESC_MIN = 120;
@@ -40,6 +41,7 @@ export function SeoTab() {
 
   const [draft, setDraft] = useState<SeoConfig>(stored);
   const [dirty, setDirty] = useState(false);
+  useUnsavedChanges(dirty);
   const [saving, setSaving] = useState(false);
   const [faqDragIdx, setFaqDragIdx] = useState<number | null>(null);
   const [faqOverIdx, setFaqOverIdx] = useState<number | null>(null);

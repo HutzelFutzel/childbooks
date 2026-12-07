@@ -34,6 +34,7 @@ import { Select } from "../../../components/Select";
 import { Toggle } from "../../../components/Toggle";
 import { useReadOnly } from "../../../components/ReadOnlyContext";
 import { EditorTabs, Grid, Section, TextField } from "../../tabs/products/parts";
+import { useUnsavedChanges } from "../../unsavedChanges";
 
 type Patch<T> = (patch: Partial<T>) => void;
 
@@ -101,6 +102,7 @@ export function InvoiceSettingsView() {
   }, []);
 
   const dirty = useMemo(() => JSON.stringify(draft) !== JSON.stringify(stored), [draft, stored]);
+  useUnsavedChanges(dirty);
 
   if (!draft || !stored) {
     return (

@@ -8,6 +8,7 @@ import { cn } from "../lib/cn";
 import { CATALOG_SEGMENT_META, catalogHref, type PairedView } from "./adminNav";
 import { CATALOG_SEGMENTS, adminHref, type CatalogSegment } from "./adminTabStore";
 import type { PermissionKey } from "../../core/config/permissions";
+import { useUnsavedChanges } from "./unsavedChanges";
 
 export function AdminPageHeader({
   title,
@@ -160,6 +161,8 @@ export function AdminSaveBar({
   status?: string;
   discardDisabled?: boolean;
 }) {
+  // Registers the draft with the shell: leave-page warning and ⌘S.
+  useUnsavedChanges(dirty, { save: saveDisabled || saving ? undefined : onSave });
   if (!dirty) return null;
   return (
     <div className="sticky bottom-0 z-10 -mx-5 mt-8 border-t border-ink-100 bg-canvas/95 px-5 py-3 backdrop-blur sm:-mx-8 sm:px-8">

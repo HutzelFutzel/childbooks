@@ -29,6 +29,7 @@ import { EditorTabs } from "./products/parts";
 import { ModelChecksPanel, PreviousCheckRunNotice, checkedSaveButton } from "./models/ModelChecksPanel";
 import type { ModelCheckRun } from "../../../core/ai/modelProbe";
 import { useModelChecks } from "./models/useModelChecks";
+import { useUnsavedChanges } from "../unsavedChanges";
 
 const ACTION_COPY: Record<ImageActionId, { short: string; description: string }> = {
   anchorImage: {
@@ -128,6 +129,7 @@ export function GenerationTuningPanel() {
   }, [loadGenerationTuning]);
 
   const dirty = JSON.stringify(draft) !== JSON.stringify(generationTuning);
+  useUnsavedChanges(dirty);
   // A new quality or format is a new image call: it passes a live check before it is saved.
   const checkDraft = useMemo(() => ({ tuning: draft }), [draft]);
   // The server publishes a passing "Check & save" run itself, possibly after this

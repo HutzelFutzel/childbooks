@@ -17,6 +17,7 @@ import { useAppConfigStore } from "../../../state/appConfigStore";
 import { Button } from "../../components/Button";
 import { Field, Input } from "../../components/Input";
 import { Grid, Section, num } from "./products/parts";
+import { useUnsavedChanges } from "../unsavedChanges";
 
 const BAND_FIELDS: { key: keyof FontBand; label: string; hint: string }[] = [
   { key: "minPt", label: "Min (pt)", hint: "Smallest age-appropriate size." },
@@ -32,6 +33,7 @@ export function TypographyTab() {
 
   const [draft, setDraft] = useState<TypographyConfig>(stored);
   const [dirty, setDirty] = useState(false);
+  useUnsavedChanges(dirty);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {

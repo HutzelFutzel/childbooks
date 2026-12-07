@@ -19,6 +19,7 @@ import {
   type LegalTextVersionSummary,
 } from "../../../../core/config/legalTexts";
 import { LegalProse } from "../../../legal/LegalProse";
+import { useUnsavedChanges } from "../../unsavedChanges";
 
 interface TextsResponse {
   texts: Record<string, LegalText>;
@@ -73,6 +74,7 @@ export function LegalTextEditor({
   const [body, setBody] = useState("");
   const [format, setFormat] = useState<LegalTextFormat>("markdown");
   const [dirty, setDirty] = useState(false);
+  useUnsavedChanges(dirty);
   const [busy, setBusy] = useState<null | "save" | "remove">(null);
   const [view, setView] = useState<"edit" | "preview">("edit");
   const [archived, setArchived] = useState<LegalTextVersion | null>(null);

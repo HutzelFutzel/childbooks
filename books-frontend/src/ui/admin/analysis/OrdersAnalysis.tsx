@@ -30,6 +30,7 @@ import { Drawer } from "../../components/Drawer";
 import { Tabs } from "../../components/Tabs";
 import { useAdminBusy } from "../LoadingState";
 import { fmtDateTime, fmtDuration, fmtMoney, fmtNumber, fmtPct, fmtRelative, fmtUsd } from "./format";
+import { useUnsavedChanges } from "../unsavedChanges";
 
 const WINDOWS = [
   { id: "7", label: "Last 7d" },
@@ -1465,6 +1466,7 @@ function RecipientCorrectionForm({
     Object.entries(values).filter(([k, v]) => v !== initial[k as keyof RecipientFix]),
   ) as RecipientFix;
   const hasChanges = Object.keys(changed).length > 0;
+  useUnsavedChanges(hasChanges);
   return (
     <div className="rounded-xl bg-ink-50 p-4 ring-1 ring-ink-100">
       <p className="text-sm font-semibold text-ink-800">Correct recipient</p>

@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { usePathname, useRouter } from "next/navigation";
-import { CheckCircle2, Eye, FlaskConical, Loader2, Menu, Search, ShieldAlert } from "lucide-react";
+import { CheckCircle2, Eye, FlaskConical, Loader2, Lock, Menu, Search, ShieldAlert } from "lucide-react";
+import Link from "next/link";
 import { Skeleton } from "@/ui/components/Skeleton";
 import { Button } from "@/ui/components/Button";
 import { Drawer } from "@/ui/components/Drawer";
@@ -36,6 +37,8 @@ import { AdminPageHeader } from "./AdminPageHeader";
 import { CommandPalette } from "./CommandPalette";
 import { AdminProgressBar, LoadingState, useAdminBusy } from "./LoadingState";
 import { ConfigReady, configDocsForPage } from "./ConfigReady";
+import { AdminConfirmHost } from "./ConfirmDialog";
+import { AdminNavigationGuard } from "./AdminNavigationGuard";
 
 /** Shown while a tab's code downloads; also lights the top progress bar. */
 function TabLoader() {
@@ -329,18 +332,19 @@ export default function AdminApp() {
   const canReachLeaf = (leaf: NavLeaf) =>
     leaf.ownerOnly ? isOwnerAccess : !leaf.key || canRead(leaf.key);
 
-  useEffect(() => {
-    if (!isAdmin || !accessLoaded) return;
-    // Match the page the sidebar would highlight, including which catalog
-    // segment is open. Print books, the digital edition and Spark packs share
-    // one path, so a path-only match that skipped those entries treated every
-    // catalog visit as unreachable and sent the admin back to Control Center.
-    const current = NAV_INDEX.find((entry) => hrefIsActive(entry.href, pathname, catalogSegment));
-    if (current && canReachEntry(current)) return;
+  // A page the admin can't open says so (with a way on) instead of silently
+  // swapping to another page — that teleport was easy to mistake for a glitch.
+  const currentEntry = NAV_INDEX.find((entry) => hrefIsActive(entry.href, pathname, catalogSegment));
+  const blocked = isAdmin && accessLoaded && (!currentEntry || !canReachEntry(currentEntry));
+  const fallbackEntry = blocked ? NAV_INDEX.find(canReachEntry) : undefined;
 
-    const fallback = NAV_INDEX.find(canReachEntry);
-    if (fallback && fallback.href.split("?")[0] !== pathname) router.replace(fallback.href.split("?")[0]!);
-  }, [accessLoaded, canRead, catalogSegment, isAdmin, isOwnerAccess, me, pathname, router, viewAsUid]);
+  // The content pane starts at the top of each new page; the sidebar keeps its
+  // own scroll position because the shell is no longer rebuilt on navigation.
+  const contentRef = useRef<HTMLDivElement>(null);
+  const canonicalPath = canonicalAdminPath(pathname);
+  useEffect(() => {
+    contentRef.current?.scrollTo({ top: 0 });
+  }, [canonicalPath]);
 
   const page = resolveAdminPage(pathname, catalogSegment);
 
@@ -431,7 +435,7 @@ export default function AdminApp() {
               </div>
             </Drawer>
 
-            <div className="min-w-0 flex-1 overflow-y-auto">
+            <div ref={contentRef} className="min-w-0 flex-1 overflow-y-auto">
               <div className="mx-auto w-full max-w-7xl px-5 py-6 sm:px-8">
                 <AdminPageHeader
                   title={page.title}
@@ -460,6 +464,13 @@ export default function AdminApp() {
                   </div>
                 )}
 
+                {blocked ? (
+                  <NoAccess
+                    fallbackHref={fallbackEntry?.href}
+                    fallbackLabel={fallbackEntry?.label}
+                  />
+                ) : (
+                  <>
                 {section === "configuration" && (
                   <SectionGate permissionKey={`configuration.${configTab}`}>
                     <ConfigReady docs={configDocsForPage("configuration", configTab)}>
@@ -506,6 +517,8 @@ export default function AdminApp() {
                     </ConfigReady>
                   </SectionGate>
                 )}
+                  </>
+                )}
               </div>
             </div>
           </>
@@ -519,6 +532,32 @@ export default function AdminApp() {
       <SparksBadge walletOnly />
       <OrdersDialog open={ordersOpen} onClose={closeOrders} />
       {isAdmin && accessLoaded && <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />}
+      <AdminConfirmHost />
+      <AdminNavigationGuard />
+    </div>
+  );
+}
+
+function NoAccess({ fallbackHref, fallbackLabel }: { fallbackHref?: string; fallbackLabel?: string }) {
+  return (
+    <div className="flex flex-col items-center justify-center gap-4 py-20 text-center" role="alert">
+      <span className="flex size-12 items-center justify-center rounded-2xl bg-ink-100 text-ink-500">
+        <Lock className="size-6" />
+      </span>
+      <div>
+        <h2 className="text-lg font-semibold text-ink-900">You don&apos;t have access to this page</h2>
+        <p className="mt-1 max-w-sm text-sm text-ink-500">
+          Ask the dashboard owner to grant it under Permissions, or pick another page from the menu.
+        </p>
+      </div>
+      {fallbackHref && (
+        <Link
+          href={fallbackHref}
+          className="rounded-lg bg-white px-3 py-1.5 text-sm font-medium text-ink-700 ring-1 ring-inset ring-ink-200 hover:bg-ink-50"
+        >
+          Go to {fallbackLabel ?? "an available page"}
+        </Link>
+      )}
     </div>
   );
 }

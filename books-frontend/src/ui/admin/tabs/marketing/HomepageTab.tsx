@@ -40,6 +40,7 @@ import { Modal } from "../../../components/Modal";
 import { cn } from "../../../lib/cn";
 import { Disclosure, EditorTabs, Section, TabIntro } from "../products/parts";
 import { CustomerStoriesPanel } from "./CustomerStoriesPanel";
+import { useUnsavedChanges } from "../../unsavedChanges";
 
 function readBase64(file: File): Promise<{ base64: string; mimeType: string }> {
   return new Promise((resolve, reject) => {
@@ -620,6 +621,7 @@ function SiteTextCard({
   }
 
   const isDirty = draft.trim() !== effectiveValue.trim();
+  useUnsavedChanges(isDirty);
   const isOverridden = override !== undefined;
 
   const onSave = async () => {

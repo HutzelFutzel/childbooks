@@ -18,6 +18,7 @@ import type {
   RenderContext,
 } from "../../../../core/email/types";
 import { Grid, NumberField, Section, TextField } from "../products/parts";
+import { useUnsavedChanges } from "../../unsavedChanges";
 
 const SENDER_OPTIONS: { value: EmailSenderKey; label: string }[] = [
   { value: "default", label: "Default (noreply)" },
@@ -53,6 +54,7 @@ export function EmailTab() {
 
   const [draft, setDraft] = useState<EmailConfig>(stored);
   const [dirty, setDirty] = useState(false);
+  useUnsavedChanges(dirty);
   const [saving, setSaving] = useState(false);
   const [previewId, setPreviewId] = useState<EmailTemplateId | null>(null);
   const [testing, setTesting] = useState<EmailTemplateId | null>(null);

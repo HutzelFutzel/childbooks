@@ -26,6 +26,7 @@ import { Select } from "../../../components/Select";
 import { StarRating } from "../../../marketing/StarRating";
 import { cn } from "../../../lib/cn";
 import { Section } from "../products/parts";
+import { useUnsavedChanges } from "../../unsavedChanges";
 
 const LANGUAGE_OPTIONS = [
   { value: "", label: "Not set (can’t be translated)" },
@@ -104,6 +105,7 @@ export function CustomerStoriesPanel() {
   }, [loadCustomerStories, refreshTranslations]);
 
   const dirty = useMemo(() => saved !== null && JSON.stringify(saved) !== JSON.stringify(draft), [saved, draft]);
+  useUnsavedChanges(dirty);
 
   // While anything is queued or running, look again, quickly at first and then less
   // often (3s → 20s). No cut-off: a slow model must not leave a stale "Queued" chip.

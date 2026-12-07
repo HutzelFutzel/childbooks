@@ -31,6 +31,7 @@ import {
 } from "../../../../core/config/legal";
 import { Grid, Section, TextField } from "../products/parts";
 import { LegalTextEditor } from "./LegalTextEditor";
+import { useUnsavedChanges } from "../../unsavedChanges";
 
 const ROLE_OPTIONS: { value: string; label: string }[] = [
   { value: "", label: "None (extra document)" },
@@ -106,6 +107,7 @@ export function LegalDocsTab() {
 
   const [draft, setDraft] = useState<LegalConfig>(stored);
   const [dirty, setDirty] = useState(false);
+  useUnsavedChanges(dirty);
   const [saving, setSaving] = useState(false);
   const [notifying, setNotifying] = useState<string | null>(null);
   const [openEditor, setOpenEditor] = useState<string | null>(null);

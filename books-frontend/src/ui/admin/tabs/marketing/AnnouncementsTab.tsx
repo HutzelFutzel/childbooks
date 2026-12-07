@@ -26,6 +26,7 @@ import {
 } from "../../../../core/config/announcements";
 import { AnnouncementCard } from "../../../marketing/AnnouncementBanner";
 import { Grid, NumberField, Section, TabIntro, TextField } from "../products/parts";
+import { useUnsavedChanges } from "../../unsavedChanges";
 
 const PLACEMENT_LABELS: Record<AnnouncementPlacement, string> = {
   bar: "Bottom bar",
@@ -143,6 +144,7 @@ export function AnnouncementsTab() {
 
   const [draft, setDraft] = useState<AnnouncementsConfig>(stored);
   const [dirty, setDirty] = useState(false);
+  useUnsavedChanges(dirty);
   const [saving, setSaving] = useState(false);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   // Ticks the previews' countdowns while this tab is open.

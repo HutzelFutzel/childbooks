@@ -25,6 +25,7 @@ import { Button } from "../../components/Button";
 import { Field, Input, Textarea } from "../../components/Input";
 import { Toggle } from "../../components/Toggle";
 import { cn } from "../../lib/cn";
+import { useUnsavedChanges } from "../unsavedChanges";
 
 function readBase64(file: File): Promise<{ base64: string; mimeType: string }> {
   return new Promise((resolve, reject) => {
@@ -539,6 +540,7 @@ export function ArtStylesTab() {
     () => JSON.stringify(normalizeOrders(draft)) !== JSON.stringify(normalizeOrders(stored)),
     [draft, stored],
   );
+  useUnsavedChanges(dirty);
 
   useEffect(() => {
     if (!dirty) setDraft(stored);

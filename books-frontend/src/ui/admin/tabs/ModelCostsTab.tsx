@@ -22,6 +22,7 @@ import { useAppConfigStore } from "../../../state/appConfigStore";
 import { Button } from "../../components/Button";
 import { Field, Input } from "../../components/Input";
 import { Select } from "../../components/Select";
+import { useUnsavedChanges } from "../unsavedChanges";
 
 const PROVIDER_LABELS: Record<ProviderId, string> = { openai: "OpenAI", google: "Google" };
 
@@ -359,6 +360,7 @@ export function ModelCostsTab() {
 
   const [rows, setRows] = useState<Row[]>(() => tableToRows(stored));
   const [dirty, setDirty] = useState(false);
+  useUnsavedChanges(dirty);
   const [saving, setSaving] = useState(false);
   const [suggesting, setSuggesting] = useState<number | null>(null);
   // Suggestion notes keyed by cost key (provider:modelId) so they survive rows

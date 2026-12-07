@@ -75,6 +75,7 @@ import {
   TabIntro,
 } from "./products/parts";
 import { Chips, SwitchField } from "./campaigns/parts";
+import { useUnsavedChanges } from "../unsavedChanges";
 
 const KIND_OPTIONS = QUESTION_KINDS.map((value) => ({
   value,
@@ -112,6 +113,7 @@ export function SurveysTab() {
   const [draft, setDraft] = useState<SurveysConfig | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
+  useUnsavedChanges(dirty);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {

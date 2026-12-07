@@ -34,6 +34,7 @@ import { SectionGate } from "../AccessGate";
 import { Section, TabIntro } from "./products/parts";
 import { StoryCraftTab } from "./StoryCraftTab";
 import { cn } from "../../lib/cn";
+import { useUnsavedChanges } from "../unsavedChanges";
 
 type PaneId =
   | "basics"
@@ -801,6 +802,7 @@ export function AudienceTab() {
 
   const [draft, setDraft] = useState<AudienceConfig>(stored);
   const [dirty, setDirty] = useState(false);
+  useUnsavedChanges(dirty);
   const [saving, setSaving] = useState(false);
   const [pane, setPane] = useState<PaneId>("basics");
   const [selectedId, setSelectedId] = useState<string | null>(null);

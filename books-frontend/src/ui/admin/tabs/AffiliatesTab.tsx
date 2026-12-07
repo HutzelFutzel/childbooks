@@ -40,6 +40,7 @@ import { fmtMoney, fmtRelative } from "../analysis/format";
 import { Section, TabIntro } from "./products/parts";
 import { cn } from "../../lib/cn";
 import { useReadOnly } from "../../components/ReadOnlyContext";
+import { useUnsavedChanges } from "../unsavedChanges";
 
 function KindChecks({
   selected,
@@ -141,6 +142,8 @@ export function AffiliatesTab() {
   useEffect(() => {
     void refresh(true);
   }, [refresh]);
+
+  useUnsavedChanges(Boolean(draft && overview && JSON.stringify(draft) !== JSON.stringify(overview.config)));
 
   if (loading && !draft) {
     return (

@@ -82,6 +82,7 @@ import {
 } from "./products/parts";
 import { Chips, DateField, SwitchField } from "./campaigns/parts";
 import { useReadOnly } from "../../components/ReadOnlyContext";
+import { useUnsavedChanges } from "../unsavedChanges";
 
 const STATUS_OPTIONS = (["draft", "active", "paused", "ended"] as CouponStatus[]).map((value) => ({
   value,
@@ -163,6 +164,7 @@ export function CouponsTab() {
   const [saved, setSaved] = useState<CouponsConfig | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
+  useUnsavedChanges(dirty);
   const [saving, setSaving] = useState(false);
   const [query, setQuery] = useState("");
   const [pane, setPane] = useState("offer");

@@ -35,6 +35,7 @@ import { LayoutSchematic } from "../../design/LayoutSchematic";
 import { cn } from "../../lib/cn";
 import { Section } from "./products/parts";
 import { ImageMasksPanel } from "./ImageMasksPanel";
+import { useUnsavedChanges } from "../unsavedChanges";
 
 /** Read a File as bare base64 (no data: prefix) + its mime type. */
 function readBase64(file: File): Promise<{ base64: string; mimeType: string }> {
@@ -506,6 +507,7 @@ export function LayoutsTab() {
 
   const [draft, setDraft] = useState<LayoutsConfig>(stored);
   const [dirty, setDirty] = useState(false);
+  useUnsavedChanges(dirty);
   const [saving, setSaving] = useState(false);
 
   // Showcase images upload immediately and land in `stored`; pull them into the

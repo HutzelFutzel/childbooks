@@ -22,6 +22,7 @@ import { Input, Textarea } from "../../components/Input";
 import { Select } from "../../components/Select";
 import { Section, TabIntro } from "./products/parts";
 import { cn } from "../../lib/cn";
+import { useUnsavedChanges } from "../unsavedChanges";
 
 type ListKey = "themes" | "devices" | "settings";
 
@@ -194,6 +195,7 @@ export function StoryCraftTab({
 
   const [draft, setDraft] = useState<StoryCraftConfig>(stored);
   const [dirty, setDirty] = useState(false);
+  useUnsavedChanges(dirty);
   const [saving, setSaving] = useState(false);
   // Story Craft is editable before a band is offered to customers. Do not use
   // enabledAudienceProfiles here: newly-created bands start hidden by design.

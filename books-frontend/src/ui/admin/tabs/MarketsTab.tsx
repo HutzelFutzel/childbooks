@@ -44,6 +44,7 @@ import { MarketOnboardingPanel } from "./markets/MarketOnboardingPanel";
 import { ShippingPolicySection } from "./markets/ShippingPolicySection";
 import { EditorTabs, OverflowItem, OverflowMenu, Section, TabIntro } from "./products/parts";
 import { AdminSaveBar } from "../AdminPageHeader";
+import { useUnsavedChanges } from "../unsavedChanges";
 
 type Filter = "all" | "enabled" | "available" | "mismatch";
 type Panel = "countries" | "shipping" | "formats";
@@ -148,6 +149,7 @@ export function MarketsTab() {
     () => JSON.stringify(normalizeForCompare(config)) !== JSON.stringify(normalizeForCompare(stored)),
     [config, stored],
   );
+  useUnsavedChanges(dirty);
 
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();

@@ -41,6 +41,7 @@ import { Select } from "../../../components/Select";
 import { Tabs } from "../../../components/Tabs";
 import { ClickBreakdown } from "../../analysis/ClickBreakdown";
 import { fmtDayKey, fmtNumber } from "../../analysis/format";
+import { useUnsavedChanges } from "../../unsavedChanges";
 
 const TOOLTIP_STYLE: React.CSSProperties = {
   borderRadius: 12,
@@ -279,6 +280,7 @@ export function ChannelsDialog({
         : null;
   const used = (cid: string) => links.filter((l) => l.channel === cid).length;
   const dirty = JSON.stringify(list) !== JSON.stringify(channels);
+  useUnsavedChanges(dirty);
 
   const add = () => {
     if (!name.trim() || idProblem) return;

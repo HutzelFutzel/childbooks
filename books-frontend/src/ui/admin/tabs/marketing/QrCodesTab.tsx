@@ -42,6 +42,7 @@ import { Button } from "../../../components/Button";
 import { Field, Input } from "../../../components/Input";
 import { Toggle } from "../../../components/Toggle";
 import { Disclosure, Grid, NumberField, Section, TabIntro, TextField, fileToBase64 } from "../products/parts";
+import { useUnsavedChanges } from "../../unsavedChanges";
 
 /** Every brand-image slot a logo can be copied from, in the same order the
  *  Branding tab lists them. */
@@ -424,6 +425,7 @@ function QrCodeCard({
   // new) starts dirty, so "Save changes" is enabled without the admin having
   // to touch a field first — otherwise a continued edit could look saved.
   const [dirty, setDirty] = useState(() => isNew || JSON.stringify(draft) !== JSON.stringify(freshDraft));
+  useUnsavedChanges(dirty);
   // Collapsed to a compact summary row once there's nothing pending — a
   // library of a dozen codes shouldn't each take a screen's worth of space.
   // Mid-edit (including a just-restored unsaved draft) starts expanded.

@@ -46,6 +46,7 @@ import { GuideTryPanel } from "./guide/GuideTryPanel";
 import { GuideStoryPanel } from "./guide/GuideStoryPanel";
 import { GuideWordingPanel } from "./guide/GuideWordingPanel";
 import { Section, TabIntro } from "./products/parts";
+import { useUnsavedChanges } from "../unsavedChanges";
 
 /** A 0–1 confidence as the percentage an admin is actually thinking in. */
 function percent(value: number): string {
@@ -195,6 +196,7 @@ export function GuideTab() {
 
   const [draft, setDraft] = useState<GuideConfig>(stored);
   const [dirty, setDirty] = useState(false);
+  useUnsavedChanges(dirty);
   const [saving, setSaving] = useState(false);
   const [panel, setPanel] = useState<PanelId>("facts");
 

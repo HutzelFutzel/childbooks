@@ -56,6 +56,7 @@ import { CampaignImpactPanel, CampaignSimulatorPanel } from "./campaigns/Campaig
 import { HeldPayoutsPanel } from "./campaigns/HeldPayoutsPanel";
 import { DateField, SwitchField } from "./campaigns/parts";
 import { useReadOnly } from "../../components/ReadOnlyContext";
+import { useUnsavedChanges } from "../unsavedChanges";
 
 const STATUS_OPTIONS = (["draft", "active", "paused", "ended"] as CampaignStatus[]).map((value) => ({
   value,
@@ -77,6 +78,7 @@ export function CampaignsTab() {
   const [draft, setDraft] = useState<CampaignsConfig | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
+  useUnsavedChanges(dirty);
   const [saving, setSaving] = useState(false);
   const [products, setProducts] = useState<ProductDefinition[]>([]);
 

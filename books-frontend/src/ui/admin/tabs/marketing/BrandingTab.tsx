@@ -42,6 +42,7 @@ import {
   ScoutPeekingLedgeSvg,
 } from "../../../marketing/FooterMascots";
 import { EditorTabs, Section, TextField } from "../products/parts";
+import { useUnsavedChanges } from "../../unsavedChanges";
 
 /** Read a File as bare base64 (no data: prefix) + its mime type. */
 function readBase64(file: File): Promise<{ base64: string; mimeType: string }> {
@@ -302,6 +303,7 @@ export function BrandingTab() {
   const [tagline, setTagline] = useState(branding.tagline);
   const [colors, setColors] = useState<BrandColors>(branding.colors);
   const [dirty, setDirty] = useState(false);
+  useUnsavedChanges(dirty);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -1269,6 +1271,7 @@ function BackCoverLogoSection({
   const sizeCm = branding.backCoverLogoSizeCm ?? DEFAULT_BACK_COVER_LOGO_SIZE_CM;
   const [value, setValue] = useState(String(sizeCm));
   const [dirty, setDirty] = useState(false);
+  useUnsavedChanges(dirty);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {

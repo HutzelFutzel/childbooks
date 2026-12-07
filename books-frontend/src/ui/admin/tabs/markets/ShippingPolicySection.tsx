@@ -37,6 +37,7 @@ import {
 import type { ShippingPreview } from "../../../../core/config/shippingPreview";
 import { useAppConfigStore } from "../../../../state/appConfigStore";
 import { Section } from "../products/parts";
+import { useUnsavedChanges } from "../../unsavedChanges";
 
 const MODES: { value: ShippingPricingMode; label: string; hint: string }[] = [
   {
@@ -83,6 +84,7 @@ export function ShippingPolicySection({ loading }: { loading: boolean }) {
     () => JSON.stringify(comparable(config)) !== JSON.stringify(comparable(stored)),
     [config, stored],
   );
+  useUnsavedChanges(dirty);
 
   // Any edit invalidates the diff. Leaving a stale one on screen would be worse
   // than showing none: it describes a policy that is no longer the one the save

@@ -15,6 +15,7 @@ import {
   type CookieConfig,
 } from "../../../../core/config/cookieConfig";
 import { Section, TextField } from "../products/parts";
+import { useUnsavedChanges } from "../../unsavedChanges";
 
 const CATEGORY_FIELD_LABELS: Record<CookieCategory, string> = {
   necessary: "Strictly necessary (always on)",
@@ -50,6 +51,7 @@ export function CookieConsentTab() {
 
   const [draft, setDraft] = useState<CookieConfig>(stored);
   const [dirty, setDirty] = useState(false);
+  useUnsavedChanges(dirty);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {

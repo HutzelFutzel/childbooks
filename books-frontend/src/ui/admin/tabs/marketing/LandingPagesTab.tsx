@@ -51,6 +51,7 @@ import type { BlogStatsListItem } from "../../../../core/config/blogStats";
 import { LandingPageTemplate } from "../../../landing/LandingPageTemplate";
 import { BlogStatsPanel } from "./BlogStatsPanel";
 import { Disclosure, Grid, Section } from "../products/parts";
+import { useUnsavedChanges } from "../../unsavedChanges";
 
 /** Below this view count, CTA rate is too noisy to compare — shown as "—". */
 const MIN_VIEWS_FOR_RATE = 30;
@@ -574,6 +575,7 @@ function PageEditor({
     target.originalId ? target.page.status : "draft",
   );
   const [dirty, setDirty] = useState(false);
+  useUnsavedChanges(dirty);
   const [changed, setChanged] = useState(false);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);

@@ -52,6 +52,7 @@ import { impactBlocks, referralImpact } from "../../../core/config/referralImpac
 import type { DiscountItemType } from "../../../core/config/discountImpact";
 import type { ProductDefinition } from "../../../core/config/products";
 import { Grid, ImpactNote, NumberField, Section, TabIntro, fmtMoney } from "./products/parts";
+import { useUnsavedChanges } from "../unsavedChanges";
 
 const KIND_OPTIONS: { value: RewardKind | "none"; label: string }[] = [
   { value: "none", label: "Nothing" },
@@ -125,6 +126,7 @@ export function ReferralsTab() {
 
   const [draft, setDraft] = useState<ReferralConfig>(stored);
   const [dirty, setDirty] = useState(false);
+  useUnsavedChanges(dirty);
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
   const [products, setProducts] = useState<ProductDefinition[]>([]);

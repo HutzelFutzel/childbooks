@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -26,6 +26,31 @@ import type { CatalogSegment } from "./adminTabStore";
 import { useAdminBusy } from "./LoadingState";
 
 const STORAGE_KEY = "admin.sidebar.openDomains.v2";
+
+/**
+ * The href the admin just clicked, while its page loads. Only one item is ever
+ * highlighted: the pending one, otherwise the current page.
+ */
+const PendingContext = createContext<{ pendingHref: string | null; setPendingHref: (href: string | null) => void }>({
+  pendingHref: null,
+  setPendingHref: () => {},
+});
+
+/**
+ * Scroll `el` into view inside its nearest scrollable ancestor only. The
+ * browser's `scrollIntoView` also scrolls every `overflow: hidden` ancestor,
+ * which shifted the whole admin frame.
+ */
+export function revealWithin(el: HTMLElement | null) {
+  if (!el) return;
+  let parent = el.parentElement;
+  while (parent && !/(auto|scroll)/.test(getComputedStyle(parent).overflowY)) parent = parent.parentElement;
+  if (!parent) return;
+  const box = parent.getBoundingClientRect();
+  const item = el.getBoundingClientRect();
+  if (item.top < box.top) parent.scrollTop -= box.top - item.top + 8;
+  else if (item.bottom > box.bottom) parent.scrollTop += item.bottom - box.bottom + 8;
+}
 
 function filterTreeByQuery(nodes: NavNode[], query: string, parentMatched = false): NavNode[] {
   const q = query.trim().toLowerCase();
@@ -65,6 +90,9 @@ export function AdminSidebarNav({
 }) {
   const reachable = useMemo(() => filterNavTree(tree, canReach), [tree, canReach]);
   const [filterQuery, setFilterQuery] = useState("");
+  const [pendingHref, setPendingHref] = useState<string | null>(null);
+  useEffect(() => setPendingHref(null), [pathname, catalogSegment]);
+  const pendingValue = useMemo(() => ({ pendingHref, setPendingHref }), [pendingHref]);
 
   const topGroupIds = useMemo(
     () =>
@@ -134,6 +162,7 @@ export function AdminSidebarNav({
   const domainGroups = visible.filter((n): n is NavGroup => n.kind === "group");
 
   return (
+    <PendingContext.Provider value={pendingValue}>
     <div className="space-y-4">
       {/* Search & Command Palette Bar */}
       <div className="space-y-1.5">
@@ -245,6 +274,7 @@ export function AdminSidebarNav({
         </div>
       )}
     </div>
+    </PendingContext.Provider>
   );
 }
 
@@ -388,15 +418,25 @@ function SidebarLeaf({
   onNavigate?: () => void;
   prominent?: boolean;
 }) {
-  const active = hrefIsActive(leaf.href, pathname, catalogSegment);
+  const isCurrent = hrefIsActive(leaf.href, pathname, catalogSegment);
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
+  const { pendingHref, setPendingHref } = useContext(PendingContext);
   // Light the top progress bar too — the spinner on this one row is easy to miss.
   useAdminBusy(isPending);
+  const highlighted = pendingHref ? pendingHref === leaf.href : isCurrent;
+  const active = isCurrent;
+  const ref = useRef<HTMLAnchorElement>(null);
+  // Keep the current page visible in the sidebar, e.g. after jumping with ⌘K.
+  useEffect(() => {
+    if (isCurrent) revealWithin(ref.current);
+  }, [isCurrent]);
 
   return (
     <Link
+      ref={ref}
       href={leaf.href}
+      scroll={false}
       aria-current={active ? "page" : undefined}
       aria-busy={isPending}
       title={leaf.description}
@@ -404,14 +444,15 @@ function SidebarLeaf({
         onNavigate?.();
         if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0 || active) return;
         e.preventDefault();
+        setPendingHref(leaf.href);
         startTransition(() => {
-          router.push(leaf.href);
+          router.push(leaf.href, { scroll: false });
         });
       }}
       className={cn(
         "group flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs transition-colors",
         prominent ? "py-2 text-sm font-semibold" : "font-medium",
-        active || isPending
+        highlighted
           ? "bg-brand-50/90 text-brand-900 ring-1 ring-inset ring-brand-200/70"
           : prominent
             ? "bg-ink-50/70 text-ink-800 hover:bg-ink-100/80 hover:text-ink-900"
@@ -422,7 +463,7 @@ function SidebarLeaf({
         <span
           className={cn(
             "shrink-0 transition-colors",
-            active || isPending
+            highlighted
               ? "text-brand-600"
               : "text-ink-400 group-hover:text-ink-600",
           )}

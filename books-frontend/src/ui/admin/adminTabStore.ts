@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { guardedPush } from "./AdminNavigationGuard";
 
 /** Top-level admin sections (rendered as the left sidebar). */
 export type AdminSection =
@@ -395,7 +396,8 @@ export function useAdminTab<T>(selector: (state: AdminNavState) => T): T {
     const route = routeState(pathname);
     const rawSegment = searchParams.get("segment");
     const catalogSegment: CatalogSegment = parseCatalogSegment(rawSegment);
-    const push = (href: string) => router.push(href);
+    // Cross-links ask before dropping an unsaved draft, like every other way out.
+    const push = (href: string) => void guardedPush(router, href);
 
     return {
       ...route,

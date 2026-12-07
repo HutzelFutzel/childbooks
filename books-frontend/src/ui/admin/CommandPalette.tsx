@@ -12,6 +12,7 @@ import { Search } from "lucide-react";
 import { Modal } from "../components/Modal";
 import { MODE_BADGE_META, NAV_INDEX, type NavEntry } from "./adminNav";
 import { useAdminAccess } from "../../state/adminAccessStore";
+import { guardedPush } from "./AdminNavigationGuard";
 
 export function CommandPalette({
   open,
@@ -63,8 +64,8 @@ export function CommandPalette({
   }, [results.length]);
 
   const select = (entry: NavEntry) => {
-    router.push(entry.href);
     onOpenChange(false);
+    void guardedPush(router, entry.href);
   };
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {

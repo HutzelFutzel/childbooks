@@ -14,6 +14,7 @@ import { AdminSaveBar } from "../AdminPageHeader";
 import { maxTargetMargin } from "../../../core/config/targetMargin";
 import { BINDINGS, type Binding } from "../../../core/fulfillment/types";
 import { bindingNoun } from "../../../core/fulfillment/lulu/products";
+import { useUnsavedChanges } from "../unsavedChanges";
 
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -31,6 +32,7 @@ export function FinancialTab() {
 
   const [draft, setDraft] = useState<PricingSettings>(stored);
   const [dirty, setDirty] = useState(false);
+  useUnsavedChanges(dirty);
   const [saving, setSaving] = useState(false);
   const [newCurrency, setNewCurrency] = useState("");
 

@@ -38,6 +38,7 @@ import {
 } from "../../typography/fonts";
 import { cn } from "../../lib/cn";
 import { TabIntro } from "./products/parts";
+import { useUnsavedChanges } from "../unsavedChanges";
 
 type FilterStatus = "all" | "offered" | "disabled" | "extended-latin";
 
@@ -46,6 +47,7 @@ export function BookLanguagesTab() {
   const save = useAppConfigStore((state) => state.saveBookLanguages);
   const [draft, setDraft] = useState<BookLanguagesConfig>(stored);
   const [dirty, setDirty] = useState(false);
+  useUnsavedChanges(dirty);
   const [saving, setSaving] = useState(false);
   const [openId, setOpenId] = useState<string>("en-US");
   const [searchQuery, setSearchQuery] = useState("");

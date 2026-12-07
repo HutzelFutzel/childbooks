@@ -9,6 +9,7 @@ import { getFirebaseApp } from "../../../lib/firebase";
 import { Button } from "../../components/Button";
 import { Select } from "../../components/Select";
 import { CardBody, CardHeader, CardTitle } from "../../components/Card";
+import { useUnsavedChanges } from "../unsavedChanges";
 
 const REFRESH_OPTIONS = [
   { value: "0", label: "Off" },
@@ -139,6 +140,7 @@ function InfraCostSettingsBlock() {
   const tableValue = table ?? settings.infra.bigQueryTable ?? "";
   const budgetValue = budget ?? (settings.infra.monthlyBudgetUsd?.toString() ?? "");
   const dirty = table !== null || budget !== null;
+  useUnsavedChanges(dirty);
   const configured = Boolean(settings.infra.bigQueryTable) || Boolean(settings.infra.monthlyBudgetUsd);
   const showGuide = !configured || guideOpen;
 

@@ -13,6 +13,7 @@ import {
   type SlackChannel,
 } from "../../../../core/notify/registry";
 import { Section } from "../products/parts";
+import { useUnsavedChanges } from "../../unsavedChanges";
 
 const CHANNEL_LABEL: Record<SlackChannel, string> = {
   growth: "#growth",
@@ -35,6 +36,7 @@ export function SlackTab() {
 
   const [draft, setDraft] = useState<SlackConfig>(stored);
   const [dirty, setDirty] = useState(false);
+  useUnsavedChanges(dirty);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState<SlackChannel | null>(null);
 
