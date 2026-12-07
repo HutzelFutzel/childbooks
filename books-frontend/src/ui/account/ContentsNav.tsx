@@ -30,13 +30,20 @@ export function ContentsNav({ items, active }: { items: ContentsItem[]; active: 
   const glide = useRef<{ x: gsap.QuickToFunc; y: gsap.QuickToFunc; width: gsap.QuickToFunc } | null>(null);
   const shown = useRef(false);
 
-  // Labels sit directly in the (positioned) nav's layout, so offsets measure
-  // from the nav itself; transforms from the intro never skew the mark.
-  const measure = (label: HTMLElement) => ({
-    x: label.offsetLeft,
-    y: label.offsetTop + label.offsetHeight - 3,
-    width: label.offsetWidth,
-  });
+  // Added up to the nav rather than read off the label alone: the account's
+  // opening animation leaves a transform on each entry, which makes the entry
+  // the label's offset parent. Offsets also ignore transforms still running.
+  const measure = (label: HTMLElement) => {
+    let x = 0;
+    let y = 0;
+    let el: HTMLElement | null = label;
+    while (el && el !== navRef.current) {
+      x += el.offsetLeft;
+      y += el.offsetTop;
+      el = el.offsetParent as HTMLElement | null;
+    }
+    return { x, y: y + label.offsetHeight - 3, width: label.offsetWidth };
+  };
 
   // Keep the mark glued to its word when fonts load or the column reflows.
   useGSAP(
