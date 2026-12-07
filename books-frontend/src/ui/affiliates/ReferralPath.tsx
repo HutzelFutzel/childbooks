@@ -148,7 +148,7 @@ export function ReferralPath({
       {/* The inked line + Hugo (decoration only) */}
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-y-0 left-0 lg:left-1/2 lg:-translate-x-1/2"
+        className="pointer-events-none absolute inset-y-0 left-0 lg:left-[calc(50%-48px)]"
         style={{ width }}
       >
         {box && (
@@ -163,7 +163,7 @@ export function ReferralPath({
             />
           </svg>
         )}
-        <div data-hugo className="absolute left-0 top-0 size-14 lg:size-[4.5rem]">
+        <div data-hugo className="absolute left-0 top-0 z-20 size-14 lg:size-[4.5rem]">
           {riderUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
