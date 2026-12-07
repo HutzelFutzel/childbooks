@@ -708,6 +708,7 @@ const ROUTE_RULES: RouteRule[] = [
   // Legal.
   { test: /^\/admin\/config\/legal$/, gate: key("legal.documents") },
   { test: /^\/admin\/legal\/notify$/, gate: key("legal.documents", "write") },
+  { test: /^\/admin\/legal\/texts\/[^/]+(\/|$)/, gate: key("legal.documents") },
   { test: /^\/admin\/config\/cookies$/, gate: key("legal.cookies") },
 ];
 

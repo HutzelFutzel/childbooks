@@ -86,6 +86,12 @@ jobs:
       - name: Check coupon invariants
         run: yarn check:coupons
 
+      # Legal documents: older stored configs keep working, nothing is linked
+      # before it has a text or URL, EU/US documents stay behind their market
+      # switch, and visitors get the right language of each text.
+      - name: Check legal invariants
+        run: yarn check:legal
+
       # Secrets: nothing reads one around the runtime store, every registered
       # secret reaches the header/URL/signature it's for, no status, log or audit
       # line carries a value, and the admin API refuses every unsafe write.

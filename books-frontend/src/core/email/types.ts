@@ -24,6 +24,8 @@ export const EMAIL_TEMPLATE_IDS = [
   "order_shipped",
   "order_failed",
   "order_cancelled",
+  "ebook_purchase_confirmation",
+  "contract_declaration_received",
   "subscription_started",
   "subscription_cancelled",
   "sparks_purchased",
@@ -44,6 +46,7 @@ export const EMAIL_TEMPLATE_IDS = [
   "affiliate_application_ack",
   "policy_update",
   "admin_invite",
+  "password_reset",
 ] as const;
 
 export type EmailTemplateId = (typeof EMAIL_TEMPLATE_IDS)[number];
@@ -119,7 +122,51 @@ export interface RenderedEmail {
  */
 export interface EmailTemplateVarsMap {
   welcome: { name?: string; verifyUrl?: string };
-  order_confirmation: { name?: string; orderRef: string; itemLabel: string; orderUrl?: string };
+  /**
+   * `withdrawalExcluded`: say that the personalised book is excluded from the
+   * right of withdrawal (§ 312g(2) no. 1 BGB), linking `withdrawalUrl` when set.
+   */
+  order_confirmation: {
+    name?: string;
+    orderRef: string;
+    itemLabel: string;
+    orderUrl?: string;
+    withdrawalExcluded?: boolean;
+    withdrawalUrl?: string;
+  };
+  /**
+   * The contract confirmation for an ebook (§ 312f(3) BGB). `waiverAt` is the
+   * formatted time the buyer gave the § 356(5) BGB consent, when they did; the
+   * email then restates it, which the right of withdrawal ending depends on.
+   */
+  ebook_purchase_confirmation: {
+    name?: string;
+    title: string;
+    amount: string;
+    paymentRef: string;
+    downloadsUrl?: string;
+    waiverAt?: string;
+    waiverTextVersion?: string;
+    withdrawalUrl?: string;
+  };
+  /**
+   * Receipt for a cancellation (§ 312k(4) BGB) or withdrawal (§ 356a BGB)
+   * declaration: its content, and the date and time it was received.
+   */
+  contract_declaration_received: {
+    name?: string;
+    type: "cancel" | "withdraw";
+    ref: string;
+    receivedAt: string;
+    contract: string;
+    /** Cancellation only. */
+    mode?: "ordinary" | "extraordinary";
+    reason?: string;
+    /** "At the earliest possible date", or a formatted date. */
+    endDate?: string;
+    /** When the cancellation takes effect, when already known (e.g. the period end). */
+    effectiveOn?: string;
+  };
   order_shipped: { name?: string; orderRef: string; carrier?: string; trackingUrl?: string };
   /** `fix` names the detail the printer refused ("phone number") when only the customer can correct it. */
   order_failed: { name?: string; orderRef: string; fix?: string };
@@ -269,6 +316,13 @@ export interface EmailTemplateVarsMap {
    * actually see afterward).
    */
   admin_invite: { inviterName?: string; setPasswordUrl: string };
+  /**
+   * "Forgot password?" from the sign-in dialog. Carries a link to our own
+   * reset page (`/reset-password`), built from a Firebase password-reset
+   * action code generated server-side — so the whole flow stays on-brand
+   * instead of landing on Firebase's generic hosted page.
+   */
+  password_reset: { name?: string; resetUrl: string };
 }
 
 export type EmailTemplateVars<Id extends EmailTemplateId> = EmailTemplateVarsMap[Id];

@@ -19,7 +19,7 @@
 import { getFirestore, FieldValue } from "firebase-admin/firestore";
 import { ensureAdmin } from "./storage";
 import { publicUrlForPath } from "./assets";
-import { sendEbookPurchasedEmail } from "./email/triggers";
+import { sendEbookPurchaseEmail } from "./email/triggers";
 import {
   getAdminPayment,
   hasPaidPrintOrder,
@@ -225,7 +225,9 @@ export async function announcePaidEbook(paymentId: string): Promise<void> {
   try {
     const payment = await getAdminPayment(paymentId);
     if (!payment || payment.kind !== "ebook" || !payment.ebook?.projectId) return;
-    await sendEbookPurchasedEmail({ uid: payment.ownerUid, title: payment.ebook.title ?? "", paymentId });
+    // One email per purchase: the contract confirmation on a durable medium (§ 312f(3) BGB),
+    // restating any § 356(5) consent, with the download link. Deduped per payment.
+    await sendEbookPurchaseEmail({ paymentId });
   } catch (err) {
     console.warn("[ebooks] purchase email failed", paymentId, err);
   }

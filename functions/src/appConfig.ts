@@ -200,6 +200,10 @@ import {
   type LegalConfig,
 } from "../../books-frontend/src/core/config/legal";
 import {
+  LEGAL_TEXTS_COLLECTION,
+  normalizeLegalTextsDoc,
+} from "../../books-frontend/src/core/config/legalTexts";
+import {
   cookieConfigSchema,
   createDefaultCookieConfig,
   normalizeCookieConfig,
@@ -609,11 +613,59 @@ export function defaultLegalConfig(): LegalConfig {
   return createDefaultLegalConfig();
 }
 
+/**
+ * Fill each link's server-owned `localesWithText` from the pasted texts
+ * (`legalTexts/{id}`), so "is this document published?" can never drift from
+ * what is actually stored — whatever the admin client sent.
+ */
+async function withTextLocales(
+  config: LegalConfig,
+  read: (refs: FirebaseFirestore.DocumentReference[]) => Promise<FirebaseFirestore.DocumentSnapshot[]>,
+): Promise<LegalConfig> {
+  if (config.links.length === 0) return config;
+  const db = getFirestore();
+  const snaps = await read(config.links.map((l) => db.collection(LEGAL_TEXTS_COLLECTION).doc(l.id)));
+  const byId = new Map(
+    snaps.map((s) => [s.id, Object.keys(normalizeLegalTextsDoc(s.id, s.exists ? s.data() : undefined).texts)]),
+  );
+  return {
+    ...config,
+    links: config.links.map((l) => ({ ...l, localesWithText: byId.get(l.id) ?? [] })),
+  };
+}
+
 /** Validate + persist the legal documents config (world-readable appConfig doc). */
 export async function saveLegalConfig(input: unknown): Promise<LegalConfig> {
   const parsed = legalConfigSchema.parse(input);
-  const normalized = normalizeLegalConfig({ ...parsed, updatedAt: Date.now() });
-  await writeDoc(LEGAL_DOC, normalized);
+  ensureAdmin();
+  const db = getFirestore();
+  const normalized = await db.runTransaction(async (tx) => {
+    const next = await withTextLocales(
+      normalizeLegalConfig({ ...parsed, updatedAt: Date.now() }),
+      (refs) => tx.getAll(...refs),
+    );
+    tx.set(db.doc(LEGAL_DOC), next);
+    return next;
+  });
+  cache.delete(LEGAL_DOC);
+  return normalized;
+}
+
+/**
+ * Re-derive every link's `localesWithText` after a text was saved or removed
+ * (the text routes write `legalTexts/*`, this keeps `appConfig/legal` in step).
+ */
+export async function refreshLegalTextLocales(): Promise<LegalConfig> {
+  ensureAdmin();
+  const db = getFirestore();
+  const normalized = await db.runTransaction(async (tx) => {
+    const snap = await tx.get(db.doc(LEGAL_DOC));
+    const stored = normalizeLegalConfig(snap.exists ? snap.data() : undefined);
+    const next = await withTextLocales(stored, (refs) => tx.getAll(...refs));
+    tx.set(db.doc(LEGAL_DOC), { ...next, updatedAt: Date.now() });
+    return next;
+  });
+  cache.delete(LEGAL_DOC);
   return normalized;
 }
 

@@ -34,6 +34,7 @@ import { Button } from "../components/Button";
 import { Modal } from "../components/Modal";
 import { Tabs } from "../components/Tabs";
 import { cn } from "../lib/cn";
+import { OtherContractsLink, WithdrawalControl } from "./WithdrawalControl";
 
 const STAGE = STAGE_STATUS;
 
@@ -143,6 +144,7 @@ export function OrdersContent() {
           ))}
         </div>
       )}
+      <OtherContractsLink />
     </>
   );
 }
@@ -242,6 +244,8 @@ function PaymentCard({ payment }: { payment: UserPaymentRecord }) {
       )}
 
       {reorderError && <p className="mt-2 text-xs text-danger-600">{reorderError}</p>}
+
+      <WithdrawalControl payment={payment} />
 
       {(hasInvoiceDocument(payment) || canReorder) && (
         <div className="mt-3 flex flex-wrap items-center gap-2">

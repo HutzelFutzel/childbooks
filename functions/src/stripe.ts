@@ -51,7 +51,15 @@ import { canPlaceTestOrders } from "./permissions";
 import { getProductsConfig } from "./products";
 import { capabilityForProduct, getMarketRegistry } from "./markets";
 import { getShippingSettings } from "./shipping";
-import { getPricingSettings } from "./appConfig";
+import { getLegalConfig, getPricingSettings } from "./appConfig";
+import { countryFromSignals } from "./geo";
+import { legalLinkByRole } from "../../books-frontend/src/core/config/legal";
+import {
+  digitalWaiverInputSchema,
+  digitalWaiverMetadata,
+  euConsumerRulesApply,
+  type DigitalWaiverConsent,
+} from "../../books-frontend/src/core/config/consumerLaw";
 import {
   currencyForMarket,
   isIsoCountry,
@@ -3335,6 +3343,8 @@ export function registerStripeUserRoutes(app: Express): void {
         quoteId?: string;
         /** The code that quote applied (or, with no quote, one the customer typed). Never trusted. */
         couponCode?: string;
+        /** § 356(5) BGB consent to delivery before the withdrawal period ends. */
+        digitalWaiver?: unknown;
       };
       if (!body.projectId || !(body.pdfBase64 || body.fingerprint)) {
         clientError(res, "Missing ebook details.");
@@ -3383,6 +3393,41 @@ export function registerStripeUserRoutes(app: Express): void {
         perks: ebookPerkEntries(quote.memberOffMinor, quote.bundlePct, quote.planName),
       };
       let digital: DigitalQuoteRecord | null = null;
+      // § 356(5) BGB: an EU consumer keeps the right of withdrawal for digital
+      // content unless they expressly agreed to delivery before the period ends
+      // and acknowledged losing it. Required up front for EU buyers (EU mode,
+      // or a buyer located in the EEA), and recorded whenever it was given.
+      let digitalWaiver: DigitalWaiverConsent | null = null;
+      if (payable) {
+        const legal = await getLegalConfig();
+        const geo = countryFromSignals({ headers: req.headers });
+        const waiverRequired = euConsumerRulesApply({
+          euMode: legal.euMode,
+          country: geo.source === "header" ? geo.country : null,
+        });
+        const waiver = digitalWaiverInputSchema.safeParse(body.digitalWaiver);
+        if (waiverRequired && !waiver.success) {
+          res.status(400).json({
+            error: {
+              message:
+                "Please confirm that the ebook may be delivered right away, and that you then lose your right of withdrawal.",
+              code: "waiver_required",
+            },
+          });
+          return;
+        }
+        if (waiver.success) {
+          const withdrawalDoc = legalLinkByRole(legal, "withdrawal");
+          digitalWaiver = {
+            accepted: true,
+            acceptedAt: Date.now(),
+            textVersion: waiver.data.textVersion,
+            locale: waiver.data.locale,
+            withdrawalDocId: withdrawalDoc?.id ?? null,
+            withdrawalDocVersion: withdrawalDoc?.version ?? null,
+          };
+        }
+      }
       if (payable) {
         const resolved = await resolveDigitalQuote(purchase, body.quoteId, body.couponCode ?? null);
         if (!resolved.ok) {
@@ -3504,16 +3549,37 @@ export function registerStripeUserRoutes(app: Express): void {
             },
           ],
           client_reference_id: paymentId,
-          metadata: { paymentId, uid, kind: "ebook", quoteId: digital.id },
+          metadata: {
+            paymentId,
+            uid,
+            kind: "ebook",
+            quoteId: digital.id,
+            ...(digitalWaiver ? digitalWaiverMetadata(digitalWaiver) : {}),
+          },
           payment_intent_data: {
             metadata: {
               paymentId,
               uid,
               kind: "ebook",
               quoteId: digital.id,
+              ...(digitalWaiver ? digitalWaiverMetadata(digitalWaiver) : {}),
               ...(await affiliateChargeMetadata(uid, "ebook")),
             },
           },
+          // Restate the consent next to Stripe's pay button, where the
+          // contract is actually concluded.
+          ...(digitalWaiver
+            ? {
+                custom_text: {
+                  submit: {
+                    message:
+                      digitalWaiver.locale === "de"
+                        ? "Du hast zugestimmt, dass die Bereitstellung des E-Books sofort beginnt. Damit erlischt dein Widerrufsrecht mit Beginn der Bereitstellung."
+                        : "You agreed that delivery of the ebook starts right away, and that your right of withdrawal ends once delivery has begun.",
+                  },
+                },
+              }
+            : {}),
           success_url: `${appBaseUrl()}/studio/${encodeURIComponent(body.projectId)}/order?ebook=success&payment=${paymentId}&project=${encodeURIComponent(body.projectId)}`,
           cancel_url: `${appBaseUrl()}/studio/${encodeURIComponent(body.projectId)}/order?ebook=cancel`,
         });
@@ -3539,6 +3605,7 @@ export function registerStripeUserRoutes(app: Express): void {
           stripeSessionId: session.id,
           stripeCustomerId: customerId,
           ebook,
+          digitalWaiver,
           ...checkoutDevice(req),
           quote: digitalQuoteRecordMeta(digital, hasTax),
           items: [

@@ -95,6 +95,31 @@ async function currentIdToken(forceRefresh = false): Promise<string | null> {
  * no side effects.
  */
 
+/**
+ * Who a rejected ID token belonged to, read from its (unverified) payload.
+ * Only used to pick the recovery path; the backend already made the security
+ * decision. Reading the token rather than `auth.currentUser` matters: by the
+ * time a 401 comes back the user may have signed in or out, and a guest's
+ * stale request must not open "your session ended" over a fresh real account
+ * (nor a real account's be "fixed" by minting a guest).
+ */
+function tokenIdentity(token: string | null): { uid: string; anonymous: boolean } | null {
+  if (!token) return null;
+  try {
+    const part = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    const payload = JSON.parse(atob(part.padEnd(part.length + ((4 - (part.length % 4)) % 4), "="))) as {
+      user_id?: string;
+      sub?: string;
+      firebase?: { sign_in_provider?: string };
+    };
+    const uid = payload.user_id ?? payload.sub;
+    if (!uid) return null;
+    return { uid, anonymous: payload.firebase?.sign_in_provider === "anonymous" };
+  } catch {
+    return null;
+  }
+}
+
 /** `error.code` values from `functions/src/auth.ts` that mean "this session is dead". */
 const DEAD_SESSION_CODES = new Set(["session_revoked", "account_disabled", "session_invalid"]);
 
@@ -217,9 +242,11 @@ async function recoverFromUnauthorized(
     return last.res.status === 401 ? null : last.res;
   };
 
-  // Who sent the rejected token — read before any rung below can swap the user.
+  // Who sent the rejected token: from the token itself, not whoever is signed
+  // in now. Fall back to the current user only for a token we can't read.
+  const sender = tokenIdentity(first.token);
   const user = getFirebaseAuth().currentUser;
-  const wasRealAccount = Boolean(user && !user.isAnonymous);
+  const wasRealAccount = sender ? !sender.anonymous : Boolean(user && !user.isAnonymous);
   let code = await authFailureCode(first.res);
 
   // Rung 1 — stale credentials.
@@ -258,6 +285,11 @@ async function recoverFromUnauthorized(
   // abandons the guest's uid, and analytics isn't worth that. The guest's next
   // real action re-mints it.
   if (opts.background && !wasRealAccount) return last.res;
+  // The account that was rejected is no longer the one signed in (they signed
+  // in, out, or switched while this request was in flight). Its session ending
+  // is not news to anyone: don't open a dialog or replace the new session.
+  const now = getFirebaseAuth().currentUser;
+  if (sender && now && now.uid !== sender.uid) return last.res;
 
   const recovered = await abortable(reestablishSession(wasRealAccount), opts.signal);
   if (recovered) {
