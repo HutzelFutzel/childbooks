@@ -20,7 +20,7 @@ import "@fontsource/fraunces/600-italic.css";
 import "@fontsource/caveat/600.css";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, Check, Lock, MailCheck, Sparkles } from "lucide-react";
-import { COVER_FRONT_ID, type BookDesign, type Project } from "../../core/types";
+import type { BookDesign, Project } from "../../core/types";
 import { fetchEbookQuote, type EbookQuote } from "../../platform/payments";
 import { useAppConfigStore } from "../../state/appConfigStore";
 import { Button } from "../components/Button";
@@ -63,7 +63,6 @@ export function CheckoutStage({
   const [shown, setShown] = useState<CheckoutFormat>("print");
   const [busy, setBusy] = useState(false);
   const turning = useRef<gsap.core.Timeline | null>(null);
-  const cover = pages.find((p) => p.id === COVER_FRONT_ID) ?? pages[0];
   const teaser = useEbookTeaser(project.id, ebookAccess === "available");
   const bundlePct = useAppConfigStore((s) => s.pricingSettings.ebook.printBundleDiscountPct);
 
@@ -156,7 +155,6 @@ export function CheckoutStage({
                 onBack={onBack}
                 project={project}
                 design={design}
-                cover={cover}
                 initialQuote={teaser}
                 onBusyChange={setBusy}
               />

@@ -15,7 +15,7 @@ import { Download, Loader2, ShieldCheck } from "lucide-react";
 import { pageTrimForConfig } from "../../core/book";
 import { renderFingerprint } from "../../core/print/fingerprint";
 import { fetchRenderAvailability, renderBook } from "../../platform/renders";
-import { COVER_FRONT_ID, type BookDesign, type Project } from "../../core/types";
+import type { BookDesign, Project } from "../../core/types";
 import { useAppConfigStore } from "../../state/appConfigStore";
 import {
   CheckoutPriceChangedError,
@@ -30,11 +30,9 @@ import { OfferPreviewNote } from "./OfferPreviewNote";
 import { useCheckoutUiStore } from "../../state/checkoutUiStore";
 import { bookSaveProblem, flushProjectSaves } from "../../state/projectsStore";
 import { Button } from "../components/Button";
-import { BookMockup } from "../components/BookMockup";
 import { Card, CardBody } from "../components/Card";
 import { InfoHint } from "../components/InfoHint";
-import { CoverStage, FlatCover, PricePulse, TearLine } from "./CheckoutDecor";
-import type { DesignPage } from "../design/designInit";
+import { CheckoutCover, CoverStage, PricePulse, ScreenCover, TearLine } from "./CheckoutDecor";
 import { notify } from "../lib/notify";
 import { DIGITAL_WAIVER_TEXT_VERSION } from "../../core/config/consumerLaw";
 import { useShipCountry } from "../hooks/useShipCountry";
@@ -47,7 +45,6 @@ export function EbookCheckout({
   onBack,
   project,
   design,
-  cover,
   initialQuote = null,
   onBusyChange,
 }: {
@@ -55,10 +52,9 @@ export function EbookCheckout({
   project: Project;
   /** Only for the fingerprint now — the server renders from the saved book. */
   design: BookDesign;
-  cover?: DesignPage;
   /**
-   * A quote the caller already fetched (e.g. the order screen, so its "Get the
-   * ebook" card can read "Download your ebook" before this dialog ever opens).
+   * A quote the caller already fetched (the checkout stage, so the format
+   * switch can show the price or "Already yours" before this screen opens).
    * Seeds state so an owner doesn't see a "Checking the price…" flash for a
    * fact already known. A fresh quote is still fetched in the background —
    * price and ownership are server-authoritative and this is about to either
@@ -273,8 +269,7 @@ export function EbookCheckout({
   useEffect(() => {
     onBusyChange?.(busy);
   }, [busy, onBusyChange]);
-  const aspect = cover?.aspect ?? trim.widthIn / trim.heightIn;
-  const coverDesign = design.pages[COVER_FRONT_ID];
+  const aspect = trim.widthIn / trim.heightIn;
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 pb-16 pt-8 sm:px-6 lg:pt-10">
@@ -287,25 +282,12 @@ export function EbookCheckout({
               <CoverStage className="px-5 pb-10 pt-10 sm:pb-12">
                 <div className="relative mx-auto flex w-fit items-end justify-center">
                   <div className="absolute -left-32 bottom-0 hidden sm:block" style={{ transform: "scale(0.85) rotate(-5deg)" }}>
-                    <BookMockup
-                      blobId={cover?.blobId}
-                      title={project.title}
-                      pageDesign={coverDesign}
-                      aspect={aspect}
-                      width={120}
-                      variant="flat"
-                    />
+                    <CheckoutCover project={project} width={120} interactive={false} />
                   </div>
                   <div className="relative rounded-[26px] bg-ink-900 p-2.5 shadow-lifted ring-1 ring-ink-700">
                     <span aria-hidden className="absolute left-1/2 top-1 size-1 -translate-x-1/2 rounded-full bg-ink-600" />
                     <div className="overflow-hidden rounded-[18px]">
-                      <FlatCover
-                        blobId={cover?.blobId}
-                        pageDesign={coverDesign}
-                        aspect={aspect}
-                        width={aspect >= 1 ? 230 : 172}
-                        title={project.title}
-                      />
+                      <ScreenCover project={project} width={aspect >= 1 ? 230 : 172} />
                     </div>
                   </div>
                   <span className="absolute -right-6 -top-4 rotate-6 rounded-full bg-white px-3 py-1 font-hand text-lg font-semibold text-brand-600 shadow-soft ring-1 ring-brand-100">

@@ -10,10 +10,10 @@ import "@fontsource/fraunces/600.css";
 import "@fontsource/fraunces/600-italic.css";
 import "@fontsource/caveat/600.css";
 import { useRef, type ReactNode } from "react";
-import type { PageDesign } from "../../core/types";
-import type { BlobSize } from "../../core/storage/blobVariants";
-import { CompositedPage, pageDesignHasContent } from "../design/CompositedPage";
-import { useBlobUrlState } from "../hooks/useBlobUrl";
+import type { Project } from "../../core/types";
+import { BookCover, bookCoverRatio } from "../components/BookCover";
+import { CoverArt } from "../library/CoverArt";
+import { projectFormat } from "../library/libraryLayout";
 import { cn } from "../lib/cn";
 import { gsap, prefersReducedMotion, useGSAP } from "../lib/gsap";
 
@@ -40,16 +40,14 @@ export function DrawnCheck({ className }: { className?: string }) {
 
 /**
  * The spot-lit plinth the book sits on in the summary: soft colour behind it,
- * a few twinkles, and a cover that leans gently toward the pointer.
+ * a few twinkles, and the book floating gently above it. (The book leans
+ * toward the pointer by itself: see `BookCover`.)
  */
 export function CoverStage({ children, className }: { children: ReactNode; className?: string }) {
   const root = useRef<HTMLDivElement>(null);
-  const tilt = useRef<HTMLDivElement>(null);
   useGSAP(
     () => {
-      const box = root.current;
-      const el = tilt.current;
-      if (!box || !el || prefersReducedMotion()) return;
+      if (prefersReducedMotion()) return;
       gsap.to("[data-twinkle]", {
         scale: 1.25,
         autoAlpha: 0.35,
@@ -58,24 +56,6 @@ export function CoverStage({ children, className }: { children: ReactNode; class
         stagger: { each: 0.5, repeat: -1, yoyo: true },
       });
       gsap.to("[data-float]", { y: -6, duration: 2.8, ease: "sine.inOut", repeat: -1, yoyo: true });
-      if (!window.matchMedia("(hover: hover)").matches) return;
-      const rx = gsap.quickTo(el, "rotationX", { duration: 0.7, ease: "power3.out" });
-      const ry = gsap.quickTo(el, "rotationY", { duration: 0.7, ease: "power3.out" });
-      const move = (e: PointerEvent) => {
-        const r = box.getBoundingClientRect();
-        ry(((e.clientX - r.left) / r.width - 0.5) * 16);
-        rx(-((e.clientY - r.top) / r.height - 0.5) * 12);
-      };
-      const reset = () => {
-        rx(0);
-        ry(0);
-      };
-      box.addEventListener("pointermove", move);
-      box.addEventListener("pointerleave", reset);
-      return () => {
-        box.removeEventListener("pointermove", move);
-        box.removeEventListener("pointerleave", reset);
-      };
     },
     { scope: root },
   );
@@ -93,11 +73,9 @@ export function CoverStage({ children, className }: { children: ReactNode; class
       <Twinkle className="left-[14%] top-[18%] size-3 text-accent-400" />
       <Twinkle className="right-[16%] top-[30%] size-2.5 text-brand-400" />
       <Twinkle className="bottom-[22%] left-[22%] size-2 text-magic-400" />
-      <div className="relative" style={{ perspective: 900 }}>
+      <div className="relative">
         <div data-float>
-          <div ref={tilt} style={{ transformStyle: "preserve-3d" }}>
-            {children}
-          </div>
+          {children}
         </div>
       </div>
     </div>
@@ -171,47 +149,40 @@ export function PricePulse({ value, children, className }: { value: number; chil
 }
 
 /**
- * The cover as it appears on a screen: flat, edge to edge, no boards — for the
- * tablet in the digital-edition stage.
+ * The book being bought, as the library shows it: the same front-on hardcover
+ * (`BookCover`) dressed in its real cover, or the stamped cloth binding until
+ * the cover is drawn. `width` is the board's width in CSS px; the height follows
+ * the book's format.
  */
-export function FlatCover({
-  blobId,
-  pageDesign,
-  aspect,
+export function CheckoutCover({
+  project,
   width,
-  title,
+  interactive = true,
+  className,
 }: {
-  blobId?: string;
-  pageDesign?: PageDesign;
-  aspect: number;
+  project: Project;
   width: number;
-  title?: string;
+  interactive?: boolean;
+  className?: string;
 }) {
-  const height = width / aspect;
-  const size: BlobSize = width <= 200 ? "thumb" : "web";
-  const { url, status } = useBlobUrlState(blobId, size);
-  const loading = Boolean(blobId) && status === "loading";
+  const format = projectFormat(project);
   return (
-    <div className="relative overflow-hidden bg-brand-100" style={{ width, height }}>
-      {pageDesign && pageDesignHasContent(pageDesign) ? (
-        <CompositedPage
-          pageDesign={pageDesign}
-          surfaceWidthPx={width}
-          surfaceHeightPx={height}
-          illustrationBlobId={blobId}
-          illustrationUrl={loading ? null : url}
-          illustrationSize={size}
-          illustrationFocus={{ x: 0.5, y: 0 }}
-        />
-      ) : loading ? (
-        <div className="shimmer size-full" aria-hidden />
-      ) : url ? (
-        <img src={url} alt="Front cover" className="size-full object-cover" style={{ objectPosition: "50% 0%" }} />
-      ) : (
-        <div className="flex size-full items-center justify-center bg-linear-to-br from-brand-400 to-brand-700 p-4 text-center">
-          <span className="font-editorial text-lg font-semibold leading-tight text-white">{title || "Your story"}</span>
-        </div>
-      )}
+    <div className={cn("mx-auto", className)} style={{ width }}>
+      <BookCover format={format} interactive={interactive} media={<CoverArt project={project} format={format} />} />
+    </div>
+  );
+}
+
+/**
+ * The cover on a screen, edge to edge with no boards — for the tablet in the
+ * digital-edition stage. Same art and fallback as {@link CheckoutCover}.
+ */
+export function ScreenCover({ project, width }: { project: Project; width: number }) {
+  const format = projectFormat(project);
+  return (
+    // A size container, as BookCover is: the cloth fallback sizes its lettering in `cqw`.
+    <div className="relative overflow-hidden [container-type:inline-size]" style={{ width, aspectRatio: bookCoverRatio(format) }}>
+      <CoverArt project={project} format={format} />
     </div>
   );
 }

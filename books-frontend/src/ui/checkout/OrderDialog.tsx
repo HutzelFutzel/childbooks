@@ -70,7 +70,7 @@ import { phoneProblem, taxIdProblem } from "../../core/fulfillment/recipientForm
 import { SpineStampFields, type SpineLines } from "./SpineStampFields";
 import { BASE_VARIANT } from "../../core/fulfillment/lulu/products";
 import { skuForVariant, variantFromSku } from "../../core/fulfillment/lulu/skuAxes";
-import { COVER_FRONT_ID, type BookDesign, type Project } from "../../core/types";
+import type { BookDesign, Project } from "../../core/types";
 import { addressSummary, type SavedAddress } from "../../core/profile/types";
 import { createFulfillment } from "../../platform/fulfillment";
 import {
@@ -104,10 +104,9 @@ import { notify } from "../lib/notify";
 import { spring, springSoft } from "../lib/motion";
 import { optionMediaKey, resolvedPhotosFor } from "../../core/config/catalogMedia";
 import { AnimatedMoney, AnimatedSwap, Collapse, EASE_OUT } from "./CheckoutKit";
-import { CoverStage, DrawnCheck, PricePulse, SectionNumeral, TearLine } from "./CheckoutDecor";
+import { CheckoutCover, CoverStage, DrawnCheck, PricePulse, SectionNumeral, TearLine } from "./CheckoutDecor";
 import { OptionVisual, type SwatchKind } from "./OptionTile";
 import { insetPageText, type DesignPage } from "../design/designInit";
-import { BookMockup } from "../components/BookMockup";
 import { buildCoverPlan } from "../design/printTargets";
 import { busyReason } from "../../core/guide/bookBusy";
 import { useBookBusy } from "../../state/useBookBusy";
@@ -1255,7 +1254,6 @@ export function OrderCheckout({
   // browser works out: no discount subtraction, no tax estimate, no rounding here.
   // Converted to major units only to be formatted.
   const locale = typeof navigator === "undefined" ? "en" : navigator.language;
-  const cover = pages.find((p) => p.id === COVER_FRONT_ID) ?? pages[0];
 
   // Preflight items the app can repair itself: layout-owned or reader-placed text
   // sitting outside the safe area. A gutter-crossing line or a page with no art
@@ -2297,14 +2295,7 @@ export function OrderCheckout({
                   animate={{ scale: 1, opacity: 1, y: 0 }}
                   transition={spring}
                 >
-                  <BookMockup
-                    blobId={cover?.blobId}
-                    title={project.title}
-                    pageDesign={design.pages[COVER_FRONT_ID]}
-                    aspect={cover?.aspect ?? product.trim.widthIn / product.trim.heightIn}
-                    width={132}
-                    variant="flat"
-                  />
+                  <CheckoutCover project={project} width={product.trim.widthIn >= product.trim.heightIn ? 168 : 132} />
                 </motion.div>
               </CoverStage>
               <div className="px-5 pt-4 text-center">
