@@ -1519,7 +1519,7 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
           return;
         }
         if (!locked && !project.config.storyText.trim()) {
-          const kind = classifyOpeningText(message);
+          const kind = classifyOpeningText(message, { entry: authoringOf(project).entry });
           if (kind === "manuscript") {
             track("typed", { route: "manuscript", chars: message.length });
             await get().keepManuscript(message);
