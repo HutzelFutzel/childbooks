@@ -38,6 +38,9 @@ import type { BlogStatsListItem } from "../../../../core/config/blogStats";
 
 const EXCERPT_MIN = 120;
 const EXCERPT_MAX = 160;
+/** "In short" answers read best (and get quoted whole) at this length, in words. */
+const SUMMARY_MIN = 40;
+const SUMMARY_MAX = 60;
 
 /** Columns the "all posts" table can be sorted by. */
 type SortKey = "title" | "views" | "uniques" | "cta" | "ctaRate" | "updated";
@@ -446,6 +449,7 @@ function PostEditor({
   };
 
   const excerptLen = draft.excerpt.length;
+  const summaryWords = draft.summary.trim() ? draft.summary.trim().split(/\s+/).length : 0;
   const readingMinutes = useMemo(() => computeReadingMinutes(draft.body), [draft.body]);
   const isNew = !originalSlug;
 
@@ -675,6 +679,140 @@ function PostEditor({
               )}
             </div>
           )}
+        </div>
+      </Section>
+
+      {/* ---- Answer-first extras (SEO / AEO / GEO) ---- */}
+      <Section
+        title="Answer-first extras"
+        hint="Shown on the article around the body. Answer engines and AI assistants quote these first; the FAQ is also sent as FAQPage data."
+      >
+        <Field
+          label="In short"
+          hint={`${summaryWords} words. A self-contained answer to the article's main question; ${SUMMARY_MIN}–${SUMMARY_MAX} words reads best.`}
+        >
+          <Textarea
+            rows={3}
+            value={draft.summary}
+            placeholder="A bedtime story works when it has one familiar hero, one small problem and a calm, cozy ending…"
+            onChange={(e) => set({ summary: e.target.value })}
+            className={summaryWords > SUMMARY_MAX + 20 ? "ring-accent-400" : undefined}
+          />
+        </Field>
+        <Field label="Key takeaways" hint="One per line, 3–5 short sentences.">
+          <Textarea
+            rows={4}
+            value={draft.takeaways.join("\n")}
+            placeholder={"Keep it to one small problem.\nEnd on calm, not excitement."}
+            onChange={(e) => set({ takeaways: e.target.value.split("\n").map((t) => t.trimStart()).slice(0, 8) })}
+          />
+        </Field>
+
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <p className="text-sm font-medium text-ink-700">FAQ</p>
+            <Button
+              variant="ghost"
+              size="sm"
+              leftIcon={<Plus className="size-3.5" />}
+              disabled={draft.faq.length >= 12}
+              onClick={() => set({ faq: [...draft.faq, { question: "", answer: "" }] })}
+            >
+              Add question
+            </Button>
+          </div>
+          {draft.faq.length === 0 && (
+            <p className="text-[11px] text-ink-400">
+              Questions readers actually search for, answered in 1–3 sentences. The first one also appears as an
+              “Ask the Studio” note on the Journal.
+            </p>
+          )}
+          {draft.faq.map((item, i) => (
+            <div key={i} className="space-y-2 rounded-lg p-3 ring-1 ring-inset ring-ink-100">
+              <div className="flex items-start gap-2">
+                <Input
+                  value={item.question}
+                  placeholder="How long should a bedtime story be?"
+                  onChange={(e) =>
+                    set({ faq: draft.faq.map((f, j) => (j === i ? { ...f, question: e.target.value } : f)) })
+                  }
+                />
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-label="Move up"
+                  disabled={i === 0}
+                  onClick={() => {
+                    const next = [...draft.faq];
+                    [next[i - 1], next[i]] = [next[i], next[i - 1]];
+                    set({ faq: next });
+                  }}
+                >
+                  <ArrowUp className="size-3.5" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-label="Remove question"
+                  onClick={() => set({ faq: draft.faq.filter((_, j) => j !== i) })}
+                >
+                  <Trash2 className="size-3.5" />
+                </Button>
+              </div>
+              <Textarea
+                rows={2}
+                value={item.answer}
+                placeholder="Answer in plain words, 1–3 sentences."
+                onChange={(e) =>
+                  set({ faq: draft.faq.map((f, j) => (j === i ? { ...f, answer: e.target.value } : f)) })
+                }
+              />
+            </div>
+          ))}
+        </div>
+
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <p className="text-sm font-medium text-ink-700">Sources</p>
+            <Button
+              variant="ghost"
+              size="sm"
+              leftIcon={<Plus className="size-3.5" />}
+              disabled={draft.sources.length >= 20}
+              onClick={() => set({ sources: [...draft.sources, { title: "", url: "" }] })}
+            >
+              Add source
+            </Button>
+          </div>
+          {draft.sources.length === 0 && (
+            <p className="text-[11px] text-ink-400">Studies or articles the post relies on. Shown as a numbered list.</p>
+          )}
+          {draft.sources.map((src, i) => (
+            <div key={i} className="flex items-start gap-2">
+              <Input
+                value={src.title}
+                placeholder="American Academy of Pediatrics: Literacy promotion"
+                onChange={(e) =>
+                  set({ sources: draft.sources.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)) })
+                }
+              />
+              <Input
+                value={src.url}
+                placeholder="https://…"
+                onChange={(e) =>
+                  set({ sources: draft.sources.map((x, j) => (j === i ? { ...x, url: e.target.value.trim() } : x)) })
+                }
+              />
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-label="Remove source"
+                onClick={() => set({ sources: draft.sources.filter((_, j) => j !== i) })}
+              >
+                <Trash2 className="size-3.5" />
+              </Button>
+            </div>
+          ))}
         </div>
       </Section>
 

@@ -83,6 +83,7 @@ export type BrandAssetSlot =
   | "guidePoseMotionCelebrating"
   | "guidePoseMotionOops"
   | "contactMascot"
+  | "affiliateMascot"
   | "footerMascotRight";
 
 export const BRAND_ASSET_SLOTS: BrandAssetSlot[] = [
@@ -114,6 +115,7 @@ export const BRAND_ASSET_SLOTS: BrandAssetSlot[] = [
   "guidePoseMotionCelebrating",
   "guidePoseMotionOops",
   "contactMascot",
+  "affiliateMascot",
   "footerMascotRight",
 ];
 
@@ -186,6 +188,11 @@ export interface BrandingConfig {
    * card (defaults to the built-in Hugo hedgehog SVG placeholder when null).
    */
   contactMascot: BrandAsset | null;
+  /**
+   * Character that rides the inked "How it works" line on `/affiliates`
+   * (falls back to {@link contactMascot}, then the built-in Hugo SVG).
+   */
+  affiliateMascot: BrandAsset | null;
   /** Character peeking over the footer colophon rule (defaults to Scout the Squirrel SVG). */
   footerMascotRight: BrandAsset | null;
   /**
@@ -250,6 +257,7 @@ export function createDefaultBrandingConfig(): BrandingConfig {
     guidePoseMotionCelebrating: null,
     guidePoseMotionOops: null,
     contactMascot: null,
+    affiliateMascot: null,
     footerMascotRight: null,
     backCoverLogoSizeCm: DEFAULT_BACK_COVER_LOGO_SIZE_CM,
     colors: { primary: "#f96a4d", accent: "#f79b04" },
@@ -378,6 +386,7 @@ export function normalizeBrandingConfig(input: unknown): BrandingConfig {
     guidePoseMotionCelebrating: normalizeAsset(b.guidePoseMotionCelebrating),
     guidePoseMotionOops: normalizeAsset(b.guidePoseMotionOops),
     contactMascot: normalizeAsset(b.contactMascot),
+    affiliateMascot: normalizeAsset(b.affiliateMascot),
     footerMascotRight: normalizeAsset(b.footerMascotRight),
     backCoverLogoSizeCm: clamp(
       b.backCoverLogoSizeCm,

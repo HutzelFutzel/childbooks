@@ -14,7 +14,8 @@ import type { BlogPost } from "./blog";
 export type BlogSeed = Pick<
   BlogPost,
   "slug" | "title" | "excerpt" | "body" | "tags" | "status" | "coverImagePrompt"
-> & {
+> &
+  Partial<Pick<BlogPost, "summary" | "takeaways" | "faq">> & {
   seo?: Partial<BlogPost["seo"]>;
   author?: Partial<BlogPost["author"]>;
 };
@@ -23,7 +24,277 @@ export type BlogSeed = Pick<
 const COVER_STYLE =
   "Soft, warm, whimsical children's-book illustration style; hand-painted textures, rounded friendly shapes, cozy pastel palette with gentle golden light. Wide 16:9 horizontal composition with calm negative space for a title overlay. Storybook mood, no text or lettering anywhere in the image.";
 
-export const BLOG_SEED_POSTS: BlogSeed[] = [
+/**
+ * Answer-first extras per starter article: the "In short" answer, takeaways
+ * and FAQ shown around the body (and quoted by answer engines). Kept apart
+ * from the bodies so the articles stay readable here; merged in below.
+ */
+const SEED_EXTRAS: Record<string, Pick<BlogPost, "summary" | "takeaways" | "faq">> = {
+  "how-to-write-a-bedtime-story": {
+    summary:
+      "A bedtime story children ask for again has a hero they recognize, one small problem, and a three-beat shape: setup, adventure, cozy ending. Keep the sentences short and rhythmic, read it aloud before you finish it, and end on calm and safety rather than excitement, so the story settles your child instead of waking them up.",
+    takeaways: [
+      "Make the hero someone your child cares about, often your child.",
+      "One small, relatable problem is enough for a bedtime story.",
+      "Use setup, adventure and a cozy ending, and make the ending the calmest part.",
+      "Read it aloud before you finalize it: rhythm matters more than vocabulary.",
+    ],
+    faq: [
+      {
+        question: "How long should a bedtime story be?",
+        answer:
+          "For toddlers and preschoolers, aim for about five minutes read aloud, roughly 300 to 600 words. Older children happily listen for ten minutes, but a short story they can predict is usually more soothing than a long one.",
+      },
+      {
+        question: "What makes a story good for bedtime rather than daytime?",
+        answer:
+          "Low stakes, a gentle pace and a calm ending. Save chases and cliffhangers for the afternoon; at night the story should finish with the hero safe, warm and sleepy.",
+      },
+    ],
+  },
+  "personalized-childrens-book-gift-ideas": {
+    summary:
+      "The best personalized children's book gifts put the child in the story at a moment that matters to them: a birthday, a first day of school, a new sibling, a move or a holiday. Because the child is the main character, the book becomes a keepsake they reread for years instead of a toy they outgrow.",
+    takeaways: [
+      "Tie the book to a real occasion or milestone in the child's life.",
+      "Include the people, pets and places the child loves.",
+      "A printed hardcover lasts and can be signed with a dedication.",
+    ],
+    faq: [
+      {
+        question: "What age is a personalized book a good gift for?",
+        answer:
+          "From babies (who love seeing their own photo-like character) to about age eight or nine. Toddlers enjoy simple, repetitive stories; school-age children like adventures where they solve the problem.",
+      },
+      {
+        question: "How far ahead should I order a printed personalized book?",
+        answer:
+          "Allow time to create the story plus printing and shipping, typically one to two weeks. Before holidays, order earlier, as print and delivery times get longer.",
+      },
+    ],
+  },
+  "make-your-child-the-hero-of-a-picture-book": {
+    summary:
+      "To make your child the hero of a picture book, design their character once (hair, skin tone, favorite clothes), write a short story where they solve a small problem, keep the character consistent on every page, add the people and places they love, then print it. The moment they recognize themselves is the magic.",
+    takeaways: [
+      "Design the hero once and reuse that character on every page.",
+      "Let the child solve the problem; they should be the one who saves the day.",
+      "Familiar people, pets and places make the story feel like theirs.",
+    ],
+    faq: [
+      {
+        question: "Do I need drawing skills to make my child the hero of a book?",
+        answer:
+          "No. You can describe your child and let an illustration tool draw them, then reuse that character reference so they look the same on every page.",
+      },
+      {
+        question: "Should the character look exactly like my child?",
+        answer:
+          "Recognizable details matter more than a perfect likeness: hair, glasses, a favorite jacket or toy. Children identify with a character that shares their signature features.",
+      },
+    ],
+  },
+  "ai-childrens-book-illustrations-explained": {
+    summary:
+      "AI illustration tools turn a written description into an image. The hard part for a picture book is consistency: the same character must look the same on every page. The reliable fix is a character reference, one approved design that every page is generated from, combined with a single art style and clear scene descriptions.",
+    takeaways: [
+      "AI draws each image from your text description and style.",
+      "Consistency across pages is the main challenge for a whole book.",
+      "A fixed character reference plus one art style keeps pages matching.",
+      "Describe scenes, actions and emotions clearly; leave style to the style setting.",
+    ],
+    faq: [
+      {
+        question: "Why do AI characters look different on every page?",
+        answer:
+          "Each image is generated fresh, so small changes in the description lead to different faces, clothes and proportions. Generating every page from the same character reference solves most of it.",
+      },
+      {
+        question: "Can AI illustrations be printed in good quality?",
+        answer:
+          "Yes, if images are generated at a high enough resolution for the print size and laid out with print margins in mind. Print-ready export takes care of trim and bleed.",
+      },
+    ],
+  },
+  "benefits-of-reading-to-your-child": {
+    summary:
+      "Reading to your child every day builds vocabulary, attention and empathy, strengthens your bond, and makes later reading feel like a pleasure rather than a chore. It takes only a few minutes, needs no special skill, and works best as a small, predictable daily habit, such as a story before bed.",
+    takeaways: [
+      "Daily read-aloud time grows vocabulary and listening skills.",
+      "Stories help children practice focus and understand other people's feelings.",
+      "Shared reading is connection time, not only learning time.",
+      "A short, consistent habit beats occasional long sessions.",
+    ],
+    faq: [
+      {
+        question: "How many minutes a day should I read to my child?",
+        answer:
+          "Even ten to fifteen minutes a day makes a difference. Consistency matters more than length, so pick a time you can keep, like bedtime.",
+      },
+      {
+        question: "When should I start reading to my baby?",
+        answer:
+          "From birth. Babies benefit from hearing your voice and the rhythm of language long before they understand the words.",
+      },
+    ],
+  },
+  "how-to-make-a-childrens-book": {
+    summary:
+      "To make a children's book, find an idea that can carry a whole book, choose an age range, shape the story into a clear beginning, middle and end, keep to a picture-book word and page count, plan the illustrations page by page, lay it out, and print it. Tools now let one person do all of this without a publisher.",
+    takeaways: [
+      "Pick the age range first: it sets the word count, vocabulary and length.",
+      "Picture books are usually short, often under 1,000 words.",
+      "Plan illustrations page by page so text and pictures tell the story together.",
+      "Print a single copy first to check layout and colors.",
+    ],
+    faq: [
+      {
+        question: "How many pages does a children's picture book have?",
+        answer:
+          "Traditional picture books are often 24 or 32 pages, because printers bind pages in multiples. Personal books can be shorter, but plan in even page counts.",
+      },
+      {
+        question: "Can I make a children's book without an illustrator?",
+        answer:
+          "Yes. You can use your own drawings, photos or AI illustrations. The key is a consistent style and characters that look the same throughout.",
+      },
+    ],
+  },
+  "personalized-book-new-sibling": {
+    summary:
+      "A personalized book about becoming a big brother or sister helps a toddler understand what is about to change, gives them words for their feelings, and casts them in a proud, helpful role. Start reading it a few weeks before the baby arrives and keep reading it afterwards, when the new reality sets in.",
+    takeaways: [
+      "Big-sibling worry is normal: attention suddenly has to be shared.",
+      "A story about them gives a toddler words for mixed feelings.",
+      "Show the special big-sibling role, not only the baby.",
+      "Keep reading it after the birth, not only before.",
+    ],
+    faq: [
+      {
+        question: "When should I start reading a new-sibling book to my toddler?",
+        answer:
+          "A few weeks before the due date is a good start: early enough to get familiar, close enough to feel real. Keep it in the rotation for the first months after the birth.",
+      },
+      {
+        question: "What should a big-sibling book include?",
+        answer:
+          "Your child as the hero, what the baby will be like (sleepy, small, loud), what stays the same for them, and a moment where they feel proud and loved.",
+      },
+    ],
+  },
+  "calm-bedtime-routine-for-kids": {
+    summary:
+      "A calm bedtime routine works because it is predictable: the same steps, in the same order, at roughly the same time every night. Dim the lights, slow the pace, keep screens out of the last part of the evening, and finish with a bedtime story, so your child's body learns that sleep comes next.",
+    takeaways: [
+      "Predictability matters more than the exact steps.",
+      "Keep bedtime at a consistent time, weekends included where possible.",
+      "Lower the lights and the energy in the last 30 to 60 minutes.",
+      "A bedtime story is a natural, calming final step.",
+    ],
+    faq: [
+      {
+        question: "How long should a bedtime routine take?",
+        answer:
+          "About 20 to 45 minutes for most young children. Long enough to wind down, short enough to repeat every night without it becoming a battle.",
+      },
+      {
+        question: "How long does it take for a new bedtime routine to work?",
+        answer:
+          "Usually a couple of weeks of consistency. Expect some pushback at first, then the routine starts doing the work for you.",
+      },
+    ],
+  },
+  "childrens-book-story-ideas": {
+    summary:
+      "Good children's story ideas start from a child's real world: an adventure, a bit of everyday magic, a big feeling, an animal friend or a milestone. Pick a prompt that makes you smile, give your hero one want and one obstacle, and turn it into a short story with a clear beginning, middle and end.",
+    takeaways: [
+      "The best prompts come from your child's own interests and life.",
+      "Every story needs a hero who wants something and something in the way.",
+      "Small stakes are fine: a lost toy can carry a whole book.",
+    ],
+    faq: [
+      {
+        question: "How do I turn a story prompt into a full story?",
+        answer:
+          "Decide who the hero is, what they want, what gets in the way, and how they solve it. Then write one short scene for each beat and end somewhere calm and happy.",
+      },
+      {
+        question: "What are good story topics for preschoolers?",
+        answer:
+          "Everyday experiences with a twist: bedtime, the first day of school, a new pet, a trip to grandma's, or a toy that comes to life.",
+      },
+    ],
+  },
+  "raise-a-child-who-loves-reading": {
+    summary:
+      "Children learn to love reading when books are easy to reach, they see adults reading, they get to choose and re-read what they like, and reading never feels like a test. Keep reading aloud even after they can read on their own, and include books where they recognize themselves.",
+    takeaways: [
+      "Let them see you read for pleasure.",
+      "Keep books within reach in the rooms where your child spends time.",
+      "Let children choose, and let them re-read favorites.",
+      "Keep reading aloud after they learn to read.",
+      "Avoid turning reading into a chore, test or reward system.",
+    ],
+    faq: [
+      {
+        question: "Is it okay if my child wants the same book over and over?",
+        answer:
+          "Yes. Re-reading builds confidence, vocabulary and comprehension, and it is a sign they love the book.",
+      },
+      {
+        question: "Should I keep reading aloud once my child can read?",
+        answer:
+          "Yes. Children can understand stories well above their own reading level, and shared reading keeps it a pleasure rather than a task.",
+      },
+    ],
+  },
+  "age-appropriate-books-for-kids": {
+    summary:
+      "The right book depends on the stage: babies need high-contrast pictures and rhythm, toddlers love repetition and touch-and-name books, preschoolers enjoy simple plots and characters like them, and early readers need short, decodable text with strong pictures. Match the book to the stage, not just the age.",
+    takeaways: [
+      "Babies: bold pictures, faces, rhythm and sturdy board books.",
+      "Toddlers: repetition, naming, and everyday routines.",
+      "Preschoolers: simple stories with a clear problem and solution.",
+      "Early readers: short sentences they can decode, with supportive pictures.",
+    ],
+    faq: [
+      {
+        question: "What kind of book is best for a one-year-old?",
+        answer:
+          "Sturdy board books with clear pictures of faces, animals and everyday objects, and short rhythmic text you can repeat.",
+      },
+      {
+        question: "How do I know if a book is too hard for my child?",
+        answer:
+          "If they lose interest quickly or can't follow what happens, step back to something simpler. When reading alone, more than a few unknown words on a page usually means it is too hard for now.",
+      },
+    ],
+  },
+  "books-to-teach-kids-emotions": {
+    summary:
+      "Stories help young children understand emotions by naming feelings, showing them at a safe distance through a character, and modeling what to do next. Read a feelings story together, pause to ask how the character feels, connect it to your child's own experiences, and come back to it when the big feeling shows up in real life.",
+    takeaways: [
+      "Stories give children words for feelings they can't yet name.",
+      "Seeing a feeling in a character feels safer than talking about their own.",
+      "Pause and ask questions while reading, not only at the end.",
+      "Revisit the story when the same feeling happens in real life.",
+    ],
+    faq: [
+      {
+        question: "At what age can children learn about emotions from books?",
+        answer:
+          "From toddlerhood. Two- and three-year-olds can start naming basic feelings like happy, sad and angry when they see them on a character's face.",
+      },
+      {
+        question: "What should I ask while reading a feelings book?",
+        answer:
+          "Simple, open questions: How do you think she feels? Why? What could help? Have you ever felt like that?",
+      },
+    ],
+  },
+};
+
+const SEED_POSTS: BlogSeed[] = [
   {
     slug: "how-to-write-a-bedtime-story",
     title: "How to Write a Bedtime Story Your Child Will Ask For Again",
@@ -660,3 +931,5 @@ Generic books are great, but the lesson lands hardest when the story is about *y
 Give your child the words for their feelings, and you give them a lifelong head start.`,
   },
 ];
+
+export const BLOG_SEED_POSTS: BlogSeed[] = SEED_POSTS.map((seed) => ({ ...SEED_EXTRAS[seed.slug], ...seed }));

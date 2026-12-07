@@ -69,6 +69,29 @@ export interface BlogPost {
   seo: BlogPostSeo;
   /** Derived on save from the body word count. */
   readingMinutes: number;
+  /**
+   * "In short": a self-contained 40–60 word answer to the article's main
+   * question, shown right under the title. Answer engines quote this.
+   */
+  summary: string;
+  /** Three to five one-sentence takeaways, shown as a list near the top. */
+  takeaways: string[];
+  /** Visible FAQ at the end of the article (also emitted as FAQPage data). */
+  faq: BlogFaqItem[];
+  /** Outbound citations backing the article's claims. */
+  sources: BlogSource[];
+}
+
+/** One question + answer pair, shown as a visible FAQ and emitted as FAQPage data. */
+export interface BlogFaqItem {
+  question: string;
+  answer: string;
+}
+
+/** An outbound citation listed under "Sources". */
+export interface BlogSource {
+  title: string;
+  url: string;
 }
 
 /** Lightweight card metadata for the index projection. */
@@ -82,6 +105,8 @@ export interface BlogPostSummary {
   publishedAt: number;
   updatedAt: number;
   readingMinutes: number;
+  /** The post's first FAQ entry, for the index's "Ask the Studio" notes. */
+  question?: BlogFaqItem;
 }
 
 /** World-readable projection of published posts, newest first. */
@@ -120,6 +145,28 @@ function strArray(v: unknown, max = 20): string[] {
     .filter((x): x is string => typeof x === "string" && x.trim().length > 0)
     .map((x) => x.trim().slice(0, 60))
     .slice(0, max);
+}
+
+function normalizeFaq(v: unknown): BlogFaqItem[] {
+  if (!Array.isArray(v)) return [];
+  return v
+    .map((x) => {
+      const item = (x ?? {}) as Partial<BlogFaqItem>;
+      return { question: str(item.question, "", 300).trim(), answer: str(item.answer, "", 1500).trim() };
+    })
+    .filter((x) => x.question && x.answer)
+    .slice(0, 12);
+}
+
+function normalizeSources(v: unknown): BlogSource[] {
+  if (!Array.isArray(v)) return [];
+  return v
+    .map((x) => {
+      const item = (x ?? {}) as Partial<BlogSource>;
+      return { title: str(item.title, "", 300).trim(), url: str(item.url, "", 2000).trim() };
+    })
+    .filter((x) => x.title && /^https?:\/\//i.test(x.url))
+    .slice(0, 20);
 }
 
 function normalizeAuthor(v: unknown): BlogAuthor {
@@ -171,6 +218,10 @@ export function createDefaultBlogPost(): BlogPost {
     updatedAt: now,
     seo: { title: "", description: "", canonicalPath: "", noindex: false },
     readingMinutes: 1,
+    summary: "",
+    takeaways: [],
+    faq: [],
+    sources: [],
   };
 }
 
@@ -204,6 +255,15 @@ export function normalizeBlogPost(input: unknown): BlogPost {
       typeof s.readingMinutes === "number" && s.readingMinutes > 0
         ? Math.round(s.readingMinutes)
         : computeReadingMinutes(body),
+    summary: str(s.summary, "", 600).trim(),
+    takeaways: Array.isArray(s.takeaways)
+      ? s.takeaways
+          .filter((x): x is string => typeof x === "string" && x.trim().length > 0)
+          .map((x) => x.trim().slice(0, 300))
+          .slice(0, 8)
+      : [],
+    faq: normalizeFaq(s.faq),
+    sources: normalizeSources(s.sources),
   };
 }
 
@@ -219,11 +279,14 @@ export function toBlogSummary(post: BlogPost): BlogPostSummary {
     publishedAt: post.publishedAt ?? post.updatedAt,
     updatedAt: post.updatedAt,
     readingMinutes: post.readingMinutes,
+    ...(post.faq[0] ? { question: post.faq[0] } : {}),
   };
 }
 
 export function normalizeBlogSummary(input: unknown): BlogPostSummary {
-  const post = normalizeBlogPost(input);
+  const s = (input ?? {}) as Partial<BlogPostSummary>;
+  // The projection stores `question` (not the full `faq`), so carry it over.
+  const post = normalizeBlogPost({ ...s, faq: s.question ? [s.question] : [] });
   return toBlogSummary(post);
 }
 
@@ -281,4 +344,55 @@ export const blogPostSchema = z.object({
     .partial()
     .optional(),
   readingMinutes: z.number().optional(),
+  summary: z.string().max(600).optional(),
+  takeaways: z.array(z.string().max(300)).max(8).optional(),
+  faq: z
+    .array(z.object({ question: z.string().max(300), answer: z.string().max(1500) }))
+    .max(12)
+    .optional(),
+  sources: z
+    .array(z.object({ title: z.string().max(300), url: z.string().max(2000) }))
+    .max(20)
+    .optional(),
 });
+
+// ---- Topics (tag hub pages) ------------------------------------------------
+
+export interface BlogTopic {
+  /** Tag as authored, e.g. "Bedtime". */
+  name: string;
+  /** URL id, e.g. "bedtime" → `/blog/topic/bedtime`. */
+  slug: string;
+  /** Number of published posts carrying the tag. */
+  count: number;
+}
+
+/** URL id for a tag. */
+export function topicSlug(tag: string): string {
+  return slugify(tag);
+}
+
+/**
+ * Every tag used by the given posts, most-used first (ties alphabetical).
+ * Tags that differ only in case/punctuation share one slug and merge.
+ */
+export function collectTopics(posts: BlogPostSummary[]): BlogTopic[] {
+  const bySlug = new Map<string, BlogTopic>();
+  for (const post of posts) {
+    const seen = new Set<string>();
+    for (const tag of post.tags) {
+      const slug = topicSlug(tag);
+      if (!slug || seen.has(slug)) continue;
+      seen.add(slug);
+      const topic = bySlug.get(slug);
+      if (topic) topic.count += 1;
+      else bySlug.set(slug, { name: tag, slug, count: 1 });
+    }
+  }
+  return [...bySlug.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+}
+
+/** Does the post carry the topic? */
+export function postHasTopic(post: Pick<BlogPostSummary, "tags">, slug: string): boolean {
+  return post.tags.some((t) => topicSlug(t) === slug);
+}

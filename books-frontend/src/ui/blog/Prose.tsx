@@ -1,6 +1,8 @@
+import { Children, isValidElement, type ReactNode } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeSanitize from "rehype-sanitize";
+import { createHeadingIds } from "./headings";
 
 /**
  * Renders an article's Markdown body into brand-styled elements.
@@ -9,20 +11,26 @@ import rehypeSanitize from "rehype-sanitize";
  * `rehype-sanitize` strips any raw/dangerous HTML, and we never use
  * `dangerouslySetInnerHTML` on the input. Safe to render admin-authored content.
  * Shared by the public article page and the admin live preview.
+ *
+ * `##` / `###` headings get stable ids (see {@link createHeadingIds}) so the
+ * table of contents, deep links and answer engines can point into a section.
  */
+
+/** Plain text of rendered heading children (emphasis, code, links flattened). */
+function textOf(node: ReactNode): string {
+  let out = "";
+  Children.forEach(node, (child) => {
+    if (typeof child === "string" || typeof child === "number") out += String(child);
+    else if (isValidElement<{ children?: ReactNode }>(child)) out += textOf(child.props.children);
+  });
+  return out;
+}
+
 const components: Components = {
   h1: ({ children }) => (
     <h1 className="mt-10 font-display text-3xl font-bold tracking-tight text-ink-900 sm:text-4xl">
       {children}
     </h1>
-  ),
-  h2: ({ children }) => (
-    <h2 className="mt-10 font-display text-2xl font-bold tracking-tight text-ink-900 sm:text-3xl">
-      {children}
-    </h2>
-  ),
-  h3: ({ children }) => (
-    <h3 className="mt-8 font-display text-xl font-semibold text-ink-900">{children}</h3>
   ),
   h4: ({ children }) => (
     <h4 className="mt-6 font-display text-lg font-semibold text-ink-800">{children}</h4>
@@ -48,8 +56,15 @@ const components: Components = {
     </ol>
   ),
   li: ({ children }) => <li className="pl-1.5">{children}</li>,
+  // A pull quote: large italic serif with a hand-drawn coral quote mark.
   blockquote: ({ children }) => (
-    <blockquote className="my-7 border-l-4 border-brand-300 bg-brand-50/60 py-1 pl-5 pr-4 text-lg italic text-ink-700">
+    <blockquote className="relative my-10 py-2 pl-12 pr-2 font-editorial text-2xl leading-snug text-ink-800 italic sm:pl-14 sm:text-[1.7rem] [&_p]:mt-0 [&_p]:font-editorial [&_p]:text-inherit [&_p]:leading-snug">
+      <span
+        aria-hidden
+        className="absolute left-0 top-0 font-editorial text-7xl leading-none text-brand-400 not-italic select-none"
+      >
+        &ldquo;
+      </span>
       {children}
     </blockquote>
   ),
@@ -89,12 +104,33 @@ const components: Components = {
 };
 
 export function Prose({ markdown }: { markdown: string }) {
+  // Fresh per render: ids are numbered in document order, like extractHeadings.
+  const nextId = createHeadingIds();
+  const withIds: Components = {
+    ...components,
+    h2: ({ children }) => (
+      <h2
+        id={nextId(textOf(children))}
+        className="mt-14 scroll-mt-28 font-editorial text-[1.75rem] font-semibold leading-tight tracking-tight text-ink-900 sm:text-[2rem]"
+      >
+        {children}
+      </h2>
+    ),
+    h3: ({ children }) => (
+      <h3
+        id={nextId(textOf(children))}
+        className="mt-9 scroll-mt-28 font-editorial text-xl font-semibold text-ink-900 sm:text-[1.4rem]"
+      >
+        {children}
+      </h3>
+    ),
+  };
   return (
     <div className="[&>*:first-child]:mt-0">
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         rehypePlugins={[rehypeSanitize]}
-        components={components}
+        components={withIds}
       >
         {markdown}
       </ReactMarkdown>
