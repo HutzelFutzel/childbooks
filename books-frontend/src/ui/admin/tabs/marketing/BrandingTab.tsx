@@ -150,6 +150,18 @@ const CHARACTER_ASSETS: AssetMeta[] = [
     fallbackRender: () => <HugoCourierSvg className="size-12" />,
   },
   {
+    slot: "affiliateMascot",
+    label: "Affiliate path rider",
+    whereUsed: "/affiliates — rides the “How it works” line",
+    spec: "~512×512 transparent PNG / SVG",
+    hint: "Travels down the inked referral line as visitors scroll. Falls back to the Contact mascot, then the built-in Hugo illustration.",
+    ratio: "1/1",
+    category: "characters",
+    keywords: "affiliate partner path rider hugo mascot character scroll line",
+    fallbackLabel: "Contact mascot / Hugo SVG",
+    fallbackRender: () => <HugoCourierSvg className="size-12" />,
+  },
+  {
     slot: "guideAvatar",
     label: "Studio guide avatar",
     whereUsed: "Chat studio & opening greeting",
@@ -532,7 +544,7 @@ export function BrandingTab() {
       {showCharactersSection && (
         <Section
           title="Characters & Mascots"
-          hint="Storybook companions across the Contact card, Studio chat guide, and footer. Every slot has a built-in vector illustration when left empty."
+          hint="Storybook companions across the Contact card, the affiliate page, Studio chat guide, and footer. Every slot has a built-in vector illustration when left empty."
         >
           {/* Compact live stage showing the footer mascot & contact courier in context */}
           {!normalizedQuery && !onlyMissing && (

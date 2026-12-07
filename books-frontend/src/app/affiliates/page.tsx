@@ -60,6 +60,7 @@ export default async function AffiliatesPage() {
   const privacyUrl = legalUrlByRole(legal, "privacy") || undefined;
   const { title } = resolveSeoPage(seo, PATH);
   const brand = branding.brandName;
+  const rider = branding.affiliateMascot ?? branding.contactMascot;
   const host = (() => {
     try {
       return new URL(seo.siteUrl).host;
@@ -194,7 +195,7 @@ export default async function AffiliatesPage() {
                   Four steps, one story. Follow Hugo down the page.
                 </p>
               </div>
-              <ReferralPath steps={referralSteps(brand)} />
+              <ReferralPath steps={referralSteps(brand)} riderUrl={rider?.imageUrl ?? null} riderAlt={rider?.alt} />
             </div>
           </section>
 

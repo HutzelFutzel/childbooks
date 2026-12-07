@@ -48,13 +48,22 @@ function inkPath(width: number, height: number): string {
 
 /**
  * "Pass the story on": the referral journey as one inked line that draws
- * itself as you scroll, with Hugo carrying the letter down it. Steps alternate
+ * itself as you scroll, with Hugo (or the admin's `affiliateMascot`) riding it. Steps alternate
  * sides on desktop; on phones the line runs down the left gutter.
  *
  * All step copy is plain server-provided text in the DOM (it's what the page
  * ranks and gets quoted on); the line and Hugo are decoration (`aria-hidden`).
  */
-export function ReferralPath({ steps }: { steps: ReferralStep[] }) {
+export function ReferralPath({
+  steps,
+  riderUrl,
+  riderAlt,
+}: {
+  steps: ReferralStep[];
+  /** Admin-configured rider (`branding.affiliateMascot`, else `contactMascot`); null = built-in Hugo. */
+  riderUrl?: string | null;
+  riderAlt?: string;
+}) {
   const root = useRef<HTMLOListElement>(null);
   const [box, setBox] = useState<{ h: number; desktop: boolean } | null>(null);
 
@@ -155,7 +164,16 @@ export function ReferralPath({ steps }: { steps: ReferralStep[] }) {
           </svg>
         )}
         <div data-hugo className="absolute left-0 top-0 size-14 lg:size-[4.5rem]">
-          <HugoCourierSvg className="size-full drop-shadow-[0_6px_12px_rgba(20,22,58,0.18)]" />
+          {riderUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={riderUrl}
+              alt={riderAlt ?? ""}
+              className="size-full object-contain drop-shadow-[0_6px_12px_rgba(20,22,58,0.18)]"
+            />
+          ) : (
+            <HugoCourierSvg className="size-full drop-shadow-[0_6px_12px_rgba(20,22,58,0.18)]" />
+          )}
         </div>
       </div>
 
