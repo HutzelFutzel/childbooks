@@ -334,7 +334,7 @@ export function BookReader({
             Read the book
           </span>
           {atBlanks && blankInfo && (
-            <span className="hidden truncate rounded-md border border-white/15 bg-white/10 px-2 py-0.5 text-[11px] font-medium text-white/75 sm:inline">
+            <span className="hidden truncate rounded-md border border-white/15 bg-white/10 px-2 py-0.5 text-xs font-medium text-white/75 sm:inline">
               {blankInfo.plan.blank === 1
                 ? "1 blank page is added at the end"
                 : `${blankInfo.plan.blank} blank pages are added at the end`}{" "}
@@ -346,7 +346,7 @@ export function BookReader({
           {disp?.label}
         </span>
         <div className="flex shrink-0 items-center gap-1">
-        <div role="radiogroup" aria-label="Pages" className="hidden items-center rounded-lg bg-white/10 p-0.5 text-[11px] font-medium sm:flex">
+        <div role="radiogroup" aria-label="Pages" className="hidden items-center rounded-lg bg-white/10 p-0.5 text-xs font-medium sm:flex">
           {(
             [
               ["curl", "Soft pages"],
@@ -417,7 +417,7 @@ export function BookReader({
             </button>
           ))}
         </div>
-        <p className="hidden text-[11px] text-white/40 sm:block">
+        <p className="hidden text-xs text-white/40 sm:block">
           Drag a page, tap a corner, or use the arrow keys to turn
         </p>
       </div>

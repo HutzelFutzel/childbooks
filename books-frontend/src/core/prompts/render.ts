@@ -109,3 +109,25 @@ export function renderSinglePrompt(
   const tpl = template(config, key);
   return renderSegment(tpl.single, "single", ctx, config.partials);
 }
+
+/**
+ * Render each active block of one segment on its own, keyed by block id. For
+ * calls that take their prompt in parts rather than as one message, e.g. a
+ * decision question's instructions and one description per option.
+ */
+export function renderPromptBlocks(
+  config: PromptsConfig,
+  key: string,
+  seg: PromptSegment,
+  ctx: PromptRenderContext,
+): Record<string, string> {
+  const blocks = template(config, key)[seg];
+  const flags = ctx.flags ?? {};
+  const out: Record<string, string> = {};
+  for (const block of blocks ?? []) {
+    if (!blockActive(block, flags)) continue;
+    const rendered = interpolate(block.text, ctx, config.partials, new Set()).trim();
+    if (rendered) out[block.id] = rendered;
+  }
+  return out;
+}

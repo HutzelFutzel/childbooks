@@ -25,8 +25,8 @@ export function AccountMenu() {
   return (
     <button
       type="button"
-      onClick={() => openAuthDialog()}
-      className="hidden items-center rounded-md px-2.5 py-1.5 font-display text-[14px] font-medium text-ink-700 transition-colors hover:text-ink-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900 sm:inline-flex"
+      onClick={() => openAuthDialog(undefined, { mode: "signin" })}
+      className="hidden items-center rounded-md px-2.5 py-1.5 font-display text-sm font-medium text-ink-700 transition-colors hover:text-ink-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900 sm:inline-flex"
     >
       Sign in
     </button>

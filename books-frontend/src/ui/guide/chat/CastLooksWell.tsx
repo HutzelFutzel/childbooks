@@ -191,8 +191,8 @@ export function CastLooksWell({
           </span>
           <span className="min-w-0 flex-1">
             <span className="flex flex-wrap items-center gap-2">
-              <span className="font-display text-[14.5px] font-semibold tracking-tight text-ink-900">{t("surprise", { name })}</span>
-              <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-magic-700 ring-1 ring-magic-200">
+              <span className="font-display text-sm font-semibold tracking-tight text-ink-900">{t("surprise", { name })}</span>
+              <span className="rounded-full bg-white px-2 py-0.5 text-xs font-semibold uppercase tracking-wide text-magic-700 ring-1 ring-magic-200">
                 {t("recommended")}
               </span>
             </span>

@@ -73,7 +73,7 @@ export function SaveState({ projectId }: { projectId: string }) {
       role="status"
       aria-live="polite"
       className={cn(
-        "ml-2 hidden shrink-0 items-center gap-1 font-display text-[12.5px] font-medium transition-colors duration-300 sm:inline-flex",
+        "ml-2 hidden shrink-0 items-center gap-1 font-display text-xs font-medium transition-colors duration-300 sm:inline-flex",
         view === "failed" ? "text-accent-700" : "text-ink-400",
       )}
       title={view === "idle" ? "All changes saved" : undefined}

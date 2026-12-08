@@ -21,6 +21,7 @@ import { useAppConfigStore } from "../../../../state/appConfigStore";
 import { useAdminAccess } from "../../../../state/adminAccessStore";
 import type { HeldRedemptionView } from "../../../../core/config/campaigns";
 import { Section, fmtMoney } from "../products/parts";
+import { adminConfirm } from "../../ConfirmDialog";
 
 export function HeldPayoutsPanel({ currency }: { currency: string }) {
   const canDangerous = useAdminAccess((s) => s.can("dangerous"));
@@ -45,7 +46,7 @@ export function HeldPayoutsPanel({ currency }: { currency: string }) {
   const act = async (row: HeldRedemptionView, verdict: "release" | "void") => {
     if (
       verdict === "void" &&
-      !window.confirm(`Void "${row.summary}"? It will never be paid. This cannot be undone.`)
+      !(await adminConfirm({ message: `Void "${row.summary}"? It will never be paid. This cannot be undone.`, confirmLabel: "Void", danger: true }))
     ) {
       return;
     }
@@ -78,11 +79,11 @@ export function HeldPayoutsPanel({ currency }: { currency: string }) {
                 <span className="font-semibold">{row.summary}</span>{" "}
                 <span className="text-ink-500">to {row.email ?? row.uid.slice(0, 10)}</span>
               </p>
-              <p className="text-[11px] text-ink-500">
+              <p className="text-2xs text-ink-500">
                 {row.campaignName} · {row.unlocks} · {fmtMoney(row.cost, currency)} ·{" "}
                 {new Date(row.createdAt).toLocaleDateString()}
               </p>
-              {row.note && <p className="mt-0.5 text-[11px] text-accent-800">{row.note}</p>}
+              {row.note && <p className="mt-0.5 text-2xs text-accent-800">{row.note}</p>}
             </div>
             <div className="flex shrink-0 gap-2">
               {canDangerous ? (
@@ -101,7 +102,7 @@ export function HeldPayoutsPanel({ currency }: { currency: string }) {
                   </Button>
                 </>
               ) : (
-                <span className="text-[11px] text-ink-400">Owner action</span>
+                <span className="text-2xs text-ink-400">Owner action</span>
               )}
             </div>
           </div>

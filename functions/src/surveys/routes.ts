@@ -2,7 +2,9 @@
  * The customer-facing survey surface: four small routes, all of them deliberately
  * unable to fail loudly.
  *
- *   - `GET  /account/survey`         "is there anything to ask this person?"
+ *   - `GET  /account/survey`         "is there anything to ask this person?" —
+ *                                    `?trigger=purchase` (the default, with the
+ *                                    payment as context) or `?trigger=signup`
  *   - `POST /account/survey`         answers
  *   - `POST /account/survey/dismiss` "no thanks", recorded and respected
  *   - `POST /account/survey/opt-out` "don't ask again", honoured everywhere
@@ -35,11 +37,15 @@ import express, { type Express, type Response } from "express";
 import { z } from "zod";
 import type { AuthedRequest } from "../auth";
 import {
+  SURVEY_TRIGGERS,
+  localizeSurvey,
   pickSurvey,
   prepareSurvey,
+  resolvePresentation,
   validateAnswers,
   type Survey,
   type SurveyItemType,
+  type SurveyTrigger,
 } from "../../../books-frontend/src/core/config/surveys";
 import { getSurveysConfig } from "../appConfig";
 import { userFacts } from "../campaigns/facts";
@@ -51,6 +57,8 @@ import {
   setSurveyOptOut,
 } from "./profile";
 import {
+  SIGNUP_KEY,
+  askKey,
   keyForAsk,
   listResponsesForUser,
   markAsked,
@@ -65,6 +73,8 @@ import {
 const ITEM_TYPES = ["print", "ebook", "pack", "plan"] as const;
 
 const contextSchema = z.object({
+  trigger: z.enum(SURVEY_TRIGGERS).optional(),
+  locale: z.string().max(12).optional(),
   itemType: z.enum(ITEM_TYPES).optional(),
   productId: z.string().max(120).optional(),
   projectId: z.string().max(120).optional(),
@@ -110,6 +120,10 @@ export function registerSurveyRoutes(app: Express): void {
     try {
       const uid = req.uid!;
       const hint = contextFrom(req.query);
+      const trigger = parseTrigger(req.query.trigger);
+      // The language the card is read in. Only text changes with it — ids and
+      // options don't — so answers in any language land in the same report.
+      const locale = typeof req.query.locale === "string" ? req.query.locale.slice(0, 12) : null;
       const config = await getSurveysConfig();
       if (!config.enabled) {
         res.json({ survey: null });
@@ -123,10 +137,13 @@ export function registerSurveyRoutes(app: Express): void {
       ]);
 
       const now = Date.now();
-      const key = purchaseKey(hint.paymentId ?? null, now);
+      // A signup has no payment to hang off, and must never borrow the paymentless
+      // purchase fallback (the day): the two would collide on the day someone signs
+      // up and buys. It gets a key of its own.
+      const key = askKey(trigger, hint.paymentId ?? null, now);
       const forThisPurchase = rows.filter((row) => row.key === key);
 
-      // Already dealt with this purchase. Re-asking about the same order after a
+      // Already dealt with this purchase (or this signup). Re-asking about the same order after a
       // dismissal is the one thing guaranteed to annoy somebody.
       if (forThisPurchase.some((row) => row.status !== "asked")) {
         res.json({ survey: null });
@@ -138,14 +155,20 @@ export function registerSurveyRoutes(app: Express): void {
       // and make the card vanish underneath someone mid-answer.
       const pending = forThisPurchase.find((row) => row.status === "asked");
       if (pending) {
-        const survey = resumeSurvey(config.surveys, pending);
-        res.json({ survey, askNumber: pending.askNumber });
+        const survey = resumeSurvey(config.surveys, pending, uid);
+        res.json({
+          survey: survey ? localizeSurvey(survey, locale) : null,
+          askNumber: pending.askNumber,
+        });
         return;
       }
 
       const history = summarizeHistory(rows);
       const prompt = pickSurvey(config, {
         uid,
+        trigger,
+        accountCreatedAt: facts.createdAt,
+        country: facts.country,
         itemType: hint.itemType,
         purchaseCount: facts.purchaseCount,
         history: history.entries,
@@ -165,6 +188,12 @@ export function registerSurveyRoutes(app: Express): void {
         key,
         askNumber: prompt.askNumber,
         askedQuestionIds: prompt.survey.questions.map((q) => q.id),
+        trigger,
+        presentation: resolvePresentation(
+          prompt.survey.presentation,
+          uid,
+          prompt.survey.id,
+        ),
         context: await purchaseFacetsFor(uid, hint),
         facets: {
           country: facts.country,
@@ -173,7 +202,10 @@ export function registerSurveyRoutes(app: Express): void {
         },
       });
 
-      res.json({ survey: prompt.survey, askNumber: prompt.askNumber });
+      res.json({
+        survey: localizeSurvey(prompt.survey, locale),
+        askNumber: prompt.askNumber,
+      });
     } catch (err) {
       console.warn("[surveys] pick failed", err);
       res.json({ survey: null });
@@ -220,7 +252,10 @@ export function registerSurveyRoutes(app: Express): void {
 
         const hint = contextFrom(parsed.data);
         const rows = await listResponsesForUser(uid);
-        const key = keyForAsk(rows, configured.id, hint.paymentId ?? null);
+        const key =
+          configured.trigger === "signup"
+            ? SIGNUP_KEY
+            : keyForAsk(rows, configured.id, hint.paymentId ?? null);
         const asked = rows.find(
           (row) => row.surveyId === configured.id && row.key === key,
         );
@@ -261,6 +296,7 @@ export function registerSurveyRoutes(app: Express): void {
           uid,
           surveyId: survey.id,
           key,
+          trigger: configured.trigger,
           answers: validation.answers,
           context,
           facets: {
@@ -283,7 +319,8 @@ export function registerSurveyRoutes(app: Express): void {
           });
         }
 
-        res.json({ ok: true, thanks: survey.thanks || "Thank you." });
+        const thanks = localizeSurvey(configured, hint.locale).thanks;
+        res.json({ ok: true, thanks: thanks || "Thank you." });
       } catch (err) {
         console.warn("[surveys] submit failed", err);
         // A customer who answered honestly and lost the answers to a Firestore blip
@@ -365,19 +402,41 @@ async function resolveKey(
 ): Promise<string> {
   if (paymentId && paymentId.trim()) return purchaseKey(paymentId);
   try {
+    // The survey says which moment it belongs to, so the client doesn't have to:
+    // a signup card's row is always the signup row.
+    const config = await getSurveysConfig();
+    if (config.surveys.find((s) => s.id === surveyId)?.trigger === "signup") {
+      return SIGNUP_KEY;
+    }
+  } catch {
+    // Fall through to the open-ask lookup.
+  }
+  try {
     return keyForAsk(await listResponsesForUser(uid), surveyId, null);
   } catch {
     return purchaseKey(null);
   }
 }
 
-/** Re-render an ask that's already recorded, exactly as it was recorded. */
-function resumeSurvey(surveys: Survey[], row: ResponseDoc): Survey | null {
+/**
+ * Re-render an ask that's already recorded, exactly as it was recorded —
+ * including its design, so a reload doesn't swap the card for a different one.
+ */
+function resumeSurvey(
+  surveys: Survey[],
+  row: ResponseDoc,
+  uid: string,
+): Survey | null {
   const configured = surveys.find((s) => s.id === row.surveyId);
   if (!configured) return null;
   const survey = restrictTo(configured, row.askedQuestionIds);
   if (survey.questions.length === 0) return null;
-  return prepareSurvey(survey, row.askNumber);
+  return {
+    ...prepareSurvey(survey, row.askNumber),
+    presentation:
+      row.presentation ??
+      resolvePresentation(configured.presentation, uid, configured.id),
+  };
 }
 
 /**
@@ -402,8 +461,16 @@ function parseItemType(value: unknown): SurveyItemType | undefined {
     : undefined;
 }
 
-function contextFrom(raw: Record<string, unknown>): ContextHint {
+function parseTrigger(value: unknown): SurveyTrigger {
+  return typeof value === "string" &&
+    (SURVEY_TRIGGERS as readonly string[]).includes(value)
+    ? (value as SurveyTrigger)
+    : "purchase";
+}
+
+function contextFrom(raw: Record<string, unknown>): ContextHint & { locale: string | null } {
   return {
+    locale: str(raw.locale),
     itemType: parseItemType(raw.itemType),
     productId: str(raw.productId),
     projectId: str(raw.projectId),

@@ -80,11 +80,11 @@ export function ContactDialog() {
               <div className="min-w-0 flex-1">
                 <h2
                   id={titleId}
-                  className="truncate font-display text-[16px] font-semibold leading-snug tracking-[-0.01em] text-ink-900"
+                  className="truncate font-display text-base font-semibold leading-snug tracking-[-0.01em] text-ink-900"
                 >
                   Write to Hugo and the team
                 </h2>
-                <p className="flex items-center gap-1 truncate text-[12.5px] leading-snug text-ink-500">
+                <p className="flex items-center gap-1 truncate text-xs leading-snug text-ink-500">
                   <Clock aria-hidden className="size-3 shrink-0" />
                   We typically reply within 24 hours
                 </p>
@@ -106,7 +106,7 @@ export function ContactDialog() {
 
             {/* Colophon footer for legal links + cookie settings */}
             {(links.length > 0 || cookieEnabled) && (
-              <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-t border-ink-900/[0.08] bg-ink-900/[0.02] px-5 py-2.5 text-[11px] text-ink-400 sm:px-6">
+              <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-t border-ink-900/[0.08] bg-ink-900/[0.02] px-5 py-2.5 text-xs text-ink-400 sm:px-6">
                 <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1">
                   {links.map((l) => (
                     <a
@@ -132,7 +132,7 @@ export function ContactDialog() {
                     </button>
                   )}
                 </div>
-                <span className="hidden text-[10px] text-ink-400 sm:inline">
+                <span className="hidden text-xs text-ink-400 sm:inline">
                   Personal human support
                 </span>
               </div>

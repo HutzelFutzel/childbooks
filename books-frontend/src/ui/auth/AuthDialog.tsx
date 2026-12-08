@@ -280,13 +280,13 @@ function AuthDialogBody() {
   // the inside of the cover.
   const pitch = (
     <div className="space-y-2 lg:space-y-4">
-      <p className="hidden font-mono text-[11px] uppercase tracking-[0.18em] text-brand-700 lg:block">
+      <p className="hidden font-mono text-xs uppercase tracking-[0.18em] text-brand-700 lg:block">
         {t("book.kicker")}
       </p>
       <p className="hidden font-editorial text-3xl font-semibold leading-tight text-ink-900 lg:block">
         {t("book.headline")}
       </p>
-      <p className="flex items-start gap-2 text-ink-700 lg:text-[15px] lg:leading-relaxed">
+      <p className="flex items-start gap-2 text-ink-700 lg:text-base lg:leading-relaxed">
         <BookHeart className="mt-0.5 size-4 shrink-0 text-brand-600" />
         {t("pitch.keep")}
       </p>
@@ -490,7 +490,7 @@ function AuthDialogBody() {
           )}
 
           {mode === "signup" && (termsLink || privacyLink) && (
-            <p className="mt-4 text-center text-[11px] leading-relaxed text-ink-400">
+            <p className="mt-4 text-center text-xs leading-relaxed text-ink-400">
               {t.rich("legal.agree", {
                 links: () => (
                   <>
@@ -527,7 +527,10 @@ function AuthDialogBody() {
   );
 
   return (
-    <Modal open={open} onClose={() => close()} title={title} bare size={skin === "book" ? "max-w-[960px]" : "max-w-md"}>
+    <Modal open={open} onClose={() => close()} title={title} bare size={skin === "book" ? "max-w-[960px]" : "max-w-md"}
+      // The open book is inset from the panel (see `BookSpread`): keep Close on its page.
+      closeClassName={skin === "book" ? "right-4 top-4 sm:right-7 sm:top-7 lg:right-9 lg:top-9" : undefined}
+    >
       {skin === "book" ? (
         <BookSpread
           ref={skinRef}

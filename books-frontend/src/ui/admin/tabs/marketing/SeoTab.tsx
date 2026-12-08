@@ -19,6 +19,8 @@ import {
   type SeoPageMeta,
 } from "../../../../core/config/seo";
 import { Grid, Section, TextField } from "../products/parts";
+import { useUnsavedChanges } from "../../unsavedChanges";
+import { PricingFaqEditor } from "./PricingFaqEditor";
 
 /** Recommended meta-description length window (Google typically truncates ~160). */
 const DESC_MIN = 120;
@@ -40,6 +42,7 @@ export function SeoTab() {
 
   const [draft, setDraft] = useState<SeoConfig>(stored);
   const [dirty, setDirty] = useState(false);
+  useUnsavedChanges(dirty, { save: () => onSave() });
   const [saving, setSaving] = useState(false);
   const [faqDragIdx, setFaqDragIdx] = useState<number | null>(null);
   const [faqOverIdx, setFaqOverIdx] = useState<number | null>(null);
@@ -211,7 +214,7 @@ export function SeoTab() {
               >
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <div className="text-sm font-medium text-ink-800">{SEO_PAGE_LABELS[path]}</div>
-                  <code className="text-[11px] text-ink-400">{path}</code>
+                  <code className="text-2xs text-ink-400">{path}</code>
                 </div>
                 <Field label="Title" hint={`Default: ${fallback.title}`}>
                   <Input
@@ -351,7 +354,7 @@ export function SeoTab() {
       {/* ---- FAQ (single source of truth) ---- */}
       <Section
         title="FAQ"
-        hint="Shown on the landing page (in this order) AND emitted as FAQPage structured data (rich results). Drag the handle to reorder. One source of truth."
+        hint="Shown on the landing page (in this order) AND emitted as FAQPage structured data (rich results). Drag the handle to reorder. Questions about prices belong in the Pricing FAQ below."
         action={
           <Button variant="secondary" size="sm" leftIcon={<Plus className="size-3.5" />} onClick={addFaq}>
             Add question
@@ -425,6 +428,9 @@ export function SeoTab() {
         </div>
       </Section>
 
+      {/* ---- Pricing FAQ (templates filled from the live catalog) ---- */}
+      <PricingFaqEditor value={draft.pricingFaq} onChange={(pricingFaq) => set({ pricingFaq })} />
+
       {/* ---- Live previews ---- */}
       <Section title="Previews" hint="Approximate how the page appears in search and social.">
         <div className="grid gap-4 lg:grid-cols-2">
@@ -457,7 +463,7 @@ export function SeoTab() {
                 )}
               </div>
               <div className="space-y-0.5 p-3">
-                <div className="text-[11px] uppercase tracking-wide text-ink-400">{displayHost}</div>
+                <div className="text-2xs uppercase tracking-wide text-ink-400">{displayHost}</div>
                 <div className="truncate text-sm font-semibold text-ink-800">{draft.titleDefault}</div>
                 <p className="line-clamp-2 text-xs text-ink-500">{draft.description}</p>
               </div>

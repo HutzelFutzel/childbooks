@@ -63,7 +63,7 @@ export interface ModelChecks {
   probes: PlannedProbe[];
   view: (signature: string, check: ProbeCheckName) => CheckView;
   /** Checks still without a passing result, split by kind (what a run will cost). */
-  pending: { text: number; image: number };
+  pending: { text: number; image: number; decision: number };
   /** Calls finished of calls in the run (or settled of all checks, without a run). */
   progress: { done: number; total: number };
   reusedCount: number;
@@ -251,7 +251,7 @@ export function useModelChecks({
     let reused = 0;
     let failed = 0;
     let stalled = false;
-    const pending = { text: 0, image: 0 };
+    const pending = { text: 0, image: 0, decision: 0 };
     for (const p of probes) {
       for (const c of p.checks) {
         total += 1;
@@ -310,7 +310,7 @@ export function useModelChecks({
   else if (planning && !run) phase = "planning";
   else if (!probes.length) phase = "none-needed";
   else if (tally.failed) phase = "failed";
-  else if (tally.pending.text + tally.pending.image === 0) phase = "passed";
+  else if (tally.pending.text + tally.pending.image + tally.pending.decision === 0) phase = "passed";
   else phase = "needed";
 
   return {

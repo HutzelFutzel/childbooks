@@ -52,12 +52,12 @@ export function CastPicker({
 
   const body =
     anchors.length === 0 ? (
-      <p className="text-[11px] leading-snug text-ink-400">
+      <p className="text-xs leading-snug text-ink-400">
         No characters or places in the cast yet. Add them in the Characters step.
       </p>
     ) : (
       <div className="space-y-3">
-        <div className="flex items-center gap-1 text-[11px] text-ink-400">
+        <div className="flex items-center gap-1 text-xs text-ink-400">
           Tap to include or leave out
           <InfoHint topic="pageAnchors" />
         </div>
@@ -81,7 +81,7 @@ export function CastPicker({
             onToggle={toggleAnchor}
           />
         )}
-        <p className="text-[11px] leading-snug text-ink-400">
+        <p className="text-xs leading-snug text-ink-400">
           {artMismatch
             ? "Cast updated — the picture is out of date until you refresh it."
             : "Saved to this page’s brief. Generate or update the picture when you’re ready."}
@@ -97,7 +97,7 @@ export function CastPicker({
             <Users className="size-3.5 text-ink-400" />
             {label}
           </div>
-          <span className="rounded-full bg-ink-100 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-ink-600">
+          <span className="rounded-full bg-ink-100 px-2 py-0.5 text-xs font-semibold tabular-nums text-ink-600">
             {activeIds.length}
           </span>
         </div>
@@ -118,7 +118,7 @@ export function CastPicker({
         {artMismatch && (
           <span className="size-1.5 shrink-0 rounded-full bg-accent-400" title="Picture out of date" />
         )}
-        <span className="rounded-full bg-ink-100 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-ink-600">
+        <span className="rounded-full bg-ink-100 px-2 py-0.5 text-xs font-semibold tabular-nums text-ink-600">
           {activeIds.length}
         </span>
         <ChevronDown
@@ -150,7 +150,7 @@ function CastGroup({
 }) {
   return (
     <div className="space-y-1.5">
-      <p className="text-[10px] font-semibold uppercase tracking-wide text-ink-400">{label}</p>
+      <p className="text-xs font-semibold uppercase tracking-wide text-ink-400">{label}</p>
       <div className="grid grid-cols-3 gap-2">
         {anchors.map((a) => (
           <PortraitChip
@@ -222,7 +222,7 @@ function PortraitChip({
       </span>
       <span
         className={cn(
-          "line-clamp-2 w-full text-center text-[11px] font-medium leading-tight",
+          "line-clamp-2 w-full text-center text-xs font-medium leading-tight",
           active ? "text-brand-800" : "text-ink-400",
         )}
       >

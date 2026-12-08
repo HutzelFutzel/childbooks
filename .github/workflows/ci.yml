@@ -86,6 +86,12 @@ jobs:
       - name: Check coupon invariants
         run: yarn check:coupons
 
+      # Admin dashboard routes: every admin screen keeps exactly one home in
+      # the route registry, every old admin URL still redirects to it, and
+      # every new URL is canonical and gated by a real permission key.
+      - name: Check admin route invariants
+        run: yarn check:admin-routes
+
       # Legal documents: older stored configs keep working, nothing is linked
       # before it has a text or URL, EU/US documents stay behind their market
       # switch, and visitors get the right language of each text.
@@ -110,11 +116,23 @@ jobs:
       - name: Check motion language
         run: yarn check:motion
 
+      # The interface stays on its shared buttons and type scale (the ui-components
+      # skill): no hand-made buttons, one-off font sizes or text under 12px beyond
+      # the recorded baseline, which only ever goes down.
+      - name: Check UI components
+        run: yarn check:ui
+
       # One request shape for every model generation: reasoning levels snapped to
       # what each model takes, temperature kept off models that refuse it, refusals
       # learned once, and the admin publish gate probing exactly what changes.
       - name: Check text-model compatibility
         run: yarn check:text-models
+
+      # Decision models: the Gemini Decisions adapter reads only answers that fit
+      # the question, every failure or unsure answer falls back to the LLM, and the
+      # shipped and upgraded model configuration asks the decision model first.
+      - name: Check decision models
+        run: yarn check:decisions
 
       # Editing a page after drawing starts: the page plan's edits, and the book's
       # art style held out of reach of every page's text and prompt.

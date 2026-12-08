@@ -282,7 +282,7 @@ function sectionForDisplay(disp: DisplaySpread): "Front cover" | "Pages" | "Back
 
 function FilmstripSectionLabel({ children }: { children: React.ReactNode }) {
   return (
-    <p className="px-1 pt-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-ink-400">
+    <p className="px-1 pt-1 text-xs font-semibold uppercase tracking-[0.12em] text-ink-400">
       {children}
     </p>
   );
@@ -455,7 +455,7 @@ function FilmstripCell({
         </div>
         <StatusDot status={status} />
       </button>
-      <p className="mt-0.5 truncate text-center text-[11px] font-medium text-ink-400">
+      <p className="mt-0.5 truncate text-center text-xs font-medium text-ink-400">
         {disp.label}
       </p>
       {reorderable && (
@@ -532,7 +532,7 @@ function FilmstripCell({
                 {structurePages.map((page) => (
                   <div key={page.id}>
                     {structurePages.length > 1 && (
-                      <p className="px-2 pb-0.5 pt-1 text-[10px] font-semibold uppercase tracking-wide text-ink-400">
+                      <p className="px-2 pb-0.5 pt-1 text-xs font-semibold uppercase tracking-wide text-ink-400">
                         {page.label}
                       </p>
                     )}
@@ -632,7 +632,7 @@ function StatusDot({ status }: { status: UnitStatus }) {
     return (
       <span
         aria-hidden
-        className="absolute inset-x-1 bottom-1 flex h-6 items-center justify-center gap-1.5 rounded-full border border-white/70 bg-white/90 px-1.5 text-[9px] font-semibold text-brand-700 shadow-soft backdrop-blur"
+        className="absolute inset-x-1 bottom-1 flex h-6 items-center justify-center gap-1.5 rounded-full border border-white/70 bg-white/90 px-1.5 text-xs font-semibold text-brand-700 shadow-soft backdrop-blur"
       >
         <ArtworkOrbit className="size-3.5" />
         <span className="min-w-0 truncate">Creating…</span>

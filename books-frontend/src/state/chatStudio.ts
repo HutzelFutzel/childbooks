@@ -54,7 +54,7 @@ import {
 } from "../core/guide/readingAge";
 import { briefStage, detailQuestion } from "../core/guide/briefPolicy";
 import type { DetailPatch, StoryDetailId } from "../core/guide/storyDetails";
-import { classifyOpeningText } from "../core/guide/manuscript";
+import { decideOpeningText, quickOpeningKind } from "../core/guide/manuscript";
 import { storyHandedOver } from "../core/guide/ownWords";
 import { statedCast } from "../core/guide/castList";
 import { EMPTY_DECK, type CardDeck } from "../core/guide/cardDeck";
@@ -125,6 +125,8 @@ import {
 import type { GuideEntry, Project } from "../core/types";
 import {
   guideAskNextRemote,
+  guideReadOpeningRemote,
+  type OpeningReadingResult,
   guideSpeakRemote,
   reportGuideEventRemote,
   reportGuideTurnOutcomeRemote,
@@ -186,6 +188,9 @@ const REVEAL_BUDGET_MS = 3500;
  * with its retry, and the composer is free again.
  */
 const TURN_TIMEOUT_MS = 120_000;
+/** How long the parent waits for "story or idea?" before being asked instead. */
+// Covers the decision model's 2.5 s and the LLM's 4 s behind it (admin defaults).
+const OPENING_READ_TIMEOUT_MS = 7_000;
 /** A quote closer than this to expiry is renewed before a job is started against it. */
 const QUOTE_START_MARGIN_MS = 10 * 60_000;
 
@@ -1519,14 +1524,39 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
           return;
         }
         if (!locked && !project.config.storyText.trim()) {
-          const kind = classifyOpeningText(message);
+          const entry = authoringOf(project).entry ?? null;
+          // A short message is settled in code; a longer one is read by a small model, in any
+          // language. A reading that fails or is late is asked about, never guessed.
+          const quick = quickOpeningKind(message);
+          let reading: OpeningReadingResult | null = null;
+          if (!quick) {
+            reading = await guideReadOpeningRemote(
+              { projectId, text: message, entry },
+              AbortSignal.timeout(OPENING_READ_TIMEOUT_MS),
+            ).catch(() => null);
+          }
+          const kind = quick ?? decideOpeningText(reading, { entry });
+          const why: GuideEventDetail = {
+            chars: message.length,
+            ...(entry ? { entry } : {}),
+            ...(quick ? {} : { reading: reading?.kind ?? "failed", confidence: reading?.confidence ?? 0 }),
+            ...(reading?.source ? { readBy: reading.source } : {}),
+            ...(reading?.fallbackReason ? { fallback: reading.fallbackReason } : {}),
+          };
           if (kind === "manuscript") {
-            track("typed", { route: "manuscript", chars: message.length });
+            track("typed", { route: "manuscript", ...why });
             await get().keepManuscript(message);
             return;
           }
+          if (kind === "brief" && reading) {
+            // Read as a description of the book wanted: the guide writes from it, as if the
+            // parent had tapped "It's an idea", and nothing of it is kept as the story's words.
+            track("typed", { route: "brief", ...why });
+            await interpretMessage(message, history, project, { forceBrief: true, mark });
+            return;
+          }
           if (kind === "ambiguous") {
-            track("typed", { route: "manuscriptAsk", chars: message.length });
+            track("typed", { route: "manuscriptAsk", ...why });
             set({ sending: false, pendingManuscript: message });
             get().say([{ key: "manuscriptAsk", priority: "question" }]);
             return;
@@ -2051,7 +2081,12 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
    * about it never depends on the wording (`core/guide/people.ts`). The turn keeps one undo snapshot that
    * covers the people and the story together, so Undo takes them back as one.
    */
-  async function addNamedPeople(message: string, outcome: Awaited<ReturnType<typeof sendGuideTurn>>, project: Project): Promise<boolean> {
+  async function addNamedPeople(
+    message: string,
+    outcome: Awaited<ReturnType<typeof sendGuideTurn>>,
+    project: Project,
+    turnStart: Project,
+  ): Promise<boolean> {
     if (journeyEntry(project) !== "guided") return false;
     const found = peopleToAdd(
       project,
@@ -2081,11 +2116,15 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
     const owed = after ? withStoryOwed(after, joinedPeople(before, after), wasDraftCurrent(before)) : null;
     const status = owed ? storyOwedStatus(owed) : { state: "none" as const };
     if (status.state === "ready") announcedStory = new Set(status.members.map((member) => member.id));
+    // Everyone who joined this turn, not only the ones added here: the turn's facts may already have
+    // added most of them, and "I've added Aren and Amira" then reads as if the others were left out.
+    const joinedThisTurn = after ? joinedPeople(turnStart, after).map((member) => member.name) : [];
+    const announced = joinedThisTurn.length > names.length ? joinedThisTurn : names;
     get().say([
       {
         key: status.state === "ready" ? "peopleAddedStory" : status.state === "waiting" ? "peopleAddedAge" : "peopleAdded",
         priority: "result",
-        vars: { names: joinGuideNames(names) },
+        vars: { names: joinGuideNames(announced) },
       },
     ]);
     return true;
@@ -2359,7 +2398,7 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
       }
     }
     // Everyone the parent named belongs in the book, in whatever words they said it.
-    const addedPeople = await addNamedPeople(message, outcome, live() ?? after);
+    const addedPeople = await addNamedPeople(message, outcome, live() ?? after, project);
     if (addedPeople) after = live() ?? after;
     const answered = factsOf([...outcome.applied, ...outcome.unchanged]);
     const openOptional = openAskedFacts(after);

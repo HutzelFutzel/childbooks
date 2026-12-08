@@ -23,6 +23,7 @@ import { ArrowLeft, Check, Lock, MailCheck, Sparkles } from "lucide-react";
 import type { BookDesign, Project } from "../../core/types";
 import { fetchEbookQuote, type EbookQuote } from "../../platform/payments";
 import { useAppConfigStore } from "../../state/appConfigStore";
+import { useEbookCurrency } from "../hooks/useBuyerCurrency";
 import { Button } from "../components/Button";
 import type { DesignPage } from "../design/designInit";
 import { cn } from "../lib/cn";
@@ -180,12 +181,12 @@ export function CheckoutStage({
  * with it and refreshes it itself before anything is charged.
  */
 function useEbookTeaser(projectId: string, enabled: boolean): EbookQuote | null {
-  const baseCurrency = useAppConfigStore((s) => s.pricingSettings.baseCurrency);
+  const currency = useEbookCurrency();
   const [quote, setQuote] = useState<EbookQuote | null>(null);
   useEffect(() => {
     if (!enabled) return;
     let cancelled = false;
-    fetchEbookQuote(projectId, baseCurrency)
+    fetchEbookQuote(projectId, currency)
       .then((q) => {
         if (!cancelled) setQuote(q);
       })
@@ -195,7 +196,7 @@ function useEbookTeaser(projectId: string, enabled: boolean): EbookQuote | null 
     return () => {
       cancelled = true;
     };
-  }, [projectId, baseCurrency, enabled]);
+  }, [projectId, currency, enabled]);
   return quote;
 }
 
@@ -415,12 +416,12 @@ function FormatSwitch({
       ref={root}
       role="radiogroup"
       aria-label="How would you like your book?"
-      className="relative mt-7 grid max-w-3xl grid-cols-2 gap-2.5 rounded-[28px] bg-paper-200/70 p-1.5 ring-1 ring-inset ring-paper-400 sm:gap-3"
+      className="relative mt-7 grid max-w-3xl grid-cols-2 gap-2.5 rounded-3xl bg-paper-200/70 p-1.5 ring-1 ring-inset ring-paper-400 sm:gap-3"
     >
       <div
         ref={pill}
         aria-hidden
-        className="invisible absolute left-0 top-0 rounded-[22px] bg-white shadow-lifted ring-2 ring-brand-300"
+        className="invisible absolute left-0 top-0 rounded-3xl bg-white shadow-lifted ring-2 ring-brand-300"
       />
       <FormatTile
         value="print"
@@ -473,7 +474,7 @@ function FormatTile({
       disabled={disabled && !active}
       onClick={() => onChoose(value)}
       className={cn(
-        "group relative z-10 flex min-w-0 flex-col gap-3 rounded-[22px] p-3 text-left transition-colors duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 sm:flex-row sm:items-center sm:gap-4 sm:p-4",
+        "group relative z-10 flex min-w-0 flex-col gap-3 rounded-3xl p-3 text-left transition-colors duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 sm:flex-row sm:items-center sm:gap-4 sm:p-4",
         !active && !disabled && "hover:bg-white/55",
         locked && "cursor-not-allowed",
         disabled && !active && !locked && "cursor-wait",
@@ -528,7 +529,7 @@ function Chip({
   return (
     <span
       className={cn(
-        "inline-flex max-w-full items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold leading-5",
+        "inline-flex max-w-full items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold leading-5",
         tone === "brand" && "bg-brand-50 text-brand-700 ring-1 ring-inset ring-brand-100",
         tone === "accent" && "bg-accent-50 text-accent-800 ring-1 ring-inset ring-accent-100",
         tone === "success" && "bg-success-50 text-success-700 ring-1 ring-inset ring-success-100",

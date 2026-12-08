@@ -207,7 +207,7 @@ export function StyleCard({
       onPointerUp={() => press(false)}
       onPointerCancel={() => press(false)}
       className={cn(
-        "relative rounded-[1.6rem] bg-paper-50 p-4 transition-[outline-color,opacity] duration-500 ease-out sm:p-5",
+        "relative rounded-3xl bg-paper-50 p-4 transition-[outline-color,opacity] duration-500 ease-out sm:p-5",
         "shadow-soft ring-1 ring-ink-900/6 outline-2 outline-offset-2 outline-transparent",
         "has-[button:focus-visible]:outline-magic-400",
         selected && "ring-2 ring-ink-900",
@@ -248,7 +248,7 @@ export function StyleCard({
           // Steps aside while the pictures are popped out, so it never sits on one.
           initial={false}
           animate={{ opacity: popped ? 0 : 1 }}
-          className="pointer-events-none absolute -top-3 right-5 z-20 flex items-center gap-1 rounded-full bg-ink-900 py-1 pr-3 pl-2 text-[10px] font-semibold tracking-[0.12em] text-white uppercase shadow-soft"
+          className="pointer-events-none absolute -top-3 right-5 z-20 flex items-center gap-1 rounded-full bg-ink-900 py-1 pr-3 pl-2 text-xs font-semibold tracking-[0.12em] text-white uppercase shadow-soft"
         >
           <Check className="size-3" strokeWidth={3} aria-hidden />
           {t("styleSelected")}
@@ -271,7 +271,7 @@ export function StyleCard({
             <span
               ref={panel}
               aria-hidden
-              className="pointer-events-none absolute -inset-3 rounded-[1.1rem] bg-paper-50 opacity-0 shadow-[0_2px_6px_rgb(20_22_58/0.06),0_28px_60px_-20px_rgb(20_22_58/0.35)] ring-1 ring-ink-900/6"
+              className="pointer-events-none absolute -inset-3 rounded-2xl bg-paper-50 opacity-0 shadow-[0_2px_6px_rgb(20_22_58/0.06),0_28px_60px_-20px_rgb(20_22_58/0.35)] ring-1 ring-ink-900/6"
             />
             <div ref={stage} className="relative aspect-16/10">
               <PlateStack
@@ -287,7 +287,7 @@ export function StyleCard({
       </div>
       <div className={cn("pointer-events-none relative z-10 mt-3 px-1", feature && "@xl:mt-0 @xl:flex-1")}>
         {eyebrow && (
-          <span className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-ink-500 uppercase">
+          <span className="mb-1 flex items-center gap-1.5 text-xs font-semibold tracking-wide text-ink-500 uppercase">
             {eyebrow}
           </span>
         )}
@@ -295,7 +295,7 @@ export function StyleCard({
           {label}
         </h3>
         {description && (
-          <p className="mt-0.5 line-clamp-2 text-[13px] leading-snug text-ink-500 italic">{description}</p>
+          <p className="mt-0.5 line-clamp-2 text-sm leading-snug text-ink-500 italic">{description}</p>
         )}
         {hint && <p className="mt-2 text-sm leading-snug text-ink-600">{hint}</p>}
       </div>

@@ -18,6 +18,7 @@ import { useGuideT } from "../../intl";
 import { exitFast, layoutMove, moveBase } from "../../motion";
 import { NoteCard } from "./NoteCard";
 import type { PolishReason } from "../../../../core/pipeline/storyDraft";
+import { Button } from "../../../components/Button";
 
 export type RailHeadState =
   | { kind: "story"; words: number }
@@ -44,7 +45,7 @@ export function RailHead({ state, compact = false }: { state: RailHeadState; com
     case "marked":
       tone = "plain";
       icon = <TextQuote className="size-4" aria-hidden />;
-      title = <span className="font-serif text-[14px] font-medium italic">“{markExcerpt(state.text, 60)}”</span>;
+      title = <span className="font-serif text-sm font-medium italic">“{markExcerpt(state.text, 60)}”</span>;
       meta = t("headMarkedMeta");
       action = <HeadButton label={tChrome("clearMark")} onClick={state.onClear} />;
       break;
@@ -77,13 +78,13 @@ export function RailHead({ state, compact = false }: { state: RailHeadState; com
           : t("headReviewDone");
       if (state.paused)
         action = (
-          <button
+          <Button
             type="button"
             onClick={state.onResume}
-            className="h-7 shrink-0 rounded-lg bg-ink-900 px-2.5 text-xs font-medium text-white transition hover:bg-ink-700"
+            variant="dark" size="xs" className="shrink-0"
           >
             {t("showChanges")}
-          </button>
+          </Button>
         );
       break;
     case "error":
@@ -113,7 +114,7 @@ export function RailHead({ state, compact = false }: { state: RailHeadState; com
         >
           <span
             className={cn(
-              "grid shrink-0 place-items-center rounded-[10px]",
+              "grid shrink-0 place-items-center rounded-xl",
               compact ? "size-7" : "size-[30px]",
               tone === "plain" && "bg-ink-50 text-ink-500",
               tone === "magic" && "bg-linear-to-br from-magic-100 to-magic-50 text-magic-700",
@@ -123,8 +124,8 @@ export function RailHead({ state, compact = false }: { state: RailHeadState; com
             {icon}
           </span>
           <span className={cn("min-w-0 flex-1", compact && "flex items-baseline gap-2")}>
-            <span className="block truncate text-[13px] font-semibold text-ink-900">{title}</span>
-            <span className={cn("block truncate text-[11.5px] text-ink-400", !compact && "mt-0.5", compact && "hidden sm:block")}>
+            <span className="block truncate text-sm font-semibold text-ink-900">{title}</span>
+            <span className={cn("block truncate text-xs text-ink-400", !compact && "mt-0.5", compact && "hidden sm:block")}>
               {meta}
             </span>
           </span>
@@ -179,8 +180,8 @@ export function LengthNote({ words, min, max, band }: { words: number; min: numb
         : t("lengthGood");
   return (
     <NoteCard>
-      <p className="text-[13px] font-semibold text-ink-900">{t("lengthTitle", { band })}</p>
-      <p className="mt-1 text-[12.5px] leading-snug text-ink-500">{text}</p>
+      <p className="text-sm font-semibold text-ink-900">{t("lengthTitle", { band })}</p>
+      <p className="mt-1 text-xs leading-snug text-ink-500">{text}</p>
       <div className="relative mt-3 h-1.5 rounded-full bg-ink-100">
         <span
           className="absolute inset-y-0 rounded-full bg-success-600/20"
@@ -192,7 +193,7 @@ export function LengthNote({ words, min, max, band }: { words: number; min: numb
           transition={layoutMove}
         />
       </div>
-      <div className="mt-2 flex justify-between text-[11px] tabular-nums text-ink-400">
+      <div className="mt-2 flex justify-between text-xs tabular-nums text-ink-400">
         <span>{t("words", { count: words })}</span>
         <span>{t("lengthRange", { min, max })}</span>
       </div>

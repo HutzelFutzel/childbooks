@@ -83,6 +83,15 @@ export function costKey(provider: string, modelId: string): string {
   return `${provider}:${modelId}`;
 }
 
+/**
+ * The kind of cost row a model of this modality is priced with. A decision
+ * model bills its input tokens like a text model and never produces output
+ * tokens, so it is priced with an ordinary text row (output rate 0).
+ */
+export function costKindFor(modality: "text" | "image" | "decision"): ModelCost["kind"] {
+  return modality === "image" ? "image" : "text";
+}
+
 export function createTextCost(): Extract<ModelCost, { kind: "text" }> {
   return { kind: "text", input: 0, output: 0 };
 }

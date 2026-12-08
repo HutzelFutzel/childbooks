@@ -35,7 +35,7 @@ export function MobileAccountCard({ onNavigate }: { onNavigate: () => void }) {
       ) : (
         <div className="flex items-center justify-between gap-3 p-4">
           <div className="min-w-0">
-            <p className="font-display text-[15px] font-semibold text-ink-900">
+            <p className="font-display text-base font-semibold text-ink-900">
               Have a library already?
             </p>
             <p className="text-xs text-ink-500">Sign in to open your saved books and Sparks.</p>
@@ -44,7 +44,7 @@ export function MobileAccountCard({ onNavigate }: { onNavigate: () => void }) {
             type="button"
             onClick={() => {
               onNavigate();
-              openAuthDialog();
+              openAuthDialog(undefined, { mode: "signin" });
             }}
             className="min-h-11 shrink-0 rounded-xl border border-ink-900/15 bg-canvas px-4 font-display text-sm font-semibold text-ink-900 transition hover:bg-ink-900/[0.04] focus-visible:outline-2 focus-visible:outline-ink-900"
           >

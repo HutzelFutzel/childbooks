@@ -93,7 +93,7 @@ export function PersonalisedGoodsNote() {
   const { t } = useLegalT();
   const { withdrawal } = useLegalDocLinks();
   return (
-    <p className="text-[11px] leading-relaxed text-ink-500">
+    <p className="text-sm leading-relaxed text-ink-500">
       {t("checkout.legal.personalisedNote")}
       {withdrawal && (
         <>
@@ -110,7 +110,7 @@ export function BindingOrderNote({ button }: { button: string }) {
   const { t } = useLegalT();
   const { terms } = useLegalDocLinks();
   return (
-    <p className="text-[11px] leading-relaxed text-ink-500">
+    <p className="text-sm leading-relaxed text-ink-500">
       {t("checkout.legal.bindingOrderNote", { button })}
       {terms && (
         <>

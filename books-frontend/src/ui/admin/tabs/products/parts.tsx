@@ -6,6 +6,7 @@ import { Field, Input } from "../../../components/Input";
 import { InfoHint } from "../../../components/InfoHint";
 import { Popover } from "../../../components/Popover";
 import { cn } from "../../../lib/cn";
+import { missingPriceInputClass } from "../../CurrencyCoverage";
 
 /** Read a picked file as bare base64 (no data-URL prefix), for upload bodies. */
 export function fileToBase64(file: File): Promise<string> {
@@ -162,7 +163,7 @@ export function TabIntro({
  */
 export function ImpactNote({ children }: { children: ReactNode }) {
   return (
-    <p className="rounded-lg border border-accent-200 bg-accent-50 px-2.5 py-2 text-[11px] leading-relaxed text-accent-800">
+    <p className="rounded-lg border border-accent-200 bg-accent-50 px-2.5 py-2 text-2xs leading-relaxed text-accent-800">
       {children}
     </p>
   );
@@ -195,7 +196,7 @@ export function Disclosure({
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="flex w-full items-center gap-1.5 px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wide text-ink-500 hover:text-ink-700"
+        className="flex w-full items-center gap-1.5 px-3 py-2 text-left text-2xs font-semibold uppercase tracking-wide text-ink-500 hover:text-ink-700"
       >
         <ChevronRight className={`size-3.5 transition-transform ${open ? "rotate-90" : ""}`} />
         {label}
@@ -214,6 +215,7 @@ export function NumberField({
   className = "w-full",
   suffix,
   hint,
+  invalid = false,
 }: {
   label: string;
   value: number;
@@ -223,6 +225,8 @@ export function NumberField({
   className?: string;
   suffix?: string;
   hint?: string;
+  /** Marks the field red — a required value (such as a currency's price) is missing. */
+  invalid?: boolean;
 }) {
   return (
     <Field label={label} className={className} hint={hint}>
@@ -233,7 +237,8 @@ export function NumberField({
           step={step}
           value={String(value)}
           onChange={(e) => onChange(num(e.target.value))}
-          className={suffix ? "pr-10" : undefined}
+          aria-invalid={invalid || undefined}
+          className={cn(suffix && "pr-10", missingPriceInputClass(invalid))}
         />
         {suffix && (
           <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-ink-400">

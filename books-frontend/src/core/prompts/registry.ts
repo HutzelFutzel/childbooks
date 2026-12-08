@@ -1166,6 +1166,55 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
     ],
   },
 
+  // core/guide/openingRead.ts → readOpeningText (Chat studio, first longer message)
+  "guideReadOpening/default": {
+    system: [
+      blk(
+        "role",
+        "A parent is making a personalized children's picture book. You read the first longer message they typed and decide one thing: is it the story itself, the words to print on the pages, or is it a description of the story they want written for them? You never rewrite or judge the text. Output JSON only.",
+      ),
+      blk(
+        "story",
+        '"story": text meant to be read aloud to the child as it stands. It tells events as they happen ("Mia packed her red bag…", "Once upon a time…"), usually in the past or present tense, often with dialogue or a refrain, and it speaks to or about the child the way a book does.',
+      ),
+      blk(
+        "request",
+        '"request": text addressed to the app or a writer about the book they want. It explains the family\'s situation or the child ("My son is 2", "We are moving to…"), says what the story should do or include ("I want a story that explains…", "Talk about…", "Make it about…", "he should learn that…"), or lists people and events to cover. Third person about "my son"/"my daughter" in a planning voice is a request, however long or detailed.',
+      ),
+      blk(
+        "rules",
+        'Judge by voice and purpose, not by length: a long, detailed description is still a request, and a short rhyme is still a story. The same holds in every language. If parts of both appear (a description followed by a draft), answer "unclear". What the parent tapped before typing is a hint, not the answer. Give "confidence" from 0 to 1 for how sure you are; below 0.75 the parent will simply be asked.',
+      ),
+    ],
+    user: [
+      blk("entry", "{{entry}}"),
+      blk("text", 'The message:\n"""\n{{text}}\n"""'),
+      blk("ask", 'Return {"kind": "story"|"request"|"unclear", "confidence": 0..1}.'),
+    ],
+  },
+
+  // core/guide/openingRead.ts → openingDecisionQuestion (decision model; the template above is its LLM fallback).
+  // Each system block is one part of the question: "question" is the instruction,
+  // the others describe one option each and keep their ids (they are the answers).
+  "guideReadOpening/decision": {
+    system: [
+      blk(
+        "question",
+        "A parent is making a personalized children's picture book and typed this as their first longer message. Is it the story itself, the words to print on the pages, or a description of the story they want written for them? Judge by voice and purpose, not by length, in any language. {{entry}} That is a hint, not the answer.",
+      ),
+      blk(
+        "story",
+        'The story itself: text meant to be read aloud to the child as it stands. It tells events as they happen ("Mia packed her red bag…", "Once upon a time…"), often with dialogue or a refrain, and speaks to or about the child the way a book does. A short rhyme counts.',
+      ),
+      blk(
+        "request",
+        'A description of the book they want: addressed to the app or a writer. It explains the family\'s situation or the child ("My son is 2", "We are moving to…"), says what the story should do or include ("I want a story that explains…", "make it about…"), or lists people and events to cover. Planning voice about "my son"/"my daughter" is a request, however long or detailed.',
+      ),
+      blk("unclear", "Both or neither: a description followed by a draft, a question, or too little to tell."),
+    ],
+    user: [blk("text", "{{text}}")],
+  },
+
   // core/book/pageScene.ts → suggestPageScene / rewritePageScene (page card)
   "pageScene/suggest": {
     system: [
@@ -2653,6 +2702,36 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
         label: "Extract people",
         description: "Names and stated ages from the manuscript.",
         variables: [V("story", "The manuscript.", "Maya was five the summer the sea came to visit...")],
+        sampleFlags: {},
+      },
+    ],
+  },
+  {
+    actionId: "guideReadOpening",
+    label: "Story or idea",
+    description:
+      "Reads the parent's first longer message and says whether it is the finished story (kept word for word) or a description of the story they want written. Anything it is unsure of, and any reading that fails, is asked about instead of guessed.",
+    kind: "text",
+    templates: [
+      {
+        key: "guideReadOpening/default",
+        label: "Story or idea",
+        description: "Whether the message is the book's words or a request for a story.",
+        variables: [
+          V("text", "The parent's message.", "My son Nile is 2. We are moving to Heidelberg and I want a story that explains saying goodbye..."),
+          V("entry", "What the parent tapped before typing.", 'The parent tapped "Guide me" (help me write the story) before typing this.'),
+        ],
+        sampleFlags: {},
+      },
+      {
+        key: "guideReadOpening/decision",
+        label: "Story or idea (decision model)",
+        description:
+          "The question put to the decision model. The first system block is the question; each other block describes one answer and its id is the answer's name (story, request, unclear), so keep those ids. The user block is the text that is judged.",
+        variables: [
+          V("text", "The parent's message.", "My son Nile is 2. We are moving to Heidelberg and I want a story that explains saying goodbye..."),
+          V("entry", "What the parent tapped before typing.", 'The parent tapped "Guide me" (help me write the story) before typing this.'),
+        ],
         sampleFlags: {},
       },
     ],

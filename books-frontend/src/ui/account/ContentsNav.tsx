@@ -30,13 +30,20 @@ export function ContentsNav({ items, active }: { items: ContentsItem[]; active: 
   const glide = useRef<{ x: gsap.QuickToFunc; y: gsap.QuickToFunc; width: gsap.QuickToFunc } | null>(null);
   const shown = useRef(false);
 
-  // Labels sit directly in the (positioned) nav's layout, so offsets measure
-  // from the nav itself; transforms from the intro never skew the mark.
-  const measure = (label: HTMLElement) => ({
-    x: label.offsetLeft,
-    y: label.offsetTop + label.offsetHeight - 3,
-    width: label.offsetWidth,
-  });
+  // Added up to the nav rather than read off the label alone: the account's
+  // opening animation leaves a transform on each entry, which makes the entry
+  // the label's offset parent. Offsets also ignore transforms still running.
+  const measure = (label: HTMLElement) => {
+    let x = 0;
+    let y = 0;
+    let el: HTMLElement | null = label;
+    while (el && el !== navRef.current) {
+      x += el.offsetLeft;
+      y += el.offsetTop;
+      el = el.offsetParent as HTMLElement | null;
+    }
+    return { x, y: y + label.offsetHeight - 3, width: label.offsetWidth };
+  };
 
   // Keep the mark glued to its word when fonts load or the column reflows.
   useGSAP(
@@ -114,7 +121,7 @@ export function ContentsNav({ items, active }: { items: ContentsItem[]; active: 
           >
             <span
               className={cn(
-                "w-6 shrink-0 font-editorial text-[13px] font-semibold tabular-nums transition-colors",
+                "w-6 shrink-0 font-editorial text-sm font-semibold tabular-nums transition-colors",
                 current ? "text-brand-600" : "text-ink-400 group-hover:text-ink-600",
               )}
             >
@@ -123,7 +130,7 @@ export function ContentsNav({ items, active }: { items: ContentsItem[]; active: 
             <span
               data-toc-label={item.id}
               className={cn(
-                "text-[15px] transition-colors",
+                "text-base transition-colors",
                 current
                   ? "font-semibold text-ink-900"
                   : "font-medium text-ink-500 transition-[color,translate] duration-300 group-hover:translate-x-1 group-hover:text-ink-900 group-focus-visible:translate-x-1",

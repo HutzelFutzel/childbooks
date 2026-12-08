@@ -36,10 +36,26 @@ import {
   type PermissionKey,
   type PermissionLevel,
 } from "../../../core/config/permissions";
+import { ADMIN_VIEWS } from "../adminRoutes";
 import { CONFIG_TAB_META, ANALYSIS_TAB_META, MARKETING_TAB_META, COMMUNICATION_TABS, LEGAL_TABS } from "../adminNav";
+import { adminConfirm } from "../ConfirmDialog";
 
+/**
+ * What a grant opens, named the way the sidebar names it ("Marketing › Coupons ·
+ * Redemptions"), so an owner can match a grant to what the admin will see.
+ */
 function tabLabel(key: PermissionKey): string {
   if (key === "analysis.users.pii") return "Reveal customer PII (real email)";
+  const views = ADMIN_VIEWS.filter((v) => v.key === key);
+  if (views.length > 0) {
+    const area = views[0]!.area.label;
+    const names = views.map((v) => (v.page.views.length > 1 ? `${v.page.label} · ${v.view.label}` : v.page.label));
+    return area === names[0] ? area : `${area} › ${names.join(", ")}`;
+  }
+  return legacyTabLabel(key);
+}
+
+function legacyTabLabel(key: PermissionKey): string {
   const dot = key.indexOf(".");
   const prefix = key.slice(0, dot);
   const rest = key.slice(dot + 1);
@@ -85,7 +101,7 @@ function RoleBadge({ role }: { role: AdminRole }) {
   };
   const Icon = role === "t1" ? Crown : role === "t2" ? ShieldCheck : Shield;
   return (
-    <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${styles[role]}`}>
+    <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-2xs font-semibold ${styles[role]}`}>
       <Icon className="size-3" />
       {ADMIN_ROLE_LABELS[role]}
     </span>
@@ -170,7 +186,7 @@ function GrantsEditorModal({
                             key={opt}
                             type="button"
                             onClick={() => setLevel(key, opt === "none" ? null : opt)}
-                            className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition ${
+                            className={`rounded-full px-2.5 py-0.5 text-2xs font-semibold transition ${
                               active
                                 ? opt === "write"
                                   ? "bg-brand-600 text-white"
@@ -261,7 +277,7 @@ function AuditLogCard() {
             {entries.slice(0, 50).map((e) => (
               <li key={e.id} className="flex items-start justify-between gap-3 border-b border-ink-50 pb-1.5 last:border-0">
                 <span className="text-ink-700">{describe(e)}</span>
-                <span className="shrink-0 text-[11px] text-ink-400">{new Date(e.at).toLocaleString()}</span>
+                <span className="shrink-0 text-2xs text-ink-400">{new Date(e.at).toLocaleString()}</span>
               </li>
             ))}
           </ul>
@@ -485,7 +501,7 @@ export function PermissionsTab() {
   };
 
   const onRemove = async (record: AdminRecord) => {
-    if (!window.confirm(`Remove ${record.email ?? record.uid}'s admin access?`)) return;
+    if (!(await adminConfirm({ message: `Remove ${record.email ?? record.uid}'s admin access?`, confirmLabel: "Remove", danger: true }))) return;
     try {
       await removeAdmin(record.uid);
       toast.success("Access removed.");
@@ -582,7 +598,7 @@ export function PermissionsTab() {
                       </span>
                       <RoleBadge role={record.role} />
                     </div>
-                    <p className="text-[11px] text-ink-400">{accessSummary(record)}</p>
+                    <p className="text-2xs text-ink-400">{accessSummary(record)}</p>
                   </div>
                   <div className="flex items-center gap-1.5">
                     {canManageOwners && !isSelf && record.role !== "t1" && (

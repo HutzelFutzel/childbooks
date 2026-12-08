@@ -108,7 +108,7 @@ export function Heatmap({
           </div>
           {matrix.map((row, day) => (
             <div key={day} className="mb-1 flex items-center">
-              <div className="w-9 shrink-0 text-[10px] font-medium text-ink-500">{WEEKDAYS[day]}</div>
+              <div className="w-9 shrink-0 text-2xs font-medium text-ink-500">{WEEKDAYS[day]}</div>
               <div className="flex flex-1 gap-0.5">
                 {row.map((value, hour) => {
                   const max = scale(day, hour);
@@ -127,7 +127,7 @@ export function Heatmap({
                 })}
               </div>
               {/* Row marginal — the day's own total, independent of colour scale. */}
-              <div className="w-14 shrink-0 pl-2 text-right text-[10px] tabular-nums text-ink-400">
+              <div className="w-14 shrink-0 pl-2 text-right text-2xs tabular-nums text-ink-400">
                 {fmtNumber(rowTotals[day] ?? 0)}
               </div>
             </div>
@@ -151,7 +151,7 @@ export function Heatmap({
             <div className="w-14 shrink-0" />
           </div>
 
-          <div className="mt-3 flex items-center justify-end gap-2 pr-1 text-[10px] text-ink-400">
+          <div className="mt-3 flex items-center justify-end gap-2 pr-1 text-2xs text-ink-400">
             <span>{normalization === "global" ? "Less" : "Quiet for this slice"}</span>
             {[0, 0.25, 0.5, 0.75, 1].map((i) => (
               <span

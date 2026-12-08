@@ -10,11 +10,13 @@ import { ALL_PROVIDERS } from "../../books-frontend/src/core/providers";
 import {
   CUSTOMER_IMAGE_TIER,
   resolveBoundImageModel,
+  resolveDecisionModel,
   resolveTextModel,
   TEXT_SPEEDS,
+  type DecisionResolution,
   type ImageTier,
 } from "../../books-frontend/src/core/config/modelConfig";
-import type { ImageActionId, TextActionId } from "../../books-frontend/src/core/ai/actions";
+import type { DecisionActionId, ImageActionId, TextActionId } from "../../books-frontend/src/core/ai/actions";
 import type { ResolvedModels } from "../../books-frontend/src/core/models/registry";
 import type { ProviderId } from "../../books-frontend/src/core/config/options";
 import type { ModelSelection } from "../../books-frontend/src/core/types";
@@ -51,6 +53,16 @@ export async function resolveTextAction(action: TextActionId): Promise<ModelSele
   const m = resolveTextModel(cfg, action, (p) => a[p]);
   if (!m) throw new ServiceUnavailable(UNAVAILABLE);
   return m;
+}
+
+/**
+ * A decision action's decision model, or why it has none. Never throws for a
+ * missing model: the action then answers with its fallback LLM.
+ */
+export async function resolveDecisionAction(action: DecisionActionId): Promise<DecisionResolution> {
+  const cfg = await getModelConfig();
+  const a = availability();
+  return resolveDecisionModel(cfg, action, (p) => a[p]);
 }
 
 /**

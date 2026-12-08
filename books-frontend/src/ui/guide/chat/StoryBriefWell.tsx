@@ -215,7 +215,7 @@ export function StoryBriefWell({
               <span className="min-w-0">
                 <span className="block text-xs font-semibold text-ink-900">{t(`fields.${id}`)}</span>
                 {id === "bedtime" && (
-                  <span className="block text-[11px] leading-snug text-ink-500">{t("bedtimeHint")}</span>
+                  <span className="block text-xs leading-snug text-ink-500">{t("bedtimeHint")}</span>
                 )}
               </span>
             </span>
@@ -241,7 +241,7 @@ export function StoryBriefWell({
       )}
 
       <div className="w-full border-t border-dashed border-ink-900/10 pt-3">
-        <WellButton kind="commit" onClick={() => start.current()} className="min-h-11 px-5 text-[15px] font-semibold">
+        <WellButton kind="commit" onClick={() => start.current()} className="min-h-11 px-5 text-base font-semibold">
           {label("writeStory")}
           <ArrowRight className="size-4" aria-hidden />
         </WellButton>
@@ -285,7 +285,7 @@ function DetailOptions({
   return (
     <div className="flex flex-col gap-2 rounded-xl bg-paper-100/80 p-3 ring-1 ring-inset ring-accent-900/8">
       <div className="flex items-center justify-between gap-2 px-0.5">
-        <span className="text-[10px] font-semibold tracking-[0.12em] text-ink-500 uppercase">
+        <span className="text-xs font-semibold tracking-[0.12em] text-ink-500 uppercase">
           {t(`fields.${id}`)}
         </span>
         <button

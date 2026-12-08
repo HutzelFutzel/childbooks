@@ -174,7 +174,7 @@ export function CostIntelligenceTab() {
           onChange={(e) => setUnits(Number(e.target.value))}
           className="mt-2 w-full"
         />
-        <div className="mt-1 flex justify-between text-[10px] text-ink-400">
+        <div className="mt-1 flex justify-between text-2xs text-ink-400">
           <span>
             {conf.min} {conf.unit}
           </span>
@@ -242,7 +242,7 @@ export function CostIntelligenceTab() {
 
           <div className="overflow-x-auto rounded-lg ring-1 ring-inset ring-ink-100">
             <table className="w-full text-left text-xs">
-              <thead className="bg-ink-50 text-[11px] uppercase tracking-wide text-ink-500">
+              <thead className="bg-ink-50 text-2xs uppercase tracking-wide text-ink-500">
                 <tr>
                   <th className="px-3 py-2 font-semibold">Action</th>
                   <th className="px-3 py-2 text-right font-semibold">Calls</th>
@@ -265,7 +265,7 @@ export function CostIntelligenceTab() {
                         {a.tier && (
                           <span
                             className={
-                              "rounded-full px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ring-1 ring-inset " +
+                              "rounded-full px-1.5 py-0.5 text-2xs font-semibold uppercase tracking-wide ring-1 ring-inset " +
                               (a.tier === "premium"
                                 ? "bg-brand-50 text-brand-700 ring-brand-100"
                                 : "bg-accent-50 text-accent-700 ring-accent-200")
@@ -301,7 +301,7 @@ export function CostIntelligenceTab() {
             </table>
           </div>
 
-          <p className="text-[11px] text-ink-400">
+          <p className="text-2xs text-ink-400">
             {report.totalEvents.toLocaleString()} calls scanned • {report.granularity} buckets •{" "}
             Sparks{" "}
             {report.sparksEnabled ? `enabled (1 ✦ = $${report.sparkValueUsd})` : "disabled (prices shown as if enabled)"} •
@@ -316,7 +316,7 @@ export function CostIntelligenceTab() {
 function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-lg bg-ink-50/60 p-3 ring-1 ring-inset ring-ink-100">
-      <div className="text-[11px] uppercase tracking-wide text-ink-400">{label}</div>
+      <div className="text-2xs uppercase tracking-wide text-ink-400">{label}</div>
       <div className="mt-0.5 text-lg font-semibold tabular-nums text-ink-900">{value}</div>
     </div>
   );

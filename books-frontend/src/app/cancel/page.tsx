@@ -1,3 +1,4 @@
+import "@fontsource/fraunces/600.css";
 import type { Metadata } from "next";
 import { getBrandingConfig } from "../../server/branding";
 import { getLegalConfig } from "../../server/legal";

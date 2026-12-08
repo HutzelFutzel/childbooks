@@ -69,7 +69,7 @@ export function ImageInspector({
             </button>
           ))}
         </div>
-        <p className="mt-1.5 text-[11px] leading-snug text-ink-400">
+        <p className="mt-1.5 text-xs leading-snug text-ink-400">
           {isFill ? fitOptions[0].hint : fitOptions[1].hint}
         </p>
         {!image.imageMaskId && (
@@ -120,14 +120,14 @@ export function ImageInspector({
               <button
                 title="Reset framing"
                 onClick={() => onChange({ zoom: undefined, focus: undefined })}
-                className="inline-flex items-center gap-1 text-[11px] text-ink-400 hover:text-brand-600"
+                className="inline-flex items-center gap-1 text-xs text-ink-400 hover:text-brand-600"
               >
                 <RotateCcw className="size-3" /> Reset
               </button>
             ) : undefined
           }
         >
-          <p className="mb-2 text-[11px] leading-snug text-ink-400">
+          <p className="mb-2 text-xs leading-snug text-ink-400">
             Double-click the picture (or use Position) to drag which part stays
             in frame when the aspect ratios differ.
           </p>

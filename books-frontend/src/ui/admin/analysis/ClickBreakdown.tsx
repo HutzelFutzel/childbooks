@@ -95,7 +95,7 @@ export function ClickBreakdown({
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
       {panels.map((p) => (
         <div key={p.dim} className="rounded-xl bg-white p-3 ring-1 ring-ink-100">
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-400" title={DIM_HELP[p.dim]}>
+          <p className="text-2xs font-semibold uppercase tracking-wide text-ink-400" title={DIM_HELP[p.dim]}>
             {CLICK_DIMENSION_LABELS[p.dim]}
           </p>
           <ul className="mt-2 space-y-1.5">
@@ -116,7 +116,7 @@ export function ClickBreakdown({
               );
             })}
           </ul>
-          {DIM_HELP[p.dim] && <p className="mt-2 text-[10px] leading-snug text-ink-400">{DIM_HELP[p.dim]}</p>}
+          {DIM_HELP[p.dim] && <p className="mt-2 text-2xs leading-snug text-ink-400">{DIM_HELP[p.dim]}</p>}
         </div>
       ))}
     </div>

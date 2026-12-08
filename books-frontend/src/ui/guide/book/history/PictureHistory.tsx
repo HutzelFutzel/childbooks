@@ -206,7 +206,7 @@ function TimelineRow({
           ) : (
             <p className="text-sm text-ink-700">{line(item.entry, item.chosenNumber)}</p>
           )}
-          <p className="mt-1 flex items-center gap-1.5 text-[11px] text-ink-400">
+          <p className="mt-1 flex items-center gap-1.5 text-xs text-ink-400">
             {open && (
               <span className={cn("font-semibold", working ? "text-magic-600" : "text-ink-500")}>
                 {working ? t("drawingNow") : t("waiting")}
@@ -275,7 +275,7 @@ function VersionRow({
             <img src={url} alt="" className="size-full object-cover object-top" />
           )}
           {!version.current && !locked && (
-            <span className="absolute inset-x-1 bottom-1 rounded-md bg-white/90 py-0.5 text-center text-[10px] font-semibold text-ink-800 opacity-0 shadow-soft transition group-hover/v:opacity-100 group-focus-visible/v:opacity-100 pointer-coarse:opacity-100">
+            <span className="absolute inset-x-1 bottom-1 rounded-md bg-white/90 py-0.5 text-center text-xs font-semibold text-ink-800 opacity-0 shadow-soft transition group-hover/v:opacity-100 group-focus-visible/v:opacity-100 pointer-coarse:opacity-100">
               {t("useThis")}
             </span>
           )}
@@ -284,16 +284,16 @@ function VersionRow({
           <p className="flex flex-wrap items-center gap-1.5 text-sm font-semibold text-ink-900">
             {t("version", { n: version.number })}
             {version.current && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-magic-50 px-2 py-0.5 text-[10px] font-semibold text-magic-700 ring-1 ring-magic-200">
+              <span className="inline-flex items-center gap-1 rounded-full bg-magic-50 px-2 py-0.5 text-xs font-semibold text-magic-700 ring-1 ring-magic-200">
                 <Check className="size-2.5" aria-hidden />
                 {t("inBook")}
               </span>
             )}
             {version.latest && !version.current && (
-              <span className="rounded-full bg-ink-900 px-2 py-0.5 text-[10px] font-semibold text-white">{t("newest")}</span>
+              <span className="rounded-full bg-ink-900 px-2 py-0.5 text-xs font-semibold text-white">{t("newest")}</span>
             )}
           </p>
-          <p className="mt-0.5 text-[11px] text-ink-400">
+          <p className="mt-0.5 text-xs text-ink-400">
             <time dateTime={new Date(version.at).toISOString()}>{ago(version.at)}</time>
           </p>
           {version.answers.length > 0 ? (
@@ -400,7 +400,7 @@ export function HistoryPanel({
         <header data-panel-head className="flex shrink-0 flex-col gap-3 border-b border-ink-100 px-5 pt-5 pb-4">
           <div className="flex items-start gap-3">
             <div className="min-w-0 flex-1">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-ink-400">{t("kicker")}</p>
+              <p className="text-xs font-semibold uppercase tracking-[0.24em] text-ink-400">{t("kicker")}</p>
               <h2 className="truncate font-editorial text-3xl leading-tight tracking-[-0.02em] text-ink-900">{title}</h2>
             </div>
             <button
@@ -456,7 +456,7 @@ export function HistoryButton({
         aria-label={t("openFor", { name: title })}
         title={t("openFor", { name: title })}
         className={cn(
-          "inline-flex h-7 items-center gap-1 rounded-full bg-white/90 px-2 text-[11px] font-semibold text-ink-700 shadow-soft ring-1 ring-ink-900/5 transition hover:text-ink-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-500",
+          "inline-flex h-7 items-center gap-1 rounded-full bg-white/90 px-2 text-xs font-semibold text-ink-700 shadow-soft ring-1 ring-ink-900/5 transition hover:text-ink-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-500",
           className,
         )}
       >

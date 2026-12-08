@@ -17,7 +17,7 @@ export function Toggle({ checked, onChange, disabled, label, className }: Toggle
       <span
         aria-label={label}
         className={cn(
-          "inline-flex h-6 items-center rounded-full px-2.5 text-[11px] font-semibold",
+          "inline-flex h-6 items-center rounded-full px-2.5 text-xs font-semibold",
           checked ? "bg-brand-100 text-brand-700" : "bg-ink-100 text-ink-500",
           className,
         )}

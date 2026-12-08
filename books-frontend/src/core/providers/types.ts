@@ -180,3 +180,81 @@ export interface ImageProvider {
   readonly provider: ProviderId;
   generateImage(creds: ProviderCredentials, req: ImageRequest): Promise<ImageResult>;
 }
+
+// ---- Decisions ---------------------------------------------------------------------------------
+
+/**
+ * One typed question for a decision model. Provider-neutral: each adapter maps
+ * it onto its own wire format (Gemini's Decisions API: `noul`, `choice`, `score`).
+ */
+export type DecisionQuestion =
+  | {
+      type: "yesNo";
+      instructions: string;
+    }
+  | {
+      type: "choice";
+      instructions: string;
+      /**
+       * Option key → what it means. 2 to 255 options. A choice always spreads its
+       * probability over these, even when none fits, so give a catch-all option
+       * (e.g. "unclear") whenever "none of them" is a real answer.
+       */
+      options: Record<string, string>;
+    }
+  | {
+      type: "score";
+      instructions: string;
+      /** Ordered levels, lowest first. 2 to 255 (2 to 10 recommended). */
+      levels: string[];
+    };
+
+/** The answer to one {@link DecisionQuestion}. Every probability is in [0, 1]. */
+export type DecisionAnswer =
+  | {
+      type: "yesNo";
+      /** Probability of "yes". */
+      yes: number;
+      /** Probability that the more likely side is right: max(yes, 1 - yes). */
+      confidence: number;
+    }
+  | {
+      type: "choice";
+      /** The most likely option key. */
+      choice: string;
+      probabilities: Record<string, number>;
+      /** Probability of `choice`. */
+      confidence: number;
+    }
+  | {
+      type: "score";
+      /** Probability-weighted level index (fractional), 0 = the first level. */
+      score: number;
+      /** Level index (as a string) → probability. */
+      probabilities: Record<string, number>;
+      /** Probability of the most likely level. */
+      confidence: number;
+    };
+
+export interface DecisionRequest {
+  model: string;
+  /** What the questions are about. Text only for now; never empty. */
+  input: string;
+  /** Question key ([A-Za-z0-9_-], 1–64 chars) → question. 1 to 1,000 questions. */
+  questions: Record<string, DecisionQuestion>;
+  signal?: AbortSignal;
+}
+
+export interface DecisionResponse {
+  /** Keyed like the request's questions; every question asked is answered. */
+  answers: Record<string, DecisionAnswer>;
+  /** Input tokens the provider reported (decisions produce no output tokens). */
+  inputTokens?: number;
+  model: string;
+}
+
+/** A provider's decision endpoint. Not every provider has one (see `getDecisionProvider`). */
+export interface DecisionProvider {
+  readonly provider: ProviderId;
+  decide(creds: ProviderCredentials, req: DecisionRequest): Promise<DecisionResponse>;
+}

@@ -33,7 +33,7 @@ export function GraphicPlaceholder({
         className,
       )}
     >
-      <span className="flex size-10 items-center justify-center rounded-xl bg-white/80 text-brand-500 shadow-soft">
+      <span className="flex size-10 items-center justify-center rounded-xl bg-white/80 text-brand-600 shadow-soft">
         <ImageIcon className="size-5" />
       </span>
       <span className="text-sm font-semibold text-brand-700">{label}</span>

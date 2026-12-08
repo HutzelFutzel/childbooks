@@ -19,6 +19,8 @@ import {
   type LegalTextVersionSummary,
 } from "../../../../core/config/legalTexts";
 import { LegalProse } from "../../../legal/LegalProse";
+import { useUnsavedChanges } from "../../unsavedChanges";
+import { adminConfirm } from "../../ConfirmDialog";
 
 interface TextsResponse {
   texts: Record<string, LegalText>;
@@ -73,6 +75,7 @@ export function LegalTextEditor({
   const [body, setBody] = useState("");
   const [format, setFormat] = useState<LegalTextFormat>("markdown");
   const [dirty, setDirty] = useState(false);
+  useUnsavedChanges(dirty, { save: () => onSave() });
   const [busy, setBusy] = useState<null | "save" | "remove">(null);
   const [view, setView] = useState<"edit" | "preview">("edit");
   const [archived, setArchived] = useState<LegalTextVersion | null>(null);
@@ -128,8 +131,8 @@ export function LegalTextEditor({
   const overwritesArchive = !!current && current.version === link.version;
   const tooLong = body.length > MAX_LEGAL_TEXT_CHARS;
 
-  const switchLocale = (id: string) => {
-    if (dirty && !window.confirm("Discard the unsaved text for this language?")) return;
+  const switchLocale = async (id: string) => {
+    if (dirty && !(await adminConfirm({ message: "Discard the unsaved text for this language?", confirmLabel: "Discard", danger: true }))) return;
     setDirty(false);
     setArchived(null);
     setLocale(id);
@@ -143,10 +146,8 @@ export function LegalTextEditor({
     if (
       overwritesArchive &&
       current?.body.trim() !== body.trim() &&
-      !window.confirm(
-        `This replaces the archived text of version ${link.version}. That's right for typo fixes. ` +
-          `For a material change, cancel, bump the document's version, save the list, then paste again.`,
-      )
+      !(await adminConfirm({ message: `This replaces the archived text of version ${link.version}. That's right for typo fixes. ` +
+          `For a material change, cancel, bump the document's version, save the list, then paste again.`, confirmLabel: "Replace text" }))
     )
       return;
     setBusy("save");
@@ -169,9 +170,7 @@ export function LegalTextEditor({
 
   const onRemove = async () => {
     if (
-      !window.confirm(
-        `Remove the ${locale.toUpperCase()} text of "${link.label}"? It disappears from the site; the archived versions are kept.`,
-      )
+      !(await adminConfirm({ message: `Remove the ${locale.toUpperCase()} text of "${link.label}"? It disappears from the site; the archived versions are kept.`, confirmLabel: "Remove", danger: true }))
     )
       return;
     setBusy("remove");
@@ -343,7 +342,7 @@ export function LegalTextEditor({
 
       {versionsHere.length > 0 && (
         <div className="space-y-1.5">
-          <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-500">
+          <div className="flex items-center gap-1.5 text-2xs font-semibold uppercase tracking-wide text-ink-500">
             <History className="size-3.5" /> Archived versions ({locale.toUpperCase()})
           </div>
           <ul className="divide-y divide-ink-100 rounded-lg bg-white ring-1 ring-inset ring-ink-100">

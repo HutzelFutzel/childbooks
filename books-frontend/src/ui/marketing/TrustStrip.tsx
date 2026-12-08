@@ -17,7 +17,7 @@ export function TrustStrip({ text }: { text: SiteTextMap }) {
       <div className="mx-auto grid max-w-6xl grid-cols-2 gap-4 px-6 py-6 md:grid-cols-4">
         {ITEMS.map(({ icon: Icon, slot, label }) => (
           <div key={label} className="flex items-center justify-center gap-2 text-center text-sm text-ink-500">
-            <Icon className="size-4 shrink-0 text-brand-500" />
+            <Icon className="size-4 shrink-0 text-brand-600" />
             <EditableText slotId={slot} as="span" defaultValue={label} serverValue={text[slot]} />
           </div>
         ))}

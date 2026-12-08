@@ -16,7 +16,7 @@ import { pageTrimForConfig } from "../../core/book";
 import { renderFingerprint } from "../../core/print/fingerprint";
 import { fetchRenderAvailability, renderBook } from "../../platform/renders";
 import type { BookDesign, Project } from "../../core/types";
-import { useAppConfigStore } from "../../state/appConfigStore";
+import { useEbookCurrency } from "../hooks/useBuyerCurrency";
 import {
   CheckoutPriceChangedError,
   fetchEbookQuote,
@@ -65,7 +65,7 @@ export function EbookCheckout({
   /** Told when buying starts and stops, so the surrounding stage holds Back still. */
   onBusyChange?: (busy: boolean) => void;
 }) {
-  const baseCurrency = useAppConfigStore((s) => s.pricingSettings.baseCurrency);
+  const currency = useEbookCurrency();
   const openConfirmation = useCheckoutUiStore((s) => s.openConfirmation);
   // The PDF is rendered at the book's own trim (minus the print bleed), so the
   // digital edition is the same book in the same shape — worth saying, since the
@@ -149,7 +149,7 @@ export function EbookCheckout({
     setError(null);
     setPricing(true);
     let cancelled = false;
-    void fetchEbookQuote(project.id, baseCurrency, codeRef.current || undefined)
+    void fetchEbookQuote(project.id, currency, codeRef.current || undefined)
       .then((q) => {
         if (cancelled) return;
         setQuote(q);
@@ -175,7 +175,7 @@ export function EbookCheckout({
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [project.id, baseCurrency, initialQuote, codeVersion, refresh]);
+  }, [project.id, currency, initialQuote, codeVersion, refresh]);
 
   /**
    * A book that hasn't changed since it was last rendered doesn't need to be
@@ -228,7 +228,7 @@ export function EbookCheckout({
       const result = await startEbookCheckout({
         projectId: project.id,
         title: project.title,
-        currency: quote?.currency ?? baseCurrency,
+        currency: quote?.currency ?? currency,
         fingerprint,
         // The quote being paid, and the code it applied. A free grant has neither.
         quoteId: free ? undefined : priceQuote?.quoteId,
@@ -276,7 +276,7 @@ export function EbookCheckout({
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="min-w-0 space-y-6">
           <div data-reveal>
-            <Card className="overflow-hidden rounded-[28px]">
+            <Card className="overflow-hidden rounded-3xl">
               {/* The printed book steps back, the screen steps forward: the same
                   story, made portable. */}
               <CoverStage className="px-5 pb-10 pt-10 sm:pb-12">
@@ -284,9 +284,9 @@ export function EbookCheckout({
                   <div className="absolute -left-32 bottom-0 hidden sm:block" style={{ transform: "scale(0.85) rotate(-5deg)" }}>
                     <CheckoutCover project={project} width={120} interactive={false} />
                   </div>
-                  <div className="relative rounded-[26px] bg-ink-900 p-2.5 shadow-lifted ring-1 ring-ink-700">
+                  <div className="relative rounded-3xl bg-ink-900 p-2.5 shadow-lifted ring-1 ring-ink-700">
                     <span aria-hidden className="absolute left-1/2 top-1 size-1 -translate-x-1/2 rounded-full bg-ink-600" />
-                    <div className="overflow-hidden rounded-[18px]">
+                    <div className="overflow-hidden rounded-2xl">
                       <ScreenCover project={project} width={aspect >= 1 ? 230 : 172} />
                     </div>
                   </div>
@@ -327,7 +327,7 @@ export function EbookCheckout({
           {/* How buying it works, in three beats; the detail is one hover or tap away. */}
           {!quote?.owned && (
             <div data-reveal>
-              <ol className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[22px] bg-white/70 px-4 py-3 ring-1 ring-ink-100 backdrop-blur">
+              <ol className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-3xl bg-white/70 px-4 py-3 ring-1 ring-ink-100 backdrop-blur">
                 {[
                   {
                     title: quote?.included ? "Add it" : "Pay",
@@ -353,7 +353,7 @@ export function EbookCheckout({
         </div>
 
         <aside className="lg:sticky lg:top-6" data-reveal>
-          <Card className="overflow-hidden rounded-[28px] shadow-lifted">
+          <Card className="overflow-hidden rounded-3xl shadow-lifted">
             <CardBody className="space-y-5 p-5">
               <div className="text-center">
                 <p className="font-hand text-lg font-semibold leading-none text-brand-600">your order</p>
@@ -450,7 +450,7 @@ export function EbookCheckout({
                       : null
                   }
                   rejection={codeMessage}
-                  currency={quote?.currency ?? baseCurrency}
+                  currency={quote?.currency ?? currency}
                   pending={pricing}
                   onApply={(code) => {
                     codeRef.current = code;
@@ -465,7 +465,7 @@ export function EbookCheckout({
                 />
               )}
               {payable && priceQuote && (
-                <p className="text-[11px] text-ink-400">Sales tax, if any, is added at payment.</p>
+                <p className="text-xs text-ink-400">Sales tax, if any, is added at payment.</p>
               )}
 
               {quote && quote.enabled && !quote.owned && !quote.included && (
@@ -531,7 +531,7 @@ export function EbookCheckout({
                 </Button>
               )}
 
-              <p className="flex items-center justify-center gap-1.5 text-[11px] text-ink-400">
+              <p className="flex items-center justify-center gap-1.5 text-xs text-ink-400">
                 <ShieldCheck className="size-3.5 shrink-0" />
                 {quote?.owned
                   ? "Already in your account"

@@ -75,13 +75,14 @@ export function usePinboard(scope: RefObject<HTMLElement | null>) {
         });
 
         if (later.length) {
-          gsap.set(later, { autoAlpha: 0, y: -50, rotation: (_i, el: HTMLElement) => (Number(el.dataset.tilt) || 0) + 8 });
+          // Opacity only: `visibility: hidden` would drop these links from the tab order.
+          gsap.set(later, { opacity: 0, y: -50, rotation: (_i, el: HTMLElement) => (Number(el.dataset.tilt) || 0) + 8 });
           ScrollTrigger.batch(later, {
             start: "top 92%",
             once: true,
             onEnter: (batch) => {
               gsap.to(batch, {
-                autoAlpha: 1,
+                opacity: 1,
                 y: 0,
                 rotation: (_i, el: HTMLElement) => Number(el.dataset.tilt) || 0,
                 duration: 0.9,

@@ -6,9 +6,9 @@ export interface NavItem {
   href: string;
   label: string;
   /**
-   * Id of a landing-page section this link points at. When that section is on
-   * the current page the link scrolls in place and is highlighted while the
-   * section is in view (scroll-spy), independent of locale prefixes.
+   * Id of a landing-page section this link points at, highlighted while the
+   * section is in view (scroll-spy), independent of locale prefixes. On the
+   * landing the link glides to it in place (`lib/smoothNav.ts`).
    */
   section?: string;
   /** Route match for links that open their own page. */
@@ -39,18 +39,4 @@ export const SECONDARY_NAV: readonly NavItem[] = [
 export function routeActiveHref(pathname: string | null): string | null {
   if (!pathname) return null;
   return PRIMARY_NAV.find((l) => l.matches?.(pathname))?.href ?? null;
-}
-
-/**
- * If `item` targets a section that exists on the current page, scroll to it in
- * place (respecting `scroll-mt-*` on the section) and return true so the
- * caller can cancel the route navigation.
- */
-export function scrollToSectionInPlace(item: NavItem, reduceMotion: boolean): boolean {
-  if (!item.section || typeof document === "undefined") return false;
-  const el = document.getElementById(item.section);
-  if (!el) return false;
-  el.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
-  history.replaceState(null, "", `#${item.section}`);
-  return true;
 }

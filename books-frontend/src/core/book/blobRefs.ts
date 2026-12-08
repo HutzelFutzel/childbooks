@@ -4,16 +4,16 @@
  * Generated images are stored as immutable blobs (a fresh id per render). They
  * are referenced from three places:
  *   1. version-tree nodes  — every anchor / illustration version's `blobId`
- *      (project-exclusive: a blob id is minted for exactly one render in one
- *       project's tree, so it is never shared across projects),
+ *      (NOT project-exclusive: a duplicated book points at the same pictures as
+ *       the book it was copied from),
  *   2. Final Design image elements — `PageDesign.images[].blobId` (kind "asset"),
  *      which point at GLOBAL, user-uploaded assets in `settings.assets`,
  *   3. `settings.assets[].blobId` — global uploaded assets, shared across every
  *      project.
  *
  * GC must therefore only ever delete category (1) blobs, and only after
- * confirming they are not referenced anywhere else (belt-and-suspenders, since
- * they are project-exclusive by construction) and are not a global asset. These
+ * confirming that no other book references them (`gcBlobs` in `projectsStore`)
+ * and that they are not a global asset. These
  * pure helpers enumerate the reference sets so callers never guess.
  */
 import type { Project } from "../types";
@@ -22,7 +22,7 @@ import { allVersions } from "../versioning";
 /**
  * Every version-tree blob id owned by a project (all anchor image versions +
  * all illustration versions, across the full history — not just the cursors).
- * These are the ONLY blobs a scoped GC may delete.
+ * These are the ONLY blobs a scoped GC may delete, once no other book uses them.
  */
 export function collectProjectImageBlobIds(project: Project): Set<string> {
   const ids = new Set<string>();

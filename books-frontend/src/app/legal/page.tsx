@@ -1,3 +1,4 @@
+import "@fontsource/fraunces/600.css";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
@@ -32,7 +33,7 @@ export default async function LegalIndexPage() {
     <>
       <Nav siteName={branding.brandName} logoUrl={logoUrl} />
       <main className="mx-auto max-w-3xl px-6 pb-24 pt-28 sm:pt-32">
-        <h1 className="font-display text-3xl font-bold tracking-tight text-ink-900 sm:text-4xl">Legal</h1>
+        <h1 className="font-editorial text-3xl font-semibold tracking-tight text-ink-900 sm:text-4xl">Legal</h1>
         {docs.length === 0 ? (
           <p className="mt-8 text-ink-500">No documents published yet.</p>
         ) : (

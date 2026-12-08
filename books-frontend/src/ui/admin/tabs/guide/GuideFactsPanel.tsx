@@ -40,7 +40,7 @@ export function GuideFactsPanel({
   return (
     <div className="space-y-5">
       <div className="overflow-hidden rounded-xl bg-white ring-1 ring-ink-100">
-        <div className="hidden grid-cols-[1fr_6rem_8rem_10rem] gap-4 border-b border-ink-100 px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-ink-400 md:grid">
+        <div className="hidden grid-cols-[1fr_6rem_8rem_10rem] gap-4 border-b border-ink-100 px-4 py-2 text-2xs font-semibold uppercase tracking-wide text-ink-400 md:grid">
           <span>Fact</span>
           <span>Required</span>
           <span>In the first question</span>
@@ -90,7 +90,7 @@ export function GuideFactsPanel({
                   onChange={(event) => patch(id, { whenUnsaid: event.target.value as GuideFactUnsaid })}
                   className="h-9 text-xs"
                 />
-                <p className="mt-1 text-[11px] text-ink-400">
+                <p className="mt-1 text-2xs text-ink-400">
                   {info.derivable ? UNSAID.find((o) => o.value === policy.whenUnsaid)?.detail : "Nothing to derive it from."}
                 </p>
               </div>

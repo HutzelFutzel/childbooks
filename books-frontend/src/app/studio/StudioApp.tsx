@@ -17,6 +17,7 @@ import { clientLog } from "@/platform/clientLogger";
 import { TopBar } from "@/ui/layout/TopBar";
 import { forgetLastBook, readLastBook, rememberLastBook } from "@/ui/layout/lastBook";
 import { LowSparksBanner } from "@/ui/layout/LowSparksBanner";
+import { SparksWelcome } from "@/ui/layout/SparksWelcome";
 import { JobProgress } from "@/ui/layout/JobProgress";
 import { ProjectConflictBanner, RecoveredChangesNotice, SaveFailureBanner } from "@/ui/layout/ProjectConflictBanner";
 import { OrdersDialog } from "@/ui/checkout/OrdersDialog";
@@ -593,6 +594,7 @@ export default function StudioApp() {
       <SaveFailureBanner />
       <RecoveredChangesNotice />
       {accessLevel === "unverified" && <VerifyEmailBanner />}
+      <SparksWelcome />
       {!chatStudio && <LowSparksBanner />}
 
       <main className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-canvas">

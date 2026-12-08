@@ -35,7 +35,7 @@ export function RecentlyRemoved({
       >
         {(close) => (
           <div className="space-y-0.5">
-            <p className="px-2 pb-1 pt-0.5 text-[11px] leading-snug text-ink-400">
+            <p className="px-2 pb-1 pt-0.5 text-xs leading-snug text-ink-400">
               The last {removed.length === 1 ? "page" : "pages"} you took out, with the pictures. Putting one back keeps its place.
             </p>
             {removed.map((entry) => {

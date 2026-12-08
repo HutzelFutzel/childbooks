@@ -28,6 +28,7 @@ import {
   tipOff,
 } from "../library/libraryMotion";
 import { LibraryPagination } from "../library/LibraryPagination";
+import { SignupSurveyDock } from "../surveys/SignupSurveyDock";
 import { LIBRARY_ROOT_STYLE, LibraryShelves, LibrarySkeleton } from "../library/LibraryShelves";
 
 const WIDE = "(min-width: 768px)";
@@ -413,6 +414,9 @@ export function Dashboard() {
         “{pendingDelete?.title || "Untitled story"}”, its characters and all its illustrations will be permanently
         removed.
       </ConfirmModal>
+
+      {/* Asked once, a few seconds into a calm visit, in an account's first days. */}
+      <SignupSurveyDock />
     </div>
   );
 }

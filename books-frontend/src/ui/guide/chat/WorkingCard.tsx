@@ -86,7 +86,7 @@ export function WorkingCard({ activity }: { activity: GuideActivity }) {
       <GuideCharacter pose={poseForActivity(activity)} size="md" className="shrink-0" />
       <div className="min-w-0 flex-1 rounded-2xl rounded-bl-md bg-white/95 px-4 py-3 shadow-soft ring-1 ring-ink-900/6">
         <div className="flex items-baseline justify-between gap-3">
-          <p className="truncate font-display text-[14.5px] font-medium tracking-tight text-ink-900">{t(activity.id)}</p>
+          <p className="truncate font-display text-sm font-medium tracking-tight text-ink-900">{t(activity.id)}</p>
           {counted && (
             <span className="shrink-0 text-xs font-semibold tabular-nums text-magic-700">
               {counted.done}/{counted.total}

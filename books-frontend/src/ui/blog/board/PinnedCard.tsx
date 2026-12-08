@@ -18,6 +18,9 @@ import { pinPlacement, type MagnetColor } from "./pins";
  * - `photo`: a smaller instant photo with the title as its caption,
  * - `index`: a ruled index card, the excerpt written on its lines.
  *
+ * An article without a cover is never shown as an empty photo: it becomes an
+ * index card (a large one when it is the feature).
+ *
  * Each card is a real `<article>` whose title is the link (stretched over the
  * card), so the board is a plain list of headed, linked articles underneath.
  * Tilt and magnet spot come from the slug, so they are stable across renders.
@@ -62,7 +65,7 @@ function Cover({
 }) {
   return (
     <div className={cn("relative overflow-hidden bg-linear-to-br from-brand-100 via-canvas to-accent-100", className)}>
-      {post.coverImage?.imageUrl ? (
+      {post.coverImage?.imageUrl && (
         <Image
           src={post.coverImage.imageUrl}
           alt={post.coverImage.alt || post.title}
@@ -71,10 +74,6 @@ function Cover({
           priority={priority}
           className="object-cover transition-transform duration-700 ease-out group-hover:scale-[1.04]"
         />
-      ) : (
-        <span aria-hidden className="absolute inset-0 grid place-items-center font-hand text-5xl text-brand-300">
-          ✶
-        </span>
       )}
       {/* Print sheen: the photo is behind a glossy surface. */}
       <span aria-hidden className="pointer-events-none absolute inset-0 bg-linear-to-br from-white/20 via-transparent to-black/10" />
@@ -84,12 +83,14 @@ function Cover({
 
 export function PinnedCard({
   post,
-  variant,
+  variant: wanted,
   magnet,
   headingLevel = 2,
   priority,
   className,
 }: PinnedCardProps) {
+  const hasCover = Boolean(post.coverImage?.imageUrl);
+  const variant = wanted === "photo" && !hasCover ? "index" : wanted;
   const placement = pinPlacement(post.slug, variant === "feature" ? 1.4 : 2.6);
   const { tilt } = placement;
   // The big photo is held by two magnets near its top corners; the rest by one.
@@ -135,7 +136,20 @@ export function PinnedCard({
         />
       )}
 
-      {variant === "feature" && (
+      {variant === "feature" && !hasCover && (
+        <div className="index-card pinned-shadow relative flex h-full flex-col px-6 pb-7 pt-3 sm:px-9">
+          <p className="flex h-[calc(3.1rem-0.75rem)] items-center text-xs font-semibold uppercase tracking-[0.16em] text-brand-600">
+            {tag ?? "Journal"}
+          </p>
+          <Heading className="mt-6 font-editorial text-3xl font-semibold leading-[1.15] tracking-tight text-ink-900 text-balance sm:text-[2.5rem]">
+            {title}
+          </Heading>
+          <p className="mb-6 mt-4 max-w-2xl text-base leading-[1.6rem] text-ink-700 sm:text-lg sm:leading-[1.6rem]">{post.excerpt}</p>
+          <Meta post={post} className="mt-auto" />
+        </div>
+      )}
+
+      {variant === "feature" && hasCover && (
         <div className="polaroid pinned-shadow relative flex h-full flex-col p-3 pb-6 sm:p-4 sm:pb-7">
           <Cover
             post={post}
@@ -148,7 +162,7 @@ export function PinnedCard({
             <Heading className="mt-2 font-editorial text-2xl font-semibold leading-[1.15] tracking-tight text-ink-900 text-balance sm:text-[2rem]">
               {title}
             </Heading>
-            <p className="mt-3 line-clamp-3 text-[15px] leading-relaxed text-ink-600">{post.excerpt}</p>
+            <p className="mt-3 line-clamp-3 text-base leading-relaxed text-ink-600">{post.excerpt}</p>
             <Meta post={post} className="mt-4" />
           </div>
         </div>
@@ -177,13 +191,13 @@ export function PinnedCard({
               </div>
             </div>
           )}
-          <p className="flex h-[calc(3.1rem-0.75rem)] items-center pr-16 text-[11px] font-semibold uppercase tracking-[0.16em] text-brand-600">
+          <p className="flex h-[calc(3.1rem-0.75rem)] items-center pr-16 text-xs font-semibold uppercase tracking-[0.16em] text-brand-600">
             {tag ?? "Journal"}
           </p>
           <Heading className="mt-2 font-editorial text-xl font-semibold leading-[1.6rem] text-ink-900 text-balance">
             {title}
           </Heading>
-          <p className="mt-[1.6rem] line-clamp-3 text-[15px] leading-[1.6rem] text-ink-700">{post.excerpt}</p>
+          <p className="mt-[1.6rem] line-clamp-3 text-base leading-[1.6rem] text-ink-700">{post.excerpt}</p>
           <Meta post={post} className="mt-auto pt-4" />
         </div>
       )}

@@ -209,20 +209,20 @@ export function ShelfBook({
                     setRenaming(false);
                   }
                 }}
-                className="-mx-1.5 -my-0.5 w-[calc(100%+0.75rem)] rounded-md border border-brand-300 bg-white px-1.5 py-0.5 font-editorial text-[15px] font-semibold text-ink-900 outline-none focus:ring-2 focus:ring-brand-400/40 sm:text-lg"
+                className="-mx-1.5 -my-0.5 w-[calc(100%+0.75rem)] rounded-md border border-brand-300 bg-white px-1.5 py-0.5 font-editorial text-base font-semibold text-ink-900 outline-none focus:ring-2 focus:ring-brand-400/40 sm:text-lg"
               />
             ) : (
               <a
                 href={href}
                 onClick={open}
                 tabIndex={-1}
-                className="line-clamp-2 font-editorial text-[15px] leading-snug font-semibold tracking-[-0.01em] text-ink-900 transition-colors hover:text-brand-600 sm:text-lg"
+                className="line-clamp-2 font-editorial text-base leading-snug font-semibold tracking-[-0.01em] text-ink-900 transition-colors hover:text-brand-600 sm:text-lg"
                 title={project.title}
               >
                 {project.title || "Untitled story"}
               </a>
             )}
-            <p className="mt-1.5 flex flex-wrap items-center gap-x-1.5 text-xs text-ink-400 sm:text-[13px]">
+            <p className="mt-1.5 flex flex-wrap items-center gap-x-1.5 text-xs text-ink-400 sm:text-sm">
               <StatusDot status={status} />
               <span className="font-medium text-ink-600">{STATUS_LABEL[status]}</span>
               <span aria-hidden>·</span>
@@ -247,7 +247,7 @@ export function ShelfBook({
             )}
           >
             {(close) => (
-              <div className="flex flex-col gap-0.5 text-[13px] font-medium text-ink-700">
+              <div className="flex flex-col gap-0.5 text-sm font-medium text-ink-700">
                 <MenuItem icon={BookOpen} onClick={() => { close(); onOpen(project, bookRef.current); }}>
                   Open
                 </MenuItem>
@@ -393,10 +393,10 @@ export function NewBookSlot({
           className="mx-auto block text-left"
           style={{ width }}
         >
-          <span className="block font-editorial text-[15px] leading-snug font-semibold tracking-[-0.01em] text-brand-600 sm:text-lg">
+          <span className="block font-editorial text-base leading-snug font-semibold tracking-[-0.01em] text-brand-600 sm:text-lg">
             New book
           </span>
-          <span className="mt-1.5 block text-xs text-ink-400 sm:text-[13px]">An idea is all you need</span>
+          <span className="mt-1.5 block text-xs text-ink-400 sm:text-sm">An idea is all you need</span>
         </button>
       </div>
       )}

@@ -48,7 +48,7 @@ export function LibraryPagination({
                 aria-current={p === page ? "page" : undefined}
                 aria-label={`Page ${p}`}
                 className={cn(
-                  "flex size-10 items-center justify-center rounded-full font-editorial text-[15px] font-semibold tabular-nums transition",
+                  "flex size-10 items-center justify-center rounded-full font-editorial text-base font-semibold tabular-nums transition",
                   p === page
                     ? "bg-ink-900 text-white shadow-[0_6px_14px_-6px_rgba(20,15,40,0.6)]"
                     : "text-ink-500 hover:bg-white hover:text-ink-900 hover:shadow-soft",

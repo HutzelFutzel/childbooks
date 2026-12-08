@@ -74,7 +74,7 @@ export function ArticleToc({ items }: { items: TocItem[] }) {
               data-toc={item.id}
               aria-current={active === item.id ? "location" : undefined}
               className={cn(
-                "block py-[0.3rem] text-[13.5px] leading-[1.3] transition-colors",
+                "block py-[0.3rem] text-sm leading-[1.3] transition-colors",
                 active === item.id ? "font-semibold text-ink-900" : "text-ink-500 hover:text-ink-800",
               )}
             >

@@ -63,7 +63,7 @@ export function OptionCard({
       ) : current ? (
         <span
           className={cn(
-            "absolute right-2 top-2 rounded-full px-1.5 py-0.5 text-[10px] font-semibold",
+            "absolute right-2 top-2 rounded-full px-1.5 py-0.5 text-xs font-semibold",
             selected
               ? "bg-brand-100 text-brand-700"
               : "bg-ink-100 text-ink-600",
@@ -83,7 +83,7 @@ export function OptionCard({
           className={cn(
             "mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border transition",
             selected
-              ? "border-brand-500 bg-brand-500 text-(--color-brand-foreground)"
+              ? "border-brand-600 bg-brand-600 text-(--color-brand-foreground)"
               : "border-ink-300 bg-white",
           )}
         >

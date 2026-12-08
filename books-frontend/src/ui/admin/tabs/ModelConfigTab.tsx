@@ -10,19 +10,25 @@ import {
   Image as ImageIcon,
   Plus,
   RefreshCw,
+  Scale,
   ShieldCheck,
 } from "lucide-react";
-import { ALL_PROVIDERS } from "../../../core/providers";
-import type { ProviderId } from "../../../core/config/options";
+import { ALL_PROVIDERS, providerHasDecisions } from "../../../core/providers";
+import type { Modality, ProviderId } from "../../../core/config/options";
 import {
   activeModels,
   CUSTOMER_IMAGE_TIER,
+  DECISION_SPEED_LABELS,
+  DECISION_SPEEDS,
+  decisionParamsFor,
   IMAGE_SPEED_LABELS,
   IMAGE_SPEEDS,
   TEXT_SPEED_LABELS,
   TEXT_SPEEDS,
   textFallbackFor,
   textParamsFor,
+  type DecisionCallParams,
+  type DecisionSpeed,
   type ImageSpeed,
   type ImageTier,
   type ModelConfig,
@@ -33,6 +39,8 @@ import {
 } from "../../../core/config/modelConfig";
 import {
   costKey,
+  costKindFor,
+  createTextCost,
   hasUsableModelCost,
   modelCostTableSchema,
   type ModelCost,
@@ -43,8 +51,10 @@ import type {
   ModelResolutionResult,
 } from "../../../core/config/costSuggestion";
 import {
+  DECISION_ACTIONS,
   IMAGE_ACTIONS,
   TEXT_ACTIONS,
+  type DecisionActionId,
   type ImageActionId,
   type TextActionId,
 } from "../../../core/ai/actions";
@@ -65,20 +75,42 @@ import type { CapabilityOverrides } from "../../../core/config/modelCapabilities
 import { AdminSaveBar } from "../AdminPageHeader";
 import { Disclosure, EditorTabs } from "./products/parts";
 import { TextActionParams } from "./models/TextActionParams";
+import { DecisionActionParams } from "./models/DecisionActionParams";
 import { ModelChecksPanel, PreviousCheckRunNotice, checkedSaveButton } from "./models/ModelChecksPanel";
 import { runActive, type ModelCheckRun } from "../../../core/ai/modelProbe";
 import { useModelChecks } from "./models/useModelChecks";
+import { useUrlState } from "../useUrlState";
 
 const PROVIDER_LABELS: Record<ProviderId, string> = {
   openai: "OpenAI",
   google: "Google",
 };
 
-type Modality = "text" | "image";
 type Panel = "slots" | "assignments" | "quality";
 type SlotTarget =
   | { provider: ProviderId; modality: "text"; speed: TextSpeed }
-  | { provider: ProviderId; modality: "image"; speed: ImageSpeed };
+  | { provider: ProviderId; modality: "image"; speed: ImageSpeed }
+  | { provider: ProviderId; modality: "decision"; speed: DecisionSpeed };
+
+const MODALITY_LABELS: Record<Modality, string> = {
+  text: "Text",
+  image: "Image",
+  decision: "Decision",
+};
+
+/** The select value for "this decision step calls no decision model". */
+const DECISION_OFF = "off";
+
+function speedLabelFor(target: SlotTarget): string {
+  switch (target.modality) {
+    case "text":
+      return TEXT_SPEED_LABELS[target.speed];
+    case "image":
+      return IMAGE_SPEED_LABELS[target.speed];
+    case "decision":
+      return DECISION_SPEED_LABELS[target.speed];
+  }
+}
 
 interface PendingRate {
   result: CostSuggestionResult;
@@ -90,14 +122,13 @@ function slotTargetValue(target: SlotTarget): string {
 }
 
 function slotTargetLabel(target: SlotTarget): string {
-  const speed =
-    target.modality === "text"
-      ? TEXT_SPEED_LABELS[target.speed]
-      : IMAGE_SPEED_LABELS[target.speed];
-  return `${PROVIDER_LABELS[target.provider]} · ${target.modality === "text" ? "Text" : "Image"} · ${speed}`;
+  return `${PROVIDER_LABELS[target.provider]} · ${MODALITY_LABELS[target.modality]} · ${speedLabelFor(target)}`;
 }
 
 function recommendedTarget(result: ModelResolutionResult): SlotTarget {
+  if (result.modality === "decision") {
+    return { provider: result.provider, modality: "decision", speed: DECISION_SPEEDS[0] };
+  }
   if (result.modality === "image") {
     return {
       provider: result.provider,
@@ -113,6 +144,13 @@ function recommendedTarget(result: ModelResolutionResult): SlotTarget {
 }
 
 function targetOptions(result: ModelResolutionResult): SlotTarget[] {
+  if (result.modality === "decision") {
+    return DECISION_SPEEDS.map((speed) => ({
+      provider: result.provider,
+      modality: "decision" as const,
+      speed,
+    }));
+  }
   if (result.modality === "image") {
     return IMAGE_SPEEDS.map((speed) => ({
       provider: result.provider,
@@ -128,6 +166,21 @@ function targetOptions(result: ModelResolutionResult): SlotTarget[] {
 }
 
 function setSlot(config: ModelConfig, target: SlotTarget, modelId: string): ModelConfig {
+  if (target.modality === "decision") {
+    return {
+      ...config,
+      slots: {
+        ...config.slots,
+        decision: {
+          ...config.slots.decision,
+          [target.provider]: {
+            ...config.slots.decision[target.provider],
+            [target.speed]: modelId,
+          },
+        },
+      },
+    };
+  }
   if (target.modality === "text") {
     return {
       ...config,
@@ -159,9 +212,14 @@ function setSlot(config: ModelConfig, target: SlotTarget, modelId: string): Mode
 }
 
 function modelAt(config: ModelConfig, target: SlotTarget): string {
-  return target.modality === "text"
-    ? config.slots.text[target.provider][target.speed]
-    : config.slots.image[target.provider][target.speed];
+  switch (target.modality) {
+    case "text":
+      return config.slots.text[target.provider][target.speed];
+    case "image":
+      return config.slots.image[target.provider][target.speed];
+    case "decision":
+      return config.slots.decision?.[target.provider]?.[target.speed] ?? "";
+  }
 }
 
 function useModelSuggestions(): string[] {
@@ -182,16 +240,22 @@ function useModelSuggestions(): string[] {
 }
 
 function ModalityBadge({ modality }: { modality: Modality }) {
-  const text = modality === "text";
+  const tone =
+    modality === "text"
+      ? "bg-info-100 text-info-700"
+      : modality === "image"
+        ? "bg-magic-100 text-magic-700"
+        : "bg-success-100 text-success-700";
+  const Icon = modality === "text" ? FileText : modality === "image" ? ImageIcon : Scale;
   return (
     <span
       className={
-        "inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide " +
-        (text ? "bg-info-100 text-info-700" : "bg-magic-100 text-magic-700")
+        "inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-2xs font-semibold uppercase tracking-wide " +
+        tone
       }
     >
-      {text ? <FileText className="size-3" /> : <ImageIcon className="size-3" />}
-      {text ? "Text" : "Image"}
+      <Icon className="size-3" />
+      {MODALITY_LABELS[modality]}
     </span>
   );
 }
@@ -203,7 +267,8 @@ function priceForSlot(
   modality: Modality,
 ): ModelCost | undefined {
   const cost = costs.models[costKey(provider, modelId.trim())];
-  return cost?.kind === modality ? cost : undefined;
+  // A decision model is billed per input token, so it carries a text price row.
+  return cost?.kind === costKindFor(modality) ? cost : undefined;
 }
 
 function bindingOptions(
@@ -213,19 +278,16 @@ function bindingOptions(
 ): { value: string; label: string; disabled?: boolean }[] {
   const options: { value: string; label: string; disabled?: boolean }[] = [];
   for (const provider of ALL_PROVIDERS) {
-    const speeds = modality === "text" ? TEXT_SPEEDS : IMAGE_SPEEDS;
+    if (modality === "decision" && !providerHasDecisions(provider)) continue;
+    const speeds: readonly string[] =
+      modality === "text" ? TEXT_SPEEDS : modality === "image" ? IMAGE_SPEEDS : DECISION_SPEEDS;
     for (const speed of speeds) {
-      const modelId =
-        modality === "text"
-          ? slots.text[provider][speed as TextSpeed]
-          : slots.image[provider][speed as ImageSpeed];
+      const target = { provider, modality, speed } as SlotTarget;
+      const modelId = modelAt({ slots } as ModelConfig, target);
       if (!modelId.trim()) continue;
       const cost = priceForSlot(costs, provider, modelId, modality);
       const priced = hasUsableModelCost(cost);
-      const speedLabel =
-        modality === "text"
-          ? TEXT_SPEED_LABELS[speed as TextSpeed]
-          : IMAGE_SPEED_LABELS[speed as ImageSpeed];
+      const speedLabel = speedLabelFor(target);
       options.push({
         value: `${provider}:${speed}`,
         label: `${PROVIDER_LABELS[provider]} · ${speedLabel} · ${modelId}${priced ? "" : " · price required"}`,
@@ -266,7 +328,7 @@ export function ModelConfigTab() {
   const [openCostTarget, setOpenCostTarget] = useState("");
   const [pendingRates, setPendingRates] = useState<Record<string, PendingRate>>({});
   const [editorSeed, setEditorSeed] = useState(0);
-  const [panel, setPanel] = useState<Panel>("slots");
+  const [panel, setPanel] = useUrlState<Panel>("panel", "slots", ["slots", "assignments", "quality"]);
   const [adding, setAdding] = useState(false);
 
   useEffect(() => {
@@ -295,6 +357,8 @@ export function ModelConfigTab() {
     () =>
       selectedModels.filter((model) => {
         const catalog = discovery[model.provider]?.models;
+        // The model list may leave out decision models; their live check proves them.
+        if (model.modality === "decision") return false;
         return (
           catalog &&
           catalog.length > 0 &&
@@ -323,6 +387,11 @@ export function ModelConfigTab() {
     () => bindingOptions(draft.slots, costs, "image"),
     [draft.slots, costs],
   );
+  const decisionOptions = useMemo(
+    () => bindingOptions(draft.slots, costs, "decision"),
+    [draft.slots, costs],
+  );
+  const decisionValues = new Set(decisionOptions.map((option) => option.value));
   const textValues = new Set(textOptions.map((option) => option.value));
   const imageValues = new Set(imageOptions.map((option) => option.value));
   const invalidBindings =
@@ -333,6 +402,11 @@ export function ModelConfigTab() {
     IMAGE_ACTIONS.filter((action) => {
       const binding = draft.imageBindings[action.id]?.[CUSTOMER_IMAGE_TIER];
       return !binding || !imageValues.has(`${binding.provider}:${binding.speed}`);
+    }).length +
+    DECISION_ACTIONS.filter((action) => {
+      const binding = draft.decisionBindings[action.id];
+      // Off is a valid choice: the step then always asks its fallback LLM.
+      return binding?.enabled && !decisionValues.has(`${binding.provider}:${binding.speed}`);
     }).length;
   const ready =
     settingsLoaded &&
@@ -432,13 +506,20 @@ export function ModelConfigTab() {
   };
 
   const applyResolution = () => {
-    if (!resolution?.found || !resolution.modelCost || !target) return;
+    if (!resolution || !target) return;
+    const priced = Boolean(resolution.found && resolution.modelCost);
+    // An unpriced decision model goes into its slot with an empty input rate to fill in by hand.
+    if (!priced && resolution.modality !== "decision") return;
     const key = costKey(resolution.provider, resolution.modelId);
     setDraft((config) => setSlot(config, target, resolution.modelId));
     setCosts((table) => ({
       ...table,
-      models: { ...table.models, [key]: resolution.modelCost! },
+      models: {
+        ...table.models,
+        [key]: priced ? resolution.modelCost! : (table.models[key] ?? createTextCost()),
+      },
     }));
+    if (!priced) setOpenCostTarget(slotTargetValue(target));
     setPendingRates(({ [key]: _removed, ...rest }) => rest);
     setDirty(true);
     setEditorSeed((seed) => seed + 1);
@@ -595,6 +676,35 @@ export function ModelConfigTab() {
     setDirty(true);
   };
 
+  const setDecisionBinding = (action: DecisionActionId, value: string) => {
+    setDraft((config) => {
+      const current = config.decisionBindings[action];
+      if (value === DECISION_OFF) {
+        return {
+          ...config,
+          decisionBindings: { ...config.decisionBindings, [action]: { ...current, enabled: false } },
+        };
+      }
+      const [provider, speed] = value.split(":");
+      return {
+        ...config,
+        decisionBindings: {
+          ...config.decisionBindings,
+          [action]: { provider: provider as ProviderId, speed: speed as DecisionSpeed, enabled: true },
+        },
+      };
+    });
+    setDirty(true);
+  };
+
+  const setDecisionParams = (action: DecisionActionId, params: DecisionCallParams) => {
+    setDraft((config) => ({
+      ...config,
+      decisionParams: { ...config.decisionParams, [action]: params },
+    }));
+    setDirty(true);
+  };
+
   const setCapabilities = (
     capabilities: CapabilityOverrides | undefined,
   ) => {
@@ -615,7 +725,14 @@ export function ModelConfigTab() {
     );
     const priced = hasUsableModelCost(cost);
     const assigned =
-      targetValue.modality === "text"
+      targetValue.modality === "decision"
+        ? Object.values(draft.decisionBindings).some(
+            (binding) =>
+              binding.enabled &&
+              binding.provider === targetValue.provider &&
+              binding.speed === targetValue.speed,
+          )
+        : targetValue.modality === "text"
         ? Object.values(draft.textBindings).some(
             (binding) =>
               binding.provider === targetValue.provider &&
@@ -632,10 +749,10 @@ export function ModelConfigTab() {
     const key = costKey(targetValue.provider, currentModel);
     const targetKey = slotTargetValue(targetValue);
     const pending = pendingRates[key];
-    const speedLabel =
-      targetValue.modality === "text"
-        ? TEXT_SPEED_LABELS[targetValue.speed]
-        : IMAGE_SPEED_LABELS[targetValue.speed];
+    const speedLabel = speedLabelFor(targetValue);
+    // A decision model may be missing from the pricing pages the price lookup
+    // reads, so its input-token rate can be entered by hand.
+    const manualPrice = !cost && targetValue.modality === "decision" && Boolean(currentModel);
     return (
       <div key={targetKey} className="border-t border-ink-100 first:border-t-0">
         <div className="grid gap-2 py-3 sm:grid-cols-[7rem_minmax(0,1fr)_auto] sm:items-center">
@@ -694,6 +811,21 @@ export function ModelConfigTab() {
             >
               Replace
             </Button>
+            {manualPrice && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  patchCost(targetValue.provider, currentModel, createTextCost());
+                  setEditorSeed((seed) => seed + 1);
+                  setOpenCostTarget(targetKey);
+                }}
+                disabled={busy}
+                title="Enter the price per 1M input tokens from the provider's pricing page"
+              >
+                Set price
+              </Button>
+            )}
             {cost && (
               <Button
                 variant="ghost"
@@ -748,7 +880,7 @@ export function ModelConfigTab() {
           <div className="mb-4 rounded-xl bg-ink-50/70 p-3 ring-1 ring-inset ring-ink-100">
             <div className="mb-3">
               <div className="text-xs font-semibold text-ink-700">Advanced rates</div>
-              <p className="text-[11px] text-ink-500">
+              <p className="text-2xs text-ink-500">
                 Usually filled from official documentation. Edit only when the provider has
                 changed its billing structure.
               </p>
@@ -863,7 +995,7 @@ export function ModelConfigTab() {
                   <Input
                     list={listId}
                     value={modelId}
-                    placeholder="e.g. gpt-image-2 or gemini-2.5-flash"
+                    placeholder="e.g. gpt-image-2, gemini-2.5-flash or gemini-decision-1"
                     onChange={(event) => {
                       setModelId(event.target.value);
                       setResolution(null);
@@ -899,6 +1031,18 @@ export function ModelConfigTab() {
                   <AlertTriangle className="mt-0.5 size-4 shrink-0" />
                   {resolutionError}
                 </p>
+              )}
+              {resolution && resolution.modality === "decision" && !(resolution.found && resolution.modelCost) && target && (
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-ink-100 pt-3">
+                  <div className="flex flex-wrap items-center gap-2 text-sm text-ink-700">
+                    <span className="font-mono font-semibold text-ink-900">{resolution.modelId}</span>
+                    <ModalityBadge modality="decision" />
+                    Use it and enter the price per 1M input tokens by hand.
+                  </div>
+                  <Button size="sm" onClick={applyResolution}>
+                    Use in {slotTargetLabel(target)}
+                  </Button>
+                </div>
               )}
               {resolution?.found && resolution.modelCost && target && (
                 <div className="flex flex-wrap items-start justify-between gap-3 border-t border-ink-100 pt-3">
@@ -959,7 +1103,7 @@ export function ModelConfigTab() {
                           ? "Use reviewed price"
                           : candidateAlreadyInTarget
                             ? "Update price"
-                            : `Use in ${target.modality === "text" ? TEXT_SPEED_LABELS[target.speed] : IMAGE_SPEED_LABELS[target.speed]}`}
+                            : `Use in ${speedLabelFor(target)}`}
                     </Button>
                   </div>
                 </div>
@@ -1004,6 +1148,16 @@ export function ModelConfigTab() {
                   <p className="mt-3 pb-1 text-xs font-medium text-ink-400">Image</p>
                   {IMAGE_SPEEDS.map((speed) =>
                     renderSlot({ provider, modality: "image", speed }),
+                  )}
+                  <p className="mt-3 pb-1 text-xs font-medium text-ink-400">Decision</p>
+                  {providerHasDecisions(provider) ? (
+                    DECISION_SPEEDS.map((speed) =>
+                      renderSlot({ provider, modality: "decision", speed }),
+                    )
+                  ) : (
+                    <p className="border-t border-ink-100 py-3 text-xs text-ink-400">
+                      {PROVIDER_LABELS[provider]} has no decision API.
+                    </p>
                   )}
                 </div>
               ))}
@@ -1065,6 +1219,48 @@ export function ModelConfigTab() {
                         setDirty(true);
                       }}
                     />
+                  </div>
+                );
+              })}
+              <p className="pb-2 pt-4 text-xs font-medium text-ink-400">Decisions</p>
+              <p className="pb-2 text-xs text-ink-500">
+                A decision model answers a fixed question about a text, with a confidence. When it fails, is
+                unsure or is off, the step&apos;s fallback LLM above answers instead.
+              </p>
+              {DECISION_ACTIONS.map((action) => {
+                const binding = draft.decisionBindings[action.id];
+                const value = binding ? `${binding.provider}:${binding.speed}` : "";
+                const on = Boolean(binding?.enabled);
+                const valid = !on || decisionValues.has(value);
+                const fallbackLabel =
+                  TEXT_ACTIONS.find((text) => text.id === action.fallback)?.label ?? action.fallback;
+                return (
+                  <div
+                    key={action.id}
+                    className="grid gap-2 border-t border-ink-100 py-2.5 sm:grid-cols-[minmax(0,1fr)_20rem] sm:items-center"
+                    title={action.help}
+                  >
+                    <span className="text-sm text-ink-700">{action.label}</span>
+                    <Select
+                      value={!on ? DECISION_OFF : valid ? value : ""}
+                      options={[
+                        ...(valid
+                          ? []
+                          : [{ value: "", label: "Select a priced model", disabled: true }]),
+                        { value: DECISION_OFF, label: `Off · always ask ${fallbackLabel}` },
+                        ...decisionOptions,
+                      ]}
+                      onChange={(event) => setDecisionBinding(action.id, event.target.value)}
+                    />
+                    {on && (
+                      <DecisionActionParams
+                        action={action.id}
+                        params={decisionParamsFor(draft, action.id)}
+                        stored={draft.decisionParams?.[action.id]}
+                        fallbackLabel={fallbackLabel}
+                        onChange={(params) => setDecisionParams(action.id, params)}
+                      />
+                    )}
                   </div>
                 );
               })}

@@ -16,11 +16,17 @@ export function PricingJsonLd({
   description,
   url,
   faq,
+  dateModified,
+  summary,
 }: {
   name: string;
   description: string;
   url: string;
   faq: { question: string; answer: string }[];
+  /** When the prices on the page last changed (the catalog projection time). */
+  dateModified?: string;
+  /** The page's answer-first paragraph, also stated as the WebPage's abstract. */
+  summary?: string;
 }) {
   const application = {
     "@context": "https://schema.org",
@@ -34,6 +40,20 @@ export function PricingJsonLd({
     // books cost, which is the page's content rather than its offer.
     offers: { "@type": "Offer", price: 0, priceCurrency: "USD" },
   };
+
+  // The page itself: freshness and a plain-language abstract are what answer
+  // engines weigh when deciding whether a price is current enough to quote.
+  const webPage =
+    dateModified || summary
+      ? {
+          "@context": "https://schema.org",
+          "@type": "WebPage",
+          name,
+          url,
+          ...(summary ? { abstract: summary } : {}),
+          ...(dateModified ? { dateModified } : {}),
+        }
+      : null;
 
   const faqPage =
     faq.length > 0
@@ -50,7 +70,7 @@ export function PricingJsonLd({
 
   return (
     <>
-      {[application, faqPage].filter(Boolean).map((block, i) => (
+      {[application, webPage, faqPage].filter(Boolean).map((block, i) => (
         <script
           // eslint-disable-next-line react/no-danger
           key={i}

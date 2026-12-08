@@ -213,14 +213,14 @@ export function FamiliarFace({
                       as="h3"
                       defaultValue={defaultTitle}
                       serverValue={text[titleSlot]}
-                      className="font-editorial text-sm font-bold leading-snug text-ink-900 sm:text-[15px]"
+                      className="font-editorial text-sm font-bold leading-snug text-ink-900 sm:text-base"
                     />
                     <EditableText
                       slotId={bodySlot}
                       as="p"
                       defaultValue={defaultBody}
                       serverValue={text[bodySlot]}
-                      className="mt-0.5 text-xs leading-relaxed text-ink-600 sm:text-[13px]"
+                      className="mt-0.5 text-xs leading-relaxed text-ink-600 sm:text-sm"
                     />
                   </div>
                 </div>

@@ -147,7 +147,7 @@ export function MediaLightboxModal({
               </div>
               <div className="flex items-center gap-2">
                 {hasMultiple && (
-                  <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-medium tabular-nums text-ink-200">
+                  <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-xs font-medium tabular-nums text-ink-200">
                     {index + 1} / {count}
                   </span>
                 )}

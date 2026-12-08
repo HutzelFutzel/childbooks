@@ -11,7 +11,7 @@ import { cn } from "../lib/cn";
 /** Underlined "fill in the blank" look for `Input`/`Textarea` on `.paper-letter`. */
 export const letterField =
   "h-auto rounded-none! bg-transparent px-0.5 py-1.5 text-base text-ink-900 ring-0 ring-inset " +
-  "border-0 border-b-2 border-ink-900/15 placeholder:text-ink-300 " +
+  "border-0 border-b-2 border-ink-900/15 placeholder:text-ink-400 " +
   "focus:bg-transparent focus:ring-0 focus:border-brand-500 transition-colors";
 
 export function LetterLabel({ htmlFor, children }: { htmlFor?: string; children: ReactNode }) {
@@ -77,7 +77,7 @@ export function LetterChips<T extends string>({
                 "inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 font-display text-sm font-medium transition-all",
                 "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink-900",
                 selected
-                  ? "-rotate-1 border-brand-500 bg-brand-500 text-white shadow-soft"
+                  ? "-rotate-1 border-brand-600 bg-brand-600 text-white shadow-soft"
                   : "border-ink-900/12 bg-white/80 text-ink-700 hover:-translate-y-0.5 hover:border-brand-300 hover:text-ink-900",
               )}
             >

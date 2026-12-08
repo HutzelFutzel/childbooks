@@ -12,6 +12,8 @@ import { buyerContextsFromPublicPlans, packWorstCaseImpact } from "../../../core
 import { ImpactNote, NumberField, Section } from "./products/parts";
 import { PackPicturesSection } from "./products/PicturesSection";
 import { AdminSaveBar } from "../AdminPageHeader";
+import { MissingCurrencyNote, useRequiredCurrencies } from "../CurrencyCoverage";
+import { missingPriceCurrencies } from "../../../core/config/currencyCoverage";
 
 /**
  * Spark-pack editor. Packs are a one-time purchasable — the power-user overflow
@@ -27,6 +29,7 @@ export function PacksTab() {
   const pricingSettings = useAppConfigStore((s) => s.pricingSettings);
   const plans = useAppConfigStore((s) => s.plans.plans);
   const baseCurrency = pricingSettings.baseCurrency;
+  const currencies = useRequiredCurrencies();
   // Pack Sparks are spent at the BUYER's plan multipliers (Sparks are
   // fungible), so the badge shows the worst case across all active plans.
   const buyers = useMemo(
@@ -58,7 +61,7 @@ export function PacksTab() {
         label: "New pack",
         sparks: 100,
         bonusSparks: 0,
-        prices: { [baseCurrency]: 0 },
+        prices: Object.fromEntries(currencies.map((c) => [c, 0])),
         active: true,
         sortOrder: draft.packs.length,
       },
@@ -105,7 +108,7 @@ export function PacksTab() {
                   <th className="pb-2 font-medium">Label</th>
                   <th className="pb-2 font-medium">Sparks</th>
                   <th className="pb-2 font-medium">Bonus</th>
-                  <th className="pb-2 font-medium">Price</th>
+                  <th className="pb-2 font-medium">Price ({currencies.join(" · ")})</th>
                   <th className="pb-2 font-medium">Margin</th>
                   <th className="pb-2 font-medium">Active</th>
                   <th className="pb-2 font-medium" />
@@ -114,7 +117,7 @@ export function PacksTab() {
               <tbody>
                 {draft.packs.map((pack, idx) => {
                   const total = pack.sparks + pack.bonusSparks;
-                  const price = pack.prices[baseCurrency] ?? 0;
+                  const missing = pack.active ? missingPriceCurrencies(pack.prices, currencies) : [];
                   const impact = packWorstCaseImpact(draft, pack, pricingSettings, baseCurrency, buyers);
                   const atList = impact?.atDiscount(0);
                   return (
@@ -128,14 +131,21 @@ export function PacksTab() {
                       <td className="py-2 pr-3 w-24">
                         <NumberField label="" value={pack.bonusSparks} step="5" onChange={(n) => setPack(idx, { bonusSparks: n })} />
                       </td>
-                      <td className="py-2 pr-3 w-32">
-                        <NumberField
-                          label=""
-                          value={price}
-                          step="0.5"
-                          suffix={baseCurrency}
-                          onChange={(n) => setPack(idx, { prices: { ...pack.prices, [baseCurrency]: n } })}
-                        />
+                      <td className="py-2 pr-3 w-36">
+                        <div className="space-y-1.5">
+                          {currencies.map((c) => (
+                            <NumberField
+                              key={c}
+                              label=""
+                              value={pack.prices[c] ?? 0}
+                              step="0.5"
+                              suffix={c}
+                              invalid={missing.includes(c)}
+                              onChange={(n) => setPack(idx, { prices: { ...pack.prices, [c]: n } })}
+                            />
+                          ))}
+                          <MissingCurrencyNote missing={missing} />
+                        </div>
                       </td>
                       <td className="py-2 pr-3 text-xs text-ink-500">
                         {impact && atList

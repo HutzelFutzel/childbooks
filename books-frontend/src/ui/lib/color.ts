@@ -81,6 +81,44 @@ export function buildRamp(baseHex: string, fallback = "#f96a4d"): ColorRamp {
   return out;
 }
 
+/**
+ * Contrast the 600 stop must reach against white. It is both a fill under white
+ * text and a text color, sometimes on our pale brand-tinted sections; 5.1 on
+ * white keeps it above WCAG AA (4.5) there too.
+ */
+const FILL_CONTRAST = 5.1;
+
+/** The same hue at another HSL lightness, a touch less saturated. */
+function atLightness({ r, g, b }: Rgb, lightness: number): Rgb {
+  const max = Math.max(r, g, b) / 255;
+  const min = Math.min(r, g, b) / 255;
+  const l = (max + min) / 2;
+  const span = max - min;
+  const saturation = span === 0 ? 0 : (span / (1 - Math.abs(2 * l - 1))) * 0.8;
+  const nextSpan = saturation * (1 - Math.abs(2 * lightness - 1));
+  const nextMin = lightness - nextSpan / 2;
+  // Where a channel sits between the darkest and brightest is the hue: keep it.
+  const channel = (c: number) => (nextMin + (span === 0 ? 0 : ((c / 255 - min) / span) * nextSpan)) * 255;
+  return { r: channel(r), g: channel(g), b: channel(b) };
+}
+
+/**
+ * Darken the 600 stop until white reads on it, and the stops after it in step so
+ * hover states still get darker. Lightness moves, not hue: mixing further toward
+ * ink turns a bright coral brown. The true brand color (500) is untouched, and
+ * brands pale enough to carry dark text, or dark enough already, are left alone.
+ */
+function withReadableFill(ramp: ColorRamp): ColorRamp {
+  const base = parseHex(ramp[500])!;
+  if (readableOn(ramp[600]) !== "#ffffff") return ramp;
+  if (contrastBetween(parseHex(ramp[600])!, WHITE) >= FILL_CONTRAST) return ramp;
+  let l = 0.6;
+  while (l > 0.1 && contrastBetween(atLightness(base, l), WHITE) < FILL_CONTRAST) l -= 0.005;
+  const out = { ...ramp };
+  for (const [stop, k] of [[600, 1], [700, 0.84], [800, 0.68], [900, 0.52]]) out[stop] = toHex(atLightness(base, l * k));
+  return out;
+}
+
 /** WCAG relative luminance (0..1). */
 export function luminance({ r, g, b }: Rgb): number {
   const lin = (c: number) => {
@@ -111,9 +149,8 @@ export function contrastBetween(a: Rgb, b: Rgb): number {
  * So we only switch to dark ink when the background is genuinely light enough
  * (`L >= 0.42`, e.g. golden amber `#f79b04` or pastel yellows/mints) that dark
  * ink clears 7:1+ across both rest and hover states. On mid/saturated brand
- * colors like coral (`#f96a4d`), we use crisp white `#ffffff` and pair it with
- * a subtle text-protection shadow on filled buttons so white text meets the
- * recommended contrast without altering the brand color.
+ * colors like coral (`#f96a4d`) we use crisp white `#ffffff`, and
+ * {@link withReadableFill} darkens the filled (600) stop until white passes AA.
  */
 export function readableOn(bgHex: string, fallback = "#ffffff"): string {
   const rgb = parseHex(bgHex);
@@ -127,7 +164,7 @@ export function readableOn(bgHex: string, fallback = "#ffffff"): string {
  * stylesheet `:root` defaults with no ordering/flash issues).
  */
 export function brandingThemeVars(branding: BrandingConfig): Record<string, string> {
-  const brand = buildRamp(branding.colors.primary, "#f96a4d");
+  const brand = withReadableFill(buildRamp(branding.colors.primary, "#f96a4d"));
   const accent = buildRamp(branding.colors.accent, "#f79b04");
   const vars: Record<string, string> = {};
   for (const stop of RAMP_STOPS) {

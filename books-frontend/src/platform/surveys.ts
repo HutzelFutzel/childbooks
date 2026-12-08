@@ -6,25 +6,34 @@
  * get out of sync and no way for a browser to talk itself into a question set
  * aimed at someone else.
  *
- * Every call soft-fails. The survey card hangs off a purchase confirmation, and
- * the confirmation is the screen where a customer finds out their money did
- * something — an optional questionnaire must never be able to put an error on it.
+ * Every call soft-fails. The survey card hangs off a purchase confirmation or the
+ * library, and an optional questionnaire must never be able to put an error on
+ * either.
  */
 import { backendFetch } from "./backend";
 import type {
   Survey,
   SurveyAnswer,
   SurveyItemType,
+  SurveyTrigger,
 } from "../core/config/surveys";
 
 export type {
   Survey,
   SurveyAnswer,
   SurveyItemType,
+  SurveyTrigger,
 } from "../core/config/surveys";
 
-/** What was just bought, so the server can target on it. */
+/**
+ * Which moment is asking and, for a purchase, what was just bought, so the server
+ * can target on it.
+ */
 export interface SurveyContext {
+  /** Absent means `purchase`. */
+  trigger?: SurveyTrigger;
+  /** The customer's language; the server sends the questions translated into it. */
+  locale?: string;
   itemType?: SurveyItemType;
   productId?: string;
   projectId?: string;

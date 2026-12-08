@@ -64,9 +64,19 @@ import {
   normalizeBuyerProfile,
   normalizeSurveysConfig,
   ordinalBucket,
+  SURVEY_PRESENTATIONS,
+  buildSurveyReport,
+  createDefaultSurveysConfig as defaultsForTriggers,
+  crossSurveyAnswered,
   pickSurvey,
   pickSurveyVerbose,
   prepareSurvey,
+  resolvePresentation,
+  localizeSurvey,
+  translatableFields,
+  translationCoverage,
+  buildFindings,
+  MIN_RESPONDENTS_FOR_FINDINGS,
   rolesFromAnswers,
   surveysConfigSchema,
   validateAnswers,
@@ -166,6 +176,8 @@ function row(over: Partial<SurveyResponseRow> = {}): SurveyResponseRow {
     answers: [],
     askNumber: 1,
     optedOut: false,
+    presentation: null,
+    country: null,
     ordinal: 1,
     context: facets(),
     revenueUsd: 0,
@@ -1617,6 +1629,464 @@ function row(over: Partial<SurveyResponseRow> = {}): SurveyResponseRow {
   check(
     "generated ids are unique",
     new Set([...Array(200)].map(() => createSurvey().id)).size > 190,
+  );
+}
+
+// ---- Trigger points, design and priority ------------------------------------
+//
+// A trigger is a promise about WHEN somebody is asked. The failures are a signup
+// card on a confirmation screen, a "welcome!" to a two-year-old account, and the
+// same "how did you find us?" asked once at signup and again at checkout.
+
+{
+  const DAY = 24 * HOUR;
+  const purchase = survey({ id: "buy", trigger: "purchase" });
+  const signup = survey({
+    id: "hello",
+    trigger: "signup",
+    signupWindowDays: 14,
+    minPurchases: 0,
+  });
+  const both = config([signup, purchase]);
+  const fresh = { accountCreatedAt: NOW - 2 * DAY };
+
+  check(
+    "a purchase ask never shows a signup survey",
+    pickSurvey(both, audience({ ...fresh }))?.survey.id === "buy",
+  );
+  check(
+    "an ask without a trigger is a purchase ask",
+    pickSurvey(both, audience({ ...fresh, trigger: undefined }))?.survey.id === "buy",
+  );
+  check(
+    "a signup ask shows the signup survey",
+    pickSurvey(both, audience({ ...fresh, trigger: "signup", purchaseCount: 0 }))?.survey.id ===
+      "hello",
+  );
+  check(
+    "a signup ask never shows a purchase survey",
+    pickSurvey(config([purchase]), audience({ ...fresh, trigger: "signup" })) === null,
+  );
+  check(
+    "a signup survey stops once the window has passed",
+    pickSurvey(
+      both,
+      audience({ trigger: "signup", accountCreatedAt: NOW - 15 * DAY }),
+    ) === null,
+  );
+  check(
+    "a signup survey with an unknown creation time is not asked",
+    pickSurvey(both, audience({ trigger: "signup", accountCreatedAt: 0 })) === null,
+    "unknown fails closed: 'welcome' to an old account is worse than a missed new one",
+  );
+  check(
+    "a signup survey ignores what was bought",
+    pickSurvey(
+      config([{ ...signup, appliesTo: ["print"] }]),
+      audience({ ...fresh, trigger: "signup", itemType: undefined }),
+    )?.survey.id === "hello",
+  );
+  check(
+    "the cooldown spans triggers",
+    pickSurveyVerbose(
+      both,
+      audience({ ...fresh, trigger: "signup", lastAskedAt: NOW - 2 * HOUR }),
+    ).reason === "cooldown",
+    "a signup card and a checkout card on the same evening is two cards",
+  );
+  check(
+    "an opt-out spans triggers",
+    pickSurveyVerbose(both, audience({ ...fresh, trigger: "signup", optedOut: true }))
+      .reason === "optedOut",
+  );
+
+  // Priority is list order.
+  const a = survey({ id: "first" });
+  const b = survey({ id: "second" });
+  check(
+    "the first qualifying survey in the list wins",
+    pickSurvey(config([a, b]), audience())?.survey.id === "first" &&
+      pickSurvey(config([b, a]), audience())?.survey.id === "second",
+  );
+
+  // Ask-once across surveys.
+  const shared = choice({ id: "discovery", askOnce: true });
+  const repeats = choice({ id: "who", askOnce: false });
+  const withShared = survey({ id: "buy", questions: [repeats, shared] });
+  const answeredAtSignup = [
+    entry({ surveyId: "hello", asks: 1, answers: 1, answeredQuestionIds: ["discovery"] }),
+  ];
+  const picked = pickSurvey(config([withShared]), audience({ history: answeredAtSignup }));
+  check(
+    "an ask-once question answered in another survey drops out",
+    picked !== null && picked.survey.questions.map((q) => q.id).join() === "who",
+  );
+  check(
+    "a repeating question is kept even if another survey asked it",
+    pickSurvey(
+      config([withShared]),
+      audience({
+        history: [entry({ surveyId: "hello", asks: 1, answeredQuestionIds: ["who"] })],
+      }),
+    )?.survey.questions.some((q) => q.id === "who") === true,
+  );
+  check(
+    "a survey left with nothing to ask is skipped, not shown empty",
+    pickSurvey(
+      config([survey({ id: "buy", questions: [shared] })]),
+      audience({ history: answeredAtSignup }),
+    ) === null,
+  );
+  check(
+    "cross-survey answered ids are a union without duplicates",
+    crossSurveyAnswered([
+      entry({ surveyId: "x", answeredQuestionIds: ["a", "b"] }),
+      entry({ surveyId: "y", answeredQuestionIds: ["b", "c"] }),
+    ]).join() === "a,b,c",
+  );
+
+  // Designs.
+  check(
+    "a fixed design is handed over as is",
+    pickSurvey(config([survey({ presentation: "story" })]), audience())?.survey
+      .presentation === "story",
+  );
+  const rotated = [...Array(600)].map((_, i) =>
+    pickSurvey(config([survey({ presentation: "rotate" })]), audience({ uid: `u_${i}` }))
+      ?.survey.presentation,
+  );
+  check(
+    "the client never receives 'rotate'",
+    rotated.every((p) => p !== undefined && (SURVEY_PRESENTATIONS as readonly string[]).includes(p)),
+  );
+  check(
+    "rotation uses every design, roughly evenly",
+    SURVEY_PRESENTATIONS.every((p) => {
+      const n = rotated.filter((r) => r === p).length;
+      return n > 140 && n < 260;
+    }),
+  );
+  check(
+    "a customer keeps their design",
+    [...Array(50)].every(
+      (_, i) =>
+        resolvePresentation("rotate", `u_${i}`, "s1") ===
+        resolvePresentation("rotate", `u_${i}`, "s1"),
+    ),
+  );
+  check(
+    "design assignment is independent of sampling",
+    (() => {
+      // Among sampled-in accounts at 50%, every design still appears.
+      const seen = new Set<string>();
+      for (let i = 0; i < 400; i++) {
+        const p = pickSurvey(
+          config([survey({ presentation: "rotate", sampleRate: 0.5 })]),
+          audience({ uid: `u_${i}` }),
+        );
+        if (p) seen.add(p.survey.presentation);
+      }
+      return seen.size === SURVEY_PRESENTATIONS.length;
+    })(),
+  );
+
+  // Normalization and save-time rules.
+  const legacy = normalizeSurveysConfig({
+    enabled: true,
+    surveys: [{ id: "old", name: "Old", enabled: true, questions: [] }],
+  }).surveys[0];
+  check(
+    "a survey saved before triggers is a purchase survey in the deck design",
+    legacy.trigger === "purchase" && legacy.presentation === "deck",
+  );
+  check(
+    "an unknown trigger is read as purchase",
+    normalizeSurveysConfig({ surveys: [{ id: "x", trigger: "launch" }] }).surveys[0]
+      .trigger === "purchase",
+  );
+  check(
+    "the signup window is clamped",
+    normalizeSurveysConfig({ surveys: [{ id: "x", signupWindowDays: 9999 }] }).surveys[0]
+      .signupWindowDays <= 90,
+  );
+  check(
+    "a signup survey asked more than once is refused",
+    !surveysConfigSchema.safeParse(config([{ ...signup, maxAsks: 2 }])).success,
+  );
+  check(
+    "a signup survey asked once is accepted",
+    surveysConfigSchema.safeParse(config([signup])).success,
+  );
+
+  const leads = normalizeSurveysConfig({
+    surveys: [
+      {
+        id: "x",
+        questions: [
+          { id: "a", kind: "single", storyLead: "This book is for" },
+          { id: "b", kind: "scale", storyLead: "Leftover" },
+        ],
+      },
+    ],
+  }).surveys[0].questions;
+  check(
+    "a story line is kept on pick-one questions and dropped elsewhere",
+    leads[0].storyLead === "This book is for" && leads[1].storyLead === "",
+    "only a pick-one question becomes a blank in the story design",
+  );
+
+  // Defaults.
+  const defaults = defaultsForTriggers();
+  const welcome = defaults.surveys.find((s) => s.trigger === "signup");
+  const profile = defaults.surveys.find((s) => s.id === "profile");
+  check("the defaults include a signup survey", welcome !== undefined);
+  check(
+    "the signup default ships switched off",
+    welcome?.enabled === false,
+  );
+  check(
+    "the defaults still pass the save-time rules",
+    surveysConfigSchema.safeParse({ ...defaults, enabled: true }).success,
+  );
+  check(
+    "signup and checkout share 'how did you find us?' under one id",
+    welcome?.questions.some((q) => q.id === "discovery" && q.askOnce) === true &&
+      profile?.questions.some((q) => q.id === "discovery" && q.askOnce) === true,
+  );
+
+  // Report by design.
+  const report = buildSurveyReport(survey(), [
+    row({ presentation: "deck", status: "answered" }),
+    row({ presentation: "deck", status: "dismissed", uid: "u2" }),
+    row({ presentation: "story", status: "answered", uid: "u3" }),
+    row({ presentation: null, status: "asked", uid: "u4" }),
+  ]);
+  const deck = report.designs.find((d) => d.presentation === "deck");
+  check(
+    "the design report counts each design's own asks",
+    deck?.asked === 2 && deck.responses === 1 && deck.responseRate === 0.5,
+  );
+  check(
+    "rows from before designs are kept, not dropped",
+    report.designs.some((d) => d.presentation === "unknown" && d.asked === 1),
+  );
+  check(
+    "the design report adds up to every ask",
+    report.designs.reduce((n, d) => n + d.asked, 0) === report.asked,
+  );
+}
+
+// ---- Location, language, findings ------------------------------------------
+//
+// Location is a promise about WHO is asked; a translation is a promise that
+// only the words change. The quiet failures: a German survey shown to an account
+// with no country, a translated option that stores a different id, a finding
+// confidently stated about eight people.
+
+{
+  const de = survey({ id: "de_only", countries: ["DE"] });
+  const us = survey({ id: "us_only", countries: ["US"] });
+  const both = config([de, us]);
+
+  check(
+    "a country-limited survey is asked in its country",
+    pickSurvey(both, audience({ country: "DE" }))?.survey.id === "de_only",
+  );
+  check(
+    "each country gets its own survey",
+    pickSurvey(both, audience({ country: "US" }))?.survey.id === "us_only",
+  );
+  check(
+    "country codes match case-insensitively",
+    pickSurvey(both, audience({ country: "de" }))?.survey.id === "de_only",
+  );
+  check(
+    "a country-limited survey is not asked elsewhere",
+    pickSurvey(both, audience({ country: "FR" })) === null,
+  );
+  check(
+    "an unknown country is not asked a country-limited survey",
+    pickSurvey(both, audience({ country: null })) === null,
+    "a German question set for someone who might be in Ohio is the worse mistake",
+  );
+  check(
+    "a survey with no countries is asked everywhere, unknown included",
+    pickSurvey(config([survey()]), audience({ country: null })) !== null &&
+      pickSurvey(config([survey()]), audience({ country: "JP" })) !== null,
+  );
+  check(
+    "a country survey listed first beats the everywhere survey for its country only",
+    pickSurvey(config([de, survey({ id: "all" })]), audience({ country: "DE" }))?.survey.id ===
+      "de_only" &&
+      pickSurvey(config([de, survey({ id: "all" })]), audience({ country: "US" }))?.survey.id ===
+        "all",
+  );
+  check(
+    "countries are normalised to upper-case two-letter codes",
+    normalizeSurveysConfig({
+      surveys: [{ id: "x", countries: ["de", "USA", " us ", 7, "DE"] }],
+    }).surveys[0].countries.join() === "DE,US",
+  );
+  check(
+    "a malformed country is refused at save time",
+    !surveysConfigSchema.safeParse(config([survey({ countries: ["Germany"] })])).success,
+  );
+
+  // Translation.
+  const q = choice({ id: "who", storyLead: "This book is for" });
+  const s = survey({
+    intro: "Hello",
+    thanks: "Thanks",
+    questions: [q],
+    translations: {
+      de: {
+        intro: "Hallo",
+        "q.who.prompt": "Für wen?",
+        "q.who.o.a": "Ein Kind",
+        "q.who.storyLead": "  ",
+      },
+    },
+  });
+  const local = localizeSurvey(s, "de");
+  check("translated text replaces the base text", local.intro === "Hallo" && local.questions[0].prompt === "Für wen?");
+  check("an untranslated field falls back to the base text", local.thanks === "Thanks");
+  check(
+    "a blank translation falls back too",
+    local.questions[0].storyLead === "This book is for",
+  );
+  check(
+    "translating never changes an id",
+    local.questions[0].id === "who" &&
+      local.questions[0].options.map((o) => o.id).join() === q.options.map((o) => o.id).join(),
+  );
+  check(
+    "a translated option label is used",
+    local.questions[0].options.find((o) => o.id === "a")?.label === "Ein Kind",
+  );
+  check(
+    "a customer is sent one language, not the translation table",
+    Object.keys(local.translations).length === 0,
+  );
+  check(
+    "an unknown language gets the base text",
+    localizeSurvey(s, "fr").intro === "Hello" && localizeSurvey(s, null).intro === "Hello",
+  );
+  check(
+    "answers validate the same in any language",
+    validateAnswers(local, [answer({ questionId: "who", optionIds: ["a"] })]).answers.length === 1,
+  );
+
+  const normalized = normalizeSurveysConfig({
+    surveys: [
+      {
+        ...s,
+        translations: {
+          de: { intro: "Hallo", "q.gone.prompt": "Weg", "q.who.o.zzz": "Nie" },
+          fr: { intro: "Bonjour" },
+        },
+      },
+    ],
+  }).surveys[0];
+  check(
+    "translations of deleted text are dropped on save",
+    !("q.gone.prompt" in (normalized.translations.de ?? {})) &&
+      !("q.who.o.zzz" in (normalized.translations.de ?? {})),
+  );
+  check(
+    "only languages we can serve are kept",
+    normalized.translations.de?.intro === "Hallo" && !("fr" in normalized.translations),
+  );
+  check(
+    "translation keys follow ids, not positions",
+    translatableFields(survey({ questions: [choice({ id: "b" }), choice({ id: "a" })] }))
+      .some((f) => f.key === "q.a.prompt"),
+  );
+  const cov = translationCoverage(s, "de");
+  check(
+    "coverage counts what's translated",
+    cov.done === 3 && cov.total === translatableFields(s).length && cov.missing.length === cov.total - 3,
+  );
+  const defaults = defaultsForTriggers();
+  check(
+    "the starter surveys ship with German",
+    defaults.surveys.every((x) => translationCoverage(x, "de").done > 0),
+  );
+  check(
+    "the starter German translations only translate text that exists",
+    defaults.surveys.every((x) => {
+      const keys = new Set(translatableFields(x).map((f) => f.key));
+      return Object.keys(x.translations.de ?? {}).every((k) => keys.has(k));
+    }),
+  );
+  check(
+    "the starter welcome survey is fully translated",
+    (() => {
+      const w = defaults.surveys.find((x) => x.id === "welcome")!;
+      const c = translationCoverage(w, "de");
+      return c.done === c.total;
+    })(),
+  );
+
+  // Country report.
+  const report = buildSurveyReport(survey(), [
+    row({ uid: "a", country: "DE", status: "answered", revenueUsd: 10 }),
+    row({ uid: "b", country: "DE", status: "dismissed" }),
+    row({ uid: "c", country: "US", status: "answered", revenueUsd: 30 }),
+    row({ uid: "d", country: null, status: "asked" }),
+  ]);
+  const deRow = report.countries.find((c) => c.country === "DE");
+  check(
+    "the country report counts each country's own asks",
+    deRow?.asked === 2 && deRow.responses === 1 && deRow.responseRate === 0.5 && deRow.revenueUsd === 10,
+  );
+  check(
+    "accounts with no country are reported, not dropped",
+    report.countries.some((c) => c.country === "??" && c.label === "Unknown"),
+  );
+  check(
+    "the country report adds up to every ask",
+    report.countries.reduce((n, c) => n + c.asked, 0) === report.asked,
+  );
+
+  // Findings.
+  check(
+    "no findings below the minimum number of respondents",
+    buildFindings(report).length === 0,
+    "a confident sentence about four people is how a dashboard misleads",
+  );
+  const many: SurveyResponseRow[] = [];
+  for (let i = 0; i < 40; i++) {
+    // Ten grandparents worth $200 each; thirty parents worth $20.
+    const grand = i < 10;
+    many.push(
+      row({
+        uid: `u${i}`,
+        country: i % 2 ? "DE" : "US",
+        revenueUsd: grand ? 200 : 20,
+        answers: [answer({ questionId: "q_choice", optionIds: [grand ? "b" : "a"] })],
+      }),
+    );
+  }
+  const rich = buildSurveyReport(survey(), many);
+  check(
+    "findings appear once there are enough respondents",
+    rich.respondents >= MIN_RESPONDENTS_FOR_FINDINGS && rich.findings.length > 0,
+  );
+  check(
+    "the most valuable group is called out",
+    rich.findings.some((f) => f.text.includes("Grandparent") && f.text.includes("revenue")),
+  );
+  check(
+    "the most common answer is named",
+    rich.findings.some((f) => f.text.includes("A child") && f.text.includes("most common")),
+  );
+  check(
+    "findings are capped",
+    rich.findings.length <= 6,
+  );
+  check(
+    "findings never pluralise a label by gluing on an 's'",
+    rich.findings.every((f) => !/Grandparents|Parents /.test(f.text)),
   );
 }
 

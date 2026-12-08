@@ -35,6 +35,7 @@ import { Prose } from "../../../blog/Prose";
 import { BlogStatsPanel } from "./BlogStatsPanel";
 import { Grid, Section, TextField, Disclosure } from "../products/parts";
 import type { BlogStatsListItem } from "../../../../core/config/blogStats";
+import { adminConfirm } from "../../ConfirmDialog";
 
 const EXCERPT_MIN = 120;
 const EXCERPT_MAX = 160;
@@ -260,7 +261,7 @@ export function BlogTab() {
       ) : (
         <div className="overflow-x-auto rounded-xl ring-1 ring-inset ring-ink-100">
           <table className="w-full text-left text-sm">
-            <thead className="bg-ink-50/60 text-[11px] uppercase tracking-wide text-ink-500">
+            <thead className="bg-ink-50/60 text-2xs uppercase tracking-wide text-ink-500">
               <tr>
                 <SortHeader label="Title" col="title" sort={sort} onSort={toggleSort} />
                 <th className="px-4 py-2.5 font-semibold">Status</th>
@@ -310,7 +311,7 @@ export function BlogTab() {
                     >
                       {post.title || <span className="text-ink-400">Untitled</span>}
                     </button>
-                    <div className="text-[11px] text-ink-400">/blog/{post.slug}</div>
+                    <div className="text-2xs text-ink-400">/blog/{post.slug}</div>
                   </td>
                   <td className="px-4 py-2.5">
                     <StatusPill status={post.status} />
@@ -410,11 +411,11 @@ function StatCell({ value, thClass = "" }: { value?: number; thClass?: string })
 
 function StatusPill({ status }: { status: BlogPost["status"] }) {
   return status === "published" ? (
-    <span className="inline-flex rounded-full bg-success-50 px-2 py-0.5 text-[11px] font-semibold text-success-700 ring-1 ring-inset ring-success-200">
+    <span className="inline-flex rounded-full bg-success-50 px-2 py-0.5 text-2xs font-semibold text-success-700 ring-1 ring-inset ring-success-200">
       Published
     </span>
   ) : (
-    <span className="inline-flex rounded-full bg-ink-100 px-2 py-0.5 text-[11px] font-semibold text-ink-500">
+    <span className="inline-flex rounded-full bg-ink-100 px-2 py-0.5 text-2xs font-semibold text-ink-500">
       Draft
     </span>
   );
@@ -491,7 +492,7 @@ function PostEditor({
       await onClose(false);
       return;
     }
-    if (!window.confirm("Delete this post? This can't be undone.")) return;
+    if (!(await adminConfirm({ message: "Delete this post? This can't be undone.", confirmLabel: "Delete", danger: true }))) return;
     setDeleting(true);
     try {
       await deletePost(originalSlug);
@@ -659,7 +660,7 @@ function PostEditor({
           </Button>
         }
       >
-        <div className="mb-2 flex items-center gap-1.5 text-[11px] text-ink-400">
+        <div className="mb-2 flex items-center gap-1.5 text-2xs text-ink-400">
           <Clock className="size-3" /> ~{readingMinutes} min read
         </div>
         <div className={showPreview ? "grid gap-3 lg:grid-cols-2" : undefined}>
@@ -722,7 +723,7 @@ function PostEditor({
             </Button>
           </div>
           {draft.faq.length === 0 && (
-            <p className="text-[11px] text-ink-400">
+            <p className="text-2xs text-ink-400">
               Questions readers actually search for, answered in 1–3 sentences. The first one also appears as an
               “Ask the Studio” note on the Journal.
             </p>
@@ -785,7 +786,7 @@ function PostEditor({
             </Button>
           </div>
           {draft.sources.length === 0 && (
-            <p className="text-[11px] text-ink-400">Studies or articles the post relies on. Shown as a numbered list.</p>
+            <p className="text-2xs text-ink-400">Studies or articles the post relies on. Shown as a numbered list.</p>
           )}
           {draft.sources.map((src, i) => (
             <div key={i} className="flex items-start gap-2">
@@ -848,7 +849,7 @@ function PostEditor({
 
       {/* ---- SEO overrides ---- */}
       <Disclosure label="SEO overrides (optional)">
-        <p className="text-[11px] leading-relaxed text-ink-400">
+        <p className="text-2xs leading-relaxed text-ink-400">
           Leave blank to use the title and excerpt above. These override the article&apos;s search +
           social metadata.
         </p>

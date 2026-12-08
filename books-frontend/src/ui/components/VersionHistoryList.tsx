@@ -87,7 +87,7 @@ export function VersionHistoryList({
                     <span className="block text-sm font-semibold text-ink-800">
                       Version {item.index}
                     </span>
-                    <span className="block text-[11px] text-ink-400">
+                    <span className="block text-xs text-ink-400">
                       {active ? "Current" : "Earlier"}
                     </span>
                   </span>
@@ -112,7 +112,7 @@ export function VersionHistoryList({
         <button
           type="button"
           onClick={() => setExpanded((v) => !v)}
-          className="mt-1.5 flex w-full items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-semibold text-ink-500 transition hover:bg-ink-50 hover:text-brand-600"
+          className="mt-1.5 flex w-full items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-xs font-semibold text-ink-500 transition hover:bg-ink-50 hover:text-brand-600"
         >
           <ChevronDown
             className={cn("size-3.5 transition", expanded && "rotate-180")}
@@ -122,7 +122,7 @@ export function VersionHistoryList({
             : `Show all (${items.length})`}
         </button>
       )}
-      {hint && <p className="mt-1.5 text-[11px] leading-snug text-ink-400">{hint}</p>}
+      {hint && <p className="mt-1.5 text-xs leading-snug text-ink-400">{hint}</p>}
     </div>
   );
 }

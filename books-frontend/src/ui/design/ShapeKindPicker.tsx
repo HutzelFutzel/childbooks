@@ -16,7 +16,7 @@ export function ShapeKindPicker({
     <div className="space-y-3">
       {SHAPE_GROUPS.map((group) => (
         <div key={group.id}>
-          <p className="mb-1.5 text-[11px] font-medium text-ink-500">{group.label}</p>
+          <p className="mb-1.5 text-xs font-medium text-ink-500">{group.label}</p>
           <div className={cn("grid gap-1.5", columns === 3 ? "grid-cols-3" : "grid-cols-4")}>
             {group.defs.map((def) => (
               <ShapeKindSwatch

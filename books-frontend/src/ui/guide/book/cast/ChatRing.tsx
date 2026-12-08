@@ -144,7 +144,7 @@ export function ChatRing({
         <span
           data-ring-badge
           style={{ visibility: "hidden" }}
-          className="absolute top-0 right-6 inline-flex -translate-y-1/2 items-center gap-1.5 rounded-full bg-gradient-to-r from-magic-500 to-magic-700 px-3 py-1 text-[11px] font-semibold tracking-wide text-white shadow-[0_6px_20px_-6px_rgb(124_58_237/0.7)]"
+          className="absolute top-0 right-6 inline-flex -translate-y-1/2 items-center gap-1.5 rounded-full bg-gradient-to-r from-magic-500 to-magic-700 px-3 py-1 text-xs font-semibold tracking-wide text-white shadow-[0_6px_20px_-6px_rgb(124_58_237/0.7)]"
         >
           <Sparkles className="size-3" aria-hidden />
           {label}

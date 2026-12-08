@@ -51,7 +51,7 @@ function Kpi({
 }) {
   return (
     <div className="rounded-lg bg-white p-3 ring-1 ring-inset ring-ink-100">
-      <div className="text-[11px] uppercase tracking-wide text-ink-400">{label}</div>
+      <div className="text-2xs uppercase tracking-wide text-ink-400">{label}</div>
       <div
         className={cn(
           "mt-0.5 text-lg font-semibold tabular-nums",
@@ -60,7 +60,7 @@ function Kpi({
       >
         {value}
       </div>
-      {hint && <p className="mt-0.5 text-[11px] leading-relaxed text-ink-400">{hint}</p>}
+      {hint && <p className="mt-0.5 text-2xs leading-relaxed text-ink-400">{hint}</p>}
     </div>
   );
 }
@@ -75,7 +75,7 @@ function StateBadge({ state }: { state: string }) {
           ? "bg-ink-100 text-ink-500 ring-ink-200"
           : "bg-brand-50 text-brand-700 ring-brand-200";
   return (
-    <span className={cn("rounded-full px-2 py-0.5 text-[10px] font-medium ring-1 ring-inset", tone)}>
+    <span className={cn("rounded-full px-2 py-0.5 text-2xs font-medium ring-1 ring-inset", tone)}>
       {state}
     </span>
   );
@@ -103,7 +103,7 @@ function CommissionRows({ rows }: { rows: AffiliateCommissionMirror[] }) {
               </td>
               <td className="py-1.5 pr-3">
                 <div className="text-ink-800">{c.affiliateName ?? "—"}</div>
-                <div className="text-[10px] text-ink-400">{c.campaignName ?? "—"}</div>
+                <div className="text-2xs text-ink-400">{c.campaignName ?? "—"}</div>
               </td>
               <td className="py-1.5 pr-3">
                 {c.purchaseKind ? (
@@ -229,7 +229,7 @@ export function AffiliatesAnalysis() {
         <CardHeader>
           <CardTitle>Affiliates</CardTitle>
           <div className="flex items-center gap-2">
-            <span className="text-[11px] text-ink-400">synced {fmtRelative(overview.sync.lastOkAt)}</span>
+            <span className="text-2xs text-ink-400">synced {fmtRelative(overview.sync.lastOkAt)}</span>
             <Button variant="ghost" size="sm" onClick={() => void onSync()} disabled={syncing}>
               {syncing ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
               Sync
@@ -238,7 +238,7 @@ export function AffiliatesAnalysis() {
               href={REWARDFUL_APP_URL}
               target="_blank"
               rel="noreferrer"
-              className="flex items-center gap-1 text-[11px] text-brand-600 hover:underline"
+              className="flex items-center gap-1 text-2xs text-brand-600 hover:underline"
             >
               Rewardful <ExternalLink className="size-3" />
             </a>
@@ -269,7 +269,7 @@ export function AffiliatesAnalysis() {
                         <div className={cn("text-ink-800", p.state !== "active" && "text-ink-400 line-through")}>
                           {p.name || p.email || p.id}
                         </div>
-                        <div className="text-[10px] text-ink-400">
+                        <div className="text-2xs text-ink-400">
                           {p.links.map((l) => l.token).filter(Boolean).join(", ") || p.email}
                         </div>
                       </td>
@@ -311,7 +311,7 @@ export function AffiliatesAnalysis() {
       <div className="rounded-xl bg-white ring-1 ring-inset ring-ink-100">
         <CardHeader>
           <CardTitle>Recent commissions</CardTitle>
-          <span className="text-[11px] text-ink-400">
+          <span className="text-2xs text-ink-400">
             joined to our payments — “unmatched” means no charge of ours could be found
           </span>
         </CardHeader>
@@ -328,7 +328,7 @@ export function AffiliatesAnalysis() {
         <div className="rounded-xl bg-white ring-1 ring-inset ring-ink-100">
           <CardHeader>
             <CardTitle>Open payouts</CardTitle>
-            <span className="text-[11px] text-ink-400">paid from Rewardful, never from here</span>
+            <span className="text-2xs text-ink-400">paid from Rewardful, never from here</span>
           </CardHeader>
           <CardBody>
             <div className="space-y-1.5">
@@ -350,7 +350,7 @@ export function AffiliatesAnalysis() {
         <div className="rounded-xl bg-white ring-1 ring-inset ring-danger-200">
           <CardHeader>
             <CardTitle>Out-of-scope commissions</CardTitle>
-            <span className="text-[11px] text-danger-600">these should not exist</span>
+            <span className="text-2xs text-danger-600">these should not exist</span>
           </CardHeader>
           <CardBody>
             <CommissionRows rows={overview.outOfScope} />

@@ -348,7 +348,7 @@ export function HugoCanvas({
         <span
           className={cn(
             "inline-flex items-center gap-1.5 bg-white/90 font-display font-medium leading-tight text-ink-800 shadow-soft ring-1 backdrop-blur-sm",
-            roomy ? "rounded-2xl px-2.5 py-1 text-[13px]" : "rounded-xl px-2 py-1 text-[10px]",
+            roomy ? "rounded-2xl px-2.5 py-1 text-sm" : "rounded-xl px-2 py-1 text-xs",
             painting ? "ring-magic-200" : kind === "failed" ? "ring-accent-200" : "ring-ink-900/8",
           )}
         >
@@ -363,13 +363,13 @@ export function HugoCanvas({
         </span>
 
         {roomy && hint && (
-          <span className="max-w-[16rem] rounded-lg bg-white/75 px-2 py-1 text-[11px] leading-snug text-ink-500 backdrop-blur-sm">
+          <span className="max-w-[16rem] rounded-lg bg-white/75 px-2 py-1 text-xs leading-snug text-ink-500 backdrop-blur-sm">
             {hint}
           </span>
         )}
 
         {roomy && detail && (
-          <span className="max-w-[18rem] rounded-lg bg-white/75 px-2.5 py-1.5 text-[11px] italic leading-snug text-ink-600 backdrop-blur-sm">
+          <span className="max-w-[18rem] rounded-lg bg-white/75 px-2.5 py-1.5 text-xs italic leading-snug text-ink-600 backdrop-blur-sm">
             <span className="line-clamp-3">{detail}</span>
           </span>
         )}
@@ -415,7 +415,7 @@ function Face({ anchor, overlap }: { anchor: Anchor; overlap: boolean }) {
         // eslint-disable-next-line @next/next/no-img-element
         <img src={url} alt="" className="size-full object-cover object-top" />
       ) : (
-        <span className="text-[10px] font-semibold text-ink-500">{anchor.name.trim().charAt(0).toLocaleUpperCase()}</span>
+        <span className="text-xs font-semibold text-ink-500">{anchor.name.trim().charAt(0).toLocaleUpperCase()}</span>
       )}
     </span>
   );

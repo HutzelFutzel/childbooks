@@ -73,6 +73,11 @@ function stabilityFor(id: string): number {
 }
 
 /** Classify a single discovered model, or return null if it isn't usable. */
+/** A model that answers through a provider's Decisions API rather than by generating text. */
+export function isDecisionModelId(modelId: string): boolean {
+  return /(^|[-_])decision([-_]|$)/i.test(modelId.trim());
+}
+
 export function classifyModel(
   provider: ProviderId,
   raw: RawModel,
@@ -88,15 +93,18 @@ export function classifyModel(
   } else {
     // google
     if (!id.startsWith("gemini")) return null; // skip gemma / non-gemini families
-    modality = id.includes("image") ? "image" : "text";
+    // Decision models (`gemini-decision-1`) answer through the Decisions API and
+    // write no text, so they must never be offered as a text model.
+    modality = isDecisionModelId(id) ? "decision" : id.includes("image") ? "image" : "text";
   }
 
   if (!modality) return null;
 
   // For Google, trust the reported capabilities when present: a text model must
-  // be able to generateContent; an image model must support image output.
+  // be able to generateContent; an image model must support image output. A
+  // decision model is served by its own endpoint, whatever methods it lists.
   const methods = (raw.capabilities ?? []).map((m) => m.toLowerCase());
-  if (provider === "google" && methods.length > 0) {
+  if (provider === "google" && methods.length > 0 && modality !== "decision") {
     const canGenerate = methods.some((m) => m.includes("generatecontent") || m.includes("predict"));
     if (!canGenerate) return null;
   }

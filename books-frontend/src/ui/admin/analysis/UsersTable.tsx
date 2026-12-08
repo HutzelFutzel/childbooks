@@ -312,7 +312,7 @@ function UidChip({ uid }: { uid: string }) {
         });
       }}
       title={`Copy UID — ${uid}`}
-      className="mt-0.5 inline-flex items-center gap-1 font-mono text-[10px] text-ink-300 hover:text-ink-600"
+      className="mt-0.5 inline-flex items-center gap-1 font-mono text-2xs text-ink-300 hover:text-ink-600"
     >
       {copied ? <Check className="size-2.5" /> : <Copy className="size-2.5" />}
       {uid}
@@ -398,12 +398,12 @@ function PlanCell({ row }: { row: AnalyticsUserRow }) {
   return (
     <div className="space-y-0.5">
       <div className="flex items-center gap-1.5">
-        <span className="rounded bg-brand-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-brand-700">
+        <span className="rounded bg-brand-50 px-1.5 py-0.5 text-2xs font-semibold uppercase tracking-wide text-brand-700">
           {row.planName ?? "Subscribed"}
         </span>
-        {cadence && <span className="text-[11px] text-ink-500">{cadence}</span>}
+        {cadence && <span className="text-2xs text-ink-500">{cadence}</span>}
       </div>
-      <div className="flex items-center gap-1.5 text-[11px] text-ink-400">
+      <div className="flex items-center gap-1.5 text-2xs text-ink-400">
         {row.subscriptionAmount != null && (
           <span>{fmtMoney(row.subscriptionAmount, row.subscriptionCurrency)}</span>
         )}
@@ -527,7 +527,7 @@ function SourceBadge({ source, isAnonymous }: { source: string | null; isAnonymo
       ? "bg-info-100 text-info-700"
       : "bg-success-100 text-success-700";
   return (
-    <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${tone}`}>
+    <span className={`rounded px-1.5 py-0.5 text-2xs font-semibold uppercase tracking-wide ${tone}`}>
       {label}
     </span>
   );

@@ -122,12 +122,12 @@ export function ReferralPath({
             if (card)
               gsap.from(card, {
                 x: desktop ? (fromLeft ? -40 : 40) : 24,
-                autoAlpha: 0,
+                opacity: 0,
                 duration: 0.8,
                 ease: "power3.out",
                 scrollTrigger: st,
               });
-            if (note) gsap.from(note, { autoAlpha: 0, rotation: -6, y: 10, duration: 0.7, delay: 0.25, scrollTrigger: st });
+            if (note) gsap.from(note, { opacity: 0, rotation: -6, y: 10, duration: 0.7, delay: 0.25, scrollTrigger: st });
           });
         },
       );
@@ -225,7 +225,7 @@ export function ReferralPath({
                 <h3 className="font-editorial text-xl font-semibold leading-snug text-ink-900 sm:text-2xl">
                   {step.title}
                 </h3>
-                <p className="mt-2 text-[15px] leading-relaxed text-ink-600">{step.body}</p>
+                <p className="mt-2 text-base leading-relaxed text-ink-600">{step.body}</p>
               </div>
             </div>
 

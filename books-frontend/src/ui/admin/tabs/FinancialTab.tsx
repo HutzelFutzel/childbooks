@@ -14,6 +14,9 @@ import { AdminSaveBar } from "../AdminPageHeader";
 import { maxTargetMargin } from "../../../core/config/targetMargin";
 import { BINDINGS, type Binding } from "../../../core/fulfillment/types";
 import { bindingNoun } from "../../../core/fulfillment/lulu/products";
+import { useUnsavedChanges } from "../unsavedChanges";
+import { MissingCurrencyNote } from "../CurrencyCoverage";
+import { REQUIRED_CURRENCIES } from "../../../core/config/currencyCoverage";
 
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -31,6 +34,7 @@ export function FinancialTab() {
 
   const [draft, setDraft] = useState<PricingSettings>(stored);
   const [dirty, setDirty] = useState(false);
+  useUnsavedChanges(dirty);
   const [saving, setSaving] = useState(false);
   const [newCurrency, setNewCurrency] = useState("");
 
@@ -44,6 +48,26 @@ export function FinancialTab() {
     setDirty(true);
   };
 
+  /** The settings with `codes` added, each with defaults for anything it doesn't have yet. */
+  const withCurrencies = (codes: readonly string[]): Partial<PricingSettings> => {
+    const next = { ...draft, fx: { ...draft.fx, rates: { ...draft.fx.rates } }, fees: { ...draft.fees }, rounding: { ...draft.rounding }, floorPrice: { ...draft.floorPrice }, tax: { ...draft.tax, perCurrency: { ...draft.tax.perCurrency } } };
+    for (const c of codes) {
+      next.fx.rates[c] = draft.fx.rates[c] ?? 1;
+      next.fees[c] = draft.fees[c] ?? { percentPct: 2.9, fixed: 0.3 };
+      next.rounding[c] = draft.rounding[c] ?? { mode: "charm", to: 0.99 };
+      next.floorPrice[c] = draft.floorPrice[c] ?? 0;
+      next.tax.perCurrency[c] = draft.tax.perCurrency[c] ?? { behavior: "exclusive", assumedRatePct: 0 };
+    }
+    return {
+      currencies: [...draft.currencies, ...codes],
+      fx: next.fx,
+      fees: next.fees,
+      rounding: next.rounding,
+      floorPrice: next.floorPrice,
+      tax: next.tax,
+    };
+  };
+
   const addCurrency = () => {
     const c = newCurrency.trim().toUpperCase();
     if (!c) return;
@@ -51,23 +75,19 @@ export function FinancialTab() {
       toast.error(`${c} is already configured.`);
       return;
     }
-    set({
-      currencies: [...draft.currencies, c],
-      fx: { ...draft.fx, rates: { ...draft.fx.rates, [c]: draft.fx.rates[c] ?? 1 } },
-      fees: { ...draft.fees, [c]: draft.fees[c] ?? { percentPct: 2.9, fixed: 0.3 } },
-      rounding: { ...draft.rounding, [c]: draft.rounding[c] ?? { mode: "charm", to: 0.99 } },
-      floorPrice: { ...draft.floorPrice, [c]: draft.floorPrice[c] ?? 0 },
-      tax: {
-        ...draft.tax,
-        perCurrency: { ...draft.tax.perCurrency, [c]: draft.tax.perCurrency[c] ?? { behavior: "exclusive", assumedRatePct: 0 } },
-      },
-    });
+    set(withCurrencies([c]));
     setNewCurrency("");
   };
+
+  const missingRequired = REQUIRED_CURRENCIES.filter((c) => !draft.currencies.includes(c));
 
   const removeCurrency = (c: CurrencyCode) => {
     if (c === draft.baseCurrency) {
       toast.error("Can't remove the base currency.");
+      return;
+    }
+    if (REQUIRED_CURRENCIES.includes(c)) {
+      toast.error(`${c} is required: every price is set in ${REQUIRED_CURRENCIES.join(", ")}.`);
       return;
     }
     set({ currencies: draft.currencies.filter((x) => x !== c) });
@@ -125,6 +145,14 @@ export function FinancialTab() {
           </Field>
           <NumberField label="Exchange-rate buffer" value={draft.fx.bufferPct} step="0.5" suffix="%" onChange={(n) => set({ fx: { ...draft.fx, bufferPct: n } })} />
         </Grid>
+        {missingRequired.length > 0 && (
+          <div className="space-y-2">
+            <MissingCurrencyNote missing={missingRequired} what="currency in the accepted list" />
+            <Button variant="secondary" size="sm" leftIcon={<Plus className="size-3.5" />} onClick={() => set(withCurrencies(missingRequired))}>
+              Add {missingRequired.join(", ")}
+            </Button>
+          </div>
+        )}
         <div className="flex items-end gap-1.5">
           <Field label="Add a currency" className="w-40">
             <Input value={newCurrency} placeholder="ISO e.g. CAD" onChange={(e) => setNewCurrency(e.target.value)} />
@@ -173,12 +201,12 @@ export function FinancialTab() {
           })}
         </Grid>
         {overCap.length > 0 && (
-          <p className="text-[11px] text-danger-600">
+          <p className="text-2xs text-danger-600">
             {overCap.join(", ")} above {marginCap}% can&apos;t be reached in every currency; repricing will leave those
             products as they are.
           </p>
         )}
-        <p className="text-[11px] text-ink-400">
+        <p className="text-2xs text-ink-400">
           Related: the sale floor and planned max discount are below, the exchange-rate buffer is under Currencies, the
           shipping markup is in{" "}
           <button type="button" onClick={() => setConfigTab("markets")} className="font-semibold text-brand-700 underline">
@@ -201,7 +229,7 @@ export function FinancialTab() {
           <NumberField label="Margin floor for sales" value={draft.minMarginPct} step="1" suffix="%" onChange={(n) => set({ minMarginPct: n })} />
           <NumberField label="Assumed Spark spend rate" value={draft.sparkUtilizationPct} step="5" suffix="%" onChange={(n) => set({ sparkUtilizationPct: n })} />
         </Grid>
-        <p className="text-[11px] text-ink-400">
+        <p className="text-2xs text-ink-400">
           See the effect on every product with the slider in the{" "}
           <button
             type="button"
@@ -254,7 +282,7 @@ export function FinancialTab() {
                 </div>
                 <Grid cols={4}>
                   {!isBase && (
-                    <NumberField label="Exchange rate (per base)" value={draft.fx.rates[c] ?? 1} step="0.0001" onChange={(n) => set({ fx: { ...draft.fx, rates: { ...draft.fx.rates, [c]: n } } })} />
+                    <NumberField label="Exchange rate (per base)" value={draft.fx.rates[c] ?? 1} step="0.0001" invalid={!((draft.fx.rates[c] ?? 0) > 0)} onChange={(n) => set({ fx: { ...draft.fx, rates: { ...draft.fx.rates, [c]: n } } })} />
                   )}
                   <NumberField label="Processor fee" value={fee.percentPct} step="0.1" suffix="%" onChange={(n) => set({ fees: { ...draft.fees, [c]: { ...fee, percentPct: n } } })} />
                   <NumberField label="Fixed fee" value={fee.fixed} step="0.01" suffix={c} onChange={(n) => set({ fees: { ...draft.fees, [c]: { ...fee, fixed: n } } })} />

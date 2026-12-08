@@ -164,6 +164,22 @@ export class ProjectRepository {
   }
 
   /**
+   * Which of these pictures no OTHER stored book mentions. A copy of a book
+   * shares its pictures with the original, so this must be asked before any is
+   * deleted. It searches the stored text itself, so a mention anywhere in a book
+   * counts, even in a field or format this code does not know. Rejects when the
+   * books cannot be read; the caller must then delete nothing.
+   */
+  async blobsUnusedByOtherBooks(ids: string[], exceptProjectId: string): Promise<string[]> {
+    if (ids.length === 0) return [];
+    if (!this.backend.kv.readFreshByPrefix) return [];
+    const own = projectKey(exceptProjectId);
+    const books = await this.backend.kv.readFreshByPrefix(PROJECT_KEY_PREFIX);
+    const others = books.filter((book) => book.key !== own);
+    return ids.filter((id) => !others.some((book) => book.json.includes(id)));
+  }
+
+  /**
    * Hear how big each stored book is after every save, in bytes, when the backend can say. Returns
    * the function that stops listening; a no-op for backends that cannot measure.
    */

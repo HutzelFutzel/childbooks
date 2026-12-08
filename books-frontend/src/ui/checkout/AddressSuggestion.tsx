@@ -212,9 +212,9 @@ export function AddressSuggestion({
       </p>
 
       <div className="mt-3 rounded-xl border border-success-200 bg-white px-3.5 py-2.5">
-        <p className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-400">
+        <p className="mb-1 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-ink-400">
           Recommended
-          <span className="rounded-full bg-success-100 px-1.5 py-px text-[10px] font-medium normal-case tracking-normal text-success-700">
+          <span className="rounded-full bg-success-100 px-1.5 py-px text-xs font-medium normal-case tracking-normal text-success-700">
             Changes highlighted
           </span>
         </p>

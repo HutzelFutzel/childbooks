@@ -152,7 +152,7 @@ export function StorybookLoader({ label }: Props) {
         <div data-book className="relative mb-4 h-36 w-64" style={{ transformStyle: "preserve-3d", transform: "rotateX(24deg)" }}>
           {/* Cover boards. */}
           <div
-            className="absolute -inset-x-2 -inset-y-1.5 rounded-[10px]"
+            className="absolute -inset-x-2 -inset-y-1.5 rounded-xl"
             style={{
               background: "linear-gradient(135deg, var(--color-brand-400), var(--color-brand-500))",
               boxShadow: "0 18px 30px -14px color-mix(in srgb, var(--color-brand-500) 70%, transparent)",
@@ -217,7 +217,7 @@ export function StorybookLoader({ label }: Props) {
         ))}
         <span data-word className="-ml-[0.2em] inline-flex" aria-hidden>
           {[0, 1, 2].map((d) => (
-            <span key={d} data-dot className="text-brand-500">
+            <span key={d} data-dot className="text-brand-600">
               .
             </span>
           ))}

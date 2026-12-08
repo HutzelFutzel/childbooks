@@ -15,7 +15,7 @@
  * Offline and deterministic: the engine's synthesized books, pure functions.
  */
 import { createDefaultGuideFactPolicies } from "../books-frontend/src/core/guide/factPolicy";
-import { classifyOpeningText } from "../books-frontend/src/core/guide/manuscript";
+import { decideOpeningText, quickOpeningKind } from "../books-frontend/src/core/guide/manuscript";
 import en from "../books-frontend/messages/en.json";
 import de from "../books-frontend/messages/de.json";
 import { cardPlaceholderKind, composerForChoice, ENTER_NEVER_ACCEPTS, guideActivity } from "../books-frontend/src/core/guide/activity";
@@ -287,9 +287,11 @@ for (const { name, project } of GUIDE_BOOK_STATES) {
 {
   const pasted = "Amira and Aaron were twins.\n\nThey walked to the river and found a red boat. Aaron climbed in. Amira pushed.";
   cases += 1;
-  if (classifyOpeningText(pasted) !== "manuscript") fail("A multi-paragraph story should be kept as the manuscript.");
+  if (quickOpeningKind(pasted) !== null) fail("A multi-paragraph text was settled without being read.");
   cases += 1;
-  if (classifyOpeningText("Amira and Aaron are twins, both 5") !== "brief") {
+  if (decideOpeningText({ kind: "story", confidence: 0.95 }) !== "manuscript") fail("A text read as the story should be kept as the manuscript.");
+  cases += 1;
+  if (quickOpeningKind("Amira and Aaron are twins, both 5") !== "brief") {
     fail("A short brief should stay in the guided conversation.");
   }
   cases += 1;

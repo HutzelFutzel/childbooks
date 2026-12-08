@@ -197,7 +197,7 @@ function Offer({ overview }: { overview: ReferralOverview }) {
     );
   }
   return (
-    <section className="relative isolate overflow-hidden rounded-[28px] bg-accent-100 px-6 py-7 sm:px-9 sm:py-9">
+    <section className="relative isolate overflow-hidden rounded-3xl bg-accent-100 px-6 py-7 sm:px-9 sm:py-9">
       <div
         aria-hidden
         className="absolute -top-24 -right-16 -z-10 size-72 rounded-full bg-[radial-gradient(circle,color-mix(in_srgb,var(--color-brand-300)_60%,transparent),transparent_68%)]"
@@ -207,7 +207,7 @@ function Offer({ overview }: { overview: ReferralOverview }) {
       <h2 className="mt-1 max-w-xl font-editorial text-[1.75rem] leading-tight font-semibold text-accent-900">
         {overview.headline}
       </h2>
-      {overview.subline && <p className="mt-2 max-w-xl text-[15px] text-accent-800">{overview.subline}</p>}
+      {overview.subline && <p className="mt-2 max-w-xl text-base text-accent-800">{overview.subline}</p>}
       <div className="mt-6 grid gap-3 sm:grid-cols-2">
         {overview.referredSummary && (
           <Ticket label="Your friend gets" value={overview.referredSummary} notes={overview.referredNotes} />

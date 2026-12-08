@@ -84,10 +84,11 @@ if (provider) {
 }
 
 for (const slot of options("slot")) {
-  const m = /^(openai|google)\.(text|image)\.(\w+)=(.+)$/.exec(slot);
-  if (!m) fail(`--slot ${slot}: expected provider.text|image.speed=model, e.g. openai.text.fast=gpt-6.2-sol`);
-  const [, p, modality, speed, model] = m as unknown as [string, ProviderId, "text" | "image", string, string];
-  if (modality === "text") (config.slots.text[p] as Record<TextSpeed, string>)[speed as TextSpeed] = model;
+  const m = /^(openai|google)\.(text|image|decision)\.(\w+)=(.+)$/.exec(slot);
+  if (!m) fail(`--slot ${slot}: expected provider.text|image|decision.speed=model, e.g. openai.text.fast=gpt-6.2-sol`);
+  const [, p, modality, speed, model] = m as unknown as [string, ProviderId, "text" | "image" | "decision", string, string];
+  if (modality === "decision") (config.slots.decision[p] as Record<string, string>)[speed] = model;
+  else if (modality === "text") (config.slots.text[p] as Record<TextSpeed, string>)[speed as TextSpeed] = model;
   else (config.slots.image[p] as Record<ImageSpeed, string>)[speed as ImageSpeed] = model;
 }
 config = normalizeModelConfig(config);
@@ -100,13 +101,13 @@ if (only) plans = plans.filter((p) => p.modelId.includes(only));
 // ---- Dry run -----------------------------------------------------------------------------------
 
 const calls = probeCallCount(plans);
-console.log(`${plans.length} probes · ${calls.text} text calls · ${calls.image} image calls\n`);
+console.log(`${plans.length} probes · ${calls.text} text calls · ${calls.image} image calls · ${calls.decision} decision calls\n`);
 for (const p of plans) {
   const what =
     p.kind === "text"
       ? `reasoning ${p.params.reasoning ?? "default"}${p.params.temperature !== undefined ? ` · temp ${p.params.temperature}` : ""}${p.vision ? " · vision" : ""}`
       : describeProbePlan(p);
-  console.log(`  ${p.kind.padEnd(5)} ${p.provider}:${p.modelId}  ${what}\n        ${p.actions.join(", ")}`);
+  console.log(`  ${p.kind.padEnd(8)} ${p.provider}:${p.modelId}  ${what}\n        ${p.actions.join(", ")}`);
 }
 if (!flag("yes")) {
   console.log("\nDry run. These calls cost money; add --yes to run them.");

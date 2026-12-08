@@ -150,7 +150,7 @@ export function LibraryView() {
               >
                 <td className="px-4 py-2.5">
                   <div className="font-medium text-ink-800">{row.title || "Untitled"}</div>
-                  <div className="text-[11px] text-ink-400">Book #{row.seq}</div>
+                  <div className="text-2xs text-ink-400">Book #{row.seq}</div>
                   <ProjectIdChip projectId={row.projectId} />
                 </td>
                 <td className="px-4 py-2.5">
@@ -163,7 +163,7 @@ export function LibraryView() {
                       // Set directly: `setQuery` would also reload the economics report.
                       useAdminProjects.setState({ uid: row.uid });
                     }}
-                    className="font-mono text-[11px] text-ink-400 hover:text-brand-600"
+                    className="font-mono text-2xs text-ink-400 hover:text-brand-600"
                   >
                     {row.uid.slice(0, 10)}…
                   </button>
@@ -180,7 +180,7 @@ export function LibraryView() {
                   <div>{fmtRelative(row.lastActionAt)}</div>
                   {row.deletedAt && (
                     <span
-                      className="mt-0.5 inline-block rounded-full bg-accent-50 px-2 py-0.5 text-[10px] font-medium text-accent-700 ring-1 ring-inset ring-accent-100"
+                      className="mt-0.5 inline-block rounded-full bg-accent-50 px-2 py-0.5 text-2xs font-medium text-accent-700 ring-1 ring-inset ring-accent-100"
                       title={`Deleted by its owner ${fmtDateTime(row.deletedAt)}. Open it to confirm.`}
                     >
                       Deleted

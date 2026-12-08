@@ -1,7 +1,7 @@
 # Google sign-in: popup, redirect and in-app browsers
 
-How "Continue with Google" behaves, and the one-time setup the redirect
-fallback still needs.
+How "Continue with Google" behaves, and the one-time setup behind
+its auth domain.
 
 ## What the app does
 
@@ -20,12 +20,13 @@ fallback still needs.
    "Copy link" so the visitor can open the page in Safari or Chrome. Email
    sign-up works normally.
 
-## One-time setup for the redirect fallback
+## Auth domain: one-time setup
 
 Safari (and every browser that partitions third-party storage) only completes
-a redirect sign-in when the auth domain is **the site's own domain**. Today it
-is `childbook-60f89.firebaseapp.com`, so the fallback works in Chrome but not
-reliably in Safari until these steps are done.
+a redirect sign-in when the auth domain is **the site's own domain**. It's also
+the domain Google shows people ("continue to childbook.studio"). So production
+uses `childbook.studio`, not the default `childbook-60f89.firebaseapp.com`.
+The steps below are how that's set up, for checking it or changing domains.
 
 **The quick way:** run `scripts/setup-google-auth-domain.sh` on a machine where
 `gcloud` is logged in as a project owner (needs `curl` and `jq`). It checks
@@ -47,4 +48,4 @@ By hand:
    `childbook.studio` and deploy.
 
 Order matters: do 2 and 3 before 4, or Google sign-in breaks for everyone
-until they're done. The popup keeps working either way.
+until they're done, popup included: both go through the auth domain's handler.

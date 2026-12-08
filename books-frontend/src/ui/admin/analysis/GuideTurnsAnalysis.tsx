@@ -137,7 +137,7 @@ export function GuideTurnsAnalysis({ uid }: { uid?: string } = {}) {
             <article key={row.id} className="rounded-xl border border-ink-200 bg-white p-3">
               <div className="flex items-start justify-between gap-3">
                 <p className="text-sm text-ink-800">{row.message}</p>
-                <span className="shrink-0 text-[11px] tabular-nums text-ink-400">{Math.round(row.confidence * 100)}%</span>
+                <span className="shrink-0 text-2xs tabular-nums text-ink-400">{Math.round(row.confidence * 100)}%</span>
               </div>
               {(row.refused?.length ?? 0) > 0 && (
                 <p className="mt-1 text-xs text-danger-600">{row.refused!.map((item) => `${item.slot}: ${item.reason}`).join(" · ")}</p>

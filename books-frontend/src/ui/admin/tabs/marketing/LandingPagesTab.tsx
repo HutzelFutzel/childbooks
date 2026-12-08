@@ -51,6 +51,8 @@ import type { BlogStatsListItem } from "../../../../core/config/blogStats";
 import { LandingPageTemplate } from "../../../landing/LandingPageTemplate";
 import { BlogStatsPanel } from "./BlogStatsPanel";
 import { Disclosure, Grid, Section } from "../products/parts";
+import { useUnsavedChanges } from "../../unsavedChanges";
+import { adminConfirm } from "../../ConfirmDialog";
 
 /** Below this view count, CTA rate is too noisy to compare — shown as "—". */
 const MIN_VIEWS_FOR_RATE = 30;
@@ -206,7 +208,7 @@ export function LandingPagesTab() {
         return;
       }
     }
-    if (status === "retired" && !window.confirm("Take this page offline? Its URL will stop showing the page.")) {
+    if (status === "retired" && !(await adminConfirm({ message: "Take this page offline? Its URL will stop showing the page.", confirmLabel: "Take offline", danger: true }))) {
       return;
     }
     try {
@@ -380,7 +382,7 @@ export function LandingPagesTab() {
       ) : (
         <div className="overflow-x-auto rounded-xl ring-1 ring-inset ring-ink-100">
           <table className="w-full text-left text-sm">
-            <thead className="bg-ink-50/60 text-[11px] uppercase tracking-wide text-ink-500">
+            <thead className="bg-ink-50/60 text-2xs uppercase tracking-wide text-ink-500">
               <tr>
                 <SortHeader label="Page" col="title" sort={sort} onSort={toggleSort} />
                 <th className="px-4 py-2.5 font-semibold">Status</th>
@@ -407,7 +409,7 @@ export function LandingPagesTab() {
                       >
                         {page.title || <span className="text-ink-400">Untitled</span>}
                       </button>
-                      <div className="text-[11px] text-ink-400">
+                      <div className="text-2xs text-ink-400">
                         {multiLocale && (
                           <span className="mr-1.5 rounded bg-ink-100 px-1 py-px font-semibold uppercase text-ink-500">
                             {page.locale}
@@ -434,7 +436,7 @@ export function LandingPagesTab() {
                           <button
                             type="button"
                             onClick={() => void changeStatus(page, "retired")}
-                            className="rounded-lg px-2 py-1 text-[11px] font-medium text-accent-700 transition hover:bg-accent-50"
+                            className="rounded-lg px-2 py-1 text-2xs font-medium text-accent-700 transition hover:bg-accent-50"
                           >
                             Retire
                           </button>
@@ -443,7 +445,7 @@ export function LandingPagesTab() {
                           <button
                             type="button"
                             onClick={() => void changeStatus(page, "published")}
-                            className="rounded-lg px-2 py-1 text-[11px] font-medium text-success-700 transition hover:bg-success-50"
+                            className="rounded-lg px-2 py-1 text-2xs font-medium text-success-700 transition hover:bg-success-50"
                           >
                             Republish
                           </button>
@@ -538,7 +540,7 @@ function StatusPill({ status }: { status: LandingStatus }) {
         ? "bg-accent-50 text-accent-700 ring-1 ring-inset ring-accent-200"
         : "bg-ink-100 text-ink-500";
   return (
-    <span className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${tone}`}>
+    <span className={`inline-flex rounded-full px-2 py-0.5 text-2xs font-semibold ${tone}`}>
       {STATUS_LABEL[status]}
     </span>
   );
@@ -574,6 +576,7 @@ function PageEditor({
     target.originalId ? target.page.status : "draft",
   );
   const [dirty, setDirty] = useState(false);
+  useUnsavedChanges(dirty, { save: () => onSave() });
   const [changed, setChanged] = useState(false);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -656,7 +659,7 @@ function PageEditor({
       await onClose(changed);
       return;
     }
-    if (!window.confirm("Delete this page permanently? Its URL will 404. To keep the URL working, retire it instead.")) return;
+    if (!(await adminConfirm({ message: "Delete this page permanently? Its URL will 404. To keep the URL working, retire it instead.", confirmLabel: "Delete", danger: true }))) return;
     setDeleting(true);
     try {
       await deleteLandingPage(savedId);
@@ -670,7 +673,7 @@ function PageEditor({
   };
 
   const onBack = async () => {
-    if (dirty && !window.confirm("Discard unsaved changes?")) return;
+    if (dirty && !(await adminConfirm({ message: "Discard unsaved changes?", confirmLabel: "Discard", danger: true }))) return;
     await onClose(changed);
   };
 
@@ -854,7 +857,7 @@ function PageEditor({
                         {l.englishName}
                         <StatusPill status={sibling.status} />
                         {siblingStale && (
-                          <span className="rounded-full bg-accent-50 px-2 py-0.5 text-[11px] font-semibold text-accent-700 ring-1 ring-inset ring-accent-200">
+                          <span className="rounded-full bg-accent-50 px-2 py-0.5 text-2xs font-semibold text-accent-700 ring-1 ring-inset ring-accent-200">
                             Out of date
                           </span>
                         )}
@@ -1230,7 +1233,7 @@ function PageEditor({
                 <span>Live preview (unsaved)</span>
                 <span className="font-mono">{path}</span>
               </div>
-              <div className="max-h-[75vh] overflow-y-auto">
+              <div className="admin-public-brand max-h-[75vh] overflow-y-auto bg-canvas">
                 <LandingPageTemplate page={draft} ctaHref={resolveCtaHref(draft)} embedded />
               </div>
             </div>

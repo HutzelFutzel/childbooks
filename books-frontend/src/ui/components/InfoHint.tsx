@@ -44,7 +44,7 @@ export function InfoHint({
       trigger={
         <span
           className={cn(
-            "inline-flex size-4 items-center justify-center rounded-full text-ink-300 transition hover:text-brand-500",
+            "inline-flex size-4 items-center justify-center rounded-full text-ink-300 transition hover:text-brand-600",
             className,
           )}
           aria-label={typeof heading === "string" ? heading : "More info"}

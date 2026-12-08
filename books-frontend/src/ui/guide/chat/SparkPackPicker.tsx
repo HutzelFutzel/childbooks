@@ -24,6 +24,7 @@ import { Flip, gsap, prefersReducedMotion, useGSAP } from "../../lib/gsap";
 import { cn } from "../../lib/cn";
 import { useGuideT } from "../intl";
 import { DURATION, GSAP_EASE, GSAP_EASE_TRAVEL, STAGGER } from "../motion";
+import { Button } from "../../components/Button";
 
 const MAX_PACKS = 3;
 
@@ -171,26 +172,26 @@ export function SparkPackPicker({
                 />
               )}
               {pack.id === recommended?.id && shown.length > 1 && (
-                <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 rounded-full bg-ink-900 px-2 py-0.5 text-[10px] font-semibold tracking-wide whitespace-nowrap text-white uppercase">
+                <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 rounded-full bg-ink-900 px-2 py-0.5 text-xs font-semibold tracking-wide whitespace-nowrap text-white uppercase">
                   {t("packRecommended")}
                 </span>
               )}
-              <span className="max-w-full truncate font-display text-[13px] font-medium text-ink-500">{pack.label}</span>
+              <span className="max-w-full truncate font-display text-sm font-medium text-ink-500">{pack.label}</span>
               <span className="flex items-center gap-1 font-display text-2xl leading-none font-semibold tabular-nums sm:text-[26px]">
-                <Sparkles className="size-4 shrink-0 text-brand-500" aria-hidden />
+                <Sparkles className="size-4 shrink-0 text-brand-600" aria-hidden />
                 {packTotalSparks(pack)}
                 <span className="sr-only"> Sparks</span>
               </span>
               <span
                 className={cn(
-                  "rounded-full px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap",
+                  "rounded-full px-2 py-0.5 text-xs font-semibold whitespace-nowrap",
                   pack.bonusSparks > 0 ? "bg-magic-100 text-magic-800" : "invisible",
                 )}
               >
                 {t("packBonus", { bonus: pack.bonusSparks })}
               </span>
               {amount && <span className="text-sm font-semibold tabular-nums">{amount}</span>}
-              <span className="min-h-4 text-[11px] leading-4 text-ink-500">
+              <span className="min-h-4 text-xs leading-4 text-ink-500">
                 {!enough ? t("packTooSmall") : save > 0 ? t("packSave", { percent: save }) : null}
               </span>
             </button>
@@ -198,22 +199,18 @@ export function SparkPackPicker({
         })}
       </div>
       {chosen && (
-        <button
+        <Button
           type="button"
           onClick={() => onBuy(chosen)}
           disabled={busy}
-          className={cn(
-            "inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-linear-to-b from-brand-400 to-brand-500 px-5 text-[15px] font-semibold text-white shadow-[0_6px_16px_-6px_rgba(249,106,77,0.6),inset_0_1px_0_rgba(255,255,255,0.28)] ring-1 ring-brand-600/80 transition",
-            "hover:from-brand-500 hover:to-brand-600 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:ring-offset-2",
-            "disabled:cursor-default disabled:opacity-70",
-          )}
+          className="w-full"
         >
           {busy && <Loader2 className="size-4 animate-spin" aria-hidden />}
           <span>
             {t.rich("packBuy", { n: () => <AnimatedNumber value={chosenTotal} countDown className="tabular-nums" /> })}
           </span>
           {price(chosen) && <span className="font-normal text-white/85">· {price(chosen)}</span>}
-        </button>
+        </Button>
       )}
       <p className="-mt-1 text-center text-xs text-ink-500">
         {pictures !== null && (

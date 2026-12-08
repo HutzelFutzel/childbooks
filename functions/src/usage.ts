@@ -13,6 +13,7 @@
  * the client), so attribution is authoritative.
  */
 import { AsyncLocalStorage } from "node:async_hooks";
+import { decisionUsage } from "../../books-frontend/src/core/providers/google/decision";
 import { getFirestore, FieldValue } from "firebase-admin/firestore";
 import { ensureAdmin } from "./storage";
 import { getModelCostTable, getSparksConfig, recordImageCostSample } from "./appConfig";
@@ -273,6 +274,11 @@ function providerForHost(url: string): ProviderId | null {
   return null;
 }
 
+/** A call to Gemini's Decisions API (`/v1beta/decisions`): no `usageMetadata`, its own `usage` block. */
+export function isDecisionCall(url: string): boolean {
+  return /\/v1(beta)?\/decisions(\?|$)/.test(url);
+}
+
 /** Parse OpenAI/Gemini usage out of a parsed JSON body. */
 function parseUsage(
   provider: ProviderId,
@@ -310,6 +316,12 @@ function parseUsage(
       cachedInputTokens: num(details?.cached_tokens),
     };
     return { provider, model, modality: "text", usage: sample };
+  }
+
+  // google, Decisions API: input tokens only, priced on the model's text row (output rate 0).
+  if (isDecisionCall(url)) {
+    const usage = decisionUsage(b);
+    return usage ? { provider, model: reqModel ?? "unknown", modality: "text", usage } : null;
   }
 
   // google

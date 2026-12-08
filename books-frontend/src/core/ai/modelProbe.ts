@@ -11,7 +11,8 @@
  *   text  — structured JSON (every action), plain text, and an image input for
  *           the vision actions;
  *   image — generation at the configured quality and format, a reference edit,
- *           and a masked edit at the repair quality where the model takes masks.
+ *           and a masked edit at the repair quality where the model takes masks;
+ *   decision — one small choice question, whose answer must parse.
  *
  * It does not judge quality — that is what a person looking at a book is for.
  * It answers one question: "will this configuration throw?"
@@ -29,12 +30,13 @@
  * production does.
  */
 import { z } from "zod";
-import { getImageProvider, getTextProvider } from "../providers";
+import { getDecisionProvider, getImageProvider, getTextProvider } from "../providers";
 import type { ProviderCredentials } from "../providers/types";
 import type { ProviderId } from "../config/options";
 import {
   CUSTOMER_IMAGE_TIER,
   resolveBoundImageModel,
+  resolveDecisionModel,
   resolveTextModel,
   type ModelConfig,
   type TextCallParams,
@@ -53,8 +55,10 @@ import {
   type GenerationTuningConfig,
 } from "../config/generationTuning";
 import {
+  ALL_DECISION_ACTION_IDS,
   ALL_IMAGE_ACTION_IDS,
   ALL_TEXT_ACTION_IDS,
+  type DecisionActionId,
   type ImageActionId,
   type TextActionId,
 } from "./actions";
@@ -97,9 +101,18 @@ export interface ImageProbePlan {
   actions: ImageActionId[];
 }
 
-export type ProbePlan = TextProbePlan | ImageProbePlan;
+/** A decision model behind one or more decision actions. Its timeout only bounds the wait; it does not change the request. */
+export interface DecisionProbePlan {
+  kind: "decision";
+  signature: string;
+  provider: ProviderId;
+  modelId: string;
+  actions: DecisionActionId[];
+}
 
-export const PROBE_CHECKS = ["structured", "plain", "vision", "generate", "reference", "mask"] as const;
+export type ProbePlan = TextProbePlan | ImageProbePlan | DecisionProbePlan;
+
+export const PROBE_CHECKS = ["structured", "plain", "vision", "generate", "reference", "mask", "decide"] as const;
 export type ProbeCheckName = (typeof PROBE_CHECKS)[number];
 
 export const PROBE_CHECK_LABELS: Record<ProbeCheckName, string> = {
@@ -109,6 +122,7 @@ export const PROBE_CHECK_LABELS: Record<ProbeCheckName, string> = {
   generate: "Generate",
   reference: "Edit with reference",
   mask: "Masked repair",
+  decide: "Decision",
 };
 
 export type ProbeStatus = "pass" | "corrected" | "fail";
@@ -232,6 +246,16 @@ export function planModelProbes(
     else plans.set(signature, { ...base, signature, actions: [action] });
   }
 
+  for (const action of ALL_DECISION_ACTION_IDS) {
+    const resolved = resolveDecisionModel(config, action);
+    if (resolved.kind !== "model") continue;
+    const { provider, id } = resolved.selection;
+    const signature = ["decision", provider, id.trim().toLowerCase()].join("|");
+    const existing = plans.get(signature);
+    if (existing) (existing.actions as DecisionActionId[]).push(action);
+    else plans.set(signature, { kind: "decision", signature, provider, modelId: id, actions: [action] });
+  }
+
   return [...plans.values()];
 }
 
@@ -244,6 +268,7 @@ export function changedProbePlans(next: ProbePlan[], published: ProbePlan[]): Pr
 /** The provider calls a probe consists of, in the order they run. */
 export function checksFor(plan: ProbePlan): ProbeCheckName[] {
   if (plan.kind === "text") return plan.vision ? ["structured", "plain", "vision"] : ["structured", "plain"];
+  if (plan.kind === "decision") return ["decide"];
   return ["generate", ...(plan.referenceEditing ? (["reference"] as const) : []), ...(plan.maskEditing ? (["mask"] as const) : [])];
 }
 
@@ -271,6 +296,7 @@ export function describeProbePlan(plan: ProbePlan): string {
       .filter(Boolean)
       .join(" · ");
   }
+  if (plan.kind === "decision") return "one choice question";
   return [
     `quality ${plan.quality ?? "default"}`,
     plan.format ? plan.format.toUpperCase() : null,
@@ -310,14 +336,16 @@ export function probeProblems(probes: PlannedProbe[], now = Date.now()): string[
 }
 
 /** Rough number of provider calls a set of plans makes (for the cost warning). */
-export function probeCallCount(plans: ProbePlan[]): { text: number; image: number } {
+export function probeCallCount(plans: ProbePlan[]): { text: number; image: number; decision: number } {
   let text = 0;
   let image = 0;
+  let decision = 0;
   for (const p of plans) {
     if (p.kind === "text") text += checksFor(p).length;
+    else if (p.kind === "decision") decision += checksFor(p).length;
     else image += checksFor(p).length;
   }
-  return { text, image };
+  return { text, image, decision };
 }
 
 // ---- Running ---------------------------------------------------------------------------------
@@ -396,6 +424,29 @@ async function callFor(plan: ProbePlan, check: ProbeCheckName, deps: ProbeDeps, 
       return /red/i.test(out.color) ? undefined : `Answered "${out.color}" for a red square.`;
     }
     throw new Error(`"${check}" is not a text check.`);
+  }
+
+  if (plan.kind === "decision") {
+    if (check !== "decide") throw new Error(`"${check}" is not a decision check.`);
+    const provider = getDecisionProvider(plan.provider);
+    if (!provider) throw new Error(`${plan.provider} has no decision API.`);
+    // The adapter validates the answer (every question answered, a choice
+    // that was offered), so a model that returns another shape fails here.
+    const out = await provider.decide(creds, {
+      model: plan.modelId,
+      input: "A small red apple lies on a white kitchen table.",
+      questions: {
+        probe: {
+          type: "choice",
+          instructions: "Which fruit does the text mention?",
+          options: { apple: "An apple", pear: "A pear", none: "No fruit, or another one" },
+        },
+      },
+      signal: AbortSignal.timeout(30_000),
+    });
+    const answer = out.answers.probe;
+    // A wrong pick is a quality signal, not an incompatibility.
+    return answer?.type === "choice" && answer.choice === "apple" ? undefined : `Answered "${answer?.type === "choice" ? answer.choice : "?"}" for an apple.`;
   }
 
   const provider = getImageProvider(plan.provider);

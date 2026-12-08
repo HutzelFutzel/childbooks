@@ -37,6 +37,9 @@ import { FEATURES, featureGated } from "../../../core/config/features";
 import { QUOTAS } from "../../../core/config/quotas";
 import { useAdminTab } from "../adminTabStore";
 import { Grid, ImpactNote, NumberField, Section, TabIntro, TextField, EditorTabs, fmtMoney } from "./products/parts";
+import { useUrlState } from "../useUrlState";
+import { MissingCurrencyNote, useRequiredCurrencies } from "../CurrencyCoverage";
+import { planPriceGaps } from "../../../core/config/currencyCoverage";
 
 const STATUSES: { value: PlanStatus; label: string }[] = [
   { value: "draft", label: "Draft (hidden)" },
@@ -59,7 +62,7 @@ export function PlansTab() {
   const savePlan = useAppConfigStore((s) => s.savePlan);
   const deletePlanById = useAppConfigStore((s) => s.deletePlanById);
   const syncPlans = useAppConfigStore((s) => s.syncPlans);
-  const currencies = useAppConfigStore((s) => s.pricingSettings.currencies);
+  const currencies = useRequiredCurrencies();
   const pricingSettings = useAppConfigStore((s) => s.pricingSettings);
   const savePricingSettings = useAppConfigStore((s) => s.savePricingSettings);
   const sparksConfig = useAppConfigStore((s) => s.sparks);
@@ -218,7 +221,12 @@ export function PlansTab() {
                   {plan.presentation.name || "Untitled"}
                 </span>
                 {plan.isFree ? (
-                  <span className="text-[11px] text-ink-400">Free</span>
+                  <span className="text-2xs text-ink-400">Free</span>
+                ) : Object.keys(billingGaps(plan, currencies)).length > 0 ? (
+                  <AlertCircle
+                    className="size-4 shrink-0 text-danger-600"
+                    aria-label="Prices missing in a currency"
+                  />
                 ) : plan.billing.stripeProductId ? (
                   <span className="size-1.5 shrink-0 rounded-full bg-success-500" title="Synced" />
                 ) : (
@@ -282,7 +290,7 @@ function PlanCard({
   // regular ebook price). It lives on the shared pricingSettings doc, so it's
   // edited here as local state and persisted alongside the plan on Save.
   const ebook = pricingSettings.ebook;
-  const [panel, setPanel] = useState("overview");
+  const [panel, setPanel] = useUrlState("panel", "overview", ["overview", "perks", "billing", "impact"]);
   const [memberEbook, setMemberEbook] = useState<Record<string, number> | null>(
     () => ebook.planPrices[plan.id] ?? null,
   );
@@ -319,7 +327,7 @@ function PlanCard({
             onChange={(e) => onChange({ presentation: { ...plan.presentation, name: e.target.value } })}
             className="w-48 font-semibold"
           />
-          {plan.isFree && <span className="rounded bg-ink-100 px-1.5 py-0.5 text-[11px] font-medium text-ink-600">Free</span>}
+          {plan.isFree && <span className="rounded bg-ink-100 px-1.5 py-0.5 text-2xs font-medium text-ink-600">Free</span>}
           <span className="inline-flex items-center gap-1 text-xs text-ink-400">
             {plan.billing.stripeProductId ? (
               <><Check className="size-3 text-success-500" /> Synced</>
@@ -352,7 +360,7 @@ function PlanCard({
           { id: "impact", label: "Impact" },
         ]}
         value={panel}
-        onChange={setPanel}
+        onChange={(id) => setPanel(id as typeof panel)}
       />
 
       {panel === "overview" && (
@@ -424,8 +432,8 @@ function PlanCard({
                     <span
                       className={
                         gatedSomewhere
-                          ? "rounded bg-accent-50 px-1.5 py-0.5 text-[10px] font-medium text-accent-700"
-                          : "rounded bg-success-50 px-1.5 py-0.5 text-[10px] font-medium text-success-700"
+                          ? "rounded bg-accent-50 px-1.5 py-0.5 text-2xs font-medium text-accent-700"
+                          : "rounded bg-success-50 px-1.5 py-0.5 text-2xs font-medium text-success-700"
                       }
                     >
                       {gatedSomewhere ? "gated — only checked plans" : "free for everyone"}
@@ -503,7 +511,7 @@ function PlanCard({
               </span>
             </div>
             {memberEbook == null ? (
-              <p className="text-[11px] text-ink-400">
+              <p className="text-2xs text-ink-400">
                 Members on this plan buy the digital edition at the regular price
                 {currencies.length > 0
                   ? ` (${currencies
@@ -574,6 +582,7 @@ function PlanCard({
                   <tbody>
                     {currencies.map((c) => {
                       const byInterval = plan.billing.prices[c] ?? {};
+                      const gaps = billingGaps(plan, currencies);
                       return (
                         <tr key={c} className="border-t border-ink-100">
                           <td className="py-2 pr-3 font-medium text-ink-800">{c}</td>
@@ -583,6 +592,7 @@ function PlanCard({
                               value={byInterval.month?.amount ?? 0}
                               step="0.5"
                               suffix={c}
+                              invalid={Boolean(gaps.month?.includes(c))}
                               onChange={(n) => setPrice(c, "month", n)}
                             />
                           </td>
@@ -592,6 +602,7 @@ function PlanCard({
                               value={byInterval.year?.amount ?? 0}
                               step="0.5"
                               suffix={c}
+                              invalid={Boolean(gaps.year?.includes(c))}
                               onChange={(n) => setPrice(c, "year", n)}
                             />
                           </td>
@@ -601,6 +612,8 @@ function PlanCard({
                   </tbody>
                 </table>
               </div>
+              <MissingCurrencyNote className="mt-3" missing={billingGaps(plan, currencies).month ?? []} what="monthly price" />
+              <MissingCurrencyNote className="mt-2" missing={billingGaps(plan, currencies).year ?? []} what="yearly price" />
             </Section>
           )}
         </div>
@@ -839,4 +852,21 @@ function PlanImpact({
       )}
     </Section>
   );
+}
+
+/**
+ * The currencies a paid plan has no live price in, per interval it is sold on.
+ * A price counts when it is active and above zero; an interval is "sold" once
+ * any currency prices it.
+ */
+function billingGaps(plan: PlanDefinition, currencies: readonly string[]) {
+  if (plan.isFree) return {};
+  const live: Record<string, Partial<Record<"month" | "year", true>>> = {};
+  for (const [c, byInterval] of Object.entries(plan.billing.prices)) {
+    for (const interval of ["month", "year"] as const) {
+      const point = byInterval?.[interval];
+      if (point && point.active !== false && point.amount > 0) (live[c] ??= {})[interval] = true;
+    }
+  }
+  return planPriceGaps(live, currencies);
 }

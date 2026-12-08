@@ -190,8 +190,8 @@ function ShapePicker({ chrome }: { chrome: ImageToolbarChrome }) {
         className="w-72 p-2"
       >
         <div className="px-1 pb-2">
-          <p className="text-[11px] font-medium text-ink-600">Photo frame</p>
-          <p className="text-[10px] text-ink-400">Hover to preview on the page · click to apply</p>
+          <p className="text-xs font-medium text-ink-600">Photo frame</p>
+          <p className="text-xs text-ink-400">Hover to preview on the page · click to apply</p>
         </div>
         <div className="grid grid-cols-3 gap-2">
           <ShapeOption
@@ -269,7 +269,7 @@ function ShapeOption({
           }}
         />
       </div>
-      <span className="mt-1 block truncate px-0.5 text-[10px] font-medium text-ink-600">
+      <span className="mt-1 block truncate px-0.5 text-xs font-medium text-ink-600">
         {label}
       </span>
     </button>
@@ -489,7 +489,7 @@ function FitBtn({
       title={title ?? label}
       onClick={onClick}
       className={cn(
-        "px-2 py-1 text-[11px] font-medium transition first:rounded-l-md last:rounded-r-md",
+        "px-2 py-1 text-xs font-medium transition first:rounded-l-md last:rounded-r-md",
         active ? "bg-brand-50 text-brand-700" : "text-ink-500 hover:bg-ink-50",
       )}
     >
@@ -573,7 +573,7 @@ function MiniAvatar({ anchor, overlap }: { anchor: Anchor; overlap?: boolean }) 
       {url ? (
         <img src={url} alt="" className="size-full object-cover" />
       ) : (
-        <span className="text-[9px] font-bold text-ink-500">
+        <span className="text-xs font-bold text-ink-500">
           {anchor.name.slice(0, 1).toUpperCase()}
         </span>
       )}

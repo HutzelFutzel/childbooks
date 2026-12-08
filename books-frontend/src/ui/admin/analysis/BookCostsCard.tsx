@@ -208,7 +208,7 @@ export function BookCostsCard() {
                 key={n}
                 type="button"
                 onClick={() => applyCount(n)}
-                className={`rounded-full px-2.5 py-1 text-[11px] font-medium tabular-nums ring-1 transition ${
+                className={`rounded-full px-2.5 py-1 text-2xs font-medium tabular-nums ring-1 transition ${
                   count === n ? "bg-ink-900 text-white ring-ink-900" : "bg-white text-ink-500 ring-ink-200 hover:text-ink-800"
                 }`}
               >
@@ -399,9 +399,9 @@ function Big({
 }) {
   return (
     <div className="rounded-2xl bg-white p-4 ring-1 ring-ink-100 shadow-soft" {...(hint ? { title: hint } : {})}>
-      <div className="text-[11px] uppercase tracking-wide text-ink-400">{label}</div>
+      <div className="text-2xs uppercase tracking-wide text-ink-400">{label}</div>
       <div className={`mt-1 text-2xl font-semibold tabular-nums ${tone ? "text-danger-600" : "text-ink-900"}`}>{value}</div>
-      {sub && <div className="mt-0.5 text-[11px] text-ink-500">{sub}</div>}
+      {sub && <div className="mt-0.5 text-2xs text-ink-500">{sub}</div>}
     </div>
   );
 }
@@ -496,7 +496,7 @@ function Distribution({ r }: { r: BookCostReport }) {
             <tr key={row.label} className="border-b border-ink-50 last:border-0">
               <td className="px-4 py-2.5 font-medium text-ink-800" title={row.hint}>
                 {row.label}
-                <span className="ml-1.5 text-[10px] font-normal text-ink-400">n={fmtNumber(row.stat.count)}</span>
+                <span className="ml-1.5 text-2xs font-normal text-ink-400">n={fmtNumber(row.stat.count)}</span>
               </td>
               {cols.map((c) => (
                 <td
@@ -512,7 +512,7 @@ function Distribution({ r }: { r: BookCostReport }) {
           ))}
         </tbody>
       </table>
-      <p className="px-4 py-2.5 text-[11px] text-ink-400">
+      <p className="px-4 py-2.5 text-2xs text-ink-400">
         Cost per page uses a pooled average (total ÷ total pages) in the headline; the per-book row above shows how the rate
         varies between books.
       </p>
@@ -526,7 +526,7 @@ function Breakdown({ r }: { r: BookCostReport }) {
     <div className="overflow-x-auto rounded-2xl bg-white ring-1 ring-ink-100 shadow-soft">
       <div className="px-4 py-3">
         <h3 className="text-sm font-semibold text-ink-900">Where the money goes</h3>
-        <p className="text-[11px] text-ink-400">
+        <p className="text-2xs text-ink-400">
           Averages over all {fmtNumber(r.books)} books, books without a given part counting as zero, so the rows add up to
           the headline.
         </p>
@@ -611,26 +611,26 @@ function GrantPanel({ r }: { r: BookCostReport }) {
       )}
       <div className="mt-3 grid gap-3 lg:grid-cols-3">
         <div className="rounded-xl bg-ink-50 p-3">
-          <div className="text-[11px] uppercase tracking-wide text-ink-400">Today&apos;s signup grant</div>
+          <div className="text-2xs uppercase tracking-wide text-ink-400">Today&apos;s signup grant</div>
           <div className="mt-1 text-xl font-semibold tabular-nums text-ink-900">{fmtNumber(g.grantSparks)} ✦</div>
-          <div className="text-[11px] text-ink-500">
+          <div className="text-2xs text-ink-500">
             costs us up to {fmtUsd(g.grantCostUsd)} if fully spent (at {fmtUsd(s.costPerFreeSparkUsd)} per free Spark)
           </div>
         </div>
         <div className="rounded-xl bg-ink-50 p-3">
-          <div className="text-[11px] uppercase tracking-wide text-ink-400">What it covers</div>
+          <div className="text-2xs uppercase tracking-wide text-ink-400">What it covers</div>
           <div className="mt-1 text-xl font-semibold tabular-nums text-ink-900">{fmtPct(g.booksCoveredShare, 0)} of books</div>
-          <div className="text-[11px] text-ink-500">
+          <div className="text-2xs text-ink-500">
             = {g.averageBooksCovered.toFixed(2)} average books, {g.medianBooksCovered.toFixed(2)} typical (median) books
           </div>
         </div>
         <div className="rounded-xl bg-ink-50 p-3">
-          <div className="text-[11px] uppercase tracking-wide text-ink-400">Free Sparks to cover a book</div>
+          <div className="text-2xs uppercase tracking-wide text-ink-400">Free Sparks to cover a book</div>
           <div className="mt-1 text-sm tabular-nums text-ink-800">
             typical <strong>{fmtNumber(g.sparksToCover.p50)} ✦</strong> · 3 in 4 <strong>{fmtNumber(g.sparksToCover.p75)} ✦</strong> ·
             9 in 10 <strong>{fmtNumber(g.sparksToCover.p90)} ✦</strong>
           </div>
-          <div className="mt-0.5 text-[11px] text-ink-500">at today&apos;s prices, for a book of this mix</div>
+          <div className="mt-0.5 text-2xs text-ink-500">at today&apos;s prices, for a book of this mix</div>
         </div>
       </div>
 

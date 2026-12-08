@@ -1,8 +1,9 @@
-import { forwardRef } from "react";
+import { cloneElement, forwardRef, isValidElement, useId } from "react";
 import type { InputHTMLAttributes, TextareaHTMLAttributes } from "react";
 import { cn } from "../lib/cn";
 import { InfoHint } from "./InfoHint";
 import { useReadOnly } from "./ReadOnlyContext";
+import { Select } from "./Select";
 
 const fieldBase =
   "w-full rounded-xl2 bg-white text-ink-800 placeholder:text-ink-400 ring-1 ring-inset ring-ink-200 " +
@@ -64,7 +65,9 @@ export interface FieldProps {
   children: React.ReactNode;
   className?: string;
   /**
-   * The id of the control this field labels. Ties the label to it, and gives
+   * The id of the control this field labels, when that isn't simply its one
+   * `Input`, `Textarea` or `Select` child (those are tied to the label, message
+   * and error automatically). Ties the label to it, and gives
    * the hint or error the id `${htmlFor}-msg` for the control's
    * `aria-describedby` (see {@link fieldMessageId}).
    */
@@ -76,20 +79,39 @@ export function fieldMessageId(htmlFor: string): string {
   return `${htmlFor}-msg`;
 }
 
+type ControlProps = Pick<
+  InputHTMLAttributes<HTMLElement>,
+  "id" | "aria-required" | "aria-invalid" | "aria-describedby"
+>;
+
 export function Field({ label, hint, tip, error, required, children, className, htmlFor }: FieldProps) {
-  const messageId = htmlFor ? fieldMessageId(htmlFor) : undefined;
+  const autoId = useId();
+  const control =
+    isValidElement<ControlProps>(children) &&
+    (children.type === Input || children.type === Textarea || children.type === Select)
+      ? children
+      : null;
+  const controlId = htmlFor ?? (control ? (control.props.id ?? autoId) : undefined);
+  const messageId = controlId ? fieldMessageId(controlId) : undefined;
   return (
     <div className={cn("space-y-1.5", className)}>
       {label && (
         <div className="flex items-center gap-1.5">
-          <label htmlFor={htmlFor} className="flex items-center gap-1 text-sm font-medium text-ink-700">
+          <label htmlFor={controlId} className="flex items-center gap-1 text-sm font-medium text-ink-700">
             {label}
-            {required && <span className="text-brand-500">*</span>}
+            {required && <span aria-hidden className="text-brand-600">*</span>}
           </label>
           {tip && <InfoHint title={label}>{tip}</InfoHint>}
         </div>
       )}
-      {children}
+      {control
+        ? cloneElement(control, {
+            id: control.props.id ?? controlId,
+            "aria-required": control.props["aria-required"] ?? (required || undefined),
+            "aria-invalid": control.props["aria-invalid"] ?? (error ? true : undefined),
+            "aria-describedby": control.props["aria-describedby"] ?? (error || hint ? messageId : undefined),
+          })
+        : children}
       {error ? (
         <p id={messageId} role="alert" className="text-xs text-danger-600">
           {error}

@@ -85,6 +85,7 @@ import { PictureRow, PictureThumb } from "./products/Pictures";
 import { specSummary } from "./products/PicturesSection";
 import { VariantsSection } from "./products/VariantsSection";
 import { AdminSaveBar } from "../AdminPageHeader";
+import { adminConfirm } from "../ConfirmDialog";
 
 type Update = (fn: (p: ProductDefinition) => ProductDefinition) => void;
 
@@ -203,14 +204,12 @@ export function ProductsTab() {
       return;
     }
     if (
-      !window.confirm(
-        `Re-measure cost for ${targets.length} product${targets.length === 1 ? "" : "s"} against ${env}?\n\n` +
+      !(await adminConfirm({ message: `Re-measure cost for ${targets.length} product${targets.length === 1 ? "" : "s"} against ${env}?\n\n` +
           "Each product is priced at both ends of its page range, once per variant, then shipping is " +
           "measured to five destinations. Every cost table is replaced with what the provider quotes, " +
           "including any you set by hand.\n\n" +
           `That's around a minute per product, so roughly ${Math.max(1, Math.round(targets.length * 0.75))}–${targets.length * 2} minutes. ` +
-          "Progress is saved as it goes, so you can stop and resume.",
-      )
+          "Progress is saved as it goes, so you can stop and resume.", confirmLabel: "Re-measure" }))
     ) {
       return;
     }
@@ -313,8 +312,8 @@ export function ProductsTab() {
     }
   };
 
-  const select = (p: ProductDefinition) => {
-    if (dirty && !window.confirm("Discard unsaved changes?")) return;
+  const select = async (p: ProductDefinition) => {
+    if (dirty && !(await adminConfirm({ message: "Discard unsaved changes?", confirmLabel: "Discard", danger: true }))) return;
     setSelectedId(p.id);
     setDraft(structuredClone(p));
     setDirty(false);
@@ -326,8 +325,8 @@ export function ProductsTab() {
     setDirty(true);
   };
 
-  const addProduct = () => {
-    if (dirty && !window.confirm("Discard unsaved changes?")) return;
+  const addProduct = async () => {
+    if (dirty && !(await adminConfirm({ message: "Discard unsaved changes?", confirmLabel: "Discard", danger: true }))) return;
     const p = createDefaultProduct({ sortOrder: products.length });
     setProducts((ps) => [...ps, p]);
     setSelectedId(p.id);
@@ -362,7 +361,7 @@ export function ProductsTab() {
   };
 
   const onDelete = async (p: ProductDefinition) => {
-    if (!window.confirm(`Delete "${p.presentation.name}"? This can't be undone.`)) return;
+    if (!(await adminConfirm({ message: `Delete "${p.presentation.name}"? This can't be undone.`, confirmLabel: "Delete", danger: true }))) return;
     const existsRemotely = !dirty || selectedId !== p.id || products.some((x) => x.id === p.id);
     try {
       if (existsRemotely) {
@@ -591,7 +590,7 @@ export function ProductsTab() {
                           {p.provider.sku ? specSummary(p) : "no SKU yet"}
                         </span>
                         {offTarget && (
-                          <span className="block truncate text-[10px] font-medium text-accent-700">
+                          <span className="block truncate text-2xs font-medium text-accent-700">
                             Prices off target margin
                           </span>
                         )}
@@ -727,7 +726,7 @@ function ValidationBanner({ issues }: { issues: ProductIssue[] }) {
             {errors.map((e, i) => (
               <li key={i}>
                 {e.message}
-                {e.fix && <span className="mt-0.5 block text-[11px] text-danger-500">{FIX_HINTS[e.fix]}</span>}
+                {e.fix && <span className="mt-0.5 block text-2xs text-danger-500">{FIX_HINTS[e.fix]}</span>}
               </li>
             ))}
           </ul>
@@ -906,14 +905,14 @@ function OverviewSection({
             <TextField label="Tagline" value={p.tagline ?? ""} placeholder="Optional one-liner" onChange={(v) => setP({ tagline: v })} />
           </div>
           <div className="space-y-1">
-            <p className="text-[11px] font-medium text-ink-500">Picture</p>
+            <p className="text-2xs font-medium text-ink-500">Picture</p>
             <PictureThumb mediaKey={bookMediaKey(product.id)} label={p.name || "this book"} className="size-16" />
           </div>
         </div>
         <Field label="Description">
           <Textarea rows={4} value={p.description} placeholder="Markdown supported" onChange={(e) => setP({ description: e.target.value })} />
         </Field>
-        <p className="text-[11px] text-ink-400">
+        <p className="text-2xs text-ink-400">
           Pictures are shared by every print book.{" "}
           <button
             type="button"
@@ -1130,9 +1129,9 @@ function OptionCards({
                   <span className={cn("text-xs font-semibold", selected ? "text-brand-800" : "text-ink-700")}>
                     {o.label}
                   </span>
-                  <code className="font-mono text-[10px] text-ink-400">{o.code}</code>
+                  <code className="font-mono text-2xs text-ink-400">{o.code}</code>
                 </span>
-                {o.hint && <span className="mt-0.5 block text-[11px] leading-snug text-ink-500">{o.hint}</span>}
+                {o.hint && <span className="mt-0.5 block text-2xs leading-snug text-ink-500">{o.hint}</span>}
               </button>
               {o.mediaKey && (
                 <PictureThumb
@@ -1223,7 +1222,7 @@ function SkuBuilder({ product, update }: { product: ProductDefinition; update: U
         onClick={() => setOpen((o) => !o)}
         className="flex w-full items-center justify-between px-3 py-2 text-left"
       >
-        <span className="text-[11px] font-semibold uppercase tracking-wide text-ink-500">Build a SKU</span>
+        <span className="text-2xs font-semibold uppercase tracking-wide text-ink-500">Build a SKU</span>
         <span className="text-xs text-ink-400">{open ? "Hide" : "Show"}</span>
       </button>
       {open && (
@@ -1309,7 +1308,7 @@ function ShippingRatesTable({ product }: { product: ProductDefinition }) {
   if (rows.length === 0) {
     return (
       <Section title="Measured shipping rates" hint="Filled in by “Measure cost from the provider”.">
-        <p className="text-[11px] text-ink-500">
+        <p className="text-2xs text-ink-500">
           Nothing measured yet. Until it is, orders whose live quote fails are refused rather than
           charged a guessed amount — and we can&apos;t tell which speeds reach which countries.
         </p>
@@ -1354,14 +1353,14 @@ function ShippingRatesTable({ product }: { product: ProductDefinition }) {
           onChange={(e) => setView(e.target.value as "cost" | "charged")}
         />
         {view === "charged" && (
-          <span className="text-[10px] text-ink-400">
+          <span className="text-2xs text-ink-400">
             Includes the catalog markup and handling fee, converted at the current rate.
           </span>
         )}
       </div>
       <div className="overflow-x-auto">
-        <table className="min-w-105 text-[11px]">
-          <thead className="text-[10px] uppercase tracking-wide text-ink-400">
+        <table className="min-w-105 text-2xs">
+          <thead className="text-2xs uppercase tracking-wide text-ink-400">
             <tr>
               <th className="pb-1 pr-3 text-left font-medium">Speed</th>
               {countries.map((c) => (
@@ -1423,7 +1422,7 @@ function ShippingRatesTable({ product }: { product: ProductDefinition }) {
                       {amounts.perCopy > 0 && (
                         <span className="text-ink-400"> +{amounts.perCopy.toFixed(2)}/ea</span>
                       )}
-                      {days && <span className="block text-[10px] text-ink-400">{days}</span>}
+                      {days && <span className="block text-2xs text-ink-400">{days}</span>}
                     </td>
                   );
                 })}
@@ -1432,7 +1431,7 @@ function ShippingRatesTable({ product }: { product: ProductDefinition }) {
           </tbody>
         </table>
       </div>
-      <p className="text-[10px] text-ink-400">
+      <p className="text-2xs text-ink-400">
         Shown for one copy, in {displayCurrency}. A dash means the printer doesn&apos;t run that
         speed to that country, so it isn&apos;t offered there. A question mark means we haven&apos;t
         found out yet. Day counts are the printer&apos;s own estimate and include production, not
@@ -1470,7 +1469,7 @@ function CalibrationRuns({
       </div>
       {runs.map((r) => (
         <div key={r.productId} className="space-y-0.5">
-          <div className="flex items-baseline justify-between gap-2 text-[11px]">
+          <div className="flex items-baseline justify-between gap-2 text-2xs">
             <span className="min-w-0 flex-1 truncate text-ink-600">{r.name}</span>
             {r.ok && r.after ? (
               <span className="shrink-0 tabular-nums text-ink-500" title={r.message}>
@@ -1485,7 +1484,7 @@ function CalibrationRuns({
             )}
           </div>
           {r.ok && r.variants && r.variants.measured < r.variants.offered && (
-            <p className="text-[10px] text-accent-700">
+            <p className="text-2xs text-accent-700">
               Only {r.variants.measured} of {r.variants.offered} variants priced
               {r.variantsThrottled
                 ? ` — ${r.variantsThrottled} of the rest were rate-limited, not unavailable. Re-run to price them.`
@@ -1494,9 +1493,9 @@ function CalibrationRuns({
           )}
           {/* A cost fit that worked while shipping didn't still leaves a
               passthrough product unsellable, so it can't be reported as green. */}
-          {r.shippingMessage && <p className="text-[10px] text-accent-700">{r.shippingMessage}</p>}
+          {r.shippingMessage && <p className="text-2xs text-accent-700">{r.shippingMessage}</p>}
           {!r.ok && r.message && (
-            <p className={`text-[10px] ${r.throttled ? "text-accent-700" : "text-danger-500"}`}>{r.message}</p>
+            <p className={`text-2xs ${r.throttled ? "text-accent-700" : "text-danger-500"}`}>{r.message}</p>
           )}
         </div>
       ))}
@@ -1545,7 +1544,7 @@ function VerificationPanel({
   return (
     <div className="rounded-lg ring-1 ring-inset ring-ink-100">
       <div className="border-b border-ink-100 px-3 py-2">
-        <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-500">SKU verification</p>
+        <p className="text-2xs font-semibold uppercase tracking-wide text-ink-500">SKU verification</p>
         <p className="mt-0.5 text-xs text-ink-500">
           Asks the printer to price this book at the smallest and largest page count you allow. If it
           quotes both, the SKU exists and the whole range is printable; if it refuses, the SKU is wrong
@@ -1760,7 +1759,7 @@ function ConditionsFields({ product, update }: { product: ProductDefinition; upd
           </Button>
         </div>
         {c.custom.length === 0 ? (
-          <p className="text-[11px] text-ink-400">No custom rules.</p>
+          <p className="text-2xs text-ink-400">No custom rules.</p>
         ) : (
           c.custom.map((rule, i) => {
             const replace = (next: ProductDefinition["conditions"]["custom"][number]) =>
@@ -1828,9 +1827,9 @@ function ConditionsFields({ product, update }: { product: ProductDefinition; upd
         </Field>
         {access.mode === "plans" && (
           <div className="space-y-1.5">
-            <p className="text-[11px] text-ink-400">Only buyers on the selected plans can order this product.</p>
+            <p className="text-2xs text-ink-400">Only buyers on the selected plans can order this product.</p>
             {plans.length === 0 ? (
-              <p className="text-[11px] text-ink-400">No plans configured yet — add them under the Plans tab.</p>
+              <p className="text-2xs text-ink-400">No plans configured yet — add them under the Plans tab.</p>
             ) : (
               plans
                 .slice()
@@ -1919,11 +1918,11 @@ function ShippingSection({
       }
     >
       {offered.length === 0 && (
-        <p className="text-[11px] text-danger-600">
+        <p className="text-2xs text-danger-600">
           No shipping speeds are on sale — nothing in the catalog can be ordered anywhere.
         </p>
       )}
-      <p className="text-[11px] text-ink-500">
+      <p className="text-2xs text-ink-500">
         Shipping is priced by weight, so a thin paperback and a thick casewrap to the same address
         are different numbers. Which countries a speed reaches is discovered, not chosen: the printer
         decides, and we sell whatever it will carry.{" "}
@@ -1991,7 +1990,7 @@ function DestinationOverrideSection({
     >
       {!override ? (
         <div className="space-y-1.5">
-          <p className="text-[11px] text-ink-500">
+          <p className="text-2xs text-ink-500">
             Ships everywhere the catalog does — {selected.length} market
             {selected.length === 1 ? "" : "s"}, and it picks up new ones automatically.
           </p>
@@ -2024,18 +2023,18 @@ function DestinationOverrideSection({
                     </span>
                   </label>
                   {on && measured.length === 0 && (
-                    <span className="text-[11px] text-accent-700">
+                    <span className="text-2xs text-accent-700">
                       No shipping measured — orders here need a live quote and are refused if one
                       can&apos;t be fetched.
                     </span>
                   )}
                   {on && measured.length > 0 && priced === 0 && (
-                    <span className="text-[11px] text-danger-600">
+                    <span className="text-2xs text-danger-600">
                       The printer quotes no speed here — orders will fail.
                     </span>
                   )}
                   {on && priced > 0 && (
-                    <span className="text-[11px] text-ink-400">
+                    <span className="text-2xs text-ink-400">
                       {priced} speed{priced === 1 ? "" : "s"} available
                     </span>
                   )}
@@ -2044,7 +2043,7 @@ function DestinationOverrideSection({
             })}
           </div>
           {selected.length === 0 && (
-            <p className="text-[11px] text-danger-600">
+            <p className="text-2xs text-danger-600">
               No markets selected — this product can&apos;t be ordered anywhere.
             </p>
           )}
@@ -2052,7 +2051,7 @@ function DestinationOverrideSection({
             <Button variant="ghost" size="sm" onClick={() => onChange(undefined)}>
               Follow the catalog again
             </Button>
-            <span className="text-[10px] text-ink-400">
+            <span className="text-2xs text-ink-400">
               While restricted, this product does NOT pick up newly opened markets.
             </span>
           </div>

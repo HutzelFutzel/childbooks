@@ -11,6 +11,7 @@ import type { GuideVersionSummary } from "../../../../core/config/guide";
 import { useAppConfigStore } from "../../../../state/appConfigStore";
 import { Button } from "../../../components/Button";
 import { Section } from "../products/parts";
+import { adminConfirm } from "../../ConfirmDialog";
 
 /** Setting areas in the words the dashboard's panels use. */
 const AREA_NAMES: Record<string, string> = {
@@ -57,7 +58,7 @@ export function GuideHistoryPanel({ dirty, readOnly }: { dirty: boolean; readOnl
   }, [refresh]);
 
   const onRestore = async (version: GuideVersionSummary) => {
-    if (!window.confirm("Put these settings back? What is live now is kept in this list, so you can undo it.")) return;
+    if (!(await adminConfirm({ message: "Put these settings back? What is live now is kept in this list, so you can undo it.", confirmLabel: "Restore" }))) return;
     setBusy(version.id);
     try {
       await restore(version.id);

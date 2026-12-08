@@ -389,7 +389,7 @@ function GuideNotice({ text, sparks }: { text: string; sparks?: boolean }) {
   return (
     <p
       className={cn(
-        "inline-flex w-fit max-w-full items-center gap-2 rounded-full py-1 pr-3 pl-2 text-[12.5px] leading-snug",
+        "inline-flex w-fit max-w-full items-center gap-2 rounded-full py-1 pr-3 pl-2 text-xs leading-snug",
         sparks ? "bg-accent-50 text-accent-900 ring-1 ring-inset ring-accent-200/70" : "bg-white/70 text-ink-600 ring-1 ring-inset ring-ink-900/6",
       )}
     >
@@ -457,7 +457,7 @@ function GuideLine({
           <RevealText
             text={messageText(message, locale)}
             at={message.at}
-            className="max-w-[58ch] font-display text-[15.5px] leading-7 text-ink-900 [text-wrap:pretty]"
+            className="max-w-[58ch] font-display text-base leading-7 text-ink-900 [text-wrap:pretty]"
           />
         )
       )}
@@ -517,7 +517,7 @@ function CastStrip({
         <span className="block truncate text-xs font-medium text-ink-800">
           {cast.map((member) => member.name).join(", ")}
         </span>
-        <span className="text-[11px] text-ink-500">{label("editPeople")}</span>
+        <span className="text-xs text-ink-500">{label("editPeople")}</span>
       </span>
     </button>
   );
@@ -601,12 +601,12 @@ function PageRefChips({ refs }: { refs: readonly string[] }) {
             onMouseLeave={() => hover(null)}
             onFocus={() => hover(id)}
             onBlur={() => hover(null)}
-            className="rounded-full bg-ink-900/90 px-2.5 py-0.5 text-[11px] font-medium text-white transition hover:bg-ink-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-400"
+            className="rounded-full bg-ink-900/90 px-2.5 py-0.5 text-xs font-medium text-white transition hover:bg-ink-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-400"
           >
             {label}
           </button>
         ) : (
-          <span key={id} className="rounded-full bg-ink-100 px-2.5 py-0.5 text-[11px] text-ink-400 line-through">
+          <span key={id} className="rounded-full bg-ink-100 px-2.5 py-0.5 text-xs text-ink-400 line-through">
             {label}
           </span>
         );
@@ -662,7 +662,7 @@ function ReaderLine({
         </div>
       )}
       {message.quote && (
-        <blockquote className="max-w-[85%] border-l-2 border-magic-300 py-0.5 pl-2.5 font-serif text-[13px] leading-snug text-ink-500">
+        <blockquote className="max-w-[85%] border-l-2 border-magic-300 py-0.5 pl-2.5 font-serif text-sm leading-snug text-ink-500">
           “{message.quote}”
         </blockquote>
       )}
@@ -673,9 +673,9 @@ function ReaderLine({
           "max-w-[85%] whitespace-pre-wrap",
           tapped
             ? // A tap is a choice made, not a sentence said: a light receipt.
-              "inline-flex items-center gap-1.5 rounded-full bg-magic-50 py-1.5 pr-3.5 pl-2.5 text-[14px] leading-snug font-medium text-magic-800 ring-1 ring-inset ring-magic-200/80"
+              "inline-flex items-center gap-1.5 rounded-full bg-magic-50 py-1.5 pr-3.5 pl-2.5 text-sm leading-snug font-medium text-magic-800 ring-1 ring-inset ring-magic-200/80"
             : // Typed words: the parent's note on the desk.
-              "rounded-[20px] rounded-br-[6px] bg-white px-4 py-2.5 text-[15px] leading-relaxed text-ink-900 shadow-[0_8px_20px_-10px_rgba(20,22,58,0.22),0_1px_2px_rgba(20,22,58,0.05)] ring-1 ring-ink-900/8",
+              "rounded-2xl rounded-br-[6px] bg-white px-4 py-2.5 text-base leading-relaxed text-ink-900 shadow-[0_8px_20px_-10px_rgba(20,22,58,0.22),0_1px_2px_rgba(20,22,58,0.05)] ring-1 ring-ink-900/8",
           message.failed && "ring-2 ring-danger-400",
           undone && "opacity-55",
         )}

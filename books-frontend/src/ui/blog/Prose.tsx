@@ -28,12 +28,12 @@ function textOf(node: ReactNode): string {
 
 const components: Components = {
   h1: ({ children }) => (
-    <h1 className="mt-10 font-display text-3xl font-bold tracking-tight text-ink-900 sm:text-4xl">
+    <h1 className="mt-10 font-editorial text-3xl font-semibold tracking-tight text-ink-900 sm:text-4xl">
       {children}
     </h1>
   ),
   h4: ({ children }) => (
-    <h4 className="mt-6 font-display text-lg font-semibold text-ink-800">{children}</h4>
+    <h4 className="mt-6 font-editorial text-lg font-semibold text-ink-800">{children}</h4>
   ),
   p: ({ children }) => <p className="mt-5 text-lg leading-relaxed text-ink-700">{children}</p>,
   a: ({ href, children }) => (

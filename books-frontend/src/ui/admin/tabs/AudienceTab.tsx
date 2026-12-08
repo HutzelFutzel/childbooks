@@ -34,6 +34,8 @@ import { SectionGate } from "../AccessGate";
 import { Section, TabIntro } from "./products/parts";
 import { StoryCraftTab } from "./StoryCraftTab";
 import { cn } from "../../lib/cn";
+import { useUnsavedChanges } from "../unsavedChanges";
+import { adminConfirm } from "../ConfirmDialog";
 
 type PaneId =
   | "basics"
@@ -61,7 +63,7 @@ function ChannelChips({ channels }: { channels: OverlayChannel[] }) {
       {channels.map((c) => (
         <span
           key={c}
-          className="rounded bg-ink-100 px-1.5 py-0.5 text-[10px] font-medium text-ink-500"
+          className="rounded bg-ink-100 px-1.5 py-0.5 text-2xs font-medium text-ink-500"
         >
           {CHANNEL_LABELS[c]}
         </span>
@@ -147,7 +149,7 @@ function BasicsPane({
             />
           </Field>
         </div>
-        <p className="text-[11px] text-ink-400">Reads as {monthRangeLabel(profile)}.</p>
+        <p className="text-2xs text-ink-400">Reads as {monthRangeLabel(profile)}.</p>
       </Section>
 
       <Section
@@ -274,7 +276,7 @@ function BasicsPane({
             placeholder="0-2, toddler"
           />
         </Field>
-        <p className="text-[11px] text-ink-400">
+        <p className="text-2xs text-ink-400">
           Stored id: <code className="rounded bg-ink-100 px-1 py-0.5">{profile.id}</code> — fixed,
           because every book that already chose this band refers to it.
         </p>
@@ -319,7 +321,7 @@ function ModesPane({
           return (
             <div key={key} className="space-y-2">
               {title && (
-                <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-400">
+                <div className="text-2xs font-semibold uppercase tracking-wide text-ink-400">
                   {title}
                 </div>
               )}
@@ -409,7 +411,7 @@ function RubricPane({
       <div className="overflow-hidden rounded-lg ring-1 ring-inset ring-ink-100">
         <table className="w-full border-collapse text-sm">
           <thead>
-            <tr className="bg-ink-50/60 text-left text-[11px] uppercase tracking-wide text-ink-500">
+            <tr className="bg-ink-50/60 text-left text-2xs uppercase tracking-wide text-ink-500">
               <th className="px-3 py-2 font-semibold">Quality</th>
               <th className="w-44 px-3 py-2 font-semibold">Level</th>
               <th className="px-3 py-2 font-semibold">Note for the model</th>
@@ -423,7 +425,7 @@ function RubricPane({
                 <tr key={def.id} className="border-t border-ink-100 align-top">
                   <td className="px-3 py-2.5">
                     <div className="font-medium text-ink-800">{def.label}</div>
-                    <div className="mt-0.5 text-[11px] leading-relaxed text-ink-400">
+                    <div className="mt-0.5 text-2xs leading-relaxed text-ink-400">
                       {def.hint}
                     </div>
                   </td>
@@ -549,7 +551,7 @@ function PacingPane({
         <label className="flex items-start justify-between gap-3 rounded-lg bg-white/70 px-3 py-2.5 ring-1 ring-inset ring-ink-100">
           <span className="space-y-0.5">
             <span className="block text-sm font-medium text-ink-700">Needs a plot</span>
-            <span className="block text-[11px] leading-relaxed text-ink-400">
+            <span className="block text-2xs leading-relaxed text-ink-400">
               Off lets this band be a naming, counting or routine book. Leaving it on for the very
               youngest ages is what produces a three-act story pasted onto a board book.
             </span>
@@ -654,7 +656,7 @@ function PageBudgetHint({
   const high = Math.ceil(structure.maxWords / density.targetWordsPerPage);
   const agrees = high >= density.minPages && low <= density.maxPages;
   return (
-    <p className="text-[11px] leading-relaxed text-ink-400">
+    <p className="text-2xs leading-relaxed text-ink-400">
       {structure.minWords}–{structure.maxWords} words at ~{density.targetWordsPerPage} per page
       works out to <span className="font-medium text-ink-600">{low}–{high} pages</span>.
       {!agrees && (
@@ -768,11 +770,11 @@ function PreviewPane({ profile, config }: { profile: AudienceProfile; config: Au
       {blocks.map((b) => (
         <Section key={b.label} title={b.label}>
           {b.body.trim() ? (
-            <pre className="max-h-80 overflow-auto whitespace-pre-wrap rounded-lg bg-white p-3 font-mono text-[11px] leading-relaxed text-ink-700 ring-1 ring-inset ring-ink-100">
+            <pre className="max-h-80 overflow-auto whitespace-pre-wrap rounded-lg bg-white p-3 font-mono text-2xs leading-relaxed text-ink-700 ring-1 ring-inset ring-ink-100">
               {b.body}
             </pre>
           ) : (
-            <p className="text-[11px] text-ink-400">
+            <p className="text-2xs text-ink-400">
               Nothing is sent to this step for this band.
             </p>
           )}
@@ -801,6 +803,7 @@ export function AudienceTab() {
 
   const [draft, setDraft] = useState<AudienceConfig>(stored);
   const [dirty, setDirty] = useState(false);
+  useUnsavedChanges(dirty, { save: () => onSave() });
   const [saving, setSaving] = useState(false);
   const [pane, setPane] = useState<PaneId>("basics");
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -866,16 +869,14 @@ export function AudienceTab() {
     setDirty(true);
   };
 
-  const deleteBand = () => {
+  const deleteBand = async () => {
     if (!profile) return;
     if (profiles.length <= 1) {
       toast.error("At least one age band must remain.");
       return;
     }
     if (
-      !window.confirm(
-        `Delete "${profile.label}"? It will disappear from setup and this editor. Existing books keep a compatibility snapshot, and the ID cannot be reused.`,
-      )
+      !(await adminConfirm({ message: `Delete "${profile.label}"? It will disappear from setup and this editor. Existing books keep a compatibility snapshot, and the ID cannot be reused.`, confirmLabel: "Delete", danger: true }))
     ) {
       return;
     }
@@ -978,7 +979,7 @@ export function AudienceTab() {
           />
           {custom.length > 0 && (
             <>
-              <div className="px-2 pt-3 text-[10px] font-semibold uppercase tracking-wide text-ink-400">
+              <div className="px-2 pt-3 text-2xs font-semibold uppercase tracking-wide text-ink-400">
                 Added by you
               </div>
               <BandList
@@ -991,7 +992,7 @@ export function AudienceTab() {
           )}
           {deletedProfiles.length > 0 && (
             <>
-              <div className="px-2 pt-3 text-[10px] font-semibold uppercase tracking-wide text-ink-400">
+              <div className="px-2 pt-3 text-2xs font-semibold uppercase tracking-wide text-ink-400">
                 Deleted
               </div>
               <div className="space-y-1">
@@ -1006,7 +1007,7 @@ export function AudienceTab() {
                     <button
                       type="button"
                       onClick={() => restoreBand(deleted.id)}
-                      className="text-[10px] font-semibold text-brand-700 hover:text-brand-900"
+                      className="text-2xs font-semibold text-brand-700 hover:text-brand-900"
                     >
                       Restore
                     </button>
@@ -1021,14 +1022,14 @@ export function AudienceTab() {
           <div className="flex items-start justify-between gap-3 rounded-lg bg-ink-50/50 px-3 py-2.5 ring-1 ring-inset ring-ink-100">
             <div className="min-w-0">
               <div className="truncate text-sm font-semibold text-ink-800">{profile.label}</div>
-              <div className="mt-0.5 text-[11px] text-ink-400">
+              <div className="mt-0.5 text-2xs text-ink-400">
                 {monthRangeLabel(profile)}
                 {profile.extendsId && ` · starts from ${profile.extendsId}`}
                 {!hasOverride && " · using the built-in defaults"}
               </div>
             </div>
             <label className="flex shrink-0 items-center gap-2">
-              <span className="text-[11px] font-medium text-ink-500">
+              <span className="text-2xs font-medium text-ink-500">
                 {profile.enabled ? "Offered" : "Hidden"}
               </span>
               <Toggle
@@ -1040,7 +1041,7 @@ export function AudienceTab() {
           </div>
 
           {!profile.enabled && (
-            <p className="rounded-lg bg-ink-50 px-3 py-2 text-[11px] leading-relaxed text-ink-500">
+            <p className="rounded-lg bg-ink-50 px-3 py-2 text-2xs leading-relaxed text-ink-500">
               Hidden from the age picker. Books that already use this band keep resolving it
               exactly as configured — that is how a band is retired without breaking them.
             </p>
@@ -1049,7 +1050,7 @@ export function AudienceTab() {
           {profileIssues.length > 0 && (
             <ul className="space-y-1 rounded-lg border border-accent-200 bg-accent-50 px-3 py-2.5">
               {profileIssues.map((issue, i) => (
-                <li key={i} className="text-[11px] leading-relaxed text-accent-800">
+                <li key={i} className="text-2xs leading-relaxed text-accent-800">
                   {issue.message}
                 </li>
               ))}
@@ -1159,7 +1160,7 @@ function BandList({
               >
                 {p.label}
               </span>
-              <span className="block truncate text-[11px] text-ink-400">
+              <span className="block truncate text-2xs text-ink-400">
                 {p.enabled ? p.caption || monthRangeLabel(p) : "Hidden"}
               </span>
             </span>

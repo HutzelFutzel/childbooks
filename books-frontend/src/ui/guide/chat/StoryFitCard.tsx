@@ -56,11 +56,11 @@ export function StoryFitCard({
           <Icon className="size-3.5" aria-hidden />
         </span>
         <div className="min-w-0 space-y-1.5 pt-0.5">
-          <p className="font-display text-[14.5px] font-semibold tracking-tight text-ink-900">{t(`verdict_${fit.verdict}`)}</p>
+          <p className="font-display text-sm font-semibold tracking-tight text-ink-900">{t(`verdict_${fit.verdict}`)}</p>
           {hasBody && (
             <>
               {fit.notes.length > 0 && (
-                <ul className="list-disc space-y-0.5 pl-4 text-[13px] leading-relaxed text-ink-700 marker:text-ink-300">
+                <ul className="list-disc space-y-0.5 pl-4 text-sm leading-relaxed text-ink-700 marker:text-ink-300">
                   {fit.notes.map((note) => (
                     <li key={note}>{note}</li>
                   ))}
@@ -69,7 +69,7 @@ export function StoryFitCard({
               {fit.dimensions.length > 0 && (
                 <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                   {fit.dimensions.map((d) => (
-                    <span key={d.label} className="rounded-full bg-paper-100 px-2 py-0.5 text-[11px] font-medium text-ink-700 ring-1 ring-inset ring-accent-900/8">
+                    <span key={d.label} className="rounded-full bg-paper-100 px-2 py-0.5 text-xs font-medium text-ink-700 ring-1 ring-inset ring-accent-900/8">
                       {d.label}: {d.fit === "lighter" ? t("lighterThanUsual") : t("richerThanUsual")}
                     </span>
                   ))}
@@ -77,7 +77,7 @@ export function StoryFitCard({
               )}
             </>
           )}
-          <p className="text-[11px] font-medium text-ink-400">
+          <p className="text-xs font-medium text-ink-400">
             {current ? t("friendlyTake") : t("noteEarlierVersion")}
           </p>
         </div>

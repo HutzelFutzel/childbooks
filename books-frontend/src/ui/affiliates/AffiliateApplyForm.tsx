@@ -112,7 +112,7 @@ export function AffiliateApplyForm({ privacyUrl, brand }: { privacyUrl?: string;
     <form
       ref={formRef}
       onSubmit={submit}
-      className="paper-letter relative overflow-hidden rounded-[1.75rem] border border-ink-900/10 px-6 pb-7 pt-8 shadow-lifted sm:px-10 sm:pb-9 sm:pl-14 sm:pt-10"
+      className="paper-letter relative overflow-hidden rounded-3xl border border-ink-900/10 px-6 pb-7 pt-8 shadow-lifted sm:px-10 sm:pb-9 sm:pl-14 sm:pt-10"
     >
       <p aria-hidden className="font-hand text-3xl leading-none text-ink-800 sm:text-[2.1rem]">
         Dear {brand} team,

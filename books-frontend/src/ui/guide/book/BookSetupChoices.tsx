@@ -218,8 +218,8 @@ function SetupRow({
   return (
     <div className={cn("flex min-w-0 items-center justify-between gap-2 px-3 py-2", className)}>
       <span className="min-w-0">
-        <span className="block text-[10px] font-semibold tracking-[0.12em] text-ink-500 uppercase">{label}</span>
-        <span className="mt-0.5 block truncate text-[13px] font-medium text-ink-900">{value}</span>
+        <span className="block text-xs font-semibold tracking-[0.12em] text-ink-500 uppercase">{label}</span>
+        <span className="mt-0.5 block truncate text-sm font-medium text-ink-900">{value}</span>
       </span>
       {change && (
         <button

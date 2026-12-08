@@ -32,7 +32,11 @@ import {
   type SurveyAnswer,
   type SurveyHistoryEntry,
   type SurveyItemType,
+  type SurveyPresentation,
   type SurveyResponseStatus,
+  type SurveyTrigger,
+  SURVEY_PRESENTATIONS,
+  SURVEY_TRIGGERS,
 } from "../../../books-frontend/src/core/config/surveys";
 
 export const RESPONSES = "surveyResponses";
@@ -61,6 +65,22 @@ function safeId(part: string): string {
 export function purchaseKey(paymentId: string | null, at = Date.now()): string {
   if (paymentId && paymentId.trim()) return safeId(paymentId.trim());
   return `d${new Date(at).toISOString().slice(0, 10).replace(/-/g, "")}`;
+}
+
+/**
+ * The key of a signup ask. One per account and survey: there is only one signup,
+ * so a reload of the library, a second tab or a second device all resolve to the
+ * same row instead of counting another ask.
+ */
+export const SIGNUP_KEY = "signup";
+
+/** The per-ask key for any trigger. */
+export function askKey(
+  trigger: SurveyTrigger,
+  paymentId: string | null,
+  at = Date.now(),
+): string {
+  return trigger === "signup" ? SIGNUP_KEY : purchaseKey(paymentId, at);
 }
 
 export function responseId(
@@ -130,6 +150,13 @@ export interface ResponseDoc {
   askedQuestionIds: string[];
   /** They pressed "don't ask again" from this card. */
   optedOut: boolean;
+  /** Which moment asked. Rows from before triggers are all `purchase`. */
+  trigger: SurveyTrigger;
+  /**
+   * The design the card was shown in — the input to the report's per-design
+   * response rate. Null on rows from before designs existed.
+   */
+  presentation: SurveyPresentation | null;
   answers: SurveyAnswer[];
   /** What was bought. Snapshotted, because projects get edited and deleted. */
   context: PurchaseFacets;
@@ -222,6 +249,8 @@ export async function markAsked(args: {
   key: string;
   askNumber: number;
   askedQuestionIds: string[];
+  trigger: SurveyTrigger;
+  presentation: SurveyPresentation;
   context: PurchaseFacets;
   facets: ResponseDoc["facets"];
 }): Promise<void> {
@@ -235,6 +264,8 @@ export async function markAsked(args: {
     askNumber: args.askNumber,
     askedQuestionIds: args.askedQuestionIds,
     optedOut: false,
+    trigger: args.trigger,
+    presentation: args.presentation,
     answers: [],
     context: args.context,
     facets: args.facets,
@@ -262,6 +293,7 @@ export async function saveAnswers(args: {
   uid: string;
   surveyId: string;
   key: string;
+  trigger: SurveyTrigger;
   answers: SurveyAnswer[];
   context: PurchaseFacets;
   facets: ResponseDoc["facets"];
@@ -287,6 +319,8 @@ export async function saveAnswers(args: {
         askNumber: existing?.askNumber || 1,
         askedQuestionIds: existing?.askedQuestionIds ?? [],
         optedOut: existing?.optedOut === true,
+        trigger: existing?.trigger ?? args.trigger,
+        presentation: existing?.presentation ?? null,
         answers: args.answers,
         context: args.context,
         facets: args.facets,
@@ -456,6 +490,14 @@ function normalizeResponse(raw: unknown): ResponseDoc {
       ? d.askedQuestionIds.filter((x): x is string => typeof x === "string")
       : [],
     optedOut: d.optedOut === true,
+    trigger: SURVEY_TRIGGERS.includes(d.trigger as SurveyTrigger)
+      ? (d.trigger as SurveyTrigger)
+      : "purchase",
+    presentation: SURVEY_PRESENTATIONS.includes(
+      d.presentation as SurveyPresentation,
+    )
+      ? (d.presentation as SurveyPresentation)
+      : null,
     answers: answers.map((a) => {
       const answer = (a ?? {}) as Record<string, unknown>;
       return {

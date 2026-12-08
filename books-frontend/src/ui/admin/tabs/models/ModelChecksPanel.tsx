@@ -45,12 +45,14 @@ function clock(at: number): string {
   return new Date(at).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" });
 }
 
-function calls(n: { text: number; image: number }): string {
+function calls(n: { text: number; image: number; decision: number }): string {
   const parts = [
     n.text ? `${n.text} text call${n.text === 1 ? "" : "s"}` : null,
     n.image ? `${n.image} image call${n.image === 1 ? "" : "s"}` : null,
+    n.decision ? `${n.decision} decision call${n.decision === 1 ? "" : "s"}` : null,
   ].filter(Boolean);
-  return parts.join(" and ") || "no calls";
+  if (parts.length < 2) return parts[0] ?? "no calls";
+  return `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
 }
 
 /** Run an action from a button, reporting a failure instead of throwing into React. */
@@ -61,7 +63,7 @@ function act(fn: () => Promise<unknown>, failure: string) {
 }
 
 function CheckChip({ name, view }: { name: string; view: CheckView }) {
-  const base = "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] ring-1 ring-inset";
+  const base = "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-2xs ring-1 ring-inset";
   if (view.state === "needed") {
     return <span className={`${base} bg-white text-ink-500 ring-ink-200`}>{name}</span>;
   }
@@ -111,7 +113,7 @@ function ProbeRow({ probe, checks }: { probe: PlannedProbe; checks: ModelChecks 
         <span className="font-mono text-xs text-ink-800">
           {probe.provider}:{probe.modelId}
         </span>
-        <span className="text-[11px] text-ink-500">{probe.summary}</span>
+        <span className="text-2xs text-ink-500">{probe.summary}</span>
       </div>
       <div className="mt-0.5 text-xs text-ink-500">{probe.actions.map((a) => ACTION_LABEL.get(a) ?? a).join(" · ")}</div>
       <div className="mt-2 flex flex-wrap gap-1.5">
@@ -274,7 +276,7 @@ export const ModelChecksPanel = forwardRef<
               <ProbeRow key={p.signature} probe={p} checks={checks} />
             ))}
           </ul>
-          <p className="mt-2 text-[11px] text-ink-500">
+          <p className="mt-2 text-2xs text-ink-500">
             Each check is one tiny real request with the step's own settings, run by the server: text checks three at a
             time, image checks one at a time at about one image each. Passing results are kept for 30 days
             {checks.unchanged ? `; ${checks.unchanged} unchanged model call${checks.unchanged === 1 ? " is" : "s are"} already in use and not checked` : ""}.
@@ -384,7 +386,7 @@ export function checkedSaveButton(
   checks: ModelChecks,
   saveLabel: string,
 ): { label: string; status: string; loading: boolean; disabled: boolean; title?: string } {
-  const n = checks.pending.text + checks.pending.image;
+  const n = checks.pending.text + checks.pending.image + checks.pending.decision;
   switch (checks.phase) {
     case "planning":
       return { label: saveLabel, status: "Unsaved changes · preparing checks…", loading: false, disabled: true };

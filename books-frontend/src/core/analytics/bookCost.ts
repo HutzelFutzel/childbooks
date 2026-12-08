@@ -105,6 +105,7 @@ const ACTION_TO_COMPONENT: Record<string, BookCostComponentId> = {
   guideCompose: "guide",
   guideAnswer: "guide",
   guideExtractCast: "guide",
+  guideReadOpening: "guide",
   storyDraft: "story",
   storyEdit: "story",
   storyCheck: "story",

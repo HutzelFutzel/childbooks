@@ -95,7 +95,7 @@ export function JobProgress() {
         Generating {completed}/{total}
         {failed > 0 ? ` · ${failed} failed` : ""}
       </span>
-      <span className="text-brand-500">
+      <span className="text-brand-600">
         {formatElapsed(elapsedMs)}
         {estimate && !overdue ? ` / ${formatDurationRange(estimate)}` : ""}
         {overdue ? " · taking longer than usual" : ""}

@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRef } from "react";
 import { ArrowRight } from "lucide-react";
 import { BotanicalSprig, StorybookSparkle } from "./BotanicalSprigs";
@@ -8,6 +7,7 @@ import { EditableImage } from "./EditableImage";
 import { EditableText } from "./EditableText";
 import type { SiteImagesMap, SiteTextMap } from "./content";
 import { GSAP_BREAKPOINTS, gsap, useGSAP } from "../lib/gsap";
+import { ButtonLink } from "../components/Button";
 
 /**
  * Phase 1 — Editorial Hero & Angled Spread Bridge.
@@ -141,9 +141,9 @@ export function Hero({ images, text }: { images: SiteImagesMap; text: SiteTextMa
 
             {/* Direct CTA button — no name input required */}
             <div className="mt-8 flex flex-col items-stretch gap-3 sm:flex-row sm:items-center">
-              <Link
+              <ButtonLink
                 href="/studio"
-                className="group inline-flex min-h-13 items-center justify-center gap-2.5 rounded-xl bg-brand-600 px-7 py-3.5 text-base font-semibold text-(--color-brand-foreground) [text-shadow:0_1px_1.5px_rgba(20,22,58,0.18)] shadow-soft transition-all duration-200 hover:bg-brand-700 hover:shadow-lifted active:scale-[0.99] sm:w-auto"
+                size="lg"
               >
                 <EditableText
                   slotId="hero.ctaPrimary"
@@ -151,8 +151,8 @@ export function Hero({ images, text }: { images: SiteImagesMap; text: SiteTextMa
                   defaultValue="Create their storybook"
                   serverValue={text["hero.ctaPrimary"]}
                 />
-                <ArrowRight className="size-4.5 transition-transform duration-200 group-hover:translate-x-0.5" />
-              </Link>
+                <ArrowRight className="size-4.5" />
+              </ButtonLink>
             </div>
 
             {/* Quiet reassurance line */}
@@ -161,7 +161,7 @@ export function Hero({ images, text }: { images: SiteImagesMap; text: SiteTextMa
               as="p"
               defaultValue="Free to create and preview. No commitment."
               serverValue={text["hero.note"]}
-              className="mt-3.5 text-xs font-medium tracking-wide text-ink-500 sm:text-[13px]"
+              className="mt-3.5 text-xs font-medium tracking-wide text-ink-500 sm:text-sm"
             />
 
             {/* Handwritten margin note ("Big adventures for little people.") */}

@@ -154,7 +154,7 @@ export function HowItWorks({ images, text }: { images: SiteImagesMap; text: Site
                       multiline
                       defaultValue={defaultBody}
                       serverValue={text[bodySlot]}
-                      className="mt-2 max-w-sm text-[15px] leading-relaxed text-ink-700"
+                      className="mt-2 max-w-sm text-base leading-relaxed text-ink-700"
                     />
                   </div>
                 </div>

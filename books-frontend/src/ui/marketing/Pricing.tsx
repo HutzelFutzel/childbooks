@@ -134,7 +134,7 @@ export function Pricing({
         const copyEls = root.querySelectorAll("[data-pricing-copy]");
         if (copyEls.length) {
           gsap.from(copyEls, {
-            autoAlpha: 0,
+            opacity: 0,
             y: 26,
             duration: 0.8,
             stagger: 0.1,
@@ -145,7 +145,7 @@ export function Pricing({
         const cards = root.querySelectorAll("[data-price-card]");
         if (cards.length) {
           gsap.from(cards, {
-            autoAlpha: 0,
+            opacity: 0,
             y: 48,
             duration: 0.9,
             stagger: 0.14,
@@ -156,7 +156,7 @@ export function Pricing({
         const rest = root.querySelectorAll("[data-pricing-after]");
         rest.forEach((el) =>
           gsap.from(el, {
-            autoAlpha: 0,
+            opacity: 0,
             y: 20,
             duration: 0.7,
             ease: "power3.out",
@@ -199,7 +199,7 @@ export function Pricing({
           .querySelectorAll("[data-pricing-copy], [data-price-card], [data-pricing-after]")
           .forEach((el) =>
             gsap.from(el, {
-              autoAlpha: 0,
+              opacity: 0,
               y: 22,
               duration: 0.7,
               ease: "power2.out",
@@ -247,20 +247,20 @@ export function Pricing({
             <div data-pricing-copy className="mt-6">
               <EditableLink
                 href="/pricing"
-                className="group inline-flex items-center gap-1.5 text-[15px] font-semibold text-brand-700 underline-offset-4 hover:underline"
+                className="group inline-flex items-center gap-1.5 text-base font-semibold text-brand-700 underline-offset-4 hover:underline"
               >
                 <T slot="pricing.compareLink" text={text} />
               </EditableLink>
             </div>
 
             <div data-pricing-copy className="mt-10 border-t border-ink-200/80 pt-6">
-              <p className="text-[15px] leading-relaxed text-ink-700">
+              <p className="text-base leading-relaxed text-ink-700">
                 <T slot="pricing.membershipPrompt" text={text} className="font-semibold text-ink-900" />
                 {memberSaving ? <> {memberSaving}</> : null}
               </p>
               <EditableLink
                 href="/pricing"
-                className="mt-2 inline-flex items-center gap-1.5 text-[15px] font-semibold text-brand-700 underline-offset-4 hover:underline"
+                className="mt-2 inline-flex items-center gap-1.5 text-base font-semibold text-brand-700 underline-offset-4 hover:underline"
               >
                 <T slot="pricing.membershipLink" text={text} />
               </EditableLink>
@@ -363,7 +363,7 @@ function PrintCard({
             text={text}
             as="p"
             multiline
-            className="mt-3 whitespace-pre-line text-[15px] leading-relaxed text-ink-700"
+            className="mt-3 whitespace-pre-line text-base leading-relaxed text-ink-700"
           />
           <div className="mt-auto flex items-center justify-between gap-3 pt-5">
             <span className="rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-700">
