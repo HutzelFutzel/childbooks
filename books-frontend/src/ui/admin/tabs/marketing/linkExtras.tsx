@@ -4,8 +4,12 @@
  * Pieces of Marketing → Tracked links that live next to the list: a link's
  * details (who clicks, the coupon it carries), the channel list editor and the
  * ad spend log. Kept apart so `TrackedLinksTab.tsx` stays the list and form.
+ *
+ * Same visual language as the rest of Growth & Marketing (`editorKit.tsx`):
+ * flat titled sections, `Notice` for messages, icon-only actions as labelled
+ * ghost buttons.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Loader2, Plus, Ticket, Trash2 } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
@@ -33,7 +37,6 @@ import {
 } from "../../../../platform/trackedLinks";
 import { Badge } from "../../../components/Badge";
 import { Button } from "../../../components/Button";
-import { Callout } from "../../../components/Callout";
 import { Drawer } from "../../../components/Drawer";
 import { Field, Input } from "../../../components/Input";
 import { Modal } from "../../../components/Modal";
@@ -42,6 +45,7 @@ import { Tabs } from "../../../components/Tabs";
 import { ClickBreakdown } from "../../analysis/ClickBreakdown";
 import { fmtDayKey, fmtNumber } from "../../analysis/format";
 import { useUnsavedChanges } from "../../unsavedChanges";
+import { FormSection, Metric, Notice } from "./editorKit";
 
 const TOOLTIP_STYLE: React.CSSProperties = {
   borderRadius: 12,
@@ -57,11 +61,14 @@ export function LinkDetailsDrawer({
   channels,
   readOnly,
   onClose,
+  actions,
 }: {
   link: TrackedLinkListItem;
   channels: LinkChannel[];
   readOnly: boolean;
   onClose: () => void;
+  /** Optional buttons shown under the title (e.g. Copy link, Edit). */
+  actions?: ReactNode;
 }) {
   const [days, setDays] = useState(30);
   const [detail, setDetail] = useState<TrackedLinkClickDetail | null>(null);
@@ -85,12 +92,21 @@ export function LinkDetailsDrawer({
 
   return (
     <Drawer open onClose={onClose} side="right" title={link.label} widthClass="max-w-3xl">
-      <div className="space-y-5 p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-xs text-ink-500">
-            {linkChannel(link.channel, channels).label}
-            {link.campaign ? ` · ${link.campaign}` : ""} · /go/{link.slug}
-          </p>
+      <div className="space-y-6 p-4">
+        <div className="space-y-3">
+          <div className="min-w-0">
+            <p className="break-all font-mono text-sm text-ink-900">{link.shortUrl.replace(/^https?:\/\//, "")}</p>
+            <p className="text-sm text-ink-500">
+              {linkChannel(link.channel, channels).label}
+              {link.campaign ? ` · ${link.campaign}` : ""} · leads to {link.destination}
+            </p>
+            {link.note && <p className="mt-1 text-sm text-ink-600">{link.note}</p>}
+          </div>
+          {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-ink-100 pt-4">
+          <h3 className="text-sm font-semibold text-ink-900">Clicks</h3>
           <Tabs
             items={[
               { id: "7", label: "7 days" },
@@ -102,20 +118,24 @@ export function LinkDetailsDrawer({
           />
         </div>
 
-        {error && <Callout tone="danger" title="Couldn't load">{error}</Callout>}
+        {error && (
+          <Notice tone="danger" title="Couldn't load">
+            {error}
+          </Notice>
+        )}
         {!detail && !error && (
           <div className="flex items-center gap-2 text-sm text-ink-400">
-            <Loader2 className="size-4 animate-spin" /> Loading…
+            <Loader2 aria-hidden className="size-4 animate-spin" /> Loading…
           </div>
         )}
 
         {detail && (
           <>
             <div className="grid gap-2 sm:grid-cols-4">
-              <Stat label="Clicks" value={fmtNumber(detail.clicks)} note="every open counts" />
-              <Stat label="Visitors" value={fmtNumber(detail.unique)} note="different people per day" />
-              <Stat label="Started a book" value={fmtNumber(link.accounts.guestBooks)} note="as a guest, all time" />
-              <Stat label="New accounts" value={fmtNumber(link.accounts.firstTouch)} note="found us here first, all time" />
+              <Metric label="Clicks" value={fmtNumber(detail.clicks)} hint="every open counts" />
+              <Metric label="Visitors" value={fmtNumber(detail.unique)} hint="different people per day" />
+              <Metric label="Started a book" value={fmtNumber(link.accounts.guestBooks)} hint="as a guest, all time" />
+              <Metric label="New accounts" value={fmtNumber(link.accounts.firstTouch)} hint="found us here first, all time" />
             </div>
 
             <div className="h-48 w-full">
@@ -132,9 +152,9 @@ export function LinkDetailsDrawer({
             </div>
 
             <div className="space-y-2">
-              <p className="text-sm font-semibold text-ink-800">Who clicks</p>
+              <h3 className="text-sm font-semibold text-ink-900">Who clicks</h3>
               <ClickBreakdown breakdown={detail.breakdown} />
-              <p className="text-2xs leading-relaxed text-ink-400">
+              <p className="text-xs leading-relaxed text-ink-400">
                 Counted without cookies and without storing anything about a person: each detail is only added to a
                 total. {detail.daysWithoutBreakdown > 0
                   ? `${detail.daysWithoutBreakdown} earlier day${detail.daysWithoutBreakdown === 1 ? "" : "s"} only have totals (before details were recorded).`
@@ -144,19 +164,11 @@ export function LinkDetailsDrawer({
           </>
         )}
 
-        <LinkCouponSection slug={link.slug} readOnly={readOnly} />
+        <div className="border-t border-ink-100 pt-4">
+          <LinkCouponSection slug={link.slug} readOnly={readOnly} />
+        </div>
       </div>
     </Drawer>
-  );
-}
-
-function Stat({ label, value, note }: { label: string; value: string; note: string }) {
-  return (
-    <div className="rounded-xl bg-white px-3 py-2.5 ring-1 ring-ink-100">
-      <p className="text-2xs font-semibold uppercase tracking-wide text-ink-400">{label}</p>
-      <p className="text-lg font-semibold tabular-nums text-ink-800">{value}</p>
-      <p className="text-2xs text-ink-400">{note}</p>
-    </div>
   );
 }
 
@@ -195,18 +207,24 @@ export function LinkCouponSection({ slug, readOnly }: { slug: string; readOnly: 
   };
 
   return (
-    <div className="space-y-2 rounded-2xl bg-ink-50/60 p-3 ring-1 ring-ink-100">
-      <p className="flex items-center gap-1.5 text-sm font-semibold text-ink-800">
-        <Ticket className="size-4 text-ink-400" /> Discount for people who come through this link
-      </p>
-      {error && <p className="text-xs text-danger-600">{error}</p>}
-      {!data && !error && <Loader2 className="size-4 animate-spin text-ink-400" />}
-      {data && (
+    <FormSection
+      title="Discount for people who come through this link"
+      description="An automatic coupon added to their account when they sign up."
+      help={
         <>
-          <p className="text-xs leading-relaxed text-ink-600">
-            An automatic coupon is added to their account when they sign up. Coupons are made in Marketing → Coupons
-            (choose “given automatically”); here you only pick which one this link hands out.
-          </p>
+          Coupons are made in Marketing → Coupons (choose “given automatically”); here you only pick which one this
+          link hands out.
+          {linked
+            ? " Visitors through this link may keep the link on their device before answering the cookie banner, so the discount isn't lost."
+            : ""}
+        </>
+      }
+      action={<Ticket aria-hidden className="size-4 shrink-0 text-ink-400" />}
+    >
+      {error && <Notice tone="danger">{error}</Notice>}
+      {!data && !error && <Loader2 aria-label="Loading coupons" className="size-4 animate-spin text-ink-400" />}
+      {data && (
+        <div className="space-y-2">
           {canEdit ? (
             <Select
               aria-label="Coupon for this link"
@@ -225,28 +243,22 @@ export function LinkCouponSection({ slug, readOnly }: { slug: string; readOnly: 
             <p className="text-sm text-ink-800">{linked ? `${linked.name} — ${linked.summary}` : "No coupon"}</p>
           )}
           {linked && linked.status !== "active" && (
-            <p className="text-xs text-accent-700">This coupon is {linked.status}: nobody gets it until it's active.</p>
+            <Notice tone="warning">This coupon is {linked.status}: nobody gets it until it&apos;s active.</Notice>
           )}
           {linked && linked.otherTargets.length > 0 && (
-            <p className="text-2xs text-ink-500">Also given to people arriving via: {linked.otherTargets.join(", ")}.</p>
+            <p className="text-xs text-ink-500">Also given to people arriving via: {linked.otherTargets.join(", ")}.</p>
           )}
           {covering.length > 0 && (
-            <p className="text-2xs text-ink-500">
+            <p className="text-xs text-ink-500">
               Already applies to everyone arriving through a link: {covering.map((c) => c.name).join(", ")}.
             </p>
           )}
           {data && !data.canEdit && !readOnly && (
-            <p className="text-2xs text-ink-400">Changing it needs write access to Marketing → Coupons.</p>
+            <p className="text-xs text-ink-400">Changing it needs write access to Marketing → Coupons.</p>
           )}
-          {linked && (
-            <p className="text-2xs text-ink-400">
-              Visitors through this link may keep the link on their device before answering the cookie banner, so the
-              discount isn't lost.
-            </p>
-          )}
-        </>
+        </div>
       )}
-    </div>
+    </FormSection>
   );
 }
 
@@ -321,52 +333,57 @@ export function ChannelsDialog({
     >
       <div className="space-y-4">
         <p className="text-sm text-ink-600">
-          The common channels are built in. Add your own for places that aren't listed, e.g. Snapchat, a parenting
-          forum, or flyers at nurseries. Reports group links by these.
+          Reports group links by channel. Add your own for places that aren&apos;t listed, e.g. Snapchat, a parenting
+          forum, or flyers at nurseries.
         </p>
-        <div className="flex flex-wrap gap-1.5">
-          {allLinkChannels([]).map((c) => (
-            <Badge key={c.id} tone="neutral">
-              {c.label}
-            </Badge>
-          ))}
+        <div className="space-y-1.5">
+          <p className="text-xs font-medium text-ink-500">Built in</p>
+          <div className="flex flex-wrap gap-1.5">
+            {allLinkChannels([]).map((c) => (
+              <Badge key={c.id} tone="neutral" className="px-2 py-0 text-xs">
+                {c.label}
+              </Badge>
+            ))}
+          </div>
         </div>
 
         {list.length > 0 && (
-          <ul className="divide-y divide-ink-100 rounded-xl ring-1 ring-ink-100">
+          <ul aria-label="Your channels" className="divide-y divide-ink-100 rounded-2xl ring-1 ring-ink-100">
             {list.map((c) => {
               const n = used(c.id);
               return (
                 <li key={c.id} className="flex items-center justify-between gap-3 px-3 py-2">
                   <div className="min-w-0">
                     <p className="text-sm font-medium text-ink-800">{c.label}</p>
-                    <p className="text-2xs text-ink-400">
+                    <p className="text-xs text-ink-400">
                       utm_source={c.id} · {LINK_CHANNEL_MEDIUMS.find((m) => m.id === c.medium)?.label ?? c.medium}
                       {n > 0 ? ` · used by ${n} link${n === 1 ? "" : "s"}` : ""}
                     </p>
                   </div>
-                  <button
-                    type="button"
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    className="px-2"
                     disabled={n > 0}
                     title={n > 0 ? "Move its links to another channel first" : "Remove"}
+                    aria-label={n > 0 ? `Can't remove ${c.label}: move its links to another channel first` : `Remove ${c.label}`}
                     onClick={() => setList((l) => l.filter((x) => x.id !== c.id))}
-                    className="rounded-lg p-1.5 text-ink-400 hover:bg-ink-100 hover:text-danger-600 disabled:cursor-not-allowed disabled:opacity-40"
                   >
-                    <Trash2 className="size-4" />
-                  </button>
+                    <Trash2 aria-hidden className="size-4" />
+                  </Button>
                 </li>
               );
             })}
           </ul>
         )}
 
-        <div className="space-y-3 rounded-xl bg-ink-50/60 p-3 ring-1 ring-ink-100">
-          <p className="text-sm font-medium text-ink-700">Add a channel</p>
+        <div className="space-y-3 rounded-2xl bg-ink-50/60 p-4 ring-1 ring-ink-100">
+          <h3 className="text-sm font-semibold text-ink-900">Add a channel</h3>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Name" htmlFor="ch-name" error={idProblem ?? undefined} hint={name && !idProblem ? `Reports show it as “${name.trim()}”, links send utm_source=${id}.` : undefined}>
               <Input id="ch-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Snapchat" maxLength={40} />
             </Field>
-            <Field label="Kind" htmlFor="ch-medium" hint="Lets other analytics tools sort the visits.">
+            <Field label="Kind" htmlFor="ch-medium" tip="Lets other analytics tools sort the visits.">
               <Select
                 id="ch-medium"
                 value={medium}
@@ -384,9 +401,9 @@ export function ChannelsDialog({
         </div>
 
         {problem && (
-          <Callout tone="danger" title="Couldn't save">
+          <Notice tone="danger" title="Couldn't save">
             {problem}
-          </Callout>
+          </Notice>
         )}
       </div>
     </Modal>
@@ -465,12 +482,13 @@ export function AdSpendDialog({
     <Modal open onClose={onClose} title="Ad spend" size="max-w-2xl" footer={<Button onClick={onClose}>Done</Button>}>
       <div className="space-y-4">
         <p className="text-sm text-ink-600">
-          Enter what you paid per channel and month (in US dollars), e.g. TikTok ads or an influencer fee. Analysis →
-          Channels then shows the cost per new account and whether the channel pays for itself.
+          What you paid per channel and month (US dollars), e.g. TikTok ads or an influencer fee. Analysis → Channels
+          then shows the cost per new account and whether the channel pays for itself.
         </p>
 
         {!readOnly && (
-          <div className="space-y-3 rounded-xl bg-ink-50/60 p-3 ring-1 ring-ink-100">
+          <div className="space-y-3 rounded-2xl bg-ink-50/60 p-4 ring-1 ring-ink-100">
+            <h3 className="text-sm font-semibold text-ink-900">Add spend</h3>
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Channel" required htmlFor="sp-channel">
                 <Select
@@ -483,7 +501,7 @@ export function AdSpendDialog({
                   ]}
                 />
               </Field>
-              <Field label="Campaign (optional)" htmlFor="sp-campaign" hint="Only if the money was for one campaign.">
+              <Field label="Campaign (optional)" htmlFor="sp-campaign" tip="Only if the money was for one campaign.">
                 <Input id="sp-campaign" list="sp-campaigns" value={campaign} onChange={(e) => setCampaign(e.target.value)} maxLength={60} />
                 <datalist id="sp-campaigns">
                   {campaigns.map((c) => (
@@ -491,7 +509,7 @@ export function AdSpendDialog({
                   ))}
                 </datalist>
               </Field>
-              <Field label="Month" required htmlFor="sp-month" hint="Spread evenly over the month's days.">
+              <Field label="Month" required htmlFor="sp-month" tip="Spread evenly over the month's days.">
                 <Input id="sp-month" type="month" value={month} onChange={(e) => setMonth(e.target.value)} />
               </Field>
               <Field label="Amount (USD)" required htmlFor="sp-amount">
@@ -501,17 +519,17 @@ export function AdSpendDialog({
             <Field label="Note (optional)" htmlFor="sp-note">
               <Input id="sp-note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} placeholder="e.g. Spark Ads, 3 videos" />
             </Field>
-            <Button size="sm" leftIcon={<Plus className="size-4" />} onClick={() => void add()} disabled={!canAdd} loading={saving}>
+            <Button size="sm" variant="secondary" leftIcon={<Plus className="size-4" />} onClick={() => void add()} disabled={!canAdd} loading={saving}>
               Add spend
             </Button>
           </div>
         )}
 
-        {error && <p className="text-xs text-danger-600">{error}</p>}
-        {!entries && !error && <Loader2 className="size-4 animate-spin text-ink-400" />}
+        {error && <Notice tone="danger">{error}</Notice>}
+        {!entries && !error && <Loader2 aria-label="Loading" className="size-4 animate-spin text-ink-400" />}
         {entries && entries.length === 0 && <p className="text-sm text-ink-400">Nothing entered yet.</p>}
         {entries && entries.length > 0 && (
-          <ul className="divide-y divide-ink-100 rounded-xl ring-1 ring-ink-100">
+          <ul aria-label="Spend entries" className="divide-y divide-ink-100 rounded-2xl ring-1 ring-ink-100">
             {entries.map((e) => (
               <li key={e.id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
                 <div className="min-w-0">
@@ -519,7 +537,7 @@ export function AdSpendDialog({
                     {linkChannel(e.channel, channels).label}
                     {e.campaign ? <span className="text-ink-500"> · {e.campaign}</span> : null}
                   </p>
-                  <p className="text-2xs text-ink-400">
+                  <p className="text-xs text-ink-400">
                     {e.fromDay} – {e.toDay}
                     {e.note ? ` · ${e.note}` : ""}
                   </p>
@@ -527,14 +545,16 @@ export function AdSpendDialog({
                 <div className="flex items-center gap-2">
                   <span className="tabular-nums text-ink-800">${e.amountUsd.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
                   {!readOnly && (
-                    <button
-                      type="button"
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      className="px-2"
                       onClick={() => void remove(e.id)}
                       aria-label="Delete entry"
-                      className="rounded-lg p-1.5 text-ink-400 hover:bg-ink-100 hover:text-danger-600"
+                      title="Delete entry"
                     >
-                      <Trash2 className="size-4" />
-                    </button>
+                      <Trash2 aria-hidden className="size-4" />
+                    </Button>
                   )}
                 </div>
               </li>

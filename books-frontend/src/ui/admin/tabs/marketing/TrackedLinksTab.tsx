@@ -8,6 +8,16 @@
  * number has a one-sentence explanation, and nothing that would break a
  * published link (changing the address, deleting) is offered at all.
  *
+ * Layout: links are a collection people compare by numbers, so this page is a
+ * TABLE (grouped by channel or campaign), not a list/detail editor.
+ *
+ *   ┌ toolbar ─ search · channel · grouping · Mine · Archived │ ⋯ · New link ┐
+ *   ├ one-line summary + "Analysis → Channels"                               │
+ *   └ table per group ─ row click opens the details drawer; row actions end ┘
+ *
+ * Creating/editing is a short sectioned dialog (purpose → where → name →
+ * more options); Channels and Ad spend live behind the toolbar's ⋯.
+ *
  * The model and every rule live in `core/config/trackedLinks.ts`.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -15,14 +25,10 @@ import { toast } from "sonner";
 import {
   Archive,
   ArchiveRestore,
-  BarChart3,
-  DollarSign,
-  Layers,
   Check,
   Copy,
   CopyPlus,
   Download,
-  HelpCircle,
   Link2,
   Loader2,
   Pencil,
@@ -65,16 +71,16 @@ import { useAuthStore } from "../../../../state/authStore";
 import { useAdminTab } from "../../adminTabStore";
 import { Button } from "../../../components/Button";
 import { Badge } from "../../../components/Badge";
-import { Callout } from "../../../components/Callout";
-import { EmptyState } from "../../../components/EmptyState";
 import { InfoHint } from "../../../components/InfoHint";
 import { Field, Input, Textarea } from "../../../components/Input";
 import { Modal } from "../../../components/Modal";
 import { OptionCard } from "../../../components/OptionCard";
 import { Select } from "../../../components/Select";
 import { useReadOnly } from "../../../components/ReadOnlyContext";
-import { Disclosure } from "../products/parts";
+import { cn } from "../../../lib/cn";
+import { OverflowItem, OverflowMenu } from "../products/parts";
 import { fmtNumber, fmtRelative } from "../../analysis/format";
+import { EmptyPanel, FormSection, FormStack, MoreOptions, Notice, StatusBadge } from "./editorKit";
 import { AdSpendDialog, ChannelsDialog, LinkCouponSection, LinkDetailsDrawer } from "./linkExtras";
 
 const INTRO_DISMISSED_KEY = "admin.links.introDismissed";
@@ -125,6 +131,8 @@ async function copyText(value: string, what = "Link"): Promise<void> {
     toast.error("Couldn't copy. Select the text and copy it manually.");
   }
 }
+
+const bareUrl = (url: string) => url.replace(/^https?:\/\//, "");
 
 type GroupBy = "channel" | "campaign" | "none";
 
@@ -235,47 +243,41 @@ export function TrackedLinksTab() {
     }
   };
 
+  const duplicate = (link: TrackedLinkListItem) =>
+    setDialog({
+      mode: "create",
+      draft: {
+        usage: link.usage,
+        channel: link.channel,
+        campaign: link.campaign ?? "",
+        destination: link.destination,
+        label: "",
+      },
+    });
+
+  const showIntro = (open: boolean) => {
+    writeIntroDismissed(!open);
+    setIntroOpen(open);
+  };
+
   return (
     <div className="space-y-4">
-      {introOpen ? (
-        <HowItWorks
-          onDismiss={() => {
-            writeIntroDismissed(true);
-            setIntroOpen(false);
-          }}
-        />
-      ) : (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          <button
-            type="button"
-            onClick={() => {
-              writeIntroDismissed(false);
-              setIntroOpen(true);
-            }}
-            className="inline-flex items-center gap-1.5 text-xs text-ink-500 hover:text-ink-800"
-          >
-            <HelpCircle className="size-3.5" /> How tracked links work
-          </button>
-          <button
-            type="button"
-            onClick={() => openAnalysis("channels")}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-brand-700 hover:underline"
-          >
-            What did each channel bring? Analysis → Channels
-          </button>
-        </div>
-      )}
+      {introOpen && <HowItWorks onDismiss={() => showIntro(false)} />}
 
       {data && !data.siteUrl && (
-        <Callout tone="warning" title="No site address set">
-          Links will show as <code>/go/…</code> without a domain, and QR codes can't be created until the site
+        <Notice tone="warning" title="No site address set">
+          Links will show as <code>/go/…</code> without a domain, and QR codes can&apos;t be created until the site
           URL is set under Marketing → SEO.
-        </Callout>
+        </Notice>
       )}
 
+      {/* One toolbar: find/filter on the left, page actions on the right. */}
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-[200px] flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-400" />
+          <Search
+            aria-hidden
+            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-400"
+          />
           <Input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -306,60 +308,111 @@ export function TrackedLinksTab() {
           className="w-44"
         />
         <FilterChip active={mineOnly} onClick={() => setMineOnly((v) => !v)}>
-          Only my links
+          Only mine
         </FilterChip>
         {archivedCount > 0 && (
           <FilterChip active={showArchived} onClick={() => setShowArchived((v) => !v)}>
-            Show archived ({archivedCount})
+            Archived ({archivedCount})
           </FilterChip>
         )}
-        <Button variant="ghost" size="sm" leftIcon={<Layers className="size-4" />} onClick={() => setChannelsOpen(true)} disabled={readOnly || !data}>
-          Channels
-        </Button>
-        <Button variant="ghost" size="sm" leftIcon={<DollarSign className="size-4" />} onClick={() => setSpendOpen(true)} disabled={!data}>
-          Ad spend
-        </Button>
-        <Button variant="ghost" size="sm" onClick={() => void reload()} aria-label="Refresh">
-          <RefreshCw className={loading ? "size-4 animate-spin" : "size-4"} />
-        </Button>
-        {!readOnly && (
-          <Button leftIcon={<Plus className="size-4" />} onClick={() => setDialog({ mode: "create" })}>
-            New link
+        <div className="ml-auto flex items-center gap-1">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="px-2.5"
+            onClick={() => void reload()}
+            aria-label="Refresh"
+            title="Refresh"
+          >
+            <RefreshCw aria-hidden className={loading ? "size-4 animate-spin" : "size-4"} />
           </Button>
-        )}
+          <OverflowMenu>
+            {(close) => (
+              <>
+                <OverflowItem
+                  label="Channels…"
+                  disabledReason={readOnly ? "Read-only access" : !data ? "Still loading" : null}
+                  onSelect={() => {
+                    close();
+                    setChannelsOpen(true);
+                  }}
+                />
+                <OverflowItem
+                  label="Ad spend…"
+                  disabledReason={!data ? "Still loading" : null}
+                  onSelect={() => {
+                    close();
+                    setSpendOpen(true);
+                  }}
+                />
+                {!introOpen && (
+                  <OverflowItem
+                    label="How tracked links work"
+                    onSelect={() => {
+                      close();
+                      showIntro(true);
+                    }}
+                  />
+                )}
+              </>
+            )}
+          </OverflowMenu>
+          {!readOnly && (
+            <Button size="sm" leftIcon={<Plus className="size-4" />} onClick={() => setDialog({ mode: "create" })}>
+              New link
+            </Button>
+          )}
+        </div>
       </div>
 
-      {data && links.length > 0 && <SummaryLine links={links} capped={data.accountsCapped} />}
+      {data && links.length > 0 && (
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+          <SummaryLine links={links} capped={data.accountsCapped} />
+          <button
+            type="button"
+            onClick={() => openAnalysis("channels")}
+            className="rounded-md text-sm text-ink-500 hover:text-ink-800 hover:underline focus-visible:outline-2 focus-visible:outline-brand-400"
+          >
+            What did each channel bring? Analysis → Channels
+          </button>
+        </div>
+      )}
 
       {error && (
-        <Callout tone="danger" title="Couldn't load the links" action={<Button size="sm" variant="secondary" onClick={() => void reload()}>Try again</Button>}>
+        <Notice
+          tone="danger"
+          title="Couldn't load the links"
+          action={
+            <Button size="xs" variant="secondary" onClick={() => void reload()}>
+              Try again
+            </Button>
+          }
+        >
           {error}
-        </Callout>
+        </Notice>
       )}
 
       {loading && !data && (
         <div className="flex items-center gap-2 p-6 text-sm text-ink-500">
-          <Loader2 className="size-4 animate-spin" /> Loading links…
+          <Loader2 aria-hidden className="size-4 animate-spin" /> Loading links…
         </div>
       )}
 
       {data && links.length === 0 && (
-        <EmptyState
+        <EmptyPanel
           icon={Link2}
           title="No tracked links yet"
-          description="Create one link per channel, post or partner. Every visitor who comes through it is counted and remembered, so you can see which channels bring customers."
+          description="One short link per channel, post or partner. Everyone who comes through it is counted, so you can see which channels bring customers."
           action={
-            readOnly ? undefined : (
-              <Button leftIcon={<Plus className="size-4" />} onClick={() => setDialog({ mode: "create" })}>
-                Create your first link
-              </Button>
-            )
+            <Button leftIcon={<Plus className="size-4" />} onClick={() => setDialog({ mode: "create" })}>
+              Create your first link
+            </Button>
           }
         />
       )}
 
       {data && links.length > 0 && visible.length === 0 && (
-        <p className="rounded-xl border border-dashed border-ink-200 p-6 text-center text-sm text-ink-400">
+        <p className="rounded-2xl border border-dashed border-ink-200 p-6 text-center text-sm text-ink-400">
           No links match these filters.
         </p>
       )}
@@ -368,22 +421,12 @@ export function TrackedLinksTab() {
         <LinkGroup
           key={group.key}
           title={group.title}
+          showHeader={groupBy !== "none"}
           links={group.links}
           readOnly={readOnly}
           onDetails={setDetails}
           onEdit={(link) => setDialog({ mode: "edit", link })}
-          onDuplicate={(link) =>
-            setDialog({
-              mode: "create",
-              draft: {
-                usage: link.usage,
-                channel: link.channel,
-                campaign: link.campaign ?? "",
-                destination: link.destination,
-                label: "",
-              },
-            })
-          }
+          onDuplicate={duplicate}
           onArchive={toggleArchive}
         />
       ))}
@@ -402,7 +445,40 @@ export function TrackedLinksTab() {
       )}
 
       {created && <CreatedDialog created={created} channels={channels} readOnly={readOnly} onClose={() => setCreated(null)} />}
-      {details && <LinkDetailsDrawer link={details} channels={channels} readOnly={readOnly} onClose={() => setDetails(null)} />}
+      {details && (
+        <LinkDetailsDrawer
+          link={details}
+          channels={channels}
+          readOnly={readOnly}
+          onClose={() => setDetails(null)}
+          actions={
+            <>
+              <Button
+                size="xs"
+                variant="secondary"
+                leftIcon={<Copy className="size-3.5" />}
+                onClick={() => void copyText(details.shortUrl)}
+              >
+                Copy link
+              </Button>
+              {!readOnly && (
+                <Button
+                  size="xs"
+                  variant="secondary"
+                  leftIcon={<Pencil className="size-3.5" />}
+                  onClick={() => {
+                    const link = details;
+                    setDetails(null);
+                    setDialog({ mode: "edit", link });
+                  }}
+                >
+                  Edit
+                </Button>
+              )}
+            </>
+          }
+        />
+      )}
       {channelsOpen && (
         <ChannelsDialog
           channels={channels}
@@ -423,48 +499,36 @@ export function TrackedLinksTab() {
 
 // ---- Intro -----------------------------------------------------------------------
 
+/** Compact, dismissible explainer. Reopened from the toolbar's ⋯ menu. */
 function HowItWorks({ onDismiss }: { onDismiss: () => void }) {
-  const steps = [
-    {
-      title: "1. Create a link",
-      body: "Say what it's for and where it's posted. You get a short address like /go/tiktok-bio.",
-    },
-    {
-      title: "2. Post it",
-      body: "Put it in your bio, a story, a newsletter, or hand it to a partner. Print it as a QR code.",
-    },
-    {
-      title: "3. See who came",
-      body: "Every click is counted. People who sign up, even days later, are remembered with the link they came from.",
-    },
-  ];
   return (
-    <div className="rounded-2xl border border-brand-200 bg-brand-50/60 p-4">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <p className="text-sm font-semibold text-ink-900">How tracked links work</p>
-          <p className="mt-0.5 text-xs text-ink-600">
-            Make as many links as you like: one per channel, one per post, or one per influencer. Reports add them up
-            by channel and campaign, so more links never makes the numbers harder to read.
-          </p>
-        </div>
-        <button type="button" onClick={onDismiss} className="rounded-lg p-1 text-ink-400 hover:bg-white hover:text-ink-700" aria-label="Hide explanation">
-          <X className="size-4" />
-        </button>
-      </div>
-      <div className="mt-3 grid gap-2 sm:grid-cols-3">
-        {steps.map((s) => (
-          <div key={s.title} className="rounded-xl bg-white p-3 ring-1 ring-brand-100">
-            <p className="text-xs font-semibold text-ink-800">{s.title}</p>
-            <p className="mt-1 text-xs leading-relaxed text-ink-600">{s.body}</p>
-          </div>
-        ))}
-      </div>
-      <p className="mt-3 text-2xs leading-relaxed text-ink-500">
-        Published links never break: the address can't be changed and links are archived, not deleted. You can still
-        change where a link leads at any time.
+    <Notice
+      title="How tracked links work"
+      action={
+        <Button variant="ghost" size="xs" className="px-2" onClick={onDismiss} aria-label="Hide explanation" title="Hide">
+          <X aria-hidden className="size-4" />
+        </Button>
+      }
+    >
+      <ol className="mt-1 space-y-0.5">
+        <li>
+          <span className="font-semibold">1. Create</span> a link: say what it&apos;s for and where it&apos;s posted.
+          You get a short address like <code>/go/tiktok-bio</code>.
+        </li>
+        <li>
+          <span className="font-semibold">2. Post it</span> in a bio, story, newsletter, or hand it to a partner. Print
+          it as a QR code.
+        </li>
+        <li>
+          <span className="font-semibold">3. See who came.</span> Every click is counted; people who sign up, even days
+          later, are remembered with the link they came from.
+        </li>
+      </ol>
+      <p className="mt-1 text-ink-500">
+        Make as many as you like; reports add them up by channel and campaign. Published links never break: the
+        address can&apos;t be changed and links are archived, not deleted. Where a link leads can change any time.
       </p>
-    </div>
+    </Notice>
   );
 }
 
@@ -474,17 +538,19 @@ function SummaryLine({ links, capped }: { links: TrackedLinkListItem[]; capped: 
   const firstTouch = links.reduce((sum, l) => sum + l.accounts.firstTouch, 0);
   return (
     <p className="text-sm text-ink-600">
-      <span className="font-semibold text-ink-900">{fmtNumber(active)}</span> active {active === 1 ? "link" : "links"} ·{" "}
-      <span className="font-semibold text-ink-900">{fmtNumber(clicks30)}</span> clicks in the last 30 days ·{" "}
-      <span className="font-semibold text-ink-900">
+      <span className="font-semibold tabular-nums text-ink-900">{fmtNumber(active)}</span> active{" "}
+      {active === 1 ? "link" : "links"} ·{" "}
+      <span className="font-semibold tabular-nums text-ink-900">{fmtNumber(clicks30)}</span> clicks in 30 days ·{" "}
+      <span className="font-semibold tabular-nums text-ink-900">
         {fmtNumber(firstTouch)}
         {capped ? "+" : ""}
       </span>{" "}
-      {firstTouch === 1 && !capped ? "account" : "accounts"} found us through a link first.
+      new {firstTouch === 1 && !capped ? "account" : "accounts"} found us through a link
     </p>
   );
 }
 
+/** A selectable filter/choice pill (not a button in the design-system sense). */
 function FilterChip({
   active,
   onClick,
@@ -499,13 +565,13 @@ function FilterChip({
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={
-        active
-          ? "inline-flex items-center gap-1 rounded-full bg-brand-600 px-3 py-1.5 text-xs font-medium text-white"
-          : "inline-flex items-center gap-1 rounded-full bg-white px-3 py-1.5 text-xs font-medium text-ink-600 ring-1 ring-ink-200 hover:ring-ink-300"
-      }
+      className={cn(
+        "inline-flex h-8 items-center gap-1 rounded-full px-3 text-xs font-medium transition-colors pointer-coarse:h-11",
+        "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-400",
+        active ? "bg-brand-600 text-white" : "bg-white text-ink-600 ring-1 ring-ink-200 hover:ring-ink-300",
+      )}
     >
-      {active && <Check className="size-3" />}
+      {active && <Check aria-hidden className="size-3" />}
       {children}
     </button>
   );
@@ -549,6 +615,7 @@ function HeaderWithHelp({ label, help }: { label: string; help: string }) {
 
 function LinkGroup({
   title,
+  showHeader,
   links,
   readOnly,
   onDetails,
@@ -557,6 +624,7 @@ function LinkGroup({
   onArchive,
 }: {
   title: string;
+  showHeader: boolean;
   links: TrackedLinkListItem[];
   readOnly: boolean;
   onDetails: (link: TrackedLinkListItem) => void;
@@ -572,32 +640,42 @@ function LinkGroup({
     { clicks30: 0, firstTouch: 0 },
   );
   return (
-    <section className="overflow-hidden rounded-2xl border border-ink-200 bg-white">
-      <header className="flex flex-wrap items-baseline justify-between gap-2 border-b border-ink-100 bg-ink-50/60 px-4 py-2.5">
-        <h3 className="text-sm font-semibold text-ink-900">
-          {title} <span className="font-normal text-ink-400">· {links.length} {links.length === 1 ? "link" : "links"}</span>
-        </h3>
-        <p className="text-xs text-ink-500">
-          {fmtNumber(totals.clicks30)} {totals.clicks30 === 1 ? "click" : "clicks"} (30 days) ·{" "}
-          {fmtNumber(totals.firstTouch)} new {totals.firstTouch === 1 ? "account" : "accounts"}
-        </p>
-      </header>
+    <section className="overflow-hidden rounded-2xl border border-ink-200 bg-white" aria-label={title}>
+      {showHeader && (
+        <header className="flex flex-wrap items-baseline justify-between gap-2 border-b border-ink-100 bg-ink-50/60 px-4 py-2.5">
+          <h3 className="text-sm font-semibold text-ink-900">
+            {title}{" "}
+            <span className="font-normal text-ink-400">
+              · {links.length} {links.length === 1 ? "link" : "links"}
+            </span>
+          </h3>
+          <p className="text-xs tabular-nums text-ink-500">
+            {fmtNumber(totals.clicks30)} {totals.clicks30 === 1 ? "click" : "clicks"} (30 days) ·{" "}
+            {fmtNumber(totals.firstTouch)} new {totals.firstTouch === 1 ? "account" : "accounts"}
+          </p>
+        </header>
+      )}
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
-            <tr className="whitespace-nowrap text-left text-2xs uppercase tracking-wide text-ink-400">
-              <th className="px-4 py-2 font-medium">Link</th>
-              <th className="px-3 py-2 text-right font-medium">
+            <tr className="whitespace-nowrap border-b border-ink-100 text-left text-xs text-ink-500">
+              <th scope="col" className="px-4 py-2 font-medium">
+                Link
+              </th>
+              <th scope="col" className="px-3 py-2 text-right font-medium">
                 <HeaderWithHelp label="Clicks 7d / 30d" help={METRIC_HELP.clicks} />
               </th>
-              <th className="px-3 py-2 text-right font-medium">
+              <th scope="col" className="px-3 py-2 text-right font-medium">
                 <HeaderWithHelp label="Started a book" help={METRIC_HELP.guestBooks} />
               </th>
-              <th className="px-3 py-2 text-right font-medium">
+              <th scope="col" className="px-3 py-2 text-right font-medium">
                 <HeaderWithHelp label="New accounts" help={METRIC_HELP.firstTouch} />
               </th>
-              <th className="px-3 py-2 text-right font-medium">
+              <th scope="col" className="px-3 py-2 text-right font-medium">
                 <HeaderWithHelp label="All accounts" help={METRIC_HELP.anyTouch} />
+              </th>
+              <th scope="col" className="px-3 py-2">
+                <span className="sr-only">Actions</span>
               </th>
             </tr>
           </thead>
@@ -620,6 +698,23 @@ function LinkGroup({
   );
 }
 
+/** Icon-only row action: same size, look and labelling everywhere on the page. */
+function RowAction({
+  label,
+  onClick,
+  children,
+}: {
+  label: string;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <Button variant="ghost" size="xs" className="px-2" onClick={onClick} aria-label={label} title={label}>
+      {children}
+    </Button>
+  );
+}
+
 function LinkRow({
   link,
   readOnly,
@@ -637,73 +732,56 @@ function LinkRow({
 }) {
   const archived = link.status === "archived";
   const [qrBusy, setQrBusy] = useState(false);
+  const downloadQr = async () => {
+    setQrBusy(true);
+    try {
+      await downloadTrackedLinkQr(link.slug, "png");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not create the QR code.");
+    } finally {
+      setQrBusy(false);
+    }
+  };
   return (
-    <tr className={archived ? "border-t border-ink-100 opacity-60" : "border-t border-ink-100"}>
+    // The whole row opens the details drawer; the name is the keyboard target.
+    <tr
+      onClick={onDetails}
+      className={cn(
+        "cursor-pointer border-t border-ink-100 transition-colors first:border-t-0 hover:bg-ink-50/60",
+        archived && "opacity-60",
+      )}
+    >
       <td className="px-4 py-2.5 align-top">
         <div className="flex flex-wrap items-center gap-1.5">
-          <button type="button" onClick={onDetails} className="text-left font-medium text-ink-900 hover:text-brand-700 hover:underline">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onDetails();
+            }}
+            className="rounded-md text-left font-medium text-ink-900 hover:text-brand-700 hover:underline focus-visible:outline-2 focus-visible:outline-brand-400"
+          >
             {link.label}
           </button>
-          <Badge tone="neutral">{LINK_USAGE_META[link.usage].title}</Badge>
-          {link.campaign && <Badge tone="brand">{link.campaign}</Badge>}
-          {archived && <Badge tone="danger">Archived</Badge>}
+          <Badge tone="neutral" className="px-2 py-0 text-xs">
+            {LINK_USAGE_META[link.usage].title}
+          </Badge>
+          {link.campaign && (
+            <Badge tone="brand" className="px-2 py-0 text-xs">
+              {link.campaign}
+            </Badge>
+          )}
+          {archived && <StatusBadge status="archived" label="Archived" />}
         </div>
-        <button
-          type="button"
-          onClick={() => void copyText(link.shortUrl)}
-          className="mt-0.5 inline-flex max-w-full items-center gap-1 break-all text-left font-mono text-xs text-ink-500 hover:text-brand-700"
-          title="Copy link"
-        >
-          {link.shortUrl.replace(/^https?:\/\//, "")}
-          <Copy className="size-3" />
-        </button>
-        <p className="mt-0.5 text-2xs text-ink-400">
+        <p className="mt-0.5 break-all font-mono text-xs text-ink-500">{bareUrl(link.shortUrl)}</p>
+        <p className="mt-0.5 text-xs text-ink-400">
           Leads to {link.destination} · last click {fmtRelative(link.clicks.lastClickAt || null)}
           {link.createdBy?.email ? ` · by ${link.createdBy.email}` : ""}
         </p>
-        <div className="-ml-1.5 mt-1 flex flex-wrap gap-0.5">
-          <IconButton label="Details: who clicks, coupon" onClick={onDetails}>
-            <BarChart3 className="size-4" />
-          </IconButton>
-          <IconButton label="Copy link" onClick={() => void copyText(link.shortUrl)}>
-            <Copy className="size-4" />
-          </IconButton>
-          <IconButton
-            label="Download QR code (PNG)"
-            onClick={async () => {
-              setQrBusy(true);
-              try {
-                await downloadTrackedLinkQr(link.slug, "png");
-              } catch (err) {
-                toast.error(err instanceof Error ? err.message : "Could not create the QR code.");
-              } finally {
-                setQrBusy(false);
-              }
-            }}
-          >
-            {qrBusy ? <Loader2 className="size-4 animate-spin" /> : <QrCode className="size-4" />}
-          </IconButton>
-          {!readOnly && (
-            <>
-              <IconButton label="Edit" onClick={onEdit}>
-                <Pencil className="size-4" />
-              </IconButton>
-              <IconButton label="Duplicate: new link with the same settings" onClick={onDuplicate}>
-                <CopyPlus className="size-4" />
-              </IconButton>
-              <IconButton
-                label={archived ? "Restore" : "Archive (keeps working, hidden from the list)"}
-                onClick={onArchive}
-              >
-                {archived ? <ArchiveRestore className="size-4" /> : <Archive className="size-4" />}
-              </IconButton>
-            </>
-          )}
-        </div>
       </td>
       <td className="whitespace-nowrap px-3 py-2.5 text-right align-top tabular-nums text-ink-700">
         {fmtNumber(clicksInLastDays(link.clicks.daily, 7))} / {fmtNumber(clicksInLastDays(link.clicks.daily, 30))}
-        <span className="block text-2xs text-ink-400">
+        <span className="block text-xs text-ink-400">
           {fmtNumber(clicksInLastDays(link.clicks.uniqueDaily ?? {}, 30))} visitors · {fmtNumber(link.clicks.clicks)} total
         </span>
       </td>
@@ -712,21 +790,31 @@ function LinkRow({
         {fmtNumber(link.accounts.firstTouch)}
       </td>
       <td className="px-3 py-2.5 text-right align-top tabular-nums text-ink-700">{fmtNumber(link.accounts.anyTouch)}</td>
+      {/* Actions don't open the drawer. */}
+      <td className="whitespace-nowrap px-2 py-1.5 text-right align-top" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-end gap-0.5">
+          <RowAction label="Copy link" onClick={() => void copyText(link.shortUrl)}>
+            <Copy aria-hidden className="size-4" />
+          </RowAction>
+          <RowAction label="Download QR code (PNG)" onClick={() => void downloadQr()}>
+            {qrBusy ? <Loader2 aria-hidden className="size-4 animate-spin" /> : <QrCode aria-hidden className="size-4" />}
+          </RowAction>
+          {!readOnly && (
+            <>
+              <RowAction label="Edit" onClick={onEdit}>
+                <Pencil aria-hidden className="size-4" />
+              </RowAction>
+              <RowAction label="Duplicate: new link with the same settings" onClick={onDuplicate}>
+                <CopyPlus aria-hidden className="size-4" />
+              </RowAction>
+              <RowAction label={archived ? "Restore" : "Archive (keeps working, hidden from the list)"} onClick={onArchive}>
+                {archived ? <ArchiveRestore aria-hidden className="size-4" /> : <Archive aria-hidden className="size-4" />}
+              </RowAction>
+            </>
+          )}
+        </div>
+      </td>
     </tr>
-  );
-}
-
-function IconButton({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      title={label}
-      aria-label={label}
-      className="rounded-lg p-1.5 text-ink-400 hover:bg-ink-100 hover:text-ink-800"
-    >
-      {children}
-    </button>
   );
 }
 
@@ -742,6 +830,11 @@ interface LinkDraft {
   slug: string;
 }
 
+/**
+ * Sectioned in the order a marketer thinks: what it's for → where it's posted
+ * and where it leads → what to call it → the rarely needed rest (team note,
+ * custom address, campaign parameters), folded with a count.
+ */
 function LinkDialog({
   state,
   siteUrl,
@@ -837,6 +930,9 @@ function LinkDialog({
   };
 
   const utm = draft.channel ? linkUtm({ slug, channel: draft.channel, campaign: draft.campaign || null }, channels) : null;
+  // The folded section says how many of its settings are in use.
+  const moreCount = (draft.note.trim() ? 1 : 0) + (!editing && draft.slug.trim() ? 1 : 0);
+  const slugError = slugProblem ?? (slugTaken ? "This address is already taken." : undefined);
 
   return (
     <Modal
@@ -855,131 +951,142 @@ function LinkDialog({
         </div>
       }
     >
-      <div className="space-y-5">
-        <div className="space-y-2">
-          <p className="text-sm font-medium text-ink-700">What is the link for?</p>
-          <div className="grid gap-2 sm:grid-cols-2">
-            {LINK_USAGES.map((usage) => (
-              <OptionCard
-                key={usage}
-                selected={draft.usage === usage}
-                onSelect={() =>
-                  setDraft((d) => ({
-                    ...d,
-                    usage,
-                    channel: d.channel || LINK_USAGE_META[usage].defaultChannel || "",
-                  }))
-                }
-                title={LINK_USAGE_META[usage].title}
-                description={LINK_USAGE_META[usage].description}
+      <div className="space-y-6">
+        <FormStack>
+          <FormSection title="1. What is the link for?">
+            <div className="grid gap-2 sm:grid-cols-2">
+              {LINK_USAGES.map((usage) => (
+                <OptionCard
+                  key={usage}
+                  selected={draft.usage === usage}
+                  onSelect={() =>
+                    setDraft((d) => ({
+                      ...d,
+                      usage,
+                      channel: d.channel || LINK_USAGE_META[usage].defaultChannel || "",
+                    }))
+                  }
+                  title={LINK_USAGE_META[usage].title}
+                  description={LINK_USAGE_META[usage].description}
+                />
+              ))}
+            </div>
+          </FormSection>
+
+          <FormSection title="2. Where is it posted, and where does it lead?">
+            <Field label="Posted on" required htmlFor="link-channel">
+              <Select
+                id="link-channel"
+                value={draft.channel}
+                onChange={(e) => set("channel", e.target.value as LinkChannelId)}
+                options={[
+                  { value: "", label: "Choose a channel…", disabled: true },
+                  ...allLinkChannels(channels).map((c) => ({ value: c.id, label: c.label })),
+                ]}
               />
-            ))}
-          </div>
-        </div>
+            </Field>
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Where will it be posted?" required htmlFor="link-channel">
-            <Select
-              id="link-channel"
-              value={draft.channel}
-              onChange={(e) => set("channel", e.target.value as LinkChannelId)}
-              options={[
-                { value: "", label: "Choose a channel…", disabled: true },
-                ...allLinkChannels(channels).map((c) => ({ value: c.id, label: c.label })),
-              ]}
-            />
-          </Field>
-          <Field
-            label="Name"
-            required
-            htmlFor="link-label"
-            hint="Only you and your team see this. Pick something you'll still understand in three months."
-          >
-            <Input
-              id="link-label"
-              value={draft.label}
-              onChange={(e) => set("label", e.target.value)}
-              placeholder={usageMeta.labelPlaceholder}
-              maxLength={120}
-            />
-          </Field>
-        </div>
+            {existingBio && (
+              <Notice
+                tone="warning"
+                title={`There's already a ${linkChannel(existingBio.channel, channels).label} bio link`}
+                action={
+                  <Button size="xs" variant="secondary" onClick={() => void copyText(existingBio.shortUrl)}>
+                    Copy existing
+                  </Button>
+                }
+              >
+                “{existingBio.label}” ({bareUrl(existingBio.shortUrl)}). A profile only has room for one link, so you
+                usually want to reuse it and change where it leads. Creating a second one is fine if you&apos;re
+                replacing it.
+              </Notice>
+            )}
 
-        {existingBio && (
-          <Callout
-            tone="warning"
-            title={`There's already a ${linkChannel(existingBio.channel, channels).label} bio link`}
-            action={
-              <Button size="sm" variant="secondary" onClick={() => void copyText(existingBio.shortUrl)}>
-                Copy existing
-              </Button>
-            }
-          >
-            “{existingBio.label}” ({existingBio.shortUrl.replace(/^https?:\/\//, "")}). A profile only has room for one
-            link, so you usually want to reuse it and change where it leads. Creating a second one is fine if you're
-            replacing it.
-          </Callout>
-        )}
-
-        <Field
-          label="Campaign (optional)"
-          htmlFor="link-campaign"
-          hint="Groups links across channels, e.g. everything for “Christmas 2026”. Pick an existing one or type a new name."
-        >
-          <Input
-            id="link-campaign"
-            list="link-campaigns"
-            value={draft.campaign}
-            onChange={(e) => set("campaign", e.target.value)}
-            placeholder="e.g. Christmas 2026"
-            maxLength={60}
-          />
-          <datalist id="link-campaigns">
-            {campaigns.map((c) => (
-              <option key={c} value={c} />
-            ))}
-          </datalist>
-        </Field>
-
-        <Field
-          label="Where should people land?"
-          htmlFor="link-destination"
-          hint="A page on our own site. You can change this later, even after the link is posted."
-          error={destination.ok ? undefined : destination.problem}
-        >
-          <div className="mb-2 flex flex-wrap gap-1.5">
-            {destinations.map((d) => (
-              <FilterChip key={d.path} active={draft.destination === d.path} onClick={() => set("destination", d.path)}>
-                {d.label}
-              </FilterChip>
-            ))}
-          </div>
-          <Input
-            id="link-destination"
-            value={draft.destination}
-            onChange={(e) => set("destination", e.target.value)}
-            placeholder="/pricing"
-          />
-        </Field>
-
-        <Field label="Note for the team (optional)" htmlFor="link-note">
-          <Textarea
-            id="link-note"
-            value={draft.note}
-            onChange={(e) => set("note", e.target.value)}
-            rows={2}
-            maxLength={500}
-            placeholder="e.g. Posted by Anna on 12 Dec, includes a 10% code"
-          />
-        </Field>
-
-        {!editing && (
-          <Disclosure label="Advanced: choose the address yourself">
             <Field
-              label="Address"
+              label="Lands on"
+              htmlFor="link-destination"
+              tip="A page on our own site. You can change this later, even after the link is posted."
+              error={destination.ok ? undefined : destination.problem}
+            >
+              <div>
+                <div className="mb-2 flex flex-wrap gap-1.5" role="group" aria-label="Common destinations">
+                  {destinations.map((d) => (
+                    <FilterChip key={d.path} active={draft.destination === d.path} onClick={() => set("destination", d.path)}>
+                      {d.label}
+                    </FilterChip>
+                  ))}
+                </div>
+                <Input
+                  id="link-destination"
+                  value={draft.destination}
+                  onChange={(e) => set("destination", e.target.value)}
+                  placeholder="/pricing"
+                />
+              </div>
+            </Field>
+          </FormSection>
+
+          <FormSection title="3. Name it">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field
+                label="Name"
+                required
+                htmlFor="link-label"
+                tip="Only you and your team see this. Pick something you'll still understand in three months."
+              >
+                <Input
+                  id="link-label"
+                  value={draft.label}
+                  onChange={(e) => set("label", e.target.value)}
+                  placeholder={usageMeta.labelPlaceholder}
+                  maxLength={120}
+                />
+              </Field>
+              <Field
+                label="Campaign (optional)"
+                htmlFor="link-campaign"
+                tip="Groups links across channels, e.g. everything for “Christmas 2026”. Pick an existing one or type a new name."
+              >
+                <Input
+                  id="link-campaign"
+                  list="link-campaigns"
+                  value={draft.campaign}
+                  onChange={(e) => set("campaign", e.target.value)}
+                  placeholder="e.g. Christmas 2026"
+                  maxLength={60}
+                />
+              </Field>
+            </div>
+            <datalist id="link-campaigns">
+              {campaigns.map((c) => (
+                <option key={c} value={c} />
+              ))}
+            </datalist>
+          </FormSection>
+        </FormStack>
+
+        <MoreOptions
+          activeCount={moreCount}
+          defaultOpen={!!slugError}
+          description={editing ? "Note for the team" : "Note for the team, your own address, campaign parameters"}
+        >
+          <Field label="Note for the team" htmlFor="link-note">
+            <Textarea
+              id="link-note"
+              value={draft.note}
+              onChange={(e) => set("note", e.target.value)}
+              rows={2}
+              maxLength={500}
+              placeholder="e.g. Posted by Anna on 12 Dec, includes a 10% code"
+            />
+          </Field>
+          {!editing && (
+            <Field
+              label="Choose the address yourself"
               htmlFor="link-slug"
-              hint="Leave empty to use the suggestion. Useful when people have to type or say it, e.g. in a podcast."
-              error={slugProblem ?? (slugTaken ? "This address is already taken." : undefined)}
+              hint="Leave empty to use the suggestion."
+              tip="Useful when people have to type or say it, e.g. in a podcast."
+              error={slugError}
             >
               <div className="flex items-center gap-1 text-sm">
                 <span className="shrink-0 font-mono text-ink-400">/go/</span>
@@ -992,27 +1099,29 @@ function LinkDialog({
                 />
               </div>
             </Field>
-            {utm && (
-              <p className="text-2xs leading-relaxed text-ink-500">
-                The link sets these campaign parameters automatically, so other analytics tools see the visit too:{" "}
-                <code>utm_source={utm.utm_source}</code>, <code>utm_medium={utm.utm_medium}</code>
-                {utm.utm_campaign ? (
-                  <>
-                    , <code>utm_campaign={utm.utm_campaign}</code>
-                  </>
-                ) : null}
-                , <code>utm_content={utm.utm_content}</code>.
-              </p>
-            )}
-          </Disclosure>
-        )}
+          )}
+          {!editing && utm && (
+            <p className="text-xs leading-relaxed text-ink-500">
+              The link sets these campaign parameters automatically, so other analytics tools see the visit too:{" "}
+              <code>utm_source={utm.utm_source}</code>, <code>utm_medium={utm.utm_medium}</code>
+              {utm.utm_campaign ? (
+                <>
+                  , <code>utm_campaign={utm.utm_campaign}</code>
+                </>
+              ) : null}
+              , <code>utm_content={utm.utm_content}</code>.
+            </p>
+          )}
+        </MoreOptions>
 
+        {/* What the result will be, in one glance. */}
         {draft.channel && slug && destination.ok && (
-          <div className="rounded-2xl bg-ink-50 p-3 text-xs leading-relaxed text-ink-600 ring-1 ring-ink-100">
-            <p className="font-mono text-sm text-ink-900">{linkShortUrl(siteUrl, slug).replace(/^https?:\/\//, "")}</p>
-            <p className="mt-1">
-              People who open it land on <span className="font-medium text-ink-800">{destination.path}</span> and are
-              counted under <span className="font-medium text-ink-800">{channel?.label}</span>
+          <div className="rounded-2xl bg-ink-50 p-3 text-sm leading-relaxed text-ink-600 ring-1 ring-ink-100">
+            <p className="text-xs font-medium text-ink-500">Your link</p>
+            <p className="font-mono text-sm text-ink-900">{bareUrl(linkShortUrl(siteUrl, slug))}</p>
+            <p className="mt-1 text-xs">
+              Opens <span className="font-medium text-ink-800">{destination.path}</span>, counted under{" "}
+              <span className="font-medium text-ink-800">{channel?.label}</span>
               {draft.campaign.trim() ? (
                 <>
                   {" "}
@@ -1022,9 +1131,9 @@ function LinkDialog({
               .
             </p>
             {!editing && (
-              <p className="mt-1 text-ink-500">
-                {customSlug ? "" : "Suggested address. If it's taken, a number is added. "}The address can't be changed
-                after saving, so links you've posted never break.
+              <p className="mt-1 text-xs text-ink-500">
+                {customSlug ? "" : "Suggested address. If it's taken, a number is added. "}The address can&apos;t be
+                changed after saving, so links you&apos;ve posted never break.
               </p>
             )}
           </div>
@@ -1033,9 +1142,9 @@ function LinkDialog({
         {editing && <LinkCouponSection slug={editing.slug} readOnly={false} />}
 
         {problem && (
-          <Callout tone="danger" title="Couldn't save">
+          <Notice tone="danger" title="Couldn't save">
             {problem}
-          </Callout>
+          </Notice>
         )}
       </div>
     </Modal>
@@ -1088,25 +1197,23 @@ function CreatedDialog({
       <div className="space-y-4">
         <div className="flex items-center gap-2 rounded-2xl bg-ink-50 p-3 ring-1 ring-ink-100">
           <p className="min-w-0 flex-1 truncate font-mono text-sm text-ink-900">{shortUrl}</p>
-          <Button size="sm" leftIcon={<Copy className="size-4" />} onClick={() => void copyText(shortUrl)}>
+          <Button size="sm" variant="secondary" leftIcon={<Copy className="size-4" />} onClick={() => void copyText(shortUrl)}>
             Copy
           </Button>
         </div>
 
-        <Callout tone="brand" title={`Where to put it on ${channel.label}`}>
-          {channel.whereToPaste}
-        </Callout>
+        <Notice title={`Where to put it on ${channel.label}`}>{channel.whereToPaste}</Notice>
 
         {showQr ? (
           <div className="flex flex-wrap items-center gap-4">
-            <div className="flex size-36 items-center justify-center rounded-xl bg-white ring-1 ring-ink-200">
+            <div className="flex size-36 items-center justify-center rounded-2xl bg-white ring-1 ring-ink-200">
               {qrUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={qrUrl} alt={`QR code for ${shortUrl}`} className="size-32" />
               ) : qrProblem ? (
-                <p className="p-2 text-center text-2xs text-danger-600">{qrProblem}</p>
+                <p className="p-2 text-center text-xs text-danger-600">{qrProblem}</p>
               ) : (
-                <Loader2 className="size-5 animate-spin text-ink-400" />
+                <Loader2 aria-hidden className="size-5 animate-spin text-ink-400" />
               )}
             </div>
             <div className="space-y-2">
@@ -1122,20 +1229,16 @@ function CreatedDialog({
             </div>
           </div>
         ) : (
-          <button
-            type="button"
-            onClick={() => void download("png")}
-            className="inline-flex items-center gap-1.5 text-xs text-ink-500 hover:text-ink-800"
-          >
-            <QrCode className="size-3.5" /> Need it as a QR code too? Download PNG
-          </button>
+          <Button variant="ghost" size="xs" leftIcon={<QrCode className="size-3.5" />} onClick={() => void download("png")}>
+            Need it as a QR code too? Download PNG
+          </Button>
         )}
 
         <LinkCouponSection slug={link.slug} readOnly={readOnly} />
 
         <p className="text-xs leading-relaxed text-ink-500">
           Clicks show up in the list right away. Sign-ups are added when people create an account, which can be days
-          after their first click; they're still credited to this link.
+          after their first click; they&apos;re still credited to this link.
         </p>
       </div>
     </Modal>
