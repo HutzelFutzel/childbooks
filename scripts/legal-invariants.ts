@@ -38,6 +38,15 @@ import {
   withdrawalEligibility,
   type WithdrawalCandidate,
 } from "../books-frontend/src/core/config/consumerLaw";
+import {
+  LEGAL_FACTS,
+  checkLegalPlaceholders,
+  fillLegalPlaceholders,
+  findLegalPlaceholders,
+  imprintTemplate,
+  missingLegalFacts,
+  normalizeLegalFacts,
+} from "../books-frontend/src/core/config/legalFacts";
 import en from "../books-frontend/messages/en.json";
 import de from "../books-frontend/messages/de.json";
 
@@ -247,6 +256,50 @@ for (const [name, cat] of [["en", en], ["de", de]] as const) {
 check("de order button says 'zahlungspflichtig bestellen'", /zahlungspflichtig bestellen/i.test(de.checkout.legal.buyNow));
 check("de cancellation link says 'Verträge hier kündigen'", de.contracts.footerLink === "Verträge hier kündigen");
 check("de submit says 'Jetzt kündigen'", de.contracts.submitCancel === "Jetzt kündigen");
+
+// ---- Business details (single source of truth for texts) ------------------
+
+const facts = normalizeLegalFacts({
+  "business.legalForm": "soleTrader",
+  "business.name": "Max *Muster*",
+  "address.street": "Musterstraße 1",
+  "address.postalCode": "10115",
+  "address.city": "Berlin",
+  "address.country": "Deutschland",
+  "contact.email": "legal@example.com",
+  "content.responsible": "Max Muster",
+  "not.a.fact": "x",
+  "contact.phone": "   ",
+});
+check("unknown fact keys are dropped", !("not.a.fact" in facts));
+check("blank facts are dropped", !("contact.phone" in facts));
+check("old configs without facts get none", Object.keys(normalizeLegalConfig({ links: [] }).facts).length === 0);
+check("facts survive the config round trip", normalizeLegalConfig({ facts }).facts["contact.email"] === "legal@example.com");
+check("a complete sole trader misses nothing", missingLegalFacts(facts).length === 0, missingLegalFacts(facts).map((f) => f.key).join());
+check(
+  "a GmbH needs a managing director and a register entry",
+  ["business.representative", "register.court", "register.number"].every((k) =>
+    missingLegalFacts({ ...facts, "business.legalForm": "gmbh" }).some((f) => f.key === k),
+  ),
+);
+check("markdown values are escaped", fillLegalPlaceholders("{{business.name}}", "markdown", facts) === "Max \\*Muster\\*");
+check("html values are escaped", fillLegalPlaceholders("{{business.name}}", "html", { ...facts, "business.name": "<b>A&B</b>" }) === "&lt;b&gt;A&amp;B&lt;/b&gt;");
+check(
+  "the full address breaks lines",
+  fillLegalPlaceholders("{{address.full}}", "markdown", facts) === "Musterstraße 1  \n10115 Berlin  \nDeutschland",
+);
+check("spaces inside braces are allowed", fillLegalPlaceholders("{{ contact.email }}", "markdown", facts) === "legal@example.com");
+check("empty placeholders render nothing publicly", fillLegalPlaceholders("a{{contact.phone}}b", "markdown", facts) === "ab");
+const check1 = checkLegalPlaceholders("{{contact.emial}} {{contact.phone}} {{contact.email}}", facts);
+check("typos and empty facts are reported", check1.unknown.join() === "contact.emial" && check1.empty.join() === "contact.phone");
+for (const loc of ["de", "en"]) {
+  const tpl = imprintTemplate(loc, facts);
+  const used = findLegalPlaceholders(tpl);
+  check(`${loc} imprint template uses only known facts`, checkLegalPlaceholders(tpl, facts).unknown.length === 0);
+  check(`${loc} imprint template names the email and address`, used.includes("contact.email") && used.includes("address.full"));
+  check(`${loc} imprint template has no register for a sole trader`, !used.includes("register.court"));
+}
+check("every fact key is dotted and unique", new Set(LEGAL_FACTS.map((f) => f.key)).size === LEGAL_FACTS.length && LEGAL_FACTS.every((f) => /^[a-z]+\.[a-zA-Z]+$/.test(f.key)));
 
 // ---- Report -----------------------------------------------------------------
 
