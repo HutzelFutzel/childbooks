@@ -11,6 +11,7 @@ import { getFirestore } from "firebase-admin/firestore";
 import { getStripe } from "../stripeClient";
 import { ensureAdmin } from "../storage";
 import type { AdminPaymentRecord } from "../payments";
+import { InvoiceError } from "./errors";
 import {
   invoiceLanguageFor,
   type InvoiceSettings,
@@ -296,11 +297,28 @@ async function percentageOf(tax: Stripe.InvoiceLineItem.Tax): Promise<number | n
     const known = taxRatePercent.get(id);
     if (known != null) return known;
   }
-  // Fall back to what was actually charged on what.
-  if (tax.taxable_amount && tax.taxable_amount !== 0) {
-    return Math.round((tax.amount / tax.taxable_amount) * 10000) / 100;
-  }
+  // Fall back to what was actually charged on what: the simplest rate that
+  // explains the (rounded) tax on this base, e.g. 160 on 839 is 19%, not 19.07%.
+  if (tax.taxable_amount && tax.taxable_amount !== 0) return rateFromAmounts(tax.amount, tax.taxable_amount);
   return null;
+}
+
+/** The rate with the fewest decimals that, rounded to minor units, gives `taxMinor` on `baseMinor`. */
+export function rateFromAmounts(taxMinor: number, baseMinor: number): number {
+  const base = Math.abs(baseMinor);
+  const tax = Math.abs(taxMinor);
+  if (tax === 0) return 0;
+  // Tax added on top is rounded from the net; tax included in a price is
+  // rounded from the gross (net + tax). Any rate either way could produce is a fit.
+  const gross = base + tax;
+  const fromGross = (t: number) => (100 * (t / gross)) / (1 - t / gross);
+  const low = Math.min(((tax - 0.5) / base) * 100, fromGross(tax - 0.5));
+  const high = Math.max(((tax + 0.5) / base) * 100, fromGross(tax + 0.5));
+  for (const step of [1, 0.1, 0.01]) {
+    const candidate = Math.ceil(low / step - 1e-9) * step;
+    if (candidate <= high + 1e-9) return Math.round(candidate * 100) / 100;
+  }
+  return Math.round((tax / base) * 10000) / 100;
 }
 
 /**
@@ -324,43 +342,69 @@ export async function buildMembershipInvoiceDraft(
   const country = (invoice.customer_address?.country ?? "").toUpperCase();
   const language = invoiceLanguageFor(settings, country || null);
   const currency = (invoice.currency ?? record.currency).toUpperCase();
-  const reasons: (string | null)[] = [];
   const period = (start: number, end: number) =>
     `${formatInvoiceDate(isoDateIn(settings.timeZone, start * 1000), language)} – ${formatInvoiceDate(
       isoDateIn(settings.timeZone, end * 1000),
       language,
     )}`;
 
-  const lines: InvoiceLine[] = [];
-  let periodStart: number | null = null;
-  for (const item of lineItems) {
-    const taxes = item.taxes ?? [];
-    for (const t of taxes) reasons.push(t.taxability_reason);
-    const discount = (item.discount_amounts ?? []).reduce((sum, d) => sum + d.amount, 0);
-    const taxMinor = taxes.reduce((sum, t) => sum + t.amount, 0);
-    const inclusive = taxes.some((t) => t.tax_behavior === "inclusive");
-    const totalMinor = inclusive ? item.amount - discount : item.amount - discount + taxMinor;
-    const charged = taxes.filter((t) => t.amount !== 0 || t.taxability_reason !== "not_collecting");
-    const rates = await Promise.all(charged.map(async (t) => ({ amount: t.amount, rate: { percentage: (await percentageOf(t)) ?? 0 } })));
-    if (item.period?.start && (periodStart === null || item.period.start < periodStart)) periodStart = item.period.start;
-    lines.push(
-      lineFrom({
-        description: item.description ?? record.description,
-        detail: item.period?.start && item.period?.end ? period(item.period.start, item.period.end) : "",
-        quantity: item.quantity ?? 1,
-        totalMinor,
-        taxMinor,
-        taxes: rates,
-      }),
-    );
-  }
+  // Two readings of a Stripe line, and the one that adds up to what Stripe
+  // charged wins:
+  //   - "taxable": net = the amount Stripe calculated the tax on, gross = net + tax.
+  //   - "amount":  the line amount after discounts, tax added on top when exclusive.
+  // An invoice that doesn't add up to the charge is refused, never issued.
+  const build = async (mode: "taxable" | "amount") => {
+    const out: InvoiceLine[] = [];
+    for (const item of lineItems) {
+      const taxes = item.taxes ?? [];
+      const discount = (item.discount_amounts ?? []).reduce((sum, d) => sum + d.amount, 0);
+      const taxMinor = taxes.reduce((sum, t) => sum + t.amount, 0);
+      const inclusive = taxes.some((t) => t.tax_behavior === "inclusive");
+      // Several taxes on one line (state + county) are each on the same base.
+      const taxable = taxes.find((t) => typeof t.taxable_amount === "number")?.taxable_amount;
+      const totalMinor =
+        mode === "taxable" && typeof taxable === "number"
+          ? taxable + taxMinor
+          : inclusive
+            ? item.amount - discount
+            : item.amount - discount + taxMinor;
+      const charged = taxes.filter((t) => t.amount !== 0 || t.taxability_reason !== "not_collecting");
+      const rates = await Promise.all(
+        charged.map(async (t) => ({ amount: t.amount, rate: { percentage: (await percentageOf(t)) ?? 0 } })),
+      );
+      out.push(
+        lineFrom({
+          description: item.description ?? record.description,
+          detail: item.period?.start && item.period?.end ? period(item.period.start, item.period.end) : "",
+          quantity: item.quantity ?? 1,
+          totalMinor,
+          taxMinor,
+          taxes: rates,
+        }),
+      );
+    }
+    return out;
+  };
 
-  const totals = sumTotals(lines);
-  if (totals.grossMinor !== invoice.total) {
-    // Every amount above is Stripe's own; a difference is logged, not "fixed",
-    // because an invoice must show what was actually charged.
-    console.error("[invoices] membership line total differs from the Stripe invoice total", record.id, totals.grossMinor, invoice.total);
+  let lines = await build("taxable");
+  if (sumTotals(lines).grossMinor !== invoice.total) {
+    const byAmount = await build("amount");
+    if (sumTotals(byAmount).grossMinor !== invoice.total) {
+      console.error("[invoices] membership lines don't add up to the Stripe invoice", record.id, invoice.total);
+      throw new InvoiceError(
+        `The lines of Stripe invoice ${record.id} don't add up to what was charged (${invoice.total}); not invoiced. Check the invoice in Stripe.`,
+        422,
+      );
+    }
+    lines = byAmount;
   }
+  if (lineItems.length === 0) throw new InvoiceError(`Stripe invoice ${record.id} has no lines; not invoiced.`, 422);
+  const totals = sumTotals(lines);
+  const reasons: (string | null)[] = lineItems.flatMap((item) => (item.taxes ?? []).map((t) => t.taxability_reason));
+  const periodStart = lineItems.reduce<number | null>(
+    (min, item) => (item.period?.start && (min === null || item.period.start < min) ? item.period.start : min),
+    null,
+  );
 
   let charge: Stripe.Charge | null = null;
   if (record.stripePaymentIntentId) {

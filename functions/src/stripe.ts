@@ -5275,6 +5275,9 @@ async function grantSubscriptionSparks(invoice: Stripe.Invoice): Promise<void> {
       });
       return;
     }
+    // First, and on its own: a failure in the grant or the bookkeeping below
+    // must not cost the member their invoice (it never throws).
+    await registerMembershipPayment(invoice, target);
     const { uid, plan, interval, subscription } = target;
     const subMeta = subscription.metadata;
     const monthly = plan.grant.monthlySparks;
@@ -5387,8 +5390,6 @@ async function grantSubscriptionSparks(invoice: Stripe.Invoice): Promise<void> {
         await finalizeCampaignDiscounts(invoice.id, toMajor(invoice.subtotal ?? 0, currency));
       }
     }
-
-    await registerMembershipPayment(invoice, target);
   } catch (err) {
     console.error("[stripe] subscription invoice processing failed", invoice.id, err);
     await raiseAlert({
@@ -5419,6 +5420,15 @@ async function registerMembershipPayment(
   if (!invoice.id || (invoice.total ?? 0) <= 0) return;
   try {
     const { uid, plan, interval, subscription } = target;
+    const paymentIntentId = await invoicePaymentIntentId(invoice.id);
+    // A refund can be processed before this (webhooks arrive in any order):
+    // read what has been refunded so far, so it isn't lost.
+    let refundedMinor = 0;
+    if (paymentIntentId) {
+      const pi = await getStripe().paymentIntents.retrieve(paymentIntentId, { expand: ["latest_charge"] });
+      const charge = pi.latest_charge && typeof pi.latest_charge === "object" ? pi.latest_charge : null;
+      refundedMinor = charge?.amount_refunded ?? 0;
+    }
     const intervalLabel = interval === "year" ? "yearly" : interval === "month" ? "monthly" : "";
     await recordMembershipInvoice({
       id: invoice.id,
@@ -5431,14 +5441,16 @@ async function registerMembershipPayment(
       totalMinor: invoice.total,
       description: [`${plan.presentation.name || "Membership"} membership`, intervalLabel].filter(Boolean).join(" · "),
       paidAt: (invoice.status_transitions?.paid_at ?? invoice.created) * 1000,
-      stripePaymentIntentId: await invoicePaymentIntentId(invoice.id),
+      stripePaymentIntentId: paymentIntentId,
+      refundedMinor,
     });
     const hasVatId = (invoice.customer_tax_ids ?? []).length > 0;
     if (await shouldIssueAtPayment("subscription", hasVatId)) {
       await issueInvoiceForMembership(invoice.id, { by: "webhook" });
     }
   } catch (err) {
-    console.warn("[invoices] membership invoice not registered; it is issued on first download or from the admin", invoice.id, err);
+    // The hourly reconciler registers it on its next run.
+    console.warn("[invoices] membership payment not registered yet", invoice.id, err);
   }
 }
 
@@ -5502,6 +5514,11 @@ export async function reconcileSubscriptionGrants(): Promise<{ checked: number; 
         // Re-raises the (deduped) critical alert; nothing can be granted until a human fixes it.
         await grantSubscriptionSparks(invoice);
         continue;
+      }
+      // Its invoice record, independent of the Sparks: a missed or failed
+      // registration is caught up here (idempotent).
+      if ((invoice.total ?? 0) > 0 && !(await getMembershipInvoice(invoice.id))) {
+        await registerMembershipPayment(invoice, target);
       }
       const ledgerId = subscriptionGrantLedgerId(target, invoice.id);
       if (!ledgerId || (await hasLedgerEntry(target.uid, ledgerId))) continue;

@@ -54,6 +54,7 @@ import {
   type MembershipInvoiceRecord,
 } from "./build";
 import { loadLogoPng, renderInvoicePdf } from "./render";
+import { InvoiceError } from "./errors";
 
 const SETTINGS_DOC = "adminSettings/invoices";
 const COUNTERS = "invoiceCounters";
@@ -65,15 +66,7 @@ function db() {
   return getFirestore();
 }
 
-/** Thrown for anything the admin or customer should see as a plain message. */
-export class InvoiceError extends Error {
-  constructor(
-    message: string,
-    readonly status = 400,
-  ) {
-    super(message);
-  }
-}
+export { InvoiceError };
 
 // ---- Settings ----------------------------------------------------------------
 
@@ -269,15 +262,18 @@ export async function getMembershipInvoice(id: string): Promise<MembershipInvoic
  * are kept.
  */
 export async function recordMembershipInvoice(
-  record: Omit<MembershipInvoiceRecord, "refundedMinor" | "status" | "invoiceNumber" | "creditNoteNumbers">,
+  record: Omit<MembershipInvoiceRecord, "status" | "invoiceNumber" | "creditNoteNumbers">,
 ): Promise<void> {
   const ref = db().doc(`${MEMBERSHIP_INVOICES}/${record.id}`);
   await db().runTransaction(async (tx) => {
     const snap = await tx.get(ref);
+    // Refunds only grow: keep the larger of what's recorded and what Stripe says now.
+    const refundedMinor = Math.max(record.refundedMinor, (snap.get("refundedMinor") as number | undefined) ?? 0);
     const base = {
       ...record,
+      refundedMinor,
+      status: refundedMinor <= 0 ? "paid" : refundedMinor >= record.totalMinor ? "refunded" : "partially_refunded",
       createdAt: new Date(record.paidAt),
-      ...(snap.exists ? {} : { refundedMinor: 0, status: "paid" }),
     };
     for (const path of membershipSubject(record).paths) tx.set(db().doc(path), base, { merge: true });
   });
@@ -375,6 +371,8 @@ async function commitDocument(
   subject: InvoiceSubject,
   by: string,
   related: StoredInvoice | null,
+  /** Credit notes: what the invoice may be credited in total once this one is issued. */
+  creditCapMinor?: number,
 ): Promise<StoredInvoice> {
   const original = related;
   const at = Date.now();
@@ -393,6 +391,12 @@ async function commitDocument(
     if (original) {
       const snap = await tx.get(db().doc(`${INVOICES}/${original.number}`));
       originalLive = snap.exists ? toStored(snap.data() as Record<string, unknown>) : null;
+    }
+    // Two refunds handled at once must not credit more than the invoice: checked
+    // against the invoice as it is inside this transaction, not as it was read.
+    const cap = Math.min(originalLive?.totals.grossMinor ?? 0, creditCapMinor ?? Number.POSITIVE_INFINITY);
+    if (type === "creditNote" && originalLive && originalLive.creditedMinor - draft.totals.grossMinor > cap) {
+      throw new InvoiceError(`${originalLive.number} would be credited more than ${cap === originalLive.totals.grossMinor ? "its total" : "was refunded"}.`, 409);
     }
     const drawn = await drawNumber(tx, type, settings, at);
     const doc: StoredInvoice = {
@@ -431,7 +435,13 @@ async function commitDocument(
 /** Issue a credit note against an invoice: the whole remaining amount, or `amountMinor` of it. */
 export async function issueCreditNote(
   invoiceNumber: string,
-  opts: { amountMinor?: number; reason: string; by: string },
+  opts: {
+    amountMinor?: number;
+    reason: string;
+    by: string;
+    /** Refused (409) if the invoice would then be credited more than this in total: what was refunded. */
+    creditCapMinor?: number;
+  },
 ): Promise<StoredInvoice> {
   const settings = await getInvoiceSettings();
   const original = await getInvoice(invoiceNumber);
@@ -458,7 +468,7 @@ export async function issueCreditNote(
     supplyDate: original.supplyDate,
     refs: { ...original.refs, correctsNumber: original.number, reason: opts.reason.slice(0, 300) },
   };
-  const stored = await commitDocument(draft, "creditNote", settings, subject, opts.by, original);
+  const stored = await commitDocument(draft, "creditNote", settings, subject, opts.by, original, opts.creditCapMinor);
   await ensurePdf(stored).catch((err) => console.warn("[invoices] credit note PDF failed; will retry", err));
   return stored;
 }
@@ -489,14 +499,37 @@ function stripStored(s: StoredInvoice): InvoiceDraft {
 export async function reconcileRefundCredit(paymentId: string, by: string): Promise<StoredInvoice | null> {
   const payment = await getAdminPayment(paymentId);
   if (!payment?.invoiceNumber) return null;
-  const invoice = await getInvoice(payment.invoiceNumber);
-  if (!invoice) return null;
-  const refundedMinor = Math.round(payment.refundedAmount * 10 ** minorDigits(invoice.currency));
-  const owed = Math.min(refundedMinor, invoice.totals.grossMinor) - invoice.creditedMinor;
-  if (owed <= 0) return null;
-  const settings = await getInvoiceSettings();
-  const reason = settings.texts[invoice.language]?.labels.refund ?? "Refund";
-  return issueCreditNote(invoice.number, { amountMinor: owed, reason, by });
+  const invoiceNumber = payment.invoiceNumber;
+  return creditUpTo(invoiceNumber, (invoice) => Math.round(payment.refundedAmount * 10 ** minorDigits(invoice.currency)), by);
+}
+
+/**
+ * Credit an invoice until its credit notes add up to `refundedMinor` (capped at
+ * its total). Two refunds handled at once can collide: the loser's credit note
+ * is refused inside the transaction (it would over-credit) and is worked out
+ * again from the invoice as it now stands, so nothing is credited twice and
+ * nothing is left out.
+ */
+async function creditUpTo(
+  invoiceNumber: string,
+  refundedMinor: (invoice: StoredInvoice) => number,
+  by: string,
+): Promise<StoredInvoice | null> {
+  for (let attempt = 0; ; attempt++) {
+    const invoice = await getInvoice(invoiceNumber);
+    if (!invoice) return null;
+    const target = Math.min(refundedMinor(invoice), invoice.totals.grossMinor);
+    const owed = target - invoice.creditedMinor;
+    if (owed <= 0) return null;
+    const settings = await getInvoiceSettings();
+    const reason = settings.texts[invoice.language]?.labels.refund ?? "Refund";
+    try {
+      return await issueCreditNote(invoice.number, { amountMinor: owed, reason, by, creditCapMinor: target });
+    } catch (err) {
+      if (attempt < 3 && err instanceof InvoiceError && err.status === 409) continue;
+      throw err;
+    }
+  }
 }
 
 /**
@@ -514,23 +547,20 @@ export async function reconcileMembershipRefundCredit(
 ): Promise<StoredInvoice | null> {
   const record = await getMembershipInvoice(stripeInvoiceId);
   if (!record) return null;
-  if (refundedMinor > record.refundedMinor) {
+  // Refunds only grow; two events handled at once must not set it back.
+  await db().runTransaction(async (tx) => {
+    const snap = await tx.get(db().doc(`${MEMBERSHIP_INVOICES}/${stripeInvoiceId}`));
+    const current = (snap.get("refundedMinor") as number | undefined) ?? 0;
+    if (refundedMinor <= current) return;
     const patch = {
       refundedMinor,
       status: refundedMinor >= record.totalMinor ? "refunded" : "partially_refunded",
     };
-    const batch = db().batch();
-    for (const path of membershipSubject(record).paths) batch.set(db().doc(path), patch, { merge: true });
-    await batch.commit();
-  }
+    for (const path of membershipSubject(record).paths) tx.set(db().doc(path), patch, { merge: true });
+  });
   if (!credit || !record.invoiceNumber) return null;
-  const invoice = await getInvoice(record.invoiceNumber);
-  if (!invoice) return null;
-  const owed = Math.min(Math.max(refundedMinor, record.refundedMinor), invoice.totals.grossMinor) - invoice.creditedMinor;
-  if (owed <= 0) return null;
-  const settings = await getInvoiceSettings();
-  const reason = settings.texts[invoice.language]?.labels.refund ?? "Refund";
-  return issueCreditNote(invoice.number, { amountMinor: owed, reason, by });
+  const total = Math.max(refundedMinor, record.refundedMinor);
+  return creditUpTo(record.invoiceNumber, () => total, by);
 }
 
 function minorDigits(currency: string): number {

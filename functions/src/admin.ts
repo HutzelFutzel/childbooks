@@ -93,7 +93,8 @@ import {
 import {
   deletePlan,
   getPlansConfig,
-  resyncPlansForTaxChange,
+  PlanSyncError,
+  resyncPlansWithTaxDrift,
   savePlansConfig,
   syncAllPlansToStripe,
   upsertPlan,
@@ -1806,14 +1807,13 @@ export function registerAdminRoutes(app: Express): void {
 
   app.put("/admin/config/pricing-settings", json, async (req: Request, res: Response) => {
     try {
-      const before = await getPricingSettings();
       const saved = await savePricingSettings(req.body);
       // Currencies / tax / rounding change resolved storefront prices.
       await reprojectPublicProducts();
       // Memberships follow the same per-currency tax behavior: a change mints
       // new Stripe prices. A failure here doesn't undo the save; the Plans tab
       // shows the drift and its Sync button retries.
-      const planSync = await resyncPlansForTaxChange(before, saved);
+      const planSync = await resyncPlansWithTaxDrift(saved);
       if (planSync.synced.length || planSync.failed.length) await refreshProductsForPlans();
       res.json({ ...saved, planSync });
     } catch (err) {
@@ -2714,6 +2714,8 @@ export function registerAdminRoutes(app: Express): void {
       await refreshProductsForPlans();
       res.json(saved);
     } catch (err) {
+      // Partly synced: what did change in Stripe was saved, so re-project too.
+      if (err instanceof PlanSyncError) await refreshProductsForPlans();
       handleError(res, err);
     }
   });
@@ -2738,8 +2740,11 @@ export function registerAdminRoutes(app: Express): void {
       const body = (req.body ?? {}) as { env?: string };
       const targetEnv: BillingEnv | undefined =
         body.env === "live" ? "live" : body.env === "sandbox" ? "sandbox" : undefined;
-      res.json(await syncAllPlansToStripe(targetEnv));
+      const saved = await syncAllPlansToStripe(targetEnv);
+      await refreshProductsForPlans();
+      res.json(saved);
     } catch (err) {
+      if (err instanceof PlanSyncError) await refreshProductsForPlans();
       handleError(res, err);
     }
   });

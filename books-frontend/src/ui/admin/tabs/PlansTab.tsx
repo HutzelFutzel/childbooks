@@ -103,6 +103,16 @@ export function PlansTab() {
       });
   }, [loadAdminPlans, loadAdminProducts]);
 
+  // After a failed save or sync: part of it may have reached Stripe and been
+  // saved, so show what the server now has rather than the stale copy.
+  const reloadPlans = async () => {
+    try {
+      setPlans((await loadAdminPlans()).plans);
+    } catch {
+      // Keep what's shown; the error was already reported.
+    }
+  };
+
   const update = (id: string, patch: Partial<PlanDefinition>) => {
     setPlans((ps) => ps.map((p) => (p.id === id ? { ...p, ...patch } : p)));
   };
@@ -135,6 +145,7 @@ export function PlansTab() {
       toast.success("Plan saved & synced to Stripe.");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not save plan.");
+      await reloadPlans();
     } finally {
       setSavingId(null);
     }
@@ -167,6 +178,7 @@ export function PlansTab() {
       toast.success(`All plans re-synced to ${env} Stripe.`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not sync.");
+      await reloadPlans();
     } finally {
       setSyncingEnv(null);
     }
@@ -891,12 +903,15 @@ function TaxDriftNote({ plan, pricingSettings }: { plan: PlanDefinition; pricing
   const drift = planTaxDrift(plan, pricingSettings);
   if (drift.length === 0) return null;
   const label = (b: string) => (b === "inclusive" ? "tax included" : "tax added at checkout");
+  const envs = [...new Set(drift.map((d) => d.env))];
   return (
     <p className="mt-3 rounded-lg bg-accent-50 px-3 py-2 text-xs text-accent-800 ring-1 ring-accent-100">
-      The Stripe prices for{" "}
-      {drift.map((d) => `${d.currency} ${d.interval === "month" ? "monthly" : "yearly"}`).join(", ")} were made with{" "}
-      {label(drift[0].minted)}, but Financial settings now say {label(drift[0].wanted)}. Save this plan or use Sync to
-      replace them. New subscribers get the new prices; existing subscribers keep the price they signed up on.
+      These Stripe prices still don&apos;t match the tax behavior in Financial settings:{" "}
+      {drift
+        .map((d) => `${d.currency} ${d.interval === "month" ? "monthly" : "yearly"} (${d.env}: ${label(d.minted)}, wanted ${label(d.wanted)})`)
+        .join(", ")}
+      . Use Sync {envs.join(" / ")} above to replace them. New subscribers get the new prices; existing subscribers keep
+      the price they signed up on.
     </p>
   );
 }

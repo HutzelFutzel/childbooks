@@ -48,11 +48,19 @@ export interface PlanPricePoint {
   /** False once superseded/archived in Stripe (kept so old subs still resolve). */
   active: boolean;
   /**
-   * The tax behavior the current Stripe price was minted with (see
-   * {@link planTaxBehavior}). Stripe can't change it on an existing price, so a
-   * mismatch with the Financial settings means the next sync mints a new one.
+   * Every Stripe price this slot used before, in any environment. Editing an
+   * amount or the tax behavior replaces the price (Stripe prices are
+   * immutable), and existing subscribers stay on the old one, so their
+   * renewals, Sparks, perks and invoices must still resolve to this plan.
+   * Rebuilt from Stripe's price history of the product on every sync.
    */
-  taxBehavior?: PlanTaxBehavior;
+  supersededPriceIds?: string[];
+  /**
+   * The tax behavior the current Stripe price was minted with, per environment
+   * (see {@link planTaxBehavior}). Stripe can't change it on an existing price,
+   * so a mismatch with the Financial settings means the next sync mints a new one.
+   */
+  taxBehaviors?: Partial<Record<BillingEnv, PlanTaxBehavior>>;
 }
 
 export type PlanTaxBehavior = "inclusive" | "exclusive";
@@ -84,24 +92,32 @@ export function planTaxBehavior(
   return settings?.tax?.perCurrency?.[currency.toUpperCase()]?.behavior === "inclusive" ? "inclusive" : "exclusive";
 }
 
+export interface PlanTaxDrift {
+  env: BillingEnv;
+  currency: string;
+  interval: BillingInterval;
+  minted: PlanTaxBehavior;
+  wanted: PlanTaxBehavior;
+}
+
 /**
- * The prices of a plan whose Stripe price was minted with a different tax
- * behavior than the Financial settings now ask for: the next save or sync
- * replaces them. Prices never synced (no record of how they were minted) are
- * not listed.
+ * The Stripe prices of a plan that were minted with a different tax behavior
+ * than the Financial settings now ask for, per environment: the next save or
+ * sync into that environment replaces them. Prices not synced into an
+ * environment are not listed for it.
  */
-export function planTaxDrift(
-  plan: PlanDefinition,
-  settings: Parameters<typeof planTaxBehavior>[0],
-): { currency: string; interval: BillingInterval; minted: PlanTaxBehavior; wanted: PlanTaxBehavior }[] {
-  const out: { currency: string; interval: BillingInterval; minted: PlanTaxBehavior; wanted: PlanTaxBehavior }[] = [];
+export function planTaxDrift(plan: PlanDefinition, settings: Parameters<typeof planTaxBehavior>[0]): PlanTaxDrift[] {
+  const out: PlanTaxDrift[] = [];
   if (plan.isFree) return out;
   for (const [currency, byInterval] of Object.entries(plan.billing.prices)) {
     for (const interval of BILLING_INTERVALS) {
       const pp = byInterval?.[interval];
-      if (!pp?.active || pp.amount <= 0 || !pp.taxBehavior) continue;
+      if (!pp?.active || pp.amount <= 0) continue;
       const wanted = planTaxBehavior(settings, currency);
-      if (pp.taxBehavior !== wanted) out.push({ currency, interval, minted: pp.taxBehavior, wanted });
+      for (const env of BILLING_ENVS) {
+        const minted = pp.taxBehaviors?.[env];
+        if (minted && priceIdForEnv(pp, env) && minted !== wanted) out.push({ env, currency, interval, minted, wanted });
+      }
     }
   }
   return out;
@@ -179,6 +195,8 @@ export interface PublicPlanPrice {
   priceId: string | null;
   /** How the Stripe price was minted: tax included, or added at checkout. Absent before the first sync. */
   taxBehavior?: PlanTaxBehavior;
+  /** Earlier Stripe prices of this slot that existing subscribers may still be on. */
+  supersededPriceIds?: string[];
 }
 
 export interface PublicPlan {
@@ -358,9 +376,18 @@ function normalizePricePoint(raw: unknown, legacyTax: PlanTaxBehavior): PlanPric
   };
   const envIds = normalizeEnvIds(p.stripePriceIds);
   if (envIds) point.stripePriceIds = envIds;
-  if (p.taxBehavior === "inclusive" || p.taxBehavior === "exclusive") point.taxBehavior = p.taxBehavior;
-  // Synced before prices recorded their own: they were minted with the plan-wide setting.
-  else if (point.stripePriceId || envIds) point.taxBehavior = legacyTax;
+  if (Array.isArray(p.supersededPriceIds)) {
+    const ids = [...new Set(p.supersededPriceIds.filter((x): x is string => typeof x === "string" && x.length > 0))];
+    if (ids.length) point.supersededPriceIds = ids;
+  }
+  const taxBehaviors: Partial<Record<BillingEnv, PlanTaxBehavior>> = {};
+  for (const env of BILLING_ENVS) {
+    const stored = p.taxBehaviors?.[env];
+    if (stored === "inclusive" || stored === "exclusive") taxBehaviors[env] = stored;
+    // Synced before prices recorded their own: minted with the plan-wide setting.
+    else if (priceIdForEnv(point, env)) taxBehaviors[env] = legacyTax;
+  }
+  if (Object.keys(taxBehaviors).length) point.taxBehaviors = taxBehaviors;
   return point;
 }
 
@@ -466,7 +493,8 @@ export function toPublicPlan(plan: PlanDefinition, env: BillingEnv = "sandbox"):
         entry[interval] = {
           amount: pp.amount,
           priceId: priceIdForEnv(pp, env),
-          ...(pp.taxBehavior ? { taxBehavior: pp.taxBehavior } : {}),
+          ...(pp.taxBehaviors?.[env] ? { taxBehavior: pp.taxBehaviors[env] } : {}),
+          ...(pp.supersededPriceIds?.length ? { supersededPriceIds: pp.supersededPriceIds } : {}),
         };
       }
     }
@@ -528,6 +556,7 @@ export function productIdForEnv(billing: PlanBilling, env: BillingEnv): string |
 function pricePointHasId(pp: PlanPricePoint | undefined, priceId: string): boolean {
   if (!pp) return false;
   if (pp.stripePriceId === priceId) return true;
+  if (pp.supersededPriceIds?.includes(priceId)) return true;
   const ids = pp.stripePriceIds;
   return Boolean(ids && (ids.sandbox === priceId || ids.live === priceId));
 }
@@ -594,7 +623,8 @@ export function findPublicPlanByPriceId(plans: PublicPlan[], priceId: string | n
   for (const plan of plans) {
     for (const byInterval of Object.values(plan.prices)) {
       for (const interval of BILLING_INTERVALS) {
-        if (byInterval?.[interval]?.priceId === priceId) return plan;
+        const price = byInterval?.[interval];
+        if (price && (price.priceId === priceId || price.supersededPriceIds?.includes(priceId))) return plan;
       }
     }
   }
@@ -631,7 +661,10 @@ const pricePointSchema = z.object({
   stripePriceId: z.string().nullable(),
   stripePriceIds: envIdsSchema,
   active: z.boolean(),
-  taxBehavior: z.enum(["inclusive", "exclusive"]).optional(),
+  supersededPriceIds: z.array(z.string()).optional(),
+  taxBehaviors: z
+    .object({ sandbox: z.enum(["inclusive", "exclusive"]).optional(), live: z.enum(["inclusive", "exclusive"]).optional() })
+    .optional(),
 });
 
 const billingSchema = z.object({
