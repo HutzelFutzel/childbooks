@@ -55,6 +55,7 @@ import {
 } from "./build";
 import { loadLogoPng, renderInvoicePdf } from "./render";
 import { InvoiceError } from "./errors";
+import { sendTemplatedEmail, templateSendable } from "../email/service";
 
 const SETTINGS_DOC = "adminSettings/invoices";
 const COUNTERS = "invoiceCounters";
@@ -176,7 +177,7 @@ export interface StoredInvoice extends InvoiceDocument {
 }
 
 /** How a PDF left us: the buyer's download, an admin's download, an export. */
-export type DeliveryChannel = "customer" | "admin" | "export";
+export type DeliveryChannel = "customer" | "admin" | "export" | "email";
 
 function toStored(data: Record<string, unknown>): StoredInvoice {
   return {
@@ -262,7 +263,7 @@ export async function getMembershipInvoice(id: string): Promise<MembershipInvoic
  * are kept.
  */
 export async function recordMembershipInvoice(
-  record: Omit<MembershipInvoiceRecord, "status" | "invoiceNumber" | "creditNoteNumbers">,
+  record: Omit<MembershipInvoiceRecord, "status" | "invoiceNumber" | "creditNoteNumbers" | "emailedNumbers">,
 ): Promise<void> {
   const ref = db().doc(`${MEMBERSHIP_INVOICES}/${record.id}`);
   await db().runTransaction(async (tx) => {
@@ -343,12 +344,15 @@ export async function issueInvoiceForMembership(stripeInvoiceId: string, opts: I
   }
   const draft = await buildMembershipInvoiceDraft(record, settings);
   const stored = await commitDocument(draft, "invoice", settings, membershipSubject(record), opts.by, null);
+  await ensurePdf(stored).catch((err) => console.warn("[invoices] PDF render failed; will retry on download", err));
+  // Emailed first, so a member refunded before invoicing gets the invoice
+  // before its credit note.
+  if (opts.by !== "customer") await emailMembershipDocument(stored);
   if (record.refundedMinor > 0 && settings.automation.autoCreditNotes) {
     await reconcileMembershipRefundCredit(record.id, record.refundedMinor, opts.by).catch((err) =>
       console.warn("[invoices] credit for an earlier membership refund failed", record.id, err),
     );
   }
-  await ensurePdf(stored).catch((err) => console.warn("[invoices] PDF render failed; will retry on download", err));
   return (await getInvoice(stored.number)) ?? stored;
 }
 
@@ -470,6 +474,7 @@ export async function issueCreditNote(
   };
   const stored = await commitDocument(draft, "creditNote", settings, subject, opts.by, original, opts.creditCapMinor);
   await ensurePdf(stored).catch((err) => console.warn("[invoices] credit note PDF failed; will retry", err));
+  if (opts.by !== "customer") await emailMembershipDocument(stored);
   return stored;
 }
 
@@ -611,7 +616,89 @@ export async function correctInvoice(
   };
   const invoice = await commitDocument(draft, "invoice", settings, subject, opts.by, original);
   await ensurePdf(invoice).catch(() => {});
+  await emailMembershipDocument(invoice);
   return { creditNote, invoice };
+}
+
+// ---- Emailing membership documents ---------------------------------------------
+
+function formatMoney(minor: number, currency: string): string {
+  const major = minor / 10 ** minorDigits(currency);
+  try {
+    return new Intl.NumberFormat("en-GB", { style: "currency", currency }).format(major);
+  } catch {
+    return `${major.toFixed(2)} ${currency}`;
+  }
+}
+
+function formatPeriod(start?: number | null, end?: number | null): string | undefined {
+  if (!start || !end) return undefined;
+  const fmt = (sec: number) =>
+    new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(sec * 1000);
+  return `${fmt(start)} – ${fmt(end)}`;
+}
+
+/**
+ * Email a membership invoice or credit note to the member, with the PDF
+ * attached. Stripe no longer sends its own invoice for memberships, so this is
+ * how members get theirs. Sent once per document (deduped on its number), only
+ * when the "Membership invoice" email is enabled. The PDF the member got is
+ * then the locked document as sent. Never throws: a document that couldn't be
+ * emailed is retried by the hourly reconciler ({@link membershipDocumentsToEmail}).
+ */
+export async function emailMembershipDocument(doc: StoredInvoice): Promise<boolean> {
+  try {
+    if (!isMembershipDoc(doc) || doc.test) return false;
+    if (!(await templateSendable("membership_invoice"))) return false;
+    const record = await getMembershipInvoice(doc.refs.paymentId);
+    if (!record) return false;
+    if (record.emailedNumbers?.includes(doc.number)) return true;
+    const pdf = await ensurePdf(doc);
+    const result = await sendTemplatedEmail({
+      templateId: "membership_invoice",
+      uid: doc.refs.ownerUid,
+      // Who Stripe billed; the account's address when there's none.
+      to: doc.buyer.email || undefined,
+      vars: {
+        name: doc.buyer.name || undefined,
+        documentType: doc.type,
+        number: doc.number,
+        planName: record.planName || "membership",
+        amount: formatMoney(Math.abs(doc.totals.grossMinor), doc.currency),
+        period: doc.type === "invoice" ? formatPeriod(record.periodStart, record.periodEnd) : undefined,
+      },
+      dedupeKey: doc.number,
+      attachments: [{ name: pdfFileName(doc), mimeType: "application/pdf", contentBase64: Buffer.from(pdf).toString("base64") }],
+    });
+    if (!result.ok) {
+      if (!result.skipped) console.warn("[invoices] membership document email failed; will retry", doc.number, result.error);
+      return false;
+    }
+    await deliverPdf(doc, "email");
+    const batch = db().batch();
+    for (const path of membershipSubject(record).paths) {
+      batch.set(db().doc(path), { emailedNumbers: FieldValue.arrayUnion(doc.number) }, { merge: true });
+    }
+    await batch.commit();
+    return true;
+  } catch (err) {
+    console.warn("[invoices] membership document email failed; will retry", doc.number, err);
+    return false;
+  }
+}
+
+/**
+ * A membership payment's documents that should have been emailed and weren't
+ * (a failed send, email switched on later): its invoice, then its credit notes.
+ */
+export async function membershipDocumentsToEmail(stripeInvoiceId: string): Promise<StoredInvoice[]> {
+  const record = await getMembershipInvoice(stripeInvoiceId);
+  if (!record) return [];
+  const numbers = [record.invoiceNumber, ...(record.creditNoteNumbers ?? [])].filter(
+    (n): n is string => Boolean(n) && !record.emailedNumbers?.includes(n as string),
+  );
+  const docs = await Promise.all(numbers.map((n) => getInvoice(n)));
+  return docs.filter((d): d is StoredInvoice => Boolean(d));
 }
 
 // ---- PDFs ----------------------------------------------------------------------------
@@ -804,6 +891,11 @@ export async function issueMany(
     }
   }
   return results;
+}
+
+/** Whether memberships are invoiced by the app (they then are at payment, always). */
+export async function membershipsInvoiced(): Promise<boolean> {
+  return kindIsInvoiced(await getInvoiceSettings(), "subscription");
 }
 
 /** Whether a newly paid purchase should be invoiced right away (see the automation settings). */

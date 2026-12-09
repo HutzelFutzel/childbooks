@@ -292,6 +292,36 @@ export const RENDERERS: { [Id in keyof EmailTemplateVarsMap]: TemplateRenderer<I
     return assemble(ctx, subject, `Welcome to ${vars.planName}`, body, text);
   },
 
+  membership_invoice: (vars, ctx) => {
+    const credit = vars.documentType === "creditNote";
+    const accountUrl = vars.accountUrl ?? `${ctx.brand.siteUrl}/account/membership`;
+    const subject = credit
+      ? `Your ${ctx.brand.brandName} credit note ${vars.number}`
+      : `Your ${ctx.brand.brandName} invoice ${vars.number}`;
+    const lead = credit
+      ? `here is the credit note for your ${escapeHtml(vars.planName)} membership refund of <strong>${escapeHtml(vars.amount)}</strong>.`
+      : `thank you for being a member. Here is the invoice for your ${escapeHtml(vars.planName)} membership: <strong>${escapeHtml(vars.amount)}</strong>${
+          vars.period ? ` for ${escapeHtml(vars.period)}` : ""
+        }.`;
+    const body = [
+      heading(credit ? "Your credit note" : "Your invoice", ctx.brand),
+      paragraph(`${greeting(vars.name)} ${lead}`),
+      calloutBox(
+        `${credit ? "Credit note" : "Invoice"} <strong>${escapeHtml(vars.number)}</strong> is attached as a PDF.`,
+        ctx.brand,
+      ),
+      paragraph("You'll also find all your membership invoices in your account."),
+      button("View your invoices", accountUrl, ctx.brand),
+    ].join("\n");
+    const leadText = credit
+      ? `here is the credit note for your ${vars.planName} membership refund of ${vars.amount}.`
+      : `thank you for being a member. Here is the invoice for your ${vars.planName} membership: ${vars.amount}${
+          vars.period ? ` for ${vars.period}` : ""
+        }.`;
+    const text = `${greeting(vars.name)} ${leadText}\n\n${credit ? "Credit note" : "Invoice"} ${vars.number} is attached as a PDF. All your membership invoices are in your account: ${accountUrl}`;
+    return assemble(ctx, subject, credit ? `Credit note ${vars.number}` : `Invoice ${vars.number}`, body, text);
+  },
+
   subscription_cancelled: (vars, ctx) => {
     const subject = `Your ${vars.planName} subscription was canceled`;
     const body = [

@@ -145,7 +145,7 @@ export interface InvoiceSummary {
   test: boolean;
 }
 
-export type DeliveryChannel = "customer" | "admin" | "export";
+export type DeliveryChannel = "customer" | "admin" | "export" | "email";
 
 /** A full invoice as the admin API returns it. */
 export type AdminInvoice = InvoiceDocument & {

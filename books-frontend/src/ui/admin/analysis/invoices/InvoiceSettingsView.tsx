@@ -515,7 +515,7 @@ function AutomationSection({
             checked={a.issueAtPayment}
             onChange={(v) => setA({ issueAtPayment: v })}
             label="Issue every invoice at payment"
-            hint="Off (default): an invoice is issued the first time the buyer or an admin downloads it. Consumers don't have to receive one unless they ask."
+            hint="Off (default): an invoice is issued the first time the buyer or an admin downloads it. Consumers don't have to receive one unless they ask. Memberships are always invoiced at payment and emailed to the member (Admin → Email → Membership invoice)."
           />
           <ToggleRow
             checked={a.issueAtPaymentForBusiness}

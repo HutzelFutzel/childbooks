@@ -263,7 +263,12 @@ export interface MembershipInvoiceRecord {
   kind: "subscription";
   ownerUid: string;
   planId: string;
+  /** The plan's name when paid, for the member's email. */
+  planName?: string;
   interval: string;
+  /** The service period billed (Unix seconds), when Stripe gave one. */
+  periodStart?: number | null;
+  periodEnd?: number | null;
   subscriptionId: string | null;
   /** Upper-case ISO code. */
   currency: string;
@@ -276,6 +281,8 @@ export interface MembershipInvoiceRecord {
   stripePaymentIntentId: string | null;
   invoiceNumber?: string;
   creditNoteNumbers?: string[];
+  /** Invoice and credit-note numbers already emailed to the member. */
+  emailedNumbers?: string[];
 }
 
 /** The VAT percentage of each Stripe tax rate, read once per id. */
