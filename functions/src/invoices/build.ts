@@ -16,6 +16,7 @@ import {
   type InvoiceSettings,
 } from "../../../books-frontend/src/core/invoices/settings";
 import {
+  formatInvoiceDate,
   isoDateIn,
   summarizeTaxes,
   sumTotals,
@@ -247,6 +248,178 @@ export async function buildInvoiceDraft(
       reason: "",
     },
     test: payment.testOrder,
+  };
+}
+
+/**
+ * What the register keeps of a paid membership invoice from Stripe Billing
+ * (`membershipInvoices/{stripeInvoiceId}`): enough to list it, link the
+ * invoice we issue for it, and keep its credit notes level with refunds.
+ */
+export interface MembershipInvoiceRecord {
+  /** The Stripe invoice id (in_…), also the record id. */
+  id: string;
+  kind: "subscription";
+  ownerUid: string;
+  planId: string;
+  interval: string;
+  subscriptionId: string | null;
+  /** Upper-case ISO code. */
+  currency: string;
+  /** What was charged, tax included, in minor units. */
+  totalMinor: number;
+  refundedMinor: number;
+  status: "paid" | "partially_refunded" | "refunded";
+  description: string;
+  paidAt: number;
+  stripePaymentIntentId: string | null;
+  invoiceNumber?: string;
+  creditNoteNumbers?: string[];
+}
+
+/** The VAT percentage of each Stripe tax rate, read once per id. */
+const taxRatePercent = new Map<string, number | null>();
+
+async function percentageOf(tax: Stripe.InvoiceLineItem.Tax): Promise<number | null> {
+  const ref = tax.tax_rate_details?.tax_rate;
+  const id = typeof ref === "string" ? ref : null;
+  if (id) {
+    if (!taxRatePercent.has(id)) {
+      try {
+        const rate = await getStripe().taxRates.retrieve(id);
+        taxRatePercent.set(id, rate.effective_percentage ?? rate.percentage ?? null);
+      } catch (err) {
+        console.warn("[invoices] could not read a Stripe tax rate", id, err);
+        taxRatePercent.set(id, null);
+      }
+    }
+    const known = taxRatePercent.get(id);
+    if (known != null) return known;
+  }
+  // Fall back to what was actually charged on what.
+  if (tax.taxable_amount && tax.taxable_amount !== 0) {
+    return Math.round((tax.amount / tax.taxable_amount) * 10000) / 100;
+  }
+  return null;
+}
+
+/**
+ * Build the invoice for a paid membership invoice from Stripe Billing.
+ *
+ * Its lines are Stripe's own invoice lines (the plan, prorations on a plan
+ * change), each with the VAT Stripe Tax charged on it, after discounts. The
+ * buyer is who Stripe billed: the name, address and VAT ids it snapshotted on
+ * the invoice. The service period goes on each line; the date of supply is the
+ * start of the period billed.
+ */
+export async function buildMembershipInvoiceDraft(
+  record: MembershipInvoiceRecord,
+  settings: InvoiceSettings,
+): Promise<InvoiceDraft> {
+  const stripe = getStripe();
+  const invoice = await stripe.invoices.retrieve(record.id);
+  const lineItems: Stripe.InvoiceLineItem[] = [];
+  for await (const item of stripe.invoices.listLineItems(record.id, { limit: 100 })) lineItems.push(item);
+
+  const country = (invoice.customer_address?.country ?? "").toUpperCase();
+  const language = invoiceLanguageFor(settings, country || null);
+  const currency = (invoice.currency ?? record.currency).toUpperCase();
+  const reasons: (string | null)[] = [];
+  const period = (start: number, end: number) =>
+    `${formatInvoiceDate(isoDateIn(settings.timeZone, start * 1000), language)} – ${formatInvoiceDate(
+      isoDateIn(settings.timeZone, end * 1000),
+      language,
+    )}`;
+
+  const lines: InvoiceLine[] = [];
+  let periodStart: number | null = null;
+  for (const item of lineItems) {
+    const taxes = item.taxes ?? [];
+    for (const t of taxes) reasons.push(t.taxability_reason);
+    const discount = (item.discount_amounts ?? []).reduce((sum, d) => sum + d.amount, 0);
+    const taxMinor = taxes.reduce((sum, t) => sum + t.amount, 0);
+    const inclusive = taxes.some((t) => t.tax_behavior === "inclusive");
+    const totalMinor = inclusive ? item.amount - discount : item.amount - discount + taxMinor;
+    const charged = taxes.filter((t) => t.amount !== 0 || t.taxability_reason !== "not_collecting");
+    const rates = await Promise.all(charged.map(async (t) => ({ amount: t.amount, rate: { percentage: (await percentageOf(t)) ?? 0 } })));
+    if (item.period?.start && (periodStart === null || item.period.start < periodStart)) periodStart = item.period.start;
+    lines.push(
+      lineFrom({
+        description: item.description ?? record.description,
+        detail: item.period?.start && item.period?.end ? period(item.period.start, item.period.end) : "",
+        quantity: item.quantity ?? 1,
+        totalMinor,
+        taxMinor,
+        taxes: rates,
+      }),
+    );
+  }
+
+  const totals = sumTotals(lines);
+  if (totals.grossMinor !== invoice.total) {
+    // Every amount above is Stripe's own; a difference is logged, not "fixed",
+    // because an invoice must show what was actually charged.
+    console.error("[invoices] membership line total differs from the Stripe invoice total", record.id, totals.grossMinor, invoice.total);
+  }
+
+  let charge: Stripe.Charge | null = null;
+  if (record.stripePaymentIntentId) {
+    try {
+      const pi = await stripe.paymentIntents.retrieve(record.stripePaymentIntentId, { expand: ["latest_charge"] });
+      charge = pi.latest_charge && typeof pi.latest_charge === "object" ? pi.latest_charge : null;
+    } catch (err) {
+      console.warn("[invoices] could not read the membership payment", record.id, err);
+    }
+  }
+
+  const buyer: InvoiceBuyer = {
+    name: invoice.customer_name ?? "",
+    company: "",
+    email: invoice.customer_email ?? "",
+    addressLines: addressLines(invoice.customer_address, language),
+    country,
+    vatId: (invoice.customer_tax_ids ?? []).map((t) => t.value).find(Boolean) ?? "",
+  };
+  // A business buyer: Stripe keeps one name, which checkout fills with the
+  // business name when a VAT id is given.
+  if (buyer.vatId) {
+    buyer.company = buyer.name;
+    buyer.name = "";
+  }
+  const paidAt = record.paidAt || (invoice.status_transitions?.paid_at ?? invoice.created) * 1000;
+
+  return {
+    version: 1,
+    type: "invoice",
+    language,
+    currency,
+    seller: { ...settings.seller },
+    smallBusiness: settings.tax.smallBusiness,
+    buyer,
+    lines,
+    taxes: summarizeTaxes(lines),
+    totals,
+    taxNote: taxNoteFor(reasons, totals.taxMinor !== 0, settings),
+    supplyDate: isoDateIn(settings.timeZone, periodStart ? periodStart * 1000 : paidAt),
+    payment: {
+      paidAt,
+      method: paymentMethodLabel(charge),
+      reference: record.stripePaymentIntentId ?? record.id,
+    },
+    refs: {
+      paymentId: record.id,
+      kind: "subscription",
+      ownerUid: record.ownerUid,
+      orderId: null,
+      stripeSessionId: null,
+      stripePaymentIntentId: record.stripePaymentIntentId,
+      stripeInvoiceId: record.id,
+      correctsNumber: null,
+      reason: "",
+    },
+    // Like a sandbox payment, a sandbox membership is invoiced as a real one:
+    // only an admin's test order is a test.
+    test: false,
   };
 }
 

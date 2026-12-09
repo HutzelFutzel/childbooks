@@ -10,6 +10,10 @@
  *     never be used twice.
  *   - `payments/{id}` and `users/{uid}/payments/{id}`: `invoiceNumber` and
  *     `creditNoteNumbers`, so the buyer's order history can offer them.
+ *   - `membershipInvoices/{stripeInvoiceId}` and its mirror under
+ *     `users/{uid}/membershipInvoices/`: the same links for a membership
+ *     payment. Stripe Billing raises those (every renewal), so they have no
+ *     payment record; the paid Stripe invoice is what we invoice.
  *   - Storage `invoices/{year}/{number}.pdf`: the rendered PDF, rendered from
  *     the record. Until the PDF first leaves us (the buyer downloads it, an
  *     admin downloads it, or it goes out in an export) it can be re-rendered
@@ -42,12 +46,19 @@ import {
   type InvoiceDocType,
   type InvoiceDocument,
 } from "../../../books-frontend/src/core/invoices/document";
-import { buildInvoiceDraft, creditLines, type InvoiceDraft } from "./build";
+import {
+  buildInvoiceDraft,
+  buildMembershipInvoiceDraft,
+  creditLines,
+  type InvoiceDraft,
+  type MembershipInvoiceRecord,
+} from "./build";
 import { loadLogoPng, renderInvoicePdf } from "./render";
 
 const SETTINGS_DOC = "adminSettings/invoices";
 const COUNTERS = "invoiceCounters";
 const INVOICES = "invoices";
+const MEMBERSHIP_INVOICES = "membershipInvoices";
 
 function db() {
   ensureAdmin();
@@ -198,9 +209,78 @@ function plain<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
 }
 
-function linkOnPayment(tx: Transaction, payment: AdminPaymentRecord, patch: Record<string, unknown>): void {
-  tx.set(db().doc(`payments/${payment.id}`), patch, { merge: true });
-  if (payment.ownerUid) tx.set(db().doc(`users/${payment.ownerUid}/payments/${payment.id}`), patch, { merge: true });
+/**
+ * What a document is issued for: a payment, or a paid membership invoice. Its
+ * number is linked on `paths` (the first is read to keep issuing idempotent;
+ * the others are the buyer's mirror).
+ */
+interface InvoiceSubject {
+  /** `refs.paymentId` of its documents. */
+  id: string;
+  paths: string[];
+}
+
+function paymentSubject(payment: AdminPaymentRecord): InvoiceSubject {
+  return {
+    id: payment.id,
+    paths: [`payments/${payment.id}`, ...(payment.ownerUid ? [`users/${payment.ownerUid}/payments/${payment.id}`] : [])],
+  };
+}
+
+function membershipSubject(record: Pick<MembershipInvoiceRecord, "id" | "ownerUid">): InvoiceSubject {
+  return {
+    id: record.id,
+    paths: [`${MEMBERSHIP_INVOICES}/${record.id}`, `users/${record.ownerUid}/${MEMBERSHIP_INVOICES}/${record.id}`],
+  };
+}
+
+/** Whether a document invoices a membership (a Stripe Billing invoice) rather than a payment. */
+function isMembershipDoc(doc: InvoiceDocument): boolean {
+  return Boolean(doc.refs.stripeInvoiceId) && doc.refs.paymentId === doc.refs.stripeInvoiceId;
+}
+
+/** The subject an issued document belongs to. */
+async function subjectOf(doc: InvoiceDocument): Promise<InvoiceSubject> {
+  if (isMembershipDoc(doc)) {
+    const record = await getMembershipInvoice(doc.refs.paymentId);
+    if (!record) throw new InvoiceError("The invoice's membership payment no longer exists.", 404);
+    return membershipSubject(record);
+  }
+  const payment = await getAdminPayment(doc.refs.paymentId);
+  if (!payment) throw new InvoiceError("The invoice's payment no longer exists.", 404);
+  return paymentSubject(payment);
+}
+
+function linkOnSubject(tx: Transaction, subject: InvoiceSubject, patch: Record<string, unknown>): void {
+  for (const path of subject.paths) tx.set(db().doc(path), patch, { merge: true });
+}
+
+// ---- Membership payments -------------------------------------------------------
+
+export async function getMembershipInvoice(id: string): Promise<MembershipInvoiceRecord | null> {
+  if (!id || id.includes("/")) return null;
+  const snap = await db().doc(`${MEMBERSHIP_INVOICES}/${id}`).get();
+  return snap.exists ? (snap.data() as MembershipInvoiceRecord) : null;
+}
+
+/**
+ * Record a paid membership invoice (from the `invoice.paid` webhook) so it can
+ * be invoiced. Safe to repeat: the invoice links and refunds already recorded
+ * are kept.
+ */
+export async function recordMembershipInvoice(
+  record: Omit<MembershipInvoiceRecord, "refundedMinor" | "status" | "invoiceNumber" | "creditNoteNumbers">,
+): Promise<void> {
+  const ref = db().doc(`${MEMBERSHIP_INVOICES}/${record.id}`);
+  await db().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const base = {
+      ...record,
+      createdAt: new Date(record.paidAt),
+      ...(snap.exists ? {} : { refundedMinor: 0, status: "paid" }),
+    };
+    for (const path of membershipSubject(record).paths) tx.set(db().doc(path), base, { merge: true });
+  });
 }
 
 // ---- Issuing ----------------------------------------------------------------------
@@ -235,7 +315,7 @@ export async function issueInvoiceForPayment(paymentId: string, opts: IssueOptio
   }
 
   const draft = await buildInvoiceDraft(payment, settings);
-  const stored = await commitDocument(draft, "invoice", settings, payment, opts.by, null);
+  const stored = await commitDocument(draft, "invoice", settings, paymentSubject(payment), opts.by, null);
 
   // A purchase refunded before anyone asked for its invoice: the invoice and
   // its credit note go together, so the books show both the sale and the refund.
@@ -249,6 +329,39 @@ export async function issueInvoiceForPayment(paymentId: string, opts: IssueOptio
 }
 
 /**
+ * The invoice for a paid membership invoice: the existing one, or a new one
+ * issued now. Idempotent and safe to call concurrently, like
+ * {@link issueInvoiceForPayment}.
+ */
+export async function issueInvoiceForMembership(stripeInvoiceId: string, opts: IssueOptions): Promise<StoredInvoice> {
+  const settings = await getInvoiceSettings();
+  const record = await getMembershipInvoice(stripeInvoiceId);
+  if (!record) throw new InvoiceError("Membership payment not found.", 404);
+  if (record.invoiceNumber) {
+    const existing = await getInvoice(record.invoiceNumber);
+    if (existing) return existing;
+  }
+  if (record.totalMinor <= 0) throw new InvoiceError("Nothing was charged, so there is nothing to invoice.", 409);
+  if (!opts.force && !kindIsInvoiced(settings, "subscription")) {
+    throw new InvoiceError("Memberships aren't invoiced.", 404);
+  }
+  const draft = await buildMembershipInvoiceDraft(record, settings);
+  const stored = await commitDocument(draft, "invoice", settings, membershipSubject(record), opts.by, null);
+  if (record.refundedMinor > 0 && settings.automation.autoCreditNotes) {
+    await reconcileMembershipRefundCredit(record.id, record.refundedMinor, opts.by).catch((err) =>
+      console.warn("[invoices] credit for an earlier membership refund failed", record.id, err),
+    );
+  }
+  await ensurePdf(stored).catch((err) => console.warn("[invoices] PDF render failed; will retry on download", err));
+  return (await getInvoice(stored.number)) ?? stored;
+}
+
+/** Issue the invoice of anything that can have one: a payment id, or a Stripe invoice id (in_…) of a membership. */
+export function issueInvoiceFor(id: string, opts: IssueOptions): Promise<StoredInvoice> {
+  return id.startsWith("in_") ? issueInvoiceForMembership(id, opts) : issueInvoiceForPayment(id, opts);
+}
+
+/**
  * Assign a number and write the record + the payment link in one transaction.
  *
  * `related` is the invoice a credit note credits, or the invoice a corrected
@@ -259,14 +372,14 @@ async function commitDocument(
   draft: InvoiceDraft,
   type: InvoiceDocType,
   settings: InvoiceSettings,
-  payment: AdminPaymentRecord,
+  subject: InvoiceSubject,
   by: string,
   related: StoredInvoice | null,
 ): Promise<StoredInvoice> {
   const original = related;
   const at = Date.now();
   return db().runTransaction(async (tx) => {
-    const paymentRef = db().doc(`payments/${payment.id}`);
+    const paymentRef = db().doc(subject.paths[0]);
     const paymentSnap = await tx.get(paymentRef);
     const already = paymentSnap.get("invoiceNumber") as string | undefined;
     if (type === "invoice" && already && !original) {
@@ -301,7 +414,7 @@ async function commitDocument(
     drawn.write();
     tx.set(db().doc(`${INVOICES}/${doc.number}`), plain(doc));
     if (type === "invoice") {
-      linkOnPayment(tx, payment, { invoiceNumber: doc.number, invoiceIssuedAt: at });
+      linkOnSubject(tx, subject, { invoiceNumber: doc.number, invoiceIssuedAt: at });
       if (originalLive) tx.set(db().doc(`${INVOICES}/${originalLive.number}`), { correctedBy: doc.number }, { merge: true });
     } else if (originalLive) {
       tx.set(
@@ -309,7 +422,7 @@ async function commitDocument(
         { creditedMinor: originalLive.creditedMinor - doc.totals.grossMinor, creditNotes: FieldValue.arrayUnion(doc.number) },
         { merge: true },
       );
-      linkOnPayment(tx, payment, { creditNoteNumbers: FieldValue.arrayUnion(doc.number) });
+      linkOnSubject(tx, subject, { creditNoteNumbers: FieldValue.arrayUnion(doc.number) });
     }
     return doc;
   });
@@ -329,8 +442,7 @@ export async function issueCreditNote(
   if (amount <= 0 || amount > remaining) {
     throw new InvoiceError("The amount must be more than 0 and at most what's left to credit.");
   }
-  const payment = await getAdminPayment(original.refs.paymentId);
-  if (!payment) throw new InvoiceError("The invoice's payment no longer exists.", 404);
+  const subject = await subjectOf(original);
 
   // Crediting everything that's left of an untouched invoice reverses it line by line.
   const full = original.creditedMinor === 0 && amount === original.totals.grossMinor;
@@ -346,7 +458,7 @@ export async function issueCreditNote(
     supplyDate: original.supplyDate,
     refs: { ...original.refs, correctsNumber: original.number, reason: opts.reason.slice(0, 300) },
   };
-  const stored = await commitDocument(draft, "creditNote", settings, payment, opts.by, original);
+  const stored = await commitDocument(draft, "creditNote", settings, subject, opts.by, original);
   await ensurePdf(stored).catch((err) => console.warn("[invoices] credit note PDF failed; will retry", err));
   return stored;
 }
@@ -387,6 +499,40 @@ export async function reconcileRefundCredit(paymentId: string, by: string): Prom
   return issueCreditNote(invoice.number, { amountMinor: owed, reason, by });
 }
 
+/**
+ * The membership counterpart of {@link reconcileRefundCredit}: record how much
+ * of a membership payment Stripe has refunded (cumulative, minor units), then
+ * bring its invoice's credit notes level with it. Called from the refund
+ * webhook; safe to repeat.
+ */
+export async function reconcileMembershipRefundCredit(
+  stripeInvoiceId: string,
+  refundedMinor: number,
+  by: string,
+  /** False: only record the refund (credit notes aren't automatic). */
+  credit = true,
+): Promise<StoredInvoice | null> {
+  const record = await getMembershipInvoice(stripeInvoiceId);
+  if (!record) return null;
+  if (refundedMinor > record.refundedMinor) {
+    const patch = {
+      refundedMinor,
+      status: refundedMinor >= record.totalMinor ? "refunded" : "partially_refunded",
+    };
+    const batch = db().batch();
+    for (const path of membershipSubject(record).paths) batch.set(db().doc(path), patch, { merge: true });
+    await batch.commit();
+  }
+  if (!credit || !record.invoiceNumber) return null;
+  const invoice = await getInvoice(record.invoiceNumber);
+  if (!invoice) return null;
+  const owed = Math.min(Math.max(refundedMinor, record.refundedMinor), invoice.totals.grossMinor) - invoice.creditedMinor;
+  if (owed <= 0) return null;
+  const settings = await getInvoiceSettings();
+  const reason = settings.texts[invoice.language]?.labels.refund ?? "Refund";
+  return issueCreditNote(invoice.number, { amountMinor: owed, reason, by });
+}
+
 function minorDigits(currency: string): number {
   try {
     return new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2;
@@ -411,8 +557,7 @@ export async function correctInvoice(
     throw new InvoiceError("This invoice already has a credit note; issue a new invoice from the payment instead.", 409);
   }
   const settings = await getInvoiceSettings();
-  const payment = await getAdminPayment(original.refs.paymentId);
-  if (!payment) throw new InvoiceError("The invoice's payment no longer exists.", 404);
+  const subject = await subjectOf(original);
 
   const creditNote = await issueCreditNote(invoiceNumber, { reason: opts.reason, by: opts.by });
   const clean = (v: unknown, max = 200) => (typeof v === "string" ? v.trim().slice(0, max) : undefined);
@@ -434,7 +579,7 @@ export async function correctInvoice(
     buyer,
     refs: { ...original.refs, correctsNumber: original.number, reason: opts.reason.slice(0, 300) },
   };
-  const invoice = await commitDocument(draft, "invoice", settings, payment, opts.by, original);
+  const invoice = await commitDocument(draft, "invoice", settings, subject, opts.by, original);
   await ensurePdf(invoice).catch(() => {});
   return { creditNote, invoice };
 }
@@ -543,8 +688,21 @@ export async function listInvoices(q: InvoiceListQuery): Promise<StoredInvoice[]
     .filter((d) => (!q.type || d.type === q.type) && (!q.from || d.issueDate >= q.from) && (!q.to || d.issueDate <= q.to));
 }
 
-/** Paid purchases in a period that should have, but don't yet have, an invoice. */
-export async function listUninvoiced(fromMs: number, toMs: number): Promise<AdminPaymentRecord[]> {
+/** A paid purchase still waiting for its invoice, as the admin's list shows it. */
+export interface UninvoicedItem {
+  /** A payment id, or a Stripe invoice id (in_…) for a membership. */
+  id: string;
+  kind: string;
+  status: string;
+  amount: number;
+  currency: string;
+  description: string;
+  paidAt: number | null;
+  refundedAmount: number;
+}
+
+/** Paid purchases (and membership payments) in a period that should have, but don't yet have, an invoice. */
+export async function listUninvoiced(fromMs: number, toMs: number): Promise<UninvoicedItem[]> {
   const settings = await getInvoiceSettings();
   const snap = await db()
     .collection("payments")
@@ -553,14 +711,50 @@ export async function listUninvoiced(fromMs: number, toMs: number): Promise<Admi
     .orderBy("createdAt", "desc")
     .limit(2000)
     .get();
-  const out: AdminPaymentRecord[] = [];
+  const out: UninvoicedItem[] = [];
   for (const doc of snap.docs) {
     const d = doc.data();
     if (d.invoiceNumber || d.testOrder === true) continue;
     if (!["paid", "refunded", "partially_refunded"].includes(String(d.status))) continue;
     if (!kindIsInvoiced(settings, String(d.kind ?? "order"))) continue;
     const payment = await getAdminPayment(doc.id);
-    if (payment) out.push(payment);
+    if (payment) {
+      out.push({
+        id: payment.id,
+        kind: payment.kind,
+        status: payment.status,
+        amount: payment.amount,
+        currency: payment.currency,
+        description: payment.description,
+        paidAt: payment.paidAt,
+        refundedAmount: payment.refundedAmount,
+      });
+    }
+  }
+  if (kindIsInvoiced(settings, "subscription")) {
+    const memberships = await db()
+      .collection(MEMBERSHIP_INVOICES)
+      .where("createdAt", ">=", new Date(fromMs))
+      .where("createdAt", "<=", new Date(toMs))
+      .orderBy("createdAt", "desc")
+      .limit(2000)
+      .get();
+    for (const doc of memberships.docs) {
+      const m = doc.data() as MembershipInvoiceRecord;
+      if (m.invoiceNumber || m.totalMinor <= 0) continue;
+      const scale = 10 ** minorDigits(m.currency);
+      out.push({
+        id: m.id,
+        kind: "subscription",
+        status: m.status,
+        amount: m.totalMinor / scale,
+        currency: m.currency,
+        description: m.description,
+        paidAt: m.paidAt,
+        refundedAmount: m.refundedMinor / scale,
+      });
+    }
+    out.sort((a, b) => (b.paidAt ?? 0) - (a.paidAt ?? 0));
   }
   return out;
 }
@@ -573,7 +767,7 @@ export async function issueMany(
   const results: { paymentId: string; number?: string; error?: string }[] = [];
   for (const paymentId of paymentIds.slice(0, 500)) {
     try {
-      const inv = await issueInvoiceForPayment(paymentId, { by });
+      const inv = await issueInvoiceFor(paymentId, { by });
       results.push({ paymentId, number: inv.number });
     } catch (err) {
       results.push({ paymentId, error: err instanceof Error ? err.message : String(err) });

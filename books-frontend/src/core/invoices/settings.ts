@@ -86,8 +86,8 @@ export interface InvoiceAutomation {
   autoCreditNotes: boolean;
   /**
    * Purchase kinds that get NO invoice from us. Anything not listed is
-   * invoiced, so a new product kind is covered by default.
-   * Memberships are excluded by default: Stripe Billing already invoices them.
+   * invoiced, so a new product kind is covered by default. Memberships
+   * ("subscription") are invoiced from Stripe's paid membership invoices.
    */
   excludedKinds: string[];
 }
@@ -206,7 +206,12 @@ export interface InvoiceTexts {
 }
 
 export interface InvoiceSettings {
-  version: 1;
+  /**
+   * 2: memberships are invoiced by us. Settings saved before (version 1) had
+   * them excluded by default because Stripe invoiced them; reading such a
+   * document drops that exclusion once.
+   */
+  version: 2;
   seller: InvoiceSeller;
   numbering: InvoiceNumbering;
   tax: InvoiceTaxSettings;
@@ -323,7 +328,7 @@ export function defaultInvoiceTexts(language: InvoiceLanguage): InvoiceTexts {
 
 export function createDefaultInvoiceSettings(): InvoiceSettings {
   return {
-    version: 1,
+    version: 2,
     seller: {
       legalName: "",
       tradingName: "",
@@ -355,7 +360,7 @@ export function createDefaultInvoiceSettings(): InvoiceSettings {
       issueAtPayment: false,
       issueAtPaymentForBusiness: true,
       autoCreditNotes: true,
-      excludedKinds: ["subscription"],
+      excludedKinds: [],
     },
     design: {
       accentColor: "#f96a4d",
@@ -434,7 +439,17 @@ export function normalizeInvoiceSettings(input: unknown): InvoiceSettings {
     issueAtPaymentForBusiness: bool(a.issueAtPaymentForBusiness, d.automation.issueAtPaymentForBusiness),
     autoCreditNotes: bool(a.autoCreditNotes, d.automation.autoCreditNotes),
     excludedKinds: Array.isArray(a.excludedKinds)
-      ? [...new Set(a.excludedKinds.filter((k): k is string => typeof k === "string" && k.length < 40))]
+      ? [
+          ...new Set(
+            a.excludedKinds.filter(
+              (k): k is string =>
+                typeof k === "string" &&
+                k.length < 40 &&
+                // Version 1 excluded memberships by default (Stripe invoiced them).
+                !(k === "subscription" && raw.version !== 2),
+            ),
+          ),
+        ]
       : d.automation.excludedKinds,
   };
 
@@ -475,7 +490,7 @@ export function normalizeInvoiceSettings(input: unknown): InvoiceSettings {
   }
 
   return {
-    version: 1,
+    version: 2,
     seller,
     numbering,
     tax,
