@@ -37,15 +37,15 @@ import {
 } from "../../../../platform/trackedLinks";
 import { Badge } from "../../../components/Badge";
 import { Button } from "../../../components/Button";
-import { Drawer } from "../../../components/Drawer";
 import { Field, Input } from "../../../components/Input";
 import { Modal } from "../../../components/Modal";
 import { Select } from "../../../components/Select";
 import { Tabs } from "../../../components/Tabs";
 import { ClickBreakdown } from "../../analysis/ClickBreakdown";
 import { fmtDayKey, fmtNumber } from "../../analysis/format";
+import { DetailSheet, KeyFigures, PropertyList, SheetSection } from "../../DetailSheet";
 import { useUnsavedChanges } from "../../unsavedChanges";
-import { FormSection, Metric, Notice } from "./editorKit";
+import { FormSection, Notice } from "./editorKit";
 
 const TOOLTIP_STYLE: React.CSSProperties = {
   borderRadius: 12,
@@ -67,7 +67,7 @@ export function LinkDetailsDrawer({
   channels: LinkChannel[];
   readOnly: boolean;
   onClose: () => void;
-  /** Optional buttons shown under the title (e.g. Copy link, Edit). */
+  /** Buttons for the footer (e.g. Copy link, Edit). */
   actions?: ReactNode;
 }) {
   const [days, setDays] = useState(30);
@@ -91,22 +91,27 @@ export function LinkDetailsDrawer({
   );
 
   return (
-    <Drawer open onClose={onClose} side="right" title={link.label} widthClass="max-w-3xl">
-      <div className="space-y-6 p-4">
-        <div className="space-y-3">
-          <div className="min-w-0">
-            <p className="break-all font-mono text-sm text-ink-900">{link.shortUrl.replace(/^https?:\/\//, "")}</p>
-            <p className="text-sm text-ink-500">
-              {linkChannel(link.channel, channels).label}
-              {link.campaign ? ` · ${link.campaign}` : ""} · leads to {link.destination}
-            </p>
-            {link.note && <p className="mt-1 text-sm text-ink-600">{link.note}</p>}
-          </div>
-          {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
-        </div>
+    <DetailSheet
+      open
+      onClose={onClose}
+      size="xl"
+      eyebrow={`Tracked link · ${linkChannel(link.channel, channels).label}`}
+      title={link.label}
+      subtitle={<span className="break-all font-mono text-sm">{link.shortUrl.replace(/^https?:\/\//, "")}</span>}
+      footer={actions}
+    >
+      <PropertyList
+        items={[
+          { label: "Leads to", value: <span className="break-all">{link.destination}</span> },
+          { label: "Channel", value: linkChannel(link.channel, channels).label },
+          { label: "Campaign", value: link.campaign, hidden: !link.campaign },
+          { label: "Note", value: link.note, hidden: !link.note },
+        ]}
+      />
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-ink-100 pt-4">
-          <h3 className="text-sm font-semibold text-ink-900">Clicks</h3>
+      <SheetSection
+        title="Clicks"
+        action={
           <Tabs
             items={[
               { id: "7", label: "7 days" },
@@ -116,28 +121,28 @@ export function LinkDetailsDrawer({
             value={String(days)}
             onChange={(id) => setDays(Number(id))}
           />
-        </div>
-
+        }
+      >
         {error && (
           <Notice tone="danger" title="Couldn't load">
             {error}
           </Notice>
         )}
         {!detail && !error && (
-          <div className="flex items-center gap-2 text-sm text-ink-400">
+          <div className="flex items-center gap-2 text-sm text-ink-500" role="status">
             <Loader2 aria-hidden className="size-4 animate-spin" /> Loading…
           </div>
         )}
-
         {detail && (
-          <>
-            <div className="grid gap-2 sm:grid-cols-4">
-              <Metric label="Clicks" value={fmtNumber(detail.clicks)} hint="every open counts" />
-              <Metric label="Visitors" value={fmtNumber(detail.unique)} hint="different people per day" />
-              <Metric label="Started a book" value={fmtNumber(link.accounts.guestBooks)} hint="as a guest, all time" />
-              <Metric label="New accounts" value={fmtNumber(link.accounts.firstTouch)} hint="found us here first, all time" />
-            </div>
-
+          <div className="space-y-5">
+            <KeyFigures
+              items={[
+                { label: "Clicks", value: fmtNumber(detail.clicks), hint: "every open counts" },
+                { label: "Visitors", value: fmtNumber(detail.unique), hint: "different people a day" },
+                { label: "Started a book", value: fmtNumber(link.accounts.guestBooks), hint: "as a guest, all time" },
+                { label: "New accounts", value: fmtNumber(link.accounts.firstTouch), hint: "found us here first" },
+              ]}
+            />
             <div className="h-48 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={chart} margin={{ top: 8, right: 4, left: -20, bottom: 0 }}>
@@ -150,25 +155,28 @@ export function LinkDetailsDrawer({
                 </BarChart>
               </ResponsiveContainer>
             </div>
-
-            <div className="space-y-2">
-              <h3 className="text-sm font-semibold text-ink-900">Who clicks</h3>
-              <ClickBreakdown breakdown={detail.breakdown} />
-              <p className="text-xs leading-relaxed text-ink-400">
-                Counted without cookies and without storing anything about a person: each detail is only added to a
-                total. {detail.daysWithoutBreakdown > 0
-                  ? `${detail.daysWithoutBreakdown} earlier day${detail.daysWithoutBreakdown === 1 ? "" : "s"} only have totals (before details were recorded).`
-                  : ""}
-              </p>
-            </div>
-          </>
+          </div>
         )}
+      </SheetSection>
 
-        <div className="border-t border-ink-100 pt-4">
-          <LinkCouponSection slug={link.slug} readOnly={readOnly} />
-        </div>
-      </div>
-    </Drawer>
+      {detail && (
+        <SheetSection
+          title="Who clicks"
+          description={
+            <>
+              Counted without cookies and without storing anything about a person: each detail is only added to a total.
+              {detail.daysWithoutBreakdown > 0
+                ? ` ${detail.daysWithoutBreakdown} earlier day${detail.daysWithoutBreakdown === 1 ? "" : "s"} only have totals (before details were recorded).`
+                : ""}
+            </>
+          }
+        >
+          <ClickBreakdown breakdown={detail.breakdown} />
+        </SheetSection>
+      )}
+
+      <LinkCouponSection slug={link.slug} readOnly={readOnly} />
+    </DetailSheet>
   );
 }
 

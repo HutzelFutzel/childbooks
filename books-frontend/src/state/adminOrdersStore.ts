@@ -10,7 +10,7 @@ import { create } from "zustand";
 import { backendFetch } from "../platform/backend";
 import { marketParam } from "./adminMarketStore";
 import type { OrderAnalytics } from "../core/orders/analytics";
-import type { PrintOrderRecord, PrintOrderState, PrintPrepStatus } from "../core/orders/lifecycle";
+import type { PrintOrderRecord, PrintOrderState, PrintPrepStatus, ResolutionKind } from "../core/orders/lifecycle";
 import type { PrintPrepSettings } from "../core/print/printPrep";
 
 export interface OrderEventView {
@@ -221,7 +221,22 @@ export type OrderAction =
   | "ack"
   | "resend-email"
   | "rerun-print-prep"
-  | "use-standard-files";
+  | "use-standard-files"
+  | "resolve"
+  | "reopen";
+
+/** The list's quick filters. Each maps to one query on `/admin/orders`. */
+export type OrderFilter = "needs" | "active" | "shipped" | "problem" | "closed" | "resolved" | "all";
+
+export const ORDER_FILTER_STATES: Record<OrderFilter, PrintOrderState[] | null> = {
+  needs: null,
+  active: ["paid", "preparing_files", "placing", "retrying", "placed", "in_production", "on_hold"],
+  shipped: ["shipped"],
+  problem: ["failed", "rejected"],
+  closed: ["cancelled", "refunded", "simulated"],
+  resolved: null,
+  all: null,
+};
 
 async function messageOf(res: Response, fallback: string): Promise<string> {
   try {
@@ -302,8 +317,7 @@ function ensureAnalytics(force: boolean): Promise<void> {
 
 interface AdminOrdersState {
   days: number;
-  stateFilter: PrintOrderState | "all";
-  attentionOnly: boolean;
+  filter: OrderFilter;
   query: string;
 
   analytics: OrderAnalytics | null;
@@ -332,8 +346,7 @@ interface AdminOrdersState {
   upscalerTest: UpscalerTestResult | null;
 
   setDays: (days: number) => void;
-  setStateFilter: (state: PrintOrderState | "all") => void;
-  setAttentionOnly: (on: boolean) => void;
+  setFilter: (filter: OrderFilter) => void;
   setQuery: (q: string) => void;
   /** The whole Orders view: report, printer link, list, print files. */
   refresh: (opts?: RefreshOpts) => Promise<void>;
@@ -343,6 +356,8 @@ interface AdminOrdersState {
   checkConnection: () => Promise<void>;
   open: (key: string | null) => Promise<void>;
   act: (key: string, action: OrderAction, body?: Record<string, unknown>) => Promise<boolean>;
+  /** Resolve several orders by hand at once. Resolves to how many were resolved, or null on failure. */
+  resolveMany: (keys: string[], kind: ResolutionKind, note: string) => Promise<number | null>;
   loadPrintPrep: () => Promise<void>;
   savePrintPrepSettings: (settings: PrintPrepSettings) => Promise<boolean>;
   testUpscaler: () => Promise<void>;
@@ -350,8 +365,7 @@ interface AdminOrdersState {
 
 export const useAdminOrders = create<AdminOrdersState>((set, get) => ({
   days: 30,
-  stateFilter: "all",
-  attentionOnly: false,
+  filter: "needs",
   query: "",
 
   analytics: null,
@@ -381,12 +395,8 @@ export const useAdminOrders = create<AdminOrdersState>((set, get) => ({
     set({ days });
     void get().refresh();
   },
-  setStateFilter(stateFilter) {
-    set({ stateFilter });
-    void get().refreshList();
-  },
-  setAttentionOnly(attentionOnly) {
-    set({ attentionOnly });
+  setFilter(filter) {
+    set({ filter, orders: [], total: 0 });
     void get().refreshList();
   },
   setQuery(query) {
@@ -443,16 +453,22 @@ export const useAdminOrders = create<AdminOrdersState>((set, get) => ({
 
   async refreshList(opts) {
     try {
-      const { stateFilter, attentionOnly, query } = get();
+      const { filter, query } = get();
       const params = new URLSearchParams();
-      if (stateFilter !== "all") params.set("state", stateFilter);
-      if (attentionOnly) params.set("attention", "1");
+      const states = ORDER_FILTER_STATES[filter];
+      if (states) params.set("state", states.join(","));
+      if (filter === "needs") params.set("attention", "1");
+      if (filter === "resolved") params.set("resolved", "1");
+      params.set("limit", "300");
       if (query.trim()) params.set("q", query.trim());
       if (opts?.fresh) params.set("fresh", "1");
       const market = marketParam();
+      const asked = get().filter;
       const list = await getJson<{ total: number; orders: PrintOrderRecord[] }>(
         `/admin/orders?${params.toString()}${market}`,
       );
+      // The filter changed while this was in flight: a newer request will answer.
+      if (get().filter !== asked) return;
       set({ orders: list.orders, total: list.total });
     } catch (err) {
       set({ error: (err as Error)?.message ?? "Failed to load orders." });
@@ -507,17 +523,42 @@ export const useAdminOrders = create<AdminOrdersState>((set, get) => ({
       // Reload first: opening an order clears the notice, and the notice is the point.
       // The action changed what the report and list say — the next visit must refetch.
       set({ analyticsAt: null, fullAt: null });
-      await Promise.all([get().open(key), get().refreshList({ fresh: true })]);
+      await Promise.all([get().open(key), get().refreshList({ fresh: true }), ensureAnalytics(true).catch(() => undefined)]);
       set({
         notice:
           action === "resend-email" && json.ok === false
             ? `Not sent${json.result?.skipped ? ` (${json.result.skipped})` : ""}.`
-            : "Done.",
+            : action === "resolve"
+              ? "Marked resolved."
+              : action === "reopen"
+                ? "Reopened."
+                : "Done.",
       });
       return true;
     } catch (err) {
       set({ actionError: (err as Error)?.message ?? "That didn't work." });
       return false;
+    } finally {
+      set({ busyAction: null });
+    }
+  },
+
+  async resolveMany(keys, kind, note) {
+    set({ busyAction: "resolve-many", actionError: null });
+    try {
+      const res = await backendFetch("/admin/orders/resolve", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ keys, kind, note }),
+      });
+      if (!res.ok) throw new Error(await messageOf(res, "Couldn't resolve them."));
+      const json = (await res.json()) as { resolved: number };
+      set({ analyticsAt: null, fullAt: null });
+      await Promise.all([ensureAnalytics(true), get().refreshList({ fresh: true })]);
+      return json.resolved;
+    } catch (err) {
+      set({ actionError: (err as Error)?.message ?? "Couldn't resolve them." });
+      return null;
     } finally {
       set({ busyAction: null });
     }

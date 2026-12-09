@@ -1,19 +1,25 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { CheckCircle2, Clock, Loader2, RotateCcw } from "lucide-react";
-import { Button } from "../../../components/Button";
+import { CheckCircle2, Clock, Mail, RotateCcw, UserRound } from "lucide-react";
+import { Badge } from "../../../components/Badge";
+import { Button, ButtonLink } from "../../../components/Button";
 import { backendFetch } from "../../../../platform/backend";
-import { contactTopic } from "../../../../core/contact/topics";
+import { CONTACT_TOPICS, contactTopic, type ContactTopicId } from "../../../../core/contact/topics";
 import type { ContactMessage, ContactMessageStatus } from "../../../../core/contact/message";
+import { LoadingState } from "../../LoadingState";
+import { useUrlState } from "../../useUrlState";
 import { fmtDateTime, fmtRelative } from "../../analysis/format";
+import { FilterChips, Panel, SearchField, fmtAge, type ChipOption } from "../../analysis/kit";
 
-const FILTERS: { id: ContactMessageStatus | "all"; label: string }[] = [
-  { id: "new", label: "New" },
-  { id: "handled", label: "Handled" },
-  { id: "all", label: "All" },
-];
+type StatusFilter = ContactMessageStatus | "all";
+type TopicFilter = ContactTopicId | "any";
+const STATUSES: readonly StatusFilter[] = ["new", "handled", "all"];
+const TOPICS: readonly TopicFilter[] = ["any", ...CONTACT_TOPICS.map((t) => t.id)];
+
+/** GDPR requests must be answered within a month (Art. 12(3)). */
+const PRIVACY_DEADLINE_MS = 30 * 24 * 60 * 60 * 1000;
 
 async function safeError(res: Response): Promise<string | null> {
   try {
@@ -24,30 +30,38 @@ async function safeError(res: Response): Promise<string | null> {
   }
 }
 
+async function fetchMessages(status: StatusFilter): Promise<ContactMessage[]> {
+  const qs = status === "all" ? "?limit=200" : `?status=${status}&limit=200`;
+  const res = await backendFetch(`/admin/contact/messages${qs}`);
+  if (!res.ok) throw new Error((await safeError(res)) ?? "Could not load messages.");
+  return ((await res.json()) as { messages?: ContactMessage[] }).messages ?? [];
+}
+
 /**
- * Communication → Contact inbox. The admin-facing view of `contactMessages` —
- * the system of record for the public `/contact` form. There is no public
- * inbox address to fall back to, so this list (plus the Slack ping at submit
- * time) is the only way a submission is ever seen.
+ * Customers → Contact inbox: the public /contact form's submissions. The site
+ * publishes no email address, so this list (and the Slack ping at submit time)
+ * is the only place they're seen. Reply from your own mail client, then mark
+ * the message handled.
  *
- * Reads/writes go through the admin-gated backend
- * (`/admin/contact/messages*`) — the collection itself is deny-all in
- * `firestore.rules`.
+ * Reads/writes go through the admin-gated backend (`/admin/contact/messages*`) —
+ * the collection itself is deny-all in `firestore.rules`.
  */
 export function ContactInboxTab() {
-  const [filter, setFilter] = useState<ContactMessageStatus | "all">("new");
+  const [status, setStatus] = useUrlState<StatusFilter>("status", "new", STATUSES);
+  const [topic, setTopic] = useUrlState<TopicFilter>("topic", "any", TOPICS);
+  const [query, setQuery] = useState("");
   const [messages, setMessages] = useState<ContactMessage[]>([]);
+  const [newCount, setNewCount] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [pendingRef, setPendingRef] = useState<string | null>(null);
 
-  const load = useCallback(async (status: ContactMessageStatus | "all") => {
+  const load = useCallback(async (s: StatusFilter) => {
     setLoading(true);
     try {
-      const qs = status === "all" ? "" : `?status=${status}`;
-      const res = await backendFetch(`/admin/contact/messages${qs}`);
-      if (!res.ok) throw new Error((await safeError(res)) ?? "Could not load messages.");
-      const json = (await res.json()) as { messages?: ContactMessage[] };
-      setMessages(json.messages ?? []);
+      const list = await fetchMessages(s);
+      setMessages(list);
+      if (s === "new") setNewCount(list.length);
+      else void fetchMessages("new").then((l) => setNewCount(l.length)).catch(() => undefined);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not load messages.");
     } finally {
@@ -56,8 +70,8 @@ export function ContactInboxTab() {
   }, []);
 
   useEffect(() => {
-    void load(filter);
-  }, [filter, load]);
+    void load(status);
+  }, [status, load]);
 
   const setHandled = async (ref: string, handled: boolean) => {
     setPendingRef(ref);
@@ -69,14 +83,10 @@ export function ContactInboxTab() {
       });
       if (!res.ok) throw new Error((await safeError(res)) ?? "Could not update this message.");
       const json = (await res.json()) as { message: ContactMessage };
-      // Optimistic-ish: drop it from the current filter's list rather than
-      // re-fetching, unless we're looking at "all" (where it just changes status).
-      setMessages((prev) =>
-        filter === "all"
-          ? prev.map((m) => (m.ref === ref ? json.message : m))
-          : prev.filter((m) => m.ref !== ref),
-      );
-      toast.success(handled ? "Marked handled." : "Reopened.");
+      // Leave the current filter's list without a refetch, unless it shows everything.
+      setMessages((prev) => (status === "all" ? prev.map((m) => (m.ref === ref ? json.message : m)) : prev.filter((m) => m.ref !== ref)));
+      setNewCount((n) => (n === null ? n : n + (handled ? -1 : 1)));
+      toast.success(handled ? "Marked handled." : "Moved back to New.");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not update this message.");
     } finally {
@@ -84,48 +94,65 @@ export function ContactInboxTab() {
     }
   };
 
+  const topicCounts = useMemo(() => {
+    const n: Partial<Record<TopicFilter, number>> = { any: messages.length };
+    for (const m of messages) n[contactTopic(m.topic).id] = (n[contactTopic(m.topic).id] ?? 0) + 1;
+    return n;
+  }, [messages]);
+
+  const shown = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const rows = messages.filter(
+      (m) =>
+        (topic === "any" || contactTopic(m.topic).id === topic) &&
+        (!q || [m.ref, m.name, m.email, m.message].some((v) => v?.toLowerCase().includes(q))),
+    );
+    // Open, time-boxed requests first: a deadline is the one thing that can't wait.
+    return rows.sort((a, b) => {
+      const ua = a.status === "new" && contactTopic(a.topic).timeSensitive ? 1 : 0;
+      const ub = b.status === "new" && contactTopic(b.topic).timeSensitive ? 1 : 0;
+      return ub - ua || b.createdAt - a.createdAt;
+    });
+  }, [messages, topic, query]);
+
+  const statusChips: ChipOption<StatusFilter>[] = [
+    { id: "new", label: "New", count: newCount ?? undefined, urgent: true },
+    { id: "handled", label: "Handled" },
+    { id: "all", label: "All" },
+  ];
+  const topicChips: ChipOption<TopicFilter>[] = TOPICS.filter((t) => t === "any" || t === topic || (topicCounts[t] ?? 0) > 0).map((t) => ({
+    id: t,
+    label: t === "any" ? "Any topic" : contactTopic(t).label,
+    count: t === "any" ? undefined : topicCounts[t] ?? 0,
+  }));
+
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="max-w-2xl text-xs leading-relaxed text-ink-500">
-          Submissions from the public /contact form. The site publishes no email
-          address, so this list — and the Slack ping sent at submit time — is the
-          only way these are seen. Reply from your own mail client; the sender's
-          address is right there.
-        </p>
-        <div className="flex gap-1 rounded-xl bg-ink-50 p-1">
-          {FILTERS.map((f) => (
-            <button
-              key={f.id}
-              type="button"
-              onClick={() => setFilter(f.id)}
-              className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
-                filter === f.id ? "bg-white text-ink-900 shadow-soft" : "text-ink-500 hover:text-ink-700"
-              }`}
-            >
-              {f.label}
-            </button>
-          ))}
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="space-y-2">
+          <FilterChips label="Status" options={statusChips} value={status} onChange={setStatus} />
+          {topicChips.length > 2 && <FilterChips label="Topic" options={topicChips} value={topic} onChange={setTopic} />}
         </div>
+        <SearchField className="w-full sm:w-72" value={query} onChange={setQuery} placeholder="Search name, email, text or reference" />
       </div>
 
       {loading ? (
-        <div className="flex items-center justify-center gap-2 rounded-2xl border border-ink-100 bg-white p-10 text-sm text-ink-400">
-          <Loader2 className="size-4 animate-spin" /> Loading messages…
-        </div>
-      ) : messages.length === 0 ? (
-        <div className="rounded-2xl border border-ink-100 bg-white p-10 text-center text-sm text-ink-400">
-          {filter === "new" ? "No new messages — the inbox is clear." : "Nothing here."}
-        </div>
+        <LoadingState label="Loading messages…" className="min-h-48" />
+      ) : shown.length === 0 ? (
+        <Panel bodyClassName="flex flex-col items-center gap-2 px-4 py-12 text-center">
+          <CheckCircle2 aria-hidden className="size-8 text-success-500" />
+          <p className="text-sm font-semibold text-ink-800">
+            {query || topic !== "any" ? "No messages match." : status === "new" ? "Inbox zero — nothing waiting for a reply." : "Nothing here."}
+          </p>
+          <p className="max-w-md text-sm text-ink-500">
+            Messages from the public contact form land here and in Slack. The site publishes no email address, so this is the only
+            place they&apos;re seen.
+          </p>
+        </Panel>
       ) : (
-        <ul className="divide-y divide-ink-100 rounded-2xl border border-ink-100 bg-white">
-          {messages.map((m) => (
-            <MessageRow
-              key={m.ref}
-              message={m}
-              busy={pendingRef === m.ref}
-              onToggleHandled={() => setHandled(m.ref, m.status !== "handled")}
-            />
+        <ul className="space-y-3">
+          {shown.map((m) => (
+            <MessageCard key={m.ref} message={m} busy={pendingRef === m.ref} onToggleHandled={() => void setHandled(m.ref, m.status !== "handled")} />
           ))}
         </ul>
       )}
@@ -133,69 +160,60 @@ export function ContactInboxTab() {
   );
 }
 
-function MessageRow({
-  message,
-  busy,
-  onToggleHandled,
-}: {
-  message: ContactMessage;
-  busy: boolean;
-  onToggleHandled: () => void;
-}) {
-  const meta = contactTopic(message.topic);
-  const handled = message.status === "handled";
-  const mailto = `mailto:${message.email}?subject=${encodeURIComponent(`Re: ${meta.label} (${message.ref})`)}`;
+function MessageCard({ message: m, busy, onToggleHandled }: { message: ContactMessage; busy: boolean; onToggleHandled: () => void }) {
+  const meta = contactTopic(m.topic);
+  const handled = m.status === "handled";
+  const mailto = `mailto:${m.email}?subject=${encodeURIComponent(`Re: ${meta.label} (${m.ref})`)}`;
+  const deadlineLeft = meta.timeSensitive && !handled ? m.createdAt + PRIVACY_DEADLINE_MS - Date.now() : null;
 
   return (
-    <li className={`flex flex-col gap-2 p-4 ${handled ? "opacity-60" : ""}`}>
+    <li className={`rounded-2xl border bg-white p-4 ${handled ? "border-ink-100" : meta.timeSensitive ? "border-accent-200" : "border-ink-100"}`}>
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0 space-y-0.5">
-          <div className="flex items-center gap-2 text-sm">
-            <span className="rounded-lg bg-ink-50 px-1.5 py-0.5 font-mono text-xs font-semibold text-ink-700">
-              {message.ref}
-            </span>
-            <span className="font-medium text-ink-800">{meta.label}</span>
-            {meta.timeSensitive && !handled && (
-              <span className="flex items-center gap-1 rounded-full bg-accent-100 px-2 py-0.5 text-2xs font-semibold text-accent-800">
-                <Clock className="size-3" /> time-sensitive
-              </span>
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-sm font-semibold text-ink-900">{m.name}</p>
+            <Badge tone={handled ? "neutral" : "brand"}>{meta.label}</Badge>
+            {deadlineLeft !== null && (
+              <Badge tone={deadlineLeft < 7 * 86_400_000 ? "danger" : "accent"}>
+                <Clock aria-hidden className="size-3" />
+                {deadlineLeft > 0 ? `Answer within ${fmtAge(deadlineLeft)}` : `Overdue by ${fmtAge(-deadlineLeft)}`}
+              </Badge>
             )}
+            {handled && <Badge tone="success">Handled</Badge>}
           </div>
-          <p className="text-xs text-ink-500">
-            <a href={mailto} className="font-medium text-ink-700 underline-offset-2 hover:underline">
-              {message.name}
-            </a>{" "}
-            &lt;{message.email}&gt;
-            {message.uid && <span className="ml-1 text-ink-400">· uid {message.uid}</span>}
+          <p className="mt-0.5 text-sm text-ink-500">
+            {m.email} · <span title={fmtDateTime(m.createdAt)}>{fmtRelative(m.createdAt)}</span> ·{" "}
+            <span className="font-mono text-xs">{m.ref}</span>
           </p>
-        </div>
-        <div className="flex items-center gap-2 text-right text-xs text-ink-400">
-          <span title={fmtDateTime(message.createdAt)}>{fmtRelative(message.createdAt)}</span>
         </div>
       </div>
 
-      <p className="whitespace-pre-wrap text-sm text-ink-700">{message.message}</p>
+      <p className={`mt-3 whitespace-pre-wrap text-sm leading-relaxed ${handled ? "text-ink-500" : "text-ink-700"}`}>{m.message}</p>
 
-      <div className="flex items-center justify-between gap-2 pt-1">
-        <a
-          href={mailto}
-          className="text-xs font-medium text-brand-600 underline-offset-2 hover:underline"
-        >
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <ButtonLink href={mailto} size="sm" variant={handled ? "ghost" : "secondary"} leftIcon={<Mail className="size-4" />}>
           Reply by email
-        </a>
+        </ButtonLink>
+        <ButtonLink href={`/admin/customers/users?search=${encodeURIComponent(m.email)}`} size="sm" variant="ghost" leftIcon={<UserRound className="size-4" />}>
+          {m.uid ? "Open customer" : "Find customer"}
+        </ButtonLink>
+        {meta.id === "privacy" && !handled && (
+          <ButtonLink href="/admin/customers/data-requests" size="sm" variant="ghost">
+            Data requests
+          </ButtonLink>
+        )}
         <Button
-          variant={handled ? "ghost" : "secondary"}
+          className="ml-auto"
+          variant={handled ? "ghost" : "dark"}
           size="sm"
           loading={busy}
           onClick={onToggleHandled}
-          leftIcon={
-            handled ? <RotateCcw className="size-3.5" /> : <CheckCircle2 className="size-3.5" />
-          }
+          leftIcon={handled ? <RotateCcw className="size-4" /> : <CheckCircle2 className="size-4" />}
         >
-          {handled ? "Reopen" : "Mark handled"}
+          {handled ? "Move back to New" : "Mark handled"}
         </Button>
       </div>
+      {handled && m.handledAt && <p className="mt-2 text-xs text-ink-400">Handled {fmtRelative(m.handledAt)}</p>}
     </li>
   );
 }
-

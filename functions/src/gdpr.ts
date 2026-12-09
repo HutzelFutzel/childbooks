@@ -429,6 +429,53 @@ export function registerGdprRoutes(app: Express): void {
     }
   });
 
+  // The erasure log (newest first): who erased which account, when, and how it went.
+  app.get("/admin/users/erasures", async (_req: AuthedRequest, res: Response) => {
+    try {
+      ensureAdmin();
+      const snap = await getFirestore()
+        .collection("adminAudit")
+        .where("action", "==", "gdpr_erase")
+        .get();
+      const rows = snap.docs
+        .map((d) => {
+          const v = d.data() as {
+            targetUid?: string;
+            targetEmail?: string | null;
+            byUid?: string | null;
+            at?: number;
+            result?: { errors?: string[]; ordersAnonymized?: number; paymentsAnonymized?: number };
+          };
+          return {
+            id: d.id,
+            targetUid: v.targetUid ?? null,
+            targetEmail: v.targetEmail ?? null,
+            byUid: v.byUid ?? null,
+            at: typeof v.at === "number" ? v.at : null,
+            errors: v.result?.errors ?? [],
+            ordersAnonymized: v.result?.ordersAnonymized ?? 0,
+            paymentsAnonymized: v.result?.paymentsAnonymized ?? 0,
+          };
+        })
+        .sort((a, b) => (b.at ?? 0) - (a.at ?? 0))
+        .slice(0, 50);
+      // Who did it, by email rather than uid, where the admin account still exists.
+      const admins = Array.from(new Set(rows.map((r) => r.byUid).filter((u): u is string => Boolean(u))));
+      const names = new Map<string, string>();
+      if (admins.length) {
+        try {
+          const { users } = await getAuth().getUsers(admins.slice(0, 100).map((uid) => ({ uid })));
+          for (const u of users) if (u.email) names.set(u.uid, u.email);
+        } catch {
+          // Best effort: the uid is shown instead.
+        }
+      }
+      res.json({ erasures: rows.map((r) => ({ ...r, by: r.byUid ? (names.get(r.byUid) ?? r.byUid) : null })) });
+    } catch (err) {
+      res.status(500).json({ error: { message: errMsg(err) } });
+    }
+  });
+
   // Full data export (right to access / portability). Returns a JSON bundle.
   app.get("/admin/users/:uid/export", async (req: AuthedRequest, res: Response) => {
     try {
