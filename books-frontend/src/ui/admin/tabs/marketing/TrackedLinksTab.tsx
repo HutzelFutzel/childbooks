@@ -454,25 +454,24 @@ export function TrackedLinksTab() {
           actions={
             <>
               <Button
-                size="xs"
+                size="sm"
                 variant="secondary"
-                leftIcon={<Copy className="size-3.5" />}
+                leftIcon={<Copy className="size-4" />}
                 onClick={() => void copyText(details.shortUrl)}
               >
                 Copy link
               </Button>
               {!readOnly && (
                 <Button
-                  size="xs"
-                  variant="secondary"
-                  leftIcon={<Pencil className="size-3.5" />}
+                  size="sm"
+                  leftIcon={<Pencil className="size-4" />}
                   onClick={() => {
                     const link = details;
                     setDetails(null);
                     setDialog({ mode: "edit", link });
                   }}
                 >
-                  Edit
+                  Edit link
                 </Button>
               )}
             </>

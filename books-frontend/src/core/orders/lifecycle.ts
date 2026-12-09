@@ -226,6 +226,37 @@ export interface PrintOrderAck {
   note: string;
 }
 
+/** How a person closed an order's problem by hand. */
+export type ResolutionKind = "fixed_elsewhere" | "customer_ok" | "not_real";
+
+export const RESOLUTION_KINDS: readonly ResolutionKind[] = ["fixed_elsewhere", "customer_ok", "not_real"];
+
+export const RESOLUTION_LABEL: Record<ResolutionKind, string> = {
+  fixed_elsewhere: "Fixed outside the dashboard",
+  customer_ok: "Settled with the customer",
+  not_real: "Test or duplicate order",
+};
+
+export const RESOLUTION_HINT: Record<ResolutionKind, string> = {
+  fixed_elsewhere: "E.g. re-placed or fixed at the printer, or refunded in Stripe.",
+  customer_ok: "The customer was contacted and nothing more needs to happen.",
+  not_real: "A rehearsal, a duplicate or a sandbox order nobody is waiting for.",
+};
+
+/**
+ * A manual resolution. Unlike an acknowledgement (which lasts until our own
+ * state changes), it keeps the order quiet until the printer reports something
+ * new about the job — a new status or a new job — or a person reopens it.
+ */
+export interface PrintOrderResolution {
+  kind: ResolutionKind;
+  /** The problem that was open when it was resolved, if any. */
+  reason: AttentionReason | null;
+  at: number;
+  by: string;
+  note: string;
+}
+
 /**
  * The canonical record. Timestamps are epoch ms, absent values are `null`, so the
  * document round-trips through Firestore and JSON unchanged.
@@ -312,6 +343,8 @@ export interface PrintOrderRecord {
   needsAttention: boolean;
   attention: PrintOrderAttention | null;
   ack: PrintOrderAck | null;
+  /** Closed by hand. Absent on records written before manual resolution existed. */
+  resolution?: PrintOrderResolution | null;
 
   createdAt: number;
   updatedAt: number;
@@ -370,6 +403,7 @@ export function emptyPrintOrder(key: string, now: number): PrintOrderRecord {
     needsAttention: false,
     attention: null,
     ack: null,
+    resolution: null,
     createdAt: now,
     updatedAt: now,
   };
@@ -456,7 +490,7 @@ type AttentionInputs = Pick<
   | "ack"
   | "attention"
   | "printPrep"
->;
+> & { resolution?: PrintOrderResolution | null };
 
 /**
  * Does this order need a person right now? Returns the FIRST reason that applies
@@ -467,6 +501,8 @@ type AttentionInputs = Pick<
  * from the latest sweep.
  */
 export function evaluateAttention(r: AttentionInputs, now: number): PrintOrderAttention | null {
+  // Someone closed it by hand: quiet until the printer says something new.
+  if (r.resolution) return null;
   const found = firstReason(r, now);
   if (!found) return null;
   // A human already looked at exactly this and said "handled" — stay quiet until
@@ -611,6 +647,8 @@ export function applyPatch(
 
   // A new state invalidates "someone already handled this".
   if (stateChanged) merged.ack = null;
+  // News from the printer (a new status, or a new job) reopens a manual resolution.
+  if (statusChanged && patch.resolution === undefined) merged.resolution = null;
 
   const attention = evaluateAttention(merged, now);
   merged.attention = attention;

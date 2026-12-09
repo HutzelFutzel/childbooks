@@ -517,6 +517,7 @@ const ROUTE_RULES: RouteRule[] = [
   // GDPR: looking a user up is low-risk (needed just to navigate the tab);
   // export + erase are irreversible/highly sensitive → "dangerous".
   { test: /^\/admin\/users\/lookup$/, gate: key("legal.gdpr", "read") },
+  { test: /^\/admin\/users\/erasures$/, gate: key("legal.gdpr", "read") },
   { test: /^\/admin\/users\/[^/]+\/export$/, gate: capability("dangerous") },
   { test: /^\/admin\/users\/[^/]+$/, methods: ["DELETE"], gate: capability("dangerous") },
   { test: /^\/admin\/users\/[^/]+\/sparks$/, gate: key("analysis.users", "write") },

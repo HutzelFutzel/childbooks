@@ -216,8 +216,10 @@ import {
   isLegalLinkPublished,
   legalAbsoluteUrl,
   legalLinkByRole,
+  legalPagePath,
   type LegalRole,
 } from "../../books-frontend/src/core/config/legal";
+import { triggerRevalidate } from "./blog";
 import { isKnownLayoutId } from "../../books-frontend/src/core/book/layouts";
 import {
   EMAIL_TEMPLATE_REGISTRY,
@@ -2362,7 +2364,13 @@ export function registerAdminRoutes(app: Express): void {
 
   app.put("/admin/config/legal", json, async (req: Request, res: Response) => {
     try {
-      res.json(await saveLegalConfig(req.body));
+      const saved = await saveLegalConfig(req.body);
+      // Business details are filled into every hosted text: refresh them all.
+      await triggerRevalidate([
+        "/legal",
+        ...saved.links.filter((l) => l.source === "page").map((l) => legalPagePath(l)),
+      ]);
+      res.json(saved);
     } catch (err) {
       handleError(res, err);
     }
