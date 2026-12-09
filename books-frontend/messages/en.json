@@ -776,7 +776,6 @@
       "packBonus": "+{bonus, number} bonus",
       "packSave": "Save {percent}%",
       "packTooSmall": "Not enough for this",
-      "packBuy": "Get <n></n> Sparks",
       "packThenMore": "Covers this, then about {count, plural, one {# more picture} other {# more pictures}}.",
       "packAbout": "About {count, plural, one {# picture} other {# pictures}}.",
       "packCheckout": "Secure checkout, then straight back here.",

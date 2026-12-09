@@ -15,6 +15,9 @@ import { AnimatedNumber } from "../components/AnimatedNumber";
 import { gsap, prefersReducedMotion, useGSAP } from "../lib/gsap";
 import { cn } from "../lib/cn";
 import { PackCouponBox } from "../checkout/PackCouponBox";
+import { BindingOrderNote, useEuConsumerRules } from "../checkout/ConsumerLawNotices";
+import { useLegalT } from "../i18n/legalT";
+import { useShipCountry } from "../hooks/useShipCountry";
 import { OffersBlock } from "../layout/OffersBlock";
 import { CouponsBlock } from "../layout/CouponsBlock";
 import { usePageSparkEstimate } from "../layout/SparkCost";
@@ -232,6 +235,11 @@ function TopUp({ pageEstimate }: { pageEstimate: number }) {
   // spend can qualify on one pack and not the next).
   const [quote, setQuote] = useState<DigitalQuoteView | null>(null);
   const [couponReset, setCouponReset] = useState(0);
+  // § 312j(3) BGB: the button that leads to the paid order says so (see the Sparks wallet in `SparksBadge`).
+  const { t: legalT } = useLegalT();
+  const { detected: detectedCountry } = useShipCountry();
+  const euRules = useEuConsumerRules(detectedCountry);
+  const buyLabel = legalT("checkout.legal.buyNow");
 
   const packs = sparks.packs.filter((p) => p.active).sort((a, b) => a.sortOrder - b.sortOrder);
   const priceOf = (pack: (typeof packs)[number]) => {
@@ -406,8 +414,9 @@ function TopUp({ pageEstimate }: { pageEstimate: number }) {
             >
               {busy ? <Loader2 className="size-5 animate-spin" /> : asGift ? <Gift className="size-5" /> : <SparkGlyph className="size-5" />}
               <span ref={labelRef} className="inline-block">
-                {asGift ? "Gift" : "Add"} {selectedTotal.toLocaleString()} Sparks
-                {shownPrice !== null && <> · {fmtMoney(shownPrice, currency)}</>}
+                {shownPrice !== null
+                  ? legalT("checkout.legal.buyNowPrice", { price: fmtMoney(shownPrice, currency) })
+                  : buyLabel}
               </span>
             </Button>
             <p className="mt-2.5 text-center text-sm text-ink-500">
@@ -425,6 +434,11 @@ function TopUp({ pageEstimate }: { pageEstimate: number }) {
               </div>
               <span className="shrink-0 pt-px text-xs text-ink-500">Tax added at payment</span>
             </div>
+            {euRules && (
+              <div className="mt-3">
+                <BindingOrderNote button={buyLabel} />
+              </div>
+            )}
           </div>
         </section>
       )}
