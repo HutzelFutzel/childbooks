@@ -8,8 +8,11 @@
  * recorded as an ask, and sending shows the survey's own thank-you. "Later ask"
  * shows what a repeat customer sees once the ask-once questions have dropped out,
  * and "With a reward" what the card looks like when a campaign pays for answers.
+ *
+ * Headed "Customer sees" so it can't be mistaken for part of the form; the
+ * editor keeps it beside the fields on wide screens.
  */
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { RotateCcw } from "lucide-react";
 import {
   SURVEY_PRESENTATIONS,
@@ -24,7 +27,6 @@ import { Button } from "../../../components/Button";
 import { cn } from "../../../lib/cn";
 import { usePreviewSurvey } from "../../../surveys/controller";
 import { SurveyStage } from "../../../surveys/SurveyStage";
-import { Section } from "../products/parts";
 import { localeName } from "./TranslationsSection";
 
 const SAMPLE_REWARD = "Get 20 Sparks";
@@ -37,6 +39,7 @@ export function SurveyPreview({ survey }: { survey: Survey }) {
   const [reward, setReward] = useState(false);
   const [locale, setLocale] = useState("en");
   const [run, setRun] = useState(0);
+  const headingId = useId();
 
   // Follow the editor when the survey's own design changes.
   const [lastSetting, setLastSetting] = useState(survey.presentation);
@@ -60,68 +63,71 @@ export function SurveyPreview({ survey }: { survey: Survey }) {
   const canRepeat = survey.trigger === "purchase" && survey.maxAsks > 1;
 
   return (
-    <Section
-      title="Preview"
-      hint="The real card, animations and all. Nothing here is recorded or sent."
-      action={
-        <Button type="button" size="sm" variant="ghost" onClick={replay}>
-          <RotateCcw className="size-3.5" /> Replay
+    <section aria-labelledby={`${headingId}`} className="space-y-3 rounded-3xl border border-ink-100 bg-white p-4 shadow-2xs">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h3 id={headingId} className="text-sm font-semibold text-ink-900">
+            Customer sees
+          </h3>
+          <p className="text-xs text-ink-500">The real card, animations and all. Nothing here is recorded or sent.</p>
+        </div>
+        <Button
+          type="button"
+          size="xs"
+          variant="ghost"
+          onClick={replay}
+          leftIcon={<RotateCcw aria-hidden className="size-3.5" />}
+        >
+          Replay
         </Button>
-      }
-    >
+      </div>
+
       <div className="flex flex-wrap items-center gap-2">
-        <div role="tablist" aria-label="Design" className="inline-flex rounded-lg bg-ink-50 p-0.5 ring-1 ring-ink-100 ring-inset">
+        <Segmented label="Design">
           {SURVEY_PRESENTATIONS.map((p) => (
-            <button
+            <SegmentButton
               key={p}
-              type="button"
-              role="tab"
-              aria-selected={design === p}
+              selected={design === p}
               onClick={() => {
                 setDesign(p);
                 replay();
               }}
-              className={cn(
-                "rounded-md px-2.5 py-1 text-xs font-medium transition",
-                design === p ? "bg-white text-ink-900 shadow-sm" : "text-ink-500 hover:text-ink-800",
-              )}
             >
               {SURVEY_PRESENTATION_LABELS[p]}
-              {survey.presentation === p && <span className="ml-1 text-brand-500">•</span>}
-            </button>
+              {survey.presentation === p && (
+                <>
+                  <span aria-hidden className="ml-1 text-brand-500">•</span>
+                  <span className="sr-only"> (this survey&apos;s design)</span>
+                </>
+              )}
+            </SegmentButton>
           ))}
-        </div>
-        {canRepeat && (
-          <Toggle checked={later} onChange={(v) => { setLater(v); replay(); }} label="Later ask" />
-        )}
-        <Toggle checked={reward} onChange={(v) => { setReward(v); replay(); }} label="With a reward" />
+        </Segmented>
         {SURVEY_TRANSLATION_LOCALES.length > 0 && (
-          <div role="tablist" aria-label="Language" className="inline-flex rounded-lg bg-ink-50 p-0.5 ring-1 ring-ink-100 ring-inset">
+          <Segmented label="Language">
             {["en", ...SURVEY_TRANSLATION_LOCALES].map((l) => (
-              <button
+              <SegmentButton
                 key={l}
-                type="button"
-                role="tab"
-                aria-selected={locale === l}
+                selected={locale === l}
+                title={localeName(l)}
                 onClick={() => {
                   setLocale(l);
                   replay();
                 }}
-                className={cn(
-                  "rounded-md px-2 py-1 text-xs font-medium uppercase transition",
-                  locale === l ? "bg-white text-ink-900 shadow-sm" : "text-ink-500 hover:text-ink-800",
-                )}
-                title={localeName(l)}
               >
-                {l}
-              </button>
+                <span className="uppercase">{l}</span>
+              </SegmentButton>
             ))}
-          </div>
+          </Segmented>
         )}
+        {canRepeat && (
+          <PreviewSwitch checked={later} onChange={(v) => { setLater(v); replay(); }} label="Later ask" />
+        )}
+        <PreviewSwitch checked={reward} onChange={(v) => { setReward(v); replay(); }} label="With a reward" />
       </div>
 
       {shown.questions.length === 0 ? (
-        <p className="rounded-xl bg-ink-50/60 px-4 py-6 text-center text-xs text-ink-400">
+        <p className="rounded-2xl bg-ink-50 px-4 py-6 text-center text-sm text-ink-500">
           {survey.questions.length === 0
             ? "Add a question to see the card."
             : "Nothing left to ask on a later ask — every question is ask-once."}
@@ -135,7 +141,48 @@ export function SurveyPreview({ survey }: { survey: Survey }) {
           <PreviewCard key={`${run}-${design}-${locale}`} survey={shown} design={design} reward={reward} askNumber={later ? 2 : 1} locale={locale} />
         </ConfirmationFrame>
       )}
-    </Section>
+    </section>
+  );
+}
+
+/** A small segmented control for the preview's own switches (not saved). */
+function Segmented({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div
+      role="tablist"
+      aria-label={label}
+      className="inline-flex flex-wrap rounded-xl bg-ink-100/80 p-1 ring-1 ring-inset ring-ink-200/60"
+    >
+      {children}
+    </div>
+  );
+}
+
+function SegmentButton({
+  selected,
+  onClick,
+  title,
+  children,
+}: {
+  selected: boolean;
+  onClick: () => void;
+  title?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={selected}
+      title={title}
+      onClick={onClick}
+      className={cn(
+        "rounded-xl px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand-400 pointer-coarse:min-h-11",
+        selected ? "bg-white text-ink-900 shadow-2xs" : "text-ink-600 hover:text-ink-900",
+      )}
+    >
+      {children}
+    </button>
   );
 }
 
@@ -205,7 +252,8 @@ function LibraryFrame({ children }: { children: React.ReactNode }) {
   );
 }
 
-function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
+/** A preview-only on/off chip ("Later ask", "With a reward"); not a saved setting. */
+function PreviewSwitch({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
   return (
     <button
       type="button"
@@ -213,11 +261,12 @@ function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: 
       aria-checked={checked}
       onClick={() => onChange(!checked)}
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium ring-1 ring-inset transition",
-        checked ? "bg-brand-50 text-brand-700 ring-brand-200" : "bg-white text-ink-500 ring-ink-100 hover:text-ink-800",
+        "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium ring-1 ring-inset transition-colors",
+        "focus-visible:outline-2 focus-visible:outline-brand-400 pointer-coarse:min-h-11",
+        checked ? "bg-brand-50 text-brand-700 ring-brand-200" : "bg-white text-ink-600 ring-ink-200 hover:text-ink-900",
       )}
     >
-      <span className={cn("size-2 rounded-full", checked ? "bg-brand-500" : "bg-ink-200")} />
+      <span aria-hidden className={cn("size-2 rounded-full", checked ? "bg-brand-500" : "bg-ink-300")} />
       {label}
     </button>
   );

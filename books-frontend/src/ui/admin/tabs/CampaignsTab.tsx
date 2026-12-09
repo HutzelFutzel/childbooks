@@ -6,8 +6,15 @@
  *
  * A campaign is a list of rules, and a rule is one moment + a flat AND-list of
  * conditions + one thing that happens. That's the whole model, and this screen is
- * arranged to make it readable in that order: pick who's in, say when and what,
- * then read the sentence a customer will see and the number it costs.
+ * arranged to make it readable in that order: each rule reads as a sentence
+ * ("When …, if …, then …"), then the sentence a customer will see, who's in,
+ * the limits, and finally the number it costs.
+ *
+ * Layout follows the shared marketing editor kit: the master switch said in
+ * words at the top (ProgramBar), held payouts as an action queue under it, then
+ * the campaign list on the left and the selected campaign on the right. Rare
+ * settings (audience narrowing, holdout, priority, stacking, notes) are folded
+ * with a count of what's in use.
  *
  * Three deliberate choices:
  *
@@ -17,7 +24,8 @@
  *   2. **Saving is refused on a `block`.** The impact engine's blocking warnings
  *      are the ones that lose money on every redemption (a refund with no
  *      ceiling, a discount past break-even, Sparks for guests). They're not
- *      advice.
+ *      advice — so they're shown at the top of the editor and in the save bar,
+ *      not only in the cost panel.
  *   3. **The customer-facing sentence is generated, never typed.** The headline
  *      field is an optional override; the default is derived from the rules, so
  *      the promise cannot drift from the payout. The preview shows exactly what
@@ -27,7 +35,7 @@
  * metrics view rather than a setting, so they live in Analysis → Campaigns.
  */
 import { useEffect, useMemo, useState } from "react";
-import { Copy, Plus, Trash2 } from "lucide-react";
+import { Megaphone, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "../../components/Button";
 import { Field, Input, Textarea } from "../../components/Input";
@@ -50,13 +58,25 @@ import {
 } from "../../../core/config/campaigns";
 import { campaignBlocks, campaignImpact } from "../../../core/config/campaignImpact";
 import type { ProductDefinition } from "../../../core/config/products";
-import { Disclosure, Grid, ImpactNote, NumberField, Section, TabIntro } from "./products/parts";
+import { Grid, NumberField, OverflowItem, OverflowMenu, TabIntro } from "./products/parts";
 import { CampaignRuleEditor, AddRuleButton } from "./campaigns/CampaignRuleEditor";
 import { CampaignImpactPanel, CampaignSimulatorPanel } from "./campaigns/CampaignImpactPanel";
 import { HeldPayoutsPanel } from "./campaigns/HeldPayoutsPanel";
 import { DateField, SwitchField } from "./campaigns/parts";
+import {
+  EmptyPanel,
+  FormSection,
+  FormStack,
+  ListDetail,
+  MoreOptions,
+  Notice,
+  ProgramBar,
+  RecordHeader,
+  RecordList,
+  StatusBadge,
+} from "./marketing/editorKit";
 import { useReadOnly } from "../../components/ReadOnlyContext";
-import { useUnsavedChanges } from "../unsavedChanges";
+import { AdminSaveBar } from "../AdminPageHeader";
 import { adminConfirm } from "../ConfirmDialog";
 
 const STATUS_OPTIONS = (["draft", "active", "paused", "ended"] as CampaignStatus[]).map((value) => ({
@@ -77,9 +97,10 @@ export function CampaignsTab() {
   const openAnalysis = useAdminTab((s) => s.openAnalysis);
 
   const [draft, setDraft] = useState<CampaignsConfig | null>(null);
+  // The last loaded/saved config, so Discard has something to go back to.
+  const [saved, setSaved] = useState<CampaignsConfig | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
-  useUnsavedChanges(dirty, { save: () => onSave() });
   const [saving, setSaving] = useState(false);
   const [products, setProducts] = useState<ProductDefinition[]>([]);
 
@@ -89,6 +110,7 @@ export function CampaignsTab() {
       .then((cfg) => {
         if (!live) return;
         setDraft(cfg);
+        setSaved(cfg);
         setSelectedId((id) => id ?? cfg.campaigns[0]?.id ?? null);
       })
       .catch((err) => toast.error(err instanceof Error ? err.message : "Could not load campaigns."));
@@ -171,8 +193,9 @@ export function CampaignsTab() {
     try {
       // Normalized once, here: the editor lets a draft be temporarily incoherent
       // while it's being typed, and this is the moment that has to stop.
-      const saved = await save(normalizeCampaignsConfig(draft));
-      setDraft(saved);
+      const next = await save(normalizeCampaignsConfig(draft));
+      setDraft(next);
+      setSaved(next);
       setDirty(false);
       toast.success("Campaigns saved.");
     } catch (err) {
@@ -182,198 +205,215 @@ export function CampaignsTab() {
     }
   };
 
+  const onDiscard = () => {
+    if (!saved) return;
+    setDraft(saved);
+    setDirty(false);
+    setSelectedId((id) =>
+      id && saved.campaigns.some((c) => c.id === id) ? id : (saved.campaigns[0]?.id ?? null),
+    );
+  };
+
+  const newButton = readOnly ? null : (
+    <Button
+      type="button"
+      size="sm"
+      leftIcon={<Plus aria-hidden className="size-4" />}
+      disabled={draft.campaigns.length >= MAX_CAMPAIGNS}
+      onClick={addCampaign}
+    >
+      New campaign
+    </Button>
+  );
+
   return (
     <div className="space-y-4">
       <TabIntro
-        elsewhere={
-          <>
-            Payout economics come from the Sparks peg and the catalog&apos;s margins, and live results (enrollments,
-            cost, measured lift) are a metrics view rather than a setting.
-          </>
-        }
         links={[
           { label: "Sparks economy", onClick: () => openConfigTab("sparks") },
           { label: "Discount planner", onClick: () => openConfigTab("discounts") },
           { label: "Analysis → Campaigns", onClick: () => openAnalysis("campaigns") },
         ]}
-      >
-        Promotions with rules: refund the Sparks someone spent, hand over a gift, make an action free for a week, or
-        discount their next order. Each rule is one moment, a list of conditions, and one thing that happens — and the
-        sentence the customer reads is generated from those rules, so the promise can never drift from what actually
-        pays out. Terms freeze onto each enrollment, so editing a live campaign never rewrites a promise already made.
-      </TabIntro>
+      />
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <SwitchField
-          checked={draft.enabled}
-          onChange={(v) => setConfig({ enabled: v })}
-          label="Campaign engine enabled"
-          hint="The master switch. Off means nothing enrolls and nothing pays, whatever each campaign says."
-        />
-        {!readOnly && (
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              size="sm"
-              variant="secondary"
-              disabled={draft.campaigns.length >= MAX_CAMPAIGNS}
-              onClick={addCampaign}
-            >
-              <Plus className="size-3.5" /> New campaign
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              loading={saving}
-              disabled={!dirty || blockers.length > 0}
-              onClick={() => void onSave()}
-            >
-              Save
-            </Button>
-          </div>
-        )}
-      </div>
+      <ProgramBar
+        name="Campaigns"
+        enabled={draft.enabled}
+        onChange={(v) => setConfig({ enabled: v })}
+        onText="Active campaigns enroll customers and pay out."
+        offText="The master switch is off — nothing enrolls and nothing pays, whatever each campaign says."
+        actions={draft.campaigns.length > 0 ? newButton : undefined}
+      />
 
       {!draft.enabled && draft.campaigns.some((c) => c.status === "active") && (
-        <ImpactNote>
+        <Notice tone="warning">
           The engine is <span className="font-semibold">off</span>, so the active campaigns below aren&apos;t running.
           Nothing enrolls and nothing pays until it&apos;s switched on.
-        </ImpactNote>
+        </Notice>
       )}
 
       {!sparks.enabled && (
-        <ImpactNote>
+        <Notice
+          tone="warning"
+          action={
+            <Button type="button" variant="secondary" size="xs" onClick={() => openConfigTab("sparks")}>
+              Sparks economy
+            </Button>
+          }
+        >
           The Sparks economy is disabled, so Spark grants and refunds can&apos;t be delivered — they&apos;ll pile up
-          under Held payouts until it&apos;s back on. Turn it on under{" "}
-          <button type="button" className="font-semibold underline" onClick={() => openConfigTab("sparks")}>
-            Sparks economy
-          </button>
-          .
-        </ImpactNote>
+          under Held payouts until it&apos;s back on.
+        </Notice>
       )}
 
       <HeldPayoutsPanel currency={settings.baseCurrency} />
 
       {draft.campaigns.length === 0 ? (
-        <Section title="Campaigns" hint="Nothing configured yet.">
-          <p className="text-xs text-ink-400">
-            No campaigns. Add one to start — it opens as a draft, which never evaluates and never pays, so there&apos;s
-            no risk in building it out first.
-          </p>
-        </Section>
+        <EmptyPanel
+          icon={Megaphone}
+          title="No campaigns yet"
+          description="A campaign rewards customers for something they do — Sparks back, a gift, a cheaper action or a discount. New ones start as drafts, which never evaluate and never pay, so there's no risk in building one out first."
+          action={newButton}
+        />
       ) : (
-        <div className="grid gap-3 lg:grid-cols-[260px_minmax(0,1fr)]">
-          <CampaignList
-            campaigns={draft.campaigns}
-            selectedId={selectedId}
-            onSelect={setSelectedId}
-          />
+        <ListDetail
+          list={
+            <RecordList
+              label="Campaigns"
+              items={draft.campaigns.map((c) => ({
+                id: c.id,
+                title: c.name,
+                subtitle: campaignTeaser(c),
+                status: <StatusBadge status={c.status} label={CAMPAIGN_STATUS_LABELS[c.status]} />,
+                searchText: campaignTeaser(c),
+              }))}
+              selectedId={selectedId}
+              onSelect={setSelectedId}
+              footer={`${draft.campaigns.length} of ${MAX_CAMPAIGNS} campaigns`}
+            />
+          }
+        >
           {selected && impact ? (
-            <div className="min-w-0 space-y-3">
-              <CampaignEditor
-                campaign={selected}
-                currency={settings.baseCurrency}
-                onChange={(patch) => setCampaign(selected.id, patch)}
-                onDuplicate={() => duplicateCampaign(selected)}
-                onRemove={() => removeCampaign(selected)}
+            <div className="space-y-6">
+              <RecordHeader
+                title={selected.name}
+                status={<StatusBadge status={selected.status} label={CAMPAIGN_STATUS_LABELS[selected.status]} />}
+                summary={summarizeRules(selected.rules) || "No rules yet — this campaign does nothing."}
+                actions={
+                  readOnly ? undefined : (
+                    <>
+                      <OverflowMenu>
+                        {(close) => (
+                          <OverflowItem
+                            label="Duplicate as a new draft"
+                            onSelect={() => {
+                              close();
+                              duplicateCampaign(selected);
+                            }}
+                          />
+                        )}
+                      </OverflowMenu>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        leftIcon={<Trash2 aria-hidden className="size-4" />}
+                        onClick={() => void removeCampaign(selected)}
+                      >
+                        Delete
+                      </Button>
+                    </>
+                  )
+                }
               />
-              <CampaignImpactPanel impact={impact} currency={settings.baseCurrency} />
-              <CampaignSimulatorPanel campaign={selected} currency={settings.baseCurrency} />
+
+              {blockers.length > 0 && (
+                <Notice
+                  tone="danger"
+                  title={
+                    blockers.length === 1
+                      ? "1 issue blocks saving"
+                      : `${blockers.length} issues block saving`
+                  }
+                >
+                  <ul className="list-inside list-disc space-y-0.5">
+                    {blockers.map((b, i) => (
+                      <li key={`${b.ruleId ?? "campaign"}-${i}`}>{b.message}</li>
+                    ))}
+                  </ul>
+                </Notice>
+              )}
+
+              <FormStack>
+                <CampaignEditor
+                  campaign={selected}
+                  currency={settings.baseCurrency}
+                  onChange={(patch) => setCampaign(selected.id, patch)}
+                />
+                <CampaignImpactPanel impact={impact} currency={settings.baseCurrency} />
+                <CampaignSimulatorPanel campaign={selected} currency={settings.baseCurrency} />
+              </FormStack>
             </div>
           ) : (
-            <p className="text-sm text-ink-400">Pick a campaign to edit.</p>
+            <p className="py-16 text-center text-sm text-ink-400">Pick a campaign to edit.</p>
           )}
-        </div>
+        </ListDetail>
       )}
-    </div>
-  );
-}
 
-// ---- List -------------------------------------------------------------------
-
-const STATUS_DOT: Record<CampaignStatus, string> = {
-  draft: "bg-ink-300",
-  active: "bg-success-500",
-  paused: "bg-accent-500",
-  ended: "bg-ink-200",
-};
-
-function CampaignList({
-  campaigns,
-  selectedId,
-  onSelect,
-}: {
-  campaigns: Campaign[];
-  selectedId: string | null;
-  onSelect: (id: string) => void;
-}) {
-  return (
-    <div className="space-y-1.5">
-      {campaigns.map((campaign) => {
-        const on = campaign.id === selectedId;
-        return (
-          <button
-            key={campaign.id}
-            type="button"
-            onClick={() => onSelect(campaign.id)}
-            className={
-              on
-                ? "w-full rounded-lg bg-white px-3 py-2 text-left ring-2 ring-inset ring-brand-400"
-                : "w-full rounded-lg bg-white px-3 py-2 text-left ring-1 ring-inset ring-ink-100 transition hover:ring-ink-200"
-            }
-          >
-            <div className="flex items-center gap-1.5">
-              <span className={`size-1.5 shrink-0 rounded-full ${STATUS_DOT[campaign.status]}`} />
-              <span className="truncate text-sm font-medium text-ink-800">{campaign.name}</span>
-            </div>
-            <p className="mt-0.5 line-clamp-2 text-2xs leading-relaxed text-ink-400">
-              {campaignTeaser(campaign)}
-            </p>
-          </button>
-        );
-      })}
+      <AdminSaveBar
+        dirty={dirty}
+        saving={saving}
+        saveLabel="Save campaigns"
+        saveDisabled={blockers.length > 0}
+        saveTitle={blockers[0]?.message}
+        status={
+          blockers.length > 0
+            ? `Can't save: ${blockers.length === 1 ? "1 blocking issue" : `${blockers.length} blocking issues`} in “${selected?.name ?? "this campaign"}”`
+            : undefined
+        }
+        onSave={() => void onSave()}
+        onDiscard={onDiscard}
+      />
     </div>
   );
 }
 
 // ---- Editor -----------------------------------------------------------------
 
+/**
+ * The selected campaign's settings, as a run of flat sections. Returned as a
+ * fragment so each section is a direct child of the parent's FormStack.
+ */
 function CampaignEditor({
   campaign,
   currency,
   onChange,
-  onDuplicate,
-  onRemove,
 }: {
   campaign: Campaign;
   currency: string;
   onChange: (patch: Partial<Campaign>) => void;
-  onDuplicate: () => void;
-  onRemove: () => void;
 }) {
-  const readOnly = useReadOnly();
   const terms = freezeTerms(campaign);
   const generated = summarizeRules(campaign.rules);
+  const { audience } = campaign;
+  const narrowed = [
+    audience.signedUpFrom > 0,
+    audience.signedUpTo > 0,
+    audience.countries.length > 0,
+    audience.allowlistUids.length > 0,
+  ].filter(Boolean).length;
+  const expert = [
+    campaign.holdoutPct > 0,
+    campaign.priority !== 0,
+    campaign.stackable,
+    campaign.notes.trim().length > 0,
+  ].filter(Boolean).length;
 
   return (
-    <div className="space-y-3">
-      <Section
-        title="This campaign"
-        action={
-          readOnly ? undefined : (
-            <div className="flex gap-1.5">
-              <Button type="button" size="sm" variant="secondary" onClick={onDuplicate}>
-                <Copy className="size-3.5" /> Duplicate
-              </Button>
-              <Button type="button" size="sm" variant="secondary" onClick={onRemove}>
-                <Trash2 className="size-3.5" /> Delete
-              </Button>
-            </div>
-          )
-        }
-      >
+    <>
+      <FormSection title="Basics">
         <Grid cols={2}>
-          <Field label="Name" hint="Admin-facing only. Customers never see it.">
+          <Field label="Name" hint="Only admins see this.">
             <Input
               value={campaign.name}
               maxLength={120}
@@ -382,7 +422,7 @@ function CampaignEditor({
           </Field>
           <Field
             label="Status"
-            hint="Draft never evaluates. Paused stops new enrollments but honors the ones already made."
+            tip="Draft never evaluates. Paused stops new enrollments but honors the ones already made. Ended is the archive state."
           >
             <Select
               value={campaign.status}
@@ -390,16 +430,6 @@ function CampaignEditor({
               onChange={(e) => onChange({ status: e.target.value as CampaignStatus })}
             />
           </Field>
-        </Grid>
-        <Field label="Notes" hint="Why this exists and what it's testing. For you and whoever reads this next.">
-          <Textarea
-            value={campaign.notes}
-            rows={2}
-            maxLength={2000}
-            onChange={(e) => onChange({ notes: e.target.value })}
-          />
-        </Field>
-        <Grid cols={2}>
           <DateField
             label="Starts"
             value={campaign.window.startsAt}
@@ -413,11 +443,11 @@ function CampaignEditor({
             onChange={(endsAt) => onChange({ window: { ...campaign.window, endsAt } })}
           />
         </Grid>
-      </Section>
+      </FormSection>
 
-      <Section
+      <FormSection
         title="Rules"
-        hint="Each rule fires on its own. Conditions within a rule are ANDed — to express OR, add a second rule."
+        description="Each rule fires on its own. Conditions in a rule must all hold — for “or”, add another rule."
         action={
           <AddRuleButton
             disabled={campaign.rules.length >= MAX_RULES_PER_CAMPAIGN}
@@ -425,109 +455,103 @@ function CampaignEditor({
           />
         }
       >
-        <div className="space-y-3">
-          {campaign.rules.map((rule) => (
-            <CampaignRuleEditor
-              key={rule.id}
-              rule={rule}
-              currency={currency}
-              onChange={(next) => onChange({ rules: campaign.rules.map((r) => (r.id === rule.id ? next : r)) })}
-              onRemove={() => onChange({ rules: campaign.rules.filter((r) => r.id !== rule.id) })}
-            />
-          ))}
-          {campaign.rules.length === 0 && (
-            <p className="text-xs text-ink-400">No rules — this campaign does nothing. Add one.</p>
-          )}
-        </div>
-      </Section>
+        {campaign.rules.map((rule, i) => (
+          <CampaignRuleEditor
+            key={rule.id}
+            index={i}
+            rule={rule}
+            currency={currency}
+            onChange={(next) => onChange({ rules: campaign.rules.map((r) => (r.id === rule.id ? next : r)) })}
+            onRemove={() => onChange({ rules: campaign.rules.filter((r) => r.id !== rule.id) })}
+          />
+        ))}
+        {campaign.rules.length === 0 && (
+          <Notice tone="warning">No rules — this campaign does nothing. Add one.</Notice>
+        )}
+      </FormSection>
 
-      <Section
-        title="What people see"
-        hint="The headline is an optional override. Leave it empty and it's generated from the rules, which is the version that can't drift out of sync with what actually pays out."
+      <FormSection
+        title="What customers see"
+        description="Generated from the rules, so the promise can't drift from what pays out."
+        help="The headline is an optional override. Leave it empty and it's generated from the rules, which is the version that can't drift out of sync with what actually pays out. The footnotes are generated from the rules' own conditions and caps, and they're shown wherever the offer is. A cap the customer can't see is how “get your Sparks back” turns into a chargeback."
       >
-        <div className="space-y-2.5">
-          <Field label="Headline override" hint={generated ? `Generated: ${generated}` : "Add a rule to generate one."}>
-            <Input
-              value={campaign.presentation.headline}
-              maxLength={160}
-              placeholder={generated}
-              onChange={(e) =>
-                onChange({ presentation: { ...campaign.presentation, headline: e.target.value } })
-              }
-            />
-          </Field>
-          <Field label="Subline">
-            <Textarea
-              value={campaign.presentation.subline}
-              rows={2}
-              maxLength={400}
-              onChange={(e) =>
-                onChange({ presentation: { ...campaign.presentation, subline: e.target.value } })
-              }
-            />
-          </Field>
-        </div>
-        <div className="rounded-lg bg-white px-3 py-2.5 ring-1 ring-inset ring-ink-100">
-          <div className="text-2xs uppercase tracking-wide text-ink-400">Preview</div>
-          <p className="text-sm font-medium text-ink-800">{terms.summary || "— nothing to show yet."}</p>
+        <Field label="Headline override" hint={generated ? `Leave empty to use: ${generated}` : "Add a rule to generate one."}>
+          <Input
+            value={campaign.presentation.headline}
+            maxLength={160}
+            placeholder={generated}
+            onChange={(e) => onChange({ presentation: { ...campaign.presentation, headline: e.target.value } })}
+          />
+        </Field>
+        <Field label="Subline">
+          <Textarea
+            value={campaign.presentation.subline}
+            rows={2}
+            maxLength={400}
+            onChange={(e) => onChange({ presentation: { ...campaign.presentation, subline: e.target.value } })}
+          />
+        </Field>
+        <div className="rounded-2xl border border-brand-100 bg-brand-50/40 px-4 py-3">
+          <p className="text-xs font-medium text-brand-700">Customer sees</p>
+          <p className="mt-1 text-sm font-medium text-ink-900">{terms.summary || "— nothing to show yet."}</p>
           {campaign.presentation.subline && (
-            <p className="text-2xs text-ink-500">{campaign.presentation.subline}</p>
+            <p className="text-sm text-ink-600">{campaign.presentation.subline}</p>
           )}
           {terms.notes.length > 0 && (
-            <ul className="mt-1 list-inside list-disc text-2xs text-ink-500">
+            <ul className="mt-1.5 list-inside list-disc text-xs text-ink-500">
               {terms.notes.map((note) => (
                 <li key={note}>{note}</li>
               ))}
             </ul>
           )}
         </div>
-        <p className="text-2xs text-ink-400">
-          Those footnotes are generated from the rules&apos; own conditions and caps, and they&apos;re shown wherever the
-          offer is. A cap the customer can&apos;t see is how &quot;get your Sparks back&quot; turns into a chargeback.
-        </p>
-      </Section>
+      </FormSection>
 
-      <Section
+      <FormSection
         title="Who can take part"
-        hint="Evaluated once, when someone first meets the campaign, and frozen onto their enrollment."
+        help="Evaluated once, when someone first meets the campaign, and frozen onto their enrollment."
       >
-        <div className="grid gap-2.5 sm:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-2">
           <SwitchField
-            checked={campaign.audience.requireVerified}
-            onChange={(requireVerified) => onChange({ audience: { ...campaign.audience, requireVerified } })}
+            checked={audience.requireVerified}
+            onChange={(requireVerified) => onChange({ audience: { ...audience, requireVerified } })}
             label="Require a verified email"
-            hint="The cheapest anti-farming gate there is. Without it, one person can take the offer as many times as they can make addresses."
+            hint="The cheapest anti-farming gate: without it, one person can take the offer once per address."
           />
           <SwitchField
-            checked={campaign.audience.allowGuests}
-            onChange={(allowGuests) => onChange({ audience: { ...campaign.audience, allowGuests } })}
+            checked={audience.allowGuests}
+            onChange={(allowGuests) => onChange({ audience: { ...audience, allowGuests } })}
             label="Let guest sessions take part"
             hint="Almost always wrong: a guest costs nothing to create and has no payment relationship."
           />
         </div>
-        <Grid cols={2}>
-          <DateField
-            label="Only accounts created after"
-            value={campaign.audience.signedUpFrom}
-            hint="The way to say &quot;everyone who joins from today&quot;."
-            onChange={(signedUpFrom) => onChange({ audience: { ...campaign.audience, signedUpFrom } })}
-          />
-          <DateField
-            label="…and before"
-            value={campaign.audience.signedUpTo}
-            hint="The way to say &quot;everyone who joined before the launch&quot;."
-            onChange={(signedUpTo) => onChange({ audience: { ...campaign.audience, signedUpTo } })}
-          />
-        </Grid>
-        <Disclosure label="Narrow it further">
+        <MoreOptions
+          label="Narrow the audience"
+          description="Signup dates, countries, specific accounts"
+          activeCount={narrowed}
+        >
+          <Grid cols={2}>
+            <DateField
+              label="Only accounts created after"
+              value={audience.signedUpFrom}
+              hint="“Everyone who joins from today.”"
+              onChange={(signedUpFrom) => onChange({ audience: { ...audience, signedUpFrom } })}
+            />
+            <DateField
+              label="…and before"
+              value={audience.signedUpTo}
+              hint="“Everyone who joined before the launch.”"
+              onChange={(signedUpTo) => onChange({ audience: { ...audience, signedUpTo } })}
+            />
+          </Grid>
           <Field label="Countries (ISO-2)" hint="Comma-separated. Empty means anywhere.">
             <Input
-              value={campaign.audience.countries.join(", ")}
+              value={audience.countries.join(", ")}
               placeholder="US, GB, DE"
               onChange={(e) =>
                 onChange({
                   audience: {
-                    ...campaign.audience,
+                    ...audience,
                     countries: e.target.value
                       .split(",")
                       .map((s) => s.trim().toUpperCase().slice(0, 2))
@@ -539,15 +563,16 @@ function CampaignEditor({
           </Field>
           <Field
             label="Only these accounts"
-            hint="Comma-separated uids. The escape hatch for make-goods and pilots — empty means everyone eligible."
+            hint="Comma-separated uids. Empty means everyone eligible."
+            tip="The escape hatch for make-goods and pilots."
           >
             <Textarea
-              value={campaign.audience.allowlistUids.join(", ")}
+              value={audience.allowlistUids.join(", ")}
               rows={2}
               onChange={(e) =>
                 onChange({
                   audience: {
-                    ...campaign.audience,
+                    ...audience,
                     allowlistUids: e.target.value
                       .split(",")
                       .map((s) => s.trim())
@@ -557,12 +582,12 @@ function CampaignEditor({
               }
             />
           </Field>
-        </Disclosure>
-      </Section>
+        </MoreOptions>
+      </FormSection>
 
-      <Section
+      <FormSection
         title="Limits & budget"
-        hint="The caps that keep the liability bounded. Past the daily budget, payouts are held for review and an alert fires."
+        help="The caps that keep the liability bounded. Past the daily budget, payouts are held for review and an alert fires."
       >
         <Grid cols={2}>
           <NumberField
@@ -576,7 +601,7 @@ function CampaignEditor({
             label="Redemptions in total"
             value={campaign.limits.maxTotal}
             step="10"
-            hint="The &quot;first 100 customers&quot; cap. 0 means unlimited."
+            hint="The “first 100 customers” cap. 0 means unlimited."
             onChange={(n) => onChange({ limits: { ...campaign.limits, maxTotal: Math.max(0, Math.round(n)) } })}
           />
           <NumberField
@@ -596,19 +621,20 @@ function CampaignEditor({
             onChange={(n) => onChange({ limits: { ...campaign.limits, lifetimeBudget: Math.max(0, n) } })}
           />
         </Grid>
-      </Section>
+      </FormSection>
 
-      <Section
-        title="Measurement & stacking"
-        hint="How you'll know whether this worked, and what happens when two offers collide."
+      <MoreOptions
+        label="Measurement, stacking & notes"
+        description="Holdout group, priority, stacking with other offers, internal notes"
+        activeCount={expert}
       >
-        <Grid cols={3}>
+        <Grid cols={2}>
           <NumberField
             label="Holdout"
             value={campaign.holdoutPct}
             step="5"
             suffix="%"
-            hint="Held back deliberately so their behavior is the control. Without one, you can't tell a purchase this caused from one that would have happened anyway."
+            hint="Held back as the control group, so you can measure what this caused."
             onChange={(n) => onChange({ holdoutPct: Math.min(100, Math.max(0, Math.round(n))) })}
           />
           <NumberField
@@ -619,23 +645,29 @@ function CampaignEditor({
             hint="Higher wins when two non-stackable offers collide."
             onChange={(n) => onChange({ priority: Math.round(n) })}
           />
-          <div className="flex items-end pb-1">
-            <SwitchField
-              checked={campaign.stackable}
-              onChange={(stackable) => onChange({ stackable })}
-              label="Can stack"
-              hint="Off means the single best offer wins at checkout."
-            />
-          </div>
         </Grid>
         {campaign.holdoutPct > 0 && (
-          <p className="text-2xs text-ink-400">
+          <Notice>
             {campaign.holdoutPct}% of the eligible audience will be held back. They see the same &quot;this offer
             isn&apos;t running&quot; message as everyone outside the campaign — a holdout that knows it&apos;s a holdout
             isn&apos;t a control group.
-          </p>
+          </Notice>
         )}
-      </Section>
-    </div>
+        <SwitchField
+          checked={campaign.stackable}
+          onChange={(stackable) => onChange({ stackable })}
+          label="Can stack with other offers"
+          hint="Off means the single best offer wins at checkout."
+        />
+        <Field label="Notes" hint="Why this exists and what it's testing. Only admins see this.">
+          <Textarea
+            value={campaign.notes}
+            rows={2}
+            maxLength={2000}
+            onChange={(e) => onChange({ notes: e.target.value })}
+          />
+        </Field>
+      </MoreOptions>
+    </>
   );
 }

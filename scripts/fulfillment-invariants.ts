@@ -151,6 +151,19 @@ assert.equal(applyPatch(acked, {}, T0 + 30 * H).needsAttention, false, "…and s
 const moved = applyPatch(acked, { currentJobId: "j2", luluStatus: "CREATED", fulfillmentState: "placed" }, T0 + 5 * H);
 assert.equal(moved.ack, null, "A new state invalidates 'someone already handled this'.");
 
+// --- Resolving by hand -------------------------------------------------------------
+
+const resolution = { kind: "fixed_elsewhere" as const, reason: "rejected" as const, at: rejectedAt + 2 * H, by: "admin", note: "re-placed at the printer" };
+const resolvedByHand = applyPatch(gaveUp, { resolution }, rejectedAt + 2 * H);
+assert.equal(resolvedByHand.needsAttention, false, "Resolved by hand: the rejected order stops asking.");
+assert.equal(resolvedByHand.state, "rejected", "…without pretending the printer said anything new.");
+assert.equal(applyPatch(resolvedByHand, { fulfillmentState: "placed" }, rejectedAt + 40 * 24 * H).needsAttention, false, "…and stays quiet through our own changes and time.");
+const news = applyPatch(resolvedByHand, { luluStatus: "CANCELED" }, rejectedAt + 3 * H);
+assert.equal(news.resolution, null, "News from the printer reopens a manual resolution.");
+assert.equal(news.attention?.reason, "cancelled_unrefunded", "…so a new problem is seen again.");
+const reopened = applyPatch(resolvedByHand, { resolution: null }, rejectedAt + 3 * H);
+assert.equal(reopened.attention?.reason, "rejected", "Reopening brings the problem back.");
+
 // --- Money out, job still running --------------------------------------------------
 
 const refundedLive = order([

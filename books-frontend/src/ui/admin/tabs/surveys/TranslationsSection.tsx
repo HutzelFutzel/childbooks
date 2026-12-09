@@ -11,6 +11,9 @@
  *
  * Anything left blank shows the English, so a survey can go live half-translated;
  * the progress bar is there so that's a decision rather than an accident.
+ *
+ * Folded by default (most admins don't translate on every edit); the folded bar
+ * reads "German 8/12" so the gap is visible without opening it.
  */
 import { useState } from "react";
 import { Languages } from "lucide-react";
@@ -22,9 +25,9 @@ import {
 } from "../../../../core/config/surveys";
 import { findLocale } from "../../../../core/i18n/locales";
 import { isPublished } from "../../../../core/i18n/publish";
-import { useReadOnly } from "../../../components/ReadOnlyContext";
+import { Textarea } from "../../../components/Input";
 import { cn } from "../../../lib/cn";
-import { ImpactNote, Section } from "../products/parts";
+import { MoreOptions, Notice } from "../marketing/editorKit";
 
 export function localeName(id: string): string {
   try {
@@ -41,7 +44,6 @@ export function TranslationsSection({
   survey: Survey;
   onChange: (patch: Partial<Survey>) => void;
 }) {
-  const readOnly = useReadOnly();
   const [locale, setLocale] = useState(SURVEY_TRANSLATION_LOCALES[0] ?? "de");
   const fields = translatableFields(survey);
   const coverage = translationCoverage(survey, locale);
@@ -66,20 +68,33 @@ export function TranslationsSection({
     else groups.push({ title, items: [f] });
   }
 
+  const summary = SURVEY_TRANSLATION_LOCALES.map((l) => {
+    const c = translationCoverage(survey, l);
+    return `${localeName(l)} ${c.done}/${c.total}`;
+  }).join(" · ");
+  const translated = SURVEY_TRANSLATION_LOCALES.reduce(
+    (n, l) => n + translationCoverage(survey, l).done,
+    0,
+  );
+
   return (
-    <Section
-      title="Translations"
-      hint="The same survey in other languages. Answers in every language are counted together — only the words change."
-      collapsible
+    <MoreOptions
+      label="Translations"
+      description={summary}
+      activeCount={translated}
       defaultOpen={coverage.done > 0 && coverage.done < coverage.total}
-      summary={SURVEY_TRANSLATION_LOCALES.map((l) => {
-        const c = translationCoverage(survey, l);
-        return `${localeName(l)} ${c.done}/${c.total}`;
-      }).join(" · ")}
     >
+      <p className="text-sm text-ink-500">
+        The same survey in other languages. Answers in every language are counted together — only
+        the words change. Anything blank shows the English.
+      </p>
       <div className="flex flex-wrap items-center gap-3">
         {SURVEY_TRANSLATION_LOCALES.length > 1 && (
-          <div role="tablist" className="inline-flex rounded-lg bg-ink-50 p-0.5 ring-1 ring-ink-100 ring-inset">
+          <div
+            role="tablist"
+            aria-label="Language"
+            className="inline-flex rounded-xl bg-ink-100/80 p-1 ring-1 ring-inset ring-ink-200/60"
+          >
             {SURVEY_TRANSLATION_LOCALES.map((l) => (
               <button
                 key={l}
@@ -88,8 +103,8 @@ export function TranslationsSection({
                 aria-selected={l === locale}
                 onClick={() => setLocale(l)}
                 className={cn(
-                  "rounded-md px-2.5 py-1 text-xs font-medium",
-                  l === locale ? "bg-white text-ink-900 shadow-sm" : "text-ink-500",
+                  "rounded-xl px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand-400 pointer-coarse:min-h-11",
+                  l === locale ? "bg-white text-ink-900 shadow-2xs" : "text-ink-600 hover:text-ink-900",
                 )}
               >
                 {localeName(l)}
@@ -98,8 +113,15 @@ export function TranslationsSection({
           </div>
         )}
         <div className="flex min-w-48 flex-1 items-center gap-2">
-          <Languages className="size-4 text-ink-400" />
-          <span className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-ink-100">
+          <Languages aria-hidden className="size-4 text-ink-400" />
+          <span
+            role="progressbar"
+            aria-label={`${localeName(locale)} translated`}
+            aria-valuemin={0}
+            aria-valuemax={coverage.total}
+            aria-valuenow={coverage.done}
+            className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-ink-100"
+          >
             <span
               className={cn(
                 "absolute inset-y-0 left-0 rounded-full transition-[width]",
@@ -115,40 +137,41 @@ export function TranslationsSection({
       </div>
 
       {!live && (
-        <ImpactNote>
+        <Notice tone="warning">
           {localeName(locale)} isn&apos;t switched on for customers yet, so for now everyone sees the
           English. Translations saved here appear automatically once the site is published in{" "}
           {localeName(locale)}. Use the preview&apos;s language switch to check them now.
-        </ImpactNote>
+        </Notice>
       )}
 
-      <div className="space-y-4">
+      <div className="space-y-5">
         {groups.map((group) => (
-          <div key={group.title}>
-            <p className="mb-1.5 text-[11px] font-semibold tracking-wide text-ink-400 uppercase">{group.title}</p>
-            <div className="space-y-1.5">
+          <div key={group.title} className="space-y-2">
+            <h4 className="text-sm font-semibold text-ink-800">{group.title}</h4>
+            <div className="hidden gap-2 text-xs font-medium text-ink-500 sm:grid sm:grid-cols-2">
+              <span>English</span>
+              <span>{localeName(locale)}</span>
+            </div>
+            <div className="space-y-2">
               {group.items.map((f) => {
                 const value = strings[f.key] ?? "";
                 const detail = f.where.includes(" · ") ? f.where.split(" · ")[1] : f.where;
                 return (
                   <div key={f.key} className="grid items-start gap-2 sm:grid-cols-2">
-                    <div className="rounded-lg bg-ink-50/60 px-3 py-2 text-[13px] text-ink-600">
-                      <span className="mb-0.5 block text-[10px] font-medium tracking-wide text-ink-400 uppercase">
-                        {detail}
-                      </span>
+                    <div className="rounded-xl bg-ink-50 px-3 py-2 text-sm text-ink-600">
+                      <span className="mb-0.5 block text-xs font-medium text-ink-400">{detail}</span>
                       {f.base}
                     </div>
-                    <textarea
+                    <Textarea
                       rows={Math.max(f.base.length, value.length) > 48 ? 2 : 1}
                       aria-label={`${f.where} in ${localeName(locale)}`}
-                      disabled={readOnly}
                       value={value}
                       placeholder={f.base}
                       maxLength={240}
                       onChange={(e) => set(f.key, e.target.value)}
                       className={cn(
-                        "h-full min-h-10 w-full resize-none rounded-lg border px-3 py-2 leading-snug text-[13px] text-ink-800 transition outline-none placeholder:text-ink-300 focus:border-brand-400 focus:ring-4 focus:ring-brand-100",
-                        value.trim() ? "border-ink-200 bg-white" : "border-dashed border-ink-300 bg-white/60",
+                        "h-full min-h-10 resize-none",
+                        !value.trim() && "border-dashed",
                       )}
                     />
                   </div>
@@ -158,6 +181,6 @@ export function TranslationsSection({
           </div>
         ))}
       </div>
-    </Section>
+    </MoreOptions>
   );
 }

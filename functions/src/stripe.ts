@@ -6294,7 +6294,19 @@ export function registerStripeAdminRoutes(app: Express): void {
       const sinceDays = Number(req.query.days);
       const sinceMs = Number.isFinite(sinceDays) && sinceDays > 0 ? Date.now() - sinceDays * 86_400_000 : undefined;
       const items = await listPayments({ sinceMs, limit: 500, country: marketFilter(req) });
-      res.json({ payments: items });
+      // Every purchase gets a way to reach the buyer: the account's email where
+      // the payment has none of its own (everything but print orders).
+      const missing = Array.from(new Set(items.filter((p) => !p.customerEmail && p.ownerUid).map((p) => p.ownerUid)));
+      const emails = new Map<string, string>();
+      for (let i = 0; i < missing.length; i += 100) {
+        try {
+          const { users } = await getAuth().getUsers(missing.slice(i, i + 100).map((uid) => ({ uid })));
+          for (const u of users) if (u.email) emails.set(u.uid, u.email);
+        } catch (err) {
+          console.warn("[stripe-admin] could not look up buyer emails", err);
+        }
+      }
+      res.json({ payments: items.map((p) => (p.customerEmail ? p : { ...p, customerEmail: emails.get(p.ownerUid) ?? null })) });
     } catch (err) {
       console.error("[stripe-admin] list failed", err);
       res.status(500).json({ error: { message: (err as Error)?.message ?? "Failed to list payments." } });

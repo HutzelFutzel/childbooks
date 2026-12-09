@@ -42,3 +42,6 @@ config/staging/
 
 .DS_Store
 *.tsbuildinfo
+
+# Drafts written by the legal-texts skill (pasted into the admin, never committed)
+legal-drafts/
