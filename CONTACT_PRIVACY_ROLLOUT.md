@@ -112,13 +112,14 @@ jurisdiction, a monitored contact address in the imprint may be a legal
 requirement, not just a courtesy.
 
 **How:**
-1. Admin → Legal & Privacy → Documents → *Imprint* / *Privacy Policy* →
-   **Paste text** (or edit the external document, if that's where it lives).
-   See `docs/LEGAL_TEXTS.md`.
-2. Add `legal@childbook.studio` (imprint) and `privacy@childbook.studio`
-   (privacy policy) as plain text — not an image, not obfuscated; legal texts
-   are expected to be plain and machine-readable.
-3. Save the text — it's live immediately; no deploy needed.
+1. Admin → Legal & Privacy → Documents → **Business details**: enter
+   `legal@childbook.studio` as *Legal email* and `privacy@childbook.studio` as
+   *Privacy email*, then **Save changes**. See `docs/LEGAL_TEXTS.md`.
+2. In the Imprint and Privacy Policy texts, use the placeholders
+   `{{contact.email}}` and `{{contact.privacyEmailOrLegal}}` instead of typing
+   the addresses. They render as plain text, which is what legal texts need
+   (not an image, not obfuscated).
+3. Publish the texts — live immediately; no deploy needed.
 
 ---
 
