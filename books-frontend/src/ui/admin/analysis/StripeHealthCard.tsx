@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { AlertTriangle, CheckCircle2, ChevronDown, Loader2, ShieldCheck, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronDown, ShieldCheck, XCircle } from "lucide-react";
 import { useAdminPayments, type HealthCheck } from "../../../state/adminPaymentsStore";
 import { Button } from "../../components/Button";
 import { cn } from "../../lib/cn";
