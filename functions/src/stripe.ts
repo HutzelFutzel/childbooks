@@ -133,7 +133,13 @@ import {
   maskKey,
   stripeConfigured,
 } from "./stripeClient";
-import { checkoutStartReply, toInAppSessionParams, wantsInAppPayment, type CheckoutStartReply } from "./checkoutUi";
+import {
+  checkoutStartReply,
+  inAppPaymentStatus,
+  toInAppSessionParams,
+  wantsInAppPayment,
+  type CheckoutStartReply,
+} from "./checkoutUi";
 import {
   claimFulfillment,
   createPendingPayment,
@@ -6510,6 +6516,26 @@ export async function stripeHealth(): Promise<StripeHealthReport> {
       message: `Couldn't check the Customer Portal: ${(err as Error)?.message ?? "error"}.`,
     });
   }
+
+  // 9. Publishable key (in-app payment). Optional: without it buyers pay on
+  //    Stripe's page, so a warning, not a failure.
+  const inApp = await inAppPaymentStatus();
+  checks.push(
+    inApp.publishableKeyConfigured
+      ? {
+          id: "publishable-key",
+          label: "Publishable key (in-app payment)",
+          status: "pass",
+          message: `Set for ${env}. In-app payment is ${inApp.inApp ? "on" : "off"}.`,
+        }
+      : {
+          id: "publishable-key",
+          label: "Publishable key (in-app payment)",
+          status: "warn",
+          message: `No ${env} publishable key of the same mode as the secret key: buyers pay on Stripe's hosted page.`,
+          fix: `Stripe → Developers → API keys → copy the pk_${expectedMode}_… key into Admin → System → Secrets → Integration settings.`,
+        },
+  );
 
   const ok = checks.every((c) => c.status !== "fail");
   return { environment: env, ok, checks };
