@@ -28,6 +28,7 @@ export const EMAIL_TEMPLATE_IDS = [
   "contract_declaration_received",
   "subscription_started",
   "subscription_cancelled",
+  "membership_invoice",
   "sparks_purchased",
   "ebook_purchased",
   "book_drawn",
@@ -174,6 +175,20 @@ export interface EmailTemplateVarsMap {
   order_cancelled: { name?: string; orderRef: string; refunded: boolean; amount?: string };
   subscription_started: { name?: string; planName: string; sparks?: number; manageUrl?: string };
   subscription_cancelled: { name?: string; planName: string; endDate?: string };
+  /**
+   * A membership invoice (first payment or renewal), or the credit note for a
+   * refund of one, with the PDF attached. `amount` is formatted; `period` is the
+   * service period billed, when known.
+   */
+  membership_invoice: {
+    name?: string;
+    documentType: "invoice" | "creditNote";
+    number: string;
+    planName: string;
+    amount: string;
+    period?: string;
+    accountUrl?: string;
+  };
   sparks_purchased: { name?: string; sparks: number; balance?: number };
   /** A paid digital edition is in the buyer's Downloads. */
   ebook_purchased: { name?: string; title: string };

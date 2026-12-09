@@ -8,6 +8,7 @@ import { annualSavingLabel } from "../../billing/plans/perks";
 import { useMembershipCheckout } from "../../billing/plans/useMembershipCheckout";
 import { Button } from "../../components/Button";
 import { EmptyPage, InkTabs, LoadingLine, SheetSection } from "../parts";
+import { MembershipInvoices } from "./MembershipInvoices";
 
 /**
  * Memberships: the current plan up top (with the billing portal), then each
@@ -137,6 +138,8 @@ export function MembershipSection() {
           />
         )}
       </SheetSection>
+
+      <MembershipInvoices />
     </div>
   );
 }

@@ -35,6 +35,7 @@
     "check:story-translations": "node scripts/check-story-translations.mjs",
     "check:campaigns": "node scripts/check-campaigns.mjs",
     "check:coupons": "node scripts/check-coupons.mjs",
+    "check:membership-billing": "node scripts/check-membership-billing.mjs",
     "check:admin-routes": "node scripts/check-admin-routes.mjs && node scripts/build-admin-search-index.mjs --check",
     "build:admin-search": "node scripts/build-admin-search-index.mjs",
     "check:legal": "node scripts/check-legal.mjs",

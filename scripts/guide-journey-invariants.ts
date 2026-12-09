@@ -490,6 +490,84 @@ for (const { name, project } of GUIDE_BOOK_STATES) {
     }
   }
 
+  // A reading that put Grandma's look on the cat's row: the cat takes none of it.
+  const catBase: Project = {
+    ...ageBase,
+    config: {
+      ...ageBase.config,
+      storyBrief: {
+        mode: "own",
+        cast: [
+          { id: "rose", name: "Grandma Rose", age: 70 },
+          { id: "cat", name: "Cat", kind: "animal", species: "cat" },
+        ],
+      },
+    },
+  };
+  const grandmaOnCat = {
+    name: "Cat",
+    type: "character",
+    castId: "cat",
+    description: "An elderly human woman with curly silver-gray hair and a lavender cardigan.",
+    bodyPlan: "bipedal",
+    ageYears: 70,
+    ageSource: "author",
+  };
+  const catRead = withAnalysisCharacters(catBase, [grandmaOnCat]).config.storyBrief?.cast?.find((m) => m.id === "cat");
+  cases += 1;
+  if (catRead?.appearance || catRead?.visualAge || catRead?.bodyPlan) {
+    fail("A person's look, age and body read onto the cat's row must not reach the cat.");
+  }
+  const catHeld: Project = {
+    ...catBase,
+    config: {
+      ...catBase.config,
+      storyBrief: {
+        mode: "own",
+        cast: [
+          { id: "rose", name: "Grandma Rose", age: 70 },
+          {
+            id: "cat",
+            name: "Cat",
+            kind: "animal",
+            species: "cat",
+            appearance: grandmaOnCat.description,
+            appearanceFromStory: true,
+          },
+        ],
+      },
+    },
+  };
+  const heldCat = catHeld.config.storyBrief!.cast![1]!;
+  cases += 1;
+  if (portraitPrompt(catHeld, heldCat, createDefaultPromptsConfig()).includes("silver-gray")) {
+    fail("A portrait must not draw a person's look already saved on the cat.");
+  }
+  const cleaned = withAnalysisCharacters(catHeld, [
+    { name: "Cat", type: "character", castId: "cat", description: "A fluffy orange tabby cat.", bodyPlan: "quadruped" },
+  ]).config.storyBrief?.cast?.find((m) => m.id === "cat");
+  cases += 1;
+  if (cleaned?.appearance !== "A fluffy orange tabby cat.") {
+    fail("Reading the story again should replace a person's look saved on the cat.");
+  }
+
+  // A guessed age is a person's measure: the cat takes only what the story states.
+  const guessedCat = withAnalysisCharacters(catBase, [
+    { name: "Cat", type: "character", castId: "cat", description: "A fluffy cat.", ageYears: 6, ageSource: "suggested" },
+  ]).config.storyBrief?.cast?.find((m) => m.id === "cat");
+  cases += 1;
+  if (guessedCat?.visualAge) fail("A guessed age must not be set on an animal.");
+  const statedCat = withAnalysisCharacters(catBase, [
+    { name: "Cat", type: "character", castId: "cat", description: "A fluffy cat.", ageYears: 12, ageSource: "story" },
+  ]).config.storyBrief?.cast?.find((m) => m.id === "cat");
+  cases += 1;
+  if (statedCat?.visualAge?.years !== 12) fail("An age the story states should still reach an animal.");
+  const agedCat = { ...heldCat, appearance: "A fluffy cat.", visualAge: { years: 70, source: "suggested" as const } };
+  cases += 1;
+  if (portraitPrompt(catHeld, agedCat, createDefaultPromptsConfig()).includes("70 years")) {
+    fail("A portrait must not give an animal a guessed person's age.");
+  }
+
   const frogBook = withAnalysisCharacters(ageBase, [
     {
       name: "Maya",
@@ -511,7 +589,7 @@ for (const { name, project } of GUIDE_BOOK_STATES) {
   } else {
     cases += 1;
     const prompt = portraitPrompt(frogBook, frog, createDefaultPromptsConfig());
-    if (!prompt.includes("small green frog") || !prompt.includes("aquatic") || !prompt.includes("species")) {
+    if (!prompt.includes("small green frog") || !prompt.includes("aquatic") || !prompt.includes("is an animal")) {
       fail("The portrait prompt should draw the being the story described.");
     }
     cases += 1;

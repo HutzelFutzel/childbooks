@@ -174,11 +174,18 @@ import {
   deliverPdf,
   getInvoice,
   getInvoiceSettings,
+  getMembershipInvoice,
   InvoiceError,
+  issueInvoiceForMembership,
   issueInvoiceForPayment,
   pdfFileName,
+  reconcileMembershipRefundCredit,
   reconcileRefundCredit,
+  recordMembershipInvoice,
   shouldIssueAtPayment,
+  membershipsInvoiced,
+  emailMembershipDocument,
+  membershipDocumentsToEmail,
 } from "./invoices/store";
 import {
   deliverPaidEbook,
@@ -310,6 +317,7 @@ import {
   sendSubscriptionCancelledEmail,
   sendSubscriptionStartedEmail,
 } from "./email/triggers";
+import { templateSendable } from "./email/service";
 
 // ---- Money helpers ---------------------------------------------------------
 
@@ -4393,15 +4401,23 @@ export function registerStripeUserRoutes(app: Express): void {
         return;
       }
       const settings = await getInvoiceSettings();
-      if (payment.invoiceNumber || kindIsInvoiced(settings, payment.kind)) {
+      const membership = payment.kind === "subscription" && !payment.invoiceNumber;
+      if (!membership && (payment.invoiceNumber || kindIsInvoiced(settings, payment.kind))) {
         const invoice = await issueInvoiceForPayment(id, { by: "customer" });
         sendPdf(res, await deliverPdf(invoice, "customer"), pdfFileName(invoice));
         return;
       }
-      // Not ours to invoice (a membership): Stripe Billing's own invoice.
+      // A membership payment: invoiced from its Stripe Billing invoice (see
+      // `/account/membership-invoices/:id/invoice`), or, when memberships aren't
+      // invoiced by us, Stripe's own invoice.
       const stripeInvoiceId =
         payment.stripeInvoiceId ??
         (payment.stripePaymentIntentId ? await invoiceIdForPaymentIntent(payment.stripePaymentIntentId) : null);
+      if (stripeInvoiceId && kindIsInvoiced(settings, "subscription") && (await getMembershipInvoice(stripeInvoiceId))) {
+        const invoice = await issueInvoiceForMembership(stripeInvoiceId, { by: "customer" });
+        sendPdf(res, await deliverPdf(invoice, "customer"), pdfFileName(invoice));
+        return;
+      }
       const stripeInvoice = stripeInvoiceId ? await getStripe().invoices.retrieve(stripeInvoiceId) : null;
       if (!stripeInvoice?.invoice_pdf) {
         clientError(res, "There's no invoice for this purchase.", 404);
@@ -4416,6 +4432,29 @@ export function registerStripeUserRoutes(app: Express): void {
         return;
       }
       console.error("[invoices] customer invoice failed", err);
+      clientError(res, "We couldn't prepare your invoice. Please try again.", 500);
+    }
+  });
+
+  // The invoice for one of the member's membership payments (the first one or
+  // a renewal), by its Stripe invoice id. Issued on the first request, like a
+  // purchase's, then served from storage.
+  app.post("/account/membership-invoices/:id/invoice", async (req: AuthedRequest, res: Response) => {
+    try {
+      const id = String(req.params.id ?? "").trim();
+      const record = id ? await getMembershipInvoice(id) : null;
+      if (!record || record.ownerUid !== req.uid) {
+        clientError(res, "We couldn't find that payment.", 404);
+        return;
+      }
+      const invoice = await issueInvoiceForMembership(id, { by: "customer" });
+      sendPdf(res, await deliverPdf(invoice, "customer"), pdfFileName(invoice));
+    } catch (err) {
+      if (err instanceof InvoiceError) {
+        clientError(res, err.message, err.status);
+        return;
+      }
+      console.error("[invoices] customer membership invoice failed", err);
       clientError(res, "We couldn't prepare your invoice. Please try again.", 500);
     }
   });
@@ -5254,6 +5293,9 @@ async function grantSubscriptionSparks(invoice: Stripe.Invoice): Promise<void> {
       });
       return;
     }
+    // First, and on its own: a failure in the grant or the bookkeeping below
+    // must not cost the member their invoice (it never throws).
+    await registerMembershipPayment(invoice, target);
     const { uid, plan, interval, subscription } = target;
     const subMeta = subscription.metadata;
     const monthly = plan.grant.monthlySparks;
@@ -5381,6 +5423,63 @@ async function grantSubscriptionSparks(invoice: Stripe.Invoice): Promise<void> {
 }
 
 /**
+ * Put a paid membership invoice into our own invoice register. Stripe Billing
+ * raises one for the first payment and every renewal; we record it
+ * (`membershipInvoices/{id}`) and, when memberships are invoiced, issue our
+ * invoice for it at once and email it to the member with its PDF. Nothing charged (a
+ * 100%-off coupon, a trial) means nothing to invoice. Best-effort: the grant
+ * and the revenue are booked either way, and issuing can be retried.
+ */
+async function registerMembershipPayment(
+  invoice: Stripe.Invoice,
+  target: Extract<InvoiceGrantTarget, { kind: "grant" }>,
+): Promise<void> {
+  if (!invoice.id || (invoice.total ?? 0) <= 0) return;
+  try {
+    const { uid, plan, interval, subscription } = target;
+    const paymentIntentId = await invoicePaymentIntentId(invoice.id);
+    // A refund can be processed before this (webhooks arrive in any order):
+    // read what has been refunded so far, so it isn't lost.
+    let refundedMinor = 0;
+    if (paymentIntentId) {
+      const pi = await getStripe().paymentIntents.retrieve(paymentIntentId, { expand: ["latest_charge"] });
+      const charge = pi.latest_charge && typeof pi.latest_charge === "object" ? pi.latest_charge : null;
+      refundedMinor = charge?.amount_refunded ?? 0;
+    }
+    const intervalLabel = interval === "year" ? "yearly" : interval === "month" ? "monthly" : "";
+    const periods = (invoice.lines?.data ?? []).map((l) => l.period).filter(Boolean);
+    const periodStart = periods.length ? Math.min(...periods.map((p) => p.start)) : null;
+    const periodEnd = periods.length ? Math.max(...periods.map((p) => p.end)) : null;
+    const planName = plan.presentation.name || "Membership";
+    await recordMembershipInvoice({
+      id: invoice.id,
+      kind: "subscription",
+      ownerUid: uid,
+      planId: plan.id,
+      planName,
+      interval: interval ?? "",
+      periodStart,
+      periodEnd,
+      subscriptionId: subscription.id,
+      currency: (invoice.currency ?? "usd").toUpperCase(),
+      totalMinor: invoice.total,
+      description: [`${planName} membership`, intervalLabel].filter(Boolean).join(" · "),
+      paidAt: (invoice.status_transitions?.paid_at ?? invoice.created) * 1000,
+      stripePaymentIntentId: paymentIntentId,
+      refundedMinor,
+    });
+    // Always at payment: Stripe no longer sends members a receipt or invoice,
+    // so ours (emailed with its PDF) is the one they get.
+    if (await membershipsInvoiced()) {
+      await issueInvoiceForMembership(invoice.id, { by: "webhook" });
+    }
+  } catch (err) {
+    // The hourly reconciler registers it on its next run.
+    console.warn("[invoices] membership payment not registered yet", invoice.id, err);
+  }
+}
+
+/**
  * Book a refunded membership charge in the finance stream. A membership has no
  * payment document to keep a running refunded total on, so each Stripe Refund
  * is its own event, idempotent on the refund id.
@@ -5440,6 +5539,23 @@ export async function reconcileSubscriptionGrants(): Promise<{ checked: number; 
         // Re-raises the (deduped) critical alert; nothing can be granted until a human fixes it.
         await grantSubscriptionSparks(invoice);
         continue;
+      }
+      // Its invoice record, independent of the Sparks: a missed or failed
+      // registration is caught up here (idempotent).
+      if ((invoice.total ?? 0) > 0) {
+        const record = await getMembershipInvoice(invoice.id);
+        if (!record) {
+          await registerMembershipPayment(invoice, target);
+        } else if (!record.invoiceNumber && (await membershipsInvoiced())) {
+          // Registered, but issuing failed at payment: retry it.
+          await issueInvoiceForMembership(invoice.id, { by: "webhook" }).catch((err) =>
+            console.warn("[invoices] membership invoice retry failed", invoice.id, err),
+          );
+        }
+        // Invoices and credit notes whose email failed (or was switched on late).
+        for (const doc of await membershipDocumentsToEmail(invoice.id)) {
+          await emailMembershipDocument(doc);
+        }
       }
       const ledgerId = subscriptionGrantLedgerId(target, invoice.id);
       if (!ledgerId || (await hasLedgerEntry(target.uid, ledgerId))) continue;
@@ -5924,6 +6040,13 @@ async function handleEvent(event: Stripe.Event): Promise<void> {
         const invoiceId = piId ? await invoiceIdForPaymentIntent(piId) : null;
         if (!invoiceId) return;
         await recordMembershipRefunds(charge, invoiceId);
+        // Keep the membership invoice's credit notes level with the refunds.
+        await reconcileMembershipRefundCredit(
+          invoiceId,
+          charge.amount_refunded,
+          "webhook",
+          (await getInvoiceSettings()).automation.autoCreditNotes,
+        ).catch((err) => console.warn("[invoices] credit note for a membership refund failed", invoiceId, err));
         if (charge.amount_refunded >= charge.amount) {
           await clawbackForRef(invoiceId, "membership invoice refunded").catch((err) => {
             console.warn("[stripe] referral clawback failed", err);
@@ -6491,7 +6614,7 @@ export async function stripeHealth(): Promise<StripeHealthReport> {
 
   // 8. Customer Portal configured (for subscription self-service).
   try {
-    const configs = await getStripe().billingPortal.configurations.list({ limit: 1, active: true });
+    const configs = await getStripe().billingPortal.configurations.list({ limit: 10, active: true });
     if (configs.data.length > 0) {
       checks.push({
         id: "portal",
@@ -6499,6 +6622,31 @@ export async function stripeHealth(): Promise<StripeHealthReport> {
         status: "pass",
         message: "An active Customer Portal configuration exists.",
       });
+      // Members get their invoices from us. A portal that also lists Stripe's
+      // invoices hands them a second, differently numbered invoice for the same
+      // payment.
+      const portal = configs.data.find((c) => c.is_default) ?? configs.data[0];
+      const invoiceSettings = await getInvoiceSettings();
+      if (kindIsInvoiced(invoiceSettings, "subscription") && portal.features?.invoice_history?.enabled) {
+        checks.push({
+          id: "portal-invoices",
+          label: "Membership invoices",
+          status: "warn",
+          message:
+            "Memberships are invoiced by us, but the Customer Portal also shows Stripe's own invoices, so members see two invoices for one payment.",
+          fix: "Stripe dashboard → Settings → Billing → Customer portal: turn off “Invoice history”. Also turn off the emails for paid and finalized invoices under Settings → Billing → Subscriptions and emails / Customer emails, so Stripe doesn't send its invoice too.",
+        });
+      }
+      if (kindIsInvoiced(invoiceSettings, "subscription") && !(await templateSendable("membership_invoice"))) {
+        checks.push({
+          id: "membership-invoice-email",
+          label: "Membership invoice email",
+          status: "warn",
+          message:
+            "Memberships are invoiced by us, but the “Membership invoice” email is off (or email isn't set up), so members aren't sent their invoices.",
+          fix: "Admin → Email: turn on email sending and the “Membership invoice” template.",
+        });
+      }
     } else {
       checks.push({
         id: "portal",

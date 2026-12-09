@@ -86,6 +86,13 @@ jobs:
       - name: Check coupon invariants
         run: yarn check:coupons
 
+      # Membership billing: an invoice from a Stripe membership invoice adds up
+      # to what was charged, at the right VAT rate; replacing a plan's Stripe
+      # price (amount or tax behavior) never strands existing subscribers; a
+      # sync that fails half-way never leaves checkout on an archived price.
+      - name: Check membership billing invariants
+        run: yarn check:membership-billing
+
       # Admin dashboard routes: every admin screen keeps exactly one home in
       # the route registry, every old admin URL still redirects to it, and
       # every new URL is canonical and gated by a real permission key.
