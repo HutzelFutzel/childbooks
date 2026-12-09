@@ -18,7 +18,7 @@
  * targeting problem, not a pricing one.
  */
 import { useState } from "react";
-import { AlertTriangle, Play, ShieldAlert } from "lucide-react";
+import { Play } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "../../../components/Button";
 import { Field } from "../../../components/Input";
@@ -33,8 +33,8 @@ import {
 } from "../../../../core/config/campaigns";
 import { DISCOUNT_ITEM_LABELS, type DiscountItemType } from "../../../../core/config/discountImpact";
 import type { CampaignImpact } from "../../../../core/config/campaignImpact";
-import { Grid, NumberField, Section, fmtMoney } from "../products/parts";
-import { StatCard } from "./parts";
+import { Grid, NumberField, fmtMoney } from "../products/parts";
+import { FormSection, Metric, Notice } from "../marketing/editorKit";
 
 export function CampaignImpactPanel({
   impact,
@@ -43,32 +43,51 @@ export function CampaignImpactPanel({
   impact: CampaignImpact;
   currency: string;
 }) {
+  // Blocking issues first: they're the ones that stop the save.
+  const warnings = [...impact.warnings].sort(
+    (a, b) => Number(b.severity === "block") - Number(a.severity === "block"),
+  );
   return (
-    <Section
-      title="Business impact"
-      hint="Worst case if one account takes everything this campaign offers, using the same economics engines as plans, referrals and the discount planner."
+    <FormSection
+      title="Cost & risk"
+      description="Worst case if one account takes everything this campaign offers."
+      help="Uses the same economics engines as plans, referrals and the discount planner. It updates as you edit the rules."
     >
-      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard label="Per account (worst case)" value={fmtMoney(impact.perAccountCost, currency)} />
-        <StatCard
+      {warnings.length > 0 && (
+        <div className="space-y-2">
+          {warnings.map((w, i) => (
+            <Notice
+              key={`${w.severity}-${w.ruleId ?? "campaign"}-${i}`}
+              tone={w.severity === "block" ? "danger" : "warning"}
+              title={w.severity === "block" ? "Blocks saving" : undefined}
+            >
+              {w.message}
+            </Notice>
+          ))}
+        </div>
+      )}
+
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Metric label="Per account (worst case)" value={fmtMoney(impact.perAccountCost, currency)} />
+        <Metric
           label="Total exposure"
           value={impact.totalExposure === null ? "Unbounded" : fmtMoney(impact.totalExposure, currency)}
-          note={impact.totalExposure === null ? "No redemption cap, or a payout with no ceiling." : undefined}
+          hint={impact.totalExposure === null ? "No redemption cap, or a payout with no ceiling." : undefined}
         />
-        <StatCard
+        <Metric
           label="Accounts per day"
           value={impact.accountsPerDailyBudget > 0 ? String(impact.accountsPerDailyBudget) : "—"}
-          note={impact.accountsPerDailyBudget > 0 ? "before the daily budget holds payouts" : "no daily budget set"}
+          hint={impact.accountsPerDailyBudget > 0 ? "before the daily budget holds payouts" : "no daily budget set"}
         />
-        <StatCard
+        <Metric
           label="Budget lasts"
           value={impact.daysOfLifetimeBudget === null ? "—" : `${impact.daysOfLifetimeBudget} days`}
-          note={impact.daysOfLifetimeBudget === null ? "no lifetime budget set" : "at the full daily budget"}
+          hint={impact.daysOfLifetimeBudget === null ? "no lifetime budget set" : "at the full daily budget"}
         />
       </div>
 
       {impact.payback && (
-        <p className="text-2xs text-ink-500">
+        <p className="text-sm text-ink-600">
           Payback: an account has to buy ~{impact.payback.salesPerAccount}× of your best sale (
           {impact.payback.itemLabel}, {fmtMoney(impact.payback.netProfit, currency)} net) before this campaign pays
           for itself.
@@ -76,52 +95,37 @@ export function CampaignImpactPanel({
       )}
 
       {impact.rows.length > 0 && (
-        <div className="overflow-x-auto rounded-lg ring-1 ring-inset ring-ink-100">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-ink-50 text-2xs uppercase tracking-wide text-ink-500">
+        <div className="overflow-x-auto rounded-2xl border border-ink-100">
+          <table className="w-full text-left text-sm">
+            <caption className="sr-only">Cost per rule</caption>
+            <thead className="bg-ink-50 text-xs text-ink-500">
               <tr>
-                <th className="px-2.5 py-1.5 font-semibold">When</th>
-                <th className="px-2.5 py-1.5 font-semibold">They get</th>
-                <th className="px-2.5 py-1.5 font-semibold">Once</th>
-                <th className="px-2.5 py-1.5 font-semibold">Per account</th>
-                <th className="px-2.5 py-1.5 font-semibold">Note</th>
+                <th scope="col" className="px-3 py-2 font-medium">When</th>
+                <th scope="col" className="px-3 py-2 font-medium">They get</th>
+                <th scope="col" className="px-3 py-2 text-right font-medium">Once</th>
+                <th scope="col" className="px-3 py-2 text-right font-medium">Per account</th>
+                <th scope="col" className="px-3 py-2 font-medium">Note</th>
               </tr>
             </thead>
             <tbody>
               {impact.rows.map((row) => (
-                <tr key={row.ruleId} className="border-t border-ink-100">
-                  <td className="px-2.5 py-1.5 text-ink-700">{row.triggerLabel}</td>
-                  <td className="px-2.5 py-1.5 text-ink-700">{row.description}</td>
-                  <td className="px-2.5 py-1.5 font-medium text-ink-800">{fmtMoney(row.cost, currency)}</td>
-                  <td className="px-2.5 py-1.5 font-medium text-ink-800">
+                <tr key={row.ruleId} className="border-t border-ink-100 align-top">
+                  <td className="px-3 py-2 text-ink-700">{row.triggerLabel}</td>
+                  <td className="px-3 py-2 text-ink-700">{row.description}</td>
+                  <td className="px-3 py-2 text-right font-medium tabular-nums text-ink-800">
+                    {fmtMoney(row.cost, currency)}
+                  </td>
+                  <td className="px-3 py-2 text-right font-medium tabular-nums text-ink-800">
                     {row.unbounded ? "Unbounded" : fmtMoney(row.lifetimeCost, currency)}
                   </td>
-                  <td className="px-2.5 py-1.5 text-ink-400">{row.note}</td>
+                  <td className="px-3 py-2 text-xs text-ink-500">{row.note}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
-
-      {impact.warnings.map((w, i) => (
-        <div
-          key={`${w.severity}-${w.ruleId ?? "campaign"}-${i}`}
-          className={
-            w.severity === "block"
-              ? "flex gap-2 rounded-lg border border-danger-200 bg-danger-50 px-2.5 py-2 text-2xs leading-relaxed text-danger-800"
-              : "flex gap-2 rounded-lg border border-accent-200 bg-accent-50 px-2.5 py-2 text-2xs leading-relaxed text-accent-800"
-          }
-        >
-          {w.severity === "block" ? (
-            <ShieldAlert className="mt-0.5 size-3.5 shrink-0" />
-          ) : (
-            <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
-          )}
-          <span>{w.message}</span>
-        </div>
-      ))}
-    </Section>
+    </FormSection>
   );
 }
 
@@ -161,12 +165,20 @@ export function CampaignSimulatorPanel({
     trigger === "purchase" || trigger === "subscription_started" || trigger === "subscription_renewed";
 
   return (
-    <Section
+    <FormSection
       title="Projection"
-      hint="Runs this campaign against a sample of real accounts, assuming each one performs the event below. Writes nothing — no enrollments, no payouts."
+      description="Try the draft on a sample of real accounts. Writes nothing."
+      help="Runs this campaign against a sample of real accounts, assuming each one performs the event below. Writes nothing — no enrollments, no payouts. The numbers are a worst case by construction: every eligible account is assumed to perform the event and trigger every rule."
       action={
-        <Button type="button" size="sm" variant="secondary" loading={running} onClick={() => void run()}>
-          <Play className="size-3.5" /> Run projection
+        <Button
+          type="button"
+          size="sm"
+          variant="secondary"
+          loading={running}
+          leftIcon={<Play aria-hidden className="size-4" />}
+          onClick={() => void run()}
+        >
+          Run projection
         </Button>
       }
     >
@@ -198,38 +210,40 @@ export function CampaignSimulatorPanel({
       </Grid>
 
       {!result && (
-        <p className="text-2xs text-ink-400">
-          Nothing has been projected yet. The numbers are a WORST CASE by construction: every eligible account is
+        <p className="text-sm text-ink-500">
+          Nothing has been projected yet. The numbers are a worst case by construction: every eligible account is
           assumed to perform the event and trigger every rule.
         </p>
       )}
 
       {result && (
-        <div className="space-y-2.5">
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-            <StatCard
+        <div className="space-y-4">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <Metric
               label="Accounts sampled"
               value={String(result.sampled)}
-              note={result.truncated ? "capped — totals are a lower bound" : undefined}
+              hint={result.truncated ? "capped — totals are a lower bound" : undefined}
             />
-            <StatCard label="Would qualify" value={`${result.eligible} of ${result.sampled}`} />
-            <StatCard
+            <Metric label="Would qualify" value={`${result.eligible} of ${result.sampled}`} />
+            <Metric
               label="Would be paid"
               value={String(result.wouldPay)}
-              note={result.totalSparks > 0 ? `${result.totalSparks} ✦ in total` : undefined}
+              hint={result.totalSparks > 0 ? `${result.totalSparks} ✦ in total` : undefined}
             />
-            <StatCard
+            <Metric
               label="Worst-case cost"
               value={fmtMoney(result.totalCostUsd, currency)}
-              note={result.wouldPay > 0 ? `${fmtMoney(result.avgCostUsd, currency)} each` : undefined}
+              hint={result.wouldPay > 0 ? `${fmtMoney(result.avgCostUsd, currency)} each` : undefined}
             />
           </div>
 
-          <div className="rounded-lg bg-white px-3 py-2.5 ring-1 ring-inset ring-ink-100">
-            <div className="text-2xs uppercase tracking-wide text-ink-400">What the customer will read</div>
-            <p className="text-sm text-ink-800">{result.summary || "— nothing, this campaign promises nothing."}</p>
+          <div className="rounded-2xl border border-ink-100 bg-white px-4 py-3">
+            <p className="text-xs font-medium text-ink-500">What the customer will read</p>
+            <p className="mt-0.5 text-sm text-ink-800">
+              {result.summary || "— nothing, this campaign promises nothing."}
+            </p>
             {result.notes.length > 0 && (
-              <ul className="mt-1 list-inside list-disc text-2xs text-ink-500">
+              <ul className="mt-1 list-inside list-disc text-xs text-ink-500">
                 {result.notes.map((note) => (
                   <li key={note}>{note}</li>
                 ))}
@@ -238,36 +252,39 @@ export function CampaignSimulatorPanel({
           </div>
 
           {result.worst.length > 0 && (
-            <div className="overflow-x-auto rounded-lg ring-1 ring-inset ring-ink-100">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-ink-50 text-2xs uppercase tracking-wide text-ink-500">
+            <div className="overflow-x-auto rounded-2xl border border-ink-100">
+              <table className="w-full text-left text-sm">
+                <caption className="sr-only">Most expensive accounts in the sample</caption>
+                <thead className="bg-ink-50 text-xs text-ink-500">
                   <tr>
-                    <th className="px-2.5 py-1.5 font-semibold">Account</th>
-                    <th className="px-2.5 py-1.5 font-semibold">Rules fired</th>
-                    <th className="px-2.5 py-1.5 font-semibold">Sparks</th>
-                    <th className="px-2.5 py-1.5 font-semibold">Cost</th>
+                    <th scope="col" className="px-3 py-2 font-medium">Account</th>
+                    <th scope="col" className="px-3 py-2 font-medium">Rules fired</th>
+                    <th scope="col" className="px-3 py-2 text-right font-medium">Sparks</th>
+                    <th scope="col" className="px-3 py-2 text-right font-medium">Cost</th>
                   </tr>
                 </thead>
                 <tbody>
                   {result.worst.map((row) => (
                     <tr key={row.uid} className="border-t border-ink-100">
-                      <td className="px-2.5 py-1.5 font-mono text-2xs text-ink-600">{row.uid.slice(0, 10)}</td>
-                      <td className="px-2.5 py-1.5 text-ink-700">{row.matchedRuleIds.join(", ") || "—"}</td>
-                      <td className="px-2.5 py-1.5 text-ink-700">{row.sparks || "—"}</td>
-                      <td className="px-2.5 py-1.5 font-medium text-ink-800">{fmtMoney(row.costUsd, currency)}</td>
+                      <td className="px-3 py-2 font-mono text-xs text-ink-600">{row.uid.slice(0, 10)}</td>
+                      <td className="px-3 py-2 text-ink-700">{row.matchedRuleIds.join(", ") || "—"}</td>
+                      <td className="px-3 py-2 text-right tabular-nums text-ink-700">{row.sparks || "—"}</td>
+                      <td className="px-3 py-2 text-right font-medium tabular-nums text-ink-800">
+                        {fmtMoney(row.costUsd, currency)}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
           )}
-          <p className="text-2xs text-ink-400">
+          <p className="text-xs text-ink-500">
             The most expensive accounts are listed because that&apos;s where a misconfiguration shows up first — a
             single account far above the rest usually means a rule is matching something you didn&apos;t intend.
           </p>
         </div>
       )}
-    </Section>
+    </FormSection>
   );
 }
 
