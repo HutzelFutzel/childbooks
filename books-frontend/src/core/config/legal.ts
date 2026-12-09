@@ -22,6 +22,7 @@
  * anyway). Writes go only through the admin-gated backend (`/admin/config/legal`).
  */
 import { z } from "zod";
+import { legalFactsSchema, normalizeLegalFacts, type LegalFacts } from "./legalFacts";
 
 /**
  * Well-known roles other features resolve by (a link may have at most one).
@@ -119,6 +120,11 @@ export interface LegalConfig {
   euMode: boolean;
   /** US mode master switch — the same for `us` documents (DMCA, privacy choices). */
   usMode: boolean;
+  /**
+   * Business details every text can use as `{{placeholders}}` — the single
+   * source of truth for name, address, email, VAT ID, … (see `legalFacts.ts`).
+   */
+  facts: LegalFacts;
   updatedAt: number;
 }
 
@@ -360,7 +366,7 @@ export function createDefaultLegalConfig(): LegalConfig {
   for (const e of LEGAL_DOC_CATALOG) {
     if (DEFAULT_ROLES.includes(e.role)) links.push(legalLinkFromCatalog(e, e.role, links));
   }
-  return { version: 1, euMode: false, usMode: true, links, updatedAt: Date.now() };
+  return { version: 1, euMode: false, usMode: true, links, facts: {}, updatedAt: Date.now() };
 }
 
 // ---- Normalization ---------------------------------------------------------
@@ -492,6 +498,7 @@ export function normalizeLegalConfig(input: unknown): LegalConfig {
     euMode: bool(c.euMode, false),
     usMode: bool(c.usMode, true),
     links,
+    facts: normalizeLegalFacts(c.facts),
     updatedAt: typeof c.updatedAt === "number" ? c.updatedAt : Date.now(),
   };
 }
@@ -630,5 +637,6 @@ export const legalConfigSchema = z.object({
     )
     .max(50)
     .optional(),
+  facts: legalFactsSchema.optional(),
   updatedAt: z.number().optional(),
 });
