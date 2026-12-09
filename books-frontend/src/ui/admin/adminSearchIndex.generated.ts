@@ -469,6 +469,7 @@ export const ADMIN_SEARCH_INDEX: readonly (readonly [string, string])[] = [
   ["Delete idle guest accounts after (days)","/admin/settings/system"],
   ["Delete permanently","/admin/marketing/qr-codes"],
   ["Delete permanently","/admin/website/branding"],
+  ["Delete plan","/admin/products/memberships"],
   ["Delete story","/admin/website/homepage"],
   ["Delete survey","/admin/marketing/surveys"],
   ["Delivered","/admin/orders/invoices"],

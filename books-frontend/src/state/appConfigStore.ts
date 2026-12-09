@@ -1106,6 +1106,17 @@ function message(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
+/**
+ * The server refused to delete a plan because subscriptions have used it. The
+ * message explains why and points to the "Retired" status instead.
+ */
+export class PlanInUseError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "PlanInUseError";
+  }
+}
+
 async function safeError(res: Response): Promise<string | null> {
   try {
     const json = (await res.json()) as { error?: { message?: string } };
@@ -2131,7 +2142,11 @@ export const useAppConfigStore = create<AppConfigState>((set, get) => ({
 
   async deletePlanById(id) {
     const res = await backendFetch(`/admin/config/plans/${encodeURIComponent(id)}`, { method: "DELETE" });
-    if (!res.ok) throw new Error((await safeError(res)) ?? "Could not delete plan.");
+    if (!res.ok) {
+      const message = (await safeError(res)) ?? "Could not delete plan.";
+      // 409: the plan has (or had) subscribers and can only be retired.
+      throw res.status === 409 ? new PlanInUseError(message) : new Error(message);
+    }
     return (await res.json()) as PlansConfig;
   },
 

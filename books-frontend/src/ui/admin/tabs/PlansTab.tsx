@@ -8,7 +8,8 @@ import { Field, Input, Textarea } from "../../components/Input";
 import { Select } from "../../components/Select";
 import { Toggle } from "../../components/Toggle";
 import { cn } from "../../lib/cn";
-import { useAppConfigStore } from "../../../state/appConfigStore";
+import { PlanInUseError, useAppConfigStore } from "../../../state/appConfigStore";
+import { adminConfirm } from "../ConfirmDialog";
 import { useAdminHealth } from "../../../state/adminHealthStore";
 import {
   BILLING_ENVS,
@@ -138,16 +139,41 @@ export function PlansTab() {
     }
   };
 
-  const onDelete = async (id: string) => {
+  const onDelete = async (plan: PlanDefinition) => {
+    const name = plan.presentation.name || plan.id;
+    const ok = await adminConfirm({
+      title: `Delete "${name}"?`,
+      message:
+        "The plan is removed for good and its Stripe products and prices are archived in sandbox and live.\n\n" +
+        "A plan anyone has ever subscribed to can't be deleted: set it to \"Retired (hidden, subs kept)\" instead, " +
+        "so it leaves the storefront and existing subscribers keep it.",
+      confirmLabel: "Delete plan",
+      danger: true,
+    });
+    if (!ok) return;
     try {
-      const config = await deletePlanById(id);
+      const config = await deletePlanById(plan.id);
       setPlans(config.plans);
       setSelectedId((current) => {
-        if (current !== id) return current;
+        if (current !== plan.id) return current;
         return config.plans[0]?.id ?? null;
       });
       toast.success("Plan removed.");
     } catch (err) {
+      if (err instanceof PlanInUseError) {
+        // The server's refusal says why; offer the way out it points to.
+        const retire = await adminConfirm({
+          title: `"${name}" can't be deleted`,
+          message: err.message,
+          confirmLabel: plan.status === "retired" ? "OK" : "Set to Retired",
+          cancelLabel: "Close",
+        });
+        if (retire && plan.status !== "retired") {
+          update(plan.id, { status: "retired" });
+          toast.info("Status set to Retired. Save the plan to apply it.");
+        }
+        return;
+      }
       toast.error(err instanceof Error ? err.message : "Could not remove plan.");
     }
   };
@@ -249,7 +275,7 @@ export function PlansTab() {
             products={products}
             onChange={(patch) => update(selected.id, patch)}
             onSave={(memberEbook, memberChanged) => onSave(selected, memberEbook, memberChanged)}
-            onDelete={() => onDelete(selected.id)}
+            onDelete={() => onDelete(selected)}
           />
         ) : (
           <p className="text-sm text-ink-400">Add a plan to get started.</p>
@@ -346,7 +372,13 @@ function PlanCard({
             onChange={(e) => onChange({ status: e.target.value as PlanStatus })}
           />
           {!plan.isFree && (
-            <Button variant="ghost" size="sm" leftIcon={<Trash2 className="size-3.5" />} onClick={onDelete} />
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label="Delete plan"
+              leftIcon={<Trash2 className="size-3.5" />}
+              onClick={onDelete}
+            />
           )}
           <Button size="sm" loading={saving} onClick={handleSave}>Save</Button>
         </div>
