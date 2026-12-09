@@ -16,6 +16,9 @@
  *   POST /admin/orders/:key/resend-email  resend confirmation / shipped / failed
  *   POST /admin/orders/:key/sync          ask the printer for this order's status now
  *   POST /admin/orders/:key/ack           "I've handled this" (with a note)
+ *   POST /admin/orders/:key/resolve       close the problem by hand (kind + note) until the printer says something new
+ *   POST /admin/orders/:key/reopen        undo a manual resolution
+ *   POST /admin/orders/resolve            resolve several orders at once ({ keys, kind, note })
  *
  * Print-file actions (`rerun-print-prep`, `use-standard-files`) and the print
  * preparation dashboard live with the pipeline, in `printPrep.ts`.
@@ -76,6 +79,9 @@ import { computeOrderAnalytics } from "../../books-frontend/src/core/orders/anal
 import { countryLabel, normalizeCountry } from "../../books-frontend/src/core/analytics/markets";
 import {
   providerJobIsLive,
+  RESOLUTION_KINDS,
+  RESOLUTION_LABEL,
+  type ResolutionKind,
   type PrintOrderRecord,
   type PrintOrderState,
   PRINT_ORDER_STATES,
@@ -157,9 +163,13 @@ export function registerPrintOrderAdminRoutes(app: Express): void {
       const limit = Math.min(Math.max(Number(req.query.limit) || 100, 1), 500);
 
       let rows = (await loadRecords({ fresh: wantsFresh(req) })).filter((r) => inScope(r, env));
-      if (state && (PRINT_ORDER_STATES as readonly string[]).includes(state)) {
-        rows = rows.filter((r) => r.state === (state as PrintOrderState));
-      }
+      // One state, or several separated by commas ("placed,in_production").
+      const states = state
+        .split(",")
+        .map((s) => s.trim())
+        .filter((s): s is PrintOrderState => (PRINT_ORDER_STATES as readonly string[]).includes(s));
+      if (states.length > 0) rows = rows.filter((r) => states.includes(r.state));
+      if (str(req.query.resolved) === "1") rows = rows.filter((r) => Boolean(r.resolution));
       if (attention) rows = rows.filter((r) => r.needsAttention);
       if (country) rows = rows.filter((r) => r.destinationCountry === country);
       if (q) {
@@ -677,6 +687,92 @@ export function registerPrintOrderAdminRoutes(app: Express): void {
     } catch (err) {
       console.error("[orders-admin] ack failed", err);
       fail(res, 500, (err as Error)?.message ?? "Could not acknowledge.");
+    }
+  });
+
+  // ---- Manual resolution ------------------------------------------------------------
+
+  /** The kind and note of a resolve request, or why it can't be accepted. */
+  function resolutionInput(body: unknown): { kind: ResolutionKind; note: string } | { error: string } {
+    const b = (body ?? {}) as { kind?: unknown; note?: unknown };
+    const kind = str(b.kind) as ResolutionKind;
+    if (!RESOLUTION_KINDS.includes(kind)) return { error: "Choose how it was resolved." };
+    const note = str(b.note).slice(0, 500);
+    // A test order needs no story; anything else should tell the next person what happened.
+    if (!note && kind !== "not_real") return { error: "Say what you did, so the next person knows." };
+    return { kind, note };
+  }
+
+  async function resolveOne(record: PrintOrderRecord, kind: ResolutionKind, note: string, by: string): Promise<void> {
+    const reason = record.attention?.reason ?? null;
+    await recordOrderEvent({
+      key: record.key,
+      type: "admin_action",
+      source: `admin:${by}`,
+      message: `${by} resolved it by hand — ${RESOLUTION_LABEL[kind]}${reason ? ` (was: ${reason})` : ""}${note ? `: ${note}` : ""}`,
+      patch: { resolution: { kind, reason, at: Date.now(), by, note } },
+    });
+  }
+
+  app.post("/admin/orders/resolve", json, async (req: Request, res: Response) => {
+    try {
+      const input = resolutionInput(req.body);
+      if ("error" in input) return fail(res, 400, input.error);
+      const raw = (req.body as { keys?: unknown })?.keys;
+      const keys = Array.isArray(raw) ? Array.from(new Set(raw.map(str).filter(Boolean))).slice(0, 200) : [];
+      if (keys.length === 0) return fail(res, 400, "Pick at least one order.");
+      const by = await actorOf(req);
+      let resolved = 0;
+      const missing: string[] = [];
+      for (const key of keys) {
+        const record = await getPrintOrder(key);
+        if (!record) {
+          missing.push(key);
+          continue;
+        }
+        if (record.resolution) continue;
+        await resolveOne(record, input.kind, input.note, by);
+        resolved += 1;
+      }
+      res.json({ ok: true, resolved, missing });
+    } catch (err) {
+      console.error("[orders-admin] bulk resolve failed", err);
+      fail(res, 500, (err as Error)?.message ?? "Could not resolve.");
+    }
+  });
+
+  app.post("/admin/orders/:key/resolve", json, async (req: Request, res: Response) => {
+    try {
+      const ctx = await load(req, res);
+      if (!ctx) return;
+      const input = resolutionInput(req.body);
+      if ("error" in input) return fail(res, 400, input.error);
+      if (ctx.record.resolution) return fail(res, 409, "This order is already resolved.");
+      await resolveOne(ctx.record, input.kind, input.note, await actorOf(req));
+      res.json({ record: await getPrintOrder(ctx.record.key) });
+    } catch (err) {
+      console.error("[orders-admin] resolve failed", err);
+      fail(res, 500, (err as Error)?.message ?? "Could not resolve.");
+    }
+  });
+
+  app.post("/admin/orders/:key/reopen", json, async (req: Request, res: Response) => {
+    try {
+      const ctx = await load(req, res);
+      if (!ctx) return;
+      if (!ctx.record.resolution) return fail(res, 409, "This order isn't resolved.");
+      const by = await actorOf(req);
+      await recordOrderEvent({
+        key: ctx.record.key,
+        type: "admin_action",
+        source: `admin:${by}`,
+        message: `${by} reopened it`,
+        patch: { resolution: null },
+      });
+      res.json({ record: await getPrintOrder(ctx.record.key) });
+    } catch (err) {
+      console.error("[orders-admin] reopen failed", err);
+      fail(res, 500, (err as Error)?.message ?? "Could not reopen.");
     }
   });
 }
