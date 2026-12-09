@@ -59,7 +59,7 @@ import { arrivalToken } from "../../../../core/profile/acquisition";
 import { useAdminTab } from "../../adminTabStore";
 import { Button } from "../../../components/Button";
 import { buttonClass } from "../../../components/buttonStyles";
-import { Drawer } from "../../../components/Drawer";
+import { DetailSheet } from "../../DetailSheet";
 import { InfoHint } from "../../../components/InfoHint";
 import { Field, Input } from "../../../components/Input";
 import { Select } from "../../../components/Select";
@@ -312,12 +312,14 @@ export function QrCodesTab() {
         </ul>
       )}
 
-      <Drawer
+      <DetailSheet
         open={editorOpen}
         onClose={() => closeEditorRef.current?.()}
-        side="right"
-        title={creating ? "New QR code" : "Edit QR code"}
-        widthClass="max-w-5xl"
+        size="3xl"
+        padded={false}
+        eyebrow={creating ? "QR codes" : "Edit QR code"}
+        title={creating ? "New QR code" : (openCode?.name || "Untitled QR code")}
+        subtitle={!creating && openCode?.data ? <span className="break-all">{openCode.data}</span> : undefined}
       >
         {creating ? (
           <QrEditor
@@ -334,7 +336,7 @@ export function QrCodesTab() {
         ) : openCode ? (
           <QrEditor key={openCode.id} code={openCode} closeRef={closeEditorRef} onDone={closeEditor} />
         ) : null}
-      </Drawer>
+      </DetailSheet>
     </div>
   );
 }
@@ -958,7 +960,7 @@ function QrEditor({
 
   return (
     <div className="flex min-h-full flex-col">
-      <div className="grid flex-1 gap-6 p-4 md:grid-cols-[15rem_minmax(0,1fr)] md:p-6">
+      <div className="grid flex-1 gap-6 px-5 py-6 sm:px-6 md:grid-cols-[15rem_minmax(0,1fr)]">
         {/* Live preview, pinned while the settings scroll. */}
         <aside className="space-y-2 md:sticky md:top-6 md:self-start" aria-label="Live preview">
           <div className="flex items-center justify-between gap-2">
@@ -1248,7 +1250,7 @@ function QrEditor({
       </div>
 
       {/* Save bar, always in reach. */}
-      <div className="sticky bottom-0 flex flex-wrap items-center gap-2 border-t border-ink-100 bg-white px-4 py-3 md:px-6">
+      <div className="sticky bottom-0 flex flex-wrap items-center gap-2 border-t border-ink-100 bg-white px-5 py-3 sm:px-6">
         {!isNew && (
           <Button
             variant="ghost"

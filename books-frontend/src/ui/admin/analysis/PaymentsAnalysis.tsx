@@ -20,14 +20,14 @@ import {
 } from "../../../state/adminPaymentsStore";
 import { Badge } from "../../components/Badge";
 import { Button, ButtonLink } from "../../components/Button";
-import { Drawer } from "../../components/Drawer";
 import { Field, Input } from "../../components/Input";
 import { Modal } from "../../components/Modal";
 import { cn } from "../../lib/cn";
+import { CopyValue, DetailSheet, KeyFigures, PropertyList, SheetCallout, SheetSection } from "../DetailSheet";
 import { LoadingState } from "../LoadingState";
 import { useUrlState } from "../useUrlState";
 import { fmtDateTime, fmtNumber, fmtRelative, fmtUsd } from "./format";
-import { ErrorBanner, Facts, FilterChips, NoteBanner, Panel, SearchField, SectionLabel, StatTile, Toolbar, tableHead, td, th, type ChipOption } from "./kit";
+import { ErrorBanner, FilterChips, NoteBanner, Panel, SearchField, StatTile, Toolbar, tableHead, td, th, type ChipOption } from "./kit";
 import { StripeHealthCard } from "./StripeHealthCard";
 
 function money(amount: number, currency: string): string {
@@ -170,7 +170,7 @@ export function PaymentsAnalysis() {
 
       <StripeHealthCard />
 
-      <PaymentDrawer payment={open} onClose={() => setOpenId(null)} />
+      <PaymentDrawer payment={open} rows={rows} onOpen={setOpenId} onClose={() => setOpenId(null)} />
     </div>
   );
 }
@@ -309,89 +309,147 @@ function PaymentsTable({ rows, onOpen }: { rows: PaymentListItem[]; onOpen: (id:
   );
 }
 
-function PaymentDrawer({ payment: p, onClose }: { payment: PaymentListItem | null; onClose: () => void }) {
+function PaymentDrawer({
+  payment: p,
+  rows,
+  onOpen,
+  onClose,
+}: {
+  payment: PaymentListItem | null;
+  /** The list it was opened from, to step through with ↑/↓. */
+  rows: PaymentListItem[];
+  onOpen: (id: string) => void;
+  onClose: () => void;
+}) {
   const refundingId = useAdminPayments((s) => s.refundingId);
   const [refunding, setRefunding] = useState(false);
   const remaining = p ? p.amount - p.refundedAmount : 0;
   const canRefund = Boolean(p && (p.status === "paid" || p.status === "partially_refunded") && remaining > 0 && p.stripePaymentIntentId);
+  const Icon = p ? (KIND_ICON[p.kind] ?? CreditCard) : CreditCard;
+
+  const index = p ? rows.findIndex((r) => r.id === p.id) : -1;
+  const nav =
+    index >= 0
+      ? {
+          onPrev: index > 0 ? () => onOpen(rows[index - 1].id) : null,
+          onNext: index < rows.length - 1 ? () => onOpen(rows[index + 1].id) : null,
+          position: `${index + 1} of ${rows.length}`,
+        }
+      : undefined;
 
   return (
-    <Drawer open={Boolean(p)} onClose={onClose} side="right" title="Purchase" widthClass="max-w-xl">
-      {p && (
-        <div className="space-y-6 pb-8">
-          <header>
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge tone={STATUS_TONE[p.status] ?? "neutral"}>{STATUS_LABEL[p.status] ?? p.status}</Badge>
-              <Badge>{KIND_LABEL[p.kind] ?? p.kind}</Badge>
-              {p.testOrder && <Badge tone="accent">Test order</Badge>}
-              {p.withdrawn && <Badge tone="accent">Withdrawn</Badge>}
-            </div>
-            <p className="mt-2 text-base font-semibold text-ink-900">{titleOf(p)}</p>
-            <p className="text-sm text-ink-600">
-              {money(p.amount, p.currency)}
-              {p.refundedAmount > 0 ? ` · ${money(p.refundedAmount, p.currency)} refunded` : ""} · {fmtDateTime(p.createdAt)}
-            </p>
-          </header>
-
-          <div className="flex flex-wrap gap-2">
-            {p.kind === "order" && (
-              <ButtonLink href={`/admin/orders/print-orders?order=${encodeURIComponent(p.id)}`} size="sm" variant="secondary" leftIcon={<Truck className="size-4" />}>
-                Open print order
-              </ButtonLink>
-            )}
-            {p.customerEmail && (
-              <ButtonLink
-                href={`/admin/customers/users?search=${encodeURIComponent(p.customerEmail)}`}
-                size="sm"
-                variant="secondary"
-              >
-                Find customer
-              </ButtonLink>
-            )}
+    <DetailSheet
+      open={Boolean(p)}
+      onClose={onClose}
+      size="lg"
+      nav={nav}
+      eyebrow={
+        p && (
+          <span className="inline-flex items-center gap-1.5">
+            <Icon aria-hidden className="size-3.5" />
+            {KIND_LABEL[p.kind] ?? p.kind} · {fmtDateTime(p.createdAt)}
+          </span>
+        )
+      }
+      title={p ? titleOf(p) : undefined}
+      subtitle={p?.customerEmail ?? (p ? "Buyer unknown" : undefined)}
+      badges={
+        p && (
+          <>
+            <Badge tone={STATUS_TONE[p.status] ?? "neutral"}>{STATUS_LABEL[p.status] ?? p.status}</Badge>
+            {p.testOrder && <Badge tone="accent">Test order</Badge>}
+            {p.withdrawn && <Badge tone="accent">Withdrawn</Badge>}
+          </>
+        )
+      }
+      footer={
+        p && (
+          <>
             {p.receiptUrl && (
               <a
                 href={p.receiptUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 self-center text-sm font-medium text-brand-600 hover:underline"
+                className="mr-auto inline-flex items-center gap-1 text-sm font-medium text-brand-600 hover:underline"
               >
                 Stripe receipt <ExternalLink aria-hidden className="size-3.5" />
               </a>
             )}
             {canRefund && (
-              <Button size="sm" variant="danger" className="ml-auto" loading={refundingId === p.id} onClick={() => setRefunding(true)}>
+              <Button size="sm" variant={p.kind === "order" ? "ghost" : "danger"} loading={refundingId === p.id} onClick={() => setRefunding(true)}>
                 Refund…
               </Button>
             )}
-          </div>
+            {p.kind === "order" ? (
+              <ButtonLink href={`/admin/orders/print-orders?order=${encodeURIComponent(p.id)}`} size="sm" leftIcon={<Truck className="size-4" />}>
+                Open print order
+              </ButtonLink>
+            ) : (
+              p.customerEmail && (
+                <ButtonLink href={`/admin/customers/users?search=${encodeURIComponent(p.customerEmail)}`} size="sm" variant="secondary">
+                  Find customer
+                </ButtonLink>
+              )
+            )}
+          </>
+        )
+      }
+    >
+      {p && (
+        <>
+          <KeyFigures
+            items={[
+              {
+                label: "Amount",
+                value: money(p.amount, p.currency),
+                hint: p.refundedAmount > 0 ? `${money(p.refundedAmount, p.currency)} refunded` : undefined,
+              },
+              { label: "Stripe fee", value: p.feeAmount != null ? money(p.feeAmount, p.currency) : "—" },
+              { label: "You keep", value: p.netAmount != null ? money(p.netAmount, p.currency) : "—" },
+            ]}
+          />
 
           {p.kind === "order" && canRefund && (
-            <p className="rounded-xl bg-ink-50 px-3 py-2 text-xs text-ink-600">
-              For a print order that hasn&apos;t shipped, use <strong>Cancel &amp; refund</strong> on the print order instead — it
-              stops the job at the printer and emails the customer.
-            </p>
+            <SheetCallout tone="neutral" icon={<Truck />} title="Refunding a print book?">
+              If it hasn&apos;t shipped, use <strong>Cancel &amp; refund</strong> on the print order instead — it stops the job at
+              the printer and emails the customer.
+            </SheetCallout>
           )}
 
-          <section>
-            <SectionLabel>Details</SectionLabel>
-            <Facts
+          <SheetSection
+            title="Buyer"
+            action={
+              p.kind === "order" &&
+              p.customerEmail && (
+                <ButtonLink href={`/admin/customers/users?search=${encodeURIComponent(p.customerEmail)}`} size="xs" variant="ghost">
+                  Find customer
+                </ButtonLink>
+              )
+            }
+          >
+            <PropertyList
               items={[
-                { label: "Buyer", value: p.customerEmail ?? "—" },
+                { label: "Email", value: p.customerEmail ? <CopyValue text={p.customerEmail} mono={false} /> : "—" },
                 { label: "Market", value: p.country ? `${countryFlag(p.country)} ${countryLabel(p.country)}` : "—" },
-                { label: "Fee", value: p.feeAmount != null ? money(p.feeAmount, p.currency) : "—" },
-                { label: "Net", value: p.netAmount != null ? money(p.netAmount, p.currency) : "—" },
-                { label: "Invoice", value: p.invoiceNumber ?? "Not issued" },
-                { label: "Payment id", value: <span className="font-mono text-xs">{p.id}</span> },
-                { label: "Stripe payment", value: <span className="font-mono text-xs">{p.stripePaymentIntentId ?? "—"}</span> },
-                { label: "Account", value: <span className="font-mono text-xs">{p.ownerUid || "—"}</span> },
+                { label: "Account", value: p.ownerUid ? <CopyValue text={p.ownerUid} /> : "Guest" },
               ]}
             />
-          </section>
+          </SheetSection>
+
+          <SheetSection title="Payment">
+            <PropertyList
+              items={[
+                { label: "Invoice", value: p.invoiceNumber ?? "Not issued" },
+                { label: "Payment id", value: <CopyValue text={p.id} /> },
+                { label: "Stripe payment", value: p.stripePaymentIntentId ? <CopyValue text={p.stripePaymentIntentId} /> : "—" },
+              ]}
+            />
+          </SheetSection>
 
           <RefundDialog payment={p} open={refunding} onClose={() => setRefunding(false)} />
-        </div>
+        </>
       )}
-    </Drawer>
+    </DetailSheet>
   );
 }
 
