@@ -18,6 +18,7 @@
     "dev:backend": "node scripts/dev.mjs",
     "dev:all": "node scripts/dev.mjs --all",
     "dev:order": "node scripts/dev.mjs --all --order",
+    "dev:pull-config": "node scripts/dev-pull-config.mjs",
     "build:web": "yarn workspace books-frontend build",
     "build:functions": "yarn workspace functions build",
     "build": "yarn build:functions && yarn build:web",
