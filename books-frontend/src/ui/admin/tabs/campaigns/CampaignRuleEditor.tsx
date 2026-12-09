@@ -5,8 +5,8 @@
  *
  * The shape of this UI is the shape of the data model, on purpose. A rule is
  * disjunctive normal form — one moment, a flat list of gates, one thing that
- * happens — so it renders as three stacked blocks read top to bottom, and "OR" is
- * a second rule rather than a nested widget. An admin who can read the sentence
+ * happens — so it renders as a sentence read top to bottom ("When … If … and …
+ * Then … Limit …"), and "OR" is a second rule rather than a nested widget. An admin who can read the sentence
  * under the rule understands the rule; there's nowhere for a contradiction to
  * hide.
  *
@@ -20,7 +20,8 @@
  *     rendered disabled with the reason, rather than being hidden. An operator
  *     needs to know the payout will wait for them.
  */
-import { AlertTriangle, Plus, Trash2 } from "lucide-react";
+import type { ReactNode } from "react";
+import { Plus, Trash2, X } from "lucide-react";
 import { Button } from "../../../components/Button";
 import { Field, Input } from "../../../components/Input";
 import { Select } from "../../../components/Select";
@@ -63,7 +64,9 @@ import {
   type ImageTier,
 } from "../../../../core/config/modelConfig";
 import { IMAGE_ACTIONS } from "../../../../core/ai/actions";
+import { cn } from "../../../lib/cn";
 import { Grid, NumberField } from "../products/parts";
+import { MoreOptions, Notice } from "../marketing/editorKit";
 import { Chips, SwitchField } from "./parts";
 
 const ITEM_OPTIONS = (["print", "ebook", "pack", "plan"] as DiscountItemType[]).map((value) => ({
@@ -82,11 +85,14 @@ export function CampaignRuleEditor({
   onChange,
   onRemove,
   currency,
+  index,
 }: {
   rule: CampaignRule;
   onChange: (rule: CampaignRule) => void;
   onRemove: () => void;
   currency: string;
+  /** 0-based position, for the "Rule 1" heading. */
+  index?: number;
 }) {
   const readOnly = useReadOnly();
   const meta = TRIGGER_META[rule.trigger];
@@ -97,6 +103,7 @@ export function CampaignRuleEditor({
   const availableConditions = CONDITION_KINDS.filter(
     (kind) => conditionAllowedForTrigger(rule.trigger, kind) && !rule.conditions.some((c) => c.kind === kind),
   );
+  const title = index === undefined ? "Rule" : `Rule ${index + 1}`;
 
   /**
    * Edits are applied verbatim, deliberately. Running the config normalizer on
@@ -118,65 +125,94 @@ export function CampaignRuleEditor({
   };
 
   return (
-    <div className="space-y-3 rounded-lg bg-white p-3 ring-1 ring-inset ring-ink-100">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <Toggle checked={rule.enabled} onChange={(v) => patch({ enabled: v })} label="Rule enabled" />
-          <span className="text-sm text-ink-600">{rule.enabled ? "Active" : "Paused"}</span>
-          <Select
-            value={rule.trigger}
-            options={TRIGGERS.map((t) => ({ value: t.id, label: t.label }))}
-            onChange={(e) => {
-              const trigger = e.target.value as CampaignTrigger;
-              patch({
-                trigger,
-                // Drop what the new trigger can't evaluate or can't deliver.
-                conditions: rule.conditions.filter((c) => conditionAllowedForTrigger(trigger, c.kind)),
-                effect: effectAllowedForTrigger(trigger, rule.effect.kind)
-                  ? rule.effect
-                  : createEffect(
-                      EFFECT_KINDS.find((k) => effectAllowedForTrigger(trigger, k)) ?? "purchaseDiscount",
-                    ),
-              });
-            }}
-            className="min-w-56"
-          />
+    <article
+      aria-label={title}
+      className={cn(
+        "rounded-2xl border border-ink-100 bg-white p-4 shadow-2xs",
+        !rule.enabled && "bg-ink-50/40",
+      )}
+    >
+      {/* ---- Header: name, on/off, remove ---- */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <h4 className="text-sm font-semibold text-ink-900">{title}</h4>
+          <Toggle checked={rule.enabled} onChange={(v) => patch({ enabled: v })} label={`${title} enabled`} />
+          <span className="text-xs text-ink-500">{rule.enabled ? "On" : "Paused — never fires"}</span>
         </div>
         {!readOnly && (
-          <button
+          <Button
             type="button"
-            onClick={onRemove}
-            className="rounded p-1 text-ink-400 transition hover:bg-ink-50 hover:text-ink-700"
+            variant="ghost"
+            size="xs"
+            aria-label={`Remove ${title.toLowerCase()}`}
             title="Remove rule"
+            className="w-8 px-0 pointer-coarse:w-11 pointer-coarse:px-0"
+            onClick={onRemove}
           >
-            <Trash2 className="size-3.5" />
-          </button>
+            <Trash2 aria-hidden className="size-4" />
+          </Button>
         )}
       </div>
-      <p className="text-2xs text-ink-400">{meta.description}</p>
 
-      {meta.scheduled && (
-        <NumberField
-          label="Days after the event"
-          value={rule.afterDays}
-          step="1"
-          min={1}
-          className="w-40"
-          onChange={(n) => patch({ afterDays: Math.max(1, Math.round(n)) })}
-        />
-      )}
-
-      {/* ---- Conditions (ANDed) ---- */}
-      <div className="space-y-2 border-t border-ink-100 pt-2.5">
-        <div className="flex items-center justify-between gap-2">
-          <div className="text-2xs font-semibold uppercase tracking-wide text-ink-500">
-            Only when {rule.conditions.length === 0 && <span className="font-normal text-ink-400">(no extra conditions)</span>}
-          </div>
-          {availableConditions.length > 0 && (
+      {/* ---- The sentence: When … If … Then … ---- */}
+      <div className="mt-4 space-y-5">
+        <Clause word="When">
+          <div className="flex flex-wrap items-end gap-3">
             <Select
+              aria-label="When this happens"
+              value={rule.trigger}
+              options={TRIGGERS.map((t) => ({ value: t.id, label: t.label }))}
+              onChange={(e) => {
+                const trigger = e.target.value as CampaignTrigger;
+                patch({
+                  trigger,
+                  // Drop what the new trigger can't evaluate or can't deliver.
+                  conditions: rule.conditions.filter((c) => conditionAllowedForTrigger(trigger, c.kind)),
+                  effect: effectAllowedForTrigger(trigger, rule.effect.kind)
+                    ? rule.effect
+                    : createEffect(
+                        EFFECT_KINDS.find((k) => effectAllowedForTrigger(trigger, k)) ?? "purchaseDiscount",
+                      ),
+                });
+              }}
+              className="min-w-56"
+            />
+            {meta.scheduled && (
+              <NumberField
+                label="Days after the event"
+                value={rule.afterDays}
+                step="1"
+                min={1}
+                className="w-40"
+                onChange={(n) => patch({ afterDays: Math.max(1, Math.round(n)) })}
+              />
+            )}
+          </div>
+          <p className="text-xs leading-relaxed text-ink-500">{meta.description}</p>
+        </Clause>
+
+        {/* Conditions are ANDed. OR is a second rule. */}
+        <Clause word="If">
+          {rule.conditions.length === 0 && (
+            <p className="text-sm text-ink-500">Always — no extra conditions.</p>
+          )}
+          {rule.conditions.map((condition, i) => (
+            <div key={`${condition.kind}-${i}`} className="space-y-3">
+              {i > 0 && <p className="text-xs font-semibold text-ink-400">and</p>}
+              <ConditionRow
+                condition={condition}
+                currency={currency}
+                onChange={(next) => patch({ conditions: rule.conditions.map((c, j) => (j === i ? next : c)) })}
+                onRemove={() => patch({ conditions: rule.conditions.filter((_, j) => j !== i) })}
+              />
+            </div>
+          ))}
+          {availableConditions.length > 0 && !readOnly && (
+            <Select
+              aria-label="Add a condition"
               value=""
               options={[
-                { value: "", label: "Add condition…" },
+                { value: "", label: rule.conditions.length === 0 ? "+ Add a condition…" : "+ And…" },
                 ...availableConditions.map((kind) => ({ value: kind, label: CONDITION_LABELS[kind] })),
               ]}
               onChange={(e) => {
@@ -184,63 +220,52 @@ export function CampaignRuleEditor({
                 if (!kind) return;
                 patch({ conditions: [...rule.conditions, createCondition(kind)] });
               }}
-              className="w-48"
+              className="w-56"
             />
           )}
-        </div>
-        {rule.conditions.map((condition, i) => (
-          <ConditionRow
-            key={`${condition.kind}-${i}`}
-            condition={condition}
-            currency={currency}
-            onChange={(next) =>
-              patch({ conditions: rule.conditions.map((c, j) => (j === i ? next : c)) })
-            }
-            onRemove={() => patch({ conditions: rule.conditions.filter((_, j) => j !== i) })}
-          />
-        ))}
-      </div>
+        </Clause>
 
-      {/* ---- Effect ---- */}
-      <div className="space-y-2 border-t border-ink-100 pt-2.5">
-        <div className="flex items-center justify-between gap-2">
-          <div className="text-2xs font-semibold uppercase tracking-wide text-ink-500">They get</div>
+        <Clause word="Then">
           <Select
+            aria-label="What they get"
             value={rule.effect.kind}
             options={effectOptions}
             onChange={(e) => patch({ effect: createEffect(e.target.value as EffectKind) })}
             className="w-64"
           />
-        </div>
-        <EffectEditor effect={rule.effect} onChange={(effect) => patch({ effect })} currency={currency} />
+          <EffectEditor effect={rule.effect} onChange={(effect) => patch({ effect })} currency={currency} />
+        </Clause>
+
+        <Clause word="Limit">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <NumberField
+              label="Times per account"
+              value={rule.maxPerAccount}
+              step="1"
+              onChange={(n) => patch({ maxPerAccount: Math.max(0, Math.round(n)) })}
+              hint={rule.maxPerAccount === 0 ? "0 means unlimited — the exposure has no ceiling." : undefined}
+            />
+            <SwitchField
+              checked={rule.requiresApproval}
+              onChange={(v) => patch({ requiresApproval: v })}
+              disabled={approvalForced}
+              label="Hold for approval"
+              hint={
+                approvalForced
+                  ? rule.trigger === "feedback_submitted"
+                    ? "Required: nothing can judge whether feedback was useful."
+                    : `Required: "${meta.label}" happens before any money has moved, so an automatic payout can be farmed.`
+                  : "Queue each payout for a human instead of delivering it."
+              }
+            />
+          </div>
+        </Clause>
       </div>
 
-      {/* ---- Limits + approval ---- */}
-      <div className="grid gap-2.5 border-t border-ink-100 pt-2.5 sm:grid-cols-2">
-        <NumberField
-          label="Times per account"
-          value={rule.maxPerAccount}
-          step="1"
-          onChange={(n) => patch({ maxPerAccount: Math.max(0, Math.round(n)) })}
-          hint={rule.maxPerAccount === 0 ? "0 means unlimited — the exposure has no ceiling." : undefined}
-        />
-        <SwitchField
-          checked={rule.requiresApproval}
-          onChange={(v) => patch({ requiresApproval: v })}
-          disabled={approvalForced}
-          label="Hold for approval"
-          hint={
-            approvalForced
-              ? rule.trigger === "feedback_submitted"
-                ? "Required: nothing can judge whether feedback was useful."
-                : `Required: "${meta.label}" happens before any money has moved, so an automatic payout can be farmed.`
-              : "Queue each payout for a human instead of delivering it."
-          }
-        />
-      </div>
-
-      <p className="rounded-md bg-ink-50 px-2.5 py-2 text-2xs leading-relaxed text-ink-600">
-        <span className="font-semibold text-ink-500">Reads as:</span> {summarizeRule(rule)}
+      {/* ---- Read back ---- */}
+      <p className="mt-4 rounded-xl bg-ink-50 px-3 py-2 text-sm leading-relaxed text-ink-700">
+        <span className="font-medium text-ink-500">In short: </span>
+        {summarizeRule(rule)}
         {rule.conditions.length > 0 && (
           <>
             {" — "}
@@ -249,6 +274,16 @@ export function CampaignRuleEditor({
         )}
         .
       </p>
+    </article>
+  );
+}
+
+/** One clause of the rule sentence: the keyword in a gutter, its settings beside it. */
+function Clause({ word, children }: { word: string; children: ReactNode }) {
+  return (
+    <div className="grid gap-x-4 gap-y-2 sm:grid-cols-[3.5rem_minmax(0,1fr)]">
+      <p className="pt-2.5 text-sm font-semibold text-brand-700">{word}</p>
+      <div className="min-w-0 space-y-3">{children}</div>
     </div>
   );
 }
@@ -266,21 +301,26 @@ function ConditionRow({
   onRemove: () => void;
   currency: string;
 }) {
+  const readOnly = useReadOnly();
+  const label = CONDITION_LABELS[condition.kind];
   return (
-    <div className="flex items-start gap-2 rounded-md bg-ink-50/60 p-2.5">
+    <div className="flex items-start gap-2 border-l-2 border-brand-100 pl-3">
       <div className="min-w-0 flex-1 space-y-2">
-        <div className="text-2xs font-semibold text-ink-600">{CONDITION_LABELS[condition.kind]}</div>
+        <p className="text-sm font-medium text-ink-800">{label}</p>
         <ConditionFields condition={condition} onChange={onChange} currency={currency} />
       </div>
-      {!useReadOnly() && (
-        <button
+      {!readOnly && (
+        <Button
           type="button"
-          onClick={onRemove}
-          className="rounded p-1 text-ink-400 transition hover:bg-white hover:text-ink-700"
+          variant="ghost"
+          size="xs"
+          aria-label={`Remove condition: ${label}`}
           title="Remove condition"
+          className="w-8 px-0 pointer-coarse:w-11 pointer-coarse:px-0"
+          onClick={onRemove}
         >
-          <Trash2 className="size-3.5" />
-        </button>
+          <X aria-hidden className="size-4" />
+        </Button>
       )}
     </div>
   );
@@ -322,6 +362,7 @@ function ConditionFields({
                 ]
           }
           onChange={(e) => onChange({ ...condition, value: e.target.value === "yes" })}
+          aria-label={CONDITION_LABELS[condition.kind]}
           className="w-56"
         />
       );
@@ -336,7 +377,7 @@ function ConditionFields({
         />
       );
     case "emailVerified":
-      return <p className="text-2xs text-ink-400">No settings — the account&apos;s email must be confirmed.</p>;
+      return <p className="text-xs text-ink-500">No settings — the account&apos;s email must be confirmed.</p>;
     case "accountAge":
       return (
         <Grid cols={2}>
@@ -373,6 +414,16 @@ function ConditionFields({
           onChange={(countries) =>
             onChange({ ...condition, countries: countries.map((c) => c.toUpperCase().slice(0, 2)) })
           }
+        />
+      );
+    case "arrivedVia":
+      return (
+        <CommaList
+          label="Arrived via"
+          value={condition.tokens}
+          placeholder="qr:berlin-window, qr"
+          hint="A full source (qr:berlin-window) or a whole kind (qr). Comma-separated; empty means no restriction."
+          onChange={(tokens) => onChange({ ...condition, tokens })}
         />
       );
     case "productId":
@@ -435,13 +486,14 @@ function ConditionFields({
             onChange={(e) =>
               onChange({ ...condition, mode: e.target.value as "latest" | "ever" })
             }
+            aria-label="Which answer counts"
             className="w-72"
           />
           {/* The distinction that makes the survey series worth collecting: "now"
               targets the order in front of them, "ever" targets a durable fact about
               the person. "Ever a parent" is what makes "a parent buying a gift"
               addressable at all. */}
-          <p className="text-2xs leading-relaxed text-ink-400">
+          <p className="text-xs leading-relaxed text-ink-500">
             {condition.mode === "ever"
               ? "Sticky: someone who once bought for their own child still matches three orders later, when the book is a gift."
               : "Their most recent answer only. Nobody matches until they've answered a question that identifies a buyer."}
@@ -476,7 +528,7 @@ function ConditionFields({
           {/* Ids, not labels, and the copy says so: rewording an option is routine,
               and if this matched on labels a live campaign's audience would silently
               empty out the moment somebody fixed a typo. */}
-          <p className="text-2xs leading-relaxed text-ink-400">
+          <p className="text-xs leading-relaxed text-ink-500">
             Ids as configured under Marketing → Surveys, not the wording the
             customer reads. Matches anyone who has ever given one of these answers.
           </p>
@@ -490,15 +542,17 @@ function CommaList({
   label,
   value,
   placeholder,
+  hint = "Comma-separated. Empty means no restriction.",
   onChange,
 }: {
   label: string;
   value: string[];
   placeholder?: string;
+  hint?: string;
   onChange: (value: string[]) => void;
 }) {
   return (
-    <Field label={label} hint="Comma-separated. Empty means no restriction.">
+    <Field label={label} hint={hint}>
       <Input
         value={value.join(", ")}
         placeholder={placeholder}
@@ -582,8 +636,21 @@ function RefundEffectEditor({
   const scope = (patch: Partial<SpendRefundEffect["scope"]>) =>
     onChange({ ...effect, scope: { ...effect.scope, ...patch } });
 
+  // Everything past the share and its two ceilings is fine-tuning. It's folded,
+  // and the fold counts what differs from a new refund rule's defaults, so a
+  // widened scope ("every Spark they spent") is never invisible.
+  const tuned = [
+    effect.minRefundSparks > 0,
+    effect.minRefundMode !== "skip",
+    effect.scope.funding !== "purchased",
+    effect.scope.projects !== "purchasedProject",
+    effect.scope.actions.length > 0,
+    effect.scope.tiers.length > 0,
+    effect.scope.sinceEnrollment,
+  ].filter(Boolean).length;
+
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       <Grid cols={3}>
         <NumberField
           label="Share to return"
@@ -605,48 +672,23 @@ function RefundEffectEditor({
           value={effect.maxPctOfPurchase}
           step="5"
           suffix="%"
-          hint="Ties the refund to the size of the sale. The cap that actually keeps this safe."
+          hint={`The cap that keeps this safe. Order size in ${currency}, converted through the Spark peg.`}
           onChange={(n) => onChange({ ...effect, maxPctOfPurchase: Math.min(100, Math.max(0, n)) })}
         />
       </Grid>
 
       {effect.maxRefundSparks === 0 && effect.maxPctOfPurchase === 0 && (
-        <p className="flex items-start gap-1.5 rounded-md border border-danger-200 bg-danger-50 px-2.5 py-2 text-2xs text-danger-800">
-          <AlertTriangle className="mt-0.5 size-3 shrink-0" />
+        <Notice tone="danger">
           With no ceiling at all, a customer can burn Sparks deliberately and claim them back against your cheapest
           product. Set at least one cap.
-        </p>
+        </Notice>
       )}
 
-      <Grid cols={3}>
-        <NumberField
-          label="Minimum worth paying"
-          value={effect.minRefundSparks}
-          step="10"
-          suffix="✦"
-          onChange={(n) => onChange({ ...effect, minRefundSparks: Math.max(0, Math.round(n)) })}
-        />
-        <Field label="Below that minimum" hint="Top up rounds small refunds up; skip pays nothing.">
-          <Select
-            value={effect.minRefundMode}
-            options={[
-              { value: "skip", label: "Pay nothing" },
-              { value: "topUp", label: "Top up to the minimum" },
-            ]}
-            onChange={(e) =>
-              onChange({ ...effect, minRefundMode: e.target.value as SpendRefundEffect["minRefundMode"] })
-            }
-          />
-        </Field>
-        <Field label={`Order size is measured in ${currency}`}>
-          <p className="pt-2 text-2xs text-ink-400">
-            The percentage ceiling converts through the Spark peg, so it stays right when the peg changes.
-          </p>
-        </Field>
-      </Grid>
-
-      <div className="space-y-2.5 rounded-md bg-ink-50/60 p-2.5">
-        <div className="text-2xs font-semibold uppercase tracking-wide text-ink-500">What counts as spend</div>
+      <MoreOptions
+        label="What counts as spend"
+        description="Which Sparks and books, actions, image bindings, minimum payout"
+        activeCount={tuned}
+      >
         <Grid cols={2}>
           <Field label="Which Sparks" hint="Refunding given-away Sparks hands back capacity you were never paid for.">
             <Select
@@ -694,7 +736,28 @@ function RefundEffectEditor({
           label="Only spend since the offer started"
           hint="Off means a long-standing customer qualifies on day one for spend that predates the offer."
         />
-      </div>
+        <Grid cols={2}>
+          <NumberField
+            label="Minimum worth paying"
+            value={effect.minRefundSparks}
+            step="10"
+            suffix="✦"
+            onChange={(n) => onChange({ ...effect, minRefundSparks: Math.max(0, Math.round(n)) })}
+          />
+          <Field label="Below that minimum" hint="Top up rounds small refunds up; skip pays nothing.">
+            <Select
+              value={effect.minRefundMode}
+              options={[
+                { value: "skip", label: "Pay nothing" },
+                { value: "topUp", label: "Top up to the minimum" },
+              ]}
+              onChange={(e) =>
+                onChange({ ...effect, minRefundMode: e.target.value as SpendRefundEffect["minRefundMode"] })
+              }
+            />
+          </Field>
+        </Grid>
+      </MoreOptions>
     </div>
   );
 }
@@ -708,7 +771,7 @@ function PricingEffectEditor({
 }) {
   const tierOptions = useImageTierOptions();
   return (
-    <div className="space-y-2.5">
+    <div className="space-y-4">
       <Grid cols={2}>
         <Field label="How">
           <Select
@@ -749,10 +812,10 @@ function PricingEffectEditor({
           allowEmpty
         />
       </Field>
-      <p className="rounded-md border border-accent-200 bg-accent-50 px-2.5 py-2 text-2xs leading-relaxed text-accent-800">
+      <Notice tone="warning">
         A price break costs you on every render, so its total is set by usage rather than by a redemption cap — the
         daily budget can&apos;t hold it back. Keep it short and watch Analysis → Costs while it runs.
-      </p>
+      </Notice>
     </div>
   );
 }
@@ -765,7 +828,7 @@ function DiscountEffectEditor({
   onChange: (effect: CampaignEffect) => void;
 }) {
   return (
-    <div className="space-y-2.5">
+    <div className="space-y-4">
       <Grid cols={2}>
         <NumberField
           label="Percent off"
@@ -806,8 +869,15 @@ function DiscountEffectEditor({
 export function AddRuleButton({ disabled, onAdd }: { disabled: boolean; onAdd: () => void }) {
   if (useReadOnly()) return null;
   return (
-    <Button type="button" size="sm" variant="secondary" disabled={disabled} onClick={onAdd}>
-      <Plus className="size-3.5" /> Add rule
+    <Button
+      type="button"
+      size="sm"
+      variant="secondary"
+      disabled={disabled}
+      leftIcon={<Plus aria-hidden className="size-4" />}
+      onClick={onAdd}
+    >
+      Add rule
     </Button>
   );
 }
