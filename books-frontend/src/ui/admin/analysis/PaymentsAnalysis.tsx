@@ -29,6 +29,7 @@ import { useUrlState } from "../useUrlState";
 import { fmtDateTime, fmtNumber, fmtRelative, fmtUsd } from "./format";
 import { ErrorBanner, FilterChips, NoteBanner, Panel, SearchField, StatTile, Toolbar, tableHead, td, th, type ChipOption } from "./kit";
 import { StripeHealthCard } from "./StripeHealthCard";
+import { CheckoutUiCard } from "./CheckoutUiCard";
 
 function money(amount: number, currency: string): string {
   try {
@@ -169,6 +170,7 @@ export function PaymentsAnalysis() {
       )}
 
       <StripeHealthCard />
+      <CheckoutUiCard />
 
       <PaymentDrawer payment={open} rows={rows} onOpen={setOpenId} onClose={() => setOpenId(null)} />
     </div>

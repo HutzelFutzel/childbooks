@@ -13,6 +13,7 @@ import { useLegalT } from "../../i18n/legalT";
 import { cn } from "../../lib/cn";
 import { PlanStatusNote, type PlanActionContext } from "./PlanCards";
 import { storefrontPlans } from "./perks";
+import { beginPayment } from "../../checkout/payment/beginPayment";
 
 /**
  * Everything a signed-in plan screen (the account, the studio's dialog) needs:
@@ -25,6 +26,8 @@ export function useMembershipCheckout(interval: BillingInterval) {
   const plans = useAppConfigStore((s) => s.plans.plans);
   const configLoaded = useAppConfigStore((s) => s.loaded);
   const ebook = useAppConfigStore((s) => s.pricingSettings.ebook);
+  // In-app payment: the button opens the pay step, which has the binding one.
+  const inAppPayment = useAppConfigStore((s) => s.inAppPayment);
   const subscriptions = useSubscriptionStore((s) => s.subscriptions);
   const subscriptionsLoading = useSubscriptionStore((s) => s.loading);
 
@@ -49,13 +52,18 @@ export function useMembershipCheckout(interval: BillingInterval) {
   const subscribe = async (plan: PublicPlan) => {
     setBusy(plan.id);
     try {
-      const { url } = await startSubscriptionCheckout({
+      const start = await startSubscriptionCheckout({
         planId: plan.id,
         interval,
         currency,
         couponCode: codes[plan.id] ?? undefined,
       });
-      window.location.href = url;
+      const paying = beginPayment(start, {
+        kind: "subscription",
+        title: `${plan.name} membership`,
+        detail: interval === "year" ? "Billed yearly · cancel any time" : "Billed monthly · cancel any time",
+      });
+      if (paying === "sheet") setBusy(null);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not start checkout.");
       setBusy(null);
@@ -85,7 +93,7 @@ export function useMembershipCheckout(interval: BillingInterval) {
           disabled={!price?.priceId}
           onClick={() => (subscribed ? void manage() : void subscribe(plan))}
         >
-          {subscribed ? "Switch in billing portal" : `${legalT("checkout.legal.subscribeNow")} · ${plan.name}`}
+          {subscribed ? "Switch in billing portal" : `${legalT(inAppPayment ? "checkout.legal.continueToPayment" : "checkout.legal.subscribeNow")} · ${plan.name}`}
         </Button>
         {/* Under the button: the code is for the person who already chose this
             plan. Not offered when the action is the billing portal — Stripe

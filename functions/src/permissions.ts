@@ -696,6 +696,9 @@ const ROUTE_RULES: RouteRule[] = [
   { test: /^\/admin\/invoices\/(preview|export)$/, gate: key("analysis.invoices", "read") },
   { test: /^\/admin\/invoices(\/|$)/, gate: key("analysis.invoices") },
   { test: /^\/admin\/stripe\/health$/, gate: key("analysis.payments", "read") },
+  // Where buyers pay (in the app or on Stripe's page): reading rides on the
+  // payments grant, switching it needs write.
+  { test: /^\/admin\/stripe\/checkout-ui$/, gate: key("analysis.payments") },
 
   // Communication.
   { test: /^\/admin\/contact\/messages\/[^/]+\/handled$/, gate: key("communication.contact", "write") },

@@ -129,6 +129,10 @@ import {
   type AddressChoice,
   type EnteredAddress,
 } from "./AddressSuggestion";
+import { LazyPaymentPanel } from "./payment/LazyPaymentPanel";
+import { prefersReducedMotion } from "../lib/gsap";
+import type { StripeCheckoutContact } from "@stripe/stripe-js";
+import type { InAppPayment } from "../../platform/payments";
 
 type Phase = "form" | "rendering" | "submitting";
 
@@ -573,6 +577,14 @@ export function OrderCheckout({
   }, [catalogProduct, registry]);
 
   const [phase, setPhase] = useState<Phase>("form");
+  // In-app payment: the open pay step, and the order it was opened for. Any
+  // change to what is being bought or where it goes closes it again (the
+  // session was made for the old values), and the buyer continues afresh.
+  const inAppSwitch = useAppConfigStore((s) => s.inAppPayment);
+  const [payStep, setPayStep] = useState<{ payment: InAppPayment; signature: string } | null>(null);
+  // The server answered with Stripe's page although the switch is on (e.g. its
+  // key went missing): the next click goes there, so it must say "buy now" again.
+  const [hostedFallback, setHostedFallback] = useState(false);
   const [status, setStatus] = useState("");
   const fingerprint = useMemo(() => renderFingerprint(project, design), [project, design]);
 
@@ -1464,7 +1476,8 @@ export function OrderCheckout({
       // placed only AFTER Stripe confirms payment (via webhook). Redirect to Stripe.
       // Send the SAME (normalized) page count the price preview used so the
       // charge matches what the customer was quoted.
-      const { url } = await startOrderCheckout({
+      const signature = orderSignature;
+      const start = await startOrderCheckout({
         draft,
         pageCount: orderPageCount,
         variant: orderRequest.variant,
@@ -1483,8 +1496,26 @@ export function OrderCheckout({
         testOrder: testOrder || undefined,
       });
       if (runRef.current !== run) return;
+      if (start.inApp) {
+        setPayStep({ payment: start.inApp, signature });
+        setPhase("form");
+        requestAnimationFrame(() =>
+          document
+            .getElementById("order-payment-section")
+            ?.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" }),
+        );
+        return;
+      }
+      if (inAppFlow) {
+        // We promised a pay step and got Stripe's page: don't send them off
+        // behind a "continue" button. Say "buy now" and let them click again.
+        setHostedFallback(true);
+        setPhase("form");
+        notify.info("Payment continues on Stripe's secure page. Check your order and press the button again.");
+        return;
+      }
       // A test order comes back with the confirmation page instead of Stripe's.
-      window.location.href = url;
+      window.location.href = start.url;
     } catch (err) {
       if (runRef.current !== run) return;
       setPhase("form");
@@ -1504,9 +1535,46 @@ export function OrderCheckout({
   useEffect(() => {
     onBusyChange?.(busy);
   }, [busy, onBusyChange]);
+
+  // In-app payment applies to real orders only; a test order never charges.
+  const inAppFlow = inAppSwitch && !testOrder && !hostedFallback;
+  // What the open pay step was made for: the quote (book, copies, shipping,
+  // destination, code) and who receives it. Anything else changing is cosmetic.
+  const orderSignature = JSON.stringify([
+    quote?.quoteId ?? null,
+    name.trim(),
+    contactEmail.trim(),
+    phone.trim(),
+    line1.trim(),
+    line2.trim(),
+    city.trim(),
+    region.trim(),
+    postal.trim(),
+    country,
+    taxId.trim(),
+  ]);
+  useEffect(() => {
+    if (payStep && (payStep.signature !== orderSignature || !inAppFlow)) setPayStep(null);
+  }, [payStep, orderSignature, inAppFlow]);
+  const deliveryContact: StripeCheckoutContact = {
+    name: name.trim() || null,
+    address: {
+      country,
+      line1: line1.trim() || null,
+      line2: line2.trim() || null,
+      city: city.trim() || null,
+      postal_code: postal.trim() || null,
+      state: region.trim() || null,
+    },
+  };
+  const scrollToPayStep = () =>
+    document
+      .getElementById("order-payment-section")
+      ?.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" });
   // § 312j(3) BGB: the button that leads to the binding, paid order says so
   // ("zahlungspflichtig bestellen" / "Buy now"), in the buyer's language.
   const buyNowLabel = legalT("checkout.legal.buyNow");
+  const continueLabel = legalT("checkout.legal.continueToPayment");
   const checkoutCtaLabel =
     phase === "rendering"
       ? "Preparing your book…"
@@ -1520,7 +1588,9 @@ export function OrderCheckout({
             ? "Confirm your address"
             : testOrder
               ? "Place test order"
-              : buyNowLabel;
+              : inAppFlow
+                ? continueLabel
+                : buyNowLabel;
   const bindingLabel = bindingNoun(product.binding);
   const quoteCurrency = quote?.lines.currency || currency;
 
@@ -1542,7 +1612,7 @@ export function OrderCheckout({
   const steps: CheckoutStep[] = [
     { id: "order-book-section", label: "Your book", done: bookDone },
     { id: "order-delivery-section", label: "Delivery", done: deliveryDone },
-    { id: "order-summary", label: "Payment", done: false, ready },
+    { id: payStep ? "order-payment-section" : "order-summary", label: "Payment", done: false, ready },
   ];
   const scrollToStep = (id: string) => {
     document.getElementById(id)?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
@@ -1649,7 +1719,7 @@ export function OrderCheckout({
               </p>
             </div>
             <Button
-              onClick={() => void beginRender()}
+              onClick={() => (payStep ? scrollToPayStep() : void beginRender())}
               loading={busy}
               disabled={busy || !(canOrder || addressFixable) || !accessGate.ok}
               leftIcon={ready && !busy ? <Lock className="size-4" /> : undefined}
@@ -2312,6 +2382,32 @@ export function OrderCheckout({
               </CardBody>
               </Card>
               </div>
+
+              {/* ---- 3 · Payment (in-app only) ------------------------------- */}
+              {payStep && (
+                <div data-pay-step>
+                  <Card id="order-payment-section" className="scroll-mt-20 rounded-3xl">
+                    <CardBody className="p-5 sm:p-6">
+                      <section className="[&>*+*]:mt-5" aria-labelledby="order-payment-heading">
+                        <SectionHeading
+                          id="order-payment-heading"
+                          n={3}
+                          title="Payment"
+                          hint="Paid securely through Stripe on this page. Your book goes to print only after payment succeeds."
+                          summary="Secure payment"
+                        />
+                        <LazyPaymentPanel
+                          payment={payStep.payment}
+                          deliveryAddress={deliveryContact}
+                          legalNote={euRules ? <PersonalisedGoodsNote /> : undefined}
+                          onBack={() => setPayStep(null)}
+                          backLabel="Change order"
+                        />
+                      </section>
+                    </CardBody>
+                  </Card>
+                </div>
+              )}
             </fieldset>
 
         <aside id="order-summary" className="scroll-mt-20 lg:sticky lg:top-20">
@@ -2521,7 +2617,7 @@ export function OrderCheckout({
                 <Button
                   size="lg"
                   className="w-full"
-                  onClick={() => void beginRender()}
+                  onClick={() => (payStep ? scrollToPayStep() : void beginRender())}
                   loading={busy}
                   disabled={busy || !(canOrder || addressFixable) || !accessGate.ok}
                   leftIcon={ready && !busy ? <Lock className="size-4" /> : undefined}
@@ -2531,7 +2627,8 @@ export function OrderCheckout({
 
                 {euRules && !testOrder && (
                   <div className="space-y-1.5">
-                    <BindingOrderNote button={buyNowLabel} />
+                    {/* In-app, the binding button is in the pay step, which says so itself. */}
+                    {!inAppFlow && <BindingOrderNote button={buyNowLabel} />}
                     <PersonalisedGoodsNote />
                   </div>
                 )}

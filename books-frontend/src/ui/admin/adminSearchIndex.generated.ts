@@ -1145,6 +1145,7 @@ export const ADMIN_SEARCH_INDEX: readonly (readonly [string, string])[] = [
   ["Paper","/admin/orders/invoices"],
   ["Paper","/admin/products/print-books"],
   ["Parallel subject edits","/admin/studio/models"],
+  ["Pay in the app","/admin/orders/payments"],
   ["Pay nothing","/admin/marketing/campaigns"],
   ["Payment fee","/admin/products/print-books"],
   ["Payment fee","/admin/products/sale-planner"],

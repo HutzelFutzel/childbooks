@@ -561,6 +561,14 @@ interface AppConfigState {
    */
   couponsEnabled: boolean;
   /**
+   * Buyers pay inside the app (Stripe Elements) instead of on Stripe's page
+   * (`appConfig/checkout.inApp`, written only by the server, which refuses to
+   * switch it on without a publishable key). While on, the button that opens
+   * the pay step says "Continue to payment" and the pay step's own button
+   * carries the binding § 312j wording.
+   */
+  inAppPayment: boolean;
+  /**
    * The affiliate scope map. NOT a live snapshot like the rest: it lives in the
    * admin-only `adminSettings/affiliates` doc, so it's fetched through the
    * backend when the admin tab opens.
@@ -1153,6 +1161,7 @@ export const useAppConfigStore = create<AppConfigState>((set, get) => ({
   referralDocExists: false,
   campaigns: createDefaultCampaignsConfig(),
   couponsEnabled: false,
+  inAppPayment: false,
   affiliates: createDefaultAffiliateConfig(),
   adminMarkets: { version: 1, markets: [], updatedAt: 0 },
   shippingSettings: createDefaultShippingSettings(),
@@ -1283,6 +1292,9 @@ export const useAppConfigStore = create<AppConfigState>((set, get) => ({
       });
       listen("coupons", (snap) => {
         set({ couponsEnabled: snap.exists() && snap.get("enabled") === true });
+      });
+      listen("checkout", (snap) => {
+        set({ inAppPayment: snap.exists() && snap.get("inApp") === true });
       });
       listen("plans", (snap) => {
         set({ plans: normalizePublicPlansConfig(snap.exists() ? snap.data() : undefined) });

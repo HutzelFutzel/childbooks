@@ -188,12 +188,55 @@ export interface CheckoutInput {
 }
 
 /**
+ * What a checkout endpoint answers. Either a Stripe-hosted `url` to send the
+ * buyer to, or, when in-app payment is on (`appConfig/checkout`), what the
+ * app's own payment step needs to show Stripe's payment form. Callers hand it
+ * to `beginPayment` (`ui/checkout/payment`), which does the right one.
+ */
+export interface InAppPayment {
+  clientSecret: string;
+  publishableKey: string;
+  /** Ask for a full billing address (the session's tax depends on it). */
+  billingAddressRequired: boolean;
+  /** Offer business buyers a VAT id field. */
+  taxIdCollection: boolean;
+  /** A subscription is confirmed with "subscribe now" wording. */
+  subscription: boolean;
+}
+export type CheckoutStart = { url: string; inApp?: undefined } | { url?: undefined; inApp: InAppPayment };
+
+function readCheckoutStart(json: CheckoutReplyJson): CheckoutStart {
+  if (json.clientSecret && json.publishableKey) {
+    return {
+      inApp: {
+        clientSecret: json.clientSecret,
+        publishableKey: json.publishableKey,
+        billingAddressRequired: json.billingAddressRequired === true,
+        taxIdCollection: json.taxIdCollection === true,
+        subscription: json.mode === "subscription",
+      },
+    };
+  }
+  if (!json.url) throw new Error("Checkout did not return a way to pay.");
+  return { url: json.url };
+}
+
+type CheckoutReplyJson = {
+  url?: string;
+  clientSecret?: string;
+  publishableKey?: string;
+  billingAddressRequired?: boolean;
+  taxIdCollection?: boolean;
+  mode?: string;
+};
+
+/**
  * Start checkout for a print order. Returns the Stripe Checkout URL to redirect
  * to (the caller does `window.location.href = url`).
  */
 export async function startOrderCheckout(
   input: CheckoutInput & { variant?: VariantSelection },
-): Promise<{ url: string; paymentId: string }> {
+): Promise<CheckoutStart & { paymentId: string }> {
   const {
     draft,
     pageCount,
@@ -231,6 +274,7 @@ export async function startOrderCheckout(
     foilStamp,
     testOrder,
     ...(items && items.length > 1 ? { items } : {}),
+    inApp: true,
   };
   const res = await backendFetch("/checkout", {
     method: "POST",
@@ -238,9 +282,8 @@ export async function startOrderCheckout(
     body: JSON.stringify(body),
   });
   if (!res.ok) throw await checkoutError(res, "We couldn't start checkout.");
-  const json = (await res.json()) as { url?: string; paymentId?: string };
-  if (!json.url) throw new Error("Checkout did not return a payment URL.");
-  return { url: json.url, paymentId: json.paymentId ?? "" };
+  const json = (await res.json()) as CheckoutReplyJson & { paymentId?: string };
+  return { ...readCheckoutStart(json), paymentId: json.paymentId ?? "" };
 }
 
 /** One version of the book on an order (a hardcover, a paperback) for the order endpoints. */
@@ -336,16 +379,15 @@ export async function fetchShippingOptions(input: {
 export async function startReorderCheckout(
   paymentId: string,
   copies?: number,
-): Promise<{ url: string }> {
+): Promise<CheckoutStart & { paymentId: string }> {
   const res = await backendFetch("/checkout/reorder", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ paymentId, copies }),
+    body: JSON.stringify({ paymentId, copies, inApp: true }),
   });
   if (!res.ok) throw new Error(await errorMessage(res, "We couldn't start checkout."));
-  const json = (await res.json()) as { url?: string };
-  if (!json.url) throw new Error("Checkout did not return a URL.");
-  return { url: json.url };
+  const json = (await res.json()) as CheckoutReplyJson & { paymentId?: string };
+  return { ...readCheckoutStart(json), paymentId: json.paymentId ?? "" };
 }
 
 export interface EbookQuote {
@@ -414,7 +456,7 @@ export async function startEbookCheckout(input: {
   couponCode?: string;
   /** § 356(5) BGB consent to immediate delivery, when the buyer gave it. */
   digitalWaiver?: DigitalWaiverInput;
-}): Promise<{ url: string } | { granted: true }> {
+}): Promise<(CheckoutStart & { paymentId: string; granted?: undefined }) | { granted: true }> {
   const res = await backendFetch("/checkout/ebook", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -426,13 +468,13 @@ export async function startEbookCheckout(input: {
       quoteId: input.quoteId,
       couponCode: input.couponCode,
       digitalWaiver: input.digitalWaiver,
+      inApp: true,
     }),
   });
   if (!res.ok) throw await checkoutError(res, "We couldn't start the ebook checkout.");
-  const json = (await res.json()) as { url?: string; granted?: boolean };
+  const json = (await res.json()) as CheckoutReplyJson & { granted?: boolean; paymentId?: string };
   if (json.granted) return { granted: true };
-  if (!json.url) throw new Error("Checkout did not return a URL.");
-  return { url: json.url };
+  return { ...readCheckoutStart(json), paymentId: json.paymentId ?? "" };
 }
 
 export interface SubscriptionCheckoutInput {
@@ -451,16 +493,14 @@ export interface SubscriptionCheckoutInput {
 }
 
 /** Start a subscription checkout for a configured plan (or a raw Stripe price). */
-export async function startSubscriptionCheckout(input: SubscriptionCheckoutInput): Promise<{ url: string }> {
+export async function startSubscriptionCheckout(input: SubscriptionCheckoutInput): Promise<CheckoutStart> {
   const res = await backendFetch("/checkout/subscription", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
+    body: JSON.stringify({ ...input, inApp: true }),
   });
   if (!res.ok) throw new Error(await errorMessage(res, "We couldn't start checkout."));
-  const json = (await res.json()) as { url?: string };
-  if (!json.url) throw new Error("Checkout did not return a URL.");
-  return { url: json.url };
+  return readCheckoutStart((await res.json()) as CheckoutReplyJson);
 }
 
 /** Buy a one-time Spark top-up pack. Returns the Stripe Checkout URL. */
@@ -473,16 +513,27 @@ export async function buySparkPack(
   resumeQuoteId?: string,
   /** The price quote the buyer was shown (see {@link fetchPackQuote}); `couponCode` is the code it applied. */
   priceQuoteId?: string,
-): Promise<{ url: string; quoteExpiresAt?: number }> {
+): Promise<CheckoutStart & { paymentId: string; quoteExpiresAt?: number }> {
   const res = await backendFetch("/checkout/sparks-pack", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ packId, currency, couponCode, returnProjectId, resumeQuoteId, quoteId: priceQuoteId }),
+    body: JSON.stringify({
+      packId,
+      currency,
+      couponCode,
+      returnProjectId,
+      resumeQuoteId,
+      quoteId: priceQuoteId,
+      inApp: true,
+    }),
   });
   if (!res.ok) throw await checkoutError(res, "We couldn't start checkout.");
-  const json = (await res.json()) as { url?: string; quoteExpiresAt?: number };
-  if (!json.url) throw new Error("Checkout did not return a URL.");
-  return { url: json.url, ...(typeof json.quoteExpiresAt === "number" ? { quoteExpiresAt: json.quoteExpiresAt } : {}) };
+  const json = (await res.json()) as CheckoutReplyJson & { quoteExpiresAt?: number; paymentId?: string };
+  return {
+    ...readCheckoutStart(json),
+    paymentId: json.paymentId ?? "",
+    ...(typeof json.quoteExpiresAt === "number" ? { quoteExpiresAt: json.quoteExpiresAt } : {}),
+  };
 }
 
 /**
@@ -517,16 +568,15 @@ export async function buySparkGift(input: {
   couponCode?: string;
   /** The price quote the buyer was shown, when they were shown one. */
   quoteId?: string;
-}): Promise<{ url: string }> {
+}): Promise<CheckoutStart & { paymentId: string }> {
   const res = await backendFetch("/checkout/sparks-gift", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
+    body: JSON.stringify({ ...input, inApp: true }),
   });
   if (!res.ok) throw await checkoutError(res, "We couldn't start checkout.");
-  const json = (await res.json()) as { url?: string };
-  if (!json.url) throw new Error("Checkout did not return a URL.");
-  return { url: json.url };
+  const json = (await res.json()) as CheckoutReplyJson & { paymentId?: string };
+  return { ...readCheckoutStart(json), paymentId: json.paymentId ?? "" };
 }
 
 export interface SparkGiftSummary {

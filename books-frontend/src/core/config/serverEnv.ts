@@ -50,6 +50,14 @@ export const SERVER_ENV_VARS = {
   stripeLiveSecretKey: "STRIPE_LIVE_SECRET_KEY",
   stripeLiveWebhookSecret: "STRIPE_LIVE_WEBHOOK_SECRET",
   /**
+   * Publishable keys (pk_test_… / pk_live_…) for the in-app payment step. Not
+   * secret — they are sent to the browser — so they are plain env vars, not
+   * Secret Manager entries. Without the one for the active environment, every
+   * checkout falls back to Stripe's hosted page.
+   */
+  stripeSandboxPublishableKey: "STRIPE_SANDBOX_PUBLISHABLE_KEY",
+  stripeLivePublishableKey: "STRIPE_LIVE_PUBLISHABLE_KEY",
+  /**
    * Emulator-only override. The Stripe CLI listener (`scripts/dev.mjs`) mints its
    * own signing secret per run and injects it here; when present under the
    * Functions emulator it wins over any static sandbox value in `.env.local`, so
@@ -90,6 +98,8 @@ export interface StripeConfig {
   env: FulfillmentEnv;
   secretKey: string;
   webhookSecret: string;
+  /** Publishable key for the in-app payment step; "" when unset (hosted page only). */
+  publishableKey: string;
   /** Public storefront base URL for Checkout success/cancel redirects. */
   appUrl: string;
 }
@@ -238,6 +248,9 @@ export function loadServerConfig(env: EnvBag, opts: LoadServerConfigOptions = {}
       env: stripeEnv,
       secretKey: stripeCreds.secretKey,
       webhookSecret: stripeCreds.webhookSecret,
+      publishableKey: (
+        env[stripeEnv === "live" ? SERVER_ENV_VARS.stripeLivePublishableKey : SERVER_ENV_VARS.stripeSandboxPublishableKey] ?? ""
+      ).trim(),
       appUrl: (env[SERVER_ENV_VARS.publicAppUrl] ?? "").replace(/\/+$/, ""),
     },
     rewardful: {

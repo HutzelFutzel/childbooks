@@ -34,6 +34,7 @@ import {
   type ChipTone,
   type SpineTone,
 } from "../parts";
+import { beginPayment } from "../../checkout/payment/beginPayment";
 
 function money(amount: string | number, currency: string): string {
   const n = Number(amount);
@@ -305,8 +306,13 @@ function PaymentRow({ payment }: { payment: UserPaymentRecord }) {
     setReordering(true);
     setReorderError(null);
     try {
-      const { url } = await startReorderCheckout(payment.id);
-      window.location.href = url;
+      const start = await startReorderCheckout(payment.id);
+      const paying = beginPayment(start, {
+        kind: "order",
+        title: payment.description || "Order again",
+        detail: "Same book, same delivery address",
+      });
+      if (paying === "sheet") setReordering(false);
     } catch (err) {
       setReorderError((err as Error)?.message ?? "We couldn't start checkout.");
       setReordering(false);

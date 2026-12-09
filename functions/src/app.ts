@@ -44,6 +44,7 @@ import { registerAdminRoutes } from "./admin";
 import { registerGdprRoutes } from "./gdpr";
 import { registerGeoRoutes } from "./geo";
 import { registerHealthRoutes } from "./health";
+import { registerCheckoutUiRoutes } from "./checkoutUi";
 import { registerSecretsAdminRoutes } from "./secretsAdmin";
 import { registerIntegrationSettingsRoutes } from "./integrationSettings";
 import { registerRenderRoutes } from "./renders";
@@ -267,6 +268,7 @@ export function createApp(): Express {
   registerSessionRoutes(app);
   registerGdprRoutes(app);
   registerHealthRoutes(app);
+  registerCheckoutUiRoutes(app);
   registerSecretsAdminRoutes(app);
   registerIntegrationSettingsRoutes(app);
   registerRenderRoutes(app);

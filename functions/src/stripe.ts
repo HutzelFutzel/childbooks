@@ -133,6 +133,7 @@ import {
   maskKey,
   stripeConfigured,
 } from "./stripeClient";
+import { checkoutStartReply, toInAppSessionParams, wantsInAppPayment, type CheckoutStartReply } from "./checkoutUi";
 import {
   claimFulfillment,
   createPendingPayment,
@@ -916,6 +917,7 @@ function sendPdf(res: Response, bytes: Uint8Array, fileName: string): void {
 /** Create a Checkout Session without weakening configured tax collection. */
 async function createCheckoutSession(
   params: Stripe.Checkout.SessionCreateParams,
+  opts: { inApp?: boolean } = {},
 ): Promise<Stripe.Checkout.Session> {
   // Stripe's "Adaptive Pricing" is an account-level default, and it is ON unless somebody turned it
   // off in the Dashboard: the payment page then offers the buyer a converted amount in their own
@@ -942,8 +944,10 @@ async function createCheckoutSession(
           : {}),
       }
     : params;
-  if (withTaxIds.mode !== "payment") return getStripe().checkout.sessions.create(withTaxIds);
-  return getStripe().checkout.sessions.create({ adaptive_pricing: { enabled: false }, ...withTaxIds });
+  // Same session either way; only where it is shown differs (see `checkoutUi.ts`).
+  const presented = opts.inApp ? toInAppSessionParams(withTaxIds) : withTaxIds;
+  if (presented.mode !== "payment") return getStripe().checkout.sessions.create(presented);
+  return getStripe().checkout.sessions.create({ adaptive_pricing: { enabled: false }, ...presented });
 }
 
 /**
@@ -1131,6 +1135,8 @@ interface PrintCheckoutArgs {
   merchantReference: string | null;
   /** A verified admin's test order: no Stripe session, no discount reserved. */
   testOrder?: boolean;
+  /** Pay in the app's own payment step instead of on Stripe's page (see `checkoutUi.ts`). */
+  inApp?: boolean;
 }
 
 /** One version of the book being checked out, with the files it prints from. */
@@ -1145,7 +1151,7 @@ interface CheckoutLine extends RetailLine {
 }
 
 type PrintCheckoutResult =
-  | { ok: true; url: string | null; paymentId: string }
+  | { ok: true; reply: CheckoutStartReply; paymentId: string }
   /** `priceChanged`: the quote no longer holds; the client must fetch and show a new one. */
   | { ok: false; error: string; priceChanged?: boolean; inProgress?: boolean };
 
@@ -2410,7 +2416,7 @@ async function createPrintCheckout(args: PrintCheckoutArgs): Promise<PrintChecko
       await unclaimQuote(quote.id);
       throw err;
     }
-    return { ok: true, url: successUrl, paymentId };
+    return { ok: true, reply: { url: successUrl }, paymentId };
   }
 
   // Everything from the reservation on is undone if anything fails, so a refused
@@ -2561,7 +2567,7 @@ async function createPrintCheckout(args: PrintCheckoutArgs): Promise<PrintChecko
       payment_intent_data: { metadata: { paymentId, uid, kind: "order", quoteId: quote.id, ...affiliateMeta } },
       success_url: `${successUrl}&session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${appBaseUrl()}${studioReturnPath}?checkout=cancel`,
-    });
+    }, { inApp: args.inApp });
 
     // The last line of defence: Stripe has now priced the session itself. If its
     // total is not exactly the quote, the customer must not be sent to pay it —
@@ -2598,7 +2604,7 @@ async function createPrintCheckout(args: PrintCheckoutArgs): Promise<PrintChecko
       await stampMilestone(uid, args.merchantReference, "checkoutStarted").catch(() => {});
     }
 
-    return { ok: true, url: session.url, paymentId };
+    return { ok: true, reply: checkoutStartReply(session), paymentId };
   } catch (err) {
     if (reserved) await releaseCoupons(paymentId, "checkout failed before payment");
     await unclaimQuote(quote.id);
@@ -2948,6 +2954,7 @@ export function registerStripeUserRoutes(app: Express): void {
             : undefined,
         merchantReference: body.merchantReference ?? null,
         testOrder,
+        inApp: !testOrder && (await wantsInAppPayment(body)),
       });
       if (!result.ok) {
         if (result.priceChanged) priceChanged(res, result.error);
@@ -2955,7 +2962,7 @@ export function registerStripeUserRoutes(app: Express): void {
         return;
       }
       if (testOrder) await settleTestOrder(result.paymentId, uid);
-      res.json({ url: result.url, paymentId: result.paymentId });
+      res.json({ ...result.reply, paymentId: result.paymentId });
     } catch (err) {
       if (err instanceof PricingUnavailableError) {
         console.error("[stripe] checkout blocked — order is unpriceable:", err.message);
@@ -3582,7 +3589,7 @@ export function registerStripeUserRoutes(app: Express): void {
             : {}),
           success_url: `${appBaseUrl()}/studio/${encodeURIComponent(body.projectId)}/order?ebook=success&payment=${paymentId}&project=${encodeURIComponent(body.projectId)}`,
           cancel_url: `${appBaseUrl()}/studio/${encodeURIComponent(body.projectId)}/order?ebook=cancel`,
-        });
+        }, { inApp: await wantsInAppPayment(req.body) });
         if (!(await sessionMatchesDigitalQuote(session, digital, hasTax, paymentId))) {
           await abandonDigitalCheckout(paymentId, digital.id);
           priceChanged(res, "We couldn't confirm your final price just now. Nothing has been charged — please try again.");
@@ -3614,7 +3621,7 @@ export function registerStripeUserRoutes(app: Express): void {
         });
         await stampMilestone(uid, body.projectId, "checkoutStarted").catch(() => {});
 
-        res.json({ url: session.url, paymentId });
+        res.json({ ...checkoutStartReply(session), paymentId });
         return;
       } catch (err) {
         await abandonDigitalCheckout(paymentId, digital.id);
@@ -3749,6 +3756,7 @@ export function registerStripeUserRoutes(app: Express): void {
         destinationCountry: plan.destinationCountry,
         recipient,
         merchantReference: plan.merchantReference ?? null,
+        inApp: await wantsInAppPayment(req.body),
       });
       if (!result.ok) {
         clientError(
@@ -3759,7 +3767,7 @@ export function registerStripeUserRoutes(app: Express): void {
         );
         return;
       }
-      res.json({ url: result.url, paymentId: result.paymentId });
+      res.json({ ...result.reply, paymentId: result.paymentId });
     } catch (err) {
       if (err instanceof TaxUnavailableError) {
         clientError(res, "We couldn't work out the tax for this address just now. Please try again in a moment.", 503);
@@ -3918,7 +3926,7 @@ export function registerStripeUserRoutes(app: Express): void {
         },
         success_url: `${appBaseUrl()}/studio?subscription=success`,
         cancel_url: `${appBaseUrl()}/studio?subscription=cancel`,
-      });
+      }, { inApp: await wantsInAppPayment(req.body) });
       // Stripe prices a membership (and every renewal) itself, so there is no quote
       // to charge here. What we CAN do is hold Stripe to what we decided — the
       // plan's price and the discount we resolved — and say so loudly if it
@@ -3952,7 +3960,7 @@ export function registerStripeUserRoutes(app: Express): void {
           console.warn("[stripe] subscription price check failed", err);
         }
       }
-      res.json({ url: session.url });
+      res.json(checkoutStartReply(session));
     } catch (err) {
       await checkoutFailed(res, err, "subscription");
     }
@@ -4119,7 +4127,7 @@ export function registerStripeUserRoutes(app: Express): void {
           // the reader was about to take is still waiting.
           success_url: `${appBaseUrl()}${sparkReturnPath(req.body)}?sparks=success&payment=${paymentId}${resume}`,
           cancel_url: `${appBaseUrl()}${sparkReturnPath(req.body)}?sparks=cancel`,
-        });
+        }, { inApp: await wantsInAppPayment(req.body) });
         if (!(await sessionMatchesDigitalQuote(session, digital, hasTax, paymentId))) {
           await abandonDigitalCheckout(paymentId, digital.id);
           priceChanged(res, "We couldn't confirm your final price just now. Nothing has been charged — please try again.");
@@ -4140,7 +4148,7 @@ export function registerStripeUserRoutes(app: Express): void {
             { label: `${totalSparks} Sparks`, amount: fromMinorUnits(lines.itemsMinor, currency), quantity: 1 },
           ],
         });
-        res.json({ url: session.url, paymentId, ...(quoteExpiresAt ? { quoteExpiresAt } : {}) });
+        res.json({ ...checkoutStartReply(session), paymentId, ...(quoteExpiresAt ? { quoteExpiresAt } : {}) });
       } catch (err) {
         await abandonDigitalCheckout(paymentId, digital.id);
         throw err;
@@ -4239,7 +4247,7 @@ export function registerStripeUserRoutes(app: Express): void {
           },
           success_url: `${appBaseUrl()}/studio?gift=success&payment=${paymentId}`,
           cancel_url: `${appBaseUrl()}/studio?gift=cancel`,
-        });
+        }, { inApp: await wantsInAppPayment(req.body) });
         if (!(await sessionMatchesDigitalQuote(session, digital, hasTax, paymentId))) {
           await abandonDigitalCheckout(paymentId, digital.id);
           priceChanged(res, "We couldn't confirm your final price just now. Nothing has been charged — please try again.");
@@ -4260,7 +4268,7 @@ export function registerStripeUserRoutes(app: Express): void {
             { label: `Gift: ${totalSparks} Sparks`, amount: fromMinorUnits(lines.itemsMinor, currency), quantity: 1 },
           ],
         });
-        res.json({ url: session.url, paymentId, giftCode });
+        res.json({ ...checkoutStartReply(session), paymentId, giftCode });
       } catch (err) {
         await abandonDigitalCheckout(paymentId, digital.id);
         throw err;
