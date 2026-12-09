@@ -1437,7 +1437,7 @@ function ColorField({ label, value, onChange }: { label: string; value: string; 
       <div className="flex items-center gap-2">
         <input
           type="color"
-          aria-label={`${label}: pick a colour`}
+          aria-label={`${label}: pick a color`}
           value={/^#[0-9a-fA-F]{6}$/.test(value) ? value : "#000000"}
           onChange={(e) => onChange(e.target.value)}
           className="size-11 shrink-0 cursor-pointer rounded-xl border border-ink-200 bg-white p-1 focus-visible:outline-2 focus-visible:outline-brand-400"
