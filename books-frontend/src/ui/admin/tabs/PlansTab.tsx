@@ -14,6 +14,8 @@ import {
   BILLING_ENVS,
   BILLING_INTERVALS,
   createDefaultPlan,
+  planTaxBehavior,
+  planTaxDrift,
   type BillingEnv,
   type PlanDefinition,
   type PlanStatus,
@@ -226,6 +228,11 @@ export function PlansTab() {
                   <AlertCircle
                     className="size-4 shrink-0 text-danger-600"
                     aria-label="Prices missing in a currency"
+                  />
+                ) : planTaxDrift(plan, pricingSettings).length > 0 ? (
+                  <span
+                    className="size-1.5 shrink-0 rounded-full bg-accent-400"
+                    title="Tax behavior changed: sync to update the Stripe prices"
                   />
                 ) : plan.billing.stripeProductId ? (
                   <span className="size-1.5 shrink-0 rounded-full bg-success-500" title="Synced" />
@@ -569,7 +576,7 @@ function PlanCard({
           {plan.isFree ? (
             <p className="text-sm text-ink-500">This plan has no Stripe billing.</p>
           ) : (
-            <Section title="Pricing" hint="Editing an amount mints a new Stripe price on save. Price annual at about 10 months so the year is cheaper than monthly.">
+            <Section title="Pricing" hint="Editing an amount mints a new Stripe price on save. Price annual at about 10 months so the year is cheaper than monthly. Whether a price includes tax follows the currency's tax behavior in Financial settings.">
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
@@ -577,6 +584,7 @@ function PlanCard({
                       <th className="pb-2 font-medium">Currency</th>
                       <th className="pb-2 font-medium">Per month</th>
                       <th className="pb-2 font-medium">Per year</th>
+                      <th className="pb-2 font-medium">Tax</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -606,6 +614,9 @@ function PlanCard({
                               onChange={(n) => setPrice(c, "year", n)}
                             />
                           </td>
+                          <td className="py-2 pl-3 text-xs whitespace-nowrap text-ink-500">
+                            {planTaxBehavior(pricingSettings, c) === "inclusive" ? "Included" : "Added at checkout"}
+                          </td>
                         </tr>
                       );
                     })}
@@ -614,6 +625,7 @@ function PlanCard({
               </div>
               <MissingCurrencyNote className="mt-3" missing={billingGaps(plan, currencies).month ?? []} what="monthly price" />
               <MissingCurrencyNote className="mt-2" missing={billingGaps(plan, currencies).year ?? []} what="yearly price" />
+              <TaxDriftNote plan={plan} pricingSettings={pricingSettings} />
             </Section>
           )}
         </div>
@@ -672,7 +684,7 @@ function PlanImpact({
           price: monthlyPrice,
           sparksGranted: grant.monthlySparks,
           worstActionMultiplier: worstM,
-          taxBehavior: plan.billing.taxBehavior,
+          taxBehavior: planTaxBehavior(pricingSettings, currency),
         },
         sparksConfig,
         pricingSettings,
@@ -688,7 +700,7 @@ function PlanImpact({
           price: yearlyPrice,
           sparksGranted: annualSparks,
           worstActionMultiplier: worstM,
-          taxBehavior: plan.billing.taxBehavior,
+          taxBehavior: planTaxBehavior(pricingSettings, currency),
         },
         sparksConfig,
         pricingSettings,
@@ -869,4 +881,22 @@ function billingGaps(plan: PlanDefinition, currencies: readonly string[]) {
     }
   }
   return planPriceGaps(live, currencies);
+}
+
+/**
+ * Prices whose Stripe price was minted with a tax behavior the Financial
+ * settings no longer ask for. Saving the plan (or "Sync") replaces them.
+ */
+function TaxDriftNote({ plan, pricingSettings }: { plan: PlanDefinition; pricingSettings: PricingSettings }) {
+  const drift = planTaxDrift(plan, pricingSettings);
+  if (drift.length === 0) return null;
+  const label = (b: string) => (b === "inclusive" ? "tax included" : "tax added at checkout");
+  return (
+    <p className="mt-3 rounded-lg bg-accent-50 px-3 py-2 text-xs text-accent-800 ring-1 ring-accent-100">
+      The Stripe prices for{" "}
+      {drift.map((d) => `${d.currency} ${d.interval === "month" ? "monthly" : "yearly"}`).join(", ")} were made with{" "}
+      {label(drift[0].minted)}, but Financial settings now say {label(drift[0].wanted)}. Save this plan or use Sync to
+      replace them. New subscribers get the new prices; existing subscribers keep the price they signed up on.
+    </p>
+  );
 }

@@ -90,7 +90,14 @@ import {
   patchCatalogPhoto,
   removeCatalogPhoto,
 } from "./appConfig";
-import { deletePlan, getPlansConfig, savePlansConfig, syncAllPlansToStripe, upsertPlan } from "./plans";
+import {
+  deletePlan,
+  getPlansConfig,
+  resyncPlansForTaxChange,
+  savePlansConfig,
+  syncAllPlansToStripe,
+  upsertPlan,
+} from "./plans";
 import { getCustomerStoriesConfig, saveCustomerStoriesConfig } from "./customerStories";
 import {
   blockInvitation,
@@ -1799,10 +1806,16 @@ export function registerAdminRoutes(app: Express): void {
 
   app.put("/admin/config/pricing-settings", json, async (req: Request, res: Response) => {
     try {
+      const before = await getPricingSettings();
       const saved = await savePricingSettings(req.body);
       // Currencies / tax / rounding change resolved storefront prices.
       await reprojectPublicProducts();
-      res.json(saved);
+      // Memberships follow the same per-currency tax behavior: a change mints
+      // new Stripe prices. A failure here doesn't undo the save; the Plans tab
+      // shows the drift and its Sync button retries.
+      const planSync = await resyncPlansForTaxChange(before, saved);
+      if (planSync.synced.length || planSync.failed.length) await refreshProductsForPlans();
+      res.json({ ...saved, planSync });
     } catch (err) {
       handleError(res, err);
     }

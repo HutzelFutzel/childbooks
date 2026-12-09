@@ -26,6 +26,7 @@ import {
   normalizePlansConfig,
   planSchema,
   plansConfigSchema,
+  planTaxBehavior,
   priceIdForEnv,
   productIdForEnv,
   resolvePlanByPriceId,
@@ -35,6 +36,7 @@ import {
   type PlansConfig,
   type PublicPlansConfig,
 } from "../../books-frontend/src/core/config/plans";
+import { getPricingSettings } from "./appConfig";
 import { featureAllowed } from "../../books-frontend/src/core/config/features";
 import { EMPTY_ENTITLEMENTS } from "../../books-frontend/src/core/config/entitlements";
 
@@ -118,9 +120,12 @@ export function defaultPlansConfig(): PlansConfig {
 /**
  * Reconcile one plan into Stripe: ensure its Product, then create/refresh a
  * recurring Price for each currency×interval. A new Price is minted (and the old
- * one archived) when the amount, currency, interval or active flag drifts from
- * Stripe — Prices are immutable, so editing means replace. The free plan and an
- * unconfigured Stripe account are passed through untouched.
+ * one archived) when the amount, currency, interval, tax behavior or active flag
+ * drifts from Stripe — Prices are immutable, so editing means replace. The tax
+ * behavior is the currency's setting in Financial settings (inclusive or
+ * exclusive), the same one the catalog uses. Existing subscribers stay on the
+ * archived price until they change plan. The free plan and an unconfigured
+ * Stripe account are passed through untouched.
  *
  * `targetEnv` lets a caller reconcile against a SPECIFIC environment (e.g.
  * "live") regardless of which one the sandbox↔live runtime toggle currently
@@ -133,6 +138,7 @@ export async function syncPlanToStripe(plan: PlanDefinition, targetEnv?: Billing
   const env = targetEnv ?? activeEnv();
   if (plan.isFree || !stripeConfiguredFor(env)) return plan;
   const stripe = getStripeFor(env);
+  const pricingSettings = await getPricingSettings();
 
   const name = plan.presentation.name || "Subscription plan";
   const description = plan.presentation.tagline || plan.presentation.description || undefined;
@@ -157,6 +163,7 @@ export async function syncPlanToStripe(plan: PlanDefinition, targetEnv?: Billing
       const pp = byInterval?.[interval];
       if (!pp || pp.amount <= 0) continue;
       const desiredMinor = toMinor(pp.amount, currency);
+      const desiredTax = planTaxBehavior(pricingSettings, currency);
       const currentId = priceIdForEnv(pp, env);
       let needNew = !currentId;
       if (currentId) {
@@ -166,6 +173,7 @@ export async function syncPlanToStripe(plan: PlanDefinition, targetEnv?: Billing
             existing.unit_amount !== desiredMinor ||
             existing.currency !== currency.toLowerCase() ||
             existing.recurring?.interval !== interval ||
+            (existing.tax_behavior ?? "unspecified") !== desiredTax ||
             !existing.active
           ) {
             needNew = true;
@@ -187,7 +195,7 @@ export async function syncPlanToStripe(plan: PlanDefinition, targetEnv?: Billing
           currency: currency.toLowerCase(),
           unit_amount: desiredMinor,
           recurring: { interval },
-          tax_behavior: plan.billing.taxBehavior,
+          tax_behavior: desiredTax,
           metadata: { planId: plan.id },
         });
         pp.stripePriceIds = { ...(pp.stripePriceIds ?? {}), [env]: created.id };
@@ -196,6 +204,7 @@ export async function syncPlanToStripe(plan: PlanDefinition, targetEnv?: Billing
       } else {
         pp.active = true;
       }
+      pp.taxBehavior = desiredTax;
     }
   }
 
@@ -239,6 +248,40 @@ export async function syncAllPlansToStripe(targetEnv?: BillingEnv): Promise<Plan
   const config = await readConfig();
   const synced = await Promise.all(config.plans.map((p) => syncPlanToStripe(normalizePlan(p), targetEnv)));
   return writeConfig({ version: 1, plans: synced });
+}
+
+/**
+ * After the per-currency tax behavior changed in Financial settings: re-sync
+ * every plan into each Stripe environment it already has prices in, so the
+ * prices sold from now on carry the new behavior (Stripe can't change it on an
+ * existing price, so the sync mints new ones and archives the old). Returns the
+ * environments synced and any that failed; a failure leaves the Plans tab
+ * showing the drift, and "Sync" there retries it.
+ */
+export async function resyncPlansForTaxChange(
+  before: { tax?: { perCurrency?: Record<string, { behavior?: string } | undefined> } },
+  after: { tax?: { perCurrency?: Record<string, { behavior?: string } | undefined> } },
+): Promise<{ synced: BillingEnv[]; failed: { env: BillingEnv; error: string }[] }> {
+  const currencies = new Set([
+    ...Object.keys(before.tax?.perCurrency ?? {}),
+    ...Object.keys(after.tax?.perCurrency ?? {}),
+  ]);
+  const changed = [...currencies].some((c) => planTaxBehavior(before, c) !== planTaxBehavior(after, c));
+  const result = { synced: [] as BillingEnv[], failed: [] as { env: BillingEnv; error: string }[] };
+  if (!changed) return result;
+  const config = await readConfig();
+  for (const env of ["sandbox", "live"] as BillingEnv[]) {
+    if (!stripeConfiguredFor(env)) continue;
+    if (!config.plans.some((p) => !p.isFree && productIdForEnv(p.billing, env))) continue;
+    try {
+      await syncAllPlansToStripe(env);
+      result.synced.push(env);
+    } catch (err) {
+      console.error(`[plans] re-sync after a tax change failed (${env})`, err);
+      result.failed.push({ env, error: err instanceof Error ? err.message : String(err) });
+    }
+  }
+  return result;
 }
 
 export async function deletePlan(id: string): Promise<PlansConfig> {

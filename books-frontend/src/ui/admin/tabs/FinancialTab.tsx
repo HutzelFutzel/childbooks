@@ -111,9 +111,17 @@ export function FinancialTab() {
   const onSave = async () => {
     setSaving(true);
     try {
-      await save(draft);
+      const { planSync } = await save(draft);
       setDirty(false);
-      toast.success("Financial settings saved.");
+      if (planSync.failed.length) {
+        toast.error(
+          `Saved, but the membership prices couldn't be updated in Stripe (${planSync.failed.map((f) => `${f.env}: ${f.error}`).join("; ")}). Use "Sync" on the Plans tab to retry.`,
+        );
+      } else if (planSync.synced.length) {
+        toast.success(`Financial settings saved. Membership prices re-synced to Stripe (${planSync.synced.join(", ")}) with the new tax behavior.`);
+      } else {
+        toast.success("Financial settings saved.");
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not save.");
     } finally {
@@ -264,7 +272,7 @@ export function FinancialTab() {
 
       <Section
         title="Per-currency settings"
-        hint="Fine-tune each currency: the payment-processor fee (subtracted from every sale before profit), price rounding, a hard floor you'll never sell below, and whether displayed prices include or add tax at checkout."
+        hint="Fine-tune each currency: the payment-processor fee (subtracted from every sale before profit), price rounding, a hard floor you'll never sell below, and whether displayed prices include or add tax at checkout. The tax behavior applies to memberships too: changing it mints new Stripe prices for the plans (new subscribers get them; existing ones keep the price they signed up on)."
       >
         <div className="space-y-2">
           {draft.currencies.map((c) => {
@@ -290,7 +298,7 @@ export function FinancialTab() {
                   <Field label="Rounding">
                     <Select value={rounding.mode} options={[{ value: "charm", label: "End in .99" }, { value: "none", label: "None" }]} onChange={(e) => set({ rounding: { ...draft.rounding, [c]: { ...rounding, mode: e.target.value as "charm" | "none" } } })} />
                   </Field>
-                  <Field label="Tax behavior">
+                  <Field label="Tax behavior" hint="Books, Sparks and memberships.">
                     <Select
                       value={tax.behavior}
                       options={[
