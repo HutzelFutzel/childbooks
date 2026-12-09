@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { describesOtherKind } from "../books-frontend/src/core/book/anchorBeing";
 import { describesSomeoneElse } from "../books-frontend/src/core/book/anchorDescription";
 import {
   dropLowImportance,
@@ -195,6 +196,88 @@ assert.equal(
     }),
   ),
   false,
+);
+
+// "Grandma Rose's cat" names Grandma Rose only as the owner: the cat is not her.
+const grandmaAndCat = refineAnalyzedAnchors([
+  anchor({
+    name: "Grandma Rose",
+    type: "character",
+    importance: "high",
+    description: "An elderly woman with curly silver-gray hair and a lavender cardigan.",
+  }),
+  anchor({
+    name: "Cat",
+    type: "character",
+    importance: "high",
+    bodyPlan: "quadruped",
+    aliasNames: ["Grandma Rose's cat", "happy Cat"],
+    description: "A fluffy orange tabby cat.",
+  }),
+]);
+assert.deepEqual(
+  grandmaAndCat.map((row) => row.name).sort(),
+  ["Cat", "Grandma Rose"],
+);
+assert.match(grandmaAndCat.find((row) => row.name === "Cat")!.description, /tabby cat/);
+// Possessives, places and mentions are relationships, not identity.
+const rose = anchor({ name: "Grandma Rose", type: "character", description: "An elderly woman." });
+const mia = anchor({ name: "Mia", type: "character", description: "A girl." });
+assert.equal(sameSubject(rose, anchor({ name: "the cat", type: "character", description: "A cat.", aliasNames: ["Grandma Rose's cat"] })), false);
+assert.equal(sameSubject(mia, anchor({ name: "the dog", type: "character", description: "A puppy who follows Mia everywhere." })), false);
+assert.equal(sameSubject(rose, anchor({ name: "Grandma Rose's house", type: "place", description: "A cottage." })), false);
+assert.equal(sameSubject(mia, anchor({ name: "Mia's teddy", type: "object", description: "A brown teddy bear." })), false);
+assert.equal(sameSubject(anchor({ name: "Mom", type: "character", description: "A woman." }), anchor({ name: "Mia's mom", type: "character", description: "A kind woman." })), true);
+assert.equal(sameSubject(anchor({ name: "O'Brien", type: "character", description: "x" }), anchor({ name: "Mr O'Brien", type: "character", description: "y" })), true);
+
+// A description of another kind of being than the cast says.
+const cat = { kind: "animal" as const, species: "cat" };
+assert.equal(describesOtherKind(cat, "An elderly human woman with curly hair."), true);
+assert.equal(describesOtherKind(cat, "A fluffy orange tabby cat."), false);
+assert.equal(describesOtherKind(cat, "A cat dressed as a pirate, with a hat."), false);
+assert.equal(describesOtherKind({ kind: "toy", species: "doll" }, "A princess doll in a pink dress."), false);
+assert.equal(describesOtherKind({ kind: "person" }, "A small green frog."), true);
+assert.equal(describesOtherKind({ kind: "person" }, "A girl who loves her dog."), false);
+// Older books have no kind: an upright teddy kept as a "person" keeps its words.
+assert.equal(describesOtherKind({}, "A brown teddy bear."), false);
+
+// A row its own words call an animal, describing a person, carries someone else's look.
+const [catRow] = refineAnalyzedAnchors([
+  {
+    ...anchor({
+      name: "Cat",
+      type: "character",
+      aliasNames: ["Grandma Rose's cat"],
+      bodyPlan: "bipedal",
+      description: "An elderly human woman with curly silver-gray hair.",
+    }),
+    heightCm: 160,
+    ageYears: 70,
+    ageSource: "author",
+  },
+]);
+assert.equal(catRow!.description, "A cat.");
+assert.equal(catRow!.bodyPlan, "quadruped");
+assert.equal(catRow!.heightCm, undefined);
+assert.equal(catRow!.ageYears, undefined);
+// A girl called Kitty is a girl.
+const [kitty] = refineAnalyzedAnchors([
+  anchor({ name: "Kitty", type: "character", aliasNames: ["little Kitty"], description: "A girl with red pigtails." }),
+]);
+assert.equal(kitty!.description, "A girl with red pigtails.");
+// A person whose label names an animal in a person's phrase stays a person.
+const [catLady] = refineAnalyzedAnchors([
+  anchor({ name: "the cat lady", type: "character", description: "An old woman with many cats." }),
+]);
+assert.equal(catLady!.description, "An old woman with many cats.");
+
+// A name the other row really carries still merges.
+assert.equal(
+  sameSubject(
+    anchor({ name: "Bluey", type: "character", description: "A toy elephant." }),
+    anchor({ name: "Bluey the blue toy elephant", type: "character", description: "A standing toy." }),
+  ),
+  true,
 );
 
 const pipMerged = refineAnalyzedAnchors([
