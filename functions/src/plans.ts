@@ -37,18 +37,13 @@ import {
 } from "../../books-frontend/src/core/config/plans";
 import { featureAllowed } from "../../books-frontend/src/core/config/features";
 import { EMPTY_ENTITLEMENTS } from "../../books-frontend/src/core/config/entitlements";
+import { toMinorUnits } from "../../books-frontend/src/core/billing/minorUnits";
 
 const PRIVATE_DOC = "adminSettings/plans";
 const PUBLIC_DOC = "appConfig/plans";
 
 const CACHE_TTL_MS = 30_000;
 let cache: { value: PlansConfig; at: number } | null = null;
-
-const ZERO_DECIMAL = new Set(["JPY", "KRW", "VND", "CLP", "ISK"]);
-function toMinor(amount: number, currency: string): number {
-  const factor = ZERO_DECIMAL.has(currency.toUpperCase()) ? 1 : 100;
-  return Math.round(amount * factor);
-}
 
 async function readConfig(): Promise<PlansConfig> {
   if (cache && Date.now() - cache.at < CACHE_TTL_MS) return cache.value;
@@ -156,7 +151,7 @@ export async function syncPlanToStripe(plan: PlanDefinition, targetEnv?: Billing
     for (const interval of BILLING_INTERVALS) {
       const pp = byInterval?.[interval];
       if (!pp || pp.amount <= 0) continue;
-      const desiredMinor = toMinor(pp.amount, currency);
+      const desiredMinor = toMinorUnits(pp.amount, currency);
       const currentId = priceIdForEnv(pp, env);
       let needNew = !currentId;
       if (currentId) {
