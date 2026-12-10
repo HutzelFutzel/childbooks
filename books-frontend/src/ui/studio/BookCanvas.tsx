@@ -41,6 +41,8 @@ import { useDialogFocus } from "../lib/dialogFocus";
 import { gsap, prefersReducedMotion, useGSAP } from "../lib/gsap";
 import { elementPanelHasContent } from "./ElementPanel";
 import { AddElementMenu } from "./AddElementMenu";
+import { CanvasContextMenu } from "./CanvasContextMenu";
+import { EditHint } from "./EditHint";
 import { EditPanel } from "./EditPanel";
 import { forgetPreviewBook, peekPreviewBook } from "./editEntry";
 import { PageFilmstrip } from "./PageFilmstrip";
@@ -241,6 +243,7 @@ export function BookCanvas() {
 
   const root = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
+  const surfaceArea = useRef<HTMLDivElement>(null);
   const isMobile = useMediaQuery("(max-width: 767px)");
   const hasDoc = Boolean(doc);
 
@@ -398,6 +401,7 @@ export function BookCanvas() {
         </div>
 
         <div
+          ref={surfaceArea}
           className="relative min-h-0 flex-1"
           onMouseDown={(e) => {
             // Click anywhere in the empty canvas area (outside the page surface
@@ -431,6 +435,8 @@ export function BookCanvas() {
               </div>
             )}
           </div>
+          {activeDisp && <EditHint touch={isMobile} />}
+          <CanvasContextMenu scope={surfaceArea} pageId={activePageId} />
         </div>
 
         <div data-edit-strip className="shrink-0 px-3 pb-3 max-md:px-0 max-md:pb-0">
