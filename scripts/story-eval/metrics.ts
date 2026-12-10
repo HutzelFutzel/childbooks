@@ -192,3 +192,18 @@ export function sharedPhrases(
     .map(([phrase, briefs]) => ({ phrase, briefs: briefs.size }))
     .sort((a, b) => b.briefs - a.briefs || a.phrase.localeCompare(b.phrase));
 }
+
+/**
+ * How much of the example passages the writer was shown came back in the story:
+ * the share of the examples' 4-word phrases that appear in it. Anything above
+ * a stray common phrase means the examples are being copied, not matched.
+ */
+export function exampleEcho(story: string, examples: readonly string[]): number | null {
+  if (examples.length === 0) return null;
+  const mine = shingles(story, 4);
+  const theirs = new Set(examples.flatMap((e) => [...shingles(e, 4)]));
+  if (theirs.size === 0) return null;
+  let shared = 0;
+  for (const phrase of theirs) if (mine.has(phrase)) shared += 1;
+  return shared / theirs.size;
+}

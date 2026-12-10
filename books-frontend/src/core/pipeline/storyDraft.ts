@@ -15,13 +15,16 @@ import type { ProviderCredentials } from "../providers/types";
 import type { BookConfig, StoryBrief } from "../types";
 import { withRetry } from "./retry";
 import type { PromptContext } from "../prompts/context";
-import { buildStoryDraftPrompt } from "../prompts/story";
+import { buildStoryDraftPrompt, wantsVerse } from "../prompts/story";
+import { pickVoice } from "../story/voiceCards";
+import { pickExamplePassages, type ExamplePassage } from "../story/examplePassages";
 import { inspectDraft, issueScore, type DraftIssues } from "./storyValidate";
 import { wordCount } from "../story/brief";
 import { restoreModelLineBreaks } from "../story/lineBreaks";
 import { readPartialFields } from "../story/partialJson";
 import type { ProviderId } from "../config/options";
 import { reviewStoryDraft, type StoryReviewResult } from "./storyReview";
+import { applyLineEdits, proposeLineEdits, type LineEditResult } from "./storyLineEdit";
 
 const storyDraftSchema = z.object({
   title: z.string(),
@@ -46,6 +49,14 @@ export function cleanSubtitleIdeas(ideas: readonly string[] | undefined, title: 
   return out;
 }
 
+/** The model one pipeline step runs on. `run` wraps its calls, so the caller can apply that model's parameters and attribute its spend. */
+export interface StoryStepModel {
+  provider: ProviderId;
+  model: string;
+  creds: ProviderCredentials;
+  run?: <T>(fn: () => Promise<T>) => Promise<T>;
+}
+
 export interface GenerateStoryDraftInput {
   brief: StoryBrief;
   config: BookConfig;
@@ -68,14 +79,43 @@ export interface GenerateStoryDraftInput {
    * wraps the review's calls, so the caller can apply that model's parameters
    * and attribute its spend. Absent: no review (the step is switched off).
    */
-  review?: {
-    provider: ProviderId;
-    model: string;
-    creds: ProviderCredentials;
-    run?: <T>(fn: () => Promise<T>) => Promise<T>;
-  };
+  review?: StoryStepModel;
   /** What the review found and changed, for logs and the evaluation. */
   onReview?: (result: StoryReviewResult) => void;
+  /**
+   * Line-edit the draft's weakest lines (`pipeline/storyLineEdit.ts`) on its
+   * own model, at the same time as the review. Absent: no line edit.
+   */
+  lineEdit?: StoryStepModel;
+  /** What the line edit proposed, kept and dropped, for logs and the evaluation. */
+  onLineEdit?: (result: LineEditResult) => void;
+  /** The storyteller's voice the draft is written in (chosen by the parent or picked), for logs and the evaluation. */
+  onVoice?: (voiceId: string | null) => void;
+  /** Random source for the picked voice and examples; tests pass a fixed one. */
+  random?: () => number;
+  /** Show the writer example passages for its age and voice (on unless false). */
+  examples?: boolean;
+  /** The example passages the writer was shown, for the evaluation's echo check. */
+  onExamples?: (passages: readonly ExamplePassage[]) => void;
+}
+
+/**
+ * The brief with a storyteller's voice in it. The parent's choice (or own
+ * words) stands; otherwise one of the band's voices is picked at random, so
+ * the same idea written twice does not come out in the same voice.
+ */
+export function withStoryteller(
+  brief: StoryBrief,
+  config: BookConfig,
+  prompts?: PromptContext,
+  random?: () => number,
+): { brief: StoryBrief; voiceId: string | null } {
+  const chosen = brief.details?.storyteller;
+  if (chosen?.ids?.length || chosen?.text?.trim()) return { brief, voiceId: chosen.ids?.[0] ?? null };
+  const { craft } = buildStoryDraftPrompt(config, brief, prompts);
+  const voice = pickVoice(craft.voices, { bedtime: brief.details?.bedtime?.on === true, verse: wantsVerse(brief), random });
+  if (!voice) return { brief, voiceId: null };
+  return { brief: { ...brief, details: { ...(brief.details ?? {}), storyteller: { ids: [voice.id] } } }, voiceId: voice.id };
 }
 
 export type StoryDraftProgress =
@@ -83,7 +123,7 @@ export type StoryDraftProgress =
   | { phase: "polishing"; reason: PolishReason };
 
 /** Why a first draft is written once more, in words a reader can be shown. */
-export type PolishReason = "names" | "rules" | "longer" | "shorter" | "sentences" | "review";
+export type PolishReason = "names" | "rules" | "longer" | "shorter" | "sentences" | "review" | "lineEdit";
 
 /** The reason the reader is told, the one that matters most first: a missing name, the parent's rules, the length, then sentences. */
 export function polishReason(issues: DraftIssues, story: string, maxWords: number): PolishReason {
@@ -104,51 +144,75 @@ export function partialStoryDraft(raw: string): { title: string; story: string }
 
 /** Write a complete story (+ title) from the brief. */
 export async function generateStoryDraft(input: GenerateStoryDraftInput): Promise<StoryDraft> {
-  const drafted = await writeStoryDraft(input);
-  return input.review ? reviewed(input, drafted) : drafted;
+  const voiced = withStoryteller(input.brief, input.config, input.prompts, input.random);
+  input.onVoice?.(voiced.voiceId);
+  const run = { ...input, brief: voiced.brief };
+  const examples =
+    input.examples === false
+      ? []
+      : pickExamplePassages({
+          locale: input.config.contentLocale,
+          ageRangeId: input.config.ageRangeId,
+          voiceId: voiced.voiceId,
+          verse: wantsVerse(voiced.brief),
+          random: input.random,
+        });
+  input.onExamples?.(examples);
+  const drafted = await writeStoryDraft(run, examples);
+  return input.review || input.lineEdit ? polished(run, drafted) : drafted;
 }
 
 /**
- * The review pass. It never costs the parent their story: a failed or empty
- * review returns the draft as written, and a review whose fixes break the
- * draft's own rules (a name, a house rule, the length) is not kept.
+ * The review and the line edit, run at the same time on the finished draft so
+ * the parent waits for the slower of the two, not both. Neither can cost the
+ * parent their story: a step that fails or returns nothing leaves the draft as
+ * written. Review fixes land first and only if the draft's own checks (names,
+ * the parent's word rules, the length) are no worse; the line edits then land
+ * one by one on the result, each only if it breaks nothing.
  */
-async function reviewed(input: GenerateStoryDraftInput, draft: StoryDraft): Promise<StoryDraft> {
-  const { brief, config, signal, prompts, onProgress, onReview } = input;
-  const review = input.review!;
-  onProgress?.({ phase: "polishing", reason: "review" });
-  try {
-    const call = () =>
-      reviewStoryDraft({
-        story: draft.story,
-        brief,
-        config,
-        provider: review.provider,
-        model: review.model,
-        creds: review.creds,
-        signal,
-        prompts,
-      });
-    const result = await (review.run ? review.run(call) : call());
-    onReview?.(result);
-    if (result.applied === 0) return draft;
-    const { craft } = buildStoryDraftPrompt(config, brief, prompts);
-    const before = issueScore(inspectDraft(draft.story, brief, craft.structure, config.contentLocale));
-    const after = issueScore(inspectDraft(result.story, brief, craft.structure, config.contentLocale));
-    return after <= before ? { ...draft, story: result.story } : draft;
-  } catch (err) {
-    if (signal?.aborted) throw err;
-    console.warn(`Story review skipped: ${err instanceof Error ? err.message : String(err)}`);
-    return draft;
+async function polished(input: GenerateStoryDraftInput, draft: StoryDraft): Promise<StoryDraft> {
+  const { brief, config, signal, prompts, onProgress, onReview, onLineEdit } = input;
+  onProgress?.({ phase: "polishing", reason: input.lineEdit ? "lineEdit" : "review" });
+  const step = async <T,>(name: string, model: StoryStepModel | undefined, call: (m: StoryStepModel) => Promise<T>): Promise<T | null> => {
+    if (!model) return null;
+    try {
+      return await (model.run ? model.run(() => call(model)) : call(model));
+    } catch (err) {
+      if (signal?.aborted) throw err;
+      console.warn(`Story ${name} skipped: ${err instanceof Error ? err.message : String(err)}`);
+      return null;
+    }
+  };
+  const base = { story: draft.story, brief, config, signal, prompts };
+  const [review, proposals] = await Promise.all([
+    step("review", input.review, (m) => reviewStoryDraft({ ...base, provider: m.provider, model: m.model, creds: m.creds })),
+    step("line edit", input.lineEdit, (m) => proposeLineEdits({ ...base, provider: m.provider, model: m.model, creds: m.creds })),
+  ]);
+
+  const { craft } = buildStoryDraftPrompt(config, brief, prompts);
+  let story = draft.story;
+  if (review) {
+    onReview?.(review);
+    if (review.applied > 0) {
+      const before = issueScore(inspectDraft(story, brief, craft.structure, config.contentLocale));
+      const after = issueScore(inspectDraft(review.story, brief, craft.structure, config.contentLocale));
+      if (after <= before) story = review.story;
+    }
   }
+  if (proposals) {
+    const edited = applyLineEdits(story, proposals, { brief, structure: craft.structure, locale: config.contentLocale });
+    onLineEdit?.(edited);
+    story = edited.story;
+  }
+  return story === draft.story ? draft : { ...draft, story };
 }
 
-async function writeStoryDraft(input: GenerateStoryDraftInput): Promise<StoryDraft> {
+async function writeStoryDraft(input: GenerateStoryDraftInput, examples: readonly ExamplePassage[] = []): Promise<StoryDraft> {
   const { brief, config, creds, model, signal, prompts, onProgress } = input;
   const provider = getTextProvider(config.textModel!.provider);
 
   const write = async (repairInstruction?: string, follow?: (raw: string) => void): Promise<StoryDraft> => {
-    const { system, user } = buildStoryDraftPrompt(config, brief, prompts, repairInstruction);
+    const { system, user } = buildStoryDraftPrompt(config, brief, prompts, repairInstruction, { examples });
     const result = await withRetry(
       () =>
         provider.generateStructured<StoryDraft>(creds, {

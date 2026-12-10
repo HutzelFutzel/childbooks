@@ -3,7 +3,7 @@
  * Story evaluation. NOT part of CI: it calls the real models.
  *
  *   yarn eval:story                           every test brief, 3 stories each, judged
- *   yarn eval:story --case rhyme-two          one brief
+ *   yarn eval:story --case rhyme-two,mystery-six  some briefs
  *   yarn eval:story --runs 5                  stories per brief (sameness needs at least 2)
  *   yarn eval:story --no-judge                code measures only (cheaper)
  *   yarn eval:story --provider openai         the writer's provider (default: the storyDraft binding's)
@@ -15,6 +15,10 @@
  *   yarn eval:story --compare <summary.json>  print the change against an earlier run
  *   yarn eval:story --label prompt-v2         name the run's folder
  *   yarn eval:story --no-review               skip the age-fit review after the draft
+ *   yarn eval:story --no-line-edit            skip the line edit after the draft
+ *   yarn eval:story --line-edit-model <id>    an exact line-edit model (default: the storyLineEdit binding's)
+ *   yarn eval:story --no-examples             write without example passages
+ *   yarn eval:story --voice <id>              one storyteller voice for every brief (default: the parent's or a random one)
  *   yarn eval:story --review-model <id>       an exact review model (default: the storyReview binding's)
  *
  * Stories are written the way the app writes them: `generateStoryDraft` with
@@ -50,7 +54,7 @@ import {
 import type { ProviderId } from "../../books-frontend/src/core/config/options";
 import { createDefaultConfig, type BookConfig } from "../../books-frontend/src/core/types";
 import { FIXTURES, type StoryFixture } from "./fixtures";
-import { measureStory, sameBriefOverlap, sharedPhrases, type StoryMetrics } from "./metrics";
+import { exampleEcho, measureStory, sameBriefOverlap, sharedPhrases, type StoryMetrics } from "./metrics";
 import { CRITERION_IDS, judgeStory, judgeVariety, type CriterionId, type JudgeVerdict, type VarietyVerdict } from "./judge";
 
 // The bundle runs from story-eval/.build; results and keys are found from story-eval itself.
@@ -82,6 +86,16 @@ const WRITER_PARAMS: TextCallParams = {
   ...(option("reasoning") ? { reasoning: option("reasoning") as TextCallParams["reasoning"] } : {}),
 };
 const REVIEW = !flag("no-review");
+const LINE_EDIT = !flag("no-line-edit");
+const EXAMPLES = !flag("no-examples");
+const VOICE = option("voice");
+const lineEditBinding = modelConfig.textBindings.storyLineEdit;
+const LINE_EDIT_MODEL =
+  option("line-edit-model") ??
+  (WRITER_PROVIDER === lineEditBinding.provider && lineEditBinding.model
+    ? lineEditBinding.model
+    : modelConfig.slots.text[WRITER_PROVIDER][lineEditBinding.speed]);
+const LINE_EDIT_PARAMS: TextCallParams = { ...(DEFAULT_TEXT_PARAMS.storyLineEdit ?? {}) };
 const reviewBinding = modelConfig.textBindings.storyReview;
 const REVIEW_MODEL =
   option("review-model") ??
@@ -152,6 +166,12 @@ interface StoryResult {
   repaired?: boolean;
   /** What the age-fit review found, and how many of its fixes landed. */
   review?: { problems: string[]; applied: number; skipped?: string };
+  /** The line edit: proposed, kept (before → after) and why the rest were dropped. */
+  lineEdit?: { proposed: number; kept: { before: string; after: string; reason: string }[]; dropped: string[] };
+  /** The storyteller's voice the story was written in. */
+  voice?: string | null;
+  /** The example passages the writer was shown. */
+  examples?: string[];
   calls?: number;
   title?: string;
   subtitles?: string[];
@@ -188,10 +208,15 @@ async function writeOnce(fixture: StoryFixture, run: number): Promise<StoryResul
   let review: StoryResult["review"];
   const ctx: CallContext = { provider: WRITER_PROVIDER, params: WRITER_PARAMS, calls: 0 };
   const reviewCtx: CallContext = { provider: WRITER_PROVIDER, params: REVIEW_PARAMS, calls: 0 };
+  const lineEditCtx: CallContext = { provider: WRITER_PROVIDER, params: LINE_EDIT_PARAMS, calls: 0 };
+  let lineEdit: StoryResult["lineEdit"];
+  let voice: string | null = null;
+  let examples: string[] = [];
+  const brief = VOICE ? { ...fixture.brief, details: { ...(fixture.brief.details ?? {}), storyteller: { ids: [VOICE] } } } : fixture.brief;
   try {
     const draft = await callParams.run(ctx, () =>
       generateStoryDraft({
-        brief: fixture.brief,
+        brief,
         config,
         creds: { apiKey: apiKey(WRITER_PROVIDER) },
         model: WRITER_MODEL,
@@ -208,9 +233,29 @@ async function writeOnce(fixture: StoryFixture, run: number): Promise<StoryResul
               },
             }
           : {}),
+        ...(LINE_EDIT
+          ? {
+              lineEdit: {
+                provider: WRITER_PROVIDER,
+                model: LINE_EDIT_MODEL,
+                creds: { apiKey: apiKey(WRITER_PROVIDER) },
+                run: <T,>(fn: () => Promise<T>) => callParams.run(lineEditCtx, fn),
+              },
+              onLineEdit: (result: { proposed: number; kept: { before: string; after: string; reason: string }[]; dropped: string[] }) => {
+                lineEdit = { proposed: result.proposed, kept: result.kept, dropped: result.dropped };
+              },
+            }
+          : {}),
+        examples: EXAMPLES,
+        onVoice: (id: string | null) => {
+          voice = id;
+        },
+        onExamples: (passages: readonly { text: string }[]) => {
+          examples = passages.map((p) => p.text);
+        },
         onProgress: (progress) => {
           if (progress.phase === "polishing") {
-            if (progress.reason !== "review") repaired = true;
+            if (progress.reason !== "review" && progress.reason !== "lineEdit") repaired = true;
           } else if (firstWordsAt === undefined && progress.story.trim()) firstWordsAt = Date.now();
         },
       }),
@@ -223,7 +268,10 @@ async function writeOnce(fixture: StoryFixture, run: number): Promise<StoryResul
       ...(firstWordsAt !== undefined ? { firstWordsSeconds: (firstWordsAt - startedAt) / 1000 } : {}),
       repaired,
       ...(review ? { review } : {}),
-      calls: ctx.calls + reviewCtx.calls,
+      ...(lineEdit ? { lineEdit } : {}),
+      voice,
+      examples,
+      calls: ctx.calls + reviewCtx.calls + lineEditCtx.calls,
       title: draft.title,
       subtitles: draft.subtitles,
       story: draft.story,
@@ -237,7 +285,7 @@ async function writeOnce(fixture: StoryFixture, run: number): Promise<StoryResul
       ok: false,
       error: details ? `${message}: ${String(details).slice(0, 600)}` : message,
       seconds: (Date.now() - startedAt) / 1000,
-      calls: ctx.calls + reviewCtx.calls,
+      calls: ctx.calls + reviewCtx.calls + lineEditCtx.calls,
     };
   }
 }
@@ -329,6 +377,10 @@ interface Rates {
   ruleMisses: number | null;
   reviewFound: number | null;
   reviewApplied: number | null;
+  lineEditsKept: number | null;
+  lineEditsDropped: number | null;
+  exampleEcho: number | null;
+  voices: number | null;
   secondsMean: number | null;
   secondsP90: number | null;
   firstWordsMean: number | null;
@@ -382,6 +434,13 @@ function summarise(results: StoryResult[], varieties: VarietyVerdict[], phraseCo
     ruleMisses: mean(m.map((x) => x.ruleMisses?.length ?? 0)),
     reviewFound: mean(ok.flatMap((r) => (r.review ? [r.review.problems.length] : []))),
     reviewApplied: mean(ok.flatMap((r) => (r.review ? [r.review.applied] : []))),
+    lineEditsKept: mean(ok.flatMap((r) => (r.lineEdit ? [r.lineEdit.kept.length] : []))),
+    lineEditsDropped: mean(ok.flatMap((r) => (r.lineEdit ? [r.lineEdit.dropped.length] : []))),
+    exampleEcho: mean(ok.flatMap((r) => {
+      const echo = r.story && r.examples ? exampleEcho(r.story, r.examples) : null;
+      return echo === null ? [] : [echo];
+    })),
+    voices: ok.length ? new Set(ok.map((r) => r.voice ?? "none")).size : null,
     secondsMean: mean(ok.map((r) => r.seconds!)),
     secondsP90: p90(ok.map((r) => r.seconds!)),
     firstWordsMean: mean(ok.flatMap((r) => (r.firstWordsSeconds === undefined ? [] : [r.firstWordsSeconds]))),
@@ -410,6 +469,10 @@ const ROWS: { key: keyof Rates; label: string; higher: boolean; kind: Kind }[] =
   { key: "ruleMisses", label: "Parent's rule words still present (per story)", higher: false, kind: "num" },
   { key: "reviewFound", label: "Problems the review found (per story)", higher: false, kind: "num" },
   { key: "reviewApplied", label: "Review fixes applied (per story)", higher: false, kind: "num" },
+  { key: "lineEditsKept", label: "Line edits kept (per story)", higher: true, kind: "num" },
+  { key: "lineEditsDropped", label: "Line edits dropped by the checks (per story)", higher: false, kind: "num" },
+  { key: "exampleEcho", label: "Example-passage phrases copied into the story", higher: false, kind: "pct" },
+  { key: "voices", label: "Different storyteller voices used", higher: true, kind: "num" },
   { key: "firstWordsMean", label: "Wait for the first words (mean)", higher: false, kind: "sec" },
   { key: "secondsMean", label: "Wait for the finished draft (mean)", higher: false, kind: "sec" },
   { key: "secondsP90", label: "Wait for the finished draft (90th percentile)", higher: false, kind: "sec" },
@@ -501,6 +564,12 @@ function report(
       ].filter(Boolean);
       out.push("");
       out.push(flags.join(". ") + ".");
+      if (r.voice) out.push(`\nVoice: ${r.voice}.`);
+      if (r.lineEdit?.kept.length) {
+        out.push("");
+        out.push(`Line edits (${r.lineEdit.kept.length} of ${r.lineEdit.proposed} kept${r.lineEdit.dropped.length ? `; dropped: ${r.lineEdit.dropped.join(", ")}` : ""}):`);
+        for (const k of r.lineEdit.kept) out.push(`- “${k.before}” → “${k.after}” (${k.reason})`);
+      }
       if (r.review?.problems.length) {
         out.push("");
         out.push(`Review (${r.review.applied} fixed${r.review.skipped ? `, fixes skipped: ${r.review.skipped}` : ""}): ${r.review.problems.join(" / ")}`);
@@ -523,7 +592,7 @@ function report(
 
 // ── Main ─────────────────────────────────────────────────────────────────────
 
-const fixtures = FIXTURES.filter((f) => !ONLY || f.name === ONLY);
+const fixtures = FIXTURES.filter((f) => !ONLY || ONLY.split(",").map((n) => n.trim()).includes(f.name));
 if (fixtures.length === 0) {
   console.error(`No test brief called "${ONLY}". Choose from: ${FIXTURES.map((f) => f.name).join(", ")}.`);
   process.exit(2);

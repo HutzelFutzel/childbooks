@@ -1209,6 +1209,11 @@ const WRITERS: { [K in GuideSlotId]?: SlotWriter } = {
         value: { rules: { add: "Mama, not Mommy; no moral at the end" } },
         note: "A standing rule for how the book is written (always / never a word, a tone, no moral) goes in rules, in their words, rules separated by \"; \". A topic to leave out stays in avoid.",
       },
+      {
+        said: "can it be told in a dry, deadpan way, like the narrator never laughs at its own jokes",
+        value: { storyteller: { ids: ["dry-funny"] } },
+        note: "The narrator's voice (dry, hushed, cheeky, like an old tale…) goes in storyteller; who tells it (about the child, \"you\", \"I\") stays in voice.",
+      },
     ],
   ),
 

@@ -565,17 +565,29 @@ async function streamStoryDraft(
 }
 
 /**
- * The model that reviews a fresh draft, or null when the step is switched off
- * or no model can run it. A missing review never blocks the draft.
+ * The model for an optional step after a fresh draft (the review, the line
+ * edit), or null when the step is switched off or no model can run it. A
+ * missing step never blocks the draft.
  */
-async function storyReviewModel(): Promise<ModelSelection | null> {
+async function optionalStoryStepModel(action: "storyReview" | "storyLineEdit"): Promise<ModelSelection | null> {
   const cfg = await getModelConfig();
-  if (!textActionEnabled(cfg, "storyReview")) return null;
+  if (!textActionEnabled(cfg, action)) return null;
   try {
-    return await resolveText("storyReview");
+    return await resolveText(action);
   } catch {
     return null;
   }
+}
+
+/** A step model for the draft pipeline: its own parameters, and its own step in the cost breakdown. */
+function storyStep(action: "storyReview" | "storyLineEdit", selection: ModelSelection | null) {
+  if (!selection) return undefined;
+  return {
+    provider: selection.provider,
+    model: selection.id,
+    creds: { apiKey: apiKeyFor(selection.provider) },
+    run: <T,>(fn: () => Promise<T>) => withStep(action, () => withTextParams(selection.params, fn)),
+  };
 }
 
 /** Page suggestions a person may ask for in one window. Generous for real use, closed to loops. */
@@ -609,10 +621,11 @@ export function registerAiRoutes(app: Express): void {
         });
         return;
       }
-      const [model, prompts, review] = await Promise.all([
+      const [model, prompts, review, lineEdit] = await Promise.all([
         resolveText("storyDraft"),
         loadPromptContext(),
-        storyReviewModel(),
+        optionalStoryStepModel("storyReview"),
+        optionalStoryStepModel("storyLineEdit"),
       ]);
       const brief = normalizeStoryBriefForCraft(
         parsedBrief,
@@ -629,17 +642,8 @@ export function registerAiRoutes(app: Express): void {
             prompts,
             signal,
             ...(onProgress ? { onProgress } : {}),
-            ...(review
-              ? {
-                  review: {
-                    provider: review.provider,
-                    model: review.id,
-                    creds: { apiKey: apiKeyFor(review.provider) },
-                    // Its own model's parameters, and its own step in the cost breakdown.
-                    run: <T,>(fn: () => Promise<T>) => withStep("storyReview", () => withTextParams(review.params, fn)),
-                  },
-                }
-              : {}),
+            ...(review ? { review: storyStep("storyReview", review) } : {}),
+            ...(lineEdit ? { lineEdit: storyStep("storyLineEdit", lineEdit) } : {}),
           }),
           model.params,
         );

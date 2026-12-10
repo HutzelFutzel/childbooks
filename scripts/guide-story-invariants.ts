@@ -77,7 +77,12 @@ import {
   wantsVerse,
 } from "../books-frontend/src/core/prompts/story";
 import { houseRuleMisses, lintWordCraft, parseHouseRules } from "../books-frontend/src/core/story/wordCraft";
-import { inspectDraft } from "../books-frontend/src/core/pipeline/storyValidate";
+import { inspectDraft, splitSentences } from "../books-frontend/src/core/pipeline/storyValidate";
+import { VOICE_CARDS, isVoiceCardId, pickVoice } from "../books-frontend/src/core/story/voiceCards";
+import { EXAMPLE_PASSAGES, pickExamplePassages } from "../books-frontend/src/core/story/examplePassages";
+import { applyLineEdits } from "../books-frontend/src/core/pipeline/storyLineEdit";
+import { withStoryteller } from "../books-frontend/src/core/pipeline/storyDraft";
+import { buildStoryLineEditPrompt } from "../books-frontend/src/core/prompts/story";
 import { parseStoryBeats, serializeStoryBeats } from "../books-frontend/src/core/story/beats";
 import { restoreModelLineBreaks } from "../books-frontend/src/core/story/lineBreaks";
 import { storyTargetWords, thinStoryFloor } from "../books-frontend/src/core/story/storyLength";
@@ -780,6 +785,82 @@ function sampleFor(id: StoryDetailId, project: Project): DetailPatch {
   check(lint.stockCount >= 2 && lint.fillerCount === 1 && lint.moralEnding, `The word-craft lint missed stock, filler or a stated moral (${JSON.stringify(lint)}).`);
   check(lintWordCraft("Il était une fois.", "fr-FR").stockCount === 0, "The lint guessed at a language it has no list for.");
   notes.push("Parent's rules: swaps and bans parsed (en, de), tone rules left to the writer, whole-word checks, carried by draft, rewrite, revision and review");
+}
+
+// --- Voices, example passages and the line edit ---
+{
+  const offered = AUDIENCE_PROFILES.filter((p) => p.enabled !== false);
+  const seq = (...values: number[]) => {
+    let i = 0;
+    return () => values[i++ % values.length]!;
+  };
+  for (const band of offered) {
+    const voices = resolveStoryCraft(band.id, null).voices;
+    check(voices.length >= 3, `${band.id} offers only ${voices.length} storyteller voices.`);
+    check(voices.every((v) => isVoiceCardId(v.id) && v.llmGuidance.length > 120), `${band.id} has a voice without a real brief.`);
+    const calm = pickVoice(voices, { bedtime: true, random: seq(0.99) });
+    check(!calm || VOICE_CARDS.find((c) => c.id === calm.id)?.bedtime === true, `A bedtime story on ${band.id} got the voice "${calm?.id}".`);
+    const prose = (lang: string) => EXAMPLE_PASSAGES.filter((p) => p.lang === lang && !p.verse && p.bands.includes(band.id));
+    check(prose("en").length >= 2 && prose("de").length >= 1, `${band.id} has too few example passages (en ${prose("en").length}, de ${prose("de").length}).`);
+    for (const p of EXAMPLE_PASSAGES.filter((x) => x.bands.includes(band.id))) {
+      const longest = Math.max(...splitSentences(p.text).map((t) => t.split(/\s+/).filter(Boolean).length));
+      const limit = band.structure.maxSentenceWords;
+      check(!limit || longest <= limit, `Example ${p.id} has a ${longest}-word sentence, over ${band.id}'s ${limit}.`);
+    }
+  }
+  const ids = new Set<string>();
+  for (const p of EXAMPLE_PASSAGES) {
+    check(!ids.has(p.id), `Two example passages are called ${p.id}.`);
+    ids.add(p.id);
+    check(p.voices.every(isVoiceCardId), `Example ${p.id} names an unknown voice.`);
+    const lint = lintWordCraft(p.text, p.lang === "de" ? "de-DE" : "en-US");
+    check(lint.stockCount === 0 && !lint.moralEnding, `Example ${p.id} uses a stock phrase or states a moral (${Object.keys(lint.stock).join(", ")}).`);
+  }
+  check(EXAMPLE_PASSAGES.some((p) => p.verse && p.lang === "en") && EXAMPLE_PASSAGES.some((p) => p.verse && p.lang === "de"), "There is no verse example in English and German.");
+  const picked = pickExamplePassages({ locale: "de-DE", ageRangeId: "4-5", voiceId: "dry-funny", random: seq(0.5) });
+  check(picked.length === 2 && picked.every((p) => p.lang === "de" && !p.verse && p.bands.includes("4-5")), "Examples for a German 4–5 book were not German prose for that age.");
+  check(picked[0]!.voices.includes("dry-funny"), "The chosen voice's example was not shown first.");
+  check(pickExamplePassages({ locale: "fr-FR", ageRangeId: "6-7", random: seq(0.3) }).every((p) => p.lang === "en"), "A language without its own examples did not fall back to English.");
+  check(pickExamplePassages({ locale: "en-US", ageRangeId: "3y", verse: true, random: seq(0.3) }).every((p) => p.verse), "A verse book was shown prose examples while verse ones exist.");
+
+  // The voice: the parent's choice stands; otherwise one of the band's, and the writer is told it.
+  const base = { ...createDefaultStoryBrief("guided"), cast: [{ id: "c1", name: "Lina" }], themeId: "friendship" };
+  const config = { ...createDefaultConfig("en-US"), ageRangeId: "4-5" };
+  const chosen = withStoryteller({ ...base, details: { storyteller: { ids: ["cheeky"] } } } as never, config as never);
+  check(chosen.voiceId === "cheeky", "The parent's storyteller was replaced.");
+  const pickedVoice = withStoryteller(base as never, config as never, undefined, seq(0.01));
+  const voices45 = resolveStoryCraft("4-5", null).voices;
+  check(voices45.some((v) => v.id === pickedVoice.voiceId), "No voice of the band was picked.");
+  const differ = new Set([0.01, 0.3, 0.6, 0.95].map((r) => withStoryteller(base as never, config as never, undefined, seq(r)).voiceId));
+  check(differ.size >= 3, "Different draws picked the same voice: the same brief would always sound the same.");
+  const voicedPrompt = buildStoryDraftPrompt(config, pickedVoice.brief as never, null, undefined, { examples: picked });
+  const card = voices45.find((v) => v.id === pickedVoice.voiceId)!;
+  check((voicedPrompt.system + voicedPrompt.user).includes(card.llmGuidance.slice(0, 60)), "The picked voice did not reach the draft prompt.");
+  check(voicedPrompt.system.includes("<example>") && /Take nothing from them/.test(voicedPrompt.system), "The examples did not reach the draft prompt with the no-copy rule.");
+  check(!buildStoryDraftPrompt(config, base as never).system.includes("<example>"), "A draft without examples shows an empty example block.");
+
+  // The line edit keeps a better line and drops every change that breaks something.
+  const lineBrief = { ...base, details: { rules: { text: "Mama, not Mommy" } } };
+  const structure = { minWords: 10, maxWords: 400, beats: 3, maxSentenceWords: 14 } as never;
+  const story = "Lina walked quietly to the pond. Mama waited by the gate. The duck looked at Lina. The water was brown and cold. A frog sat on a stone. The reeds bent in the wind. Lina sat down on the bank. She took off one boot, then the other. The mud was soft between her toes. Mama laughed and took off her shoes too.";
+  const edits = applyLineEdits(
+    story,
+    [
+      { before: "Lina walked quietly to the pond.", after: "Lina tiptoed to the pond.", reason: "verb" },
+      { before: "Mama waited by the gate.", after: "Mommy waited by the gate.", reason: "rule" },
+      { before: "The duck looked at Lina.", after: "Suddenly the duck looked at her.", reason: "stock and name" },
+      { before: "A line that is not there.", after: "Anything.", reason: "missing" },
+    ],
+    { brief: lineBrief as never, structure, locale: "en-US" },
+  );
+  check(edits.applied === 1 && edits.story.includes("tiptoed"), `The line edit did not keep exactly the good change (${edits.applied}: ${edits.dropped.join("; ")}).`);
+  check(edits.story.includes("Mama waited") && edits.story.includes("looked at Lina"), "A line edit that broke a rule or a name was kept.");
+  check(edits.dropped.length === 3, `Dropped changes were not all reported (${edits.dropped.join("; ")}).`);
+  const grown = applyLineEdits(story, [{ before: "Mama waited by the gate.", after: "Mama waited by the old green gate with the squeaky hinge and the rusty latch.", reason: "pad" }], { brief: lineBrief as never, structure, locale: "en-US" });
+  check(grown.applied === 0, "A line edit that padded a line was kept.");
+  const lep = buildStoryLineEditPrompt(config, pickedVoice.brief as never, story);
+  check(lep.system.length > 400 && lep.user.includes(story) && (lep.system + lep.user).includes(card.llmGuidance.slice(0, 60)), "The line-edit prompt is empty or misses the story or the voice.");
+  notes.push(`Craft: ${VOICE_CARDS.length} voices, ${EXAMPLE_PASSAGES.length} example passages (en, de) checked per band; line edits gated by names, rules, stock phrases and growth`);
 }
 
 report.push("Story options");

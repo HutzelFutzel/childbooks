@@ -51,6 +51,7 @@ export function createDefaultGuideBriefConfig(): GuideBriefConfig {
       time: "off",
       learning: "off",
       voice: "off",
+      storyteller: "offer",
       length: "off",
       rules: "offer",
     },

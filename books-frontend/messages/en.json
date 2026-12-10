@@ -1129,7 +1129,8 @@
       "changeLabel": "{kind}, change {n} of {total}",
       "authorEdit": "Your edit, made while the guide was writing",
       "dismiss": "Dismiss",
-      "keys": "move · A accept · R reject"
+      "keys": "move · A accept · R reject",
+      "polish_lineEdit": "Polishing every line"
     },
     "storyTools": {
       "preparingChanges": "Preparing your changes…",
@@ -1483,7 +1484,8 @@
         "learning": "Learn along",
         "voice": "Who tells it",
         "length": "Length",
-        "rules": "Your rules"
+        "rules": "Your rules",
+        "storyteller": "Storyteller"
       },
       "options": {
         "moment": {

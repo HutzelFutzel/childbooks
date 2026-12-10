@@ -3,6 +3,8 @@ export const NON_BILLABLE_GENERATION_STEPS = new Set([
   // The review of a freshly written story draft is our quality check, not
   // something the reader asked for (`pipeline/storyReview.ts`).
   "storyReview",
+  // The line edit of a fresh draft, the same kind of quality work (`pipeline/storyLineEdit.ts`).
+  "storyLineEdit",
   "gridCheck",
   "imageRepair",
   "dedupe",

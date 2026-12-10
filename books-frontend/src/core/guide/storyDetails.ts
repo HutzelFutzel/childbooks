@@ -34,6 +34,7 @@ export const STORY_DETAIL_IDS = [
   "time",
   "learning",
   "voice",
+  "storyteller",
   "length",
   "rules",
 ] as const;
@@ -68,7 +69,7 @@ export interface DetailOption {
   guidance: string;
 }
 
-type Craft = Pick<AgeBandStoryCraft, "themes" | "devices" | "settings">;
+type Craft = Pick<AgeBandStoryCraft, "themes" | "devices" | "settings"> & Partial<Pick<AgeBandStoryCraft, "voices">>;
 
 export interface StoryDetailDef {
   id: StoryDetailId;
@@ -427,6 +428,20 @@ export const STORY_DETAILS: Record<StoryDetailId, StoryDetailDef> = {
     options: () => VOICES,
     ...inDetails("voice"),
     prompt: (g) => `NARRATION: ${g}`,
+  },
+  storyteller: {
+    id: "storyteller",
+    group: "craft",
+    kind: "choice",
+    label: "Storyteller",
+    effect:
+      "The narrator's voice: warm, dry and funny, hushed, cheeky, old-tale… from the age band's voices. Not chosen: the story is written in one of the band's voices at random, so books from the same idea sound different.",
+    question: "What kind of storyteller should it have: warm, funny, hushed, or a surprise?",
+    ownWords: true,
+    maxIds: 1,
+    options: (craft) => fromCatalog(craft.voices ?? []),
+    ...inDetails("storyteller"),
+    prompt: (g) => `THE STORYTELLER'S VOICE (keep it from the first line to the last; the age group's rules still come first): ${g}`,
   },
   length: {
     id: "length",

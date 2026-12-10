@@ -14,6 +14,7 @@ import { optionGuidance, optionsGuidance, resolveStoryCraft, type StoryCraftConf
 import { getBookLanguage } from "../config/bookLanguages";
 import { castHasDetails, castPromptLines, heroesLine } from "../story/brief";
 import { sourceTextForPrompt } from "../story/sourceText";
+import { examplePassagesBlock, type ExamplePassage } from "../story/examplePassages";
 import { detailPromptLines, houseRulesBlock, type StoryDetailId } from "../guide/storyDetails";
 import { stockPhrasesFor } from "../story/wordCraft";
 import {
@@ -123,6 +124,8 @@ export function buildStoryDraftPrompt(
   brief: StoryBrief,
   ctx?: PromptContext | null,
   repairInstruction?: string,
+  /** Per-draft picks the builder cannot make itself (it stays deterministic). */
+  extras?: { examples?: readonly ExamplePassage[] },
 ): StoryPromptParts {
   const baseCraft = resolveStoryCraftFor(config.ageRangeId, ctx);
   const profile = resolveAudienceProfile(config.ageRangeId, ctx);
@@ -152,6 +155,7 @@ export function buildStoryDraftPrompt(
   const briefDetails = detailPromptLines(brief, craft, TEMPLATE_DETAILS[key] ?? []);
   const sourceText = sourceTextForPrompt(brief);
   const stockPhrases = stockPhrasesFor(config.contentLocale).join("; ");
+  const examples = examplePassagesBlock(extras?.examples ?? []);
   const { system, user } = renderTextPrompt(resolvePromptsConfig(ctx), key, {
     vars: {
       age: ageBandLabel(config.ageRangeId),
@@ -180,6 +184,7 @@ export function buildStoryDraftPrompt(
       repairInstruction: repairInstruction ?? "",
       briefDetails,
       stockPhrases,
+      examples,
     },
     flags: {
       hasTheme: Boolean(themeGuidance),
@@ -196,6 +201,7 @@ export function buildStoryDraftPrompt(
       plotRequired: profile.structure.plotRequired,
       hasStockPhrases: Boolean(stockPhrases),
       hasVerse: wantsVerse(brief),
+      hasExamples: Boolean(examples),
     },
   });
 
@@ -411,5 +417,39 @@ export function buildStoryReviewPrompt(
       story,
     },
     flags: { hasRubric: rubric.ids.length > 0, hasRules: Boolean(houseRules), hasDetails: true },
+  });
+}
+
+/** Most lines one line edit may change: a line edit, not a rewrite. */
+export const LINE_EDIT_MAX_CHANGES = 8;
+
+/**
+ * The line edit of a freshly written draft: the age band's story overlay, the
+ * craft rules, the parent's rules and everything they asked for (with the
+ * storyteller's voice), exactly as the writer was told it.
+ */
+export function buildStoryLineEditPrompt(
+  config: Pick<BookConfig, "ageRangeId" | "readingModeId" | "contentLocale">,
+  brief: StoryBrief,
+  story: string,
+  ctx?: PromptContext | null,
+): { system: string; user: string } {
+  const draft = buildStoryDraftPrompt(config, brief, ctx);
+  const overlays = resolveAudienceOverlays(config.ageRangeId, config.readingModeId, ctx);
+  const houseRules = houseRulesFor(brief);
+  const stockPhrases = stockPhrasesFor(config.contentLocale).join("; ");
+  return renderTextPrompt(resolvePromptsConfig(ctx), "storyLineEdit/draft", {
+    vars: {
+      age: draft.profile.label,
+      ageGuidance: overlays.story,
+      languageName: getBookLanguage(config.contentLocale).englishName,
+      stockPhrases: stockPhrases || "none listed",
+      maxSentenceWords: String(draft.craft.structure.maxSentenceWords || "the age group's"),
+      maxChanges: String(LINE_EDIT_MAX_CHANGES),
+      houseRules,
+      briefDetails: draft.user,
+      story,
+    },
+    flags: { hasRules: Boolean(houseRules), hasDetails: true, hasVerse: wantsVerse(brief) },
   });
 }

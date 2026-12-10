@@ -1572,6 +1572,8 @@ export const ADMIN_SEARCH_INDEX: readonly (readonly [string, string])[] = [
   ["Story text width (% of its text area)","/admin/studio/layouts"],
   ["Story writing","/admin/studio/age-bands"],
   ["Story, screenplay, chat","/admin/customers/books"],
+  ["Storyteller voices","/admin/studio/age-bands"],
+  ["Storyteller voices","/admin/studio/story-craft"],
   ["Street","/admin/orders/print-orders"],
   ["Stripe fee","/admin/customers/books"],
   ["Stripe fee","/admin/orders/payments"],

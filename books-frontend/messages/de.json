@@ -1129,7 +1129,8 @@
       "changeLabel": "{kind}, Änderung {n} von {total}",
       "authorEdit": "Deine Änderung, während der Guide geschrieben hat",
       "dismiss": "Ausblenden",
-      "keys": "wechseln · A übernehmen · R ablehnen"
+      "keys": "wechseln · A übernehmen · R ablehnen",
+      "polish_lineEdit": "Jede Zeile wird geschliffen"
     },
     "storyTools": {
       "preparingChanges": "Änderungen werden vorbereitet …",
@@ -1483,7 +1484,8 @@
         "learning": "Nebenbei lernen",
         "voice": "Wer erzählt",
         "length": "Länge",
-        "rules": "Deine Regeln"
+        "rules": "Deine Regeln",
+        "storyteller": "Erzählstimme"
       },
       "options": {
         "moment": {
@@ -1536,6 +1538,17 @@
         "length": {
           "short": "Kürzer",
           "long": "Länger"
+        },
+        "storyteller": {
+          "warm": "Warmherzig",
+          "sound-play": "Klang und Hüpfen",
+          "hushed": "Leise und langsam",
+          "dry-funny": "Trocken komisch",
+          "cheeky": "Freche Erzählstimme",
+          "wonder": "Stilles Staunen",
+          "folk-tale": "Wie ein altes Märchen",
+          "brisk": "Schnell und mutig",
+          "close-inner": "Ganz nah am Kind"
         }
       }
     },

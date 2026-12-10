@@ -24,7 +24,7 @@ import { Section, TabIntro } from "./products/parts";
 import { cn } from "../../lib/cn";
 import { useUnsavedChanges } from "../unsavedChanges";
 
-type ListKey = "themes" | "devices" | "settings";
+type ListKey = "themes" | "devices" | "settings" | "voices";
 
 const LIST_META: Record<ListKey, { title: string; hint: string }> = {
   themes: {
@@ -38,6 +38,10 @@ const LIST_META: Record<ListKey, { title: string; hint: string }> = {
   settings: {
     title: "Settings",
     hint: "Where a story happens. Offered in the co-write mode.",
+  },
+  voices: {
+    title: "Storyteller voices",
+    hint: "The narrator's voice (dry, hushed, cheeky…). Offered as “Storyteller” in the chat; when a parent picks none, the story is written in one of these at random.",
   },
 };
 
@@ -229,7 +233,7 @@ export function StoryCraftTab({
 
   const patchBand = (patch: Partial<Pick<AgeBandStoryCraft, ListKey>>) => {
     setDraft((d) => {
-      // Pin all three lists to what the admin sees, but do not copy structure,
+      // Pin all the lists to what the admin sees, but do not copy structure,
       // protagonist or safety back into Story Craft: those rules now belong to
       // the Audience profile. Preserve old rule overrides until migration has
       // folded them into Audience.
@@ -239,6 +243,7 @@ export function StoryCraftTab({
         themes: patch.themes ?? resolved.themes,
         devices: patch.devices ?? resolved.devices,
         settings: patch.settings ?? resolved.settings,
+        voices: patch.voices ?? resolved.voices,
       };
       return { ...d, bands: { ...d.bands, [bandId]: merged } };
     });
@@ -261,6 +266,7 @@ export function StoryCraftTab({
       themes: source.themes.map((option) => ({ ...option })),
       devices: source.devices.map((option) => ({ ...option })),
       settings: source.settings.map((option) => ({ ...option })),
+      voices: source.voices.map((option) => ({ ...option })),
     });
   };
 
@@ -280,7 +286,7 @@ export function StoryCraftTab({
   };
 
   const defaults = defaultStoryCraft(bandId);
-  const counts = `${effective.themes.length} themes · ${effective.devices.length} devices · ${effective.settings.length} settings`;
+  const counts = `${effective.themes.length} themes · ${effective.devices.length} devices · ${effective.settings.length} settings · ${effective.voices.length} voices`;
   const bandLabel =
     embeddedBandLabel ?? bands.find((band) => band.id === bandId)?.label ?? bandId;
   const saveActions = (
@@ -436,6 +442,10 @@ export function StoryCraftTab({
           <p>
             <span className="font-semibold text-ink-700">Settings:</span>{" "}
             {defaults.settings.map((t) => t.label).join(", ")}
+          </p>
+          <p>
+            <span className="font-semibold text-ink-700">Voices:</span>{" "}
+            {defaults.voices.map((v) => v.label).join(", ")}
           </p>
         </div>
       </details>

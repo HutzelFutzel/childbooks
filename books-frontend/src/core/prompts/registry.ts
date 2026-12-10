@@ -47,6 +47,8 @@ const STOCK_TEXT =
 const PRIORITY_TEXT =
   "WHEN WISHES PULL APART, this order decides: the age group's safety rules and limits first; then the parent's facts (names, relationships, events); then the parent's house rules; then the parent's one-off wishes; then your own creative choices.";
 const RULES_BLOCK_TEXT = "{{houseRules}}";
+const EXAMPLES_TEXT =
+  "THE CRAFT BAR. Two short passages from other books for this age, chosen to show the level of writing expected here: the exactness, the sound, the restraint. Match their quality, not their content. Take nothing from them: no words, images, names, situations, jokes or structure. A reader who knows them must not recognise them in your story.\n{{examples}}";
 const VERSE_CRAFT_TEXT =
   "VERSE, when the story rhymes: choose one metre and keep it, so a parent can read every line aloud without stumbling (count the beats). Use true rhymes; never twist word order, add filler words or bend the meaning to reach a rhyme — rewrite the whole line instead. Prefer fresh rhyme pairs to worn ones (night/light, day/play, fun/sun, bed/head). The story must still have its plot, its characters and its turns.";
 
@@ -87,6 +89,7 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
       blk("sentences", "Keep sentences at or under {{maxSentenceWords}} words.", "hasSentenceLimit"),
       blk("protagonist", "{{protagonistGuidance}}"),
       blk("craft", CRAFT_TEXT),
+      blk("examples", EXAMPLES_TEXT, "hasExamples"),
       blk("stockPhrases", STOCK_TEXT, "hasStockPhrases"),
       blk("verseCraft", VERSE_CRAFT_TEXT, "hasVerse"),
       blk("priority", PRIORITY_TEXT),
@@ -147,6 +150,7 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
       blk("sentences", "Keep sentences at or under {{maxSentenceWords}} words.", "hasSentenceLimit"),
       blk("protagonist", "{{protagonistGuidance}}"),
       blk("craft", CRAFT_TEXT),
+      blk("examples", EXAMPLES_TEXT, "hasExamples"),
       blk("stockPhrases", STOCK_TEXT, "hasStockPhrases"),
       blk("verseCraft", VERSE_CRAFT_TEXT, "hasVerse"),
       blk("priority", PRIORITY_TEXT),
@@ -335,6 +339,39 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
     user: [
       blk("age", "Target age range: {{age}}."),
       blk("wishes", "\nWHAT THE PARENT ASKED FOR:\n{{briefDetails}}", "hasDetails"),
+      blk("story", "\nMANUSCRIPT:\n---\n{{story}}\n---"),
+    ],
+  },
+
+  // core/pipeline/storyLineEdit.ts → proposeLineEdits
+  "storyLineEdit/draft": {
+    system: [
+      blk(
+        "role",
+        "You are the line editor of an award-winning picture-book author. The plot, the characters and the shape of this manuscript are settled; your job is the words. You find the weakest lines and make each one sing, and you leave every line that already works exactly as it is.",
+      ),
+      blk("language", "The manuscript is in {{languageName}}. Every replacement is in that language, written as a native author would write it."),
+      blk("ageGuidance", "WHAT THIS AGE NEEDS (your edits must fit it as well as the original did):\n{{ageGuidance}}"),
+      blk("craft", CRAFT_TEXT),
+      blk(
+        "find",
+        "FIND the lines a great editor would mark: a general noun or a weak verb propped up by an adverb or adjectives; a feeling named instead of shown; a stock phrase or worn image; a sentence that trips or goes flat when read aloud; an ending line that lands softly; dialogue in which two characters sound alike; a line that explains what the picture or the story already shows. Avoid these as well: {{stockPhrases}}.",
+      ),
+      blk(
+        "fix",
+        "FIX each with one better line: the exact verb or noun, a fresh concrete image this child could picture, sound and rhythm that read aloud well, the strongest word last. Keep the storyteller's voice, the tense, the person, every name and every fact; keep the line about the same length, never longer than {{maxSentenceWords}} words a sentence. Never add a moral or a new plot event. Fewer, better changes beat many small ones: change at most {{maxChanges}} lines, and none if the manuscript is already strong.",
+      ),
+      blk("verseCraft", VERSE_CRAFT_TEXT + " When a line is in verse, the new line keeps its metre and its rhyme partner.", "hasVerse"),
+      blk("houseRules", RULES_BLOCK_TEXT, "hasRules"),
+      blk(
+        "patchContract",
+        "Return each change as an exact replacement. `before` is copied character for character from the manuscript and occurs exactly once in it; usually one sentence. `after` is the complete new text for it. `reason` says in a few words what got better. Changes must not overlap.",
+      ),
+      blk("output", "Return `changes` only (empty when no line needs it). No other commentary."),
+    ],
+    user: [
+      blk("age", "Target age range: {{age}}."),
+      blk("wishes", "\nWHAT THE PARENT ASKED FOR, INCLUDING THE STORYTELLER'S VOICE:\n{{briefDetails}}", "hasDetails"),
       blk("story", "\nMANUSCRIPT:\n---\n{{story}}\n---"),
     ],
   },
@@ -2151,6 +2188,8 @@ const PROTAGONIST_SAMPLE =
   "The hero should be about 4–6 years old — a touch older than the reader, which is who a preschooler wants to be.";
 const HOUSE_RULES_SAMPLE =
   "THE PARENT'S HOUSE RULES for this book. Follow every one, on every page. …\n<parent_rules>\n- Mama, not Mommy\n- no moral at the end\n</parent_rules>";
+const EXAMPLES_SAMPLE =
+  "<example>\nWhere is Bear?\nNot in the box.\nNot in the boot.\n</example>\n<example>\nThe boats come home to the harbour. One by one they bump the wall, soft as a knock from a friend.\n</example>";
 const STOCK_SAMPLE = "learned that; best day ever; giggled; sparkl; suddenly; heart swelled";
 const SAFETY_SAMPLE = "graphic violence, gore, brutality, or severe injury, sexual content of any kind, unresolved fear at the end";
 
@@ -2196,8 +2235,9 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
           V("safetyNote", "Closing safety sentence from Story craft.", "Tension must resolve warmly."),
           V("repairInstruction", "Why the previous attempt was rejected (retry only).", "it was 512 words, which is over the 320-word limit."),
           V("stockPhrases", "Stock phrases in the book's language the writer must avoid.", STOCK_SAMPLE),
+          V("examples", "Two example passages for this age, language and storyteller's voice (core/story/examplePassages.ts), picked per draft.", EXAMPLES_SAMPLE),
         ],
-        sampleFlags: { hasTheme: true, hasSetting: false, hasDevice: true, hasSentenceLimit: true, hasRoles: true, hasDetails: true, hasSourceText: true, isRepair: false, plotRequired: true, hasStockPhrases: true, hasVerse: false },
+        sampleFlags: { hasTheme: true, hasSetting: false, hasDevice: true, hasSentenceLimit: true, hasRoles: true, hasDetails: true, hasSourceText: true, isRepair: false, plotRequired: true, hasStockPhrases: true, hasVerse: false, hasExamples: true },
       },
       {
         key: "storyDraft/coWrite",
@@ -2232,6 +2272,7 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
           V("safetyNote", "Closing safety sentence from Story craft.", "The ending must leave the reader hopeful."),
           V("repairInstruction", "Why the previous attempt was rejected (retry only).", "it left out Luca, who must appear."),
           V("stockPhrases", "Stock phrases in the book's language the writer must avoid.", STOCK_SAMPLE),
+          V("examples", "Two example passages for this age, language and storyteller's voice (core/story/examplePassages.ts), picked per draft.", EXAMPLES_SAMPLE),
         ],
         sampleFlags: {
           hasTheme: true,
@@ -2247,6 +2288,7 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
           plotRequired: true,
           hasStockPhrases: true,
           hasVerse: false,
+          hasExamples: true,
         },
       },
       {
@@ -2375,6 +2417,32 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
           V("story", "The freshly written draft.", "Once upon a time…"),
         ],
         sampleFlags: { hasRubric: true, hasRules: true, hasDetails: true },
+      },
+    ],
+  },
+  {
+    actionId: "storyLineEdit",
+    label: "Line edit (generated drafts)",
+    description:
+      "Marks the weakest lines of a fresh draft (flat verbs, named feelings, stock phrases, lines that trip aloud) and rewrites only those. Code keeps a change only if the story breaks no rule it kept before.",
+    kind: "text",
+    templates: [
+      {
+        key: "storyLineEdit/draft",
+        label: "Line edit a draft",
+        description: "Returns up to a handful of exact line replacements; an empty list when the draft is already strong.",
+        variables: [
+          V("age", "Target age-range label.", "4–5 years"),
+          V("ageGuidance", "The age band's story overlay.", AGE_SAMPLE),
+          V("languageName", "The book's language.", "German"),
+          V("stockPhrases", "Stock phrases in the book's language.", STOCK_SAMPLE),
+          V("maxSentenceWords", "Sentence-length ceiling for the band.", "16"),
+          V("maxChanges", "Most lines one edit may change.", "8"),
+          V("houseRules", "The parent's house rules for this book, fenced as data.", HOUSE_RULES_SAMPLE),
+          V("briefDetails", "Everything the parent asked for, as the writer was told it, including the storyteller's voice.", BRIEF_DETAILS_SAMPLE),
+          V("story", "The freshly written draft.", "Once upon a time…"),
+        ],
+        sampleFlags: { hasRules: true, hasDetails: true, hasVerse: false },
       },
     ],
   },

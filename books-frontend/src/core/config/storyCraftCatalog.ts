@@ -10,6 +10,7 @@
  */
 import type { AgeBandId } from "./ageWritingCatalog";
 import { defaultAudienceProfile } from "./audienceCatalog";
+import { voiceOptionsForBand } from "../story/voiceCards";
 
 /** One selectable option in a per-band catalog (theme, device, setting). */
 export interface StoryOption {
@@ -56,6 +57,8 @@ export interface AgeBandStoryCraft {
   themes: StoryOption[];
   devices: StoryOption[];
   settings: StoryOption[];
+  /** The storyteller's voices offered (`core/story/voiceCards.ts`); the pipeline picks one when the parent does not. */
+  voices: StoryOption[];
   structure: StoryStructureRules;
   protagonist: ProtagonistRules;
   safety: StorySafetyRules;
@@ -79,7 +82,7 @@ const UNIVERSAL_AVOID = [
 
 // ---- Per-band catalogs -----------------------------------------------------
 
-export const DEFAULT_STORY_CRAFT: Record<AgeBandId, AgeBandStoryCraft> = {
+const BAND_CRAFT: Record<AgeBandId, Omit<AgeBandStoryCraft, "voices">> = {
   "0-11m": {
     themes: [
       opt("closeness", "You and me", "Being held, rocked and adored.", "Build the book on physical closeness: being held, rocked, carried, kissed and adored. The feeling is safety, not story."),
@@ -600,6 +603,10 @@ export const DEFAULT_STORY_CRAFT: Record<AgeBandId, AgeBandStoryCraft> = {
   },
 };
 
+export const DEFAULT_STORY_CRAFT: Record<AgeBandId, AgeBandStoryCraft> = Object.fromEntries(
+  Object.entries(BAND_CRAFT).map(([id, craft]) => [id, { ...craft, voices: voiceOptionsForBand(id) }]),
+);
+
 /**
  * Rules are supplied by the resolved audience profile at prompt time. These
  * placeholders keep the legacy Story Craft shape usable in UI code while an
@@ -609,6 +616,7 @@ const UNCONFIGURED_STORY_CRAFT: AgeBandStoryCraft = {
   themes: [],
   devices: [],
   settings: [],
+  voices: voiceOptionsForBand(""),
   structure: { minWords: 10, maxWords: 20_000, beats: 1, maxSentenceWords: 0 },
   protagonist: {
     minAge: 0,
