@@ -29,6 +29,7 @@ import { layoutPromptFacts, type LayoutPlan } from "../book/layouts";
 import { describeSubjectInset } from "../book/subjectInset";
 import { relativeHeightsText } from "../book/anchorScale";
 import { beingPhrase } from "../book/anchorBeing";
+import { anchorNameKeys } from "../book/anchorRefs";
 import { withRetry, type RetryOptions } from "./retry";
 
 /**
@@ -88,6 +89,11 @@ export interface BuildIllustrationPromptInput {
    * on this page — they must be removed from the regenerated image.
    */
   removedAnchors?: Anchor[];
+  /**
+   * The page's words name these, but its picture leaves them out (the page's
+   * `offstageIds`). No note that reaches the illustrator names them.
+   */
+  offstageAnchors?: Anchor[];
   /**
    * Subjects whose design changed since this page was last generated, so an
    * edit should ALSO refresh them to their new reference (not just apply the
@@ -187,6 +193,20 @@ function clip(text: string, max: number): string {
   return flat.length <= max ? flat : `${flat.slice(0, max).trimEnd()}…`;
 }
 
+/**
+ * `text` without the sentences (or `;`-separated clauses) that name any of
+ * `keys` as whole words. Text that names none of them comes back unchanged.
+ */
+export function withoutSentencesNaming(text: string, keys: readonly string[]): string {
+  const words = keys.map((key) => key.trim()).filter((key) => key.length >= 2);
+  if (words.length === 0 || !text) return text;
+  const escape = (key: string) => key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const names = new RegExp(`(^|[^\\p{L}\\p{N}])(${words.map(escape).join("|")})($|[^\\p{L}\\p{N}])`, "iu");
+  if (!names.test(text)) return text;
+  const parts = text.split(/(?<=[.!?;])\s+/u);
+  return parts.filter((part) => !names.test(part)).join(" ").trim();
+}
+
 export function buildIllustrationPrompt(input: BuildIllustrationPromptInput): string {
   const {
     spread,
@@ -194,6 +214,7 @@ export function buildIllustrationPrompt(input: BuildIllustrationPromptInput): st
     referencedAnchors,
     describedAnchors = [],
     removedAnchors = [],
+    offstageAnchors = [],
     refreshAnchors = [],
     addedAnchors = [],
     keptAnchors = [],
@@ -269,7 +290,12 @@ export function buildIllustrationPrompt(input: BuildIllustrationPromptInput): st
         calmOvershoot,
       })
     : null;
-  const pageNote = spread.layoutNote.trim();
+  // Notes written for the whole book or the page can still name someone this
+  // picture leaves out ("Cat's ginger fur returns on every page"); that sentence
+  // goes, or the illustrator draws them.
+  const offstageKeys = offstageAnchors.flatMap(anchorNameKeys);
+  const unnamed = (text: string) => withoutSentencesNaming(text, offstageKeys);
+  const pageNote = unnamed(spread.layoutNote.trim());
   // A preserved composition or a cutout has nothing to re-compose, and a
   // lettered cover places its own words.
   const subjectInsetActive =
@@ -361,10 +387,10 @@ export function buildIllustrationPrompt(input: BuildIllustrationPromptInput): st
   // of, so such a page is drawn from its brief alone and nobody is named.
   const offstage = !isCover && (spread.offstageIds ?? []).length > 0;
   const pageWords = freshPage && !offstage ? clip(spread.text ?? "", PAGE_WORDS_MAX) : "";
-  const artDirectionText = freshPage ? clip(artDirection ?? "", 400) : "";
+  const artDirectionText = freshPage ? clip(unnamed(artDirection ?? ""), 400) : "";
   // A cutout has no place, light or weather of its own to keep consistent.
   const continuityNote =
-    freshPage && !transparentBackground ? clip(withoutStyleAsides(spread.continuity ?? ""), 200) : "";
+    freshPage && !transparentBackground ? clip(unnamed(withoutStyleAsides(spread.continuity ?? "")), 200) : "";
   const pageAnchors = [...referencedAnchors, ...keptAnchors, ...describedAnchors];
   // A character whose reference is on the page looks like it; a look the brief
   // spells out for them (a plan written before their portrait) only fights it.

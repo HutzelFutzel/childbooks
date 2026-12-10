@@ -162,7 +162,8 @@ export function measurePlan(input: {
         cast.failures.push(`${label(at)}: ${who.name} is drawn but should not be ("${snippet}")`);
       }
       const referenced = spread.anchorIds.flatMap((id) => anchors.filter((a) => a.id === id));
-      const prompt = buildIllustrationPrompt({ spread, config, referencedAnchors: referenced, artDirection: doc.notes });
+      const offstageAnchors = (spread.offstageIds ?? []).flatMap((id) => anchors.filter((a) => a.id === id));
+      const prompt = buildIllustrationPrompt({ spread, config, referencedAnchors: referenced, offstageAnchors, artDirection: doc.notes });
       // The whole prompt counts, the printed words too: the illustrator reads all of it.
       if (state !== "hinted" && new RegExp(`\\b${who.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(prompt)) {
         cast.absentInPrompt++;

@@ -2202,6 +2202,7 @@ async function renderPage(
     embeddedPairs,
     describedAnchors,
     removedAnchors,
+    offstageAnchors: (spread.offstageIds ?? []).flatMap((id) => (project.anchors ?? []).filter((a) => a.id === id)),
     hasStyleRef,
     hasScaleChart,
     hasCompositionRef: hasSubmittedComposition,

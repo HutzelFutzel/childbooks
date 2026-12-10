@@ -45,7 +45,7 @@ import { resolveAudienceProfile } from "../books-frontend/src/core/config/audien
 import { createDefaultStoryBrief } from "../books-frontend/src/core/story/brief";
 import { storyForPages, readManuscript } from "../books-frontend/src/core/story/manuscriptShape";
 import { textFromParagraphs, wordParagraphs } from "../books-frontend/src/core/design";
-import { buildIllustrationPrompt } from "../books-frontend/src/core/pipeline/illustration";
+import { buildIllustrationPrompt, withoutSentencesNaming } from "../books-frontend/src/core/pipeline/illustration";
 import { linkAnchorsToCast } from "../books-frontend/src/core/pipeline/analysis";
 import { withCastListing } from "../books-frontend/src/core/book/pageCast";
 import { planPageLayout } from "../books-frontend/src/core/book/pageLayout";
@@ -886,6 +886,18 @@ async function runWithTies(
   });
   check(/Shown only in part on this page: Mia: only her red boot shows/.test(withClue), "The picture isn't told which part of someone shows.");
   check(/Is Mia in the box/.test(withClue), "A page with nobody off the picture loses its words.");
+
+  const noted = buildIllustrationPrompt({
+    spread: { ...searching, continuity: "The kitchen, morning. Mom has lost Mia." },
+    config,
+    referencedAnchors: [MOM],
+    offstageAnchors: [MIA],
+    artDirection: "Warm morning light. Mia's yellow coat returns on every page.",
+  });
+  check(!/\bMia\b/.test(noted.replace(/Mia's Mom/g, "")), "A book-wide or page note still names someone kept off the picture.");
+  check(/Warm morning light/.test(noted) && /The kitchen, morning/.test(noted), "Notes lose sentences that name nobody off the picture.");
+  check(withoutSentencesNaming("Soft light. Cat naps; the yarn rolls.", ["cat"]) === "Soft light. the yarn rolls.", "A clause naming someone isn't the only part taken out.");
+  check(withoutSentencesNaming("A catalogue on the table.", ["cat"]) === "A catalogue on the table.", "Part of a word counts as a name.");
 }
 
 {
