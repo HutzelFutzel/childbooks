@@ -1,0 +1,203 @@
+{
+ "at": "2026-12-10T15:32:52.688Z",
+ "label": "baseline-openai",
+ "plan": {
+  "provider": "openai",
+  "model": "gpt-6-sol",
+  "params": {
+   "reasoning": "medium"
+  },
+  "review": true
+ },
+ "judge": {
+  "provider": "google",
+  "model": "gemini-3.8-flash"
+ },
+ "runs": 2,
+ "all": {
+  "plans": 14,
+  "failedPlans": 0,
+  "wordsKept": 1,
+  "hiddenDrawn": 0.6052631578947368,
+  "hiddenInPrompt": 0.7105263157894737,
+  "presentMissing": 0,
+  "revealsBehindTurn": 0.32142857142857145,
+  "bigMomentRoom": 0.6428571428571429,
+  "sameShotAsNeighbour": 0.09180819180819182,
+  "distinctShotSizes": 2.9285714285714284,
+  "judge": {
+   "pageTurns": 3.0714285714285716,
+   "fidelity": 3.857142857142857,
+   "picturesAdd": 2.7857142857142856,
+   "variety": 3.9285714285714284,
+   "rhythm": 3.357142857142857,
+   "arc": 3.5,
+   "ageFit": 3.9285714285714284,
+   "overall": 3
+  },
+  "judged": 14
+ },
+ "byFixture": {
+  "grandma-cat": {
+   "plans": 2,
+   "failedPlans": 0,
+   "wordsKept": 1,
+   "hiddenDrawn": 1,
+   "hiddenInPrompt": 1,
+   "presentMissing": 0,
+   "revealsBehindTurn": 0,
+   "bigMomentRoom": 0.5,
+   "sameShotAsNeighbour": 0.1653846153846154,
+   "distinctShotSizes": 3,
+   "judge": {
+    "pageTurns": 2.5,
+    "fidelity": 3.5,
+    "picturesAdd": 3.5,
+    "variety": 4,
+    "rhythm": 4,
+    "arc": 3,
+    "ageFit": 4.5,
+    "overall": 3
+   },
+   "judged": 2
+  },
+  "duck-bath": {
+   "plans": 2,
+   "failedPlans": 0,
+   "wordsKept": 1,
+   "hiddenDrawn": 0.75,
+   "hiddenInPrompt": 0.875,
+   "presentMissing": 0,
+   "revealsBehindTurn": 0.25,
+   "bigMomentRoom": 0.5,
+   "sameShotAsNeighbour": 0.2272727272727273,
+   "distinctShotSizes": 3,
+   "judge": {
+    "pageTurns": 2.5,
+    "fidelity": 3.5,
+    "picturesAdd": 2.5,
+    "variety": 4,
+    "rhythm": 2,
+    "arc": 3.5,
+    "ageFit": 2.5,
+    "overall": 2.5
+   },
+   "judged": 2
+  },
+  "lighthouse-lamp": {
+   "plans": 2,
+   "failedPlans": 0,
+   "wordsKept": 1,
+   "hiddenDrawn": 0.5,
+   "hiddenInPrompt": 0.8,
+   "presentMissing": 0,
+   "revealsBehindTurn": 1,
+   "bigMomentRoom": 1,
+   "sameShotAsNeighbour": 0,
+   "distinctShotSizes": 3,
+   "judge": {
+    "pageTurns": 4,
+    "fidelity": 3.5,
+    "picturesAdd": 3,
+    "variety": 4.5,
+    "rhythm": 4.5,
+    "arc": 4.5,
+    "ageFit": 4.5,
+    "overall": 3.5
+   },
+   "judged": 2
+  },
+  "stomping-verse": {
+   "plans": 2,
+   "failedPlans": 0,
+   "wordsKept": 1,
+   "hiddenDrawn": 0,
+   "hiddenInPrompt": 0,
+   "presentMissing": 0,
+   "revealsBehindTurn": 1,
+   "bigMomentRoom": 1,
+   "sameShotAsNeighbour": 0,
+   "distinctShotSizes": 3,
+   "judge": {
+    "pageTurns": 4.5,
+    "fidelity": 4,
+    "picturesAdd": 4,
+    "variety": 4,
+    "rhythm": 4.5,
+    "arc": 3.5,
+    "ageFit": 4.5,
+    "overall": 4
+   },
+   "judged": 2
+  },
+  "kite-journey": {
+   "plans": 2,
+   "failedPlans": 0,
+   "wordsKept": 1,
+   "hiddenDrawn": 1,
+   "hiddenInPrompt": 1,
+   "presentMissing": 0,
+   "revealsBehindTurn": 0,
+   "bigMomentRoom": 0.5,
+   "sameShotAsNeighbour": 0,
+   "distinctShotSizes": 3,
+   "judge": {
+    "pageTurns": 2.5,
+    "fidelity": 3.5,
+    "picturesAdd": 2,
+    "variety": 4,
+    "rhythm": 2.5,
+    "arc": 4,
+    "ageFit": 3.5,
+    "overall": 2.5
+   },
+   "judged": 2
+  },
+  "fox-bedtime": {
+   "plans": 2,
+   "failedPlans": 0,
+   "wordsKept": 1,
+   "hiddenDrawn": null,
+   "hiddenInPrompt": null,
+   "presentMissing": null,
+   "revealsBehindTurn": null,
+   "bigMomentRoom": 0.5,
+   "sameShotAsNeighbour": 0.0625,
+   "distinctShotSizes": 3,
+   "judge": {
+    "pageTurns": 3.5,
+    "fidelity": 5,
+    "picturesAdd": 2.5,
+    "variety": 3.5,
+    "rhythm": 4,
+    "arc": 4,
+    "ageFit": 5,
+    "overall": 3.5
+   },
+   "judged": 2
+  },
+  "opa-verstecken": {
+   "plans": 2,
+   "failedPlans": 0,
+   "wordsKept": 1,
+   "hiddenDrawn": 1,
+   "hiddenInPrompt": 1,
+   "presentMissing": 0,
+   "revealsBehindTurn": 0.16666666666666666,
+   "bigMomentRoom": 0.5,
+   "sameShotAsNeighbour": 0.1875,
+   "distinctShotSizes": 2.5,
+   "judge": {
+    "pageTurns": 2,
+    "fidelity": 4,
+    "picturesAdd": 2,
+    "variety": 3.5,
+    "rhythm": 2,
+    "arc": 2,
+    "ageFit": 3,
+    "overall": 2
+   },
+   "judged": 2
+  }
+ }
+}
