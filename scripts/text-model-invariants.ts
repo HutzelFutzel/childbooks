@@ -145,6 +145,26 @@ const hasTemperature = (model: string, params: TextCallParams) => "temperature" 
   );
 }
 
+// --- On Gemini, thinking shares maxOutputTokens: the answer's budget gets room to think on top -----
+{
+  resetLearnedTextCapabilities();
+  const ceiling = (model: string, params: TextCallParams, written?: number) => {
+    const body = JSON.stringify({ generationConfig: written === undefined ? {} : { maxOutputTokens: written } });
+    const sent = JSON.parse(prepareTextRequest("google", gemini(model), body, params).body) as { generationConfig: { maxOutputTokens?: number } };
+    return sent.generationConfig.maxOutputTokens;
+  };
+  // gemini-3.8-flash at medium has spent 15 724 thinking tokens on one page plan.
+  check((ceiling("gemini-3.8-flash", { reasoning: "medium" }, 16_384) ?? 0) >= 16_384 + 16_000, "A Gemini 3 plan call was left no room to think.");
+  check((ceiling("gemini-3.8-flash", { reasoning: "medium" }, 2_048) ?? 0) >= 2_048 + 16_000, "A short Gemini 3 call was left no room to think.");
+  check((ceiling("gemini-3.8-flash", {}, 2_048) ?? 0) > 2_048, "A Gemini 3 call at the model's default thinking got no room for it.");
+  check(ceiling("gemini-2.5-flash", { reasoning: "medium" }, 2_048) === 2_048 + 4_096, "Gemini 2.5 was not given exactly its thinking budget on top.");
+  check(ceiling("gemini-2.5-flash", { reasoning: "none" }, 2_048) === 2_048, "Gemini 2.5 with thinking off got thinking room.");
+  check(ceiling("gemini-2.0-flash", { reasoning: "high" }, 2_048) === 2_048, "A Gemini model without thinking got thinking room.");
+  check(ceiling("gemini-3.8-flash", { reasoning: "medium", maxOutputTokens: 600 }) !== undefined && ceiling("gemini-3.8-flash", { reasoning: "medium", maxOutputTokens: 600 })! > 600, "An admin's answer budget on Gemini got no room to think.");
+  check((ceiling("gemini-4-neon", { reasoning: "xhigh" }, 60_000) ?? 0) <= 65_536, "A Gemini budget went past the model's output ceiling.");
+  check(ceiling("gemini-3.8-flash", { reasoning: "medium" }) === undefined, "A Gemini call without a budget was given one.");
+}
+
 // --- What nobody wrote down is learned from the API, once ------------------------------------------
 {
   resetLearnedTextCapabilities();

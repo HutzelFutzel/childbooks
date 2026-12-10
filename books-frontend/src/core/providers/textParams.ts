@@ -177,6 +177,39 @@ const GEMINI_BUDGET: Record<ReasoningEffort, number> = {
   max: 24_576,
 };
 
+/**
+ * Room for thinking per Gemini 3+ level, in tokens. A level is not a budget, so
+ * these are measured ceilings with margin, not limits the model keeps to:
+ * gemini-3.8-flash at `medium` has spent 15 724 thinking tokens on one page plan.
+ */
+const GEMINI_LEVEL_THINKING: Record<ReasoningEffort, number> = {
+  none: 4_096,
+  minimal: 4_096,
+  low: 12_288,
+  medium: 24_576,
+  high: 32_768,
+  xhigh: 49_152,
+  max: 49_152,
+};
+
+/** Gemini's own output ceiling, which thinking and answer share (`TEXT_PARAM_LIMITS.maxOutputTokens.max`). */
+const GEMINI_OUTPUT_MAX = 65_536;
+
+/**
+ * The thinking a Gemini request may spend before it answers: on Gemini,
+ * thinking tokens count against `maxOutputTokens`. `undefined` level means
+ * the model's own default, which thinks at its highest level.
+ */
+function geminiThinkingTokens(caps: TextModelCapabilities, reasoning: ReasoningEffort | undefined): number {
+  if (caps.reasoningWire === "gemini-budget") {
+    return reasoning ? GEMINI_BUDGET[reasoning] : GEMINI_BUDGET[caps.reasoningLevels[caps.reasoningLevels.length - 1] ?? "high"];
+  }
+  if (caps.reasoningWire === "gemini-level") {
+    return GEMINI_LEVEL_THINKING[reasoning ?? caps.reasoningLevels[caps.reasoningLevels.length - 1] ?? "high"];
+  }
+  return 0;
+}
+
 export function geminiModelFromUrl(url: string): string {
   return /models\/([^:/?]+)/.exec(url)?.[1] ?? "";
 }
@@ -213,6 +246,13 @@ export function prepareTextRequest(
       config.thinkingConfig = { thinkingLevel: GEMINI_LEVEL[reasoning] };
     } else if (reasoning && caps.reasoningWire === "gemini-budget") {
       config.thinkingConfig = { thinkingBudget: GEMINI_BUDGET[reasoning] };
+    }
+    // `maxOutputTokens`, from the call site or the admin, is the answer's budget on every
+    // provider. Gemini counts its thinking against it too, so the room the level may
+    // think in is added on top; otherwise a thinking model can spend it all and stop mid-answer.
+    if (typeof config.maxOutputTokens === "number") {
+      const thinking = geminiThinkingTokens(caps, reasoning);
+      if (thinking > 0) config.maxOutputTokens = Math.min(config.maxOutputTokens + thinking, GEMINI_OUTPUT_MAX);
     }
     const sampling = samplingAllowed(provider, model, reasoning);
     if (sampling) {
