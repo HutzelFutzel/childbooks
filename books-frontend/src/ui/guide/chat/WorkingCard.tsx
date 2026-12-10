@@ -5,13 +5,17 @@
  * for appears where the answer will appear, shaped like it. Writing shows lines
  * sketching onto a page, planning shows pages filling in, reading shows a page
  * being scanned. A wait that runs long says so, so a quiet minute never reads
- * as a failure.
+ * as a failure. A wait on text the studio has timed before also shows how long
+ * it usually takes, how long it has run, and a line that fills towards it.
  */
 import { useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import type { GuideActivity } from "../../../core/guide/activity";
+import { waitEstimate, type WaitAction, type WaitEstimate } from "../../../core/config/latencyStats";
+import { clockText, roundedWait, waitIsLong, waitProgress } from "../../../core/guide/waitClock";
+import { useAppConfigStore } from "../../../state/appConfigStore";
 import { poseForActivity } from "../../../core/guide/poses";
-import { gsap } from "../../lib/gsap";
+import { gsap, prefersReducedMotion } from "../../lib/gsap";
 import { cn } from "../../lib/cn";
 import { GuideCharacter } from "./GuideCharacter";
 import { useGuideT } from "../intl";
@@ -27,7 +31,14 @@ function shapeOf(id: GuideActivity["id"]): Shape {
   return "scan";
 }
 
-export function WorkingCard({ activity }: { activity: GuideActivity }) {
+export function WorkingCard({
+  activity,
+  estimate,
+}: {
+  activity: GuideActivity;
+  /** The motion gallery's stand-in for the recent waits; the studio reads them itself. */
+  estimate?: WaitEstimate;
+}) {
   const t = useGuideT("chrome");
   const reduce = useReducedMotion() ?? false;
   const root = useRef<HTMLDivElement>(null);
@@ -72,6 +83,8 @@ export function WorkingCard({ activity }: { activity: GuideActivity }) {
   }, [shape, reduce]);
 
   const counted = "total" in activity && activity.total > 0 ? activity : null;
+  const waits = "waits" in activity ? activity.waits : undefined;
+  const since = "since" in activity ? activity.since : undefined;
 
   return (
     <motion.div
@@ -93,12 +106,13 @@ export function WorkingCard({ activity }: { activity: GuideActivity }) {
             </span>
           )}
         </div>
-        {slow && <p className="mt-0.5 text-xs text-ink-500">{t("workingStill")}</p>}
+        {!waits && slow && <p className="mt-0.5 text-xs text-ink-500">{t("workingStill")}</p>}
         <div aria-hidden className="mt-2.5">
           {shape === "lines" && <SketchLines />}
           {shape === "pages" && <SketchPages />}
           {shape === "scan" && <SketchScan />}
         </div>
+        {waits && <WaitClock waits={waits} since={since} preview={estimate} />}
       </div>
     </motion.div>
   );
@@ -151,6 +165,94 @@ function SketchScan() {
         data-scan
         className="absolute inset-x-0 top-0 h-3 bg-linear-to-b from-transparent via-magic-300/35 to-transparent"
       />
+    </div>
+  );
+}
+
+/** How long the guide's estimate stays the same: once said, a usual time is not changed mid-wait. */
+function useFrozenEstimate(waits: readonly WaitAction[]): WaitEstimate | null {
+  const stats = useAppConfigStore((s) => s.latencyStats);
+  const live = waitEstimate(stats, waits);
+  const [frozen, setFrozen] = useState<WaitEstimate | null>(null);
+  const typical = live?.typicalMs;
+  const upper = live?.upperMs;
+  useEffect(() => {
+    if (typical !== undefined && upper !== undefined) {
+      setFrozen((current) => current ?? { typicalMs: typical, upperMs: upper });
+    }
+  }, [typical, upper]);
+  return frozen ?? live;
+}
+
+/** The time since `start`, read again every second while the card is open. */
+function useElapsed(start: number): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    setNow(Date.now());
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [start]);
+  return Math.max(0, now - start);
+}
+
+/**
+ * The usual time of this wait, the time it has run, and a violet line filling
+ * steadily towards the usual time. With no usual time known yet (a new
+ * deployment, a new kind of wait) only the time it has run is shown.
+ */
+function WaitClock({ waits, since, preview }: { waits: readonly WaitAction[]; since?: number; preview?: WaitEstimate }) {
+  const t = useGuideT("chrome");
+  const fill = useRef<HTMLSpanElement>(null);
+  const [mountedAt] = useState(() => Date.now());
+  // A start from the server's clock may be a little ahead of this one.
+  const start = since !== undefined ? Math.min(since, mountedAt) : mountedAt;
+  const elapsed = useElapsed(start);
+  const recent = useFrozenEstimate(waits);
+  const estimate = preview ?? recent;
+  const progress = estimate ? waitProgress(elapsed, estimate.typicalMs) : 0;
+  const long = estimate ? waitIsLong(elapsed, estimate) : false;
+
+  useEffect(() => {
+    const el = fill.current;
+    if (!el) return;
+    // A second's worth of filling, at a steady pace, so the line glides
+    // instead of stepping; reduced motion shows where it stands.
+    if (prefersReducedMotion()) gsap.set(el, { scaleX: progress });
+    else gsap.to(el, { scaleX: progress, duration: DURATION.beat, ease: GSAP_EASE_STEADY, overwrite: true });
+  }, [progress]);
+  useEffect(() => {
+    const el = fill.current;
+    return () => {
+      if (el) gsap.killTweensOf(el);
+    };
+  }, []);
+
+  const usual = (() => {
+    if (!estimate) return null;
+    const { min, sec } = roundedWait(estimate.typicalMs);
+    const time =
+      min === 0 ? t("waitSeconds", { sec }) : sec === 0 ? t("waitMinutes", { min }) : t("waitMinutesSeconds", { min, sec });
+    return t("waitUsually", { time });
+  })();
+  const note = long ? t("waitLonger") : (usual ?? t("waitUnknown"));
+
+  return (
+    <div className="mt-3">
+      {estimate && (
+        <span aria-hidden className="block h-1 overflow-hidden rounded-full bg-ink-900/6">
+          <span
+            ref={fill}
+            className="block h-full origin-left scale-x-0 rounded-full bg-magic-500"
+          />
+        </span>
+      )}
+      <div className={cn("flex items-baseline justify-between gap-3", estimate && "mt-1.5")}>
+        {/* The note changes rarely, so it is what a screen reader hears; the seconds are not read out. */}
+        <p className="min-w-0 text-pretty text-xs text-ink-500">{note}</p>
+        <span aria-hidden className="shrink-0 text-xs font-semibold tabular-nums text-magic-700">
+          {clockText(elapsed)}
+        </span>
+      </div>
     </div>
   );
 }

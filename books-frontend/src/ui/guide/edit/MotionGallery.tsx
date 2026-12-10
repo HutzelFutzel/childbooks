@@ -7,6 +7,8 @@
  * looks wrong in the studio. A new skill appears under its kind by itself.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { GuideIntl } from "../intl";
+import { WorkingCard } from "../chat/WorkingCard";
 import type { NormRect } from "../../../core/design";
 import type { EditEvent } from "../../../core/guide/edit/events";
 import { GUIDE_COMMAND_IDS, type GuideCommandId } from "../../../core/guide/agent/ids";
@@ -173,12 +175,46 @@ export function MotionGallery() {
         </div>
       </header>
       <StudioPath reduced={reduced} />
+      <WaitRow />
       <div className="mx-auto grid max-w-6xl gap-5 sm:grid-cols-2 lg:grid-cols-3">
         {ORDER.map((kind, index) => (
           <KindCard key={kind} kind={kind} reduced={reduced} round={round} delay={index * DURATION.base} />
         ))}
       </div>
     </main>
+  );
+}
+
+/**
+ * The chat's working card on a timed wait: just started, halfway, and past
+ * nine in ten recent waits. The usual time is a stand-in for the recent waits
+ * the studio reads.
+ */
+function WaitRow() {
+  const [now] = useState(() => Date.now());
+  const estimate = { typicalMs: 150_000, upperMs: 210_000 };
+  const waits = [
+    { label: "Just asked", since: now },
+    { label: "Halfway", since: now - 75_000 },
+    { label: "Longer than usual", since: now - 215_000 },
+  ];
+  return (
+    <section className="mx-auto mb-5 max-w-6xl rounded-2xl bg-white p-4 shadow-soft ring-1 ring-ink-900/5">
+      <h2 className="font-display text-lg font-semibold">Waits</h2>
+      <p className="mt-1 text-sm text-ink-600">
+        Planning the pages, usually 2 min 30 s here. The line fills towards the usual time and never ends while the work runs.
+      </p>
+      <GuideIntl>
+        <div className="mt-4 grid gap-5 sm:grid-cols-3">
+          {waits.map((wait) => (
+            <div key={wait.label} className="rounded-2xl bg-canvas p-3">
+              <p className="mb-2 text-xs font-medium text-ink-500">{wait.label}</p>
+              <WorkingCard activity={{ id: "planningPages", waits: ["screenplay"], since: wait.since }} estimate={estimate} />
+            </div>
+          ))}
+        </div>
+      </GuideIntl>
+    </section>
   );
 }
 

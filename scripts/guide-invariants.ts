@@ -45,6 +45,7 @@ import { checkGuideCast } from "./guide-cast-invariants";
 import { checkGuideRedraw } from "./guide-redraw-invariants";
 import { checkGuideCards } from "./guide-card-invariants";
 import { checkGuideHistory } from "./guide-history-invariants";
+import { checkGuideWait } from "./guide-wait-invariants";
 import { checkEnUsCopy } from "./en-us-copy-lint";
 
 const failures: string[] = [];
@@ -305,6 +306,11 @@ const historyChecks = checkGuideHistory();
 failures.push(...historyChecks.failures);
 notes.push(...historyChecks.notes);
 cases += historyChecks.cases;
+
+const waitChecks = checkGuideWait();
+failures.push(...waitChecks.failures);
+notes.push(...waitChecks.notes);
+cases += waitChecks.cases;
 
 const enUs = checkEnUsCopy();
 failures.push(...enUs.failures);

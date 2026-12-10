@@ -103,6 +103,13 @@ export const screenplaySchema = z.object({
 const UNLISTED_MAX = 5;
 
 type RawScreenplay = z.infer<typeof screenplaySchema>;
+type RawSpread = z.infer<typeof spreadSchema>;
+
+/**
+ * Only the pages a cut changed, for a cut that keeps the others. Exported for
+ * the check that it stays strict on OpenAI (scripts/screenplay-invariants.ts).
+ */
+export const screenplayPagesSchema = z.object({ spreads: z.array(spreadSchema) });
 
 function uid(): string {
   return Math.random().toString(36).slice(2, 10);
@@ -251,9 +258,25 @@ const reviewSchema = z.object({
 const REVIEW_MAX_ISSUES = 5;
 
 /**
+ * Everything one generation may spend, under the worker's four-minute attempt
+ * with room left to save the plan. A call that is not done by then is given up:
+ * an improvement is dropped and the plan it would have improved stands.
+ */
+const GENERATION_BUDGET_MS = 225_000;
+
+/** The caller's signal, or sooner: tripped at `deadlineAt`. */
+function signalUntil(parent: AbortSignal | undefined, deadlineAt: number): AbortSignal {
+  const remaining = deadlineAt - Date.now();
+  const timeout = remaining > 0 ? AbortSignal.timeout(remaining) : AbortSignal.abort("The plan's time is up");
+  return parent ? AbortSignal.any([parent, timeout]) : timeout;
+}
+
+/**
  * How long into a generation another model call may still start. A task has
  * four minutes; a call takes up to about a minute, so a repair may begin in
- * the first minute and a re-cut of the pages in the first three.
+ * the first minute and a re-cut of the pages in the first three. A full call
+ * also starts only when one as long as the first plan took still fits in
+ * {@link GENERATION_BUDGET_MS}: a long story can take two minutes or more.
  */
 const REPAIR_MAY_START_MS = 100_000;
 const RECUT_MAY_START_MS = 170_000;
@@ -376,14 +399,30 @@ export async function generateScreenplay(
     independent: config.readingModeId === "independent",
   });
 
-  const callModel = async (args: {
+  /** The caller's signal, cut off at the end of the generation's budget. */
+  const deadlineAt = startedAt + GENERATION_BUDGET_MS;
+  const inBudget = (): AbortSignal => signalUntil(signal, deadlineAt);
+  /** How long the first plan took: what another full call is expected to need. */
+  let fullCallMs = 0;
+  /**
+   * Another call may start: early enough, and one expected to take `expectMs`
+   * (a full plan, unless said otherwise) still fits.
+   */
+  const mayStart = (latest: number, expectMs: number = fullCallMs): boolean => {
+    const elapsed = Date.now() - startedAt;
+    return elapsed < latest && elapsed + expectMs <= GENERATION_BUDGET_MS;
+  };
+
+  type PlanAsk = {
     edit?: string;
     previous?: ScreenplayDoc;
     fixedPages?: string[];
-    temperature: number;
-  }): Promise<RawScreenplay> => {
+    /** A cut that keeps most pages: the book marked KEEP and WRITE, and the pages to write. */
+    kept?: { plan: string; count: number; pages: string };
+  };
+  const promptFor = (args: PlanAsk) => {
     const isRevision = Boolean(args.edit && args.previous);
-    const { system, user } = renderTextPrompt(resolvePromptsConfig(prompts), "screenplay", {
+    return renderTextPrompt(resolvePromptsConfig(prompts), "screenplay", {
       vars: {
         spreadGuidance,
         textGuidance,
@@ -410,6 +449,9 @@ export async function generateScreenplay(
         wordlessMax,
         fixedCount: args.fixedPages?.length ?? 0,
         fixedPages: (args.fixedPages ?? []).map((text, i) => `Page ${i + 1}:\n${text}`).join("\n\n"),
+        keptPlan: args.kept?.plan ?? "",
+        writeCount: args.kept?.count ?? 0,
+        writePages: args.kept?.pages ?? "",
       },
       flags: {
         isRevision,
@@ -422,10 +464,15 @@ export async function generateScreenplay(
         hasSafety: Boolean(overlays.safetyList),
         allowsWordless: wordlessMax > 0,
         hasFixedPages: Boolean(args.fixedPages?.length),
+        hasKeptPages: Boolean(args.kept),
         hasPictured: included.some(looksFromPicture),
       },
     });
+  };
 
+  const callModel = async (args: PlanAsk & { temperature: number; signal?: AbortSignal }): Promise<RawScreenplay> => {
+    const callSignal = args.signal ?? signal;
+    const { system, user } = promptFor(args);
     return withRetry(
       () =>
         provider.generateStructured<RawScreenplay>(creds, {
@@ -438,9 +485,33 @@ export async function generateScreenplay(
             { role: "system", content: system },
             { role: "user", content: user },
           ],
-          signal,
+          signal: callSignal,
         }),
-      { signal },
+      { signal: callSignal },
+    );
+  };
+
+  /** Only the pages marked WRITE: a fraction of the answer a whole plan is, so a fraction of the wait. */
+  const callPages = async (
+    kept: NonNullable<PlanAsk["kept"]>,
+    callSignal: AbortSignal | undefined,
+  ): Promise<z.infer<typeof screenplayPagesSchema>> => {
+    const { system, user } = promptFor({ kept });
+    return withRetry(
+      () =>
+        provider.generateStructured<z.infer<typeof screenplayPagesSchema>>(creds, {
+          model,
+          schema: screenplayPagesSchema,
+          schemaName: "screenplayPages",
+          temperature: 0.2,
+          maxOutputTokens: 16_384,
+          messages: [
+            { role: "system", content: system },
+            { role: "user", content: user },
+          ],
+          signal: callSignal,
+        }),
+      { signal: callSignal },
     );
   };
 
@@ -456,6 +527,7 @@ export async function generateScreenplay(
       },
       flags: { hasSafety: Boolean(overlays.safetyList) },
     });
+    const reviewSignal = inBudget();
     const result = await withRetry(
       () =>
         provider.generateStructured<z.infer<typeof reviewSchema>>(creds, {
@@ -468,9 +540,9 @@ export async function generateScreenplay(
             { role: "system", content: system },
             { role: "user", content: user },
           ],
-          signal,
+          signal: reviewSignal,
         }),
-      { signal },
+      { signal: reviewSignal },
     );
     // Only a real page, and no more than asked: the model's list is a request, not an order.
     return result.issues
@@ -538,10 +610,10 @@ export async function generateScreenplay(
   const earlier = edit ? previous : undefined;
 
   /** Map, put everyone the words name on their page, and read the result. */
-  const read = (raw: RawScreenplay): { doc: ScreenplayDoc; check: ScreenplayCheck } => {
+  const read = (raw: RawScreenplay): { raw: RawScreenplay; doc: ScreenplayDoc; check: ScreenplayCheck } => {
     const mapped = mapScreenplay(raw, included, earlier, anchors);
     const doc = completeScreenplayCast(mapped.doc, included, heroNames);
-    return { doc, check: inspect(doc, mapped.names) };
+    return { raw, doc, check: inspect(doc, mapped.names) };
   };
   const inspect = (doc: ScreenplayDoc, names: NameIssue[]): ScreenplayCheck =>
     inspectScreenplay({
@@ -579,7 +651,9 @@ export async function generateScreenplay(
   // the plan is read, so they add no waiting.
   const wantsTies = Boolean(input.findTies) && exact && !edit && Boolean(story.trim());
   const [first, found] = await Promise.all([
-    callModel({ edit, previous, temperature: baseTemperature }),
+    callModel({ edit, previous, temperature: baseTemperature }).finally(() => {
+      fullCallMs = Date.now() - startedAt;
+    }),
     wantsTies ? readTies() : Promise.resolve({ ties: [] as Tie[], turns: [] as Turn[] }),
   ]);
   ties = found.ties;
@@ -587,40 +661,88 @@ export async function generateScreenplay(
   let current = read(first);
   let recutDone = false;
 
+  /**
+   * A new cut, planned at the least cost: a page whose words are exactly a
+   * page of the current plan keeps its picture, and the model writes only the
+   * pages whose words moved. A cut that keeps nothing is planned whole.
+   */
+  const keptBy = (recut: string[]): (RawSpread | null)[] => keptPages(current.raw.spreads, recut);
+  /** What a cut is expected to take: a share of a full plan, for the pages it writes. */
+  const cutMs = (recut: string[], kept: (RawSpread | null)[]): number => {
+    const writes = kept.filter((k) => !k).length;
+    if (writes === 0) return 0;
+    if (writes === recut.length) return fullCallMs;
+    return fullCallMs * Math.max(0.35, writes / recut.length);
+  };
+  const planCut = async (recut: string[], kept: (RawSpread | null)[], callSignal?: AbortSignal): Promise<RawScreenplay> => {
+    const write = recut.map((_, i) => i).filter((i) => !kept[i]);
+    if (write.length === recut.length) {
+      return withFixedTexts(await callModel({ fixedPages: recut, temperature: 0.2, signal: callSignal }), recut);
+    }
+    let written: RawSpread[] = [];
+    if (write.length > 0) {
+      const oneLine = (text: string) => text.replace(/\n+/g, " / ");
+      const side = current.doc.sideStory ? `Side story (pictures only): ${current.doc.sideStory.look}. ${current.doc.sideStory.arc}\n\n` : "";
+      const plan =
+        side +
+        recut
+          .map((text, i) => {
+            const own = kept[i];
+            return own
+              ? `Page ${i + 1} — KEEP (${own.kind})\nWords: ${oneLine(text)}\nPicture: ${own.illustration}${own.sideStep ? `\nSide story here: ${own.sideStep}` : ""}`
+              : `Page ${i + 1} — WRITE\nWords: ${oneLine(text)}`;
+          })
+          .join("\n\n");
+      const pages = write.map((i) => `Page ${i + 1}:\n${recut[i]}`).join("\n\n");
+      written = (await callPages({ plan, count: write.length, pages }, callSignal)).spreads;
+      console.warn(`[screenplay] re-cut keeps ${recut.length - write.length} of ${recut.length} pages; writing ${write.length}`);
+    }
+    const spreads = recut.map((text, i) => {
+      const own = kept[i] ?? written[write.indexOf(i)] ?? written[written.length - 1];
+      return own ? { ...own, text, wordless: false } : blankSpread(text);
+    });
+    return { ...current.raw, spreads };
+  };
+
   // The words are not the author's: re-cut the pages here, and have the model
   // write only the pictures for them. No amount of asking is as sure as this.
   if (hasTextProblem(current.check)) {
     const recut = splitStoryIntoPages(story, { wordsPerPage, pages: piecesFor(current.doc), ties, turns, locale });
-    if (Date.now() - startedAt > RECUT_MAY_START_MS || recut.length === 0) {
+    const kept = keptBy(recut);
+    if (!mayStart(RECUT_MAY_START_MS, cutMs(recut, kept)) || recut.length === 0) {
       throw new Error("The page plan did not keep the story's words. Nothing was changed; please try again.");
     }
     console.warn(`[screenplay] pages did not carry the story; re-cut into ${recut.length} pages: ${current.check.problems[0]?.message}`);
-    const raw = await callModel({ fixedPages: recut, temperature: 0.2 });
-    current = read(withFixedTexts(raw, recut));
+    current = read(await planCut(recut, kept));
     recutDone = true;
     if (hasTextProblem(current.check)) {
       throw new Error("The page plan did not keep the story's words. Nothing was changed; please try again.");
     }
-  } else if (current.check.instruction && Date.now() - startedAt < REPAIR_MAY_START_MS) {
+  } else if (current.check.instruction && mayStart(REPAIR_MAY_START_MS)) {
     // Anything else wrong is sent back once, as a request to fix those pages.
-    const repaired = read(
-      await callModel({ edit: current.check.instruction, previous: current.doc, temperature: 0.2 }),
-    );
-    // Keep the better of the two; a repair that loses the words never wins.
-    if (repaired.check.score <= current.check.score) current = repaired;
+    try {
+      const repaired = read(
+        await callModel({ edit: current.check.instruction, previous: current.doc, temperature: 0.2, signal: inBudget() }),
+      );
+      // Keep the better of the two; a repair that loses the words never wins.
+      if (repaired.check.score <= current.check.score) current = repaired;
+    } catch (err) {
+      if (signal?.aborted) throw err;
+      console.warn(`[screenplay] repair skipped: ${err instanceof Error ? err.message : String(err)}`);
+    }
   }
 
   // A page turn still goes through lines that belong together although fewer
   // would do: the pages are cut here, where it costs least, and the model only
   // writes the pictures for them. The pages are as many as the plan has, or as
   // the book's page target asks.
-  if (!recutDone && hasCutProblem(current.check) && Date.now() - startedAt < RECUT_MAY_START_MS) {
+  if (!recutDone && hasCutProblem(current.check)) {
     const texts = current.doc.spreads.filter((s) => !s.wordless && (s.text ?? "").trim()).length;
     const recut = splitStoryIntoPages(story, { wordsPerPage, pages: piecesFor(current.doc) ?? (texts || undefined), ties, turns, locale });
-    if (recut.length > 0) {
+    const kept = keptBy(recut);
+    if (recut.length > 0 && mayStart(RECUT_MAY_START_MS, cutMs(recut, kept))) {
       try {
-        const raw = await callModel({ fixedPages: recut, temperature: 0.2 });
-        const cutPlan = read(withFixedTexts(raw, recut));
+        const cutPlan = read(await planCut(recut, kept, inBudget()));
         // A re-cut that costs the plan anything else is not taken.
         if (!hasTextProblem(cutPlan.check) && cutPlan.check.score <= current.check.score) current = cutPlan;
         else
@@ -639,11 +761,11 @@ export async function generateScreenplay(
   if (input.review && !edit && Date.now() - startedAt < REVIEW_MAY_START_MS) {
     try {
       const found = await reviewPlan(current.doc);
-      if (found.length > 0 && Date.now() - startedAt < REVIEW_FIX_MAY_START_MS) {
+      if (found.length > 0 && mayStart(REVIEW_FIX_MAY_START_MS)) {
         const instruction = `Fix only these pictures, and change nothing else: every page's words stay exactly as they are, and so does every other page.\n${found
           .map((issue) => `- Page ${issue.page}: ${issue.problem} ${issue.fix}`)
           .join("\n")}`;
-        const fixed = read(await callModel({ edit: instruction, previous: current.doc, temperature: 0.2 }));
+        const fixed = read(await callModel({ edit: instruction, previous: current.doc, temperature: 0.2, signal: inBudget() }));
         // A fix that costs the plan anything else is not taken.
         if (fixed.check.score <= current.check.score) current = fixed;
         else console.warn("[screenplay] the review's fix made the plan worse; kept the first plan");
@@ -666,6 +788,28 @@ export async function generateScreenplay(
   return fixPagination(fitSpreadsToPages(current.doc).doc);
 }
 
+/** A page with its words and nothing else, for when the model returned too few. */
+function blankSpread(text: string): RawSpread {
+  return { kind: "single", text, illustration: "", layoutNote: "", continuity: "", wardrobe: [], wordless: false, anchors: [], offstage: [], hints: [], shot: "medium", angle: "eye", adds: "", sideStep: "" };
+}
+
+/**
+ * For each page of a new cut, the planned page whose words are exactly the
+ * same (spaces aside), each planned page used once and in order; null where
+ * the words moved. Exported for scripts/screenplay-invariants.ts.
+ */
+export function keptPages<S extends { text: string; wordless: boolean }>(planned: S[], recut: string[]): (S | null)[] {
+  const norm = (text: string) => text.replace(/\s+/g, " ").trim();
+  const pool = planned.filter((s) => !s.wordless && s.text.trim());
+  let from = 0;
+  return recut.map((text) => {
+    const at = pool.findIndex((s, j) => j >= from && norm(s.text) === norm(text));
+    if (at < 0) return null;
+    from = at + 1;
+    return pool[at];
+  });
+}
+
 /** The model's plan with each page's text replaced by the one cut in code. */
 function withFixedTexts(raw: RawScreenplay, pages: string[]): RawScreenplay {
   const last = raw.spreads[raw.spreads.length - 1];
@@ -673,7 +817,7 @@ function withFixedTexts(raw: RawScreenplay, pages: string[]): RawScreenplay {
     const own = raw.spreads[i] ?? last;
     return own
       ? { ...own, text, wordless: false }
-      : { kind: "single" as const, text, illustration: "", layoutNote: "", continuity: "", wardrobe: [], wordless: false, anchors: [], offstage: [], hints: [], shot: "medium" as const, angle: "eye" as const, adds: "", sideStep: "" };
+      : blankSpread(text);
   });
   return { ...raw, spreads };
 }
