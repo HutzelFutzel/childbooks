@@ -13,6 +13,7 @@
 import { NextResponse } from "next/server";
 import { backendBase, backendUrl } from "@/platform/backend";
 import { forwardedVisitorHeaders } from "@/platform/visitorHeaders";
+import { publicOrigin } from "@/platform/publicOrigin";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -22,7 +23,8 @@ export async function GET(req: Request, ctx: { params: Promise<{ slug: string }>
 }
 
 async function resolve(req: Request, ctx: { params: Promise<{ slug: string }> }): Promise<URL> {
-  const home = new URL("/", req.url);
+  const origin = publicOrigin(req);
+  const home = new URL("/", origin);
   try {
     const { slug } = await ctx.params;
     if (!slug) return home;
@@ -34,7 +36,7 @@ async function resolve(req: Request, ctx: { params: Promise<{ slug: string }> })
     });
     const location = upstream.headers.get("location");
     if (!location) return home;
-    return onOurOrigin(location, req.url);
+    return onOurOrigin(location, origin);
   } catch {
     // A dead hop lands on the homepage, never an error page.
     return home;
@@ -53,9 +55,8 @@ function uncached(target: URL): NextResponse {
  * absolutize against) is pinned back onto it. A link can never send a visitor
  * to another domain.
  */
-function onOurOrigin(location: string, requestUrl: string): URL {
-  const origin = new URL(requestUrl).origin;
-  const target = new URL(location, requestUrl);
+function onOurOrigin(location: string, origin: string): URL {
+  const target = new URL(location, origin);
   if (target.origin === origin) return target;
   try {
     if (target.host !== new URL(backendBase()).host) return new URL("/", origin);

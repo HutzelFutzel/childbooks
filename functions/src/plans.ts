@@ -48,6 +48,11 @@ const PUBLIC_DOC = "appConfig/plans";
 const CACHE_TTL_MS = 30_000;
 let cache: { value: PlansConfig; at: number } | null = null;
 
+/** Drop the cached config so the next read sees Firestore (used after a develop pull). */
+export function forgetPlansCache(): void {
+  cache = null;
+}
+
 const ZERO_DECIMAL = new Set(["JPY", "KRW", "VND", "CLP", "ISK"]);
 function toMinor(amount: number, currency: string): number {
   const factor = ZERO_DECIMAL.has(currency.toUpperCase()) ? 1 : 100;
