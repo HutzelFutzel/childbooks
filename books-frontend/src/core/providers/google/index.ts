@@ -310,6 +310,8 @@ export const googleImageProvider: ImageProvider = {
       } else if (ref.role === "scale") {
         label =
           "SIZE CHART — these characters are drawn side by side on one ground line at their correct heights relative to each other. Copy ONLY those proportions; ignore its poses, spacing, blank background and flat arrangement:";
+      } else if (ref.role === "placePage") {
+        label = `ANOTHER PAGE of this book in ${ref.label ?? "the same place"} — copy ONLY the place: what stands there, on which side, and how it looks. Do NOT copy its characters, poses, action, framing or empty space:`;
       } else if (ref.role === "relation") {
         label = `Context reference — this is ${ref.label ?? "a related subject"}, mentioned in the instructions. Match it where the instruction relates this subject to it (e.g. shared traits, or an item that appears in the scene):`;
       } else if (ref.role === "likeness") {

@@ -132,11 +132,19 @@ const PLACE: AnchorSheetSpec = {
   rows: 2,
   bodyCell: 0,
   size: ANCHOR_SHEET_SIZE,
+  // One fixed view per cell, all from the side the place's layout is written
+  // from, in the order of SET_VIEWS, so a page can ask for the one it needs. A
+  // free "reverse angle" or an exterior made the model invent a side the story
+  // never had (a fireplace behind the armchair on one page, a window on the
+  // next), and asked to turn to a side wall it drew the main view again: the
+  // closer cells look the same way, so they come out right, and they are what
+  // a close shot needs. It holds for any place, a room, a garden or a beach.
+  setViews: true,
   views: [
-    "a wide establishing view of the whole space",
-    "the reverse angle, looking back across the same space from the opposite side",
-    "a closer view of the most important corner or detail of the space",
-    "the entrance or exterior approach that most clearly identifies the same place",
+    "THE MAIN VIEW: the whole place, wide, everything across it in the left-to-right order its layout gives",
+    "CLOSER, LEFT: the same view, nearer to the left part of the place, the same things in the same order, only larger",
+    "CLOSER, RIGHT: the same view, nearer to the right part of the place, the same things in the same order, only larger",
+    "FROM ABOVE: a bird's-eye plan of the whole place, the far side of the main view at the top, showing where everything stands",
   ],
 };
 
@@ -173,6 +181,7 @@ export function layoutOf(spec: AnchorSheetSpec): AnchorSheetLayout {
     height: h,
     bodyCell: spec.bodyCell,
     ...(spec.headCell !== undefined ? { headCell: spec.headCell } : {}),
+    ...(spec.setViews ? { setViews: true } : {}),
   };
 }
 

@@ -18,6 +18,8 @@ import {
   screenplaySchema,
 } from "../books-frontend/src/core/pipeline/screenplay";
 import { toOpenAISchema } from "../books-frontend/src/core/providers/openai/schema";
+import { layoutOf, sheetSpecFor } from "../books-frontend/src/core/pipeline/anchorLayout";
+import { SET_VIEWS } from "../books-frontend/src/core/types";
 import {
   anchorsNamedOnPage,
   completeScreenplayCast,
@@ -50,7 +52,11 @@ import { resolveAudienceProfile } from "../books-frontend/src/core/config/audien
 import { createDefaultStoryBrief } from "../books-frontend/src/core/story/brief";
 import { storyForPages, readManuscript } from "../books-frontend/src/core/story/manuscriptShape";
 import { textFromParagraphs, wordParagraphs } from "../books-frontend/src/core/design";
-import { buildIllustrationPrompt, withoutSentencesNaming } from "../books-frontend/src/core/pipeline/illustration";
+import { buildIllustrationPrompt, placeLayoutText, withoutSentencesNaming } from "../books-frontend/src/core/pipeline/illustration";
+import { planLeadPages } from "../books-frontend/src/core/book/leadPages";
+import { sidesNote, swappedPairs } from "../books-frontend/src/core/pipeline/placeSides";
+import { createVersionTree } from "../books-frontend/src/core/versioning";
+import { artStyleKey } from "../books-frontend/src/core/prompts/style";
 import { linkAnchorsToCast } from "../books-frontend/src/core/pipeline/analysis";
 import { withCastListing } from "../books-frontend/src/core/book/pageCast";
 import { planPageLayout } from "../books-frontend/src/core/book/pageLayout";
@@ -973,6 +979,24 @@ async function runWithTies(
   check(!/Camera for this picture/.test(buildIllustrationPrompt({ spread: searching, config, referencedAnchors: [MOM] })), "A page with no planned camera is given one.");
   check(!/Camera for this picture/.test(buildIllustrationPrompt({ spread: shotPage, config, referencedAnchors: [MOM], hasCompositionRef: true })), "An edit that keeps a picture's composition is given a new camera.");
 
+  // The camera faces one side of a set, named only for a place whose sheet draws that side.
+  const room = { ...MOM, id: "room", name: "The Kitchen", type: "place" as const, description: "A yellow kitchen. Layout: from the main view, left to right: the stove, the table, the window." };
+  const facing = { ...shotPage, view: "right" as const };
+  const withView = buildIllustrationPrompt({ spread: facing, config, referencedAnchors: [MOM, room], setViewPlaces: [room] });
+  check(/In The Kitchen, draw the right part of its main view, nearer \(the CLOSER, RIGHT cell\)/.test(withView), "The page's view of its set doesn't reach the illustrator.");
+  check(/left to right: the stove, the table, the window\. A close or detail shot shows a part of that same row/.test(withView), "The place's left-to-right row doesn't reach the illustrator.");
+  check(placeLayoutText("A garden. LAYOUT: the gate, the tree.") === "the gate, the tree." && placeLayoutText("A garden with a tree.") === "", "A place's layout isn't read from its description.");
+  const oldRoom = { ...room, description: "A kitchen with a stove." };
+  const noRow = buildIllustrationPrompt({ spread: facing, config, referencedAnchors: [MOM, oldRoom], setViewPlaces: [oldRoom] });
+  check(/In The Kitchen, draw/.test(noRow) && !/left to right:/.test(noRow), "A place with no layout gets an empty row.");
+  check(/never mirror it or move its furniture/.test(withView), "A page with a place isn't told to keep its left and right.");
+  check(!/In The Kitchen, draw/.test(buildIllustrationPrompt({ spread: facing, config, referencedAnchors: [MOM, room] })), "A place whose sheet has no set views is asked for one.");
+  check(!/In The Kitchen, draw/.test(buildIllustrationPrompt({ spread: facing, config, referencedAnchors: [MOM, room], setViewPlaces: [room], hasCompositionRef: true })), "An edit is asked to turn the camera.");
+  const placeSpec = sheetSpecFor({ type: "place" });
+  check(placeSpec.views.length === SET_VIEWS.length && /MAIN VIEW/.test(placeSpec.views[0]!) && /CLOSER, LEFT/.test(placeSpec.views[1]!) && /CLOSER, RIGHT/.test(placeSpec.views[2]!) && /FROM ABOVE/.test(placeSpec.views[3]!), "A place sheet's cells aren't the set views, in order.");
+  check(!placeSpec.views.some((v) => /reverse|exterior|entrance/i.test(v)), "A place sheet still asks for a view its layout doesn't have.");
+  check(layoutOf(placeSpec).setViews === true && layoutOf(sheetSpecFor({ type: "object" })).setViews === undefined, "Only a place sheet records the set views.");
+
   // The side story reaches the illustrator with its one look, only where the page has a step of it.
   const sideLook = "a tiny grey mouse with a red scarf";
   const withSide = buildIllustrationPrompt({ spread: { ...shotPage, sideStep: "the mouse peeks out of a slipper" }, config, referencedAnchors: [MOM], sideLook });
@@ -1031,6 +1055,60 @@ async function runWithTies(
   check(twice[0] !== null && twice[1] !== null && twice[0] !== twice[1] && twice[2] === null, "One planned page was kept for two pages.");
   const order = keptPages([page("A."), page("B.")], ["B.", "A."]);
   check(order[0]?.illustration === "B." && order[1] === null, "Kept pages were taken out of order.");
+}
+
+{
+  // Lead pages: one page per place is drawn first, and the place's other pages take it as a reference.
+  const config = createDefaultConfig();
+  const sheet = (setViews: boolean) =>
+    createVersionTree({ blobId: "sheet", mimeType: "image/png", layout: { columns: 2, rows: 2, width: 1536, height: 1024, bodyCell: 0, ...(setViews ? { setViews: true } : {}) } } as never, { id: "sheet-1" });
+  const place = (id: string, setViews = true) =>
+    ({ id, name: id, type: "place", description: "", versions: sheet(setViews) }) as unknown as Anchor;
+  const page = (id: string, at: string, extra: object = {}) =>
+    ({ id, kind: "single", text: "Words.", illustration: "A picture.", layoutNote: "", anchorIds: [at], ...extra });
+  const book = (anchors: Anchor[], spreads: object[], illustrations: object = {}) =>
+    ({ id: "p", title: "", config, anchors, screenplay: createVersionTree({ notes: "", spreads } as never), illustrations }) as unknown as Project;
+  const wide = { shot: { size: "wide", angle: "eye" } };
+  const spreads = [
+    page("a", "room", { view: "left", ...wide }),
+    page("b", "room", { view: "main", ...wide }),
+    page("c", "room", { view: "right", ...wide }),
+    page("d", "yard", { view: "main", ...wide }),
+    page("e", "yard", { view: "left", ...wide }),
+  ];
+  const all = ["a", "b", "c", "d", "e"];
+  const two = [place("room"), place("yard")];
+  const plan = planLeadPages(book(two, spreads), all);
+  check(plan.get("a")?.leadId === "b" && plan.get("c")?.leadId === "b" && !plan.has("b"), "The page that shows a place best doesn't lead it.");
+  check(plan.get("e")?.leadId === "d" && !plan.has("d"), "A second place doesn't get its own lead.");
+  const nearer = spreads.map((s) => (s.id === "a" ? { ...s, shot: { size: "close", angle: "eye" } } : s.id === "c" ? { ...s, shot: { size: "medium", angle: "eye" } } : s));
+  check([...planLeadPages(book(two, nearer), all).keys()].join() === "e", "A close or medium page is sent a lead, whose framing it would copy.");
+  check([...plan.values()].every((l) => l.waits && !plan.has(l.leadId)), "A lead waits for another page.");
+  check(planLeadPages(book([place("room", false)], spreads.slice(0, 3)), all).size === 0, "A book made before the set views is drawn differently.");
+  check(planLeadPages(book([place("room", false)], spreads.slice(0, 3)), all, new Set(["room"])).get("a")?.leadId === "b", "A sheet drawn in the same run doesn't give its pages a lead.");
+
+  const drawn = (versionId: string, key = artStyleKey(config.artStyle)) =>
+    ({ c: createVersionTree({ blobId: "c", mimeType: "image/png", references: [{ anchorId: "room", versionId }], artStyleKey: key } as never) });
+  const standing = planLeadPages(book(two, spreads, drawn("sheet-1")), ["a"]).get("a");
+  check(standing?.leadId === "c" && standing.waits === false, "A page already drawn in the place doesn't lead, or is waited for.");
+  check(!planLeadPages(book(two, spreads, drawn("old-sheet")), ["a"]).has("a"), "A page drawn from an older sheet leads.");
+  check(!planLeadPages(book(two, spreads, drawn("sheet-1", "another look")), ["a"]).has("a"), "A page in another art style leads.");
+  check(!planLeadPages(book(two, spreads, drawn("sheet-1")), ["a"], new Set(["room"])).has("a"), "A page from before the sheet's redraw leads.");
+  check(planLeadPages(book(two, spreads, drawn("sheet-1")), all).get("c")?.leadId === "b", "A page that is itself redrawn leads with its old picture.");
+
+  // The side check.
+  const t = (name: string, reference: number | null, onPage: number | null) => ({ name, reference, page: onPage });
+  check(swappedPairs([t("armchair", 0.4, 0.4), t("window", 0.8, 0.15)]).map((x) => `${x.left}<${x.right}`).join() === "armchair<window", "A window that changed sides isn't found.");
+  check(swappedPairs([t("armchair", 0.355, 0.263), t("window", 0.64, 0.205)]).length === 1, "A mirrored page whose things overlap isn't found.");
+  check(swappedPairs([t("armchair", 0.2, 0.5), t("window", 0.6, 0.9)]).length === 0, "A closer view of a place counts as turned around.");
+  check(swappedPairs([t("armchair", 0.5, 0.5), t("window", 0.55, 0.3)]).length === 0, "Two things in front of each other count as turned around.");
+  check(swappedPairs([t("armchair", 0.2, null), t("window", 0.6, 0.1)]).length === 0, "A thing the page doesn't show counts as turned around.");
+  check(/In the room, the armchair stands to the LEFT of the window/.test(sidesNote("the room", [{ left: "armchair", right: "window" }])), "The redraw isn't told which side things belong on.");
+
+  const spread = { ...page("a", "room"), view: "main" as const } as never;
+  const withLead = buildIllustrationPrompt({ spread, config, referencedAnchors: [two[0]!], placePageNames: ["room"] });
+  check(/\(1\) room, \(2\) another page of this book in room/.test(withLead) && /Do NOT copy its characters/.test(withLead), "The lead page isn't explained to the illustrator.");
+  check(!/another page of this book/.test(buildIllustrationPrompt({ spread, config, referencedAnchors: [two[0]!] })), "A page without a lead is told about one.");
 }
 
 console.log(`Screenplay invariants passed (${passed} checks).`);
