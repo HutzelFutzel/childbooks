@@ -24,7 +24,7 @@ import { renderSinglePrompt } from "../prompts/render";
 import { visualDescription } from "../book/anchorDescription";
 import { namesOf, restatesLook, withoutLookAsides } from "../book/pictureLook";
 import { withoutStyleAsides } from "../book/styleRequest";
-import type { Anchor, BookConfig, PictureShot, ScreenplaySpread, ShotAngle, ShotSize } from "../types";
+import type { Anchor, BookConfig, PictureShot, ScreenplaySpread, SetView, ShotAngle, ShotSize } from "../types";
 import { layoutPromptFacts, type LayoutPlan } from "../book/layouts";
 import { describeSubjectInset } from "../book/subjectInset";
 import { relativeHeightsText } from "../book/anchorScale";
@@ -124,6 +124,8 @@ export interface BuildIllustrationPromptInput {
   hasStyleRef?: boolean;
   /** A relative-size chart was prepended to the references. */
   hasScaleChart?: boolean;
+  /** Places another page of the book is sent along for, as a reference for the place alone. */
+  placePageNames?: string[];
   /**
    * Whether the current page illustration is appended as the FINAL reference
    * image (used for edits, to preserve composition).
@@ -185,6 +187,8 @@ export interface BuildIllustrationPromptInput {
   artDirection?: string;
   /** How the book's side story always looks; drawn only where the page has a side step. */
   sideLook?: string;
+  /** The page's places whose sheet has the fixed set views, so the page's `view` can name a cell. */
+  setViewPlaces?: Anchor[];
 }
 
 /** Enough of a page's words to tell what happens, not a second story in the prompt. */
@@ -221,6 +225,20 @@ const SHOT_ANGLE_WORDS: Record<ShotAngle, string> = {
   high: "from above, looking down",
 };
 
+const SET_VIEW_WORDS: Record<SetView, string> = {
+  main: "the whole place from its main view (the MAIN VIEW cell)",
+  left: "the left part of its main view, nearer (the CLOSER, LEFT cell)",
+  right: "the right part of its main view, nearer (the CLOSER, RIGHT cell)",
+  above: "the whole place from above (the FROM ABOVE cell)",
+};
+
+/** The layout at the end of a place's description ("Layout: …"), or "" when it has none. */
+export function placeLayoutText(description: string): string {
+  const at = description.search(/\blayout\s*:/i);
+  if (at < 0) return "";
+  return description.slice(at).replace(/^layout\s*:\s*/i, "").replace(/^from the main view,?\s*(left to right:?)?\s*/i, "").trim();
+}
+
 /** The camera the plan chose for a page, in words for the illustrator. */
 export function cameraLine(shot: PictureShot | undefined): string {
   if (!shot || !(shot.size in SHOT_SIZE_WORDS) || !(shot.angle in SHOT_ANGLE_WORDS)) return "";
@@ -241,6 +259,7 @@ export function buildIllustrationPrompt(input: BuildIllustrationPromptInput): st
     embeddedPairs = [],
     hasStyleRef = false,
     hasScaleChart = false,
+    placePageNames = [],
     hasCompositionRef = false,
     maskMode = false,
     restyle = false,
@@ -260,6 +279,7 @@ export function buildIllustrationPrompt(input: BuildIllustrationPromptInput): st
     calmRetry = false,
     artDirection,
     sideLook,
+    setViewPlaces = [],
   } = input;
   const styleText = resolveArtStyleText(config.artStyle, prompts);
   // The look belongs to the book: a page can change what is drawn, never how. Whatever asks for
@@ -360,6 +380,9 @@ export function buildIllustrationPrompt(input: BuildIllustrationPromptInput): st
     );
   }
   legendNames.push(...referencedAnchors.map((a) => a.name));
+  if (placePageNames.length > 0) {
+    legendNames.push(`another page of this book in ${placePageNames.join(" and ")} (match the place only, not its characters, poses or framing)`);
+  }
   if (hasCompositionRef) {
     legendNames.push(maskMode ? "the page being edited" : "the current page of this book");
   }
@@ -409,6 +432,8 @@ export function buildIllustrationPrompt(input: BuildIllustrationPromptInput): st
   const offstage = !isCover && (spread.offstageIds ?? []).length > 0;
   // Only a fresh page is staged anew; an edit keeps the camera of the picture it edits.
   const camera = freshPage ? cameraLine(spread.shot) : "";
+  // Which side of the set the camera faces, only where the sheet draws that side.
+  const setViewNames = freshPage && spread.view ? setViewPlaces.map((a) => a.name).filter(Boolean) : [];
   // The side story shows only on a fresh page that has a step of it, never on a cover.
   const sideLookText = freshPage ? clip(unnamed(sideLook ?? "").trim(), 200) : "";
   const sideStep = sideLookText ? clip(unnamed(spread.sideStep ?? ""), 200) : "";
@@ -463,6 +488,10 @@ export function buildIllustrationPrompt(input: BuildIllustrationPromptInput): st
       removedList: removedAnchors.map((a) => a.name).join(", "),
       layoutNote: pageNote,
       cameraLine: camera,
+      setViewPlaces: setViewNames.join(" and "),
+      setViewWords: spread.view ? SET_VIEW_WORDS[spread.view] : "",
+      setLayout: clip(setViewPlaces.map((a) => placeLayoutText(a.description)).filter(Boolean).join(" "), 600),
+      placePageNames: placePageNames.join(" and "),
       sideLook: sideLookText,
       sideStep,
       calmRegions: facts?.calmRegions ?? "",
@@ -510,6 +539,9 @@ export function buildIllustrationPrompt(input: BuildIllustrationPromptInput): st
       // "no text" clauses and instead instruct the model to render typography.
       hasLayoutNote: Boolean(pageNote) && !bakeTextActive,
       hasCamera: Boolean(camera),
+      hasSetView: setViewNames.length > 0,
+      hasSetLayout: setViewNames.length > 0 && setViewPlaces.some((a) => placeLayoutText(a.description)),
+      hasPlacePage: placePageNames.length > 0,
       hasSideStep: Boolean(sideStep),
       layoutGeneric: !facts && !pageNote && !bakeTextActive,
       // Keep a calm band for overlay text (full-bleed art), or compose the art

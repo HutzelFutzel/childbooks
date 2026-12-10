@@ -105,6 +105,8 @@ export interface ReferenceImage {
    *     texture should be copied, never its subjects, layout or composition.
    *   - "scale": a size chart of several characters on one ground line — only
    *     their relative heights should be copied, never their poses or spacing.
+   *   - "placePage": another page of the book in the same place. Only the place
+   *     (what stands where) should be copied, never its characters or framing.
    *   - "restyleBase": the image being re-rendered in a new art style. Its
    *     CONTENT must be reproduced exactly (subjects, layout, poses, framing);
    *     only the rendering technique changes. Never "match this exactly", which
@@ -118,6 +120,7 @@ export interface ReferenceImage {
     | "relation"
     | "style"
     | "scale"
+    | "placePage"
     | "restyleBase";
 }
 

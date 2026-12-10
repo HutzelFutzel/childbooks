@@ -849,6 +849,12 @@ export interface AnchorSheetLayout {
    * profile for a quadruped or fish. Used for the height lineup.
    */
   bodyCell: number;
+  /**
+   * A place sheet drawn from its layout, one fixed view per cell in the order of
+   * {@link SET_VIEWS}: so a page can ask for the view its camera faces. Sheets
+   * from before it had free views (a "reverse angle", the exterior) and lack it.
+   */
+  setViews?: boolean;
 }
 
 /** Records which reference (anchor) version was used to render an illustration. */
@@ -1081,6 +1087,14 @@ export interface StoryAnalysis {
 /** One unit of the book: a single page or a double-page spread. */
 export type SpreadKind = "single" | "spread";
 
+/**
+ * Which part of a place the camera shows, as its reference sheet draws it: the
+ * whole place from its main view, the left or right part of that view nearer,
+ * or the whole place from above. Every view looks the way the main view does.
+ */
+export const SET_VIEWS = ["main", "left", "right", "above"] as const;
+export type SetView = (typeof SET_VIEWS)[number];
+
 /** How much of the scene a picture takes in: the whole place, whole figures, a face, one small thing. */
 export const SHOT_SIZES = ["wide", "medium", "close", "detail"] as const;
 export type ShotSize = (typeof SHOT_SIZES)[number];
@@ -1131,6 +1145,8 @@ export interface ScreenplaySpread {
    * a detail to find). Planning only: the brief already carries it.
    */
   adds?: string;
+  /** Which part of the page's place the camera shows, as its reference sheet draws it. */
+  view?: SetView;
   /** What the book's side story does in this picture; absent where it does not show. */
   sideStep?: string;
   /**

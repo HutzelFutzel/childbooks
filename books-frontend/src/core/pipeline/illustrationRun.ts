@@ -47,6 +47,7 @@ import {
   buildAnchorSwapPrompt,
   buildCoverContinuationPrompt,
   buildIllustrationPrompt,
+  placeLayoutText,
   buildModifySubjectPrompt,
   buildRemoveRegionPrompt,
   chooseImageSize,
@@ -104,6 +105,7 @@ import {
   type LetteringVerdict,
 } from "./coverLettering";
 import { heightFractions } from "../book/anchorScale";
+import { readPlaceSides, sidesNote, swappedPairs, type PlacedThing } from "./placeSides";
 import { asCastSays } from "../book/anchorBeing";
 import { cellBox } from "./anchorLayout";
 import { anchorSignature, currentAnchorImage, currentReferenceUses } from "./provenance";
@@ -300,6 +302,11 @@ export interface IllustrationRunOptions {
    * from every sheet on it, keeping the scene. Skips edit-intent resolution.
    */
   wholePage?: boolean;
+  /**
+   * Another page in the same place, sent along so this one draws the place the
+   * same way round (`book/leadPages`). Only used on a page drawn from scratch.
+   */
+  placeFrom?: string;
   signal?: AbortSignal;
   /**
    * When the host will stop this render (epoch ms): the worker's own limit for
@@ -2137,9 +2144,26 @@ async function renderPage(
   const selectedScaleReference =
     scaleReference && remainingAfterSubjects > 0 ? scaleReference : undefined;
   hasScaleChart = Boolean(selectedScaleReference);
+  // A page drawn from scratch in a place with a fixed layout takes the place
+  // from a page already drawn there, when there is a free slot for it.
+  const heldPlaces =
+    !compositionReference && !maskMode && !restyle && !isCoverSpread(spread)
+      ? referencedAnchors.filter((a) => a.type === "place" && currentAnchorImage(a)?.layout?.setViews)
+      : [];
+  let placePage: ReferenceImage | undefined;
+  const leadTree = options.placeFrom && options.placeFrom !== spread.id ? project.illustrations?.[options.placeFrom] : undefined;
+  const lead = leadTree?.nodes[leadTree.cursorId]?.content;
+  if (lead && heldPlaces.length > 0 && remainingAfterSubjects - (selectedScaleReference ? 1 : 0) > 0) {
+    const raw = await env.loadBlob(lead.blobId).catch(() => null);
+    if (raw) {
+      const payload = await asRefPayload(env, raw);
+      placePage = { base64: payload.base64, mimeType: payload.mimeType, label: heldPlaces[0]!.name, role: "placePage" };
+    }
+  }
   const finalReferences: ReferenceImage[] = [
     ...(selectedScaleReference ? [selectedScaleReference] : []),
     ...selectedSubjectReferences,
+    ...(placePage ? [placePage] : []),
     ...(compositionReference ? [compositionReference] : []),
   ];
   references.splice(0, references.length, ...finalReferences);
@@ -2215,6 +2239,7 @@ async function renderPage(
     offstageAnchors: (spread.offstageIds ?? []).flatMap((id) => (project.anchors ?? []).filter((a) => a.id === id)),
     hasStyleRef,
     hasScaleChart,
+    placePageNames: placePage ? [heldPlaces[0]!.name] : [],
     hasCompositionRef: hasSubmittedComposition,
     maskMode: submittedMaskMode,
     restyle,
@@ -2239,6 +2264,8 @@ async function renderPage(
     calmRetry: calm?.retry ?? false,
     artDirection: bookArtDirection(project),
     sideLook: bookSideLook(project),
+    // Only a place whose sheet draws the fixed set views can be asked for one.
+    setViewPlaces: referencedAnchors.filter((a) => a.type === "place" && currentAnchorImage(a)?.layout?.setViews),
   }), letteringProblems);
 
   const runStep = env.runStep ?? (<T>(_s: string, fn: () => Promise<T>) => fn());
@@ -2325,6 +2352,47 @@ async function renderPage(
         }
       }
       cutoutLost = !cutout;
+    }
+  }
+
+  // A place must not come out the wrong way round. Compare the page with its
+  // lead (or, for the lead itself, with the place's sheet); when things changed
+  // sides, draw it once more (ours to pay) and keep the better of the two.
+  const heldPlace = generation.applied.background === "transparent" || spread.view === "above" ? undefined : heldPlaces[0];
+  const sidesReference = heldPlace
+    ? (placePage ?? references.find((r) => r.role === "subject" && r.label === heldPlace.name))
+    : undefined;
+  const sidesReader = heldPlace && sidesReference ? placeSidesReader(env, options.signal) : null;
+  if (heldPlace && sidesReference && sidesReader) {
+    const swapped = async (image: { base64: string; mimeType: string }) => {
+      const things = await sidesReader({
+        place: heldPlace.name,
+        layout: placeLayoutText(heldPlace.description),
+        reference: sidesReference,
+        isSheet: sidesReference.role !== "placePage",
+        page: image,
+      });
+      return things ? swappedPairs(things) : [];
+    };
+    const wrong = await swapped(result);
+    const fitsDeadline =
+      !options.signal?.aborted && Date.now() - startedAt + lastDrawMs * 1.2 < LETTERING_DEADLINE_MS;
+    if (wrong.length > 0) {
+      console.warn("[illustration] a place came out the wrong way round", spread.id, JSON.stringify(wrong), fitsDeadline ? "redrawing" : "no time to redraw");
+    }
+    if (wrong.length > 0 && fitsDeadline) {
+      try {
+        const retryPrompt = `${promptFor(false)}\n\n${sidesNote(heldPlace.name, wrong)}`;
+        const again = await runStep("sidesRetry", () => timedImage(retryPrompt, false));
+        const still = await swapped(again);
+        if (still.length < wrong.length) {
+          prompt = retryPrompt;
+          result = again;
+        }
+        console.warn("[illustration] side check after the redraw", spread.id, JSON.stringify(still));
+      } catch (error) {
+        if (options.signal?.aborted) throw error;
+      }
     }
   }
 
@@ -2444,7 +2512,8 @@ async function renderPage(
       ? tree?.nodes[sourceNodeId ?? ""]?.content.sceneSignature
       : sceneSignatureOf(spread.illustration),
     generation: recordedGeneration,
-    inputReferenceCount: submittedReferences?.length ?? 0,
+    // The lead page is ours to add and is not in the quote's count (`referencePlan`).
+    inputReferenceCount: (submittedReferences?.length ?? 0) - (placePage && submittedReferences ? 1 : 0),
     outputSize,
     render: buildRenderRecord({
       artStyle: project.config.artStyle,
@@ -2735,6 +2804,34 @@ export async function drawCoverLettering(args: {
 }
 
 /** The lettering check's reader for this host: the binding vision model, metered as "lettering". */
+function placeSidesReader(
+  env: PipelineEnv,
+  signal?: AbortSignal,
+):
+  | ((input: {
+      place: string;
+      layout: string;
+      reference: { base64: string; mimeType: string };
+      isSheet: boolean;
+      page: { base64: string; mimeType: string };
+    }) => Promise<PlacedThing[] | null>)
+  | null {
+  const model = env.models.bindingModel ?? env.models.textModel;
+  let apiKey: string;
+  try {
+    apiKey = env.apiKeyFor(model.provider);
+  } catch {
+    return null;
+  }
+  const runStep = env.runStep ?? (<T>(_s: string, fn: () => Promise<T>) => fn());
+  return async (input) => {
+    const page = await asRefPayload(env, input.page);
+    return runStep("placeSides", () =>
+      readPlaceSides({ ...input, page, creds: { apiKey }, model: model.id, providerId: model.provider, prompts: env.prompts, signal }),
+    );
+  };
+}
+
 function letteringReader(
   env: PipelineEnv,
   signal?: AbortSignal,

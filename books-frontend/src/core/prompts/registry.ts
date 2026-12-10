@@ -403,6 +403,11 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
         "oneScene",
         "Do not extract clothing or carried signature items (fold yellow boots into Mila's description), one-scene props (a picnic blanket, a snack, a bandage, a scar), or a location that appears only once (a mud patch, then grass, then an oak tree). A place the story comes back to, such as a hospital room, is a place and must be kept. Those one-scene details belong in page briefs, not reference sheets.",
       ),
+      // A new block, so a template an admin has already saved gains it too.
+      blk(
+        "placeLayout",
+        "PLACES ARE SETS: a PLACE is a set that every page is drawn in, indoors or out (a room, a garden, a beach, a forest clearing, the deck of a boat). Its description first gives its full look as for any subject (the colours, materials and light, and the shape and colour of each thing in it), then ends with \"Layout:\" and the place as seen from its MAIN VIEW, the way it is usually seen: what stands across it from left to right, and what is in front or behind when the story goes there (for example: Layout: from the main view, left to right: the green armchair with the wicker basket on the floor beside it, a small side table with a lamp, the tall window with yellow curtains, the white door to the hall.). Name each thing the story uses in this place, even if only on some pages (the basket a cat might hide in), and what such a place plainly needs; never a thing that belongs to one moment (a cup of tea, a toy left out). The layout never changes from page to page.",
+      ),
       blk(
         "ageSeparation",
         'AGE HAS ONE VISUAL FIELD: for every character, set "ageYears" to the best age to draw and set "ageBasis" to "stated", "inferred", or "suggested". Preserve an age stated in the story or cast. Otherwise infer from words such as toddler, older sister, parent or grandfather. If the story is silent, make a sensible visual-age suggestion consistent with the character role and target audience. Never put a numeric age, "years old", "year-old", or "aged N" in "description"; that field is only visible appearance.',
@@ -475,6 +480,11 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
       blk(
         "ageSeparation",
         'When "{{type}}" is a character, do not include a numeric age, "years old", "year-old", or "aged N". Age is stored separately from the visual description.',
+      ),
+      // A new block, so a template an admin has already saved gains it too.
+      blk(
+        "placeLayout",
+        "When \"{{type}}\" is a place, write its look in 1-3 sentences, then its layout: a PLACE is a set that every page is drawn in, indoors or out (a room, a garden, a beach, a forest clearing, the deck of a boat). Its description first gives its full look as for any subject (the colours, materials and light, and the shape and colour of each thing in it), then ends with \"Layout:\" and the place as seen from its MAIN VIEW, the way it is usually seen: what stands across it from left to right, and what is in front or behind when the story goes there (for example: Layout: from the main view, left to right: the green armchair with the wicker basket on the floor beside it, a small side table with a lamp, the tall window with yellow curtains, the white door to the hall.). Name each thing the story uses in this place, even if only on some pages (the basket a cat might hide in), and what such a place plainly needs; never a thing that belongs to one moment (a cup of tea, a toy left out). The layout never changes from page to page.",
       ),
       blk(
         "distinctWardrobe",
@@ -582,6 +592,10 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
       blk(
         "camera",
         "CAMERA: plan the pictures as a sequence, the way a picture-book artist storyboards a book. For every page choose 'shot': wide (the whole place, the characters small in it: to open a new place, show a journey, or give the high point its size), medium (whole figures and what they do: most action), close (a face or hands, where a feeling shows: worry, a giggle, a hug) or detail (one small thing up close: a clue, a found object, a hand reaching). Choose 'angle': eye (a small child's eye height, the usual one), low (looking up: someone or something big, brave or towering) or high (looking down: someone small, lost or alone, or a map of a place). Let each choice come from what the page is about, never from the page before; open a new place wide, come close when a feeling matters, never give three pages in a row the same shot, and give the high point the widest or the boldest one. The youngest readers (under three) need one clear subject they can point at: give them mostly medium and close shots at eye height. Write the layout note to match the shot.",
+      ),
+      blk(
+        "setView",
+        "WHERE THE CAMERA LOOKS: a place in the ANCHORS list is a set; its description ends with its layout, what stands where from left to right as seen from its main view. For every page choose 'view': main (the whole place as its layout describes it), left (nearer to the left part of that view), right (nearer to the right part), or above (looking down on the whole place). Choose the part where the page's action happens: if the layout puts the armchair on the left and the page is about the armchair, the view is left. Keep the same view while the action stays in one spot. A page in no listed place uses main; on a page with two listed places, choose for the one the action is in.",
       ),
       blk(
         "adds",
@@ -841,6 +855,28 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
         "ask",
         'The cover was meant to carry exactly these lines:\n{{expected}}\n\nFor each of "title", "subtitle" and "author", return {"found", "text", "x", "y", "width", "height"}: "text" is what is ACTUALLY painted for that line (join a line broken over several rows with spaces), and the box is the tightest rectangle around all of it. Set "found": false when that line is not on the cover. A line marked NONE must come back "found": false; if a name, a "by …" credit or a tagline is painted there anyway, report it as that line with "found": true and its text. Put any other writing you can see — stray letters, labels, signatures, gibberish — in "other" as a list of strings (empty when there is none). Return {"title": {...}, "subtitle": {...}, "author": {...}, "other": [...]}.',
       ),
+    ],
+  },
+
+  // core/pipeline/placeSides.ts → readPlaceSides (a page's place against its reference)
+  "bindingPass/placeSides": {
+    system: [
+      blk(
+        "role",
+        "You are a precise vision system for children's-book illustrations. You report where things stand in two pictures of the same place, exactly as each picture shows it, even when the two disagree. Reply with JSON only.",
+      ),
+    ],
+    user: [
+      blk(
+        "ask",
+        'Both pictures show {{place}}. List the things that are fixed in it and can be seen in both pictures: windows, doors, large furniture, big trees, rocks, buildings. Leave out people, animals, pictures on the wall, and anything someone could carry or push aside. For each, give "reference", the horizontal centre of it in the FIRST picture, and "page", the same in the SECOND picture: 0 is the left edge of that picture, 1 its right edge. Use null where you cannot tell. Return {"things": [{"name", "reference", "page"}, ...]}.',
+      ),
+      blk(
+        "sheet",
+        "The FIRST picture is a sheet with four views in a grid. Look only at its TOP-LEFT view, and measure within that view: 0 is the left edge of that view, 1 its right edge.",
+        "isSheet",
+      ),
+      blk("layout", "For their names, what stands there: {{layout}}", "hasLayout"),
     ],
   },
 
@@ -1408,6 +1444,12 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
         'An object reference sheet of "{{anchorName}}", laid out as a strict grid of exactly {{cellCount}} equal cells ({{gridShape}}), read left to right then top to bottom, evenly spaced with generous white gutters between them. Draw exactly one view per cell — no more, no fewer — in exactly this order: {{viewList}}. Keep identical shape, proportions, materials, markings and colors across every cell; only the viewpoint changes. Draw every cell at the same scale, as if photographed from the same distance.',
         "isObject",
       ),
+      // A new block, so a template an admin has already saved gains it too.
+      blk(
+        "placeSet",
+        "This place is a SET with a fixed layout, given at the end of its description as seen from its main view, left to right. Every cell shows that same place from the same side: the two closer cells are the left and the right part of the main view seen nearer, never another side of the place, and everything keeps its left-to-right order in every cell. Never mirror it. Draw only what the description names: no toys, books, food, people or animals it does not list, and no wall, window, door, fireplace, tree or building it does not have.",
+        "isPlace",
+      ),
       blk(
         "gridRepair",
         "IMPORTANT CORRECTION: a previous attempt at this exact sheet drew {{actualPanelCount}} panels instead of the required {{cellCount}}. This is critical — this time draw EXACTLY {{cellCount}} panels, no more and no fewer, one per listed view, arranged in the grid described above.",
@@ -1677,6 +1719,27 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
       blk(
         "settings",
         "These places/objects must match their reference images EXACTLY — {{settingsList}}. Keep the same architecture, layout, furniture, props, materials, colors and SHAPE; only the camera angle or viewpoint may change. Do not redesign, rearrange, add or remove their elements unless this page's description explicitly says the setting changed. A name is a label only — do not draw a star-shaped balloon because an object is named Star Balloon.",
+        "hasSettings",
+      ),
+      // New blocks, so a template an admin has already saved gains them too.
+      blk(
+        "setView",
+        "In {{setViewPlaces}}, draw {{setViewWords}}, as the matching cell of its reference sheet shows it.",
+        "hasSetView",
+      ),
+      blk(
+        "setLayout",
+        "As seen from its main view, left to right: {{setLayout}} A close or detail shot shows a part of that same row, in the same order and on the same side: nothing changes place.",
+        "hasSetLayout",
+      ),
+      blk(
+        "placePage",
+        "One reference image is another page of this book set in {{placePageNames}}. Take only the place from it: what stands there, on which side, and how it looks. Do NOT copy its characters, their poses, its action, its framing or where its empty space is; this page has its own.",
+        "hasPlacePage",
+      ),
+      blk(
+        "setFraming",
+        "A place keeps its own left and right: never mirror it or move its furniture to make room for the words or the characters. To put the action where the composition needs it, move or turn the camera within the place instead.",
         "hasSettings",
       ),
       blk(
@@ -2462,7 +2525,7 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
           V(
             "keptPlan",
             "When a cut keeps most pages: the whole book, each page marked KEEP (with its picture) or WRITE.",
-            "Page 1 — KEEP (single)\nWords: Mia woke up.\nPicture: Mia stretching in bed.\n\nPage 2 — WRITE\nWords: The sun was out.",
+            "Page 1 — KEEP (single)\nWords: Mia woke up.\nPicture: Mia stretching in bed.\nView of the place: main\n\nPage 2 — WRITE\nWords: The sun was out.",
           ),
           V("writeCount", "When a cut keeps most pages: how many pages are written.", "1"),
           V("writePages", "When a cut keeps most pages: each page to write, its exact text, numbered as in the book.", "Page 2:\nThe sun was out."),
@@ -2573,6 +2636,17 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
           V("expected", "The lines the cover should carry, one per line.", '- title: "Lina and the Moon Boat"\n- author: "Mama & Papa"'),
         ],
         sampleFlags: {},
+      },
+      {
+        key: "bindingPass/placeSides",
+        label: "Place side check",
+        description:
+          "Reads where the fixed things of a place stand in a reference and in a freshly drawn page. A page that turned the place around is drawn once more.",
+        variables: [
+          V("place", "The place's name.", "Grandma's Living Room"),
+          V("layout", "What stands where in it, left to right.", "the armchair, the side table, the window."),
+        ],
+        sampleFlags: { isSheet: false, hasLayout: true },
       },
       {
         key: "bindingPass/portraitQuality",
@@ -3113,6 +3187,10 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
           ),
           V("charactersList", "Referenced characters with descriptions.", "Amanda (a curious girl)"),
           V("settingsList", "Referenced places/objects.", "the bedroom (a cozy attic room)"),
+          V("setViewPlaces", "The page's places whose sheets are drawn from their layout.", "Grandma's Living Room"),
+          V("setViewWords", "Which part of them the camera shows, as the page plan chose.", "the right part of its main view, nearer (the CLOSER, RIGHT cell)"),
+          V("placePageNames", "The places another page is sent along for.", "Grandma's Living Room"),
+          V("setLayout", "The layout at the end of the places' descriptions: what stands where, left to right, from the main view.", "the green armchair with the wicker basket beside it, a side table with a lamp, the tall window, the door to the hall."),
           V(
             "heightsList",
             "Relative sizes of the characters on this page.",
@@ -3187,6 +3265,9 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
           hasAgeVisual: true,
           hasCharacters: true,
           hasSettings: false,
+          hasSetView: false,
+          hasSetLayout: false,
+          hasPlacePage: false,
           hasHeights: true,
           hasDescribed: false,
           hasEmbedded: false,
