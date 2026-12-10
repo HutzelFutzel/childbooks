@@ -94,7 +94,9 @@ export function PageFocus({
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      // Escape belongs to an open dialog first (the shortcuts sheet, a confirmation): it closes that, not Edit.
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
       if (overlayOpen) onOverlay(false);
       else if (!(document.activeElement as HTMLElement | null)?.isContentEditable) onLeave();
     };

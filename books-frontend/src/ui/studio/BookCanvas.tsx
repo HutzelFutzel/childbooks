@@ -12,6 +12,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   BookText,
   Info,
+  Keyboard,
   MoreHorizontal,
   Redo2,
   RefreshCw,
@@ -43,6 +44,7 @@ import { elementPanelHasContent } from "./ElementPanel";
 import { AddElementMenu } from "./AddElementMenu";
 import { CanvasContextMenu } from "./CanvasContextMenu";
 import { EditHint } from "./EditHint";
+import { MOD as MOD_KEY, ShortcutsSheet } from "./ShortcutsSheet";
 import { EditPanel } from "./EditPanel";
 import { forgetPreviewBook, peekPreviewBook } from "./editEntry";
 import { PageFilmstrip } from "./PageFilmstrip";
@@ -63,8 +65,8 @@ import {
   type Entry,
 } from "./SpreadEditor";
 
-/** The modifier key's name where the reader is: ⌘ on Apple, Ctrl elsewhere. */
-const MOD = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl+";
+/** The modifier key as tooltips write it: ⌘Z on Apple, Ctrl+Z elsewhere. */
+const MOD = MOD_KEY === "⌘" ? "⌘" : "Ctrl+";
 
 const SCREENPLAY_PHASES: PipelinePhase[] = [
   { id: "cast", label: "Casting characters & places", icon: Users },
@@ -219,6 +221,7 @@ export function BookCanvas() {
 
 
   const activeIndex = activeDisp ? displays.findIndex((d) => d.id === activeDisp.id) : -1;
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   useEditorShortcuts({
     selection,
     undo,
@@ -239,6 +242,7 @@ export function BookCanvas() {
       const next = displays[activeIndex + dir];
       if (next) setEditingDisp(next.id);
     },
+    help: () => setShortcutsOpen(true),
   });
 
   const root = useRef<HTMLDivElement>(null);
@@ -374,7 +378,7 @@ export function BookCanvas() {
               <Redo2 className="size-4" aria-hidden />
             </ToolButton>
             <span aria-hidden className="mx-0.5 h-4 w-px bg-ink-900/10" />
-            <PagesToolbarMore />
+            <PagesToolbarMore onShortcuts={isMobile ? undefined : () => setShortcutsOpen(true)} />
             {isMobile && (
               <>
                 <span aria-hidden className="mx-0.5 h-4 w-px bg-ink-900/10" />
@@ -436,6 +440,7 @@ export function BookCanvas() {
             )}
           </div>
           {activeDisp && <EditHint touch={isMobile} />}
+          <ShortcutsSheet open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
           <CanvasContextMenu scope={surfaceArea} pageId={activePageId} />
         </div>
 
@@ -498,7 +503,7 @@ function ToolButton({
 }
 
 
-function PagesToolbarMore() {
+function PagesToolbarMore({ onShortcuts }: { onShortcuts?: () => void }) {
   const {
     snap,
     grid,
@@ -528,8 +533,22 @@ function PagesToolbarMore() {
         </span>
       )}
     >
-      {() => (
+      {(close) => (
         <div className="space-y-0.5">
+          {onShortcuts && (
+            <button
+              type="button"
+              onClick={() => {
+                close();
+                onShortcuts();
+              }}
+              className="mb-1 flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm text-ink-700 transition hover:bg-ink-50 hover:text-ink-900 focus-visible:outline-2 focus-visible:outline-ink-900"
+            >
+              <Keyboard className="size-4 text-ink-400" aria-hidden />
+              <span className="min-w-0 flex-1">Keyboard shortcuts</span>
+              <kbd className="rounded-md px-1.5 font-sans text-xs text-ink-400 ring-1 ring-ink-900/10">?</kbd>
+            </button>
+          )}
           <p className="px-2.5 pb-1 pt-1 text-xs font-semibold uppercase tracking-wide text-ink-400">
             Canvas
           </p>

@@ -2,7 +2,8 @@
  * The keys every page editor answers to, for Edit mode: undo and redo, delete, duplicate,
  * copy, cut and paste the selected text, bubble or picture, nudge it with the arrows (Shift
  * for a bigger step), Escape to let go of it, T to add text, and the arrows or Page Up/Down
- * to turn the spread when nothing is selected. Typing in a field is never taken over.
+ * to turn the spread when nothing is selected, and ? to list them all (ShortcutsSheet).
+ * Typing in a field is never taken over.
  */
 import { useEffect, useRef } from "react";
 import type { Selection } from "./StudioContext";
@@ -22,6 +23,8 @@ export interface EditorKeys {
   addText: () => void;
   /** Turn to the previous (-1) or next (1) spread. */
   turn: (dir: -1 | 1) => void;
+  /** Show every shortcut ("?"). */
+  help: () => void;
 }
 
 /** A small step and a big one, as fractions of the page. */
@@ -63,6 +66,7 @@ export function useEditorShortcuts(keys: EditorKeys): void {
       if (element && mod && key === "x") return take(k.cutSelection);
       if (mod || event.altKey) return;
 
+      if (event.key === "?") return take(k.help);
       if (element && (key === "delete" || key === "backspace")) return take(k.deleteSelected);
       if (element && key === "escape") return take(k.release);
       if (key === "t") return take(k.addText);

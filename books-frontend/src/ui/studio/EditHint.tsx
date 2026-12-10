@@ -91,7 +91,7 @@ export function EditHint({ touch }: { touch: boolean }) {
         </span>
         <p className="min-w-0 text-sm leading-snug text-ink-700">
           <span className="font-medium text-ink-900">{touch ? "Tap" : "Click"} anything on the page to change it.</span>{" "}
-          {touch ? "Or ask in the chat." : "Right-click for more, or ask in the chat."}
+          {touch ? "Or ask in the chat." : "Right-click for more, press ? for shortcuts, or ask in the chat."}
         </p>
         <Button size="xs" variant="subtle" className="shrink-0" onClick={dismiss}>
           Got it
