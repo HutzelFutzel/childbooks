@@ -470,7 +470,7 @@ export function getLatencyStats(): Promise<LatencyStats> {
  * at the call site — telemetry must never break or slow generation.
  */
 export async function recordLatencySamples(
-  entries: { key: string; ms: number }[],
+  entries: { key: string; ms: number; windowSize?: number }[],
 ): Promise<void> {
   const valid = entries.filter((e) => Number.isFinite(e.ms) && e.ms >= 0);
   if (valid.length === 0) return;
@@ -480,7 +480,7 @@ export async function recordLatencySamples(
   await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     let current = normalizeLatencyStats(snap.exists ? snap.data() : undefined);
-    for (const { key, ms } of valid) current = appendLatencySample(current, key, ms);
+    for (const { key, ms, windowSize } of valid) current = appendLatencySample(current, key, ms, windowSize);
     tx.set(ref, current, { merge: false });
   });
   cache.delete(LATENCY_STATS_DOC);

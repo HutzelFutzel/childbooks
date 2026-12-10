@@ -12,7 +12,9 @@ import { fitSpreadsToPages, paginate } from "../books-frontend/src/core/pipeline
 import {
   generateScreenplay,
   matchAnchorNames,
+  keptPages,
   pagePlanInput,
+  screenplayPagesSchema,
   screenplaySchema,
 } from "../books-frontend/src/core/pipeline/screenplay";
 import { toOpenAISchema } from "../books-frontend/src/core/providers/openai/schema";
@@ -1035,6 +1037,24 @@ async function runWithTies(
   // One optional field anywhere turns strict structured output off for the whole plan,
   // and an unstrict answer comes back in the wrong shape now and then.
   check(toOpenAISchema(screenplaySchema)?.strict === true, "The plan's schema is not strict on OpenAI: a field is optional instead of nullable.");
+  check(toOpenAISchema(screenplayPagesSchema)?.strict === true, "The re-cut pages' schema is not strict on OpenAI.");
+}
+
+// A re-cut keeps a planned page only where its words are exactly the same:
+// a picture never lands on words it was not drawn for.
+{
+  const page = (text: string, wordless = false) => ({ text, wordless, illustration: text.toUpperCase() });
+  const planned = [page("One fish."), page("", true), page("Two fish.\nRed fish."), page("Blue fish.")];
+  const kept = keptPages(planned, ["One fish.", "Two fish. Red fish.", "Blue fish.", "Old fish."]);
+  check(kept[0]?.illustration === "ONE FISH.", "A page with the same words did not keep its picture.");
+  check(kept[1]?.illustration === "TWO FISH.\nRED FISH.", "A page whose words differ only in line breaks did not keep its picture.");
+  check(kept[2]?.illustration === "BLUE FISH." && kept[3] === null, "A new page was given a picture drawn for other words.");
+  const moved = keptPages(planned, ["One fish. Two fish.", "Red fish. Blue fish."]);
+  check(moved.every((k) => k === null), "A page whose words moved kept a picture.");
+  const twice = keptPages([page("Again."), page("Again.")], ["Again.", "Again.", "Again."]);
+  check(twice[0] !== null && twice[1] !== null && twice[0] !== twice[1] && twice[2] === null, "One planned page was kept for two pages.");
+  const order = keptPages([page("A."), page("B.")], ["B.", "A."]);
+  check(order[0]?.illustration === "B." && order[1] === null, "Kept pages were taken out of order.");
 }
 
 {

@@ -576,6 +576,12 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
         "\nTHE PAGES ARE ALREADY CUT. Return exactly {{fixedCount}} spreads, in this order, one for each of the texts below. Copy each text exactly into that spread's 'text' (it is not changed, shortened or moved). Write for each page only the kind, the illustration brief, the layout note, the continuity, the anchors, and who is off the picture or shown only in part; set 'wordless' to false.\n{{fixedPages}}",
         "hasFixedPages",
       ),
+      // A new block, so a template an admin has already saved gains it too.
+      blk(
+        "keptPages",
+        "\nTHE PAGES ARE ALREADY CUT, AND MOST OF THEM ARE ALREADY PLANNED. Here is the whole book, page by page: a page marked KEEP is finished and stays exactly as it is; a page marked WRITE has its words but no picture yet.\n{{keptPlan}}\n\nReturn exactly {{writeCount}} spreads, one for each WRITE page, in the order below, and nothing for the KEEP pages. Copy each text exactly into that spread's 'text' (it is not changed, shortened or moved). Write for each one the kind, the illustration brief, the layout note, the continuity, the camera, what the picture adds, the side story's step, the anchors, and who is off the picture or shown only in part, so that it belongs with the KEEP pages around it; set 'wordless' to false.\n{{writePages}}",
+        "hasKeptPages",
+      ),
       blk(
         "revision",
         "\nCURRENT SCREENPLAY (JSON) to revise:\n{{previousJson}}\n\nREVISION REQUEST: {{edit}}\nReturn the full revised screenplay.",
@@ -2371,6 +2377,13 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
           V("wordlessMax", "How many wordless pages the book may have.", "2"),
           V("fixedCount", "When the pages were already cut: how many.", "12"),
           V("fixedPages", "When the pages were already cut: each page's exact text, numbered.", "Page 1:\nMia woke up.\n\nPage 2:\nThe sun was out."),
+          V(
+            "keptPlan",
+            "When a cut keeps most pages: the whole book, each page marked KEEP (with its picture) or WRITE.",
+            "Page 1 — KEEP (single)\nWords: Mia woke up.\nPicture: Mia stretching in bed.\nView of the place: main\n\nPage 2 — WRITE\nWords: The sun was out.",
+          ),
+          V("writeCount", "When a cut keeps most pages: how many pages are written.", "1"),
+          V("writePages", "When a cut keeps most pages: each page to write, its exact text, numbered as in the book.", "Page 2:\nThe sun was out."),
         ],
         sampleFlags: {
           isRevision: false,
@@ -2383,6 +2396,7 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
           hasSafety: true,
           allowsWordless: false,
           hasFixedPages: false,
+          hasKeptPages: false,
           hasPictured: true,
         },
       },
