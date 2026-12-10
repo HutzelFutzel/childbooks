@@ -84,7 +84,7 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
       blk("ageGuidance", "{{ageGuidance}}"),
       blk(
         "structure",
-        "LENGTH: aim for about {{targetWords}} words; anywhere from {{minWords}} to {{maxWords}} is right for this age. Shorter and sharper beats longer: every word earns its place, and a line that moves neither the story, the joke nor the feeling is cut. Never pad. STRUCTURE: move through roughly {{beats}} distinct story beats so the book paces well across its pages.",
+        "LENGTH: aim for about {{targetWords}} words. Anywhere from {{minWords}} to {{maxWords}} is right for this age, but a story well under {{targetWords}} feels thin in a picture book. Reach the length with more story, never more words: a small extra scene, a moment of dialogue, a line that repeats, one more try before the turn. Every sentence stays tight: a line that moves neither the story, the joke nor the feeling is cut and replaced by one that does. STRUCTURE: move through roughly {{beats}} distinct story beats so the book paces well across its pages.",
       ),
       blk("sentences", "Keep sentences at or under {{maxSentenceWords}} words.", "hasSentenceLimit"),
       blk("protagonist", "{{protagonistGuidance}}"),
@@ -145,7 +145,7 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
       blk("ageGuidance", "{{ageGuidance}}"),
       blk(
         "structure",
-        "LENGTH: aim for about {{targetWords}} words; anywhere from {{minWords}} to {{maxWords}} is right for this age. Shorter and sharper beats longer: every word earns its place, and a line that moves neither the story, the joke nor the feeling is cut. Never pad. STRUCTURE: move through roughly {{beats}} distinct story beats so the book paces well across its pages.",
+        "LENGTH: aim for about {{targetWords}} words. Anywhere from {{minWords}} to {{maxWords}} is right for this age, but a story well under {{targetWords}} feels thin in a picture book. Reach the length with more story, never more words: a small extra scene, a moment of dialogue, a line that repeats, one more try before the turn. Every sentence stays tight: a line that moves neither the story, the joke nor the feeling is cut and replaced by one that does. STRUCTURE: move through roughly {{beats}} distinct story beats so the book paces well across its pages.",
       ),
       blk("sentences", "Keep sentences at or under {{maxSentenceWords}} words.", "hasSentenceLimit"),
       blk("protagonist", "{{protagonistGuidance}}"),

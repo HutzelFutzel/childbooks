@@ -164,6 +164,8 @@ interface StoryResult {
   firstWordsSeconds?: number;
   /** The first draft missed the band's rules and was written again. */
   repaired?: boolean;
+  /** Why it was written again (names, rules, longer, shorter, sentences). */
+  repairReason?: string;
   /** What the age-fit review found, and how many of its fixes landed. */
   review?: { problems: string[]; applied: number; skipped?: string };
   /** The line edit: proposed, kept (before → after) and why the rest were dropped. */
@@ -205,6 +207,7 @@ async function writeOnce(fixture: StoryFixture, run: number): Promise<StoryResul
   const startedAt = Date.now();
   let firstWordsAt: number | undefined;
   let repaired = false;
+  let repairReason: string | undefined;
   let review: StoryResult["review"];
   const ctx: CallContext = { provider: WRITER_PROVIDER, params: WRITER_PARAMS, calls: 0 };
   const reviewCtx: CallContext = { provider: WRITER_PROVIDER, params: REVIEW_PARAMS, calls: 0 };
@@ -255,7 +258,10 @@ async function writeOnce(fixture: StoryFixture, run: number): Promise<StoryResul
         },
         onProgress: (progress) => {
           if (progress.phase === "polishing") {
-            if (progress.reason !== "review" && progress.reason !== "lineEdit") repaired = true;
+            if (progress.reason !== "review" && progress.reason !== "lineEdit") {
+              repaired = true;
+              repairReason = progress.reason;
+            }
           } else if (firstWordsAt === undefined && progress.story.trim()) firstWordsAt = Date.now();
         },
       }),
@@ -267,6 +273,7 @@ async function writeOnce(fixture: StoryFixture, run: number): Promise<StoryResul
       seconds: (Date.now() - startedAt) / 1000,
       ...(firstWordsAt !== undefined ? { firstWordsSeconds: (firstWordsAt - startedAt) / 1000 } : {}),
       repaired,
+      ...(repairReason ? { repairReason } : {}),
       ...(review ? { review } : {}),
       ...(lineEdit ? { lineEdit } : {}),
       voice,
@@ -546,7 +553,7 @@ function report(
     if (v) out.push(`\nVariety ${v.score}: ${v.evidence}${v.repeated.length ? `\nRepeats: ${v.repeated.join("; ")}` : ""}`);
     for (const r of results.filter((x) => x.fixture === fixture.name)) {
       out.push("");
-      out.push(`### Story ${r.run}${r.title ? `: ${r.title}` : ""}${r.seconds ? ` (${r.seconds.toFixed(0)}s${r.repaired ? ", repaired" : ""})` : ""}`);
+      out.push(`### Story ${r.run}${r.title ? `: ${r.title}` : ""}${r.seconds ? ` (${r.seconds.toFixed(0)}s${r.repaired ? `, repaired: ${r.repairReason ?? "?"}` : ""})` : ""}`);
       if (!r.ok) {
         out.push(`Failed: ${r.error}`);
         continue;
