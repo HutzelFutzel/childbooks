@@ -18,6 +18,7 @@ import {
 } from "../../../state/adminHealthStore";
 import { Button } from "../../components/Button";
 import { cn } from "../../lib/cn";
+import { DevProdSyncCard } from "./DevProdSyncCard";
 import { PrinterWebhookCard } from "./PrinterWebhookCard";
 import { SecretsPanel } from "./SecretsPanel";
 import { useAdminAccess } from "../../../state/adminAccessStore";
@@ -61,6 +62,8 @@ export function SystemHealthTab() {
   return (
     <div className="space-y-5">
       <ModeCard />
+
+      <DevProdSyncCard />
 
       <div className="rounded-2xl border border-ink-100 bg-white p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">

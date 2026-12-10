@@ -38,6 +38,7 @@ import { registerAiRoutes } from "./ai";
 import { registerGenerationQuoteRoutes } from "./generationQuotes";
 import { registerGuideAnalysisRoutes } from "./guideAnalysis";
 import { registerMigrationRoutes } from "./migration";
+import { registerDevSyncRoutes } from "./devSync/routes";
 import { registerAuthRoutes } from "./authRoutes";
 import { registerPasswordResetRoutes } from "./passwordReset";
 import { registerAdminRoutes } from "./admin";
@@ -293,6 +294,9 @@ export function createApp(): Express {
   registerSurveyRoutes(app);
   registerAffiliateRoutes(app);
   registerAffiliateAdminRoutes(app);
+  // Develop only: pull settings and content from production into the local
+  // emulator. Not registered outside the Functions emulator (see devSync/).
+  registerDevSyncRoutes(app);
 
   return app;
 }

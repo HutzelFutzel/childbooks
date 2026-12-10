@@ -40,6 +40,7 @@
     "build:admin-search": "node scripts/build-admin-search-index.mjs",
     "check:legal": "node scripts/check-legal.mjs",
     "check:secrets": "node scripts/check-secrets.mjs",
+    "check:dev-sync": "node scripts/check-dev-sync.mjs",
     "check:tracked-links": "node scripts/check-tracked-links.mjs",
     "check:surveys": "node scripts/check-surveys.mjs",
     "check:audience": "node scripts/check-audience.mjs",
