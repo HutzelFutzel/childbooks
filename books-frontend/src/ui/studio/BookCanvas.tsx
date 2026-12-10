@@ -32,7 +32,7 @@ import { EmptyState } from "../components/EmptyState";
 import { Popover } from "../components/Popover";
 import { Tooltip } from "../components/Tooltip";
 import { PipelineStepper, type PipelinePhase } from "../generation/PipelineStepper";
-import { DURATION, GSAP_EASE, STAGGER, exitFast, fadeFast, moveSlow } from "../guide/motion";
+import { DURATION, GSAP_EASE, GSAP_EASE_TRAVEL, STAGGER, exitFast, fadeFast, moveSlow } from "../guide/motion";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { useResolvedModels } from "../hooks/useResolvedModels";
 import { notify } from "../lib/notify";
@@ -41,6 +41,7 @@ import { useDialogFocus } from "../lib/dialogFocus";
 import { gsap, prefersReducedMotion, useGSAP } from "../lib/gsap";
 import { elementPanelHasContent } from "./ElementPanel";
 import { EditPanel } from "./EditPanel";
+import { forgetPreviewBook, peekPreviewBook } from "./editEntry";
 import { PageFilmstrip } from "./PageFilmstrip";
 import { PageStagePanel } from "./PageEditorCard";
 import { PairPageStagePanel } from "./PairPageStage";
@@ -208,19 +209,54 @@ export function BookCanvas() {
   const isMobile = useMediaQuery("(max-width: 767px)");
   const hasDoc = Boolean(doc);
 
-  // Entering Edit: the book stays where Preview showed it and the tools come to it. The page card
-  // slides in beside it, the spreads rise into their row, the undo pill drops in (docs/MOTION.md: presence).
+  // Entering Edit: the book stays. It travels from where Preview showed it to its place here,
+  // while the workbench grid fades in under it, the page card slides in beside it, the spreads rise into
+  // their row and the tools pill drops in (docs/MOTION.md: travel, then presence).
   useGSAP(
-    () => {
+    (_, contextSafe) => {
       if (!hasDoc) return;
       const reduce = prefersReducedMotion();
       const q = gsap.utils.selector(root);
-      gsap
-        .timeline({ defaults: { ease: GSAP_EASE, duration: reduce ? DURATION.fast : DURATION.base, clearProps: "transform,opacity" } })
-        .from(q("[data-edit-stage]"), { opacity: 0, scale: reduce ? 1 : 1.02, duration: reduce ? DURATION.fast : DURATION.slow }, 0)
-        .from(q("[data-edit-panel]"), { opacity: 0, x: reduce ? 0 : 24, duration: reduce ? DURATION.fast : DURATION.slow }, 0.06)
-        .from(q("[data-edit-strip] [data-filmstrip-id]"), { opacity: 0, y: reduce ? 0 : 8, stagger: { amount: STAGGER.base * 4 } }, 0.14)
-        .from(q("[data-edit-tools]"), { opacity: 0, y: reduce ? 0 : -8 }, 0.18);
+      const from = peekPreviewBook();
+      const book = q("[data-edit-book]")[0] as HTMLElement | undefined;
+      const presence = reduce ? DURATION.fast : DURATION.slow;
+      const tl = gsap.timeline({ defaults: { ease: GSAP_EASE, duration: reduce ? DURATION.fast : DURATION.base, clearProps: "transform,opacity" } });
+      tl.from(q("[data-edit-grid]"), { opacity: 0, duration: presence }, 0)
+        .from(q("[data-edit-panel]"), { opacity: 0, x: reduce ? 0 : 32, duration: presence }, 0.08)
+        .from(q("[data-edit-strip]"), { opacity: 0, y: reduce ? 0 : 16, duration: presence }, 0.12)
+        .from(q("[data-edit-strip] [data-filmstrip-id]"), { opacity: 0, y: reduce ? 0 : 10, stagger: { amount: STAGGER.base * 4 } }, 0.18)
+        .from(q("[data-edit-tools]"), { opacity: 0, y: reduce ? 0 : -10 }, 0.24);
+      if (!book || !from || reduce || !contextSafe) {
+        forgetPreviewBook();
+        tl.from(q("[data-edit-stage]"), { opacity: 0, scale: reduce ? 1 : 0.97, duration: presence }, 0);
+        return;
+      }
+      // The stage sizes itself over a frame or two (a resize observer, the canvas fitting): measure after.
+      gsap.set(book, { opacity: 0 });
+      let frame = 0;
+      const travel = contextSafe(() => {
+        forgetPreviewBook();
+        const to = book.getBoundingClientRect();
+        if (to.width <= 0 || to.height <= 0) {
+          gsap.set(book, { opacity: 1 });
+          return;
+        }
+        gsap.fromTo(
+          book,
+          {
+            x: from.left + from.width / 2 - (to.left + to.width / 2),
+            y: from.top + from.height / 2 - (to.top + to.height / 2),
+            scale: from.width / to.width,
+            opacity: 1,
+            transformOrigin: "50% 50%",
+          },
+          { x: 0, y: 0, scale: 1, duration: DURATION.travel, ease: GSAP_EASE_TRAVEL, clearProps: "transform" },
+        );
+      });
+      frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(travel);
+      });
+      return () => cancelAnimationFrame(frame);
     },
     { scope: root, dependencies: [hasDoc] },
   );
@@ -345,7 +381,8 @@ export function BookCanvas() {
             select({ kind: "none" });
           }}
         >
-          <div ref={stageRef} data-edit-stage className="absolute inset-0 flex flex-col px-3 pt-16 pb-1 sm:px-8">
+          <div aria-hidden data-edit-grid className="bg-grid pointer-events-none absolute inset-0" />
+          <div ref={stageRef} data-edit-stage className="absolute inset-0 flex flex-col px-3 pt-16 pb-2 sm:px-10">
             {activeDisp ? (
               <ActiveSpreadStage disp={activeDisp} />
             ) : (
@@ -360,7 +397,8 @@ export function BookCanvas() {
           </div>
         </div>
 
-        <div data-edit-strip className="shrink-0">
+        <div data-edit-strip className="shrink-0 px-3 pb-3 max-md:px-0 max-md:pb-0">
+          <div className="mx-auto w-fit max-w-full md:rounded-3xl md:bg-white/85 md:shadow-soft md:ring-1 md:ring-ink-900/6 md:backdrop-blur-md">
           <PageFilmstrip
             orientation="strip"
             displays={displays}
@@ -368,6 +406,7 @@ export function BookCanvas() {
             onSelect={(id) => setEditingDisp(id)}
             stale={isStale}
           />
+          </div>
         </div>
       </div>
 
@@ -380,8 +419,10 @@ export function BookCanvas() {
           )}
         </AnimatePresence>
       ) : (
-        <aside data-edit-panel className="h-full min-h-0 w-80 shrink-0 border-l border-ink-900/8 bg-white lg:w-90">
-          <EditPanel arrangePages={arrangePages} activePageId={activePageId} />
+        <aside data-edit-panel className="h-full min-h-0 w-84 shrink-0 py-3 pr-3 lg:w-96">
+          <div className="h-full overflow-hidden rounded-3xl bg-white shadow-lifted ring-1 ring-ink-900/6">
+            <EditPanel arrangePages={arrangePages} activePageId={activePageId} />
+          </div>
         </aside>
       )}
     </div>
@@ -761,7 +802,7 @@ function StageFitFrame({
   }, [aspect]);
 
   const chromeCls = cn(
-    "overflow-visible bg-white shadow-[0_1px_2px_rgba(20,22,58,0.06),0_28px_56px_-28px_rgba(20,22,58,0.35)] ring-1 ring-ink-900/6",
+    "overflow-visible rounded-[3px] bg-white shadow-[0_26px_50px_-20px_rgba(20,22,58,0.38),0_6px_14px_-6px_rgba(20,22,58,0.18)]",
     aspect == null && "w-max max-h-full max-w-full",
   );
 
@@ -771,7 +812,7 @@ function StageFitFrame({
       data-stage-fit={aspect == null ? "" : undefined}
       className="relative flex min-h-0 w-full flex-1 items-center justify-center"
     >
-      <div className={chromeCls} style={box ? { width: box.w, height: box.h } : undefined}>
+      <div data-edit-book className={chromeCls} style={box ? { width: box.w, height: box.h } : undefined}>
         {children}
       </div>
     </div>

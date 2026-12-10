@@ -251,7 +251,9 @@ export function PageFilmstrip({
       className={cn(
         "relative flex shrink-0 flex-col",
         orientation === "strip"
-          ? cn("w-full", isMobile ? "h-28 border-t border-ink-900/8 bg-white/70" : "pb-2")
+          ? isMobile
+            ? "h-28 w-full border-t border-ink-900/8 bg-white/70"
+            : "max-w-full px-1 pt-1 pb-1.5"
           : isMobile
             ? "h-28 w-full border-b border-ink-100 bg-white"
             : "h-full border-r border-ink-100 bg-white",
@@ -491,7 +493,13 @@ function FilmstripCell({
         </div>
         <StatusDot status={status} />
       </button>
-      <p className={cn("mt-0.5 truncate text-center text-xs font-medium text-ink-400", wide && "-mx-4")}>
+      <p
+        className={cn(
+          "mt-0.5 truncate text-center text-xs font-medium",
+          wide && "-mx-4 font-display",
+          wide && active ? "text-brand-700" : "text-ink-400",
+        )}
+      >
         {disp.label}
       </p>
       {reorderable && (

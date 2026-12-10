@@ -8,8 +8,8 @@
  * opened from the canvas (crop, effects, versions) takes the panel over and its
  * close brings the tabs back.
  *
- * Motion (docs/MOTION.md, presence only): the chosen page's chip and the tab's
- * coral line glide to their new place; the content rises 8px and fades in.
+ * Motion (docs/MOTION.md, presence only): the paper chips behind the chosen
+ * page and tab glide to their new place; the content rises 8px and fades in.
  */
 import { useCallback, useLayoutEffect, useRef } from "react";
 import { Droplet, FileText, Layers, X } from "lucide-react";
@@ -23,6 +23,10 @@ import { ElementPanel, type ArrangePageRef } from "./ElementPanel";
 import { PageColorControl } from "./PageColorControl";
 import { useStudio } from "./StudioContext";
 import { useStudioPanelStore, type StudioToolPanel } from "./studioPanelStore";
+
+/** The raised paper chip that glides behind the chosen page and tab (the segment thumb of layout/chrome, movable). */
+const CHIP =
+  "absolute inset-y-0.5 left-0 rounded-full bg-white shadow-[0_1px_2px_rgba(20,22,58,0.10),0_0_0_1px_rgba(20,22,58,0.07)]";
 
 type EditTab = "page" | "layout" | "color";
 
@@ -149,15 +153,11 @@ export function EditPanel({
 
   return (
     <section ref={root} aria-label={`Edit ${pageName(activePageId).toLowerCase()}`} className="flex h-full min-h-0 flex-col bg-white">
-      <header className="shrink-0 px-4 pt-3.5">
+      <header className="shrink-0 border-b border-ink-900/6 px-4 pt-4 pb-3">
         <div className="flex min-h-8 items-center justify-between gap-2">
           {arrangePages.length > 1 ? (
             <div role="radiogroup" aria-label="Which page" data-track className={segmentTrack}>
-              <span
-                ref={pageThumb}
-                aria-hidden
-                className="absolute inset-y-0.5 left-0 w-0 rounded-full bg-white opacity-0 shadow-[0_1px_2px_rgba(20,22,58,0.10),0_0_0_1px_rgba(20,22,58,0.07)]"
-              />
+              <span ref={pageThumb} aria-hidden className={cn(CHIP, "w-0 opacity-0")} />
               {arrangePages.map((page) => {
                 const on = page.id === activePageId;
                 return (
@@ -176,7 +176,7 @@ export function EditPanel({
               })}
             </div>
           ) : (
-            <p className="font-display text-base font-medium tracking-[-0.005em] text-ink-900">{pageName(activePageId)}</p>
+            <p className="font-display text-lg font-medium tracking-[-0.01em] text-ink-900">{pageName(activePageId)}</p>
           )}
           {onClose && (
             <button
@@ -189,8 +189,8 @@ export function EditPanel({
             </button>
           )}
         </div>
-        <div role="tablist" aria-label="Page tools" data-track className="relative -mx-1 mt-2 flex gap-0.5 border-b border-ink-900/8">
-          <span ref={tabLine} aria-hidden className="absolute -bottom-px left-0 h-0.5 w-0 rounded-full bg-brand-500 opacity-0" />
+        <div role="tablist" aria-label="Page tools" data-track className={cn(segmentTrack, "mt-3 flex w-full")}>
+          <span ref={tabLine} aria-hidden className={cn(CHIP, "w-0 opacity-0")} />
           {TABS.map((item) => {
             const on = item.id === tab;
             const Icon = item.icon;
@@ -212,13 +212,10 @@ export function EditPanel({
                   openToolPanel(next.panel);
                   requestAnimationFrame(() => document.getElementById(`edit-tab-${next.id}`)?.focus());
                 }}
-                className={cn(
-                  "relative inline-flex h-10 items-center gap-1.5 rounded-t-lg px-2.5 font-display text-sm font-medium tracking-[-0.005em] transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink-900 pointer-coarse:h-11",
-                  on ? "text-ink-900" : "text-ink-500 hover:text-ink-800",
-                )}
+                className={cn(segmentItem, "flex-1 justify-center", on ? "text-ink-900" : "text-ink-500 hover:text-ink-800")}
               >
-                <Icon className={cn("size-3.5", on ? "text-brand-600" : "text-ink-400")} aria-hidden />
-                {item.label}
+                <Icon className={cn("relative size-3.5", on ? "text-brand-600" : "text-ink-400")} aria-hidden />
+                <span className="relative">{item.label}</span>
               </button>
             );
           })}
