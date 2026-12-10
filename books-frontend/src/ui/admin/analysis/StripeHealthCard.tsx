@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { AlertTriangle, CheckCircle2, ChevronDown, Loader2, ShieldCheck, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronDown, ShieldCheck, XCircle } from "lucide-react";
 import { useAdminPayments, type HealthCheck } from "../../../state/adminPaymentsStore";
 import { Button } from "../../components/Button";
 import { cn } from "../../lib/cn";
@@ -21,10 +21,12 @@ export function StripeHealthCard() {
   const loading = useAdminPayments((s) => s.healthLoading);
   const error = useAdminPayments((s) => s.healthError);
   const check = useAdminPayments((s) => s.checkHealth);
-  const [expanded, setExpanded] = useState(true);
+  // Checks that pass are a list nobody needs to read; failures open by themselves.
+  const [expandedByHand, setExpanded] = useState<boolean | null>(null);
 
   const fails = health?.checks.filter((c) => c.status === "fail").length ?? 0;
   const warns = health?.checks.filter((c) => c.status === "warn").length ?? 0;
+  const expanded = expandedByHand ?? (fails + warns > 0);
 
   return (
     <div className="rounded-2xl border border-ink-100 bg-white p-4">
@@ -74,11 +76,13 @@ export function StripeHealthCard() {
       {health && (
         <div className="mt-3">
           <button
-            onClick={() => setExpanded((v) => !v)}
+            type="button"
+            aria-expanded={expanded}
+            onClick={() => setExpanded(!expanded)}
             className="flex w-full items-center justify-between text-xs font-medium text-ink-500 hover:text-ink-700"
           >
             <span>
-              {health.checks.length} check{health.checks.length === 1 ? "" : "s"}
+              {expanded ? "Hide" : "Show"} {health.checks.length} check{health.checks.length === 1 ? "" : "s"}
             </span>
             <ChevronDown className={cn("size-4 transition-transform", expanded && "rotate-180")} />
           </button>

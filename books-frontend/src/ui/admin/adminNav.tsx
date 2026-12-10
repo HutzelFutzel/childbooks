@@ -229,7 +229,7 @@ export const ANALYSIS_TAB_META: Record<AnalysisTabId, TabMeta> = {
   payments: {
     label: "Payments",
     icon: <CreditCard className="size-4" />,
-    description: "Charges, refunds, disputes, and Stripe health.",
+    description: "Every purchase — print books, digital editions, Spark packs, gifts and memberships — with refunds and Stripe health.",
   },
   orders: {
     label: "Print orders",

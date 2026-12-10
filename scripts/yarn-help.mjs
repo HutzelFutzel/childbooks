@@ -30,6 +30,7 @@ const ROOT_DESCRIPTIONS = {
   "check:landing": "Assert landing-page routing, redirect, sitemap and link-safety invariants hold (offline)",
   "check:coupons": "Assert the coupon restriction/cap/stacking invariants hold (offline)",
   "check:secrets": "Assert secrets are only read via the store, reach their feature, never leak (offline)",
+  "check:dev-sync": "Assert develop's Pull from production only reads prod, skips personal data and live Stripe ids (offline)",
   "check:story-analysis": "Assert story-analysis merge/scope invariants hold (offline)",
   "check:guide": "Assert the Chat studio settings, engine and interpreter invariants hold (offline)",
   "check:text-models": "Assert every model generation gets requests it accepts, and the model publish gate (offline)",

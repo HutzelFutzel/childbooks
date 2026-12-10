@@ -513,10 +513,14 @@ const ROUTE_RULES: RouteRule[] = [
   { test: /^\/admin\/readiness$/, gate: capability("dangerous") },
   { test: /^\/admin\/print\/webhooks(\/|$)/, gate: capability("dangerous") },
   { test: /^\/admin\/print\/sync$/, gate: capability("dangerous") },
+  // Develop only (the routes don't exist outside the emulator): overwrites local
+  // settings with production's.
+  { test: /^\/admin\/dev\/prod-sync(\/|$)/, gate: capability("dangerous") },
 
   // GDPR: looking a user up is low-risk (needed just to navigate the tab);
   // export + erase are irreversible/highly sensitive → "dangerous".
   { test: /^\/admin\/users\/lookup$/, gate: key("legal.gdpr", "read") },
+  { test: /^\/admin\/users\/erasures$/, gate: key("legal.gdpr", "read") },
   { test: /^\/admin\/users\/[^/]+\/export$/, gate: capability("dangerous") },
   { test: /^\/admin\/users\/[^/]+$/, methods: ["DELETE"], gate: capability("dangerous") },
   { test: /^\/admin\/users\/[^/]+\/sparks$/, gate: key("analysis.users", "write") },
@@ -614,7 +618,7 @@ const ROUTE_RULES: RouteRule[] = [
   { test: /^\/admin\/config\/coupons$/, gate: key("marketing.coupons") },
   { test: /^\/admin\/coupons(\/|$)/, gate: key("marketing.coupons") },
   { test: /^\/admin\/config\/surveys$/, gate: key("marketing.surveys") },
-  { test: /^\/admin\/surveys\/report$/, gate: key("analysis.surveys", "read") },
+  { test: /^\/admin\/surveys\/(report|export)$/, gate: key("analysis.surveys", "read") },
 
   // Marketing → Site & content.
   { test: /^\/admin\/config\/announcements$/, gate: key("marketing.announcements") },
@@ -695,6 +699,10 @@ const ROUTE_RULES: RouteRule[] = [
   { test: /^\/admin\/invoices\/(preview|export)$/, gate: key("analysis.invoices", "read") },
   { test: /^\/admin\/invoices(\/|$)/, gate: key("analysis.invoices") },
   { test: /^\/admin\/stripe\/health$/, gate: key("analysis.payments", "read") },
+  // Where buyers pay (in the app or on Stripe's page): reading rides on the
+  // payments grant, switching it needs write.
+  { test: /^\/admin\/stripe\/checkout-ui$/, gate: key("analysis.payments") },
+  { test: /^\/admin\/analytics\/payment-step$/, gate: key("analysis.payments", "read") },
 
   // Communication.
   { test: /^\/admin\/contact\/messages\/[^/]+\/handled$/, gate: key("communication.contact", "write") },
@@ -723,6 +731,11 @@ function levelFor(method: string, override: PermissionLevel | undefined): Permis
  * matching key/capability; unmatched paths fail CLOSED (403 + a loud
  * server-side warning) rather than silently falling back to "any admin".
  */
+/** Whether a request would find a rule (the gate denies one that doesn't). For the route invariant. */
+export function hasRouteRule(method: string, path: string): boolean {
+  return ROUTE_RULES.some((r) => r.test.test(path) && (!r.methods || r.methods.includes(method)));
+}
+
 export function permissionGate() {
   return async (req: PermissionedRequest, res: Response, next: NextFunction): Promise<void> => {
     // Express strips the `/admin` mount prefix from `req.path` for the

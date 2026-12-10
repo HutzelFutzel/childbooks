@@ -1051,6 +1051,14 @@ export interface PaymentListItem {
   country: string | null;
   /** An admin's test order: listed, never counted. */
   testOrder: boolean;
+  /** Our invoice for the sale, once issued. */
+  invoiceNumber: string | null;
+  /** The book, for a digital edition. */
+  ebookTitle: string | null;
+  /** Who to contact: the shipping email on a print order, else filled in from the account by the admin route. */
+  customerEmail: string | null;
+  /** The buyer withdrew from the contract (§ 356a BGB). */
+  withdrawn: boolean;
 }
 
 function tsToMs(v: unknown): number | null {
@@ -1082,6 +1090,11 @@ function toListItem(id: string, d: Record<string, unknown>): PaymentListItem {
     stripePaymentIntentId: (d.stripePaymentIntentId as string) ?? null,
     createdAt: tsToMs(d.createdAt),
     testOrder: d.testOrder === true,
+    invoiceNumber: (d.invoiceNumber as string) ?? null,
+    ebookTitle: ((d.ebook as { title?: string } | null)?.title as string) ?? null,
+    customerEmail:
+      ((d.fulfillment as { recipient?: { email?: string | null } } | null)?.recipient?.email as string) ?? null,
+    withdrawn: Boolean(d.withdrawal),
   };
 }
 

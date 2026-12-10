@@ -86,6 +86,11 @@ export interface InvoiceDocument {
     orderId: string | null;
     stripeSessionId: string | null;
     stripePaymentIntentId: string | null;
+    /**
+     * Memberships: the Stripe Billing invoice this invoices (also `paymentId`,
+     * since a membership renewal has no payment record of its own).
+     */
+    stripeInvoiceId?: string | null;
     /** Credit notes: the invoice they correct. */
     correctsNumber: string | null;
     /** Credit notes: why. */

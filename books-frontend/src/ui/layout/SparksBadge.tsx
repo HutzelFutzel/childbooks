@@ -41,6 +41,7 @@ import { fromMinorUnits, type DigitalQuoteView } from "../../core/billing/printQ
 import { usePageSparkEstimate } from "./SparkCost";
 import { OffersBlock } from "./OffersBlock";
 import { CouponsBlock } from "./CouponsBlock";
+import { beginPayment } from "../checkout/payment/beginPayment";
 
 /** The four-point star the wallet draws its Sparks with. */
 function SparkGlyph({ className, ...rest }: React.SVGProps<SVGSVGElement>) {
@@ -167,7 +168,7 @@ export function SparksBadge(_props: { /** Kept for call sites; the pill now live
     if (!selected) return;
     setBusy(true);
     try {
-      const { url } = asGift
+      const start = asGift
         ? await buySparkGift({
             packId: selected.id,
             currency,
@@ -182,7 +183,12 @@ export function SparksBadge(_props: { /** Kept for call sites; the pill now live
             undefined,
             quote?.quoteId,
           );
-      window.location.href = url;
+      const paying = beginPayment(start, {
+        kind: asGift ? "gift" : "sparks",
+        title: `${selectedTotal.toLocaleString()} Sparks`,
+        detail: asGift ? "A gift for someone else" : selected.label,
+      });
+      if (paying === "sheet") setBusy(false);
     } catch (err) {
       if (err instanceof CheckoutPriceChangedError) forgetQuote();
       toast.error(err instanceof Error ? err.message : "Could not start checkout.");

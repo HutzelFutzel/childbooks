@@ -30,6 +30,7 @@ import { cn } from "../../lib/cn";
 import { useGuideLabel, useGuideT } from "../intl";
 import { SparkPackPicker } from "./SparkPackPicker";
 import { Button } from "../../components/Button";
+import { beginPayment } from "../../checkout/payment/beginPayment";
 
 export function PaidAction({
   purpose,
@@ -173,9 +174,14 @@ export function TopUp({ needed, quote, quoteSlot }: { needed: number; quote: Gen
   const buy = async (pack: SparkPack) => {
     setBusy(true);
     try {
-      const { url, quoteExpiresAt } = await buySparkPack(pack.id, currency, undefined, projectId ?? undefined, quote.id);
-      if (quoteExpiresAt) holdKeptQuote(quoteSlot, quote, quoteExpiresAt);
-      window.location.href = url;
+      const start = await buySparkPack(pack.id, currency, undefined, projectId ?? undefined, quote.id);
+      if (start.quoteExpiresAt) holdKeptQuote(quoteSlot, quote, start.quoteExpiresAt);
+      const paying = beginPayment(start, {
+        kind: "sparks",
+        title: `${(pack.sparks + pack.bonusSparks).toLocaleString()} Sparks`,
+        detail: pack.label,
+      });
+      if (paying === "sheet") setBusy(false);
     } catch (err) {
       setBusy(false);
       notify.error(err, "Couldn't start checkout. Please try again.");
