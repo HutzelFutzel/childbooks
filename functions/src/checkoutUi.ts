@@ -12,8 +12,9 @@
  *  - the admin switch is on (`appConfig/checkout.inApp`, public so the
  *    storefront can word its buttons before the click: the button that charges
  *    must carry the § 312j "buy now" wording);
- *  - a publishable key for the ACTIVE Stripe environment is configured, and it
- *    is the same mode (test/live) as the secret key;
+ *  - a publishable key for the ACTIVE Stripe environment is configured (Admin →
+ *    System → Secrets → Integration settings, or STRIPE_<ENV>_PUBLISHABLE_KEY),
+ *    and it is the same mode (test/live) as the secret key;
  *  - the client asked for it (`inApp: true` in the request body). Older clients
  *    and flows that can't show the payment step keep getting the hosted page.
  */
@@ -22,6 +23,7 @@ import express, { type Express, type Request, type Response } from "express";
 import type { AuthedRequest } from "./auth";
 import type Stripe from "stripe";
 import { serverConfig } from "./config";
+import { integrations } from "./integrationSettings";
 import { ensureAdmin } from "./storage";
 import { keyMode } from "./stripeClient";
 
@@ -30,6 +32,20 @@ const json = express.json({ limit: "4kb" });
 const CACHE_TTL_MS = 30_000;
 
 let cache: { inApp: boolean; at: number } | null = null;
+/** Last resolved publishable key (integration settings are cached for a minute). */
+let publishableKey = "";
+let warnedNoKey = false;
+
+/** Re-resolve the active publishable key; call before {@link activePublishableKey}. */
+async function refreshPublishableKey(): Promise<void> {
+  try {
+    const resolved = await integrations();
+    const live = serverConfig().stripe.env === "live";
+    publishableKey = live ? resolved.stripeLivePublishableKey : resolved.stripeSandboxPublishableKey;
+  } catch {
+    // Keep the last good value.
+  }
+}
 
 /** The admin switch (cached; other instances converge within 30 s). */
 export async function inAppPaymentSwitch(): Promise<boolean> {
@@ -52,7 +68,7 @@ export async function inAppPaymentSwitch(): Promise<boolean> {
  * session Stripe.js can't open).
  */
 export function activePublishableKey(): string {
-  const { publishableKey, secretKey } = serverConfig().stripe;
+  const { secretKey } = serverConfig().stripe;
   if (!publishableKey.startsWith("pk_")) return "";
   const mode = keyMode(publishableKey);
   return mode !== "unknown" && mode === keyMode(secretKey) ? publishableKey : "";
@@ -66,6 +82,7 @@ export async function inAppPaymentStatus(): Promise<{
   env: "sandbox" | "live";
 }> {
   const inApp = await inAppPaymentSwitch();
+  await refreshPublishableKey();
   const publishableKeyConfigured = Boolean(activePublishableKey());
   return { inApp, publishableKeyConfigured, active: inApp && publishableKeyConfigured, env: serverConfig().stripe.env };
 }
@@ -74,7 +91,17 @@ export async function inAppPaymentStatus(): Promise<{
 export async function wantsInAppPayment(body: unknown): Promise<boolean> {
   const asked = typeof body === "object" && body !== null && (body as { inApp?: unknown }).inApp === true;
   if (!asked) return false;
-  return (await inAppPaymentSwitch()) && Boolean(activePublishableKey());
+  if (!(await inAppPaymentSwitch())) return false;
+  await refreshPublishableKey();
+  const key = activePublishableKey();
+  if (!key && !warnedNoKey) {
+    warnedNoKey = true;
+    console.warn(
+      `[checkout] In-app payment is switched on but there is no Stripe ${serverConfig().stripe.env} publishable key ` +
+        "of the secret key's mode: buyers are sent to Stripe's page. Set it in Admin → System → Secrets → Integration settings.",
+    );
+  }
+  return Boolean(key);
 }
 
 /**
@@ -150,11 +177,12 @@ export function registerCheckoutUiRoutes(app: Express): void {
       // switch is on, trusting the pay step to carry the binding "buy now"
       // button. Without a key every session falls back to Stripe's page, whose
       // button we don't word, so the switch can't go on without one.
+      await refreshPublishableKey();
       if (inApp && !activePublishableKey()) {
         res.status(409).json({
           error: {
             code: "publishable_key_missing",
-            message: `Set STRIPE_${serverConfig().stripe.env === "live" ? "LIVE" : "SANDBOX"}_PUBLISHABLE_KEY (same mode as the secret key) and redeploy before switching in-app payment on.`,
+            message: `Add the Stripe ${serverConfig().stripe.env} publishable key (same mode as the secret key) in Admin → System → Secrets → Integration settings before switching in-app payment on.`,
           },
         });
         return;

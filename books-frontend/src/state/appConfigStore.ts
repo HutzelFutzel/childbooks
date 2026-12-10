@@ -714,7 +714,14 @@ interface AppConfigState {
   /** Put a kept version back; the settings it replaces are kept in turn. */
   restoreGuideVersion: (id: string) => Promise<void>;
   saveModelCosts: (table: ModelCostTable) => Promise<void>;
-  savePricingSettings: (settings: PricingSettings) => Promise<void>;
+  /**
+   * Save the Financial settings. When a currency's tax behavior changed, the
+   * backend re-syncs the membership prices into Stripe; `planSync` says how
+   * that went (empty lists when nothing needed syncing).
+   */
+  savePricingSettings: (
+    settings: PricingSettings,
+  ) => Promise<{ planSync: { synced: string[]; failed: { env: string; error: string }[] } }>;
   saveSparksConfig: (config: SparksConfig) => Promise<void>;
   /** Authoritative config (projects legacy sparks.referral when no doc exists yet). */
   loadReferralConfig: () => Promise<ReferralConfig>;
@@ -1563,7 +1570,10 @@ export const useAppConfigStore = create<AppConfigState>((set, get) => ({
   },
 
   async savePricingSettings(settings) {
-    await putJson("/admin/config/pricing-settings", settings);
+    const body = (await putJson("/admin/config/pricing-settings", settings)) as {
+      planSync?: { synced?: string[]; failed?: { env: string; error: string }[] };
+    } | null;
+    return { planSync: { synced: body?.planSync?.synced ?? [], failed: body?.planSync?.failed ?? [] } };
   },
 
   async saveSparksConfig(config) {

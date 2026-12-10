@@ -5,6 +5,8 @@
  * PDFs and ZIPs come back as the response body of an authenticated call; no
  * public link to an invoice ever exists. `saveBlob` turns them into a download.
  */
+import { collection, onSnapshot, type Unsubscribe } from "firebase/firestore";
+import { getFirebaseAuth, getFirebaseDb } from "../lib/firebase";
 import { backendFetch } from "./backend";
 import type { InvoiceSettings } from "../core/invoices/settings";
 import type { InvoiceBuyer, InvoiceDocType, InvoiceDocument } from "../core/invoices/document";
@@ -50,6 +52,61 @@ export async function downloadPaymentInvoice(paymentId: string, fileName: string
   saveBlob(blob, fileName);
 }
 
+/** One of the member's membership payments (the first or a renewal), as Stripe Billing charged it. */
+export interface MembershipPaymentRecord {
+  /** The Stripe invoice id (in_…). */
+  id: string;
+  description: string;
+  currency: string;
+  /** Charged, tax included, in minor units. */
+  totalMinor: number;
+  refundedMinor: number;
+  status: "paid" | "partially_refunded" | "refunded";
+  paidAt: number;
+  invoiceNumber: string | null;
+  creditNoteNumbers: string[];
+}
+
+/** Subscribe to the signed-in member's membership payments, newest first. */
+export function subscribeMembershipPayments(cb: (payments: MembershipPaymentRecord[]) => void): Unsubscribe {
+  const uid = getFirebaseAuth().currentUser?.uid;
+  if (!uid) {
+    cb([]);
+    return () => {};
+  }
+  return onSnapshot(
+    collection(getFirebaseDb(), `users/${uid}/membershipInvoices`),
+    (snap) => {
+      const list = snap.docs.map((doc): MembershipPaymentRecord => {
+        const d = doc.data() as Record<string, unknown>;
+        const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+        return {
+          id: doc.id,
+          description: typeof d.description === "string" ? d.description : "Membership",
+          currency: typeof d.currency === "string" ? d.currency : "USD",
+          totalMinor: num(d.totalMinor),
+          refundedMinor: num(d.refundedMinor),
+          status: d.status === "refunded" || d.status === "partially_refunded" ? d.status : "paid",
+          paidAt: num(d.paidAt),
+          invoiceNumber: typeof d.invoiceNumber === "string" ? d.invoiceNumber : null,
+          creditNoteNumbers: Array.isArray(d.creditNoteNumbers)
+            ? d.creditNoteNumbers.filter((n): n is string => typeof n === "string")
+            : [],
+        };
+      });
+      list.sort((a, b) => b.paidAt - a.paidAt);
+      cb(list);
+    },
+    () => cb([]),
+  );
+}
+
+/** The invoice of one membership payment (issued on first request). */
+export async function downloadMembershipInvoice(id: string, fileName: string): Promise<void> {
+  const res = await backendFetch(`/account/membership-invoices/${encodeURIComponent(id)}/invoice`, { method: "POST" });
+  saveBlob(await blobOf(res, "We couldn't prepare your invoice."), fileName);
+}
+
 /** One of the user's own invoices or credit notes, by number. */
 export async function downloadOwnInvoiceDocument(number: string): Promise<void> {
   const res = await backendFetch(`/account/invoices/${encodeURIComponent(number)}/pdf`, { method: "POST" });
@@ -88,7 +145,7 @@ export interface InvoiceSummary {
   test: boolean;
 }
 
-export type DeliveryChannel = "customer" | "admin" | "export";
+export type DeliveryChannel = "customer" | "admin" | "export" | "email";
 
 /** A full invoice as the admin API returns it. */
 export type AdminInvoice = InvoiceDocument & {

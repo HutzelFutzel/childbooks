@@ -113,8 +113,9 @@ export function CheckoutUiCard() {
         <div className="mt-3 flex items-start gap-2 rounded-xl bg-accent-50 px-3 py-2 text-xs text-accent-800 ring-1 ring-accent-100">
           <AlertTriangle className="mt-0.5 size-4 shrink-0" />
           <span>
-            No publishable key for {status.env}. Set <code className="font-mono">{keyName}</code> (same
-            mode as the secret key) and redeploy the backend to allow in-app payment.
+            No Stripe {status.env} publishable key, so in-app payment can&apos;t be switched on. Add it in
+            Admin → System → Secrets → Integration settings (or <code className="font-mono">{keyName}</code> in the
+            functions env). It must be the same mode as the secret key.
           </span>
         </div>
       )}

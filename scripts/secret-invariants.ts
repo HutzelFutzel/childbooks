@@ -40,7 +40,7 @@ import { signatureAcceptable } from "../functions/src/email/webhook";
 import { authorized as releaseNotesAuthorized } from "../functions/src/releaseNotes";
 import { triggerRevalidate } from "../functions/src/blog";
 import { dailyHash } from "../functions/src/blogStats";
-import { primeIntegrationSettings, resolveIntegrations } from "../functions/src/integrationSettings";
+import { primeIntegrationSettings, resolveIntegrations, missingIntegrations } from "../functions/src/integrationSettings";
 import { testSecret } from "../functions/src/secretTests";
 import { secretHealthChecks } from "../functions/src/secretHealth";
 import {
@@ -583,6 +583,12 @@ async function featureInvariants(): Promise<void> {
   check("integrations: guest cleanup defaults to 30 days", r0.anonCleanupMaxAgeDays === 30);
   const r1 = resolveIntegrations({ anonCleanupMaxAgeDays: 7 }, { ANON_CLEANUP_MAX_AGE_DAYS: "14" });
   check("integrations: a dashboard setting beats the env var", r1.anonCleanupMaxAgeDays === 7);
+  const pkEnv = { STRIPE_SANDBOX_PUBLISHABLE_KEY: "pk_test_fromenv0000", STRIPE_LIVE_PUBLISHABLE_KEY: "" };
+  const r2 = resolveIntegrations({ stripeSandboxPublishableKey: "pk_test_fromdash000" }, pkEnv);
+  check("integrations: publishable key setting beats the env var", r2.stripeSandboxPublishableKey === "pk_test_fromdash000");
+  check("integrations: publishable key falls back to the env var", resolveIntegrations({}, pkEnv).stripeSandboxPublishableKey === "pk_test_fromenv0000");
+  check("integrations: a missing key for the ACTIVE env is reported", missingIntegrations(r2, "live").some((m) => m.field === "stripeLivePublishableKey"));
+  check("integrations: the other env's missing key is not", !missingIntegrations(r2, "sandbox").some((m) => m.field === "stripeLivePublishableKey"));
 
   setSecretStore(null);
 }
