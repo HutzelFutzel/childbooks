@@ -3,9 +3,14 @@
  *
  * Pages are drawn side by side and know nothing of each other, so the same room
  * came out turned around on some of them. One page per place is drawn first (its
- * lead), and the others that show the place are drawn with it as a reference. A
- * page that is already drawn from the place's current sheet leads without any
- * waiting.
+ * lead), and the other wide pages that show the place are drawn with it as a
+ * reference. A page that is already drawn from the place's current sheet leads
+ * without any waiting.
+ *
+ * Wide pages only: an illustrator shown another page copies its framing too,
+ * whatever it is told, which turned medium and close shots into the same wide
+ * one. Those draw from the place's sheet, and the side check
+ * (`pipeline/placeSides`) catches one that turned it around.
  *
  * Only a place whose sheet draws the fixed set views takes part, so a book made
  * before those keeps drawing as it did. Covers never take part: they are staged
@@ -22,6 +27,8 @@ export interface LeadPage {
   /** The lead is drawn in the same run, so the page has to wait for it. */
   waits: boolean;
 }
+
+const takesALead = (spread: ScreenplaySpread): boolean => spread.shot?.size === "wide";
 
 const isDrawnPage = (spread: ScreenplaySpread): boolean =>
   spread.id !== COVER_FRONT_ID &&
@@ -82,7 +89,7 @@ export function planLeadPages(
     const lead = ready ?? best(inRun);
     if (!lead) continue;
     for (const page of inRun) {
-      if (page.id !== lead.id) out.set(page.id, { leadId: lead.id, waits: !ready });
+      if (page.id !== lead.id && takesALead(page)) out.set(page.id, { leadId: lead.id, waits: !ready });
     }
   }
   return out;

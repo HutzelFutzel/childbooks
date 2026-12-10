@@ -1048,18 +1048,21 @@ async function runWithTies(
     ({ id, kind: "single", text: "Words.", illustration: "A picture.", layoutNote: "", anchorIds: [at], ...extra });
   const book = (anchors: Anchor[], spreads: object[], illustrations: object = {}) =>
     ({ id: "p", title: "", config, anchors, screenplay: createVersionTree({ notes: "", spreads } as never), illustrations }) as unknown as Project;
+  const wide = { shot: { size: "wide", angle: "eye" } };
   const spreads = [
-    page("a", "room", { view: "left", shot: { size: "close", angle: "eye" } }),
-    page("b", "room", { view: "main", shot: { size: "wide", angle: "eye" } }),
-    page("c", "room", { view: "right", shot: { size: "wide", angle: "eye" } }),
-    page("d", "yard", { view: "main" }),
-    page("e", "yard", { view: "left" }),
+    page("a", "room", { view: "left", ...wide }),
+    page("b", "room", { view: "main", ...wide }),
+    page("c", "room", { view: "right", ...wide }),
+    page("d", "yard", { view: "main", ...wide }),
+    page("e", "yard", { view: "left", ...wide }),
   ];
   const all = ["a", "b", "c", "d", "e"];
   const two = [place("room"), place("yard")];
   const plan = planLeadPages(book(two, spreads), all);
   check(plan.get("a")?.leadId === "b" && plan.get("c")?.leadId === "b" && !plan.has("b"), "The page that shows a place best doesn't lead it.");
   check(plan.get("e")?.leadId === "d" && !plan.has("d"), "A second place doesn't get its own lead.");
+  const nearer = spreads.map((s) => (s.id === "a" ? { ...s, shot: { size: "close", angle: "eye" } } : s.id === "c" ? { ...s, shot: { size: "medium", angle: "eye" } } : s));
+  check([...planLeadPages(book(two, nearer), all).keys()].join() === "e", "A close or medium page is sent a lead, whose framing it would copy.");
   check([...plan.values()].every((l) => l.waits && !plan.has(l.leadId)), "A lead waits for another page.");
   check(planLeadPages(book([place("room", false)], spreads.slice(0, 3)), all).size === 0, "A book made before the set views is drawn differently.");
   check(planLeadPages(book([place("room", false)], spreads.slice(0, 3)), all, new Set(["room"])).get("a")?.leadId === "b", "A sheet drawn in the same run doesn't give its pages a lead.");
