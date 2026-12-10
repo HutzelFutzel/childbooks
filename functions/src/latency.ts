@@ -6,7 +6,10 @@
  */
 import { recordLatencySamples } from "./appConfig";
 import {
+  isWaitAction,
   latencyKey,
+  WAIT_WINDOW_SIZE,
+  waitKey,
 } from "../../books-frontend/src/core/config/latencyStats";
 import {
   generationRenderKindOf,
@@ -36,6 +39,19 @@ export async function recordTaskLatency(
 ): Promise<void> {
   try {
     await recordLatencySamples([{ key: latencyKey(action, tier, profile, refCount), ms }]);
+  } catch {
+    // Telemetry never breaks generation.
+  }
+}
+
+/**
+ * Best-effort: append how long a reader waited for a text action to its rolling
+ * window. Actions the chat does not wait on are ignored.
+ */
+export async function recordWaitLatency(action: string, ms: number): Promise<void> {
+  if (!isWaitAction(action)) return;
+  try {
+    await recordLatencySamples([{ key: waitKey(action), ms, windowSize: WAIT_WINDOW_SIZE }]);
   } catch {
     // Telemetry never breaks generation.
   }

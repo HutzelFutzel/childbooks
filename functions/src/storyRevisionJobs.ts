@@ -324,6 +324,7 @@ async function runRevision(uid: string, jobId: string): Promise<void> {
         // of this settle does not bill the reader twice.
         settleKey: `storyRevision:${jobId}`,
         startedAt,
+        ...(typeof job.createdAt === "number" ? { waitStartedAt: job.createdAt } : {}),
         models: { text: model },
       });
     } catch (err) {

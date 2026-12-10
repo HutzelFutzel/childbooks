@@ -35,7 +35,7 @@ import {
 import { claimPrintPrepSlot, estimateForUser, settleActionCost } from "./sparks";
 import { recordPrintPrepCharge } from "./printPrepStats";
 import { ensureProjectMirror, recordProjectRun } from "./projects";
-import { recordTaskLatency } from "./latency";
+import { recordTaskLatency, recordWaitLatency } from "./latency";
 import { log } from "./logs";
 import {
   completeGenerationEstimateProfile,
@@ -177,6 +177,11 @@ export interface MeterAndSettleArgs {
    */
   printPrep?: { slotId: string; sparks: number };
   startedAt: number;
+  /**
+   * When the reader started waiting for this, if earlier than `startedAt`: a
+   * job's creation, so the time in the queue and earlier attempts count too.
+   */
+  waitStartedAt?: number;
   outcome?: RunOutcome;
   errorCode?: string;
   errorMessage?: string;
@@ -474,6 +479,13 @@ export async function meterAndSettle(args: MeterAndSettleArgs): Promise<MeterAnd
         args.latency.refs,
         durationMs,
       );
+    }
+
+    // Text the reader waits on in the chat: how long they waited, for the
+    // studio's "usually about 2 min". A plan made again after an edit is
+    // another kind of wait, and is not counted with the first plan.
+    if (outcome === "ok" && !(args.action === "screenplay" && args.kind !== "fresh")) {
+      await recordWaitLatency(args.action, Math.max(0, at - (args.waitStartedAt ?? args.startedAt)));
     }
 
     return {

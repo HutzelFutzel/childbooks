@@ -83,6 +83,7 @@ import { ChatErrorLine } from "./chat/ChatErrorLine";
 import { ConflictCard } from "./chat/ConflictCard";
 import { GuideAvatar } from "./chat/GuideAvatar";
 import { GuideCharacter } from "./chat/GuideCharacter";
+import { useJobsStore } from "../../state/jobsStore";
 import { WorkingCard } from "./chat/WorkingCard";
 import { poseForActivity, type GuidePose } from "../../core/guide/poses";
 import { JourneyStrip, useChapterArrival } from "./chat/JourneyStrip";
@@ -404,6 +405,13 @@ function ChatShell({
   const analysisRunning = useChatStudio((s) => s.analysisRunning);
   const starting = useChatStudio((s) => s.starting);
   const quotes = useChatStudio((s) => s.quotes);
+  // The plan starts while the people are drawn: its time runs from the asking.
+  const planSince = useJobsStore((s) => {
+    const job = s.screenplayJob;
+    return job && (job.status === "pending" || job.status === "running") && !job.id.startsWith("starting-")
+      ? job.createdAt
+      : undefined;
+  });
   const portraitProgress = {
     done: cast.filter((member) => Boolean(currentPortrait(project, member.id))).length,
     total: cast.length,
@@ -421,6 +429,7 @@ function ChatShell({
     extractionRunning,
     analysisRunning,
     planRunning: journey.planRunning,
+    planSince,
     waiting: journey.chatWell ? null : journey.waiting,
     storyRunning: journey.storyStatus === "running",
     revisionRunning,

@@ -1825,6 +1825,7 @@ async function renderTask(
       source: "worker",
       settleKey: taskSettleKey(jobId, task.id),
       startedAt,
+      ...(typeof job.createdAt === "number" ? { waitStartedAt: job.createdAt } : {}),
       models: { text: model },
     });
     return {

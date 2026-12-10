@@ -85,9 +85,10 @@ export function appendLatencySample(
   stats: LatencyStats,
   key: string,
   ms: number,
+  windowSize: number = LATENCY_WINDOW_SIZE,
 ): LatencyStats {
   const prev = stats.stats[key]?.samples ?? [];
-  const next = [...prev, Math.round(ms)].slice(-LATENCY_WINDOW_SIZE);
+  const next = [...prev, Math.round(ms)].slice(-Math.min(windowSize, LATENCY_WINDOW_SIZE));
   return {
     version: 2,
     stats: { ...stats.stats, [key]: { samples: next } },
@@ -183,4 +184,59 @@ export function formatDurationRange(range: DurationRange): string {
   const lo = fmt(range.minMs);
   const hi = fmt(range.maxMs);
   return lo === hi ? `~${hi}` : `~${lo}–${hi}`;
+}
+
+// ── Waits on text ───────────────────────────────────────────────────────────
+
+/**
+ * Text work the reader sits and waits for in the chat. Each finished one adds
+ * how long the reader waited (from asking to the answer, queue and retries
+ * included) to its own bucket, across every project, so the studio can say
+ * "usually about 2 min" without anyone keeping the numbers up to date.
+ */
+export type WaitAction = "screenplay" | "storyDraft" | "storyEdit" | "storyAnalysis" | "guideExtractCast";
+
+const WAIT_ACTIONS: ReadonlySet<string> = new Set<WaitAction>([
+  "screenplay",
+  "storyDraft",
+  "storyEdit",
+  "storyAnalysis",
+  "guideExtractCast",
+]);
+
+/** Only the most recent waits count: a change of model or prompt shows within a few books. */
+export const WAIT_WINDOW_SIZE = 10;
+
+export function isWaitAction(action: string): action is WaitAction {
+  return WAIT_ACTIONS.has(action);
+}
+
+export function waitKey(action: WaitAction): string {
+  return `wait:v1:${action}`;
+}
+
+export interface WaitEstimate {
+  /** The middle of the recent waits: what "usually" means. */
+  typicalMs: number;
+  /** Nine in ten recent waits were done by then. */
+  upperMs: number;
+}
+
+/**
+ * How long these waits, one after another, usually take, or null while any of
+ * them has too few recent samples to say. A median, not an average, so one run
+ * that hit a time limit does not move what the reader is told.
+ */
+export function waitEstimate(stats: LatencyStats, actions: readonly WaitAction[]): WaitEstimate | null {
+  if (actions.length === 0) return null;
+  let typicalMs = 0;
+  let upperMs = 0;
+  for (const action of actions) {
+    const samples = stats.stats[waitKey(action)]?.samples;
+    if (!samples || samples.length < LATENCY_MIN_SAMPLES) return null;
+    const sorted = [...samples].slice(-WAIT_WINDOW_SIZE).sort((a, b) => a - b);
+    typicalMs += quantile(sorted, 0.5);
+    upperMs += quantile(sorted, 0.9);
+  }
+  return { typicalMs, upperMs: Math.max(typicalMs, upperMs) };
 }
