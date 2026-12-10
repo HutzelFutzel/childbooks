@@ -409,6 +409,24 @@ function inspect(doc: ScreenplayDoc, over: Partial<Parameters<typeof inspectScre
   const bare = inspect(plan(goodTexts, [cam("wide"), cam("medium", ""), cam("close")]));
   check(bare.problems.some((p) => p.code === "adds-missing" && p.page === 2) && bare.score > varied.score && bare.instruction === "", "A picture that adds nothing isn't scored, or sends the plan back.");
   check(!inspect(plan(goodTexts)).problems.some((p) => p.code === "adds-missing"), "A plan made before cameras were planned is held to them.");
+
+  // A clue faces its find: reported, as a picture-only repair. Behind a page turn it is fine.
+  const clue = { hints: [{ anchorId: TEDDY.id, hint: "one ear pokes out" }], anchorIds: [MIA.id, TEDDY.id] };
+  const find = { anchorIds: [MIA.id, TEDDY.id] };
+  const peekPlan = (extra: Partial<ScreenplayDoc["spreads"][number]>[]) =>
+    inspect(plan(["Mia looked for Teddy.", "Is Teddy under the bed?", "No, just a sock.", "There he is!"], extra), { story: peek });
+  const clueFacing = peekPlan([{}, clue, find, {}]);
+  check(clueFacing.problems.some((p) => p.code === "clue-facing" && p.page === 2) && clueFacing.instruction.includes("clue of Teddy"), `A clue facing its find isn't sent back: ${JSON.stringify(clueFacing.problems)}.`);
+  check(!peekPlan([{}, {}, clue, find]).problems.some((p) => p.code === "clue-facing"), "A clue behind a page turn from its find is reported.");
+
+  // A long book with no side story, or one that shows on too few pages, scores lower but is never sent back.
+  const eight = Array.from({ length: 8 }, (_, i) => `Page words ${i + 1}.`);
+  const eightStory = eight.join("\n\n");
+  const cams = (steps: number) => eight.map((_, i) => ({ ...cam(i % 2 ? "wide" : "close"), ...(i < steps ? { sideStep: "The snail moves on." } : {}) }));
+  const none = inspect(plan(eight, cams(0)), { story: eightStory });
+  check(none.problems.some((p) => p.code === "side-story-thin") && none.instruction === "", "A long book with no side story isn't scored, or is sent back.");
+  const rich = inspect({ ...plan(eight, cams(6)), sideStory: { look: "a tiny snail with a blue shell", arc: "It crosses the garden." } }, { story: eightStory });
+  check(!rich.problems.some((p) => p.code === "side-story-thin"), `A side story on most pages is reported: ${JSON.stringify(rich.problems)}.`);
   check(!inspect(plan(["Mia looked for Teddy.", "Is Teddy under the bed?", "No, just a sock.", "There he is!"]), { story: peek }).problems.some((p) => p.code === "reveal-facing"), "Reveals are reported with no turns read.");
 
   const unknown = inspect(good, { names: [{ page: 2, name: "Grandma", kind: "unknown" }, { page: 3, name: "Mia and Teddy", kind: "ambiguous" }] });
@@ -952,6 +970,13 @@ async function runWithTies(
   check(/Camera for this picture: a wide shot .* from low down, looking up/.test(shotPrompt), "The planned camera doesn't reach the illustrator.");
   check(!/Camera for this picture/.test(buildIllustrationPrompt({ spread: searching, config, referencedAnchors: [MOM] })), "A page with no planned camera is given one.");
   check(!/Camera for this picture/.test(buildIllustrationPrompt({ spread: shotPage, config, referencedAnchors: [MOM], hasCompositionRef: true })), "An edit that keeps a picture's composition is given a new camera.");
+
+  // The side story reaches the illustrator with its one look, only where the page has a step of it.
+  const sideLook = "a tiny grey mouse with a red scarf";
+  const withSide = buildIllustrationPrompt({ spread: { ...shotPage, sideStep: "the mouse peeks out of a slipper" }, config, referencedAnchors: [MOM], sideLook });
+  check(withSide.includes(sideLook) && withSide.includes("the mouse peeks out of a slipper"), "The side story doesn't reach the illustrator.");
+  check(!buildIllustrationPrompt({ spread: shotPage, config, referencedAnchors: [MOM], sideLook }).includes(sideLook), "A page without a side step is told to draw the side story.");
+  check(!buildIllustrationPrompt({ spread: { ...shotPage, sideStep: "the mouse naps" }, config, referencedAnchors: [MOM], sideLook, hasCompositionRef: true }).includes(sideLook), "An edit is told to add the side story.");
 
   const noted = buildIllustrationPrompt({
     spread: { ...searching, continuity: "The kitchen, morning. Mom has lost Mia." },

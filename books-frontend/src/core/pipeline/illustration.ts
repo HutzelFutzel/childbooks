@@ -183,6 +183,8 @@ export interface BuildIllustrationPromptInput {
   calmRetry?: boolean;
   /** The screenplay's book-wide art direction (recurring motifs, palette, camera habits). */
   artDirection?: string;
+  /** How the book's side story always looks; drawn only where the page has a side step. */
+  sideLook?: string;
 }
 
 /** Enough of a page's words to tell what happens, not a second story in the prompt. */
@@ -257,6 +259,7 @@ export function buildIllustrationPrompt(input: BuildIllustrationPromptInput): st
     calmOvershoot = 0,
     calmRetry = false,
     artDirection,
+    sideLook,
   } = input;
   const styleText = resolveArtStyleText(config.artStyle, prompts);
   // The look belongs to the book: a page can change what is drawn, never how. Whatever asks for
@@ -406,6 +409,9 @@ export function buildIllustrationPrompt(input: BuildIllustrationPromptInput): st
   const offstage = !isCover && (spread.offstageIds ?? []).length > 0;
   // Only a fresh page is staged anew; an edit keeps the camera of the picture it edits.
   const camera = freshPage ? cameraLine(spread.shot) : "";
+  // The side story shows only on a fresh page that has a step of it, never on a cover.
+  const sideLookText = freshPage ? clip(unnamed(sideLook ?? "").trim(), 200) : "";
+  const sideStep = sideLookText ? clip(unnamed(spread.sideStep ?? ""), 200) : "";
   const pageWords = freshPage && !offstage ? clip(spread.text ?? "", PAGE_WORDS_MAX) : "";
   const artDirectionText = freshPage ? clip(unnamed(artDirection ?? ""), 400) : "";
   // A cutout has no place, light or weather of its own to keep consistent.
@@ -457,6 +463,8 @@ export function buildIllustrationPrompt(input: BuildIllustrationPromptInput): st
       removedList: removedAnchors.map((a) => a.name).join(", "),
       layoutNote: pageNote,
       cameraLine: camera,
+      sideLook: sideLookText,
+      sideStep,
       calmRegions: facts?.calmRegions ?? "",
       focalRegion: facts?.focalRegion ?? "",
       regionTreatment: facts?.treatmentInstruction ?? "",
@@ -502,6 +510,7 @@ export function buildIllustrationPrompt(input: BuildIllustrationPromptInput): st
       // "no text" clauses and instead instruct the model to render typography.
       hasLayoutNote: Boolean(pageNote) && !bakeTextActive,
       hasCamera: Boolean(camera),
+      hasSideStep: Boolean(sideStep),
       layoutGeneric: !facts && !pageNote && !bakeTextActive,
       // Keep a calm band for overlay text (full-bleed art), or compose the art
       // to fill its own frame (inset art) — never both. Bleed/trim copy is

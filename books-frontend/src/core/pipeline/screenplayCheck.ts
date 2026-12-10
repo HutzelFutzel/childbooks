@@ -22,6 +22,8 @@ export type ScreenplayProblemCode =
   | "text-mismatch"
   | "verse-split"
   | "reveal-facing"
+  | "clue-facing"
+  | "side-story-thin"
   | "shot-run"
   | "adds-missing"
   | "name-unknown"
@@ -190,6 +192,9 @@ const WEIGHT: Record<ScreenplayProblemCode, number> = {
   // Craft, not correctness: they rank one plan above another but never send a
   // plan back, so a repair can never cost the words for the sake of a camera.
   "shot-run": 1,
+  "side-story-thin": 1,
+  // The clue spoils the find it faces: a picture-only fix, so it is sent back.
+  "clue-facing": 5,
   "adds-missing": 1,
   "empty-text": 10,
   "name-unknown": 3,
@@ -284,6 +289,42 @@ export function inspectScreenplay(input: ScreenplayCheckInput): ScreenplayCheck 
     const missing = pictured.filter(({ s }) => !s.blankCanvas && !(s.adds ?? "").trim());
     for (const { page } of missing) {
       add({ code: "adds-missing", page, repair: false, message: `${label(page)}'s picture adds nothing to its words: say what it shows that they leave out.` });
+    }
+  }
+
+  // 2c. A clue (someone shown only in part) waits behind a page turn from its find:
+  // the reader sees a tail, turns the page, and there is Cat.
+  {
+    const printed = paginate(doc).pageMap;
+    const openingAt = (index: number) => Math.floor((printed.get(spreads[index]!.id)?.[0] ?? index + 1) / 2);
+    spreads.forEach((spread, i) => {
+      for (const hint of spread.hints ?? []) {
+        const found = spreads.findIndex(
+          (later, k) => k > i && later.anchorIds.includes(hint.anchorId) && !(later.hints ?? []).some((h) => h.anchorId === hint.anchorId),
+        );
+        if (found < 0 || openingAt(found) > openingAt(i)) continue;
+        const name = anchors.find((a) => a.id === hint.anchorId)?.name ?? "they";
+        add({
+          code: "clue-facing",
+          page: i + 1,
+          repair: true,
+          message: `${label(i + 1)} shows only a clue of ${name}, but ${label(found + 1)}, where ${name} is found, faces it, so the find shows before the page turn. Give the clue to the right-hand page just before the turn that leads to the find (or drop it), and change nothing else.`,
+        });
+      }
+    });
+  }
+
+  // 2d. A book long enough for one carries a side story on several pages.
+  if (pictured.some(({ s }) => s.shot) && pictured.length >= 8) {
+    const steps = pictured.filter(({ s }) => (s.sideStep ?? "").trim()).length;
+    if (!doc.sideStory || steps < 3) {
+      add({
+        code: "side-story-thin",
+        repair: false,
+        message: doc.sideStory
+          ? `The side story shows on only ${steps} page${steps === 1 ? "" : "s"}: let it come back on most pages.`
+          : "The pictures have no side story of their own.",
+      });
     }
   }
 

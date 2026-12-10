@@ -499,6 +499,14 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
         "WHAT THE PICTURE ADDS: in a picture book the pictures tell what the words leave out. For every page write in 'adds' the one thing its picture shows that the words do not say, and put it in the illustration brief too: a feeling on a face the words do not name, a small running story in the background that changes from page to page (a mouse that follows the search, a snowman that melts), a detail a child can find and point at, or a funny difference between what the words say and what we see. It never contradicts the words, never adds a named character, and never shows someone the page keeps out of the picture. A running story comes back on several pages, a little further along each time.",
       ),
       blk(
+        "clueTurn",
+        "A CLUE AND ITS FIND: a clue (someone shown only in part, in 'hints') goes on a right-hand page, and the page that finds them is the left-hand page after the turn. Never let a clue face its find across an open book: the reader would see the find before turning.",
+      ),
+      blk(
+        "sideStory",
+        "SIDE STORY: give the book one small story that only the pictures tell, the way the best picture books hide a second story for the child to follow: a little creature or thing that is never named in the words and has its own small adventure from page to page (a mouse that follows the search and curls up with the found cat at the end; a snail that crosses the whole garden; a paper boat that drifts from the bath to the windowsill). Describe it once in 'sideStory': 'look' says what it is and how it always looks (size, colours, one marking), 'arc' says what happens to it from the first page to the last, and both are in English. It is not anyone in the ANCHORS list and not a named character, it fits the story's world, and it never hides, finds or stands in for someone the words look for. On each page where it shows, say in 'sideStep' what it does there, a little further along each time, and put it in the illustration brief; leave 'sideStep' empty where it does not show. Let it show on most pages, but not where the page must stay quiet and simple (a reveal everyone should look at, the high point). For the youngest readers (under three) keep it to one easy thing to spot and point at. When the story is too short or too serious for one, set 'sideStory' to null and leave every 'sideStep' empty.",
+      ),
+      blk(
         "pictureStyle",
         "ART STYLE: the book's look is chosen elsewhere and is the same on every page. Never name an art style, medium, technique or rendering (watercolor, crayon, anime, comic, 3D, photo, pencil sketch…) in an illustration brief, a continuity note or a wardrobe entry. Describe only what is drawn: who, where, what they do, the light and the mood.",
       ),
@@ -614,7 +622,7 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
       ),
       blk(
         "turns",
-        "Also report the story's TURNS: a line that makes the reader wonder (a question, a search, a guess, a door about to open, a hand reaching under a blanket) and the later line that answers it (what is found, what is really there). A picture book hides the answer behind a page turn, so the reader turns the page to find out. Give the line numbers as setup and reveal, the setup first, at most {{turnSpan}} lines apart and in the same part of the story; the reveal is the first line of the answer. A turn is not a tie: never tie a setup to its reveal. Report only real questions and surprises, not every two lines in a row, and an empty list when the story has none.",
+        "Also report the story's TURNS: a line that makes the reader wonder (a question, a search, a guess, a door about to open, a hand reaching under a blanket) and the later line that answers it (what is found, what is really there). A picture book hides the answer behind a page turn, so the reader turns the page to find out. Give the line numbers as setup and reveal, the setup first, at most {{turnSpan}} lines apart and in the same part of the story; the reveal is the first line of the answer. A turn is not a tie: never tie a setup to its reveal. Three kinds are easy to miss. The FIND at the end of a search is a reveal too, however long the search: its setup is the last line before it (the last place looked, the clue, a wobble, a giggle). A CLIFFHANGER is one: an action whose outcome the next line tells (she reached for the kite, and then: Splash!; the door creaked open, and then: who is there). And an ARRIVAL: a knock, footsteps or a voice, and then who it is. Report only real questions and surprises, not every two lines in a row, and an empty list when the story has none.",
       ),
       blk(
         "output",
@@ -1666,6 +1674,11 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
       ),
       // A new block, so a template an admin has already saved gains it too.
       blk("camera", "Camera for this picture: {{cameraLine}}.", "hasCamera"),
+      blk(
+        "sideStep",
+        "A small running story goes through this book's pictures, never mentioned in its words: {{sideLook}}. In this picture: {{sideStep}}. Draw it exactly the same on every page it appears (same size, colours and markings), small and off to one side, so it never takes the place of the page's main action or covers anyone.",
+        "hasSideStep",
+      ),
       blk(
         "layoutStagingNote",
         "Also follow this page's own camera and staging note: {{layoutNote}}. Ignore any mention of where to leave space for story text — text placement comes only from the layout composition instructions.",
@@ -2995,6 +3008,8 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
           V("continuityNote", "The page's place, time of day, weather and what changed since the page before.", "the kitchen, early morning, frost outside; Mia is now awake"),
           V("wardrobeList", "A character's outfit on this page when it differs from the reference sheet.", "Mia wears blue pyjamas with stars"),
           V("hintList", "Characters seen only in part on this page (a clue before they are found), and which part shows.", "Cat: only the tip of a ginger tail pokes out from under the blanket"),
+          V("sideLook", "How the book's side story always looks (a small creature or thing the pictures follow).", "a tiny grey mouse with a pink nose and a red thread scarf"),
+          V("sideStep", "What the side story does in this picture.", "the mouse peeks out of the slipper, holding a crumb"),
           V("cameraLine", "The camera the page plan chose for this page: how much of the scene, and from what height.", "a wide shot that takes in the whole place, the characters small within it, from low down, looking up, so what stands above feels big"),
           V("safetyVisual", "The age band's 'never include' list, for the picture.", SAFETY_SAMPLE),
         ],
@@ -3008,6 +3023,7 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
           hasHints: false,
           hasOffstage: false,
           hasCamera: true,
+          hasSideStep: true,
           hasSafetyVisual: true,
           hasAgeVisual: true,
           hasCharacters: true,

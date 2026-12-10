@@ -92,6 +92,10 @@ export interface PlanMetrics {
     sequence: string;
   };
   places: number;
+  /** Share of pages where the book's side story shows; 0 when it has none. */
+  sidePages: number;
+  /** Clues (someone shown only in part) and how many face the page that finds them. */
+  clues: { count: number; facing: number };
   /** Snippets the plan's pages do not carry, so a check could not run. */
   unmatched: string[];
 }
@@ -163,7 +167,7 @@ export function measurePlan(input: {
       }
       const referenced = spread.anchorIds.flatMap((id) => anchors.filter((a) => a.id === id));
       const offstageAnchors = (spread.offstageIds ?? []).flatMap((id) => anchors.filter((a) => a.id === id));
-      const prompt = buildIllustrationPrompt({ spread, config, referencedAnchors: referenced, offstageAnchors, artDirection: doc.notes });
+      const prompt = buildIllustrationPrompt({ spread, config, referencedAnchors: referenced, offstageAnchors, artDirection: doc.notes, sideLook: doc.sideStory?.look });
       // The whole prompt counts, the printed words too: the illustrator reads all of it.
       if (state !== "hinted" && new RegExp(`\\b${who.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(prompt)) {
         cast.absentInPrompt++;
@@ -233,7 +237,25 @@ export function measurePlan(input: {
   const problemCounts: Record<string, number> = {};
   for (const p of problems) problemCounts[p.code] = (problemCounts[p.code] ?? 0) + 1;
 
+  // ── The side story and the clues ──────────────────────────────────────────
+  const sidePages = doc.sideStory && spreads.length ? spreads.filter((s) => (s.sideStep ?? "").trim()).length / spreads.length : 0;
+  const clues = { count: 0, facing: 0 };
+  doc.spreads.forEach((spread, i) => {
+    for (const hint of spread.hints ?? []) {
+      clues.count++;
+      const found = doc.spreads.findIndex(
+        (later, k) => k > i && later.anchorIds.includes(hint.anchorId) && !(later.hints ?? []).some((h) => h.anchorId === hint.anchorId),
+      );
+      if (found >= 0 && opening(firstPage(found)) <= opening(firstPage(i))) {
+        clues.facing++;
+        turns.failures.push(`${label(i)}: a clue faces ${label(found)}, where they are found`);
+      }
+    }
+  });
+
   return {
+    sidePages,
+    clues,
     pages: spreads.length,
     pageTarget: config.pageTarget?.pages ?? null,
     spreads: spreads.filter((s) => s.kind === "spread").length,

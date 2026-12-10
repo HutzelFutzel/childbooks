@@ -35,7 +35,9 @@
    "ageFit": 4.619047619047619,
    "overall": 3.7142857142857144
   },
-  "judged": 21
+  "judged": 21,
+  "sidePages": 0,
+  "cluesFacing": 0.25
  },
  "byFixture": {
   "grandma-cat": {
@@ -59,7 +61,9 @@
     "ageFit": 5,
     "overall": 3.6666666666666665
    },
-   "judged": 3
+   "judged": 3,
+   "sidePages": 0,
+   "cluesFacing": 0.3333333333333333
   },
   "duck-bath": {
    "plans": 3,
@@ -82,7 +86,9 @@
     "ageFit": 5,
     "overall": 4
    },
-   "judged": 3
+   "judged": 3,
+   "sidePages": 0,
+   "cluesFacing": 0
   },
   "lighthouse-lamp": {
    "plans": 3,
@@ -105,7 +111,9 @@
     "ageFit": 5,
     "overall": 4
    },
-   "judged": 3
+   "judged": 3,
+   "sidePages": 0,
+   "cluesFacing": 0
   },
   "stomping-verse": {
    "plans": 3,
@@ -128,7 +136,9 @@
     "ageFit": 4.666666666666667,
     "overall": 4
    },
-   "judged": 3
+   "judged": 3,
+   "sidePages": 0,
+   "cluesFacing": 0
   },
   "kite-journey": {
    "plans": 3,
@@ -151,7 +161,9 @@
     "ageFit": 3.6666666666666665,
     "overall": 3.3333333333333335
    },
-   "judged": 3
+   "judged": 3,
+   "sidePages": 0,
+   "cluesFacing": null
   },
   "fox-bedtime": {
    "plans": 3,
@@ -174,7 +186,9 @@
     "ageFit": 4.666666666666667,
     "overall": 3.6666666666666665
    },
-   "judged": 3
+   "judged": 3,
+   "sidePages": 0,
+   "cluesFacing": null
   },
   "opa-verstecken": {
    "plans": 3,
@@ -197,7 +211,9 @@
     "ageFit": 4.333333333333333,
     "overall": 3.3333333333333335
    },
-   "judged": 3
+   "judged": 3,
+   "sidePages": 0,
+   "cluesFacing": 0.6666666666666666
   }
  }
 }

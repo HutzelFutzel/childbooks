@@ -1131,6 +1131,8 @@ export interface ScreenplaySpread {
    * a detail to find). Planning only: the brief already carries it.
    */
   adds?: string;
+  /** What the book's side story does in this picture; absent where it does not show. */
+  sideStep?: string;
   /**
    * Where and when this page happens, and what changed since the page before:
    * place, time of day, weather. English, art-direction only; never printed.
@@ -1222,6 +1224,19 @@ export interface ScreenplayDoc {
    * reads the story again with these named (`state/chatPipeline.ts`).
    */
   unlisted?: string[];
+  /**
+   * A small story the pictures tell on their own, page after page, that the
+   * words never mention (a mouse that follows the search and curls up with Cat
+   * at the end). Planned once for the book so it comes back the same.
+   */
+  sideStory?: SideStory;
+}
+
+export interface SideStory {
+  /** Who or what it follows, and how it always looks, in English. Never a named character. */
+  look: string;
+  /** What happens to it from the first page to the last, in English. */
+  arc: string;
 }
 
 /**

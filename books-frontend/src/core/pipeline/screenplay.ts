@@ -14,7 +14,7 @@ import { z } from "zod";
 import { GRAPHICS_DENSITY, SPREAD_USAGE, TEXT_HANDLING, TEXT_PLACEMENT } from "../config/options";
 import { getTextProvider } from "../providers";
 import type { ProviderCredentials } from "../providers/types";
-import { SHOT_ANGLES, SHOT_SIZES, type Anchor, type BookConfig, type ScreenplayDoc, type ScreenplaySpread } from "../types";
+import { SHOT_ANGLES, SHOT_SIZES, type Anchor, type BookConfig, type ScreenplayDoc, type ScreenplaySpread, type SideStory } from "../types";
 import { visualDescription } from "../book/anchorDescription";
 import { looksFromPicture, namesOf, withoutLookAsides } from "../book/pictureLook";
 import { castKindPhrase } from "../story/castKinds";
@@ -75,6 +75,8 @@ const spreadSchema = z.object({
   angle: z.enum(SHOT_ANGLES),
   /** What the picture shows that the words do not say. */
   adds: z.string(),
+  /** What the book's side story does in this picture; empty where it does not show. */
+  sideStep: z.string(),
 });
 
 const coverSchema = z.object({
@@ -93,6 +95,8 @@ export const screenplaySchema = z.object({
   spreads: z.array(spreadSchema),
   /** Recurring things the story has that the ANCHORS list does not. Nullable, not optional: see `offstage`. */
   unlisted: z.array(z.string()).nullable(),
+  /** The small story the pictures tell on their own; null when the book has none. */
+  sideStory: z.object({ look: z.string(), arc: z.string() }).nullable(),
 });
 
 /** The most unlisted things kept; a plan that finds more than this is not reading the list. */
@@ -260,7 +264,8 @@ const REVIEW_FIX_MAY_START_MS = 160_000;
 /** The plan as the reviewer reads it: one block per page. */
 function planTextOf(doc: ScreenplayDoc, included: Anchor[]): string {
   const nameOf = (id: string) => included.find((a) => a.id === id)?.name ?? "";
-  return doc.spreads
+  const side = doc.sideStory ? `Side story (pictures only): ${doc.sideStory.look}. ${doc.sideStory.arc}\n\n` : "";
+  return side + doc.spreads
     .map((s, i) =>
       [
         `Page ${i + 1} (${s.kind})`,
@@ -268,6 +273,7 @@ function planTextOf(doc: ScreenplayDoc, included: Anchor[]): string {
         `Picture: ${s.illustration}`,
         ...(s.shot ? [`Camera: ${s.shot.size} shot, ${s.shot.angle === "eye" ? "at eye height" : s.shot.angle === "low" ? "looking up" : "looking down"}`] : []),
         ...(s.adds ? [`What the picture adds: ${s.adds}`] : []),
+        ...(s.sideStep ? [`Side story here: ${s.sideStep}`] : []),
         `People and places: ${s.anchorIds.map(nameOf).filter(Boolean).join(", ") || "(none)"}`,
         ...((s.hints ?? []).length > 0 ? [`Shown only in part: ${s.hints!.map((h) => `${nameOf(h.anchorId)} (${h.hint})`).join("; ")}`] : []),
         ...((s.offstageIds ?? []).length > 0 ? [`Named but not in the picture: ${s.offstageIds!.map(nameOf).filter(Boolean).join(", ")}`] : []),
@@ -304,7 +310,9 @@ function previousJsonOf(doc: ScreenplayDoc, included: Anchor[]): string {
         shot: s.shot?.size ?? "medium",
         angle: s.shot?.angle ?? "eye",
         adds: s.adds ?? "",
+        sideStep: s.sideStep ?? "",
       })),
+      sideStory: doc.sideStory ?? null,
     },
     null,
     2,
@@ -665,7 +673,7 @@ function withFixedTexts(raw: RawScreenplay, pages: string[]): RawScreenplay {
     const own = raw.spreads[i] ?? last;
     return own
       ? { ...own, text, wordless: false }
-      : { kind: "single" as const, text, illustration: "", layoutNote: "", continuity: "", wardrobe: [], wordless: false, anchors: [], offstage: [], hints: [], shot: "medium" as const, angle: "eye" as const, adds: "" };
+      : { kind: "single" as const, text, illustration: "", layoutNote: "", continuity: "", wardrobe: [], wordless: false, anchors: [], offstage: [], hints: [], shot: "medium" as const, angle: "eye" as const, adds: "", sideStep: "" };
   });
   return { ...raw, spreads };
 }
@@ -791,6 +799,11 @@ function mapScreenplay(
     return { anchorIds: ids, anchorNames: ids.map((id) => nameById.get(id) ?? "") };
   };
 
+  // The side story is a look and a course, both needed; without a look it cannot come back the same.
+  const sideLook = withoutStyleAsides((raw.sideStory?.look ?? "").trim());
+  const sideStory: SideStory | undefined = sideLook
+    ? { look: sideLook, arc: withoutStyleAsides((raw.sideStory?.arc ?? "").trim()) }
+    : undefined;
   const spreads: ScreenplaySpread[] = raw.spreads.map((s, i) => {
     // A model writes a line break as a real one or as the two characters \n.
     const text = restoreModelLineBreaks(s.text);
@@ -803,6 +816,7 @@ function mapScreenplay(
     const cast = toRefs(s.anchors, i + 1);
     const visibility = pictureVisibility(cast, s.offstage ?? [], s.hints ?? [], anchors, nameById);
     const adds = withoutStyleAsides((s.adds ?? "").trim());
+    const sideStep = sideStory ? withoutStyleAsides((s.sideStep ?? "").trim()) : "";
     return {
       id: uid(),
       kind: s.kind,
@@ -818,6 +832,7 @@ function mapScreenplay(
       ...visibility,
       ...(s.shot && s.angle ? { shot: { size: s.shot, angle: s.angle } } : {}),
       ...(adds ? { adds } : {}),
+      ...(sideStep ? { sideStep } : {}),
     };
   });
   // Only what the book really has no anchor for: a name that resolves to one is listed.
@@ -832,6 +847,7 @@ function mapScreenplay(
     notes: raw.notes,
     spreads,
     ...(unlisted.length > 0 ? { unlisted } : {}),
+    ...(sideStory ? { sideStory } : {}),
     frontCover: {
       title: raw.frontCover.title,
       subtitle: raw.frontCover.subtitle,

@@ -276,6 +276,8 @@ interface Rates {
   bigMomentRoom: number | null;
   sameShotAsNeighbour: number | null;
   distinctShotSizes: number | null;
+  sidePages: number | null;
+  cluesFacing: number | null;
   judge: Partial<Record<CriterionId, number>>;
   judged: number;
 }
@@ -304,6 +306,8 @@ function summarise(results: PlanResult[]): Rates {
     bigMomentRoom: mean(m.flatMap((x) => (x.bigMoment.room === null ? [] : [x.bigMoment.room]))),
     sameShotAsNeighbour: mean(m.map((x) => x.shots.sameAsNeighbour)),
     distinctShotSizes: mean(m.map((x) => x.shots.distinctSizes)),
+    sidePages: mean(m.map((x) => x.sidePages ?? 0)),
+    cluesFacing: ratio(sum((x) => x.clues?.facing ?? 0), sum((x) => x.clues?.count ?? 0)),
     judge,
     judged: judged.length,
   };
@@ -319,6 +323,8 @@ const HIGHER_IS_BETTER: Record<string, boolean> = {
   bigMomentRoom: true,
   sameShotAsNeighbour: false,
   distinctShotSizes: true,
+  sidePages: true,
+  cluesFacing: false,
 };
 
 const LABELS: Record<string, string> = {
@@ -330,6 +336,8 @@ const LABELS: Record<string, string> = {
   bigMomentRoom: "Room for the high point (0–1)",
   sameShotAsNeighbour: "Neighbouring pages with the same shot size",
   distinctShotSizes: "Different shot sizes per book",
+  sidePages: "Pages showing the side story",
+  cluesFacing: "Clues facing the page that finds them",
 };
 
 const pct = (v: number | null | undefined) => (v === null || v === undefined ? "—" : `${Math.round(v * 100)}%`);
