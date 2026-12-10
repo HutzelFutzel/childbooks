@@ -482,7 +482,12 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
       ),
       blk(
         "staging",
-        "PICTURES: each illustration brief shows what its page's words say — every person, animal and object the words name is in it, doing what the words say. Vary the distance and angle from page to page (wide, medium, close) so two neighbouring pages are never staged alike, and let a picture add what the words leave out instead of repeating them.",
+        "PICTURES: each illustration brief shows what its page's words say — every person, animal and object the words show on the page is in it, doing what the words say (WHO IS IN THE PICTURE says who the words name without showing). Vary the distance and angle from page to page (wide, medium, close) so two neighbouring pages are never staged alike, and let a picture add what the words leave out instead of repeating them.",
+      ),
+      // A new block, so a template an admin has already saved gains it too.
+      blk(
+        "onPicture",
+        "WHO IS IN THE PICTURE: words that name someone do not put them in the picture. When a page's words look for someone (\"Where is Cat?\", \"Is Cat in the basket?\"), say they are not there (\"No, just soft yarn\"), or speak of someone who is away, somewhere else or only thought about, that someone is NOT in the picture: list them in 'offstage', leave them out of 'anchors', and never write their name in that page's illustration brief. Describe only what is seen: the place being searched, who is searching, and what is found instead. Just before a hidden character is found, a small clue can make the search more fun: then list them in 'anchors' and say in 'hints' exactly which small part of them shows (\"only the tip of a striped tail pokes out from under the blanket\"); the rest stays out of sight. Never give a clue on a page whose words say the hiding place is empty, and never show more than the clue before the page that finds them. On every other page, everyone the words show is in the picture and in 'anchors'. 'offstage' and 'hints' are empty on most pages.",
       ),
       blk(
         "pictureStyle",
@@ -537,7 +542,7 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
       blk("story", "\nSTORY:\n{{story}}"),
       blk(
         "fixedPages",
-        "\nTHE PAGES ARE ALREADY CUT. Return exactly {{fixedCount}} spreads, in this order, one for each of the texts below. Copy each text exactly into that spread's 'text' (it is not changed, shortened or moved). Write for each page only the kind, the illustration brief, the layout note, the continuity and the anchors; set 'wordless' to false.\n{{fixedPages}}",
+        "\nTHE PAGES ARE ALREADY CUT. Return exactly {{fixedCount}} spreads, in this order, one for each of the texts below. Copy each text exactly into that spread's 'text' (it is not changed, shortened or moved). Write for each page only the kind, the illustration brief, the layout note, the continuity, the anchors, and who is off the picture or shown only in part; set 'wordless' to false.\n{{fixedPages}}",
         "hasFixedPages",
       ),
       blk(
@@ -560,6 +565,11 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
         "Check each page's PICTURE BRIEF (never its words, which belong to the author) for: AGE — it shows or suggests something unfit for this reader; INVENTED — it adds a named or important person, animal, place or event the story does not have, or leaves out someone its own words name; CONTRADICTION — it disagrees with its own words or with how a person in the book is described; CROWDED — it needs more figures than one picture can hold for this reader.",
       ),
       blk("safety", "NEVER-INCLUDE list for this reader: {{safetyList}}.", "hasSafety"),
+      // A new block, so a template an admin has already saved gains it too.
+      blk(
+        "hidden",
+        "A CONTRADICTION also includes a picture that shows someone its words look for, say is not there or speak of as away (\"Is Cat in the basket?\" \"No, just yarn.\"), and a picture that shows a hidden character before the page that finds them. A small part listed as shown only in part, just before they are found, is fine. Fix such a page by keeping that character out of the picture, not by changing the words.",
+      ),
       blk(
         "output",
         "Return one issue per problem: the page number, its kind (age, invented, contradiction or crowded), what is wrong in one sentence, and how the picture brief should change in one sentence. Return at most {{maxIssues}} issues, the most important first, and an empty list when the plan is sound.",
@@ -1532,6 +1542,16 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
         "wardrobe",
         "Outfit for this page, the one thing that changes from the reference sheets: {{wardrobeList}}. Draw exactly this outfit on that character, and keep everything else about them as in their reference.",
         "hasWardrobe",
+      ),
+      blk(
+        "hints",
+        "Shown only in part on this page: {{hintList}}. Draw just that part of them, matching their reference image; the rest of them stays hidden out of sight, so the reader has to guess.",
+        "hasHints",
+      ),
+      blk(
+        "offstage",
+        "Nobody else is in this picture: no other person or animal hides, peeks out or is half visible anywhere in it.",
+        "hasOffstage",
       ),
       blk(
         "settings",
@@ -2953,6 +2973,7 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
           V("artDirection", "The screenplay's book-wide art direction.", "Soft morning light; a red scarf returns on every page."),
           V("continuityNote", "The page's place, time of day, weather and what changed since the page before.", "the kitchen, early morning, frost outside; Mia is now awake"),
           V("wardrobeList", "A character's outfit on this page when it differs from the reference sheet.", "Mia wears blue pyjamas with stars"),
+          V("hintList", "Characters seen only in part on this page (a clue before they are found), and which part shows.", "Cat: only the tip of a ginger tail pokes out from under the blanket"),
           V("safetyVisual", "The age band's 'never include' list, for the picture.", SAFETY_SAMPLE),
         ],
         sampleFlags: {
@@ -2962,6 +2983,8 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
           hasArtDirection: true,
           hasContinuity: true,
           hasWardrobe: false,
+          hasHints: false,
+          hasOffstage: false,
           hasSafetyVisual: true,
           hasAgeVisual: true,
           hasCharacters: true,

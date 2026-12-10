@@ -83,6 +83,8 @@ export function describePlan(doc: ScreenplayDoc, anchors: Anchor[]): string {
           `  picture: ${s.illustration}`,
           `  camera: ${s.layoutNote}`,
           `  drawn: ${s.anchorIds.map((id) => nameOf.get(id)).filter(Boolean).join(", ") || "nobody named"}`,
+          ...(s.hints?.length ? [`  shown only in part: ${s.hints.map((h) => `${nameOf.get(h.anchorId)} (${h.hint})`).join("; ")}`] : []),
+          ...(s.offstageIds?.length ? [`  named but not in the picture: ${s.offstageIds.map((id) => nameOf.get(id)).join(", ")}`] : []),
           ...(s.continuity ? [`  place and light: ${s.continuity}`] : []),
         ].join("\n"),
       );

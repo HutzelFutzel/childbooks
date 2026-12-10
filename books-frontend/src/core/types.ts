@@ -1090,13 +1090,26 @@ export interface ScreenplaySpread {
   illustration: string;
   /** Layout decision + where the text sits relative to the art. */
   layoutNote: string;
-  /** Anchors that appear here (by anchor id). */
+  /** Anchors that appear in the picture (by anchor id), whole or in part. */
   anchorIds: string[];
   /**
    * Anchor names captured alongside `anchorIds` (same order) when the reference
    * was created, so a stale id can self-heal by name if anchor ids ever drift.
    */
   anchorNames?: string[];
+  /**
+   * Named by this page's words but not in its picture (by anchor id): someone
+   * looked for ("Is Cat in the basket?"), denied ("No, just yarn"), away or only
+   * thought about. Never drawn, never added back because the words name them,
+   * and never named to the image model. Never also in `anchorIds`.
+   */
+  offstageIds?: string[];
+  /**
+   * Anchors in `anchorIds` that show only in part: the tail under the blanket
+   * before the reveal. The reference is used so the part matches; the hint says
+   * which part shows and the rest stays out of sight.
+   */
+  hints?: { anchorId: string; hint: string }[];
   /**
    * Where and when this page happens, and what changed since the page before:
    * place, time of day, weather. English, art-direction only; never printed.

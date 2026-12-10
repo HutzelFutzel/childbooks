@@ -28,7 +28,8 @@ export type ScreenplayProblemCode =
   | "empty-text"
   | "over-density"
   | "spread-misplaced"
-  | "wordless-misuse";
+  | "wordless-misuse"
+  | "offstage-named";
 
 export interface ScreenplayProblem {
   code: ScreenplayProblemCode;
@@ -110,6 +111,10 @@ function withAnchors<T extends { anchorIds: string[]; anchorNames?: string[] }>(
  * Puts everyone the page names on the page. A person the words or the picture
  * brief name is drawn from their reference sheet, never from a guess; and the
  * book's heroes appear on the front cover. A person the model listed stays.
+ *
+ * Except someone the plan keeps off the picture: words that ask where Cat is,
+ * or say it is not there, name Cat without showing it. Drawing them anyway puts
+ * the cat in the basket the next page says only holds yarn.
  */
 export function completeScreenplayCast(
   doc: ScreenplayDoc,
@@ -119,7 +124,11 @@ export function completeScreenplayCast(
   const spreads = doc.spreads.map((spread) =>
     spread.placeholder
       ? spread
-      : withAnchors(spread, anchors, anchorsNamedOnPage(`${spread.text}\n${spread.illustration}`, anchors)),
+      : withAnchors(
+          spread,
+          anchors,
+          anchorsNamedOnPage(`${spread.text}\n${spread.illustration}`, anchors).filter((a) => !spread.offstageIds?.includes(a.id)),
+        ),
   );
   let frontCover: CoverSpec | undefined = doc.frontCover;
   if (frontCover) {
@@ -179,6 +188,8 @@ const WEIGHT: Record<ScreenplayProblemCode, number> = {
   "over-density": 2,
   "spread-misplaced": 4,
   "wordless-misuse": 4,
+  // The image model draws whoever its brief names, so this is the cat in the basket again.
+  "offstage-named": 6,
 };
 
 const label = (page: number | "front" | "back" | undefined): string =>
@@ -268,6 +279,21 @@ export function inspectScreenplay(input: ScreenplayCheckInput): ScreenplayCheck 
           : `${label(issue.page)} lists "${issue.name}", which matches more than one anchor. Use the exact name of one of: ${valid}.`,
     });
   }
+
+  // 4b. Someone kept off the picture is not named in its brief: the brief is what the illustrator draws.
+  spreads.forEach((spread, i) => {
+    if (spread.placeholder || !spread.offstageIds?.length) return;
+    const offstage = new Set(spread.offstageIds);
+    const named = anchorsNamedOnPage(spread.illustration, anchors).filter((a) => offstage.has(a.id));
+    if (named.length === 0) return;
+    const who = named.map((a) => a.name).join(" and ");
+    add({
+      code: "offstage-named",
+      page: i + 1,
+      repair: true,
+      message: `${label(i + 1)} keeps ${who} out of the picture, but its picture brief names them. Describe only what is seen (the place being searched, the people looking) and never write ${who}'s name in that brief.`,
+    });
+  });
 
   // 5. Age band: how many figures share a picture, and how much a page holds.
   if (profile) {

@@ -52,6 +52,10 @@ const spreadSchema = z.object({
   wardrobe: z.array(z.object({ anchor: z.string(), outfit: z.string() })),
   wordless: z.boolean(),
   anchors: z.array(z.string()),
+  /** Named by the page's words but not in its picture. Prompt overrides saved before it may not ask for it. */
+  offstage: z.array(z.string()).nullish(),
+  /** In the picture only in part (a tail under the blanket). */
+  hints: z.array(z.object({ anchor: z.string(), hint: z.string() })).nullish(),
 });
 
 const coverSchema = z.object({
@@ -241,6 +245,8 @@ function planTextOf(doc: ScreenplayDoc, included: Anchor[]): string {
         `Words: ${s.wordless || !s.text.trim() ? "(none)" : s.text.replace(/\n+/g, " / ")}`,
         `Picture: ${s.illustration}`,
         `People and places: ${s.anchorIds.map(nameOf).filter(Boolean).join(", ") || "(none)"}`,
+        ...((s.hints ?? []).length > 0 ? [`Shown only in part: ${s.hints!.map((h) => `${nameOf(h.anchorId)} (${h.hint})`).join("; ")}`] : []),
+        ...((s.offstageIds ?? []).length > 0 ? [`Named but not in the picture: ${s.offstageIds!.map(nameOf).filter(Boolean).join(", ")}`] : []),
       ].join("\n"),
     )
     .join("\n\n");
@@ -269,6 +275,8 @@ function previousJsonOf(doc: ScreenplayDoc, included: Anchor[]): string {
         anchors: effectiveAnchorIds(included, s)
           .map((id) => nameOf(id))
           .filter(Boolean),
+        offstage: (s.offstageIds ?? []).map((id) => nameOf(id)).filter(Boolean),
+        hints: (s.hints ?? []).flatMap((h) => (nameOf(h.anchorId) ? [{ anchor: nameOf(h.anchorId)!, hint: h.hint }] : [])),
       })),
     },
     null,
@@ -619,7 +627,7 @@ function withFixedTexts(raw: RawScreenplay, pages: string[]): RawScreenplay {
     const own = raw.spreads[i] ?? last;
     return own
       ? { ...own, text, wordless: false }
-      : { kind: "single" as const, text, illustration: "", layoutNote: "", continuity: "", wardrobe: [], wordless: false, anchors: [] };
+      : { kind: "single" as const, text, illustration: "", layoutNote: "", continuity: "", wardrobe: [], wordless: false, anchors: [], offstage: [], hints: [] };
   });
   return { ...raw, spreads };
 }
@@ -693,6 +701,36 @@ export function matchAnchorNames(
   return { ids, unmatched, ambiguous };
 }
 
+/**
+ * Who the picture holds, and who the words name that it does not. Someone the
+ * plan both lists and keeps off the picture is off it: that is the plan saying
+ * so on purpose, and a character drawn where the words say they are not spoils
+ * the page. A hint keeps them on the picture, in part, and puts them there when
+ * the plan forgot to list them.
+ */
+function pictureVisibility(
+  cast: { anchorIds: string[]; anchorNames: string[] },
+  offstageNames: string[],
+  rawHints: { anchor: string; hint: string }[],
+  anchors: Anchor[],
+  nameById: Map<string, string>,
+): { anchorIds: string[]; anchorNames: string[]; offstageIds?: string[]; hints?: { anchorId: string; hint: string }[] } {
+  const hints = rawHints.flatMap((entry) => {
+    const hint = withoutStyleAsides(entry.hint.trim());
+    const { ids } = matchAnchorNames([entry.anchor], anchors);
+    return hint && ids[0] ? [{ anchorId: ids[0], hint }] : [];
+  });
+  const hinted = new Set(hints.map((h) => h.anchorId));
+  const offstage = matchAnchorNames(offstageNames, anchors).ids.filter((id) => !hinted.has(id));
+  const ids = [...cast.anchorIds.filter((id) => !offstage.includes(id)), ...[...hinted].filter((id) => !cast.anchorIds.includes(id))];
+  return {
+    anchorIds: ids,
+    anchorNames: ids.map((id) => nameById.get(id) ?? ""),
+    ...(offstage.length > 0 ? { offstageIds: offstage } : {}),
+    ...(hints.length > 0 ? { hints } : {}),
+  };
+}
+
 /** Map LLM output (anchor names) into the stored doc (anchor ids). */
 function mapScreenplay(
   raw: RawScreenplay,
@@ -724,6 +762,8 @@ function mapScreenplay(
       return outfit && ids[0] ? [{ anchorId: ids[0], outfit }] : [];
     });
     const continuity = withoutStyleAsides((s.continuity ?? "").trim());
+    const cast = toRefs(s.anchors, i + 1);
+    const visibility = pictureVisibility(cast, s.offstage ?? [], s.hints ?? [], anchors, nameById);
     return {
       id: uid(),
       kind: s.kind,
@@ -735,7 +775,8 @@ function mapScreenplay(
       ...(wardrobe.length > 0 ? { wardrobe } : {}),
       // Wordless is only ever on purpose: a page that has words is not.
       ...(s.wordless && !text.trim() ? { wordless: true } : {}),
-      ...toRefs(s.anchors, i + 1),
+      ...cast,
+      ...visibility,
     };
   });
   // Only what the book really has no anchor for: a name that resolves to one is listed.

@@ -45,6 +45,7 @@ import { storyForPages, readManuscript } from "../books-frontend/src/core/story/
 import { textFromParagraphs, wordParagraphs } from "../books-frontend/src/core/design";
 import { buildIllustrationPrompt } from "../books-frontend/src/core/pipeline/illustration";
 import { linkAnchorsToCast } from "../books-frontend/src/core/pipeline/analysis";
+import { withCastListing } from "../books-frontend/src/core/book/pageCast";
 import { planPageLayout } from "../books-frontend/src/core/book/pageLayout";
 import { slotWantsCalmBand } from "../books-frontend/src/core/book/layouts";
 import { createDefaultConfig, type Anchor, type BookConfig, type Project, type ScreenplayDoc } from "../books-frontend/src/core/types";
@@ -433,7 +434,18 @@ function inspect(doc: ScreenplayDoc, over: Partial<Parameters<typeof inspectScre
 
 // --- The whole thing, with a stubbed model ----------------------------------------------------------------
 
-type Spread = { kind: "single" | "spread"; text: string; illustration: string; layoutNote: string; continuity: string; wardrobe: { anchor: string; outfit: string }[]; wordless: boolean; anchors: string[] };
+type Spread = {
+  kind: "single" | "spread";
+  text: string;
+  illustration: string;
+  layoutNote: string;
+  continuity: string;
+  wardrobe: { anchor: string; outfit: string }[];
+  wordless: boolean;
+  anchors: string[];
+  offstage?: string[];
+  hints?: { anchor: string; hint: string }[];
+};
 
 function reply(texts: string[], over: Partial<Spread>[] = []): unknown {
   return {
@@ -805,6 +817,82 @@ async function runWithTies(
   const own = pagePlanInput({ ...createDefaultConfig("en-US"), storyBrief: createDefaultStoryBrief("guided"), storyText: STORY });
   check(own.exact && own.config.textHandling === "exact", "A story the parent approved in the chat may be reworded.");
   check(!pagePlanInput({ ...createDefaultConfig("en-US"), storyText: STORY }).exact, "A book made without a brief is held to the exact words.");
+}
+
+
+// --- Who the picture holds: named in the words is not the same as drawn --------------------------------
+
+{
+  // "Mia's Mom made cocoa." names Mom, so the plan would put her on the page. Here the plan
+  // says she is off the picture (as it does for "Is Cat in the basket?"), and that holds.
+  const off = await run({}, [
+    reply(PAGES, [{}, {}, { illustration: "A steaming pot on the stove.", anchors: ["Mia"], offstage: ["Mia's Mom"] }]),
+  ]);
+  const page = off.doc.spreads[2]!;
+  check(!page.anchorIds.includes(MOM.id), "Someone the plan keeps off the picture is put back because the words name them.");
+  check(page.offstageIds?.join() === MOM.id, "Who is off the picture isn't kept.");
+  check(page.anchorNames?.length === page.anchorIds.length, "The names beside the ids no longer match them.");
+
+  const both = await run({}, [reply(PAGES, [{}, {}, { anchors: ["Mia", "Mia's Mom"], offstage: ["Mia's Mom"] }])]);
+  check(!both.doc.spreads[2]!.anchorIds.includes(MOM.id), "Someone listed both in the picture and off it is drawn.");
+
+  const clue = await run({}, [
+    reply(PAGES, [{}, { anchors: ["Mia"], hints: [{ anchor: "Teddy", hint: "only one ear shows behind the curtain" }] }]),
+  ]);
+  const hinted = clue.doc.spreads[1]!;
+  check(hinted.anchorIds.includes(TEDDY.id), "Someone shown only in part isn't drawn from their reference.");
+  check(hinted.hints?.[0]?.anchorId === TEDDY.id && /one ear/.test(hinted.hints[0].hint), "Which part shows isn't kept.");
+
+  const clueAndOff = await run({}, [reply(PAGES, [{}, { hints: [{ anchor: "Teddy", hint: "an ear" }], offstage: ["Teddy"] }])]);
+  check(clueAndOff.doc.spreads[1]!.anchorIds.includes(TEDDY.id) && !clueAndOff.doc.spreads[1]!.offstageIds, "A clue doesn't win over off the picture.");
+
+  const plain = await run({}, [reply(PAGES)]);
+  check(plain.doc.spreads.every((s) => !s.offstageIds && !s.hints), "A plan with nobody off the picture stores empty lists.");
+  check(/WHO IS IN THE PICTURE/.test(plain.calls[0]!.system), "The plan isn't told who the words name without showing.");
+}
+
+{
+  const doc = plan(["Is Mia in the box?"], [{ anchorIds: [], anchorNames: [], offstageIds: [MIA.id], illustration: "A cardboard box." }]);
+  const done = completeScreenplayCast(doc, CAST, ["Mia"]);
+  check(!done.spreads[0]!.anchorIds.includes(MIA.id), "Completing the cast draws someone the words only ask about.");
+
+  const named = plan(["Is Mia in the box?"], [{ anchorIds: [], anchorNames: [], offstageIds: [MIA.id], illustration: "Mom looks in the box for Mia." }]);
+  const found = inspect(named).problems.find((p) => p.code === "offstage-named");
+  check(found?.page === 1, "A brief that names someone kept off the picture isn't reported.");
+  check(!inspect(doc).problems.some((p) => p.code === "offstage-named"), "A brief that leaves them out is reported.");
+}
+
+{
+  const config = createDefaultConfig("en-US");
+  const searching = {
+    id: "p",
+    kind: "single" as const,
+    text: "Is Mia in the box? Peek-a-boo!",
+    illustration: "Mom lifts the lid of a cardboard box.",
+    layoutNote: "",
+    anchorIds: [MOM.id],
+    offstageIds: [MIA.id],
+  };
+  const prompt = buildIllustrationPrompt({ spread: searching, config, referencedAnchors: [MOM] });
+  check(!/\bMia\b/.test(prompt.replace(/Mia's Mom/g, "")), "The picture prompt names someone the page keeps off the picture.");
+  check(/Nobody else is in this picture/.test(prompt), "The picture isn't told that nobody else hides in it.");
+
+  const withClue = buildIllustrationPrompt({
+    spread: { ...searching, anchorIds: [MOM.id, MIA.id], offstageIds: undefined, hints: [{ anchorId: MIA.id, hint: "only her red boot shows" }] },
+    config,
+    referencedAnchors: [MOM, MIA],
+  });
+  check(/Shown only in part on this page: Mia: only her red boot shows/.test(withClue), "The picture isn't told which part of someone shows.");
+  check(/Is Mia in the box/.test(withClue), "A page with nobody off the picture loses its words.");
+}
+
+{
+  const page = { anchorIds: [MOM.id, TEDDY.id], offstageIds: [MIA.id], hints: [{ anchorId: TEDDY.id, hint: "an ear" }] };
+  const added = withCastListing(page, [MOM.id, TEDDY.id, MIA.id]);
+  check(added.anchorIds.includes(MIA.id) && !added.offstageIds, "Someone put on the page by hand stays off the picture.");
+  check(added.hints?.[0]?.anchorId === TEDDY.id, "A clue for someone still on the page is lost.");
+  const dropped = withCastListing(page, [MOM.id]);
+  check(!dropped.hints && dropped.offstageIds?.join() === MIA.id, "A clue outlives the person it shows.");
 }
 
 console.log(`Screenplay invariants passed (${passed} checks).`);

@@ -14,15 +14,10 @@ import type { Expectations } from "./fixtures";
 
 export type Visibility = "drawn" | "hinted" | "absent";
 
-/**
- * How a character is shown on a page. Today a plan only lists who is drawn
- * (`anchorIds`); when it learns to say "hinted" or "hidden", read it here and
- * every check below follows.
- */
+/** How a character is shown on a page: whole, only a clue (`hints`), or not at all. */
 export function visibilityOf(spread: ScreenplaySpread, anchorId: string): Visibility {
-  const states = (spread as { visibility?: Record<string, Visibility> }).visibility;
-  if (states?.[anchorId]) return states[anchorId]!;
-  return spread.anchorIds.includes(anchorId) ? "drawn" : "absent";
+  if (!spread.anchorIds.includes(anchorId)) return "absent";
+  return spread.hints?.some((h) => h.anchorId === anchorId) ? "hinted" : "drawn";
 }
 
 /** Shot size and camera angle, read from the page's own note. */
@@ -168,8 +163,8 @@ export function measurePlan(input: {
       }
       const referenced = spread.anchorIds.flatMap((id) => anchors.filter((a) => a.id === id));
       const prompt = buildIllustrationPrompt({ spread, config, referencedAnchors: referenced, artDirection: doc.notes });
-      const promptWithoutWords = prompt.replace(spread.text ?? "", "");
-      if (state !== "hinted" && new RegExp(`\\b${who.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(promptWithoutWords)) {
+      // The whole prompt counts, the printed words too: the illustrator reads all of it.
+      if (state !== "hinted" && new RegExp(`\\b${who.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(prompt)) {
         cast.absentInPrompt++;
         cast.failures.push(`${label(at)}: the image prompt still names ${who.name}`);
       }

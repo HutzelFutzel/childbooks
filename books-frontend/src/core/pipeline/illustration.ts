@@ -356,7 +356,11 @@ export function buildIllustrationPrompt(input: BuildIllustrationPromptInput): st
   // book's look. None of this applies to a cover, a masked edit or a drawing
   // that keeps its composition: those already have their picture.
   const freshPage = !isCover && !maskMode && !hasCompositionRef;
-  const pageWords = freshPage ? clip(spread.text ?? "", PAGE_WORDS_MAX) : "";
+  // Someone the words name but the picture leaves out ("Is Cat in the basket?").
+  // The words would name them to the illustrator, who draws whoever it is told
+  // of, so such a page is drawn from its brief alone and nobody is named.
+  const offstage = !isCover && (spread.offstageIds ?? []).length > 0;
+  const pageWords = freshPage && !offstage ? clip(spread.text ?? "", PAGE_WORDS_MAX) : "";
   const artDirectionText = freshPage ? clip(artDirection ?? "", 400) : "";
   // A cutout has no place, light or weather of its own to keep consistent.
   const continuityNote =
@@ -380,6 +384,16 @@ export function buildIllustrationPrompt(input: BuildIllustrationPromptInput): st
         .join("; ")
     : "";
   const safetyVisual = isCover ? "" : audience.safetyList.trim();
+  // A clue before someone is found: only a part of them shows.
+  const hintList = isCover
+    ? ""
+    : (spread.hints ?? [])
+        .flatMap((h) => {
+          const who = pageAnchors.find((a) => a.id === h.anchorId);
+          const hint = withoutStyleAsides(h.hint.trim());
+          return who && hint ? [`${who.name}: ${hint}`] : [];
+        })
+        .join("; ");
 
   const prompt = renderSinglePrompt(resolvePromptsConfig(prompts), "pageIllustration/default", {
     vars: {
@@ -412,6 +426,7 @@ export function buildIllustrationPrompt(input: BuildIllustrationPromptInput): st
       artDirection: artDirectionText,
       continuityNote,
       wardrobeList,
+      hintList,
       safetyVisual,
     },
     flags: {
@@ -431,6 +446,8 @@ export function buildIllustrationPrompt(input: BuildIllustrationPromptInput): st
       hasArtDirection: Boolean(artDirectionText),
       hasContinuity: Boolean(continuityNote),
       hasWardrobe: Boolean(wardrobeList),
+      hasHints: Boolean(hintList),
+      hasOffstage: offstage,
       hasSafetyVisual: Boolean(safetyVisual),
       // When baking cover text, suppress the "leave clean negative space" +
       // "no text" clauses and instead instruct the model to render typography.

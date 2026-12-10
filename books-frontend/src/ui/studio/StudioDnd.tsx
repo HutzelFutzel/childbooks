@@ -17,6 +17,7 @@ import type { ShapeKind } from "../../core/types";
 import type { AssetItem } from "../../core/settings";
 import { COVER_BACK_ID, COVER_FRONT_ID } from "../../core/types";
 import { getCursor, updateNodeContent } from "../../core/versioning";
+import { withCastListing } from "../../core/book/pageCast";
 import { useProjectsStore } from "../../state/projectsStore";
 import { useBlobUrl } from "../hooks/useBlobUrl";
 import { notify } from "../lib/notify";
@@ -208,7 +209,9 @@ function addAnchorToPage(pageId: string, anchorId: string, label: string) {
   const spread = doc.spreads.find((s) => s.id === pageId);
   if (spread) {
     if (spread.anchorIds.includes(anchorId)) return;
-    void store.updateSpread(pageId, { anchorIds: [...spread.anchorIds, anchorId] });
+    // Put on the page by hand: drawn whole, and no longer off the picture.
+    const next = withCastListing(spread, [...spread.anchorIds, anchorId]);
+    void store.updateSpread(pageId, { anchorIds: next.anchorIds, offstageIds: next.offstageIds ?? [], hints: next.hints ?? [] });
     notify.success("Added to page", `${label} will appear here. Regenerate to include it.`);
     return;
   }
