@@ -166,6 +166,12 @@ jobs:
       - name: Check saving invariants
         run: yarn check:save
 
+      # A first visit on a phone: no IndexedDB-backed Firestore cache where it hangs,
+      # no cloud read for a brand-new guest, and a library list that falls back to
+      # HTTPS when the Firestore SDK stalls.
+      - name: Check guest library invariants
+        run: yarn check:guest-library
+
       # The admin's per-book debug export stays complete: any new Firestore
       # collection or KV key must be exported or skipped with a reason, every
       # section has a collector, and the route needs personal-data access.
