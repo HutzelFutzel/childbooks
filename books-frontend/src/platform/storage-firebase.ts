@@ -31,7 +31,16 @@ import {
   ref,
   uploadBytes,
 } from "firebase/storage";
-import { getFirebaseAuth, getFirebaseDb, getFirebaseStorage } from "../lib/firebase";
+import {
+  appCheckToken,
+  getFirebaseApp,
+  getFirebaseAuth,
+  getFirebaseDb,
+  getFirebaseStorage,
+  useEmulators,
+} from "../lib/firebase";
+import { isKnownEmpty, noteStoredFor } from "../state/freshGuest";
+import { raceWithFallback } from "../core/storage/fallbackRace";
 import { STORED_BOOK_LIMIT_BYTES } from "../core/storage/bookSize";
 import {
   NotSignedInError,
@@ -112,6 +121,103 @@ function wrote(key: string, bytes: number): void {
   }
 }
 
+/**
+ * How long the Firestore SDK may take to list a user's documents before the same query is also
+ * sent over plain HTTPS. The SDK's answer goes through its local cache and its streaming
+ * connection; on some phones and in-app browsers one of those stalls without failing, and the
+ * library would wait for it until the studio gave up. A plain request avoids both.
+ */
+const SDK_LIST_GRACE_MS = 5_000;
+
+type KvRow = Pick<KvDoc, "key" | "json">;
+
+function listRowsViaSdk(uid: string, prefix: string): Promise<KvRow[]> {
+  const q = query(
+    collection(getFirebaseDb(), `users/${uid}/store`),
+    where("key", ">=", prefix),
+    where("key", "<", `${prefix}\uf8ff`),
+  );
+  return getDocs(q).then((snap) => snap.docs.map((d) => d.data() as KvDoc));
+}
+
+interface RestValue {
+  stringValue?: string;
+}
+interface RestRunQueryRow {
+  document?: { fields?: Record<string, RestValue> };
+}
+
+/** The same query as {@link listRowsViaSdk}, through Firestore's REST API with the user's ID token. Same security rules. */
+async function listRowsViaRest(uid: string, prefix: string): Promise<KvRow[]> {
+  const user = getFirebaseAuth().currentUser;
+  if (!user || user.uid !== uid) throw new NotSignedInError();
+  const projectId = getFirebaseApp().options.projectId;
+  const [token, attestation] = await Promise.all([
+    user.getIdToken(),
+    // App Check is optional here; never let it hold the request up.
+    Promise.race([appCheckToken(), new Promise<null>((resolve) => setTimeout(() => resolve(null), 1_500))]),
+  ]);
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    Authorization: `Bearer ${token}`,
+  };
+  if (attestation) headers["X-Firebase-AppCheck"] = attestation;
+  const range = (op: string, value: string) => ({
+    fieldFilter: { field: { fieldPath: "key" }, op, value: { stringValue: value } },
+  });
+  const res = await fetch(
+    `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(String(projectId))}/databases/(default)/documents/users/${encodeURIComponent(uid)}:runQuery`,
+    {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        structuredQuery: {
+          from: [{ collectionId: "store" }],
+          where: {
+            compositeFilter: {
+              op: "AND",
+              filters: [range("GREATER_THAN_OR_EQUAL", prefix), range("LESS_THAN", `${prefix}\uf8ff`)],
+            },
+          },
+        },
+      }),
+    },
+  );
+  if (!res.ok) throw new Error(`Firestore REST list failed with HTTP ${res.status}`);
+  const rows = (await res.json()) as RestRunQueryRow[];
+  const out: KvRow[] = [];
+  for (const row of rows) {
+    const fields = row.document?.fields;
+    const key = fields?.key?.stringValue;
+    const json = fields?.json?.stringValue;
+    if (typeof key === "string" && typeof json === "string") out.push({ key, json });
+  }
+  return out;
+}
+
+function reportListPath(event: string, message: string, context: Record<string, unknown>): void {
+  void import("./clientLogger")
+    .then(({ clientLog }) => clientLog.warn({ domain: "studio", event, message, context }))
+    .catch(() => {});
+}
+
+/**
+ * List through the SDK; if it has not answered within {@link SDK_LIST_GRACE_MS} (or failed), ask
+ * over plain HTTPS as well and take whichever answers first.
+ */
+function listRowsWithFallback(uid: string, prefix: string): Promise<KvRow[]> {
+  const sdk = listRowsViaSdk(uid, prefix);
+  // The REST API is not wired to the local emulators.
+  if (useEmulators() || typeof fetch !== "function") return sdk;
+  return raceWithFallback(sdk, () => listRowsViaRest(uid, prefix), SDK_LIST_GRACE_MS, ({ ms, primaryFailed }) =>
+    reportListPath("library.list.rest", "The Firestore SDK did not answer in time; the list came over HTTPS.", {
+      ms,
+      sdkFailed: primaryFailed,
+      userAgent: typeof navigator === "undefined" ? null : navigator.userAgent.slice(0, 200),
+    }),
+  );
+}
+
 const firestoreKv: KeyValueStore = {
   async get<T>(key: string): Promise<T | null> {
     const uid = currentUid();
@@ -129,6 +235,7 @@ const firestoreKv: KeyValueStore = {
   async set<T>(key: string, value: T): Promise<void> {
     const uid = requireUid();
     const { doc: encoded, bytes } = encodeValue(key, value);
+    noteStoredFor(uid);
     await setDoc(doc(getFirebaseDb(), `users/${uid}/store`, docId(key)), encoded);
     wrote(key, bytes);
   },
@@ -140,6 +247,7 @@ const firestoreKv: KeyValueStore = {
 
   async update<T>(key: string, mutator: (prev: T | null) => T): Promise<T> {
     const uid = requireUid();
+    noteStoredFor(uid);
     const ref = doc(getFirebaseDb(), `users/${uid}/store`, docId(key));
     let size = 0;
     const next = await runTransaction(getFirebaseDb(), async (tx) => {
@@ -179,15 +287,11 @@ const firestoreKv: KeyValueStore = {
   async listByPrefix<T>(prefix: string): Promise<T[]> {
     const uid = currentUid();
     if (!uid) return [];
-    const q = query(
-      collection(getFirebaseDb(), `users/${uid}/store`),
-      where("key", ">=", prefix),
-      where("key", "<", `${prefix}\uf8ff`),
-    );
-    const snap = await getDocs(q);
+    // A guest created on this page has nothing stored yet: no need to wait for the cloud to say so.
+    if (await isKnownEmpty(uid)) return [];
+    const rows = await listRowsWithFallback(uid, prefix);
     const out: T[] = [];
-    for (const d of snap.docs) {
-      const data = d.data() as KvDoc;
+    for (const data of rows) {
       if (typeof data.key === "string" && data.key.startsWith(prefix)) {
         try {
           out.push(JSON.parse(data.json) as T);

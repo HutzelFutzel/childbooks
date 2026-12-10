@@ -12,6 +12,7 @@ import { connectAuthEmulator, getAuth, type Auth } from "firebase/auth";
 import {
   connectFirestoreEmulator,
   initializeFirestore,
+  memoryLocalCache,
   persistentLocalCache,
   persistentMultipleTabManager,
   type Firestore,
@@ -21,6 +22,7 @@ import {
   getStorage as getFbStorage,
   type FirebaseStorage,
 } from "firebase/storage";
+import { preferMemoryFirestoreCache } from "./browserKind";
 
 const config = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
@@ -101,13 +103,19 @@ export function getFirebaseDb(): Firestore {
   // whose optional fields are frequently `undefined`. Firestore rejects
   // `undefined` by default ("Unsupported field value: undefined"), so configure
   // the client to drop those keys instead of throwing on `addDoc`/`setDoc`.
+  //
+  // The IndexedDB cache is skipped on Apple WebKit (every iPhone browser, Safari) and in-app
+  // browsers: their IndexedDB can stop answering without ever failing, and Firestore routes
+  // every read and write through it, so the library never loaded there. See browserKind.ts.
   db = initializeFirestore(getFirebaseApp(), {
     ignoreUndefinedProperties: true,
     ...(typeof window !== "undefined" && !useEmulators()
       ? {
-          localCache: persistentLocalCache({
-            tabManager: persistentMultipleTabManager(),
-          }),
+          localCache: preferMemoryFirestoreCache()
+            ? memoryLocalCache()
+            : persistentLocalCache({
+                tabManager: persistentMultipleTabManager(),
+              }),
         }
       : {}),
   });
