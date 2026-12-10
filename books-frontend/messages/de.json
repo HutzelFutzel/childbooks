@@ -780,7 +780,6 @@
       "packBonus": "+{bonus, number} Bonus",
       "packSave": "{percent} % günstiger",
       "packTooSmall": "Reicht hierfür nicht",
-      "packBuy": "<n></n> Sparks holen",
       "packThenMore": "Reicht hierfür und dann für etwa {count, plural, one {# weiteres Bild} other {# weitere Bilder}}.",
       "packAbout": "Etwa {count, plural, one {# Bild} other {# Bilder}}.",
       "packCheckout": "Sichere Bezahlung, danach geht es direkt hier weiter.",

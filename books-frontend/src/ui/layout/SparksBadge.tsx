@@ -37,6 +37,9 @@ import { fetchReferralOverview, type ReferralOverview } from "../../platform/ref
 import { packTotalSparks, type SparksLedgerEntry } from "../../core/config/sparks";
 import { fmtMoney } from "../admin/tabs/products/parts";
 import { PackCouponBox } from "../checkout/PackCouponBox";
+import { BindingOrderNote, useEuConsumerRules } from "../checkout/ConsumerLawNotices";
+import { useLegalT } from "../i18n/legalT";
+import { useShipCountry } from "../hooks/useShipCountry";
 import { fromMinorUnits, type DigitalQuoteView } from "../../core/billing/printQuote";
 import { usePageSparkEstimate } from "./SparkCost";
 import { OffersBlock } from "./OffersBlock";
@@ -108,6 +111,15 @@ export function SparksBadge(_props: { /** Kept for call sites; the pill now live
   // it's bought.
   const [quote, setQuote] = useState<DigitalQuoteView | null>(null);
   const [couponReset, setCouponReset] = useState(0);
+  // § 312j(3) BGB: the button that leads to the paid order says so, as in the
+  // print, ebook and plan checkouts. Pack and gift alike; neither waives the
+  // right of withdrawal, so no further notice is needed here.
+  const { t: legalT } = useLegalT();
+  const { detected: detectedCountry } = useShipCountry();
+  const euRules = useEuConsumerRules(detectedCountry);
+  // In-app, this button only opens the payment step; the binding "buy now" is in there.
+  const inAppPayment = useAppConfigStore((st) => st.inAppPayment);
+  const buyLabel = legalT(inAppPayment ? "checkout.legal.continueToPayment" : "checkout.legal.buyNow");
 
   // Each opening starts from the pack the moment calls for (a shortfall's
   // suggestion), bought for yourself.
@@ -443,13 +455,17 @@ export function SparksBadge(_props: { /** Kept for call sites; the pill now live
                 >
                   {busy ? <Loader2 className="size-5 animate-spin" /> : asGift ? <Gift className="size-5" /> : <SparkGlyph className="size-5" />}
                   <span ref={ctaLabelRef} className="inline-block">
-                    {asGift ? "Gift" : "Add"} {selectedTotal.toLocaleString()} Sparks
-                    {shownPrice !== null && <> · {fmtMoney(shownPrice, currency)}</>}
+                    {shownPrice !== null
+                      ? (inAppPayment
+                      ? `${buyLabel} · ${fmtMoney(shownPrice, currency)}`
+                      : legalT("checkout.legal.buyNowPrice", { price: fmtMoney(shownPrice, currency) }))
+                      : buyLabel}
                   </span>
                 </Button>
                 {asGift && (
                   <p className="text-center text-xs text-ink-500">You&apos;ll get a claim code to share with them.</p>
                 )}
+                {euRules && !inAppPayment && <BindingOrderNote button={buyLabel} />}
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0 flex-1">
                     {selectedPrice !== null && (
