@@ -30,6 +30,7 @@ import { fmtDateTime, fmtNumber, fmtRelative, fmtUsd } from "./format";
 import { ErrorBanner, FilterChips, NoteBanner, Panel, SearchField, StatTile, Toolbar, tableHead, td, th, type ChipOption } from "./kit";
 import { StripeHealthCard } from "./StripeHealthCard";
 import { CheckoutUiCard } from "./CheckoutUiCard";
+import { PaymentStepCard } from "./PaymentStepCard";
 
 function money(amount: number, currency: string): string {
   try {
@@ -168,6 +169,8 @@ export function PaymentsAnalysis() {
           <MarketVolumeTable rows={analytics.byCountry} />
         </>
       )}
+
+      <PaymentStepCard days={days} />
 
       <StripeHealthCard />
       <CheckoutUiCard />

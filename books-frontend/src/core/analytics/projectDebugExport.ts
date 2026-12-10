@@ -471,6 +471,7 @@ export const DATA_STORE_COVERAGE: Record<string, StoreCoverage> = {
   adminAuditLog: { skip: "Admin audit trail." },
   secretAudit: { skip: "Secret-management audit trail." },
   analyticsEvents: { skip: "Product analytics carry a uid but no book id; use the user's studio timeline." },
+  checkoutSessions: { skip: "Payment-step tracking per Stripe checkout session; no book id." },
   days: { skip: "Daily aggregates." },
   arrivalCounters: { skip: "Traffic counters." },
   deviceStats: { skip: "Aggregate device stats." },

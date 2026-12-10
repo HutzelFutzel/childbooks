@@ -125,6 +125,12 @@ import {
   type ShippingMethod,
 } from "../../books-frontend/src/core/fulfillment/types";
 import {
+  failureReasonOf,
+  recordCheckoutCreated,
+  recordCheckoutOutcome,
+  recordPaymentFailure,
+} from "./checkoutTracking";
+import {
   activeBillingEnv,
   appBaseUrl,
   getStripe,
@@ -960,8 +966,12 @@ async function createCheckoutSession(
     : params;
   // Same session either way; only where it is shown differs (see `checkoutUi.ts`).
   const presented = opts.inApp ? toInAppSessionParams(withTaxIds) : withTaxIds;
-  if (presented.mode !== "payment") return getStripe().checkout.sessions.create(presented);
-  return getStripe().checkout.sessions.create({ adaptive_pricing: { enabled: false }, ...presented });
+  const session =
+    presented.mode !== "payment"
+      ? await getStripe().checkout.sessions.create(presented)
+      : await getStripe().checkout.sessions.create({ adaptive_pricing: { enabled: false }, ...presented });
+  await recordCheckoutCreated(session, opts.inApp ? "inApp" : "hosted");
+  return session;
 }
 
 /**
@@ -3374,6 +3384,7 @@ export function registerStripeUserRoutes(app: Express): void {
         res.json({ ok: true, paid: true });
         return;
       }
+      await recordCheckoutOutcome(sessionId, "closed");
       const paymentId = (session.metadata?.paymentId as string) || session.client_reference_id || "";
       const discountRef = (session.metadata?.discountRef as string) || "";
       if (paymentId) await releaseCoupons(paymentId, "buyer closed the payment step");
@@ -5628,6 +5639,11 @@ async function handleEvent(event: Stripe.Event): Promise<void> {
       const paymentId = (session.metadata?.paymentId as string) || session.client_reference_id || "";
       const uid = (session.metadata?.uid as string) || "";
       const kind = session.metadata?.kind;
+      // A delayed method (SEPA, bank transfer) completes the session before the money arrives.
+      await recordCheckoutOutcome(
+        session.id,
+        session.payment_status === "unpaid" ? "processing" : "paid",
+      );
 
       if (session.customer && uid) {
         const customerId = typeof session.customer === "string" ? session.customer : session.customer.id;
@@ -5820,6 +5836,7 @@ async function handleEvent(event: Stripe.Event): Promise<void> {
     // receipts as a purchase that never resolves.
     case "checkout.session.expired": {
       const session = event.data.object as Stripe.Checkout.Session;
+      await recordCheckoutOutcome(session.id, "expired");
       // A membership session has no payment document of its own — Stripe raises
       // that invoice — so there's nothing to mark failed, but the coupon it was
       // holding still has to come back.
@@ -6035,6 +6052,7 @@ async function handleEvent(event: Stripe.Event): Promise<void> {
       const paymentId = (pi.metadata?.paymentId as string) || "";
       const uid = (pi.metadata?.uid as string) || "";
       if (!paymentId || !uid) return;
+      await recordPaymentFailure(paymentId, failureReasonOf(pi));
       await updatePayment({ paymentId, uid, status: "failed", event: "payment_intent.payment_failed" });
       await releaseCoupons(paymentId, "payment_intent.payment_failed");
       return;

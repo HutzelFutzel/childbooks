@@ -511,6 +511,31 @@ export function cancelInAppCheckout(payment: Pick<InAppPayment, "clientSecret">)
 
 let pendingCancel: Promise<void> = Promise.resolve();
 
+/** A moment of the in-app payment step, for the admin's payment-step analysis. */
+export type PaymentStep = "opened" | "ready" | "method" | "pay" | "declined" | "formError" | "loadFailed";
+
+/**
+ * Report a moment of the payment step. Fire-and-forget: never awaited by the
+ * buyer's flow, and only facts about the step (a method type, Stripe's code),
+ * never anything the buyer typed.
+ */
+export function trackPaymentStep(
+  payment: Pick<InAppPayment, "clientSecret">,
+  step: PaymentStep,
+  detail: { method?: string | null; code?: string | null; declineCode?: string | null } = {},
+): void {
+  const sessionId = payment.clientSecret.split("_secret_")[0];
+  if (!sessionId.startsWith("cs_")) return;
+  void backendFetch("/checkout/track", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ sessionId, step, ...detail }),
+    // "pay" is followed by the redirect to Stripe or the return page.
+    keepalive: true,
+    background: true,
+  }).catch(() => {});
+}
+
 async function endSession(sessionId: string): Promise<void> {
   try {
     await backendFetch("/checkout/cancel", {

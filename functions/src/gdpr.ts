@@ -18,6 +18,7 @@
  *     includes them. Their PDFs live under `invoices/` in Storage, outside the
  *     user's tree, for the same reason.
  *   - `analyticsEvents` for the uid are de-identified (uid tombstoned).
+ *   - `checkoutSessions` (payment-step tracking) likewise.
  *   - HARD DELETE: `surveyResponses/*` for the uid. They sit outside the user tree
  *     (so neither the walk nor the recursive delete would catch them) and there's
  *     no accounting reason to keep a customer's opinions.
@@ -192,6 +193,7 @@ export interface EraseResult {
   paymentsAnonymized: number;
   subscriptionsAnonymized: number;
   analyticsEventsScrubbed: number;
+  checkoutSessionsScrubbed: number;
   surveyResponsesDeleted: number;
   projectMirrorsDeleted: number;
   actionRunsDeidentified: number;
@@ -215,6 +217,7 @@ export async function eraseUser(uid: string, byUid: string | undefined): Promise
     paymentsAnonymized: 0,
     subscriptionsAnonymized: 0,
     analyticsEventsScrubbed: 0,
+    checkoutSessionsScrubbed: 0,
     surveyResponsesDeleted: 0,
     projectMirrorsDeleted: 0,
     actionRunsDeidentified: 0,
@@ -295,6 +298,23 @@ export async function eraseUser(uid: string, byUid: string | undefined): Promise
     result.analyticsEventsScrubbed = n;
   } catch (err) {
     result.errors.push(`analyticsEvents: ${errMsg(err)}`);
+  }
+
+  // 2a) Payment-step tracking: same treatment, the step counts stay.
+  try {
+    const snap = await db.collection("checkoutSessions").where("uid", "==", uid).get();
+    let n = 0;
+    for (const chunk of chunkDocs(snap.docs, 400)) {
+      const batch = db.batch();
+      for (const d of chunk) {
+        batch.set(d.ref, { uid: "erased", erasedAt: Date.now() }, { merge: true });
+        n++;
+      }
+      await batch.commit();
+    }
+    result.checkoutSessionsScrubbed = n;
+  } catch (err) {
+    result.errors.push(`checkoutSessions: ${errMsg(err)}`);
   }
 
   // 2b) Delete survey answers outright.

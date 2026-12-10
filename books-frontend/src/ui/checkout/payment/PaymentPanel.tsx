@@ -19,7 +19,7 @@
  * (every other purchase). Shared on purpose: a new kind of purchase gets a
  * recap, never a fork of this (see `.claude/skills/product-changes`).
  */
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Lock } from "lucide-react";
 import {
   BillingAddressElement,
@@ -34,7 +34,7 @@ import type {
   StripeCheckoutExpressCheckoutElementOptions,
   StripeExpressCheckoutElementConfirmEvent,
 } from "@stripe/stripe-js";
-import type { InAppPayment } from "../../../platform/payments";
+import { trackPaymentStep, type InAppPayment } from "../../../platform/payments";
 import { Button } from "../../components/Button";
 import { useLegalT } from "../../i18n/legalT";
 import { cn } from "../../lib/cn";
@@ -93,6 +93,22 @@ function PaymentForm({ payment, deliveryAddress, legalNote, onBack, backLabel = 
   const [sameAsDelivery, setSameAsDelivery] = useState(Boolean(deliveryAddress));
   const [paying, setPaying] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The method last picked, sent with "pay" (wallets pick theirs in the confirm event).
+  const method = useRef<string | null>(null);
+
+  // The step's moments, for the admin's payment-step analysis (see trackPaymentStep).
+  useEffect(() => {
+    trackPaymentStep(payment, "opened");
+  }, [payment]);
+  const loadFailed = state.type === "error";
+  useEffect(() => {
+    if (loadFailed) trackPaymentStep(payment, "loadFailed");
+  }, [loadFailed, payment]);
+  const pickMethod = (type: string | undefined) => {
+    if (!type || type === method.current) return;
+    method.current = type;
+    trackPaymentStep(payment, "method", { method: type });
+  };
 
   // One quiet entrance: the parts rise in order. Animates wrappers only (never
   // Stripe's frames or the button itself), and not at all for reduced motion.
@@ -127,6 +143,7 @@ function PaymentForm({ payment, deliveryAddress, legalNote, onBack, backLabel = 
     if (!checkout || paying) return;
     setError(null);
     setPaying(true);
+    trackPaymentStep(payment, "pay", { method: expressEvent?.expressPaymentType ?? method.current });
     try {
       const result = await checkout.confirm({
         redirect: "always",
@@ -135,6 +152,12 @@ function PaymentForm({ payment, deliveryAddress, legalNote, onBack, backLabel = 
       });
       // Success leaves the page for the return URL; only a failure comes back here.
       if (result.type === "error") {
+        const e = result.error;
+        trackPaymentStep(
+          payment,
+          e.code === "paymentFailed" ? "declined" : "formError",
+          e.code === "paymentFailed" ? { declineCode: e.paymentFailed.declineCode } : { code: e.code },
+        );
         setError(result.error.message || "The payment didn't go through. Nothing was charged.");
         setPaying(false);
       }
@@ -179,6 +202,8 @@ function PaymentForm({ payment, deliveryAddress, legalNote, onBack, backLabel = 
 
       <div data-pay-reveal>
         <PaymentElement
+          onReady={() => trackPaymentStep(payment, "ready")}
+          onChange={(event) => pickMethod(event.value?.type)}
           options={{
             layout: { type: "accordion", defaultCollapsed: false, radios: "always", spacedAccordionItems: true },
           }}
