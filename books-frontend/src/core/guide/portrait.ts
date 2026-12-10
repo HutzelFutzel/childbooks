@@ -29,6 +29,7 @@ import type {
   StoryCastMember,
 } from "../types";
 import { LIKENESS_PHOTOS_MAX, SOURCE_ART_MAX } from "../types";
+import { describesOtherKind } from "../book/anchorBeing";
 import { describesSomeoneElse } from "../book/anchorDescription";
 import { anchorNameKeys, normalizeAnchorName } from "../book/anchorRefs";
 import { ageShifted, beingChanged, drawnAgeParts, isBareRestart, visualChange } from "./redrawMode";
@@ -142,13 +143,15 @@ export function portraitSubjects(project: Project): StoryCastMember[] {
 
 /**
  * What a portrait is actually drawn from. A description of someone else
- * ("Arthur's twin sister" on Arthur) is dropped, and so is a bare "redraw",
+ * ("Arthur's twin sister" on Arthur, or a grandma's look on the cat) is
+ * dropped, and so is a bare "redraw",
  * which is a request for a new picture rather than a change to keep.
  */
 function portraitLook(member: StoryCastMember): { source: LookSource; appearance: string; note: string } {
   let source = lookSourceOf(member);
   let appearance = member.lookFromArt?.trim() || member.appearance?.trim() || "";
-  if (appearance && describesSomeoneElse(member.name, appearance) && source !== "photo" && source !== "drawing") {
+  const someoneElse = describesSomeoneElse(member.name, appearance) || describesOtherKind(member, appearance);
+  if (appearance && someoneElse && source !== "photo" && source !== "drawing") {
     appearance = "";
     if (source === "describe") source = "invent";
   }
@@ -463,7 +466,8 @@ export function withPortrait(
 function ageText(member: StoryCastMember): string {
   if (member.ageMonths !== undefined && member.ageMonths < 24) return `${member.ageMonths} months old`;
   if (member.age !== undefined) return `${member.age} years old`;
-  if (member.visualAge !== undefined) {
+  // A guessed age is a person's measure: "approximately 70 years old" on a cat draws a grandma.
+  if (member.visualAge !== undefined && (member.visualAge.source === "story" || castKindOf(member) === "person")) {
     return `approximately ${member.visualAge.years} years old`;
   }
   return "";

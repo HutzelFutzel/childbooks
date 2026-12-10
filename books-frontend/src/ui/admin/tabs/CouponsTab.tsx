@@ -5,17 +5,23 @@
  * is published).
  *
  * A coupon is one mechanic, one issuance channel, and a pile of restrictions.
- * The editor is Offer (what it is and how people get it), Limits (who/where/
- * how often), then Codes or Grants for the issuance channel that actually
- * needs a list.
+ * The page follows the shared marketing-editor shape (see
+ * `marketing/editorKit.tsx`): the master switch said in words at the top, the
+ * coupon list on the left, and the selected coupon on the right. Its Settings
+ * pane reads top to bottom as Discount → How customers get it → Customer sees →
+ * Limits, with the rarer restrictions folded under "More options" (the fold
+ * counts the ones in use). Codes or Holders sit in a second pane for the
+ * issuance channel that actually needs a list, because they act on a SAVED
+ * coupon rather than edit it.
  *
  * Four deliberate choices:
  *
- *   1. **Issuance is picked before anything else, and it changes the form.** A
- *      shared code needs a code field; a generated batch needs a mint button; an
- *      auto-grant needs an audience and has no code at all. Showing all of those
- *      at once is how an operator ends up with a "shared code" coupon whose
- *      audience they carefully filled in and which ignores it.
+ *   1. **Issuance changes the form.** A shared code needs a code field; a
+ *      generated batch needs a mint button; an auto-grant needs an audience and
+ *      has no code at all. Only the fields for the chosen channel are shown,
+ *      because showing all of them at once is how an operator ends up with a
+ *      "shared code" coupon whose audience they carefully filled in and which
+ *      ignores it.
  *   2. **Codes are never listed in full.** The generated strings are shown ONCE,
  *      when they're minted, because that's the only moment they're needed. After
  *      that the list is masked — an operator has no routine reason to read an
@@ -24,7 +30,9 @@
  *   3. **Saving is refused by the server, not silently corrected.** The schema's
  *      refusals (an active public code with no cap, a no-code coupon with no
  *      audience) are written for the person about to publish, so they're
- *      surfaced verbatim rather than replaced with "invalid".
+ *      surfaced verbatim rather than replaced with "invalid". The caps the
+ *      server requires of an active coupon (a usage cap and a budget) are in the
+ *      always-visible Limits section for that reason.
  *   4. **The customer-facing sentence is generated.** The headline is an
  *      optional override; the default comes from the mechanic, so the promise
  *      can't drift from what actually comes off the price.
@@ -32,14 +40,12 @@
  * Live results (redemptions, discount given, why codes are bouncing) are a
  * metrics view rather than a setting, so they live in Analysis → Coupons.
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Copy, KeyRound, Plus, Search, ShieldOff, Trash2, UserPlus } from "lucide-react";
+import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from "react";
+import { Copy, KeyRound, Plus, ShieldOff, TicketPercent, Trash2, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "../../components/Button";
-import { Field, Input, Textarea } from "../../components/Input";
-import { InfoHint } from "../../components/InfoHint";
+import { Field, Input, Textarea, fieldMessageId } from "../../components/Input";
 import { Select } from "../../components/Select";
-import { Toggle } from "../../components/Toggle";
 import { cn } from "../../lib/cn";
 import { useAppConfigStore } from "../../../state/appConfigStore";
 import { useAdminTab } from "../adminTabStore";
@@ -56,6 +62,7 @@ import {
   couponSummary,
   createCoupon,
   createMechanic,
+  createRestrictions,
   describeRestrictions,
   formatCouponCode,
   issuanceUsesCodes,
@@ -71,16 +78,20 @@ import {
 } from "../../../core/config/coupons";
 import { DISCOUNT_ITEM_LABELS } from "../../../core/config/discountImpact";
 import { couponPolicyIssues, type PolicyIssue } from "../../../core/config/discountPolicy";
-import {
-  EditorTabs,
-  Grid,
-  ImpactNote,
-  NumberField,
-  OverflowItem,
-  OverflowMenu,
-  TabIntro,
-} from "./products/parts";
+import { EditorTabs, Grid, OverflowItem, OverflowMenu, TabIntro, num } from "./products/parts";
 import { Chips, DateField, SwitchField } from "./campaigns/parts";
+import {
+  EmptyPanel,
+  FormSection,
+  FormStack,
+  ListDetail,
+  MoreOptions,
+  Notice,
+  ProgramBar,
+  RecordHeader,
+  RecordList,
+  StatusBadge,
+} from "./marketing/editorKit";
 import { useReadOnly } from "../../components/ReadOnlyContext";
 import { useUnsavedChanges } from "../unsavedChanges";
 import { adminConfirm } from "../ConfirmDialog";
@@ -88,11 +99,6 @@ import { adminConfirm } from "../ConfirmDialog";
 const STATUS_OPTIONS = (["draft", "active", "paused", "ended"] as CouponStatus[]).map((value) => ({
   value,
   label: COUPON_STATUS_LABELS[value],
-}));
-
-const ISSUANCE_OPTIONS = COUPON_ISSUANCE_KINDS.map((value) => ({
-  value,
-  label: COUPON_ISSUANCE_LABELS[value],
 }));
 
 const MECHANIC_OPTIONS = COUPON_MECHANIC_KINDS.map((value) => ({
@@ -117,13 +123,6 @@ const REFUND_OPTIONS = [
   { value: "consume", label: "Keep it spent" },
 ];
 
-const STATUS_CLASS: Record<CouponStatus, string> = {
-  draft: "text-ink-400",
-  active: "text-success-700",
-  paused: "text-accent-700",
-  ended: "text-ink-400",
-};
-
 function couponListLine(coupon: Coupon): string {
   const offer =
     coupon.mechanic.kind === "printAtCost"
@@ -141,13 +140,14 @@ function couponListLine(coupon: Coupon): string {
   return `${kind} · ${offer}`;
 }
 
+/**
+ * Settings, plus the list pane for the issuance channel that has one. A shared
+ * code is just a field, so a shared-code coupon has a single pane (and no tabs).
+ */
 function editorTabsFor(coupon: Coupon): { id: string; label: string }[] {
-  const tabs = [
-    { id: "offer", label: "Offer" },
-    { id: "limits", label: "Limits" },
-  ];
+  const tabs = [{ id: "settings", label: "Settings" }];
   if (coupon.issuance === "generatedCodes") tabs.push({ id: "codes", label: "Codes" });
-  else if (!issuanceUsesCodes(coupon.issuance)) tabs.push({ id: "grants", label: "Grants" });
+  else if (!issuanceUsesCodes(coupon.issuance)) tabs.push({ id: "grants", label: "Holders" });
   return tabs;
 }
 
@@ -167,8 +167,7 @@ export function CouponsTab() {
   const [dirty, setDirty] = useState(false);
   useUnsavedChanges(dirty);
   const [saving, setSaving] = useState(false);
-  const [query, setQuery] = useState("");
-  const [pane, setPane] = useState("offer");
+  const [pane, setPane] = useState("settings");
 
   useEffect(() => {
     let live = true;
@@ -186,7 +185,7 @@ export function CouponsTab() {
   }, [load]);
 
   useEffect(() => {
-    setPane("offer");
+    setPane("settings");
   }, [selectedId]);
 
   const selected = draft?.coupons.find((c) => c.id === selectedId) ?? null;
@@ -196,25 +195,7 @@ export function CouponsTab() {
     [draft, settings],
   );
   const tabs = selected ? editorTabsFor(selected) : [];
-  const currentPane = tabs.some((t) => t.id === pane) ? pane : "offer";
-
-  const visibleCoupons = useMemo(() => {
-    if (!draft) return [];
-    const q = query.trim().toLowerCase();
-    if (!q) return draft.coupons;
-    return draft.coupons.filter((c) => {
-      const hay = [
-        c.name,
-        c.sharedCode,
-        couponListLine(c),
-        COUPON_ISSUANCE_LABELS[c.issuance],
-        COUPON_STATUS_LABELS[c.status],
-      ]
-        .join(" ")
-        .toLowerCase();
-      return hay.includes(q);
-    });
-  }, [draft, query]);
+  const currentPane = tabs.some((t) => t.id === pane) ? pane : "settings";
 
   if (!draft) return <p className="text-sm text-ink-400">Loading coupons…</p>;
 
@@ -234,7 +215,7 @@ export function CouponsTab() {
     const coupon = createCoupon({ name: `Coupon ${draft.coupons.length + 1}` });
     setConfig({ coupons: [...draft.coupons, coupon] });
     setSelectedId(coupon.id);
-    setPane("offer");
+    setPane("settings");
   };
 
   const duplicateCoupon = (source: Coupon) => {
@@ -250,7 +231,7 @@ export function CouponsTab() {
     });
     setConfig({ coupons: [...draft.coupons, copy] });
     setSelectedId(copy.id);
-    setPane("offer");
+    setPane("settings");
     toast.success("Copied as a new draft. Give it its own code.");
   };
 
@@ -296,104 +277,119 @@ export function CouponsTab() {
   };
 
   const engineOffWithActives = !draft.enabled && draft.coupons.some((c) => c.status === "active");
+  const atLimit = draft.coupons.length >= MAX_COUPONS;
+  const flaggedIds = new Set(policyIssues.map((i) => i.subjectId));
+
+  const newButton = !readOnly && (
+    <Button
+      type="button"
+      size="sm"
+      leftIcon={<Plus className="size-4" />}
+      disabled={atLimit}
+      onClick={addCoupon}
+    >
+      New coupon
+    </Button>
+  );
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <TabIntro
-          links={[
-            { label: "Discount planner", onClick: () => openConfigTab("discounts") },
-            { label: "QR codes", onClick: () => openMarketingTab("qrCodes") },
-            { label: "Analysis → Coupons", onClick: () => openAnalysis("coupons") },
-          ]}
-        />
-        <div className="flex items-center gap-2">
-          <span className="text-sm text-ink-500">{draft.enabled ? "On" : "Off"}</span>
-          <Toggle
-            checked={draft.enabled}
-            onChange={(v) => setConfig({ enabled: v })}
-            label="Coupon engine"
-          />
-          {!readOnly && (
-            <Button
-              type="button"
-              size="sm"
-              leftIcon={<Plus className="size-3.5" />}
-              disabled={draft.coupons.length >= MAX_COUPONS}
-              onClick={addCoupon}
-            >
-              New
-            </Button>
-          )}
-        </div>
-      </div>
+      <ProgramBar
+        name="Coupons"
+        enabled={draft.enabled}
+        onChange={(v) => setConfig({ enabled: v })}
+        onText="Codes are accepted at checkout and automatic coupons apply themselves."
+        offText="No code is accepted and nothing is granted automatically, whatever each coupon's status."
+        actions={draft.coupons.length > 0 ? newButton : undefined}
+      />
+      <TabIntro
+        links={[
+          { label: "Discount planner", onClick: () => openConfigTab("discounts") },
+          { label: "QR codes", onClick: () => openMarketingTab("qrCodes") },
+          { label: "Analysis → Coupons", onClick: () => openAnalysis("coupons") },
+        ]}
+      />
 
       {engineOffWithActives && (
-        <ImpactNote>
-          The engine is <span className="font-semibold">off</span>, so the active coupons below
+        <Notice tone="warning">
+          Coupons are <span className="font-semibold">off</span>, so the active coupons below
           aren&apos;t running. No code validates and nothing auto-grants until it&apos;s switched on.
-        </ImpactNote>
+        </Notice>
       )}
 
       {draft.coupons.length === 0 ? (
-        <p className="px-2.5 py-8 text-sm text-ink-400">
-          No coupons yet. Add one — it opens as a draft, so nothing validates until you publish it.
-        </p>
+        <EmptyPanel
+          icon={TicketPercent}
+          title="No coupons yet"
+          description="A coupon is a discount customers get by typing a code, or that is granted to them. New coupons start as drafts, so nothing validates until you publish one."
+          action={newButton}
+        />
       ) : (
-        <div className="grid gap-6 lg:grid-cols-[240px_1fr]">
-          <CouponList
-            coupons={visibleCoupons}
-            flaggedIds={new Set(policyIssues.map((i) => i.subjectId))}
-            selectedId={selectedId}
-            query={query}
-            showSearch={draft.coupons.length > 5}
-            onQuery={setQuery}
-            onSelect={setSelectedId}
-          />
+        <ListDetail
+          list={
+            <RecordList
+              label="Coupons"
+              items={draft.coupons.map((c) => ({
+                id: c.id,
+                title: c.name,
+                subtitle: couponListLine(c),
+                status: <StatusBadge status={c.status} label={COUPON_STATUS_LABELS[c.status]} />,
+                flag: flaggedIds.has(c.id) ? (
+                  <StatusBadge tone="warning" label="Above ceiling" />
+                ) : undefined,
+                searchText: [
+                  c.sharedCode,
+                  couponListLine(c),
+                  COUPON_ISSUANCE_LABELS[c.issuance],
+                  COUPON_STATUS_LABELS[c.status],
+                ].join(" "),
+              }))}
+              selectedId={selectedId}
+              onSelect={setSelectedId}
+              footer={atLimit ? `${draft.coupons.length} of ${MAX_COUPONS} — the most there can be.` : undefined}
+            />
+          }
+        >
           {selected ? (
-            <div className="min-w-0 space-y-5">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <h2 className="truncate text-base font-semibold text-ink-900">
-                      {selected.name || "Untitled"}
-                    </h2>
-                    <span className={cn("shrink-0 text-xs", STATUS_CLASS[selected.status])}>
-                      {COUPON_STATUS_LABELS[selected.status]}
-                    </span>
-                  </div>
-                  <p className="mt-0.5 truncate text-sm text-ink-500">{couponListLine(selected)}</p>
-                </div>
-                {!readOnly && (
-                  <div className="flex items-center gap-1">
-                    <OverflowMenu>
-                      {(close) => (
-                        <OverflowItem
-                          label="Duplicate"
-                          onSelect={() => {
-                            close();
-                            duplicateCoupon(selected);
-                          }}
-                        />
-                      )}
-                    </OverflowMenu>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      leftIcon={<Trash2 className="size-3.5" />}
-                      onClick={() => removeCoupon(selected)}
-                    >
-                      Delete
-                    </Button>
-                  </div>
-                )}
-              </div>
+            <div className="space-y-6">
+              <RecordHeader
+                title={selected.name}
+                status={
+                  <StatusBadge status={selected.status} label={COUPON_STATUS_LABELS[selected.status]} />
+                }
+                summary={couponListLine(selected)}
+                actions={
+                  !readOnly && (
+                    <>
+                      <OverflowMenu>
+                        {(close) => (
+                          <OverflowItem
+                            label="Duplicate"
+                            onSelect={() => {
+                              close();
+                              duplicateCoupon(selected);
+                            }}
+                          />
+                        )}
+                      </OverflowMenu>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        leftIcon={<Trash2 className="size-4" />}
+                        onClick={() => void removeCoupon(selected)}
+                      >
+                        Delete
+                      </Button>
+                    </>
+                  )
+                }
+              />
 
-              <EditorTabs items={tabs} value={currentPane} onChange={setPane} />
+              {tabs.length > 1 && <EditorTabs items={tabs} value={currentPane} onChange={setPane} />}
 
-              {currentPane === "offer" && (
-                <OfferFields
+              {currentPane === "settings" && (
+                <CouponSettings
                   coupon={selected}
                   currency={settings.baseCurrency}
                   maxDiscountPct={settings.maxDiscountPct}
@@ -401,13 +397,6 @@ export function CouponsTab() {
                   planPerks={plans
                     .filter((p) => p.status === "active" && p.entitlements.printDiscountPct > 0)
                     .map((p) => ({ name: p.name, pct: p.entitlements.printDiscountPct }))}
-                  onChange={(patch) => setCoupon(selected.id, patch)}
-                />
-              )}
-              {currentPane === "limits" && (
-                <LimitsFields
-                  coupon={selected}
-                  currency={settings.baseCurrency}
                   planIds={plans.map((p) => p.id)}
                   onChange={(patch) => setCoupon(selected.id, patch)}
                 />
@@ -418,7 +407,7 @@ export function CouponsTab() {
           ) : (
             <p className="py-16 text-center text-sm text-ink-400">Pick a coupon to edit.</p>
           )}
-        </div>
+        </ListDetail>
       )}
 
       <AdminSaveBar
@@ -432,75 +421,107 @@ export function CouponsTab() {
   );
 }
 
-// ---- List -------------------------------------------------------------------
+// ---- Small local fields -----------------------------------------------------
 
-function CouponList({
-  coupons,
-  flaggedIds,
-  selectedId,
-  query,
-  showSearch,
-  onQuery,
-  onSelect,
+/** A number input inside a `Field`, with an optional unit and an (i) tip. */
+function NumField({
+  label,
+  value,
+  onChange,
+  step = "1",
+  suffix,
+  hint,
+  tip,
 }: {
-  coupons: Coupon[];
-  /** Coupons with a discount-policy finding (above the catalog ceiling). */
-  flaggedIds: Set<string>;
-  selectedId: string | null;
-  query: string;
-  showSearch: boolean;
-  onQuery: (q: string) => void;
-  onSelect: (id: string) => void;
+  label: string;
+  value: number;
+  onChange: (n: number) => void;
+  step?: string;
+  suffix?: string;
+  hint?: string;
+  tip?: string;
 }) {
+  const id = useId();
   return (
-    <div className="space-y-2">
-      {showSearch && (
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-ink-300" />
-          <Input
-            value={query}
-            onChange={(e) => onQuery(e.target.value)}
-            placeholder="Search"
-            className="pl-8"
-          />
-        </div>
-      )}
-      {coupons.length === 0 ? (
-        <p className="px-2.5 py-6 text-sm text-ink-400">No coupons match.</p>
-      ) : (
-        <ul className="space-y-0.5">
-          {coupons.map((coupon) => (
-            <li key={coupon.id}>
-              <button
-                type="button"
-                onClick={() => onSelect(coupon.id)}
-                className={cn(
-                  "flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-sm transition",
-                  coupon.id === selectedId ? "bg-ink-100 text-ink-900" : "text-ink-600 hover:bg-ink-50",
-                )}
-              >
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">{coupon.name || "Untitled"}</span>
-                  <span className="block truncate text-xs text-ink-400">{couponListLine(coupon)}</span>
-                </span>
-                {flaggedIds.has(coupon.id) && (
-                  <span className="shrink-0 rounded bg-accent-100 px-1.5 py-0.5 text-2xs font-semibold text-accent-800">
-                    Above ceiling
-                  </span>
-                )}
-                <span className={cn("shrink-0 text-xs", STATUS_CLASS[coupon.status])}>
-                  {COUPON_STATUS_LABELS[coupon.status]}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+    <Field label={label} hint={hint} tip={tip} htmlFor={id}>
+      <div className="relative">
+        <Input
+          id={id}
+          type="number"
+          min={0}
+          step={step}
+          value={String(value)}
+          aria-describedby={hint ? fieldMessageId(id) : undefined}
+          onChange={(e) => onChange(num(e.target.value))}
+          className={cn(suffix && "pr-12")}
+        />
+        {suffix && (
+          <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-ink-400">
+            {suffix}
+          </span>
+        )}
+      </div>
+    </Field>
+  );
+}
+
+/** A plain sub-heading for a group of fields inside "More options". */
+function SubGroup({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="space-y-4">
+      <h4 className="text-sm font-semibold text-ink-800">{title}</h4>
+      {children}
     </div>
   );
 }
 
-// ---- Offer ------------------------------------------------------------------
+/** Issuance as option cards: the choice that shapes the rest of the form. */
+function IssuancePicker({
+  value,
+  onChange,
+}: {
+  value: CouponIssuanceKind;
+  onChange: (kind: CouponIssuanceKind) => void;
+}) {
+  const readOnly = useReadOnly();
+  const name = useId();
+  return (
+    <div role="radiogroup" aria-label="How customers get it" className="grid gap-2 sm:grid-cols-2">
+      {COUPON_ISSUANCE_KINDS.map((kind) => {
+        const checked = kind === value;
+        return (
+          <label
+            key={kind}
+            className={cn(
+              "flex items-start gap-3 rounded-2xl border px-3.5 py-3 transition-colors",
+              readOnly ? "cursor-default" : "cursor-pointer",
+              checked
+                ? "border-brand-300 bg-brand-50/60 ring-1 ring-inset ring-brand-200"
+                : "border-ink-100 bg-white hover:border-ink-200",
+              readOnly && !checked && "opacity-60",
+            )}
+          >
+            <input
+              type="radio"
+              name={name}
+              value={kind}
+              checked={checked}
+              disabled={readOnly}
+              onChange={() => onChange(kind)}
+              className="mt-0.5 size-4 shrink-0 accent-brand-600 pointer-coarse:size-5"
+            />
+            <span className="min-w-0">
+              <span className="block text-sm font-medium text-ink-900">{COUPON_ISSUANCE_LABELS[kind]}</span>
+              <span className="mt-0.5 block text-xs leading-relaxed text-ink-500">
+                {COUPON_ISSUANCE_DESCRIPTIONS[kind]}
+              </span>
+            </span>
+          </label>
+        );
+      })}
+    </div>
+  );
+}
 
 /**
  * What the coupon adds up to for each member plan on a printed book. Discounts add
@@ -517,9 +538,8 @@ function PerkStackNote({
   planPerks: { name: string; pct: number }[];
 }) {
   return (
-    <div className="rounded-lg border border-ink-100 bg-ink-50 px-2.5 py-2 text-2xs leading-relaxed text-ink-600">
-      <p className="font-semibold text-ink-700">Stacked with a member plan&apos;s print discount</p>
-      <ul className="mt-1 space-y-0.5">
+    <Notice title="Stacked with a member plan's print discount">
+      <ul className="space-y-0.5">
         {planPerks.map((p) => {
           const total = Math.min(100, p.pct + percentOff);
           return (
@@ -530,38 +550,73 @@ function PerkStackNote({
           );
         })}
       </ul>
-      <p className="mt-1 text-ink-400">
+      <p className="mt-1 text-ink-500">
         Non-members get {percentOff}%.{capped ? " The coupon's own cap still limits what it takes off." : ""}
       </p>
-    </div>
+    </Notice>
   );
 }
 
-function OfferFields({
+/** How many of the folded "More options" settings differ from a new coupon's defaults. */
+function moreOptionsActiveCount(coupon: Coupon): number {
+  const r = coupon.restrictions;
+  const d = createRestrictions();
+  const isAtCost = coupon.mechanic.kind === "printAtCost";
+  return [
+    // A print-at-cost coupon is pinned to printed books by its mechanic, not by a choice here.
+    !isAtCost && r.itemTypes.length > 0,
+    r.minSubtotal !== d.minSubtotal,
+    r.countries.length > 0,
+    r.currencies.length > 0,
+    r.productIds.length > 0,
+    // Shown in Limits (not folded) for generated codes.
+    coupon.issuance !== "generatedCodes" && r.maxPerCode !== d.maxPerCode,
+    r.subscriberScope !== d.subscriberScope,
+    r.planIds.length > 0,
+    r.minAccountAgeDays !== d.minAccountAgeDays,
+    r.maxAccountAgeDays !== d.maxAccountAgeDays,
+    r.firstPurchaseOnly !== d.firstPurchaseOnly,
+    r.requireVerified !== d.requireVerified,
+    r.allowGuests !== d.allowGuests,
+    !isAtCost && r.stackable !== d.stackable,
+    r.priority !== d.priority,
+    r.refundPolicy !== d.refundPolicy,
+    coupon.notes.trim().length > 0,
+  ].filter(Boolean).length;
+}
+
+// ---- Settings ---------------------------------------------------------------
+
+function CouponSettings({
   coupon,
   currency,
   maxDiscountPct,
   issues,
   planPerks,
+  planIds,
   onChange,
 }: {
   coupon: Coupon;
   currency: string;
   maxDiscountPct: number;
-  /** Active plans with a print discount: what this coupon adds up to for their members. */
-  planPerks: { name: string; pct: number }[];
   /** What the discount policy says about this coupon (the same findings the server enforces on save). */
   issues: PolicyIssue[];
+  /** Active plans with a print discount: what this coupon adds up to for their members. */
+  planPerks: { name: string; pct: number }[];
+  planIds: string[];
   onChange: (patch: Partial<Coupon>) => void;
 }) {
   const notes = useMemo(() => describeRestrictions(coupon.restrictions), [coupon.restrictions]);
+  const r = coupon.restrictions;
+  const setRestrictions = (patch: Partial<Coupon["restrictions"]>) =>
+    onChange({ restrictions: { ...r, ...patch } });
   const isAtCost = coupon.mechanic.kind === "printAtCost";
   const percentOff = coupon.mechanic.kind === "percentOff" ? coupon.mechanic.percentOff : 0;
   // Checkout never clamps a coupon: what is saved is what is applied. So the
   // ceiling is enforced here, at creation, and the admin is told exactly why.
   const aboveCeiling = !isAtCost && percentOff > maxDiscountPct;
-  const appliesToPrint =
-    coupon.restrictions.itemTypes.length === 0 || coupon.restrictions.itemTypes.includes("print");
+  const appliesToPrint = r.itemTypes.length === 0 || r.itemTypes.includes("print");
+  const isGenerated = coupon.issuance === "generatedCodes";
 
   const onChangeMechanicKind = (kind: CouponMechanicKind) => {
     if (kind === coupon.mechanic.kind) return;
@@ -579,225 +634,214 @@ function OfferFields({
     }
   };
 
+  const usesPerCode = (
+    <NumField
+      label="Uses per code"
+      value={r.maxPerCode}
+      hint="0 = unlimited. 1 = single-use."
+      onChange={(maxPerCode) => setRestrictions({ maxPerCode: Math.max(0, Math.round(maxPerCode)) })}
+    />
+  );
+
   return (
-    <div className="space-y-6">
-      <Grid cols={2}>
-        <Field label="Name" hint="Admin-facing only. Customers never see it.">
-          <Input value={coupon.name} maxLength={120} onChange={(e) => onChange({ name: e.target.value })} />
-        </Field>
+    <FormStack>
+      <div className="space-y-4">
+        <Grid cols={2}>
+          <Field label="Name" hint="Only admins see this.">
+            <Input value={coupon.name} maxLength={120} onChange={(e) => onChange({ name: e.target.value })} />
+          </Field>
+          <Field
+            label="Status"
+            tip="Draft never validates. Paused refuses new redemptions but keeps existing grants readable. Ended stops it for good."
+          >
+            <Select
+              value={coupon.status}
+              options={STATUS_OPTIONS}
+              onChange={(e) => onChange({ status: e.target.value as CouponStatus })}
+            />
+          </Field>
+        </Grid>
+      </div>
+
+      <FormSection title="Discount">
         <Field
-          label="Status"
-          hint="Draft never validates. Paused refuses new redemptions but keeps existing grants readable."
+          label="Discount type"
+          tip={
+            isAtCost
+              ? "Removes all retail and shipping markup on printed books so the customer pays the live Lulu cost + Stripe processing fee + tax."
+              : "Takes a percentage off the books, exactly as saved. It adds to any plan discount (50% + 20% = 70% off the price)."
+          }
         >
           <Select
-            value={coupon.status}
-            options={STATUS_OPTIONS}
-            onChange={(e) => onChange({ status: e.target.value as CouponStatus })}
+            value={coupon.mechanic.kind}
+            options={MECHANIC_OPTIONS}
+            onChange={(e) => onChangeMechanicKind(e.target.value as CouponMechanicKind)}
           />
         </Field>
-      </Grid>
-      <Field label="Notes" hint="Why this exists, where it's printed, who asked for it.">
-        <Textarea
-          value={coupon.notes}
-          rows={2}
-          maxLength={2000}
-          onChange={(e) => onChange({ notes: e.target.value })}
-        />
-      </Field>
 
-      <Field
-        label="Discount type"
-        hint={
-          isAtCost
-            ? "Removes all retail and shipping markup on printed books so the customer pays the live Lulu cost + Stripe processing fee + tax."
-            : "Takes a percentage off the books, exactly as saved. It adds to any plan discount (50% + 20% = 70% off the price)."
-        }
-      >
-        <Select
-          value={coupon.mechanic.kind}
-          options={MECHANIC_OPTIONS}
-          onChange={(e) => onChangeMechanicKind(e.target.value as CouponMechanicKind)}
-        />
-      </Field>
+        {coupon.mechanic.kind === "percentOff" ? (
+          <Grid cols={2}>
+            <NumField
+              label="Percentage off"
+              value={percentOff}
+              suffix="%"
+              tip="Checkout applies exactly what is saved here: nothing is clamped later. The catalog maximum is checked when you save, so a coupon above it needs “Allow above the catalog ceiling” to go live. To remove all markup without a percentage, choose “Print at cost” above."
+              onChange={(v) =>
+                onChange({
+                  mechanic: {
+                    kind: "percentOff",
+                    maxDiscountAmount:
+                      coupon.mechanic.kind === "percentOff" ? coupon.mechanic.maxDiscountAmount : 0,
+                    percentOff: Math.max(0, Math.min(100, Math.round(v || 0))),
+                  },
+                })
+              }
+            />
+            <NumField
+              label="Most it can take off"
+              value={coupon.mechanic.maxDiscountAmount}
+              suffix={currency}
+              hint="0 = no cap."
+              tip="A cap on the amount is what makes a public percentage safe to print without knowing what people will buy."
+              onChange={(v) =>
+                onChange({
+                  mechanic: {
+                    kind: "percentOff",
+                    percentOff,
+                    maxDiscountAmount: Math.max(0, v),
+                  },
+                })
+              }
+            />
+          </Grid>
+        ) : (
+          <Notice>
+            <span className="font-semibold">Print at cost</span> prices the order at the live Lulu
+            production + shipping cost plus the Stripe payment processing fee (and any applicable tax
+            collected at checkout), removing all retail and shipping markup. Applies to printed books
+            only and cannot combine with another offer.
+          </Notice>
+        )}
+        {aboveCeiling && !isAtCost && (
+          <SwitchField
+            checked={r.ignoreCatalogCeiling}
+            onChange={(ignoreCatalogCeiling) => setRestrictions({ ignoreCatalogCeiling })}
+            label="Allow above the catalog ceiling"
+            hint={`The catalog ceiling is ${maxDiscountPct}%. Off, this coupon can't go live above it. Turn it on only if ${percentOff}% is deliberate: an internal order, a give-away, a make-good.`}
+          />
+        )}
+        {/* Empty counts: no selection means "everything", which includes
+            memberships — the case an earlier version of this note missed. */}
+        {!isAtCost && (r.itemTypes.length === 0 || r.itemTypes.includes("plan")) && (
+          <Notice>
+            On a membership this comes off the <span className="font-semibold">first invoice only</span>{" "}
+            — {percentOff}% off the first month, not {percentOff}% off membership. Renewals bill full
+            price.
+          </Notice>
+        )}
+        {!isAtCost && percentOff > 0 && appliesToPrint && planPerks.length > 0 && (
+          <PerkStackNote
+            percentOff={percentOff}
+            capped={coupon.mechanic.kind === "percentOff" && coupon.mechanic.maxDiscountAmount > 0}
+            planPerks={planPerks}
+          />
+        )}
+        {issues.map((issue) => (
+          <Notice key={issue.code} tone={issue.severity === "error" ? "danger" : "warning"}>
+            {issue.message}
+          </Notice>
+        ))}
+      </FormSection>
 
-      {coupon.mechanic.kind === "percentOff" ? (
-        <Grid cols={2}>
-          <div className="space-y-1.5">
-            <div className="flex items-center gap-1">
-              <span className="text-sm font-medium text-ink-700">Percentage off</span>
-              <InfoHint title="Percentage discounts">
-                Checkout applies exactly what is saved here: nothing is clamped later. The catalog
-                maximum is checked when you save, so a coupon above it needs &ldquo;Allow above the
-                catalog ceiling&rdquo; to go live. To remove all markup without a percentage,
-                choose &ldquo;Print at cost&rdquo; above.
-              </InfoHint>
-            </div>
-            <div className="relative">
+      <FormSection title="How customers get it">
+        <IssuancePicker value={coupon.issuance} onChange={(issuance) => onChange({ issuance })} />
+
+        {coupon.issuance === "sharedCode" && (
+          <Field
+            label="The code"
+            hint="Case and punctuation are ignored."
+            tip="Upper-cased and stripped of punctuation, so WELCOME20, welcome-20 and 'welcome 20' are all the same code."
+          >
+            <Input
+              value={coupon.sharedCode}
+              maxLength={32}
+              placeholder="WELCOME20"
+              onChange={(e) => onChange({ sharedCode: normalizeCouponCode(e.target.value) })}
+            />
+          </Field>
+        )}
+
+        {isGenerated && (
+          <Notice>Save the coupon, then mint the codes on the Codes tab.</Notice>
+        )}
+
+        {!issuanceUsesCodes(coupon.issuance) && (
+          <div className="space-y-4">
+            <Field
+              label="Arrived via"
+              hint="Comma-separated, e.g. qr:berlin-window, qr, utm:newsletter. Empty = any arrival."
+              tip="Arrival tokens: a QR id as qr:berlin-window, a whole channel as just qr, or a campaign link as utm:newsletter. Empty means any arrival — which for an automatic coupon means everyone."
+            >
               <Input
-                type="number"
-                min={0}
-                step="1"
-                value={String(percentOff)}
+                value={coupon.audience.arrivedVia.join(", ")}
+                placeholder="qr:berlin-window, utm:spring-mailer"
                 onChange={(e) =>
                   onChange({
-                    mechanic: {
-                      kind: "percentOff",
-                      maxDiscountAmount:
-                        coupon.mechanic.kind === "percentOff" ? coupon.mechanic.maxDiscountAmount : 0,
-                      percentOff: Math.max(0, Math.min(100, Math.round(Number(e.target.value) || 0))),
+                    audience: {
+                      ...coupon.audience,
+                      arrivedVia: e.target.value
+                        .split(",")
+                        .map((t) => t.trim().toLowerCase())
+                        .filter(Boolean)
+                        .slice(0, 100),
                     },
                   })
                 }
-                className="pr-10"
               />
-              <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-ink-400">
-                %
-              </span>
-            </div>
+            </Field>
+            <Grid cols={2}>
+              <DateField
+                label="Signed up after"
+                value={coupon.audience.signedUpFrom}
+                hint="Empty = any account age."
+                onChange={(signedUpFrom) => onChange({ audience: { ...coupon.audience, signedUpFrom } })}
+              />
+              <DateField
+                label="Signed up before"
+                value={coupon.audience.signedUpTo}
+                hint="Empty = no upper bound."
+                onChange={(signedUpTo) => onChange({ audience: { ...coupon.audience, signedUpTo } })}
+              />
+            </Grid>
+            <Field
+              label="Only these accounts"
+              hint="User ids, comma-separated. Leave empty unless you mean it."
+              tip="A second gate on top of the grant, for a pilot you want held to a named list. Anyone granted this coupon who isn't listed here is refused at checkout."
+            >
+              <Textarea
+                value={coupon.audience.allowlistUids.join(", ")}
+                rows={2}
+                onChange={(e) =>
+                  onChange({
+                    audience: {
+                      ...coupon.audience,
+                      allowlistUids: e.target.value
+                        .split(",")
+                        .map((t) => t.trim())
+                        .filter(Boolean)
+                        .slice(0, 500),
+                    },
+                  })
+                }
+              />
+            </Field>
           </div>
-          <NumberField
-            label="Cap the amount taken off"
-            value={coupon.mechanic.maxDiscountAmount}
-            step="1"
-            suffix={currency}
-            hint="0 = no cap. This is what makes a public percentage safe to print without knowing what people will buy."
-            onChange={(v) =>
-              onChange({
-                mechanic: {
-                  kind: "percentOff",
-                  percentOff,
-                  maxDiscountAmount: Math.max(0, v),
-                },
-              })
-            }
-          />
-        </Grid>
-      ) : (
-        <ImpactNote>
-          <span className="font-semibold">Print at cost</span> prices the order at the live Lulu
-          production + shipping cost plus the Stripe payment processing fee (and any applicable tax
-          collected at checkout), removing all retail and shipping markup. Applies to printed books
-          only and cannot combine with another offer.
-        </ImpactNote>
-      )}
-      {aboveCeiling && !isAtCost && (
-        <SwitchField
-          checked={coupon.restrictions.ignoreCatalogCeiling}
-          onChange={(ignoreCatalogCeiling) =>
-            onChange({ restrictions: { ...coupon.restrictions, ignoreCatalogCeiling } })
-          }
-          label="Allow above the catalog ceiling"
-          hint={`The catalog ceiling is ${maxDiscountPct}%. Off, this coupon can't go live above it. Turn it on only if ${percentOff}% is deliberate: an internal order, a give-away, a make-good.`}
-        />
-      )}
-      {!isAtCost && percentOff > 0 && appliesToPrint && planPerks.length > 0 && (
-        <PerkStackNote
-          percentOff={percentOff}
-          capped={coupon.mechanic.kind === "percentOff" && coupon.mechanic.maxDiscountAmount > 0}
-          planPerks={planPerks}
-        />
-      )}
-      {issues.map((issue) =>
-        issue.severity === "error" ? (
-          <p
-            key={issue.code}
-            role="alert"
-            className="rounded-lg border border-danger-200 bg-danger-50 px-2.5 py-2 text-2xs leading-relaxed text-danger-800"
-          >
-            {issue.message}
-          </p>
-        ) : (
-          <ImpactNote key={issue.code}>{issue.message}</ImpactNote>
-        ),
-      )}
+        )}
+      </FormSection>
 
-      <Field label="Issuance" hint={COUPON_ISSUANCE_DESCRIPTIONS[coupon.issuance]}>
-        <Select
-          value={coupon.issuance}
-          options={ISSUANCE_OPTIONS}
-          onChange={(e) => onChange({ issuance: e.target.value as CouponIssuanceKind })}
-        />
-      </Field>
-
-      {coupon.issuance === "sharedCode" && (
-        <Field
-          label="The code"
-          hint="Upper-cased and stripped of punctuation, so WELCOME20, welcome-20 and 'welcome 20' are all the same code."
-        >
-          <Input
-            value={coupon.sharedCode}
-            maxLength={32}
-            placeholder="WELCOME20"
-            onChange={(e) => onChange({ sharedCode: normalizeCouponCode(e.target.value) })}
-          />
-        </Field>
-      )}
-
-      {!issuanceUsesCodes(coupon.issuance) && (
-        <div className="space-y-4">
-          <Field
-            label="Arrived via"
-            hint="Arrival tokens, comma-separated: a QR id as qr:berlin-window, a whole channel as just qr, or a campaign link as utm:newsletter. Empty means any arrival — which for an automatic coupon means everyone."
-          >
-            <Input
-              value={coupon.audience.arrivedVia.join(", ")}
-              placeholder="qr:berlin-window, utm:spring-mailer"
-              onChange={(e) =>
-                onChange({
-                  audience: {
-                    ...coupon.audience,
-                    arrivedVia: e.target.value
-                      .split(",")
-                      .map((t) => t.trim().toLowerCase())
-                      .filter(Boolean)
-                      .slice(0, 100),
-                  },
-                })
-              }
-            />
-          </Field>
-          <Grid cols={2}>
-            <DateField
-              label="Signed up after"
-              value={coupon.audience.signedUpFrom}
-              hint="Empty means any account age."
-              onChange={(signedUpFrom) => onChange({ audience: { ...coupon.audience, signedUpFrom } })}
-            />
-            <DateField
-              label="Signed up before"
-              value={coupon.audience.signedUpTo}
-              hint="Empty means no upper bound."
-              onChange={(signedUpTo) => onChange({ audience: { ...coupon.audience, signedUpTo } })}
-            />
-          </Grid>
-          <Field
-            label="Only these accounts"
-            hint="User ids, comma-separated. A second gate on top of the grant, for a pilot you want held to a named list — leave it empty unless you mean it, because anyone granted this coupon who isn't listed here is refused at checkout."
-          >
-            <Textarea
-              value={coupon.audience.allowlistUids.join(", ")}
-              rows={2}
-              onChange={(e) =>
-                onChange({
-                  audience: {
-                    ...coupon.audience,
-                    allowlistUids: e.target.value
-                      .split(",")
-                      .map((t) => t.trim())
-                      .filter(Boolean)
-                      .slice(0, 500),
-                  },
-                })
-              }
-            />
-          </Field>
-        </div>
-      )}
-
-      <div className="space-y-4">
-        <h3 className="text-sm font-semibold text-ink-900">What the customer reads</h3>
+      <FormSection title="Customer sees">
         <Grid cols={2}>
-          <Field label="Headline override" hint="Leave empty to use the generated sentence.">
+          <Field label="Headline" hint="Empty = the generated sentence.">
             <Input
               value={coupon.presentation.headline}
               maxLength={160}
@@ -807,7 +851,7 @@ function OfferFields({
               }
             />
           </Field>
-          <Field label="Supporting line" hint="Optional. One extra sentence of context.">
+          <Field label="Supporting line" hint="Optional. One sentence of context.">
             <Input
               value={coupon.presentation.subline}
               maxLength={400}
@@ -817,282 +861,257 @@ function OfferFields({
             />
           </Field>
         </Grid>
-        <div className="rounded-lg bg-ink-50 px-3 py-2">
-          <div className="text-xs text-ink-400">Preview</div>
-          <div className="text-sm font-semibold text-ink-800">{couponSummary(coupon)}</div>
+        <figure className="rounded-2xl border border-ink-100 bg-ink-50/60 px-4 py-3">
+          <figcaption className="text-xs text-ink-500">Preview</figcaption>
+          <p className="mt-1 text-sm font-semibold text-ink-900">{couponSummary(coupon)}</p>
           {coupon.presentation.subline && (
-            <p className="text-sm text-ink-500">{coupon.presentation.subline}</p>
+            <p className="text-sm text-ink-600">{coupon.presentation.subline}</p>
           )}
           {notes.length > 0 && (
-            <p className="mt-1 text-xs leading-relaxed text-ink-400">{notes.join(" · ")}</p>
+            <p className="mt-1 text-xs leading-relaxed text-ink-500">{notes.join(" · ")}</p>
           )}
-        </div>
-      </div>
-    </div>
-  );
-}
+        </figure>
+      </FormSection>
 
-// ---- Limits -----------------------------------------------------------------
-
-function LimitsFields({
-  coupon,
-  currency,
-  planIds,
-  onChange,
-}: {
-  coupon: Coupon;
-  currency: string;
-  planIds: string[];
-  onChange: (patch: Partial<Coupon>) => void;
-}) {
-  const r = coupon.restrictions;
-  const setRestrictions = (patch: Partial<Coupon["restrictions"]>) =>
-    onChange({ restrictions: { ...r, ...patch } });
-  const isAtCost = coupon.mechanic.kind === "printAtCost";
-  const percentOff = coupon.mechanic.kind === "percentOff" ? coupon.mechanic.percentOff : 0;
-
-  return (
-    <div className="space-y-8">
-      <div className="space-y-4">
-        <h3 className="text-sm font-semibold text-ink-900">Where it applies</h3>
-        {isAtCost ? (
-          <Field
-            label="Item types"
-            hint="Print-at-cost coupons apply to printed books only."
-          >
-            <Chips
-              options={ITEM_OPTIONS.filter((o) => o.value === "print")}
-              selected={["print"]}
-              onChange={() => setRestrictions({ itemTypes: ["print"] })}
-            />
-          </Field>
-        ) : (
-          <Field label="Item types" hint="Nothing selected means it applies to everything you sell.">
-            <Chips
-              options={ITEM_OPTIONS}
-              selected={r.itemTypes}
-              allowEmpty
-              onChange={(itemTypes) => setRestrictions({ itemTypes: itemTypes as typeof r.itemTypes })}
-            />
-          </Field>
-        )}
-        {/* Empty counts: no selection means "everything", which includes
-            memberships — the case an earlier version of this note missed. */}
-        {!isAtCost && (r.itemTypes.length === 0 || r.itemTypes.includes("plan")) && (
-          <ImpactNote>
-            On a membership this comes off the <span className="font-semibold">first invoice only</span>{" "}
-            — {percentOff}% off the first month, not {percentOff}% off membership. Renewals bill full
-            price.
-          </ImpactNote>
-        )}
-        <Grid cols={2}>
-          <NumberField
-            label="Minimum order"
-            value={r.minSubtotal}
-            step="1"
-            suffix={currency}
-            hint="0 = no minimum."
-            onChange={(minSubtotal) => setRestrictions({ minSubtotal: Math.max(0, minSubtotal) })}
-          />
-          <Field
-            label="Countries"
-            hint="ISO-2 codes, comma-separated. Empty means anywhere. An unknown country FAILS a country-gated coupon."
-          >
-            <Input
-              value={r.countries.join(", ")}
-              placeholder="DE, AT, CH"
-              onChange={(e) => setRestrictions({ countries: splitCodes(e.target.value, 2) })}
-            />
-          </Field>
-        </Grid>
-        <Grid cols={2}>
-          <Field label="Currencies" hint="ISO-4217 codes, comma-separated. Empty means all.">
-            <Input
-              value={r.currencies.join(", ")}
-              placeholder="EUR, USD"
-              onChange={(e) => setRestrictions({ currencies: splitCodes(e.target.value, 3) })}
-            />
-          </Field>
-          <Field
-            label="Specific products"
-            hint="Catalog ids, comma-separated — a book format, a Sparks pack or a plan. Empty means all."
-          >
-            <Input
-              value={r.productIds.join(", ")}
-              onChange={(e) =>
-                setRestrictions({
-                  productIds: e.target.value
-                    .split(",")
-                    .map((v) => v.trim())
-                    .filter(Boolean)
-                    .slice(0, 200),
-                })
-              }
-            />
-          </Field>
-        </Grid>
+      <FormSection
+        title="Limits"
+        description="An active coupon needs a usage cap and a budget, or it won't save."
+        help="Usage cap: uses in total, uses per account, or a lifetime budget. Budget: a daily or a lifetime budget."
+      >
         <Grid cols={2}>
           <DateField
             label="Starts"
             value={r.startsAt}
-            hint="Empty means as soon as it goes active."
+            hint="Empty = as soon as it's active."
             onChange={(startsAt) => setRestrictions({ startsAt })}
           />
           <DateField
             label="Ends"
             value={r.endsAt}
-            hint="Empty means it runs until someone stops it."
+            hint="Empty = until someone stops it."
             onChange={(endsAt) => setRestrictions({ endsAt })}
           />
         </Grid>
-      </div>
-
-      <div className="space-y-4">
-        <div>
-          <h3 className="text-sm font-semibold text-ink-900">Who can use it, and how often</h3>
-          <p className="mt-0.5 text-sm text-ink-500">
-            An active coupon needs at least one cap and at least one budget — the server refuses to
-            save one without.
-          </p>
-        </div>
-        <Grid cols={3}>
-          <NumberField
+        <Grid cols={2}>
+          <NumField
+            label="Uses in total"
+            value={r.maxRedemptions}
+            hint="0 = unlimited. The “first 100 customers” cap."
+            onChange={(maxRedemptions) =>
+              setRestrictions({ maxRedemptions: Math.max(0, Math.round(maxRedemptions)) })
+            }
+          />
+          <NumField
             label="Uses per account"
             value={r.maxPerAccount}
-            step="1"
             hint="0 = unlimited."
             onChange={(maxPerAccount) =>
               setRestrictions({ maxPerAccount: Math.max(0, Math.round(maxPerAccount)) })
             }
           />
-          <NumberField
-            label="Uses in total"
-            value={r.maxRedemptions}
-            step="1"
-            hint="0 = unlimited. The 'first 100 customers' cap."
-            onChange={(maxRedemptions) =>
-              setRestrictions({ maxRedemptions: Math.max(0, Math.round(maxRedemptions)) })
-            }
-          />
-          <NumberField
-            label="Uses per code"
-            value={r.maxPerCode}
-            step="1"
-            hint="0 = unlimited. Set 1 for single-use codes."
-            onChange={(maxPerCode) => setRestrictions({ maxPerCode: Math.max(0, Math.round(maxPerCode)) })}
-          />
-        </Grid>
-        <Grid cols={2}>
-          <NumberField
+          <NumField
             label="Daily budget"
             value={r.dailyBudget}
             step="10"
             suffix={currency}
-            hint="Discount given away per day. The circuit breaker between a mispriced coupon and an unbounded bill."
+            hint="Discount given away per day. 0 = none."
+            tip="The circuit breaker between a mispriced coupon and an unbounded bill."
             onChange={(dailyBudget) => setRestrictions({ dailyBudget: Math.max(0, dailyBudget) })}
           />
-          <NumberField
+          <NumField
             label="Lifetime budget"
             value={r.lifetimeBudget}
             step="10"
             suffix={currency}
-            hint="0 = unlimited."
+            hint="Discount given away in total. 0 = unlimited."
             onChange={(lifetimeBudget) => setRestrictions({ lifetimeBudget: Math.max(0, lifetimeBudget) })}
           />
+          {isGenerated && usesPerCode}
         </Grid>
-        <Grid cols={2}>
-          <Field label="Membership" hint="Restrict to members, or to people who aren't members yet.">
-            <Select
-              value={r.subscriberScope}
-              options={SUBSCRIBER_OPTIONS}
-              onChange={(e) =>
-                setRestrictions({ subscriberScope: e.target.value as typeof r.subscriberScope })
+      </FormSection>
+
+      <MoreOptions
+        description="Products, countries, currencies, membership, account age, guests, stacking, refunds, notes…"
+        activeCount={moreOptionsActiveCount(coupon)}
+      >
+        <SubGroup title="Where it applies">
+          {isAtCost ? (
+            <Field label="Item types" hint="Print-at-cost coupons apply to printed books only.">
+              <Chips
+                options={ITEM_OPTIONS.filter((o) => o.value === "print")}
+                selected={["print"]}
+                onChange={() => setRestrictions({ itemTypes: ["print"] })}
+              />
+            </Field>
+          ) : (
+            <Field label="Item types" hint="None selected = everything you sell.">
+              <Chips
+                options={ITEM_OPTIONS}
+                selected={r.itemTypes}
+                allowEmpty
+                onChange={(itemTypes) => setRestrictions({ itemTypes: itemTypes as typeof r.itemTypes })}
+              />
+            </Field>
+          )}
+          <Grid cols={2}>
+            <NumField
+              label="Minimum order"
+              value={r.minSubtotal}
+              suffix={currency}
+              hint="0 = no minimum."
+              onChange={(minSubtotal) => setRestrictions({ minSubtotal: Math.max(0, minSubtotal) })}
+            />
+            <Field
+              label="Countries"
+              hint="ISO-2 codes, comma-separated. Empty = anywhere."
+              tip="An unknown country FAILS a country-gated coupon."
+            >
+              <Input
+                value={r.countries.join(", ")}
+                placeholder="DE, AT, CH"
+                onChange={(e) => setRestrictions({ countries: splitCodes(e.target.value, 2) })}
+              />
+            </Field>
+            <Field label="Currencies" hint="ISO-4217 codes, comma-separated. Empty = all.">
+              <Input
+                value={r.currencies.join(", ")}
+                placeholder="EUR, USD"
+                onChange={(e) => setRestrictions({ currencies: splitCodes(e.target.value, 3) })}
+              />
+            </Field>
+            <Field
+              label="Specific products"
+              hint="Catalog ids, comma-separated. Empty = all."
+              tip="A book format, a Sparks pack or a plan id."
+            >
+              <Input
+                value={r.productIds.join(", ")}
+                onChange={(e) =>
+                  setRestrictions({
+                    productIds: e.target.value
+                      .split(",")
+                      .map((v) => v.trim())
+                      .filter(Boolean)
+                      .slice(0, 200),
+                  })
+                }
+              />
+            </Field>
+          </Grid>
+        </SubGroup>
+
+        <SubGroup title="Uses">
+          <Grid cols={2}>
+            {!isGenerated && usesPerCode}
+          </Grid>
+        </SubGroup>
+
+        <SubGroup title="Who can use it">
+          <Grid cols={2}>
+            <Field label="Membership" hint="Members, non-members, or anyone.">
+              <Select
+                value={r.subscriberScope}
+                options={SUBSCRIBER_OPTIONS}
+                onChange={(e) =>
+                  setRestrictions({ subscriberScope: e.target.value as typeof r.subscriberScope })
+                }
+              />
+            </Field>
+            <Field
+              label="Only members on these plans"
+              tip="The plan someone is already on — not the one they're buying. To discount one particular membership, name its id under Specific products instead."
+            >
+              <Chips
+                options={planIds.map((id) => ({ value: id, label: id }))}
+                selected={r.planIds}
+                allowEmpty
+                onChange={(ids) => setRestrictions({ planIds: ids })}
+              />
+            </Field>
+            <NumField
+              label="Account at least this old"
+              value={r.minAccountAgeDays}
+              suffix="days"
+              hint="0 = no minimum."
+              onChange={(minAccountAgeDays) =>
+                setRestrictions({ minAccountAgeDays: Math.max(0, Math.round(minAccountAgeDays)) })
               }
             />
-          </Field>
-          <Field
-            label="Only members on these plans"
-            hint="The plan someone is already on — not the one they're buying. To discount one particular membership, name its id under Specific products instead."
-          >
-            <Chips
-              options={planIds.map((id) => ({ value: id, label: id }))}
-              selected={r.planIds}
-              allowEmpty
-              onChange={(ids) => setRestrictions({ planIds: ids })}
+            <NumField
+              label="Account at most this old"
+              value={r.maxAccountAgeDays}
+              suffix="days"
+              hint="0 = no maximum."
+              tip="This is how a 'new customers only' coupon is expressed."
+              onChange={(maxAccountAgeDays) =>
+                setRestrictions({ maxAccountAgeDays: Math.max(0, Math.round(maxAccountAgeDays)) })
+              }
             />
-          </Field>
-        </Grid>
-        <Grid cols={2}>
-          <NumberField
-            label="Account at least this old"
-            value={r.minAccountAgeDays}
-            step="1"
-            suffix="days"
-            hint="0 = no minimum."
-            onChange={(minAccountAgeDays) =>
-              setRestrictions({ minAccountAgeDays: Math.max(0, Math.round(minAccountAgeDays)) })
-            }
-          />
-          <NumberField
-            label="Account at most this old"
-            value={r.maxAccountAgeDays}
-            step="1"
-            suffix="days"
-            hint="0 = no maximum. This is how a 'new customers only' coupon is expressed."
-            onChange={(maxAccountAgeDays) =>
-              setRestrictions({ maxAccountAgeDays: Math.max(0, Math.round(maxAccountAgeDays)) })
-            }
-          />
-        </Grid>
-        <div className="space-y-2.5">
-          <SwitchField
-            checked={r.firstPurchaseOnly}
-            onChange={(firstPurchaseOnly) => setRestrictions({ firstPurchaseOnly })}
-            label="First order only"
-            hint="Refused for anyone who has bought before."
-          />
-          <SwitchField
-            checked={r.requireVerified}
-            onChange={(requireVerified) => setRestrictions({ requireVerified })}
-            label="Require a confirmed email"
-            hint="Strongly recommended. An unconfirmed address is an identity anybody can mint on demand."
-          />
-          <SwitchField
-            checked={r.allowGuests}
-            onChange={(allowGuests) => setRestrictions({ allowGuests })}
-            label="Let guests use it"
-            hint="Almost always wrong: a guest session costs nothing to create, so a discount open to guests is a discount open to everyone, repeatedly."
-          />
+          </Grid>
+          <div className="space-y-3">
+            <SwitchField
+              checked={r.firstPurchaseOnly}
+              onChange={(firstPurchaseOnly) => setRestrictions({ firstPurchaseOnly })}
+              label="First order only"
+              hint="Refused for anyone who has bought before."
+            />
+            <SwitchField
+              checked={r.requireVerified}
+              onChange={(requireVerified) => setRestrictions({ requireVerified })}
+              label="Require a confirmed email"
+              hint="Strongly recommended. An unconfirmed address is an identity anybody can mint on demand."
+            />
+            <SwitchField
+              checked={r.allowGuests}
+              onChange={(allowGuests) => setRestrictions({ allowGuests })}
+              label="Let guests use it"
+              hint="Almost always wrong: a guest session costs nothing to create, so a discount open to guests is open to everyone, repeatedly."
+            />
+          </div>
+        </SubGroup>
+
+        <SubGroup title="When offers collide">
           {!isAtCost && (
             <SwitchField
               checked={r.stackable}
               onChange={(stackable) => setRestrictions({ stackable })}
               label="Can combine with another offer"
-              hint="Off means checkout picks exactly one — this or their referral reward or their campaign offer, whichever is better for them. Stacking is how a promotion accidentally sells below cost."
+              hint="Off: checkout picks the single best of this, a referral reward or a campaign offer. Stacking is how a promotion accidentally sells below cost."
             />
           )}
-        </div>
-        <Grid cols={2}>
-          <NumberField
-            label="Priority"
-            value={r.priority}
-            step="1"
-            hint="Breaks ties when two offers of equal size collide. It never beats a bigger discount — a customer offered 20% and charged 10% experiences a bug, whatever this says."
-            onChange={(priority) => setRestrictions({ priority: Math.round(priority) })}
-          />
-          <Field
-            label="If the order is refunded"
-            hint="A make-good coupon usually shouldn't come back when the refund it accompanied lands."
-          >
-            <Select
-              value={r.refundPolicy}
-              options={REFUND_OPTIONS}
-              onChange={(e) => setRestrictions({ refundPolicy: e.target.value as typeof r.refundPolicy })}
+          <Grid cols={2}>
+            <NumField
+              label="Priority"
+              value={r.priority}
+              hint="Breaks ties between offers of equal size."
+              tip="It never beats a bigger discount — a customer offered 20% and charged 10% experiences a bug, whatever this says."
+              onChange={(priority) => setRestrictions({ priority: Math.round(priority) })}
+            />
+            <Field
+              label="If the order is refunded"
+              tip="A make-good coupon usually shouldn't come back when the refund it accompanied lands."
+            >
+              <Select
+                value={r.refundPolicy}
+                options={REFUND_OPTIONS}
+                onChange={(e) => setRestrictions({ refundPolicy: e.target.value as typeof r.refundPolicy })}
+              />
+            </Field>
+          </Grid>
+        </SubGroup>
+
+        <SubGroup title="Notes">
+          <Field label="Internal notes" hint="Why this exists, where it's printed, who asked for it.">
+            <Textarea
+              value={coupon.notes}
+              rows={2}
+              maxLength={2000}
+              onChange={(e) => onChange({ notes: e.target.value })}
             />
           </Field>
-        </Grid>
-      </div>
-    </div>
+        </SubGroup>
+      </MoreOptions>
+    </FormStack>
   );
 }
 
@@ -1106,6 +1125,9 @@ function splitCodes(value: string, length: number): string[] {
     ),
   ).slice(0, 100);
 }
+
+const TH = "py-2 pr-3 text-xs font-medium text-ink-500";
+const TD = "py-2 pr-3";
 
 // ---- Codes ------------------------------------------------------------------
 
@@ -1188,120 +1210,150 @@ function CodesPanel({ coupon, saved }: { coupon: Coupon; saved: boolean }) {
     }
   };
 
+  if (!saved) {
+    return (
+      <Notice title="Save this coupon before minting codes">
+        A code attached to a draft that&apos;s still being edited is a real string on someone&apos;s
+        voucher pointing at terms that are about to change.
+      </Notice>
+    );
+  }
+
   return (
-    <div className="space-y-4">
-      {!saved ? (
-        <p className="text-sm text-ink-400">
-          Save this coupon before minting codes. A code attached to a draft that&apos;s still being
-          edited is a real string on someone&apos;s voucher pointing at terms that are about to
-          change.
-        </p>
-      ) : (
-        <>
-          {!readOnly && (
-            <Grid cols={3}>
-              <NumberField
-                label="How many"
-                value={count}
-                step="10"
-                onChange={(v) => setCount(Math.max(1, Math.min(5000, Math.round(v))))}
-              />
-              <NumberField
-                label="Length"
-                value={length}
-                step="1"
-                hint="Characters, from an alphabet with 0/O and 1/I removed."
-                onChange={(v) => setLength(Math.max(6, Math.min(24, Math.round(v))))}
-              />
-              <Field label="Prefix" hint="Optional, e.g. XMAS.">
-                <Input value={prefix} maxLength={8} onChange={(e) => setPrefix(e.target.value.toUpperCase())} />
-              </Field>
-            </Grid>
-          )}
-          <div className="flex flex-wrap gap-2">
-            {!readOnly && (
-              <Button type="button" size="sm" loading={busy} onClick={() => void onGenerate()}>
-                <KeyRound className="size-3.5" /> Mint {count} codes
-              </Button>
-            )}
-            <Button type="button" size="sm" variant="secondary" loading={busy} onClick={() => void onLoad()}>
-              Show existing codes
-            </Button>
-            {!readOnly && (
-              <Button type="button" size="sm" variant="secondary" loading={busy} onClick={() => void onRevoke()}>
-                <ShieldOff className="size-3.5" /> Revoke all
-              </Button>
-            )}
-          </div>
+    <FormStack>
+      {!readOnly && (
+        <FormSection title="Mint a batch" description="Unguessable codes for a print run or a mail merge.">
+          <Grid cols={3}>
+            <NumField
+              label="How many"
+              value={count}
+              step="10"
+              hint="Up to 5,000."
+              onChange={(v) => setCount(Math.max(1, Math.min(5000, Math.round(v))))}
+            />
+            <NumField
+              label="Length"
+              value={length}
+              hint="6–24 characters."
+              tip="Characters, from an alphabet with 0/O and 1/I removed."
+              onChange={(v) => setLength(Math.max(6, Math.min(24, Math.round(v))))}
+            />
+            <Field label="Prefix" hint="Optional, e.g. XMAS.">
+              <Input value={prefix} maxLength={8} onChange={(e) => setPrefix(e.target.value.toUpperCase())} />
+            </Field>
+          </Grid>
+          <Button
+            type="button"
+            size="sm"
+            loading={busy}
+            leftIcon={<KeyRound className="size-4" />}
+            onClick={() => void onGenerate()}
+          >
+            Mint {count} codes
+          </Button>
 
           {minted && (
-            <div className="space-y-1.5 rounded-lg bg-accent-50 px-3 py-2 ring-1 ring-inset ring-accent-200">
-              <div className="text-xs font-semibold uppercase tracking-wide text-accent-800">
+            <div className="space-y-3 rounded-2xl border border-accent-200 bg-accent-50 px-4 py-3">
+              <p className="text-sm font-semibold text-accent-900">
                 Batch {minted.batchId} — copy these now
-              </div>
-              <Textarea value={minted.codes.join("\n")} rows={6} readOnly />
-              <div className="flex gap-2">
+              </p>
+              <Textarea value={minted.codes.join("\n")} rows={6} readOnly aria-label={`Codes in batch ${minted.batchId}`} />
+              <div className="flex flex-wrap gap-2">
                 <Button
                   type="button"
                   size="sm"
                   variant="secondary"
+                  leftIcon={<Copy className="size-4" />}
                   onClick={() => {
                     void navigator.clipboard.writeText(minted.codes.join("\n"));
                     toast.success("Copied.");
                   }}
                 >
-                  <Copy className="size-3.5" /> Copy all
+                  Copy all
                 </Button>
-                <Button type="button" size="sm" variant="secondary" onClick={() => void onRevoke(minted.batchId)}>
-                  <ShieldOff className="size-3.5" /> Revoke this batch
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  leftIcon={<ShieldOff className="size-4" />}
+                  onClick={() => void onRevoke(minted.batchId)}
+                >
+                  Revoke this batch
                 </Button>
               </div>
-              <p className="text-xs leading-relaxed text-accent-800">
+              <p className="text-xs leading-relaxed text-accent-900">
                 This is the only time these are shown in full. They go into a print run or a mail
                 merge from here; afterwards the list below shows only the last four of each, because
                 a screen full of live codes is one screenshot from being a leak.
               </p>
             </div>
           )}
-
-          {codes && (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="text-left text-ink-400">
-                    <th className="py-1.5 pr-3 font-medium">Code</th>
-                    <th className="py-1.5 pr-3 font-medium">Batch</th>
-                    <th className="py-1.5 pr-3 font-medium">Used</th>
-                    <th className="py-1.5 pr-3 font-medium">Held</th>
-                    <th className="py-1.5 font-medium">State</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {codes.map((row) => (
-                    <tr key={`${row.batchId}-${row.code}-${row.createdAt}`} className="border-t border-ink-100">
-                      <td className="py-1.5 pr-3 font-mono text-ink-700">{row.code}</td>
-                      <td className="py-1.5 pr-3 text-ink-400">{row.batchId ?? "—"}</td>
-                      <td className="py-1.5 pr-3 text-ink-700">{row.redeemedCount}</td>
-                      <td className="py-1.5 pr-3 text-ink-700">{row.reservedCount}</td>
-                      <td className="py-1.5 text-ink-500">
-                        {row.revoked ? "Revoked" : row.redeemedCount > 0 ? "Used" : "Live"}
-                      </td>
-                    </tr>
-                  ))}
-                  {codes.length === 0 && (
-                    <tr>
-                      <td colSpan={5} className="py-2 text-ink-400">
-                        No codes minted yet.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </>
+        </FormSection>
       )}
-    </div>
+
+      <FormSection
+        title="Existing codes"
+        description="Masked to the last four characters."
+        action={
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" size="xs" variant="secondary" loading={busy} onClick={() => void onLoad()}>
+              {codes ? "Refresh" : "Show codes"}
+            </Button>
+            {!readOnly && (
+              <Button
+                type="button"
+                size="xs"
+                variant="danger"
+                loading={busy}
+                leftIcon={<ShieldOff className="size-4" />}
+                onClick={() => void onRevoke()}
+              >
+                Revoke all
+              </Button>
+            )}
+          </div>
+        }
+      >
+        {codes && (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-ink-100 text-left">
+                  <th className={TH}>Code</th>
+                  <th className={TH}>Batch</th>
+                  <th className={cn(TH, "text-right")}>Used</th>
+                  <th className={cn(TH, "text-right")}>Held</th>
+                  <th className={cn(TH, "pr-0")}>State</th>
+                </tr>
+              </thead>
+              <tbody>
+                {codes.map((row) => (
+                  <tr key={`${row.batchId}-${row.code}-${row.createdAt}`} className="border-t border-ink-100">
+                    <td className={cn(TD, "font-mono text-ink-700")}>{row.code}</td>
+                    <td className={cn(TD, "text-ink-500")}>{row.batchId ?? "—"}</td>
+                    <td className={cn(TD, "text-right tabular-nums text-ink-700")}>{row.redeemedCount}</td>
+                    <td className={cn(TD, "text-right tabular-nums text-ink-700")}>{row.reservedCount}</td>
+                    <td className="py-2">
+                      <StatusBadge
+                        tone={row.revoked ? "error" : row.redeemedCount > 0 ? "ended" : "live"}
+                        label={row.revoked ? "Revoked" : row.redeemedCount > 0 ? "Used" : "Live"}
+                      />
+                    </td>
+                  </tr>
+                ))}
+                {codes.length === 0 && (
+                  <tr>
+                    <td colSpan={5} className="py-3 text-ink-400">
+                      No codes minted yet.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </FormSection>
+    </FormStack>
   );
 }
 
@@ -1395,125 +1447,158 @@ function GrantsPanel({ coupon, saved }: { coupon: Coupon; saved: boolean }) {
     }
   };
 
+  const intro =
+    coupon.issuance === "adminGrant"
+      ? "This coupon reaches people only by being granted here — there's no code to type and nothing grants it automatically."
+      : "Granted automatically to everyone matching the audience in Settings. Add somebody by hand when they should have had it and didn't.";
+
+  const notices = (
+    <>
+      {coupon.status !== "active" && (
+        <Notice tone="warning">
+          This coupon is <span className="font-semibold">{COUPON_STATUS_LABELS[coupon.status].toLowerCase()}</span>,
+          so anything granted now is refused at checkout — and the grant email promises a discount
+          that doesn&apos;t work yet. Set it to active first, or warn whoever you&apos;re granting
+          it to.
+        </Notice>
+      )}
+
+      {coupon.audience.allowlistUids.length > 0 && (
+        <Notice tone="warning">
+          This coupon also has an <span className="font-semibold">Only these accounts</span> list
+          in Settings, which is checked on top of the grant. Anyone granted it who isn&apos;t on
+          that list is refused at checkout — either add them there too, or clear the list and let
+          the grant decide.
+        </Notice>
+      )}
+    </>
+  );
+
+  if (!saved) {
+    return (
+      <div className="space-y-3">
+        <p className="text-sm text-ink-500">{intro}</p>
+        <Notice title="Save this coupon first">
+          A grant freezes the terms it was made under, so granting from a draft that&apos;s still
+          being edited promises somebody something you&apos;re about to change.
+        </Notice>
+      </div>
+    );
+  }
+
   return (
-    <div className="space-y-4">
-      <p className="text-sm text-ink-500">
-        {coupon.issuance === "adminGrant"
-          ? "This coupon reaches people only by being granted here — there's no code to type and nothing grants it automatically."
-          : "Granted automatically to everyone matching the audience on Offer. Add somebody by hand when they should have had it and didn't."}
-      </p>
-      {!saved ? (
-        <p className="text-sm text-ink-400">
-          Save this coupon first. A grant freezes the terms it was made under, so granting from a
-          draft that&apos;s still being edited promises somebody something you&apos;re about to change.
-        </p>
-      ) : (
-        <>
-          {!readOnly && (
-            <div className="flex flex-wrap items-end gap-2">
-              <Field label="Account" hint="An email address or a user id." className="min-w-[16rem] flex-1">
-                <Input
-                  value={account}
-                  maxLength={320}
-                  placeholder="someone@example.com"
-                  onChange={(e) => setAccount(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") void onGrant();
-                  }}
-                />
-              </Field>
-              <Button type="button" size="sm" loading={busy} disabled={!account.trim()} onClick={() => void onGrant()}>
-                <UserPlus className="size-3.5" /> Grant
+    <FormStack>
+      {!readOnly && (
+        <FormSection title="Grant to an account" description={intro}>
+          <div className="flex flex-wrap items-end gap-2">
+            <Field label="Account" hint="An email address or a user id." className="min-w-[16rem] flex-1">
+              <Input
+                value={account}
+                maxLength={320}
+                placeholder="someone@example.com"
+                onChange={(e) => setAccount(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") void onGrant();
+                }}
+              />
+            </Field>
+            {/* Lines the button up with the input, not the hint below it. */}
+            <div className="pb-6">
+              <Button
+                type="button"
+                size="md"
+                loading={busy}
+                disabled={!account.trim()}
+                leftIcon={<UserPlus className="size-4" />}
+                onClick={() => void onGrant()}
+              >
+                Grant
               </Button>
             </div>
-          )}
-
-          {coupon.status !== "active" && (
-            <ImpactNote>
-              This coupon is <span className="font-semibold">{COUPON_STATUS_LABELS[coupon.status].toLowerCase()}</span>,
-              so anything granted now is refused at checkout — and the grant email promises a discount
-              that doesn&apos;t work yet. Set it to active first, or warn whoever you&apos;re granting
-              it to.
-            </ImpactNote>
-          )}
-
-          {coupon.audience.allowlistUids.length > 0 && (
-            <ImpactNote>
-              This coupon also has an <span className="font-semibold">Only these accounts</span> list
-              on Offer, which is checked on top of the grant. Anyone granted it who isn&apos;t on
-              that list is refused at checkout — either add them there too, or clear the list and let
-              the grant decide.
-            </ImpactNote>
-          )}
-
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" size="sm" variant="secondary" loading={busy} onClick={() => void refresh()}>
-              {grants ? "Refresh" : "Show holders"}
-            </Button>
           </div>
 
-          {grants && (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="text-left text-ink-400">
-                    <th className="py-1.5 pr-3 font-medium">Account</th>
-                    <th className="py-1.5 pr-3 font-medium">Granted</th>
-                    <th className="py-1.5 pr-3 font-medium">How</th>
-                    <th className="py-1.5 pr-3 font-medium">Used</th>
-                    <th className="py-1.5 font-medium">State</th>
-                    {!readOnly && <th className="py-1.5" />}
-                  </tr>
-                </thead>
-                <tbody>
-                  {grants.map((row) => (
-                    <tr key={row.id} className="border-t border-ink-100">
-                      <td className="py-1.5 pr-3 text-ink-700">
-                        <span className="block max-w-[18rem] truncate">{row.email ?? row.uid}</span>
-                        {row.email && (
-                          <span className="block truncate font-mono text-xs text-ink-400">{row.uid}</span>
+          {notices}
+        </FormSection>
+      )}
+
+      <FormSection
+        title="Holders"
+        description={readOnly ? intro : undefined}
+        action={
+          <Button type="button" size="xs" variant="secondary" loading={busy} onClick={() => void refresh()}>
+            {grants ? "Refresh" : "Show holders"}
+          </Button>
+        }
+      >
+        {readOnly && notices}
+        {grants && (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-ink-100 text-left">
+                  <th className={TH}>Account</th>
+                  <th className={TH}>Granted</th>
+                  <th className={TH}>How</th>
+                  <th className={cn(TH, "text-right")}>Used</th>
+                  <th className={TH}>State</th>
+                  {!readOnly && (
+                    <th className={cn(TH, "pr-0")}>
+                      <span className="sr-only">Actions</span>
+                    </th>
+                  )}
+                </tr>
+              </thead>
+              <tbody>
+                {grants.map((row) => (
+                  <tr key={row.id} className="border-t border-ink-100">
+                    <td className={cn(TD, "text-ink-700")}>
+                      <span className="block max-w-[18rem] truncate">{row.email ?? row.uid}</span>
+                      {row.email && (
+                        <span className="block truncate font-mono text-xs text-ink-400">{row.uid}</span>
+                      )}
+                    </td>
+                    <td className={cn(TD, "tabular-nums text-ink-500")}>
+                      {row.grantedAt > 0 ? new Date(row.grantedAt).toLocaleDateString() : "—"}
+                    </td>
+                    <td className={cn(TD, "text-ink-500")}>
+                      <span className="block max-w-48 truncate">{row.source || "—"}</span>
+                    </td>
+                    <td className={cn(TD, "text-right tabular-nums text-ink-700")}>{row.redeemedCount}</td>
+                    <td className={TD}>
+                      <StatusBadge tone={row.revoked ? "error" : "live"} label={row.revoked ? "Revoked" : "Live"} />
+                    </td>
+                    {!readOnly && (
+                      <td className="py-2 text-right">
+                        {!row.revoked && (
+                          <Button
+                            type="button"
+                            size="xs"
+                            variant="ghost"
+                            disabled={busy}
+                            leftIcon={<ShieldOff className="size-4" />}
+                            onClick={() => void onRevoke(row)}
+                          >
+                            Revoke
+                          </Button>
                         )}
                       </td>
-                      <td className="py-1.5 pr-3 text-ink-500">
-                        {row.grantedAt > 0 ? new Date(row.grantedAt).toLocaleDateString() : "—"}
-                      </td>
-                      <td className="py-1.5 pr-3 text-ink-400">
-                        <span className="block max-w-48 truncate">{row.source || "—"}</span>
-                      </td>
-                      <td className="py-1.5 pr-3 text-ink-700">{row.redeemedCount}</td>
-                      <td className="py-1.5 text-ink-500">{row.revoked ? "Revoked" : "Live"}</td>
-                      {!readOnly && (
-                        <td className="py-1.5 text-right">
-                          {!row.revoked && (
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="secondary"
-                              disabled={busy}
-                              onClick={() => void onRevoke(row)}
-                            >
-                              <ShieldOff className="size-3.5" /> Revoke
-                            </Button>
-                          )}
-                        </td>
-                      )}
-                    </tr>
-                  ))}
-                  {grants.length === 0 && (
-                    <tr>
-                      <td colSpan={readOnly ? 5 : 6} className="py-2 text-ink-400">
-                        {coupon.issuance === "adminGrant"
-                          ? "Nobody holds this yet, so nobody can use it."
-                          : "Nobody holds this yet — nobody matching the audience has arrived."}
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </>
-      )}
-    </div>
+                    )}
+                  </tr>
+                ))}
+                {grants.length === 0 && (
+                  <tr>
+                    <td colSpan={readOnly ? 5 : 6} className="py-3 text-ink-400">
+                      {coupon.issuance === "adminGrant"
+                        ? "Nobody holds this yet, so nobody can use it."
+                        : "Nobody holds this yet — nobody matching the audience has arrived."}
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </FormSection>
+    </FormStack>
   );
 }

@@ -517,6 +517,10 @@
       "withdrawalLink": "Widerrufsbelehrung",
       "termsLink": "AGB",
       "personalisedNote": "Dein Buch wird nach deinen individuellen Vorgaben gedruckt. Deshalb besteht kein gesetzliches Widerrufsrecht.",
+      "subscribeNowPrice": "Zahlungspflichtig abonnieren · {price}",
+      "continueToPayment": "Weiter zur Zahlung",
+      "digitalWaiverGiven": "Du hast zugestimmt, dass die Bereitstellung des E-Books sofort beginnt. Damit erlischt dein Widerrufsrecht mit Beginn der Bereitstellung.",
+      "inAppBindingNote": "Mit Klick auf „{button}“ gibst du eine verbindliche, zahlungspflichtige Bestellung ab.",
       "bindingOrderNote": "Mit „{button}“ gelangst du zur sicheren Zahlung, wo du eine verbindliche, zahlungspflichtige Bestellung abgibst.",
       "termsApply": "Es gelten unsere <terms>AGB</terms>."
     }
@@ -776,7 +780,6 @@
       "packBonus": "+{bonus, number} Bonus",
       "packSave": "{percent} % günstiger",
       "packTooSmall": "Reicht hierfür nicht",
-      "packBuy": "<n></n> Sparks holen",
       "packThenMore": "Reicht hierfür und dann für etwa {count, plural, one {# weiteres Bild} other {# weitere Bilder}}.",
       "packAbout": "Etwa {count, plural, one {# Bild} other {# Bilder}}.",
       "packCheckout": "Sichere Bezahlung, danach geht es direkt hier weiter.",

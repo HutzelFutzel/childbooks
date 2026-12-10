@@ -6,6 +6,7 @@ import { getSeoConfig } from "../../../server/seo";
 import { getBrandingConfig } from "../../../server/branding";
 import { getLegalConfig, getLegalTexts } from "../../../server/legal";
 import { legalSectionsOf, liveLegalLinkBySlug } from "../../../core/config/legal";
+import { fillLegalPlaceholders } from "../../../core/config/legalFacts";
 import { Nav } from "../../../ui/marketing/Nav";
 import { Footer } from "../../../ui/marketing/Footer";
 import { LegalProse } from "../../../ui/legal/LegalProse";
@@ -70,7 +71,10 @@ export default async function LegalDocumentPage({ params, searchParams }: Params
     for (const anchor of section.anchors) aliases[anchor] ??= section.slug;
   }
   const logoUrl = branding.logo?.imageUrl ?? null;
-  const ownTitle = textHasOwnTitle(text.body);
+  // `{{contact.email}}` and friends come from the business details, so one
+  // change there updates every document in every language.
+  const body = fillLegalPlaceholders(text.body, text.format, legal.facts);
+  const ownTitle = textHasOwnTitle(body);
 
   return (
     <>
@@ -118,7 +122,7 @@ export default async function LegalDocumentPage({ params, searchParams }: Params
         </header>
 
         <article lang={locale}>
-          <LegalProse body={text.body} format={text.format} aliases={aliases} />
+          <LegalProse body={body} format={text.format} aliases={aliases} />
         </article>
       </main>
       <Footer siteName={branding.brandName} logoUrl={logoUrl} legal={legal} />

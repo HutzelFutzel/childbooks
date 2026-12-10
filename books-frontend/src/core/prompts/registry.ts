@@ -1804,11 +1804,11 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
       ),
       blk(
         "tone",
-        "TONE: plain, warm, specific, and short. Write like a colleague explaining something over coffee, not like a press release. No hype, no exclamation marks, no \"we're excited to\", no marketing adjectives. Say what it does and where to find it. Titles read as a benefit or capability, under about 60 characters, with no trailing period.",
+        "TONE: plain, warm, specific, and short. Write like a colleague explaining something over coffee, not like a press release. No hype, no exclamation marks, no \"we're excited to\", no marketing adjectives. Your readers skim this in Slack in a few seconds, so every word must earn its place. Titles read as a benefit or capability, under 50 characters, with no trailing period. Merge small related changes into one item instead of listing each.",
       ),
       blk(
         "output",
-        "For each item: pick the `kind` that fits best; set `audience` to who notices it; write `detail` as one to three sentences a non-technical colleague could repeat to a customer; put in `howToSeeIt` where in the product it shows up (which screen, which step, which admin tab) or leave it empty if you genuinely cannot tell from the diff; set `confidence` to how certain you are that this change is real AND visible. The `headline` is one sentence summarising the whole release for someone who reads nothing else. Order items by how much they matter to a customer, most important first.",
+        "For each item: pick the `kind` that fits best; set `audience` to who notices it; write `detail` as ONE short phrase (under 100 characters) a non-technical colleague could repeat to a customer, mentioning where it shows up if that helps — or leave it empty when the title already says it all; set `confidence` to how certain you are that this change is real AND visible. The `headline` is one short sentence (under 120 characters) summarising the whole release. List at most 8 items, most important to a customer first. Keep each `uncertain` note to one short sentence.",
       ),
     ],
     user: [

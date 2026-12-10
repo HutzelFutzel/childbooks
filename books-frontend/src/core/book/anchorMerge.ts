@@ -7,6 +7,7 @@
  * into their owner, and drop low-importance extras before they become sheets.
  */
 import type { Anchor, AnchorImportance } from "../types";
+import { beingFromDescription, opensAsPerson } from "./anchorBeing";
 import { describesSomeoneElse } from "./anchorDescription";
 import { mergeAliasNames, normalizeAnchorName } from "./anchorRefs";
 
@@ -187,13 +188,22 @@ function animalConflict(a: Anchor, b: Anchor): boolean {
   return true;
 }
 
+/**
+ * A label with every possessor dropped: "Grandma Rose's cat" is a cat, and
+ * names Grandma Rose only as its owner. "Bluey the blue toy elephant" is kept.
+ */
+function withoutPossessors(label: string): string {
+  const parts = label.split(/['’]s?(?=\s)/u);
+  return parts[parts.length - 1]!;
+}
+
 /** Whether `name` is the same as, or inside, one of the anchor's labels (or the other way round). */
 function nameIsLabelOf(name: string, anchor: Pick<Anchor, "name" | "aliasNames">): boolean {
   return labels(anchor).some(
     (label) =>
       normalizeAnchorName(label) === normalizeAnchorName(name) ||
-      containsTokenSequence(label, name) ||
-      containsTokenSequence(name, label),
+      containsTokenSequence(withoutPossessors(label), name) ||
+      containsTokenSequence(withoutPossessors(name), label),
   );
 }
 
@@ -201,10 +211,28 @@ function nameOverlap(a: Anchor, b: Anchor): boolean {
   for (const left of labels(a)) {
     for (const right of labels(b)) {
       if (normalizeAnchorName(left) === normalizeAnchorName(right)) return true;
-      if (containsTokenSequence(left, right) || containsTokenSequence(right, left)) return true;
+      if (
+        containsTokenSequence(withoutPossessors(left), right) ||
+        containsTokenSequence(withoutPossessors(right), left)
+      ) {
+        return true;
+      }
     }
   }
   return false;
+}
+
+/**
+ * Where a proper name in one row can prove the other row is the same subject:
+ * its labels, possessors dropped ("Mia's teddy" is a teddy). A description
+ * only counts for a named toy split, where an object's description names the
+ * character it is ("Bluey, a blue toy elephant"). Between two characters a
+ * mention is a relationship ("a puppy who follows Mia").
+ */
+function identityText(anchor: Anchor, other: Anchor): string {
+  const names = labels(anchor).map(withoutPossessors);
+  const toySplit = anchor.type === "object" && other.type === "character";
+  return [...names, ...(toySplit ? [anchor.description] : [])].join(" ");
 }
 
 /**
@@ -214,6 +242,9 @@ function nameOverlap(a: Anchor, b: Anchor): boolean {
  */
 export function sameSubject(a: Anchor, b: Anchor): boolean {
   if (a.id && b.id && a.id === b.id) return true;
+  // A character is never a place: "Grandma Rose's house" is where she lives.
+  const kinds = new Set([a.type, b.type]);
+  if (kinds.has("character") && kinds.has("place")) return false;
   // Two people with their own proper names are two people, however much one's
   // description mentions the other ("Arthur's twin sister"), and however many
   // labels they share: two friends both called "friend" are not one friend.
@@ -230,10 +261,10 @@ export function sameSubject(a: Anchor, b: Anchor): boolean {
   if (nameOverlap(a, b)) return true;
 
   for (const label of labels(a)) {
-    if (isProperName(label) && containsTokenSequence(bagOf(b), label)) return true;
+    if (isProperName(label) && containsTokenSequence(identityText(b, a), label)) return true;
   }
   for (const label of labels(b)) {
-    if (isProperName(label) && containsTokenSequence(bagOf(a), label)) return true;
+    if (isProperName(label) && containsTokenSequence(identityText(a, b), label)) return true;
   }
 
   const types = new Set([a.type, b.type]);
@@ -429,9 +460,41 @@ export function dropLowImportance(anchors: Anchor[]): Anchor[] {
 function dropSwappedDescriptions(anchors: Anchor[]): Anchor[] {
   return anchors.map((anchor) => {
     if (anchor.type !== "character" || anchor.descriptionUserEdited) return anchor;
+    const animal = animalNamed(anchor);
+    if (animal && opensAsPerson(anchor.description)) return asAnimal(anchor, animal);
     if (!describesSomeoneElse(anchor.name, anchor.description)) return anchor;
     return { ...anchor, description: "" };
   });
+}
+
+/**
+ * The animal a character's own words call it, when one of its labels is a
+ * plain lowercase noun phrase ("the cat", "Grandma Rose's cat"). A proper name
+ * is left out: a girl called Kitty or Bear is a girl.
+ */
+function animalNamed(anchor: Anchor): { phrase: string; bodyPlan: NonNullable<Anchor["bodyPlan"]> } | null {
+  for (const raw of labels(anchor)) {
+    const label = withoutPossessors(raw).trim();
+    if (!label || label !== label.toLowerCase()) continue;
+    const being = beingFromDescription(label);
+    if (being?.bodyPlan) return { phrase: being.phrase.replace(/\s*\(animal\)$/u, ""), bodyPlan: being.bodyPlan };
+  }
+  return null;
+}
+
+/**
+ * A row called "the cat" that describes an elderly woman carries someone
+ * else's look, and the age, height and upright body that came with it. It is
+ * kept as the animal its name says, to be described from the story again.
+ */
+function asAnimal(anchor: Anchor, animal: { phrase: string; bodyPlan: NonNullable<Anchor["bodyPlan"]> }): Anchor {
+  const { heightCm: _height, ageYears, ageSource, ...rest } = anchor;
+  return {
+    ...rest,
+    description: `${animal.phrase.charAt(0).toUpperCase()}${animal.phrase.slice(1)}.`,
+    bodyPlan: animal.bodyPlan,
+    ...(ageSource === "story" && ageYears !== undefined ? { ageYears, ageSource } : {}),
+  };
 }
 
 export function refineAnalyzedAnchors(anchors: Anchor[]): Anchor[] {

@@ -15,6 +15,7 @@ import { AnnouncementBanner } from "../ui/marketing/AnnouncementBanner";
 import { ArrivalInit } from "../ui/acquisition/ArrivalInit";
 import { AuthInit } from "../ui/auth/AuthInit";
 import { Toaster } from "../ui/components/Toaster";
+import { PaymentSheet } from "../ui/checkout/payment/PaymentSheet";
 import { NumberInputWheelGuard } from "../ui/forms/NumberInputWheelGuard";
 import { isDev } from "../platform/runtime";
 import { DevBannerProvider } from "../ui/layout/DevBannerProvider";
@@ -105,6 +106,7 @@ export default async function RootLayout({
           <AuthInit />
           <ArrivalInit />
           <Toaster />
+          <PaymentSheet />
           <NumberInputWheelGuard />
           {children}
           {/* Cookie consent gates Google Analytics — no analytics cookies fire

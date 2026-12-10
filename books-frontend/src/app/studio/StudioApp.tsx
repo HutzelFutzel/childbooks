@@ -45,6 +45,7 @@ import { useCheckoutUiStore, type PurchaseKind } from "@/state/checkoutUiStore";
 import { PurchaseConfirmation } from "@/ui/checkout/PurchaseConfirmation";
 import { claimPendingReferral, rememberReferralCode } from "@/platform/referrals";
 import { ARRIVAL_QUERY_KEYS, captureArrival } from "@/platform/acquisition";
+import { checkoutReturnStatus } from "@/platform/payments";
 import { useConsentStore } from "@/state/consentStore";
 import { SessionTracker } from "@/ui/analytics/SessionTracker";
 import { InviteFriendsDialog } from "@/ui/referrals/InviteFriendsDialog";
@@ -404,13 +405,39 @@ export default function StudioApp() {
                 : null;
 
     const draw = params.get("draw");
-    if (success === "sparks" && draw) {
-      // Bought for a specific action: it starts by itself once the Sparks land.
-      rememberResumeDraw(draw);
-      notify.success("Payment received", "Your book starts drawing as soon as the Sparks arrive.");
-      for (const key of ["sparks", "payment", "draw"]) params.delete(key);
+    const returnedSession = params.get("session_id");
+    const RETURN_KEYS = ["checkout", "subscription", "sparks", "gift", "ebook", "payment", "project", "session_id", "draw"];
+    // Rewrite the address from what it is NOW (this may run after the replace below).
+    const dropFromAddress = (keys: string[]) => {
+      const now = new URLSearchParams(window.location.search);
+      for (const key of keys) now.delete(key);
+      const q = now.toString();
+      router.replace(pathname + (q ? `?${q}` : ""), { scroll: false });
+    };
+    const showSuccess = (kind: PurchaseKind, late: boolean) => {
+      if (kind === "sparks" && draw) {
+        // Bought for a specific action: it starts by itself once the Sparks land.
+        rememberResumeDraw(draw);
+        notify.success("Payment received", "Your book starts drawing as soon as the Sparks arrive.");
+        if (late) dropFromAddress(["sparks", "payment", "draw", "session_id"]);
+        else for (const key of ["sparks", "payment", "draw"]) params.delete(key);
+      } else {
+        openConfirmation({ kind, paymentId, projectId });
+      }
+    };
+    if (success && returnedSession) {
+      // In-app payments come back here after a cancelled PayPal/Klarna/bank
+      // redirect as well: only a completed session gets the success screen.
+      void checkoutReturnStatus(returnedSession).then((status) => {
+        if (status === "open" || status === "expired") {
+          notify.info("Payment not completed", "Nothing was charged. You can try again anytime.");
+          dropFromAddress(RETURN_KEYS);
+        } else {
+          showSuccess(success, true);
+        }
+      });
     } else if (success) {
-      openConfirmation({ kind: success, paymentId, projectId });
+      showSuccess(success, false);
     } else if (
       checkout === "cancel" ||
       ebook === "cancel" ||
@@ -424,7 +451,7 @@ export default function StudioApp() {
     // The confirmation screen owns its own params (it needs them to survive a
     // refresh) and clears them on dismiss, so only the rest are cleaned up here.
     if (!success) {
-      for (const key of ["checkout", "subscription", "sparks", "gift", "ebook", "payment", "project", "session_id", "draw"]) {
+      for (const key of RETURN_KEYS) {
         params.delete(key);
       }
     }

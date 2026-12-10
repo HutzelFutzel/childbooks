@@ -16,7 +16,7 @@ import { getFirestore } from "firebase-admin/firestore";
 import { ensureAdmin } from "../storage";
 import { getBrandingConfig, getEmailConfig, getEmailStats, getSeoConfig } from "../appConfig";
 import { mapMessage, recordEmailEvent } from "./tracker";
-import { sendEmail } from "./sender";
+import { emailConfigured, sendEmail, type EmailAttachment } from "./sender";
 import {
   resolveSenderAddress,
   type EmailConfig,
@@ -113,6 +113,23 @@ export interface SendTemplateOptions<Id extends EmailTemplateId> {
   isTest?: boolean;
   /** Override the reply-to address (e.g. the contact form's submitter). */
   replyTo?: string;
+  /** Files to send with it (an invoice PDF). */
+  attachments?: EmailAttachment[];
+}
+
+/**
+ * Whether a template would be sent right now: email is configured, switched on,
+ * and the template is enabled. For callers that must prepare something costly
+ * or with side effects (an attachment) only when it will actually go out.
+ */
+export async function templateSendable(templateId: EmailTemplateId): Promise<boolean> {
+  if (!emailConfigured()) return false;
+  try {
+    const config = await getEmailConfig();
+    return config.global.enabled && Boolean(config.templates[templateId]?.enabled);
+  } catch {
+    return false;
+  }
 }
 
 export interface SendTemplateResult {
@@ -195,6 +212,7 @@ export async function sendTemplatedEmail<Id extends EmailTemplateId>(
       track: meta.category === "marketing",
       templateId: opts.templateId,
       reference: opts.dedupeKey,
+      attachments: opts.attachments,
     });
 
     if (result.notConfigured) {

@@ -2,7 +2,6 @@
 
 import { Fragment, useEffect, useMemo, useState } from "react";
 import {
-  AlertTriangle,
   ChevronRight,
   Bug,
   Download,
@@ -43,16 +42,17 @@ import { ProjectIdChip } from "./ProjectIdChip";
 import { ProjectUsers } from "./ProjectUsers";
 import { RangePicker } from "./RangePicker";
 import { useUrlState } from "../useUrlState";
+import { ErrorBanner, NoteBanner } from "./kit";
 
 type View = "library" | "books" | "users" | "behaviour";
 
 const VIEWS: { id: View; label: string }[] = [
   // Every book, any date: find a person's books and read them.
-  { id: "library", label: "Library" },
+  { id: "library", label: "All books" },
   // The windowed money report over the same books.
-  { id: "books", label: "Economics" },
-  { id: "users", label: "By user" },
-  { id: "behaviour", label: "Behavior" },
+  { id: "books", label: "Cost & revenue" },
+  { id: "users", label: "By customer" },
+  { id: "behaviour", label: "How people build" },
 ];
 
 const SORTS: { value: ProjectSort; label: string }[] = [
@@ -188,26 +188,23 @@ export function ProjectsAnalysis() {
       {/* A pinned user applies to every view, so it's called out above the views
           rather than hidden inside whichever table set it. */}
       {uid && (
-        <div className="flex items-center gap-2 rounded-xl bg-brand-50 px-3 py-2 text-xs text-brand-700 ring-1 ring-brand-100">
-          Showing one user only:
-          <span className="font-mono">{uid}</span>
-          {!onLibrary && (
-            <button
-              onClick={() => setView("library")}
-              className="ml-auto rounded-lg px-1.5 py-0.5 font-medium transition hover:bg-brand-100"
-            >
-              See all their books
-            </button>
-          )}
-          <button
-            onClick={() => pinUser("")}
-            className={`flex items-center gap-1 rounded-lg px-1.5 py-0.5 transition hover:bg-brand-100 ${
-              onLibrary ? "ml-auto" : ""
-            }`}
-          >
-            <X className="size-3" /> Show everyone
-          </button>
-        </div>
+        <NoteBanner
+          tone="brand"
+          action={
+            <span className="flex gap-2">
+              {!onLibrary && (
+                <Button size="xs" variant="secondary" onClick={() => setView("library")}>
+                  See all their books
+                </Button>
+              )}
+              <Button size="xs" variant="ghost" leftIcon={<X className="size-3.5" />} onClick={() => pinUser("")}>
+                Show everyone
+              </Button>
+            </span>
+          }
+        >
+          Showing one customer only: <span className="font-mono text-xs">{uid}</span>
+        </NoteBanner>
       )}
 
       {onLibrary && <LibraryView />}
@@ -244,23 +241,17 @@ export function ProjectsAnalysis() {
 
           <ProjectFilterBar />
 
-          {error && (
-            <div className="flex items-center gap-2 rounded-xl bg-danger-50 px-4 py-3 text-sm text-danger-700 ring-1 ring-danger-100">
-              <AlertTriangle className="size-4 shrink-0" />
-              {error}
-            </div>
-          )}
+          {error && <ErrorBanner>{error}</ErrorBanner>}
           {capped && (
-            <div className="rounded-xl bg-accent-50 px-4 py-2.5 text-xs text-accent-700 ring-1 ring-accent-100">
-              The finance scan hit its safety cap — per-project revenue is a lower bound. Narrow the
-              window for exact numbers.
-            </div>
+            <NoteBanner>
+              The finance scan hit its safety cap — per-book revenue is a lower bound. Pick a shorter window for exact numbers.
+            </NoteBanner>
           )}
           {truncated && (
-            <div className="rounded-xl bg-accent-50 px-4 py-2.5 text-xs text-accent-700 ring-1 ring-accent-100">
-              More books matched than fit in one page — everything below describes the {fmtNumber(300)}{" "}
-              most recently active of them. Narrow the window or add a filter to describe the whole set.
-            </div>
+            <NoteBanner>
+              More books matched than fit in one page — everything below describes the {fmtNumber(300)} most recently active.
+              Pick a shorter window or add a filter to describe the whole set.
+            </NoteBanner>
           )}
         </>
       )}
@@ -270,7 +261,7 @@ export function ProjectsAnalysis() {
       {view === "behaviour" && <ProjectBehaviour />}
 
       {allocate && unallocated > 0 && (
-        <p className="text-2xs text-ink-400">
+        <p className="text-xs text-ink-400">
           {fmtUsd(unallocated)} of subscription revenue stayed unallocated — those subscribers
           generated nothing in the month they paid for, so there was no book to credit it to.
         </p>

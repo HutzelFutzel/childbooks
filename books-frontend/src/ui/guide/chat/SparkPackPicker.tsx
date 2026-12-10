@@ -12,19 +12,24 @@
  * config and the estimate, never written by hand.
  *
  * Motion (GSAP, skipped under reduced motion): the tickets rise in one after
- * another; picking one slides the coral ring across with Flip, and the
- * button's number counts to the new total.
+ * another; picking one slides the coral ring across with Flip.
+ *
+ * The button carries the statutory order wording (§ 312j(3) BGB,
+ * `checkout.legal.buyNow`) and the price; the chosen ticket shows the Sparks.
  */
+import { useAppConfigStore } from "../../../state/appConfigStore";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Loader2, Sparkles } from "lucide-react";
 import { packTotalSparks, type SparkPack } from "../../../core/config/sparks";
 import { formatMoney } from "../../../core/i18n/format";
-import { AnimatedNumber } from "../../components/AnimatedNumber";
 import { Flip, gsap, prefersReducedMotion, useGSAP } from "../../lib/gsap";
 import { cn } from "../../lib/cn";
 import { useGuideT } from "../intl";
 import { DURATION, GSAP_EASE, GSAP_EASE_TRAVEL, STAGGER } from "../motion";
 import { Button } from "../../components/Button";
+import { BindingOrderNote, useEuConsumerRules } from "../../checkout/ConsumerLawNotices";
+import { useLegalT } from "../../i18n/legalT";
+import { useShipCountry } from "../../hooks/useShipCountry";
 
 const MAX_PACKS = 3;
 
@@ -67,6 +72,14 @@ export function SparkPackPicker({
   footer?: ReactNode;
 }) {
   const t = useGuideT("chrome");
+  // § 312j(3) BGB: the button that leads to the paid order says so, as in
+  // every other checkout.
+  const { t: legalT } = useLegalT();
+  const { detected: detectedCountry } = useShipCountry();
+  const euRules = useEuConsumerRules(detectedCountry);
+  // In-app, this button only opens the payment step; the binding "buy now" is in there.
+  const inAppPayment = useAppConfigStore((st) => st.inAppPayment);
+  const buyLabel = legalT(inAppPayment ? "checkout.legal.continueToPayment" : "checkout.legal.buyNow");
   const shown = useMemo(() => packsToOffer(packs, needed), [packs, needed]);
   const covers = (pack: SparkPack) => packTotalSparks(pack) >= needed;
   const recommended = useMemo(() => {
@@ -206,9 +219,7 @@ export function SparkPackPicker({
           className="w-full"
         >
           {busy && <Loader2 className="size-4 animate-spin" aria-hidden />}
-          <span>
-            {t.rich("packBuy", { n: () => <AnimatedNumber value={chosenTotal} countDown className="tabular-nums" /> })}
-          </span>
+          <span>{buyLabel}</span>
           {price(chosen) && <span className="font-normal text-white/85">· {price(chosen)}</span>}
         </Button>
       )}
@@ -220,6 +231,7 @@ export function SparkPackPicker({
         )}
         {t("packCheckout")}
       </p>
+      {euRules && !inAppPayment && <BindingOrderNote button={buyLabel} />}
       {footer}
     </div>
   );

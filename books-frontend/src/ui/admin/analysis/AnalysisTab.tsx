@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { AlertTriangle, Download, Loader2, RefreshCw } from "lucide-react";
+import { Download } from "lucide-react";
 import { countryFlag, countryLabel } from "../../../core/analytics/markets";
 import type {
   ActivityMetric,
@@ -29,7 +29,9 @@ import { MarketPicker } from "./MarketPicker";
 import { MarketsCard } from "./MarketsCard";
 import { FunnelCard } from "./FunnelCard";
 import { downloadCsv } from "./csv";
-import { fmtRelative, toDateInput } from "./format";
+import { toDateInput } from "./format";
+import { ErrorBanner, NoteBanner, Toolbar } from "./kit";
+import { useUrlState } from "../useUrlState";
 
 function SubTabLoader() {
   useAdminBusy(true);
@@ -86,25 +88,8 @@ export function AnalysisTab() {
   const refresh = useAdminAnalytics((s) => s.refresh);
   const loading = useAdminAnalytics((s) => s.loading);
   useAdminBusy(loading);
-  const error = useAdminAnalytics((s) => s.error);
-  const overview = useAdminAnalytics((s) => s.overview);
-  const funnel = useAdminAnalytics((s) => s.funnel);
-  const lastUpdated = useAdminAnalytics((s) => s.lastUpdated);
-  const timeframe = useAdminAnalytics((s) => s.timeframe);
-  const setTimeframe = useAdminAnalytics((s) => s.setTimeframe);
-  const customFrom = useAdminAnalytics((s) => s.customFrom);
-  const customTo = useAdminAnalytics((s) => s.customTo);
-  const setCustomRange = useAdminAnalytics((s) => s.setCustomRange);
   const autoRefreshSec = useAdminAnalytics((s) => s.settings.autoRefreshSec);
   const setCountry = useAdminAnalytics((s) => s.setCountry);
-  const tzMode = useAdminAnalytics((s) => s.tzMode);
-  const setTzMode = useAdminAnalytics((s) => s.setTzMode);
-  const metric = useAdminAnalytics((s) => s.metric);
-  const setMetric = useAdminAnalytics((s) => s.setMetric);
-  const countUniqueUsers = useAdminAnalytics((s) => s.countUniqueUsers);
-  const setCountUniqueUsers = useAdminAnalytics((s) => s.setCountUniqueUsers);
-  const device = useAdminAnalytics((s) => s.device);
-  const setDevice = useAdminAnalytics((s) => s.setDevice);
 
   const refreshProducts = useAdminAnalytics((s) => s.refreshProducts);
   const refreshDevices = useAdminAnalytics((s) => s.refreshDevices);
@@ -165,8 +150,6 @@ export function AnalysisTab() {
     if (section === "devices") void refreshDevices();
   }, [section, country, refresh, refreshProducts, refreshPayments, refreshFinance, refreshDevices]);
 
-  const grid = overview?.activity[metric] ?? null;
-
   return (
     <div className="space-y-5">
       {section !== "qrCodes" && section !== "logs" && (
@@ -181,19 +164,9 @@ export function AnalysisTab() {
       )}
 
       {country && section !== "qrCodes" && section !== "logs" && (
-        <div className="flex items-center gap-2 rounded-xl bg-brand-50 px-3.5 py-2 text-sm text-brand-800 ring-1 ring-brand-100">
-          <span>
-            Showing <strong>{countryFlag(country)} {countryLabel(country)}</strong> only — every
-            number below is scoped to this market.
-          </span>
-          <button
-            type="button"
-            onClick={() => setCountry(null)}
-            className="ml-auto text-xs font-medium text-brand-600 hover:underline"
-          >
-            Clear
-          </button>
-        </div>
+        <NoteBanner tone="brand" onClear={() => setCountry(null)}>
+          Showing <strong>{countryFlag(country)} {countryLabel(country)}</strong> only — every number below is scoped to this market.
+        </NoteBanner>
       )}
 
       <SectionGate permissionKey={`analysis.${section}`}>
@@ -220,158 +193,158 @@ export function AnalysisTab() {
         </div>
       )}
 
-      {section === "users" && (
-        <div className="space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
+      {section === "users" && <UsersSection />}
+      </SectionGate>
+    </div>
+  );
+}
+
+type UsersView = "people" | "activity" | "settings";
+const USERS_VIEWS: readonly UsersView[] = ["people", "activity", "settings"];
+const USERS_VIEW_TABS = [
+  { id: "people", label: "People" },
+  { id: "activity", label: "Activity" },
+  { id: "settings", label: "Settings" },
+];
+
+/**
+ * Customers → Users & activity. People (the searchable account list) comes
+ * first: it's where every "find this customer" link lands. Activity holds the
+ * charts; Settings the dashboard's own knobs. The window and device filters
+ * above apply to both lists and charts.
+ */
+function UsersSection() {
+  const loading = useAdminAnalytics((s) => s.loading);
+  const error = useAdminAnalytics((s) => s.error);
+  const overview = useAdminAnalytics((s) => s.overview);
+  const funnel = useAdminAnalytics((s) => s.funnel);
+  const lastUpdated = useAdminAnalytics((s) => s.lastUpdated);
+  const refresh = useAdminAnalytics((s) => s.refresh);
+  const timeframe = useAdminAnalytics((s) => s.timeframe);
+  const setTimeframe = useAdminAnalytics((s) => s.setTimeframe);
+  const customFrom = useAdminAnalytics((s) => s.customFrom);
+  const customTo = useAdminAnalytics((s) => s.customTo);
+  const setCustomRange = useAdminAnalytics((s) => s.setCustomRange);
+  const setCountry = useAdminAnalytics((s) => s.setCountry);
+  const tzMode = useAdminAnalytics((s) => s.tzMode);
+  const setTzMode = useAdminAnalytics((s) => s.setTzMode);
+  const metric = useAdminAnalytics((s) => s.metric);
+  const setMetric = useAdminAnalytics((s) => s.setMetric);
+  const countUniqueUsers = useAdminAnalytics((s) => s.countUniqueUsers);
+  const setCountUniqueUsers = useAdminAnalytics((s) => s.setCountUniqueUsers);
+  const device = useAdminAnalytics((s) => s.device);
+  const setDevice = useAdminAnalytics((s) => s.setDevice);
+  const country = useAdminMarket((s) => s.country);
+  const [view, setView] = useUrlState<UsersView>("view", "people", USERS_VIEWS);
+  const grid = overview?.activity[metric] ?? null;
+  const dateInput =
+    "h-9 rounded-xl bg-white px-3 text-sm ring-1 ring-inset ring-ink-200 focus:outline-none focus:ring-2 focus:ring-brand-400";
+
+  return (
+    <div className="space-y-5">
+      <Toolbar lastUpdated={lastUpdated} loading={loading} onRefresh={() => void refresh()}>
+        <Tabs items={USERS_VIEW_TABS} value={view} onChange={(id) => setView(id as UsersView)} />
+        {view !== "settings" && (
+          <>
             <Tabs items={TIMEFRAMES} value={timeframe} onChange={(id) => setTimeframe(id as Timeframe)} />
-            <div className="flex items-center gap-3">
-              <DevicePicker
-                value={device}
-                onChange={(d) => setDevice(d as DeviceFilter)}
-                disabled={loading}
-              />
-              {lastUpdated && (
-                <span className="text-xs text-ink-400">Updated {fmtRelative(lastUpdated)}</span>
-              )}
-              <Button
-                variant="secondary"
-                size="sm"
-                leftIcon={<RefreshCw className={`size-4 ${loading ? "animate-spin" : ""}`} />}
-                onClick={() => void refresh()}
-                disabled={loading}
-              >
-                Refresh
-              </Button>
+            <DevicePicker value={device} onChange={(d) => setDevice(d as DeviceFilter)} disabled={loading} />
+          </>
+        )}
+      </Toolbar>
+
+      {view !== "settings" && timeframe === "custom" && (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="text-ink-500">From</span>
+          <input
+            type="date"
+            aria-label="From"
+            value={toDateInput(customFrom)}
+            onChange={(e) => setCustomRange(new Date(e.target.value).getTime(), customTo)}
+            className={dateInput}
+          />
+          <span className="text-ink-500">to</span>
+          <input
+            type="date"
+            aria-label="To"
+            value={toDateInput(customTo)}
+            onChange={(e) => setCustomRange(customFrom, new Date(e.target.value).getTime() + 24 * 60 * 60 * 1000 - 1)}
+            className={dateInput}
+          />
+        </div>
+      )}
+
+      {view !== "settings" && device !== "all" && (
+        <NoteBanner tone="brand" onClear={() => setDevice("all")}>
+          Showing people who <strong>arrived on {device === "mobile" ? "a phone" : device === "tablet" ? "a tablet" : "desktop"}</strong>{" "}
+          — including what they did later on other devices. Accounts with no recorded device are left out.
+        </NoteBanner>
+      )}
+
+      {error && <ErrorBanner>{error}</ErrorBanner>}
+
+      {!overview && loading && <LoadingState label="Scanning user activity…" className="min-h-48" />}
+
+      {overview && view !== "settings" && (overview.capped || overview.eventsCapped) && (
+        <NoteBanner>
+          {overview.capped
+            ? "Partial scan (more accounts than one request reads) — totals are a lower bound."
+            : "The sign-in log for this window exceeded one scan — login and activity counts are a lower bound. Pick a shorter window for exact numbers."}
+        </NoteBanner>
+      )}
+
+      {overview && view === "people" && (
+        <>
+          <Kpis
+            totals={overview.totals}
+            previous={overview.previousTotals}
+            activeUsersSource={overview.activeUsersSource}
+            activeUsersComparable={overview.activeUsersComparable}
+          />
+          <UsersTable />
+        </>
+      )}
+
+      {overview && grid && view === "activity" && (
+        <>
+          <div className="grid gap-4 lg:grid-cols-3">
+            <div className="lg:col-span-2">
+              <ActivityChart overview={overview} />
             </div>
+            <SourcesChart overview={overview} />
           </div>
 
-          {timeframe === "custom" && (
-            <div className="flex flex-wrap items-center gap-2 text-sm">
-              <span className="text-ink-500">From</span>
+          {funnel && <FunnelCard funnel={funnel} />}
+
+          {/* Activity controls, shared by the heatmap and the hour chart. */}
+          <div className="flex flex-wrap items-center gap-3">
+            <Tabs items={METRICS} value={metric} onChange={(id) => setMetric(id as ActivityMetric)} />
+            <Tabs items={TZ_MODES} value={tzMode} onChange={(id) => setTzMode(id as TimezoneMode)} />
+            <label className="flex cursor-pointer items-center gap-2 text-sm text-ink-600">
               <input
-                type="date"
-                value={toDateInput(customFrom)}
-                onChange={(e) => setCustomRange(new Date(e.target.value).getTime(), customTo)}
-                className="h-9 rounded-lg bg-white px-3 text-sm ring-1 ring-inset ring-ink-200 focus:outline-none focus:ring-2 focus:ring-brand-400"
+                type="checkbox"
+                checked={countUniqueUsers}
+                onChange={(e) => setCountUniqueUsers(e.target.checked)}
+                className="size-4 rounded accent-brand-500"
               />
-              <span className="text-ink-500">to</span>
-              <input
-                type="date"
-                value={toDateInput(customTo)}
-                onChange={(e) =>
-                  setCustomRange(customFrom, new Date(e.target.value).getTime() + 24 * 60 * 60 * 1000 - 1)
-                }
-                className="h-9 rounded-lg bg-white px-3 text-sm ring-1 ring-inset ring-ink-200 focus:outline-none focus:ring-2 focus:ring-brand-400"
-              />
-            </div>
-          )}
+              Count people, not events
+            </label>
+          </div>
 
-          {device !== "all" && (
-            <div className="flex flex-wrap items-center gap-2 rounded-xl bg-brand-50 px-3.5 py-2 text-sm text-brand-800 ring-1 ring-brand-100">
-              <span>
-                Showing people who <strong>arrived on {device === "mobile" ? "a phone" : device === "tablet" ? "a tablet" : "desktop"}</strong>
-                {" "}— including what they did later on other devices. Accounts with no recorded
-                device are excluded.
-              </span>
-              <button
-                type="button"
-                onClick={() => setDevice("all")}
-                className="ml-auto text-xs font-medium text-brand-600 hover:underline"
-              >
-                Clear
-              </button>
-            </div>
-          )}
+          <Heatmap
+            grid={grid}
+            timezone={overview.timezone}
+            tzMode={overview.tzMode}
+            countUniqueUsers={countUniqueUsers}
+            metricLabel={METRIC_LABEL[metric]}
+          />
 
-          {error && (
-            <div className="flex items-center gap-2 rounded-xl bg-danger-50 px-4 py-3 text-sm text-danger-700 ring-1 ring-danger-100">
-              <AlertTriangle className="size-4 shrink-0" />
-              {error}
-            </div>
-          )}
-
-          {!overview && loading && (
-            <div
-              className="flex flex-col items-center justify-center gap-3 py-20 text-ink-400"
-              role="status"
-              aria-live="polite"
-            >
-              <Loader2 className="size-6 animate-spin text-brand-400" />
-              <p className="text-sm font-medium text-ink-500">Scanning user activity &amp; funnel…</p>
-            </div>
-          )}
-
-          {overview && grid && (
-            <>
-              {overview.capped && (
-                <div className="rounded-xl bg-accent-50 px-4 py-2.5 text-xs text-accent-700 ring-1 ring-accent-100">
-                  Showing a partial scan (project exceeds the per-request user cap) — totals are a
-                  lower bound.
-                </div>
-              )}
-              {overview.eventsCapped && (
-                <div className="rounded-xl bg-accent-50 px-4 py-2.5 text-xs text-accent-700 ring-1 ring-accent-100">
-                  The auth event log exceeded the per-request scan cap for this window — login and
-                  activity counts are a lower bound. Narrow the window for exact numbers.
-                </div>
-              )}
-
-              <Kpis
-                totals={overview.totals}
-                previous={overview.previousTotals}
-                activeUsersSource={overview.activeUsersSource}
-                activeUsersComparable={overview.activeUsersComparable}
-              />
-
-              <div className="grid gap-4 lg:grid-cols-3">
-                <div className="lg:col-span-2">
-                  <ActivityChart overview={overview} />
-                </div>
-                <SourcesChart overview={overview} />
-              </div>
-
-              {funnel && <FunnelCard funnel={funnel} />}
-
-              {/* Activity controls, shared by the heatmap and the hour chart. */}
-              <div className="flex flex-wrap items-center gap-3">
-                <Tabs items={METRICS} value={metric} onChange={(id) => setMetric(id as ActivityMetric)} />
-                <Tabs items={TZ_MODES} value={tzMode} onChange={(id) => setTzMode(id as TimezoneMode)} />
-                <label className="flex cursor-pointer items-center gap-2 text-sm text-ink-600">
-                  <input
-                    type="checkbox"
-                    checked={countUniqueUsers}
-                    onChange={(e) => setCountUniqueUsers(e.target.checked)}
-                    className="size-4 rounded border-ink-300 text-brand-500 focus:ring-brand-400"
-                  />
-                  Count people, not events
-                </label>
-              </div>
-
-              <Heatmap
-                grid={grid}
-                timezone={overview.timezone}
-                tzMode={overview.tzMode}
-                countUniqueUsers={countUniqueUsers}
-                metricLabel={METRIC_LABEL[metric]}
-              />
-
-              <div className="grid gap-4 lg:grid-cols-2">
-                <HourChart
-                  grid={grid}
-                  tzMode={overview.tzMode}
-                  timezone={overview.timezone}
-                  metricLabel={METRIC_LABEL[metric]}
-                />
-                <MarketsCard
-                  countries={overview.countries}
-                  selected={country}
-                  onSelect={setCountry}
-                />
-              </div>
-
+          <div className="grid gap-4 lg:grid-cols-2">
+            <HourChart grid={grid} tzMode={overview.tzMode} timezone={overview.timezone} metricLabel={METRIC_LABEL[metric]} />
+            <div className="space-y-2">
+              <MarketsCard countries={overview.countries} selected={country} onSelect={setCountry} />
               <div className="flex justify-end">
                 <Button
-                  variant="secondary"
+                  variant="ghost"
                   size="sm"
                   leftIcon={<Download className="size-4" />}
                   onClick={() =>
@@ -392,14 +365,12 @@ export function AnalysisTab() {
                   Export markets CSV
                 </Button>
               </div>
-
-              <UsersTable />
-              <SettingsCard />
-            </>
-          )}
-        </div>
+            </div>
+          </div>
+        </>
       )}
-      </SectionGate>
+
+      {view === "settings" && <SettingsCard />}
     </div>
   );
 }

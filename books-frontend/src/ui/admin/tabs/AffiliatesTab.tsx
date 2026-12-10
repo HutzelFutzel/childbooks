@@ -19,12 +19,16 @@
  * Everything else on the page is read-only: the campaign terms as Rewardful
  * reports them, and a setup checklist. Live commission numbers are in
  * Analysis → Affiliates.
+ *
+ * Layout: ProgramBar (master switch + Sync) → setup checklist (prominent only
+ * while something is failing; a folded "All set" line otherwise) → the scope
+ * map as a campaigns × kinds matrix → per-affiliate exceptions, folded, with
+ * the same columns so the two tables read alike.
  */
 import { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, Check, ExternalLink, Loader2, RefreshCw, X } from "lucide-react";
+import { Check, ExternalLink, Loader2, RefreshCw, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "../../components/Button";
-import { Toggle } from "../../components/Toggle";
 import { useAppConfigStore } from "../../../state/appConfigStore";
 import {
   COMMISSIONABLE_KINDS,
@@ -37,63 +41,79 @@ import {
   type CommissionableKind,
 } from "../../../core/config/affiliates";
 import { fmtMoney, fmtRelative } from "../analysis/format";
-import { Section, TabIntro } from "./products/parts";
 import { cn } from "../../lib/cn";
 import { useReadOnly } from "../../components/ReadOnlyContext";
-import { useUnsavedChanges } from "../unsavedChanges";
+import { AdminSaveBar } from "../AdminPageHeader";
+import { FormSection, FormStack, MoreOptions, Notice, ProgramBar, StatusBadge } from "./marketing/editorKit";
 
-function KindChecks({
+/** One checkbox per commissionable kind — a row of the scope matrix. */
+function KindCells({
   selected,
   onChange,
   disabled,
+  rowLabel,
 }: {
   selected: CommissionableKind[];
   onChange: (kinds: CommissionableKind[]) => void;
   disabled?: boolean;
+  /** For the accessible name: "Spark packs for Summer campaign". */
+  rowLabel: string;
 }) {
   return (
-    <div className="flex flex-wrap gap-1.5">
+    <>
       {COMMISSIONABLE_KINDS.map((kind) => {
         const on = selected.includes(kind);
         return (
-          <button
-            key={kind}
-            type="button"
-            disabled={disabled}
-            onClick={() => onChange(on ? selected.filter((k) => k !== kind) : [...selected, kind])}
-            className={cn(
-              "rounded-full px-2.5 py-1 text-2xs font-medium ring-1 ring-inset transition-colors",
-              on
-                ? "bg-success-50 text-success-700 ring-success-200"
-                : "bg-white text-ink-400 ring-ink-200 hover:text-ink-600",
-              disabled && "cursor-not-allowed opacity-50",
-            )}
-          >
-            {KIND_LABELS[kind]}
-          </button>
+          <td key={kind} className="px-2 py-2.5 text-center align-top">
+            <label className="inline-flex items-center justify-center pointer-coarse:size-11">
+              <input
+                type="checkbox"
+                checked={on}
+                disabled={disabled}
+                onChange={() => onChange(on ? selected.filter((k) => k !== kind) : [...selected, kind])}
+                aria-label={`${KIND_LABELS[kind]} for ${rowLabel}`}
+                className="size-4 rounded border-ink-300 text-brand-600 focus:ring-brand-400 disabled:cursor-not-allowed disabled:opacity-50"
+              />
+            </label>
+          </td>
         );
       })}
-    </div>
+    </>
+  );
+}
+
+/** Column headers shared by both matrices. */
+function KindHeaders() {
+  return (
+    <>
+      {COMMISSIONABLE_KINDS.map((kind) => (
+        <th key={kind} scope="col" className="px-2 py-2 text-center text-xs font-medium text-ink-500">
+          {KIND_LABELS[kind]}
+        </th>
+      ))}
+    </>
   );
 }
 
 /** One line of the setup checklist. */
 function CheckLine({ ok, label, hint }: { ok: boolean; label: string; hint?: string }) {
   return (
-    <div className="flex items-start gap-2">
+    <li className="flex items-start gap-2">
       {ok ? (
-        <Check className="mt-0.5 size-3.5 shrink-0 text-success-600" />
+        <Check aria-hidden className="mt-0.5 size-4 shrink-0 text-success-600" />
       ) : (
-        <X className="mt-0.5 size-3.5 shrink-0 text-danger-500" />
+        <X aria-hidden className="mt-0.5 size-4 shrink-0 text-danger-500" />
       )}
       <div className="min-w-0">
-        <div className={cn("text-xs font-medium", ok ? "text-ink-700" : "text-ink-500")}>{label}</div>
-        {hint && <p className="text-2xs leading-relaxed text-ink-400">{hint}</p>}
+        <p className={cn("text-sm font-medium", ok ? "text-ink-700" : "text-ink-900")}>
+          {label}
+          <span className="sr-only">{ok ? " (passing)" : " (failing)"}</span>
+        </p>
+        {hint && <p className="break-words text-xs leading-relaxed text-ink-500">{hint}</p>}
       </div>
-    </div>
+    </li>
   );
 }
-
 /** The campaign's own terms, as Rewardful reports them — read-only on purpose. */
 function campaignTerms(c: AffiliateOverview["campaigns"][number]): string {
   const rate =
@@ -143,8 +163,6 @@ export function AffiliatesTab() {
     void refresh(true);
   }, [refresh]);
 
-  useUnsavedChanges(Boolean(draft && overview && JSON.stringify(draft) !== JSON.stringify(overview.config)), { save: () => onSave() });
-
   if (loading && !draft) {
     return (
       <div className="flex items-center gap-2 py-10 text-sm text-ink-400">
@@ -159,6 +177,39 @@ export function AffiliatesTab() {
   // Campaigns we've scoped that Rewardful no longer reports — usually a campaign
   // renamed/recreated upstream, which would silently earn nothing.
   const orphanScopes = draft.campaigns.filter((c) => !overview.campaigns.some((m) => m.id === c.id));
+  const checks = [
+    {
+      ok: readiness.apiConfigured,
+      label: "API secret configured",
+      hint: "REWARDFUL_API_SECRET in Secret Manager (yarn setSecrets).",
+    },
+    {
+      ok: readiness.apiReachable !== false && readiness.apiConfigured,
+      label: "Rewardful reachable",
+      hint: readiness.apiError ?? "Verified against the campaigns endpoint on load.",
+    },
+    {
+      ok: readiness.webhookConfigured,
+      label: "Webhook token set",
+      hint: overview.webhook.configured
+        ? `Register: ${overview.webhook.url}`
+        : "REWARDFUL_WEBHOOK_TOKEN is unset — the webhook endpoint refuses every delivery.",
+    },
+    {
+      ok: readiness.liveEnv,
+      label: "Stripe in live mode",
+      hint: "Rewardful ignores Stripe test-mode events, so attribution is inert in sandbox.",
+    },
+  ];
+  const failing = checks.filter((c) => !c.ok).length;
+  const overrideCount = Object.keys(draft.affiliateOverrides).length;
+  const checklist = (
+    <ul className="grid gap-3 sm:grid-cols-2">
+      {checks.map((c) => (
+        <CheckLine key={c.label} ok={c.ok} label={c.label} hint={c.hint} />
+      ))}
+    </ul>
+  );
 
   function setCampaignKinds(id: string, label: string, kinds: CommissionableKind[]) {
     setDraft((prev) => {
@@ -210,195 +261,214 @@ export function AffiliatesTab() {
   }
 
   return (
-    <div className="space-y-4">
-      <TabIntro
-        elsewhere="Commission rates, refund windows, payout thresholds and the affiliates themselves are managed in Rewardful — this tab only decides what each campaign is allowed to earn on. Live numbers are under Analysis → Affiliates."
-      >
-        Affiliates are paid by Rewardful out of Stripe charges. Rewardful applies one rate per campaign
-        and knows nothing about our catalog, so the scope map below is what keeps a print campaign from
-        earning on Spark packs: anything out of scope is stamped as non-commissionable before the charge.
-      </TabIntro>
-
-      <Section
-        title="Setup"
-        hint="Every line has to pass before a single commission can be created."
-        action={
-          readOnly ? undefined : (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => void onSync()}
-              disabled={syncing || !readiness.apiConfigured}
-            >
-              {syncing ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
-              Sync now
-            </Button>
-          )
+    <div className="space-y-6">
+      <ProgramBar
+        name="Affiliate commissions"
+        enabled={draft.enabled}
+        onChange={readOnly ? undefined : (enabled) => setDraft({ ...draft, enabled })}
+        onText="Referrals are written onto Stripe customers, so in-scope purchases earn commission in Rewardful."
+        offText="No referral is written onto a Stripe customer, so nothing can earn — the safest way to pause without touching Rewardful."
+        actions={
+          <>
+            <span className="text-xs text-ink-500">
+              Last sync {fmtRelative(overview.sync.lastOkAt)}
+            </span>
+            {!readOnly && (
+              <Button
+                variant="secondary"
+                size="xs"
+                onClick={() => void onSync()}
+                loading={syncing}
+                disabled={syncing || !readiness.apiConfigured}
+                leftIcon={<RefreshCw aria-hidden className="size-3.5" />}
+              >
+                Sync now
+              </Button>
+            )}
+          </>
         }
-      >
-        <div className="grid gap-2.5 sm:grid-cols-2">
-          <CheckLine
-            ok={readiness.apiConfigured}
-            label="API secret configured"
-            hint="REWARDFUL_API_SECRET in Secret Manager (yarn setSecrets)."
-          />
-          <CheckLine
-            ok={readiness.apiReachable !== false && readiness.apiConfigured}
-            label="Rewardful reachable"
-            hint={readiness.apiError ?? "Verified against the campaigns endpoint on load."}
-          />
-          <CheckLine
-            ok={readiness.webhookConfigured}
-            label="Webhook token set"
-            hint={
-              overview.webhook.configured
-                ? `Register: ${overview.webhook.url}`
-                : "REWARDFUL_WEBHOOK_TOKEN is unset — the webhook endpoint refuses every delivery."
-            }
-          />
-          <CheckLine
-            ok={readiness.liveEnv}
-            label="Stripe in live mode"
-            hint="Rewardful ignores Stripe test-mode events, so attribution is inert in sandbox."
-          />
-        </div>
-        <div className="flex items-center justify-between gap-3 rounded-lg bg-white px-3 py-2.5 ring-1 ring-inset ring-ink-100">
-          <div className="min-w-0">
-            <div className="text-sm font-medium text-ink-700">Program enabled</div>
-            <p className="text-2xs leading-relaxed text-ink-400">
-              Off means no referral is ever written onto a Stripe customer, so nothing can earn —
-              the safest way to pause the program without touching Rewardful.
-            </p>
-          </div>
-          <Toggle
-            checked={draft.enabled}
-            onChange={(enabled) => setDraft({ ...draft, enabled })}
-            label="Program enabled"
-          />
-        </div>
-        <p className="text-2xs text-ink-400">
-          Last sync {fmtRelative(overview.sync.lastOkAt)}
-          {overview.sync.lastError ? ` · last error: ${overview.sync.lastError}` : ""}
-        </p>
-      </Section>
+      />
+      {overview.sync.lastError && (
+        <Notice tone="warning" title="Last sync failed">
+          {overview.sync.lastError}
+        </Notice>
+      )}
 
-      <Section
-        title="Campaign scope"
-        hint="What each Rewardful campaign may earn a commission on. A campaign with nothing selected earns nothing."
-      >
-        {overview.campaigns.length === 0 ? (
-          <p className="text-xs text-ink-400">
-            No campaigns mirrored yet. Create them in Rewardful, then press “Sync now”.
-          </p>
+      <FormStack>
+        {failing > 0 ? (
+          <FormSection
+            title="Finish setup"
+            description="Every line has to pass before a single commission can be created."
+          >
+            <Notice tone="warning">
+              {failing} of {checks.length} checks failing — no commission can be created yet.
+            </Notice>
+            {checklist}
+          </FormSection>
         ) : (
-          <div className="space-y-2.5">
-            {overview.campaigns.map((c) => {
-              const kinds = draft.campaigns.find((x) => x.id === c.id)?.kinds ?? [];
-              return (
-                <div key={c.id} className="space-y-2 rounded-lg bg-white p-3 ring-1 ring-inset ring-ink-100">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5 text-sm font-medium text-ink-800">
-                        {c.name || c.id}
-                        {c.isDefault && (
-                          <span className="rounded bg-ink-100 px-1.5 py-0.5 text-2xs text-ink-500">
-                            default
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-2xs text-ink-400">{campaignTerms(c)}</p>
-                    </div>
-                    <a
-                      href={rewardfulCampaignUrl(c.id)}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="flex shrink-0 items-center gap-1 text-2xs text-brand-600 hover:underline"
-                    >
-                      Rewardful <ExternalLink className="size-3" />
-                    </a>
-                  </div>
-                  <KindChecks
-                    selected={kinds}
-                    onChange={(next) => setCampaignKinds(c.id, c.name, next)}
-                    disabled={readOnly}
-                  />
-                  {kinds.length === 0 && (
-                    <p className="text-2xs text-accent-700">
-                      Nothing selected — affiliates in this campaign earn nothing.
-                    </p>
-                  )}
-                </div>
-              );
-            })}
-          </div>
+          <MoreOptions label="Setup: all set" description="API secret, Rewardful connection, webhook and live mode all pass.">
+            {checklist}
+          </MoreOptions>
         )}
 
-        {orphanScopes.length > 0 && (
-          <div className="flex gap-2 rounded-lg border border-accent-200 bg-accent-50 px-2.5 py-2 text-2xs leading-relaxed text-accent-800">
-            <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
-            <div>
+        <FormSection
+          title="What each campaign earns on"
+          description="Tick the purchases a Rewardful campaign may earn commission on. Nothing ticked earns nothing."
+          help="Rewardful applies one rate per campaign and knows nothing about our catalog. Anything out of scope is stamped as non-commissionable before the charge, so a print campaign never earns on Spark packs. Rates, refund windows, payout thresholds and the affiliates themselves are managed in Rewardful; live numbers are under Analysis → Affiliates."
+        >
+          {overview.campaigns.length === 0 && orphanScopes.length === 0 ? (
+            <p className="text-sm text-ink-500">
+              No campaigns mirrored yet. Create them in Rewardful, then press “Sync now”.
+            </p>
+          ) : (
+            <div className="overflow-x-auto rounded-2xl border border-ink-100 bg-white">
+              <table className="w-full min-w-[40rem] text-sm">
+                <thead className="border-b border-ink-100 bg-ink-50/50">
+                  <tr>
+                    <th scope="col" className="px-3 py-2 text-left text-xs font-medium text-ink-500">
+                      Campaign
+                    </th>
+                    <KindHeaders />
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-ink-100">
+                  {overview.campaigns.map((c) => {
+                    const kinds = draft.campaigns.find((x) => x.id === c.id)?.kinds ?? [];
+                    const name = c.name || c.id;
+                    return (
+                      <tr key={c.id}>
+                        <th scope="row" className="px-3 py-2.5 text-left align-top font-normal">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-medium text-ink-900">{name}</span>
+                            {c.isDefault && <StatusBadge tone="draft" label="Default" />}
+                            <a
+                              href={rewardfulCampaignUrl(c.id)}
+                              target="_blank"
+                              rel="noreferrer"
+                              aria-label={`Open ${name} in Rewardful`}
+                              className="inline-flex items-center gap-1 rounded-xl text-xs text-brand-600 hover:underline focus-visible:outline-2 focus-visible:outline-brand-400 pointer-coarse:min-h-11"
+                            >
+                              Rewardful <ExternalLink aria-hidden className="size-3" />
+                            </a>
+                          </div>
+                          <p className="mt-0.5 text-xs text-ink-400">{campaignTerms(c)}</p>
+                          {kinds.length === 0 && (
+                            <p className="mt-0.5 text-xs text-accent-700">
+                              Nothing selected — affiliates in this campaign earn nothing.
+                            </p>
+                          )}
+                        </th>
+                        <KindCells
+                          selected={kinds}
+                          onChange={(next) => setCampaignKinds(c.id, c.name, next)}
+                          disabled={readOnly}
+                          rowLabel={name}
+                        />
+                      </tr>
+                    );
+                  })}
+                  {/* Scoped campaigns Rewardful no longer reports, listed so they can be cleared. */}
+                  {orphanScopes.map((c) => (
+                    <tr key={c.id} className="bg-accent-50/40">
+                      <th scope="row" className="px-3 py-2.5 text-left align-top font-normal">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-medium text-ink-700">{c.label || c.id}</span>
+                          <StatusBadge tone="warning" label="Not in Rewardful" />
+                        </div>
+                      </th>
+                      <KindCells
+                        selected={c.kinds}
+                        onChange={(next) => setCampaignKinds(c.id, c.label, next)}
+                        disabled={readOnly}
+                        rowLabel={c.label || c.id}
+                      />
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {orphanScopes.length > 0 && (
+            <Notice tone="warning">
               {orphanScopes.length} scoped campaign(s) no longer exist in Rewardful (
               {orphanScopes.map((c) => c.label || c.id).join(", ")}). They can never match a referral —
               remove them by clearing their kinds, or re-sync if this looks wrong.
-            </div>
-          </div>
-        )}
-      </Section>
+            </Notice>
+          )}
+        </FormSection>
 
-      <Section
-        title="Per-affiliate exceptions"
-        hint="Overrides one affiliate's scope instead of their campaign's — for the one-off deal that shouldn't need a whole new campaign."
-      >
-        {overview.partners.length === 0 ? (
-          <p className="text-xs text-ink-400">No affiliates yet.</p>
-        ) : (
-          <div className="space-y-2">
-            {overview.partners.map((p) => {
-              const override = draft.affiliateOverrides[p.id];
-              const effective = scopeFor(draft, { affiliateId: p.id, campaignId: p.campaignId });
-              return (
-                <div
-                  key={p.id}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white px-3 py-2 ring-1 ring-inset ring-ink-100"
-                >
-                  <div className="min-w-0">
-                    <div className="text-sm text-ink-800">{p.name || p.email || p.id}</div>
-                    <p className="text-2xs text-ink-400">
-                      {p.campaignName ?? "no campaign"} ·{" "}
-                      {override
-                        ? "custom scope"
-                        : `campaign scope (${effective.map((k) => KIND_LABELS[k]).join(", ") || "nothing"})`}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {override && (
-                      <KindChecks selected={override} onChange={(k) => setOverrideKinds(p.id, k)} disabled={readOnly} />
-                    )}
-                    {!readOnly && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => setOverrideKinds(p.id, override ? null : effective)}
-                      >
-                        {override ? "Use campaign" : "Override"}
-                      </Button>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </Section>
+        <MoreOptions
+          label="Per-affiliate exceptions"
+          description="Give one affiliate a different scope from their campaign — for a one-off deal."
+          activeCount={overrideCount}
+          defaultOpen={overrideCount > 0}
+        >
+          {overview.partners.length === 0 ? (
+            <p className="text-sm text-ink-500">No affiliates yet.</p>
+          ) : (
+            <div className="overflow-x-auto rounded-2xl border border-ink-100 bg-white">
+              <table className="w-full min-w-[44rem] text-sm">
+                <thead className="border-b border-ink-100 bg-ink-50/50">
+                  <tr>
+                    <th scope="col" className="px-3 py-2 text-left text-xs font-medium text-ink-500">
+                      Affiliate
+                    </th>
+                    <KindHeaders />
+                    <th scope="col" className="px-3 py-2 text-right text-xs font-medium text-ink-500">
+                      <span className="sr-only">Actions</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-ink-100">
+                  {overview.partners.map((p) => {
+                    const override = draft.affiliateOverrides[p.id];
+                    const effective = scopeFor(draft, { affiliateId: p.id, campaignId: p.campaignId });
+                    const name = p.name || p.email || p.id;
+                    return (
+                      <tr key={p.id}>
+                        <th scope="row" className="px-3 py-2.5 text-left align-top font-normal">
+                          <span className="block font-medium text-ink-900">{name}</span>
+                          <span className="block text-xs text-ink-400">
+                            {p.campaignName ?? "no campaign"} · {override ? "custom scope" : "campaign scope"}
+                          </span>
+                        </th>
+                        {/* Without an override the row shows the inherited scope, locked. */}
+                        <KindCells
+                          selected={override ?? effective}
+                          onChange={(k) => setOverrideKinds(p.id, k)}
+                          disabled={readOnly || !override}
+                          rowLabel={name}
+                        />
+                        <td className="px-3 py-2.5 text-right align-top">
+                          {!readOnly && (
+                            <Button
+                              variant="ghost"
+                              size="xs"
+                              onClick={() => setOverrideKinds(p.id, override ? null : effective)}
+                            >
+                              {override ? "Use campaign" : "Override"}
+                            </Button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </MoreOptions>
+      </FormStack>
 
       {!readOnly && (
-        <div className="flex items-center gap-2">
-          <Button onClick={() => void onSave()} disabled={busy || !dirty}>
-            {busy && <Loader2 className="size-3.5 animate-spin" />}
-            Save affiliate program
-          </Button>
-          {dirty && <span className="text-2xs text-accent-700">Unsaved changes</span>}
-        </div>
+        <AdminSaveBar
+          dirty={dirty}
+          saving={busy}
+          onSave={() => void onSave()}
+          onDiscard={() => setDraft(overview.config)}
+          saveLabel="Save affiliate program"
+        />
       )}
     </div>
   );

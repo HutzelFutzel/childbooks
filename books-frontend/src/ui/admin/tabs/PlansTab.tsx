@@ -8,12 +8,15 @@ import { Field, Input, Textarea } from "../../components/Input";
 import { Select } from "../../components/Select";
 import { Toggle } from "../../components/Toggle";
 import { cn } from "../../lib/cn";
-import { useAppConfigStore } from "../../../state/appConfigStore";
+import { PlanInUseError, useAppConfigStore } from "../../../state/appConfigStore";
+import { adminConfirm } from "../ConfirmDialog";
 import { useAdminHealth } from "../../../state/adminHealthStore";
 import {
   BILLING_ENVS,
   BILLING_INTERVALS,
   createDefaultPlan,
+  planTaxBehavior,
+  planTaxDrift,
   type BillingEnv,
   type PlanDefinition,
   type PlanStatus,
@@ -101,6 +104,16 @@ export function PlansTab() {
       });
   }, [loadAdminPlans, loadAdminProducts]);
 
+  // After a failed save or sync: part of it may have reached Stripe and been
+  // saved, so show what the server now has rather than the stale copy.
+  const reloadPlans = async () => {
+    try {
+      setPlans((await loadAdminPlans()).plans);
+    } catch {
+      // Keep what's shown; the error was already reported.
+    }
+  };
+
   const update = (id: string, patch: Partial<PlanDefinition>) => {
     setPlans((ps) => ps.map((p) => (p.id === id ? { ...p, ...patch } : p)));
   };
@@ -133,21 +146,47 @@ export function PlansTab() {
       toast.success("Plan saved & synced to Stripe.");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not save plan.");
+      await reloadPlans();
     } finally {
       setSavingId(null);
     }
   };
 
-  const onDelete = async (id: string) => {
+  const onDelete = async (plan: PlanDefinition) => {
+    const name = plan.presentation.name || plan.id;
+    const ok = await adminConfirm({
+      title: `Delete "${name}"?`,
+      message:
+        "The plan is removed for good and its Stripe products and prices are archived in sandbox and live.\n\n" +
+        "A plan anyone has ever subscribed to can't be deleted: set it to \"Retired (hidden, subs kept)\" instead, " +
+        "so it leaves the storefront and existing subscribers keep it.",
+      confirmLabel: "Delete plan",
+      danger: true,
+    });
+    if (!ok) return;
     try {
-      const config = await deletePlanById(id);
+      const config = await deletePlanById(plan.id);
       setPlans(config.plans);
       setSelectedId((current) => {
-        if (current !== id) return current;
+        if (current !== plan.id) return current;
         return config.plans[0]?.id ?? null;
       });
       toast.success("Plan removed.");
     } catch (err) {
+      if (err instanceof PlanInUseError) {
+        // The server's refusal says why; offer the way out it points to.
+        const retire = await adminConfirm({
+          title: `"${name}" can't be deleted`,
+          message: err.message,
+          confirmLabel: plan.status === "retired" ? "OK" : "Set to Retired",
+          cancelLabel: "Close",
+        });
+        if (retire && plan.status !== "retired") {
+          update(plan.id, { status: "retired" });
+          toast.info("Status set to Retired. Save the plan to apply it.");
+        }
+        return;
+      }
       toast.error(err instanceof Error ? err.message : "Could not remove plan.");
     }
   };
@@ -165,6 +204,7 @@ export function PlansTab() {
       toast.success(`All plans re-synced to ${env} Stripe.`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not sync.");
+      await reloadPlans();
     } finally {
       setSyncingEnv(null);
     }
@@ -227,6 +267,11 @@ export function PlansTab() {
                     className="size-4 shrink-0 text-danger-600"
                     aria-label="Prices missing in a currency"
                   />
+                ) : planTaxDrift(plan, pricingSettings).length > 0 ? (
+                  <span
+                    className="size-1.5 shrink-0 rounded-full bg-accent-400"
+                    title="Tax behavior changed: sync to update the Stripe prices"
+                  />
                 ) : plan.billing.stripeProductId ? (
                   <span className="size-1.5 shrink-0 rounded-full bg-success-500" title="Synced" />
                 ) : (
@@ -249,7 +294,7 @@ export function PlansTab() {
             products={products}
             onChange={(patch) => update(selected.id, patch)}
             onSave={(memberEbook, memberChanged) => onSave(selected, memberEbook, memberChanged)}
-            onDelete={() => onDelete(selected.id)}
+            onDelete={() => onDelete(selected)}
           />
         ) : (
           <p className="text-sm text-ink-400">Add a plan to get started.</p>
@@ -346,7 +391,13 @@ function PlanCard({
             onChange={(e) => onChange({ status: e.target.value as PlanStatus })}
           />
           {!plan.isFree && (
-            <Button variant="ghost" size="sm" leftIcon={<Trash2 className="size-3.5" />} onClick={onDelete} />
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label="Delete plan"
+              leftIcon={<Trash2 className="size-3.5" />}
+              onClick={onDelete}
+            />
           )}
           <Button size="sm" loading={saving} onClick={handleSave}>Save</Button>
         </div>
@@ -569,7 +620,7 @@ function PlanCard({
           {plan.isFree ? (
             <p className="text-sm text-ink-500">This plan has no Stripe billing.</p>
           ) : (
-            <Section title="Pricing" hint="Editing an amount mints a new Stripe price on save. Price annual at about 10 months so the year is cheaper than monthly.">
+            <Section title="Pricing" hint="Editing an amount mints a new Stripe price on save. Price annual at about 10 months so the year is cheaper than monthly. Whether a price includes tax follows the currency's tax behavior in Financial settings.">
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
@@ -577,6 +628,7 @@ function PlanCard({
                       <th className="pb-2 font-medium">Currency</th>
                       <th className="pb-2 font-medium">Per month</th>
                       <th className="pb-2 font-medium">Per year</th>
+                      <th className="pb-2 font-medium">Tax</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -606,6 +658,9 @@ function PlanCard({
                               onChange={(n) => setPrice(c, "year", n)}
                             />
                           </td>
+                          <td className="py-2 pl-3 text-xs whitespace-nowrap text-ink-500">
+                            {planTaxBehavior(pricingSettings, c) === "inclusive" ? "Included" : "Added at checkout"}
+                          </td>
                         </tr>
                       );
                     })}
@@ -614,6 +669,7 @@ function PlanCard({
               </div>
               <MissingCurrencyNote className="mt-3" missing={billingGaps(plan, currencies).month ?? []} what="monthly price" />
               <MissingCurrencyNote className="mt-2" missing={billingGaps(plan, currencies).year ?? []} what="yearly price" />
+              <TaxDriftNote plan={plan} pricingSettings={pricingSettings} />
             </Section>
           )}
         </div>
@@ -672,7 +728,7 @@ function PlanImpact({
           price: monthlyPrice,
           sparksGranted: grant.monthlySparks,
           worstActionMultiplier: worstM,
-          taxBehavior: plan.billing.taxBehavior,
+          taxBehavior: planTaxBehavior(pricingSettings, currency),
         },
         sparksConfig,
         pricingSettings,
@@ -688,7 +744,7 @@ function PlanImpact({
           price: yearlyPrice,
           sparksGranted: annualSparks,
           worstActionMultiplier: worstM,
-          taxBehavior: plan.billing.taxBehavior,
+          taxBehavior: planTaxBehavior(pricingSettings, currency),
         },
         sparksConfig,
         pricingSettings,
@@ -869,4 +925,25 @@ function billingGaps(plan: PlanDefinition, currencies: readonly string[]) {
     }
   }
   return planPriceGaps(live, currencies);
+}
+
+/**
+ * Prices whose Stripe price was minted with a tax behavior the Financial
+ * settings no longer ask for. Saving the plan (or "Sync") replaces them.
+ */
+function TaxDriftNote({ plan, pricingSettings }: { plan: PlanDefinition; pricingSettings: PricingSettings }) {
+  const drift = planTaxDrift(plan, pricingSettings);
+  if (drift.length === 0) return null;
+  const label = (b: string) => (b === "inclusive" ? "tax included" : "tax added at checkout");
+  const envs = [...new Set(drift.map((d) => d.env))];
+  return (
+    <p className="mt-3 rounded-lg bg-accent-50 px-3 py-2 text-xs text-accent-800 ring-1 ring-accent-100">
+      These Stripe prices still don&apos;t match the tax behavior in Financial settings:{" "}
+      {drift
+        .map((d) => `${d.currency} ${d.interval === "month" ? "monthly" : "yearly"} (${d.env}: ${label(d.minted)}, wanted ${label(d.wanted)})`)
+        .join(", ")}
+      . Use Sync {envs.join(" / ")} above to replace them. New subscribers get the new prices; existing subscribers keep
+      the price they signed up on.
+    </p>
+  );
 }

@@ -22,6 +22,8 @@ functions/lib/
 .gcloud/
 # Viewer-only credentials for the prod-reader MCP server (mcp/prod-reader/README.md).
 .gcloud-prod-reader/
+# Local docs a develop "Pull from production" overwrote (devSync/routes.ts).
+.dev-sync-backups/
 
 # Firebase emulator persisted data + logs
 .emulator-data/
@@ -42,3 +44,6 @@ config/staging/
 
 .DS_Store
 *.tsbuildinfo
+
+# Drafts written by the legal-texts skill (pasted into the admin, never committed)
+legal-drafts/

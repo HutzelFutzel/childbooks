@@ -125,6 +125,13 @@ import {
   type ShippingMethod,
 } from "../../books-frontend/src/core/fulfillment/types";
 import {
+  failureReasonOf,
+  recordCheckoutCreated,
+  recordCheckoutOutcome,
+  recordPaymentFailure,
+  recordPaymentSettled,
+} from "./checkoutTracking";
+import {
   activeBillingEnv,
   appBaseUrl,
   getStripe,
@@ -133,6 +140,13 @@ import {
   maskKey,
   stripeConfigured,
 } from "./stripeClient";
+import {
+  checkoutStartReply,
+  inAppPaymentStatus,
+  toInAppSessionParams,
+  wantsInAppPayment,
+  type CheckoutStartReply,
+} from "./checkoutUi";
 import {
   claimFulfillment,
   createPendingPayment,
@@ -167,11 +181,18 @@ import {
   deliverPdf,
   getInvoice,
   getInvoiceSettings,
+  getMembershipInvoice,
   InvoiceError,
+  issueInvoiceForMembership,
   issueInvoiceForPayment,
   pdfFileName,
+  reconcileMembershipRefundCredit,
   reconcileRefundCredit,
+  recordMembershipInvoice,
   shouldIssueAtPayment,
+  membershipsInvoiced,
+  emailMembershipDocument,
+  membershipDocumentsToEmail,
 } from "./invoices/store";
 import {
   deliverPaidEbook,
@@ -267,6 +288,7 @@ import {
   quoteView,
   saveQuote,
   unclaimQuote,
+  unclaimQuoteFor,
   type PrintQuoteRecord,
 } from "./printQuote";
 import {
@@ -303,6 +325,7 @@ import {
   sendSubscriptionCancelledEmail,
   sendSubscriptionStartedEmail,
 } from "./email/triggers";
+import { templateSendable } from "./email/service";
 
 // ---- Money helpers ---------------------------------------------------------
 
@@ -916,6 +939,7 @@ function sendPdf(res: Response, bytes: Uint8Array, fileName: string): void {
 /** Create a Checkout Session without weakening configured tax collection. */
 async function createCheckoutSession(
   params: Stripe.Checkout.SessionCreateParams,
+  opts: { inApp?: boolean } = {},
 ): Promise<Stripe.Checkout.Session> {
   // Stripe's "Adaptive Pricing" is an account-level default, and it is ON unless somebody turned it
   // off in the Dashboard: the payment page then offers the buyer a converted amount in their own
@@ -942,8 +966,14 @@ async function createCheckoutSession(
           : {}),
       }
     : params;
-  if (withTaxIds.mode !== "payment") return getStripe().checkout.sessions.create(withTaxIds);
-  return getStripe().checkout.sessions.create({ adaptive_pricing: { enabled: false }, ...withTaxIds });
+  // Same session either way; only where it is shown differs (see `checkoutUi.ts`).
+  const presented = opts.inApp ? toInAppSessionParams(withTaxIds) : withTaxIds;
+  const session =
+    presented.mode !== "payment"
+      ? await getStripe().checkout.sessions.create(presented)
+      : await getStripe().checkout.sessions.create({ adaptive_pricing: { enabled: false }, ...presented });
+  await recordCheckoutCreated(session, opts.inApp ? "inApp" : "hosted");
+  return session;
 }
 
 /**
@@ -1131,6 +1161,8 @@ interface PrintCheckoutArgs {
   merchantReference: string | null;
   /** A verified admin's test order: no Stripe session, no discount reserved. */
   testOrder?: boolean;
+  /** Pay in the app's own payment step instead of on Stripe's page (see `checkoutUi.ts`). */
+  inApp?: boolean;
 }
 
 /** One version of the book being checked out, with the files it prints from. */
@@ -1145,7 +1177,7 @@ interface CheckoutLine extends RetailLine {
 }
 
 type PrintCheckoutResult =
-  | { ok: true; url: string | null; paymentId: string }
+  | { ok: true; reply: CheckoutStartReply; paymentId: string }
   /** `priceChanged`: the quote no longer holds; the client must fetch and show a new one. */
   | { ok: false; error: string; priceChanged?: boolean; inProgress?: boolean };
 
@@ -2410,7 +2442,7 @@ async function createPrintCheckout(args: PrintCheckoutArgs): Promise<PrintChecko
       await unclaimQuote(quote.id);
       throw err;
     }
-    return { ok: true, url: successUrl, paymentId };
+    return { ok: true, reply: { url: successUrl }, paymentId };
   }
 
   // Everything from the reservation on is undone if anything fails, so a refused
@@ -2561,7 +2593,7 @@ async function createPrintCheckout(args: PrintCheckoutArgs): Promise<PrintChecko
       payment_intent_data: { metadata: { paymentId, uid, kind: "order", quoteId: quote.id, ...affiliateMeta } },
       success_url: `${successUrl}&session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${appBaseUrl()}${studioReturnPath}?checkout=cancel`,
-    });
+    }, { inApp: args.inApp });
 
     // The last line of defence: Stripe has now priced the session itself. If its
     // total is not exactly the quote, the customer must not be sent to pay it —
@@ -2598,7 +2630,7 @@ async function createPrintCheckout(args: PrintCheckoutArgs): Promise<PrintChecko
       await stampMilestone(uid, args.merchantReference, "checkoutStarted").catch(() => {});
     }
 
-    return { ok: true, url: session.url, paymentId };
+    return { ok: true, reply: checkoutStartReply(session), paymentId };
   } catch (err) {
     if (reserved) await releaseCoupons(paymentId, "checkout failed before payment");
     await unclaimQuote(quote.id);
@@ -2948,6 +2980,7 @@ export function registerStripeUserRoutes(app: Express): void {
             : undefined,
         merchantReference: body.merchantReference ?? null,
         testOrder,
+        inApp: !testOrder && (await wantsInAppPayment(body)),
       });
       if (!result.ok) {
         if (result.priceChanged) priceChanged(res, result.error);
@@ -2955,7 +2988,7 @@ export function registerStripeUserRoutes(app: Express): void {
         return;
       }
       if (testOrder) await settleTestOrder(result.paymentId, uid);
-      res.json({ url: result.url, paymentId: result.paymentId });
+      res.json({ ...result.reply, paymentId: result.paymentId });
     } catch (err) {
       if (err instanceof PricingUnavailableError) {
         console.error("[stripe] checkout blocked — order is unpriceable:", err.message);
@@ -3324,6 +3357,77 @@ export function registerStripeUserRoutes(app: Express): void {
   // after Stripe confirms payment. Price is server-authoritative. Also
   // doubles as the free "update my ebook" path for an owner whose design has
   // changed since their copy was rendered (see `ownedSameVersion` below).
+  // The buyer closed the in-app payment step. End that session now: a new
+  // attempt would otherwise be refused as a double click for the claim window,
+  // and a reserved coupon would only come back when the session expires. Same
+  // clean-up as `checkout.session.expired`, which still follows and is a no-op.
+  app.post("/checkout/cancel", json, async (req: AuthedRequest, res: Response) => {
+    const uid = req.uid;
+    const sessionId = String((req.body as { sessionId?: unknown } | undefined)?.sessionId ?? "");
+    if (!uid || !/^cs_(test|live)_[A-Za-z0-9]+$/.test(sessionId)) {
+      clientError(res, "Missing checkout.");
+      return;
+    }
+    try {
+      let session = await getStripe().checkout.sessions.retrieve(sessionId);
+      if (session.metadata?.uid !== uid) {
+        res.status(404).json({ error: { message: "Checkout not found." } });
+        return;
+      }
+      if (session.status === "open") {
+        try {
+          session = await getStripe().checkout.sessions.expire(sessionId);
+        } catch {
+          // Stripe refuses while a payment is in progress (a wallet or 3-D Secure
+          // confirming as the step closed), and on a transient error.
+          session = await getStripe().checkout.sessions.retrieve(sessionId);
+        }
+      }
+      if (session.status === "complete") {
+        res.json({ ok: true, paid: true });
+        return;
+      }
+      if (session.status !== "expired") {
+        // Still payable: releasing its coupons now would let a paid order keep a
+        // discount that is never counted. The expiry webhook cleans up later.
+        res.json({ ok: true, paid: false, pending: true });
+        return;
+      }
+      await recordCheckoutOutcome(sessionId, "closed");
+      const paymentId = (session.metadata?.paymentId as string) || session.client_reference_id || "";
+      const discountRef = (session.metadata?.discountRef as string) || "";
+      if (paymentId) await releaseCoupons(paymentId, "buyer closed the payment step");
+      else if (discountRef) await releaseCoupons(discountRef, "buyer closed the payment step");
+      const quoteId =
+        (session.metadata?.quoteId as string) || (paymentId ? (await getPaymentQuote(paymentId))?.id : "") || "";
+      if (quoteId && paymentId) await unclaimQuoteFor(quoteId, paymentId);
+      res.json({ ok: true, paid: false });
+    } catch (err) {
+      res.status(500).json({ error: { message: err instanceof Error ? err.message : "Could not cancel the checkout." } });
+    }
+  });
+
+  // Where a checkout stands, for the page the buyer returns to: an in-app
+  // session sends them back after a cancelled redirect too, not only when paid.
+  app.get("/checkout/status", async (req: AuthedRequest, res: Response) => {
+    const uid = req.uid;
+    const sessionId = String(req.query.sessionId ?? "");
+    if (!uid || !/^cs_(test|live)_[A-Za-z0-9]+$/.test(sessionId)) {
+      clientError(res, "Missing checkout.");
+      return;
+    }
+    try {
+      const session = await getStripe().checkout.sessions.retrieve(sessionId);
+      if (session.metadata?.uid !== uid) {
+        res.status(404).json({ error: { message: "Checkout not found." } });
+        return;
+      }
+      res.json({ status: session.status, paymentStatus: session.payment_status });
+    } catch (err) {
+      res.status(500).json({ error: { message: err instanceof Error ? err.message : "Could not read the checkout." } });
+    }
+  });
+
   app.post("/checkout/ebook", json, async (req: AuthedRequest, res: Response) => {
     try {
       if (!stripeConfigured()) {
@@ -3582,7 +3686,7 @@ export function registerStripeUserRoutes(app: Express): void {
             : {}),
           success_url: `${appBaseUrl()}/studio/${encodeURIComponent(body.projectId)}/order?ebook=success&payment=${paymentId}&project=${encodeURIComponent(body.projectId)}`,
           cancel_url: `${appBaseUrl()}/studio/${encodeURIComponent(body.projectId)}/order?ebook=cancel`,
-        });
+        }, { inApp: await wantsInAppPayment(req.body) });
         if (!(await sessionMatchesDigitalQuote(session, digital, hasTax, paymentId))) {
           await abandonDigitalCheckout(paymentId, digital.id);
           priceChanged(res, "We couldn't confirm your final price just now. Nothing has been charged — please try again.");
@@ -3614,7 +3718,7 @@ export function registerStripeUserRoutes(app: Express): void {
         });
         await stampMilestone(uid, body.projectId, "checkoutStarted").catch(() => {});
 
-        res.json({ url: session.url, paymentId });
+        res.json({ ...checkoutStartReply(session), paymentId });
         return;
       } catch (err) {
         await abandonDigitalCheckout(paymentId, digital.id);
@@ -3749,6 +3853,7 @@ export function registerStripeUserRoutes(app: Express): void {
         destinationCountry: plan.destinationCountry,
         recipient,
         merchantReference: plan.merchantReference ?? null,
+        inApp: await wantsInAppPayment(req.body),
       });
       if (!result.ok) {
         clientError(
@@ -3759,7 +3864,7 @@ export function registerStripeUserRoutes(app: Express): void {
         );
         return;
       }
-      res.json({ url: result.url, paymentId: result.paymentId });
+      res.json({ ...result.reply, paymentId: result.paymentId });
     } catch (err) {
       if (err instanceof TaxUnavailableError) {
         clientError(res, "We couldn't work out the tax for this address just now. Please try again in a moment.", 503);
@@ -3918,7 +4023,7 @@ export function registerStripeUserRoutes(app: Express): void {
         },
         success_url: `${appBaseUrl()}/studio?subscription=success`,
         cancel_url: `${appBaseUrl()}/studio?subscription=cancel`,
-      });
+      }, { inApp: await wantsInAppPayment(req.body) });
       // Stripe prices a membership (and every renewal) itself, so there is no quote
       // to charge here. What we CAN do is hold Stripe to what we decided — the
       // plan's price and the discount we resolved — and say so loudly if it
@@ -3952,7 +4057,7 @@ export function registerStripeUserRoutes(app: Express): void {
           console.warn("[stripe] subscription price check failed", err);
         }
       }
-      res.json({ url: session.url });
+      res.json(checkoutStartReply(session));
     } catch (err) {
       await checkoutFailed(res, err, "subscription");
     }
@@ -4119,7 +4224,7 @@ export function registerStripeUserRoutes(app: Express): void {
           // the reader was about to take is still waiting.
           success_url: `${appBaseUrl()}${sparkReturnPath(req.body)}?sparks=success&payment=${paymentId}${resume}`,
           cancel_url: `${appBaseUrl()}${sparkReturnPath(req.body)}?sparks=cancel`,
-        });
+        }, { inApp: await wantsInAppPayment(req.body) });
         if (!(await sessionMatchesDigitalQuote(session, digital, hasTax, paymentId))) {
           await abandonDigitalCheckout(paymentId, digital.id);
           priceChanged(res, "We couldn't confirm your final price just now. Nothing has been charged — please try again.");
@@ -4140,7 +4245,7 @@ export function registerStripeUserRoutes(app: Express): void {
             { label: `${totalSparks} Sparks`, amount: fromMinorUnits(lines.itemsMinor, currency), quantity: 1 },
           ],
         });
-        res.json({ url: session.url, paymentId, ...(quoteExpiresAt ? { quoteExpiresAt } : {}) });
+        res.json({ ...checkoutStartReply(session), paymentId, ...(quoteExpiresAt ? { quoteExpiresAt } : {}) });
       } catch (err) {
         await abandonDigitalCheckout(paymentId, digital.id);
         throw err;
@@ -4239,7 +4344,7 @@ export function registerStripeUserRoutes(app: Express): void {
           },
           success_url: `${appBaseUrl()}/studio?gift=success&payment=${paymentId}`,
           cancel_url: `${appBaseUrl()}/studio?gift=cancel`,
-        });
+        }, { inApp: await wantsInAppPayment(req.body) });
         if (!(await sessionMatchesDigitalQuote(session, digital, hasTax, paymentId))) {
           await abandonDigitalCheckout(paymentId, digital.id);
           priceChanged(res, "We couldn't confirm your final price just now. Nothing has been charged — please try again.");
@@ -4260,7 +4365,7 @@ export function registerStripeUserRoutes(app: Express): void {
             { label: `Gift: ${totalSparks} Sparks`, amount: fromMinorUnits(lines.itemsMinor, currency), quantity: 1 },
           ],
         });
-        res.json({ url: session.url, paymentId, giftCode });
+        res.json({ ...checkoutStartReply(session), paymentId, giftCode });
       } catch (err) {
         await abandonDigitalCheckout(paymentId, digital.id);
         throw err;
@@ -4379,15 +4484,23 @@ export function registerStripeUserRoutes(app: Express): void {
         return;
       }
       const settings = await getInvoiceSettings();
-      if (payment.invoiceNumber || kindIsInvoiced(settings, payment.kind)) {
+      const membership = payment.kind === "subscription" && !payment.invoiceNumber;
+      if (!membership && (payment.invoiceNumber || kindIsInvoiced(settings, payment.kind))) {
         const invoice = await issueInvoiceForPayment(id, { by: "customer" });
         sendPdf(res, await deliverPdf(invoice, "customer"), pdfFileName(invoice));
         return;
       }
-      // Not ours to invoice (a membership): Stripe Billing's own invoice.
+      // A membership payment: invoiced from its Stripe Billing invoice (see
+      // `/account/membership-invoices/:id/invoice`), or, when memberships aren't
+      // invoiced by us, Stripe's own invoice.
       const stripeInvoiceId =
         payment.stripeInvoiceId ??
         (payment.stripePaymentIntentId ? await invoiceIdForPaymentIntent(payment.stripePaymentIntentId) : null);
+      if (stripeInvoiceId && kindIsInvoiced(settings, "subscription") && (await getMembershipInvoice(stripeInvoiceId))) {
+        const invoice = await issueInvoiceForMembership(stripeInvoiceId, { by: "customer" });
+        sendPdf(res, await deliverPdf(invoice, "customer"), pdfFileName(invoice));
+        return;
+      }
       const stripeInvoice = stripeInvoiceId ? await getStripe().invoices.retrieve(stripeInvoiceId) : null;
       if (!stripeInvoice?.invoice_pdf) {
         clientError(res, "There's no invoice for this purchase.", 404);
@@ -4402,6 +4515,29 @@ export function registerStripeUserRoutes(app: Express): void {
         return;
       }
       console.error("[invoices] customer invoice failed", err);
+      clientError(res, "We couldn't prepare your invoice. Please try again.", 500);
+    }
+  });
+
+  // The invoice for one of the member's membership payments (the first one or
+  // a renewal), by its Stripe invoice id. Issued on the first request, like a
+  // purchase's, then served from storage.
+  app.post("/account/membership-invoices/:id/invoice", async (req: AuthedRequest, res: Response) => {
+    try {
+      const id = String(req.params.id ?? "").trim();
+      const record = id ? await getMembershipInvoice(id) : null;
+      if (!record || record.ownerUid !== req.uid) {
+        clientError(res, "We couldn't find that payment.", 404);
+        return;
+      }
+      const invoice = await issueInvoiceForMembership(id, { by: "customer" });
+      sendPdf(res, await deliverPdf(invoice, "customer"), pdfFileName(invoice));
+    } catch (err) {
+      if (err instanceof InvoiceError) {
+        clientError(res, err.message, err.status);
+        return;
+      }
+      console.error("[invoices] customer membership invoice failed", err);
       clientError(res, "We couldn't prepare your invoice. Please try again.", 500);
     }
   });
@@ -4995,6 +5131,24 @@ export async function reconcilePendingCheckouts(): Promise<{ checked: number; he
 // ---- Webhook ---------------------------------------------------------------
 
 /**
+ * The events `handleEvent` acts on. The live endpoint must be subscribed to all
+ * of them; the health check names any it misses.
+ */
+export const HANDLED_WEBHOOK_EVENTS = [
+  "checkout.session.completed",
+  "checkout.session.expired",
+  "customer.deleted",
+  "invoice.paid",
+  "payment_intent.succeeded",
+  "payment_intent.payment_failed",
+  "charge.dispute.created",
+  "charge.refunded",
+  "customer.subscription.created",
+  "customer.subscription.updated",
+  "customer.subscription.deleted",
+] as const;
+
+/**
  * The total tax on an invoice, in minor units. Older API versions expose
  * `invoice.tax`; 2025+ versions replace it with a `total_taxes` array — read
  * both defensively (webhook shapes follow the ENDPOINT's API version).
@@ -5240,6 +5394,9 @@ async function grantSubscriptionSparks(invoice: Stripe.Invoice): Promise<void> {
       });
       return;
     }
+    // First, and on its own: a failure in the grant or the bookkeeping below
+    // must not cost the member their invoice (it never throws).
+    await registerMembershipPayment(invoice, target);
     const { uid, plan, interval, subscription } = target;
     const subMeta = subscription.metadata;
     const monthly = plan.grant.monthlySparks;
@@ -5367,6 +5524,63 @@ async function grantSubscriptionSparks(invoice: Stripe.Invoice): Promise<void> {
 }
 
 /**
+ * Put a paid membership invoice into our own invoice register. Stripe Billing
+ * raises one for the first payment and every renewal; we record it
+ * (`membershipInvoices/{id}`) and, when memberships are invoiced, issue our
+ * invoice for it at once and email it to the member with its PDF. Nothing charged (a
+ * 100%-off coupon, a trial) means nothing to invoice. Best-effort: the grant
+ * and the revenue are booked either way, and issuing can be retried.
+ */
+async function registerMembershipPayment(
+  invoice: Stripe.Invoice,
+  target: Extract<InvoiceGrantTarget, { kind: "grant" }>,
+): Promise<void> {
+  if (!invoice.id || (invoice.total ?? 0) <= 0) return;
+  try {
+    const { uid, plan, interval, subscription } = target;
+    const paymentIntentId = await invoicePaymentIntentId(invoice.id);
+    // A refund can be processed before this (webhooks arrive in any order):
+    // read what has been refunded so far, so it isn't lost.
+    let refundedMinor = 0;
+    if (paymentIntentId) {
+      const pi = await getStripe().paymentIntents.retrieve(paymentIntentId, { expand: ["latest_charge"] });
+      const charge = pi.latest_charge && typeof pi.latest_charge === "object" ? pi.latest_charge : null;
+      refundedMinor = charge?.amount_refunded ?? 0;
+    }
+    const intervalLabel = interval === "year" ? "yearly" : interval === "month" ? "monthly" : "";
+    const periods = (invoice.lines?.data ?? []).map((l) => l.period).filter(Boolean);
+    const periodStart = periods.length ? Math.min(...periods.map((p) => p.start)) : null;
+    const periodEnd = periods.length ? Math.max(...periods.map((p) => p.end)) : null;
+    const planName = plan.presentation.name || "Membership";
+    await recordMembershipInvoice({
+      id: invoice.id,
+      kind: "subscription",
+      ownerUid: uid,
+      planId: plan.id,
+      planName,
+      interval: interval ?? "",
+      periodStart,
+      periodEnd,
+      subscriptionId: subscription.id,
+      currency: (invoice.currency ?? "usd").toUpperCase(),
+      totalMinor: invoice.total,
+      description: [`${planName} membership`, intervalLabel].filter(Boolean).join(" · "),
+      paidAt: (invoice.status_transitions?.paid_at ?? invoice.created) * 1000,
+      stripePaymentIntentId: paymentIntentId,
+      refundedMinor,
+    });
+    // Always at payment: Stripe no longer sends members a receipt or invoice,
+    // so ours (emailed with its PDF) is the one they get.
+    if (await membershipsInvoiced()) {
+      await issueInvoiceForMembership(invoice.id, { by: "webhook" });
+    }
+  } catch (err) {
+    // The hourly reconciler registers it on its next run.
+    console.warn("[invoices] membership payment not registered yet", invoice.id, err);
+  }
+}
+
+/**
  * Book a refunded membership charge in the finance stream. A membership has no
  * payment document to keep a running refunded total on, so each Stripe Refund
  * is its own event, idempotent on the refund id.
@@ -5427,6 +5641,23 @@ export async function reconcileSubscriptionGrants(): Promise<{ checked: number; 
         await grantSubscriptionSparks(invoice);
         continue;
       }
+      // Its invoice record, independent of the Sparks: a missed or failed
+      // registration is caught up here (idempotent).
+      if ((invoice.total ?? 0) > 0) {
+        const record = await getMembershipInvoice(invoice.id);
+        if (!record) {
+          await registerMembershipPayment(invoice, target);
+        } else if (!record.invoiceNumber && (await membershipsInvoiced())) {
+          // Registered, but issuing failed at payment: retry it.
+          await issueInvoiceForMembership(invoice.id, { by: "webhook" }).catch((err) =>
+            console.warn("[invoices] membership invoice retry failed", invoice.id, err),
+          );
+        }
+        // Invoices and credit notes whose email failed (or was switched on late).
+        for (const doc of await membershipDocumentsToEmail(invoice.id)) {
+          await emailMembershipDocument(doc);
+        }
+      }
       const ledgerId = subscriptionGrantLedgerId(target, invoice.id);
       if (!ledgerId || (await hasLedgerEntry(target.uid, ledgerId))) continue;
       await grantSubscriptionSparks(invoice);
@@ -5456,6 +5687,11 @@ async function handleEvent(event: Stripe.Event): Promise<void> {
       const paymentId = (session.metadata?.paymentId as string) || session.client_reference_id || "";
       const uid = (session.metadata?.uid as string) || "";
       const kind = session.metadata?.kind;
+      // A delayed method (SEPA, bank transfer) completes the session before the money arrives.
+      await recordCheckoutOutcome(
+        session.id,
+        session.payment_status === "unpaid" ? "processing" : "paid",
+      );
 
       if (session.customer && uid) {
         const customerId = typeof session.customer === "string" ? session.customer : session.customer.id;
@@ -5648,6 +5884,7 @@ async function handleEvent(event: Stripe.Event): Promise<void> {
     // receipts as a purchase that never resolves.
     case "checkout.session.expired": {
       const session = event.data.object as Stripe.Checkout.Session;
+      await recordCheckoutOutcome(session.id, "expired");
       // A membership session has no payment document of its own — Stripe raises
       // that invoice — so there's nothing to mark failed, but the coupon it was
       // holding still has to come back.
@@ -5714,6 +5951,7 @@ async function handleEvent(event: Stripe.Event): Promise<void> {
         billingCountry: fin.country ?? null,
         event: "payment_intent.succeeded",
       });
+      await recordPaymentSettled(paymentId, "paid");
 
       const kind = ((pi.metadata?.kind as string) || "order") as PaymentKind;
       const payment = await getAdminPayment(paymentId);
@@ -5863,6 +6101,8 @@ async function handleEvent(event: Stripe.Event): Promise<void> {
       const paymentId = (pi.metadata?.paymentId as string) || "";
       const uid = (pi.metadata?.uid as string) || "";
       if (!paymentId || !uid) return;
+      await recordPaymentFailure(paymentId, failureReasonOf(pi));
+      await recordPaymentSettled(paymentId, "failed");
       await updatePayment({ paymentId, uid, status: "failed", event: "payment_intent.payment_failed" });
       await releaseCoupons(paymentId, "payment_intent.payment_failed");
       return;
@@ -5910,6 +6150,13 @@ async function handleEvent(event: Stripe.Event): Promise<void> {
         const invoiceId = piId ? await invoiceIdForPaymentIntent(piId) : null;
         if (!invoiceId) return;
         await recordMembershipRefunds(charge, invoiceId);
+        // Keep the membership invoice's credit notes level with the refunds.
+        await reconcileMembershipRefundCredit(
+          invoiceId,
+          charge.amount_refunded,
+          "webhook",
+          (await getInvoiceSettings()).automation.autoCreditNotes,
+        ).catch((err) => console.warn("[invoices] credit note for a membership refund failed", invoiceId, err));
         if (charge.amount_refunded >= charge.amount) {
           await clawbackForRef(invoiceId, "membership invoice refunded").catch((err) => {
             console.warn("[stripe] referral clawback failed", err);
@@ -6171,7 +6418,19 @@ export function registerStripeAdminRoutes(app: Express): void {
       const sinceDays = Number(req.query.days);
       const sinceMs = Number.isFinite(sinceDays) && sinceDays > 0 ? Date.now() - sinceDays * 86_400_000 : undefined;
       const items = await listPayments({ sinceMs, limit: 500, country: marketFilter(req) });
-      res.json({ payments: items });
+      // Every purchase gets a way to reach the buyer: the account's email where
+      // the payment has none of its own (everything but print orders).
+      const missing = Array.from(new Set(items.filter((p) => !p.customerEmail && p.ownerUid).map((p) => p.ownerUid)));
+      const emails = new Map<string, string>();
+      for (let i = 0; i < missing.length; i += 100) {
+        try {
+          const { users } = await getAuth().getUsers(missing.slice(i, i + 100).map((uid) => ({ uid })));
+          for (const u of users) if (u.email) emails.set(u.uid, u.email);
+        } catch (err) {
+          console.warn("[stripe-admin] could not look up buyer emails", err);
+        }
+      }
+      res.json({ payments: items.map((p) => (p.customerEmail ? p : { ...p, customerEmail: emails.get(p.ownerUid) ?? null })) });
     } catch (err) {
       console.error("[stripe-admin] list failed", err);
       res.status(500).json({ error: { message: (err as Error)?.message ?? "Failed to list payments." } });
@@ -6344,6 +6603,24 @@ export async function stripeHealth(): Promise<StripeHealthReport> {
           status: "pass",
           message: `${active.length} enabled webhook endpoint(s): ${active.map((e) => e.url).join(", ")}.`,
         });
+        // Ours is the endpoint at /stripe-webhook; an unrelated endpoint on the account doesn't count.
+        const ours = active.filter((e) => e.url.endsWith("/stripe-webhook"));
+        const subscribed = new Set(ours.flatMap((e) => e.enabled_events));
+        const missing = subscribed.has("*") ? [] : HANDLED_WEBHOOK_EVENTS.filter((e) => !subscribed.has(e));
+        checks.push({
+          id: "webhook-events",
+          label: "Webhook events",
+          status: ours.length === 0 || missing.length > 0 ? "fail" : "pass",
+          message:
+            ours.length === 0
+              ? "No enabled endpoint points at /stripe-webhook."
+              : missing.length > 0
+                ? `The endpoint doesn't receive: ${missing.join(", ")}.`
+                : "The endpoint receives every event the platform handles.",
+          ...(ours.length === 0 || missing.length > 0
+            ? { fix: `In Stripe → Developers → Webhooks, subscribe the /stripe-webhook endpoint to: ${HANDLED_WEBHOOK_EVENTS.join(", ")}.` }
+            : {}),
+        });
       }
     } catch (err) {
       checks.push({
@@ -6465,7 +6742,7 @@ export async function stripeHealth(): Promise<StripeHealthReport> {
 
   // 8. Customer Portal configured (for subscription self-service).
   try {
-    const configs = await getStripe().billingPortal.configurations.list({ limit: 1, active: true });
+    const configs = await getStripe().billingPortal.configurations.list({ limit: 10, active: true });
     if (configs.data.length > 0) {
       checks.push({
         id: "portal",
@@ -6473,6 +6750,31 @@ export async function stripeHealth(): Promise<StripeHealthReport> {
         status: "pass",
         message: "An active Customer Portal configuration exists.",
       });
+      // Members get their invoices from us. A portal that also lists Stripe's
+      // invoices hands them a second, differently numbered invoice for the same
+      // payment.
+      const portal = configs.data.find((c) => c.is_default) ?? configs.data[0];
+      const invoiceSettings = await getInvoiceSettings();
+      if (kindIsInvoiced(invoiceSettings, "subscription") && portal.features?.invoice_history?.enabled) {
+        checks.push({
+          id: "portal-invoices",
+          label: "Membership invoices",
+          status: "warn",
+          message:
+            "Memberships are invoiced by us, but the Customer Portal also shows Stripe's own invoices, so members see two invoices for one payment.",
+          fix: "Stripe dashboard → Settings → Billing → Customer portal: turn off “Invoice history”. Also turn off the emails for paid and finalized invoices under Settings → Billing → Subscriptions and emails / Customer emails, so Stripe doesn't send its invoice too.",
+        });
+      }
+      if (kindIsInvoiced(invoiceSettings, "subscription") && !(await templateSendable("membership_invoice"))) {
+        checks.push({
+          id: "membership-invoice-email",
+          label: "Membership invoice email",
+          status: "warn",
+          message:
+            "Memberships are invoiced by us, but the “Membership invoice” email is off (or email isn't set up), so members aren't sent their invoices.",
+          fix: "Admin → Email: turn on email sending and the “Membership invoice” template.",
+        });
+      }
     } else {
       checks.push({
         id: "portal",
@@ -6488,6 +6790,70 @@ export async function stripeHealth(): Promise<StripeHealthReport> {
       label: "Customer Portal",
       status: "warn",
       message: `Couldn't check the Customer Portal: ${(err as Error)?.message ?? "error"}.`,
+    });
+  }
+
+  // 9. Publishable key (in-app payment). Optional: without it buyers pay on
+  //    Stripe's page, so a warning, not a failure.
+  const inApp = await inAppPaymentStatus();
+  checks.push(
+    inApp.publishableKeyConfigured
+      ? {
+          id: "publishable-key",
+          label: "Publishable key (in-app payment)",
+          status: "pass",
+          message: `Set for ${env}. In-app payment is ${inApp.inApp ? "on" : "off"}.`,
+        }
+      : {
+          id: "publishable-key",
+          label: "Publishable key (in-app payment)",
+          status: "warn",
+          message: `No ${env} publishable key of the same mode as the secret key: buyers pay on Stripe's hosted page.`,
+          fix: `Stripe → Developers → API keys → copy the pk_${expectedMode}_… key into Admin → System → Secrets → Integration settings.`,
+        },
+  );
+
+  // 10. The site's domain registered for wallets. In the app (not on Stripe's
+  //     page) Apple Pay, Google Pay, PayPal, Klarna, Link and Amazon Pay only
+  //     appear on a registered domain; without it buyers see cards only.
+  try {
+    const host = new URL(appBaseUrl()).hostname;
+    if (host === "localhost" || host === "127.0.0.1") {
+      // Local development: nothing to register.
+    } else {
+      const domains = await getStripe().paymentMethodDomains.list({ limit: 100 });
+      const match = domains.data.find((d) => d.domain_name === host);
+      const inactive = match
+        ? (["apple_pay", "google_pay", "link", "paypal", "klarna", "amazon_pay"] as const).filter(
+            (m) => (match as unknown as Record<string, { status?: string } | undefined>)[m]?.status !== "active",
+          )
+        : [];
+      const good = Boolean(match?.enabled) && inactive.length === 0;
+      checks.push({
+        id: "payment-method-domain",
+        label: "Wallets on your domain (in-app payment)",
+        // Only matters while buyers pay in the app.
+        status: good ? "pass" : inApp.active ? "fail" : "warn",
+        message: !match
+          ? `${host} isn't registered as a payment method domain: in the app, buyers see no Apple Pay, Google Pay, PayPal, Klarna, Link or Amazon Pay.`
+          : !match.enabled
+            ? `${host} is registered but disabled.`
+            : inactive.length > 0
+              ? `${host} is registered, but not active for: ${inactive.join(", ")}.`
+              : `${host} is registered for wallets.`,
+        ...(good
+          ? {}
+          : {
+              fix: `Stripe → Settings → Payment methods → Payment method domains → add ${host} (and www.${host.replace(/^www\./, "")} if the site is served there too), in ${env === "live" ? "live mode" : "the sandbox"}.`,
+            }),
+      });
+    }
+  } catch (err) {
+    checks.push({
+      id: "payment-method-domain",
+      label: "Wallets on your domain (in-app payment)",
+      status: "warn",
+      message: `Couldn't list payment method domains: ${(err as Error)?.message ?? "error"}.`,
     });
   }
 

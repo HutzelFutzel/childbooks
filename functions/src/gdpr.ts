@@ -18,6 +18,7 @@
  *     includes them. Their PDFs live under `invoices/` in Storage, outside the
  *     user's tree, for the same reason.
  *   - `analyticsEvents` for the uid are de-identified (uid tombstoned).
+ *   - `checkoutSessions` (payment-step tracking) likewise.
  *   - HARD DELETE: `surveyResponses/*` for the uid. They sit outside the user tree
  *     (so neither the walk nor the recursive delete would catch them) and there's
  *     no accounting reason to keep a customer's opinions.
@@ -192,6 +193,7 @@ export interface EraseResult {
   paymentsAnonymized: number;
   subscriptionsAnonymized: number;
   analyticsEventsScrubbed: number;
+  checkoutSessionsScrubbed: number;
   surveyResponsesDeleted: number;
   projectMirrorsDeleted: number;
   actionRunsDeidentified: number;
@@ -215,6 +217,7 @@ export async function eraseUser(uid: string, byUid: string | undefined): Promise
     paymentsAnonymized: 0,
     subscriptionsAnonymized: 0,
     analyticsEventsScrubbed: 0,
+    checkoutSessionsScrubbed: 0,
     surveyResponsesDeleted: 0,
     projectMirrorsDeleted: 0,
     actionRunsDeidentified: 0,
@@ -295,6 +298,23 @@ export async function eraseUser(uid: string, byUid: string | undefined): Promise
     result.analyticsEventsScrubbed = n;
   } catch (err) {
     result.errors.push(`analyticsEvents: ${errMsg(err)}`);
+  }
+
+  // 2a) Payment-step tracking: same treatment, the step counts stay.
+  try {
+    const snap = await db.collection("checkoutSessions").where("uid", "==", uid).get();
+    let n = 0;
+    for (const chunk of chunkDocs(snap.docs, 400)) {
+      const batch = db.batch();
+      for (const d of chunk) {
+        batch.set(d.ref, { uid: "erased", erasedAt: Date.now() }, { merge: true });
+        n++;
+      }
+      await batch.commit();
+    }
+    result.checkoutSessionsScrubbed = n;
+  } catch (err) {
+    result.errors.push(`checkoutSessions: ${errMsg(err)}`);
   }
 
   // 2b) Delete survey answers outright.
@@ -425,6 +445,53 @@ export function registerGdprRoutes(app: Express): void {
         res.status(404).json({ error: { message: "No account found for that email." } });
         return;
       }
+      res.status(500).json({ error: { message: errMsg(err) } });
+    }
+  });
+
+  // The erasure log (newest first): who erased which account, when, and how it went.
+  app.get("/admin/users/erasures", async (_req: AuthedRequest, res: Response) => {
+    try {
+      ensureAdmin();
+      const snap = await getFirestore()
+        .collection("adminAudit")
+        .where("action", "==", "gdpr_erase")
+        .get();
+      const rows = snap.docs
+        .map((d) => {
+          const v = d.data() as {
+            targetUid?: string;
+            targetEmail?: string | null;
+            byUid?: string | null;
+            at?: number;
+            result?: { errors?: string[]; ordersAnonymized?: number; paymentsAnonymized?: number };
+          };
+          return {
+            id: d.id,
+            targetUid: v.targetUid ?? null,
+            targetEmail: v.targetEmail ?? null,
+            byUid: v.byUid ?? null,
+            at: typeof v.at === "number" ? v.at : null,
+            errors: v.result?.errors ?? [],
+            ordersAnonymized: v.result?.ordersAnonymized ?? 0,
+            paymentsAnonymized: v.result?.paymentsAnonymized ?? 0,
+          };
+        })
+        .sort((a, b) => (b.at ?? 0) - (a.at ?? 0))
+        .slice(0, 50);
+      // Who did it, by email rather than uid, where the admin account still exists.
+      const admins = Array.from(new Set(rows.map((r) => r.byUid).filter((u): u is string => Boolean(u))));
+      const names = new Map<string, string>();
+      if (admins.length) {
+        try {
+          const { users } = await getAuth().getUsers(admins.slice(0, 100).map((uid) => ({ uid })));
+          for (const u of users) if (u.email) names.set(u.uid, u.email);
+        } catch {
+          // Best effort: the uid is shown instead.
+        }
+      }
+      res.json({ erasures: rows.map((r) => ({ ...r, by: r.byUid ? (names.get(r.byUid) ?? r.byUid) : null })) });
+    } catch (err) {
       res.status(500).json({ error: { message: errMsg(err) } });
     }
   });

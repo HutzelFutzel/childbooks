@@ -209,6 +209,7 @@ export function PlanCards({
               />
               <span className={cn("text-sm font-medium", soft)}>
                 / {interval === "month" ? "month" : "year"}
+                {price.taxBehavior === "exclusive" && " + tax"}
               </span>
             </p>
             <p data-plan-swap className={cn("mt-1 min-h-5 text-xs", soft)}>

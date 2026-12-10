@@ -90,7 +90,16 @@ import {
   patchCatalogPhoto,
   removeCatalogPhoto,
 } from "./appConfig";
-import { deletePlan, getPlansConfig, savePlansConfig, syncAllPlansToStripe, upsertPlan } from "./plans";
+import {
+  deletePlan,
+  getPlansConfig,
+  PlanInUseError,
+  PlanSyncError,
+  resyncPlansWithTaxDrift,
+  savePlansConfig,
+  syncAllPlansToStripe,
+  upsertPlan,
+} from "./plans";
 import { getCustomerStoriesConfig, saveCustomerStoriesConfig } from "./customerStories";
 import {
   blockInvitation,
@@ -216,8 +225,10 @@ import {
   isLegalLinkPublished,
   legalAbsoluteUrl,
   legalLinkByRole,
+  legalPagePath,
   type LegalRole,
 } from "../../books-frontend/src/core/config/legal";
+import { triggerRevalidate } from "./blog";
 import { isKnownLayoutId } from "../../books-frontend/src/core/book/layouts";
 import {
   EMAIL_TEMPLATE_REGISTRY,
@@ -535,6 +546,11 @@ function handleError(res: Response, err: unknown): void {
   if (err instanceof ProbeGateError) {
     // Nothing was published. The report says which model, which action and which call failed.
     res.status(422).json({ error: { message: err.message }, probe: err.report });
+    return;
+  }
+  if (err instanceof PlanInUseError) {
+    // A plan with subscribers can only be retired; the message says so.
+    res.status(409).json({ error: { message: err.message, code: "plan_in_use", planId: err.planId } });
     return;
   }
   if (err instanceof ZodError) {
@@ -1802,7 +1818,12 @@ export function registerAdminRoutes(app: Express): void {
       const saved = await savePricingSettings(req.body);
       // Currencies / tax / rounding change resolved storefront prices.
       await reprojectPublicProducts();
-      res.json(saved);
+      // Memberships follow the same per-currency tax behavior: a change mints
+      // new Stripe prices. A failure here doesn't undo the save; the Plans tab
+      // shows the drift and its Sync button retries.
+      const planSync = await resyncPlansWithTaxDrift(saved);
+      if (planSync.synced.length || planSync.failed.length) await refreshProductsForPlans();
+      res.json({ ...saved, planSync });
     } catch (err) {
       handleError(res, err);
     }
@@ -2362,7 +2383,13 @@ export function registerAdminRoutes(app: Express): void {
 
   app.put("/admin/config/legal", json, async (req: Request, res: Response) => {
     try {
-      res.json(await saveLegalConfig(req.body));
+      const saved = await saveLegalConfig(req.body);
+      // Business details are filled into every hosted text: refresh them all.
+      await triggerRevalidate([
+        "/legal",
+        ...saved.links.filter((l) => l.source === "page").map((l) => legalPagePath(l)),
+      ]);
+      res.json(saved);
     } catch (err) {
       handleError(res, err);
     }
@@ -2701,6 +2728,8 @@ export function registerAdminRoutes(app: Express): void {
       await refreshProductsForPlans();
       res.json(saved);
     } catch (err) {
+      // Partly synced: what did change in Stripe was saved, so re-project too.
+      if (err instanceof PlanSyncError) await refreshProductsForPlans();
       handleError(res, err);
     }
   });
@@ -2725,8 +2754,11 @@ export function registerAdminRoutes(app: Express): void {
       const body = (req.body ?? {}) as { env?: string };
       const targetEnv: BillingEnv | undefined =
         body.env === "live" ? "live" : body.env === "sandbox" ? "sandbox" : undefined;
-      res.json(await syncAllPlansToStripe(targetEnv));
+      const saved = await syncAllPlansToStripe(targetEnv);
+      await refreshProductsForPlans();
+      res.json(saved);
     } catch (err) {
+      if (err instanceof PlanSyncError) await refreshProductsForPlans();
       handleError(res, err);
     }
   });

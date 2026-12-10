@@ -51,14 +51,18 @@ const TOY = /\b(?:toy|teddy|plush|plushie|stuffed|doll|puppet|kuscheltier|teddyb
 const PERSON =
   /\b(?:human|person|people|boy|girl|child|kid|toddler|baby|man|woman|lady|gentleman|mother|mom|mum|father|dad|grandma|grandpa|grandmother|grandfather|sister|brother|aunt|uncle|teacher|doctor|nurse|king|queen|prince|princess|knight|pirate|wizard|witch|junge|m(?:ä|ae)dchen|mann|frau|mutter|vater|oma|opa)\b/iu;
 
+/** Only the opening names the subject: "a girl who loves her dog" is a girl. */
+function openingOf(description: string | undefined): string {
+  return (description ?? "").trim().split(/[.;:]|,|\s(?:with|who|that|which|wearing|holding|carrying|named|called|mit|der|die|das)\s/iu)[0] ?? "";
+}
+
 /**
  * What a character the cast does not know is, from the first words of its description, which the
  * story reading writes as the kind of being ("A small brown frog with…"). Null for a person, or when
  * the opening says nothing an animal or a toy is.
  */
 export function beingFromDescription(description: string | undefined): { phrase: string; bodyPlan?: BodyPlan } | null {
-  // Only the opening names the subject: "a girl who loves her dog" is a girl.
-  const opening = (description ?? "").trim().split(/[.;:]|,|\s(?:with|who|that|which|wearing|holding|carrying|named|called|mit|der|die|das)\s/iu)[0] ?? "";
+  const opening = openingOf(description);
   if (!opening || PERSON.test(opening)) return null;
   const toy = opening.match(TOY);
   if (toy) return { phrase: `a toy (${opening.trim().replace(/^(?:an?|the|ein|eine)\s+/iu, "")})` };
@@ -71,6 +75,38 @@ export function beingFromDescription(description: string | undefined): { phrase:
   const walks = opening.match(FOUR_LEGS);
   if (walks) return { phrase: `a ${walks[0].toLowerCase()} (animal)`, bodyPlan: "quadruped" };
   return null;
+}
+
+/**
+ * Whether a description is of another kind of being than the cast says this
+ * member is: a person's look on the family cat ("An elderly human woman…"),
+ * or a cat's on someone the cast calls a person. Such words belong to someone
+ * else, and drawing them turns the cat into a grandma.
+ *
+ * Only the opening counts, as in {@link beingFromDescription}. A non-person
+ * opening that also names its own species or an animal ("a cat dressed as a
+ * pirate", "a princess doll") is that being in costume, not a person.
+ */
+export function describesOtherKind(
+  member: Pick<StoryCastMember, "kind" | "bodyPlan" | "species">,
+  description: string | undefined,
+): boolean {
+  const text = (description ?? "").trim();
+  if (!text) return false;
+  const kind = castKindOf(member);
+  if (kind === "person") {
+    // Older books have no kind: a teddy kept as an upright "person" keeps its words.
+    return member.kind === "person" && beingFromDescription(text) !== null;
+  }
+  if (!opensAsPerson(text)) return false;
+  const species = member.species?.trim().toLowerCase();
+  return !(species && openingOf(text).toLowerCase().includes(species));
+}
+
+/** Whether a description opens as a person ("An elderly woman with…"), not as an animal or a toy in costume. */
+export function opensAsPerson(description: string | undefined): boolean {
+  const opening = openingOf(description);
+  return PERSON.test(opening) && ![TOY, BIRD, SWIMMER, SLITHERS, FOUR_LEGS].some((being) => being.test(opening));
 }
 
 /** What a story-only character is, when the reading left its body out. Null for a cast member or a person. */
@@ -120,9 +156,11 @@ export function asCastSays(anchors: readonly Anchor[], config: BookConfig): Anch
     const named = (text: string) => (species ? text.toLowerCase().includes(species) : text.toLowerCase().includes(phrase.toLowerCase()));
     const lead = (text: string) => (phrase && text.trim() && !named(text) ? `${upper(phrase)}. ${text.trim()}` : text);
     const look = anchor.lookFromArt?.trim();
+    // A person's look read onto the cat is someone else's: the cat is drawn from its kind alone.
+    const words = describesOtherKind(member, anchor.description) ? "" : anchor.description;
     return {
       ...rest,
-      description: phrase && !anchor.description.trim() ? upper(phrase) : lead(anchor.description),
+      description: phrase && !words.trim() ? upper(phrase) : lead(words),
       ...(look ? { lookFromArt: lead(look) } : {}),
       ...(bodyPlan ? { bodyPlan } : {}),
       ...(knewItsBody && heightCm !== undefined ? { heightCm } : {}),

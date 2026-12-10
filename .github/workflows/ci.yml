@@ -86,6 +86,13 @@ jobs:
       - name: Check coupon invariants
         run: yarn check:coupons
 
+      # Membership billing: an invoice from a Stripe membership invoice adds up
+      # to what was charged, at the right VAT rate; replacing a plan's Stripe
+      # price (amount or tax behavior) never strands existing subscribers; a
+      # sync that fails half-way never leaves checkout on an archived price.
+      - name: Check membership billing invariants
+        run: yarn check:membership-billing
+
       # Admin dashboard routes: every admin screen keeps exactly one home in
       # the route registry, every old admin URL still redirects to it, and
       # every new URL is canonical and gated by a real permission key.
@@ -103,6 +110,12 @@ jobs:
       # line carries a value, and the admin API refuses every unsafe write.
       - name: Check secret invariants
         run: yarn check:secrets
+
+      # Develop's "Pull from production": personal and financial data can't be
+      # pulled, live Stripe ids never reach develop, production is only read
+      # (GETs), and the routes only exist and write against the local emulator.
+      - name: Check dev sync invariants
+        run: yarn check:dev-sync
 
       # What typechecking can't see in the Chat studio: the settings document's
       # defaults and normalization, the engine, the interpreter's contract and the
@@ -152,6 +165,12 @@ jobs:
       # device until the cloud has it, and putting it back on the next open.
       - name: Check saving invariants
         run: yarn check:save
+
+      # A first visit on a phone: no IndexedDB-backed Firestore cache where it hangs,
+      # no cloud read for a brand-new guest, and a library list that falls back to
+      # HTTPS when the Firestore SDK stalls.
+      - name: Check guest library invariants
+        run: yarn check:guest-library
 
       # The admin's per-book debug export stays complete: any new Firestore
       # collection or KV key must be exported or skipped with a reason, every

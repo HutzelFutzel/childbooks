@@ -183,6 +183,21 @@ export async function claimQuote(quoteId: string, paymentId: string): Promise<bo
 }
 
 /** Free the quote again when the attempt failed before a session existed. */
+/**
+ * Release the claim only if this payment still holds it: a newer checkout of
+ * the same quote may have claimed it since, and must keep it.
+ */
+export async function unclaimQuoteFor(quoteId: string, paymentId: string): Promise<void> {
+  const ref = db().doc(`${COLLECTION}/${quoteId}`);
+  await db()
+    .runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists || snap.get("paymentId") !== paymentId) return;
+      tx.update(ref, { claimedAt: 0 });
+    })
+    .catch(() => undefined);
+}
+
 export async function unclaimQuote(quoteId: string): Promise<void> {
   await db()
     .doc(`${COLLECTION}/${quoteId}`)

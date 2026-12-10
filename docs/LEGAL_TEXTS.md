@@ -34,22 +34,69 @@ editor lists its headings and warns about any chapter it can't find.
 
 `/legal` lists every live document and chapter.
 
+## The screen
+
+On the left: **Business details**, then every document with its chapters
+under it, each with a status dot (green live, amber needs something, grey
+hidden or unsaved). On the right: the selected item.
+
+- **Business details**: name, address, email, VAT ID, register, responsible
+  person, … entered once. See *One source of truth* below.
+- A document has two tabs: **Text** (one per language, write or paste,
+  preview, publish, history) and **Settings** (name, address on the site,
+  market, footer/signup, version). Chapters and external links only have
+  settings.
+- **Add document** (below the list) offers every document a shop like this
+  typically needs, marked required / recommended / conditional, plus a custom
+  one.
+- Changes to the list, settings, markets and business details are one draft:
+  the bar at the bottom saves or discards them. Each language's text is
+  published on its own with **Publish** in the Text tab.
+- The ⋯ menu of a document: email all users about its current version, or
+  remove it.
+
 ## Publish a document
 
-1. **Checklist** (top of the tab): click **Add all missing**, or add single
-   documents, then **Save documents**. Chapters are attached to the Terms or
-   Privacy Policy automatically.
-2. For **Imprint, Privacy, Terms**, click **Paste text**, choose the language
-   tab (English, Deutsch), paste, check **Preview**, then click **Save &
-   publish text**. You can also set *Published as* → *External URL* instead.
-3. Markets: Imprint, Privacy, Terms and the withdrawal notice apply to **all
+1. **Add document** → pick it → **Save changes**. Chapters are attached to the
+   Terms or Privacy Policy automatically.
+2. Fill in **Business details** and save.
+3. Open the document → **Text** → pick the language → write or paste →
+   check **Preview** → **Publish**. You can also set *Published as* →
+   *An external URL* under Settings instead.
+4. Markets: Imprint, Privacy, Terms and the withdrawal notice apply to **all
    markets** (German law applies whoever buys). US-only chapters (DMCA, Your
-   Privacy Choices) need **US mode**. **EU mode** is only for documents you
-   explicitly mark "EU only".
+   Privacy Choices) need the **US market**. The **EU market** switch is only for
+   documents you explicitly mark "EU only".
 
 A document goes live, in the footer, at signup, on `/legal` and in the sitemap,
 once it, or the document it's a chapter of, has a text **and** its market is
-on. The status badge on each card says what is missing.
+on. The status under its name says what is missing.
+
+## One source of truth: placeholders
+
+Facts that several texts repeat are typed only once, under **Business
+details**, and texts refer to them as placeholders:
+
+```markdown
+{{business.name}}
+{{address.full}}
+E-Mail: {{contact.email}}
+```
+
+The page fills them in when it is shown, in every language. Change the
+address once and the Imprint, Privacy Policy and Terms follow (within a
+minute). In the editor, **Insert detail** puts a placeholder at the cursor,
+the Preview shows the current values (empty ones are marked), and a warning
+lists placeholders that are misspelled or still empty. The list of
+placeholders is in `core/config/legalFacts.ts`; empty ones render as nothing.
+
+The Imprint has a **Use imprint template** button that writes a complete
+imprint from placeholders, with only the lines that apply to the legal form.
+
+To have Claude write or update a text, ask for it: the `legal-texts` skill
+(`.claude/skills/legal-texts`) asks what it needs, writes German and English
+drafts with placeholders into `legal-drafts/` (git-ignored), and lists what to
+enter in Business details and what to have a lawyer check.
 
 ## What you can paste
 
@@ -67,13 +114,13 @@ German texts at least for the EU documents.
 
 ## Changing a text later
 
-- **Typo or wording fix:** paste the corrected text. It replaces the archived
-  text of the current version.
-- **Material change:** first raise the document's **Version** (and set an
-  **Effective date**), click **Save documents**, then paste the new text. The
-  previous version stays in the archive (*Archived versions* → *View*). Users
-  then accept the new version at their next signup, and **Notify users** emails
-  everyone a link.
+- **Typo or wording fix:** correct the text and publish. It replaces the
+  archived text of the current version.
+- **Material change:** first raise the document's **Version** under Settings
+  (and set an **Effective date**), click **Save changes**, then publish the new
+  text. The previous version stays in the archive (**History** in the Text
+  tab). Users then accept the new version at their next signup, and ⋯ →
+  **Email all users about this version** sends everyone a link.
 
 Every saved text is archived per version and language in
 `legalTexts/{id}/versions` (only admins can read it). The archive shows which
@@ -84,11 +131,11 @@ does not delete its archive.
 
 | What | Where | Who can read it |
 | --- | --- | --- |
-| Document list, roles, versions, markets | `appConfig/legal` | public |
+| Document list, roles, versions, markets, business details | `appConfig/legal` | public |
 | Current text per language | `legalTexts/{id}` | public |
 | Version archive | `legalTexts/{id}/versions/{version}__{lang}` | admins (through the backend) |
 
-Code: `core/config/legal.ts`, `core/config/legalTexts.ts`,
+Code: `core/config/legal.ts`, `core/config/legalTexts.ts`, `core/config/legalFacts.ts`,
 `functions/src/legalTexts.ts`, `app/legal/`, `ui/admin/tabs/legal/`.
 Invariants: `yarn check:legal`.
 
@@ -104,9 +151,9 @@ located in the EEA (geo guess).
 
 | Requirement | Where |
 | --- | --- |
-| § 356(5) BGB: consent to immediate delivery of an ebook | Unticked checkbox in the ebook checkout. The server refuses a paid ebook checkout without it (`waiver_required`) and records it on the payment (`digitalWaiver`: time, text version, language, withdrawal notice version) and in the Stripe session metadata. Restated next to Stripe's pay button and in the `ebook_purchase_confirmation` email. Bump `DIGITAL_WAIVER_TEXT_VERSION` whenever the wording changes. |
+| § 356(5) BGB: consent to immediate delivery of an ebook | Unticked checkbox in the ebook checkout. The server refuses a paid ebook checkout without it (`waiver_required`) and records it on the payment (`digitalWaiver`: time, text version, language, withdrawal notice version) and in the Stripe session metadata. Restated next to the pay button (Stripe's `custom_text` on the hosted page; `checkout.legal.digitalWaiverGiven` in the in-app pay step, where `custom_text` isn't allowed) and in the `ebook_purchase_confirmation` email. Bump `DIGITAL_WAIVER_TEXT_VERSION` whenever the wording changes. |
 | § 312g(2) no. 1 BGB: personalised books have no right of withdrawal | Note above the print order button, linking the withdrawal notice, and in the `order_confirmation` email. |
-| § 312j(3) BGB: order button wording | "Buy now" / "Zahlungspflichtig bestellen" on the print and ebook buttons, "Subscribe now" / "Zahlungspflichtig abonnieren" on plans. |
+| § 312j(3) BGB: order button wording | "Buy now" / "Zahlungspflichtig bestellen" on the print and ebook buttons, "Subscribe now" / "Zahlungspflichtig abonnieren" on plans. With in-app payment on (`appConfig/checkout.inApp`), those buttons say "Continue to payment" / "Weiter zur Zahlung" and the binding wording moves to the pay step's own button, with the amount ("Zahlungspflichtig bestellen · 24,90 €"), for every kind including Spark packs and gifts. |
 | § 356a BGB: withdrawal function | **Withdraw from contract** on eligible purchases in Account → Payments (Sparks packs and gifts, ebooks without a waiver, within 14 days), and the public form at `/cancel?type=withdraw`. |
 | § 312k BGB: cancellation button | **Cancel contracts here** in the footer and the Help menu (EU mode) → `/cancel`, no login needed. A signed-in subscriber's ordinary cancellation is applied at once (ends at the period end). |
 
