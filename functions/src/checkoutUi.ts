@@ -35,6 +35,7 @@ let cache: { inApp: boolean; at: number } | null = null;
 /** Last resolved publishable key (integration settings are cached for a minute). */
 let publishableKey = "";
 let warnedNoKey = false;
+let warnedSwitchOff = false;
 
 /** Re-resolve the active publishable key; call before {@link activePublishableKey}. */
 async function refreshPublishableKey(): Promise<void> {
@@ -91,7 +92,16 @@ export async function inAppPaymentStatus(): Promise<{
 export async function wantsInAppPayment(body: unknown): Promise<boolean> {
   const asked = typeof body === "object" && body !== null && (body as { inApp?: unknown }).inApp === true;
   if (!asked) return false;
-  if (!(await inAppPaymentSwitch())) return false;
+  if (!(await inAppPaymentSwitch())) {
+    if (process.env.FUNCTIONS_EMULATOR === "true" && !warnedSwitchOff) {
+      warnedSwitchOff = true;
+      console.warn(
+        "[checkout] In-app payment is switched OFF (appConfig/checkout.inApp), so buyers are sent to Stripe's page. " +
+          "Turn it on in Admin → Analysis → Payments → \"Where buyers pay\".",
+      );
+    }
+    return false;
+  }
   await refreshPublishableKey();
   const key = activePublishableKey();
   if (!key && !warnedNoKey) {
