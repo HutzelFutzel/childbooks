@@ -16,6 +16,7 @@ Every place below lists, switches on or labels the kinds of purchase. A new kind
   - `charge.refunded`
   - the `payment_intent` kind default, which falls back to `order`
 - [ ] `purchaseLabel`: `F/stripe.ts`
+- [ ] In-app payment: the route passes `{ inApp: await wantsInAppPayment(req.body) }` and replies with `checkoutStartReply`; the client calls `beginPayment` with a recap; `PaymentRecapKind` and its icon in `FE/ui/checkout/payment/PaymentSheet.tsx`
 - [ ] `reconcilePendingCheckouts` scope: `F/stripe.ts` and `F/payments.ts` (order only today)
 
 ## Discounts, referrals, campaigns, affiliates

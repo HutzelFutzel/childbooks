@@ -74,6 +74,8 @@
     "smoke:screenplay": "node scripts/run-screenplay-smoke.mjs",
     "deploy": "node scripts/release.mjs",
     "deploy:local": "node scripts/deploy.mjs",
+    "env:set": "node scripts/env-set.mjs set",
+    "env:list": "node scripts/env-set.mjs list",
     "setSecrets": "node scripts/set-secrets.mjs",
     "setSecrets:status": "node scripts/set-secrets.mjs status",
     "secrets:bootstrap": "node scripts/secrets-bootstrap.mjs",

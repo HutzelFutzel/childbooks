@@ -171,6 +171,7 @@ export const DERIVED_DOCS = ["appConfig/plans", "appConfig/products"];
  */
 export const KEEP_LOCAL_DOCS: Record<string, string> = {
   "appConfig/runtime": "The sandbox/live switch of this environment.",
+  "appConfig/checkout": "In-app payment switch; needs this environment's own Stripe publishable key.",
   "appConfig/marketCapability": "Print catalog probe results for one billing environment.",
   "appConfig/productCapability": "Print catalog probe results for one billing environment.",
   "adminSettings/releaseState": "Release bookkeeping of production.",
@@ -182,6 +183,7 @@ export const KEEP_LOCAL_DOCS: Record<string, string> = {
 /** Personal, financial and operational data. Never read, never written. */
 export const NEVER_SYNC_COLLECTIONS = new Set([
   "users",
+  "checkoutSessions",
   "admins",
   "projects",
   "orders",

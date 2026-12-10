@@ -109,7 +109,20 @@ This touches about 30 hard-coded unions, lists and switches, and an unknown kind
 
 ## Checkout and payment UI
 
-The payment step (Stripe Elements on a Checkout Session) reads line items, discounts, tax, shipping and total **from the session**, so new products and prices need no change there. What is per kind: the recap's picture and wording, and the form fields before payment (address for print, waiver for ebook, recipient for gifts). Keep it one shared component; add a kind there, never fork it. Card data stays in Stripe's iframes. Don't build card inputs.
+Buyers pay either on Stripe's hosted page or in the app (Stripe Elements on the same Checkout Session, `ui_mode: "elements"`). An admin switch decides (`appConfig/checkout.inApp`, Admin → Analysis → Payments → "Where buyers pay"), and it can't go on without a publishable key for the active environment (Admin → System → Secrets → Integration settings, env fallback `STRIPE_SANDBOX_PUBLISHABLE_KEY` / `STRIPE_LIVE_PUBLISHABLE_KEY`; same mode as the secret key). New keys and settings follow the [config-keys](../config-keys/SKILL.md) skill.
+
+Payment-step tracking (`functions/src/checkoutTracking.ts`, collection `checkoutSessions`, shown in Admin → Analysis → Payments → "Inside the payment step"):
+
+- Every session made through `createCheckoutSession` is recorded with its kind, amount and where it is paid. A new purchase kind is covered by calling it; never call `checkout.sessions.create` directly.
+- The in-app `PaymentPanel` reports its moments with `trackPaymentStep`: shown, loaded, method, pay, declined, form error. Only step facts and Stripe codes are sent, never what the buyer typed.
+- Webhooks and `POST /checkout/cancel` set the outcome (paid, processing, closed, expired) and Stripe's failure reason.
+- Account erasure de-identifies these records (`gdpr.ts`). They are never synced to dev (`devSync/rules.ts`).
+- No email is sent from this data. A "finish your purchase" reminder needs confirmed (double opt-in) marketing consent first.
+
+- **Server (`functions/src/checkoutUi.ts`).** Every `/checkout/*` route builds its session as before, then passes `{ inApp: await wantsInAppPayment(req.body) }` to `createCheckoutSession` and answers with `checkoutStartReply(session)`: either `{url}` or `{clientSecret, publishableKey, …}`. A new route must do both, or it silently stays hosted-only. `toInAppSessionParams` turns `success_url` into `return_url` and drops `cancel_url` and `custom_text`, which Elements refuses. Anything a new kind puts in `custom_text` (a notice, a waiver) must also be shown in the app before the session is created.
+- **Client.** `platform/payments.ts` returns a `CheckoutStart`. Hand it to `beginPayment(start, recap)` (`ui/checkout/payment/beginPayment.ts`), which opens the shared `PaymentSheet` or redirects. Never write `window.location.href = url` for a checkout. Add the kind to `PaymentRecapKind` and its icon in `PaymentSheet.tsx`. The print order shows the same `PaymentPanel` inline as section 3 of `OrderDialog`.
+- **Wording (§ 312j BGB).** The button that actually charges is the panel's ("Zahlungspflichtig bestellen · €x" / "subscribe" for subscriptions). While `useAppConfigStore().inAppPayment` is on, the button that only opens the pay step must say `checkout.legal.continueToPayment`, and the "takes you to secure payment" `BindingOrderNote` belongs in the panel (`inApp`), not next to that button.
+- **What needs no change.** The panel reads line items, discounts, tax, shipping and the total **from the session**, so new products and prices need nothing there. Card data stays in Stripe's iframes. Don't build card inputs and don't fork the panel; add a kind to it.
 
 ## Known traps (verify before relying on them; fix if you're in the area)
 
@@ -118,7 +131,7 @@ The payment step (Stripe Elements on a Checkout Session) reads line items, disco
 - Subscription sessions don't write `planId` metadata. Refund and tax dimensions for memberships fall back to a bare `plan` key.
 - Refunding a pack or gift does not take back the Sparks (`reverseGrantedSparks` is used only for referral and campaign clawback). Decide deliberately for any new kind.
 - Analytics `productDisplayNames` doesn't map packs: they show as a title-cased id.
-- The Spark pack and gift buy buttons don't use the `checkout.legal.buyNow` wording that print, ebook and membership use.
+- The Spark pack and gift buy buttons don't use the `checkout.legal.buyNow` wording that print, ebook and membership use. With in-app payment on, the pay step's button carries it; with it off, they still don't.
 - `messages/en.json` `marketing.features` says a digital edition is included with every book, but the ebook is a separate, toggleable paid product.
 
 ## Before finishing

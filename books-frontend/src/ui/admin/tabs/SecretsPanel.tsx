@@ -187,28 +187,60 @@ interface IntegrationSettings {
   zeptomailApiUrl?: string | null;
   revalidateUrl?: string | null;
   anonCleanupMaxAgeDays?: number | null;
+  stripeSandboxPublishableKey?: string | null;
+  stripeLivePublishableKey?: string | null;
 }
 interface ResolvedIntegrations {
   zeptomailApiUrl: string;
   revalidateUrl: string;
   anonCleanupMaxAgeDays: number;
+  stripeSandboxPublishableKey: string;
+  stripeLivePublishableKey: string;
 }
+interface IntegrationsReply {
+  settings: IntegrationSettings;
+  resolved: ResolvedIntegrations;
+  stripeEnv: "sandbox" | "live";
+  /** Settings the active environment needs but lacks: shown as warnings. */
+  missing: { field: keyof IntegrationSettings; message: string }[];
+}
+
+const EMPTY_FORM = {
+  zeptomailApiUrl: "",
+  revalidateUrl: "",
+  anonCleanupMaxAgeDays: "",
+  stripeSandboxPublishableKey: "",
+  stripeLivePublishableKey: "",
+};
 
 /** Non-secret integration settings (blank = default). Saved to adminSettings/integrations. */
 function IntegrationSettingsCard() {
   const [resolved, setResolved] = useState<ResolvedIntegrations | null>(null);
-  const [form, setForm] = useState({ zeptomailApiUrl: "", revalidateUrl: "", anonCleanupMaxAgeDays: "" });
+  const [missing, setMissing] = useState<IntegrationsReply["missing"]>([]);
+  const [stripeEnv, setStripeEnv] = useState<"sandbox" | "live" | null>(null);
+  const [form, setForm] = useState(EMPTY_FORM);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
-  const apply = (data: { settings: IntegrationSettings; resolved: ResolvedIntegrations }) => {
+  const apply = (data: IntegrationsReply) => {
     setResolved(data.resolved);
+    setMissing(data.missing ?? []);
+    setStripeEnv(data.stripeEnv ?? null);
     setForm({
       zeptomailApiUrl: data.settings.zeptomailApiUrl ?? "",
       revalidateUrl: data.settings.revalidateUrl ?? "",
       anonCleanupMaxAgeDays: data.settings.anonCleanupMaxAgeDays ? String(data.settings.anonCleanupMaxAgeDays) : "",
+      stripeSandboxPublishableKey: data.settings.stripeSandboxPublishableKey ?? "",
+      stripeLivePublishableKey: data.settings.stripeLivePublishableKey ?? "",
     });
   };
+  const missingFor = (field: keyof IntegrationSettings) => missing.find((m) => m.field === field);
+  const keyHint = (inUse: string | undefined, env: "sandbox" | "live") =>
+    inUse
+      ? `In use: …${inUse.slice(-6)}${form[env === "live" ? "stripeLivePublishableKey" : "stripeSandboxPublishableKey"] ? "" : " (from env)"}`
+      : stripeEnv === env
+        ? "Not set: in-app payment is off"
+        : "Not set";
 
   useEffect(() => {
     void (async () => {
@@ -229,6 +261,8 @@ function IntegrationSettingsCard() {
           zeptomailApiUrl: form.zeptomailApiUrl.trim() || null,
           revalidateUrl: form.revalidateUrl.trim() || null,
           anonCleanupMaxAgeDays: days ? Number(days) : null,
+          stripeSandboxPublishableKey: form.stripeSandboxPublishableKey.trim() || null,
+          stripeLivePublishableKey: form.stripeLivePublishableKey.trim() || null,
         }),
       });
       const data = await res.json();
@@ -246,6 +280,19 @@ function IntegrationSettingsCard() {
     <div className="mt-6 border-t border-ink-100 pt-4">
       <p className="text-sm font-semibold text-ink-800">Integration settings</p>
       <p className="mb-3 text-xs text-ink-500">Not secret. Leave a field blank to use the default shown.</p>
+      {missing.length > 0 && (
+        <ul role="status" className="mb-3 space-y-1.5">
+          {missing.map((m) => (
+            <li
+              key={m.field}
+              className="flex items-start gap-2 rounded-xl bg-accent-50 px-3 py-2 text-xs text-accent-800 ring-1 ring-accent-100"
+            >
+              <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+              {m.message}
+            </li>
+          ))}
+        </ul>
+      )}
       <div className="grid gap-3 sm:grid-cols-3">
         <Field label="ZeptoMail API URL" hint={`Default: ${resolved?.zeptomailApiUrl ?? "…"}`} htmlFor="int-zepto">
           <Input
@@ -278,6 +325,34 @@ function IntegrationSettingsCard() {
             value={form.anonCleanupMaxAgeDays}
             placeholder="30"
             onChange={(e) => setForm({ ...form, anonCleanupMaxAgeDays: e.target.value })}
+          />
+        </Field>
+        <Field
+          label="Stripe sandbox publishable key"
+          hint={keyHint(resolved?.stripeSandboxPublishableKey, "sandbox")}
+          htmlFor="int-pk-sandbox"
+          error={missingFor("stripeSandboxPublishableKey") ? "Needed for in-app payment" : undefined}
+        >
+          <Input
+            id="int-pk-sandbox"
+            value={form.stripeSandboxPublishableKey}
+            placeholder="pk_test_…"
+            spellCheck={false}
+            onChange={(e) => setForm({ ...form, stripeSandboxPublishableKey: e.target.value })}
+          />
+        </Field>
+        <Field
+          label="Stripe live publishable key"
+          hint={keyHint(resolved?.stripeLivePublishableKey, "live")}
+          htmlFor="int-pk-live"
+          error={missingFor("stripeLivePublishableKey") ? "Needed for in-app payment" : undefined}
+        >
+          <Input
+            id="int-pk-live"
+            value={form.stripeLivePublishableKey}
+            placeholder="pk_live_…"
+            spellCheck={false}
+            onChange={(e) => setForm({ ...form, stripeLivePublishableKey: e.target.value })}
           />
         </Field>
       </div>

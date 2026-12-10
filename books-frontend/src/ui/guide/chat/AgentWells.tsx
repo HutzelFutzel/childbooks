@@ -26,6 +26,7 @@ import { notify } from "../../lib/notify";
 import { useGuideLabel, useGuideT } from "../intl";
 import { SparkPackPicker } from "./SparkPackPicker";
 import { WellButton, WellNote } from "./wellKit";
+import { beginPayment } from "../../checkout/payment/beginPayment";
 
 export type AgentWellItem = Extract<AgentWell, { kind: "agentConfirm" | "agentAsk" | "agentBlocked" | "sparksOffer" | "undoConflict" }>;
 
@@ -322,8 +323,13 @@ function SparksOffer() {
   const buy = async (pack: SparkPack) => {
     setBusy(true);
     try {
-      const { url } = await buySparkPack(pack.id, currency, undefined, projectId ?? undefined);
-      window.location.href = url;
+      const start = await buySparkPack(pack.id, currency, undefined, projectId ?? undefined);
+      const paying = beginPayment(start, {
+        kind: "sparks",
+        title: `${(pack.sparks + pack.bonusSparks).toLocaleString()} Sparks`,
+        detail: pack.label,
+      });
+      if (paying === "sheet") setBusy(false);
     } catch (err) {
       setBusy(false);
       notify.error(err, "Couldn't start checkout. Please try again.");

@@ -227,6 +227,51 @@ export interface FunnelKindRow {
   abandonedUsd: number;
 }
 
+/** Where the buyer paid: in our checkout (Stripe Elements) or on Stripe's hosted page. */
+export type PaymentUi = "inApp" | "hosted";
+
+export interface PaymentStepUiRow {
+  ui: PaymentUi;
+  started: number;
+  paid: number;
+  /** The buyer closed the in-app payment step without paying. */
+  closed: number;
+  conversionPct: number | null;
+  medianSecondsToPay: number | null;
+}
+
+export interface PaymentStepFailure {
+  /** Stripe's decline or error code; `form:` a field the buyer got wrong; `load:` the form didn't load. */
+  reason: string;
+  kind: "payment" | "form" | "load";
+  /** Checkout sessions that met this reason at least once. */
+  sessions: number;
+}
+
+/**
+ * Inside the payment step, per Stripe Checkout Session (functions/src/checkoutTracking.ts).
+ * Sessions of the other Stripe environment and of excluded (staff) accounts are left out.
+ */
+export interface PaymentStepReport {
+  range: AnalyticsRange;
+  generatedAt: number;
+  env: "sandbox" | "live";
+  sessions: number;
+  inAppSessions: number;
+  /** Open sessions under an hour old: they may still be paid. */
+  pending: number;
+  byUi: PaymentStepUiRow[];
+  /** In-app sessions only: how far buyers got. */
+  steps: { key: string; label: string; value: number; stepPct: number | null }[];
+  methods: { method: string; chosen: number; paid: number; conversionPct: number | null }[];
+  failures: PaymentStepFailure[];
+  /** Paid after at least one decline: a decline isn't always a lost sale. */
+  declinedThenPaid: number;
+  excludedStaff: number;
+  otherEnv: number;
+  capped: boolean;
+}
+
 export interface FunnelReport {
   range: AnalyticsRange;
   country: string | null;

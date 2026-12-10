@@ -105,13 +105,34 @@ export function PersonalisedGoodsNote() {
   );
 }
 
-/** "Clicking “Buy now” takes you to secure payment…" plus the terms link. */
-export function BindingOrderNote({ button }: { button: string }) {
+/**
+ * The § 356(5) consent, restated next to the pay button of the in-app pay step
+ * (the hosted page shows the same words as Stripe's `custom_text`).
+ */
+export function DigitalWaiverGivenNote() {
+  const { t } = useLegalT();
+  return <p className="text-xs leading-relaxed text-ink-600">{t("checkout.legal.digitalWaiverGiven")}</p>;
+}
+
+/**
+ * "Clicking “Buy now” takes you to secure payment…" plus the terms link.
+ * `inApp`: the button sits in our own pay step and charges directly, so the
+ * note says it places the order rather than leading to payment.
+ */
+export function BindingOrderNote({
+  button,
+  inApp = false,
+  className = "text-sm leading-relaxed text-ink-500",
+}: {
+  button: string;
+  inApp?: boolean;
+  className?: string;
+}) {
   const { t } = useLegalT();
   const { terms } = useLegalDocLinks();
   return (
-    <p className="text-sm leading-relaxed text-ink-500">
-      {t("checkout.legal.bindingOrderNote", { button })}
+    <p className={className}>
+      {t(inApp ? "checkout.legal.inAppBindingNote" : "checkout.legal.bindingOrderNote", { button })}
       {terms && (
         <>
           {" "}
