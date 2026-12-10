@@ -209,7 +209,9 @@ async function planOnce(fixture: Fixture, run: number): Promise<PlanResult> {
     );
     return { fixture: fixture.name, run, ok: true, seconds: (Date.now() - startedAt) / 1000, calls: ctx.calls, callLog: ctx.log, doc };
   } catch (error) {
-    return { fixture: fixture.name, run, ok: false, error: error instanceof Error ? error.message : String(error), seconds: (Date.now() - startedAt) / 1000, calls: ctx.calls, callLog: ctx.log };
+    const details = (error as { details?: unknown })?.details;
+    const message = error instanceof Error ? error.message : String(error);
+    return { fixture: fixture.name, run, ok: false, error: details ? `${message}: ${String(details).slice(0, 600)}` : message, seconds: (Date.now() - startedAt) / 1000, calls: ctx.calls, callLog: ctx.log };
   }
 }
 

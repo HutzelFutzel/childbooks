@@ -1,6 +1,6 @@
 {
- "at": "2026-12-10T15:32:52.688Z",
- "label": "baseline-openai",
+ "at": "2026-12-10T15:39:08.703Z",
+ "label": "baseline-rescored",
  "plan": {
   "provider": "openai",
   "model": "gpt-6-sol",
@@ -199,5 +199,6 @@
    },
    "judged": 2
   }
- }
+ },
+ "note": "Code checks re-scored with the image-prompt check counting the printed words; judge scores from the original baseline run."
 }

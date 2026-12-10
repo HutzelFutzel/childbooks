@@ -13,7 +13,9 @@ import {
   generateScreenplay,
   matchAnchorNames,
   pagePlanInput,
+  screenplaySchema,
 } from "../books-frontend/src/core/pipeline/screenplay";
+import { toOpenAISchema } from "../books-frontend/src/core/providers/openai/schema";
 import {
   anchorsNamedOnPage,
   completeScreenplayCast,
@@ -893,6 +895,12 @@ async function runWithTies(
   check(added.hints?.[0]?.anchorId === TEDDY.id, "A clue for someone still on the page is lost.");
   const dropped = withCastListing(page, [MOM.id]);
   check(!dropped.hints && dropped.offstageIds?.join() === MIA.id, "A clue outlives the person it shows.");
+}
+
+{
+  // One optional field anywhere turns strict structured output off for the whole plan,
+  // and an unstrict answer comes back in the wrong shape now and then.
+  check(toOpenAISchema(screenplaySchema)?.strict === true, "The plan's schema is not strict on OpenAI: a field is optional instead of nullable.");
 }
 
 console.log(`Screenplay invariants passed (${passed} checks).`);

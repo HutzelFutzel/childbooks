@@ -52,10 +52,13 @@ const spreadSchema = z.object({
   wardrobe: z.array(z.object({ anchor: z.string(), outfit: z.string() })),
   wordless: z.boolean(),
   anchors: z.array(z.string()),
-  /** Named by the page's words but not in its picture. Prompt overrides saved before it may not ask for it. */
-  offstage: z.array(z.string()).nullish(),
+  // Required but nullable, never optional: one optional field anywhere turns
+  // OpenAI's strict structured output off for the whole plan, and the answer's
+  // shape is then no longer guaranteed.
+  /** Named by the page's words but not in its picture. */
+  offstage: z.array(z.string()).nullable(),
   /** In the picture only in part (a tail under the blanket). */
-  hints: z.array(z.object({ anchor: z.string(), hint: z.string() })).nullish(),
+  hints: z.array(z.object({ anchor: z.string(), hint: z.string() })).nullable(),
 });
 
 const coverSchema = z.object({
@@ -65,14 +68,15 @@ const coverSchema = z.object({
   anchors: z.array(z.string()),
 });
 
-const screenplaySchema = z.object({
+/** Exported for the check that it stays strict on OpenAI (scripts/screenplay-invariants.ts). */
+export const screenplaySchema = z.object({
   notes: z.string(),
   frontCover: coverSchema,
   backCover: coverSchema,
   spineText: z.string(),
   spreads: z.array(spreadSchema),
-  /** Recurring things the story has that the ANCHORS list does not. Old prompt overrides may omit it. */
-  unlisted: z.array(z.string()).nullish(),
+  /** Recurring things the story has that the ANCHORS list does not. Nullable, not optional: see `offstage`. */
+  unlisted: z.array(z.string()).nullable(),
 });
 
 /** The most unlisted things kept; a plan that finds more than this is not reading the list. */
