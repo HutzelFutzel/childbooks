@@ -237,6 +237,7 @@ type CheckoutReplyJson = {
 export async function startOrderCheckout(
   input: CheckoutInput & { variant?: VariantSelection },
 ): Promise<CheckoutStart & { paymentId: string }> {
+  await pendingCancel;
   const {
     draft,
     pageCount,
@@ -380,6 +381,7 @@ export async function startReorderCheckout(
   paymentId: string,
   copies?: number,
 ): Promise<CheckoutStart & { paymentId: string }> {
+  await pendingCancel;
   const res = await backendFetch("/checkout/reorder", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -457,6 +459,7 @@ export async function startEbookCheckout(input: {
   /** § 356(5) BGB consent to immediate delivery, when the buyer gave it. */
   digitalWaiver?: DigitalWaiverInput;
 }): Promise<(CheckoutStart & { paymentId: string; granted?: undefined }) | { granted: true }> {
+  await pendingCancel;
   const res = await backendFetch("/checkout/ebook", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -492,8 +495,37 @@ export interface SubscriptionCheckoutInput {
   couponCode?: string;
 }
 
+/**
+ * The buyer closed an in-app payment step: end its Checkout Session so the next
+ * attempt starts at once and any reserved coupon is handed back. Best effort;
+ * an unused session also expires on its own.
+ */
+export function cancelInAppCheckout(payment: Pick<InAppPayment, "clientSecret">): Promise<void> {
+  const sessionId = payment.clientSecret.split("_secret_")[0];
+  if (!sessionId.startsWith("cs_")) return Promise.resolve();
+  const done = endSession(sessionId);
+  // A new checkout started right after waits for this, so it isn't refused as a repeat.
+  pendingCancel = Promise.all([pendingCancel, done]).then(() => undefined);
+  return done;
+}
+
+let pendingCancel: Promise<void> = Promise.resolve();
+
+async function endSession(sessionId: string): Promise<void> {
+  try {
+    await backendFetch("/checkout/cancel", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sessionId }),
+    });
+  } catch {
+    // The session lapses by itself; nothing for the buyer to do.
+  }
+}
+
 /** Start a subscription checkout for a configured plan (or a raw Stripe price). */
 export async function startSubscriptionCheckout(input: SubscriptionCheckoutInput): Promise<CheckoutStart> {
+  await pendingCancel;
   const res = await backendFetch("/checkout/subscription", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -514,6 +546,7 @@ export async function buySparkPack(
   /** The price quote the buyer was shown (see {@link fetchPackQuote}); `couponCode` is the code it applied. */
   priceQuoteId?: string,
 ): Promise<CheckoutStart & { paymentId: string; quoteExpiresAt?: number }> {
+  await pendingCancel;
   const res = await backendFetch("/checkout/sparks-pack", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -569,6 +602,7 @@ export async function buySparkGift(input: {
   /** The price quote the buyer was shown, when they were shown one. */
   quoteId?: string;
 }): Promise<CheckoutStart & { paymentId: string }> {
+  await pendingCancel;
   const res = await backendFetch("/checkout/sparks-gift", {
     method: "POST",
     headers: { "Content-Type": "application/json" },

@@ -11,7 +11,7 @@
  * inline as its third section.
  */
 import { create } from "zustand";
-import type { CheckoutStart, InAppPayment } from "../../../platform/payments";
+import { cancelInAppCheckout, type CheckoutStart, type InAppPayment } from "../../../platform/payments";
 
 export type PaymentRecapKind = "order" | "ebook" | "sparks" | "gift" | "subscription";
 
@@ -32,10 +32,20 @@ interface PaymentSheetState {
   close: () => void;
 }
 
-export const usePaymentSheet = create<PaymentSheetState>((set) => ({
+export const usePaymentSheet = create<PaymentSheetState>((set, get) => ({
   open: null,
-  show: (payment, recap) => set({ open: { payment, recap } }),
-  close: () => set({ open: null }),
+  show: (payment, recap) => {
+    const previous = get().open;
+    if (previous && previous.payment.clientSecret !== payment.clientSecret) void cancelInAppCheckout(previous.payment);
+    set({ open: { payment, recap } });
+  },
+  // Closing is cancelling: the session is ended so buying again works at once
+  // (a successful payment never closes the sheet: it leaves for the return URL).
+  close: () => {
+    const current = get().open;
+    set({ open: null });
+    if (current) void cancelInAppCheckout(current.payment);
+  },
 }));
 
 /**

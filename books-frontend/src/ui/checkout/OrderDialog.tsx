@@ -132,7 +132,7 @@ import {
 import { LazyPaymentPanel } from "./payment/LazyPaymentPanel";
 import { prefersReducedMotion } from "../lib/gsap";
 import type { StripeCheckoutContact } from "@stripe/stripe-js";
-import type { InAppPayment } from "../../platform/payments";
+import { cancelInAppCheckout, type InAppPayment } from "../../platform/payments";
 
 type Phase = "form" | "rendering" | "submitting";
 
@@ -1556,6 +1556,14 @@ export function OrderCheckout({
   useEffect(() => {
     if (payStep && (payStep.signature !== orderSignature || !inAppFlow)) setPayStep(null);
   }, [payStep, orderSignature, inAppFlow]);
+  // A pay step that closes (back, an edit, a newer one, leaving the dialog)
+  // ends its session, so continuing again isn't refused as a double click.
+  // Paying never runs this: success leaves the page for the return URL.
+  useEffect(() => {
+    if (!payStep) return;
+    const payment = payStep.payment;
+    return () => void cancelInAppCheckout(payment);
+  }, [payStep]);
   const deliveryContact: StripeCheckoutContact = {
     name: name.trim() || null,
     address: {

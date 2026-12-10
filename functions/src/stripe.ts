@@ -3345,6 +3345,48 @@ export function registerStripeUserRoutes(app: Express): void {
   // after Stripe confirms payment. Price is server-authoritative. Also
   // doubles as the free "update my ebook" path for an owner whose design has
   // changed since their copy was rendered (see `ownedSameVersion` below).
+  // The buyer closed the in-app payment step. End that session now: a new
+  // attempt would otherwise be refused as a double click for the claim window,
+  // and a reserved coupon would only come back when the session expires. Same
+  // clean-up as `checkout.session.expired`, which still follows and is a no-op.
+  app.post("/checkout/cancel", json, async (req: AuthedRequest, res: Response) => {
+    const uid = req.uid;
+    const sessionId = String((req.body as { sessionId?: unknown } | undefined)?.sessionId ?? "");
+    if (!uid || !/^cs_(test|live)_[A-Za-z0-9]+$/.test(sessionId)) {
+      clientError(res, "Missing checkout.");
+      return;
+    }
+    try {
+      let session = await getStripe().checkout.sessions.retrieve(sessionId);
+      if (session.metadata?.uid !== uid) {
+        res.status(404).json({ error: { message: "Checkout not found." } });
+        return;
+      }
+      if (session.status === "open") {
+        try {
+          session = await getStripe().checkout.sessions.expire(sessionId);
+        } catch {
+          // Paid in the same moment (a wallet sheet confirming as it closed).
+          session = await getStripe().checkout.sessions.retrieve(sessionId);
+        }
+      }
+      if (session.status === "complete") {
+        res.json({ ok: true, paid: true });
+        return;
+      }
+      const paymentId = (session.metadata?.paymentId as string) || session.client_reference_id || "";
+      const discountRef = (session.metadata?.discountRef as string) || "";
+      if (paymentId) await releaseCoupons(paymentId, "buyer closed the payment step");
+      else if (discountRef) await releaseCoupons(discountRef, "buyer closed the payment step");
+      const quoteId =
+        (session.metadata?.quoteId as string) || (paymentId ? (await getPaymentQuote(paymentId))?.id : "") || "";
+      if (quoteId) await unclaimQuote(quoteId);
+      res.json({ ok: true, paid: false });
+    } catch (err) {
+      res.status(500).json({ error: { message: err instanceof Error ? err.message : "Could not cancel the checkout." } });
+    }
+  });
+
   app.post("/checkout/ebook", json, async (req: AuthedRequest, res: Response) => {
     try {
       if (!stripeConfigured()) {
