@@ -120,6 +120,16 @@ export const FIXTURES: StoryFixture[] = [
     expect: { mention: ["Sam", "Gertrude"], forbid: ["baby", "shout", "yell"] },
   },
   {
+    name: "house-rules",
+    about: "A parent's own rules for 3y: Mama not Mommy, no princesses, no moral at the end. Code checks the words, the judge the tone.",
+    config: { ageRangeId: "3y", readingModeId: "read-aloud", contentLocale: "en-US" },
+    brief: guided(["Lina"], {
+      themeId: "bedtime",
+      details: { rules: { text: "Mama, not Mommy\nno princesses\nno moral at the end" } },
+    }),
+    expect: { mention: ["Lina", "Mama"], forbid: ["mommy", "princess"] },
+  },
+  {
     name: "german-bedtime",
     about: "A German bedtime story for a 3-year-old with a refrain: native German sound, not translated English.",
     config: { ageRangeId: "3y", contentLocale: "de-DE" },

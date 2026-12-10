@@ -18,6 +18,7 @@ import { storyTargetWords } from "../../books-frontend/src/core/story/storyLengt
 import { wordCount } from "../../books-frontend/src/core/story/brief";
 import type { StoryStructureRules } from "../../books-frontend/src/core/config/storyCraftCatalog";
 import type { BookConfig, StoryBrief } from "../../books-frontend/src/core/types";
+import { houseRuleMisses, lintWordCraft, parseHouseRules } from "../../books-frontend/src/core/story/wordCraft";
 import type { StoryExpectations } from "./fixtures";
 
 type Lang = "en" | "de" | "other";
@@ -27,42 +28,6 @@ export function langOf(locale: string | undefined): Lang {
   return l.startsWith("en") ? "en" : l.startsWith("de") ? "de" : "other";
 }
 
-/**
- * Stock phrases of machine-written children's stories. Each one is fine once
- * in a while in a human book; a story full of them reads like every other.
- * Matched as lowercase substrings, so a stem catches its forms.
- */
-const STOCK: Record<Exclude<Lang, "other">, string[]> = {
-  en: [
-    "learned that", "learned a valuable", "realized that", "the most important thing",
-    "and from that day on", "from that day forward", "from then on",
-    "best day ever", "happily ever after", "once upon a time",
-    "heart swelled", "hearts full", "filled with joy", "full of joy", "beamed with pride",
-    "giggled", "giggling", "twinkle", "sparkl", "shimmer", "magical",
-    "eyes widened", "eyes sparkled", "a big smile", "with a smile", "grinned from ear to ear",
-    "couldn't help but", "let out a", "a warm glow", "warm and cozy", "snuggled",
-    "whispered softly", "gently", "suddenly", "little did",
-    "together, they", "friendship is", "true friends", "the power of",
-    "at the end of the day", "it was time to", "with all their might", "with all her might", "with all his might",
-    "felt a flutter", "tummy", "brave little",
-  ],
-  de: [
-    "lernte, dass", "hatte gelernt", "das wichtigste ist", "von diesem tag an", "von da an",
-    "der schönste tag", "es war einmal", "und wenn sie nicht gestorben",
-    "das herz ging", "überglücklich", "strahlte über das ganze gesicht", "voller freude",
-    "kicherte", "glitzer", "funkel", "magisch", "zauberhaft",
-    "plötzlich", "auf einmal", "sanft", "kuschelig", "mit aller kraft",
-    "freundschaft ist", "echte freunde", "gemeinsam schafften", "zusammen schafften",
-    "kleine held", "mutige kleine",
-  ],
-};
-
-/** Words that usually take space without adding meaning. */
-const FILLER: Record<Exclude<Lang, "other">, string[]> = {
-  en: ["very", "really", "just", "quite", "so much", "began to", "started to", "a little bit", "kind of", "sort of"],
-  de: ["sehr", "wirklich", "ganz", "eigentlich", "irgendwie", "fing an zu", "begann zu", "ein bisschen"],
-};
-
 /** "-ly" words that are not manner adverbs. */
 const NOT_ADVERBS = new Set([
   "only", "family", "fly", "holy", "lily", "silly", "jelly", "belly", "early", "lonely", "lovely", "ugly", "friendly",
@@ -71,28 +36,7 @@ const NOT_ADVERBS = new Set([
   "elderly", "costly", "rally", "tally", "gully", "fully",
 ]);
 
-/** The ending spelling out the lesson instead of letting the story carry it. */
-const MORAL: Record<Exclude<Lang, "other">, RegExp> = {
-  en: /\b(learn(ed|t)|lesson|realiz(ed|es)|understood that|important (thing|to)|the (real|true) (treasure|magic|gift))\b/i,
-  de: /\b(gelernt|lernte|lektion|verstand(en)?,? dass|wichtig(ste)? (ist|war)|der wahre schatz)\b/i,
-};
-
 const tokens = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}']+/gu) ?? [];
-
-function count(text: string, phrases: string[]): { total: number; hits: Record<string, number> } {
-  const lower = text.toLowerCase();
-  const hits: Record<string, number> = {};
-  let total = 0;
-  for (const phrase of phrases) {
-    let at = lower.indexOf(phrase);
-    while (at >= 0) {
-      hits[phrase] = (hits[phrase] ?? 0) + 1;
-      total++;
-      at = lower.indexOf(phrase, at + phrase.length);
-    }
-  }
-  return { total, hits };
-}
 
 /** Moving-average type–token ratio over 50-word windows: vocabulary variety, independent of length. */
 function mattr(words: string[], window = 50): number {
@@ -133,6 +77,8 @@ export interface StoryMetrics {
   verseShaped: boolean;
   stock: { per100: number; hits: Record<string, number> };
   filler: { per100: number };
+  /** Words the parent's own rules forbid that are still in the story. */
+  ruleMisses: string[];
   /** English only; null elsewhere. */
   lyAdverbsPer100: number | null;
   moralEnding: boolean;
@@ -157,10 +103,8 @@ export function measureStory(input: {
   const total = wordCount(story);
   const issues = inspectDraft(story, brief, structure, config.contentLocale);
   const lower = story.toLowerCase();
-  const paragraphs = story.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
-  const ending = paragraphs.slice(-1).join(" ");
-  const stock = lang === "other" ? { total: 0, hits: {} } : count(story, STOCK[lang]);
-  const filler = lang === "other" ? { total: 0, hits: {} } : count(` ${story} `.replace(/[^\p{L}\p{N}' ]+/gu, " "), FILLER[lang].map((f) => ` ${f} `));
+  const craft = lintWordCraft(story, config.contentLocale);
+  const ruleMisses = houseRuleMisses(story, parseHouseRules(brief.details?.rules?.text), config.contentLocale);
   const ly = lang === "en" ? words.filter((w) => w.length > 4 && w.endsWith("ly") && !NOT_ADVERBS.has(w)).length : null;
   return {
     words: total,
@@ -182,10 +126,11 @@ export function measureStory(input: {
     forbiddenFound: (expect.forbid ?? []).filter((w) => lower.includes(w.toLowerCase())),
     verseAsked: Boolean(expect.verse),
     verseShaped: verseShaped(story),
-    stock: { per100: (stock.total / n) * 100, hits: stock.hits },
-    filler: { per100: (filler.total / n) * 100 },
+    stock: { per100: (craft.stockCount / n) * 100, hits: craft.stock },
+    filler: { per100: (craft.fillerCount / n) * 100 },
+    ruleMisses: ruleMisses.map((m) => m.word),
     lyAdverbsPer100: ly === null ? null : (ly / n) * 100,
-    moralEnding: lang === "other" ? false : MORAL[lang].test(ending),
+    moralEnding: craft.moralEnding,
     vocabularyVariety: mattr(words),
   };
 }

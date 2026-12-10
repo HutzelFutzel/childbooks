@@ -1081,6 +1081,8 @@
       "polish_shorter": "Die Geschichte wird für dieses Alter gekürzt",
       "polish_names": "Damit alle in der Geschichte vorkommen",
       "polish_sentences": "Ein paar Sätze werden leichter zum Vorlesen",
+      "polish_rules": "Deine Regeln werden eingehalten",
+      "polish_review": "Jede Zeile wird aufs Alter geprüft",
       "stopWriting": "Stopp",
       "polishingStatus": "Deine Geschichte wird verfeinert … du kannst sie bearbeiten, sobald sie fertig ist",
       "headRevising": "Der Guide arbeitet daran",
@@ -1480,7 +1482,8 @@
         "time": "Wann",
         "learning": "Nebenbei lernen",
         "voice": "Wer erzählt",
-        "length": "Länge"
+        "length": "Länge",
+        "rules": "Deine Regeln"
       },
       "options": {
         "moment": {

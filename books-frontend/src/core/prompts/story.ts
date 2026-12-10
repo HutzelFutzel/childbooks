@@ -14,7 +14,8 @@ import { optionGuidance, optionsGuidance, resolveStoryCraft, type StoryCraftConf
 import { getBookLanguage } from "../config/bookLanguages";
 import { castHasDetails, castPromptLines, heroesLine } from "../story/brief";
 import { sourceTextForPrompt } from "../story/sourceText";
-import { detailPromptLines, type StoryDetailId } from "../guide/storyDetails";
+import { detailPromptLines, houseRulesBlock, type StoryDetailId } from "../guide/storyDetails";
+import { stockPhrasesFor } from "../story/wordCraft";
 import {
   resolveAudienceProfile,
   resolveAvoidList,
@@ -83,6 +84,22 @@ function protagonistSentence(craft: AgeBandStoryCraft): string {
     .replace(/\{\{\s*max\s*\}\}/g, String(craft.protagonist.maxAge));
 }
 
+/** The parent's house rules for a book, fenced for a prompt; "" when there are none. */
+export function houseRulesFor(brief: StoryBrief | null | undefined): string {
+  return houseRulesBlock(brief?.details?.rules?.text ?? "");
+}
+
+/** Device ids that set a story in verse, across every band's catalog. */
+const VERSE_DEVICE_IDS = new Set(["rhyme", "rhythmic-rhyme", "controlled-rhyme", "lullaby-rhythm"]);
+const VERSE_WORDS = /\b(rhym\w*|verse|poem|reim\w*|vers|gedicht)\b/iu;
+
+/** The brief asks for a story in verse: a rhyme device, or rhyme in the parent's own words for how it is told. */
+export function wantsVerse(brief: StoryBrief | null | undefined): boolean {
+  if (!brief) return false;
+  const ids = brief.deviceIds && brief.deviceIds.length > 0 ? brief.deviceIds : brief.deviceId ? [brief.deviceId] : [];
+  return ids.some((id) => VERSE_DEVICE_IDS.has(id)) || VERSE_WORDS.test(brief.customDevice ?? "");
+}
+
 export interface StoryPromptParts {
   system: string;
   user: string;
@@ -134,6 +151,7 @@ export function buildStoryDraftPrompt(
   const key = brief.mode === "co-write" ? "storyDraft/coWrite" : "storyDraft/guided";
   const briefDetails = detailPromptLines(brief, craft, TEMPLATE_DETAILS[key] ?? []);
   const sourceText = sourceTextForPrompt(brief);
+  const stockPhrases = stockPhrasesFor(config.contentLocale).join("; ");
   const { system, user } = renderTextPrompt(resolvePromptsConfig(ctx), key, {
     vars: {
       age: ageBandLabel(config.ageRangeId),
@@ -161,6 +179,7 @@ export function buildStoryDraftPrompt(
       safetyNote: craft.safety.note,
       repairInstruction: repairInstruction ?? "",
       briefDetails,
+      stockPhrases,
     },
     flags: {
       hasTheme: Boolean(themeGuidance),
@@ -175,6 +194,8 @@ export function buildStoryDraftPrompt(
       hasSourceText: Boolean(sourceText),
       isRepair: Boolean(repairInstruction),
       plotRequired: profile.structure.plotRequired,
+      hasStockPhrases: Boolean(stockPhrases),
+      hasVerse: wantsVerse(brief),
     },
   });
 
@@ -274,8 +295,10 @@ export function buildStoryTranslatePrompt(
       safetyList: baseCraft.safety.avoid.join("; "),
       safetyNote: baseCraft.safety.note,
       repairInstruction: repairInstruction ?? "",
+      houseRules: houseRulesFor(brief),
     },
     flags: {
+      hasRules: Boolean(houseRulesFor(brief)),
       hasLength: Boolean(brief) && brief?.mode !== "own",
       hasSentenceLimit: baseCraft.structure.maxSentenceWords > 0,
       hasTitle: Boolean(title?.trim()),
@@ -321,10 +344,12 @@ export function buildStoryRevisionPrompt(
       instruction: instruction.trim(),
       selectedPassage: selection?.text ?? "",
       currentStory: story,
+      houseRules: houseRulesFor(brief),
     },
     flags: {
       hasDevice: Boolean(deviceGuidance),
       hasSelection: Boolean(selection),
+      hasRules: Boolean(houseRulesFor(brief)),
     },
   });
 
@@ -333,18 +358,58 @@ export function buildStoryRevisionPrompt(
 
 /** One complete revised manuscript. Used when the change is the whole story's voice or shape. */
 export function buildStoryRewritePrompt(
-  config: Pick<BookConfig, "ageRangeId" | "contentLocale">,
+  config: Pick<BookConfig, "ageRangeId" | "readingModeId" | "contentLocale" | "storyBrief">,
   story: string,
   instruction: string,
   ctx?: PromptContext | null,
 ): { system: string; user: string } {
   const language = getBookLanguage(config.contentLocale);
+  const craft = resolveStoryCraftFor(config.ageRangeId, ctx);
+  const brief = config.storyBrief;
+  const effectiveDeviceIds = brief?.deviceIds && brief.deviceIds.length > 0 ? brief.deviceIds : brief?.deviceId ?? undefined;
+  const deviceGuidance = brief ? optionsGuidance(craft.devices, effectiveDeviceIds, brief.customDevice) : "";
+  const houseRules = houseRulesFor(brief);
   return renderTextPrompt(resolvePromptsConfig(ctx), "storyEdit/rewrite", {
     vars: {
       age: ageBandLabel(config.ageRangeId),
+      ageGuidance: resolveAgeLlmGuidance(config.ageRangeId, config.readingModeId, ctx),
       languageInstruction: language.promptInstruction,
+      deviceGuidance,
+      houseRules,
       instruction: instruction.trim(),
       currentStory: story,
     },
+    flags: { hasDevice: Boolean(deviceGuidance), hasRules: Boolean(houseRules) },
+  });
+}
+
+/**
+ * The review of a freshly written draft: the age band's evaluation overlay and
+ * rubric, its never-include list, and everything the parent asked for, exactly
+ * as the writer was told it (the draft prompt's user part).
+ */
+export function buildStoryReviewPrompt(
+  config: Pick<BookConfig, "ageRangeId" | "readingModeId" | "contentLocale">,
+  brief: StoryBrief,
+  story: string,
+  ctx?: PromptContext | null,
+): { system: string; user: string } {
+  const draft = buildStoryDraftPrompt(config, brief, ctx);
+  const overlays = resolveAudienceOverlays(config.ageRangeId, config.readingModeId, ctx);
+  const rubric = evaluationRubric(draft.profile);
+  const houseRules = houseRulesFor(brief);
+  return renderTextPrompt(resolvePromptsConfig(ctx), "storyReview/draft", {
+    vars: {
+      age: draft.profile.label,
+      ageGuidance: overlays.evaluation || overlays.story,
+      dimensionRubric: rubric.instruction,
+      languageName: getBookLanguage(config.contentLocale).englishName,
+      safetyList: draft.craft.safety.avoid.join("; "),
+      maxSentenceWords: String(draft.craft.structure.maxSentenceWords || "no fixed"),
+      houseRules,
+      briefDetails: draft.user,
+      story,
+    },
+    flags: { hasRubric: rubric.ids.length > 0, hasRules: Boolean(houseRules), hasDetails: true },
   });
 }

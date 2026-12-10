@@ -38,6 +38,7 @@ import {
   resolveBoundImageModel,
   resolveDecisionModel,
   resolveTextModel,
+  textActionEnabled,
   type ModelConfig,
   type TextCallParams,
 } from "../config/modelConfig";
@@ -213,6 +214,8 @@ export function planModelProbes(
   const plans = new Map<string, ProbePlan>();
 
   for (const action of ALL_TEXT_ACTION_IDS) {
+    // A switched-off step makes no calls, so there is nothing to check.
+    if (!textActionEnabled(config, action)) continue;
     const sel = resolveTextModel(config, action);
     if (!sel) continue;
     const params = sel.params ?? {};

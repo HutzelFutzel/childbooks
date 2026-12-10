@@ -275,9 +275,10 @@ function checkReveal(): void {
 
 /** The polish: why it is said, what stays on screen, and what the reader is handed at the end. */
 function checkPolish(): void {
-  const issues = { repairInstruction: "x", wordMiss: 0, missingNames: [], missingMentioned: [], longSentences: 0, longestSentenceWords: 0 };
+  const issues = { repairInstruction: "x", wordMiss: 0, missingNames: [], missingMentioned: [], ruleMisses: [], longSentences: 0, longestSentenceWords: 0 };
   const words = (n: number) => Array.from({ length: n }, () => "word").join(" ");
   check(polishReason({ ...issues, wordMiss: 40, missingNames: ["Mia"] }, words(10), 300) === "names", "A missing name was not the reason given first.");
+  check(polishReason({ ...issues, wordMiss: 40, ruleMisses: [{ word: "Mommy", use: "Mama" }] }, words(10), 300) === "rules", "A broken parent's rule was not given before the length.");
   check(polishReason({ ...issues, wordMiss: 40 }, words(10), 300) === "longer", "A thin draft was not said to be getting longer.");
   check(polishReason({ ...issues, wordMiss: 40 }, words(400), 300) === "shorter", "A long draft was not said to be getting shorter.");
   check(polishReason({ ...issues, longSentences: 3 }, words(200), 300) === "sentences", "Long sentences were not the reason given.");

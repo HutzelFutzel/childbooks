@@ -1081,6 +1081,8 @@
       "polish_shorter": "Trimming the story to fit this age",
       "polish_names": "Making sure everyone is in the story",
       "polish_sentences": "Making a few sentences easier to read aloud",
+      "polish_rules": "Keeping to your rules",
+      "polish_review": "Checking every line is right for this age",
       "stopWriting": "Stop",
       "polishingStatus": "Polishing your story… you can edit it as soon as it's done",
       "headRevising": "The guide is working on it",
@@ -1480,7 +1482,8 @@
         "time": "When",
         "learning": "Learn along",
         "voice": "Who tells it",
-        "length": "Length"
+        "length": "Length",
+        "rules": "Your rules"
       },
       "options": {
         "moment": {

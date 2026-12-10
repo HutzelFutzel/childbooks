@@ -69,7 +69,15 @@ import {
   type StoryDetailId,
 } from "../books-frontend/src/core/guide/storyDetails";
 import { storyMoments } from "../books-frontend/src/core/guide/hardcover";
-import { buildStoryDraftPrompt, buildStoryRevisionPrompt } from "../books-frontend/src/core/prompts/story";
+import {
+  buildStoryDraftPrompt,
+  buildStoryReviewPrompt,
+  buildStoryRevisionPrompt,
+  buildStoryRewritePrompt,
+  wantsVerse,
+} from "../books-frontend/src/core/prompts/story";
+import { houseRuleMisses, lintWordCraft, parseHouseRules } from "../books-frontend/src/core/story/wordCraft";
+import { inspectDraft } from "../books-frontend/src/core/pipeline/storyValidate";
 import { parseStoryBeats, serializeStoryBeats } from "../books-frontend/src/core/story/beats";
 import { restoreModelLineBreaks } from "../books-frontend/src/core/story/lineBreaks";
 import { storyTargetWords, thinStoryFloor } from "../books-frontend/src/core/story/storyLength";
@@ -723,6 +731,55 @@ function sampleFor(id: StoryDetailId, project: Project): DetailPatch {
   );
   check(preferredVariant(english, { current: "en-CA", likely: "en-GB", status: none }).id === "en-CA", "The book's own region was not the one shown as chosen.");
   notes.push(`Languages: ${BOOK_LANGUAGES.length} languages in ${groups.length} groups; search by own name, English name and region; regions open on saved, then likely`);
+}
+
+// --- The parent's own rules: parsed, checked in code, and handed to every writing step ---
+{
+  const parsed = parseHouseRules("Mama, not Mommy\n- no princesses\nfunny, not scary\nno moral at the end; never say naughty\nsag Oma statt Omi");
+  check(parsed.rules.length === 6, `Rules were not split on lines and ";" (${parsed.rules.length}).`);
+  check(parsed.swaps.some((w) => w.use === "Mama" && w.avoid === "Mommy"), "\"Mama, not Mommy\" was not read as a word swap.");
+  check(parsed.swaps.some((w) => w.use === "Oma" && w.avoid === "Omi"), "\"sag Oma statt Omi\" was not read as a word swap.");
+  check(!parsed.swaps.some((w) => w.use === "funny"), "\"funny, not scary\" (a tone rule) was read as a word swap.");
+  check(parsed.banned.includes("princesses"), `"no princesses" was not read as a banned word (${parsed.banned.join(", ")}).`);
+  check(parsed.banned.includes("naughty"), "\"never say naughty\" did not ban the word.");
+  check(!parsed.banned.some((w) => w.includes("moral")), "\"no moral at the end\" (a tone rule) was read as a banned word.");
+  check(houseRuleMisses("The princes rode by.", parseHouseRules("no princess"), "en-US").length === 0, "A singular ending in -ss was cut to a different word.");
+  check(houseRuleMisses("One princess sang.", parsed, "en-US").length === 1, "\"no princesses\" did not catch a single princess.");
+  check(parseHouseRules(Array.from({ length: 30 }, (_, i) => `rule ${i}`).join("\n")).rules.length === 12, "Rules were not capped.");
+
+  const misses = houseRuleMisses("Mommy kissed the princesses goodnight.", parsed, "en-US").map((m) => m.word);
+  check(misses.includes("Mommy") && misses.includes("princesses"), `A broken swap or a banned plural was not caught (${misses.join(", ")}).`);
+  check(houseRuleMisses("Mama kissed Lina goodnight.", parsed, "en-US").length === 0, "A story keeping the rules was flagged.");
+  check(
+    houseRuleMisses("Just a moment, said Mommy.", parseHouseRules("Mommy, not Mom"), "en-US").length === 0,
+    "\"Mom\" was found inside \"moment\" or \"Mommy\".",
+  );
+  check(houseRuleMisses("Die Prinzessinnen tanzten.", parseHouseRules("keine Prinzessin"), "de-DE").length === 1, "A German plural slipped past a banned word.");
+
+  const brief = { ...createDefaultStoryBrief("guided"), cast: [{ id: "c1", name: "Lina" }], details: { rules: { text: "Mama, not Mommy\nno moral at the end" } } };
+  const rules = { minWords: 10, maxWords: 400, beats: [], maxSentenceWords: 0 } as unknown as Parameters<typeof inspectDraft>[2];
+  const broken = inspectDraft("Lina and Mommy went to the park. They fed the ducks.", brief as never, rules, "en-US");
+  check(broken.ruleMisses.length === 1 && /Mommy/.test(broken.repairInstruction), "A draft breaking a word rule was not sent back naming the word.");
+  const config = { ...createDefaultConfig("en-US"), ageRangeId: "3y", storyBrief: brief as never };
+  const draft = buildStoryDraftPrompt(config, brief as never);
+  check(/Mama, not Mommy/.test(draft.system + draft.user) && /no moral at the end/.test(draft.system + draft.user), "The draft prompt does not carry the parent's rules.");
+  check(/Mama, not Mommy/.test(buildStoryRewritePrompt(config, "A story.", "Make it rhyme.").system), "The whole-story rewrite does not carry the parent's rules.");
+  check(/Mama, not Mommy/.test(buildStoryRevisionPrompt(config, "A story.", "Shorter.").system), "A revision does not carry the parent's rules.");
+  const review = buildStoryReviewPrompt(config, brief as never, "A story.");
+  check(review.system.trim().length > 200 && /Mama, not Mommy/.test(review.system) && /A story\./.test(review.user), "The review prompt is empty or misses the rules or the story.");
+
+  // The rewrite used by "make it rhyme", "simpler", "shorter" has a real prompt.
+  const rewrite = buildStoryRewritePrompt({ ...config, storyBrief: undefined }, "Lina went out.", "Make it rhyme.");
+  check(rewrite.system.trim().length > 200 && /Make it rhyme\./.test(rewrite.user) && /Lina went out\./.test(rewrite.user), "The whole-story rewrite prompt is empty.");
+
+  check(wantsVerse({ ...createDefaultStoryBrief("guided"), deviceIds: ["rhythmic-rhyme"] }), "A rhyme device did not ask for verse.");
+  check(wantsVerse({ ...createDefaultStoryBrief("guided"), customDevice: "in Reimen bitte" }), "\"in Reimen\" in the parent's words did not ask for verse.");
+  check(!wantsVerse({ ...createDefaultStoryBrief("guided"), deviceIds: ["refrain"] }), "A refrain asked for verse.");
+
+  const lint = lintWordCraft("Suddenly her eyes sparkled. She was very happy.\n\nShe learned that friends matter.", "en-US");
+  check(lint.stockCount >= 2 && lint.fillerCount === 1 && lint.moralEnding, `The word-craft lint missed stock, filler or a stated moral (${JSON.stringify(lint)}).`);
+  check(lintWordCraft("Il était une fois.", "fr-FR").stockCount === 0, "The lint guessed at a language it has no list for.");
+  notes.push("Parent's rules: swaps and bans parsed (en, de), tone rules left to the writer, whole-word checks, carried by draft, rewrite, revision and review");
 }
 
 report.push("Story options");

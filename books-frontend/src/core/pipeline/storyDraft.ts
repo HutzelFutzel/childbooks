@@ -20,6 +20,8 @@ import { inspectDraft, issueScore, type DraftIssues } from "./storyValidate";
 import { wordCount } from "../story/brief";
 import { restoreModelLineBreaks } from "../story/lineBreaks";
 import { readPartialFields } from "../story/partialJson";
+import type { ProviderId } from "../config/options";
+import { reviewStoryDraft, type StoryReviewResult } from "./storyReview";
 
 const storyDraftSchema = z.object({
   title: z.string(),
@@ -60,6 +62,20 @@ export interface GenerateStoryDraftInput {
    * result replaces the first only when it is better.
    */
   onProgress?: (progress: StoryDraftProgress) => void;
+  /**
+   * Review the finished draft against the age band and the parent's wishes
+   * before it is returned (`pipeline/storyReview.ts`), on its own model. `run`
+   * wraps the review's calls, so the caller can apply that model's parameters
+   * and attribute its spend. Absent: no review (the step is switched off).
+   */
+  review?: {
+    provider: ProviderId;
+    model: string;
+    creds: ProviderCredentials;
+    run?: <T>(fn: () => Promise<T>) => Promise<T>;
+  };
+  /** What the review found and changed, for logs and the evaluation. */
+  onReview?: (result: StoryReviewResult) => void;
 }
 
 export type StoryDraftProgress =
@@ -67,11 +83,12 @@ export type StoryDraftProgress =
   | { phase: "polishing"; reason: PolishReason };
 
 /** Why a first draft is written once more, in words a reader can be shown. */
-export type PolishReason = "names" | "longer" | "shorter" | "sentences";
+export type PolishReason = "names" | "rules" | "longer" | "shorter" | "sentences" | "review";
 
-/** The reason the reader is told, the one that matters most first: a missing name, then the length, then sentences. */
+/** The reason the reader is told, the one that matters most first: a missing name, the parent's rules, the length, then sentences. */
 export function polishReason(issues: DraftIssues, story: string, maxWords: number): PolishReason {
   if (issues.missingNames.length > 0 || issues.missingMentioned.length > 0) return "names";
+  if (issues.ruleMisses.length > 0) return "rules";
   if (issues.wordMiss > 0) return wordCount(story) > maxWords ? "shorter" : "longer";
   return "sentences";
 }
@@ -87,6 +104,46 @@ export function partialStoryDraft(raw: string): { title: string; story: string }
 
 /** Write a complete story (+ title) from the brief. */
 export async function generateStoryDraft(input: GenerateStoryDraftInput): Promise<StoryDraft> {
+  const drafted = await writeStoryDraft(input);
+  return input.review ? reviewed(input, drafted) : drafted;
+}
+
+/**
+ * The review pass. It never costs the parent their story: a failed or empty
+ * review returns the draft as written, and a review whose fixes break the
+ * draft's own rules (a name, a house rule, the length) is not kept.
+ */
+async function reviewed(input: GenerateStoryDraftInput, draft: StoryDraft): Promise<StoryDraft> {
+  const { brief, config, signal, prompts, onProgress, onReview } = input;
+  const review = input.review!;
+  onProgress?.({ phase: "polishing", reason: "review" });
+  try {
+    const call = () =>
+      reviewStoryDraft({
+        story: draft.story,
+        brief,
+        config,
+        provider: review.provider,
+        model: review.model,
+        creds: review.creds,
+        signal,
+        prompts,
+      });
+    const result = await (review.run ? review.run(call) : call());
+    onReview?.(result);
+    if (result.applied === 0) return draft;
+    const { craft } = buildStoryDraftPrompt(config, brief, prompts);
+    const before = issueScore(inspectDraft(draft.story, brief, craft.structure, config.contentLocale));
+    const after = issueScore(inspectDraft(result.story, brief, craft.structure, config.contentLocale));
+    return after <= before ? { ...draft, story: result.story } : draft;
+  } catch (err) {
+    if (signal?.aborted) throw err;
+    console.warn(`Story review skipped: ${err instanceof Error ? err.message : String(err)}`);
+    return draft;
+  }
+}
+
+async function writeStoryDraft(input: GenerateStoryDraftInput): Promise<StoryDraft> {
   const { brief, config, creds, model, signal, prompts, onProgress } = input;
   const provider = getTextProvider(config.textModel!.provider);
 

@@ -25,6 +25,7 @@ import {
   IMAGE_SPEEDS,
   TEXT_SPEED_LABELS,
   TEXT_SPEEDS,
+  textActionEnabled,
   textFallbackFor,
   textParamsFor,
   type DecisionCallParams,
@@ -53,6 +54,7 @@ import type {
 import {
   DECISION_ACTIONS,
   IMAGE_ACTIONS,
+  OPTIONAL_TEXT_ACTIONS,
   TEXT_ACTIONS,
   type DecisionActionId,
   type ImageActionId,
@@ -64,6 +66,7 @@ import { useSettingsStore } from "../../../state/settingsStore";
 import { Button } from "../../components/Button";
 import { Field, Input } from "../../components/Input";
 import { Select } from "../../components/Select";
+import { Toggle } from "../../components/Toggle";
 import {
   costEquals,
   ModelCostEditor,
@@ -1227,7 +1230,23 @@ export function ModelConfigTab() {
                     className="grid gap-2 border-t border-ink-100 py-2.5 sm:grid-cols-[minmax(0,1fr)_20rem] sm:items-center"
                     title={action.help}
                   >
-                    <span className="text-sm text-ink-700">{action.label}</span>
+                    <span className="flex items-center gap-3 text-sm text-ink-700">
+                      {action.label}
+                      {OPTIONAL_TEXT_ACTIONS.includes(action.id) && (
+                        <Toggle
+                          checked={textActionEnabled(draft, action.id)}
+                          label={`${action.label}: ${textActionEnabled(draft, action.id) ? "on" : "off"}`}
+                          onChange={(on) => {
+                            setDraft((config) => {
+                              const { [action.id]: _was, ...rest } = config.textEnabled ?? {};
+                              const { textEnabled: _old, ...base } = config;
+                              return on ? (Object.keys(rest).length > 0 ? { ...base, textEnabled: rest } : base) : { ...base, textEnabled: { ...rest, [action.id]: false } };
+                            });
+                            setDirty(true);
+                          }}
+                        />
+                      )}
+                    </span>
                     <Select
                       value={valid ? value : ""}
                       options={[

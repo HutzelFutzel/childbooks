@@ -52,6 +52,7 @@ export function createDefaultGuideBriefConfig(): GuideBriefConfig {
       learning: "off",
       voice: "off",
       length: "off",
+      rules: "offer",
     },
   };
 }

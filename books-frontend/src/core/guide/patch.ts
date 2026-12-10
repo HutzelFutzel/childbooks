@@ -1204,6 +1204,11 @@ const WRITERS: { [K in GuideSlotId]?: SlotWriter } = {
         said: "she loves dinosaurs, and it should be for her birthday",
         value: { interests: { add: "dinosaurs" }, moment: { ids: ["birthday"] } },
       },
+      {
+        said: "we always say Mama, never Mommy, and please no moral at the end",
+        value: { rules: { add: "Mama, not Mommy; no moral at the end" } },
+        note: "A standing rule for how the book is written (always / never a word, a tone, no moral) goes in rules, in their words, rules separated by \"; \". A topic to leave out stays in avoid.",
+      },
     ],
   ),
 

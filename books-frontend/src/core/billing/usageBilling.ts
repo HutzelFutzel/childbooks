@@ -1,5 +1,8 @@
 /** Quality-control work that is measured but never charged as another action. */
 export const NON_BILLABLE_GENERATION_STEPS = new Set([
+  // The review of a freshly written story draft is our quality check, not
+  // something the reader asked for (`pipeline/storyReview.ts`).
+  "storyReview",
   "gridCheck",
   "imageRepair",
   "dedupe",

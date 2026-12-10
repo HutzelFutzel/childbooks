@@ -119,9 +119,11 @@ import {
   getGuideConfig,
   getLayoutsConfig,
   getGenerationTuningConfig,
+  getModelConfig,
   loadModelCapabilities,
   loadPromptContext,
 } from "./appConfig";
+import { textActionEnabled } from "../../books-frontend/src/core/config/modelConfig";
 import {
   estimateProfileForAction,
   generationRenderKindOf,
@@ -562,6 +564,20 @@ async function streamStoryDraft(
   }
 }
 
+/**
+ * The model that reviews a fresh draft, or null when the step is switched off
+ * or no model can run it. A missing review never blocks the draft.
+ */
+async function storyReviewModel(): Promise<ModelSelection | null> {
+  const cfg = await getModelConfig();
+  if (!textActionEnabled(cfg, "storyReview")) return null;
+  try {
+    return await resolveText("storyReview");
+  } catch {
+    return null;
+  }
+}
+
 /** Page suggestions a person may ask for in one window. Generous for real use, closed to loops. */
 const PAGE_SCENE_PER_WINDOW = 40;
 const PAGE_SCENE_WINDOW_MS = 10 * 60_000;
@@ -593,7 +609,11 @@ export function registerAiRoutes(app: Express): void {
         });
         return;
       }
-      const [model, prompts] = await Promise.all([resolveText("storyDraft"), loadPromptContext()]);
+      const [model, prompts, review] = await Promise.all([
+        resolveText("storyDraft"),
+        loadPromptContext(),
+        storyReviewModel(),
+      ]);
       const brief = normalizeStoryBriefForCraft(
         parsedBrief,
         resolveStoryCraftFor(project.config.ageRangeId, prompts),
@@ -609,6 +629,17 @@ export function registerAiRoutes(app: Express): void {
             prompts,
             signal,
             ...(onProgress ? { onProgress } : {}),
+            ...(review
+              ? {
+                  review: {
+                    provider: review.provider,
+                    model: review.id,
+                    creds: { apiKey: apiKeyFor(review.provider) },
+                    // Its own model's parameters, and its own step in the cost breakdown.
+                    run: <T,>(fn: () => Promise<T>) => withStep("storyReview", () => withTextParams(review.params, fn)),
+                  },
+                }
+              : {}),
           }),
           model.params,
         );

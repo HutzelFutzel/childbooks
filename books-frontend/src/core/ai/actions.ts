@@ -10,6 +10,7 @@ export type TextActionId =
   | "storyDraft" // generateStoryDraft — write the story (guided / co-write modes)
   | "storyEdit" // reviseStory — surgical author-requested manuscript changes
   | "storyCheck" // checkStoryFit — advisory age-fit read of the author's own text
+  | "storyReview" // reviewStoryDraft — fixes a generated draft's breaches of the age band and the parent's rules
   | "storyAnalysis" // analyzeStory — extract anchors from the story
   | "anchorDescription" // generateAnchorDescription — suggest one anchor's look
   | "screenplay" // generateScreenplay — page-by-page plan + covers
@@ -45,6 +46,7 @@ export interface ActionInfo<Id extends string> {
 export const TEXT_ACTIONS: ActionInfo<TextActionId>[] = [
   { id: "storyDraft", label: "Story draft", modality: "text", help: "Writes the story — either from a name + theme (guided) or from the real cast, occasion and place (co-write)." },
   { id: "storyEdit", label: "Story refinement", modality: "text", help: "Makes a precise requested change while preserving the rest of the manuscript and its voice." },
+  { id: "storyReview", label: "Story review (generated drafts)", modality: "text", help: "Reads every freshly written draft before the family sees it and fixes, line by line, only what breaks the age band, its never-include list, the parent's leave-outs and house rules, or spells out a moral. Adds a few seconds after the draft; the parent watches it as \"Checking every line is right for this age\". A fast model with low reasoning is right here. Optional: switch it off to return drafts unreviewed." },
   { id: "storyCheck", label: "Story age-fit check", modality: "text", help: "Advisory read of a story the author wrote themselves: does it suit the age band they picked?" },
   { id: "storyAnalysis", label: "Story analysis", modality: "text", help: "Extracts only the characters, places and objects that must stay visually consistent." },
   { id: "anchorDescription", label: "Anchor description", modality: "text", help: "Suggests a single character/place/object's visual description." },
@@ -74,6 +76,12 @@ export const IMAGE_ACTIONS: ActionInfo<ImageActionId>[] = [
 ];
 
 export const ALL_TEXT_ACTION_IDS = TEXT_ACTIONS.map((a) => a.id);
+
+/**
+ * Steps an admin may switch off: quality passes the pipeline works without.
+ * Every other text action is the work itself and always runs.
+ */
+export const OPTIONAL_TEXT_ACTIONS: readonly TextActionId[] = ["storyReview"];
 export const ALL_IMAGE_ACTION_IDS = IMAGE_ACTIONS.map((a) => a.id);
 
 /**

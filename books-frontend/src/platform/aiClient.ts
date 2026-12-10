@@ -196,7 +196,7 @@ export interface StoryFitResult {
 }
 
 /** Ask the backend to write the story described by the brief. */
-const POLISH_REASONS: readonly PolishReason[] = ["names", "longer", "shorter", "sentences"];
+const POLISH_REASONS: readonly PolishReason[] = ["names", "rules", "longer", "shorter", "sentences", "review"];
 function isPolishReason(value: unknown): value is PolishReason {
   return POLISH_REASONS.includes(value as PolishReason);
 }

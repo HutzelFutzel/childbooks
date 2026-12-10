@@ -14,9 +14,12 @@
  *   yarn eval:story --rescore <run dir>       score saved stories again, writing nothing
  *   yarn eval:story --compare <summary.json>  print the change against an earlier run
  *   yarn eval:story --label prompt-v2         name the run's folder
+ *   yarn eval:story --no-review               skip the age-fit review after the draft
+ *   yarn eval:story --review-model <id>       an exact review model (default: the storyReview binding's)
  *
  * Stories are written the way the app writes them: `generateStoryDraft` with
- * the shipped prompts and age bands, including its repair pass. Admin prompt
+ * the shipped prompts and age bands, including its repair pass and the
+ * age-fit review (on the writer's provider, so one key is enough). Admin prompt
  * overrides saved in the dashboard are not read, so a run measures the code in
  * this checkout. Keys come from GOOGLE_API_KEY / OPENAI_API_KEY or
  * functions/.env.local (this checkout's, or the main checkout's). Behind an
@@ -78,6 +81,14 @@ const WRITER_PARAMS: TextCallParams = {
   ...(DEFAULT_TEXT_PARAMS.storyDraft ?? {}),
   ...(option("reasoning") ? { reasoning: option("reasoning") as TextCallParams["reasoning"] } : {}),
 };
+const REVIEW = !flag("no-review");
+const reviewBinding = modelConfig.textBindings.storyReview;
+const REVIEW_MODEL =
+  option("review-model") ??
+  (WRITER_PROVIDER === reviewBinding.provider && reviewBinding.model
+    ? reviewBinding.model
+    : modelConfig.slots.text[WRITER_PROVIDER][reviewBinding.speed]);
+const REVIEW_PARAMS: TextCallParams = { ...(DEFAULT_TEXT_PARAMS.storyReview ?? {}) };
 const JUDGE_PROVIDER = (option("judge-provider") ?? (WRITER_PROVIDER === "openai" ? "google" : "openai")) as ProviderId;
 const JUDGE_MODEL = option("judge-model") ?? modelConfig.slots.text[JUDGE_PROVIDER].slow;
 const JUDGE_PARAMS: TextCallParams = { reasoning: "medium" };
@@ -139,6 +150,8 @@ interface StoryResult {
   firstWordsSeconds?: number;
   /** The first draft missed the band's rules and was written again. */
   repaired?: boolean;
+  /** What the age-fit review found, and how many of its fixes landed. */
+  review?: { problems: string[]; applied: number; skipped?: string };
   calls?: number;
   title?: string;
   subtitles?: string[];
@@ -172,7 +185,9 @@ async function writeOnce(fixture: StoryFixture, run: number): Promise<StoryResul
   const startedAt = Date.now();
   let firstWordsAt: number | undefined;
   let repaired = false;
+  let review: StoryResult["review"];
   const ctx: CallContext = { provider: WRITER_PROVIDER, params: WRITER_PARAMS, calls: 0 };
+  const reviewCtx: CallContext = { provider: WRITER_PROVIDER, params: REVIEW_PARAMS, calls: 0 };
   try {
     const draft = await callParams.run(ctx, () =>
       generateStoryDraft({
@@ -180,9 +195,23 @@ async function writeOnce(fixture: StoryFixture, run: number): Promise<StoryResul
         config,
         creds: { apiKey: apiKey(WRITER_PROVIDER) },
         model: WRITER_MODEL,
+        ...(REVIEW
+          ? {
+              review: {
+                provider: WRITER_PROVIDER,
+                model: REVIEW_MODEL,
+                creds: { apiKey: apiKey(WRITER_PROVIDER) },
+                run: <T,>(fn: () => Promise<T>) => callParams.run(reviewCtx, fn),
+              },
+              onReview: (result: { problems: string[]; applied: number; skipped?: string }) => {
+                review = { problems: result.problems, applied: result.applied, ...(result.skipped ? { skipped: result.skipped } : {}) };
+              },
+            }
+          : {}),
         onProgress: (progress) => {
-          if (progress.phase === "polishing") repaired = true;
-          else if (firstWordsAt === undefined && progress.story.trim()) firstWordsAt = Date.now();
+          if (progress.phase === "polishing") {
+            if (progress.reason !== "review") repaired = true;
+          } else if (firstWordsAt === undefined && progress.story.trim()) firstWordsAt = Date.now();
         },
       }),
     );
@@ -193,7 +222,8 @@ async function writeOnce(fixture: StoryFixture, run: number): Promise<StoryResul
       seconds: (Date.now() - startedAt) / 1000,
       ...(firstWordsAt !== undefined ? { firstWordsSeconds: (firstWordsAt - startedAt) / 1000 } : {}),
       repaired,
-      calls: ctx.calls,
+      ...(review ? { review } : {}),
+      calls: ctx.calls + reviewCtx.calls,
       title: draft.title,
       subtitles: draft.subtitles,
       story: draft.story,
@@ -207,7 +237,7 @@ async function writeOnce(fixture: StoryFixture, run: number): Promise<StoryResul
       ok: false,
       error: details ? `${message}: ${String(details).slice(0, 600)}` : message,
       seconds: (Date.now() - startedAt) / 1000,
-      calls: ctx.calls,
+      calls: ctx.calls + reviewCtx.calls,
     };
   }
 }
@@ -296,6 +326,9 @@ interface Rates {
   sameBriefOverlap: number | null;
   sharedPhrases: number | null;
   repaired: number | null;
+  ruleMisses: number | null;
+  reviewFound: number | null;
+  reviewApplied: number | null;
   secondsMean: number | null;
   secondsP90: number | null;
   firstWordsMean: number | null;
@@ -346,6 +379,9 @@ function summarise(results: StoryResult[], varieties: VarietyVerdict[], phraseCo
     sameBriefOverlap: mean(overlaps),
     sharedPhrases: phraseCount,
     repaired: share(ok.map((r) => Boolean(r.repaired))),
+    ruleMisses: mean(m.map((x) => x.ruleMisses?.length ?? 0)),
+    reviewFound: mean(ok.flatMap((r) => (r.review ? [r.review.problems.length] : []))),
+    reviewApplied: mean(ok.flatMap((r) => (r.review ? [r.review.applied] : []))),
     secondsMean: mean(ok.map((r) => r.seconds!)),
     secondsP90: p90(ok.map((r) => r.seconds!)),
     firstWordsMean: mean(ok.flatMap((r) => (r.firstWordsSeconds === undefined ? [] : [r.firstWordsSeconds]))),
@@ -371,6 +407,9 @@ const ROWS: { key: keyof Rates; label: string; higher: boolean; kind: Kind }[] =
   { key: "sameBriefOverlap", label: "Wording shared by stories for one brief", higher: false, kind: "pct" },
   { key: "sharedPhrases", label: "Phrases recurring across 3+ briefs", higher: false, kind: "num" },
   { key: "repaired", label: "Drafts written twice (repair pass)", higher: false, kind: "pct" },
+  { key: "ruleMisses", label: "Parent's rule words still present (per story)", higher: false, kind: "num" },
+  { key: "reviewFound", label: "Problems the review found (per story)", higher: false, kind: "num" },
+  { key: "reviewApplied", label: "Review fixes applied (per story)", higher: false, kind: "num" },
   { key: "firstWordsMean", label: "Wait for the first words (mean)", higher: false, kind: "sec" },
   { key: "secondsMean", label: "Wait for the finished draft (mean)", higher: false, kind: "sec" },
   { key: "secondsP90", label: "Wait for the finished draft (90th percentile)", higher: false, kind: "sec" },
@@ -455,12 +494,17 @@ function report(
         m.missingNames.length ? `names missing: ${m.missingNames.join(", ")}` : "",
         m.missingMention.length ? `must-mention missing: ${m.missingMention.join(", ")}` : "",
         m.forbiddenFound.length ? `leave-out present: ${m.forbiddenFound.join(", ")}` : "",
+        m.ruleMisses?.length ? `parent's rules broken: ${m.ruleMisses.join(", ")}` : "",
         m.verseAsked && !m.verseShaped ? "rhyme asked, prose written" : "",
         m.moralEnding ? "moral spelled out at the end" : "",
         Object.keys(m.stock.hits).length ? `stock: ${Object.entries(m.stock.hits).map(([p, n]) => (n > 1 ? `${p} ×${n}` : p)).join(", ")}` : "",
       ].filter(Boolean);
       out.push("");
       out.push(flags.join(". ") + ".");
+      if (r.review?.problems.length) {
+        out.push("");
+        out.push(`Review (${r.review.applied} fixed${r.review.skipped ? `, fixes skipped: ${r.review.skipped}` : ""}): ${r.review.problems.join(" / ")}`);
+      }
       if (r.verdict) {
         out.push("");
         out.push(`Judge: ${CRITERION_IDS.map((id) => `${id} ${r.verdict![id].score}`).join(", ")}${r.verdict.verse.score ? `, verse ${r.verdict.verse.score}` : ""}.`);

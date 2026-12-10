@@ -81,13 +81,22 @@ Latency rules: start premises early; stream every visible step; run in parallel 
 - **Code measures:** length against target, sentence ceiling, missing names, banned clichés, filler and adverb density, sentence-length variety, and repeated phrases across the corpus (**sameness**).
 - **Judge**, run on another provider's model: premise originality, word craft, read-aloud sound, structure and ending, child agency, age fit, and overall, each anchored so that 3 means competent but generic and 5 means award-worthy.
 
+Also: the parent's rule words left in a story, and what the age-fit review found and fixed. Behind an HTTPS proxy run it with `NODE_USE_ENV_PROXY=1` (Node's fetch ignores `HTTPS_PROXY`).
+
 Every change to prompts, steps or models is compared against a saved baseline (`--compare`). The model choice for each step comes from this table: quality vs typical and slow-case wait vs cost.
 
 ## Build order
 
 1. ✅ Per-step model choice: an exact model per text action (`TextSlotRef.model`).
 2. ✅ The story evaluation (`yarn eval:story`).
-3. New band fields, code checks, and age fit on generated drafts; tone rules for one book.
+3. ✅ New band fields, code checks, and age fit on generated drafts; tone rules for one book.
+   - Every band (retired ones too) has a "Word craft (rich, not hard)" section, read by the story and evaluation channels.
+   - The draft prompt gains craft, stock-phrase, verse-craft and priority blocks; "never pad" replaces "use the room".
+   - `core/story/wordCraft.ts`: the stock-phrase, filler and moral lint (shared with the eval), and the parent's rules: parsed into word swaps ("Mama, not Mommy", "Oma statt Omi") and bans ("no princesses", "keine Hexen"), checked in code after the draft (whole words and plurals), repaired by the existing repair pass.
+   - "Your rules" story detail (offered, never asked) and an interpreter example, so a parent can say them in the chat.
+   - `storyReview`: an optional age-fit review after the draft (its own model, on by default, switchable in Admin → Models → Assignments). It returns patch fixes; a review that would change over 35% of the story, or makes the draft's code checks worse, is dropped. Not billed to the parent.
+   - Fixed: the whole-story rewrite ("make it rhyme", "simpler", "shorter", "read aloud more smoothly") had no `storyEdit/rewrite` template, so it sent empty prompts. It now has one with the age band, craft, the chosen device and the parent's rules.
+   - Not done: per-band length targets. A recent change deliberately aims past the middle of each range; shorter targets should be decided with the eval, not guessed. The unusual-word budget needs word-frequency lists and moves to step 4.
 4. Voice cards, example-passage library (EN + DE first, reviewed by a picture-book editor), line-edit step.
 5. Premise step + premise cards in the chat.
 6. Critique step; real craft briefs for the story skills.

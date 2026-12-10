@@ -16,7 +16,7 @@ import { ALL_PROVIDERS, providerHasDecisions } from "../providers";
 import type { Modality, ProviderId } from "./options";
 import type { ModelSelection } from "../types";
 import { FALLBACK_MODELS } from "../models/catalog";
-import { decisionActionInfo, type DecisionActionId, type ImageActionId, type TextActionId } from "../ai/actions";
+import { decisionActionInfo, OPTIONAL_TEXT_ACTIONS, type DecisionActionId, type ImageActionId, type TextActionId } from "../ai/actions";
 import { costKey, type ModelCostTable } from "./modelCosts";
 import { REASONING_EFFORTS, type ReasoningEffort } from "./textModelCapabilities";
 import {
@@ -228,6 +228,7 @@ export const TEXT_PARAM_LIMITS = {
 export const DEFAULT_TEXT_PARAMS: Partial<Record<TextActionId, TextCallParams>> = {
   storyDraft: { reasoning: "high" },
   storyEdit: { reasoning: "medium" },
+  storyReview: { reasoning: "low" },
   screenplay: { reasoning: "medium" },
   storyAnalysis: { reasoning: "medium" },
   storyCheck: { reasoning: "medium" },
@@ -266,6 +267,11 @@ export interface ModelConfig {
   textParams?: Partial<Record<TextActionId, TextCallParams>>;
   /** Per-action fallback policy; absent means `crossProvider`. */
   textFallback?: Partial<Record<TextActionId, TextFallback>>;
+  /**
+   * Optional steps switched off (`OPTIONAL_TEXT_ACTIONS`). Absent or true: on.
+   * An off step is not called, priced or probed.
+   */
+  textEnabled?: Partial<Record<TextActionId, boolean>>;
   /** Each image action binds one slot per internal model tier. */
   imageBindings: Record<ImageActionId, ImageTierBindings>;
   /** Legacy/admin display labels for internal tiers. */
@@ -359,6 +365,11 @@ function normalizeTextFallbackMap(input: unknown): Partial<Record<TextActionId, 
     if (raw === "strict" || raw === "crossProvider") out[action as TextActionId] = raw;
   }
   return out;
+}
+
+/** Whether a text step runs: every step does, except an optional one an admin switched off. */
+export function textActionEnabled(cfg: Pick<ModelConfig, "textEnabled">, action: TextActionId): boolean {
+  return !OPTIONAL_TEXT_ACTIONS.includes(action) || cfg.textEnabled?.[action] !== false;
 }
 
 export function textFallbackFor(cfg: ModelConfig, action: TextActionId): TextFallback {
@@ -458,6 +469,7 @@ export function createDefaultModelConfig(): ModelConfig {
       storyDraft: { provider: "google", speed: "slow" },
       storyEdit: { provider: "google", speed: "slow" },
       storyCheck: { provider: "google", speed: "fast" },
+      storyReview: { provider: "google", speed: "fast" },
       storyAnalysis: { provider: "google", speed: "fast" },
       anchorDescription: { provider: "google", speed: "fast" },
       screenplay: { provider: "google", speed: "slow" },
@@ -649,7 +661,8 @@ export function activeModels(cfg: ModelConfig): ConfiguredModelRef[] {
     seen.add(key);
     out.push({ provider, modelId: id, modality });
   };
-  for (const binding of Object.values(cfg.textBindings)) {
+  for (const [action, binding] of Object.entries(cfg.textBindings) as [TextActionId, TextSlotRef][]) {
+    if (!textActionEnabled(cfg, action)) continue;
     add(binding.provider, textBindingModel(cfg, binding), "text");
   }
   for (const tiers of Object.values(cfg.imageBindings)) {
@@ -695,6 +708,16 @@ function coerceImageTierBindings(raw: unknown, fallback: ImageTierBindings): Ima
 }
 
 /** Merge a stored (possibly partial / older) config onto current defaults. */
+/** Only optional steps can be switched off, and only "off" needs storing. */
+function normalizeTextEnabled(input: unknown): Pick<ModelConfig, "textEnabled"> {
+  if (!input || typeof input !== "object") return {};
+  const out: Partial<Record<TextActionId, boolean>> = {};
+  for (const [action, on] of Object.entries(input as Record<string, unknown>)) {
+    if (on === false && OPTIONAL_TEXT_ACTIONS.includes(action as TextActionId)) out[action as TextActionId] = false;
+  }
+  return Object.keys(out).length > 0 ? { textEnabled: out } : {};
+}
+
 /** Drop a blank exact model, so a cleared choice is stored as no override at all. */
 function normalizeTextBindings(bindings: Record<TextActionId, TextSlotRef>): Record<TextActionId, TextSlotRef> {
   const out = {} as Record<TextActionId, TextSlotRef>;
@@ -772,6 +795,7 @@ export function normalizeModelConfig(input: unknown): ModelConfig {
     capabilities: stored.capabilities ?? {},
     textParams: normalizeTextParamsMap(stored.textParams),
     textFallback: normalizeTextFallbackMap(stored.textFallback),
+    ...normalizeTextEnabled(stored.textEnabled),
   };
 }
 
@@ -848,6 +872,7 @@ export const modelConfigSchema = z.object({
     )
     .optional(),
   textFallback: z.record(z.string(), z.enum(["crossProvider", "strict"])).optional(),
+  textEnabled: z.record(z.string(), z.boolean()).optional(),
   decisionBindings: z
     .record(z.string(), z.object({ provider: providerEnum, speed: z.enum(["standard"]), enabled: z.boolean() }))
     .optional(),
