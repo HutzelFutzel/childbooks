@@ -14,7 +14,7 @@ import { z } from "zod";
 import { GRAPHICS_DENSITY, SPREAD_USAGE, TEXT_HANDLING, TEXT_PLACEMENT } from "../config/options";
 import { getTextProvider } from "../providers";
 import type { ProviderCredentials } from "../providers/types";
-import { SHOT_ANGLES, SHOT_SIZES, type Anchor, type BookConfig, type ScreenplayDoc, type ScreenplaySpread, type SideStory } from "../types";
+import { SET_VIEWS, SHOT_ANGLES, SHOT_SIZES, type Anchor, type BookConfig, type ScreenplayDoc, type ScreenplaySpread, type SideStory } from "../types";
 import { visualDescription } from "../book/anchorDescription";
 import { looksFromPicture, namesOf, withoutLookAsides } from "../book/pictureLook";
 import { castKindPhrase } from "../story/castKinds";
@@ -73,6 +73,8 @@ const spreadSchema = z.object({
   /** The camera: how much of the scene, and from what height. */
   shot: z.enum(SHOT_SIZES),
   angle: z.enum(SHOT_ANGLES),
+  /** Which way the camera faces in the page's place, as its reference sheet draws it. */
+  view: z.enum(SET_VIEWS),
   /** What the picture shows that the words do not say. */
   adds: z.string(),
   /** What the book's side story does in this picture; empty where it does not show. */
@@ -271,7 +273,7 @@ function planTextOf(doc: ScreenplayDoc, included: Anchor[]): string {
         `Page ${i + 1} (${s.kind})`,
         `Words: ${s.wordless || !s.text.trim() ? "(none)" : s.text.replace(/\n+/g, " / ")}`,
         `Picture: ${s.illustration}`,
-        ...(s.shot ? [`Camera: ${s.shot.size} shot, ${s.shot.angle === "eye" ? "at eye height" : s.shot.angle === "low" ? "looking up" : "looking down"}`] : []),
+        ...(s.shot ? [`Camera: ${s.shot.size} shot, ${s.shot.angle === "eye" ? "at eye height" : s.shot.angle === "low" ? "looking up" : "looking down"}${s.view ? (s.view === "above" ? ", looking down on the place" : `, facing the ${s.view === "main" ? "back" : s.view} side of the place`) : ""}`] : []),
         ...(s.adds ? [`What the picture adds: ${s.adds}`] : []),
         ...(s.sideStep ? [`Side story here: ${s.sideStep}`] : []),
         `People and places: ${s.anchorIds.map(nameOf).filter(Boolean).join(", ") || "(none)"}`,
@@ -309,6 +311,7 @@ function previousJsonOf(doc: ScreenplayDoc, included: Anchor[]): string {
         hints: (s.hints ?? []).flatMap((h) => (nameOf(h.anchorId) ? [{ anchor: nameOf(h.anchorId)!, hint: h.hint }] : [])),
         shot: s.shot?.size ?? "medium",
         angle: s.shot?.angle ?? "eye",
+        view: s.view ?? "main",
         adds: s.adds ?? "",
         sideStep: s.sideStep ?? "",
       })),
@@ -673,7 +676,7 @@ function withFixedTexts(raw: RawScreenplay, pages: string[]): RawScreenplay {
     const own = raw.spreads[i] ?? last;
     return own
       ? { ...own, text, wordless: false }
-      : { kind: "single" as const, text, illustration: "", layoutNote: "", continuity: "", wardrobe: [], wordless: false, anchors: [], offstage: [], hints: [], shot: "medium" as const, angle: "eye" as const, adds: "", sideStep: "" };
+      : { kind: "single" as const, text, illustration: "", layoutNote: "", continuity: "", wardrobe: [], wordless: false, anchors: [], offstage: [], hints: [], shot: "medium" as const, angle: "eye" as const, view: "main" as const, adds: "", sideStep: "" };
   });
   return { ...raw, spreads };
 }
@@ -831,6 +834,7 @@ function mapScreenplay(
       ...cast,
       ...visibility,
       ...(s.shot && s.angle ? { shot: { size: s.shot, angle: s.angle } } : {}),
+      ...(s.view ? { view: s.view } : {}),
       ...(adds ? { adds } : {}),
       ...(sideStep ? { sideStep } : {}),
     };

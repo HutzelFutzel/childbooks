@@ -16,6 +16,8 @@ import {
   screenplaySchema,
 } from "../books-frontend/src/core/pipeline/screenplay";
 import { toOpenAISchema } from "../books-frontend/src/core/providers/openai/schema";
+import { layoutOf, sheetSpecFor } from "../books-frontend/src/core/pipeline/anchorLayout";
+import { SET_VIEWS } from "../books-frontend/src/core/types";
 import {
   anchorsNamedOnPage,
   completeScreenplayCast,
@@ -970,6 +972,19 @@ async function runWithTies(
   check(/Camera for this picture: a wide shot .* from low down, looking up/.test(shotPrompt), "The planned camera doesn't reach the illustrator.");
   check(!/Camera for this picture/.test(buildIllustrationPrompt({ spread: searching, config, referencedAnchors: [MOM] })), "A page with no planned camera is given one.");
   check(!/Camera for this picture/.test(buildIllustrationPrompt({ spread: shotPage, config, referencedAnchors: [MOM], hasCompositionRef: true })), "An edit that keeps a picture's composition is given a new camera.");
+
+  // The camera faces one side of a set, named only for a place whose sheet draws that side.
+  const room = { ...MOM, id: "room", name: "The Kitchen", type: "place" as const, description: "A kitchen. Back wall: a window." };
+  const facing = { ...shotPage, view: "right" as const };
+  const withView = buildIllustrationPrompt({ spread: facing, config, referencedAnchors: [MOM, room], setViewPlaces: [room] });
+  check(/In The Kitchen, the camera faces its right wall \(the TURNED RIGHT cell\)/.test(withView), "The page's view of its set doesn't reach the illustrator.");
+  check(/never mirror it or move its furniture/.test(withView), "A page with a place isn't told to keep its left and right.");
+  check(!/the camera faces its/.test(buildIllustrationPrompt({ spread: facing, config, referencedAnchors: [MOM, room] })), "A place whose sheet has no set views is asked for one.");
+  check(!/the camera faces its/.test(buildIllustrationPrompt({ spread: facing, config, referencedAnchors: [MOM, room], setViewPlaces: [room], hasCompositionRef: true })), "An edit is asked to turn the camera.");
+  const placeSpec = sheetSpecFor({ type: "place" });
+  check(placeSpec.views.length === SET_VIEWS.length && /MAIN VIEW/.test(placeSpec.views[0]!) && /TURNED LEFT/.test(placeSpec.views[1]!) && /TURNED RIGHT/.test(placeSpec.views[2]!) && /FROM ABOVE/.test(placeSpec.views[3]!), "A place sheet's cells aren't the set views, in order.");
+  check(!placeSpec.views.some((v) => /reverse|exterior|entrance/i.test(v)), "A place sheet still asks for a view its layout doesn't have.");
+  check(layoutOf(placeSpec).setViews === true && layoutOf(sheetSpecFor({ type: "object" })).setViews === undefined, "Only a place sheet records the set views.");
 
   // The side story reaches the illustrator with its one look, only where the page has a step of it.
   const sideLook = "a tiny grey mouse with a red scarf";

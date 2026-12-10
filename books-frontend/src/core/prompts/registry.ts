@@ -314,6 +314,11 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
         "oneScene",
         "Do not extract clothing or carried signature items (fold yellow boots into Mila's description), one-scene props (a picnic blanket, a snack, a bandage, a scar), or a location that appears only once (a mud patch, then grass, then an oak tree). A place the story comes back to, such as a hospital room, is a place and must be kept. Those one-scene details belong in page briefs, not reference sheets.",
       ),
+      // A new block, so a template an admin has already saved gains it too.
+      blk(
+        "placeLayout",
+        "PLACES ARE SETS: a PLACE is a set that every page is drawn in, so its description ends with its LAYOUT: where everything stands, side by side, as seen from the front of the space looking at its back wall (outdoors: its far side). Say what is against the back wall, what is against the left wall and what is against the right wall, and where the things on the floor stand relative to them (for example: Back wall: a tall window with yellow curtains; the green armchair stands in front of it, left of centre, the wicker basket on the floor to its right. Left wall: a bookshelf. Right wall: a door to the hall.). Name only what the story has or such a place plainly needs, a few things on each side, and nothing that belongs to a single page (a cup of tea, a toy left out). The layout never changes from page to page.",
+      ),
       blk(
         "ageSeparation",
         'AGE HAS ONE VISUAL FIELD: for every character, set "ageYears" to the best age to draw and set "ageBasis" to "stated", "inferred", or "suggested". Preserve an age stated in the story or cast. Otherwise infer from words such as toddler, older sister, parent or grandfather. If the story is silent, make a sensible visual-age suggestion consistent with the character role and target audience. Never put a numeric age, "years old", "year-old", or "aged N" in "description"; that field is only visible appearance.',
@@ -386,6 +391,11 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
       blk(
         "ageSeparation",
         'When "{{type}}" is a character, do not include a numeric age, "years old", "year-old", or "aged N". Age is stored separately from the visual description.',
+      ),
+      // A new block, so a template an admin has already saved gains it too.
+      blk(
+        "placeLayout",
+        "When \"{{type}}\" is a place, write its look in 1-3 sentences, then a short layout: a PLACE is a set that every page is drawn in, so its description ends with its LAYOUT: where everything stands, side by side, as seen from the front of the space looking at its back wall (outdoors: its far side). Say what is against the back wall, what is against the left wall and what is against the right wall, and where the things on the floor stand relative to them (for example: Back wall: a tall window with yellow curtains; the green armchair stands in front of it, left of centre, the wicker basket on the floor to its right. Left wall: a bookshelf. Right wall: a door to the hall.). Name only what the story has or such a place plainly needs, a few things on each side, and nothing that belongs to a single page (a cup of tea, a toy left out). The layout never changes from page to page.",
       ),
       blk(
         "distinctWardrobe",
@@ -493,6 +503,10 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
       blk(
         "camera",
         "CAMERA: plan the pictures as a sequence, the way a picture-book artist storyboards a book. For every page choose 'shot': wide (the whole place, the characters small in it: to open a new place, show a journey, or give the high point its size), medium (whole figures and what they do: most action), close (a face or hands, where a feeling shows: worry, a giggle, a hug) or detail (one small thing up close: a clue, a found object, a hand reaching). Choose 'angle': eye (a small child's eye height, the usual one), low (looking up: someone or something big, brave or towering) or high (looking down: someone small, lost or alone, or a map of a place). Let each choice come from what the page is about, never from the page before; open a new place wide, come close when a feeling matters, never give three pages in a row the same shot, and give the high point the widest or the boldest one. The youngest readers (under three) need one clear subject they can point at: give them mostly medium and close shots at eye height. Write the layout note to match the shot.",
+      ),
+      blk(
+        "setView",
+        "WHICH WAY THE CAMERA FACES: a place in the ANCHORS list is a set with a fixed layout (its description says what stands against which wall). For every page choose 'view', the way the camera faces in the page's place: main (toward the back wall or far side, the usual one), left (toward the left wall), right (toward the right wall) or above (looking down on the whole place). Choose the side where the page's action happens: if the words are about the window and the layout puts the window on the back wall, the view is main. Keep the same view across pages that stay in one spot, and change it only when the action moves to another side. Never face the front of the place (behind the main view): it is not drawn on the reference. On a page outside any listed place, choose main.",
       ),
       blk(
         "adds",
@@ -1313,6 +1327,12 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
         'An object reference sheet of "{{anchorName}}", laid out as a strict grid of exactly {{cellCount}} equal cells ({{gridShape}}), read left to right then top to bottom, evenly spaced with generous white gutters between them. Draw exactly one view per cell — no more, no fewer — in exactly this order: {{viewList}}. Keep identical shape, proportions, materials, markings and colors across every cell; only the viewpoint changes. Draw every cell at the same scale, as if photographed from the same distance.',
         "isObject",
       ),
+      // A new block, so a template an admin has already saved gains it too.
+      blk(
+        "placeSet",
+        "This place is a SET with a fixed layout, given in its description: each cell is one fixed camera position in it, and everything stands where the layout puts it, on the same side, in every cell (what is on the left in the main view is on the left wall when turned left). Never mirror the space. Draw only the architecture, furniture and things the description names, on the walls it names: no toys, books, food, people or animals it does not list, and no wall, window, door or fireplace it does not have.",
+        "isPlace",
+      ),
       blk(
         "gridRepair",
         "IMPORTANT CORRECTION: a previous attempt at this exact sheet drew {{actualPanelCount}} panels instead of the required {{cellCount}}. This is critical — this time draw EXACTLY {{cellCount}} panels, no more and no fewer, one per listed view, arranged in the grid described above.",
@@ -1582,6 +1602,17 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
       blk(
         "settings",
         "These places/objects must match their reference images EXACTLY — {{settingsList}}. Keep the same architecture, layout, furniture, props, materials, colors and SHAPE; only the camera angle or viewpoint may change. Do not redesign, rearrange, add or remove their elements unless this page's description explicitly says the setting changed. A name is a label only — do not draw a star-shaped balloon because an object is named Star Balloon.",
+        "hasSettings",
+      ),
+      // New blocks, so a template an admin has already saved gains them too.
+      blk(
+        "setView",
+        "In {{setViewPlaces}}, the camera faces {{setViewWords}}: draw that side of it as the matching cell of its reference sheet shows it, with every wall, window, door and piece of furniture where the sheet has it.",
+        "hasSetView",
+      ),
+      blk(
+        "setFraming",
+        "A place keeps its own left and right: never mirror it or move its furniture to make room for the words or the characters. To put the action where the composition needs it, move or turn the camera within the place instead.",
         "hasSettings",
       ),
       blk(
@@ -2954,6 +2985,8 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
           ),
           V("charactersList", "Referenced characters with descriptions.", "Amanda (a curious girl)"),
           V("settingsList", "Referenced places/objects.", "the bedroom (a cozy attic room)"),
+          V("setViewPlaces", "The page's places whose sheets are drawn from their layout.", "Grandma's Living Room"),
+          V("setViewWords", "Which way the camera faces in them, as the page plan chose.", "its right wall (the TURNED RIGHT cell)"),
           V(
             "heightsList",
             "Relative sizes of the characters on this page.",
@@ -3028,6 +3061,7 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
           hasAgeVisual: true,
           hasCharacters: true,
           hasSettings: false,
+          hasSetView: false,
           hasHeights: true,
           hasDescribed: false,
           hasEmbedded: false,

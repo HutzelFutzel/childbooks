@@ -2239,6 +2239,8 @@ async function renderPage(
     calmRetry: calm?.retry ?? false,
     artDirection: bookArtDirection(project),
     sideLook: bookSideLook(project),
+    // Only a place whose sheet draws the fixed set views can be asked for one.
+    setViewPlaces: referencedAnchors.filter((a) => a.type === "place" && currentAnchorImage(a)?.layout?.setViews),
   }), letteringProblems);
 
   const runStep = env.runStep ?? (<T>(_s: string, fn: () => Promise<T>) => fn());
