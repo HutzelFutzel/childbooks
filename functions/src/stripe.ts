@@ -129,6 +129,7 @@ import {
   recordCheckoutCreated,
   recordCheckoutOutcome,
   recordPaymentFailure,
+  recordPaymentSettled,
 } from "./checkoutTracking";
 import {
   activeBillingEnv,
@@ -5101,6 +5102,24 @@ export async function reconcilePendingCheckouts(): Promise<{ checked: number; he
 // ---- Webhook ---------------------------------------------------------------
 
 /**
+ * The events `handleEvent` acts on. The live endpoint must be subscribed to all
+ * of them; the health check names any it misses.
+ */
+export const HANDLED_WEBHOOK_EVENTS = [
+  "checkout.session.completed",
+  "checkout.session.expired",
+  "customer.deleted",
+  "invoice.paid",
+  "payment_intent.succeeded",
+  "payment_intent.payment_failed",
+  "charge.dispute.created",
+  "charge.refunded",
+  "customer.subscription.created",
+  "customer.subscription.updated",
+  "customer.subscription.deleted",
+] as const;
+
+/**
  * The total tax on an invoice, in minor units. Older API versions expose
  * `invoice.tax`; 2025+ versions replace it with a `total_taxes` array — read
  * both defensively (webhook shapes follow the ENDPOINT's API version).
@@ -5903,6 +5922,7 @@ async function handleEvent(event: Stripe.Event): Promise<void> {
         billingCountry: fin.country ?? null,
         event: "payment_intent.succeeded",
       });
+      await recordPaymentSettled(paymentId, "paid");
 
       const kind = ((pi.metadata?.kind as string) || "order") as PaymentKind;
       const payment = await getAdminPayment(paymentId);
@@ -6053,6 +6073,7 @@ async function handleEvent(event: Stripe.Event): Promise<void> {
       const uid = (pi.metadata?.uid as string) || "";
       if (!paymentId || !uid) return;
       await recordPaymentFailure(paymentId, failureReasonOf(pi));
+      await recordPaymentSettled(paymentId, "failed");
       await updatePayment({ paymentId, uid, status: "failed", event: "payment_intent.payment_failed" });
       await releaseCoupons(paymentId, "payment_intent.payment_failed");
       return;
@@ -6553,6 +6574,24 @@ export async function stripeHealth(): Promise<StripeHealthReport> {
           status: "pass",
           message: `${active.length} enabled webhook endpoint(s): ${active.map((e) => e.url).join(", ")}.`,
         });
+        // Ours is the endpoint at /stripe-webhook; an unrelated endpoint on the account doesn't count.
+        const ours = active.filter((e) => e.url.endsWith("/stripe-webhook"));
+        const subscribed = new Set(ours.flatMap((e) => e.enabled_events));
+        const missing = subscribed.has("*") ? [] : HANDLED_WEBHOOK_EVENTS.filter((e) => !subscribed.has(e));
+        checks.push({
+          id: "webhook-events",
+          label: "Webhook events",
+          status: ours.length === 0 || missing.length > 0 ? "fail" : "pass",
+          message:
+            ours.length === 0
+              ? "No enabled endpoint points at /stripe-webhook."
+              : missing.length > 0
+                ? `The endpoint doesn't receive: ${missing.join(", ")}.`
+                : "The endpoint receives every event the platform handles.",
+          ...(ours.length === 0 || missing.length > 0
+            ? { fix: `In Stripe → Developers → Webhooks, subscribe the /stripe-webhook endpoint to: ${HANDLED_WEBHOOK_EVENTS.join(", ")}.` }
+            : {}),
+        });
       }
     } catch (err) {
       checks.push({
@@ -6744,6 +6783,50 @@ export async function stripeHealth(): Promise<StripeHealthReport> {
           fix: `Stripe → Developers → API keys → copy the pk_${expectedMode}_… key into Admin → System → Secrets → Integration settings.`,
         },
   );
+
+  // 10. The site's domain registered for wallets. In the app (not on Stripe's
+  //     page) Apple Pay, Google Pay, PayPal, Klarna, Link and Amazon Pay only
+  //     appear on a registered domain; without it buyers see cards only.
+  try {
+    const host = new URL(appBaseUrl()).hostname;
+    if (host === "localhost" || host === "127.0.0.1") {
+      // Local development: nothing to register.
+    } else {
+      const domains = await getStripe().paymentMethodDomains.list({ limit: 100 });
+      const match = domains.data.find((d) => d.domain_name === host);
+      const inactive = match
+        ? (["apple_pay", "google_pay", "link", "paypal", "klarna", "amazon_pay"] as const).filter(
+            (m) => (match as unknown as Record<string, { status?: string } | undefined>)[m]?.status !== "active",
+          )
+        : [];
+      const good = Boolean(match?.enabled) && inactive.length === 0;
+      checks.push({
+        id: "payment-method-domain",
+        label: "Wallets on your domain (in-app payment)",
+        // Only matters while buyers pay in the app.
+        status: good ? "pass" : inApp.active ? "fail" : "warn",
+        message: !match
+          ? `${host} isn't registered as a payment method domain: in the app, buyers see no Apple Pay, Google Pay, PayPal, Klarna, Link or Amazon Pay.`
+          : !match.enabled
+            ? `${host} is registered but disabled.`
+            : inactive.length > 0
+              ? `${host} is registered, but not active for: ${inactive.join(", ")}.`
+              : `${host} is registered for wallets.`,
+        ...(good
+          ? {}
+          : {
+              fix: `Stripe → Settings → Payment methods → Payment method domains → add ${host} (and www.${host.replace(/^www\./, "")} if the site is served there too), in ${env === "live" ? "live mode" : "the sandbox"}.`,
+            }),
+      });
+    }
+  } catch (err) {
+    checks.push({
+      id: "payment-method-domain",
+      label: "Wallets on your domain (in-app payment)",
+      status: "warn",
+      message: `Couldn't list payment method domains: ${(err as Error)?.message ?? "error"}.`,
+    });
+  }
 
   const ok = checks.every((c) => c.status !== "fail");
   return { environment: env, ok, checks };

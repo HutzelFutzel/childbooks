@@ -132,8 +132,12 @@ export function toInAppSessionParams(params: Stripe.Checkout.SessionCreateParams
     ...rest,
     ui_mode: "elements",
     return_url: success_url,
-    ...(params.customer && (params.mode === "payment" || params.mode === "subscription")
+    // Offering to save is for one-off payments; a subscription keeps its method anyway.
+    ...(params.customer && params.mode === "payment"
       ? { saved_payment_method_options: { payment_method_save: "enabled", allow_redisplay_filters: ["always"] } }
+      : {}),
+    ...(params.customer && params.mode === "subscription"
+      ? { saved_payment_method_options: { allow_redisplay_filters: ["always"] } }
       : {}),
   };
 }

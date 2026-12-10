@@ -43,7 +43,8 @@ const MAX_SCAN = 20_000;
 /** Reasons kept per session; a buyer retrying one card all evening needs one entry, not fifty. */
 const MAX_REASONS = 10;
 
-export type PaymentOutcome = "open" | "processing" | "paid" | "closed" | "expired";
+/** `failed`: a delayed method (SEPA debit) bounced after the session completed. */
+export type PaymentOutcome = "open" | "processing" | "paid" | "failed" | "closed" | "expired";
 
 /** The moments the in-app payment step reports. */
 const CLIENT_STEPS = ["opened", "ready", "method", "pay", "declined", "formError", "loadFailed"] as const;
@@ -116,16 +117,38 @@ export async function recordCheckoutOutcome(sessionId: string, outcome: PaymentO
   }
 }
 
+/** The latest session of a payment (a payment can be retried in a new session). */
+async function latestSessionOfPayment(paymentId: string) {
+  const snap = await col().where("paymentId", "==", paymentId).limit(20).get();
+  if (snap.empty) return null;
+  return snap.docs.reduce((a, b) =>
+    (a.get("createdAt") as Timestamp).toMillis() >= (b.get("createdAt") as Timestamp).toMillis() ? a : b,
+  );
+}
+
+/**
+ * The money of a delayed method arrived (`paid`) or bounced (`failed`), after
+ * the session had already completed as `processing`.
+ */
+export async function recordPaymentSettled(paymentId: string, outcome: "paid" | "failed"): Promise<void> {
+  try {
+    const latest = await latestSessionOfPayment(paymentId);
+    if (!latest) return;
+    const current = latest.get("outcome") as PaymentOutcome | undefined;
+    if (outcome === "failed" && current !== "processing") return;
+    if (current === "paid") return;
+    await recordCheckoutOutcome(latest.id, outcome);
+  } catch (err) {
+    console.warn("[checkoutTracking] could not record settlement", paymentId, outcome, err);
+  }
+}
+
 /** Stripe's reason a payment failed, from the webhook. Recorded once per reason per session. */
 export async function recordPaymentFailure(paymentId: string, reason: string | null): Promise<void> {
   const r = token(reason) ?? "unknown";
   try {
-    const snap = await col().where("paymentId", "==", paymentId).limit(20).get();
-    if (snap.empty) return;
-    // The latest session of that payment is the one being paid.
-    const latest = snap.docs.reduce((a, b) =>
-      (a.get("createdAt") as Timestamp).toMillis() >= (b.get("createdAt") as Timestamp).toMillis() ? a : b,
-    );
+    const latest = await latestSessionOfPayment(paymentId);
+    if (!latest) return;
     const reasons = (latest.get("reasons") as string[] | undefined) ?? [];
     if (reasons.includes(r) || reasons.length >= MAX_REASONS) return;
     await latest.ref.update({
