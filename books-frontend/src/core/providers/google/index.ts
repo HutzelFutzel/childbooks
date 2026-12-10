@@ -50,6 +50,8 @@ interface GenerateContentResponse {
         inlineData?: { mimeType: string; data: string };
       }[];
     };
+    /** Why the answer ended: `STOP`, or `MAX_TOKENS` when it ran out of room (thinking included). */
+    finishReason?: string;
   }[];
 }
 
@@ -99,8 +101,9 @@ async function streamText(
   body: string,
   signal: AbortSignal | undefined,
   onText: (soFar: string) => void,
-): Promise<string> {
+): Promise<{ text: string; finishReason?: string }> {
   let text = "";
+  let finishReason: string | undefined;
   const events = requestEvents("google", `${base()}/v1beta/models/${model}:streamGenerateContent?alt=sse`, {
     method: "POST",
     headers: authHeaders(creds),
@@ -121,6 +124,7 @@ async function streamText(
         details: payload.slice(0, 500),
       });
     }
+    finishReason = chunk.candidates?.[0]?.finishReason ?? finishReason;
     const piece = (chunk.candidates?.[0]?.content?.parts ?? [])
       .filter((part) => !(part as { thought?: boolean }).thought)
       .map((part) => part.text ?? "")
@@ -130,7 +134,7 @@ async function streamText(
       onText(text);
     }
   }
-  return text.trim();
+  return { text: text.trim(), finishReason };
 }
 
 function extractJson(text: string): string {
@@ -221,19 +225,33 @@ export const googleTextProvider: TextProvider = {
         ...(responseSchema ? { responseSchema } : {}),
       },
     });
-    const raw = req.onText
-      ? await streamText(creds, req.model, body, req.signal, req.onText)
-      : firstText(
-          await requestJson<GenerateContentResponse>(
-            "google",
-            `${base()}/v1beta/models/${req.model}:generateContent`,
-            { method: "POST", headers: authHeaders(creds), signal: req.signal, body },
-          ),
-        );
+    let raw: string;
+    let finishReason: string | undefined;
+    if (req.onText) {
+      ({ text: raw, finishReason } = await streamText(creds, req.model, body, req.signal, req.onText));
+    } else {
+      const json = await requestJson<GenerateContentResponse>(
+        "google",
+        `${base()}/v1beta/models/${req.model}:generateContent`,
+        { method: "POST", headers: authHeaders(creds), signal: req.signal, body },
+      );
+      raw = firstText(json);
+      finishReason = json.candidates?.[0]?.finishReason;
+    }
     let parsed: unknown;
     try {
       parsed = JSON.parse(extractJson(raw));
     } catch (err) {
+      // An answer cut off by its token budget is not the model writing bad JSON: say so,
+      // so the log points at the budget (on Gemini, thinking counts against it too).
+      if (finishReason === "MAX_TOKENS") {
+        throw new ProviderError("The answer was cut off at its token limit (finishReason MAX_TOKENS)", {
+          kind: "parse",
+          provider: "google",
+          cause: err,
+          details: `maxOutputTokens ${req.maxOutputTokens ?? "default"} (before thinking room); answer ends: ${raw.slice(-300)}`,
+        });
+      }
       throw new ProviderError("Model did not return valid JSON", {
         kind: "parse",
         provider: "google",
