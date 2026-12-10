@@ -500,7 +500,7 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
       ),
       blk(
         "clueTurn",
-        "A CLUE AND ITS FIND: a clue (someone shown only in part, in 'hints') goes on a right-hand page, and the page that finds them is the left-hand page after the turn. Never let a clue face its find across an open book: the reader would see the find before turning.",
+        "A CLUE AND ITS FIND: a clue (someone shown only in part, in 'hints') goes on a right-hand page, and the page that finds them is the left-hand page after the turn. Never let a clue face its find across an open book: the reader would see the find before turning. A page that asks or sets up (\"Is Duck behind the tap?\", the door creaks open) shows the moment just before the answer: the closed lid, the hand at the curtain, the faces turned toward the door. It never shows what is or is not there, and never calls the place empty: the answer belongs to the page after the turn, and a brief that already shows it, or says nothing is there, contradicts that page.",
       ),
       blk(
         "sideStory",
