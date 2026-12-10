@@ -14,7 +14,7 @@ import { z } from "zod";
 import { GRAPHICS_DENSITY, SPREAD_USAGE, TEXT_HANDLING, TEXT_PLACEMENT } from "../config/options";
 import { getTextProvider } from "../providers";
 import type { ProviderCredentials } from "../providers/types";
-import type { Anchor, BookConfig, ScreenplayDoc, ScreenplaySpread } from "../types";
+import { SHOT_ANGLES, SHOT_SIZES, type Anchor, type BookConfig, type ScreenplayDoc, type ScreenplaySpread } from "../types";
 import { visualDescription } from "../book/anchorDescription";
 import { looksFromPicture, namesOf, withoutLookAsides } from "../book/pictureLook";
 import { castKindPhrase } from "../story/castKinds";
@@ -70,6 +70,11 @@ const spreadSchema = z.object({
   offstage: z.array(z.string()).nullable(),
   /** In the picture only in part (a tail under the blanket). */
   hints: z.array(z.object({ anchor: z.string(), hint: z.string() })).nullable(),
+  /** The camera: how much of the scene, and from what height. */
+  shot: z.enum(SHOT_SIZES),
+  angle: z.enum(SHOT_ANGLES),
+  /** What the picture shows that the words do not say. */
+  adds: z.string(),
 });
 
 const coverSchema = z.object({
@@ -232,7 +237,7 @@ const reviewSchema = z.object({
   issues: z.array(
     z.object({
       page: z.number().int(),
-      kind: z.enum(["age", "invented", "contradiction", "crowded"]),
+      kind: z.enum(["age", "invented", "contradiction", "crowded", "flat"]),
       problem: z.string(),
       fix: z.string(),
     }),
@@ -261,6 +266,8 @@ function planTextOf(doc: ScreenplayDoc, included: Anchor[]): string {
         `Page ${i + 1} (${s.kind})`,
         `Words: ${s.wordless || !s.text.trim() ? "(none)" : s.text.replace(/\n+/g, " / ")}`,
         `Picture: ${s.illustration}`,
+        ...(s.shot ? [`Camera: ${s.shot.size} shot, ${s.shot.angle === "eye" ? "at eye height" : s.shot.angle === "low" ? "looking up" : "looking down"}`] : []),
+        ...(s.adds ? [`What the picture adds: ${s.adds}`] : []),
         `People and places: ${s.anchorIds.map(nameOf).filter(Boolean).join(", ") || "(none)"}`,
         ...((s.hints ?? []).length > 0 ? [`Shown only in part: ${s.hints!.map((h) => `${nameOf(h.anchorId)} (${h.hint})`).join("; ")}`] : []),
         ...((s.offstageIds ?? []).length > 0 ? [`Named but not in the picture: ${s.offstageIds!.map(nameOf).filter(Boolean).join(", ")}`] : []),
@@ -294,6 +301,9 @@ function previousJsonOf(doc: ScreenplayDoc, included: Anchor[]): string {
           .filter(Boolean),
         offstage: (s.offstageIds ?? []).map((id) => nameOf(id)).filter(Boolean),
         hints: (s.hints ?? []).flatMap((h) => (nameOf(h.anchorId) ? [{ anchor: nameOf(h.anchorId)!, hint: h.hint }] : [])),
+        shot: s.shot?.size ?? "medium",
+        angle: s.shot?.angle ?? "eye",
+        adds: s.adds ?? "",
       })),
     },
     null,
@@ -652,7 +662,7 @@ function withFixedTexts(raw: RawScreenplay, pages: string[]): RawScreenplay {
     const own = raw.spreads[i] ?? last;
     return own
       ? { ...own, text, wordless: false }
-      : { kind: "single" as const, text, illustration: "", layoutNote: "", continuity: "", wardrobe: [], wordless: false, anchors: [], offstage: [], hints: [] };
+      : { kind: "single" as const, text, illustration: "", layoutNote: "", continuity: "", wardrobe: [], wordless: false, anchors: [], offstage: [], hints: [], shot: "medium" as const, angle: "eye" as const, adds: "" };
   });
   return { ...raw, spreads };
 }
@@ -789,6 +799,7 @@ function mapScreenplay(
     const continuity = withoutStyleAsides((s.continuity ?? "").trim());
     const cast = toRefs(s.anchors, i + 1);
     const visibility = pictureVisibility(cast, s.offstage ?? [], s.hints ?? [], anchors, nameById);
+    const adds = withoutStyleAsides((s.adds ?? "").trim());
     return {
       id: uid(),
       kind: s.kind,
@@ -802,6 +813,8 @@ function mapScreenplay(
       ...(s.wordless && !text.trim() ? { wordless: true } : {}),
       ...cast,
       ...visibility,
+      ...(s.shot && s.angle ? { shot: { size: s.shot, angle: s.angle } } : {}),
+      ...(adds ? { adds } : {}),
     };
   });
   // Only what the book really has no anchor for: a name that resolves to one is listed.

@@ -22,6 +22,8 @@ export type ScreenplayProblemCode =
   | "text-mismatch"
   | "verse-split"
   | "reveal-facing"
+  | "shot-run"
+  | "adds-missing"
   | "name-unknown"
   | "name-ambiguous"
   | "too-many-figures"
@@ -185,6 +187,10 @@ const WEIGHT: Record<ScreenplayProblemCode, number> = {
   "verse-split": 20,
   // Below a cut stanza: a reveal is never bought with a broken rhyme.
   "reveal-facing": 8,
+  // Craft, not correctness: they rank one plan above another but never send a
+  // plan back, so a repair can never cost the words for the sake of a camera.
+  "shot-run": 1,
+  "adds-missing": 1,
   "empty-text": 10,
   "name-unknown": 3,
   "name-ambiguous": 3,
@@ -258,6 +264,28 @@ export function inspectScreenplay(input: ScreenplayCheckInput): ScreenplayCheck 
       });
     }
   });
+
+  // 2b. The pictures are a sequence: no three pages in a row with the same camera,
+  // and every picture shows something its words leave out.
+  const pictured = spreads.map((s, i) => ({ s, page: i + 1 })).filter(({ s }) => !s.placeholder);
+  pictured.forEach(({ s, page }, k) => {
+    const a = pictured[k - 1]?.s.shot;
+    const b = pictured[k - 2]?.s.shot;
+    if (s.shot && a && b && s.shot.size === a.size && a.size === b.size) {
+      add({
+        code: "shot-run",
+        page,
+        repair: false,
+        message: `${label(page)} is the third page in a row seen as a ${s.shot.size} shot. Change its camera to suit what the page is about.`,
+      });
+    }
+  });
+  if (pictured.some(({ s }) => s.shot)) {
+    const missing = pictured.filter(({ s }) => !s.blankCanvas && !(s.adds ?? "").trim());
+    for (const { page } of missing) {
+      add({ code: "adds-missing", page, repair: false, message: `${label(page)}'s picture adds nothing to its words: say what it shows that they leave out.` });
+    }
+  }
 
   // 3. A wordless page is rare, deliberate and never the opening or two in a row.
   const wordless = spreads.map((s) => Boolean(s.wordless));

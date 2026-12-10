@@ -489,6 +489,15 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
         "onPicture",
         "WHO IS IN THE PICTURE: words that name someone do not put them in the picture. When a page's words look for someone (\"Where is Cat?\", \"Is Cat in the basket?\"), say they are not there (\"No, just soft yarn\"), or speak of someone who is away, somewhere else or only thought about, that someone is NOT in the picture: list them in 'offstage', leave them out of 'anchors', and never write their name in that page's illustration brief. Describe only what is seen: the place being searched, who is searching, and what is found instead. Just before a hidden character is found, a small clue can make the search more fun: then list them in 'anchors' and say in 'hints' exactly which small part of them shows (\"only the tip of a striped tail pokes out from under the blanket\"); the rest stays out of sight. Never give a clue on a page whose words say the hiding place is empty, and never show more than the clue before the page that finds them. On every other page, everyone the words show is in the picture and in 'anchors'. 'offstage' and 'hints' are empty on most pages.",
       ),
+      // New blocks, so a template an admin has already saved gains them too.
+      blk(
+        "camera",
+        "CAMERA: plan the pictures as a sequence, the way a picture-book artist storyboards a book. For every page choose 'shot': wide (the whole place, the characters small in it: to open a new place, show a journey, or give the high point its size), medium (whole figures and what they do: most action), close (a face or hands, where a feeling shows: worry, a giggle, a hug) or detail (one small thing up close: a clue, a found object, a hand reaching). Choose 'angle': eye (a small child's eye height, the usual one), low (looking up: someone or something big, brave or towering) or high (looking down: someone small, lost or alone, or a map of a place). Let each choice come from what the page is about, never from the page before; open a new place wide, come close when a feeling matters, never give three pages in a row the same shot, and give the high point the widest or the boldest one. The youngest readers (under three) need one clear subject they can point at: give them mostly medium and close shots at eye height. Write the layout note to match the shot.",
+      ),
+      blk(
+        "adds",
+        "WHAT THE PICTURE ADDS: in a picture book the pictures tell what the words leave out. For every page write in 'adds' the one thing its picture shows that the words do not say, and put it in the illustration brief too: a feeling on a face the words do not name, a small running story in the background that changes from page to page (a mouse that follows the search, a snowman that melts), a detail a child can find and point at, or a funny difference between what the words say and what we see. It never contradicts the words, never adds a named character, and never shows someone the page keeps out of the picture. A running story comes back on several pages, a little further along each time.",
+      ),
       blk(
         "pictureStyle",
         "ART STYLE: the book's look is chosen elsewhere and is the same on every page. Never name an art style, medium, technique or rendering (watercolor, crayon, anime, comic, 3D, photo, pencil sketch…) in an illustration brief, a continuity note or a wardrobe entry. Describe only what is drawn: who, where, what they do, the light and the mood.",
@@ -570,9 +579,14 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
         "hidden",
         "A CONTRADICTION also includes a picture that shows someone its words look for, say is not there or speak of as away (\"Is Cat in the basket?\" \"No, just yarn.\"), and a picture that shows a hidden character before the page that finds them. A small part listed as shown only in part, just before they are found, is fine. Fix such a page by keeping that character out of the picture, not by changing the words.",
       ),
+      // A new block, so a template an admin has already saved gains it too.
+      blk(
+        "flat",
+        "FLAT — a picture that only repeats its words and shows nothing they leave out (no feeling, no detail to find, no small story of its own), or the third page in a row with the same camera. Report a flat page only when it is plainly flat, and fix it by naming what the picture should add or how the camera should change; never by adding a named character or a new event.",
+      ),
       blk(
         "output",
-        "Return one issue per problem: the page number, its kind (age, invented, contradiction or crowded), what is wrong in one sentence, and how the picture brief should change in one sentence. Return at most {{maxIssues}} issues, the most important first, and an empty list when the plan is sound.",
+        "Return one issue per problem: the page number, its kind (age, invented, contradiction, crowded or flat), what is wrong in one sentence, and how the picture brief should change in one sentence. Return at most {{maxIssues}} issues, the most important first, and an empty list when the plan is sound.",
       ),
     ],
     user: [
@@ -1650,6 +1664,8 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
         "This illustration is placed on the page as transparent cutout artwork beside the text. Isolate the complete subject and essential foreground objects on a genuinely transparent background with clean natural edges and no rectangular backdrop, scenery panel, checkerboard pattern, matte, border or frame.",
         "layoutInsetTransparent",
       ),
+      // A new block, so a template an admin has already saved gains it too.
+      blk("camera", "Camera for this picture: {{cameraLine}}.", "hasCamera"),
       blk(
         "layoutStagingNote",
         "Also follow this page's own camera and staging note: {{layoutNote}}. Ignore any mention of where to leave space for story text — text placement comes only from the layout composition instructions.",
@@ -2979,6 +2995,7 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
           V("continuityNote", "The page's place, time of day, weather and what changed since the page before.", "the kitchen, early morning, frost outside; Mia is now awake"),
           V("wardrobeList", "A character's outfit on this page when it differs from the reference sheet.", "Mia wears blue pyjamas with stars"),
           V("hintList", "Characters seen only in part on this page (a clue before they are found), and which part shows.", "Cat: only the tip of a ginger tail pokes out from under the blanket"),
+          V("cameraLine", "The camera the page plan chose for this page: how much of the scene, and from what height.", "a wide shot that takes in the whole place, the characters small within it, from low down, looking up, so what stands above feels big"),
           V("safetyVisual", "The age band's 'never include' list, for the picture.", SAFETY_SAMPLE),
         ],
         sampleFlags: {
@@ -2990,6 +3007,7 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
           hasWardrobe: false,
           hasHints: false,
           hasOffstage: false,
+          hasCamera: true,
           hasSafetyVisual: true,
           hasAgeVisual: true,
           hasCharacters: true,

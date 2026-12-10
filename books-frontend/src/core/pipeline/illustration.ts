@@ -24,7 +24,7 @@ import { renderSinglePrompt } from "../prompts/render";
 import { visualDescription } from "../book/anchorDescription";
 import { namesOf, restatesLook, withoutLookAsides } from "../book/pictureLook";
 import { withoutStyleAsides } from "../book/styleRequest";
-import type { Anchor, BookConfig, ScreenplaySpread } from "../types";
+import type { Anchor, BookConfig, PictureShot, ScreenplaySpread, ShotAngle, ShotSize } from "../types";
 import { layoutPromptFacts, type LayoutPlan } from "../book/layouts";
 import { describeSubjectInset } from "../book/subjectInset";
 import { relativeHeightsText } from "../book/anchorScale";
@@ -207,6 +207,24 @@ export function withoutSentencesNaming(text: string, keys: readonly string[]): s
   return parts.filter((part) => !names.test(part)).join(" ").trim();
 }
 
+const SHOT_SIZE_WORDS: Record<ShotSize, string> = {
+  wide: "a wide shot that takes in the whole place, the characters small within it",
+  medium: "a medium shot that shows the characters whole, with what they are doing",
+  close: "a close shot of a face or hands, where the feeling shows",
+  detail: "a detail shot: one small thing seen up close fills the picture",
+};
+const SHOT_ANGLE_WORDS: Record<ShotAngle, string> = {
+  eye: "from a small child's eye height",
+  low: "from low down, looking up, so what stands above feels big",
+  high: "from above, looking down",
+};
+
+/** The camera the plan chose for a page, in words for the illustrator. */
+export function cameraLine(shot: PictureShot | undefined): string {
+  if (!shot || !(shot.size in SHOT_SIZE_WORDS) || !(shot.angle in SHOT_ANGLE_WORDS)) return "";
+  return `${SHOT_SIZE_WORDS[shot.size]}, ${SHOT_ANGLE_WORDS[shot.angle]}`;
+}
+
 export function buildIllustrationPrompt(input: BuildIllustrationPromptInput): string {
   const {
     spread,
@@ -386,6 +404,8 @@ export function buildIllustrationPrompt(input: BuildIllustrationPromptInput): st
   // The words would name them to the illustrator, who draws whoever it is told
   // of, so such a page is drawn from its brief alone and nobody is named.
   const offstage = !isCover && (spread.offstageIds ?? []).length > 0;
+  // Only a fresh page is staged anew; an edit keeps the camera of the picture it edits.
+  const camera = freshPage ? cameraLine(spread.shot) : "";
   const pageWords = freshPage && !offstage ? clip(spread.text ?? "", PAGE_WORDS_MAX) : "";
   const artDirectionText = freshPage ? clip(unnamed(artDirection ?? ""), 400) : "";
   // A cutout has no place, light or weather of its own to keep consistent.
@@ -434,6 +454,7 @@ export function buildIllustrationPrompt(input: BuildIllustrationPromptInput): st
       castNames: castNames.join(", "),
       removedList: removedAnchors.map((a) => a.name).join(", "),
       layoutNote: pageNote,
+      cameraLine: camera,
       calmRegions: facts?.calmRegions ?? "",
       focalRegion: facts?.focalRegion ?? "",
       regionTreatment: facts?.treatmentInstruction ?? "",
@@ -478,6 +499,7 @@ export function buildIllustrationPrompt(input: BuildIllustrationPromptInput): st
       // When baking cover text, suppress the "leave clean negative space" +
       // "no text" clauses and instead instruct the model to render typography.
       hasLayoutNote: Boolean(pageNote) && !bakeTextActive,
+      hasCamera: Boolean(camera),
       layoutGeneric: !facts && !pageNote && !bakeTextActive,
       // Keep a calm band for overlay text (full-bleed art), or compose the art
       // to fill its own frame (inset art) — never both. Bleed/trim copy is

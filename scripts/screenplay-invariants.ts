@@ -387,6 +387,17 @@ function inspect(doc: ScreenplayDoc, over: Partial<Parameters<typeof inspectScre
   check(samePage.problems.some((p) => p.code === "reveal-facing" && /same page/.test(p.message)), "A reveal on its setup's page isn't reported.");
   const behind = inspect(plan(["Mia looked for Teddy. Is Teddy under the bed?", "No, just a sock.", "There he is!"]), { story: peek, turns: peekTurns });
   check(!behind.problems.some((p) => p.code === "reveal-facing"), `A reveal behind a page turn is reported: ${JSON.stringify(behind.problems)}.`);
+
+  // The camera is a sequence: a third page in a row with the same shot is a craft problem, never a repair.
+  const cam = (size: "wide" | "medium" | "close", adds = "A cat watches from the shelf.") => ({ shot: { size, angle: "eye" as const }, adds });
+  const goodTexts = ["Mia woke up early.", "She looked out of the window. The garden was white with frost.", "Mia's Mom made cocoa."];
+  const same = inspect(plan(goodTexts, [cam("medium"), cam("medium"), cam("medium")]));
+  check(same.problems.some((p) => p.code === "shot-run" && p.page === 3) && same.instruction === "", `Three pages with one camera aren't scored, or send the plan back: ${JSON.stringify(same.problems)}.`);
+  const varied = inspect(plan(goodTexts, [cam("wide"), cam("medium"), cam("close")]));
+  check(varied.problems.length === 0, `A varied, rich plan has problems: ${JSON.stringify(varied.problems)}.`);
+  const bare = inspect(plan(goodTexts, [cam("wide"), cam("medium", ""), cam("close")]));
+  check(bare.problems.some((p) => p.code === "adds-missing" && p.page === 2) && bare.score > varied.score && bare.instruction === "", "A picture that adds nothing isn't scored, or sends the plan back.");
+  check(!inspect(plan(goodTexts)).problems.some((p) => p.code === "adds-missing"), "A plan made before cameras were planned is held to them.");
   check(!inspect(plan(["Mia looked for Teddy.", "Is Teddy under the bed?", "No, just a sock.", "There he is!"]), { story: peek }).problems.some((p) => p.code === "reveal-facing"), "Reveals are reported with no turns read.");
 
   const unknown = inspect(good, { names: [{ page: 2, name: "Grandma", kind: "unknown" }, { page: 3, name: "Mia and Teddy", kind: "ambiguous" }] });
@@ -923,6 +934,13 @@ async function runWithTies(
   });
   check(/Shown only in part on this page: Mia: only her red boot shows/.test(withClue), "The picture isn't told which part of someone shows.");
   check(/Is Mia in the box/.test(withClue), "A page with nobody off the picture loses its words.");
+
+  // The planned camera reaches the illustrator on a fresh page only.
+  const shotPage = { ...searching, offstageIds: undefined, shot: { size: "wide" as const, angle: "low" as const } };
+  const shotPrompt = buildIllustrationPrompt({ spread: shotPage, config, referencedAnchors: [MOM] });
+  check(/Camera for this picture: a wide shot .* from low down, looking up/.test(shotPrompt), "The planned camera doesn't reach the illustrator.");
+  check(!/Camera for this picture/.test(buildIllustrationPrompt({ spread: searching, config, referencedAnchors: [MOM] })), "A page with no planned camera is given one.");
+  check(!/Camera for this picture/.test(buildIllustrationPrompt({ spread: shotPage, config, referencedAnchors: [MOM], hasCompositionRef: true })), "An edit that keeps a picture's composition is given a new camera.");
 
   const noted = buildIllustrationPrompt({
     spread: { ...searching, continuity: "The kitchen, morning. Mom has lost Mia." },
