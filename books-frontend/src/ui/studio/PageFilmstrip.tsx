@@ -1,11 +1,10 @@
 /**
- * The left-hand page rail — the primary way to move around the book. It
- * replaces the old scroll/grid view toggle: there's only ever one view now
- * (a big single spread in the main stage), and this rail is how you jump
- * between pages, see at a glance what still needs art, reorder by dragging,
- * and insert new pages.
+ * The book's spreads in order: the way to move around the book in the editor,
+ * see at a glance what still needs art, reorder by dragging and insert pages.
  *
- * Width is user-resizable (drag the right edge) and persisted locally.
+ * Two shapes: a `strip`, the row under the book in Edit mode (and on phones),
+ * and a `rail`, a column at the left whose width can be dragged and is kept
+ * locally.
  */
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -26,6 +25,7 @@ import {
   ImageOff,
 } from "lucide-react";
 import { Popover } from "../components/Popover";
+import { prefersReducedMotion } from "../lib/gsap";
 import { ArtworkOrbit } from "../design/ArtworkOrbit";
 import { BlankPagesTile } from "./BlankPagesTile";
 import { useMediaQuery } from "../hooks/useMediaQuery";
@@ -70,17 +70,30 @@ export function PageFilmstrip({
   activeId,
   onSelect,
   stale,
+  orientation = "rail",
 }: {
   displays: DisplaySpread[];
   activeId: string | null;
   onSelect: (id: string) => void;
   stale: (pageId: string) => boolean;
+  /** `rail`: a resizable column at the left. `strip`: a row of spreads under the book (Edit mode). Phones always get a row. */
+  orientation?: "rail" | "strip";
 }) {
   const [dragId, setDragId] = useState<string | null>(null);
   const [overId, setOverId] = useState<string | null>(null);
   const [width, setWidth] = useState(WIDTH_DEFAULT);
   const resizing = useRef<{ startX: number; startW: number } | null>(null);
   const isMobile = useMediaQuery("(max-width: 767px)");
+  const horizontal = isMobile || orientation === "strip";
+  /** A row with room for a pointer: spreads are wider and their extra controls wait for hover, as in the rail. */
+  const roomy = !isMobile;
+  const listRef = useRef<HTMLDivElement>(null);
+  // The open spread stays in sight in a row that scrolls.
+  useEffect(() => {
+    if (!horizontal || !activeId) return;
+    const cell = listRef.current?.querySelector<HTMLElement>(`[data-filmstrip-id="${CSS.escape(activeId)}"]`);
+    cell?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: prefersReducedMotion() ? "auto" : "smooth" });
+  }, [activeId, horizontal]);
   const statuses = useDisplayStatuses(displays, stale);
   const movableDisplays = useMemo(
     () => displays.filter((disp) => contentSpreadIds(disp).length > 0),
@@ -155,15 +168,17 @@ export function PageFilmstrip({
   const list = (
     <>
       <div
+        ref={listRef}
         className={cn(
           "min-h-0 flex-1",
-          isMobile
-            ? "flex items-start gap-2 overflow-x-auto px-2 py-2"
-            : "space-y-1.5 overflow-y-auto px-2.5 py-3",
+          horizontal
+            ? "overflow-x-auto px-2 py-2 [scrollbar-width:thin]"
+            : "overflow-y-auto px-2.5 py-3",
         )}
       >
+       <div className={horizontal ? "mx-auto flex w-max items-start gap-1" : "space-y-1.5"}>
         {displays.length === 0 && (
-          <InsertRow at={0} horizontal={isMobile} />
+          <InsertRow at={0} horizontal={horizontal} quiet={roomy} />
         )}
         {displays.map((disp, visibleIndex) => {
           const reorderable = contentSpreadIds(disp).length > 0;
@@ -187,15 +202,17 @@ export function PageFilmstrip({
           return (
             <Fragment key={disp.id}>
               {/* Where the printer's blank pages land: after the story, before the back cover. */}
-              {disp.cover === "back" && <BlankPagesTile horizontal={isMobile} />}
-              {!isMobile && section !== previousSection && (
+              {disp.cover === "back" && <BlankPagesTile horizontal={horizontal} />}
+              {!horizontal && section !== previousSection && (
                 <FilmstripSectionLabel>{section}</FilmstripSectionLabel>
               )}
               <FilmstripCell
                 disp={disp}
                 active={disp.id === activeId}
                 status={statuses.get(disp.id) ?? "ready"}
-                horizontal={isMobile}
+                horizontal={horizontal}
+                wide={horizontal && roomy}
+                draggable={roomy}
                 reorderable={reorderable}
                 canMoveEarlier={reorderable && moveIndex > 0}
                 canMoveLater={reorderable && moveIndex < movableDisplays.length - 1}
@@ -215,31 +232,34 @@ export function PageFilmstrip({
                 onRequestDelete={(id) => removeSpread(id)}
               />
               {disp.cover !== "back" && (
-                <InsertRow at={disp.endInsertIndex} horizontal={isMobile} />
+                <InsertRow at={disp.endInsertIndex} horizontal={horizontal} quiet={roomy} />
               )}
             </Fragment>
           );
         })}
         {!displays.some((disp) => disp.cover === "back") && displays.length > 0 && (
-          <BlankPagesTile horizontal={isMobile} />
+          <BlankPagesTile horizontal={horizontal} />
         )}
+       </div>
       </div>
-      <RecentlyRemoved horizontal={isMobile} />
+      <RecentlyRemoved horizontal={horizontal} />
     </>
   );
 
   return (
     <div
       className={cn(
-        "relative flex shrink-0 flex-col bg-white",
-        isMobile
-          ? "h-28 w-full border-b border-ink-100"
-          : "h-full border-r border-ink-100",
+        "relative flex shrink-0 flex-col",
+        orientation === "strip"
+          ? cn("w-full", isMobile ? "h-28 border-t border-ink-900/8 bg-white/70" : "pb-2")
+          : isMobile
+            ? "h-28 w-full border-b border-ink-100 bg-white"
+            : "h-full border-r border-ink-100 bg-white",
       )}
-      style={isMobile ? undefined : { width }}
+      style={horizontal ? undefined : { width }}
     >
       {list}
-      {!isMobile && (
+      {!horizontal && (
         <div
           role="separator"
           tabIndex={0}
@@ -288,7 +308,16 @@ function FilmstripSectionLabel({ children }: { children: React.ReactNode }) {
   );
 }
 
-function InsertRow({ at, horizontal = false }: { at: number; horizontal?: boolean }) {
+function InsertRow({
+  at,
+  horizontal = false,
+  quiet = !horizontal,
+}: {
+  at: number;
+  horizontal?: boolean;
+  /** Its controls show on hover and focus, where there is a pointer. */
+  quiet?: boolean;
+}) {
   return (
     <div
       className={cn(
@@ -315,7 +344,7 @@ function InsertRow({ at, horizontal = false }: { at: number; horizontal?: boolea
         }}
         className={cn(
           "relative z-10 flex size-6 items-center justify-center rounded-full border border-ink-200 bg-white text-ink-400 shadow-sm transition hover:border-brand-300 hover:text-brand-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400",
-          !horizontal && "scale-75 opacity-0 group-hover:scale-100 group-hover:opacity-100 focus:scale-100 focus:opacity-100",
+          quiet && "scale-75 opacity-0 group-hover:scale-100 group-hover:opacity-100 focus:scale-100 focus:opacity-100",
         )}
       >
         <Plus className="size-3" />
@@ -334,7 +363,7 @@ function InsertRow({ at, horizontal = false }: { at: number; horizontal?: boolea
               title="More insert options"
               className={cn(
                 "flex size-5 items-center justify-center rounded-md bg-white text-ink-400 shadow-sm transition hover:text-brand-600 group-focus-visible:ring-2 group-focus-visible:ring-brand-400",
-                !horizontal && "opacity-0 group-hover:opacity-100",
+                quiet && "opacity-0 group-hover:opacity-100",
               )}
             >
               <MoreHorizontal className="size-3" />
@@ -366,6 +395,8 @@ function FilmstripCell({
   active,
   status,
   horizontal,
+  wide = false,
+  draggable = !horizontal,
   reorderable,
   canMoveEarlier,
   canMoveLater,
@@ -385,6 +416,10 @@ function FilmstripCell({
   active: boolean;
   status: UnitStatus;
   horizontal: boolean;
+  /** A row with a pointer: larger spreads, controls on hover. */
+  wide?: boolean;
+  /** Can be dragged to a new place (not on touch, where the menu moves it). */
+  draggable?: boolean;
   reorderable: boolean;
   canMoveEarlier: boolean;
   canMoveLater: boolean;
@@ -424,7 +459,8 @@ function FilmstripCell({
       data-filmstrip-id={disp.id}
       className={cn(
         "group relative transition",
-        horizontal && "w-16 shrink-0",
+        horizontal &&
+          (wide ? (disp.kind === "full" || disp.cover ? "w-14 shrink-0" : "w-28 shrink-0") : "w-16 shrink-0"),
         dragging && "opacity-40",
       )}
     >
@@ -455,14 +491,14 @@ function FilmstripCell({
         </div>
         <StatusDot status={status} />
       </button>
-      <p className="mt-0.5 truncate text-center text-xs font-medium text-ink-400">
+      <p className={cn("mt-0.5 truncate text-center text-xs font-medium text-ink-400", wide && "-mx-4")}>
         {disp.label}
       </p>
       {reorderable && (
         <div
           className={cn(
             "absolute left-0.5 top-0.5 z-10",
-            horizontal
+            horizontal && !wide
               ? "opacity-100"
               : "opacity-0 transition group-hover:opacity-100 focus-within:opacity-100",
           )}
@@ -574,7 +610,7 @@ function FilmstripCell({
           </Popover>
         </div>
       )}
-      {reorderable && !horizontal && (
+      {reorderable && draggable && (
         <button
           onPointerDown={(e) => {
             e.preventDefault();
@@ -592,7 +628,7 @@ function FilmstripCell({
           aria-label={`Drag ${disp.label} to reorder`}
           className={cn(
             "absolute right-0.5 top-0.5 z-10 flex min-h-6 min-w-6 touch-none cursor-grab items-center justify-center rounded-md bg-white/90 p-1 text-ink-400 shadow-soft backdrop-blur transition hover:text-brand-600 focus:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 active:cursor-grabbing",
-            horizontal ? "opacity-100" : "opacity-0 group-hover:opacity-100",
+            "opacity-0 group-hover:opacity-100",
           )}
         >
           <GripVertical className="size-3" />

@@ -10,15 +10,13 @@ import {
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
-  BookOpen,
   BookText,
-  FileText,
   Info,
-  Layers as LayersIcon,
   MoreHorizontal,
   Redo2,
   RefreshCw,
   LayoutGrid,
+  SlidersHorizontal,
   Sparkles,
   Undo2,
   Users,
@@ -34,19 +32,20 @@ import { EmptyState } from "../components/EmptyState";
 import { Popover } from "../components/Popover";
 import { Tooltip } from "../components/Tooltip";
 import { PipelineStepper, type PipelinePhase } from "../generation/PipelineStepper";
+import { DURATION, GSAP_EASE, STAGGER, exitFast, fadeFast, moveSlow } from "../guide/motion";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { useResolvedModels } from "../hooks/useResolvedModels";
 import { notify } from "../lib/notify";
 import { cn } from "../lib/cn";
 import { useDialogFocus } from "../lib/dialogFocus";
-import { ElementPanel, elementPanelHasContent } from "./ElementPanel";
+import { gsap, prefersReducedMotion, useGSAP } from "../lib/gsap";
+import { elementPanelHasContent } from "./ElementPanel";
+import { EditPanel } from "./EditPanel";
 import { PageFilmstrip } from "./PageFilmstrip";
-import { FacingPageColorControl, PageColorControl } from "./PageColorControl";
 import { PageStagePanel } from "./PageEditorCard";
 import { PairPageStagePanel } from "./PairPageStage";
 import { useStudio } from "./StudioContext";
 import { useStudioPanelStore } from "./studioPanelStore";
-import { pageNumberOf } from "../../core/book/pageRefs";
 import {
   buildDisplaySpreads,
   coverSideOf,
@@ -58,7 +57,6 @@ import {
   type DisplaySpread,
   type Entry,
 } from "./SpreadEditor";
-import { activeSurfaceFor } from "./surfaceCapabilities";
 
 const SCREENPLAY_PHASES: PipelinePhase[] = [
   { id: "cast", label: "Casting characters & places", icon: Users },
@@ -67,10 +65,14 @@ const SCREENPLAY_PHASES: PipelinePhase[] = [
 ];
 
 /**
- * The Chat studio owns this canvas. Its Preview/Edit switch is the way in and out,
- * its composer is the only place to ask for something, and a paid picture goes
- * through its priced button. So the toolbar keeps only what edits the page in
- * front of you.
+ * Edit mode's canvas. The Chat studio owns it: its Preview/Edit switch is the
+ * way in and out, its composer is the only place to ask for something, and a
+ * paid picture goes through its priced button.
+ *
+ * The book keeps the middle, as in Preview. Around it: a small floating pill
+ * (undo, redo, canvas options), the row of spreads underneath, and the page
+ * card docked at the right (a bottom sheet on phones) for every change to the
+ * page in front of you.
  */
 export function BookCanvas() {
   const {
@@ -168,15 +170,6 @@ export function BookCanvas() {
     }
     return pageIds[0];
   }, [selection, activeDisp]);
-  const activePageNumber = activePageId ? pageNumberOf(project, activePageId) : null;
-  const activePageLabel = useMemo(
-    () =>
-      activeDisp
-        ? displayEntries(activeDisp).find(({ entry }) => entry.page.id === activePageId)?.label
-        : undefined,
-    [activeDisp, activePageId],
-  );
-
   // A page the reader just added opens its card as soon as the book shows it, so describing it is the next thing they see.
   useEffect(() => {
     if (!pageToOpen) return;
@@ -208,6 +201,52 @@ export function BookCanvas() {
       label,
     }));
   }, [activeDisp]);
+
+
+  const root = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const isMobile = useMediaQuery("(max-width: 767px)");
+  const hasDoc = Boolean(doc);
+
+  // Entering Edit: the book stays where Preview showed it and the tools come to it. The page card
+  // slides in beside it, the spreads rise into their row, the undo pill drops in (docs/MOTION.md: presence).
+  useGSAP(
+    () => {
+      if (!hasDoc) return;
+      const reduce = prefersReducedMotion();
+      const q = gsap.utils.selector(root);
+      gsap
+        .timeline({ defaults: { ease: GSAP_EASE, duration: reduce ? DURATION.fast : DURATION.base, clearProps: "transform,opacity" } })
+        .from(q("[data-edit-stage]"), { opacity: 0, scale: reduce ? 1 : 1.02, duration: reduce ? DURATION.fast : DURATION.slow }, 0)
+        .from(q("[data-edit-panel]"), { opacity: 0, x: reduce ? 0 : 24, duration: reduce ? DURATION.fast : DURATION.slow }, 0.06)
+        .from(q("[data-edit-strip] [data-filmstrip-id]"), { opacity: 0, y: reduce ? 0 : 8, stagger: { amount: STAGGER.base * 4 } }, 0.14)
+        .from(q("[data-edit-tools]"), { opacity: 0, y: reduce ? 0 : -8 }, 0.18);
+    },
+    { scope: root, dependencies: [hasDoc] },
+  );
+
+  // Turning to another spread: the new one slides in from the side it lies on.
+  const activeIndex = activeDisp ? displays.findIndex((d) => d.id === activeDisp.id) : -1;
+  const lastDisp = useRef<{ id: string; index: number } | null>(null);
+  useGSAP(
+    () => {
+      const before = lastDisp.current;
+      lastDisp.current = activeDisp ? { id: activeDisp.id, index: activeIndex } : null;
+      if (!before || !activeDisp || before.id === activeDisp.id || !stageRef.current) return;
+      const reduce = prefersReducedMotion();
+      const dir = activeIndex >= before.index ? 1 : -1;
+      gsap.fromTo(
+        stageRef.current,
+        { opacity: 0, x: reduce ? 0 : 16 * dir },
+        { opacity: 1, x: 0, duration: reduce ? DURATION.fast : DURATION.base, ease: GSAP_EASE, clearProps: "transform,opacity", overwrite: "auto" },
+      );
+    },
+    { dependencies: [activeDisp?.id] },
+  );
+
+  const panelOpen = elementPanelHasContent(selection, toolPanel, !!imageEditSection);
+  // A picture page with nothing drawn yet: the page card is where it is described. Said only while that card is not in view.
+  const showNeedsPicture = needsPicture && (isMobile ? !panelOpen : toolPanel === "layers" || toolPanel === "color");
 
   if (!doc) {
     return (
@@ -245,220 +284,138 @@ export function BookCanvas() {
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      {/* Toolbar */}
-      <div className="flex min-w-0 items-center justify-between gap-2 border-b border-ink-100 bg-white px-2 py-1.5 sm:px-4">
-        <div className="flex min-w-0 items-center gap-1">
-          {activeDisp && <SurfaceIdentity disp={activeDisp} />}
-          <span className="mx-1 hidden h-5 w-px bg-ink-200 sm:block" />
-          <ToolbarIconButton
-            icon={<LayersIcon className="size-4" />}
-            label="Arrange layout"
-            showLabel
-            active={toolPanel === "layers"}
-            disabled={!activePageId}
-            onClick={() => toggleToolPanel("layers")}
-          />
-          <ToolbarIconButton
-            icon={<FileText className="size-4" />}
-            label={
-              activePageNumber !== null
-                ? `Edit page ${activePageNumber}`
-                : activePageId === COVER_BACK_ID
-                  ? "Edit back cover"
-                  : activePageId === COVER_FRONT_ID
-                    ? "Edit front cover"
-                    : "Edit page"
-            }
-            showLabel
-            active={toolPanel === "page"}
-            disabled={!activePageId}
-            onClick={() => toggleToolPanel("page")}
-          />
-          {activePageId && arrangePages.length > 0 && (
-            <div className="flex h-9 items-center justify-center">
-              {arrangePages.length === 2 ? (
-                <FacingPageColorControl
-                  pages={arrangePages}
-                  activePageId={activePageId}
-                  onSelectPage={(pageId) => select({ kind: "page", pageId })}
-                />
-              ) : (
-                <PageColorControl
-                  pageId={activePageId}
-                  compact
-                  active
-                  label={`${activePageLabel ?? "Page"} color`}
-                />
-              )}
+    <div ref={root} className="flex h-full min-h-0">
+      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+        <div data-edit-tools className="pointer-events-none absolute inset-x-3 top-3 z-20 flex flex-wrap items-start justify-between gap-2">
+          <div
+            role="toolbar"
+            aria-label="Page tools"
+            className="pointer-events-auto flex items-center gap-0.5 rounded-full bg-white/90 p-1 shadow-soft ring-1 ring-ink-900/8 backdrop-blur-md"
+          >
+            <ToolButton label="Undo" onClick={undo} disabled={!canUndo}>
+              <Undo2 className="size-4" aria-hidden />
+            </ToolButton>
+            <ToolButton label="Redo" onClick={redo} disabled={!canRedo}>
+              <Redo2 className="size-4" aria-hidden />
+            </ToolButton>
+            <span aria-hidden className="mx-0.5 h-4 w-px bg-ink-900/10" />
+            <PagesToolbarMore />
+            {isMobile && (
+              <>
+                <span aria-hidden className="mx-0.5 h-4 w-px bg-ink-900/10" />
+                <button
+                  type="button"
+                  onClick={() => openToolPanel("page")}
+                  disabled={!activePageId}
+                  className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full px-3 font-display text-sm font-medium text-ink-700 transition hover:bg-ink-900/[0.06] hover:text-ink-900 focus-visible:outline-2 focus-visible:outline-ink-900 disabled:opacity-35 pointer-coarse:h-11"
+                >
+                  <SlidersHorizontal className="size-4" aria-hidden />
+                  Edit page
+                </button>
+              </>
+            )}
+          </div>
+          {showNeedsPicture && (
+            <div className="pointer-events-auto flex items-center gap-3 rounded-full bg-white/90 py-1 pr-1 pl-4 shadow-soft ring-1 ring-ink-900/8 backdrop-blur-md">
+              <p className="text-sm text-ink-700">This page has no picture yet.</p>
+              <Button size="xs" variant="subtle" onClick={() => openToolPanel("page")}>
+                Describe it
+              </Button>
             </div>
           )}
         </div>
-        <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
-          {/* Undo / redo stay visible on desktop and move into More on mobile. */}
-          <div className="hidden items-center sm:flex">
-            <button
-              type="button"
-              onClick={undo}
-              disabled={!canUndo}
-              title="Undo"
-              aria-label="Undo"
-              className="flex size-9 items-center justify-center rounded-lg text-ink-500 transition hover:bg-ink-100 hover:text-ink-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 disabled:pointer-events-none disabled:opacity-35"
-            >
-              <Undo2 className="size-4" />
-            </button>
-            <button
-              type="button"
-              onClick={redo}
-              disabled={!canRedo}
-              title="Redo"
-              aria-label="Redo"
-              className="flex size-9 items-center justify-center rounded-lg text-ink-500 transition hover:bg-ink-100 hover:text-ink-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 disabled:pointer-events-none disabled:opacity-35"
-            >
-              <Redo2 className="size-4" />
-            </button>
-            <span className="mx-0.5 h-5 w-px bg-ink-200" />
+
+        <div
+          className="relative min-h-0 flex-1"
+          onMouseDown={(e) => {
+            // Click anywhere in the empty canvas area (outside the page surface
+            // and the floating element toolbox, which is a separate subtree) to
+            // deselect. Clicks on the page itself are handled by the Konva stage.
+            const elementSelected =
+              selection.kind === "box" ||
+              selection.kind === "shape" ||
+              selection.kind === "image";
+            if (!elementSelected) return;
+            // React routes synthetic events through the component tree, so clicks
+            // on portaled overlays (the floating text toolbar, colour popovers)
+            // bubble here even though they live in document.body. Ignore anything
+            // that isn't a real DOM descendant of this scroll area.
+            if (!(e.currentTarget as HTMLElement).contains(e.target as Node)) return;
+            if ((e.target as HTMLElement).closest("[data-editor-surface]")) return;
+            select({ kind: "none" });
+          }}
+        >
+          <div ref={stageRef} data-edit-stage className="absolute inset-0 flex flex-col px-3 pt-16 pb-1 sm:px-8">
+            {activeDisp ? (
+              <ActiveSpreadStage disp={activeDisp} />
+            ) : (
+              <div className="flex min-h-0 flex-1 items-center justify-center">
+                <EmptyState
+                  icon={Sparkles}
+                  title="No pages yet"
+                  description="Add a page from the row of spreads below."
+                />
+              </div>
+            )}
           </div>
-          <PagesToolbarMore
-            onUndo={undo}
-            onRedo={redo}
-            canUndo={canUndo}
-            canRedo={canRedo}
+        </div>
+
+        <div data-edit-strip className="shrink-0">
+          <PageFilmstrip
+            orientation="strip"
+            displays={displays}
+            activeId={activeDisp?.id ?? null}
+            onSelect={(id) => setEditingDisp(id)}
+            stale={isStale}
           />
         </div>
       </div>
 
-      {/* Body: book navigation + focused editing stage. */}
-      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-        <PageFilmstrip
-          displays={displays}
-          activeId={activeDisp?.id ?? null}
-          onSelect={(id) => setEditingDisp(id)}
-          stale={isStale}
-        />
-
-        {/* Stage + inspector dock as siblings so tools never cover the book. */}
-        <div className="flex min-h-0 min-w-0 flex-1 flex-row">
-          <div className="relative min-h-0 min-w-0 flex-1">
-            <div
-              className="absolute inset-0 flex flex-col bg-ink-50/40 p-2 sm:p-3"
-              onMouseDown={(e) => {
-                // Click anywhere in the empty canvas area (outside the page surface
-                // and the floating element toolbox, which is a separate subtree) to
-                // deselect. Clicks on the page itself are handled by the Konva stage.
-                const elementSelected =
-                  selection.kind === "box" ||
-                  selection.kind === "shape" ||
-                  selection.kind === "image";
-                if (!elementSelected) return;
-                // React routes synthetic events through the component tree, so clicks
-                // on portaled overlays (the floating text toolbar, colour popovers)
-                // bubble here even though they live in document.body. Ignore anything
-                // that isn't a real DOM descendant of this scroll area.
-                if (!(e.currentTarget as HTMLElement).contains(e.target as Node)) return;
-                if ((e.target as HTMLElement).closest("[data-editor-surface]")) return;
-                select({ kind: "none" });
-              }}
-            >
-              {needsPicture && toolPanel !== "page" && (
-                <div className="mb-2 flex shrink-0 items-center justify-between gap-3 rounded-xl border border-brand-200 bg-brand-50 px-3 py-2">
-                  <p className="text-xs font-medium text-brand-800">This page has no picture yet.</p>
-                  <Button size="sm" variant="secondary" onClick={() => openToolPanel("page")}>
-                    What happens on this page?
-                  </Button>
-                </div>
-              )}
-              {activeDisp ? (
-                <ActiveSpreadStage disp={activeDisp} />
-              ) : (
-                <div className="flex min-h-0 flex-1 items-center justify-center">
-                  <EmptyState
-                    icon={Sparkles}
-                    title="No pages yet"
-                    description="Add a page from the rail on the left."
-                  />
-                </div>
-              )}
-            </div>
-
-          </div>
-
-          <AnimatePresence>
-            {elementPanelHasContent(selection, toolPanel, !!imageEditSection) && (
-              <InspectorDock key="inspector-dock" onClose={closeInspector}>
-                <ElementPanel
-                  toolPanel={toolPanel}
-                  arrangePages={arrangePages}
-                  activePageId={activePageId}
-                  onClose={closeInspector}
-                />
-              </InspectorDock>
-            )}
-          </AnimatePresence>
-        </div>
-      </div>
+      {isMobile ? (
+        <AnimatePresence>
+          {panelOpen && (
+            <InspectorDock key="inspector-dock" onClose={closeInspector}>
+              <EditPanel arrangePages={arrangePages} activePageId={activePageId} onClose={closeInspector} />
+            </InspectorDock>
+          )}
+        </AnimatePresence>
+      ) : (
+        <aside data-edit-panel className="h-full min-h-0 w-80 shrink-0 border-l border-ink-900/8 bg-white lg:w-90">
+          <EditPanel arrangePages={arrangePages} activePageId={activePageId} />
+        </aside>
+      )}
     </div>
   );
 }
 
-function SurfaceIdentity({ disp }: { disp: DisplaySpread }) {
-  const surface = activeSurfaceFor(disp);
-  return (
-    <div className="flex min-w-0 max-w-28 items-center gap-2 px-1.5 sm:max-w-none">
-      <BookOpen className="hidden size-4 shrink-0 text-ink-400 sm:block" />
-      <span className="truncate text-sm font-semibold text-ink-800">{surface.label}</span>
-    </div>
-  );
-}
-
-function ToolbarIconButton({
-  icon,
+/** One round control in the floating tools pill. */
+function ToolButton({
   label,
-  showLabel,
-  active,
-  disabled,
   onClick,
+  disabled,
+  children,
 }: {
-  icon: React.ReactNode;
   label: string;
-  /** Say the name next to the icon, for the tool people have to find. */
-  showLabel?: boolean;
-  active?: boolean;
-  disabled?: boolean;
   onClick: () => void;
+  disabled?: boolean;
+  children: React.ReactNode;
 }) {
-  const control = (
+  return (
     <button
       type="button"
+      onClick={onClick}
+      disabled={disabled}
       title={label}
       aria-label={label}
-      aria-pressed={active}
-      disabled={disabled}
-      onClick={onClick}
-      className={cn(
-        "flex h-9 items-center justify-center gap-1.5 rounded-lg text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 disabled:pointer-events-none disabled:opacity-35",
-        showLabel ? "px-2.5" : "w-9",
-        active ? "bg-brand-50 text-brand-700" : "text-ink-500 hover:bg-ink-100 hover:text-ink-800",
-      )}
+      className="flex size-9 items-center justify-center rounded-full text-ink-600 transition hover:bg-ink-900/[0.06] hover:text-ink-900 focus-visible:outline-2 focus-visible:outline-ink-900 disabled:pointer-events-none disabled:opacity-35 pointer-coarse:size-11"
     >
-      {icon}
-      {showLabel ? <span>{label}</span> : null}
+      {children}
     </button>
   );
-  return control;
 }
 
-function PagesToolbarMore({
-  onUndo,
-  onRedo,
-  canUndo,
-  canRedo,
-}: {
-  onUndo: () => void;
-  onRedo: () => void;
-  canUndo: boolean;
-  canRedo: boolean;
-}) {
+
+function PagesToolbarMore() {
   const {
     snap,
     grid,
@@ -473,16 +430,14 @@ function PagesToolbarMore({
   } = useStudio();
   return (
     <Popover
-      align="end"
+      align="start"
       panelClassName="max-h-[min(32rem,calc(100dvh-5rem))] w-56 overflow-y-auto p-1.5"
       trigger={(open) => (
         <span
-          title="More page tools"
+          title="Canvas and print options"
           className={cn(
-            "inline-flex size-8 items-center justify-center rounded-lg border text-ink-500 transition group-focus-visible:ring-2 group-focus-visible:ring-brand-400",
-            open
-              ? "border-brand-200 bg-brand-50 text-brand-700"
-              : "border-ink-200 bg-white hover:bg-ink-50 hover:text-ink-700",
+            "inline-flex size-9 items-center justify-center rounded-full transition group-focus-visible:outline-2 group-focus-visible:outline-ink-900 pointer-coarse:size-11",
+            open ? "bg-ink-900/[0.08] text-ink-900" : "text-ink-600 hover:bg-ink-900/[0.06] hover:text-ink-900",
           )}
         >
           <MoreHorizontal className="size-4" />
@@ -490,28 +445,8 @@ function PagesToolbarMore({
         </span>
       )}
     >
-      {(close) => (
+      {() => (
         <div className="space-y-0.5">
-          <div className="grid grid-cols-2 gap-1 sm:hidden">
-            <PagesToolbarMenuItem
-              icon={<Undo2 className="size-4" />}
-              label="Undo"
-              disabled={!canUndo}
-              onClick={() => {
-                onUndo();
-                close();
-              }}
-            />
-            <PagesToolbarMenuItem
-              icon={<Redo2 className="size-4" />}
-              label="Redo"
-              disabled={!canRedo}
-              onClick={() => {
-                onRedo();
-                close();
-              }}
-            />
-          </div>
           <p className="px-2.5 pb-1 pt-1 text-xs font-semibold uppercase tracking-wide text-ink-400">
             Canvas
           </p>
@@ -653,47 +588,9 @@ function BleedModeButton({
   );
 }
 
-function PagesToolbarMenuItem({
-  icon,
-  label,
-  description,
-  disabled,
-  onClick,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  description?: string;
-  disabled?: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      disabled={disabled}
-      onClick={onClick}
-      className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left text-ink-700 transition hover:bg-ink-50 disabled:pointer-events-none disabled:opacity-35"
-    >
-      <span className="mt-0.5 shrink-0">{icon}</span>
-      <span className="min-w-0">
-        <span className="block text-xs font-semibold">{label}</span>
-        {description && (
-          <span className="block text-xs leading-snug text-ink-400">{description}</span>
-        )}
-      </span>
-    </button>
-  );
-}
-
-const INSPECTOR_DOCK_W = 320; // Tailwind w-80
-
 /**
- * Layout-docked inspector. Width snaps in one step (no spring) so the Konva
- * stage ResizeObserver fires once — animating width was re-laying out the
- * canvas every animation frame and felt laggy when opening tools.
- *
- * Below `md` a 320px docked column would leave little to no room for the
- * canvas next to the chapter rail, so it becomes a full-width bottom sheet
- * instead — overlaid on top of the stage rather than sharing its width.
+ * The page card on a phone: a bottom sheet over the stage, since a docked
+ * column would leave no room for the book. Wider screens dock it beside the book.
  */
 function InspectorDock({
   children,
@@ -702,12 +599,10 @@ function InspectorDock({
   children: React.ReactNode;
   onClose: () => void;
 }) {
-  const isMobile = useMediaQuery("(max-width: 767px)");
   const reduceMotion = useReducedMotion();
-  const dialogRef = useDialogFocus<HTMLElement>(isMobile);
+  const dialogRef = useDialogFocus<HTMLElement>(true);
 
   useEffect(() => {
-    if (!isMobile) return;
     const previousOverflow = document.body.style.overflow;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
@@ -721,61 +616,39 @@ function InspectorDock({
       document.body.style.overflow = previousOverflow;
       document.removeEventListener("keydown", onKeyDown, true);
     };
-  }, [isMobile, onClose]);
+  }, [onClose]);
 
-  if (isMobile) {
-    return createPortal(
-      <div className="fixed inset-0 z-40">
-        <motion.div
-          aria-hidden
-          className="absolute inset-0 bg-ink-900/35 backdrop-blur-[1px]"
-          initial={reduceMotion ? false : { opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          onClick={onClose}
-        />
-        <motion.aside
-          ref={dialogRef}
-          role="dialog"
-          aria-modal="true"
-          aria-label="Page editing tools"
-          tabIndex={-1}
-          initial={reduceMotion ? false : { y: "100%", opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          exit={{ y: "100%", opacity: 0 }}
-          transition={
-            reduceMotion
-              ? { duration: 0.08 }
-              : { type: "spring", stiffness: 380, damping: 34 }
-          }
-          // Fixed height lets PanelShell fill the sheet predictably.
-          className="absolute inset-x-0 bottom-0 z-10 flex h-[75dvh] flex-col overflow-hidden rounded-t-3xl border-t border-ink-100 bg-white shadow-lifted outline-none"
-        >
-          <div className="flex shrink-0 justify-center pb-1 pt-2.5" aria-hidden>
-            <span className="h-1 w-10 rounded-full bg-ink-200" />
-          </div>
-          <div className="min-h-0 flex-1 pb-[env(safe-area-inset-bottom)]">
-            {children}
-          </div>
-        </motion.aside>
-      </div>,
-      document.body,
-    );
-  }
-
-  return (
-    <motion.aside
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.14, ease: "easeOut" }}
-      className="h-full min-h-0 shrink-0 self-stretch overflow-hidden border-l border-ink-100 bg-white"
-      style={{ width: INSPECTOR_DOCK_W }}
-    >
-      <div className="flex h-full min-h-0 flex-col" style={{ width: INSPECTOR_DOCK_W }}>
-        {children}
-      </div>
-    </motion.aside>
+  return createPortal(
+    <div className="fixed inset-0 z-40">
+      <motion.div
+        aria-hidden
+        className="absolute inset-0 bg-ink-900/35"
+        initial={reduceMotion ? false : { opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        transition={fadeFast}
+        onClick={onClose}
+      />
+      <motion.aside
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Edit this page"
+        tabIndex={-1}
+        initial={reduceMotion ? false : { y: "100%" }}
+        animate={{ y: 0 }}
+        exit={{ y: "100%", transition: exitFast }}
+        transition={reduceMotion ? fadeFast : moveSlow}
+        // Fixed height lets the panel fill the sheet predictably.
+        className="absolute inset-x-0 bottom-0 z-10 flex h-[75dvh] flex-col overflow-hidden rounded-t-3xl bg-white shadow-lifted outline-none"
+      >
+        <div className="flex shrink-0 justify-center pb-1 pt-2.5" aria-hidden>
+          <span className="h-1 w-10 rounded-full bg-ink-200" />
+        </div>
+        <div className="min-h-0 flex-1 pb-[env(safe-area-inset-bottom)]">{children}</div>
+      </motion.aside>
+    </div>,
+    document.body,
   );
 }
 
@@ -888,7 +761,7 @@ function StageFitFrame({
   }, [aspect]);
 
   const chromeCls = cn(
-    "overflow-visible bg-white shadow-soft ring-1 ring-ink-200",
+    "overflow-visible bg-white shadow-[0_1px_2px_rgba(20,22,58,0.06),0_28px_56px_-28px_rgba(20,22,58,0.35)] ring-1 ring-ink-900/6",
     aspect == null && "w-max max-h-full max-w-full",
   );
 

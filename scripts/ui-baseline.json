@@ -14,9 +14,6 @@
   "books-frontend/src/ui/guide/book/ArtSlot.tsx": {
     "tinyText": 1
   },
-  "books-frontend/src/ui/guide/book/PageFocus.tsx": {
-    "button": 1
-  },
   "books-frontend/src/ui/guide/book/StoryLanguageMenu.tsx": {
     "button": 1
   },
