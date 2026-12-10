@@ -16,7 +16,7 @@
  */
 import { getFirestore } from "firebase-admin/firestore";
 import { ensureAdmin } from "./storage";
-import { getStripe, getStripeFor, stripeConfigured, stripeConfiguredFor } from "./stripeClient";
+import { getStripeFor, stripeConfiguredFor } from "./stripeClient";
 import { serverConfig } from "./config";
 import {
   BILLING_INTERVALS,
@@ -284,7 +284,12 @@ export async function syncPlanToStripeCollecting(
 /** Replace the whole plans config (validated, no Stripe sync). */
 export async function savePlansConfig(input: unknown): Promise<PlansConfig> {
   const parsed = plansConfigSchema.parse(input);
-  return writeConfig(normalizePlansConfig(parsed));
+  const next = normalizePlansConfig(parsed);
+  // A bulk save that leaves a plan out deletes it just the same: same guard.
+  const current = await readConfig();
+  const keptIds = new Set(next.plans.map((p) => p.id));
+  await assertPlansUnused(current.plans.filter((p) => !keptIds.has(p.id)));
+  return writeConfig(next);
 }
 
 /** Create or update a single plan (validated), syncing it to Stripe first. */
@@ -416,19 +421,152 @@ export async function resyncPlansWithTaxDrift(
   return result;
 }
 
+/**
+ * Thrown when an admin tries to remove a plan that a subscription has ever been
+ * on. Mapped to HTTP 409 by the admin routes; the message is shown as-is.
+ */
+export class PlanInUseError extends Error {
+  readonly planId: string;
+  constructor(plan: PlanDefinition, detail: string) {
+    const name = plan.presentation.name || plan.id;
+    super(
+      `"${name}" can't be deleted: ${detail}. Renewals look the plan up by its Stripe price, so deleting it ` +
+        `would stop their Sparks and raise "belongs to no plan" alerts. Set its status to ` +
+        `"Retired (hidden, subs kept)" instead: it disappears from the storefront and existing subscribers keep it.`,
+    );
+    this.name = "PlanInUseError";
+    this.planId = plan.id;
+  }
+}
+
+/** Every Stripe price id a plan carries (all price points, all environments, legacy id included). */
+function planPriceIds(plan: PlanDefinition): { env: BillingEnv; id: string }[] {
+  const out = new Map<string, BillingEnv>();
+  for (const byInterval of Object.values(plan.billing.prices)) {
+    for (const interval of BILLING_INTERVALS) {
+      const pp = byInterval?.[interval];
+      if (!pp) continue;
+      // A legacy single id was minted in test mode (see `priceIdForEnv`).
+      if (pp.stripePriceId) out.set(pp.stripePriceId, "sandbox");
+      if (pp.stripePriceIds?.sandbox) out.set(pp.stripePriceIds.sandbox, "sandbox");
+      if (pp.stripePriceIds?.live) out.set(pp.stripePriceIds.live, "live");
+    }
+  }
+  return [...out].map(([id, env]) => ({ env, id }));
+}
+
+/** Every Stripe product id a plan carries, per environment (legacy id ⇒ sandbox). */
+function planProductIds(plan: PlanDefinition): { env: BillingEnv; id: string }[] {
+  const out = new Map<string, BillingEnv>();
+  const b = plan.billing;
+  if (b.stripeProductId) out.set(b.stripeProductId, "sandbox");
+  if (b.stripeProductIds?.sandbox) out.set(b.stripeProductIds.sandbox, "sandbox");
+  if (b.stripeProductIds?.live) out.set(b.stripeProductIds.live, "live");
+  return [...out].map(([id, env]) => ({ env, id }));
+}
+
+/** Firestore `in` takes at most 30 values. */
+function chunks<T>(items: T[], size = 30): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
+  return out;
+}
+
+/**
+ * Why a plan must not be deleted, or null when no subscription has ever used
+ * it. Looks at every subscription we recorded (`subscriptions/{id}`, ANY status:
+ * a canceled one can still get a late invoice, and history must keep resolving)
+ * by price AND product id — the product survives price edits, whose superseded
+ * price ids the plan no longer lists. Then asks Stripe directly for each price
+ * id, in case a webhook never reached us.
+ *
+ * Fails CLOSED: if a lookup errors we can't prove the plan is unused, so the
+ * caller refuses the delete.
+ */
+async function planUsage(plan: PlanDefinition): Promise<string | null> {
+  const prices = planPriceIds(plan);
+  const products = planProductIds(plan);
+  if (prices.length === 0 && products.length === 0) return null; // never reached Stripe
+
+  ensureAdmin();
+  const subs = getFirestore().collection("subscriptions");
+  const lookups: { field: "priceId" | "productId"; ids: string[] }[] = [
+    ...chunks(prices.map((p) => p.id)).map((ids) => ({ field: "priceId" as const, ids })),
+    ...chunks(products.map((p) => p.id)).map((ids) => ({ field: "productId" as const, ids })),
+  ];
+  let recorded = 0;
+  try {
+    for (const { field, ids } of lookups) {
+      const snap = await subs.where(field, "in", ids).limit(1).get();
+      recorded += snap.size;
+      if (recorded > 0) break;
+    }
+  } catch (err) {
+    throw new Error(`Couldn't check the plan's subscriptions, so it was not deleted: ${(err as Error).message}`);
+  }
+  if (recorded > 0) return "it has (or had) subscribers";
+
+  for (const { env, id } of prices) {
+    if (!stripeConfiguredFor(env)) continue;
+    try {
+      const list = await getStripeFor(env).subscriptions.list({ price: id, status: "all", limit: 1 });
+      if (list.data.length > 0) return `Stripe has ${env} subscriptions on its price ${id}`;
+    } catch (err) {
+      const code = (err as { code?: string }).code;
+      if (code === "resource_missing") continue; // the price doesn't exist there
+      throw new Error(`Couldn't check Stripe for the plan's subscriptions, so it was not deleted: ${(err as Error).message}`);
+    }
+  }
+  return null;
+}
+
+/** Throw {@link PlanInUseError} if any plan in `plans` has ever had a subscriber. */
+async function assertPlansUnused(plans: PlanDefinition[]): Promise<void> {
+  for (const plan of plans) {
+    if (plan.isFree) continue;
+    const reason = await planUsage(plan);
+    if (reason) throw new PlanInUseError(plan, reason);
+  }
+}
+
+/**
+ * Archive a deleted plan's Stripe products and prices in EVERY environment, so
+ * nothing can start a checkout on them. Only ever called for a plan nobody has
+ * subscribed to. Best-effort: the plan is gone from our config either way.
+ */
+async function archivePlanInStripe(plan: PlanDefinition): Promise<void> {
+  for (const { env, id } of planPriceIds(plan)) {
+    if (!stripeConfiguredFor(env)) continue;
+    try {
+      await getStripeFor(env).prices.update(id, { active: false });
+    } catch {
+      // missing / other env — fine
+    }
+  }
+  for (const { env, id } of planProductIds(plan)) {
+    if (!stripeConfiguredFor(env)) continue;
+    try {
+      await getStripeFor(env).products.update(id, { active: false });
+    } catch {
+      // missing / other env — fine
+    }
+  }
+}
+
+/**
+ * Delete a plan. Refused (with {@link PlanInUseError}) once any subscription has
+ * ever been on it: renewals resolve the plan by price id, so a deleted plan
+ * means no Spark grant and a critical alert on every renewal. Such a plan is
+ * retired instead (status "retired"). A never-used plan is removed and its
+ * Stripe products/prices archived in both environments.
+ */
 export async function deletePlan(id: string): Promise<PlansConfig> {
   const current = await readConfig();
   const target = current.plans.find((p) => p.id === id);
-  if (target?.isFree) return current; // never delete the baseline free plan
-  // Archive the Stripe product so checkout can't start it, but keep prices so
-  // existing subscribers' webhooks still resolve. Best-effort.
-  if (target?.billing.stripeProductId && stripeConfigured()) {
-    try {
-      await getStripe().products.update(target.billing.stripeProductId, { active: false });
-    } catch {
-      // ignore
-    }
-  }
+  if (!target) return current;
+  if (target.isFree) return current; // never delete the baseline free plan
+  await assertPlansUnused([target]);
+  await archivePlanInStripe(target);
   const plans = current.plans.filter((p) => p.id !== id);
   return writeConfig({ version: 1, plans });
 }

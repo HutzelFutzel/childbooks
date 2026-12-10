@@ -29,7 +29,7 @@ Three facts decide most answers:
 - **Rebuild the projection** after changing anything a product's public price depends on: pricing settings, plans, markets, shipping, coverage. The admin routes do it. A script or direct Firestore write must call `reprojectPublicProducts()` (plans: `refreshProductsForPlans()`).
 - **Both environments.** Print formats need `verifiedIn[env]` covering the page range in sandbox *and* live. Plans sync only to the active environment until you run *Sync live*. `goLiveReadiness` (`functions/src/readiness.ts`) fails otherwise.
 - **Server decides the price.** Never trust an amount from the client. Every new checkout path goes through a server quote and `earnedDiscount`.
-- **Money in minor units** only via `core/billing/minorUnits.ts` (`toMinorUnits`, `minorStep`). Don't write another conversion table (see Known traps).
+- **Money in minor units** only via `core/billing/minorUnits.ts` (`toMinorUnits`, `minorStep`). Don't write another conversion table.
 - **Names are single admin strings**, not translated: `presentation.name`, `pack.label`, plan name. Interface words around them are in `messages/en.json` and `de.json`. Add both.
 
 ## What are you changing?
@@ -76,7 +76,7 @@ Three facts decide most answers:
 - **Print format:** set `status: "retired"`. It leaves the storefront, sitemap and llms.txt. Paid orders still fulfil from their stored SKU, and finance and analytics still map the SKU to the id. Reorder of that format is refused ("isn't available anymore"); say so in the change. Delete instead splits finance history into `print:<sku>` keys and orphans coupon `productIds`.
 - **Pack:** set it inactive. Past payments carry `packId` and `sparks`. Remove it from coupon `productIds`.
 - **Ebook:** disable it. Existing downloads stay; only a full refund revokes one.
-- **Plan:** use *Retired (hidden, subs kept)*. **Never delete a plan that has or had subscribers**: `deletePlan` drops it from config, then renewals can't resolve their price id. Also clear `ebook.planPrices[planId]`, coupon/campaign `planIds` and product access `planIds`. Retired plans vanish from the public projection, so the UI shows those subscribers as free while the server still honours them. Check the screens they see.
+- **Plan:** use *Retired (hidden, subs kept)*. **Never delete a plan that has or had subscribers**: renewals resolve the plan by price id. The server enforces it: `DELETE /admin/config/plans/:id` (and a plans PUT that drops one) answers 409 `PlanInUseError` when any recorded or Stripe subscription uses the plan's products or prices; a never-used plan's products and prices are archived in both environments. A plan's superseded price ids aren't kept on it, so "is this plan used?" must match on product ids too. Also clear `ebook.planPrices[planId]`, coupon/campaign `planIds` and product access `planIds`. Retired plans vanish from the public projection, so the UI shows those subscribers as free while the server still honours them. Check the screens they see.
 
 ### D. A new kind of purchase
 
@@ -126,12 +126,9 @@ Payment-step tracking (`functions/src/checkoutTracking.ts`, collection `checkout
 
 ## Known traps (verify before relying on them; fix if you're in the area)
 
-- `functions/src/plans.ts` has its own `toMinor` that treats ISK as zero-decimal. `core/billing/minorUnits.ts` treats ISK and UGX as two-decimal. So an ISK plan price would be minted in Stripe at the wrong scale. Use `toMinorUnits`.
-- `deletePlan` archives only the legacy `stripeProductId`, and the PlansTab delete has no confirmation.
 - Subscription sessions don't write `planId` metadata. Refund and tax dimensions for memberships fall back to a bare `plan` key.
 - Refunding a pack or gift does not take back the Sparks (`reverseGrantedSparks` is used only for referral and campaign clawback). Decide deliberately for any new kind.
 - Analytics `productDisplayNames` doesn't map packs: they show as a title-cased id.
-- The Spark pack and gift buy buttons don't use the `checkout.legal.buyNow` wording that print, ebook and membership use. With in-app payment on, the pay step's button carries it; with it off, they still don't.
 - `messages/en.json` `marketing.features` says a digital edition is included with every book, but the ebook is a separate, toggleable paid product.
 
 ## Before finishing

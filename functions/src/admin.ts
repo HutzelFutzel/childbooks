@@ -93,6 +93,7 @@ import {
 import {
   deletePlan,
   getPlansConfig,
+  PlanInUseError,
   PlanSyncError,
   resyncPlansWithTaxDrift,
   savePlansConfig,
@@ -545,6 +546,11 @@ function handleError(res: Response, err: unknown): void {
   if (err instanceof ProbeGateError) {
     // Nothing was published. The report says which model, which action and which call failed.
     res.status(422).json({ error: { message: err.message }, probe: err.report });
+    return;
+  }
+  if (err instanceof PlanInUseError) {
+    // A plan with subscribers can only be retired; the message says so.
+    res.status(409).json({ error: { message: err.message, code: "plan_in_use", planId: err.planId } });
     return;
   }
   if (err instanceof ZodError) {
