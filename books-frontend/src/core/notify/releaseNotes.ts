@@ -18,15 +18,21 @@ import { z } from "zod";
 const MIN_CONFIDENCE: Confidence[] = ["high", "medium"];
 
 /** Most items we render; the rest collapse into a "+N smaller changes" line. */
-const MAX_ITEMS = 12;
+const MAX_ITEMS = 8;
 
 /** Slack's per-section text cap (a longer section is rejected outright). */
 const SECTION_LIMIT = 3000;
 
+/**
+ * How much of each field we show. The message is meant to be skimmed in a few
+ * seconds, so anything longer is cut at a word boundary with an ellipsis.
+ */
+const CLIP = { headline: 140, title: 70, detail: 120 } as const;
+
 export const CONFIDENCE = ["high", "medium", "low"] as const;
 export type Confidence = (typeof CONFIDENCE)[number];
 
-/** The kinds of change a release note can contain (drives the emoji + label). */
+/** The kinds of change a release note can contain (drives the emoji). */
 export const RELEASE_KINDS = [
   "new_feature",
   "improvement",
@@ -38,37 +44,41 @@ export const RELEASE_KINDS = [
 ] as const;
 export type ReleaseKind = (typeof RELEASE_KINDS)[number];
 
-/** How each kind reads in Slack. The model picks the kind; we own the wording. */
-const KIND_META: Record<ReleaseKind, { emoji: string; label: string }> = {
-  new_feature: { emoji: "✨", label: "New" },
-  improvement: { emoji: "🛠", label: "Improved" },
-  fix: { emoji: "🐛", label: "Fixed" },
-  ui_change: { emoji: "🎨", label: "Changed" },
-  performance: { emoji: "⚡", label: "Faster" },
-  reliability: { emoji: "🔒", label: "More reliable" },
-  admin: { emoji: "⚙️", label: "Admin" },
+/** How each kind reads in Slack. The model picks the kind; we own the look. */
+const KIND_EMOJI: Record<ReleaseKind, string> = {
+  new_feature: "✨",
+  improvement: "🛠",
+  fix: "🐛",
+  ui_change: "🎨",
+  performance: "⚡",
+  reliability: "🔒",
+  admin: "⚙️",
 };
 
 /**
- * Lengths are capped in the schema rather than asked for in the prompt, so a
- * chatty generation can't blow Slack's block limits. Deliberately no unions or
- * literals: Gemini's response-schema subset drops `const` and can't express
- * them (see providers/google/schema.ts).
+ * NO length limits here, on purpose. Gemini's response schema can't carry
+ * `maxLength`/`maxItems` (providers/google/schema.ts strips them), so a `.max()`
+ * here is only checked AFTER generation — and one over-long string then fails
+ * the whole release with "Model JSON failed schema validation" and nothing gets
+ * posted. Lengths are asked for in the prompt and enforced by clipping in
+ * {@link renderReleaseBlocks} instead, which can never lose a release.
+ *
+ * Deliberately no unions or literals: Gemini's response-schema subset drops
+ * `const` and can't express them.
  */
 export const releaseItemSchema = z.object({
   kind: z.enum(RELEASE_KINDS),
   audience: z.enum(["customer", "admin"]),
-  title: z.string().max(90),
-  detail: z.string().max(400),
-  howToSeeIt: z.string().max(200),
+  title: z.string(),
+  detail: z.string(),
   confidence: z.enum(CONFIDENCE),
 });
 
 export const releaseNotesSchema = z.object({
-  headline: z.string().max(300),
+  headline: z.string(),
   internalOnly: z.boolean(),
-  items: z.array(releaseItemSchema).max(30),
-  uncertain: z.array(z.string().max(200)).max(10),
+  items: z.array(releaseItemSchema),
+  uncertain: z.array(z.string()),
 });
 
 export type ReleaseNotes = z.infer<typeof releaseNotesSchema>;
@@ -88,28 +98,36 @@ function mrkdwn(text: string): string {
   return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
-/** One item as a short mrkdwn paragraph: title, then what it means, then where. */
-function itemLines(item: ReleaseItem): string {
-  const meta = KIND_META[item.kind];
-  const lines = [`${meta.emoji}  *${mrkdwn(item.title.trim().replace(/\.$/, ""))}*`];
-  if (item.detail.trim()) lines.push(`_${meta.label}_ · ${mrkdwn(item.detail.trim())}`);
-  if (item.howToSeeIt.trim()) lines.push(`↳ ${mrkdwn(item.howToSeeIt.trim())}`);
-  return lines.join("\n");
+/** Cut to `max` characters at a word boundary, adding an ellipsis when cut. */
+export function clip(text: string, max: number): string {
+  const t = text.trim().replace(/\s+/g, " ");
+  if (t.length <= max) return t;
+  const cut = t.slice(0, max - 1);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > max / 2 ? cut.slice(0, space) : cut).replace(/[\s,;:.–—-]+$/, "")}…`;
+}
+
+/** One item as a single bullet: emoji, bold title, then a short "what it means". */
+function itemLine(item: ReleaseItem): string {
+  const emoji = KIND_EMOJI[item.kind] ?? "•";
+  const title = mrkdwn(clip(item.title, CLIP.title).replace(/\.$/, ""));
+  const detail = clip(item.detail, CLIP.detail);
+  return `${emoji}  *${title}*${detail ? ` — ${mrkdwn(detail)}` : ""}`;
 }
 
 /** Section blocks for one audience group, split to respect Slack's text cap. */
 function groupBlocks(heading: string, items: ReleaseItem[]): unknown[] {
   if (items.length === 0) return [];
-  const blocks: unknown[] = [{ type: "section", text: { type: "mrkdwn", text: `*${heading}*` } }];
-  let buffer: string[] = [];
+  const blocks: unknown[] = [];
+  let buffer: string[] = [`*${heading}*`];
   const flush = () => {
     if (buffer.length === 0) return;
-    blocks.push({ type: "section", text: { type: "mrkdwn", text: buffer.join("\n\n") } });
+    blocks.push({ type: "section", text: { type: "mrkdwn", text: buffer.join("\n") } });
     buffer = [];
   };
   for (const item of items) {
-    const text = itemLines(item);
-    if (buffer.length > 0 && [...buffer, text].join("\n\n").length > SECTION_LIMIT) flush();
+    const text = itemLine(item);
+    if (buffer.length > 0 && [...buffer, text].join("\n").length > SECTION_LIMIT) flush();
     buffer.push(text);
   }
   flush();
@@ -146,12 +164,12 @@ export function renderReleaseBlocks(
       },
     },
   ];
-  if (notes.headline.trim()) {
-    blocks.push({ type: "section", text: { type: "mrkdwn", text: mrkdwn(notes.headline.trim()) } });
+  const headline = clip(notes.headline, CLIP.headline);
+  if (headline) {
+    blocks.push({ type: "context", elements: [{ type: "mrkdwn", text: mrkdwn(headline) }] });
   }
-  blocks.push({ type: "divider" });
   blocks.push(...groupBlocks("For customers", shown.filter((i) => i.audience === "customer")));
-  blocks.push(...groupBlocks("For your admin team", shown.filter((i) => i.audience === "admin")));
+  blocks.push(...groupBlocks("For the admin team", shown.filter((i) => i.audience === "admin")));
   if (hidden > 0) {
     blocks.push({
       type: "context",
@@ -169,10 +187,9 @@ export function renderReleaseBlocks(
     `${meta.commitCount} commit${meta.commitCount === 1 ? "" : "s"}` +
     (meta.runUrl ? ` · <${meta.runUrl}|CI run>` : "") +
     " · written by AI from the code diff";
-  blocks.push({ type: "divider" });
   blocks.push({ type: "context", elements: [{ type: "mrkdwn", text: provenance }] });
 
   // The fallback is what mobile push notifications and the channel preview show,
   // so it has to carry the point on its own.
-  return { text: `What's new — ${notes.headline.trim() || "this release"}`, blocks };
+  return { text: `What's new — ${headline || "this release"}`, blocks };
 }
