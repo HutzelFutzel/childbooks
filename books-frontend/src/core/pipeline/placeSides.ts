@@ -21,8 +21,14 @@ export interface PlacedThing {
   page: number | null;
 }
 
-/** Two things closer than this, left to right, have no clear order. */
+/** Two things closer than this in the reference have no clear order to keep. */
 const CLEAR_GAP = 0.12;
+/**
+ * How far the wrong way round they must stand on the page. Less than the gap
+ * above: a mirrored page can leave them overlapping, an armchair just right of
+ * the window it belongs left of.
+ */
+const CLEAR_SWAP = 0.04;
 
 /** Pairs that stand in one order in the reference and clearly in the other on the page. */
 export function swappedPairs(things: readonly PlacedThing[]): { left: string; right: string }[] {
@@ -36,7 +42,7 @@ export function swappedPairs(things: readonly PlacedThing[]): { left: string; ri
       const b = seen[j]!;
       const inReference = b.reference - a.reference;
       const onPage = b.page - a.page;
-      if (Math.abs(inReference) < CLEAR_GAP || Math.abs(onPage) < CLEAR_GAP) continue;
+      if (Math.abs(inReference) < CLEAR_GAP || Math.abs(onPage) < CLEAR_SWAP) continue;
       if (Math.sign(inReference) === Math.sign(onPage)) continue;
       out.push(inReference > 0 ? { left: a.name, right: b.name } : { left: b.name, right: a.name });
     }

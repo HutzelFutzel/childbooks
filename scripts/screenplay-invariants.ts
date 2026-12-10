@@ -1076,6 +1076,7 @@ async function runWithTies(
   // The side check.
   const t = (name: string, reference: number | null, onPage: number | null) => ({ name, reference, page: onPage });
   check(swappedPairs([t("armchair", 0.4, 0.4), t("window", 0.8, 0.15)]).map((x) => `${x.left}<${x.right}`).join() === "armchair<window", "A window that changed sides isn't found.");
+  check(swappedPairs([t("armchair", 0.355, 0.263), t("window", 0.64, 0.205)]).length === 1, "A mirrored page whose things overlap isn't found.");
   check(swappedPairs([t("armchair", 0.2, 0.5), t("window", 0.6, 0.9)]).length === 0, "A closer view of a place counts as turned around.");
   check(swappedPairs([t("armchair", 0.5, 0.5), t("window", 0.55, 0.3)]).length === 0, "Two things in front of each other count as turned around.");
   check(swappedPairs([t("armchair", 0.2, null), t("window", 0.6, 0.1)]).length === 0, "A thing the page doesn't show counts as turned around.");
