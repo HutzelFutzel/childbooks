@@ -134,5 +134,44 @@ for (const href of Object.keys(searchRoots)) {
   check(`search root ${href} is a registry view`, hrefs.includes(href));
 }
 
+// ---- Every admin API route has a permission rule ------------------------------
+// `permissionGate` denies an unmapped /admin route for every admin, T1 included,
+// so a route added without a rule ships as a feature nobody can open.
+{
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { hasRouteRule } = require("../functions/src/permissions") as typeof import("../functions/src/permissions");
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const fs = require("node:fs") as typeof import("node:fs");
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const nodePath = require("node:path") as typeof import("node:path");
+  const root = nodePath.resolve(process.cwd(), "functions/src");
+  const files: string[] = [];
+  const walk = (dir: string) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = nodePath.join(dir, e.name);
+      if (e.isDirectory()) walk(full);
+      else if (e.name.endsWith(".ts")) files.push(full);
+    }
+  };
+  walk(root);
+  const routeRe = /\b(?:app|router)\.(get|post|put|patch|delete)\(\s*["'`](\/admin\/[^"'`]*)["'`]/g;
+  let seen = 0;
+  for (const file of files) {
+    const src = fs.readFileSync(file, "utf8");
+    for (const m of src.matchAll(routeRe)) {
+      seen++;
+      const method = m[1].toUpperCase();
+      // `:id` and `${…}` segments stand for any value.
+      const path = m[2].replace(/:[A-Za-z_]+\??/g, "ab").replace(/\$\{[^}]+\}/g, "x");
+      check(
+        `${method} ${m[2]} has a permission rule`,
+        hasRouteRule(method, path),
+        `add one to ROUTE_RULES in functions/src/permissions.ts (${nodePath.relative(root, file)})`,
+      );
+    }
+  }
+  check("the admin API route scan found routes", seen > 50, `found ${seen}`);
+}
+
 console.log(`  ${passes} passed, ${failures} failed`);
 if (failures) process.exitCode = 1;

@@ -500,9 +500,22 @@ export interface SubscriptionCheckoutInput {
  * attempt starts at once and any reserved coupon is handed back. Best effort;
  * an unused session also expires on its own.
  */
+/** The session whose payment is being confirmed right now (see `markPaymentInProgress`). */
+let payingSecret: string | null = null;
+
+/**
+ * Set while Stripe confirms a payment (wallet sheet, 3-D Secure, the redirect
+ * starting). A session in that state is never cancelled from here: Stripe would
+ * refuse anyway, and a payment that goes through must keep its coupons.
+ */
+export function markPaymentInProgress(clientSecret: string | null): void {
+  payingSecret = clientSecret;
+}
+
 export function cancelInAppCheckout(payment: Pick<InAppPayment, "clientSecret">): Promise<void> {
   const sessionId = payment.clientSecret.split("_secret_")[0];
   if (!sessionId.startsWith("cs_")) return Promise.resolve();
+  if (payingSecret === payment.clientSecret) return Promise.resolve();
   const done = endSession(sessionId);
   // A new checkout started right after waits for this, so it isn't refused as a repeat.
   pendingCancel = Promise.all([pendingCancel, done]).then(() => undefined);
@@ -510,6 +523,23 @@ export function cancelInAppCheckout(payment: Pick<InAppPayment, "clientSecret">)
 }
 
 let pendingCancel: Promise<void> = Promise.resolve();
+
+/**
+ * Where a checkout stands when the buyer comes back from Stripe: "complete",
+ * "open" (a redirect method was cancelled or failed), "expired", or null when
+ * it can't be told (then the caller carries on as if it were paid).
+ */
+export async function checkoutReturnStatus(sessionId: string): Promise<"complete" | "open" | "expired" | null> {
+  if (!/^cs_(test|live)_[A-Za-z0-9]+$/.test(sessionId)) return null;
+  try {
+    const res = await backendFetch(`/checkout/status?sessionId=${encodeURIComponent(sessionId)}`);
+    if (!res.ok) return null;
+    const json = (await res.json()) as { status?: string };
+    return json.status === "complete" || json.status === "open" || json.status === "expired" ? json.status : null;
+  } catch {
+    return null;
+  }
+}
 
 /** A moment of the in-app payment step, for the admin's payment-step analysis. */
 export type PaymentStep = "opened" | "ready" | "method" | "pay" | "declined" | "formError" | "loadFailed";

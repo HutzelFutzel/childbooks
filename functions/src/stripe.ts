@@ -288,6 +288,7 @@ import {
   quoteView,
   saveQuote,
   unclaimQuote,
+  unclaimQuoteFor,
   type PrintQuoteRecord,
 } from "./printQuote";
 import {
@@ -3377,12 +3378,19 @@ export function registerStripeUserRoutes(app: Express): void {
         try {
           session = await getStripe().checkout.sessions.expire(sessionId);
         } catch {
-          // Paid in the same moment (a wallet sheet confirming as it closed).
+          // Stripe refuses while a payment is in progress (a wallet or 3-D Secure
+          // confirming as the step closed), and on a transient error.
           session = await getStripe().checkout.sessions.retrieve(sessionId);
         }
       }
       if (session.status === "complete") {
         res.json({ ok: true, paid: true });
+        return;
+      }
+      if (session.status !== "expired") {
+        // Still payable: releasing its coupons now would let a paid order keep a
+        // discount that is never counted. The expiry webhook cleans up later.
+        res.json({ ok: true, paid: false, pending: true });
         return;
       }
       await recordCheckoutOutcome(sessionId, "closed");
@@ -3392,10 +3400,31 @@ export function registerStripeUserRoutes(app: Express): void {
       else if (discountRef) await releaseCoupons(discountRef, "buyer closed the payment step");
       const quoteId =
         (session.metadata?.quoteId as string) || (paymentId ? (await getPaymentQuote(paymentId))?.id : "") || "";
-      if (quoteId) await unclaimQuote(quoteId);
+      if (quoteId && paymentId) await unclaimQuoteFor(quoteId, paymentId);
       res.json({ ok: true, paid: false });
     } catch (err) {
       res.status(500).json({ error: { message: err instanceof Error ? err.message : "Could not cancel the checkout." } });
+    }
+  });
+
+  // Where a checkout stands, for the page the buyer returns to: an in-app
+  // session sends them back after a cancelled redirect too, not only when paid.
+  app.get("/checkout/status", async (req: AuthedRequest, res: Response) => {
+    const uid = req.uid;
+    const sessionId = String(req.query.sessionId ?? "");
+    if (!uid || !/^cs_(test|live)_[A-Za-z0-9]+$/.test(sessionId)) {
+      clientError(res, "Missing checkout.");
+      return;
+    }
+    try {
+      const session = await getStripe().checkout.sessions.retrieve(sessionId);
+      if (session.metadata?.uid !== uid) {
+        res.status(404).json({ error: { message: "Checkout not found." } });
+        return;
+      }
+      res.json({ status: session.status, paymentStatus: session.payment_status });
+    } catch (err) {
+      res.status(500).json({ error: { message: err instanceof Error ? err.message : "Could not read the checkout." } });
     }
   });
 

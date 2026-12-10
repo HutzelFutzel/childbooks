@@ -40,6 +40,7 @@ import { useLegalT } from "../../i18n/legalT";
 import { cn } from "../../lib/cn";
 import { gsap, prefersReducedMotion, useGSAP } from "../../lib/gsap";
 import { BRAND_APPEARANCE, brandFonts, stripeFor } from "./stripeElements";
+import { setPaymentInProgress } from "./beginPayment";
 import { BindingOrderNote } from "../ConsumerLawNotices";
 
 export interface PaymentPanelProps {
@@ -104,6 +105,11 @@ function PaymentForm({ payment, deliveryAddress, legalNote, onBack, backLabel = 
   useEffect(() => {
     if (loadFailed) trackPaymentStep(payment, "loadFailed");
   }, [loadFailed, payment]);
+  // While Stripe confirms, nothing may close this step or cancel its session.
+  useEffect(() => {
+    setPaymentInProgress(paying ? payment.clientSecret : null);
+  }, [paying, payment.clientSecret]);
+  useEffect(() => () => setPaymentInProgress(null), []);
   const pickMethod = (type: string | undefined) => {
     if (!type || type === method.current) return;
     method.current = type;
@@ -140,8 +146,14 @@ function PaymentForm({ payment, deliveryAddress, legalNote, onBack, backLabel = 
   const showBillingFields = payment.billingAddressRequired && !billingFromDelivery;
 
   async function confirm(expressEvent?: StripeExpressCheckoutElementConfirmEvent) {
-    if (!checkout || paying) return;
+    if (!checkout || paying) {
+      // A wallet sheet waits for an answer; don't leave it spinning.
+      expressEvent?.paymentFailed({ reason: "fail" });
+      return;
+    }
     setError(null);
+    // Synchronously, not via the effect: the wallet sheet can close the step in the same tick.
+    setPaymentInProgress(payment.clientSecret);
     setPaying(true);
     trackPaymentStep(payment, "pay", { method: expressEvent?.expressPaymentType ?? method.current });
     try {

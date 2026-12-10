@@ -131,7 +131,11 @@ export function toInAppSessionParams(params: Stripe.Checkout.SessionCreateParams
   return {
     ...rest,
     ui_mode: "elements",
-    return_url: success_url,
+    // Stripe also returns here after a redirect method (PayPal, Klarna, a bank) was
+    // cancelled or failed, so the app asks for the session's status on arrival.
+    return_url: success_url.includes("{CHECKOUT_SESSION_ID}")
+      ? success_url
+      : `${success_url}${success_url.includes("?") ? "&" : "?"}session_id={CHECKOUT_SESSION_ID}`,
     // Offering to save is for one-off payments; a subscription keeps its method anyway.
     ...(params.customer && params.mode === "payment"
       ? { saved_payment_method_options: { payment_method_save: "enabled", allow_redisplay_filters: ["always"] } }

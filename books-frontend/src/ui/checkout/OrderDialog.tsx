@@ -130,6 +130,7 @@ import {
   type EnteredAddress,
 } from "./AddressSuggestion";
 import { LazyPaymentPanel } from "./payment/LazyPaymentPanel";
+import { usePaymentInProgress } from "./payment/beginPayment";
 import { prefersReducedMotion } from "../lib/gsap";
 import type { StripeCheckoutContact } from "@stripe/stripe-js";
 import { cancelInAppCheckout, type InAppPayment } from "../../platform/payments";
@@ -1553,9 +1554,12 @@ export function OrderCheckout({
     country,
     taxId.trim(),
   ]);
+  const paying = usePaymentInProgress((s) => s.paying);
+  // An edit replaces the pay step. The admin switch going off doesn't: an open
+  // step is a session already made, and its buyer may be mid-payment.
   useEffect(() => {
-    if (payStep && (payStep.signature !== orderSignature || !inAppFlow)) setPayStep(null);
-  }, [payStep, orderSignature, inAppFlow]);
+    if (payStep && !paying && payStep.signature !== orderSignature) setPayStep(null);
+  }, [payStep, orderSignature, paying]);
   // A pay step that closes (back, an edit, a newer one, leaving the dialog)
   // ends its session, so continuing again isn't refused as a double click.
   // Paying never runs this: success leaves the page for the return URL.
@@ -1742,7 +1746,7 @@ export function OrderCheckout({
                 files are being prepared. Editing mid-render used to leave the
                 order being placed out of step with the form on screen: the
                 payment step runs from the values the render started with. */}
-            <fieldset disabled={busy} className="m-0 min-w-0 space-y-6 border-0 p-0">
+            <fieldset disabled={busy || paying} className="m-0 min-w-0 space-y-6 border-0 p-0">
               <legend className="sr-only">Order details</legend>
 
               {/* ---- 1 · Your book ------------------------------------------- */}
@@ -2536,7 +2540,7 @@ export function OrderCheckout({
                   <AnimatePresence initial={false}>
                     {quote && (
                       <Collapse key="coupon" stacked>
-                        <fieldset disabled={busy} className="m-0 mt-3 min-w-0 border-0 p-0">
+                        <fieldset disabled={busy || paying} className="m-0 mt-3 min-w-0 border-0 p-0">
                           <QuoteCouponField
                             applied={
                               quote.discount?.code
