@@ -763,6 +763,28 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
     ],
   },
 
+  // core/pipeline/placeSides.ts → readPlaceSides (a page's place against its reference)
+  "bindingPass/placeSides": {
+    system: [
+      blk(
+        "role",
+        "You are a precise vision system for children's-book illustrations. You report where things stand in two pictures of the same place, exactly as each picture shows it, even when the two disagree. Reply with JSON only.",
+      ),
+    ],
+    user: [
+      blk(
+        "ask",
+        'Both pictures show {{place}}. List the things that are fixed in it and can be seen in both pictures: windows, doors, large furniture, big trees, rocks, buildings. Leave out people, animals, pictures on the wall, and anything someone could carry or push aside. For each, give "reference", the horizontal centre of it in the FIRST picture, and "page", the same in the SECOND picture: 0 is the left edge of that picture, 1 its right edge. Use null where you cannot tell. Return {"things": [{"name", "reference", "page"}, ...]}.',
+      ),
+      blk(
+        "sheet",
+        "The FIRST picture is a sheet with four views in a grid. Look only at its TOP-LEFT view, and measure within that view: 0 is the left edge of that view, 1 its right edge.",
+        "isSheet",
+      ),
+      blk("layout", "For their names, what stands there: {{layout}}", "hasLayout"),
+    ],
+  },
+
   // core/pipeline/localize.ts → locateEmbeddedObsolete (scene illustration)
   "bindingPass/embeddedScene": {
     system: [
@@ -1616,6 +1638,11 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
         "hasSetLayout",
       ),
       blk(
+        "placePage",
+        "One reference image is another page of this book set in {{placePageNames}}. Take only the place from it: what stands there, on which side, and how it looks. Do NOT copy its characters, their poses, its action, its framing or where its empty space is; this page has its own.",
+        "hasPlacePage",
+      ),
+      blk(
         "setFraming",
         "A place keeps its own left and right: never mirror it or move its furniture to make room for the words or the characters. To put the action where the composition needs it, move or turn the camera within the place instead.",
         "hasSettings",
@@ -2452,6 +2479,17 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
         sampleFlags: {},
       },
       {
+        key: "bindingPass/placeSides",
+        label: "Place side check",
+        description:
+          "Reads where the fixed things of a place stand in a reference and in a freshly drawn page. A page that turned the place around is drawn once more.",
+        variables: [
+          V("place", "The place's name.", "Grandma's Living Room"),
+          V("layout", "What stands where in it, left to right.", "the armchair, the side table, the window."),
+        ],
+        sampleFlags: { isSheet: false, hasLayout: true },
+      },
+      {
         key: "bindingPass/portraitQuality",
         label: "Portrait quality check",
         description:
@@ -2992,6 +3030,7 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
           V("settingsList", "Referenced places/objects.", "the bedroom (a cozy attic room)"),
           V("setViewPlaces", "The page's places whose sheets are drawn from their layout.", "Grandma's Living Room"),
           V("setViewWords", "Which part of them the camera shows, as the page plan chose.", "the right part of its main view, nearer (the CLOSER, RIGHT cell)"),
+          V("placePageNames", "The places another page is sent along for.", "Grandma's Living Room"),
           V("setLayout", "The layout at the end of the places' descriptions: what stands where, left to right, from the main view.", "the green armchair with the wicker basket beside it, a side table with a lamp, the tall window, the door to the hall."),
           V(
             "heightsList",
@@ -3069,6 +3108,7 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
           hasSettings: false,
           hasSetView: false,
           hasSetLayout: false,
+          hasPlacePage: false,
           hasHeights: true,
           hasDescribed: false,
           hasEmbedded: false,

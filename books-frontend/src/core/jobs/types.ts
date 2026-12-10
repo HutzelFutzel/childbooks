@@ -190,6 +190,12 @@ export interface RefreshTaskOptions {
   /** The change is about how subjects sit together: redraw the page from every sheet on it, skipping the in-place paths. */
   wholePage?: boolean;
   region?: { x: number; y: number; w: number; h: number };
+  /**
+   * Server-set: the page this one takes its place from (`book/leadPages`). When
+   * that page is drawn in the same job it is in `dependsOn` too, as a dependency
+   * the page can do without: it waits for it, but a lead that fails never fails it.
+   */
+  placeFrom?: string;
 }
 
 /**

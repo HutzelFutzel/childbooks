@@ -124,6 +124,8 @@ export interface BuildIllustrationPromptInput {
   hasStyleRef?: boolean;
   /** A relative-size chart was prepended to the references. */
   hasScaleChart?: boolean;
+  /** Places another page of the book is sent along for, as a reference for the place alone. */
+  placePageNames?: string[];
   /**
    * Whether the current page illustration is appended as the FINAL reference
    * image (used for edits, to preserve composition).
@@ -257,6 +259,7 @@ export function buildIllustrationPrompt(input: BuildIllustrationPromptInput): st
     embeddedPairs = [],
     hasStyleRef = false,
     hasScaleChart = false,
+    placePageNames = [],
     hasCompositionRef = false,
     maskMode = false,
     restyle = false,
@@ -377,6 +380,9 @@ export function buildIllustrationPrompt(input: BuildIllustrationPromptInput): st
     );
   }
   legendNames.push(...referencedAnchors.map((a) => a.name));
+  if (placePageNames.length > 0) {
+    legendNames.push(`another page of this book in ${placePageNames.join(" and ")} (match the place only, not its characters, poses or framing)`);
+  }
   if (hasCompositionRef) {
     legendNames.push(maskMode ? "the page being edited" : "the current page of this book");
   }
@@ -485,6 +491,7 @@ export function buildIllustrationPrompt(input: BuildIllustrationPromptInput): st
       setViewPlaces: setViewNames.join(" and "),
       setViewWords: spread.view ? SET_VIEW_WORDS[spread.view] : "",
       setLayout: clip(setViewPlaces.map((a) => placeLayoutText(a.description)).filter(Boolean).join(" "), 600),
+      placePageNames: placePageNames.join(" and "),
       sideLook: sideLookText,
       sideStep,
       calmRegions: facts?.calmRegions ?? "",
@@ -534,6 +541,7 @@ export function buildIllustrationPrompt(input: BuildIllustrationPromptInput): st
       hasCamera: Boolean(camera),
       hasSetView: setViewNames.length > 0,
       hasSetLayout: setViewNames.length > 0 && setViewPlaces.some((a) => placeLayoutText(a.description)),
+      hasPlacePage: placePageNames.length > 0,
       hasSideStep: Boolean(sideStep),
       layoutGeneric: !facts && !pageNote && !bakeTextActive,
       // Keep a calm band for overlay text (full-bleed art), or compose the art
