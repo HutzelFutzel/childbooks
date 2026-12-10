@@ -40,7 +40,18 @@ import {
   type NameIssue,
   type ScreenplayCheck,
 } from "./screenplayCheck";
-import { atomsOf, numberedAtoms, sanitizeTies, splitStoryIntoPages, TIE_SPAN_MAX, type Tie } from "./screenplayCuts";
+import {
+  atomsOf,
+  numberedAtoms,
+  sanitizeTies,
+  sanitizeTurns,
+  splitStoryIntoPages,
+  tiesAcrossTurns,
+  TIE_SPAN_MAX,
+  TURN_SPAN_MAX,
+  type Tie,
+  type Turn,
+} from "./screenplayCuts";
 import { verseBlocks } from "./screenplayText";
 
 const spreadSchema = z.object({
@@ -210,6 +221,8 @@ export interface GenerateScreenplayInput {
 
 const tiesSchema = z.object({
   ties: z.array(z.object({ a: z.number(), b: z.number(), kind: z.string() })),
+  /** Nullable, not optional, to stay strict on OpenAI; a prompt override saved before turns may not ask for them. */
+  turns: z.array(z.object({ setup: z.number(), reveal: z.number() })).nullable(),
 });
 
 /** How long the ties may take; a plan never waits longer for them. */
@@ -450,16 +463,19 @@ export async function generateScreenplay(
 
   /** The lines that belong together beyond what the text's own layout shows; none until read. */
   let ties: Tie[] = [];
+  /** Setups and the reveals that answer them, read with the ties: a page turn belongs between each pair. */
+  let turns: Turn[] = [];
   const locale = config.contentLocale;
 
-  /** One model call that names the rhymes, refrains and repeats of the story. It never fails the plan. */
-  const readTies = async (): Promise<Tie[]> => {
+  /** One model call that names the rhymes, refrains and repeats of the story, and its setups and reveals. It never fails the plan. */
+  const readTies = async (): Promise<{ ties: Tie[]; turns: Turn[] }> => {
+    const none = { ties: [] as Tie[], turns: [] as Turn[] };
     const atoms = atomsOf(story, locale);
-    if (atoms.length < 2) return [];
+    if (atoms.length < 2) return none;
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const { system, user } = renderTextPrompt(resolvePromptsConfig(prompts), "screenplayTies", {
-        vars: { story: numberedAtoms(atoms), maxSpan: TIE_SPAN_MAX },
+        vars: { story: numberedAtoms(atoms), maxSpan: TIE_SPAN_MAX, turnSpan: TURN_SPAN_MAX },
         flags: {},
       });
       const asked = withRetry(
@@ -486,13 +502,15 @@ export async function generateScreenplay(
         // Left to finish on its own; its answer is of no use any more.
         asked.catch(() => undefined);
         console.warn("[screenplay] the ties took too long; the text's own layout is used");
-        return [];
+        return none;
       }
-      return sanitizeTies(result.ties, atoms);
+      const turns = sanitizeTurns(result.turns, atoms);
+      // A reported tie that holds a reveal to its setup gives way to the turn.
+      return { ties: tiesAcrossTurns(sanitizeTies(result.ties, atoms), turns), turns };
     } catch (err) {
       if (signal?.aborted) throw err;
       console.warn(`[screenplay] ties skipped: ${err instanceof Error ? err.message : String(err)}`);
-      return [];
+      return none;
     } finally {
       if (timer) clearTimeout(timer);
     }
@@ -520,10 +538,12 @@ export async function generateScreenplay(
       names,
       wordlessAllowed: Math.max(wordlessMax, wordlessAllowance(doc.spreads.length, { exact, independent: config.readingModeId === "independent" })),
       ties,
+      turns,
       locale,
     });
   const hasTextProblem = (check: ScreenplayCheck) => check.problems.some((p) => p.code === "text-mismatch");
-  const hasCutProblem = (check: ScreenplayCheck) => check.problems.some((p) => p.code === "verse-split");
+  const hasCutProblem = (check: ScreenplayCheck) =>
+    check.problems.some((p) => p.code === "verse-split" || p.code === "reveal-facing");
 
   const wordsPerPage =
     config.pageTarget?.wordsPerPage || Math.round(profile.density.targetWordsPerPage * language.wordCountFactor) || 40;
@@ -542,16 +562,17 @@ export async function generateScreenplay(
   const wantsTies = Boolean(input.findTies) && exact && !edit && Boolean(story.trim());
   const [first, found] = await Promise.all([
     callModel({ edit, previous, temperature: baseTemperature }),
-    wantsTies ? readTies() : Promise.resolve([] as Tie[]),
+    wantsTies ? readTies() : Promise.resolve({ ties: [] as Tie[], turns: [] as Turn[] }),
   ]);
-  ties = found;
+  ties = found.ties;
+  turns = found.turns;
   let current = read(first);
   let recutDone = false;
 
   // The words are not the author's: re-cut the pages here, and have the model
   // write only the pictures for them. No amount of asking is as sure as this.
   if (hasTextProblem(current.check)) {
-    const recut = splitStoryIntoPages(story, { wordsPerPage, pages: piecesFor(current.doc), ties, locale });
+    const recut = splitStoryIntoPages(story, { wordsPerPage, pages: piecesFor(current.doc), ties, turns, locale });
     if (Date.now() - startedAt > RECUT_MAY_START_MS || recut.length === 0) {
       throw new Error("The page plan did not keep the story's words. Nothing was changed; please try again.");
     }
@@ -577,7 +598,7 @@ export async function generateScreenplay(
   // the book's page target asks.
   if (!recutDone && hasCutProblem(current.check) && Date.now() - startedAt < RECUT_MAY_START_MS) {
     const texts = current.doc.spreads.filter((s) => !s.wordless && (s.text ?? "").trim()).length;
-    const recut = splitStoryIntoPages(story, { wordsPerPage, pages: piecesFor(current.doc) ?? (texts || undefined), ties, locale });
+    const recut = splitStoryIntoPages(story, { wordsPerPage, pages: piecesFor(current.doc) ?? (texts || undefined), ties, turns, locale });
     if (recut.length > 0) {
       try {
         const raw = await callModel({ fixedPages: recut, temperature: 0.2 });

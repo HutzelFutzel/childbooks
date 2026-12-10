@@ -599,8 +599,12 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
         "Tie only lines at most {{maxSpan}} lines apart and in the same part of the story. Tie a line to at most three others. Do not tie lines merely because they are next to each other: a tie means a reader would be hurt by a page turn between them. Prose with no rhyme or pattern has no ties, so return an empty list for it.",
       ),
       blk(
+        "turns",
+        "Also report the story's TURNS: a line that makes the reader wonder (a question, a search, a guess, a door about to open, a hand reaching under a blanket) and the later line that answers it (what is found, what is really there). A picture book hides the answer behind a page turn, so the reader turns the page to find out. Give the line numbers as setup and reveal, the setup first, at most {{turnSpan}} lines apart and in the same part of the story; the reveal is the first line of the answer. A turn is not a tie: never tie a setup to its reveal. Report only real questions and surprises, not every two lines in a row, and an empty list when the story has none.",
+      ),
+      blk(
         "output",
-        'Return {"ties": [{"a": 3, "b": 4, "kind": "rhyme"}, …]}: "a" and "b" are the line numbers shown, and "kind" is rhyme, refrain, pattern or thought.',
+        'Return {"ties": [{"a": 3, "b": 4, "kind": "rhyme"}, …], "turns": [{"setup": 5, "reveal": 6}, …]}: "a" and "b" are the line numbers shown, and "kind" is rhyme, refrain, pattern or thought.',
       ),
     ],
     user: [blk("story", "THE STORY, one numbered line per verse line or sentence:\n{{story}}")],
@@ -2317,6 +2321,7 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
             "1. Der Mond schien hell,\n2. der Wind ging schnell.\n\n3. Die Katze lief fort,\n4. an einen stillen Ort.",
           ),
           V("maxSpan", "The most lines apart two tied lines may be.", "8"),
+          V("turnSpan", "The most lines apart a setup and its reveal may be.", "6"),
         ],
         sampleFlags: {},
       },

@@ -33,9 +33,12 @@ import {
   atomsOf,
   inspectCuts,
   optimalCuts,
+  pagesOfAtoms,
   sanitizeTies,
+  sanitizeTurns,
   splitStoryIntoPages,
   structuralTies,
+  tiesAcrossTurns,
   type Tie,
 } from "../books-frontend/src/core/pipeline/screenplayCuts";
 import { inspectScreenplayDensity } from "../books-frontend/src/core/pipeline/screenplayFit";
@@ -196,6 +199,29 @@ const VERSE = "Der Mond schien hell,\nder Wind ging schnell.\n\nDie Katze lief f
   const keep = splitStoryIntoPages(told, { wordsPerPage: 6, pages: 3, ties: [{ a: 1, b: 2, kind: "rhyme", weight: 30 }] });
   check(keep.length === 3 && keep.some((p) => p.includes("hello, you know. The fox said bye")), `A tied rhyme in prose is parted: ${JSON.stringify(keep)}.`);
 
+  // A reveal begins a left-hand page: page 1 is a right-hand page, so an even one.
+  const hunt =
+    "Grandma Rose looked for Cat.\n\nIs Cat under the bed?\n\nNo, only a slipper.\n\nIs Cat in the basket?\n\nNo, just blue yarn.\n\nThere is Cat, on the warm chair!";
+  const huntTurns = sanitizeTurns([{ setup: 2, reveal: 3 }, { setup: 4, reveal: 5 }], atomsOf(hunt));
+  check(huntTurns.length === 2, `Sane turns are dropped: ${JSON.stringify(huntTurns)}.`);
+  const plain = splitStoryIntoPages(hunt, { wordsPerPage: 6, pages: 4 });
+  const turned = splitStoryIntoPages(hunt, { wordsPerPage: 6, pages: 4, turns: huntTurns });
+  const startsEven = (pages: string[], words: string) => pages.findIndex((p) => p.startsWith(words)) % 2 === 1;
+  check(turned.length === 4 && startsEven(turned, "No, only a slipper") && startsEven(turned, "No, just blue yarn"), `A reveal doesn't begin a left-hand page: ${JSON.stringify(turned)} (without turns: ${JSON.stringify(plain)}).`);
+  const huntNatural = splitStoryIntoPages(hunt, { wordsPerPage: 6, turns: huntTurns });
+  check(startsEven(huntNatural, "No, only a slipper") && startsEven(huntNatural, "No, just blue yarn"), `With no page count, a reveal doesn't begin a left-hand page: ${JSON.stringify(huntNatural)}.`);
+  check(huntNatural.join(" ").replace(/\s+/g, " ") === hunt.replace(/\s+/g, " "), "Cutting for reveals changes the words.");
+  // A stanza is never cut for a reveal.
+  const sung = "Is Cat in the box?\nNo, only socks!";
+  const sungPages = splitStoryIntoPages(sung, { wordsPerPage: 4, pages: 1, turns: sanitizeTurns([{ setup: 1, reveal: 2 }], atomsOf(sung)) });
+  check(sungPages.length === 1, `A stanza is cut for a reveal: ${JSON.stringify(sungPages)}.`);
+  const sungTwo = splitStoryIntoPages("Hello there.\n\n" + sung, { wordsPerPage: 4, pages: 2, turns: sanitizeTurns([{ setup: 2, reveal: 3 }], atomsOf("Hello there.\n\n" + sung)) });
+  check(sungTwo.some((p) => p.includes("box?\nNo, only socks!")), `A stanza is cut for a reveal: ${JSON.stringify(sungTwo)}.`);
+  // Nonsense turns are dropped; a reported tie between a setup and its reveal gives way.
+  check(sanitizeTurns([{ setup: 3, reveal: 2 }, { setup: 1, reveal: 99 }, { setup: "a" }, { setup: 1, reveal: 2 }, { setup: 2, reveal: 2 }], atomsOf(hunt)).length === 1, "A nonsense turn is kept.");
+  check(tiesAcrossTurns([{ a: 1, b: 2, kind: "thought", weight: 40 }, { a: 0, b: 1, kind: "pattern", weight: 15 }], huntTurns).length === 1, "A tie that holds a reveal to its setup is kept.");
+  check(JSON.stringify(pagesOfAtoms(hunt, ["Grandma Rose looked for Cat.", "", "Is Cat under the bed? No, only a slipper.", "Is Cat in the basket?", "No, just blue yarn. There is Cat, on the warm chair!"])) === "[0,2,2,3,4,4]", "Atoms are put on the wrong pages.");
+
   // The author's own pages are never crossed, however many pages are asked for, and a language with no spaces has none put in.
   const marked = storyForPages(readManuscript("Page 1\nA one. A two. A three.\n\nPage 2\nB one. B two."));
   const markedPages = splitStoryIntoPages(marked, { wordsPerPage: 40, pages: 2 });
@@ -351,6 +377,17 @@ function inspect(doc: ScreenplayDoc, over: Partial<Parameters<typeof inspectScre
     anchors: CAST, story: VERSE, exact: true, checkText: true, profile: BAND, wordFactor: 1, names: [], wordlessAllowed: 0,
   });
   check(verseCut.problems.some((p) => p.code === "verse-split" && p.page === 1), "A cut stanza isn't reported.");
+
+  // A reveal facing its setup is reported; one behind a page turn is not.
+  const peek = "Mia looked for Teddy.\n\nIs Teddy under the bed?\n\nNo, just a sock.\n\nThere he is!";
+  const peekTurns = sanitizeTurns([{ setup: 2, reveal: 3 }], atomsOf(peek));
+  const facing = inspect(plan(["Mia looked for Teddy.", "Is Teddy under the bed?", "No, just a sock.", "There he is!"]), { story: peek, turns: peekTurns });
+  check(facing.problems.some((p) => p.code === "reveal-facing" && p.page === 3), `A reveal facing its setup isn't reported: ${JSON.stringify(facing.problems)}.`);
+  const samePage = inspect(plan(["Mia looked for Teddy.", "Is Teddy under the bed? No, just a sock.", "There he is!"]), { story: peek, turns: peekTurns });
+  check(samePage.problems.some((p) => p.code === "reveal-facing" && /same page/.test(p.message)), "A reveal on its setup's page isn't reported.");
+  const behind = inspect(plan(["Mia looked for Teddy. Is Teddy under the bed?", "No, just a sock.", "There he is!"]), { story: peek, turns: peekTurns });
+  check(!behind.problems.some((p) => p.code === "reveal-facing"), `A reveal behind a page turn is reported: ${JSON.stringify(behind.problems)}.`);
+  check(!inspect(plan(["Mia looked for Teddy.", "Is Teddy under the bed?", "No, just a sock.", "There he is!"]), { story: peek }).problems.some((p) => p.code === "reveal-facing"), "Reveals are reported with no turns read.");
 
   const unknown = inspect(good, { names: [{ page: 2, name: "Grandma", kind: "unknown" }, { page: 3, name: "Mia and Teddy", kind: "ambiguous" }] });
   check(unknown.problems.length === 2 && unknown.instruction.includes("Grandma") && unknown.instruction.includes("Mia's Mom"), "A name that isn't in the cast isn't sent back with the names that are.");

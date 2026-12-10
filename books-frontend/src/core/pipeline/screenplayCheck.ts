@@ -15,12 +15,13 @@ import type { Anchor, CoverSpec, ScreenplayDoc, ScreenplaySpread } from "../type
 import { anchorNameKeys, normalizeAnchorName } from "../book/anchorRefs";
 import { paginate } from "./pagination";
 import { inspectPageSentences, inspectScreenplayDensity } from "./screenplayFit";
-import { describeCut, inspectCuts, type Tie } from "./screenplayCuts";
+import { describeCut, inspectCuts, revealsFacingSetups, type Tie, type Turn } from "./screenplayCuts";
 import { firstTextMismatch } from "./screenplayText";
 
 export type ScreenplayProblemCode =
   | "text-mismatch"
   | "verse-split"
+  | "reveal-facing"
   | "name-unknown"
   | "name-ambiguous"
   | "too-many-figures"
@@ -165,6 +166,8 @@ export interface ScreenplayCheckInput {
   wordlessAllowed: number;
   /** Lines that belong together which only a reader hears (rhymes, refrains); the text's own structure is always read. */
   ties?: readonly Tie[];
+  /** Setups and the reveals that answer them: a page turn belongs between each pair. */
+  turns?: readonly Turn[];
   /** The book's language, for reading sentences. */
   locale?: string;
 }
@@ -180,6 +183,8 @@ export interface ScreenplayCheck {
 const WEIGHT: Record<ScreenplayProblemCode, number> = {
   "text-mismatch": 100,
   "verse-split": 20,
+  // Below a cut stanza: a reveal is never bought with a broken rhyme.
+  "reveal-facing": 8,
   "empty-text": 10,
   "name-unknown": 3,
   "name-ambiguous": 3,
@@ -220,6 +225,19 @@ export function inspectScreenplay(input: ScreenplayCheckInput): ScreenplayCheck 
       const cuts = inspectCuts(story, pageTexts, { ties: input.ties, locale: input.locale });
       for (const cut of cuts?.excess ?? []) {
         add({ code: "verse-split", page: cut.page, repair: true, message: describeCut(cut) });
+      }
+      // A reveal waits behind a page turn: the reader sees it only after turning.
+      // Page 1 is a right-hand page, so the pages a reader sees at once are 2–3, 4–5, …
+      const printed = paginate(doc).pageMap;
+      const openingOf = (index: number) => Math.floor((printed.get(spreads[index]!.id)?.[0] ?? index + 1) / 2);
+      for (const facing of revealsFacingSetups(story, pageTexts, input.turns ?? [], openingOf, input.locale)) {
+        const same = facing.setupPage === facing.revealPage;
+        add({
+          code: "reveal-facing",
+          page: facing.revealPage + 1,
+          repair: true,
+          message: `${label(facing.setupPage + 1)} sets up "…${facing.setup}" and "${facing.reveal}…" answers it ${same ? "on the same page" : `on ${label(facing.revealPage + 1)}, which faces it`}, so the reader sees the answer before turning the page. End a right-hand page with the setup and begin the next left-hand page with the answer; keep every word.`,
+        });
       }
     }
   }

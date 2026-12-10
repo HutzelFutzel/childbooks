@@ -17,6 +17,13 @@
  * page turn falls: it is checked here, it can be wrong or missing, and the
  * author's words are never touched either way.
  *
+ * A TURN is the opposite of a tie: a setup (a question, a search, a door about
+ * to open) and the reveal that answers it. A picture book hides the reveal behind
+ * a page turn, so the reveal begins a left-hand page and its setup ends the page
+ * before it. Page 1 is a right-hand page, so a reveal begins an even page. A
+ * reported tie (a rhyme, a thought) that holds a reveal to its setup gives way to
+ * the turn; the text's own structure never does, so a stanza is not cut for one.
+ *
  * Everything is a pure function of the story, so it runs without a network.
  */
 import {
@@ -94,6 +101,20 @@ export interface Tie {
   kind: TieKind;
   weight: number;
 }
+
+/** A setup and its reveal, as atom indices: a page turn belongs between them. */
+export interface Turn {
+  setup: number;
+  reveal: number;
+}
+
+/**
+ * What a reveal costs when it does not begin a left-hand page. Above any page
+ * balance, below every protected tie: a stanza is never cut for a reveal.
+ */
+const TURN_PRICE = 10_000_000;
+/** The most atoms a setup may sit before its reveal. */
+export const TURN_SPAN_MAX = 6;
 
 /** The story as atoms, in order. */
 export function atomsOf(story: string, locale?: string): Atom[] {
@@ -192,6 +213,34 @@ export function sanitizeTies(raw: unknown, atoms: readonly Atom[]): Tie[] {
   return out;
 }
 
+/**
+ * The turns a model reported, kept only if they make sense: a setup before its
+ * reveal, close to it, in the same part of the story, one turn per reveal.
+ */
+export function sanitizeTurns(raw: unknown, atoms: readonly Atom[]): Turn[] {
+  if (!Array.isArray(raw)) return [];
+  const out: Turn[] = [];
+  const reveals = new Set<number>();
+  for (const entry of raw) {
+    if (!entry || typeof entry !== "object") continue;
+    const { setup, reveal } = entry as { setup?: unknown; reveal?: unknown };
+    if (typeof setup !== "number" || typeof reveal !== "number" || !Number.isInteger(setup) || !Number.isInteger(reveal)) continue;
+    const from = setup - 1;
+    const to = reveal - 1;
+    if (from < 0 || to >= atoms.length || from >= to || to - from > TURN_SPAN_MAX) continue;
+    if (atoms[from]!.part !== atoms[to]!.part || reveals.has(to)) continue;
+    reveals.add(to);
+    out.push({ setup: from, reveal: to });
+  }
+  return out.sort((a, b) => a.reveal - b.reveal);
+}
+
+/** The reported ties that do not hold a reveal on the page of its setup: the turn wins over them. */
+export function tiesAcrossTurns(ties: readonly Tie[], turns: readonly Turn[]): Tie[] {
+  if (turns.length === 0) return [...ties];
+  return ties.filter((tie) => !turns.some((turn) => tie.a < turn.reveal && turn.reveal <= tie.b && tie.a >= turn.setup));
+}
+
 /** The atoms as a model is shown them: numbered from 1, a blank line between paragraphs and stanzas, a marker where the author's pages begin. */
 export function numberedAtoms(atoms: readonly Atom[]): string {
   const lines: string[] = [];
@@ -213,6 +262,8 @@ export interface CutOptions {
   balance: boolean;
   /** Count only protected ties. */
   protectedOnly?: boolean;
+  /** Reveals that should begin a left-hand (even) page. */
+  turns?: readonly Turn[];
 }
 
 export interface CutResult {
@@ -292,6 +343,15 @@ export function optimalCuts(atoms: readonly Atom[], ties: readonly Tie[], option
   };
   const before = (i: number) => (i > 0 ? cut[i - 1]! : 0);
 
+  // A reveal pays unless its piece begins with it and is a left-hand page (an even piece).
+  const isReveal = new Uint8Array(n);
+  for (const turn of options.turns ?? []) if (turn.reveal < n) isReveal[turn.reveal] = 1;
+  const reveals = new Int32Array(n + 1);
+  for (let k = 0; k < n; k++) reveals[k + 1] = reveals[k]! + isReveal[k]!;
+  const hasTurns = reveals[n]! > 0;
+  const turnCost = (i: number, j: number, piece: number) =>
+    hasTurns ? (reveals[j]! - reveals[i]! - (isReveal[i] && piece % 2 === 0 ? 1 : 0)) * TURN_PRICE : 0;
+
   const ends: number[] = [];
   let total = Infinity;
   if (exact) {
@@ -305,7 +365,7 @@ export function optimalCuts(atoms: readonly Atom[], ties: readonly Tie[], option
           if (atoms[i]!.part !== atoms[j - 1]!.part) break;
           const prev = cost[(c - 1) * stride + i]!;
           if (prev === Infinity) continue;
-          const next = prev + before(i) + size(i, j);
+          const next = prev + before(i) + size(i, j) + turnCost(i, j, c);
           if (next < cost[c * stride + j]!) {
             cost[c * stride + j] = next;
             back[c * stride + j] = i;
@@ -323,21 +383,38 @@ export function optimalCuts(atoms: readonly Atom[], ties: readonly Tie[], option
     }
   }
   if (ends.length === 0) {
-    const cost = new Float64Array(n + 1).fill(Infinity);
-    const back = new Int32Array(n + 1).fill(-1);
-    cost[0] = 0;
+    // As many pieces as the sizes ask for. Whether a piece is a left- or a
+    // right-hand page matters to a reveal, so the count's parity is carried:
+    // state [j][p] is the cheapest way to end a piece at j after a count of
+    // pieces with parity p.
+    const cost = [new Float64Array(n + 1).fill(Infinity), new Float64Array(n + 1).fill(Infinity)];
+    const back = [new Int32Array(n + 1).fill(-1), new Int32Array(n + 1).fill(-1)];
+    cost[0]![0] = 0;
     for (let j = 1; j <= n; j++) {
       for (let i = j - 1; i >= 0; i--) {
         if (atoms[i]!.part !== atoms[j - 1]!.part) break;
-        const next = cost[i]! + before(i) + size(i, j);
-        if (next < cost[j]!) {
-          cost[j] = next;
-          back[j] = i;
+        for (const p of [0, 1] as const) {
+          const prev = cost[p]![i]!;
+          if (prev === Infinity) continue;
+          // This piece is number (count before) + 1: odd after an even count.
+          const piece = p === 0 ? 1 : 2;
+          const q = 1 - p;
+          const next = prev + before(i) + size(i, j) + turnCost(i, j, piece);
+          if (next < cost[q]![j]!) {
+            cost[q]![j] = next;
+            back[q]![j] = i;
+          }
         }
       }
     }
-    total = cost[n]!;
-    for (let j = n; j > 0; j = back[j]!) ends.push(j);
+    let p = cost[0]![n]! <= cost[1]![n]! ? 0 : 1;
+    total = cost[p]![n]!;
+    for (let j = n; j > 0; ) {
+      ends.push(j);
+      const i = back[p]![j]!;
+      p = 1 - p;
+      j = i;
+    }
     ends.reverse();
   }
   return { ends, protectedCost: Math.floor(total / SCALE + 1e-9) };
@@ -363,6 +440,8 @@ export interface SplitOptions {
   pages?: number;
   /** Ties a model reported, added to the ones the text itself has. */
   ties?: readonly Tie[];
+  /** Setups and reveals a model reported: each reveal begins a left-hand page. */
+  turns?: readonly Turn[];
   /** The book's language, for reading sentences. */
   locale?: string;
 }
@@ -375,11 +454,13 @@ export interface SplitOptions {
 export function splitStoryIntoPages(story: string, options: SplitOptions): string[] {
   const atoms = atomsOf(story, options.locale);
   if (atoms.length === 0) return [];
+  const turns = options.turns ?? [];
   const ties = [...structuralTies(atoms), ...(options.ties ?? [])];
   const { ends } = optimalCuts(atoms, ties, {
     pieces: options.pages,
     target: Math.max(4, options.wordsPerPage || 40),
     balance: true,
+    turns,
   });
   return textsOf(atoms, ends);
 }
@@ -492,4 +573,75 @@ export function inspectCuts(
     left -= cut.weight;
   }
   return { cost, optimum, excess: excess.sort((a, b) => a.page - b.page) };
+}
+
+/**
+ * Which page carries each atom of the story: an index into `pageTexts` (an empty
+ * text is a page without words). Null when the pages do not carry the story's
+ * words in order, so nothing can be said about where its turns fall.
+ */
+export function pagesOfAtoms(story: string, pageTexts: readonly string[], locale?: string): number[] | null {
+  const atoms = atomsOf(story, locale);
+  if (atoms.length === 0) return null;
+  const flat = squash(storyParts(story).join(" "));
+  const found = (text: string, from: number): number => {
+    const at = flat.indexOf(text, from);
+    return at >= 0 && !flat.slice(from, at).trim() ? at + text.length : -1;
+  };
+  const pageEnds: { end: number; index: number }[] = [];
+  let end = 0;
+  for (const [index, raw] of pageTexts.entries()) {
+    const text = squash(raw);
+    if (!text) continue;
+    end = found(text, end);
+    if (end < 0) return null;
+    pageEnds.push({ end, index });
+  }
+  if (end !== flat.length) return null;
+  const out: number[] = [];
+  let at = 0;
+  let page = 0;
+  for (const atom of atoms) {
+    at = found(squash(atom.text), at);
+    if (at < 0) return null;
+    while (page < pageEnds.length - 1 && pageEnds[page]!.end < at) page += 1;
+    out.push(pageEnds[page]!.index);
+  }
+  return out;
+}
+
+/** A reveal that shows at the same time as its setup: no page turn between them. */
+export interface FacingReveal {
+  /** Indices into the page texts. */
+  setupPage: number;
+  revealPage: number;
+  setup: string;
+  reveal: string;
+}
+
+/**
+ * The reveals a reader sees at the same time as their setup: on the same page,
+ * or on the page facing it. `openingOf` gives the opening (the two pages a
+ * reader sees at once) of a page, by its index.
+ */
+export function revealsFacingSetups(
+  story: string,
+  pageTexts: readonly string[],
+  turns: readonly Turn[],
+  openingOf: (pageIndex: number) => number,
+  locale?: string,
+): FacingReveal[] {
+  if (turns.length === 0) return [];
+  const pages = pagesOfAtoms(story, pageTexts, locale);
+  if (!pages) return [];
+  const atoms = atomsOf(story, locale);
+  const out: FacingReveal[] = [];
+  for (const turn of turns) {
+    const setupPage = pages[turn.setup];
+    const revealPage = pages[turn.reveal];
+    if (setupPage === undefined || revealPage === undefined) continue;
+    if (openingOf(revealPage) > openingOf(setupPage)) continue;
+    out.push({ setupPage, revealPage, setup: tailOf(atoms[turn.setup]!.text), reveal: headOf(atoms[turn.reveal]!.text) });
+  }
+  return out;
 }
