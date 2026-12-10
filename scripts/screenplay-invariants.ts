@@ -13,7 +13,9 @@ import {
   generateScreenplay,
   matchAnchorNames,
   pagePlanInput,
+  screenplaySchema,
 } from "../books-frontend/src/core/pipeline/screenplay";
+import { toOpenAISchema } from "../books-frontend/src/core/providers/openai/schema";
 import {
   anchorsNamedOnPage,
   completeScreenplayCast,
@@ -31,9 +33,12 @@ import {
   atomsOf,
   inspectCuts,
   optimalCuts,
+  pagesOfAtoms,
   sanitizeTies,
+  sanitizeTurns,
   splitStoryIntoPages,
   structuralTies,
+  tiesAcrossTurns,
   type Tie,
 } from "../books-frontend/src/core/pipeline/screenplayCuts";
 import { inspectScreenplayDensity } from "../books-frontend/src/core/pipeline/screenplayFit";
@@ -43,8 +48,9 @@ import { resolveAudienceProfile } from "../books-frontend/src/core/config/audien
 import { createDefaultStoryBrief } from "../books-frontend/src/core/story/brief";
 import { storyForPages, readManuscript } from "../books-frontend/src/core/story/manuscriptShape";
 import { textFromParagraphs, wordParagraphs } from "../books-frontend/src/core/design";
-import { buildIllustrationPrompt } from "../books-frontend/src/core/pipeline/illustration";
+import { buildIllustrationPrompt, withoutSentencesNaming } from "../books-frontend/src/core/pipeline/illustration";
 import { linkAnchorsToCast } from "../books-frontend/src/core/pipeline/analysis";
+import { withCastListing } from "../books-frontend/src/core/book/pageCast";
 import { planPageLayout } from "../books-frontend/src/core/book/pageLayout";
 import { slotWantsCalmBand } from "../books-frontend/src/core/book/layouts";
 import { createDefaultConfig, type Anchor, type BookConfig, type Project, type ScreenplayDoc } from "../books-frontend/src/core/types";
@@ -192,6 +198,40 @@ const VERSE = "Der Mond schien hell,\nder Wind ging schnell.\n\nDie Katze lief f
   check(toldAtoms.length === 4, `A paragraph of two sentences isn't two atoms: ${toldAtoms.length}.`);
   const keep = splitStoryIntoPages(told, { wordsPerPage: 6, pages: 3, ties: [{ a: 1, b: 2, kind: "rhyme", weight: 30 }] });
   check(keep.length === 3 && keep.some((p) => p.includes("hello, you know. The fox said bye")), `A tied rhyme in prose is parted: ${JSON.stringify(keep)}.`);
+
+  // A reveal begins a left-hand page: page 1 is a right-hand page, so an even one.
+  const hunt =
+    "Grandma Rose looked for Cat.\n\nIs Cat under the bed?\n\nNo, only a slipper.\n\nIs Cat in the basket?\n\nNo, just blue yarn.\n\nThere is Cat, on the warm chair!";
+  const huntTurns = sanitizeTurns([{ setup: 2, reveal: 3 }, { setup: 4, reveal: 5 }], atomsOf(hunt));
+  check(huntTurns.length === 2, `Sane turns are dropped: ${JSON.stringify(huntTurns)}.`);
+  const plain = splitStoryIntoPages(hunt, { wordsPerPage: 6, pages: 4 });
+  const turned = splitStoryIntoPages(hunt, { wordsPerPage: 6, pages: 4, turns: huntTurns });
+  const startsEven = (pages: string[], words: string) => pages.findIndex((p) => p.startsWith(words)) % 2 === 1;
+  check(turned.length === 4 && startsEven(turned, "No, only a slipper") && startsEven(turned, "No, just blue yarn"), `A reveal doesn't begin a left-hand page: ${JSON.stringify(turned)} (without turns: ${JSON.stringify(plain)}).`);
+  const huntNatural = splitStoryIntoPages(hunt, { wordsPerPage: 6, turns: huntTurns });
+  check(startsEven(huntNatural, "No, only a slipper") && startsEven(huntNatural, "No, just blue yarn"), `With no page count, a reveal doesn't begin a left-hand page: ${JSON.stringify(huntNatural)}.`);
+  check(huntNatural.join(" ").replace(/\s+/g, " ") === hunt.replace(/\s+/g, " "), "Cutting for reveals changes the words.");
+  // A stanza is never cut for a reveal.
+  const sung = "Is Cat in the box?\nNo, only socks!";
+  const sungPages = splitStoryIntoPages(sung, { wordsPerPage: 4, pages: 1, turns: sanitizeTurns([{ setup: 1, reveal: 2 }], atomsOf(sung)) });
+  check(sungPages.length === 1, `A stanza is cut for a reveal: ${JSON.stringify(sungPages)}.`);
+  const sungTwo = splitStoryIntoPages("Hello there.\n\n" + sung, { wordsPerPage: 4, pages: 2, turns: sanitizeTurns([{ setup: 2, reveal: 3 }], atomsOf("Hello there.\n\n" + sung)) });
+  check(sungTwo.some((p) => p.includes("box?\nNo, only socks!")), `A stanza is cut for a reveal: ${JSON.stringify(sungTwo)}.`);
+  // Nonsense turns are dropped; a reported tie between a setup and its reveal gives way.
+  check(sanitizeTurns([{ setup: 3, reveal: 2 }, { setup: 1, reveal: 99 }, { setup: "a" }, { setup: 1, reveal: 2 }, { setup: 2, reveal: 2 }], atomsOf(hunt)).length === 1, "A nonsense turn is kept.");
+  check(JSON.stringify(tiesAcrossTurns([{ a: 1, b: 2, kind: "thought", weight: 40 }, { a: 4, b: 5, kind: "pattern", weight: 15 }], huntTurns)) === JSON.stringify([{ a: 4, b: 5, kind: "pattern", weight: 15 }]), "A tie that holds a reveal to its setup is kept.");
+  // A run of questions and answers stays tied everywhere but before its setups and reveals.
+  const run = tiesAcrossTurns([{ a: 0, b: 5, kind: "pattern", weight: 15 }], huntTurns);
+  check(JSON.stringify(run.map((t) => [t.a, t.b])) === "[[4,5]]", `A run across turns isn't freed before its setups and reveals: ${JSON.stringify(run)}.`);
+  const cutRun = splitStoryIntoPages(hunt, { wordsPerPage: 6, pages: 4, ties: run, turns: huntTurns });
+  check(startsEven(cutRun, "No, only a slipper") && startsEven(cutRun, "No, just blue yarn"), `A reported run holds a reveal on its setup's page: ${JSON.stringify(cutRun)}.`);
+  const bath = "Is Duck under the bubbles?\n\nNo! That is the sponge. Squish!\n\nIs Duck behind the tap?\n\nNo! That is a boat. Toot!\n\nMama is at work.";
+  const bathAtoms = atomsOf(bath);
+  const bathTurns = sanitizeTurns([{ setup: 1, reveal: 2 }, { setup: 5, reveal: 6 }], bathAtoms);
+  const bathTies = tiesAcrossTurns(sanitizeTies([{ a: 1, b: 5, kind: "pattern" }, { a: 2, b: 6, kind: "refrain" }], bathAtoms), bathTurns);
+  const bathPages = splitStoryIntoPages(bath, { wordsPerPage: 4, pages: 6, ties: bathTies, turns: bathTurns });
+  check(startsEven(bathPages, "No! That is the sponge") && startsEven(bathPages, "No! That is a boat"), `Two turns in a row don't both hide behind a page turn: ${JSON.stringify(bathPages)}.`);
+  check(JSON.stringify(pagesOfAtoms(hunt, ["Grandma Rose looked for Cat.", "", "Is Cat under the bed? No, only a slipper.", "Is Cat in the basket?", "No, just blue yarn. There is Cat, on the warm chair!"])) === "[0,2,2,3,4,4]", "Atoms are put on the wrong pages.");
 
   // The author's own pages are never crossed, however many pages are asked for, and a language with no spaces has none put in.
   const marked = storyForPages(readManuscript("Page 1\nA one. A two. A three.\n\nPage 2\nB one. B two."));
@@ -349,6 +389,46 @@ function inspect(doc: ScreenplayDoc, over: Partial<Parameters<typeof inspectScre
   });
   check(verseCut.problems.some((p) => p.code === "verse-split" && p.page === 1), "A cut stanza isn't reported.");
 
+  // A reveal facing its setup is reported; one behind a page turn is not.
+  const peek = "Mia looked for Teddy.\n\nIs Teddy under the bed?\n\nNo, just a sock.\n\nThere he is!";
+  const peekTurns = sanitizeTurns([{ setup: 2, reveal: 3 }], atomsOf(peek));
+  const facing = inspect(plan(["Mia looked for Teddy.", "Is Teddy under the bed?", "No, just a sock.", "There he is!"]), { story: peek, turns: peekTurns });
+  check(facing.problems.some((p) => p.code === "reveal-facing" && p.page === 3), `A reveal facing its setup isn't reported: ${JSON.stringify(facing.problems)}.`);
+  const samePage = inspect(plan(["Mia looked for Teddy.", "Is Teddy under the bed? No, just a sock.", "There he is!"]), { story: peek, turns: peekTurns });
+  check(samePage.problems.some((p) => p.code === "reveal-facing" && /same page/.test(p.message)), "A reveal on its setup's page isn't reported.");
+  const behind = inspect(plan(["Mia looked for Teddy. Is Teddy under the bed?", "No, just a sock.", "There he is!"]), { story: peek, turns: peekTurns });
+  check(!behind.problems.some((p) => p.code === "reveal-facing"), `A reveal behind a page turn is reported: ${JSON.stringify(behind.problems)}.`);
+
+  // The camera is a sequence: a third page in a row with the same shot is a craft problem, never a repair.
+  const cam = (size: "wide" | "medium" | "close", adds = "A cat watches from the shelf.") => ({ shot: { size, angle: "eye" as const }, adds });
+  const goodTexts = ["Mia woke up early.", "She looked out of the window. The garden was white with frost.", "Mia's Mom made cocoa."];
+  const same = inspect(plan(goodTexts, [cam("medium"), cam("medium"), cam("medium")]));
+  check(same.problems.some((p) => p.code === "shot-run" && p.page === 3) && same.instruction === "", `Three pages with one camera aren't scored, or send the plan back: ${JSON.stringify(same.problems)}.`);
+  const varied = inspect(plan(goodTexts, [cam("wide"), cam("medium"), cam("close")]));
+  check(varied.problems.length === 0, `A varied, rich plan has problems: ${JSON.stringify(varied.problems)}.`);
+  const bare = inspect(plan(goodTexts, [cam("wide"), cam("medium", ""), cam("close")]));
+  check(bare.problems.some((p) => p.code === "adds-missing" && p.page === 2) && bare.score > varied.score && bare.instruction === "", "A picture that adds nothing isn't scored, or sends the plan back.");
+  check(!inspect(plan(goodTexts)).problems.some((p) => p.code === "adds-missing"), "A plan made before cameras were planned is held to them.");
+
+  // A clue faces its find: reported, as a picture-only repair. Behind a page turn it is fine.
+  const clue = { hints: [{ anchorId: TEDDY.id, hint: "one ear pokes out" }], anchorIds: [MIA.id, TEDDY.id] };
+  const find = { anchorIds: [MIA.id, TEDDY.id] };
+  const peekPlan = (extra: Partial<ScreenplayDoc["spreads"][number]>[]) =>
+    inspect(plan(["Mia looked for Teddy.", "Is Teddy under the bed?", "No, just a sock.", "There he is!"], extra), { story: peek });
+  const clueFacing = peekPlan([{}, clue, find, {}]);
+  check(clueFacing.problems.some((p) => p.code === "clue-facing" && p.page === 2) && clueFacing.instruction.includes("clue of Teddy"), `A clue facing its find isn't sent back: ${JSON.stringify(clueFacing.problems)}.`);
+  check(!peekPlan([{}, {}, clue, find]).problems.some((p) => p.code === "clue-facing"), "A clue behind a page turn from its find is reported.");
+
+  // A long book with no side story, or one that shows on too few pages, scores lower but is never sent back.
+  const eight = Array.from({ length: 8 }, (_, i) => `Page words ${i + 1}.`);
+  const eightStory = eight.join("\n\n");
+  const cams = (steps: number) => eight.map((_, i) => ({ ...cam(i % 2 ? "wide" : "close"), ...(i < steps ? { sideStep: "The snail moves on." } : {}) }));
+  const none = inspect(plan(eight, cams(0)), { story: eightStory });
+  check(none.problems.some((p) => p.code === "side-story-thin") && none.instruction === "", "A long book with no side story isn't scored, or is sent back.");
+  const rich = inspect({ ...plan(eight, cams(6)), sideStory: { look: "a tiny snail with a blue shell", arc: "It crosses the garden." } }, { story: eightStory });
+  check(!rich.problems.some((p) => p.code === "side-story-thin"), `A side story on most pages is reported: ${JSON.stringify(rich.problems)}.`);
+  check(!inspect(plan(["Mia looked for Teddy.", "Is Teddy under the bed?", "No, just a sock.", "There he is!"]), { story: peek }).problems.some((p) => p.code === "reveal-facing"), "Reveals are reported with no turns read.");
+
   const unknown = inspect(good, { names: [{ page: 2, name: "Grandma", kind: "unknown" }, { page: 3, name: "Mia and Teddy", kind: "ambiguous" }] });
   check(unknown.problems.length === 2 && unknown.instruction.includes("Grandma") && unknown.instruction.includes("Mia's Mom"), "A name that isn't in the cast isn't sent back with the names that are.");
 
@@ -433,7 +513,18 @@ function inspect(doc: ScreenplayDoc, over: Partial<Parameters<typeof inspectScre
 
 // --- The whole thing, with a stubbed model ----------------------------------------------------------------
 
-type Spread = { kind: "single" | "spread"; text: string; illustration: string; layoutNote: string; continuity: string; wardrobe: { anchor: string; outfit: string }[]; wordless: boolean; anchors: string[] };
+type Spread = {
+  kind: "single" | "spread";
+  text: string;
+  illustration: string;
+  layoutNote: string;
+  continuity: string;
+  wardrobe: { anchor: string; outfit: string }[];
+  wordless: boolean;
+  anchors: string[];
+  offstage?: string[];
+  hints?: { anchor: string; hint: string }[];
+};
 
 function reply(texts: string[], over: Partial<Spread>[] = []): unknown {
   return {
@@ -805,6 +896,121 @@ async function runWithTies(
   const own = pagePlanInput({ ...createDefaultConfig("en-US"), storyBrief: createDefaultStoryBrief("guided"), storyText: STORY });
   check(own.exact && own.config.textHandling === "exact", "A story the parent approved in the chat may be reworded.");
   check(!pagePlanInput({ ...createDefaultConfig("en-US"), storyText: STORY }).exact, "A book made without a brief is held to the exact words.");
+}
+
+
+// --- Who the picture holds: named in the words is not the same as drawn --------------------------------
+
+{
+  // "Mia's Mom made cocoa." names Mom, so the plan would put her on the page. Here the plan
+  // says she is off the picture (as it does for "Is Cat in the basket?"), and that holds.
+  const off = await run({}, [
+    reply(PAGES, [{}, {}, { illustration: "A steaming pot on the stove.", anchors: ["Mia"], offstage: ["Mia's Mom"] }]),
+  ]);
+  const page = off.doc.spreads[2]!;
+  check(!page.anchorIds.includes(MOM.id), "Someone the plan keeps off the picture is put back because the words name them.");
+  check(page.offstageIds?.join() === MOM.id, "Who is off the picture isn't kept.");
+  check(page.anchorNames?.length === page.anchorIds.length, "The names beside the ids no longer match them.");
+
+  const both = await run({}, [reply(PAGES, [{}, {}, { anchors: ["Mia", "Mia's Mom"], offstage: ["Mia's Mom"] }])]);
+  check(!both.doc.spreads[2]!.anchorIds.includes(MOM.id), "Someone listed both in the picture and off it is drawn.");
+
+  const clue = await run({}, [
+    reply(PAGES, [{}, { anchors: ["Mia"], hints: [{ anchor: "Teddy", hint: "only one ear shows behind the curtain" }] }]),
+  ]);
+  const hinted = clue.doc.spreads[1]!;
+  check(hinted.anchorIds.includes(TEDDY.id), "Someone shown only in part isn't drawn from their reference.");
+  check(hinted.hints?.[0]?.anchorId === TEDDY.id && /one ear/.test(hinted.hints[0].hint), "Which part shows isn't kept.");
+
+  const clueAndOff = await run({}, [reply(PAGES, [{}, { hints: [{ anchor: "Teddy", hint: "an ear" }], offstage: ["Teddy"] }])]);
+  check(clueAndOff.doc.spreads[1]!.anchorIds.includes(TEDDY.id) && !clueAndOff.doc.spreads[1]!.offstageIds, "A clue doesn't win over off the picture.");
+
+  const plain = await run({}, [reply(PAGES)]);
+  check(plain.doc.spreads.every((s) => !s.offstageIds && !s.hints), "A plan with nobody off the picture stores empty lists.");
+  check(/WHO IS IN THE PICTURE/.test(plain.calls[0]!.system), "The plan isn't told who the words name without showing.");
+}
+
+{
+  const doc = plan(["Is Mia in the box?"], [{ anchorIds: [], anchorNames: [], offstageIds: [MIA.id], illustration: "A cardboard box." }]);
+  const done = completeScreenplayCast(doc, CAST, ["Mia"]);
+  check(!done.spreads[0]!.anchorIds.includes(MIA.id), "Completing the cast draws someone the words only ask about.");
+
+  const named = plan(["Is Mia in the box?"], [{ anchorIds: [], anchorNames: [], offstageIds: [MIA.id], illustration: "Mom looks in the box for Mia." }]);
+  const found = inspect(named).problems.find((p) => p.code === "offstage-named");
+  check(found?.page === 1, "A brief that names someone kept off the picture isn't reported.");
+  check(!inspect(doc).problems.some((p) => p.code === "offstage-named"), "A brief that leaves them out is reported.");
+}
+
+{
+  const config = createDefaultConfig("en-US");
+  const searching = {
+    id: "p",
+    kind: "single" as const,
+    text: "Is Mia in the box? Peek-a-boo!",
+    illustration: "Mom lifts the lid of a cardboard box.",
+    layoutNote: "",
+    anchorIds: [MOM.id],
+    offstageIds: [MIA.id],
+  };
+  const prompt = buildIllustrationPrompt({ spread: searching, config, referencedAnchors: [MOM] });
+  check(!/\bMia\b/.test(prompt.replace(/Mia's Mom/g, "")), "The picture prompt names someone the page keeps off the picture.");
+  check(/Nobody else is in this picture/.test(prompt), "The picture isn't told that nobody else hides in it.");
+
+  const withClue = buildIllustrationPrompt({
+    spread: { ...searching, anchorIds: [MOM.id, MIA.id], offstageIds: undefined, hints: [{ anchorId: MIA.id, hint: "only her red boot shows" }] },
+    config,
+    referencedAnchors: [MOM, MIA],
+  });
+  check(/Shown only in part on this page: Mia: only her red boot shows/.test(withClue), "The picture isn't told which part of someone shows.");
+  check(/Is Mia in the box/.test(withClue), "A page with nobody off the picture loses its words.");
+
+  // The planned camera reaches the illustrator on a fresh page only.
+  const shotPage = { ...searching, offstageIds: undefined, shot: { size: "wide" as const, angle: "low" as const } };
+  const shotPrompt = buildIllustrationPrompt({ spread: shotPage, config, referencedAnchors: [MOM] });
+  check(/Camera for this picture: a wide shot .* from low down, looking up/.test(shotPrompt), "The planned camera doesn't reach the illustrator.");
+  check(!/Camera for this picture/.test(buildIllustrationPrompt({ spread: searching, config, referencedAnchors: [MOM] })), "A page with no planned camera is given one.");
+  check(!/Camera for this picture/.test(buildIllustrationPrompt({ spread: shotPage, config, referencedAnchors: [MOM], hasCompositionRef: true })), "An edit that keeps a picture's composition is given a new camera.");
+
+  // The side story reaches the illustrator with its one look, only where the page has a step of it.
+  const sideLook = "a tiny grey mouse with a red scarf";
+  const withSide = buildIllustrationPrompt({ spread: { ...shotPage, sideStep: "the mouse peeks out of a slipper" }, config, referencedAnchors: [MOM], sideLook });
+  check(withSide.includes(sideLook) && withSide.includes("the mouse peeks out of a slipper"), "The side story doesn't reach the illustrator.");
+  check(!buildIllustrationPrompt({ spread: shotPage, config, referencedAnchors: [MOM], sideLook }).includes(sideLook), "A page without a side step is told to draw the side story.");
+  check(!buildIllustrationPrompt({ spread: { ...shotPage, sideStep: "the mouse naps" }, config, referencedAnchors: [MOM], sideLook, hasCompositionRef: true }).includes(sideLook), "An edit is told to add the side story.");
+
+  const noted = buildIllustrationPrompt({
+    spread: { ...searching, continuity: "The kitchen, morning. Mom has lost Mia." },
+    config,
+    referencedAnchors: [MOM],
+    offstageAnchors: [MIA],
+    artDirection: "Warm morning light. Mia's yellow coat returns on every page.",
+  });
+  check(!/\bMia\b/.test(noted.replace(/Mia's Mom/g, "")), "A book-wide or page note still names someone kept off the picture.");
+  check(/Warm morning light/.test(noted) && /The kitchen, morning/.test(noted), "Notes lose sentences that name nobody off the picture.");
+  const briefNames = buildIllustrationPrompt({
+    spread: { ...searching, illustration: "Mom lifts the lid of a cardboard box. Mia giggles inside it." },
+    config,
+    referencedAnchors: [MOM],
+    offstageAnchors: [MIA],
+  });
+  check(!/Mia giggles/.test(briefNames) && /Mom lifts the lid/.test(briefNames), "A brief sentence naming someone kept off the picture reaches the illustrator.");
+  check(withoutSentencesNaming("Soft light. Cat naps; the yarn rolls.", ["cat"]) === "Soft light. the yarn rolls.", "A clause naming someone isn't the only part taken out.");
+  check(withoutSentencesNaming("A catalogue on the table.", ["cat"]) === "A catalogue on the table.", "Part of a word counts as a name.");
+}
+
+{
+  const page = { anchorIds: [MOM.id, TEDDY.id], offstageIds: [MIA.id], hints: [{ anchorId: TEDDY.id, hint: "an ear" }] };
+  const added = withCastListing(page, [MOM.id, TEDDY.id, MIA.id]);
+  check(added.anchorIds.includes(MIA.id) && !added.offstageIds, "Someone put on the page by hand stays off the picture.");
+  check(added.hints?.[0]?.anchorId === TEDDY.id, "A clue for someone still on the page is lost.");
+  const dropped = withCastListing(page, [MOM.id]);
+  check(!dropped.hints && dropped.offstageIds?.join() === MIA.id, "A clue outlives the person it shows.");
+}
+
+{
+  // One optional field anywhere turns strict structured output off for the whole plan,
+  // and an unstrict answer comes back in the wrong shape now and then.
+  check(toOpenAISchema(screenplaySchema)?.strict === true, "The plan's schema is not strict on OpenAI: a field is optional instead of nullable.");
 }
 
 console.log(`Screenplay invariants passed (${passed} checks).`);

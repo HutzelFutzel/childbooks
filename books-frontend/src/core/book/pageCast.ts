@@ -41,7 +41,8 @@ export function anchorByName(name: string, anchors: readonly Anchor[] | undefine
   return key.length > 3 && key.endsWith("s") ? find(key.slice(0, -1)) : null;
 }
 
-type Listed = Pick<CoverSpec, "anchorIds" | "anchorNames">;
+/** Who a page or cover is drawn with, and who its words name that is not in the picture. */
+type Listed = CastListing;
 
 function listedOn(doc: ScreenplayDoc, unitId: string): Listed | null {
   if (unitId === COVER_FRONT_ID) return doc.frontCover ?? null;
@@ -104,7 +105,14 @@ export function castSnapshot(project: Project, unitIds: readonly string[]): Reco
   const doc = getCursor(project.screenplay).content;
   for (const id of unitIds) {
     const listed = listedOn(doc, id);
-    if (listed) out[id] = { anchorIds: [...(listed.anchorIds ?? [])], ...(listed.anchorNames ? { anchorNames: [...listed.anchorNames] } : {}) };
+    if (listed) {
+      out[id] = {
+        anchorIds: [...(listed.anchorIds ?? [])],
+        ...(listed.anchorNames ? { anchorNames: [...listed.anchorNames] } : {}),
+        ...(listed.offstageIds ? { offstageIds: [...listed.offstageIds] } : {}),
+        ...(listed.hints ? { hints: listed.hints.map((h) => ({ ...h })) } : {}),
+      };
+    }
   }
   return out;
 }
@@ -130,11 +138,46 @@ export function restoreCast(project: Project, saved: Record<string, Listed>): Pr
   for (const [id, listed] of Object.entries(saved)) {
     const target = listedOn(doc, id);
     if (!target) continue;
-    target.anchorIds = [...(listed.anchorIds ?? [])];
-    if (listed.anchorNames) target.anchorNames = [...listed.anchorNames];
-    else delete target.anchorNames;
+    writeListing(target, structuredClone(listed));
   }
   return { ...project, screenplay: updateNodeContent(tree, tree.cursorId, doc) };
+}
+
+interface CastListing {
+  anchorIds: string[];
+  anchorNames?: string[];
+  offstageIds?: string[];
+  hints?: { anchorId: string; hint: string }[];
+}
+
+/**
+ * A page with its picture's cast set to `anchorIds`, and what the plan said
+ * about who is not in the picture kept true to it: someone now drawn is no
+ * longer off the picture, and a hint stays only for someone still drawn. A
+ * person put on the page by hand is drawn whole, so they keep no hint.
+ */
+export function withCastListing<T extends CastListing>(listing: T, anchorIds: readonly string[], anchorNames?: string[]): T {
+  const ids = [...anchorIds];
+  const before = new Set(listing.anchorIds ?? []);
+  const next: T = { ...listing, anchorIds: ids, ...(anchorNames ? { anchorNames } : {}) };
+  const offstage = (listing.offstageIds ?? []).filter((id) => !ids.includes(id));
+  const hints = (listing.hints ?? []).filter((h) => ids.includes(h.anchorId) && before.has(h.anchorId));
+  if (offstage.length > 0) next.offstageIds = offstage;
+  else delete next.offstageIds;
+  if (hints.length > 0) next.hints = hints;
+  else delete next.hints;
+  return next;
+}
+
+/** Copy a listing's cast fields onto a page held inside a cloned plan, dropping the ones it no longer has. */
+function writeListing(target: CastListing, from: CastListing): void {
+  target.anchorIds = from.anchorIds;
+  if (from.anchorNames) target.anchorNames = from.anchorNames;
+  else delete target.anchorNames;
+  if (from.offstageIds) target.offstageIds = from.offstageIds;
+  else delete target.offstageIds;
+  if (from.hints) target.hints = from.hints;
+  else delete target.hints;
 }
 
 /** These anchors are on every one of these pages (added, not replaced), with their names recorded for self-healing. */
@@ -152,8 +195,7 @@ export function withPageCast(project: Project, unitIds: readonly string[], ancho
     const here = effectiveAnchorIds(project.anchors, { anchorIds: target.anchorIds ?? [], anchorNames: target.anchorNames });
     const next = [...new Set([...here, ...add])];
     if (next.length === here.length) continue;
-    target.anchorIds = next;
-    target.anchorNames = next.map((id) => byId.get(id)?.name ?? "");
+    writeListing(target, withCastListing(target, next, next.map((id) => byId.get(id)?.name ?? "")));
     changed = true;
   }
   return changed ? { ...project, screenplay: updateNodeContent(tree, tree.cursorId, doc) } : project;

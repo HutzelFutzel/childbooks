@@ -1081,6 +1081,17 @@ export interface StoryAnalysis {
 /** One unit of the book: a single page or a double-page spread. */
 export type SpreadKind = "single" | "spread";
 
+/** How much of the scene a picture takes in: the whole place, whole figures, a face, one small thing. */
+export const SHOT_SIZES = ["wide", "medium", "close", "detail"] as const;
+export type ShotSize = (typeof SHOT_SIZES)[number];
+/** The camera's height: the child's own eye height, looking up, or looking down. */
+export const SHOT_ANGLES = ["eye", "low", "high"] as const;
+export type ShotAngle = (typeof SHOT_ANGLES)[number];
+export interface PictureShot {
+  size: ShotSize;
+  angle: ShotAngle;
+}
+
 export interface ScreenplaySpread {
   id: string;
   kind: SpreadKind;
@@ -1090,13 +1101,38 @@ export interface ScreenplaySpread {
   illustration: string;
   /** Layout decision + where the text sits relative to the art. */
   layoutNote: string;
-  /** Anchors that appear here (by anchor id). */
+  /** Anchors that appear in the picture (by anchor id), whole or in part. */
   anchorIds: string[];
   /**
    * Anchor names captured alongside `anchorIds` (same order) when the reference
    * was created, so a stale id can self-heal by name if anchor ids ever drift.
    */
   anchorNames?: string[];
+  /**
+   * Named by this page's words but not in its picture (by anchor id): someone
+   * looked for ("Is Cat in the basket?"), denied ("No, just yarn"), away or only
+   * thought about. Never drawn, never added back because the words name them,
+   * and never named to the image model. Never also in `anchorIds`.
+   */
+  offstageIds?: string[];
+  /**
+   * Anchors in `anchorIds` that show only in part: the tail under the blanket
+   * before the reveal. The reference is used so the part matches; the hint says
+   * which part shows and the rest stays out of sight.
+   */
+  hints?: { anchorId: string; hint: string }[];
+  /**
+   * Where the camera stands for this picture: how much of the scene it takes in
+   * and from what height. Planned across the book, so neighbouring pages differ.
+   */
+  shot?: PictureShot;
+  /**
+   * What the picture shows that the words do not say (a feeling, a running joke,
+   * a detail to find). Planning only: the brief already carries it.
+   */
+  adds?: string;
+  /** What the book's side story does in this picture; absent where it does not show. */
+  sideStep?: string;
   /**
    * Where and when this page happens, and what changed since the page before:
    * place, time of day, weather. English, art-direction only; never printed.
@@ -1188,6 +1224,19 @@ export interface ScreenplayDoc {
    * reads the story again with these named (`state/chatPipeline.ts`).
    */
   unlisted?: string[];
+  /**
+   * A small story the pictures tell on their own, page after page, that the
+   * words never mention (a mouse that follows the search and curls up with Cat
+   * at the end). Planned once for the book so it comes back the same.
+   */
+  sideStory?: SideStory;
+}
+
+export interface SideStory {
+  /** Who or what it follows, and how it always looks, in English. Never a named character. */
+  look: string;
+  /** What happens to it from the first page to the last, in English. */
+  arc: string;
 }
 
 /**

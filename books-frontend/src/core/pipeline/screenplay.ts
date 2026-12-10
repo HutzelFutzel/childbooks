@@ -14,7 +14,7 @@ import { z } from "zod";
 import { GRAPHICS_DENSITY, SPREAD_USAGE, TEXT_HANDLING, TEXT_PLACEMENT } from "../config/options";
 import { getTextProvider } from "../providers";
 import type { ProviderCredentials } from "../providers/types";
-import type { Anchor, BookConfig, ScreenplayDoc, ScreenplaySpread } from "../types";
+import { SHOT_ANGLES, SHOT_SIZES, type Anchor, type BookConfig, type ScreenplayDoc, type ScreenplaySpread, type SideStory } from "../types";
 import { visualDescription } from "../book/anchorDescription";
 import { looksFromPicture, namesOf, withoutLookAsides } from "../book/pictureLook";
 import { castKindPhrase } from "../story/castKinds";
@@ -40,7 +40,18 @@ import {
   type NameIssue,
   type ScreenplayCheck,
 } from "./screenplayCheck";
-import { atomsOf, numberedAtoms, sanitizeTies, splitStoryIntoPages, TIE_SPAN_MAX, type Tie } from "./screenplayCuts";
+import {
+  atomsOf,
+  numberedAtoms,
+  sanitizeTies,
+  sanitizeTurns,
+  splitStoryIntoPages,
+  tiesAcrossTurns,
+  TIE_SPAN_MAX,
+  TURN_SPAN_MAX,
+  type Tie,
+  type Turn,
+} from "./screenplayCuts";
 import { verseBlocks } from "./screenplayText";
 
 const spreadSchema = z.object({
@@ -52,6 +63,20 @@ const spreadSchema = z.object({
   wardrobe: z.array(z.object({ anchor: z.string(), outfit: z.string() })),
   wordless: z.boolean(),
   anchors: z.array(z.string()),
+  // Required but nullable, never optional: one optional field anywhere turns
+  // OpenAI's strict structured output off for the whole plan, and the answer's
+  // shape is then no longer guaranteed.
+  /** Named by the page's words but not in its picture. */
+  offstage: z.array(z.string()).nullable(),
+  /** In the picture only in part (a tail under the blanket). */
+  hints: z.array(z.object({ anchor: z.string(), hint: z.string() })).nullable(),
+  /** The camera: how much of the scene, and from what height. */
+  shot: z.enum(SHOT_SIZES),
+  angle: z.enum(SHOT_ANGLES),
+  /** What the picture shows that the words do not say. */
+  adds: z.string(),
+  /** What the book's side story does in this picture; empty where it does not show. */
+  sideStep: z.string(),
 });
 
 const coverSchema = z.object({
@@ -61,14 +86,17 @@ const coverSchema = z.object({
   anchors: z.array(z.string()),
 });
 
-const screenplaySchema = z.object({
+/** Exported for the check that it stays strict on OpenAI (scripts/screenplay-invariants.ts). */
+export const screenplaySchema = z.object({
   notes: z.string(),
   frontCover: coverSchema,
   backCover: coverSchema,
   spineText: z.string(),
   spreads: z.array(spreadSchema),
-  /** Recurring things the story has that the ANCHORS list does not. Old prompt overrides may omit it. */
-  unlisted: z.array(z.string()).nullish(),
+  /** Recurring things the story has that the ANCHORS list does not. Nullable, not optional: see `offstage`. */
+  unlisted: z.array(z.string()).nullable(),
+  /** The small story the pictures tell on their own; null when the book has none. */
+  sideStory: z.object({ look: z.string(), arc: z.string() }).nullable(),
 });
 
 /** The most unlisted things kept; a plan that finds more than this is not reading the list. */
@@ -202,6 +230,8 @@ export interface GenerateScreenplayInput {
 
 const tiesSchema = z.object({
   ties: z.array(z.object({ a: z.number(), b: z.number(), kind: z.string() })),
+  /** Nullable, not optional, to stay strict on OpenAI; a prompt override saved before turns may not ask for them. */
+  turns: z.array(z.object({ setup: z.number(), reveal: z.number() })).nullable(),
 });
 
 /** How long the ties may take; a plan never waits longer for them. */
@@ -211,7 +241,7 @@ const reviewSchema = z.object({
   issues: z.array(
     z.object({
       page: z.number().int(),
-      kind: z.enum(["age", "invented", "contradiction", "crowded"]),
+      kind: z.enum(["age", "invented", "contradiction", "crowded", "flat"]),
       problem: z.string(),
       fix: z.string(),
     }),
@@ -234,13 +264,19 @@ const REVIEW_FIX_MAY_START_MS = 160_000;
 /** The plan as the reviewer reads it: one block per page. */
 function planTextOf(doc: ScreenplayDoc, included: Anchor[]): string {
   const nameOf = (id: string) => included.find((a) => a.id === id)?.name ?? "";
-  return doc.spreads
+  const side = doc.sideStory ? `Side story (pictures only): ${doc.sideStory.look}. ${doc.sideStory.arc}\n\n` : "";
+  return side + doc.spreads
     .map((s, i) =>
       [
         `Page ${i + 1} (${s.kind})`,
         `Words: ${s.wordless || !s.text.trim() ? "(none)" : s.text.replace(/\n+/g, " / ")}`,
         `Picture: ${s.illustration}`,
+        ...(s.shot ? [`Camera: ${s.shot.size} shot, ${s.shot.angle === "eye" ? "at eye height" : s.shot.angle === "low" ? "looking up" : "looking down"}`] : []),
+        ...(s.adds ? [`What the picture adds: ${s.adds}`] : []),
+        ...(s.sideStep ? [`Side story here: ${s.sideStep}`] : []),
         `People and places: ${s.anchorIds.map(nameOf).filter(Boolean).join(", ") || "(none)"}`,
+        ...((s.hints ?? []).length > 0 ? [`Shown only in part: ${s.hints!.map((h) => `${nameOf(h.anchorId)} (${h.hint})`).join("; ")}`] : []),
+        ...((s.offstageIds ?? []).length > 0 ? [`Named but not in the picture: ${s.offstageIds!.map(nameOf).filter(Boolean).join(", ")}`] : []),
       ].join("\n"),
     )
     .join("\n\n");
@@ -269,7 +305,14 @@ function previousJsonOf(doc: ScreenplayDoc, included: Anchor[]): string {
         anchors: effectiveAnchorIds(included, s)
           .map((id) => nameOf(id))
           .filter(Boolean),
+        offstage: (s.offstageIds ?? []).map((id) => nameOf(id)).filter(Boolean),
+        hints: (s.hints ?? []).flatMap((h) => (nameOf(h.anchorId) ? [{ anchor: nameOf(h.anchorId)!, hint: h.hint }] : [])),
+        shot: s.shot?.size ?? "medium",
+        angle: s.shot?.angle ?? "eye",
+        adds: s.adds ?? "",
+        sideStep: s.sideStep ?? "",
       })),
+      sideStory: doc.sideStory ?? null,
     },
     null,
     2,
@@ -438,16 +481,19 @@ export async function generateScreenplay(
 
   /** The lines that belong together beyond what the text's own layout shows; none until read. */
   let ties: Tie[] = [];
+  /** Setups and the reveals that answer them, read with the ties: a page turn belongs between each pair. */
+  let turns: Turn[] = [];
   const locale = config.contentLocale;
 
-  /** One model call that names the rhymes, refrains and repeats of the story. It never fails the plan. */
-  const readTies = async (): Promise<Tie[]> => {
+  /** One model call that names the rhymes, refrains and repeats of the story, and its setups and reveals. It never fails the plan. */
+  const readTies = async (): Promise<{ ties: Tie[]; turns: Turn[] }> => {
+    const none = { ties: [] as Tie[], turns: [] as Turn[] };
     const atoms = atomsOf(story, locale);
-    if (atoms.length < 2) return [];
+    if (atoms.length < 2) return none;
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const { system, user } = renderTextPrompt(resolvePromptsConfig(prompts), "screenplayTies", {
-        vars: { story: numberedAtoms(atoms), maxSpan: TIE_SPAN_MAX },
+        vars: { story: numberedAtoms(atoms), maxSpan: TIE_SPAN_MAX, turnSpan: TURN_SPAN_MAX },
         flags: {},
       });
       const asked = withRetry(
@@ -474,13 +520,15 @@ export async function generateScreenplay(
         // Left to finish on its own; its answer is of no use any more.
         asked.catch(() => undefined);
         console.warn("[screenplay] the ties took too long; the text's own layout is used");
-        return [];
+        return none;
       }
-      return sanitizeTies(result.ties, atoms);
+      const turns = sanitizeTurns(result.turns, atoms);
+      // A reported tie that holds a reveal to its setup gives way to the turn.
+      return { ties: tiesAcrossTurns(sanitizeTies(result.ties, atoms), turns), turns };
     } catch (err) {
       if (signal?.aborted) throw err;
       console.warn(`[screenplay] ties skipped: ${err instanceof Error ? err.message : String(err)}`);
-      return [];
+      return none;
     } finally {
       if (timer) clearTimeout(timer);
     }
@@ -508,10 +556,12 @@ export async function generateScreenplay(
       names,
       wordlessAllowed: Math.max(wordlessMax, wordlessAllowance(doc.spreads.length, { exact, independent: config.readingModeId === "independent" })),
       ties,
+      turns,
       locale,
     });
   const hasTextProblem = (check: ScreenplayCheck) => check.problems.some((p) => p.code === "text-mismatch");
-  const hasCutProblem = (check: ScreenplayCheck) => check.problems.some((p) => p.code === "verse-split");
+  const hasCutProblem = (check: ScreenplayCheck) =>
+    check.problems.some((p) => p.code === "verse-split" || p.code === "reveal-facing");
 
   const wordsPerPage =
     config.pageTarget?.wordsPerPage || Math.round(profile.density.targetWordsPerPage * language.wordCountFactor) || 40;
@@ -530,16 +580,17 @@ export async function generateScreenplay(
   const wantsTies = Boolean(input.findTies) && exact && !edit && Boolean(story.trim());
   const [first, found] = await Promise.all([
     callModel({ edit, previous, temperature: baseTemperature }),
-    wantsTies ? readTies() : Promise.resolve([] as Tie[]),
+    wantsTies ? readTies() : Promise.resolve({ ties: [] as Tie[], turns: [] as Turn[] }),
   ]);
-  ties = found;
+  ties = found.ties;
+  turns = found.turns;
   let current = read(first);
   let recutDone = false;
 
   // The words are not the author's: re-cut the pages here, and have the model
   // write only the pictures for them. No amount of asking is as sure as this.
   if (hasTextProblem(current.check)) {
-    const recut = splitStoryIntoPages(story, { wordsPerPage, pages: piecesFor(current.doc), ties, locale });
+    const recut = splitStoryIntoPages(story, { wordsPerPage, pages: piecesFor(current.doc), ties, turns, locale });
     if (Date.now() - startedAt > RECUT_MAY_START_MS || recut.length === 0) {
       throw new Error("The page plan did not keep the story's words. Nothing was changed; please try again.");
     }
@@ -565,14 +616,17 @@ export async function generateScreenplay(
   // the book's page target asks.
   if (!recutDone && hasCutProblem(current.check) && Date.now() - startedAt < RECUT_MAY_START_MS) {
     const texts = current.doc.spreads.filter((s) => !s.wordless && (s.text ?? "").trim()).length;
-    const recut = splitStoryIntoPages(story, { wordsPerPage, pages: piecesFor(current.doc) ?? (texts || undefined), ties, locale });
+    const recut = splitStoryIntoPages(story, { wordsPerPage, pages: piecesFor(current.doc) ?? (texts || undefined), ties, turns, locale });
     if (recut.length > 0) {
       try {
         const raw = await callModel({ fixedPages: recut, temperature: 0.2 });
         const cutPlan = read(withFixedTexts(raw, recut));
         // A re-cut that costs the plan anything else is not taken.
         if (!hasTextProblem(cutPlan.check) && cutPlan.check.score <= current.check.score) current = cutPlan;
-        else console.warn("[screenplay] the re-cut for page turns made the plan worse; kept the first plan");
+        else
+          console.warn(
+            `[screenplay] the re-cut for page turns made the plan worse (${cutPlan.check.problems.map((p) => p.code).join(", ")}); kept the first plan`,
+          );
       } catch (err) {
         if (signal?.aborted) throw err;
         console.warn(`[screenplay] re-cut for page turns skipped: ${err instanceof Error ? err.message : String(err)}`);
@@ -619,7 +673,7 @@ function withFixedTexts(raw: RawScreenplay, pages: string[]): RawScreenplay {
     const own = raw.spreads[i] ?? last;
     return own
       ? { ...own, text, wordless: false }
-      : { kind: "single" as const, text, illustration: "", layoutNote: "", continuity: "", wardrobe: [], wordless: false, anchors: [] };
+      : { kind: "single" as const, text, illustration: "", layoutNote: "", continuity: "", wardrobe: [], wordless: false, anchors: [], offstage: [], hints: [], shot: "medium" as const, angle: "eye" as const, adds: "", sideStep: "" };
   });
   return { ...raw, spreads };
 }
@@ -693,6 +747,36 @@ export function matchAnchorNames(
   return { ids, unmatched, ambiguous };
 }
 
+/**
+ * Who the picture holds, and who the words name that it does not. Someone the
+ * plan both lists and keeps off the picture is off it: that is the plan saying
+ * so on purpose, and a character drawn where the words say they are not spoils
+ * the page. A hint keeps them on the picture, in part, and puts them there when
+ * the plan forgot to list them.
+ */
+function pictureVisibility(
+  cast: { anchorIds: string[]; anchorNames: string[] },
+  offstageNames: string[],
+  rawHints: { anchor: string; hint: string }[],
+  anchors: Anchor[],
+  nameById: Map<string, string>,
+): { anchorIds: string[]; anchorNames: string[]; offstageIds?: string[]; hints?: { anchorId: string; hint: string }[] } {
+  const hints = rawHints.flatMap((entry) => {
+    const hint = withoutStyleAsides(entry.hint.trim());
+    const { ids } = matchAnchorNames([entry.anchor], anchors);
+    return hint && ids[0] ? [{ anchorId: ids[0], hint }] : [];
+  });
+  const hinted = new Set(hints.map((h) => h.anchorId));
+  const offstage = matchAnchorNames(offstageNames, anchors).ids.filter((id) => !hinted.has(id));
+  const ids = [...cast.anchorIds.filter((id) => !offstage.includes(id)), ...[...hinted].filter((id) => !cast.anchorIds.includes(id))];
+  return {
+    anchorIds: ids,
+    anchorNames: ids.map((id) => nameById.get(id) ?? ""),
+    ...(offstage.length > 0 ? { offstageIds: offstage } : {}),
+    ...(hints.length > 0 ? { hints } : {}),
+  };
+}
+
 /** Map LLM output (anchor names) into the stored doc (anchor ids). */
 function mapScreenplay(
   raw: RawScreenplay,
@@ -715,6 +799,11 @@ function mapScreenplay(
     return { anchorIds: ids, anchorNames: ids.map((id) => nameById.get(id) ?? "") };
   };
 
+  // The side story is a look and a course, both needed; without a look it cannot come back the same.
+  const sideLook = withoutStyleAsides((raw.sideStory?.look ?? "").trim());
+  const sideStory: SideStory | undefined = sideLook
+    ? { look: sideLook, arc: withoutStyleAsides((raw.sideStory?.arc ?? "").trim()) }
+    : undefined;
   const spreads: ScreenplaySpread[] = raw.spreads.map((s, i) => {
     // A model writes a line break as a real one or as the two characters \n.
     const text = restoreModelLineBreaks(s.text);
@@ -724,6 +813,10 @@ function mapScreenplay(
       return outfit && ids[0] ? [{ anchorId: ids[0], outfit }] : [];
     });
     const continuity = withoutStyleAsides((s.continuity ?? "").trim());
+    const cast = toRefs(s.anchors, i + 1);
+    const visibility = pictureVisibility(cast, s.offstage ?? [], s.hints ?? [], anchors, nameById);
+    const adds = withoutStyleAsides((s.adds ?? "").trim());
+    const sideStep = sideStory ? withoutStyleAsides((s.sideStep ?? "").trim()) : "";
     return {
       id: uid(),
       kind: s.kind,
@@ -735,7 +828,11 @@ function mapScreenplay(
       ...(wardrobe.length > 0 ? { wardrobe } : {}),
       // Wordless is only ever on purpose: a page that has words is not.
       ...(s.wordless && !text.trim() ? { wordless: true } : {}),
-      ...toRefs(s.anchors, i + 1),
+      ...cast,
+      ...visibility,
+      ...(s.shot && s.angle ? { shot: { size: s.shot, angle: s.angle } } : {}),
+      ...(adds ? { adds } : {}),
+      ...(sideStep ? { sideStep } : {}),
     };
   });
   // Only what the book really has no anchor for: a name that resolves to one is listed.
@@ -750,6 +847,7 @@ function mapScreenplay(
     notes: raw.notes,
     spreads,
     ...(unlisted.length > 0 ? { unlisted } : {}),
+    ...(sideStory ? { sideStory } : {}),
     frontCover: {
       title: raw.frontCover.title,
       subtitle: raw.frontCover.subtitle,

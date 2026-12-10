@@ -1,0 +1,219 @@
+{
+ "at": "2026-12-10T17:28:45.933Z",
+ "label": "setup-staging",
+ "plan": {
+  "provider": "openai",
+  "model": "gpt-6-sol",
+  "params": {
+   "reasoning": "medium"
+  },
+  "review": true
+ },
+ "judge": {
+  "provider": "google",
+  "model": "gemini-3.8-flash"
+ },
+ "runs": 3,
+ "all": {
+  "plans": 21,
+  "failedPlans": 0,
+  "wordsKept": 1,
+  "hiddenDrawn": 0,
+  "hiddenInPrompt": 0.02631578947368421,
+  "presentMissing": 0,
+  "revealsBehindTurn": 1,
+  "bigMomentRoom": 0.6666666666666666,
+  "sameShotAsNeighbour": 0.06452436452436452,
+  "distinctShotSizes": 3.4761904761904763,
+  "sidePages": 0.7833935905364477,
+  "cluesFacing": 0,
+  "judge": {
+   "pageTurns": 4.476190476190476,
+   "fidelity": 4.904761904761905,
+   "picturesAdd": 4.190476190476191,
+   "variety": 3.9523809523809526,
+   "rhythm": 4.0476190476190474,
+   "arc": 3.761904761904762,
+   "ageFit": 4.857142857142857,
+   "overall": 4.142857142857143
+  },
+  "judged": 21
+ },
+ "byFixture": {
+  "grandma-cat": {
+   "plans": 3,
+   "failedPlans": 0,
+   "wordsKept": 1,
+   "hiddenDrawn": 0,
+   "hiddenInPrompt": 0,
+   "presentMissing": 0,
+   "revealsBehindTurn": 1,
+   "bigMomentRoom": 0.6666666666666666,
+   "sameShotAsNeighbour": 0.07692307692307693,
+   "distinctShotSizes": 4,
+   "sidePages": 0.8809523809523809,
+   "cluesFacing": 0,
+   "judge": {
+    "pageTurns": 5,
+    "fidelity": 5,
+    "picturesAdd": 4,
+    "variety": 4.666666666666667,
+    "rhythm": 4.333333333333333,
+    "arc": 3.3333333333333335,
+    "ageFit": 5,
+    "overall": 4.333333333333333
+   },
+   "judged": 3
+  },
+  "duck-bath": {
+   "plans": 3,
+   "failedPlans": 0,
+   "wordsKept": 1,
+   "hiddenDrawn": 0,
+   "hiddenInPrompt": 0.09523809523809523,
+   "presentMissing": 0,
+   "revealsBehindTurn": 1,
+   "bigMomentRoom": 0.6666666666666666,
+   "sameShotAsNeighbour": 0.1414141414141414,
+   "distinctShotSizes": 3.3333333333333335,
+   "sidePages": 0.8397435897435898,
+   "cluesFacing": 0,
+   "judge": {
+    "pageTurns": 5,
+    "fidelity": 5,
+    "picturesAdd": 3.6666666666666665,
+    "variety": 3.3333333333333335,
+    "rhythm": 4,
+    "arc": 3,
+    "ageFit": 5,
+    "overall": 4
+   },
+   "judged": 3
+  },
+  "lighthouse-lamp": {
+   "plans": 3,
+   "failedPlans": 0,
+   "wordsKept": 1,
+   "hiddenDrawn": 0,
+   "hiddenInPrompt": 0,
+   "presentMissing": 0,
+   "revealsBehindTurn": 1,
+   "bigMomentRoom": 0.8333333333333334,
+   "sameShotAsNeighbour": 0,
+   "distinctShotSizes": 4,
+   "sidePages": 0.787878787878788,
+   "cluesFacing": 0,
+   "judge": {
+    "pageTurns": 5,
+    "fidelity": 4.666666666666667,
+    "picturesAdd": 5,
+    "variety": 4.333333333333333,
+    "rhythm": 4.333333333333333,
+    "arc": 5,
+    "ageFit": 4.666666666666667,
+    "overall": 4.666666666666667
+   },
+   "judged": 3
+  },
+  "stomping-verse": {
+   "plans": 3,
+   "failedPlans": 0,
+   "wordsKept": 1,
+   "hiddenDrawn": 0,
+   "hiddenInPrompt": 0,
+   "presentMissing": 0,
+   "revealsBehindTurn": 1,
+   "bigMomentRoom": 1,
+   "sameShotAsNeighbour": 0,
+   "distinctShotSizes": 3,
+   "sidePages": 0.8095238095238094,
+   "cluesFacing": null,
+   "judge": {
+    "pageTurns": 5,
+    "fidelity": 4.666666666666667,
+    "picturesAdd": 4.666666666666667,
+    "variety": 4.333333333333333,
+    "rhythm": 5,
+    "arc": 3.6666666666666665,
+    "ageFit": 5,
+    "overall": 4.666666666666667
+   },
+   "judged": 3
+  },
+  "kite-journey": {
+   "plans": 3,
+   "failedPlans": 0,
+   "wordsKept": 1,
+   "hiddenDrawn": 0,
+   "hiddenInPrompt": 0,
+   "presentMissing": 0,
+   "revealsBehindTurn": 1,
+   "bigMomentRoom": 0.16666666666666666,
+   "sameShotAsNeighbour": 0.03333333333333333,
+   "distinctShotSizes": 3.3333333333333335,
+   "sidePages": 0.7818181818181819,
+   "cluesFacing": null,
+   "judge": {
+    "pageTurns": 3.6666666666666665,
+    "fidelity": 5,
+    "picturesAdd": 3.6666666666666665,
+    "variety": 4,
+    "rhythm": 3.3333333333333335,
+    "arc": 4.333333333333333,
+    "ageFit": 4.333333333333333,
+    "overall": 3.6666666666666665
+   },
+   "judged": 3
+  },
+  "fox-bedtime": {
+   "plans": 3,
+   "failedPlans": 0,
+   "wordsKept": 1,
+   "hiddenDrawn": null,
+   "hiddenInPrompt": null,
+   "presentMissing": null,
+   "revealsBehindTurn": null,
+   "bigMomentRoom": 0.6666666666666666,
+   "sameShotAsNeighbour": 0.08333333333333333,
+   "distinctShotSizes": 3.3333333333333335,
+   "sidePages": 0.5925925925925926,
+   "cluesFacing": null,
+   "judge": {
+    "pageTurns": 3.3333333333333335,
+    "fidelity": 5,
+    "picturesAdd": 4,
+    "variety": 3.3333333333333335,
+    "rhythm": 4,
+    "arc": 4,
+    "ageFit": 5,
+    "overall": 4
+   },
+   "judged": 3
+  },
+  "opa-verstecken": {
+   "plans": 3,
+   "failedPlans": 0,
+   "wordsKept": 1,
+   "hiddenDrawn": 0,
+   "hiddenInPrompt": 0,
+   "presentMissing": 0,
+   "revealsBehindTurn": 1,
+   "bigMomentRoom": 0.6666666666666666,
+   "sameShotAsNeighbour": 0.11666666666666665,
+   "distinctShotSizes": 3.3333333333333335,
+   "sidePages": 0.7912457912457912,
+   "cluesFacing": 0,
+   "judge": {
+    "pageTurns": 4.333333333333333,
+    "fidelity": 5,
+    "picturesAdd": 4.333333333333333,
+    "variety": 3.6666666666666665,
+    "rhythm": 3.3333333333333335,
+    "arc": 3,
+    "ageFit": 5,
+    "overall": 3.6666666666666665
+   },
+   "judged": 3
+  }
+ }
+}

@@ -422,6 +422,16 @@ function bookArtDirection(project: Project): string {
   }
 }
 
+function bookSideLook(project: Project): string {
+  const tree = project.screenplay;
+  if (!tree) return "";
+  try {
+    return getCursor(tree).content.sideStory?.look?.trim() ?? "";
+  } catch {
+    return "";
+  }
+}
+
 function resolvePageSide(project: Project, spread: ScreenplaySpread): PageSide | undefined {
   if (spread.kind === "spread") return "spread";
   const tree = project.screenplay;
@@ -2202,6 +2212,7 @@ async function renderPage(
     embeddedPairs,
     describedAnchors,
     removedAnchors,
+    offstageAnchors: (spread.offstageIds ?? []).flatMap((id) => (project.anchors ?? []).filter((a) => a.id === id)),
     hasStyleRef,
     hasScaleChart,
     hasCompositionRef: hasSubmittedComposition,
@@ -2227,6 +2238,7 @@ async function renderPage(
     calmOvershoot: calm?.overshoot ?? composition.calmOvershoot,
     calmRetry: calm?.retry ?? false,
     artDirection: bookArtDirection(project),
+    sideLook: bookSideLook(project),
   }), letteringProblems);
 
   const runStep = env.runStep ?? (<T>(_s: string, fn: () => Promise<T>) => fn());
