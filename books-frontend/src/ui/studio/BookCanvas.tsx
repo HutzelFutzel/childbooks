@@ -40,6 +40,7 @@ import { cn } from "../lib/cn";
 import { useDialogFocus } from "../lib/dialogFocus";
 import { gsap, prefersReducedMotion, useGSAP } from "../lib/gsap";
 import { elementPanelHasContent } from "./ElementPanel";
+import { AddElementMenu } from "./AddElementMenu";
 import { EditPanel } from "./EditPanel";
 import { forgetPreviewBook, peekPreviewBook } from "./editEntry";
 import { PageFilmstrip } from "./PageFilmstrip";
@@ -47,6 +48,7 @@ import { PageStagePanel } from "./PageEditorCard";
 import { PairPageStagePanel } from "./PairPageStage";
 import { useStudio } from "./StudioContext";
 import { useStudioPanelStore } from "./studioPanelStore";
+import { useEditorShortcuts } from "./useEditorShortcuts";
 import {
   buildDisplaySpreads,
   coverSideOf,
@@ -58,6 +60,9 @@ import {
   type DisplaySpread,
   type Entry,
 } from "./SpreadEditor";
+
+/** The modifier key's name where the reader is: ⌘ on Apple, Ctrl elsewhere. */
+const MOD = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl+";
 
 const SCREENPLAY_PHASES: PipelinePhase[] = [
   { id: "cast", label: "Casting characters & places", icon: Users },
@@ -87,6 +92,13 @@ export function BookCanvas() {
     redo,
     canUndo,
     canRedo,
+    deleteSelected,
+    duplicateSelected,
+    copySelection,
+    cutSelection,
+    pasteSelection,
+    nudgeSelected,
+    addText,
   } = useStudio();
   const imageEditSection = useStudioPanelStore((s) => s.imageEditSection);
   const toolPanel = useStudioPanelStore((s) => s.toolPanel);
@@ -204,6 +216,29 @@ export function BookCanvas() {
   }, [activeDisp]);
 
 
+  const activeIndex = activeDisp ? displays.findIndex((d) => d.id === activeDisp.id) : -1;
+  useEditorShortcuts({
+    selection,
+    undo,
+    redo,
+    deleteSelected,
+    duplicateSelected,
+    copySelection,
+    cutSelection,
+    pasteSelection,
+    nudgeSelected,
+    release: () => {
+      if ("pageId" in selection) select({ kind: "page", pageId: selection.pageId });
+    },
+    addText: () => {
+      if (activePageId) addText(activePageId);
+    },
+    turn: (dir) => {
+      const next = displays[activeIndex + dir];
+      if (next) setEditingDisp(next.id);
+    },
+  });
+
   const root = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const isMobile = useMediaQuery("(max-width: 767px)");
@@ -262,7 +297,6 @@ export function BookCanvas() {
   );
 
   // Turning to another spread: the new one slides in from the side it lies on.
-  const activeIndex = activeDisp ? displays.findIndex((d) => d.id === activeDisp.id) : -1;
   const lastDisp = useRef<{ id: string; index: number } | null>(null);
   useGSAP(
     () => {
@@ -328,10 +362,12 @@ export function BookCanvas() {
             aria-label="Page tools"
             className="pointer-events-auto flex items-center gap-0.5 rounded-full bg-white/90 p-1 shadow-soft ring-1 ring-ink-900/8 backdrop-blur-md"
           >
-            <ToolButton label="Undo" onClick={undo} disabled={!canUndo}>
+            <AddElementMenu pageId={activePageId} />
+            <span aria-hidden className="mx-0.5 h-4 w-px bg-ink-900/10" />
+            <ToolButton label={`Undo (${MOD}Z)`} onClick={undo} disabled={!canUndo}>
               <Undo2 className="size-4" aria-hidden />
             </ToolButton>
-            <ToolButton label="Redo" onClick={redo} disabled={!canRedo}>
+            <ToolButton label={`Redo (${MOD}⇧Z)`} onClick={redo} disabled={!canRedo}>
               <Redo2 className="size-4" aria-hidden />
             </ToolButton>
             <span aria-hidden className="mx-0.5 h-4 w-px bg-ink-900/10" />
@@ -713,6 +749,7 @@ const ActiveSpreadStage = memo(function ActiveSpreadStage({ disp }: { disp: Disp
             chromeless
             fitParent
           />
+          <PageHook unit={side.entry.page.id} />
         </StageFitFrame>
       </div>
     );
@@ -728,6 +765,7 @@ const ActiveSpreadStage = memo(function ActiveSpreadStage({ disp }: { disp: Disp
             chromeless
             fitParent
           />
+          <PageHook unit={disp.entry.page.id} />
         </StageFitFrame>
       </div>
     );
@@ -754,11 +792,40 @@ const ActiveSpreadStage = memo(function ActiveSpreadStage({ disp }: { disp: Disp
             className="pointer-events-none absolute inset-y-0 left-1/2 w-px -translate-x-1/2"
             style={{ background: FOLD_GRADIENT }}
           />
+          {disp.left.kind === "page" && <PageHook unit={disp.left.entry.page.id} half="left" lead />}
+          {disp.right.kind === "page" && (
+            <PageHook unit={disp.right.entry.page.id} half="right" lead={disp.left.kind !== "page"} />
+          )}
         </div>
       </StageFitFrame>
     </div>
   );
 });
+
+/**
+ * Where a page sits on the open spread, for the chat's edits (ui/guide/edit): a change asked for
+ * in the chat is played on the page it landed on, here as in Preview. Not interactive.
+ */
+function PageHook({ unit, half, lead = false }: { unit: string; half?: "left" | "right"; lead?: boolean }) {
+  const { selection } = useStudio();
+  // Two pages face each other: the one the page card is about wears a soft coral outline, so it is
+  // always clear which page a change goes to (with nothing chosen, the card is about the first, `lead`).
+  // Not while an element is selected: its own handles say where you are.
+  const chosen =
+    Boolean(half) &&
+    ((selection.kind === "page" && selection.pageId === unit) || (selection.kind === "none" && lead));
+  return (
+    <div
+      aria-hidden
+      data-edit-page={unit}
+      className={cn(
+        "pointer-events-none absolute inset-y-0 z-10 transition-[box-shadow] duration-300 ease-out",
+        half === "left" ? "left-0 w-1/2" : half === "right" ? "right-0 w-1/2" : "inset-x-0",
+        chosen ? "shadow-[inset_0_0_0_2px_rgba(249,106,77,0.55)]" : "shadow-[inset_0_0_0_2px_rgba(249,106,77,0)]",
+      )}
+    />
+  );
+}
 
 /**
  * Host that fills the stage. Single pages: `data-stage-fit` on the host so
@@ -802,7 +869,7 @@ function StageFitFrame({
   }, [aspect]);
 
   const chromeCls = cn(
-    "overflow-visible rounded-[3px] bg-white shadow-[0_26px_50px_-20px_rgba(20,22,58,0.38),0_6px_14px_-6px_rgba(20,22,58,0.18)]",
+    "relative overflow-visible rounded-[3px] bg-white shadow-[0_26px_50px_-20px_rgba(20,22,58,0.38),0_6px_14px_-6px_rgba(20,22,58,0.18)]",
     aspect == null && "w-max max-h-full max-w-full",
   );
 

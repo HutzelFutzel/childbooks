@@ -123,22 +123,43 @@ function pagesInView(root: HTMLElement): Map<string, HTMLElement> {
  */
 function canvasesOf(root: HTMLElement, pageEl: HTMLElement): HTMLCanvasElement[] {
   const area = pageEl.getBoundingClientRect();
-  const all = [...root.querySelectorAll("canvas")].filter((c) => {
+  const shown = [...root.querySelectorAll("canvas")].filter((c) => {
     const r = c.getBoundingClientRect();
-    return r.width > 2 && r.height > 2 && within(r, area) && c.checkVisibility?.({ opacityProperty: true, visibilityProperty: true }) !== false;
+    return r.width > 2 && r.height > 2 && c.checkVisibility?.({ opacityProperty: true, visibilityProperty: true }) !== false;
   });
+  const centered = shown.filter((c) => within(c.getBoundingClientRect(), area));
+  // None of its own: one canvas the page is part of (the editor draws two facing pages on one).
+  const all =
+    centered.length > 0
+      ? centered
+      : shown.filter((c) => {
+          const r = c.getBoundingClientRect();
+          return within(area, r) && r.width >= area.width - 2 && r.height >= area.height - 2;
+        });
   const top = all[all.length - 1];
   if (!top) return [];
   const surface = top.parentElement;
   return all.filter((c) => c.parentElement === surface);
 }
 
+/**
+ * The page's place: its canvases, or the page's own share of a canvas that draws more than it
+ * (two facing pages on one canvas in the editor).
+ */
+function pageArea(drawn: Box, page: Box): Box {
+  if (drawn.w <= page.w * 1.25 && drawn.h <= page.h * 1.25) return drawn;
+  const x = Math.max(drawn.x, page.x);
+  const y = Math.max(drawn.y, page.y);
+  const r = Math.min(drawn.x + drawn.w, page.x + page.w);
+  const b = Math.min(drawn.y + drawn.h, page.y + page.h);
+  return r > x && b > y ? { x, y, w: r - x, h: b - y } : page;
+}
+
 function pageBox(root: HTMLElement, pageEl: HTMLElement): Box {
   const frame = root.getBoundingClientRect();
   const layers = canvasesOf(root, pageEl);
-  return layers.length > 0
-    ? union(layers.map((c) => boxOf(c.getBoundingClientRect(), frame)))
-    : boxOf(pageEl.getBoundingClientRect(), frame);
+  const own = boxOf(pageEl.getBoundingClientRect(), frame);
+  return layers.length > 0 ? pageArea(union(layers.map((c) => boxOf(c.getBoundingClientRect(), frame))), own) : own;
 }
 
 type Target =
@@ -205,7 +226,7 @@ export function capture(root: HTMLElement): Snapshot {
     const layers = canvasesOf(root, el)
       .map((canvas) => ({ canvas: copyOf(canvas), rect: boxOf(canvas.getBoundingClientRect(), frame) }))
       .filter((l): l is { canvas: HTMLCanvasElement; rect: Box } => l.canvas !== null);
-    if (layers.length > 0) pages.push({ unit, rect: union(layers.map((l) => l.rect)), layers });
+    if (layers.length > 0) pages.push({ unit, rect: pageArea(union(layers.map((l) => l.rect)), boxOf(el.getBoundingClientRect(), frame)), layers });
   }
   const hooked = [...root.querySelectorAll<HTMLElement>("[data-edit]")].filter((el) => onScreen(el, frame));
   return { pages, flip: hooked.length > 0 ? Flip.getState(hooked) : null };

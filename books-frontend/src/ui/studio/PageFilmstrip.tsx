@@ -392,6 +392,12 @@ function InsertRow({
   );
 }
 
+/** The `data-edit` hook of a cell: its first page, for the chat's edits to the order of pages (ui/guide/edit). */
+function structureHook(disp: DisplaySpread): string | undefined {
+  const first = displayEntries(disp)[0]?.entry.page.id;
+  return first ? `${first}:pages` : undefined;
+}
+
 function FilmstripCell({
   disp,
   active,
@@ -459,6 +465,8 @@ function FilmstripCell({
   return (
     <div
       data-filmstrip-id={disp.id}
+      // The chat's page changes (added, moved) land here too: the strip makes room and settles on it.
+      data-edit={structureHook(disp)}
       className={cn(
         "group relative transition",
         horizontal &&

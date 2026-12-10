@@ -17,6 +17,7 @@ import { useStudio } from "../../studio/StudioContext";
 import { useStudioPanelStore } from "../../studio/studioPanelStore";
 import { useGuideT } from "../intl";
 import { fadeFast } from "../motion";
+import { EditStage } from "../edit/EditStage";
 import { BusyPill } from "./BusyPill";
 import { ModeSwitch } from "./ModeSwitch";
 import { sameTarget } from "../../../core/guide/target";
@@ -136,6 +137,8 @@ export function PageFocus({
       </div>
       <div className="relative min-h-0 flex-1 overflow-hidden">
         <BookCanvas />
+        {/* A change asked for in the chat plays on the page here too, as it does in Preview. */}
+        <EditStage />
         <AnimatePresence>
           {overlayOpen && (
             <motion.aside

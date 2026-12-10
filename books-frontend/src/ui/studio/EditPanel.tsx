@@ -10,15 +10,18 @@
  *
  * Motion (docs/MOTION.md, presence only): the paper chips behind the chosen
  * page and tab glide to their new place; the content rises 8px and fades in.
+ * When a change asked for in the chat lands on this page, a violet note says so
+ * and the fields refresh, after the change has played on the page itself.
  */
-import { useCallback, useLayoutEffect, useRef } from "react";
-import { Droplet, FileText, Layers, X } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Droplet, FileText, Layers, Sparkles, X } from "lucide-react";
 import { COVER_BACK_ID, COVER_FRONT_ID } from "../../core/types";
 import { pageNumberOf } from "../../core/book/pageRefs";
 import { gsap, prefersReducedMotion, useGSAP } from "../lib/gsap";
 import { cn } from "../lib/cn";
 import { segmentItem, segmentTrack } from "../layout/chrome";
-import { DURATION, GSAP_EASE } from "../guide/motion";
+import { DURATION, GSAP_EASE, GSAP_EASE_EXIT } from "../guide/motion";
+import { useEditStage } from "../../state/editStage";
 import { ElementPanel, type ArrangePageRef } from "./ElementPanel";
 import { PageColorControl } from "./PageColorControl";
 import { useStudio } from "./StudioContext";
@@ -32,8 +35,8 @@ type EditTab = "page" | "layout" | "color";
 
 const TABS: { id: EditTab; label: string; panel: StudioToolPanel; icon: typeof FileText }[] = [
   { id: "page", label: "Page", panel: "page", icon: FileText },
-  { id: "layout", label: "Layout", panel: "layers", icon: Layers },
-  { id: "color", label: "Color", panel: "color", icon: Droplet },
+  { id: "layout", label: "Layers", panel: "layers", icon: Layers },
+  { id: "color", label: "Background", panel: "color", icon: Droplet },
 ];
 
 /** The tab a docked tool belongs to. With nothing asked for, the page itself. */
@@ -107,6 +110,45 @@ export function EditPanel({
     return () => ro.disconnect();
   }, [place, pageKey, sheet]);
 
+  // A change asked for in the chat landed on this page: the card says so while its fields refresh,
+  // so what the chat did and what the card shows are plainly the same thing.
+  const [fromChat, setFromChat] = useState(0);
+  const pageNow = useRef(activePageId);
+  pageNow.current = activePageId;
+  useEffect(
+    () =>
+      useEditStage.subscribe((state, previous) => {
+        if (state.queue.length <= previous.queue.length) return;
+        const play = state.queue[state.queue.length - 1];
+        const here = pageNow.current;
+        // An undo or a redo (here or in the chat) plays on the page as a rewind; only new changes are "from the chat".
+        if (!play || play.settleOnly || play.direction === "rewind" || !here) return;
+        if (play.events.some((event) => event.units.includes(here))) setFromChat((n) => n + 1);
+      }),
+    [],
+  );
+  const chatNote = useRef<HTMLParagraphElement>(null);
+  useGSAP(
+    () => {
+      const note = chatNote.current;
+      if (!fromChat || !note) return;
+      const reduce = prefersReducedMotion();
+      const tl = gsap.timeline();
+      // After the change has played on the page (sweep, change), the card follows.
+      tl.fromTo(note, { opacity: 0, y: reduce ? 0 : 4 }, { opacity: 1, y: 0, duration: DURATION.base, ease: GSAP_EASE, delay: reduce ? 0 : DURATION.slow })
+        .to(note, { opacity: 0, duration: DURATION.base, ease: GSAP_EASE_EXIT }, `+=${DURATION.settle * 2}`);
+      if (body.current) {
+        tl.fromTo(
+          body.current,
+          { opacity: 0.35 },
+          { opacity: 1, duration: DURATION.slow, ease: GSAP_EASE, clearProps: "opacity" },
+          reduce ? 0 : DURATION.slow,
+        );
+      }
+    },
+    { dependencies: [fromChat], scope: root },
+  );
+
   // A new tab or page: its content rises into place. Not on the panel's own arrival.
   const bodyKey = `${tab}|${activePageId ?? ""}`;
   const firstBody = useRef(true);
@@ -177,6 +219,17 @@ export function EditPanel({
             </div>
           ) : (
             <p className="font-display text-lg font-medium tracking-[-0.01em] text-ink-900">{pageName(activePageId)}</p>
+          )}
+          {fromChat > 0 && (
+          <p
+            key={fromChat}
+            ref={chatNote}
+            role="status"
+            className="ml-auto flex shrink-0 items-center gap-1 rounded-full bg-magic-50 px-2.5 py-1 text-xs font-medium text-magic-700 opacity-0"
+          >
+            <Sparkles className="size-3" aria-hidden />
+            Changed in the chat
+          </p>
           )}
           {onClose && (
             <button
