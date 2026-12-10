@@ -374,6 +374,17 @@ function sourceInvariants(): void {
   // the next deploy and make every deploy require every secret to exist.
   const defineSecretUsers = [...src].filter(([, text]) => /defineSecret\s*\(/.test(text)).map(([f]) => f);
   check("defineSecret is not used anywhere", defineSecretUsers.length === 0, defineSecretUsers.join(", "));
+
+  // The committed env file is shared by everyone: it must parse, and it must
+  // never hold a secret (those live in Secret Manager / the gitignored .env.local).
+  const committedEnv = readFileSync(join(ROOT, "functions/.env.childbook-60f89"), "utf8");
+  const badLines = committedEnv
+    .split("\n")
+    .map((l, i) => [i + 1, l] as const)
+    .filter(([, l]) => !/^\s*(#|$)/.test(l) && (/^(<<<<<<<|=======|>>>>>>>)/.test(l) || !/^\s*[\w.-]+\s*=/.test(l)));
+  check("committed functions/.env file parses (no conflict markers)", badLines.length === 0, badLines.map(([n]) => `line ${n}`).join(", "));
+  const committedSecrets = SECRET_NAMES.filter((n) => new RegExp(`^\\s*${n}\\s*=\\s*\\S`, "m").test(committedEnv));
+  check("committed functions/.env file holds no secret values", committedSecrets.length === 0, committedSecrets.join(", "));
   const bindings = [...src]
     .filter(([f]) => f.startsWith("functions/src/"))
     .filter(([, text]) => /\bsecrets:\s*\[/.test(text) || /\bsecrets:\s*[A-Z_]+\b/.test(text))

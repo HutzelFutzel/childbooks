@@ -25,13 +25,27 @@ Defaults:
 - Per-environment values come in pairs (`…Sandbox…` / `…Live…`); only the **active** environment's (`serverConfig().stripe.env`) is required.
 - Secrets are never sent to the client, logged, or put in Firestore.
 
+## Where a VALUE goes (no merge conflicts)
+
+| Who needs the value | Put it in | How |
+| --- | --- | --- |
+| Only this developer's machine (any secret, key, flag) | `functions/.env.local` / `books-frontend/.env.local` (gitignored) | `yarn env:set NAME value` (`yarn env:list` shows what's set, masked) |
+| A deployed environment, secret | Secret Manager | Admin → System → Secrets, or `yarn setSecrets` from `.env.local` |
+| A deployed environment, non-secret runtime setting | `adminSettings/integrations` | Admin → System → Secrets → Integration settings |
+| Every deploy, never secret, read at load time | `functions/.env.<projectId>` (committed) | A commit, made deliberately |
+
+Rules for agents:
+- **Never tell the user to paste a value into a committed file.** Personal values in a shared file are what cause merge conflicts and leaked keys. Give them the `yarn env:set` command, or the admin page for deployed environments.
+- **Don't rewrite lines in `functions/.env.<projectId>` that a person may have edited.** Add new blocks at the end; put explanations in `functions/.env.example`.
+- `yarn check:secrets` fails if the committed env file has conflict markers, unreadable lines, or a value for any registered secret. `yarn dev` refuses to start on an unreadable env line and names it (Firebase itself only says "Failed to load environment variables").
+
 ## 2. Add it
 
 ### A secret
 1. Entry in `SECRET_DEFS`: `group`, `label`, `hint` (where to find it), `required` (feature broken without it?), `envSlot` for sandbox/live, `test` (a live provider check, or `"none"` + `format`), `warning` if changing it has side effects.
 2. Read it only through `serverConfig()` (add it to `SERVER_ENV_VARS` and the typed config in `books-frontend/src/core/config/serverEnv.ts`) or `getSecret()`.
 3. `scripts/secret-invariants.ts` section C: prove the value reaches the place it's for. `yarn check:secrets` fails until something reads it and the coverage check passes.
-4. Local dev: document it in `functions/.env.example` (the emulator reads secrets from `functions/.env.local` only, which is gitignored and hidden in Finder).
+4. Local dev: document it in `functions/.env.example`. The emulator reads secrets from `functions/.env.local` only (gitignored, hidden in Finder); tell the user to run `yarn env:set NAME`.
 
 ### A non-secret setting
 1. Field in the zod `schema` of `integrationSettings.ts`, with validation (`regex`, `url().startsWith("https://")`, `min/max`).
