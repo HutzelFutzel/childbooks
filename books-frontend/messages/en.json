@@ -517,6 +517,10 @@
       "withdrawalLink": "Right of withdrawal",
       "termsLink": "Terms",
       "personalisedNote": "Your book is printed to your own specifications, so it is excluded from the statutory right of withdrawal.",
+      "subscribeNowPrice": "Subscribe now · {price}",
+      "continueToPayment": "Continue to payment",
+      "digitalWaiverGiven": "You agreed that delivery of the ebook starts right away, and that your right of withdrawal ends once delivery has begun.",
+      "inAppBindingNote": "Clicking “{button}” places a binding order with an obligation to pay.",
       "bindingOrderNote": "Clicking “{button}” takes you to secure payment, where you place a binding order with an obligation to pay.",
       "termsApply": "Our <terms>Terms</terms> apply."
     }

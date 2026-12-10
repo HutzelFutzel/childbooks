@@ -121,6 +121,22 @@ export const EMAIL_TEMPLATE_REGISTRY: Registry = {
     defaultSenderKey: "default",
     sample: { name: "Alex", planName: "Storyteller", endDate: "August 1, 2026" },
   },
+  membership_invoice: {
+    id: "membership_invoice",
+    label: "Membership invoice",
+    description:
+      "Sent with the PDF attached when a membership payment (the first or a renewal) is invoiced, and with the credit note when one is refunded.",
+    category: "transactional",
+    defaultSenderKey: "default",
+    sample: {
+      name: "Alex",
+      documentType: "invoice",
+      number: "INV-2027-00042",
+      planName: "Storyteller",
+      amount: "€9.99",
+      period: "1 Jan 2027 – 1 Feb 2027",
+    },
+  },
   sparks_purchased: {
     id: "sparks_purchased",
     label: "Sparks purchased",

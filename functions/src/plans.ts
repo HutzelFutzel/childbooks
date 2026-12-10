@@ -26,15 +26,19 @@ import {
   normalizePlansConfig,
   planSchema,
   plansConfigSchema,
+  planTaxBehavior,
+  planTaxDrift,
   priceIdForEnv,
   productIdForEnv,
   resolvePlanByPriceId,
   toPublicPlan,
   type BillingEnv,
+  type BillingInterval,
   type PlanDefinition,
   type PlansConfig,
   type PublicPlansConfig,
 } from "../../books-frontend/src/core/config/plans";
+import { getPricingSettings } from "./appConfig";
 import { featureAllowed } from "../../books-frontend/src/core/config/features";
 import { EMPTY_ENTITLEMENTS } from "../../books-frontend/src/core/config/entitlements";
 
@@ -44,14 +48,19 @@ const PUBLIC_DOC = "appConfig/plans";
 const CACHE_TTL_MS = 30_000;
 let cache: { value: PlansConfig; at: number } | null = null;
 
+/** Drop the cached config so the next read sees Firestore (used after a develop pull). */
+export function forgetPlansCache(): void {
+  cache = null;
+}
+
 const ZERO_DECIMAL = new Set(["JPY", "KRW", "VND", "CLP", "ISK"]);
 function toMinor(amount: number, currency: string): number {
   const factor = ZERO_DECIMAL.has(currency.toUpperCase()) ? 1 : 100;
   return Math.round(amount * factor);
 }
 
-async function readConfig(): Promise<PlansConfig> {
-  if (cache && Date.now() - cache.at < CACHE_TTL_MS) return cache.value;
+async function readConfig(opts: { fresh?: boolean } = {}): Promise<PlansConfig> {
+  if (!opts.fresh && cache && Date.now() - cache.at < CACHE_TTL_MS) return cache.value;
   ensureAdmin();
   let raw: unknown = undefined;
   try {
@@ -118,9 +127,12 @@ export function defaultPlansConfig(): PlansConfig {
 /**
  * Reconcile one plan into Stripe: ensure its Product, then create/refresh a
  * recurring Price for each currency×interval. A new Price is minted (and the old
- * one archived) when the amount, currency, interval or active flag drifts from
- * Stripe — Prices are immutable, so editing means replace. The free plan and an
- * unconfigured Stripe account are passed through untouched.
+ * one archived) when the amount, currency, interval, tax behavior or active flag
+ * drifts from Stripe — Prices are immutable, so editing means replace. The tax
+ * behavior is the currency's setting in Financial settings (inclusive or
+ * exclusive), the same one the catalog uses. Existing subscribers stay on the
+ * archived price until they change plan. The free plan and an unconfigured
+ * Stripe account are passed through untouched.
  *
  * `targetEnv` lets a caller reconcile against a SPECIFIC environment (e.g.
  * "live") regardless of which one the sandbox↔live runtime toggle currently
@@ -130,9 +142,37 @@ export function defaultPlansConfig(): PlansConfig {
  * active environment, matching the normal save-a-plan flow.
  */
 export async function syncPlanToStripe(plan: PlanDefinition, targetEnv?: BillingEnv): Promise<PlanDefinition> {
+  const { plan: synced, errors } = await syncPlanToStripeCollecting(plan, targetEnv);
+  if (errors.length) throw new PlanSyncError(errors, [synced]);
+  return synced;
+}
+
+/** Some prices couldn't be synced; `plans` holds everything that was, to be saved anyway. */
+export class PlanSyncError extends Error {
+  constructor(
+    readonly errors: string[],
+    readonly plans: PlanDefinition[],
+  ) {
+    super(`Stripe sync incomplete: ${errors.join("; ")}`);
+  }
+}
+
+/**
+ * The sync itself. Never throws for one price: each currency × interval is
+ * synced on its own and a failure is collected, so whatever did change in
+ * Stripe is returned and gets saved. Otherwise a run that replaced the EUR
+ * price and then failed on GBP would leave the config pointing at a price it
+ * had just archived, and new EUR checkouts would fail.
+ */
+export async function syncPlanToStripeCollecting(
+  plan: PlanDefinition,
+  targetEnv?: BillingEnv,
+): Promise<{ plan: PlanDefinition; errors: string[] }> {
   const env = targetEnv ?? activeEnv();
-  if (plan.isFree || !stripeConfiguredFor(env)) return plan;
+  if (plan.isFree || !stripeConfiguredFor(env)) return { plan, errors: [] };
   const stripe = getStripeFor(env);
+  const pricingSettings = await getPricingSettings();
+  const errors: string[] = [];
 
   const name = plan.presentation.name || "Subscription plan";
   const description = plan.presentation.tagline || plan.presentation.description || undefined;
@@ -157,56 +197,92 @@ export async function syncPlanToStripe(plan: PlanDefinition, targetEnv?: Billing
       const pp = byInterval?.[interval];
       if (!pp || pp.amount <= 0) continue;
       const desiredMinor = toMinor(pp.amount, currency);
+      const desiredTax = planTaxBehavior(pricingSettings, currency);
       const currentId = priceIdForEnv(pp, env);
-      let needNew = !currentId;
-      if (currentId) {
-        try {
-          const existing = await stripe.prices.retrieve(currentId);
-          if (
-            existing.unit_amount !== desiredMinor ||
-            existing.currency !== currency.toLowerCase() ||
-            existing.recurring?.interval !== interval ||
-            !existing.active
-          ) {
-            needNew = true;
-          }
-        } catch {
-          needNew = true;
-        }
-      }
-      if (needNew) {
+      try {
+        let needNew = !currentId;
         if (currentId) {
           try {
-            await stripe.prices.update(currentId, { active: false });
+            const existing = await stripe.prices.retrieve(currentId);
+            if (
+              existing.unit_amount !== desiredMinor ||
+              existing.currency !== currency.toLowerCase() ||
+              existing.recurring?.interval !== interval ||
+              (existing.tax_behavior ?? "unspecified") !== desiredTax ||
+              !existing.active
+            ) {
+              needNew = true;
+            }
           } catch {
-            // ignore — archiving a missing price is fine
+            needNew = true;
           }
         }
-        const created = await stripe.prices.create({
-          product: productId,
-          currency: currency.toLowerCase(),
-          unit_amount: desiredMinor,
-          recurring: { interval },
-          tax_behavior: plan.billing.taxBehavior,
-          metadata: { planId: plan.id },
-        });
-        pp.stripePriceIds = { ...(pp.stripePriceIds ?? {}), [env]: created.id };
-        pp.stripePriceId = created.id;
+        if (needNew) {
+          // New price first: until it exists, the old one stays sellable.
+          const created = await stripe.prices.create({
+            product: productId,
+            currency: currency.toLowerCase(),
+            unit_amount: desiredMinor,
+            recurring: { interval },
+            tax_behavior: desiredTax,
+            metadata: { planId: plan.id },
+          });
+          if (currentId) {
+            // Existing subscribers stay on the old price: remember it so their
+            // renewals still resolve to this plan.
+            pp.supersededPriceIds = [...new Set([...(pp.supersededPriceIds ?? []), currentId])];
+          }
+          pp.stripePriceIds = { ...(pp.stripePriceIds ?? {}), [env]: created.id };
+          pp.stripePriceId = created.id;
+          pp.taxBehaviors = { ...(pp.taxBehaviors ?? {}), [env]: desiredTax };
+          if (currentId) {
+            try {
+              await stripe.prices.update(currentId, { active: false });
+            } catch {
+              // ignore — archiving a missing price is fine
+            }
+          }
+        } else {
+          pp.taxBehaviors = { ...(pp.taxBehaviors ?? {}), [env]: desiredTax };
+        }
         pp.active = true;
-      } else {
-        pp.active = true;
+      } catch (err) {
+        errors.push(`${plan.presentation.name || plan.id} ${currency} ${interval}: ${(err as Error)?.message ?? String(err)}`);
       }
     }
   }
 
+  // Every earlier price of the product, from Stripe itself: subscribers on any
+  // of them must keep resolving to this plan, including prices replaced before
+  // the config remembered them.
+  try {
+    const current = new Set<string>();
+    for (const byInterval of Object.values(prices)) {
+      for (const interval of BILLING_INTERVALS) {
+        const id = priceIdForEnv(byInterval?.[interval], env);
+        if (id) current.add(id);
+      }
+    }
+    for await (const price of stripe.prices.list({ product: productId, limit: 100 })) {
+      if (!price.recurring || current.has(price.id)) continue;
+      const pp = prices[price.currency.toUpperCase()]?.[price.recurring.interval as BillingInterval];
+      if (pp) pp.supersededPriceIds = [...new Set([...(pp.supersededPriceIds ?? []), price.id])];
+    }
+  } catch (err) {
+    console.warn("[plans] could not read the product's price history", plan.id, err);
+  }
+
   return {
-    ...plan,
-    billing: {
-      ...plan.billing,
-      stripeProductId: productId,
-      stripeProductIds: { ...(plan.billing.stripeProductIds ?? {}), [env]: productId },
-      prices,
+    plan: {
+      ...plan,
+      billing: {
+        ...plan.billing,
+        stripeProductId: productId,
+        stripeProductIds: { ...(plan.billing.stripeProductIds ?? {}), [env]: productId },
+        prices,
+      },
     },
+    errors,
   };
 }
 
@@ -224,14 +300,45 @@ export async function savePlansConfig(input: unknown): Promise<PlansConfig> {
 /** Create or update a single plan (validated), syncing it to Stripe first. */
 export async function upsertPlan(input: unknown, uid?: string): Promise<PlanDefinition> {
   const parsed = planSchema.parse(input);
-  const normalized = normalizePlan({ ...parsed, updatedAt: Date.now(), updatedBy: uid });
-  const synced = await syncPlanToStripe(normalized);
-  const current = await readConfig();
+  const edited = normalizePlan({ ...parsed, updatedAt: Date.now(), updatedBy: uid });
+  // The Stripe side (product, price ids, history, tax behaviors) is ours, not
+  // the editor's: a tab opened before the last sync would otherwise send ids
+  // that have since been replaced, and the sync would replace them again.
+  const stored = (await readConfig({ fresh: true })).plans.find((p) => p.id === edited.id);
+  const normalized = stored ? { ...edited, billing: withStoredStripeIds(edited.billing, stored.billing) } : edited;
+  const { plan: synced, errors } = await syncPlanToStripeCollecting(normalized);
+  const current = await readConfig({ fresh: true });
   const idx = current.plans.findIndex((p) => p.id === synced.id);
   const plans =
     idx === -1 ? [...current.plans, synced] : current.plans.map((p) => (p.id === synced.id ? synced : p));
+  // Saved even when some prices failed: what changed in Stripe must be on record.
   await writeConfig({ version: 1, plans });
+  if (errors.length) throw new PlanSyncError(errors, [synced]);
   return synced;
+}
+
+/** The editor's amounts with the stored Stripe ids of each price slot. */
+function withStoredStripeIds(edited: PlanDefinition["billing"], stored: PlanDefinition["billing"]): PlanDefinition["billing"] {
+  const prices: PlanDefinition["billing"]["prices"] = {};
+  for (const [currency, byInterval] of Object.entries(edited.prices)) {
+    const out: (typeof prices)[string] = {};
+    for (const interval of BILLING_INTERVALS) {
+      const mine = byInterval?.[interval];
+      if (!mine) continue;
+      const known = stored.prices[currency]?.[interval];
+      out[interval] = known
+        ? {
+            ...mine,
+            stripePriceId: known.stripePriceId,
+            stripePriceIds: known.stripePriceIds,
+            supersededPriceIds: known.supersededPriceIds,
+            taxBehaviors: known.taxBehaviors,
+          }
+        : { ...mine, stripePriceId: null, stripePriceIds: undefined, taxBehaviors: undefined };
+    }
+    prices[currency] = out;
+  }
+  return { ...edited, stripeProductId: stored.stripeProductId, stripeProductIds: stored.stripeProductIds, prices };
 }
 
 /**
@@ -241,9 +348,82 @@ export async function upsertPlan(input: unknown, uid?: string): Promise<PlanDefi
  * toggle — the go-live readiness check requires them to already exist.
  */
 export async function syncAllPlansToStripe(targetEnv?: BillingEnv): Promise<PlansConfig> {
-  const config = await readConfig();
-  const synced = await Promise.all(config.plans.map((p) => syncPlanToStripe(normalizePlan(p), targetEnv)));
-  return writeConfig({ version: 1, plans: synced });
+  const config = await readConfig({ fresh: true });
+  const results: { plan: PlanDefinition; errors: string[] }[] = [];
+  for (const p of config.plans) {
+    try {
+      results.push(await syncPlanToStripeCollecting(normalizePlan(p), targetEnv));
+    } catch (err) {
+      // The product itself couldn't be reached: keep the plan as it was.
+      results.push({ plan: p, errors: [`${p.presentation.name || p.id}: ${(err as Error)?.message ?? String(err)}`] });
+    }
+  }
+  // Only the Stripe ids and prices come from this run; anything an admin saved
+  // meanwhile (names, perks, a new plan) is kept.
+  const latest = await readConfig({ fresh: true });
+  const byId = new Map(results.map((r) => [r.plan.id, r.plan]));
+  const plans = latest.plans.map((p) => {
+    const synced = byId.get(p.id);
+    return synced ? { ...p, billing: mergeBilling(p.billing, synced.billing) } : p;
+  });
+  const saved = await writeConfig({ version: 1, plans });
+  const errors = results.flatMap((r) => r.errors);
+  if (errors.length) throw new PlanSyncError(errors, saved.plans);
+  return saved;
+}
+
+/**
+ * Take the Stripe side (product, price ids, history, tax behaviors) from a sync
+ * run, keeping the amounts of `latest` where an admin changed them meanwhile
+ * (the next sync mints those).
+ */
+function mergeBilling(latest: PlanDefinition["billing"], synced: PlanDefinition["billing"]): PlanDefinition["billing"] {
+  const prices: PlanDefinition["billing"]["prices"] = {};
+  for (const [currency, byInterval] of Object.entries(latest.prices)) {
+    const out: (typeof prices)[string] = {};
+    for (const interval of BILLING_INTERVALS) {
+      const mine = byInterval?.[interval];
+      if (!mine) continue;
+      const theirs = synced.prices[currency]?.[interval];
+      out[interval] = theirs
+        ? {
+            ...theirs,
+            amount: mine.amount,
+            supersededPriceIds: [...new Set([...(mine.supersededPriceIds ?? []), ...(theirs.supersededPriceIds ?? [])])],
+          }
+        : mine;
+    }
+    prices[currency] = out;
+  }
+  return { ...latest, stripeProductId: synced.stripeProductId, stripeProductIds: synced.stripeProductIds, prices };
+}
+
+/**
+ * Re-sync the plans into every Stripe environment where a price was minted
+ * with a different tax behavior than the Financial settings now ask for (see
+ * {@link planTaxDrift}), so the prices sold from now on carry it. Stripe can't
+ * change it on an existing price, so the sync mints new ones and archives the
+ * old; existing subscribers stay on theirs. Driven by the drift itself rather
+ * than a before/after comparison, so a run that failed is caught up by the next
+ * settings save, and "Sync" on the Plans tab retries it.
+ */
+export async function resyncPlansWithTaxDrift(
+  settings: Parameters<typeof planTaxDrift>[1],
+): Promise<{ synced: BillingEnv[]; failed: { env: BillingEnv; error: string }[] }> {
+  const config = await readConfig({ fresh: true });
+  const drifted = new Set(config.plans.flatMap((p) => planTaxDrift(p, settings).map((d) => d.env)));
+  const result = { synced: [] as BillingEnv[], failed: [] as { env: BillingEnv; error: string }[] };
+  for (const env of ["sandbox", "live"] as BillingEnv[]) {
+    if (!drifted.has(env) || !stripeConfiguredFor(env)) continue;
+    try {
+      await syncAllPlansToStripe(env);
+      result.synced.push(env);
+    } catch (err) {
+      console.error(`[plans] re-sync after a tax change failed (${env})`, err);
+      result.failed.push({ env, error: err instanceof Error ? err.message : String(err) });
+    }
+  }
+  return result;
 }
 
 /**

@@ -16,9 +16,10 @@ import { renderTextPrompt } from "../prompts/render";
 import { getTextProvider } from "../providers";
 import type { ProviderCredentials } from "../providers/types";
 import { withRetry } from "../pipeline/retry";
+import { describesOtherKind } from "../book/anchorBeing";
 import { describesSomeoneElse } from "../book/anchorDescription";
 import { briefOf, namedCast, newCastMember } from "../story/brief";
-import { CAST_KINDS } from "../story/castKinds";
+import { CAST_KINDS, isPerson } from "../story/castKinds";
 import { relationsOf, twinGroups, withRelation } from "../story/relations";
 import { BODY_PLANS, type BodyPlan, type Project, type StoryBrief, type StoryCastMember } from "../types";
 import { linkSameAge } from "./sameAge";
@@ -280,10 +281,13 @@ function storyLookPatch(
 ): Partial<StoryCastMember> | null {
   if (familyOwnsLook(member)) return null;
   const incoming = anchor.description?.trim().slice(0, 600) ?? "";
-  const incomingStolen = describesSomeoneElse(member.name, incoming);
+  // A person's look on the family cat is someone else's too, and so is the body it came with.
+  const otherKind = describesOtherKind(member, incoming);
+  const incomingStolen = otherKind || describesSomeoneElse(member.name, incoming);
   const heldStolen =
-    Boolean(member.appearanceFromStory) && describesSomeoneElse(member.name, member.appearance ?? "");
-  const bodyPlan = asBodyPlan(anchor.bodyPlan);
+    Boolean(member.appearanceFromStory) &&
+    (describesSomeoneElse(member.name, member.appearance ?? "") || describesOtherKind(member, member.appearance));
+  const bodyPlan = otherKind ? undefined : asBodyPlan(anchor.bodyPlan);
   const patch: Partial<StoryCastMember> = {};
   // A reading that described the sister on the brother's row is not a look.
   // Drop it, including one already copied onto the plate.
@@ -352,7 +356,12 @@ export function withAnalysisCharacters(
       // apart is a different-looking child: it would call for a redraw nobody
       // asked for. What the story states outright still counts.
       const drawn = currentPortrait(project, existing.id) !== null;
-      const reGuess = drawn && visualAge?.source !== "story";
+      // A row describing another kind of being (a grandma on the cat's row) is not this member's age either,
+      // and a guessed age is a person's measure: only what the story states says how old the cat is.
+      const reGuess =
+        (drawn && visualAge?.source !== "story") ||
+        describesOtherKind(existing, anchor.description) ||
+        (!isPerson(existing) && visualAge?.source !== "story");
       if (
         existing.age === undefined &&
         existing.ageMonths === undefined &&

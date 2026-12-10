@@ -32,6 +32,15 @@ export interface SendEmailArgs {
   templateId: string;
   /** Idempotency/correlation reference stored on the message. */
   reference?: string;
+  /** Files sent with the message (an invoice PDF). */
+  attachments?: EmailAttachment[];
+}
+
+export interface EmailAttachment {
+  name: string;
+  mimeType: string;
+  /** The file's bytes, base64-encoded. */
+  contentBase64: string;
 }
 
 export interface SendEmailResult {
@@ -81,6 +90,11 @@ export async function sendEmail(args: SendEmailArgs): Promise<SendEmailResult> {
     // Echoed back in webhooks so we can attribute events to a template.
     client_reference: args.reference ?? args.templateId,
     mime_headers: { "X-Childbooks-Template": args.templateId },
+    ...(args.attachments?.length
+      ? {
+          attachments: args.attachments.map((a) => ({ name: a.name, mime_type: a.mimeType, content: a.contentBase64 })),
+        }
+      : {}),
   };
   if (args.replyTo) {
     const rt = parseAddress(args.replyTo);

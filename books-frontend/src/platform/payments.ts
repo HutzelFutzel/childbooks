@@ -188,12 +188,56 @@ export interface CheckoutInput {
 }
 
 /**
+ * What a checkout endpoint answers. Either a Stripe-hosted `url` to send the
+ * buyer to, or, when in-app payment is on (`appConfig/checkout`), what the
+ * app's own payment step needs to show Stripe's payment form. Callers hand it
+ * to `beginPayment` (`ui/checkout/payment`), which does the right one.
+ */
+export interface InAppPayment {
+  clientSecret: string;
+  publishableKey: string;
+  /** Ask for a full billing address (the session's tax depends on it). */
+  billingAddressRequired: boolean;
+  /** Offer business buyers a VAT id field. */
+  taxIdCollection: boolean;
+  /** A subscription is confirmed with "subscribe now" wording. */
+  subscription: boolean;
+}
+export type CheckoutStart = { url: string; inApp?: undefined } | { url?: undefined; inApp: InAppPayment };
+
+function readCheckoutStart(json: CheckoutReplyJson): CheckoutStart {
+  if (json.clientSecret && json.publishableKey) {
+    return {
+      inApp: {
+        clientSecret: json.clientSecret,
+        publishableKey: json.publishableKey,
+        billingAddressRequired: json.billingAddressRequired === true,
+        taxIdCollection: json.taxIdCollection === true,
+        subscription: json.mode === "subscription",
+      },
+    };
+  }
+  if (!json.url) throw new Error("Checkout did not return a way to pay.");
+  return { url: json.url };
+}
+
+type CheckoutReplyJson = {
+  url?: string;
+  clientSecret?: string;
+  publishableKey?: string;
+  billingAddressRequired?: boolean;
+  taxIdCollection?: boolean;
+  mode?: string;
+};
+
+/**
  * Start checkout for a print order. Returns the Stripe Checkout URL to redirect
  * to (the caller does `window.location.href = url`).
  */
 export async function startOrderCheckout(
   input: CheckoutInput & { variant?: VariantSelection },
-): Promise<{ url: string; paymentId: string }> {
+): Promise<CheckoutStart & { paymentId: string }> {
+  await pendingCancel;
   const {
     draft,
     pageCount,
@@ -231,6 +275,7 @@ export async function startOrderCheckout(
     foilStamp,
     testOrder,
     ...(items && items.length > 1 ? { items } : {}),
+    inApp: true,
   };
   const res = await backendFetch("/checkout", {
     method: "POST",
@@ -238,9 +283,8 @@ export async function startOrderCheckout(
     body: JSON.stringify(body),
   });
   if (!res.ok) throw await checkoutError(res, "We couldn't start checkout.");
-  const json = (await res.json()) as { url?: string; paymentId?: string };
-  if (!json.url) throw new Error("Checkout did not return a payment URL.");
-  return { url: json.url, paymentId: json.paymentId ?? "" };
+  const json = (await res.json()) as CheckoutReplyJson & { paymentId?: string };
+  return { ...readCheckoutStart(json), paymentId: json.paymentId ?? "" };
 }
 
 /** One version of the book on an order (a hardcover, a paperback) for the order endpoints. */
@@ -336,16 +380,16 @@ export async function fetchShippingOptions(input: {
 export async function startReorderCheckout(
   paymentId: string,
   copies?: number,
-): Promise<{ url: string }> {
+): Promise<CheckoutStart & { paymentId: string }> {
+  await pendingCancel;
   const res = await backendFetch("/checkout/reorder", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ paymentId, copies }),
+    body: JSON.stringify({ paymentId, copies, inApp: true }),
   });
   if (!res.ok) throw new Error(await errorMessage(res, "We couldn't start checkout."));
-  const json = (await res.json()) as { url?: string };
-  if (!json.url) throw new Error("Checkout did not return a URL.");
-  return { url: json.url };
+  const json = (await res.json()) as CheckoutReplyJson & { paymentId?: string };
+  return { ...readCheckoutStart(json), paymentId: json.paymentId ?? "" };
 }
 
 export interface EbookQuote {
@@ -414,7 +458,8 @@ export async function startEbookCheckout(input: {
   couponCode?: string;
   /** § 356(5) BGB consent to immediate delivery, when the buyer gave it. */
   digitalWaiver?: DigitalWaiverInput;
-}): Promise<{ url: string } | { granted: true }> {
+}): Promise<(CheckoutStart & { paymentId: string; granted?: undefined }) | { granted: true }> {
+  await pendingCancel;
   const res = await backendFetch("/checkout/ebook", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -426,13 +471,13 @@ export async function startEbookCheckout(input: {
       quoteId: input.quoteId,
       couponCode: input.couponCode,
       digitalWaiver: input.digitalWaiver,
+      inApp: true,
     }),
   });
   if (!res.ok) throw await checkoutError(res, "We couldn't start the ebook checkout.");
-  const json = (await res.json()) as { url?: string; granted?: boolean };
+  const json = (await res.json()) as CheckoutReplyJson & { granted?: boolean; paymentId?: string };
   if (json.granted) return { granted: true };
-  if (!json.url) throw new Error("Checkout did not return a URL.");
-  return { url: json.url };
+  return { ...readCheckoutStart(json), paymentId: json.paymentId ?? "" };
 }
 
 export interface SubscriptionCheckoutInput {
@@ -450,17 +495,99 @@ export interface SubscriptionCheckoutInput {
   couponCode?: string;
 }
 
+/**
+ * The buyer closed an in-app payment step: end its Checkout Session so the next
+ * attempt starts at once and any reserved coupon is handed back. Best effort;
+ * an unused session also expires on its own.
+ */
+/** The session whose payment is being confirmed right now (see `markPaymentInProgress`). */
+let payingSecret: string | null = null;
+
+/**
+ * Set while Stripe confirms a payment (wallet sheet, 3-D Secure, the redirect
+ * starting). A session in that state is never cancelled from here: Stripe would
+ * refuse anyway, and a payment that goes through must keep its coupons.
+ */
+export function markPaymentInProgress(clientSecret: string | null): void {
+  payingSecret = clientSecret;
+}
+
+export function cancelInAppCheckout(payment: Pick<InAppPayment, "clientSecret">): Promise<void> {
+  const sessionId = payment.clientSecret.split("_secret_")[0];
+  if (!sessionId.startsWith("cs_")) return Promise.resolve();
+  if (payingSecret === payment.clientSecret) return Promise.resolve();
+  const done = endSession(sessionId);
+  // A new checkout started right after waits for this, so it isn't refused as a repeat.
+  pendingCancel = Promise.all([pendingCancel, done]).then(() => undefined);
+  return done;
+}
+
+let pendingCancel: Promise<void> = Promise.resolve();
+
+/**
+ * Where a checkout stands when the buyer comes back from Stripe: "complete",
+ * "open" (a redirect method was cancelled or failed), "expired", or null when
+ * it can't be told (then the caller carries on as if it were paid).
+ */
+export async function checkoutReturnStatus(sessionId: string): Promise<"complete" | "open" | "expired" | null> {
+  if (!/^cs_(test|live)_[A-Za-z0-9]+$/.test(sessionId)) return null;
+  try {
+    const res = await backendFetch(`/checkout/status?sessionId=${encodeURIComponent(sessionId)}`);
+    if (!res.ok) return null;
+    const json = (await res.json()) as { status?: string };
+    return json.status === "complete" || json.status === "open" || json.status === "expired" ? json.status : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A moment of the in-app payment step, for the admin's payment-step analysis. */
+export type PaymentStep = "opened" | "ready" | "method" | "pay" | "declined" | "formError" | "loadFailed";
+
+/**
+ * Report a moment of the payment step. Fire-and-forget: never awaited by the
+ * buyer's flow, and only facts about the step (a method type, Stripe's code),
+ * never anything the buyer typed.
+ */
+export function trackPaymentStep(
+  payment: Pick<InAppPayment, "clientSecret">,
+  step: PaymentStep,
+  detail: { method?: string | null; code?: string | null; declineCode?: string | null } = {},
+): void {
+  const sessionId = payment.clientSecret.split("_secret_")[0];
+  if (!sessionId.startsWith("cs_")) return;
+  void backendFetch("/checkout/track", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ sessionId, step, ...detail }),
+    // "pay" is followed by the redirect to Stripe or the return page.
+    keepalive: true,
+    background: true,
+  }).catch(() => {});
+}
+
+async function endSession(sessionId: string): Promise<void> {
+  try {
+    await backendFetch("/checkout/cancel", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sessionId }),
+    });
+  } catch {
+    // The session lapses by itself; nothing for the buyer to do.
+  }
+}
+
 /** Start a subscription checkout for a configured plan (or a raw Stripe price). */
-export async function startSubscriptionCheckout(input: SubscriptionCheckoutInput): Promise<{ url: string }> {
+export async function startSubscriptionCheckout(input: SubscriptionCheckoutInput): Promise<CheckoutStart> {
+  await pendingCancel;
   const res = await backendFetch("/checkout/subscription", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
+    body: JSON.stringify({ ...input, inApp: true }),
   });
   if (!res.ok) throw new Error(await errorMessage(res, "We couldn't start checkout."));
-  const json = (await res.json()) as { url?: string };
-  if (!json.url) throw new Error("Checkout did not return a URL.");
-  return { url: json.url };
+  return readCheckoutStart((await res.json()) as CheckoutReplyJson);
 }
 
 /** Buy a one-time Spark top-up pack. Returns the Stripe Checkout URL. */
@@ -473,16 +600,28 @@ export async function buySparkPack(
   resumeQuoteId?: string,
   /** The price quote the buyer was shown (see {@link fetchPackQuote}); `couponCode` is the code it applied. */
   priceQuoteId?: string,
-): Promise<{ url: string; quoteExpiresAt?: number }> {
+): Promise<CheckoutStart & { paymentId: string; quoteExpiresAt?: number }> {
+  await pendingCancel;
   const res = await backendFetch("/checkout/sparks-pack", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ packId, currency, couponCode, returnProjectId, resumeQuoteId, quoteId: priceQuoteId }),
+    body: JSON.stringify({
+      packId,
+      currency,
+      couponCode,
+      returnProjectId,
+      resumeQuoteId,
+      quoteId: priceQuoteId,
+      inApp: true,
+    }),
   });
   if (!res.ok) throw await checkoutError(res, "We couldn't start checkout.");
-  const json = (await res.json()) as { url?: string; quoteExpiresAt?: number };
-  if (!json.url) throw new Error("Checkout did not return a URL.");
-  return { url: json.url, ...(typeof json.quoteExpiresAt === "number" ? { quoteExpiresAt: json.quoteExpiresAt } : {}) };
+  const json = (await res.json()) as CheckoutReplyJson & { quoteExpiresAt?: number; paymentId?: string };
+  return {
+    ...readCheckoutStart(json),
+    paymentId: json.paymentId ?? "",
+    ...(typeof json.quoteExpiresAt === "number" ? { quoteExpiresAt: json.quoteExpiresAt } : {}),
+  };
 }
 
 /**
@@ -517,16 +656,16 @@ export async function buySparkGift(input: {
   couponCode?: string;
   /** The price quote the buyer was shown, when they were shown one. */
   quoteId?: string;
-}): Promise<{ url: string }> {
+}): Promise<CheckoutStart & { paymentId: string }> {
+  await pendingCancel;
   const res = await backendFetch("/checkout/sparks-gift", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
+    body: JSON.stringify({ ...input, inApp: true }),
   });
   if (!res.ok) throw await checkoutError(res, "We couldn't start checkout.");
-  const json = (await res.json()) as { url?: string };
-  if (!json.url) throw new Error("Checkout did not return a URL.");
-  return { url: json.url };
+  const json = (await res.json()) as CheckoutReplyJson & { paymentId?: string };
+  return { ...readCheckoutStart(json), paymentId: json.paymentId ?? "" };
 }
 
 export interface SparkGiftSummary {

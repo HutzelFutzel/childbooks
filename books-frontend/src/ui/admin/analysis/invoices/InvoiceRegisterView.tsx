@@ -317,6 +317,7 @@ const DELIVERY_LABEL: Record<string, string> = {
   customer: "downloaded by the customer",
   admin: "downloaded by an admin",
   export: "exported",
+  email: "emailed to the customer",
 };
 
 /** "Delivered 4 Dec 2026, downloaded by the customer. PDF locked." */
