@@ -38,6 +38,8 @@ import { DIGITAL_WAIVER_TEXT_VERSION } from "../../core/config/consumerLaw";
 import { useShipCountry } from "../hooks/useShipCountry";
 import { useLegalT } from "../i18n/legalT";
 import { BindingOrderNote, DigitalWaiverCheckbox, useEuConsumerRules } from "./ConsumerLawNotices";
+import { beginPayment } from "./payment/beginPayment";
+import { useAppConfigStore } from "../../state/appConfigStore";
 
 type Phase = "quote" | "ready" | "rendering" | "redirecting";
 
@@ -99,6 +101,9 @@ export function EbookCheckout({
   const [waiverAccepted, setWaiverAccepted] = useState(false);
   const [waiverNudge, setWaiverNudge] = useState(false);
   const buyLabel = legalT("checkout.legal.buyNow");
+  // In-app payment: this button opens the pay step, whose own button is the
+  // binding one (§ 312j), so this one must not claim to order.
+  const inAppPayment = useAppConfigStore((s) => s.inAppPayment);
   const priceQuote = quote?.priceQuote ?? null;
   // What is charged is the server's quote — the browser adds and subtracts nothing.
   const due = priceQuote ? fromMinorUnits(priceQuote.lines.totalMinor, priceQuote.lines.currency) : (quote?.price ?? 0);
@@ -250,7 +255,16 @@ export function EbookCheckout({
         openConfirmation({ kind: "ebook", projectId: project.id });
         return;
       }
-      window.location.href = result.url;
+      const paying = beginPayment(result, {
+        kind: "ebook",
+        title: project.title || "Your ebook",
+        detail: "Ebook · PDF download",
+        legal: waiverAccepted ? "digitalWaiverGiven" : undefined,
+      });
+      if (paying === "sheet") {
+        setPhase("ready");
+        setStatus("");
+      }
     } catch (err) {
       if (runRef.current !== run) return;
       setPhase("ready");
@@ -522,7 +536,9 @@ export function EbookCheckout({
                     : quote.included
                       ? "Add to Downloads"
                       : priceReady
-                        ? legalT("checkout.legal.buyNowPrice", { price: money(due, quote.currency) })
+                        ? inAppPayment
+                          ? `${legalT("checkout.legal.continueToPayment")} · ${money(due, quote.currency)}`
+                          : legalT("checkout.legal.buyNowPrice", { price: money(due, quote.currency) })
                         : "Updating price…"}
                 </Button>
               ) : (
@@ -544,7 +560,7 @@ export function EbookCheckout({
                   </InfoHint>
                 )}
               </p>
-              {payable && <BindingOrderNote button={buyLabel} />}
+              {payable && !inAppPayment && <BindingOrderNote button={buyLabel} />}
             </CardBody>
           </Card>
         </aside>

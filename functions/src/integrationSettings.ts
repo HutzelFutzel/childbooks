@@ -9,12 +9,14 @@
  * App Check enforcement, …) are deploy-time by nature and stay in
  * `functions/.env.<projectId>`.
  *
- *   GET /admin/integrations   current values + their defaults
+ *   GET /admin/integrations   current values + their defaults, and `missing`:
+ *                             settings the active environment needs but lacks
  *   PUT /admin/integrations   save (T1, same gate as secrets)
  */
 import express, { type Express, type Response } from "express";
 import { getFirestore } from "firebase-admin/firestore";
 import { z } from "zod";
+import { serverConfig } from "./config";
 import { ensureAdmin } from "./storage";
 
 const DOC = "adminSettings/integrations";
@@ -30,6 +32,13 @@ const schema = z.object({
   revalidateUrl: z.string().url().startsWith("https://").max(300).nullable().optional(),
   /** Anonymous accounts idle longer than this are deleted. */
   anonCleanupMaxAgeDays: z.number().int().min(1).max(3650).nullable().optional(),
+  /**
+   * Stripe publishable keys for the in-app payment step. Public by design (the
+   * browser needs them to load Stripe's fields), so not secrets. Must be the
+   * same mode as the secret key of their environment.
+   */
+  stripeSandboxPublishableKey: z.string().regex(/^pk_test_[A-Za-z0-9]{10,}$/, "starts with pk_test_").nullable().optional(),
+  stripeLivePublishableKey: z.string().regex(/^pk_live_[A-Za-z0-9]{10,}$/, "starts with pk_live_").nullable().optional(),
 });
 
 export type IntegrationSettings = z.infer<typeof schema>;
@@ -66,11 +75,38 @@ export function resolveIntegrations(s: IntegrationSettings, env: Record<string, 
       s.revalidateUrl || env.FRONTEND_REVALIDATE_URL || (appUrl.startsWith("https://") ? `${appUrl}/api/revalidate` : ""),
     anonCleanupMaxAgeDays:
       s.anonCleanupMaxAgeDays || (Number.isFinite(days) && days > 0 ? days : DEFAULT_ANON_CLEANUP_DAYS),
+    stripeSandboxPublishableKey: s.stripeSandboxPublishableKey || (env.STRIPE_SANDBOX_PUBLISHABLE_KEY ?? "").trim(),
+    stripeLivePublishableKey: s.stripeLivePublishableKey || (env.STRIPE_LIVE_PUBLISHABLE_KEY ?? "").trim(),
   };
 }
 
 export async function integrations() {
   return resolveIntegrations(await getIntegrationSettings(), process.env);
+}
+
+/**
+ * Settings a feature needs in the ACTIVE environment that are empty. The admin
+ * page shows each as a warning, so a new setting is never silently unset.
+ */
+export function missingIntegrations(
+  resolved: ReturnType<typeof resolveIntegrations>,
+  stripeEnv: "sandbox" | "live",
+): { field: keyof IntegrationSettings; message: string }[] {
+  const out: { field: keyof IntegrationSettings; message: string }[] = [];
+  const pk = stripeEnv === "live" ? "stripeLivePublishableKey" : "stripeSandboxPublishableKey";
+  if (!resolved[pk]) {
+    out.push({
+      field: pk,
+      message: `No Stripe ${stripeEnv} publishable key: in-app payment can't be switched on, buyers pay on Stripe's page.`,
+    });
+  }
+  return out;
+}
+
+function integrationsReply(settings: IntegrationSettings) {
+  const resolved = resolveIntegrations(settings, process.env);
+  const stripeEnv = serverConfig().stripe.env;
+  return { settings, resolved, stripeEnv, missing: missingIntegrations(resolved, stripeEnv) };
 }
 
 function sendError(res: Response, status: number, message: string): void {
@@ -84,7 +120,7 @@ export function registerIntegrationSettingsRoutes(app: Express): void {
     try {
       cache = null;
       const settings = await getIntegrationSettings();
-      res.json({ settings, resolved: resolveIntegrations(settings, process.env) });
+      res.json(integrationsReply(settings));
     } catch (err) {
       sendError(res, 500, (err as Error)?.message ?? "Could not load settings.");
     }
@@ -102,7 +138,7 @@ export function registerIntegrationSettingsRoutes(app: Express): void {
       await getFirestore().doc(DOC).set({ ...parsed.data, updatedAt: Date.now() }, { merge: true });
       cache = null;
       const settings = await getIntegrationSettings();
-      res.json({ settings, resolved: resolveIntegrations(settings, process.env) });
+      res.json(integrationsReply(settings));
     } catch (err) {
       sendError(res, 500, (err as Error)?.message ?? "Could not save settings.");
     }

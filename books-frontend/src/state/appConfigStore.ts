@@ -561,6 +561,14 @@ interface AppConfigState {
    */
   couponsEnabled: boolean;
   /**
+   * Buyers pay inside the app (Stripe Elements) instead of on Stripe's page
+   * (`appConfig/checkout.inApp`, written only by the server, which refuses to
+   * switch it on without a publishable key). While on, the button that opens
+   * the pay step says "Continue to payment" and the pay step's own button
+   * carries the binding § 312j wording.
+   */
+  inAppPayment: boolean;
+  /**
    * The affiliate scope map. NOT a live snapshot like the rest: it lives in the
    * admin-only `adminSettings/affiliates` doc, so it's fetched through the
    * backend when the admin tab opens.
@@ -706,7 +714,14 @@ interface AppConfigState {
   /** Put a kept version back; the settings it replaces are kept in turn. */
   restoreGuideVersion: (id: string) => Promise<void>;
   saveModelCosts: (table: ModelCostTable) => Promise<void>;
-  savePricingSettings: (settings: PricingSettings) => Promise<void>;
+  /**
+   * Save the Financial settings. When a currency's tax behavior changed, the
+   * backend re-syncs the membership prices into Stripe; `planSync` says how
+   * that went (empty lists when nothing needed syncing).
+   */
+  savePricingSettings: (
+    settings: PricingSettings,
+  ) => Promise<{ planSync: { synced: string[]; failed: { env: string; error: string }[] } }>;
   saveSparksConfig: (config: SparksConfig) => Promise<void>;
   /** Authoritative config (projects legacy sparks.referral when no doc exists yet). */
   loadReferralConfig: () => Promise<ReferralConfig>;
@@ -1153,6 +1168,7 @@ export const useAppConfigStore = create<AppConfigState>((set, get) => ({
   referralDocExists: false,
   campaigns: createDefaultCampaignsConfig(),
   couponsEnabled: false,
+  inAppPayment: false,
   affiliates: createDefaultAffiliateConfig(),
   adminMarkets: { version: 1, markets: [], updatedAt: 0 },
   shippingSettings: createDefaultShippingSettings(),
@@ -1283,6 +1299,9 @@ export const useAppConfigStore = create<AppConfigState>((set, get) => ({
       });
       listen("coupons", (snap) => {
         set({ couponsEnabled: snap.exists() && snap.get("enabled") === true });
+      });
+      listen("checkout", (snap) => {
+        set({ inAppPayment: snap.exists() && snap.get("inApp") === true });
       });
       listen("plans", (snap) => {
         set({ plans: normalizePublicPlansConfig(snap.exists() ? snap.data() : undefined) });
@@ -1551,7 +1570,10 @@ export const useAppConfigStore = create<AppConfigState>((set, get) => ({
   },
 
   async savePricingSettings(settings) {
-    await putJson("/admin/config/pricing-settings", settings);
+    const body = (await putJson("/admin/config/pricing-settings", settings)) as {
+      planSync?: { synced?: string[]; failed?: { env: string; error: string }[] };
+    } | null;
+    return { planSync: { synced: body?.planSync?.synced ?? [], failed: body?.planSync?.failed ?? [] } };
   },
 
   async saveSparksConfig(config) {

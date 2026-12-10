@@ -41,6 +41,20 @@ import {
   storageEmulatorEnabled,
   useRepoCredentials,
 } from "./dev-env.mjs";
+import { checkEnvFiles } from "./env-files.mjs";
+import { projectId } from "./set-secrets.mjs";
+
+// A broken env line makes Firebase say only "Failed to load environment
+// variables" and then run without the latest functions. Name the line instead.
+const envProblems = checkEnvFiles(projectId());
+if (envProblems.length) {
+  console.error(
+    "\n❌ An env file can't be read:\n" +
+      envProblems.map((p) => `   ${p}`).join("\n") +
+      "\n   Fix those lines (set values with `yarn env:set NAME value`), then start again.\n",
+  );
+  process.exit(1);
+}
 
 const ARGS = new Set(process.argv.slice(2));
 const WANT_ALL = ARGS.has("--all");

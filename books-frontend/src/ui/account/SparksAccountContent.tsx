@@ -25,6 +25,7 @@ import { labelFor } from "../layout/SparksBadge";
 import { fmtMoney } from "../admin/tabs/products/parts";
 import { SheetSection } from "./parts";
 import { Button } from "../components/Button";
+import { beginPayment } from "../checkout/payment/beginPayment";
 
 /** "2.4¢" — what one Spark costs in a pack, in the currency's small unit. */
 function perSpark(price: number, total: number, currency: string): string | null {
@@ -271,7 +272,7 @@ function TopUp({ pageEstimate }: { pageEstimate: number }) {
     if (!selected) return;
     setBusy(true);
     try {
-      const { url } = asGift
+      const start = asGift
         ? await buySparkGift({
             packId: selected.id,
             currency,
@@ -279,7 +280,13 @@ function TopUp({ pageEstimate }: { pageEstimate: number }) {
             quoteId: quote?.quoteId,
           })
         : await buySparkPack(selected.id, currency, quote?.discount?.code ?? undefined, undefined, undefined, quote?.quoteId);
-      window.location.href = url;
+      const sparks = selected.sparks + selected.bonusSparks;
+      const paying = beginPayment(start, {
+        kind: asGift ? "gift" : "sparks",
+        title: `${sparks.toLocaleString()} Sparks`,
+        detail: asGift ? "A gift for someone else" : selected.label,
+      });
+      if (paying === "sheet") setBusy(false);
     } catch (err) {
       if (err instanceof CheckoutPriceChangedError) forgetQuote();
       toast.error(err instanceof Error ? err.message : "Could not start checkout.");

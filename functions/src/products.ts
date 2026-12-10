@@ -48,6 +48,11 @@ const PUBLIC_DOC = "appConfig/products";
 const CACHE_TTL_MS = 30_000;
 let cache: { value: ProductsConfig; at: number } | null = null;
 
+/** Drop the cached config so the next read sees Firestore (used after a develop pull). */
+export function forgetProductsCache(): void {
+  cache = null;
+}
+
 async function readConfig(): Promise<ProductsConfig> {
   if (cache && Date.now() - cache.at < CACHE_TTL_MS) return cache.value;
   ensureAdmin();

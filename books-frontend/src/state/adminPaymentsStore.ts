@@ -12,11 +12,14 @@ import { marketParam } from "./adminMarketStore";
 
 export type PaymentStatus = "pending" | "paid" | "failed" | "refunded" | "partially_refunded";
 
+/** What was bought: a print book, a digital edition, Sparks, a gift of Sparks, or a membership. */
+export type PaymentKind = "order" | "ebook" | "sparkPack" | "sparkGift" | "subscription";
+
 export interface PaymentListItem {
   id: string;
   ownerUid: string;
   status: PaymentStatus;
-  kind: "order" | "subscription";
+  kind: PaymentKind;
   amount: number;
   currency: string;
   refundedAmount: number;
@@ -31,6 +34,13 @@ export interface PaymentListItem {
   country: string | null;
   /** An admin's test order: listed here, left out of every total. */
   testOrder?: boolean;
+  invoiceNumber?: string | null;
+  /** The book, for a digital edition. */
+  ebookTitle?: string | null;
+  /** The buyer's email (shipping email for print orders, else the account's). */
+  customerEmail?: string | null;
+  /** The buyer withdrew from the contract. */
+  withdrawn?: boolean;
 }
 
 /** One market's payment volume, in USD so markets are comparable. */
@@ -113,7 +123,8 @@ interface AdminPaymentsState {
 
   setDays: (days: number) => void;
   refresh: () => Promise<void>;
-  refund: (id: string, amount?: number) => Promise<void>;
+  /** Resolves true when Stripe accepted the refund. */
+  refund: (id: string, amount?: number) => Promise<boolean>;
   checkHealth: () => Promise<void>;
 }
 
@@ -164,8 +175,10 @@ export const useAdminPayments = create<AdminPaymentsState>((set, get) => ({
       // The webhook updates the record; refresh shortly after so the UI reflects it.
       await new Promise((r) => setTimeout(r, 1200));
       await get().refresh();
+      return true;
     } catch (err) {
       set({ error: (err as Error)?.message ?? "Refund failed." });
+      return false;
     } finally {
       set({ refundingId: null });
     }

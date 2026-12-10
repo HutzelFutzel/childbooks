@@ -20,7 +20,7 @@ import {
   type InvoiceDocType,
   type InvoiceDocument,
 } from "../../../books-frontend/src/core/invoices/document";
-import { buildInvoiceDraft } from "./build";
+import { buildInvoiceDraft, buildMembershipInvoiceDraft } from "./build";
 import {
   correctInvoice,
   counterStates,
@@ -32,6 +32,7 @@ import {
   issueCreditNote,
   issueMany,
   listInvoices,
+  getMembershipInvoice,
   listUninvoiced,
   pdfFileName,
   renderDocument,
@@ -48,7 +49,7 @@ const KNOWN_KINDS = [
   { id: "ebook", label: "Digital editions" },
   { id: "sparkPack", label: "Spark packs" },
   { id: "sparkGift", label: "Spark gifts" },
-  { id: "subscription", label: "Memberships (Stripe invoices them)" },
+  { id: "subscription", label: "Memberships (first payment and every renewal)" },
 ];
 
 function fail(res: Response, err: unknown): void {
@@ -246,7 +247,12 @@ export function registerInvoiceAdminRoutes(app: Express): void {
         ? (body.language as InvoiceLanguage)
         : settings.defaultLanguage;
       let doc: InvoiceDocument = sampleInvoiceDocument(settings, type, language);
-      if (body.paymentId) {
+      if (body.paymentId?.startsWith("in_")) {
+        const record = await getMembershipInvoice(body.paymentId);
+        if (!record) throw new InvoiceError("Membership payment not found.", 404);
+        const draft = await buildMembershipInvoiceDraft(record, settings);
+        doc = { ...doc, ...draft, type, language, number: doc.number, test: true };
+      } else if (body.paymentId) {
         const payment = await getAdminPayment(body.paymentId);
         if (!payment) throw new InvoiceError("Payment not found.", 404);
         const draft = await buildInvoiceDraft(payment, settings);
@@ -264,18 +270,7 @@ export function registerInvoiceAdminRoutes(app: Express): void {
       const from = isoDay(req.query.from) ?? new Date(Date.now() - 30 * 86400_000).toISOString().slice(0, 10);
       const to = isoDay(req.query.to) ?? new Date().toISOString().slice(0, 10);
       const payments = await listUninvoiced(Date.parse(`${from}T00:00:00Z`), Date.parse(`${to}T23:59:59Z`));
-      res.json({
-        payments: payments.map((p) => ({
-          id: p.id,
-          kind: p.kind,
-          status: p.status,
-          amount: p.amount,
-          currency: p.currency,
-          description: p.description,
-          paidAt: p.paidAt,
-          refundedAmount: p.refundedAmount,
-        })),
-      });
+      res.json({ payments });
     } catch (err) {
       fail(res, err);
     }

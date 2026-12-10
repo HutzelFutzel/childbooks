@@ -11,12 +11,14 @@
 import { NextResponse } from "next/server";
 import { backendBase, backendUrl } from "@/platform/backend";
 import { forwardedVisitorHeaders } from "@/platform/visitorHeaders";
+import { publicOrigin } from "@/platform/publicOrigin";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }) {
-  const home = new URL("/", req.url);
+  const origin = publicOrigin(req);
+  const home = new URL("/", origin);
   try {
     const { id } = await ctx.params;
     if (!id) return NextResponse.redirect(home, 302);
@@ -28,7 +30,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     });
     const location = upstream.headers.get("location");
     if (!location) return uncached(home);
-    return uncached(siteBoundLocation(location, req.url));
+    return uncached(siteBoundLocation(location, origin));
   } catch {
     // Same fallback as the function: a dead hop lands on the homepage, not a 404.
     return uncached(home);
@@ -51,12 +53,12 @@ function uncached(target: URL): NextResponse {
  * is rewritten onto this origin so a fallback never dumps a scanner on
  * `cloudfunctions.net`.
  */
-function siteBoundLocation(location: string, requestUrl: string): URL {
-  const target = new URL(location, requestUrl);
+function siteBoundLocation(location: string, origin: string): URL {
+  const target = new URL(location, origin);
   try {
     const backend = new URL(backendBase());
     if (target.host === backend.host) {
-      return new URL(`${target.pathname}${target.search}${target.hash}`, new URL(requestUrl).origin);
+      return new URL(`${target.pathname}${target.search}${target.hash}`, origin);
     }
   } catch {
     /* keep the resolved target */

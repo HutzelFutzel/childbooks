@@ -35,6 +35,7 @@ import { Modal } from "../components/Modal";
 import { Tabs } from "../components/Tabs";
 import { cn } from "../lib/cn";
 import { OtherContractsLink, WithdrawalControl } from "./WithdrawalControl";
+import { beginPayment } from "./payment/beginPayment";
 
 const STAGE = STAGE_STATUS;
 
@@ -184,8 +185,13 @@ function PaymentCard({ payment }: { payment: UserPaymentRecord }) {
     setReordering(true);
     setReorderError(null);
     try {
-      const { url } = await startReorderCheckout(payment.id);
-      window.location.href = url;
+      const start = await startReorderCheckout(payment.id);
+      const paying = beginPayment(start, {
+        kind: "order",
+        title: payment.description || "Order again",
+        detail: "Same book, same delivery address",
+      });
+      if (paying === "sheet") setReordering(false);
     } catch (err) {
       setReorderError((err as Error)?.message ?? "We couldn't start checkout.");
       setReordering(false);

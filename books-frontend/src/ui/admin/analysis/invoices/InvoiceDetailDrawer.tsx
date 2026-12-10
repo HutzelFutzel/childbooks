@@ -6,7 +6,7 @@
  */
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Download, FilePen, Loader2, Lock, ReceiptText, RefreshCw } from "lucide-react";
+import { Download, Loader2, Lock } from "lucide-react";
 import { formatMinor } from "../../../../core/invoices/document";
 import {
   correctInvoice,
@@ -18,9 +18,10 @@ import {
   type AdminInvoice,
 } from "../../../../platform/invoices";
 import { Button } from "../../../components/Button";
-import { Drawer } from "../../../components/Drawer";
+import { Badge } from "../../../components/Badge";
 import { Field, Input, Textarea } from "../../../components/Input";
 import { useReadOnly } from "../../../components/ReadOnlyContext";
+import { CopyValue, DetailSheet, PropertyList, SheetCallout, SheetMenu, SheetSection, type SheetMenuItem } from "../../DetailSheet";
 import { deliveredLabel, toMinor } from "./InvoiceRegisterView";
 
 type Doc = AdminInvoice;
@@ -80,107 +81,99 @@ export function InvoiceDetailDrawer({
     }
   };
 
+  const isInvoice = doc?.type === "invoice";
+  const menu: SheetMenuItem[] = doc
+    ? [
+        {
+          label: "Re-render PDF with current design",
+          disabled: readOnly || Boolean(doc.deliveredAt),
+          onSelect: () =>
+            void act("rerender", async () => {
+              await rerenderInvoice(doc.number);
+              toast.success("PDF re-rendered with the current design.");
+              setVersion((v) => v + 1);
+            }),
+        },
+        ...(canCredit ? [{ label: "Issue credit note…", onSelect: () => setMode("credit" as const) }] : []),
+        ...(canCorrect ? [{ label: "Correct customer details…", onSelect: () => setMode("correct" as const) }] : []),
+      ]
+    : [];
+
   return (
-    <Drawer open={Boolean(number)} onClose={onClose} side="right" title={number ?? ""} widthClass="max-w-[56rem]">
-      {!doc ? (
-        <div className="flex items-center gap-2 p-6 text-sm text-ink-500">
-          <Loader2 className="size-4 animate-spin" /> Loading…
-        </div>
-      ) : (
-        <div className="grid gap-5 p-5 lg:grid-cols-[minmax(0,1fr)_18rem]">
-          <div className="min-w-0">
-            {pdfUrl ? (
-              <iframe title={doc.number} src={`${pdfUrl}#toolbar=0&view=FitH`} className="h-[80vh] w-full rounded-xl ring-1 ring-ink-100" />
+    <DetailSheet
+      open={Boolean(number)}
+      onClose={onClose}
+      size="3xl"
+      padded={false}
+      loading={!doc}
+      eyebrow={doc ? `${isInvoice ? "Invoice" : "Credit note"} · issued ${doc.issueDate}` : "Invoice"}
+      title={number ?? undefined}
+      subtitle={doc ? [doc.buyer.company || doc.buyer.name, doc.buyer.email].filter(Boolean).join(" · ") || "No customer details" : undefined}
+      badges={
+        doc && (
+          <>
+            {doc.deliveredAt ? (
+              <Badge tone="success">
+                <Lock aria-hidden className="size-3" /> Delivered
+              </Badge>
             ) : (
-              <div className="flex h-[60vh] items-center justify-center rounded-xl bg-ink-50 text-sm text-ink-400">
-                <Loader2 className="mr-2 size-4 animate-spin" /> Rendering…
+              <Badge>Not delivered yet</Badge>
+            )}
+            {isInvoice && doc.creditedMinor > 0 && (
+              <Badge tone="accent">{doc.creditedMinor >= doc.totals.grossMinor ? "Fully credited" : "Partly credited"}</Badge>
+            )}
+            {doc.correctedBy && <Badge tone="accent">Replaced by {doc.correctedBy}</Badge>}
+          </>
+        )
+      }
+      footer={
+        doc && (
+          <>
+            <SheetMenu items={menu} busy={busy === "rerender"} />
+            <span className="flex-1" />
+            <Button
+              size="sm"
+              leftIcon={<Download className="size-4" />}
+              onClick={() =>
+                void act("download", async () => {
+                  saveBlob(await fetchInvoicePdf(doc.number, { download: true }), `${doc.number}.pdf`);
+                  if (!doc.deliveredAt) {
+                    onChanged();
+                    setVersion((v) => v + 1);
+                  }
+                })
+              }
+              loading={busy === "download"}
+            >
+              Download PDF
+            </Button>
+          </>
+        )
+      }
+    >
+      {doc && (
+        <div className="grid min-h-full lg:h-full lg:grid-cols-[minmax(0,1fr)_22rem]">
+          <div className="min-w-0 bg-ink-50 p-4 sm:p-6">
+            {pdfUrl ? (
+              <iframe
+                title={doc.number}
+                src={`${pdfUrl}#toolbar=0&view=FitH`}
+                className="h-[70vh] w-full rounded-xl bg-white shadow-soft ring-1 ring-ink-100 lg:h-full"
+              />
+            ) : (
+              <div className="flex h-[60vh] items-center justify-center rounded-xl bg-white text-sm text-ink-500 ring-1 ring-ink-100 lg:h-full">
+                <Loader2 aria-hidden className="mr-2 size-4 animate-spin" /> Rendering the PDF…
               </div>
             )}
           </div>
 
-          <div className="space-y-4 text-sm">
-            <div className="space-y-1">
-              <p className="text-xs uppercase tracking-wide text-ink-400">{doc.type === "invoice" ? "Invoice" : "Credit note"}</p>
-              <p className="text-2xl font-semibold text-ink-900">{fmt(doc.totals.grossMinor)}</p>
-              <p className="text-xs text-ink-500">
-                Net {fmt(doc.totals.netMinor)} · VAT {fmt(doc.totals.taxMinor)} · {doc.language.toUpperCase()}
+          <div className="space-y-8 border-t border-ink-100 px-5 py-6 sm:px-6 lg:overflow-y-auto lg:border-l lg:border-t-0">
+            <div>
+              <p className="text-xs text-ink-500">Total incl. VAT</p>
+              <p className="text-2xl font-semibold tabular-nums text-ink-900">{fmt(doc.totals.grossMinor)}</p>
+              <p className="mt-0.5 text-sm text-ink-500">
+                Net {fmt(doc.totals.netMinor)} · VAT {fmt(doc.totals.taxMinor)}
               </p>
-            </div>
-            <dl className="space-y-1.5 text-xs">
-              <Row label="Issued">{doc.issueDate}</Row>
-              <Row label="Customer">{doc.buyer.company || doc.buyer.name || "—"}</Row>
-              <Row label="Email">{doc.buyer.email || "—"}</Row>
-              {doc.buyer.vatId && <Row label="VAT ID">{doc.buyer.vatId}</Row>}
-              <Row label="Payment">
-                <span className="font-mono">{doc.refs.paymentId}</span>
-              </Row>
-              <Row label="Purchase">{doc.refs.kind}</Row>
-              {doc.refs.orderId && <Row label="Order">{doc.refs.orderId}</Row>}
-              {doc.refs.correctsNumber && <Row label="Corrects">{doc.refs.correctsNumber}</Row>}
-              {doc.refs.reason && <Row label="Reason">{doc.refs.reason}</Row>}
-              {doc.type === "invoice" && <Row label="Credited">{fmt(doc.creditedMinor)}</Row>}
-              {doc.creditNotes.length > 0 && <Row label="Credit notes">{doc.creditNotes.join(", ")}</Row>}
-              {doc.correctedBy && <Row label="Replaced by">{doc.correctedBy}</Row>}
-              <Row label="Issued by">{doc.issuedBy || "—"}</Row>
-              <Row label="Delivered">
-                {doc.deliveredAt ? new Date(doc.deliveredAt).toLocaleString("en-GB") : "Not yet"}
-              </Row>
-            </dl>
-
-            {doc.deliveredAt && (
-              <p className="flex gap-2 rounded-lg bg-ink-50 p-2.5 text-2xs leading-relaxed text-ink-600">
-                <Lock className="mt-0.5 size-3.5 shrink-0" />
-                <span>
-                  {deliveredLabel(doc.deliveredAt, doc.deliveredVia)} The PDF is kept exactly as it was sent, so design
-                  changes no longer apply to it.
-                </span>
-              </p>
-            )}
-
-            <div className="flex flex-col gap-2">
-              <Button
-                size="sm"
-                leftIcon={<Download className="size-4" />}
-                onClick={() =>
-                  void act("download", async () => {
-                    saveBlob(await fetchInvoicePdf(doc.number, { download: true }), `${doc.number}.pdf`);
-                    if (!doc.deliveredAt) {
-                      onChanged();
-                      setVersion((v) => v + 1);
-                    }
-                  })
-                }
-                loading={busy === "download"}
-              >
-                Download PDF
-              </Button>
-              <Button
-                size="sm"
-                variant="secondary"
-                leftIcon={<RefreshCw className="size-4" />}
-                disabled={readOnly || Boolean(doc.deliveredAt)}
-                title={doc.deliveredAt ? "Locked: this PDF has been delivered." : undefined}
-                loading={busy === "rerender"}
-                onClick={() =>
-                  void act("rerender", async () => {
-                    await rerenderInvoice(doc.number);
-                    toast.success("PDF re-rendered with the current design.");
-                    setVersion((v) => v + 1);
-                  })
-                }
-              >
-                Re-render PDF (current design)
-              </Button>
-              {canCredit && (
-                <Button size="sm" variant="secondary" leftIcon={<ReceiptText className="size-4" />} onClick={() => setMode("credit")}>
-                  Issue credit note
-                </Button>
-              )}
-              {canCorrect && (
-                <Button size="sm" variant="secondary" leftIcon={<FilePen className="size-4" />} onClick={() => setMode("correct")}>
-                  Correct customer details
-                </Button>
-              )}
             </div>
 
             {mode === "credit" && (
@@ -214,19 +207,55 @@ export function InvoiceDetailDrawer({
                 }
               />
             )}
+
+            {doc.deliveredAt && (
+              <SheetCallout tone="neutral" icon={<Lock />} title="Locked">
+                {deliveredLabel(doc.deliveredAt, doc.deliveredVia)} The PDF is kept exactly as it was sent, so design changes
+                no longer apply to it.
+              </SheetCallout>
+            )}
+
+            <SheetSection title="Customer">
+              <PropertyList
+                compact
+                items={[
+                  { label: "Name", value: doc.buyer.name || "—" },
+                  { label: "Company", value: doc.buyer.company, hidden: !doc.buyer.company },
+                  { label: "Email", value: doc.buyer.email || "—" },
+                  { label: "VAT ID", value: doc.buyer.vatId, hidden: !doc.buyer.vatId },
+                  {
+                    label: "Address",
+                    value: <span className="whitespace-pre-line">{doc.buyer.addressLines.join("\n")}</span>,
+                    hidden: doc.buyer.addressLines.length === 0,
+                  },
+                ]}
+              />
+            </SheetSection>
+
+            <SheetSection title="Document">
+              <PropertyList
+                compact
+                items={[
+                  { label: "Purchase", value: doc.refs.kind },
+                  { label: "Payment", value: <CopyValue text={doc.refs.paymentId} /> },
+                  { label: "Order", value: doc.refs.orderId ? <CopyValue text={doc.refs.orderId} /> : null, hidden: !doc.refs.orderId },
+                  { label: "Corrects", value: doc.refs.correctsNumber, hidden: !doc.refs.correctsNumber },
+                  { label: "Reason", value: doc.refs.reason, hidden: !doc.refs.reason },
+                  { label: "Credited", value: fmt(doc.creditedMinor), hidden: !isInvoice },
+                  { label: "Credit notes", value: doc.creditNotes.join(", "), hidden: doc.creditNotes.length === 0 },
+                  { label: "Language", value: doc.language.toUpperCase() },
+                  { label: "Issued by", value: doc.issuedBy || "—" },
+                  {
+                    label: "Delivered",
+                    value: doc.deliveredAt ? new Date(doc.deliveredAt).toLocaleString("en-GB") : "Not yet",
+                  },
+                ]}
+              />
+            </SheetSection>
           </div>
         </div>
       )}
-    </Drawer>
-  );
-}
-
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="flex justify-between gap-3">
-      <dt className="text-ink-400">{label}</dt>
-      <dd className="min-w-0 truncate text-right text-ink-700">{children}</dd>
-    </div>
+    </DetailSheet>
   );
 }
 
@@ -249,9 +278,9 @@ function CreditForm({
   const minor = full ? remaining : toMinor(amount, doc.currency);
   const valid = minor > 0 && minor <= remaining && reason.trim().length > 0;
   return (
-    <div className="space-y-3 rounded-xl border border-ink-100 bg-ink-50/50 p-3">
-      <p className="text-xs font-semibold text-ink-700">Credit note</p>
-      <label className="flex items-center gap-2 text-xs text-ink-700">
+    <div className="space-y-3 rounded-2xl bg-ink-50 p-4 ring-1 ring-inset ring-ink-100">
+      <p className="text-sm font-semibold text-ink-900">Issue a credit note</p>
+      <label className="flex items-center gap-2 text-sm text-ink-700">
         <input type="checkbox" checked={full} onChange={(e) => setFull(e.target.checked)} />
         Everything left ({formatMinor(remaining, doc.currency, "en")})
       </label>
@@ -263,7 +292,7 @@ function CreditForm({
       <Field label="Reason (printed on the credit note)">
         <Textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
       </Field>
-      <p className="text-2xs text-ink-500">This doesn&apos;t move money: refund in Payments (that also credits automatically, if switched on).</p>
+      <p className="text-xs text-ink-500">This doesn&apos;t move money: refund in Payments (that also credits automatically, if switched on).</p>
       <div className="flex gap-2">
         <Button size="sm" disabled={!valid} loading={busy} onClick={() => onSubmit(full ? undefined : minor, reason.trim())}>
           Issue credit note
@@ -294,9 +323,9 @@ function CorrectForm({
   const [address, setAddress] = useState(doc.buyer.addressLines.join("\n"));
   const [reason, setReason] = useState("");
   return (
-    <div className="space-y-3 rounded-xl border border-ink-100 bg-ink-50/50 p-3">
-      <p className="text-xs font-semibold text-ink-700">Correct customer details</p>
-      <p className="text-2xs leading-relaxed text-ink-500">
+    <div className="space-y-3 rounded-2xl bg-ink-50 p-4 ring-1 ring-inset ring-ink-100">
+      <p className="text-sm font-semibold text-ink-900">Correct customer details</p>
+      <p className="text-xs leading-relaxed text-ink-500">
         The invoice is credited in full and re-issued with these details under a new number. Amounts stay the same.
       </p>
       <Field label="Name">

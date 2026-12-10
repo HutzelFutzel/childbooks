@@ -174,8 +174,8 @@ export const ADMIN_AREAS: AdminAreaDef[] = [
     label: "Orders",
     icon: icon(ShoppingBag),
     pages: [
-      single("print-orders", "Print orders", Truck, "Every print order, where it stands, and what needs your attention.", analysis("orders"), "live", "fulfillment lulu printer shipping tracking reprint stuck failed"),
-      single("payments", "Payments", CreditCard, "Charges, refunds, disputes, and Stripe health.", analysis("payments"), "live", "stripe charges refunds disputes chargebacks"),
+      single("print-orders", "Print orders", Truck, "Every print order, where it stands, and what needs your attention.", analysis("orders"), "live", "fulfillment lulu printer shipping tracking reprint stuck failed resolve rejected needs attention"),
+      single("payments", "Payments", CreditCard, "Every purchase — print books, digital editions, Spark packs, gifts and memberships — with refunds and Stripe health.", analysis("payments"), "live", "stripe charges refunds disputes chargebacks ebook e-book digital edition pdf download spark pack gift membership subscription purchases sales"),
       single("invoices", "Invoices", FileText, "Every invoice and credit note: issue, correct, export, and design them.", analysis("invoices"), "live", "credit note receipt vat datev export"),
     ],
   },

@@ -18,12 +18,17 @@ import {
   type Auth,
   type AuthError,
   type User,
+  getAdditionalUserInfo,
 } from "firebase/auth";
 import { doc, getDoc } from "firebase/firestore";
 import { getFirebaseAuth, getFirebaseDb, useEmulators } from "../lib/firebase";
 import { backendFetch } from "../platform/backend";
 import { forgetUserBooks } from "../platform/localOutbox";
 import { browserGeoHints } from "../core/analytics/geoHints";
+import { inAppBrowserName } from "../lib/browserKind";
+import { trackGuestMint } from "./freshGuest";
+
+export { inAppBrowserName };
 
 /**
  * Take the previous account's pictures off this device. They are private (often
@@ -99,7 +104,12 @@ const GUEST_FIRST = true;
 let guestMint: Promise<void> | null = null;
 function mintGuest(auth: Auth): Promise<void> {
   if (!guestMint) {
-    guestMint = signInAnonymously(auth)
+    const minted = signInAnonymously(auth).then((cred) =>
+      getAdditionalUserInfo(cred)?.isNewUser ? cred.user.uid : null,
+    );
+    // A brand-new guest has no books yet; the library uses that to skip asking the cloud.
+    trackGuestMint(minted);
+    guestMint = minted
       .then(() => undefined)
       .finally(() => {
         guestMint = null;
@@ -136,27 +146,6 @@ export async function ensureGuestSession(): Promise<boolean> {
   const auth = getFirebaseAuth();
   if (!auth.currentUser) await mintGuest(auth);
   return Boolean(auth.currentUser);
-}
-
-/**
- * In-app browsers (Instagram, Facebook, TikTok, ...) embed a web view that
- * Google refuses to sign in from ("disallowed_useragent"), popup or redirect
- * alike. The dialog uses this to explain and offer email instead of letting the
- * button fail.
- */
-export function inAppBrowserName(): string | null {
-  if (typeof navigator === "undefined") return null;
-  const ua = navigator.userAgent;
-  if (/Instagram/i.test(ua)) return "Instagram";
-  if (/FBAN|FBAV|FB_IAB|FBIOS/i.test(ua)) return "Facebook";
-  if (/musical_ly|TikTok|Bytedance/i.test(ua)) return "TikTok";
-  if (/Snapchat/i.test(ua)) return "Snapchat";
-  if (/Pinterest/i.test(ua)) return "Pinterest";
-  if (/LinkedInApp/i.test(ua)) return "LinkedIn";
-  if (/\bLine\//i.test(ua)) return "LINE";
-  // Generic Android web view.
-  if (/Android/i.test(ua) && /\bwv\b/.test(ua)) return "this app";
-  return null;
 }
 
 /**
