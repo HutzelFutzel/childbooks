@@ -73,6 +73,7 @@
     "check:identity": "node scripts/check-identity.mjs",
     "smoke:screenplay": "node scripts/run-screenplay-smoke.mjs",
     "eval:screenplay": "node scripts/run-screenplay-eval.mjs",
+    "eval:story": "node scripts/run-story-eval.mjs",
     "deploy": "node scripts/release.mjs",
     "deploy:local": "node scripts/deploy.mjs",
     "env:set": "node scripts/env-set.mjs set",
