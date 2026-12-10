@@ -251,9 +251,25 @@ const reviewSchema = z.object({
 const REVIEW_MAX_ISSUES = 5;
 
 /**
+ * Everything one generation may spend, under the worker's four-minute attempt
+ * with room left to save the plan. A call that is not done by then is given up:
+ * an improvement is dropped and the plan it would have improved stands.
+ */
+const GENERATION_BUDGET_MS = 225_000;
+
+/** The caller's signal, or sooner: tripped at `deadlineAt`. */
+function signalUntil(parent: AbortSignal | undefined, deadlineAt: number): AbortSignal {
+  const remaining = deadlineAt - Date.now();
+  const timeout = remaining > 0 ? AbortSignal.timeout(remaining) : AbortSignal.abort("The plan's time is up");
+  return parent ? AbortSignal.any([parent, timeout]) : timeout;
+}
+
+/**
  * How long into a generation another model call may still start. A task has
  * four minutes; a call takes up to about a minute, so a repair may begin in
- * the first minute and a re-cut of the pages in the first three.
+ * the first minute and a re-cut of the pages in the first three. A full call
+ * also starts only when one as long as the first plan took still fits in
+ * {@link GENERATION_BUDGET_MS}: a long story can take two minutes or more.
  */
 const REPAIR_MAY_START_MS = 100_000;
 const RECUT_MAY_START_MS = 170_000;
@@ -376,12 +392,25 @@ export async function generateScreenplay(
     independent: config.readingModeId === "independent",
   });
 
+  /** The caller's signal, cut off at the end of the generation's budget. */
+  const deadlineAt = startedAt + GENERATION_BUDGET_MS;
+  const inBudget = (): AbortSignal => signalUntil(signal, deadlineAt);
+  /** How long the first plan took: what another full call is expected to need. */
+  let fullCallMs = 0;
+  /** Another full call may start: early enough, and one as long as the first still fits. */
+  const mayStart = (latest: number): boolean => {
+    const elapsed = Date.now() - startedAt;
+    return elapsed < latest && elapsed + fullCallMs <= GENERATION_BUDGET_MS;
+  };
+
   const callModel = async (args: {
     edit?: string;
     previous?: ScreenplayDoc;
     fixedPages?: string[];
     temperature: number;
+    signal?: AbortSignal;
   }): Promise<RawScreenplay> => {
+    const callSignal = args.signal ?? signal;
     const isRevision = Boolean(args.edit && args.previous);
     const { system, user } = renderTextPrompt(resolvePromptsConfig(prompts), "screenplay", {
       vars: {
@@ -438,9 +467,9 @@ export async function generateScreenplay(
             { role: "system", content: system },
             { role: "user", content: user },
           ],
-          signal,
+          signal: callSignal,
         }),
-      { signal },
+      { signal: callSignal },
     );
   };
 
@@ -456,6 +485,7 @@ export async function generateScreenplay(
       },
       flags: { hasSafety: Boolean(overlays.safetyList) },
     });
+    const reviewSignal = inBudget();
     const result = await withRetry(
       () =>
         provider.generateStructured<z.infer<typeof reviewSchema>>(creds, {
@@ -468,9 +498,9 @@ export async function generateScreenplay(
             { role: "system", content: system },
             { role: "user", content: user },
           ],
-          signal,
+          signal: reviewSignal,
         }),
-      { signal },
+      { signal: reviewSignal },
     );
     // Only a real page, and no more than asked: the model's list is a request, not an order.
     return result.issues
@@ -579,7 +609,9 @@ export async function generateScreenplay(
   // the plan is read, so they add no waiting.
   const wantsTies = Boolean(input.findTies) && exact && !edit && Boolean(story.trim());
   const [first, found] = await Promise.all([
-    callModel({ edit, previous, temperature: baseTemperature }),
+    callModel({ edit, previous, temperature: baseTemperature }).finally(() => {
+      fullCallMs = Date.now() - startedAt;
+    }),
     wantsTies ? readTies() : Promise.resolve({ ties: [] as Tie[], turns: [] as Turn[] }),
   ]);
   ties = found.ties;
@@ -591,7 +623,7 @@ export async function generateScreenplay(
   // write only the pictures for them. No amount of asking is as sure as this.
   if (hasTextProblem(current.check)) {
     const recut = splitStoryIntoPages(story, { wordsPerPage, pages: piecesFor(current.doc), ties, turns, locale });
-    if (Date.now() - startedAt > RECUT_MAY_START_MS || recut.length === 0) {
+    if (!mayStart(RECUT_MAY_START_MS) || recut.length === 0) {
       throw new Error("The page plan did not keep the story's words. Nothing was changed; please try again.");
     }
     console.warn(`[screenplay] pages did not carry the story; re-cut into ${recut.length} pages: ${current.check.problems[0]?.message}`);
@@ -601,25 +633,30 @@ export async function generateScreenplay(
     if (hasTextProblem(current.check)) {
       throw new Error("The page plan did not keep the story's words. Nothing was changed; please try again.");
     }
-  } else if (current.check.instruction && Date.now() - startedAt < REPAIR_MAY_START_MS) {
+  } else if (current.check.instruction && mayStart(REPAIR_MAY_START_MS)) {
     // Anything else wrong is sent back once, as a request to fix those pages.
-    const repaired = read(
-      await callModel({ edit: current.check.instruction, previous: current.doc, temperature: 0.2 }),
-    );
-    // Keep the better of the two; a repair that loses the words never wins.
-    if (repaired.check.score <= current.check.score) current = repaired;
+    try {
+      const repaired = read(
+        await callModel({ edit: current.check.instruction, previous: current.doc, temperature: 0.2, signal: inBudget() }),
+      );
+      // Keep the better of the two; a repair that loses the words never wins.
+      if (repaired.check.score <= current.check.score) current = repaired;
+    } catch (err) {
+      if (signal?.aborted) throw err;
+      console.warn(`[screenplay] repair skipped: ${err instanceof Error ? err.message : String(err)}`);
+    }
   }
 
   // A page turn still goes through lines that belong together although fewer
   // would do: the pages are cut here, where it costs least, and the model only
   // writes the pictures for them. The pages are as many as the plan has, or as
   // the book's page target asks.
-  if (!recutDone && hasCutProblem(current.check) && Date.now() - startedAt < RECUT_MAY_START_MS) {
+  if (!recutDone && hasCutProblem(current.check) && mayStart(RECUT_MAY_START_MS)) {
     const texts = current.doc.spreads.filter((s) => !s.wordless && (s.text ?? "").trim()).length;
     const recut = splitStoryIntoPages(story, { wordsPerPage, pages: piecesFor(current.doc) ?? (texts || undefined), ties, turns, locale });
     if (recut.length > 0) {
       try {
-        const raw = await callModel({ fixedPages: recut, temperature: 0.2 });
+        const raw = await callModel({ fixedPages: recut, temperature: 0.2, signal: inBudget() });
         const cutPlan = read(withFixedTexts(raw, recut));
         // A re-cut that costs the plan anything else is not taken.
         if (!hasTextProblem(cutPlan.check) && cutPlan.check.score <= current.check.score) current = cutPlan;
@@ -639,11 +676,11 @@ export async function generateScreenplay(
   if (input.review && !edit && Date.now() - startedAt < REVIEW_MAY_START_MS) {
     try {
       const found = await reviewPlan(current.doc);
-      if (found.length > 0 && Date.now() - startedAt < REVIEW_FIX_MAY_START_MS) {
+      if (found.length > 0 && mayStart(REVIEW_FIX_MAY_START_MS)) {
         const instruction = `Fix only these pictures, and change nothing else: every page's words stay exactly as they are, and so does every other page.\n${found
           .map((issue) => `- Page ${issue.page}: ${issue.problem} ${issue.fix}`)
           .join("\n")}`;
-        const fixed = read(await callModel({ edit: instruction, previous: current.doc, temperature: 0.2 }));
+        const fixed = read(await callModel({ edit: instruction, previous: current.doc, temperature: 0.2, signal: inBudget() }));
         // A fix that costs the plan anything else is not taken.
         if (fixed.check.score <= current.check.score) current = fixed;
         else console.warn("[screenplay] the review's fix made the plan worse; kept the first plan");
