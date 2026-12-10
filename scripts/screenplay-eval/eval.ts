@@ -106,6 +106,14 @@ interface CallContext {
 }
 const callParams = new AsyncLocalStorage<CallContext>();
 
+// The pipeline's own warnings (a skipped re-cut, slow ties) go into the plan's log too.
+const warn = console.warn.bind(console);
+console.warn = (...args: unknown[]) => {
+  const ctx = callParams.getStore();
+  if (ctx) ctx.log.push(args.map(String).join(" ").slice(0, 400));
+  else warn(...args);
+};
+
 /** Record how a Gemini call ended, so an answer cut off by its token budget shows in the report. */
 function noteGeminiCall(ctx: CallContext, body: string, response: Response): void {
   let budget: unknown = "?";
@@ -131,6 +139,14 @@ setProviderHttp({
     const body = ctx && typeof init?.body === "string" ? applyTextParams(ctx.provider, url, init.body, ctx.params) : init?.body;
     const response = await fetch(url, { ...init, body });
     if (ctx && url.includes(":generateContent")) noteGeminiCall(ctx, typeof body === "string" ? body : "", response.clone());
+    // What the story reader found (ties and turns), so a missed reveal can be traced.
+    if (ctx && typeof body === "string" && body.includes('"screenplayTies"')) {
+      void response
+        .clone()
+        .text()
+        .then((text) => ctx.log.push(`ties answer: ${text.replace(/\s+/g, " ").slice(0, 4000)}`))
+        .catch(() => undefined);
+    }
     return response;
   },
 });

@@ -235,10 +235,29 @@ export function sanitizeTurns(raw: unknown, atoms: readonly Atom[]): Turn[] {
   return out.sort((a, b) => a.reveal - b.reveal);
 }
 
-/** The reported ties that do not hold a reveal on the page of its setup: the turn wins over them. */
+/**
+ * The reported ties with the turns cut out of them. A turn needs two page turns
+ * free: one just before its reveal, and one just before its setup, so a setup
+ * that follows the previous reveal closely can end a page of its own. A
+ * reported tie (a rhyme between a question and its answer, a run of questions
+ * and answers) no longer holds those two, and still holds every other page turn
+ * it did. The text's own ties are never passed here: a stanza or a sentence is
+ * not cut for a reveal.
+ */
 export function tiesAcrossTurns(ties: readonly Tie[], turns: readonly Turn[]): Tie[] {
-  if (turns.length === 0) return [...ties];
-  return ties.filter((tie) => !turns.some((turn) => tie.a < turn.reveal && turn.reveal <= tie.b && tie.a >= turn.setup));
+  // A page turn "at k" falls between atom k - 1 and atom k.
+  const free = [...new Set(turns.flatMap((t) => [t.setup, t.reveal]))].filter((k) => k > 0);
+  let out = [...ties];
+  for (const k of free) {
+    out = out.flatMap((tie) => {
+      if (!(tie.a < k && k <= tie.b)) return [tie];
+      const parts: Tie[] = [];
+      if (k - 1 > tie.a) parts.push({ ...tie, b: k - 1 });
+      if (tie.b > k) parts.push({ ...tie, a: k });
+      return parts;
+    });
+  }
+  return out;
 }
 
 /** The atoms as a model is shown them: numbered from 1, a blank line between paragraphs and stanzas, a marker where the author's pages begin. */

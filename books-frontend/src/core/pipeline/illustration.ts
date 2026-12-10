@@ -415,9 +415,11 @@ export function buildIllustrationPrompt(input: BuildIllustrationPromptInput): st
   // A character whose reference is on the page looks like it; a look the brief
   // spells out for them (a plan written before their portrait) only fights it.
   const drawnFromReference = [...referencedAnchors, ...keptAnchors].filter((a) => a.type === "character");
-  const illustrationBrief = withoutStyleAsides(
-    withoutLookAsides(spread.illustration.trim(), namesOf(drawnFromReference)),
-  );
+  const fullBrief = withoutStyleAsides(withoutLookAsides(spread.illustration.trim(), namesOf(drawnFromReference)));
+  // A brief should never name someone the page keeps out of its picture (the
+  // plan check sends such a plan back); if one still does, those sentences go,
+  // unless nothing would be left of it.
+  const illustrationBrief = unnamed(fullBrief) || fullBrief;
   const wardrobeList = freshPage
     ? (spread.wardrobe ?? [])
         .flatMap((entry) => {

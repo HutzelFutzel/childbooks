@@ -615,7 +615,10 @@ export async function generateScreenplay(
         const cutPlan = read(withFixedTexts(raw, recut));
         // A re-cut that costs the plan anything else is not taken.
         if (!hasTextProblem(cutPlan.check) && cutPlan.check.score <= current.check.score) current = cutPlan;
-        else console.warn("[screenplay] the re-cut for page turns made the plan worse; kept the first plan");
+        else
+          console.warn(
+            `[screenplay] the re-cut for page turns made the plan worse (${cutPlan.check.problems.map((p) => p.code).join(", ")}); kept the first plan`,
+          );
       } catch (err) {
         if (signal?.aborted) throw err;
         console.warn(`[screenplay] re-cut for page turns skipped: ${err instanceof Error ? err.message : String(err)}`);

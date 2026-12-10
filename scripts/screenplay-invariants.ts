@@ -219,7 +219,18 @@ const VERSE = "Der Mond schien hell,\nder Wind ging schnell.\n\nDie Katze lief f
   check(sungTwo.some((p) => p.includes("box?\nNo, only socks!")), `A stanza is cut for a reveal: ${JSON.stringify(sungTwo)}.`);
   // Nonsense turns are dropped; a reported tie between a setup and its reveal gives way.
   check(sanitizeTurns([{ setup: 3, reveal: 2 }, { setup: 1, reveal: 99 }, { setup: "a" }, { setup: 1, reveal: 2 }, { setup: 2, reveal: 2 }], atomsOf(hunt)).length === 1, "A nonsense turn is kept.");
-  check(tiesAcrossTurns([{ a: 1, b: 2, kind: "thought", weight: 40 }, { a: 0, b: 1, kind: "pattern", weight: 15 }], huntTurns).length === 1, "A tie that holds a reveal to its setup is kept.");
+  check(JSON.stringify(tiesAcrossTurns([{ a: 1, b: 2, kind: "thought", weight: 40 }, { a: 4, b: 5, kind: "pattern", weight: 15 }], huntTurns)) === JSON.stringify([{ a: 4, b: 5, kind: "pattern", weight: 15 }]), "A tie that holds a reveal to its setup is kept.");
+  // A run of questions and answers stays tied everywhere but before its setups and reveals.
+  const run = tiesAcrossTurns([{ a: 0, b: 5, kind: "pattern", weight: 15 }], huntTurns);
+  check(JSON.stringify(run.map((t) => [t.a, t.b])) === "[[4,5]]", `A run across turns isn't freed before its setups and reveals: ${JSON.stringify(run)}.`);
+  const cutRun = splitStoryIntoPages(hunt, { wordsPerPage: 6, pages: 4, ties: run, turns: huntTurns });
+  check(startsEven(cutRun, "No, only a slipper") && startsEven(cutRun, "No, just blue yarn"), `A reported run holds a reveal on its setup's page: ${JSON.stringify(cutRun)}.`);
+  const bath = "Is Duck under the bubbles?\n\nNo! That is the sponge. Squish!\n\nIs Duck behind the tap?\n\nNo! That is a boat. Toot!\n\nMama is at work.";
+  const bathAtoms = atomsOf(bath);
+  const bathTurns = sanitizeTurns([{ setup: 1, reveal: 2 }, { setup: 5, reveal: 6 }], bathAtoms);
+  const bathTies = tiesAcrossTurns(sanitizeTies([{ a: 1, b: 5, kind: "pattern" }, { a: 2, b: 6, kind: "refrain" }], bathAtoms), bathTurns);
+  const bathPages = splitStoryIntoPages(bath, { wordsPerPage: 4, pages: 6, ties: bathTies, turns: bathTurns });
+  check(startsEven(bathPages, "No! That is the sponge") && startsEven(bathPages, "No! That is a boat"), `Two turns in a row don't both hide behind a page turn: ${JSON.stringify(bathPages)}.`);
   check(JSON.stringify(pagesOfAtoms(hunt, ["Grandma Rose looked for Cat.", "", "Is Cat under the bed? No, only a slipper.", "Is Cat in the basket?", "No, just blue yarn. There is Cat, on the warm chair!"])) === "[0,2,2,3,4,4]", "Atoms are put on the wrong pages.");
 
   // The author's own pages are never crossed, however many pages are asked for, and a language with no spaces has none put in.
@@ -951,6 +962,13 @@ async function runWithTies(
   });
   check(!/\bMia\b/.test(noted.replace(/Mia's Mom/g, "")), "A book-wide or page note still names someone kept off the picture.");
   check(/Warm morning light/.test(noted) && /The kitchen, morning/.test(noted), "Notes lose sentences that name nobody off the picture.");
+  const briefNames = buildIllustrationPrompt({
+    spread: { ...searching, illustration: "Mom lifts the lid of a cardboard box. Mia giggles inside it." },
+    config,
+    referencedAnchors: [MOM],
+    offstageAnchors: [MIA],
+  });
+  check(!/Mia giggles/.test(briefNames) && /Mom lifts the lid/.test(briefNames), "A brief sentence naming someone kept off the picture reaches the illustrator.");
   check(withoutSentencesNaming("Soft light. Cat naps; the yarn rolls.", ["cat"]) === "Soft light. the yarn rolls.", "A clause naming someone isn't the only part taken out.");
   check(withoutSentencesNaming("A catalogue on the table.", ["cat"]) === "A catalogue on the table.", "Part of a word counts as a name.");
 }

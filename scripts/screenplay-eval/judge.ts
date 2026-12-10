@@ -81,7 +81,8 @@ export function describePlan(doc: ScreenplayDoc, anchors: Anchor[]): string {
           `${where}${s.wordless ? " — wordless" : ""}`,
           `  words: ${s.text ? s.text.replace(/\n/g, " / ") : "(none)"}`,
           `  picture: ${s.illustration}`,
-          `  camera: ${s.layoutNote}`,
+          // The planned camera, when the plan has one; the brief itself must carry what the picture adds.
+          `  camera: ${s.shot ? `${s.shot.size} shot, ${s.shot.angle === "eye" ? "eye height" : s.shot.angle === "low" ? "looking up" : "looking down"}. ` : ""}${s.layoutNote}`,
           `  drawn: ${s.anchorIds.map((id) => nameOf.get(id)).filter(Boolean).join(", ") || "nobody named"}`,
           ...(s.hints?.length ? [`  shown only in part: ${s.hints.map((h) => `${nameOf.get(h.anchorId)} (${h.hint})`).join("; ")}`] : []),
           ...(s.offstageIds?.length ? [`  named but not in the picture: ${s.offstageIds.map((id) => nameOf.get(id)).join(", ")}`] : []),
