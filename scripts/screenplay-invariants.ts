@@ -50,7 +50,7 @@ import { resolveAudienceProfile } from "../books-frontend/src/core/config/audien
 import { createDefaultStoryBrief } from "../books-frontend/src/core/story/brief";
 import { storyForPages, readManuscript } from "../books-frontend/src/core/story/manuscriptShape";
 import { textFromParagraphs, wordParagraphs } from "../books-frontend/src/core/design";
-import { buildIllustrationPrompt, withoutSentencesNaming } from "../books-frontend/src/core/pipeline/illustration";
+import { buildIllustrationPrompt, placeLayoutText, withoutSentencesNaming } from "../books-frontend/src/core/pipeline/illustration";
 import { linkAnchorsToCast } from "../books-frontend/src/core/pipeline/analysis";
 import { withCastListing } from "../books-frontend/src/core/book/pageCast";
 import { planPageLayout } from "../books-frontend/src/core/book/pageLayout";
@@ -974,15 +974,20 @@ async function runWithTies(
   check(!/Camera for this picture/.test(buildIllustrationPrompt({ spread: shotPage, config, referencedAnchors: [MOM], hasCompositionRef: true })), "An edit that keeps a picture's composition is given a new camera.");
 
   // The camera faces one side of a set, named only for a place whose sheet draws that side.
-  const room = { ...MOM, id: "room", name: "The Kitchen", type: "place" as const, description: "A kitchen. Back wall: a window." };
+  const room = { ...MOM, id: "room", name: "The Kitchen", type: "place" as const, description: "A yellow kitchen. Layout: from the main view, left to right: the stove, the table, the window." };
   const facing = { ...shotPage, view: "right" as const };
   const withView = buildIllustrationPrompt({ spread: facing, config, referencedAnchors: [MOM, room], setViewPlaces: [room] });
-  check(/In The Kitchen, the camera faces its right wall \(the TURNED RIGHT cell\)/.test(withView), "The page's view of its set doesn't reach the illustrator.");
+  check(/In The Kitchen, draw the right part of its main view, nearer \(the CLOSER, RIGHT cell\)/.test(withView), "The page's view of its set doesn't reach the illustrator.");
+  check(/left to right: the stove, the table, the window\. A close or detail shot shows a part of that same row/.test(withView), "The place's left-to-right row doesn't reach the illustrator.");
+  check(placeLayoutText("A garden. LAYOUT: the gate, the tree.") === "the gate, the tree." && placeLayoutText("A garden with a tree.") === "", "A place's layout isn't read from its description.");
+  const oldRoom = { ...room, description: "A kitchen with a stove." };
+  const noRow = buildIllustrationPrompt({ spread: facing, config, referencedAnchors: [MOM, oldRoom], setViewPlaces: [oldRoom] });
+  check(/In The Kitchen, draw/.test(noRow) && !/left to right:/.test(noRow), "A place with no layout gets an empty row.");
   check(/never mirror it or move its furniture/.test(withView), "A page with a place isn't told to keep its left and right.");
-  check(!/the camera faces its/.test(buildIllustrationPrompt({ spread: facing, config, referencedAnchors: [MOM, room] })), "A place whose sheet has no set views is asked for one.");
-  check(!/the camera faces its/.test(buildIllustrationPrompt({ spread: facing, config, referencedAnchors: [MOM, room], setViewPlaces: [room], hasCompositionRef: true })), "An edit is asked to turn the camera.");
+  check(!/In The Kitchen, draw/.test(buildIllustrationPrompt({ spread: facing, config, referencedAnchors: [MOM, room] })), "A place whose sheet has no set views is asked for one.");
+  check(!/In The Kitchen, draw/.test(buildIllustrationPrompt({ spread: facing, config, referencedAnchors: [MOM, room], setViewPlaces: [room], hasCompositionRef: true })), "An edit is asked to turn the camera.");
   const placeSpec = sheetSpecFor({ type: "place" });
-  check(placeSpec.views.length === SET_VIEWS.length && /MAIN VIEW/.test(placeSpec.views[0]!) && /TURNED LEFT/.test(placeSpec.views[1]!) && /TURNED RIGHT/.test(placeSpec.views[2]!) && /FROM ABOVE/.test(placeSpec.views[3]!), "A place sheet's cells aren't the set views, in order.");
+  check(placeSpec.views.length === SET_VIEWS.length && /MAIN VIEW/.test(placeSpec.views[0]!) && /CLOSER, LEFT/.test(placeSpec.views[1]!) && /CLOSER, RIGHT/.test(placeSpec.views[2]!) && /FROM ABOVE/.test(placeSpec.views[3]!), "A place sheet's cells aren't the set views, in order.");
   check(!placeSpec.views.some((v) => /reverse|exterior|entrance/i.test(v)), "A place sheet still asks for a view its layout doesn't have.");
   check(layoutOf(placeSpec).setViews === true && layoutOf(sheetSpecFor({ type: "object" })).setViews === undefined, "Only a place sheet records the set views.");
 

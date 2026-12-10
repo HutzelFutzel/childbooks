@@ -132,17 +132,19 @@ const PLACE: AnchorSheetSpec = {
   rows: 2,
   bodyCell: 0,
   size: ANCHOR_SHEET_SIZE,
-  // One fixed view per cell, each drawn from the place's layout (what stands
-  // against which wall), in the order of SET_VIEWS, so a page can ask for the
-  // view its camera faces. A free "reverse angle" or an exterior made the model
-  // invent a wall the story never had: a fireplace behind the armchair on one
-  // page, a window on the next.
+  // One fixed view per cell, all from the side the place's layout is written
+  // from, in the order of SET_VIEWS, so a page can ask for the one it needs. A
+  // free "reverse angle" or an exterior made the model invent a side the story
+  // never had (a fireplace behind the armchair on one page, a window on the
+  // next), and asked to turn to a side wall it drew the main view again: the
+  // closer cells look the same way, so they come out right, and they are what
+  // a close shot needs. It holds for any place, a room, a garden or a beach.
   setViews: true,
   views: [
-    "THE MAIN VIEW: from the front of the space, looking straight at its back wall (or far side); the whole space in view, everything where its layout puts it",
-    "TURNED LEFT: looking straight at the left wall (or left side), the corner of the back wall at the right edge of the picture",
-    "TURNED RIGHT: looking straight at the right wall (or right side), the corner of the back wall at the left edge of the picture",
-    "FROM ABOVE: a bird's-eye plan of the whole space with the back wall at the top, showing where everything stands",
+    "THE MAIN VIEW: the whole place, wide, everything across it in the left-to-right order its layout gives",
+    "CLOSER, LEFT: the same view, nearer to the left part of the place, the same things in the same order, only larger",
+    "CLOSER, RIGHT: the same view, nearer to the right part of the place, the same things in the same order, only larger",
+    "FROM ABOVE: a bird's-eye plan of the whole place, the far side of the main view at the top, showing where everything stands",
   ],
 };
 

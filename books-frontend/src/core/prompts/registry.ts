@@ -317,7 +317,7 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
       // A new block, so a template an admin has already saved gains it too.
       blk(
         "placeLayout",
-        "PLACES ARE SETS: a PLACE is a set that every page is drawn in, so its description first gives its full look as for any subject (the colours, materials and light, and the shape and colour of each piece of furniture), then ends with its LAYOUT: where everything stands, side by side, as seen from the front of the space looking at its back wall (outdoors: its far side). Say what is against the back wall, what is against the left wall and what is against the right wall, and where the things on the floor stand relative to them (for example: Back wall: a tall window with yellow curtains; the green armchair stands in front of it, left of centre, the wicker basket on the floor to its right. Left wall: a bookshelf. Right wall: a door to the hall.). Name only what the story has or such a place plainly needs, a few things on each side, and nothing that belongs to a single page (a cup of tea, a toy left out). The layout never changes from page to page.",
+        "PLACES ARE SETS: a PLACE is a set that every page is drawn in, indoors or out (a room, a garden, a beach, a forest clearing, the deck of a boat). Its description first gives its full look as for any subject (the colours, materials and light, and the shape and colour of each thing in it), then ends with \"Layout:\" and the place as seen from its MAIN VIEW, the way it is usually seen: what stands across it from left to right, and what is in front or behind when the story goes there (for example: Layout: from the main view, left to right: the green armchair with the wicker basket on the floor beside it, a small side table with a lamp, the tall window with yellow curtains, the white door to the hall.). Name each thing the story uses in this place, even if only on some pages (the basket a cat might hide in), and what such a place plainly needs; never a thing that belongs to one moment (a cup of tea, a toy left out). The layout never changes from page to page.",
       ),
       blk(
         "ageSeparation",
@@ -395,7 +395,7 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
       // A new block, so a template an admin has already saved gains it too.
       blk(
         "placeLayout",
-        "When \"{{type}}\" is a place, write its look in 1-3 sentences, then a short layout: a PLACE is a set that every page is drawn in, so its description first gives its full look as for any subject (the colours, materials and light, and the shape and colour of each piece of furniture), then ends with its LAYOUT: where everything stands, side by side, as seen from the front of the space looking at its back wall (outdoors: its far side). Say what is against the back wall, what is against the left wall and what is against the right wall, and where the things on the floor stand relative to them (for example: Back wall: a tall window with yellow curtains; the green armchair stands in front of it, left of centre, the wicker basket on the floor to its right. Left wall: a bookshelf. Right wall: a door to the hall.). Name only what the story has or such a place plainly needs, a few things on each side, and nothing that belongs to a single page (a cup of tea, a toy left out). The layout never changes from page to page.",
+        "When \"{{type}}\" is a place, write its look in 1-3 sentences, then its layout: a PLACE is a set that every page is drawn in, indoors or out (a room, a garden, a beach, a forest clearing, the deck of a boat). Its description first gives its full look as for any subject (the colours, materials and light, and the shape and colour of each thing in it), then ends with \"Layout:\" and the place as seen from its MAIN VIEW, the way it is usually seen: what stands across it from left to right, and what is in front or behind when the story goes there (for example: Layout: from the main view, left to right: the green armchair with the wicker basket on the floor beside it, a small side table with a lamp, the tall window with yellow curtains, the white door to the hall.). Name each thing the story uses in this place, even if only on some pages (the basket a cat might hide in), and what such a place plainly needs; never a thing that belongs to one moment (a cup of tea, a toy left out). The layout never changes from page to page.",
       ),
       blk(
         "distinctWardrobe",
@@ -506,7 +506,7 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
       ),
       blk(
         "setView",
-        "WHICH WAY THE CAMERA FACES: a place in the ANCHORS list is a set with a fixed layout (its description says what stands against which wall). For every page choose 'view', the way the camera faces in the page's place: main (toward the back wall or far side, the usual one), left (toward the left wall), right (toward the right wall) or above (looking down on the whole place). Choose the side where the page's action happens: if the words are about the window and the layout puts the window on the back wall, the view is main. Keep the same view across pages that stay in one spot, and change it only when the action moves to another side. Never face the front of the place (behind the main view): it is not drawn on the reference. On a page outside any listed place, choose main.",
+        "WHERE THE CAMERA LOOKS: a place in the ANCHORS list is a set; its description ends with its layout, what stands where from left to right as seen from its main view. For every page choose 'view': main (the whole place as its layout describes it), left (nearer to the left part of that view), right (nearer to the right part), or above (looking down on the whole place). Choose the part where the page's action happens: if the layout puts the armchair on the left and the page is about the armchair, the view is left. Keep the same view while the action stays in one spot. A page in no listed place uses main; on a page with two listed places, choose for the one the action is in.",
       ),
       blk(
         "adds",
@@ -1330,7 +1330,7 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
       // A new block, so a template an admin has already saved gains it too.
       blk(
         "placeSet",
-        "This place is a SET with a fixed layout, given in its description: each cell is one fixed camera position in it, and everything stands where the layout puts it, on the same side, in every cell (what is on the left in the main view is on the left wall when turned left). Never mirror the space. Draw only the architecture, furniture and things the description names, on the walls it names: no toys, books, food, people or animals it does not list, and no wall, window, door or fireplace it does not have.",
+        "This place is a SET with a fixed layout, given at the end of its description as seen from its main view, left to right. Every cell shows that same place from the same side: the two closer cells are the left and the right part of the main view seen nearer, never another side of the place, and everything keeps its left-to-right order in every cell. Never mirror it. Draw only what the description names: no toys, books, food, people or animals it does not list, and no wall, window, door, fireplace, tree or building it does not have.",
         "isPlace",
       ),
       blk(
@@ -1607,8 +1607,13 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
       // New blocks, so a template an admin has already saved gains them too.
       blk(
         "setView",
-        "In {{setViewPlaces}}, the camera faces {{setViewWords}}: draw that side of it as the matching cell of its reference sheet shows it, with every wall, window, door and piece of furniture where the sheet has it.",
+        "In {{setViewPlaces}}, draw {{setViewWords}}, as the matching cell of its reference sheet shows it.",
         "hasSetView",
+      ),
+      blk(
+        "setLayout",
+        "As seen from its main view, left to right: {{setLayout}} A close or detail shot shows a part of that same row, in the same order and on the same side: nothing changes place.",
+        "hasSetLayout",
       ),
       blk(
         "setFraming",
@@ -2986,7 +2991,8 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
           V("charactersList", "Referenced characters with descriptions.", "Amanda (a curious girl)"),
           V("settingsList", "Referenced places/objects.", "the bedroom (a cozy attic room)"),
           V("setViewPlaces", "The page's places whose sheets are drawn from their layout.", "Grandma's Living Room"),
-          V("setViewWords", "Which way the camera faces in them, as the page plan chose.", "its right wall (the TURNED RIGHT cell)"),
+          V("setViewWords", "Which part of them the camera shows, as the page plan chose.", "the right part of its main view, nearer (the CLOSER, RIGHT cell)"),
+          V("setLayout", "The layout at the end of the places' descriptions: what stands where, left to right, from the main view.", "the green armchair with the wicker basket beside it, a side table with a lamp, the tall window, the door to the hall."),
           V(
             "heightsList",
             "Relative sizes of the characters on this page.",
@@ -3062,6 +3068,7 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
           hasCharacters: true,
           hasSettings: false,
           hasSetView: false,
+          hasSetLayout: false,
           hasHeights: true,
           hasDescribed: false,
           hasEmbedded: false,

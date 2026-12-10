@@ -1088,9 +1088,9 @@ export interface StoryAnalysis {
 export type SpreadKind = "single" | "spread";
 
 /**
- * Which way the camera faces inside a place, as its reference sheet draws it:
- * the back wall (or far side) straight on, the left or right wall, or from above.
- * The front wall, behind the camera on the main view, is never drawn: no page faces it.
+ * Which part of a place the camera shows, as its reference sheet draws it: the
+ * whole place from its main view, the left or right part of that view nearer,
+ * or the whole place from above. Every view looks the way the main view does.
  */
 export const SET_VIEWS = ["main", "left", "right", "above"] as const;
 export type SetView = (typeof SET_VIEWS)[number];
@@ -1145,7 +1145,7 @@ export interface ScreenplaySpread {
    * a detail to find). Planning only: the brief already carries it.
    */
   adds?: string;
-  /** Which way the camera faces inside the page's place, as its reference sheet draws it. */
+  /** Which part of the page's place the camera shows, as its reference sheet draws it. */
   view?: SetView;
   /** What the book's side story does in this picture; absent where it does not show. */
   sideStep?: string;

@@ -224,11 +224,18 @@ const SHOT_ANGLE_WORDS: Record<ShotAngle, string> = {
 };
 
 const SET_VIEW_WORDS: Record<SetView, string> = {
-  main: "its back wall, straight on (the MAIN VIEW cell)",
-  left: "its left wall (the TURNED LEFT cell)",
-  right: "its right wall (the TURNED RIGHT cell)",
-  above: "down on the whole place from above (the FROM ABOVE cell)",
+  main: "the whole place from its main view (the MAIN VIEW cell)",
+  left: "the left part of its main view, nearer (the CLOSER, LEFT cell)",
+  right: "the right part of its main view, nearer (the CLOSER, RIGHT cell)",
+  above: "the whole place from above (the FROM ABOVE cell)",
 };
+
+/** The layout at the end of a place's description ("Layout: …"), or "" when it has none. */
+export function placeLayoutText(description: string): string {
+  const at = description.search(/\blayout\s*:/i);
+  if (at < 0) return "";
+  return description.slice(at).replace(/^layout\s*:\s*/i, "").replace(/^from the main view,?\s*(left to right:?)?\s*/i, "").trim();
+}
 
 /** The camera the plan chose for a page, in words for the illustrator. */
 export function cameraLine(shot: PictureShot | undefined): string {
@@ -477,6 +484,7 @@ export function buildIllustrationPrompt(input: BuildIllustrationPromptInput): st
       cameraLine: camera,
       setViewPlaces: setViewNames.join(" and "),
       setViewWords: spread.view ? SET_VIEW_WORDS[spread.view] : "",
+      setLayout: clip(setViewPlaces.map((a) => placeLayoutText(a.description)).filter(Boolean).join(" "), 600),
       sideLook: sideLookText,
       sideStep,
       calmRegions: facts?.calmRegions ?? "",
@@ -525,6 +533,7 @@ export function buildIllustrationPrompt(input: BuildIllustrationPromptInput): st
       hasLayoutNote: Boolean(pageNote) && !bakeTextActive,
       hasCamera: Boolean(camera),
       hasSetView: setViewNames.length > 0,
+      hasSetLayout: setViewNames.length > 0 && setViewPlaces.some((a) => placeLayoutText(a.description)),
       hasSideStep: Boolean(sideStep),
       layoutGeneric: !facts && !pageNote && !bakeTextActive,
       // Keep a calm band for overlay text (full-bleed art), or compose the art
