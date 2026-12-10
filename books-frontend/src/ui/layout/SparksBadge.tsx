@@ -117,7 +117,9 @@ export function SparksBadge(_props: { /** Kept for call sites; the pill now live
   const { t: legalT } = useLegalT();
   const { detected: detectedCountry } = useShipCountry();
   const euRules = useEuConsumerRules(detectedCountry);
-  const buyLabel = legalT("checkout.legal.buyNow");
+  // In-app, this button only opens the payment step; the binding "buy now" is in there.
+  const inAppPayment = useAppConfigStore((st) => st.inAppPayment);
+  const buyLabel = legalT(inAppPayment ? "checkout.legal.continueToPayment" : "checkout.legal.buyNow");
 
   // Each opening starts from the pack the moment calls for (a shortfall's
   // suggestion), bought for yourself.
@@ -454,14 +456,16 @@ export function SparksBadge(_props: { /** Kept for call sites; the pill now live
                   {busy ? <Loader2 className="size-5 animate-spin" /> : asGift ? <Gift className="size-5" /> : <SparkGlyph className="size-5" />}
                   <span ref={ctaLabelRef} className="inline-block">
                     {shownPrice !== null
-                      ? legalT("checkout.legal.buyNowPrice", { price: fmtMoney(shownPrice, currency) })
+                      ? (inAppPayment
+                      ? `${buyLabel} · ${fmtMoney(shownPrice, currency)}`
+                      : legalT("checkout.legal.buyNowPrice", { price: fmtMoney(shownPrice, currency) }))
                       : buyLabel}
                   </span>
                 </Button>
                 {asGift && (
                   <p className="text-center text-xs text-ink-500">You&apos;ll get a claim code to share with them.</p>
                 )}
-                {euRules && <BindingOrderNote button={buyLabel} />}
+                {euRules && !inAppPayment && <BindingOrderNote button={buyLabel} />}
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0 flex-1">
                     {selectedPrice !== null && (

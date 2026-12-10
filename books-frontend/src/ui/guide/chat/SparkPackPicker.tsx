@@ -17,6 +17,7 @@
  * The button carries the statutory order wording (§ 312j(3) BGB,
  * `checkout.legal.buyNow`) and the price; the chosen ticket shows the Sparks.
  */
+import { useAppConfigStore } from "../../../state/appConfigStore";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Loader2, Sparkles } from "lucide-react";
 import { packTotalSparks, type SparkPack } from "../../../core/config/sparks";
@@ -76,7 +77,9 @@ export function SparkPackPicker({
   const { t: legalT } = useLegalT();
   const { detected: detectedCountry } = useShipCountry();
   const euRules = useEuConsumerRules(detectedCountry);
-  const buyLabel = legalT("checkout.legal.buyNow");
+  // In-app, this button only opens the payment step; the binding "buy now" is in there.
+  const inAppPayment = useAppConfigStore((st) => st.inAppPayment);
+  const buyLabel = legalT(inAppPayment ? "checkout.legal.continueToPayment" : "checkout.legal.buyNow");
   const shown = useMemo(() => packsToOffer(packs, needed), [packs, needed]);
   const covers = (pack: SparkPack) => packTotalSparks(pack) >= needed;
   const recommended = useMemo(() => {
@@ -228,7 +231,7 @@ export function SparkPackPicker({
         )}
         {t("packCheckout")}
       </p>
-      {euRules && <BindingOrderNote button={buyLabel} />}
+      {euRules && !inAppPayment && <BindingOrderNote button={buyLabel} />}
       {footer}
     </div>
   );

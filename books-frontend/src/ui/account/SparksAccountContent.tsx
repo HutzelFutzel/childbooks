@@ -240,7 +240,9 @@ function TopUp({ pageEstimate }: { pageEstimate: number }) {
   const { t: legalT } = useLegalT();
   const { detected: detectedCountry } = useShipCountry();
   const euRules = useEuConsumerRules(detectedCountry);
-  const buyLabel = legalT("checkout.legal.buyNow");
+  // In-app, this button only opens the payment step; the binding "buy now" is in there.
+  const inAppPayment = useAppConfigStore((st) => st.inAppPayment);
+  const buyLabel = legalT(inAppPayment ? "checkout.legal.continueToPayment" : "checkout.legal.buyNow");
 
   const packs = sparks.packs.filter((p) => p.active).sort((a, b) => a.sortOrder - b.sortOrder);
   const priceOf = (pack: (typeof packs)[number]) => {
@@ -422,7 +424,9 @@ function TopUp({ pageEstimate }: { pageEstimate: number }) {
               {busy ? <Loader2 className="size-5 animate-spin" /> : asGift ? <Gift className="size-5" /> : <SparkGlyph className="size-5" />}
               <span ref={labelRef} className="inline-block">
                 {shownPrice !== null
-                  ? legalT("checkout.legal.buyNowPrice", { price: fmtMoney(shownPrice, currency) })
+                  ? (inAppPayment
+                      ? `${buyLabel} · ${fmtMoney(shownPrice, currency)}`
+                      : legalT("checkout.legal.buyNowPrice", { price: fmtMoney(shownPrice, currency) }))
                   : buyLabel}
               </span>
             </Button>
@@ -443,7 +447,7 @@ function TopUp({ pageEstimate }: { pageEstimate: number }) {
             </div>
             {euRules && (
               <div className="mt-3">
-                <BindingOrderNote button={buyLabel} />
+                {!inAppPayment && <BindingOrderNote button={buyLabel} />}
               </div>
             )}
           </div>
