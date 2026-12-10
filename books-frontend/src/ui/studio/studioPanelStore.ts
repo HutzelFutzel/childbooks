@@ -5,8 +5,8 @@
 import { create } from "zustand";
 import type { ImageEditSection } from "../design/ImageEditPanel";
 
-/** Docked tools opened from the page toolbar (mutually exclusive). */
-export type StudioToolPanel = "layers" | "setup" | "page";
+/** Docked tools opened from the page toolbar (mutually exclusive). `color` is Edit mode's page color tab. */
+export type StudioToolPanel = "layers" | "setup" | "page" | "color";
 
 type ImageEditCloseGuard = ((proceed: () => void) => boolean) | null;
 

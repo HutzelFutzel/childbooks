@@ -51,6 +51,7 @@ import { useAuthStore } from "../../state/authStore";
 import { Drawer } from "../components/Drawer";
 import { cn } from "../lib/cn";
 import { StudioProvider, useStudio } from "../studio/StudioContext";
+import { rememberPreviewBook } from "../studio/editEntry";
 import { CastView } from "./book/CastView";
 import { PageFocus } from "./book/PageFocus";
 import { PagesView } from "./book/PagesView";
@@ -674,6 +675,8 @@ function ChatShell({
   const center = composer;
 
   const enterFocus = (unitId: string) => {
+    // Edit opens from where the book is now, so it can be seen to stay (ui/studio/editEntry).
+    rememberPreviewBook();
     setFocusUnit(unitId);
     store().setFocus(true);
   };
