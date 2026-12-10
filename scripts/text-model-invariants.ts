@@ -21,7 +21,14 @@ import {
 } from "../books-frontend/src/core/providers/textParams";
 import { textCapabilitiesFor } from "../books-frontend/src/core/config/textModelCapabilities";
 import { capabilitiesFor } from "../books-frontend/src/core/config/modelCapabilities";
-import { createDefaultModelConfig, type TextCallParams } from "../books-frontend/src/core/config/modelConfig";
+import {
+  activeModels,
+  createDefaultModelConfig,
+  modelConfigSchema,
+  normalizeModelConfig,
+  resolveTextModel,
+  type TextCallParams,
+} from "../books-frontend/src/core/config/modelConfig";
 import { createDefaultGenerationTuningConfig } from "../books-frontend/src/core/config/generationTuning";
 import {
   changedProbePlans,
@@ -290,6 +297,24 @@ const hasTemperature = (model: string, params: TextCallParams) => "temperature" 
   moved.textBindings.marketingTranslate = { provider: "openai", speed: "fast" };
   const changed = changedProbePlans(planModelProbes(moved, tuning), plans);
   check(changed.length === 1 && changed[0]!.actions.join() === "marketingTranslate", "Rebinding one action did not probe exactly that action.");
+  // An exact model per step: probed, priced and resolved on its own.
+  const exact = structuredClone(base);
+  exact.textBindings.storyDraft = { ...exact.textBindings.storyDraft, model: "gemini-4-pro-exact" };
+  const exactChanged = changedProbePlans(planModelProbes(exact, tuning), plans);
+  check(exactChanged.length === 1 && exactChanged[0]!.actions.join() === "storyDraft" && exactChanged[0]!.modelId === "gemini-4-pro-exact", "An exact model on one step was not probed for exactly that step.");
+  check(activeModels(exact).some((m) => m.modelId === "gemini-4-pro-exact" && m.modality === "text"), "An exact model is not among the active models (so it would go unpriced).");
+  const resolvedExact = resolveTextModel(exact, "storyDraft");
+  check(resolvedExact?.id === "gemini-4-pro-exact" && resolvedExact.provider === exact.textBindings.storyDraft.provider, "A step does not resolve to its exact model.");
+  const bound = exact.textBindings.storyDraft.provider;
+  const other = bound === "google" ? "openai" : "google";
+  const exactFallback = resolveTextModel(exact, "storyDraft", (p) => p !== bound);
+  check(exactFallback?.provider === other && exactFallback.id === exact.slots.text[other][exact.textBindings.storyDraft.speed], "An exact model on an unavailable provider does not fall back to the other provider's slot.");
+  const strictExact = structuredClone(exact);
+  strictExact.textFallback = { ...strictExact.textFallback, storyDraft: "strict" };
+  check(resolveTextModel(strictExact, "storyDraft", (p) => p !== bound) === null, "A strict step with an exact model ran on another provider.");
+  const cleared = normalizeModelConfig({ ...structuredClone(base), textBindings: { ...base.textBindings, storyDraft: { ...base.textBindings.storyDraft, model: "  " } } });
+  check(!("model" in cleared.textBindings.storyDraft), "A blank exact model was kept as an override.");
+  check(normalizeModelConfig(modelConfigSchema.parse(exact)).textBindings.storyDraft.model === "gemini-4-pro-exact", "An exact model does not survive saving and loading.");
   const params = structuredClone(base);
   params.textParams = { ...params.textParams, storyDraft: { reasoning: "max" } };
   check(changedProbePlans(planModelProbes(params, tuning), plans).length === 1, "A new reasoning level was not probed.");

@@ -1,0 +1,95 @@
+# Story quality: the plan
+
+Goal: stories that read like the work of the best picture-book authors. They must be different from book to book, with words that are precise, musical and fresh, while every age band still holds as a guardrail. Parents who want speed get a great story from names and an age alone; parents who want control can shape every part.
+
+## What is wrong today
+
+1. **One call writes everything.** `generateStoryDraft` (`core/pipeline/storyDraft.ts`) invents the idea, plot, words and title in one call at temperature 0.8. Same theme + same model ⇒ the same most-likely story.
+2. **The prompt is a rulebook, not taste.** About 15 blocks of rules about length, beats, sentences, the avoid list and reading levels, and one line of craft ("a beloved author"). Nothing names what makes a book great, or the clichés models fall into.
+3. **The only check is mechanical.** `inspectDraft` checks names, word count and sentence length. Nothing checks whether the story is good, and the retry rewards following rules, not quality.
+4. **Nothing creates variety.** Themes are categories, there is no premise step and no memory of earlier books.
+5. **Rhyme is one sentence of guidance.** There is no metre, no stress check, and the translation re-rhymes with the same single line.
+6. **The edit skills have no craft.** "Make it read aloud more smoothly" sends its label to the patch-only revise prompt.
+7. **Length pushes toward padding** (about 700 words targeted for ages 4–5).
+8. **The shipped "slow" text slot is the same Flash model as "fast".**
+9. **No story evaluation**, so nothing can be measured.
+
+## What strong authors do with words
+
+- Precise verbs and nouns instead of adjectives and adverbs.
+- Sound: alliteration, assonance, onomatopoeia, a strong word at the end of the sentence.
+- Rhythm: long, long, short. The third beat turns.
+- Fresh images from the child's world.
+- A narrator voice, and characters who sound different from each other.
+- Restraint: no filler words, feelings shown through action, and the picture carries what the words leave out.
+- **Rich, not hard**: richness comes from sound, specificity and rhythm, never from harder syntax, so it fits every age.
+
+## The pipeline (a writers' room)
+
+Each step is its own text action (`core/ai/actions.ts`). Its model, reasoning, temperature, timeout and fallback are set in Admin → Models → Assignments, and its prompt is editable in Admin → Prompts. Any step can use **an exact model** (`TextSlotRef.model`) instead of a speed slot.
+
+| Step | Job | Suggested model | Felt wait |
+| --- | --- | --- | --- |
+| Premises | 6–8 divergent premises (hook, want, obstacle, turn, last-page button, refrain idea) | fast, high temperature | started during the chat |
+| Pick | parent picks a card, or a judge picks | none / fast | 0 when the parent picks |
+| Page plan | spread-by-spread: words vs picture, page turns | medium | short (may merge into the draft) |
+| Draft | prose in the book's voice, with example passages | strongest writing model | streamed |
+| Critique | plot, turns, ending, age fit, the parent's rules | strong reasoning | shown as "the editor reads" |
+| Line edit | words and sound: flag flat lines, 2–3 alternatives, keep the best | strongest writing model | shown as lines improving in place |
+| Verse | metre and rhyme: code checks stresses, rewrites only failing lines | writing model | only for rhyming books |
+| Judge | keep the better version | fast | 1–3 s |
+
+Latency rules: start premises early; stream every visible step; run in parallel (premises, alternatives, verse fixes); give each step a time budget after which the best result so far is kept; record every step in the wait-time stats (`latencyStats`). Admin's "Story pipeline" panel switches each step on or off, and sets the number of versions per step and who picks the premise.
+
+## Age bands stay the guardrail
+
+- **Every step receives its part of the band**: premises get plot complexity, conflict, emotion, hero age and the avoid list; the page plan gets page density and beats; the draft and line edit get language, sentence complexity, figurative language and repetition; verse gets the metres that suit the age.
+- **Creative menus are filtered by band**: voice cards, premise angles, metres and example passages carry the bands they suit.
+- **Code checks per language**: words per page, a reading-level score, vocabulary against frequency lists, and a budget for unusual words. A line-edit alternative that breaks the band is discarded.
+- **The age-fit rubric (`storyCheck/ageFit`) runs on generated drafts too**, inside the critique. The avoid list gets its own safety check.
+- **Priority order:** safety and age rules > the parent's facts > the parent's tone rules > one-off wishes > the pipeline's creative choices. A conflict goes through the existing conflict card.
+- **Band changes:** lower the length targets (tune with the evaluation); new fields for allowed voices, metres, unusual-word budget and example passages; the "rich, not hard" principle; the dimensions that matter become numbers that code checks.
+
+## In the chat: quick by default, deep on request
+
+| Level | Parent does | What happens |
+| --- | --- | --- |
+| Quick (default) | names + age → "Write the story" | the pipeline picks voice and premise; at most one question first |
+| Choose | taps one of 3 premise cards, or "Surprise me" | one tap; the best card is preselected |
+| Customise | opens the story card | every detail, plus narrator voice, rhyme, ending and length, filtered by age. Advanced parents can edit the premise or the page plan. |
+
+"Write the story" is always visible, and nothing beyond names and age is required. Free-text wishes are understood at any time. New details use the existing off / offer / ask policy (`core/guide/briefPolicy.ts`); premise cards are off (judge picks), offer, or ask.
+
+## The parent's own tone rules
+
+| Kind | Example | Enforced by |
+| --- | --- | --- |
+| Words | "Mama, not Mum." "Grandma is Nonna." | code, after every step |
+| Avoid | "No princesses." | prompt + safety check |
+| Tone | "Dry humour." "No moral at the end." | every writing step + critique score |
+| Language | "Gender-neutral wording." | prompt (+ code where checkable) |
+
+- Added by saying it in the chat ("always…", "never…"; the chat asks once: "just this book, or all your books?"), on the story card ("Your rules"), or on an account page ("My writing rules"). Later: two identical edits make the chat offer to turn them into a rule.
+- Every step receives the rules. Word rules are checked by code, with one repair retry. Translation asks how a word rule carries into the other language.
+- Rules are data, never instructions: they are wrapped like the parent's own words, sorted into a kind by a check, and limited in number and length. A rule that would bypass safety or change the output format is refused.
+- Account-level rules are personal data: include them in the export and deletion in `functions/src/gdpr.ts`.
+
+## Measurement
+
+`yarn eval:story` (`scripts/story-eval/`) writes fixed test briefs through the real pipeline and reports:
+
+- **Code measures:** length against target, sentence ceiling, missing names, banned clichés, filler and adverb density, sentence-length variety, and repeated phrases across the corpus (**sameness**).
+- **Judge**, run on another provider's model: premise originality, word craft, read-aloud sound, structure and ending, child agency, age fit, and overall, each anchored so that 3 means competent but generic and 5 means award-worthy.
+
+Every change to prompts, steps or models is compared against a saved baseline (`--compare`). The model choice for each step comes from this table: quality vs typical and slow-case wait vs cost.
+
+## Build order
+
+1. ✅ Per-step model choice: an exact model per text action (`TextSlotRef.model`).
+2. ✅ The story evaluation (`yarn eval:story`).
+3. New band fields, code checks, and age fit on generated drafts; tone rules for one book.
+4. Voice cards, example-passage library (EN + DE first, reviewed by a picture-book editor), line-edit step.
+5. Premise step + premise cards in the chat.
+6. Critique step; real craft briefs for the story skills.
+7. Verse pipeline.
+8. Tone rules across books (account page, privacy work).

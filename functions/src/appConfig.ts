@@ -1028,7 +1028,8 @@ export async function saveModelSetup(input: {
   }
 
   for (const [action, binding] of Object.entries(config.textBindings)) {
-    if (!config.slots.text[binding.provider]?.[binding.speed]?.trim()) {
+    // An exact model is priced and checked live through activeModels above.
+    if (!binding.model?.trim() && !config.slots.text[binding.provider]?.[binding.speed]?.trim()) {
       throw new Error(`${action} points to an empty text model slot.`);
     }
   }

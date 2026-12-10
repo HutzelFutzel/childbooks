@@ -136,6 +136,21 @@ export interface ModelSlots {
 export interface TextSlotRef {
   provider: ProviderId;
   speed: TextSpeed;
+  /**
+   * An exact model id on `provider` that this step uses instead of the slot's.
+   * Lets each step of a multi-step pipeline (the story's premise, draft, line
+   * edit…) run on its own model without a speed slot per model. The slot stays
+   * the fallback: when `provider` is unavailable and the step is not strict,
+   * the other provider's model at `speed` answers, as for any binding.
+   */
+  model?: string;
+}
+
+/** The concrete model a text binding names on its own provider ("" when its slot is empty). */
+export function textBindingModel(cfg: Pick<ModelConfig, "slots">, ref: TextSlotRef): string {
+  const exact = ref.model?.trim();
+  if (exact) return exact;
+  return cfg.slots.text[ref.provider]?.[ref.speed] ?? "";
 }
 export interface ImageSlotRef {
   provider: ProviderId;
@@ -510,6 +525,9 @@ export function resolveTextModel(
   const ordered: ProviderId[] = strict
     ? [ref.provider]
     : [ref.provider, ...ALL_PROVIDERS.filter((p) => p !== ref.provider)];
+  // An exact model on the bound provider comes first.
+  const exact = ref.model?.trim();
+  if (exact && ok(ref.provider)) return { provider: ref.provider, id: exact, params };
   // First pass: honor the bound speed across providers.
   for (const p of ordered) {
     if (ok(p) && slotFilled(cfg.slots.text[p]?.[ref.speed])) {
@@ -632,7 +650,7 @@ export function activeModels(cfg: ModelConfig): ConfiguredModelRef[] {
     out.push({ provider, modelId: id, modality });
   };
   for (const binding of Object.values(cfg.textBindings)) {
-    add(binding.provider, cfg.slots.text[binding.provider][binding.speed], "text");
+    add(binding.provider, textBindingModel(cfg, binding), "text");
   }
   for (const tiers of Object.values(cfg.imageBindings)) {
     const binding = tiers[CUSTOMER_IMAGE_TIER];
@@ -677,6 +695,16 @@ function coerceImageTierBindings(raw: unknown, fallback: ImageTierBindings): Ima
 }
 
 /** Merge a stored (possibly partial / older) config onto current defaults. */
+/** Drop a blank exact model, so a cleared choice is stored as no override at all. */
+function normalizeTextBindings(bindings: Record<TextActionId, TextSlotRef>): Record<TextActionId, TextSlotRef> {
+  const out = {} as Record<TextActionId, TextSlotRef>;
+  for (const [action, ref] of Object.entries(bindings) as [TextActionId, TextSlotRef][]) {
+    const model = typeof ref.model === "string" ? ref.model.trim() : "";
+    out[action] = model ? { provider: ref.provider, speed: ref.speed, model } : { provider: ref.provider, speed: ref.speed };
+  }
+  return out;
+}
+
 export function normalizeModelConfig(input: unknown): ModelConfig {
   const def = createDefaultModelConfig();
   const stored = (input ?? {}) as Partial<ModelConfig> & {
@@ -708,7 +736,7 @@ export function normalizeModelConfig(input: unknown): ModelConfig {
   return {
     version: 1,
     slots: { text, image, decision },
-    textBindings: { ...def.textBindings, ...stored.textBindings },
+    textBindings: normalizeTextBindings({ ...def.textBindings, ...stored.textBindings }),
     decisionBindings,
     decisionParams: normalizeDecisionParamsMap(stored.decisionParams),
     imageBindings,
@@ -769,7 +797,11 @@ const perProviderDecision = z.object({
 const recordOf = <V extends z.ZodTypeAny>(value: V) =>
   z.object({ openai: value, google: value });
 
-const textSlotRefSchema = z.object({ provider: providerEnum, speed: textSpeedEnum });
+const textSlotRefSchema = z.object({
+  provider: providerEnum,
+  speed: textSpeedEnum,
+  model: z.string().trim().max(120).optional(),
+});
 const imageSlotRefSchema = z.object({ provider: providerEnum, speed: imageSpeedEnum });
 const imageTierBindingsSchema = z.object({
   quick: imageSlotRefSchema,
