@@ -513,6 +513,9 @@ const ROUTE_RULES: RouteRule[] = [
   { test: /^\/admin\/readiness$/, gate: capability("dangerous") },
   { test: /^\/admin\/print\/webhooks(\/|$)/, gate: capability("dangerous") },
   { test: /^\/admin\/print\/sync$/, gate: capability("dangerous") },
+  // Develop only (the routes don't exist outside the emulator): overwrites local
+  // settings with production's.
+  { test: /^\/admin\/dev\/prod-sync(\/|$)/, gate: capability("dangerous") },
 
   // GDPR: looking a user up is low-risk (needed just to navigate the tab);
   // export + erase are irreversible/highly sensitive → "dangerous".

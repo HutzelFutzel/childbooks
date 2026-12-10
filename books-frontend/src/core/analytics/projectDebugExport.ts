@@ -393,6 +393,8 @@ export const DATA_STORE_COVERAGE: Record<string, StoreCoverage> = {
   "kv:guide:": { section: "transcript" },
   "kv:settings": { skip: "User-level app settings, not about one book." },
   invoices: { skip: "Invoices and credit notes belong to a payment (Admin → Invoices), not to a book's state." },
+  membershipInvoices: { skip: "Membership invoices belong to a subscription payment, not to a book's state." },
+  "users/{uid}/membershipInvoices": { skip: "The member's own copy of their membership invoices; account billing, not a book's state." },
   legalTexts: { skip: "The shop's hosted legal texts (Admin → Legal), the same for every book." },
   versions: { skip: "Published versions of a hosted legal text (`legalTexts/{id}/versions`), not about one book." },
   contractDeclarations: { skip: "Cancellation and withdrawal declarations belong to a buyer and a contract, not to a book's state." },

@@ -111,6 +111,12 @@ jobs:
       - name: Check secret invariants
         run: yarn check:secrets
 
+      # Develop's "Pull from production": personal and financial data can't be
+      # pulled, live Stripe ids never reach develop, production is only read
+      # (GETs), and the routes only exist and write against the local emulator.
+      - name: Check dev sync invariants
+        run: yarn check:dev-sync
+
       # What typechecking can't see in the Chat studio: the settings document's
       # defaults and normalization, the engine, the interpreter's contract and the
       # rest of the guide's offline checks.
