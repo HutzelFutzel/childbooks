@@ -33,6 +33,7 @@ import { Tag, X } from "lucide-react";
 import { checkCouponCode, type CouponCheck } from "../../platform/coupons";
 import { useAuthStore } from "../../state/authStore";
 import { Button } from "../components/Button";
+import { useCheckoutT } from "../i18n/checkoutT";
 
 export function CouponField({
   itemType,
@@ -67,6 +68,7 @@ export function CouponField({
   onDiscount?: (amount: number) => void;
   className?: string;
 }) {
+  const t = useCheckoutT("coupon");
   const accessLevel = useAuthStore((s) => s.accessLevel);
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
@@ -157,8 +159,9 @@ export function CouponField({
         <div className="min-w-0 flex-1">
           <span className="font-semibold">{verdict.summary}</span>
           <span className="block text-success-700/80">
-            {money(verdict.discountAmount, currency)} off
-            {verdict.code ? ` with ${verdict.code}` : ""} — applied when you pay.
+            {verdict.code
+              ? t("offWithAtPay", { amount: money(verdict.discountAmount, currency), code: verdict.code })
+              : t("offAtPay", { amount: money(verdict.discountAmount, currency) })}
           </span>
           {verdict.notes.length > 0 && (
             <ul className="mt-0.5 space-y-0.5 text-success-700/70">
@@ -171,7 +174,7 @@ export function CouponField({
         <button
           type="button"
           onClick={clear}
-          aria-label="Remove code"
+          aria-label={t("remove")}
           className="rounded p-0.5 text-success-700/70 transition hover:bg-success-100 hover:text-success-900"
         >
           <X className="size-3.5" />
@@ -187,7 +190,7 @@ export function CouponField({
         onClick={() => setOpen(true)}
         className={`text-xs font-medium text-ink-500 underline decoration-ink-300 underline-offset-2 transition hover:text-ink-700 ${className}`}
       >
-        Have a code?
+        {t("haveCode")}
       </button>
     );
   }
@@ -204,10 +207,10 @@ export function CouponField({
               void submit();
             }
           }}
-          placeholder="Discount code"
+          placeholder={t("placeholder")}
           autoComplete="off"
           spellCheck={false}
-          aria-label="Discount code"
+          aria-label={t("placeholder")}
           maxLength={40}
           className="h-11 min-w-0 flex-1 rounded-xl2 bg-white px-3 font-mono text-sm uppercase tracking-wide text-ink-800 ring-1 ring-inset ring-ink-200 transition focus:outline-none focus:ring-2 focus:ring-brand-400"
         />
@@ -217,7 +220,7 @@ export function CouponField({
           disabled={!input.trim()}
           variant="dark" loading={checking}
         >
-          Apply
+          {t("apply")}
         </Button>
       </div>
       {verdict && !verdict.ok && (

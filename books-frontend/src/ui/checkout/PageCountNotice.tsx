@@ -2,14 +2,14 @@
 
 import { FilePlus2, Info, TriangleAlert } from "lucide-react";
 import type { PageTemplate } from "../../core/book/pageTemplates";
-import {
-  pageCountCopy,
-  type PageCountAlternative,
-  type PageCountPlan,
-} from "../../core/print/pageCountPlan";
+import { bindingNoun } from "../../core/fulfillment";
+import { BINDINGS } from "../../core/fulfillment/types";
+import type { PageCountAlternative, PageCountPlan } from "../../core/print/pageCountPlan";
+import { useCheckoutT, type CheckoutKey, type CheckoutT } from "../i18n/checkoutT";
 import { Button } from "../components/Button";
 import { InfoHint } from "../components/InfoHint";
 import { cn } from "../lib/cn";
+import { bindingText } from "./FormatPicker";
 
 /**
  * The page arithmetic, said once and plainly: "18 story pages + 2 blank = 20
@@ -54,8 +54,10 @@ export function PageCountNotice({
   onEditInStudio?: () => void;
   className?: string;
 }) {
+  const t = useCheckoutT("pageCount");
+  const tb = useCheckoutT("binding");
   if (plan.status === "exact") return null;
-  const { headline, detail } = pageCountCopy(plan, binding);
+  const { headline, detail } = pageCountText(t, plan, localBinding(tb, binding));
   const tooLong = plan.status === "too-long";
   const heavy = plan.status === "padded-heavy";
   const tone = tooLong
@@ -83,24 +85,24 @@ export function PageCountNotice({
         </p>
         {tooLong && !alternative && (
           <p className="text-xs leading-relaxed">
-            No binding at this size holds a book this long. Remove some pages, or split it into two books.
+            {t("noBinding")}
           </p>
         )}
         {alternative && (
           <div className="flex flex-wrap items-center gap-2 pt-0.5">
             <Button size="sm" variant="secondary" onClick={() => onSwitch(alternative.sku)}>
-              Switch to {alternative.label}
+              {t("switchTo", { binding: localBinding(tb, alternative.label) })}
             </Button>
             <span className="text-xs">
               {alternative.plan.blank === 0
-                ? "No blank pages"
-                : `${alternative.plan.printed} pages · ${alternative.plan.blank} blank`}
+                ? t("altNoBlank")
+                : t("altSummary", { printed: alternative.plan.printed, blank: alternative.plan.blank })}
             </span>
           </div>
         )}
         {canUseSpare && (
           <div className="space-y-1.5 pt-1">
-            <p className="text-xs font-medium">Or fill a blank page:</p>
+            <p className="text-xs font-medium">{t("fillBlank")}</p>
             <div className="flex flex-wrap gap-1.5">
               {spareTemplates.map((template) => (
                 <button
@@ -110,7 +112,9 @@ export function PageCountNotice({
                   className="inline-flex min-h-8 items-center gap-1.5 rounded-md bg-white px-2 text-xs font-medium text-ink-700 shadow-sm ring-1 ring-inset ring-ink-200 transition hover:bg-ink-50"
                 >
                   <FilePlus2 className="size-3.5" />
-                  {template.label}
+                  {t.has(`template.${template.id}`)
+                    ? t(`template.${template.id}` as CheckoutKey<"pageCount">)
+                    : template.label}
                 </button>
               ))}
             </div>
@@ -118,10 +122,10 @@ export function PageCountNotice({
               <button
                 type="button"
                 onClick={onEditInStudio}
-                title="A dedication or “this book belongs to” page goes at the front, which is done in the studio."
+                title={t("dedicationHint")}
                 className="text-xs font-semibold underline underline-offset-2 hover:no-underline"
               >
-                Add a dedication page in the studio
+                {t("dedicationLink")}
               </button>
             )}
           </div>
@@ -129,4 +133,39 @@ export function PageCountNotice({
       </div>
     </div>
   );
+}
+
+/**
+ * The binding noun the caller passed (core's English, from `bindingNoun`) in
+ * the reader's language; anything unrecognised is shown as given.
+ */
+function localBinding(tb: CheckoutT<"binding">, noun: string): string {
+  const id = BINDINGS.find((b) => bindingNoun(b) === noun);
+  return id ? bindingText(tb, id, "noun") : noun;
+}
+
+/** `pageCountCopy` (core/print/pageCountPlan), worded from the catalogue. */
+function pageCountText(
+  t: CheckoutT<"pageCount">,
+  plan: PageCountPlan,
+  binding: string,
+): { headline: string; detail: string } {
+  const { story, printed, blank, limits } = plan;
+  if (plan.status === "too-long") {
+    return {
+      headline: t("tooLong", { count: story, binding }),
+      detail: t("tooLongDetail", { binding, max: limits.max }),
+    };
+  }
+  if (blank === 0) return { headline: t("noBlank", { count: printed }), detail: "" };
+  const why =
+    plan.reason === "minimum"
+      ? t("whyMinimum", { binding, min: limits.min })
+      : limits.step >= 4
+        ? t("whySheets", { binding, step: limits.step })
+        : t("whyEven", { binding });
+  return {
+    headline: t("padded", { story, blank, printed }),
+    detail: `${why} ${t("blankAdded", { blank, printed })}`,
+  };
 }

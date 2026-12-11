@@ -13,6 +13,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { DigitalQuoteView } from "../../core/billing/printQuote";
 import { fetchPackQuote } from "../../platform/payments";
+import { checkoutT } from "../i18n/checkoutT";
 import { QuoteCouponField } from "./QuoteCouponField";
 
 export function PackCouponBox({
@@ -63,7 +64,7 @@ export function PackCouponBox({
       onQuoteRef.current(applied);
     } catch (err) {
       if (mine !== seq.current) return;
-      setMessage(err instanceof Error ? err.message : "We couldn't check that code.");
+      setMessage(err instanceof Error ? err.message : checkoutT("coupon")("checkFailed"));
       onQuoteRef.current(null);
     } finally {
       if (mine === seq.current) setPending(false);

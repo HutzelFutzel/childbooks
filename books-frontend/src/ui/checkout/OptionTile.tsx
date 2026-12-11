@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { BookOpen, Check, Images, Maximize2 } from "lucide-react";
 import type { CatalogPhoto } from "../../core/config/catalogMedia";
 import { InfoHint } from "../components/InfoHint";
+import { useCheckoutT } from "../i18n/checkoutT";
 import { cn } from "../lib/cn";
 import { spring, springSoft } from "../lib/motion";
 import { EASE_OUT } from "./CheckoutKit";
@@ -244,6 +245,8 @@ export function OptionTile({
   note,
   descriptionAs = "text",
 }: OptionTileProps) {
+  const t = useCheckoutT("media");
+  const tv = useCheckoutT("variant");
   const chip = layout === "chip";
   const hinted = descriptionAs === "hint" && Boolean(description) && !chip;
   const photo = photos[0];
@@ -322,9 +325,7 @@ export function OptionTile({
               <button
                 type="button"
                 onClick={onOpenPhotos}
-                aria-label={
-                  photos.length > 1 ? `View ${photos.length} photos of ${label}` : `View photo of ${label}`
-                }
+                aria-label={t("viewPhotos", { count: photos.length, label })}
                 className={cn(
                   "absolute bottom-1.5 right-1.5 z-[6] inline-flex items-center gap-1 rounded-full bg-white/90 text-xs font-semibold text-ink-700 shadow-sm ring-1 ring-ink-900/10 backdrop-blur transition",
                   "hover:bg-white hover:text-ink-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400",
@@ -369,7 +370,7 @@ export function OptionTile({
         )}
         {blocked && (
           <span className="text-xs leading-snug text-ink-500">
-            {disabledReason ?? "Not available with the current selection"}
+            {disabledReason ?? tv("unavailable")}
           </span>
         )}
         {note}
@@ -409,6 +410,7 @@ export function OptionDetail({
   kind?: SwatchKind;
   onOpenPhotos?: () => void;
 }) {
+  const t = useCheckoutT("media");
   return (
     <div className="relative min-h-[4.25rem] overflow-hidden rounded-2xl bg-ink-50/80 ring-1 ring-inset ring-ink-100">
       <AnimatePresence mode="popLayout" initial={false}>
@@ -424,7 +426,7 @@ export function OptionDetail({
             <button
               type="button"
               onClick={onOpenPhotos}
-              aria-label={`View photos of ${label}`}
+              aria-label={t("viewPhotosOf", { label })}
               className="group/tile relative size-14 shrink-0 overflow-hidden rounded-xl bg-ink-100"
             >
               <OptionVisual photo={photos[0]} swatch={swatch} kind={kind} label={label} />
@@ -445,7 +447,7 @@ export function OptionDetail({
               className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white px-2.5 py-1 text-xs font-medium text-ink-600 shadow-sm ring-1 ring-ink-200 transition hover:text-ink-900 hover:ring-ink-300"
             >
               <Images className="size-3" />
-              {photos.length > 1 ? `${photos.length} photos` : "Photo"}
+              {t("photoCount", { count: photos.length })}
             </button>
           )}
         </motion.div>

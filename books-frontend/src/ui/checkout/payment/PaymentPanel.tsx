@@ -37,6 +37,7 @@ import type {
 import { inPlaceOrder, trackPaymentStep, type InAppPayment } from "../../../platform/payments";
 import { useCheckoutUiStore } from "../../../state/checkoutUiStore";
 import { Button } from "../../components/Button";
+import { useCheckoutT } from "../../i18n/checkoutT";
 import { useLegalT } from "../../i18n/legalT";
 import { cn } from "../../lib/cn";
 import { gsap, prefersReducedMotion, useGSAP } from "../../lib/gsap";
@@ -88,9 +89,11 @@ export function PaymentPanel(props: PaymentPanelProps) {
   );
 }
 
-function PaymentForm({ payment, deliveryAddress, legalNote, onBack, backLabel = "Back", className }: PaymentPanelProps) {
+function PaymentForm({ payment, deliveryAddress, legalNote, onBack, backLabel: backLabelProp, className }: PaymentPanelProps) {
   const state = useCheckoutElements();
   const { t } = useLegalT();
+  const tp = useCheckoutT("payment");
+  const backLabel = backLabelProp ?? tp("back");
   const root = useRef<HTMLDivElement>(null);
   const [walletsShown, setWalletsShown] = useState(false);
   const [sameAsDelivery, setSameAsDelivery] = useState(Boolean(deliveryAddress));
@@ -179,11 +182,11 @@ function PaymentForm({ payment, deliveryAddress, legalNote, onBack, backLabel = 
           e.code === "paymentFailed" ? "declined" : "formError",
           e.code === "paymentFailed" ? { declineCode: e.paymentFailed.declineCode } : { code: e.code },
         );
-        setError(result.error.message || "The payment didn't go through. Nothing was charged.");
+        setError(result.error.message || tp("failed"));
         setPaying(false);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "The payment didn't go through. Nothing was charged.");
+      setError(err instanceof Error ? err.message : tp("failed"));
       setPaying(false);
     }
   }
@@ -191,8 +194,8 @@ function PaymentForm({ payment, deliveryAddress, legalNote, onBack, backLabel = 
   if (state.type === "error") {
     return (
       <div className={cn("rounded-2xl bg-danger-50 p-4 text-sm text-danger-800", className)} role="alert">
-        <p className="font-medium">The payment form couldn't load.</p>
-        <p className="mt-1">{state.error.message} Nothing has been charged. Please try again in a moment.</p>
+        <p className="font-medium">{tp("loadFailedTitle")}</p>
+        <p className="mt-1">{tp("loadFailedBody", { error: state.error.message })}</p>
         {onBack ? (
           <Button variant="secondary" size="sm" className="mt-3" onClick={onBack}>
             {backLabel}
@@ -215,7 +218,7 @@ function PaymentForm({ payment, deliveryAddress, legalNote, onBack, backLabel = 
         {walletsShown ? (
           <div className="mt-5 flex items-center gap-3 text-xs text-ink-500" aria-hidden>
             <span className="h-px flex-1 bg-paper-400" />
-            or pay another way
+            {tp("orPayAnother")}
             <span className="h-px flex-1 bg-paper-400" />
           </div>
         ) : null}
@@ -241,7 +244,7 @@ function PaymentForm({ payment, deliveryAddress, legalNote, onBack, backLabel = 
                 checked={sameAsDelivery}
                 onChange={(e) => setSameAsDelivery(e.target.checked)}
               />
-              Billing address is the same as delivery
+              {tp("sameAsDelivery")}
             </label>
           ) : null}
           {showBillingFields ? <BillingAddressElement /> : null}
@@ -278,7 +281,7 @@ function PaymentForm({ payment, deliveryAddress, legalNote, onBack, backLabel = 
           {button}
         </Button>
         <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-ink-600">
-          <span>Encrypted and processed by Stripe. Card details never reach our servers.</span>
+          <span>{tp("encrypted")}</span>
           {onBack ? (
             <Button variant="ghost" size="xs" onClick={onBack} disabled={paying}>
               {backLabel}

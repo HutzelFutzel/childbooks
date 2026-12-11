@@ -14,12 +14,14 @@ import { MailCheck, UserRound } from "lucide-react";
 import { authErrorMessage, useAuthStore } from "../../state/authStore";
 import { Button } from "../components/Button";
 import { notify } from "../lib/notify";
+import { useCheckoutT } from "../i18n/checkoutT";
 
 export function AccountGate({ access }: { access: "guest" | "unverified" }) {
   const email = useAuthStore((s) => s.user?.email ?? "");
   const openAuthDialog = useAuthStore((s) => s.openAuthDialog);
   const resendVerification = useAuthStore((s) => s.resendVerification);
   const refreshUser = useAuthStore((s) => s.refreshUser);
+  const t = useCheckoutT("account");
   const [resending, setResending] = useState(false);
   const [checking, setChecking] = useState(false);
 
@@ -42,7 +44,7 @@ export function AccountGate({ access }: { access: "guest" | "unverified" }) {
     setResending(true);
     try {
       await resendVerification();
-      notify.success("Verification email sent", "Check your inbox (and spam folder).");
+      notify.success(t("sentTitle"), t("sentBody"));
     } catch (err) {
       notify.error(authErrorMessage(err));
     } finally {
@@ -55,7 +57,7 @@ export function AccountGate({ access }: { access: "guest" | "unverified" }) {
     try {
       await refreshUser();
       if (useAuthStore.getState().accessLevel !== "full") {
-        notify.info("Not verified yet", "Open the link in the email we sent, then try again.");
+        notify.info(t("notYetTitle"), t("notYetBody"));
       }
     } finally {
       setChecking(false);
@@ -71,27 +73,27 @@ export function AccountGate({ access }: { access: "guest" | "unverified" }) {
       </span>
       <div className="flex flex-col gap-1.5">
         <h2 className="font-display text-lg font-semibold tracking-tight text-ink-900">
-          {guest ? "Create a free account to order" : "Verify your email to order"}
+          {guest ? t("guestTitle") : t("unverifiedTitle")}
         </h2>
         <p className="text-sm leading-relaxed text-ink-600 text-pretty">
           {guest
-            ? "Your book is saved to your account, so you can order it, track it and reorder it later. It only takes a moment."
+            ? t("guestBody")
             : email
-              ? `We sent a link to ${email}. Open it, and your order form appears right here.`
-              : "Open the link in the email we sent you, and your order form appears right here."}
+              ? t("unverifiedBodyEmail", { email })
+              : t("unverifiedBody")}
         </p>
       </div>
       {guest ? (
-        <Button onClick={() => openAuthDialog("Create a free account to order your book.", { mode: "signup" })}>
-          Create a free account
+        <Button onClick={() => openAuthDialog(t("authPrompt"), { mode: "signup" })}>
+          {t("createAccount")}
         </Button>
       ) : (
         <div className="flex flex-wrap items-center justify-center gap-2">
           <Button onClick={() => void check()} loading={checking}>
-            I've verified it
+            {t("verified")}
           </Button>
           <Button variant="secondary" onClick={() => void resend()} loading={resending}>
-            Send the link again
+            {t("resend")}
           </Button>
         </div>
       )}
