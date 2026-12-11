@@ -15,7 +15,8 @@ import type { AgeBandStoryCraft } from "../config/storyCraftCatalog";
 import { ageBandLabel } from "../config/storyCraftCatalog";
 import { optionGuidance, optionsGuidance, resolveStoryCraft, type StoryCraftConfig } from "../config/storyCraft";
 import { getBookLanguage } from "../config/bookLanguages";
-import { castHasDetails, castPromptLines, heroesLine } from "../story/brief";
+import { castHasDetails, castPromptLines, heroesLine, namedCast, namedHeroes } from "../story/brief";
+import { rareWordsOverBudget, type CommonWords } from "../story/wordLevel";
 import { sourceTextForPrompt } from "../story/sourceText";
 import { examplePassagesBlock, type ExamplePassage } from "../story/examplePassages";
 import { detailPromptLines, houseRulesBlock, type StoryDetailId } from "../guide/storyDetails";
@@ -560,11 +561,20 @@ export function buildStoryLineEditPrompt(
   brief: StoryBrief,
   story: string,
   ctx?: PromptContext | null,
+  extra?: { commonWords?: CommonWords | null },
 ): { system: string; user: string } {
   const draft = buildStoryDraftPrompt(config, brief, ctx);
   const overlays = resolveAudienceOverlays(config.ageRangeId, config.readingModeId, ctx);
   const houseRules = houseRulesFor(brief);
   const stockPhrases = stockPhrasesFor(config.contentLocale).join("; ");
+  const hardWords = extra?.commonWords
+    ? rareWordsOverBudget(story, {
+        common: extra.commonWords,
+        locale: config.contentLocale,
+        ageRangeId: config.ageRangeId,
+        names: [...namedHeroes(brief), ...namedCast(brief).map((c) => c.name)],
+      }).words
+    : [];
   return renderTextPrompt(resolvePromptsConfig(ctx), "storyLineEdit/draft", {
     vars: {
       age: draft.profile.label,
@@ -574,10 +584,11 @@ export function buildStoryLineEditPrompt(
       maxSentenceWords: String(draft.craft.structure.maxSentenceWords || "the age group's"),
       maxChanges: String(LINE_EDIT_MAX_CHANGES),
       houseRules,
+      hardWords: hardWords.join(", "),
       briefDetails: draft.user,
       story,
     },
-    flags: { hasRules: Boolean(houseRules), hasDetails: true, hasVerse: wantsVerse(brief) },
+    flags: { hasRules: Boolean(houseRules), hasDetails: true, hasVerse: wantsVerse(brief), hasHardWords: hardWords.length > 0 },
   });
 }
 

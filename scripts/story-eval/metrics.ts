@@ -13,9 +13,10 @@
  * - Sameness: how much of one story's wording reappears in another written
  *   for the same brief, and phrases that recur across different briefs.
  */
+import { rareWordBudget, rareWords, type CommonWords } from "../../books-frontend/src/core/story/wordLevel";
 import { inspectDraft, splitSentences } from "../../books-frontend/src/core/pipeline/storyValidate";
 import { storyTargetWords } from "../../books-frontend/src/core/story/storyLength";
-import { wordCount } from "../../books-frontend/src/core/story/brief";
+import { namedCast, namedHeroes, wordCount } from "../../books-frontend/src/core/story/brief";
 import type { StoryStructureRules } from "../../books-frontend/src/core/config/storyCraftCatalog";
 import type { BookConfig, StoryBrief } from "../../books-frontend/src/core/types";
 import { houseRuleMisses, lintWordCraft, parseHouseRules } from "../../books-frontend/src/core/story/wordCraft";
@@ -83,6 +84,8 @@ export interface StoryMetrics {
   lyAdverbsPer100: number | null;
   moralEnding: boolean;
   vocabularyVariety: number;
+  /** Words missing from the language's common-word list (`core/story/wordLevel.ts`); null without a list. */
+  rareWords: { found: number; budget: number | null; per100: number; words: string[] } | null;
 }
 
 export function measureStory(input: {
@@ -91,8 +94,9 @@ export function measureStory(input: {
   config: BookConfig;
   structure: StoryStructureRules;
   expect: StoryExpectations;
+  common?: CommonWords | null;
 }): StoryMetrics {
-  const { story, brief, config, structure, expect } = input;
+  const { story, brief, config, structure, expect, common } = input;
   const lang = langOf(config.contentLocale);
   const words = tokens(story);
   const n = Math.max(1, words.length);
@@ -132,6 +136,18 @@ export function measureStory(input: {
     lyAdverbsPer100: ly === null ? null : (ly / n) * 100,
     moralEnding: craft.moralEnding,
     vocabularyVariety: mattr(words),
+    rareWords: common ? rareWordMetric(story, brief, config, common) : null,
+  };
+}
+
+function rareWordMetric(story: string, brief: StoryBrief, config: BookConfig, common: CommonWords): StoryMetrics["rareWords"] {
+  const names = [...namedHeroes(brief), ...namedCast(brief).map((c) => c.name)];
+  const found = rareWords(story, { common, locale: config.contentLocale, names });
+  return {
+    found: found.words.length,
+    budget: rareWordBudget(config.ageRangeId, found.total),
+    per100: (found.words.length / Math.max(1, found.total)) * 100,
+    words: found.words,
   };
 }
 

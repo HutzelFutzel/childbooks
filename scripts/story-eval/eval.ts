@@ -48,6 +48,9 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { gunzipSync } from "node:zlib";
+import { baseLanguage } from "../../books-frontend/src/core/languages";
+import { commonWordSet, type CommonWords } from "../../books-frontend/src/core/story/wordLevel";
 import { setProviderHttp } from "../../books-frontend/src/core/providers/httpContext";
 import { applyTextParams } from "../../books-frontend/src/core/providers/textParams";
 import { getTextProvider } from "../../books-frontend/src/core/providers";
@@ -74,6 +77,17 @@ import { CRITERION_IDS, judgeStory, judgeVariety, type CriterionId, type JudgeVe
 
 // The bundle runs from story-eval/.build; results and keys are found from story-eval itself.
 const built = dirname(fileURLToPath(import.meta.url));
+
+// The rare-word lists the app reads (functions/src/commonWords.ts), read the same way here.
+const commonWordCache = new Map<string, CommonWords | null>();
+function commonWordsFor(locale: string | null | undefined): CommonWords | null {
+  const language = baseLanguage(locale);
+  if (!commonWordCache.has(language)) {
+    const file = resolve(built, "../../functions/data/common-words", `${language}.txt.gz`);
+    commonWordCache.set(language, existsSync(file) ? commonWordSet(gunzipSync(readFileSync(file)).toString("utf8").split("\n")) : null);
+  }
+  return commonWordCache.get(language) ?? null;
+}
 const here = built.endsWith(".build") ? dirname(built) : built;
 const args = process.argv.slice(2);
 const flag = (name: string) => args.includes(`--${name}`);
@@ -327,6 +341,7 @@ async function writeOnce(fixture: StoryFixture, run: number): Promise<StoryResul
                 model: LINE_EDIT_MODEL,
                 creds: { apiKey: apiKey(WRITER_PROVIDER) },
                 run: <T,>(fn: () => Promise<T>) => callParams.run(lineEditCtx, fn),
+                commonWords: commonWordsFor(config.contentLocale),
               },
               onLineEdit: (result: { proposed: number; kept: { before: string; after: string; reason: string }[]; dropped: string[] }) => {
                 lineEdit = { proposed: result.proposed, kept: result.kept, dropped: result.dropped };
@@ -455,7 +470,7 @@ async function score(fixture: StoryFixture, result: StoryResult): Promise<StoryR
   const config = configFor(fixture);
   const { craft } = buildStoryDraftPrompt(config, fixture.brief);
   try {
-    result.metrics = measureStory({ story: result.story, brief: fixture.brief, config, structure: craft.structure, expect: fixture.expect });
+    result.metrics = measureStory({ story: result.story, brief: fixture.brief, config, structure: craft.structure, expect: fixture.expect, common: commonWordsFor(config.contentLocale) });
   } catch (error) {
     return { ...result, ok: false, error: `scoring failed: ${error instanceof Error ? error.message : String(error)}` };
   }
@@ -533,6 +548,8 @@ interface Rates {
   moralEndings: number | null;
   sentenceVariety: number | null;
   vocabularyVariety: number | null;
+  rarePer100: number | null;
+  rareOverBudget: number | null;
   sameBriefOverlap: number | null;
   sharedPhrases: number | null;
   repaired: number | null;
@@ -601,6 +618,8 @@ function summarise(results: StoryResult[], varieties: VarietyVerdict[], phraseCo
     moralEndings: share(m.map((x) => x.moralEnding)),
     sentenceVariety: mean(m.map((x) => x.sentenceVariety)),
     vocabularyVariety: mean(m.map((x) => x.vocabularyVariety)),
+    rarePer100: mean(m.flatMap((x) => (x.rareWords ? [x.rareWords.per100] : []))),
+    rareOverBudget: share(m.flatMap((x) => (x.rareWords && x.rareWords.budget !== null ? [x.rareWords.found > x.rareWords.budget] : []))),
     sameBriefOverlap: mean(overlaps),
     sharedPhrases: phraseCount,
     repaired: share(ok.map((r) => Boolean(r.repaired))),
@@ -641,6 +660,8 @@ const ROWS: { key: keyof Rates; label: string; higher: boolean; kind: Kind }[] =
   { key: "moralEndings", label: "Endings that spell out a moral", higher: false, kind: "pct" },
   { key: "sentenceVariety", label: "Sentence-length variety (CV)", higher: true, kind: "num" },
   { key: "vocabularyVariety", label: "Vocabulary variety (MATTR)", higher: true, kind: "num" },
+  { key: "rarePer100", label: "Rare words per 100 words (common-word list)", higher: false, kind: "num" },
+  { key: "rareOverBudget", label: "Stories over the age's rare-word budget", higher: false, kind: "pct" },
   { key: "sameBriefOverlap", label: "Wording shared by stories for one brief", higher: false, kind: "pct" },
   { key: "sharedPhrases", label: "Phrases recurring across 3+ briefs", higher: false, kind: "num" },
   { key: "repaired", label: "Drafts written twice (repair pass)", higher: false, kind: "pct" },

@@ -84,6 +84,7 @@ import {
 } from "../../books-frontend/src/core/story/brief";
 import { buildStoryDraftPrompt, resolveStoryCraftFor, wantsVerse } from "../../books-frontend/src/core/prompts/story";
 import { pronouncerFor } from "./pronounce";
+import { commonWordsFor } from "./commonWords";
 import { readWritingRules } from "./writingRules";
 import { readIdeaMemory, rememberStoryIdeas } from "./storyIdeaMemory";
 import { createStoryTimer, type StoryRunMeta } from "../../books-frontend/src/core/analytics/storyPipeline";
@@ -684,6 +685,7 @@ export function registerAiRoutes(app: Express): void {
       const translateThoughts = thoughtNeedsTranslation(thoughtLocale);
       const thinker = translateThoughts ? await optionalStoryStepModel("storyThought") : null;
       const pronounce = verse ? await pronouncerFor(project.config.contentLocale) : null;
+      const commonWords = lineEdit ? await commonWordsFor(project.config.contentLocale) : null;
       // The parent's rules for every book sit under this book's own, for every step.
       const normalized = withAccountRules(
         normalizeStoryBriefForCraft(parsedBrief, resolveStoryCraftFor(project.config.ageRangeId, prompts)),
@@ -788,7 +790,7 @@ export function registerAiRoutes(app: Express): void {
             ...(review ? { review: storyStep("storyReview", review) } : {}),
             // A draft that missed a hard rule is repaired in place on the review's model, booked as the repair.
             ...(review ? { fix: storyStep("storyReview", review, { step: "storyRepair" }) } : {}),
-            ...(lineEdit ? { lineEdit: storyStep("storyLineEdit", lineEdit, { light }) } : {}),
+            ...(lineEdit ? { lineEdit: { ...storyStep("storyLineEdit", lineEdit, { light })!, commonWords } } : {}),
             ...(premise ? { premise: storyStep("storyPremise", premise) } : {}),
             ...(verse ? { verse: { ...storyStep("storyVerse", verse)!, pronounce } } : {}),
             ...(critique

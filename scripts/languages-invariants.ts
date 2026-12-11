@@ -7,6 +7,9 @@
  *
  *   yarn check:languages
  */
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { gunzipSync } from "node:zlib";
 import { BOOK_LANGUAGES } from "../books-frontend/src/core/config/bookLanguages";
 import { baseLanguage, hasLanguagePack, languagePack, LANGUAGE_PACKS } from "../books-frontend/src/core/languages";
 import { METRES } from "../books-frontend/src/core/story/metres";
@@ -153,6 +156,18 @@ const brazil = languagePack("pt-BR");
 const portugal = languagePack("pt-PT");
 check(brazil.craft.fillerWords.length > portugal.craft.fillerWords.length && portugal.craft.fillerWords.every((w) => brazil.craft.fillerWords.includes(w)), "A region's lists replace its language's instead of adding to them.");
 check(languagePack("sv-SE").fallback && languagePack("sv-SE").code === "en", "A language without a pack does not fall back to English, marked as a fallback.");
+
+// Every pack has a common-word list for the rare-word check (core/story/wordLevel.ts).
+for (const code of Object.keys(LANGUAGE_PACKS)) {
+  const file = resolve("functions/data/common-words", `${code}.txt.gz`);
+  if (!existsSync(file)) {
+    check(false, `Pack "${code}" has no common-word list (functions/data/common-words/${code}.txt.gz).`);
+    continue;
+  }
+  const words = gunzipSync(readFileSync(file)).toString("utf8").split("\n").filter(Boolean);
+  check(words.length >= 10000, `The common-word list for "${code}" has only ${words.length} words.`);
+  check(words.every((w) => w === w.toLocaleLowerCase(code)), `The common-word list for "${code}" is not lowercase.`);
+}
 
 const summary = Object.values(LANGUAGE_PACKS)
   .map((p) => `${p.code} (${p.verse.system}, ${p.examples.length} examples, ${p.review === "native-reviewed" ? "reviewed" : "needs native review"})`)

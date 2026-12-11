@@ -18,6 +18,7 @@ import type { PromptContext } from "../prompts/context";
 import { buildStoryDraftPrompt, wantsVerse } from "../prompts/story";
 import { pickVoice } from "../story/voiceCards";
 import type { StoryIdeaMemory } from "../story/ideaMemory";
+import type { CommonWords } from "../story/wordLevel";
 import { generateStoryPremises, pickPremise, PREMISES_FOR_PICK, wantsPitchedPremise, type PitchedPremise } from "./storyPremises";
 import { pickExamplePassages, type ExamplePassage } from "../story/examplePassages";
 import { inspectDraft, issueScore, type DraftIssues } from "./storyValidate";
@@ -97,7 +98,7 @@ export interface GenerateStoryDraftInput {
    * Line-edit the draft's weakest lines (`pipeline/storyLineEdit.ts`) on its
    * own model, at the same time as the review. Absent: no line edit.
    */
-  lineEdit?: StoryStepModel;
+  lineEdit?: StoryStepModel & { commonWords?: CommonWords | null };
   /** What the line edit proposed, kept and dropped, for logs and the evaluation. */
   onLineEdit?: (result: LineEditResult) => void;
   /**
@@ -351,7 +352,7 @@ async function polished(
       critiqueStoryDraft({ ...base, provider: m.provider, model: m.model, creds: m.creds, ...(patchOnly ? { patchOnly } : {}) }),
     ),
     step("review", input.review, (m) => reviewStoryDraft({ ...base, provider: m.provider, model: m.model, creds: m.creds })),
-    step("lineEdit", input.lineEdit, (m) => proposeLineEdits({ ...base, provider: m.provider, model: m.model, creds: m.creds })),
+    step("lineEdit", input.lineEdit, (m) => proposeLineEdits({ ...base, provider: m.provider, model: m.model, creds: m.creds, commonWords: input.lineEdit?.commonWords })),
     verseNeeded
       ? step("verse", input.verse, (m) => proposeVerseFixes({ ...base, provider: m.provider, model: m.model, creds: m.creds, pronounce }))
       : Promise.resolve(null),

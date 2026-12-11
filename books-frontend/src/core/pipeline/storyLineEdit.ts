@@ -15,6 +15,7 @@
  * one extra call, not two. Review fixes are applied first; a line edit whose
  * line the review already changed no longer matches and is dropped.
  */
+import type { CommonWords } from "../story/wordLevel";
 import { z } from "zod";
 import { getTextProvider } from "../providers";
 import type { ProviderCredentials } from "../providers/types";
@@ -69,12 +70,14 @@ export interface LineEditStoryInput {
   creds: ProviderCredentials;
   signal?: AbortSignal;
   prompts?: PromptContext;
+  /** The language's common words: rare words past the age band's budget are flagged to the editor. */
+  commonWords?: CommonWords | null;
 }
 
 /** Ask the line editor for its changes. Nothing is applied here. */
 export async function proposeLineEdits(input: LineEditStoryInput): Promise<LineEditChange[]> {
-  const { story, brief, config, provider, model, creds, signal, prompts } = input;
-  const { system, user } = buildStoryLineEditPrompt(config, brief, story, prompts);
+  const { story, brief, config, provider, model, creds, signal, prompts, commonWords } = input;
+  const { system, user } = buildStoryLineEditPrompt(config, brief, story, prompts, { commonWords });
   const result = await withRetry(
     () =>
       getTextProvider(provider).generateStructured<z.infer<typeof lineEditSchema>>(creds, {

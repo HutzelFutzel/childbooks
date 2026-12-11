@@ -28,6 +28,7 @@ Copy the closest existing pack (Romance â†’ `es.ts`/`it.ts`/`pt.ts`; Germanic â†
 - `metreExamples`: one original line per metre in `story/metres.ts`, written in the language's own sound, never translated.
 - `examples`: at least one prose passage each for babies/toddlers, preschool, early readers and older readers, and one verse passage. Original, written in the language (not translated), free of the pack's own stock phrases, sentences within the band's `maxSentenceWords`. Ids start with the code (`sv-`).
 - `regions`: only what a region adds (`pt-BR` filler words). A region adds to its language's lists; it never replaces them.
+- A common-word list, `functions/data/common-words/<code>.txt.gz`, for the rare-word check (`core/story/wordLevel.ts`): regenerate it with the command in that folder's README (add the code to its list). If the language writes compounds as one word, add it to `COMPOUNDING` in `wordLevel.ts`.
 - `review`: `"needs-native-review"` until a native picture-book editor has read the pack; then `"native-reviewed"`. Tell the user which packs still need review.
 
 ## 3. Prove it

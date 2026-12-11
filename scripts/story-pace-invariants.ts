@@ -16,7 +16,8 @@ import { verseTargets } from "../books-frontend/src/core/pipeline/storyVerse";
 import { rewriteStory, rewriteWantsVerse } from "../books-frontend/src/core/pipeline/storyRevision";
 import { isShortBook, lightPolishParams, thoughtHeadline } from "../books-frontend/src/core/pipeline/storyPace";
 import { cleanThoughtLine, thoughtLanguageName, thoughtNeedsTranslation, translateThought } from "../books-frontend/src/core/pipeline/storyThought";
-import { buildStoryCritiquePrompt, buildStoryDraftPrompt, buildStoryFixPrompt } from "../books-frontend/src/core/prompts/story";
+import { buildStoryCritiquePrompt, buildStoryDraftPrompt, buildStoryFixPrompt, buildStoryLineEditPrompt } from "../books-frontend/src/core/prompts/story";
+import { commonWordSet, rareWordBudget, rareWords, rareWordsOverBudget } from "../books-frontend/src/core/story/wordLevel";
 import { checkVerse, cmuPronouncer } from "../books-frontend/src/core/story/verse";
 import { wantsPitchedPremise } from "../books-frontend/src/core/story/brief";
 import { cleanIdeaMemory, emptyIdeaMemory, IDEA_MEMORY_TITLES, rememberIdeas } from "../books-frontend/src/core/story/ideaMemory";
@@ -354,6 +355,26 @@ check(!rewriteWantsVerse(GROWN, "Make it simpler", { contentLocale: "en-US" }), 
   const pitched = await generateStoryPremises({ brief: guided("Ella"), config: config(band), count: 3, ...step, memory });
   check(pitched.length === 1 && pitched[0]!.title === "Ella and the Night Bus", `A title the family already had was pitched again (${pitched.map((p) => p.title).join(", ")}).`);
   check(premisePrompt.includes("Ella's Sock Machine"), "The memory did not reach the pitch.");
+}
+
+// ── 10. Rare words: code flags them past the band's budget, the line editor judges them ──
+{
+  const common = commonWordSet("the a and was in on her his it to of went home with little dog sat said big red ball friend".split(" "));
+  const story = "Ella went home with the little dog. The dog sat on the ominous mat. Woof woof woof, said the dog. Her friend Bobo sat with her. The gargantuan ball was red, reluctantly.";
+  const found = rareWords(story, { common, locale: "en-US", names: ["Ella"] });
+  check(found.words.join(",") === "ominous,gargantuan,reluctantly", `Rare words found: ${found.words.join(", ")}.`);
+  // "Woof" (three times), "Ella" (a name), "Bobo" (capitalized mid-sentence), "mat" (short) are never flagged.
+  check(rareWordBudget("4-5", 400) === 10 && rareWordBudget("0-11m", 20) === 1 && rareWordBudget("8-9", 2000) === null, "The rare-word budget is off.");
+  check(rareWordsOverBudget(story, { common, locale: "en-US", ageRangeId: "4-5", names: ["Ella"] }).words.length === 3, "A short story over its budget is not flagged.");
+  check(rareWordsOverBudget(story, { common, locale: "en-US", ageRangeId: "10-12" }).words.length === 0, "An older band's story is flagged for rare words.");
+  const german = rareWords("Der Hund lief nach Hause. Dann kam die Dämmerung.", { common: commonWordSet(["der", "hund", "lief", "nach", "hause", "dann", "kam", "die"]), locale: "de-DE" });
+  check(german.words.join(",") === "Dämmerung", "A German noun is taken for a name because it is capitalized.");
+  const french = rareWords("L'écureuil regarde l'arbre.", { common: commonWordSet(["regarde", "arbre"]), locale: "fr-FR" });
+  check(french.words.join(",") === "L'écureuil", `French elision is not stripped (${french.words.join(", ")}).`);
+
+  const edit = buildStoryLineEditPrompt(config("4-5"), guided("Ella"), story, null, { commonWords: common });
+  check(edit.system.includes("WORDS TO WEIGH") && edit.system.includes("ominous, gargantuan, reluctantly"), "The flagged rare words do not reach the line editor.");
+  check(!buildStoryLineEditPrompt(config("4-5"), guided("Ella"), story).system.includes("WORDS TO WEIGH"), "The line editor is told about rare words without a list.");
 }
 
 if (failures.length > 0) {
