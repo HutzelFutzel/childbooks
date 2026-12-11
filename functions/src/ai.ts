@@ -85,6 +85,7 @@ import {
 import { buildStoryDraftPrompt, resolveStoryCraftFor, wantsVerse } from "../../books-frontend/src/core/prompts/story";
 import { pronouncerFor } from "./pronounce";
 import { readWritingRules } from "./writingRules";
+import { readIdeaMemory, rememberStoryIdeas } from "./storyIdeaMemory";
 import { createStoryTimer, type StoryRunMeta } from "../../books-frontend/src/core/analytics/storyPipeline";
 import { withAccountRules } from "../../books-frontend/src/core/story/accountRules";
 import { generateScreenplay } from "../../books-frontend/src/core/pipeline/screenplay";
@@ -150,6 +151,7 @@ import {
   type ScreenplayDoc,
   type ScreenplaySpread,
   type StoryBrief,
+  type StoryPremise,
 } from "../../books-frontend/src/core/types";
 
 const resolveText = resolveTextAction;
@@ -674,6 +676,8 @@ export function registerAiRoutes(app: Express): void {
         optionalStoryStepModel("storyCritique"),
         readWritingRules(req.uid),
       ]);
+      // The ideas this family was pitched lately, so an idea the writer picks itself is new to them.
+      const ideaMemory = premise ? await readIdeaMemory(req.uid) : null;
       // Only a rhyming book needs the verse editor, and only an English one the dictionary.
       const verse = verseRequested ? await optionalStoryStepModel("storyVerse") : null;
       // A reader not in English gets the thinking line translated; without the step, they get none.
@@ -695,6 +699,7 @@ export function registerAiRoutes(app: Express): void {
       const startedAt = Date.now();
       const verseBook = wantsVerse(brief);
       const draft = async (signal: AbortSignal, onProgress?: (progress: StoryDraftProgress) => void) => {
+        let chosenIdea: StoryPremise | null = null;
         // The run's timeline and kind, for the admin's story pipeline view (never shown to the parent).
         const timer = createStoryTimer(startedAt);
         const meta: Omit<StoryRunMeta, "timeline"> = {
@@ -764,8 +769,10 @@ export function registerAiRoutes(app: Express): void {
             onSummary: (summary) => {
               meta.summary = summary;
             },
+            ideaMemory,
             onPremise: (chosen) => {
               meta.premise = Boolean(chosen);
+              if (chosen) chosenIdea = chosen;
             },
             onVoice: (voiceId) => {
               if (voiceId) meta.voiceId = voiceId;
@@ -797,6 +804,8 @@ export function registerAiRoutes(app: Express): void {
           });
           // A translation still on its way is booked with the run it belongs to.
           await Promise.allSettled([...translations]);
+          // The idea the writer picked is one this family has now had.
+          if (chosenIdea) await rememberStoryIdeas(req.uid, [chosenIdea]);
           return written;
         }, model.params);
         await meterAndSettle({
@@ -1943,7 +1952,7 @@ export function registerAiRoutes(app: Express): void {
         res.status(429).json({ error: { message: "That's a lot of ideas in a short time. Pick one, or just write the story." } });
         return;
       }
-      const [prompts, accountRules] = await Promise.all([loadPromptContext(), readWritingRules(req.uid)]);
+      const [prompts, accountRules, memory] = await Promise.all([loadPromptContext(), readWritingRules(req.uid), readIdeaMemory(req.uid)]);
       const brief = withAccountRules(
         normalizeStoryBriefForCraft(
           { ...(parsed.data as StoryBrief), premise: undefined },
@@ -1963,6 +1972,7 @@ export function registerAiRoutes(app: Express): void {
             creds: { apiKey: apiKeyFor(selection.provider) },
             prompts,
             signal: requestDeadline(),
+            memory,
           }),
         selection.params,
       );
@@ -1982,6 +1992,8 @@ export function registerAiRoutes(app: Express): void {
         return;
       }
       const picked = forDraft ? pickPremise(value) : null;
+      // Cards the parent sees are remembered; of a background pick, only the idea that will be written.
+      await rememberStoryIdeas(req.uid, forDraft ? (picked ? [picked] : []) : value);
       res.json({ premises: value.map(asPremise), ...(picked ? { picked } : {}) });
     } catch (err) {
       sendError(res, err);

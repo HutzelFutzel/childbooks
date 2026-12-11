@@ -19,7 +19,7 @@ import { castHasDetails, castPromptLines, heroesLine } from "../story/brief";
 import { sourceTextForPrompt } from "../story/sourceText";
 import { examplePassagesBlock, type ExamplePassage } from "../story/examplePassages";
 import { detailPromptLines, houseRulesBlock, type StoryDetailId } from "../guide/storyDetails";
-import { stockPhrasesFor } from "../story/wordCraft";
+import { stockPhrasesFor, wornTitleShapesFor } from "../story/wordCraft";
 import {
   resolveAudienceProfile,
   resolveAvoidList,
@@ -603,6 +603,8 @@ export function buildStoryPremisePrompt(
   brief: StoryBrief,
   angles: readonly PremiseAngle[],
   ctx?: PromptContext | null,
+  /** Titles this family has already been pitched, newest first. */
+  recentTitles: readonly string[] = [],
 ): { system: string; user: string } {
   const draft = buildStoryDraftPrompt(config, { ...brief, premise: undefined }, ctx);
   const overlays = resolveAudienceOverlays(config.ageRangeId, config.readingModeId, ctx);
@@ -618,7 +620,9 @@ export function buildStoryPremisePrompt(
       safetyList: draft.craft.safety.avoid.join("; "),
       houseRules,
       briefDetails: draft.user,
+      recentTitles: recentTitles.map((title) => `- ${title}`).join("\n"),
+      wornTitles: wornTitleShapesFor(config.contentLocale).join("; "),
     },
-    flags: { hasRules: Boolean(houseRules) },
+    flags: { hasRules: Boolean(houseRules), hasRecent: recentTitles.length > 0 },
   });
 }

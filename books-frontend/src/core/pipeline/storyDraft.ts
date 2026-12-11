@@ -17,6 +17,7 @@ import { withRetry } from "./retry";
 import type { PromptContext } from "../prompts/context";
 import { buildStoryDraftPrompt, wantsVerse } from "../prompts/story";
 import { pickVoice } from "../story/voiceCards";
+import type { StoryIdeaMemory } from "../story/ideaMemory";
 import { generateStoryPremises, pickPremise, PREMISES_FOR_PICK, wantsPitchedPremise, type PitchedPremise } from "./storyPremises";
 import { pickExamplePassages, type ExamplePassage } from "../story/examplePassages";
 import { inspectDraft, issueScore, type DraftIssues } from "./storyValidate";
@@ -67,6 +68,8 @@ export interface StoryStepModel {
 
 export interface GenerateStoryDraftInput {
   brief: StoryBrief;
+  /** What this family was pitched lately, so a premise the pipeline picks is new to them. */
+  ideaMemory?: StoryIdeaMemory | null;
   config: BookConfig;
   creds: ProviderCredentials;
   model: string;
@@ -286,6 +289,7 @@ async function withPremise(input: GenerateStoryDraftInput): Promise<StoryBrief> 
         signal,
         prompts,
         random,
+        memory: input.ideaMemory,
       });
     const pitched = await timed(input, "premise", () => (step.run ? step.run(call) : call()));
     const chosen = pickPremise(pitched, random);

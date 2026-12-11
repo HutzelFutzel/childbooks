@@ -13,6 +13,7 @@
  * different from book to book. A parent who told us the plot in their own
  * words ("about") is never given someone else's idea.
  */
+import { recentAngleIds, recentTitles, type StoryIdeaMemory } from "../story/ideaMemory";
 import { z } from "zod";
 import { getTextProvider } from "../providers";
 import type { ProviderCredentials } from "../providers/types";
@@ -62,16 +63,18 @@ export interface GenerateStoryPremisesInput {
   signal?: AbortSignal;
   prompts?: PromptContext;
   random?: () => number;
+  /** What this family was pitched lately: fresh angles come first, and the titles are not repeated. */
+  memory?: StoryIdeaMemory | null;
 }
 
 export { wantsPitchedPremise } from "../story/brief";
 
 /** Pitch `count` premises, one per dealt angle. Invalid or duplicate ones are dropped. */
 export async function generateStoryPremises(input: GenerateStoryPremisesInput): Promise<PitchedPremise[]> {
-  const { brief, config, count, provider, model, creds, signal, prompts, random } = input;
-  const angles = dealPremiseAngles(config.ageRangeId, count, random);
+  const { brief, config, count, provider, model, creds, signal, prompts, random, memory } = input;
+  const angles = dealPremiseAngles(config.ageRangeId, count, random, recentAngleIds(memory));
   if (angles.length === 0) return [];
-  const { system, user } = buildStoryPremisePrompt(config, brief, angles, prompts);
+  const { system, user } = buildStoryPremisePrompt(config, brief, angles, prompts, recentTitles(memory));
   const result = await withRetry(
     () =>
       getTextProvider(provider).generateStructured<z.infer<typeof pitchSchema>>(creds, {
@@ -88,7 +91,8 @@ export async function generateStoryPremises(input: GenerateStoryPremisesInput): 
     { retries: 1, signal },
   );
   const dealt = new Set(angles.map((a) => a.id));
-  const seen = new Set<string>();
+  // A title the family has already seen is dropped like a duplicate.
+  const seen = new Set<string>(recentTitles(memory).map((title) => title.toLocaleLowerCase()));
   const out: PitchedPremise[] = [];
   for (const raw of result.premises) {
     const parsed = storyPremiseSchema.safeParse({

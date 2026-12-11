@@ -172,6 +172,13 @@ service cloud.firestore {
       return fieldUnchanged('writingRules');
     }
 
+    // The story ideas a family was pitched lately (angles and titles) steer the
+    // next pitch, so they are written only by the story routes
+    // (`functions/src/storyIdeaMemory.ts`).
+    function storyIdeasUnchanged() {
+      return fieldUnchanged('storyIdeas');
+    }
+
     // Acquisition tokens can unlock an auto-granted coupon. They are proposed
     // through `/account/arrival`, normalized by the backend, and must never be
     // writable on the profile directly — otherwise a customer could add
@@ -210,7 +217,7 @@ service cloud.firestore {
       allow write: if signedInAs(uid) && isValidProfile(request.resource.data)
         && sparkBalanceUnchanged() && referralFieldsUnchanged() && meteringFieldsUnchanged()
         && surveyProfileUnchanged() && acquisitionProfileUnchanged() && deviceMetaUnchanged()
-        && writingRulesUnchanged();
+        && writingRulesUnchanged() && storyIdeasUnchanged();
     }
     match /users/{uid}/addresses/{addressId} {
       allow create, update: if signedInAs(uid) && isValidAddress(request.resource.data);

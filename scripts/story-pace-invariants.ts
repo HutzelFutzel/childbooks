@@ -19,6 +19,10 @@ import { cleanThoughtLine, thoughtLanguageName, thoughtNeedsTranslation, transla
 import { buildStoryCritiquePrompt, buildStoryDraftPrompt, buildStoryFixPrompt } from "../books-frontend/src/core/prompts/story";
 import { checkVerse, cmuPronouncer } from "../books-frontend/src/core/story/verse";
 import { wantsPitchedPremise } from "../books-frontend/src/core/story/brief";
+import { cleanIdeaMemory, emptyIdeaMemory, IDEA_MEMORY_TITLES, rememberIdeas } from "../books-frontend/src/core/story/ideaMemory";
+import { dealPremiseAngles, premiseAnglesFor } from "../books-frontend/src/core/story/premiseAngles";
+import { generateStoryPremises } from "../books-frontend/src/core/pipeline/storyPremises";
+import { buildStoryPremisePrompt } from "../books-frontend/src/core/prompts/story";
 import { createDefaultModelConfig, normalizeModelConfig } from "../books-frontend/src/core/config/modelConfig";
 import type { DraftIssues } from "../books-frontend/src/core/pipeline/storyValidate";
 import { createDefaultConfig, type BookConfig, type StoryBrief } from "../books-frontend/src/core/types";
@@ -121,11 +125,13 @@ interface Script {
   fix?: { before: string; after: string }[];
   verse?: { before: string; after: string; reason: string }[];
   rewrite?: string;
+  premises?: { angle: string; title: string }[];
 }
 let script: Script = { drafts: [] };
 let calls: FakeCalls = {};
 let critiqueSystem = "";
 let thoughtPrompt = "";
+let premisePrompt = "";
 
 setProviderHttp({
   baseUrl: () => "https://fake.test",
@@ -150,6 +156,11 @@ setProviderHttp({
     } else if (schema === "story_thought") {
       thoughtPrompt = (body.messages ?? []).map((m) => m.content).join("\n");
       answer = { line: "„Suche einen Reim auf Mond“" };
+    } else if (schema === "story_premises") {
+      premisePrompt = (body.messages ?? []).map((m) => m.content).join("\n");
+      answer = {
+        premises: (script.premises ?? []).map((p) => ({ ...p, hook: "A hook.", want: "A want.", obstacle: "An obstacle.", turn: "A turn.", ending: "An ending.", appeal: 4 })),
+      };
     } else if (schema === "story_rewrite") {
       answer = { summary: "Rewrote it.", story: script.rewrite ?? "" };
     } else if (schema === "story_verse") {
@@ -313,6 +324,36 @@ check(!rewriteWantsVerse(GROWN, "Make it simpler", { contentLocale: "en-US" }), 
   calls = {};
   await rewriteStory({ ...input, story: GROWN, instruction: "Make it simpler", verse: { ...step, pronounce: null } });
   check(!calls.story_verse, "A prose rewrite called the verse editor.");
+}
+
+// 9. The ideas a family was pitched lately: fresh angles first, their titles never again.
+{
+  const band = "4-5";
+  const all = premiseAnglesFor(band).map((a) => a.id);
+  const recent = all.slice(0, all.length - 3);
+  const dealt = dealPremiseAngles(band, 3, Math.random, recent).map((a) => a.id);
+  check(dealt.every((id) => !recent.includes(id)), `Angles the family just had were dealt before fresh ones (${dealt.join(", ")}).`);
+  const allUsed = dealPremiseAngles(band, 2, () => 0, all).map((a) => a.id);
+  check(allUsed[0] === all[all.length - 1], "When every angle was used, the oldest does not come back first.");
+
+  let memory = rememberIdeas(emptyIdeaMemory(), [{ angle: "secret-world", title: "The Last Blue Crayon" }], 1);
+  memory = rememberIdeas(memory, [{ angle: "invention", title: "Ella's Sock Machine" }, { angle: "secret-world", title: "the last blue crayon" }], 2);
+  check(memory.titles.length === 2 && memory.titles[0]!.title === "Ella's Sock Machine", "A repeated title is kept twice or out of order.");
+  check(memory.angles.map((a) => a.id).join(",") === "invention,secret-world", "Angles are not remembered newest first, once each.");
+  const many = rememberIdeas(memory, Array.from({ length: 40 }, (_, i) => ({ title: `Idea ${i}` })), 3);
+  check(many.titles.length === IDEA_MEMORY_TITLES, "The memory of titles grows without limit.");
+  check(cleanIdeaMemory({ titles: [{ title: 5 }, { title: "Ok", at: 1 }], angles: "x" }).titles.length === 1, "A malformed stored memory is not cleaned.");
+
+  const prompt = buildStoryPremisePrompt(config(band), guided("Ella"), dealPremiseAngles(band, 3), null, ["The Last Blue Crayon"]);
+  check(prompt.system.includes("The Last Blue Crayon") && prompt.system.includes("already been offered"), "The pitcher is not told the titles the family already had.");
+  check(prompt.system.includes("Before the … Goes Out"), "The pitcher is not warned off worn title shapes.");
+  const fresh = buildStoryPremisePrompt(config(band), guided("Ella"), dealPremiseAngles(band, 3), null);
+  check(!fresh.system.includes("already been offered"), "A new family is told about ideas it never had.");
+
+  script = { drafts: [], premises: [{ angle: "x", title: "The Last Blue Crayon" }, { angle: "y", title: "Ella and the Night Bus" }] };
+  const pitched = await generateStoryPremises({ brief: guided("Ella"), config: config(band), count: 3, ...step, memory });
+  check(pitched.length === 1 && pitched[0]!.title === "Ella and the Night Bus", `A title the family already had was pitched again (${pitched.map((p) => p.title).join(", ")}).`);
+  check(premisePrompt.includes("Ella's Sock Machine"), "The memory did not reach the pitch.");
 }
 
 if (failures.length > 0) {

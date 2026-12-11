@@ -57,12 +57,27 @@ export function premiseAnglesFor(ageRangeId: string): PremiseAngle[] {
   return own.length > 0 ? own : PREMISE_ANGLES.filter((a) => a.bands.includes("4-5"));
 }
 
-/** `count` different angles for a band, dealt at random. */
-export function dealPremiseAngles(ageRangeId: string, count: number, random: () => number = Math.random): PremiseAngle[] {
+/**
+ * `count` different angles for a band, dealt at random. Angles the family met
+ * recently (`recent`, newest first) come only after the fresh ones, the most
+ * recent last, so a family sees every shape before one returns.
+ */
+export function dealPremiseAngles(
+  ageRangeId: string,
+  count: number,
+  random: () => number = Math.random,
+  recent: readonly string[] = [],
+): PremiseAngle[] {
   const pool = [...premiseAnglesFor(ageRangeId)];
   for (let i = pool.length - 1; i > 0; i -= 1) {
     const j = Math.floor(random() * (i + 1));
     [pool[i], pool[j]] = [pool[j]!, pool[i]!];
   }
-  return pool.slice(0, Math.max(0, count));
+  const age = (angle: PremiseAngle) => {
+    const index = recent.indexOf(angle.id);
+    return index < 0 ? Number.POSITIVE_INFINITY : index;
+  };
+  // Stable: fresh angles keep their random order; used ones go oldest first.
+  const ordered = pool.map((angle, index) => ({ angle, index })).sort((a, b) => age(b.angle) - age(a.angle) || a.index - b.index);
+  return ordered.slice(0, Math.max(0, count)).map((entry) => entry.angle);
 }

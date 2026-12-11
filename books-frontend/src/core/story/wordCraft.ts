@@ -105,6 +105,28 @@ export function stockPhrasesFor(locale: string | null | undefined): readonly str
   return lang === "other" ? [] : STOCK_PHRASES[lang];
 }
 
+/**
+ * Title shapes a pitcher reaches for again and again ("The Last Blue Crayon",
+ * "Before the Lamp Goes Out"). One is fine; a family offered them every time
+ * reads the same book. Patterns with "…" for the part that changes.
+ */
+export const WORN_TITLE_SHAPES: Record<Exclude<CraftLanguage, "other">, readonly string[]> = {
+  en: [
+    "The Last …", "Before the … Goes Out", "The Day the …", "The Little … Who …", "… and the Big …",
+    "The Great … Adventure", "The Magic …", "…'s Big Day", "The … That Wasn't", "Where the … Go",
+  ],
+  de: [
+    "Der letzte …", "Bevor das … ausgeht", "Der Tag, an dem …", "Der kleine …, der …", "… und das große …",
+    "Das große …-Abenteuer", "Der magische …", "…s großer Tag", "Wo die … wohnen",
+  ],
+};
+
+/** Worn title shapes for a book's language; the English ones stand in for a language without its own list. */
+export function wornTitleShapesFor(locale: string | null | undefined): readonly string[] {
+  const lang = craftLanguage(locale);
+  return WORN_TITLE_SHAPES[lang === "other" ? "en" : lang];
+}
+
 // ── The parent's house rules ────────────────────────────────────────────────
 
 /** Most rules a book keeps, and the longest one. More is noise, not control. */

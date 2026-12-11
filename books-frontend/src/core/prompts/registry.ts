@@ -492,6 +492,15 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
         "avoid",
         "Avoid the first idea anyone would have, stories that end in a lesson spoken aloud, and these worn phrases: {{stockPhrases}}. NEVER include: {{safetyList}}.",
       ),
+      blk(
+        "titles",
+        "Titles: each one names this story's own thing (a name, an object, a sound, a line from it), and no two share a shape. Never use these worn title shapes: {{wornTitles}}.",
+      ),
+      blk(
+        "recent",
+        "This family has already been offered these ideas. Every new premise is a different story from all of them, and its title shares no shape and no key word with any of them:\n{{recentTitles}}",
+        "hasRecent",
+      ),
       blk("houseRules", RULES_BLOCK_TEXT, "hasRules"),
       blk(
         "output",
@@ -2713,8 +2722,10 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
           V("safetyList", "The age band's never-include list.", SAFETY_SAMPLE),
           V("houseRules", "The parent's house rules for this book, fenced as data.", HOUSE_RULES_SAMPLE),
           V("briefDetails", "Everything known about the book, as the writer would be told it.", BRIEF_DETAILS_SAMPLE),
+          V("wornTitles", "Title shapes pitchers reach for again and again, in the book's language (core/story/wordCraft.ts).", "The Last …; Before the … Goes Out; The Day the …"),
+          V("recentTitles", "Titles this family was pitched lately, newest first (core/story/ideaMemory.ts, kept on the profile).", "- The Puddle That Talked Back\n- Grandpa's Missing Hat"),
         ],
-        sampleFlags: { hasRules: true },
+        sampleFlags: { hasRules: true, hasRecent: true },
       },
     ],
   },
