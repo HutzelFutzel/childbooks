@@ -446,6 +446,7 @@ export function buildStoryCritiquePrompt(
   brief: StoryBrief,
   story: string,
   ctx?: PromptContext | null,
+  options: { patchOnly?: boolean } = {},
 ): { system: string; user: string } {
   const draft = buildStoryDraftPrompt(config, brief, ctx);
   const overlays = resolveAudienceOverlays(config.ageRangeId, config.readingModeId, ctx);
@@ -465,7 +466,7 @@ export function buildStoryCritiquePrompt(
       briefDetails: draft.user,
       story,
     },
-    flags: { hasRubric: rubric.ids.length > 0, hasRules: Boolean(houseRules) },
+    flags: { hasRubric: rubric.ids.length > 0, hasRules: Boolean(houseRules), patchOnly: Boolean(options.patchOnly) },
   });
 }
 
@@ -494,6 +495,43 @@ export function buildStoryVersePrompt(
       flagged,
     },
     flags: { hasMetre: Boolean(metre), hasRules: Boolean(houseRules) },
+  });
+}
+
+/**
+ * The targeted repair of a fresh draft that missed a hard rule (a name, the
+ * parent's rules, the length, sentence length): the exact problems code
+ * found, and the whole draft to fix in place.
+ */
+export function buildStoryFixPrompt(
+  config: Pick<BookConfig, "ageRangeId" | "readingModeId" | "contentLocale">,
+  brief: StoryBrief,
+  story: string,
+  problems: string,
+  ctx?: PromptContext | null,
+): { system: string; user: string } {
+  const draft = buildStoryDraftPrompt(config, brief, ctx);
+  const overlays = resolveAudienceOverlays(config.ageRangeId, config.readingModeId, ctx);
+  const houseRules = houseRulesFor(brief);
+  const verse = wantsVerse(brief);
+  const chosen = verse ? metreById(brief.verseMetre) : undefined;
+  const metre = chosen ? metreLines(chosen, config.contentLocale) : "";
+  return renderTextPrompt(resolvePromptsConfig(ctx), "storyFix/draft", {
+    vars: {
+      age: draft.profile.label,
+      ageGuidance: overlays.story,
+      languageName: getBookLanguage(config.contentLocale).englishName,
+      metre,
+      safetyList: draft.craft.safety.avoid.join("; "),
+      minWords: String(draft.craft.structure.minWords),
+      maxWords: String(draft.craft.structure.maxWords),
+      maxSentenceWords: String(draft.craft.structure.maxSentenceWords || "no fixed"),
+      houseRules,
+      briefDetails: draft.user,
+      problems,
+      story,
+    },
+    flags: { hasMetre: Boolean(metre), hasVerse: verse, hasRules: Boolean(houseRules) },
   });
 }
 

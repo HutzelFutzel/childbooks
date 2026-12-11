@@ -55,6 +55,7 @@
     "check:blob-variants": "node scripts/check-blob-variants.mjs",
     "check:fulfillment": "node scripts/check-fulfillment.mjs",
     "check:story-analysis": "node scripts/check-story-analysis.mjs",
+    "check:story-pace": "node scripts/check-story-pace.mjs",
     "check:character-scale": "node scripts/check-character-scale.mjs",
     "check:guide": "node scripts/check-guide.mjs",
     "check:motion": "node scripts/check-motion.mjs",

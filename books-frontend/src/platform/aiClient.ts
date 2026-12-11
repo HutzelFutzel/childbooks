@@ -208,7 +208,8 @@ export type StoryDraftStreamEvent =
   | { type: "writing"; title: string; story: string }
   | { type: "polishing"; reason: PolishReason }
   | { type: "step"; step: StoryStepId; state: "start" | "end"; ok: boolean }
-  | { type: "summary"; summary: PolishSummary };
+  | { type: "summary"; summary: PolishSummary }
+  | { type: "thinking"; headline: string };
 
 function isStoryStep(value: unknown): value is StoryStepId {
   return (STORY_STEP_IDS as readonly unknown[]).includes(value);
@@ -257,16 +258,53 @@ export async function storyPremisesRemote(
   return Array.isArray(premises) ? premises : [];
 }
 
+/**
+ * The idea the draft would be built on, pitched now: four premises as the
+ * draft would pitch them, and the one it would pick. Asked in the background
+ * while the parent reviews the brief. Null when ideas are off or none came back.
+ */
+export async function storyPremisePickRemote(
+  project: Project,
+  brief: StoryBrief,
+  options: { signal?: AbortSignal } = {},
+): Promise<StoryPremise | null> {
+  const res = await backendFetch("/ai/story-premises", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ project: slimProjectForRender(project, {}), brief, pick: true }),
+    signal: options.signal,
+  });
+  if (!res.ok) return null;
+  let parsed: { picked?: StoryPremise } | null = null;
+  try {
+    parsed = (await res.json()) as { picked?: StoryPremise };
+  } catch {
+    return null;
+  }
+  const picked = parsed?.picked;
+  return picked && typeof picked.title === "string" && typeof picked.hook === "string" ? picked : null;
+}
+
 export async function storyDraftRemote(
   project: Project,
   brief: StoryBrief,
-  options: { signal?: AbortSignal; onProgress?: (event: StoryDraftStreamEvent) => void } = {},
+  options: {
+    signal?: AbortSignal;
+    onProgress?: (event: StoryDraftStreamEvent) => void;
+    /** An idea picked in the background during the chat: the writer starts on it at once. */
+    prefetchedPremise?: StoryPremise;
+  } = {},
 ): Promise<StoryDraftResult> {
-  const { signal, onProgress } = options;
+  const { signal, onProgress, prefetchedPremise } = options;
   const res = await backendFetch("/ai/story-draft", {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/x-ndjson, application/json" },
-    body: JSON.stringify({ project: slimProjectForRender(project, {}), brief, stream: Boolean(onProgress) }),
+    body: JSON.stringify({
+      project: slimProjectForRender(project, {}),
+      brief,
+      stream: Boolean(onProgress),
+      ...(prefetchedPremise ? { prefetchedPremise } : {}),
+    }),
     signal,
   });
   if (!res.ok) {
@@ -324,6 +362,9 @@ export async function storyDraftRemote(
     } else if (event.type === "summary") {
       const summary = readPolishSummary((event as { summary?: unknown }).summary);
       if (summary) onProgress?.({ type: "summary", summary });
+    } else if (event.type === "thinking") {
+      const headline = (event as { headline?: unknown }).headline;
+      if (typeof headline === "string" && headline.trim()) onProgress?.({ type: "thinking", headline: headline.trim().slice(0, 120) });
     } else if (event.type === "done" && event.draft) {
       result = event.draft;
     } else if (event.type === "error") {

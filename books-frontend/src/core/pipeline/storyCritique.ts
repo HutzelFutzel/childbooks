@@ -80,10 +80,19 @@ export interface CritiqueStoryDraftInput {
   creds: ProviderCredentials;
   signal?: AbortSignal;
   prompts?: PromptContext;
+  /**
+   * The draft cannot be rewritten whole (a rhyming book: a second draft costs
+   * the parent minutes more): the editor carries out every note it can as exact
+   * replacements, whatever it would otherwise have decided.
+   */
+  patchOnly?: boolean;
 }
 
+/** In a patch-only critique a fix may reach further (a whole stanza), but is still not a rewrite. */
+export const CRITIQUE_PATCH_ONLY_MAX_CHANGED_SHARE = 0.45;
+
 /** The model's answer made safe: scores clamped to 1–5 (3 when missing), at most a few notes with a problem and a fix. */
-export function cleanCritique(raw: RawCritique | null | undefined): StoryCritique {
+export function cleanCritique(raw: RawCritique | null | undefined, options: { patchOnly?: boolean } = {}): StoryCritique {
   const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
   const scores = Object.fromEntries(
     CRITIQUE_DIMENSIONS.map((id) => {
@@ -95,7 +104,8 @@ export function cleanCritique(raw: RawCritique | null | undefined): StoryCritiqu
     .map((note) => ({ problem: text(note?.problem), where: text(note?.where), fix: text(note?.fix) }))
     .filter((note) => note.problem && note.fix)
     .slice(0, CRITIQUE_MAX_NOTES);
-  const verdict = raw?.verdict === "revise" ? "revise" : "keep";
+  // Patch-only: there is no second draft to ask for, so the fixes are the answer.
+  const verdict = raw?.verdict === "revise" && !options.patchOnly ? "revise" : "keep";
   const changes =
     verdict === "revise"
       ? []
@@ -149,13 +159,17 @@ export function applyExactFixes(
 }
 
 /** The story with the editor's own fixes, or as it was when they do not match, overlap or would change too much of it. */
-export function applyCritiqueChanges(story: string, critique: StoryCritique): { story: string; applied: number } {
-  return applyExactFixes(story, critique.changes, CRITIQUE_MAX_CHANGED_SHARE);
+export function applyCritiqueChanges(
+  story: string,
+  critique: StoryCritique,
+  options: { patchOnly?: boolean } = {},
+): { story: string; applied: number } {
+  return applyExactFixes(story, critique.changes, options.patchOnly ? CRITIQUE_PATCH_ONLY_MAX_CHANGED_SHARE : CRITIQUE_MAX_CHANGED_SHARE);
 }
 
 export async function critiqueStoryDraft(input: CritiqueStoryDraftInput): Promise<StoryCritique> {
-  const { story, brief, config, provider, model, creds, signal, prompts } = input;
-  const { system, user } = buildStoryCritiquePrompt(config, brief, story, prompts);
+  const { story, brief, config, provider, model, creds, signal, prompts, patchOnly } = input;
+  const { system, user } = buildStoryCritiquePrompt(config, brief, story, prompts, { patchOnly });
   const result = await withRetry(
     () =>
       getTextProvider(provider).generateStructured<RawCritique>(creds, {
@@ -171,5 +185,5 @@ export async function critiqueStoryDraft(input: CritiqueStoryDraftInput): Promis
       }),
     { retries: 1, signal },
   );
-  return cleanCritique(result);
+  return cleanCritique(result, { patchOnly });
 }

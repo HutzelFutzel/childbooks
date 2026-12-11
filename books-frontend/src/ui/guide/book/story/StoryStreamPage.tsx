@@ -15,7 +15,8 @@
  * (`state/storyStream.ts`) until the finished draft replaces them.
  */
 import { useEffect, useRef, useState } from "react";
-import { motion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
+import { useLocale } from "next-intl";
 import { Check, Minus, Sparkles } from "lucide-react";
 import type { PolishReason } from "../../../../core/pipeline/storyDraft";
 import type { BookLanguageDefinition } from "../../../../core/config/bookLanguages";
@@ -24,7 +25,7 @@ import { gsap, prefersReducedMotion, useGSAP } from "../../../lib/gsap";
 import type { StreamStep } from "../../../../state/storyStream";
 import { cn } from "../../../lib/cn";
 import { useGuideT } from "../../intl";
-import { DURATION, GSAP_EASE, moveSlow } from "../../motion";
+import { DURATION, GSAP_EASE, exitFast, moveBase, moveSlow } from "../../motion";
 import { PAGE_COLUMN, PAGE_TEXT, pageFont } from "./pageStyle";
 
 /** How long a new word takes to settle in; it joins the plain text after. */
@@ -44,8 +45,11 @@ export function StoryStreamPage({
   onRevealed,
   language,
   scrollerRef,
+  thought = "",
 }: {
   text: string;
+  /** What the writer is working on while it thinks, shown until its first words. */
+  thought?: string;
   /** The text is whole (a first draft being polished): its last word may show too. */
   complete?: boolean;
   /**
@@ -138,6 +142,7 @@ export function StoryStreamPage({
       <p className="sr-only" role="status">
         {t("headWriting")}
       </p>
+      <div className="relative">
       <div
         lang={language.id}
         dir={language.direction}
@@ -156,6 +161,38 @@ export function StoryStreamPage({
           className="story-caret ml-0.5 inline-block h-[1.05em] w-[2px] translate-y-[0.18em] rounded-full bg-magic-500"
         />
       </div>
+      {view.shown === 0 && <WriterThought thought={thought} />}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * While the writer thinks before its first words (minutes, for a rhyming
+ * book), one short line says what it is working on, from the model's own
+ * summary of its thinking. The model writes it in English, so it is shown only
+ * to readers in English; everyone else keeps the quiet page and the caret.
+ */
+function WriterThought({ thought }: { thought: string }) {
+  const t = useGuideT("storyEditor");
+  const english = useLocale().toLowerCase().startsWith("en");
+  if (!english || !thought) return null;
+  return (
+    <div className="absolute inset-x-0 top-12 flex items-start gap-2 text-sm text-ink-500" aria-live="polite">
+      <Sparkles className="mt-0.5 size-4 shrink-0 text-magic-500" aria-hidden />
+      <span className="sr-only">{t("thinkingLabel")}</span>
+      <AnimatePresence initial={false} mode="wait">
+        <motion.span
+          key={thought}
+          lang="en"
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0, transition: moveBase }}
+          exit={{ opacity: 0, y: -6, transition: exitFast }}
+          className="italic"
+        >
+          {thought}…
+        </motion.span>
+      </AnimatePresence>
     </div>
   );
 }

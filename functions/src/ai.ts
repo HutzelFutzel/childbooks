@@ -70,7 +70,8 @@ import { coverSpread } from "../../books-frontend/src/core/book/units";
 import { coverLinesOf } from "../../books-frontend/src/core/book/coverLines";
 import { isBookLanguageId } from "../../books-frontend/src/core/config/bookLanguages";
 import { generateStoryDraft, type StoryDraft, type StoryDraftProgress } from "../../books-frontend/src/core/pipeline/storyDraft";
-import { asPremise, generateStoryPremises, PREMISE_CARDS } from "../../books-frontend/src/core/pipeline/storyPremises";
+import { asPremise, generateStoryPremises, pickPremise, PREMISE_CARDS, PREMISES_FOR_PICK, wantsPitchedPremise } from "../../books-frontend/src/core/pipeline/storyPremises";
+import { isShortBook, lightPolishParams } from "../../books-frontend/src/core/pipeline/storyPace";
 import { translateStory } from "../../books-frontend/src/core/pipeline/storyTranslate";
 import { checkStoryFit } from "../../books-frontend/src/core/pipeline/storyFit";
 import {
@@ -78,8 +79,9 @@ import {
   isBriefReady,
   normalizeStoryBriefForCraft,
   storyBriefSchema,
+  storyPremiseSchema,
 } from "../../books-frontend/src/core/story/brief";
-import { resolveStoryCraftFor, wantsVerse } from "../../books-frontend/src/core/prompts/story";
+import { buildStoryDraftPrompt, resolveStoryCraftFor, wantsVerse } from "../../books-frontend/src/core/prompts/story";
 import { pronouncerFor } from "./pronounce";
 import { readWritingRules } from "./writingRules";
 import { createStoryTimer, type StoryRunMeta } from "../../books-frontend/src/core/analytics/storyPipeline";
@@ -547,6 +549,10 @@ async function streamStoryDraft(
       line({ type: "summary", summary: progress.summary });
       return;
     }
+    if (progress.phase === "thinking") {
+      line({ type: "thinking", headline: progress.headline });
+      return;
+    }
     if (progress.phase === "polishing") {
       if (timer) clearTimeout(timer);
       flush();
@@ -599,14 +605,19 @@ async function optionalStoryStepModel(action: StoryStepAction): Promise<ModelSel
   }
 }
 
-/** A step model for the draft pipeline: its own parameters, and its own step in the cost breakdown. */
-function storyStep(action: StoryStepAction, selection: ModelSelection | null) {
+/**
+ * A step model for the draft pipeline: its own parameters, and its own step in
+ * the cost breakdown (`step`, the action's own unless another is named).
+ * `light` caps its reasoning, for a board book's polish.
+ */
+function storyStep(action: StoryStepAction, selection: ModelSelection | null, options: { light?: boolean; step?: string } = {}) {
   if (!selection) return undefined;
+  const params = options.light ? lightPolishParams(selection.params ?? {}) : selection.params;
   return {
     provider: selection.provider,
     model: selection.id,
     creds: { apiKey: apiKeyFor(selection.provider) },
-    run: <T,>(fn: () => Promise<T>) => withStep(action, () => withTextParams(selection.params, fn)),
+    run: <T,>(fn: () => Promise<T>) => withStep(options.step ?? action, () => withTextParams(params, fn)),
   };
 }
 
@@ -625,7 +636,7 @@ export function registerAiRoutes(app: Express): void {
 
   app.post("/ai/story-draft", json, async (req: AuthedRequest, res: Response) => {
     try {
-      const { project, brief: rawBrief } = req.body as { project: Project; brief: unknown };
+      const { project, brief: rawBrief, prefetchedPremise } = req.body as { project: Project; brief: unknown; prefetchedPremise?: unknown };
       // Never let a client-supplied brief reach a prompt unchecked: the mode
       // selects the template, and the theme/device ids index the admin catalog.
       const parsed = storyBriefSchema.safeParse(rawBrief);
@@ -644,8 +655,10 @@ export function registerAiRoutes(app: Express): void {
         });
         return;
       }
+      // A rhyming book has a writer of its own: verse is where the wait is.
+      const verseRequested = wantsVerse(parsedBrief);
       const [model, prompts, review, lineEdit, premise, critique, accountRules] = await Promise.all([
-        resolveText("storyDraft"),
+        resolveText(verseRequested ? "storyDraftVerse" : "storyDraft"),
         loadPromptContext(),
         optionalStoryStepModel("storyReview"),
         optionalStoryStepModel("storyLineEdit"),
@@ -654,13 +667,20 @@ export function registerAiRoutes(app: Express): void {
         readWritingRules(req.uid),
       ]);
       // Only a rhyming book needs the verse editor, and only an English one the dictionary.
-      const verse = wantsVerse(parsedBrief) ? await optionalStoryStepModel("storyVerse") : null;
+      const verse = verseRequested ? await optionalStoryStepModel("storyVerse") : null;
       const pronounce = verse ? await pronouncerFor(project.config.contentLocale) : null;
       // The parent's rules for every book sit under this book's own, for every step.
-      const brief = withAccountRules(
+      const normalized = withAccountRules(
         normalizeStoryBriefForCraft(parsedBrief, resolveStoryCraftFor(project.config.ageRangeId, prompts)),
         accountRules,
       );
+      // An idea picked in the background while the parent was still in the chat:
+      // the writer starts at once instead of waiting for a pitch. Used only where
+      // a pitch would have run (no idea card picked, no plot of their own).
+      const prefetched = premise && wantsPitchedPremise(normalized) ? storyPremiseSchema.safeParse(prefetchedPremise) : null;
+      const brief: StoryBrief = prefetched?.success ? { ...normalized, premise: prefetched.data } : normalized;
+      // A board book's editor and line edit think less: there are few lines to weigh.
+      const light = isShortBook(buildStoryDraftPrompt(project.config, brief, prompts).craft.structure);
       const startedAt = Date.now();
       const verseBook = wantsVerse(brief);
       const draft = async (signal: AbortSignal, onProgress?: (progress: StoryDraftProgress) => void) => {
@@ -670,7 +690,9 @@ export function registerAiRoutes(app: Express): void {
           verse: verseBook,
           ageRangeId: project.config.ageRangeId,
           ...(project.config.contentLocale ? { locale: project.config.contentLocale } : {}),
-          premise: false,
+          premise: Boolean(prefetched?.success),
+          ...(prefetched?.success ? { premisePrefetched: true } : {}),
+          ...(light ? { lightPolish: true } : {}),
         };
         const follow = onProgress
           ? (progress: StoryDraftProgress) => {
@@ -706,13 +728,15 @@ export function registerAiRoutes(app: Express): void {
             // The writer's own calls get steps of their own in the cost breakdown.
             writerRun: (kind, fn) => withStep(kind === "repair" ? "storyRepair" : "storyDraft", fn),
             ...(review ? { review: storyStep("storyReview", review) } : {}),
-            ...(lineEdit ? { lineEdit: storyStep("storyLineEdit", lineEdit) } : {}),
+            // A draft that missed a hard rule is repaired in place on the review's model, booked as the repair.
+            ...(review ? { fix: storyStep("storyReview", review, { step: "storyRepair" }) } : {}),
+            ...(lineEdit ? { lineEdit: storyStep("storyLineEdit", lineEdit, { light }) } : {}),
             ...(premise ? { premise: storyStep("storyPremise", premise) } : {}),
             ...(verse ? { verse: { ...storyStep("storyVerse", verse)!, pronounce } } : {}),
             ...(critique
               ? {
                   critique: {
-                    ...storyStep("storyCritique", critique)!,
+                    ...storyStep("storyCritique", critique, { light })!,
                     // The revision is written by the story's own writer, with its
                     // parameters, but booked on its own absorbed step, not the parent's.
                     runRevision: <T,>(fn: () => Promise<T>) => withStep("storyRevision", fn),
@@ -1844,10 +1868,14 @@ export function registerAiRoutes(app: Express): void {
    */
   // Idea cards for the chat: a few premises the parent can pick from before the
   // story is written. Free (no price rule), rate-limited, and off when the
-  // storyPremise step is switched off in Admin.
+  // storyPremise step is switched off in Admin. With `pick`, it pitches as the
+  // draft would and also returns the one it would write: the chat asks for that
+  // in the background while the parent reviews the brief, so the writer can
+  // start at once when they say go.
   app.post("/ai/story-premises", json, async (req: AuthedRequest, res: Response) => {
     try {
-      const { project, brief: rawBrief } = req.body as { project?: Project; brief?: unknown };
+      const { project, brief: rawBrief, pick } = req.body as { project?: Project; brief?: unknown; pick?: unknown };
+      const forDraft = pick === true;
       const parsed = storyBriefSchema.safeParse(rawBrief);
       if (!project?.config || !parsed.success || parsed.data.mode === "own") {
         res.status(400).json({ error: { message: "That story brief isn't valid." } });
@@ -1876,7 +1904,7 @@ export function registerAiRoutes(app: Express): void {
           generateStoryPremises({
             brief,
             config: project.config,
-            count: PREMISE_CARDS,
+            count: forDraft ? PREMISES_FOR_PICK : PREMISE_CARDS,
             provider: selection.provider,
             model: selection.id,
             creds: { apiKey: apiKeyFor(selection.provider) },
@@ -1900,7 +1928,8 @@ export function registerAiRoutes(app: Express): void {
         res.status(422).json({ error: { message: "No ideas came back this time. Try again, or just write the story." } });
         return;
       }
-      res.json({ premises: value.map(asPremise) });
+      const picked = forDraft ? pickPremise(value) : null;
+      res.json({ premises: value.map(asPremise), ...(picked ? { picked } : {}) });
     } catch (err) {
       sendError(res, err);
     }

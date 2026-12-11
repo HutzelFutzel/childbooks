@@ -1134,6 +1134,7 @@
       "dismiss": "Dismiss",
       "keys": "move · A accept · R reject",
       "polish_lineEdit": "Polishing every line",
+      "thinkingLabel": "The writer is thinking about",
       "headIdeaMeta": "The idea: {idea}",
       "stepsLabel": "What is happening to the story",
       "step_critique": "Editor",

@@ -359,6 +359,36 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
     ],
   },
 
+  // core/pipeline/storyFix.ts → fixStoryDraft (a fresh draft that missed a hard rule, fixed in place)
+  "storyFix/draft": {
+    system: [
+      blk(
+        "role",
+        "You are the editor who fixes a freshly written picture-book manuscript that missed a few hard requirements. You change only what the listed problems need, in the writer's own voice, and leave every other line exactly as it is: the family is about to read this story, not a new one.",
+      ),
+      blk("language", "The manuscript is in {{languageName}}. Every replacement is in that language."),
+      blk("ageGuidance", "WHAT THIS AGE NEEDS:\n{{ageGuidance}}"),
+      blk("metre", "THE METRE of this book:\n{{metre}}", "hasMetre"),
+      blk("verseCraft", VERSE_CRAFT_TEXT, "hasVerse"),
+      blk(
+        "fixes",
+        "How to fix each kind of problem: a name left out goes in where that character already acts (\"she\" becomes the name, or a short line gives them a moment), spelled exactly as given. Too long: cut whole lines that repeat or slow the story, never the turn or the ending. Too short: grow a scene that is already there with a few lines of action or dialogue; the story stays between {{minWords}} and {{maxWords}} words. Sentences that run long for this age (over {{maxSentenceWords}} words) are split in two. A word the parent's rules forbid is replaced with what they asked for. NEVER include: {{safetyList}}.",
+      ),
+      blk("houseRules", RULES_BLOCK_TEXT, "hasRules"),
+      blk(
+        "patchContract",
+        "Return each fix as an exact replacement. `before` is copied character for character from the manuscript and occurs exactly once in it; include enough surrounding words to make it unique. `after` is the complete replacement, in the manuscript's voice, rhythm and tense; to add lines, repeat the `before` text and add the new lines after it. In verse, keep whole lines, the metre and the rhyme, and add or cut lines in rhyming pairs. Never change a name the parent gave. Replacements must not overlap.",
+      ),
+      blk("output", "Return `changes`: the replacements, and no other commentary."),
+    ],
+    user: [
+      blk("age", "Target age range: {{age}}."),
+      blk("wishes", "\nWHAT THE WRITER WAS ASKED FOR:\n{{briefDetails}}"),
+      blk("problems", "\nWHAT THE DRAFT MISSED (fix exactly these):\n{{problems}}"),
+      blk("story", "\nMANUSCRIPT:\n---\n{{story}}\n---"),
+    ],
+  },
+
   // core/pipeline/storyCritique.ts → critiqueStoryDraft (a freshly written draft, before the polish)
   "storyCritique/draft": {
     system: [
@@ -380,10 +410,17 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
       blk(
         "changes",
         "When the verdict is \"keep\", also carry out each note you can fix in a few lines, as exact replacements in `changes`: `before` is copied character for character from the manuscript and occurs exactly once in it, `after` is the complete new text in the manuscript's voice, rhythm and tense (in verse it keeps the metre and the rhyme), and `note` says which note it carries out. Never change a name. Replacements must not overlap, and together they stay a small part of the story. Leave a note without changes when it needs more than a few lines. When the verdict is \"revise\", return no changes.",
+        "!patchOnly",
       ),
       blk(
         "verdict",
         "`verdict` is \"revise\" only when a problem in the story itself would make the book fall flat for the child or the parent: a score of 2 or lower on idea, turn, agency or ending, or a story that misses what the parent asked for. Otherwise it is \"keep\", even when your notes would polish it.",
+        "!patchOnly",
+      ),
+      blk(
+        "patchOnly",
+        "This book is in verse and will not be written again: your fixes are the only changes it gets. `verdict` is always \"keep\". Carry out every note you can as exact replacements in `changes`: `before` is copied character for character from the manuscript and occurs exactly once in it (whole lines, with their line breaks), `after` is the complete new lines in the same metre, with rhymes that are true when spoken, and the same number of lines, and `note` says which note it carries out. A fix may rewrite up to a whole stanza, but never change a name, never overlap another fix, and together they stay well under half of the poem. Leave out a note you cannot fix that way.",
+        "patchOnly",
       ),
       blk("houseRules", RULES_BLOCK_TEXT, "hasRules"),
       blk("output", "Return `scores`, `notes`, `verdict` and `changes`, and no other commentary."),
@@ -2545,6 +2582,26 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
         ],
         sampleFlags: { hasRubric: true, hasRules: true, hasDetails: true },
       },
+      {
+        key: "storyFix/draft",
+        label: "Repair a draft in place",
+        description: "Returns exact replacements that fix the problems code found; everything else stays as written.",
+        variables: [
+          V("age", "Target age-range label.", "4–5 years"),
+          V("ageGuidance", "The age band's story overlay.", AGE_SAMPLE),
+          V("languageName", "The book's language.", "German"),
+          V("metre", "The book's metre, for a rhyming book.", METRE_SAMPLE),
+          V("safetyList", "The age band's never-include list.", SAFETY_SAMPLE),
+          V("minWords", "Lower bound for story length.", "450"),
+          V("maxWords", "Upper bound for story length.", "800"),
+          V("maxSentenceWords", "Sentence-length ceiling for the band.", "28"),
+          V("houseRules", "The parent's house rules for this book, fenced as data.", HOUSE_RULES_SAMPLE),
+          V("briefDetails", "Everything the writer was asked for.", BRIEF_DETAILS_SAMPLE),
+          V("problems", "What the draft missed, as code found it.", "it left out Mila, who must appear by name and spelled exactly that way."),
+          V("story", "The freshly written draft.", "Once upon a time…"),
+        ],
+        sampleFlags: { hasMetre: true, hasVerse: true, hasRules: true },
+      },
     ],
   },
   {
@@ -2571,7 +2628,7 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
           V("briefDetails", "Everything the writer was asked for, the premise included.", BRIEF_DETAILS_SAMPLE),
           V("story", "The freshly written draft.", "Once upon a time…"),
         ],
-        sampleFlags: { hasRubric: true, hasRules: true },
+        sampleFlags: { hasRubric: true, hasRules: true, patchOnly: false },
       },
     ],
   },

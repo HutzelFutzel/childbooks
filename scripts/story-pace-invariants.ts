@@ -1,0 +1,273 @@
+/* eslint-disable no-console */
+/**
+ * Offline checks for doing only the story work a book needs
+ * (docs/STORY_QUALITY.md, step 10): which steps run, which are skipped, and
+ * how the writer's thinking reaches the parent. The pipeline runs end to end
+ * against a fake provider, so no model is called.
+ *
+ *   yarn check:story-pace
+ */
+import { setProviderHttp } from "../books-frontend/src/core/providers/httpContext";
+import { prepareTextRequest } from "../books-frontend/src/core/providers/textParams";
+import { generateStoryDraft, type GenerateStoryDraftInput } from "../books-frontend/src/core/pipeline/storyDraft";
+import { cleanCritique } from "../books-frontend/src/core/pipeline/storyCritique";
+import { needsRewrite } from "../books-frontend/src/core/pipeline/storyFix";
+import { verseTargets } from "../books-frontend/src/core/pipeline/storyVerse";
+import { isShortBook, lightPolishParams, thoughtHeadline } from "../books-frontend/src/core/pipeline/storyPace";
+import { buildStoryCritiquePrompt, buildStoryDraftPrompt, buildStoryFixPrompt } from "../books-frontend/src/core/prompts/story";
+import { checkVerse } from "../books-frontend/src/core/story/verse";
+import { wantsPitchedPremise } from "../books-frontend/src/core/story/brief";
+import { createDefaultModelConfig, normalizeModelConfig } from "../books-frontend/src/core/config/modelConfig";
+import type { DraftIssues } from "../books-frontend/src/core/pipeline/storyValidate";
+import { createDefaultConfig, type BookConfig, type StoryBrief } from "../books-frontend/src/core/types";
+
+const failures: string[] = [];
+let cases = 0;
+function check(ok: boolean, message: string): void {
+  cases++;
+  if (!ok) failures.push(message);
+}
+
+// ── Pure rules ─────────────────────────────────────────────────────────────
+
+const config = (ageRangeId: string): BookConfig => ({
+  ...createDefaultConfig("en-US"),
+  ageRangeId,
+  textModel: { provider: "openai", id: "fake-writer" },
+});
+const guided = (name: string, extra: Partial<StoryBrief> = {}): StoryBrief =>
+  ({ mode: "guided", heroes: [{ id: name.toLowerCase(), name, role: "hero" }], themeId: "routines", ...extra }) as StoryBrief;
+
+const structureOf = (ageRangeId: string) => buildStoryDraftPrompt(config(ageRangeId), guided("Ella")).craft.structure;
+check(isShortBook(structureOf("12-23m")), "A 12–23-month book is not polished as a board book.");
+check(isShortBook(structureOf("0-11m")), "A baby book is not polished as a board book.");
+check(!isShortBook(structureOf("4-5")), "A 4–5 story is polished lightly, like a board book.");
+
+check(lightPolishParams({ reasoning: "high" }).reasoning === "low", "A light polish keeps high reasoning.");
+check(lightPolishParams({ reasoning: "none" }).reasoning === "none", "A light polish raises reasoning that was already lower.");
+check(lightPolishParams({}).reasoning === "low", "A light polish leaves the reasoning to the model's default.");
+check(lightPolishParams({ reasoning: "medium", temperature: 0.3 }).temperature === 0.3, "A light polish drops the step's other parameters.");
+
+check(thoughtHeadline("**Picturing the bath**\n\nI'm thinking about…\n\n**Finding a rhyme for moon**\n\nMaybe spoon") === "Finding a rhyme for moon", "The newest thought headline is not the one shown.");
+check(thoughtHeadline("**Checking the JSON schema**\n\nThe output…") === null, "A thought about the machinery reaches the parent.");
+check(thoughtHeadline("**Re-reading the user's constraints**") === null, "A thought about the instructions reaches the parent.");
+check(thoughtHeadline("just text, no heading") === null, "A thought without a headline is shown.");
+check(thoughtHeadline(`**${"Very long heading ".repeat(6)}**`) === null, "An overlong thought headline is shown.");
+
+const issues = (over: Partial<DraftIssues>): DraftIssues => ({
+  repairInstruction: "it was only 20 words.",
+  wordMiss: 30,
+  missingNames: [],
+  missingMentioned: [],
+  longSentences: 0,
+  longestSentenceWords: 6,
+  ruleMisses: [],
+  ...over,
+});
+check(!needsRewrite(issues({ repairInstruction: "" }), false), "A draft with no misses is written again.");
+check(needsRewrite(issues({}), false), "A prose draft that still misses is not written again.");
+check(!needsRewrite(issues({}), true), "A rhyming draft is written whole again for its length (minutes for the parent).");
+check(needsRewrite(issues({ missingNames: ["Ella"] }), true), "A rhyming draft without the hero is not written again.");
+
+const revise = { scores: { idea: 2, turn: 3, agency: 3, ending: 3, pageTurns: 3, ageFit: 4 }, notes: [{ problem: "Flat idea", where: "whole story", fix: "Give it a turn" }], verdict: "revise", changes: [{ before: "a", after: "b", note: "1" }] };
+check(cleanCritique(revise).verdict === "revise" && cleanCritique(revise).changes.length === 0, "A prose critique that asks for a revision keeps line changes.");
+const patch = cleanCritique(revise, { patchOnly: true });
+check(patch.verdict === "keep" && patch.changes.length === 1, "A patch-only critique asks for a rewrite or loses its fixes.");
+
+const verseBrief = guided("Ella", { deviceIds: ["rhythmic-rhyme"] });
+const critiquePrompt = buildStoryCritiquePrompt(config("2y"), verseBrief, "Ella hops.", null, { patchOnly: true });
+check(critiquePrompt.system.includes("will not be written again"), "The patch-only critique prompt does not say the book will not be rewritten.");
+check(!critiquePrompt.system.includes("When the verdict is \"revise\", return no changes"), "The patch-only critique prompt still offers a revision.");
+const prosePrompt = buildStoryCritiquePrompt(config("4-5"), guided("Mia"), "Mia ran.", null);
+check(!prosePrompt.system.includes("will not be written again"), "A prose critique is told it cannot ask for a revision.");
+const fixPrompt = buildStoryFixPrompt(config("2y"), verseBrief, "Ella hops.", "it left out Finn.");
+check(fixPrompt.user.includes("it left out Finn.") && fixPrompt.system.includes("rhyming pairs"), "The repair prompt misses the problems or the verse rules.");
+
+check(wantsPitchedPremise(guided("Ella")), "A bare brief does not want a pitched idea.");
+check(!wantsPitchedPremise(guided("Ella", { customTheme: "Ella finds a dragon" })), "A parent's own plot gets a pitched idea on top.");
+
+// The rhyming writer follows the story writer until it is set on its own.
+const stored = createDefaultModelConfig();
+const followed = normalizeModelConfig({ ...stored, textBindings: { storyDraft: { provider: "openai", speed: "slow" } } });
+check(followed.textBindings.storyDraftVerse.provider === "openai", "The rhyming writer does not follow a story writer set in Admin.");
+const own = normalizeModelConfig({ ...stored, textBindings: { storyDraft: { provider: "openai", speed: "slow" }, storyDraftVerse: { provider: "google", speed: "fast" } } });
+check(own.textBindings.storyDraftVerse.provider === "google" && own.textBindings.storyDraftVerse.speed === "fast", "A rhyming writer set on its own is overwritten.");
+
+// Thought summaries are asked for only where a model thinks.
+const geminiUrl = "https://example.test/v1beta/models/gemini-3.8-flash:streamGenerateContent?alt=sse";
+const withThoughts = JSON.stringify({ contents: [], generationConfig: { thinkingConfig: { includeThoughts: true } } });
+const kept = JSON.parse(prepareTextRequest("google", geminiUrl, withThoughts, { reasoning: "high" }).body) as { generationConfig: { thinkingConfig?: Record<string, unknown> } };
+check(kept.generationConfig.thinkingConfig?.includeThoughts === true && Boolean(kept.generationConfig.thinkingConfig?.thinkingLevel), `Thought summaries or the thinking level are lost (${JSON.stringify(kept.generationConfig.thinkingConfig)}).`);
+const oldModel = "https://example.test/v1beta/models/gemini-1.5-flash:streamGenerateContent?alt=sse";
+const dropped = JSON.parse(prepareTextRequest("google", oldModel, withThoughts, { reasoning: "high" }).body) as { generationConfig: { thinkingConfig?: Record<string, unknown> } };
+check(dropped.generationConfig.thinkingConfig?.includeThoughts === undefined, "Thought summaries are asked of a model that does not think.");
+
+// ── The pipeline, end to end, on a fake provider ──────────────────────────
+
+interface FakeCalls {
+  [schema: string]: number;
+}
+interface Script {
+  drafts: string[];
+  critique?: unknown;
+  fix?: { before: string; after: string }[];
+  verse?: { before: string; after: string; reason: string }[];
+}
+let script: Script = { drafts: [] };
+let calls: FakeCalls = {};
+let critiqueSystem = "";
+
+setProviderHttp({
+  baseUrl: () => "https://fake.test",
+  fetch: async (_url, init) => {
+    const body = JSON.parse(String(init?.body ?? "{}")) as {
+      response_format?: { json_schema?: { name?: string } };
+      messages?: { role: string; content: string }[];
+    };
+    const schema = body.response_format?.json_schema?.name ?? "unknown";
+    calls[schema] = (calls[schema] ?? 0) + 1;
+    let answer: unknown = {};
+    if (schema === "story_draft") {
+      const story = script.drafts.shift() ?? "";
+      answer = { title: "A Fake Title", story, subtitles: [] };
+    } else if (schema === "story_critique") {
+      critiqueSystem = body.messages?.find((m) => m.role === "system")?.content ?? "";
+      answer = script.critique ?? { scores: { idea: 4, turn: 4, agency: 4, ending: 4, pageTurns: 4, ageFit: 4 }, notes: [], verdict: "keep", changes: [] };
+    } else if (schema === "story_review") {
+      answer = { problems: [], changes: [] };
+    } else if (schema === "story_fix") {
+      answer = { changes: (script.fix ?? []).map((c) => ({ ...c, reason: "fix" })) };
+    } else if (schema === "story_verse") {
+      answer = { changes: script.verse ?? [] };
+    }
+    return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(answer) }, finish_reason: "stop" }] }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  },
+});
+
+const step = { provider: "openai" as const, model: "fake-step", creds: { apiKey: "test" } };
+async function draft(brief: StoryBrief, ageRangeId: string, next: Script, extra: Partial<GenerateStoryDraftInput> = {}) {
+  script = next;
+  calls = {};
+  critiqueSystem = "";
+  const steps: string[] = [];
+  const result = await generateStoryDraft({
+    brief,
+    config: config(ageRangeId),
+    creds: { apiKey: "test" },
+    model: "fake-writer",
+    examples: false,
+    random: () => 0,
+    review: step,
+    fix: step,
+    critique: step,
+    verse: { ...step, pronounce: null },
+    onStep: (event) => {
+      if (event.state === "start") steps.push(event.step);
+    },
+    ...extra,
+  });
+  return { result, calls: { ...calls }, steps, critiqueSystem };
+}
+
+const VERSE = [
+  "Ella in the bath, splash splash,",
+  "Ella with a duck, dash dash.",
+  "",
+  "Ella and the sun, play play,",
+  "Ella in the hay, hooray.",
+  "",
+  "Ella on the mat, pat pat,",
+  "Ella with the cat, scat scat.",
+  "",
+  "Ella and the moon, soon soon,",
+  "Ella hums a tune, croon croon.",
+  "",
+  "Ella in her bed, head head,",
+  "Ella dreams of red, said said.",
+  "",
+  "Ella in the dark, hark hark,",
+  "Ella hears a lark in the park.",
+].join("\n");
+
+const rhyming = guided("Ella", { deviceIds: ["rhythmic-rhyme"], themeId: "routines" });
+
+// 1. A rhyming book the editor finds flat is fixed line by line, never written whole again.
+{
+  const { calls: c, steps, critiqueSystem: sys } = await draft(rhyming, "12-23m", {
+    drafts: [VERSE, "SHOULD NOT BE WRITTEN"],
+    critique: {
+      scores: { idea: 2, turn: 2, agency: 3, ending: 3, pageTurns: 3, ageFit: 4 },
+      notes: [{ problem: "The ending is flat", where: "Ella in the dark", fix: "Land on a quiet image" }],
+      verdict: "revise",
+      changes: [{ before: "Ella in the dark, hark hark,\nElla hears a lark in the park.", after: "Ella in the dark, hush hush,\nElla hears the night go shush.", note: "1" }],
+    },
+  });
+  check((c.story_draft ?? 0) === 1, `A rhyming book was written whole again after the critique (${c.story_draft} drafts).`);
+  check(!steps.includes("revision"), "A rhyming book ran the revision step.");
+  check(sys.includes("will not be written again"), "A rhyming book's editor was not told it cannot ask for a rewrite.");
+  const wanted = verseTargets(checkVerse(VERSE, { locale: "en-US", pronounce: null })).length > 0 ? 1 : 0;
+  check((c.story_verse ?? 0) === wanted, `The verse editor ran ${c.story_verse ?? 0} times; the verse check asked for ${wanted}.`);
+  check(steps.includes("verse") === Boolean(wanted), "The rhyme step is shown when nothing needs fixing, or hidden when it ran.");
+}
+
+// 2. A prose draft too short for its age is grown in place, not written again.
+const SHORT = "Ella wakes up. Ella stretches. Hello, sun!";
+const GROWN =
+  "Ella wakes up. Ella stretches. Hello, sun! Ella finds her socks. One sock, two socks. Ella finds her shoes. Stomp, stomp, stomp! " +
+  "Ella eats her toast. Crunch, crunch! Ella drinks her milk. Gulp! Ella brushes her teeth. Swish, swish, swish! " +
+  "Ella waves to Dad. Bye-bye, Dad! Ella hugs her bear. Squeeze! Ella finds her hat. Red hat on! Ella finds her coat. Zip, zip, zip! " +
+  "Ella sees the bus. Beep, beep! Ella sees a dog. Woof, woof! Ella jumps in a puddle. Splash! Ella is ready. Here we go, Ella!";
+{
+  const { result, calls: c, steps } = await draft(guided("Ella"), "12-23m", {
+    drafts: [SHORT, "SHOULD NOT BE WRITTEN"],
+    fix: [{ before: "Hello, sun!", after: GROWN.slice(SHORT.length - "Hello, sun!".length) }],
+  });
+  check((c.story_fix ?? 0) === 1, `A thin draft was not repaired in place (${c.story_fix ?? 0} repairs).`);
+  check((c.story_draft ?? 0) === 1, `A thin draft repaired in place was written again anyway (${c.story_draft} drafts).`);
+  check(result.story.includes("Stomp, stomp, stomp!"), "The repair's lines did not land in the story.");
+  check(steps.filter((s) => s === "repair").length === 1, "The repair step is not on the timeline once.");
+}
+
+// 3. A prose draft the repair cannot fix is written once more, as before.
+{
+  const { calls: c } = await draft(guided("Ella"), "12-23m", { drafts: [SHORT, GROWN], fix: [] });
+  check((c.story_draft ?? 0) === 2, `A prose draft that still missed was not written again (${c.story_draft} drafts).`);
+}
+
+// 4. A rhyming draft that is short but has its hero keeps the better attempt: no second draft for minutes.
+{
+  const shortVerse = VERSE.split("\n").slice(0, 2).join("\n");
+  const { calls: c } = await draft(rhyming, "12-23m", { drafts: [shortVerse, "SHOULD NOT BE WRITTEN"], fix: [] });
+  check((c.story_draft ?? 0) === 1, `A short rhyming draft was written whole again (${c.story_draft} drafts).`);
+}
+
+// 5. Without a repair model, a miss is repaired as before: the whole draft again.
+{
+  const { calls: c } = await draft(guided("Ella"), "12-23m", { drafts: [SHORT, GROWN] }, { fix: undefined });
+  check((c.story_draft ?? 0) === 2 && !c.story_fix, "Without a repair model the old repair pass did not run.");
+}
+
+// 6. A prose critique that asks for a revision still gets one.
+{
+  const { calls: c, steps } = await draft(guided("Ella"), "12-23m", {
+    drafts: [GROWN, GROWN.replace("Here we go", "Off we go")],
+    critique: {
+      scores: { idea: 2, turn: 2, agency: 3, ending: 3, pageTurns: 3, ageFit: 4 },
+      notes: [{ problem: "Flat", where: "whole story", fix: "A turn" }],
+      verdict: "revise",
+      changes: [],
+    },
+  });
+  check((c.story_draft ?? 0) === 2 && steps.includes("revision"), "A prose draft the editor found flat was not revised.");
+}
+
+if (failures.length > 0) {
+  console.error(`Story pace: ${failures.length} of ${cases} checks failed:`);
+  for (const failure of failures) console.error(`  - ${failure}`);
+  process.exitCode = 1;
+} else {
+  console.log(`Story pace: ${cases} checks hold (steps run only when a book needs them).`);
+}

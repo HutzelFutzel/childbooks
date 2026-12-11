@@ -227,6 +227,7 @@ export const TEXT_PARAM_LIMITS = {
 /** Shipped parameters: quick for the chat, medium for a story edit. */
 export const DEFAULT_TEXT_PARAMS: Partial<Record<TextActionId, TextCallParams>> = {
   storyDraft: { reasoning: "high" },
+  storyDraftVerse: { reasoning: "high" },
   storyEdit: { reasoning: "medium" },
   storyReview: { reasoning: "low" },
   storyLineEdit: { reasoning: "medium" },
@@ -471,6 +472,7 @@ export function createDefaultModelConfig(): ModelConfig {
     decisionParams: { ...DEFAULT_DECISION_PARAMS },
     textBindings: {
       storyDraft: { provider: "google", speed: "slow" },
+      storyDraftVerse: { provider: "google", speed: "slow" },
       storyEdit: { provider: "google", speed: "slow" },
       storyCheck: { provider: "google", speed: "fast" },
       storyReview: { provider: "google", speed: "fast" },
@@ -767,7 +769,14 @@ export function normalizeModelConfig(input: unknown): ModelConfig {
   return {
     version: 1,
     slots: { text, image, decision },
-    textBindings: normalizeTextBindings({ ...def.textBindings, ...stored.textBindings }),
+    textBindings: normalizeTextBindings({
+      ...def.textBindings,
+      // The rhyming writer follows the story writer until it is set on its own.
+      ...(stored.textBindings?.storyDraft && !stored.textBindings?.storyDraftVerse
+        ? { storyDraftVerse: stored.textBindings.storyDraft }
+        : {}),
+      ...stored.textBindings,
+    }),
     decisionBindings,
     decisionParams: normalizeDecisionParamsMap(stored.decisionParams),
     imageBindings,

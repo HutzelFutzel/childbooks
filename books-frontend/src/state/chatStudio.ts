@@ -146,7 +146,8 @@ import { forgetThumbs, rememberThumbs } from "./messageThumbs";
 import { isEagerStoryEdit } from "../core/story/revision";
 import { markExcerpt, selectionForMark, type StoryMark } from "../core/story/storyMark";
 import { takeMark } from "./storyMark";
-import { endStoryStream, ideaStoryStream, polishStoryStream, settleStoryStream, startStoryStream, stepStoryStream, summaryStoryStream, updateStoryStream } from "./storyStream";
+import { endStoryStream, ideaStoryStream, polishStoryStream, settleStoryStream, startStoryStream, stepStoryStream, summaryStoryStream, thinkStoryStream, updateStoryStream } from "./storyStream";
+import { prefetchPremise, takePrefetchedPremise } from "./premisePrefetch";
 import { useProjectsStore, whenProjectStored } from "./projectsStore";
 import { beginEagerStoryRevision, cancelEagerStoryRevision, startStoryRevision } from "../platform/storyRevisions";
 import { getRepos } from "./repos";
@@ -652,14 +653,17 @@ async function draftStory(): Promise<void> {
   let revealing = false;
   await patchBook((p) => withAuthoring(p, { storyRun: { signature, startedAt, status: "running" } }));
   try {
+    const prefetchedPremise = takePrefetchedPremise(projectId, signature);
     const draft = await storyDraftRemote(project, brief, {
       signal: abort.signal,
+      ...(prefetchedPremise ? { prefetchedPremise } : {}),
       onProgress: (event) => {
         if (token !== storyToken) return;
         if (event.type === "polishing") polishStoryStream(startedAt, event.reason);
         else if (event.type === "idea") ideaStoryStream(startedAt, event.hook);
         else if (event.type === "step") stepStoryStream(startedAt, event);
         else if (event.type === "summary") summaryStoryStream(startedAt, event.summary);
+        else if (event.type === "thinking") thinkStoryStream(startedAt, event.headline);
         else updateStoryStream(startedAt, { title: event.title, story: event.story });
       },
     });
@@ -967,6 +971,8 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
         );
         set({ agentPending: { expects: `the story detail "${stage.detail}" (write it under storyIdea), or a go-ahead (draftStory)` } });
       } else if (stage.kind === "review") {
+        // The brief is complete: pick the story's idea now, so the writer starts the moment they say go.
+        void prefetchPremise(project);
         if (!get().said("briefOffer")) lines.push({ key: "briefOffer", priority: "question" });
         else if (receipt?.parts.length) lines.push({ key: "briefMore", priority: "question" });
       }

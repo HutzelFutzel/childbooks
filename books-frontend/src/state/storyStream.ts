@@ -38,6 +38,8 @@ export interface StoryStream {
   pass: number;
   /** The polish steps so far, in the order they started. */
   steps: StreamStep[];
+  /** What the writer is working on while it thinks, in one short line (English, from the model). */
+  thought: string;
   /**
    * The finished draft is in the book, and the page is still revealing it. A
    * model that thinks first sends its words in a few large pieces at the end;
@@ -58,6 +60,7 @@ const EMPTY: StoryStream = {
   previous: "",
   pass: 0,
   steps: [],
+  thought: "",
   settling: false,
 };
 
@@ -75,6 +78,13 @@ export function polishStoryStream(startedAt: number, reason: PolishReason): void
   // Two steps in a row (the editor reads, then the lines are polished) write
   // nothing in between: the draft on screen stays the one last written.
   useStoryStream.setState({ polishing: true, reason, previous: stream.story || stream.previous, story: "", pass: stream.pass + 1 });
+}
+
+/** The writer's newest line about what it is working on. */
+export function thinkStoryStream(startedAt: number, headline: string): void {
+  const stream = useStoryStream.getState();
+  if (stream.startedAt !== startedAt || stream.thought === headline) return;
+  useStoryStream.setState({ thought: headline });
 }
 
 /** A polish step started or ended. A step that runs again (a review after a rewrite) is shown running again. */

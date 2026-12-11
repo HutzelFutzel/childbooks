@@ -64,13 +64,7 @@ export interface GenerateStoryPremisesInput {
   random?: () => number;
 }
 
-/** Whether the draft should be built on a pitched premise: not when one was picked, or the parent told us the plot. */
-export function wantsPitchedPremise(brief: StoryBrief): boolean {
-  if (brief.mode === "own" || brief.premise) return false;
-  // The parent's own plot ("What happens" in their words) is already an idea; a
-  // theme picked from the list is not, and the pitch builds on it.
-  return !brief.customTheme?.trim();
-}
+export { wantsPitchedPremise } from "../story/brief";
 
 /** Pitch `count` premises, one per dealt angle. Invalid or duplicate ones are dropped. */
 export async function generateStoryPremises(input: GenerateStoryPremisesInput): Promise<PitchedPremise[]> {

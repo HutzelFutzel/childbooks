@@ -242,10 +242,22 @@ export function prepareTextRequest(
     const config = { ...((json.generationConfig as Record<string, unknown> | undefined) ?? {}) };
     if (params.maxOutputTokens !== undefined) config.maxOutputTokens = params.maxOutputTokens;
     const reasoning = params.reasoning ? clampReasoning(provider, model, params.reasoning) : undefined;
+    // Kept from the call site: whether to send thought summaries back.
+    const includeThoughts = (config.thinkingConfig as { includeThoughts?: unknown } | undefined)?.includeThoughts === true;
     if (reasoning && caps.reasoningWire === "gemini-level") {
       config.thinkingConfig = { thinkingLevel: GEMINI_LEVEL[reasoning] };
     } else if (reasoning && caps.reasoningWire === "gemini-budget") {
       config.thinkingConfig = { thinkingBudget: GEMINI_BUDGET[reasoning] };
+    }
+    if (includeThoughts) {
+      if (caps.reasoningWire === "none" || reasoning === "none") {
+        // A model that does not think has nothing to summarize, and may refuse the field.
+        const { includeThoughts: _drop, ...rest } = (config.thinkingConfig as Record<string, unknown> | undefined) ?? {};
+        if (Object.keys(rest).length > 0) config.thinkingConfig = rest;
+        else delete config.thinkingConfig;
+      } else {
+        config.thinkingConfig = { ...((config.thinkingConfig as Record<string, unknown> | undefined) ?? {}), includeThoughts: true };
+      }
     }
     // `maxOutputTokens`, from the call site or the admin, is the answer's budget on every
     // provider. Gemini counts its thinking against it too, so the room the level may

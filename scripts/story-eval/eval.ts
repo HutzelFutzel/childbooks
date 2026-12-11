@@ -9,6 +9,9 @@
  *   yarn eval:story --provider openai         the writer's provider (default: the storyDraft binding's)
  *   yarn eval:story --model <id>              an exact writer model (default: the binding's slot)
  *   yarn eval:story --reasoning low           the writer's reasoning (default: the shipped storyDraft params)
+ *   yarn eval:story --verse-reasoning medium  the rhyming writer's reasoning (default: the shipped storyDraftVerse params)
+ *   yarn eval:story --no-fix                  repair a missed rule by writing the whole draft again, not in place
+ *   yarn eval:story --no-light                polish board books at full reasoning
  *   yarn eval:story --judge-provider google   the judge's provider (default: the other one)
  *   yarn eval:story --judge-model <id>        the judge's model (default: that provider's slow slot)
  *   yarn eval:story --rescore <run dir>       score saved stories again, writing nothing
@@ -54,7 +57,8 @@ import { dictionary as cmuDictionary } from "cmu-pronouncing-dictionary";
 import { checkVerse, cmuPronouncer } from "../../books-frontend/src/core/story/verse";
 import { createStoryTimer, type StoryTimeline } from "../../books-frontend/src/core/analytics/storyPipeline";
 import type { PolishSummary } from "../../books-frontend/src/core/pipeline/storySteps";
-import { buildStoryDraftPrompt } from "../../books-frontend/src/core/prompts/story";
+import { buildStoryDraftPrompt, wantsVerse } from "../../books-frontend/src/core/prompts/story";
+import { isShortBook, lightPolishParams } from "../../books-frontend/src/core/pipeline/storyPace";
 import { resolveAudienceProfile } from "../../books-frontend/src/core/config/audience";
 import { getBookLanguage } from "../../books-frontend/src/core/config/bookLanguages";
 import {
@@ -96,6 +100,12 @@ const WRITER_PARAMS: TextCallParams = {
   ...(DEFAULT_TEXT_PARAMS.storyDraft ?? {}),
   ...(option("reasoning") ? { reasoning: option("reasoning") as TextCallParams["reasoning"] } : {}),
 };
+const VERSE_WRITER_PARAMS: TextCallParams = {
+  ...(DEFAULT_TEXT_PARAMS.storyDraftVerse ?? DEFAULT_TEXT_PARAMS.storyDraft ?? {}),
+  ...(option("verse-reasoning") ? { reasoning: option("verse-reasoning") as TextCallParams["reasoning"] } : {}),
+};
+const FIX = !flag("no-fix");
+const LIGHT = !flag("no-light");
 const REVIEW = !flag("no-review");
 const LINE_EDIT = !flag("no-line-edit");
 const EXAMPLES = !flag("no-examples");
@@ -217,6 +227,12 @@ interface StoryResult {
   premise?: { title: string; hook: string; angle?: string; pitched: string[] } | null;
   /** The storyteller's voice the story was written in. */
   voice?: string | null;
+  /** The writer's reasoning for this story (the rhyming writer's for a rhyming book). */
+  writerReasoning?: string;
+  /** A board book polished at low reasoning. */
+  light?: boolean;
+  /** The lines the parent would have seen while the writer thought. */
+  thoughts?: string[];
   /** The example passages the writer was shown. */
   examples?: string[];
   calls?: number;
@@ -256,13 +272,18 @@ async function writeOnce(fixture: StoryFixture, run: number): Promise<StoryResul
   let repaired = false;
   let repairReason: string | undefined;
   let review: StoryResult["review"];
-  const ctx: CallContext = { provider: WRITER_PROVIDER, params: WRITER_PARAMS, calls: 0 };
+  const rhyming = wantsVerse(fixture.brief);
+  const writerParams = rhyming ? VERSE_WRITER_PARAMS : WRITER_PARAMS;
+  const light = LIGHT && isShortBook(buildStoryDraftPrompt(config, fixture.brief).craft.structure);
+  const thoughts: string[] = [];
+  const ctx: CallContext = { provider: WRITER_PROVIDER, params: writerParams, calls: 0 };
   const reviewCtx: CallContext = { provider: WRITER_PROVIDER, params: REVIEW_PARAMS, calls: 0 };
-  const lineEditCtx: CallContext = { provider: WRITER_PROVIDER, params: LINE_EDIT_PARAMS, calls: 0 };
+  const fixCtx: CallContext = { provider: WRITER_PROVIDER, params: REVIEW_PARAMS, calls: 0 };
+  const lineEditCtx: CallContext = { provider: WRITER_PROVIDER, params: light ? lightPolishParams(LINE_EDIT_PARAMS) : LINE_EDIT_PARAMS, calls: 0 };
   let lineEdit: StoryResult["lineEdit"];
   const premiseCtx: CallContext = { provider: WRITER_PROVIDER, params: PREMISE_PARAMS, calls: 0 };
   let premise: StoryResult["premise"] = null;
-  const critiqueCtx: CallContext = { provider: WRITER_PROVIDER, params: CRITIQUE_PARAMS, calls: 0 };
+  const critiqueCtx: CallContext = { provider: WRITER_PROVIDER, params: light ? lightPolishParams(CRITIQUE_PARAMS) : CRITIQUE_PARAMS, calls: 0 };
   let critique: StoryResult["critique"];
   const verseCtx: CallContext = { provider: WRITER_PROVIDER, params: VERSE_PARAMS, calls: 0 };
   let verse: StoryResult["verse"];
@@ -286,6 +307,16 @@ async function writeOnce(fixture: StoryFixture, run: number): Promise<StoryResul
               },
               onReview: (result: { problems: string[]; applied: number; skipped?: string }) => {
                 review = { problems: result.problems, applied: result.applied, ...(result.skipped ? { skipped: result.skipped } : {}) };
+              },
+            }
+          : {}),
+        ...(FIX && REVIEW
+          ? {
+              fix: {
+                provider: WRITER_PROVIDER,
+                model: REVIEW_MODEL,
+                creds: { apiKey: apiKey(WRITER_PROVIDER) },
+                run: <T,>(fn: () => Promise<T>) => callParams.run(fixCtx, fn),
               },
             }
           : {}),
@@ -374,6 +405,8 @@ async function writeOnce(fixture: StoryFixture, run: number): Promise<StoryResul
               repaired = true;
               repairReason = progress.reason;
             }
+          } else if (progress.phase === "thinking") {
+            thoughts.push(`${((Date.now() - startedAt) / 1000).toFixed(0)}s ${progress.headline}`);
           } else if (progress.phase === "writing" && firstWordsAt === undefined && progress.story.trim()) firstWordsAt = Date.now();
         },
       }),
@@ -395,7 +428,10 @@ async function writeOnce(fixture: StoryFixture, run: number): Promise<StoryResul
       ...(verse ? { verse } : {}),
       voice,
       examples,
-      calls: ctx.calls + reviewCtx.calls + lineEditCtx.calls + premiseCtx.calls + critiqueCtx.calls + verseCtx.calls,
+      writerReasoning: writerParams.reasoning ?? "default",
+      ...(light ? { light } : {}),
+      ...(thoughts.length ? { thoughts } : {}),
+      calls: ctx.calls + fixCtx.calls + reviewCtx.calls + lineEditCtx.calls + premiseCtx.calls + critiqueCtx.calls + verseCtx.calls,
       title: draft.title,
       subtitles: draft.subtitles,
       story: draft.story,
@@ -668,7 +704,7 @@ function report(
   out.push(`# Story evaluation — ${new Date().toISOString().slice(0, 16).replace("T", " ")}`);
   out.push("");
   out.push(
-    `Writer: ${WRITER_PROVIDER}/${WRITER_MODEL} (reasoning ${WRITER_PARAMS.reasoning ?? "default"}). Judge: ${JUDGE ? `${JUDGE_PROVIDER}/${JUDGE_MODEL}` : "off"}. ${RUNS} stories per brief.`,
+    `Writer: ${WRITER_PROVIDER}/${WRITER_MODEL} (reasoning ${WRITER_PARAMS.reasoning ?? "default"}, rhyming ${VERSE_WRITER_PARAMS.reasoning ?? "default"}). Judge: ${JUDGE ? `${JUDGE_PROVIDER}/${JUDGE_MODEL}` : "off"}. ${RUNS} stories per brief.`,
   );
   out.push("");
   out.push("## All briefs");
@@ -702,6 +738,8 @@ function report(
           .join(", ");
         out.push(`Steps: ${steps}${r.polishSummary ? ` · changed: editor ${r.polishSummary.editorFixes}, review ${r.polishSummary.reviewFixes}, rhymes ${r.polishSummary.verseFixes}, lines ${r.polishSummary.lineEdits}${r.polishSummary.revised ? ", rewritten" : ""}` : ""}`);
       }
+      if (r.writerReasoning || r.light) out.push(`Writer reasoning: ${r.writerReasoning ?? "?"}${r.light ? " · board book: light polish" : ""}`);
+      if (r.thoughts?.length) out.push(`Thinking shown: ${r.thoughts.join(" · ")}`);
       if (r.verse) out.push(`Verse: metre ${r.verse.metre ?? "none"}${r.verse.flagged !== undefined ? `, ${r.verse.flagged} flagged, ${r.verse.kept?.length ?? 0} fixed${r.verse.dropped?.length ? ` (dropped: ${r.verse.dropped.join(", ")})` : ""}` : ""}${r.verse.kept?.length ? `\n${r.verse.kept.map((k) => `- ${k}`).join("\n")}` : ""}`);
       if (r.critique) out.push(`Editor: ${r.critique.verdict}, ${r.critique.outcome} (${Object.entries(r.critique.scores).map(([k, v]) => `${k} ${v}`).join(", ")})${r.critique.notes.length ? `\n${r.critique.notes.map((n) => `- ${n}`).join("\n")}` : ""}`);
       if (r.premise) out.push(`Idea: **${r.premise.title}** — ${r.premise.hook}${r.premise.angle ? ` (angle: ${r.premise.angle})` : ""}. Pitched: ${r.premise.pitched.join(" · ")}`);

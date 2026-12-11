@@ -123,6 +123,11 @@ jobs:
       - name: Check guide invariants
         run: yarn check:guide
 
+      # The story pipeline runs only the steps a book needs (docs/STORY_QUALITY.md,
+      # step 10): end to end on a fake provider, so no model is called.
+      - name: Check story pace
+        run: yarn check:story-pace
+
       # The studio's motion stays one language (docs/MOTION.md): no bouncy curves,
       # hand-written eases or durations, endless loops or animated filters beyond
       # the recorded baseline, which only ever goes down.

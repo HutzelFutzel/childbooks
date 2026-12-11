@@ -39,6 +39,10 @@ export interface StoryRunMeta {
   locale?: string;
   /** An idea was pitched for it (not the parent's own idea or plot). */
   premise: boolean;
+  /** That idea was picked in the background during the chat, so the writer started at once. */
+  premisePrefetched?: boolean;
+  /** A board book: the editor and the line edit ran at low reasoning. */
+  lightPolish?: boolean;
   metre?: string;
   voiceId?: string;
   critique?: CritiqueOutcome;

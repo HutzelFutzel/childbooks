@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { GuideIntl } from "../intl";
 import { WorkingCard } from "../chat/WorkingCard";
-import { StoryPolishPage } from "../book/story/StoryStreamPage";
+import { StoryPolishPage, StoryStreamPage } from "../book/story/StoryStreamPage";
 import { getBookLanguage } from "../../../core/config/bookLanguages";
 import type { StreamStep } from "../../../state/storyStream";
 import type { NormRect } from "../../../core/design";
@@ -179,6 +179,7 @@ export function MotionGallery() {
       </header>
       <StudioPath reduced={reduced} />
       <WaitRow />
+      <ThinkingRow round={round} />
       <PolishRow round={round} />
       <div className="mx-auto grid max-w-6xl gap-5 sm:grid-cols-2 lg:grid-cols-3">
         {ORDER.map((kind, index) => (
@@ -238,6 +239,33 @@ function PolishRow({ round }: { round: number }) {
             language={getBookLanguage("en-US")}
             scrollerRef={scroller}
           />
+        </div>
+      </GuideIntl>
+    </section>
+  );
+}
+
+const THOUGHTS = ["Picturing Pip's long way home", "Finding a rhyme for garden", "Shaping the turn at the gate"];
+
+/** Before its first words, the writer's own line about what it is working on (English readers only). */
+function ThinkingRow({ round }: { round: number }) {
+  const [thought, setThought] = useState("");
+  const scroller = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    setThought("");
+    const timers = THOUGHTS.map((line, i) => setTimeout(() => setThought(line), 400 + i * 2200));
+    return () => timers.forEach(clearTimeout);
+  }, [round]);
+  return (
+    <section className="mx-auto mb-5 max-w-6xl rounded-2xl bg-white p-4 shadow-soft ring-1 ring-ink-900/5">
+      <h2 className="font-display text-lg font-semibold">The writer thinking</h2>
+      <p className="mt-1 text-sm text-ink-600">
+        A rhyming book can think for minutes before its first word. Until then, one line says what the writer is working on, from
+        the model's own summary of its thinking.
+      </p>
+      <GuideIntl>
+        <div ref={scroller} className="mt-6 rounded-2xl bg-paper-50 pb-2 pt-8">
+          <StoryStreamPage text="" thought={thought} language={getBookLanguage("en-US")} scrollerRef={scroller} />
         </div>
       </GuideIntl>
     </section>

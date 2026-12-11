@@ -30,6 +30,9 @@ import { applyVerseFixes, proposeVerseFixes, type VerseFixResult } from "./story
 import { checkVerse, verseFaultScore, type Pronouncer } from "../story/verse";
 import { isMetreId, pickMetre } from "../story/metres";
 import { applyCritiqueChanges, applyExactFixes, critiqueAsksRevision, critiqueStoryDraft, editorNotesText, type StoryCritique } from "./storyCritique";
+import { verseTargets } from "./storyVerse";
+import { fixStoryDraft, needsRewrite } from "./storyFix";
+import { thoughtHeadline } from "./storyPace";
 
 const storyDraftSchema = z.object({
   title: z.string(),
@@ -94,6 +97,12 @@ export interface GenerateStoryDraftInput {
   lineEdit?: StoryStepModel;
   /** What the line edit proposed, kept and dropped, for logs and the evaluation. */
   onLineEdit?: (result: LineEditResult) => void;
+  /**
+   * Repair a draft that missed a hard rule in place (`pipeline/storyFix.ts`),
+   * on its own model, before any thought of writing it whole again. Absent:
+   * a miss is repaired by the writer, as a whole new draft.
+   */
+  fix?: StoryStepModel;
   /**
    * Pitch premises and build the draft on one (`pipeline/storyPremises.ts`),
    * on its own model, when the parent neither picked an idea card nor told us
@@ -171,7 +180,9 @@ export type StoryDraftProgress =
   | { phase: "writing"; title: string; story: string }
   | { phase: "polishing"; reason: PolishReason }
   | ({ phase: "step" } & StoryStepEvent)
-  | { phase: "summary"; summary: PolishSummary };
+  | { phase: "summary"; summary: PolishSummary }
+  /** What the writer is working on while it thinks, in one short line (only from models that summarize their thinking). */
+  | { phase: "thinking"; headline: string };
 
 export { STORY_STEP_IDS, emptyPolishSummary, type PolishSummary, type StoryStepEvent, type StoryStepId } from "./storySteps";
 import { emptyPolishSummary, type PolishSummary, type StoryStepEvent, type StoryStepId } from "./storySteps";
@@ -326,19 +337,29 @@ async function polished(
   const base = { story: draft.story, brief, config, signal, prompts };
   const pronounce = input.verse?.pronounce ?? null;
   const verseBook = wantsVerse(brief);
+  // A rhyming book is never written whole again (it would cost the parent minutes): its editor fixes lines.
+  const patchOnly = verseBook;
+  // The verse editor runs only when code hears a rhyme or a beat to fix.
+  const verseCheck = verseBook && input.verse ? checkVerse(draft.story, { locale: config.contentLocale ?? "en-US", pronounce }) : null;
+  const verseNeeded = Boolean(verseCheck?.verse && verseTargets(verseCheck).length > 0);
   const [critique, review, proposals, verse] = await Promise.all([
-    step("critique", input.critique, (m) => critiqueStoryDraft({ ...base, provider: m.provider, model: m.model, creds: m.creds })),
+    step("critique", input.critique, (m) =>
+      critiqueStoryDraft({ ...base, provider: m.provider, model: m.model, creds: m.creds, ...(patchOnly ? { patchOnly } : {}) }),
+    ),
     step("review", input.review, (m) => reviewStoryDraft({ ...base, provider: m.provider, model: m.model, creds: m.creds })),
     step("lineEdit", input.lineEdit, (m) => proposeLineEdits({ ...base, provider: m.provider, model: m.model, creds: m.creds })),
-    verseBook
+    verseNeeded
       ? step("verse", input.verse, (m) => proposeVerseFixes({ ...base, provider: m.provider, model: m.model, creds: m.creds, pronounce }))
       : Promise.resolve(null),
   ]);
 
   const { craft } = buildStoryDraftPrompt(config, brief, prompts);
   const issues = (story: string) => issueScore(inspectDraft(story, brief, craft.structure, config.contentLocale));
+  const verseFault = verseBook
+    ? (text: string) => verseFaultScore(checkVerse(text, { locale: config.contentLocale ?? "en-US", pronounce }))
+    : undefined;
 
-  if (critique && input.critique && critiqueAsksRevision(critique)) {
+  if (critique && input.critique && !patchOnly && critiqueAsksRevision(critique)) {
     const revised = await revisedDraft(input, examples, draft, critique);
     if (revised) {
       summary.revised = true;
@@ -350,9 +371,13 @@ async function polished(
   }
 
   let story = draft.story;
-  if (critique && !critiqueAsksRevision(critique)) {
-    const patched = applyCritiqueChanges(story, critique);
-    const keep = patched.applied > 0 && issues(patched.story) <= issues(story);
+  if (critique && (patchOnly || !critiqueAsksRevision(critique))) {
+    const patched = applyCritiqueChanges(story, critique, { patchOnly });
+    // In verse the editor's lines must also keep the rhymes and the beat.
+    const keep =
+      patched.applied > 0 &&
+      issues(patched.story) <= issues(story) &&
+      (!verseFault || verseFault(patched.story) <= verseFault(story));
     onCritique?.(critique, keep ? "patched" : critique.changes.length > 0 ? "patchDropped" : "kept");
     if (keep) {
       story = patched.story;
@@ -376,9 +401,6 @@ async function polished(
     summary.verseFixes += fixed.kept.length;
   }
   if (proposals) {
-    const verseFault = verseBook
-      ? (text: string) => verseFaultScore(checkVerse(text, { locale: config.contentLocale ?? "en-US", pronounce }))
-      : undefined;
     const edited = applyLineEdits(story, proposals, { brief, structure: craft.structure, locale: config.contentLocale, verseFault });
     onLineEdit?.(edited);
     story = edited.story;
@@ -428,6 +450,17 @@ function follower(onProgress: GenerateStoryDraftInput["onProgress"]): ((raw: str
   };
 }
 
+/** Follow the writer's thinking: each new, parent-safe headline once. */
+function thinker(onProgress: NonNullable<GenerateStoryDraftInput["onProgress"]>): (thoughts: string) => void {
+  let last = "";
+  return (thoughts: string) => {
+    const headline = thoughtHeadline(thoughts);
+    if (!headline || headline === last) return;
+    last = headline;
+    onProgress({ phase: "thinking", headline });
+  };
+}
+
 /** One call to the writer: the first draft, a repair, or a revision after the critique. */
 async function writeAttempt(
   input: GenerateStoryDraftInput,
@@ -454,6 +487,7 @@ async function writeAttempt(
         ],
         signal,
         ...(follow ? { onText: follow } : {}),
+        ...(follow && input.onProgress ? { onThought: thinker(input.onProgress) } : {}),
       }),
     { signal },
   );
@@ -470,17 +504,58 @@ async function writeStoryDraft(input: GenerateStoryDraftInput, examples: readonl
   const { craft } = buildStoryDraftPrompt(config, brief, prompts);
   const writer = <T,>(kind: "write" | "repair", fn: () => Promise<T>) =>
     timed(input, kind, () => (input.writerRun ? input.writerRun(kind, fn) : fn()));
+  const inspect = (story: string) => inspectDraft(story, brief, craft.structure, config.contentLocale);
   const first = await writer("write", () => writeAttempt(input, examples, {}, follower(onProgress)));
-  const firstIssues = inspectDraft(first.story, brief, craft.structure, config.contentLocale);
+  const firstIssues = inspect(first.story);
   if (!firstIssues.repairInstruction) return first;
-
-  // One repair pass, then keep whichever attempt is closer to the rules — a
-  // second miss is still a perfectly readable story, and a third call would
-  // cost more than the difference is worth.
   onProgress?.({ phase: "polishing", reason: polishReason(firstIssues, first.story, craft.structure.maxWords) });
+
+  // First, fix only the lines that miss, in seconds, instead of writing it all again.
+  const verse = wantsVerse(brief);
+  let best = first;
+  let bestIssues = firstIssues;
+  const fixed = await fixedDraft(input, first, firstIssues.repairInstruction);
+  if (fixed) {
+    const fixedIssues = inspect(fixed.story);
+    if (issueScore(fixedIssues) < issueScore(firstIssues)) {
+      best = fixed;
+      bestIssues = fixedIssues;
+    }
+  }
+  if (!needsRewrite(bestIssues, verse)) return best;
+
+  // Then one whole repair pass, and keep whichever attempt is closer to the
+  // rules — a second miss is still a perfectly readable story, and a third
+  // call would cost more than the difference is worth.
   const second = await writer("repair", () =>
-    writeAttempt(input, examples, { repairInstruction: firstIssues.repairInstruction }, follower(onProgress)),
+    writeAttempt(input, examples, { repairInstruction: bestIssues.repairInstruction }, follower(onProgress)),
   );
-  const secondIssues = inspectDraft(second.story, brief, craft.structure, config.contentLocale);
-  return issueScore(secondIssues) <= issueScore(firstIssues) ? second : first;
+  const secondIssues = inspect(second.story);
+  return issueScore(secondIssues) <= issueScore(bestIssues) ? second : best;
+}
+
+/**
+ * The draft with its misses fixed in place by the repair model, or null when
+ * there is none, it fails, changes nothing, or (in verse) costs rhymes or the beat.
+ */
+async function fixedDraft(input: GenerateStoryDraftInput, draft: StoryDraft, problems: string): Promise<StoryDraft | null> {
+  const step = input.fix;
+  if (!step) return null;
+  const { brief, config, signal, prompts } = input;
+  try {
+    const call = () =>
+      fixStoryDraft({ story: draft.story, brief, config, problems, provider: step.provider, model: step.model, creds: step.creds, signal, prompts });
+    const result = await timed(input, "repair", () => (step.run ? step.run(call) : call()));
+    if (result.applied === 0) return null;
+    if (wantsVerse(brief)) {
+      const pronounce = input.verse?.pronounce ?? null;
+      const fault = (text: string) => verseFaultScore(checkVerse(text, { locale: config.contentLocale ?? "en-US", pronounce }));
+      if (fault(result.story) > fault(draft.story)) return null;
+    }
+    return { ...draft, story: result.story };
+  } catch (err) {
+    if (signal?.aborted) throw err;
+    console.warn(`Story fix skipped: ${err instanceof Error ? err.message : String(err)}`);
+    return null;
+  }
 }

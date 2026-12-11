@@ -391,6 +391,7 @@ export function StoryEditor({
                     >
                       <StoryStreamPage
                         text={streamed.story}
+                        thought={stream?.thought ?? ""}
                         complete={settling}
                         onRevealed={settling ? onRevealed : undefined}
                         language={language}

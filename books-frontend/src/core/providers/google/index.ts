@@ -101,8 +101,10 @@ async function streamText(
   body: string,
   signal: AbortSignal | undefined,
   onText: (soFar: string) => void,
+  onThought?: (soFar: string) => void,
 ): Promise<{ text: string; finishReason?: string }> {
   let text = "";
+  let thoughts = "";
   let finishReason: string | undefined;
   const events = requestEvents("google", `${base()}/v1beta/models/${model}:streamGenerateContent?alt=sse`, {
     method: "POST",
@@ -125,7 +127,18 @@ async function streamText(
       });
     }
     finishReason = chunk.candidates?.[0]?.finishReason ?? finishReason;
-    const piece = (chunk.candidates?.[0]?.content?.parts ?? [])
+    const parts = chunk.candidates?.[0]?.content?.parts ?? [];
+    if (onThought) {
+      const thought = parts
+        .filter((part) => (part as { thought?: boolean }).thought)
+        .map((part) => part.text ?? "")
+        .join("");
+      if (thought) {
+        thoughts += thought;
+        onThought(thoughts);
+      }
+    }
+    const piece = parts
       .filter((part) => !(part as { thought?: boolean }).thought)
       .map((part) => part.text ?? "")
       .join("");
@@ -223,12 +236,15 @@ export const googleTextProvider: TextProvider = {
         maxOutputTokens: req.maxOutputTokens,
         responseMimeType: "application/json",
         ...(responseSchema ? { responseSchema } : {}),
+        // Summaries of the thinking, only when someone follows them; the backend
+        // drops this again for a model that does not think (`textParams.ts`).
+        ...(req.onText && req.onThought ? { thinkingConfig: { includeThoughts: true } } : {}),
       },
     });
     let raw: string;
     let finishReason: string | undefined;
     if (req.onText) {
-      ({ text: raw, finishReason } = await streamText(creds, req.model, body, req.signal, req.onText));
+      ({ text: raw, finishReason } = await streamText(creds, req.model, body, req.signal, req.onText, req.onThought));
     } else {
       const json = await requestJson<GenerateContentResponse>(
         "google",
