@@ -18,6 +18,7 @@ import { Tag, X } from "lucide-react";
 import { fromMinorUnits } from "../../core/billing/printQuote";
 import { useAuthStore } from "../../state/authStore";
 import { Button } from "../components/Button";
+import { useCheckoutT } from "../i18n/checkoutT";
 
 export function QuoteCouponField({
   applied,
@@ -39,6 +40,7 @@ export function QuoteCouponField({
   onRemove: () => void;
   className?: string;
 }) {
+  const t = useCheckoutT("coupon");
   const accessLevel = useAuthStore((s) => s.accessLevel);
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
@@ -63,7 +65,7 @@ export function QuoteCouponField({
         <div className="min-w-0 flex-1">
           <span className="font-semibold">{applied.summary}</span>
           <span className="block text-success-700/80">
-            {money(fromMinorUnits(applied.amountMinor, currency), currency)} off with {applied.code}
+            {t("offWith", { amount: money(fromMinorUnits(applied.amountMinor, currency), currency), code: applied.code })}
           </span>
           {applied.notes.length > 0 && (
             <ul className="mt-0.5 space-y-0.5 text-success-700/70">
@@ -76,7 +78,7 @@ export function QuoteCouponField({
         <button
           type="button"
           onClick={onRemove}
-          aria-label="Remove code"
+          aria-label={t("remove")}
           className="rounded p-0.5 text-success-700/70 transition hover:bg-success-100 hover:text-success-900"
         >
           <X className="size-3.5" />
@@ -92,7 +94,7 @@ export function QuoteCouponField({
         onClick={() => setOpen(true)}
         className={`text-xs font-medium text-ink-500 underline decoration-ink-300 underline-offset-2 transition hover:text-ink-700 ${className}`}
       >
-        Have a code?
+        {t("haveCode")}
       </button>
     );
   }
@@ -109,10 +111,10 @@ export function QuoteCouponField({
               submit();
             }
           }}
-          placeholder="Discount code"
+          placeholder={t("placeholder")}
           autoComplete="off"
           spellCheck={false}
-          aria-label="Discount code"
+          aria-label={t("placeholder")}
           maxLength={40}
           className="h-11 min-w-0 flex-1 rounded-xl2 bg-white px-3 font-mono text-sm uppercase tracking-wide text-ink-800 ring-1 ring-inset ring-ink-200 transition focus:outline-none focus:ring-2 focus:ring-brand-400"
         />
@@ -122,7 +124,7 @@ export function QuoteCouponField({
           disabled={!input.trim()}
           variant="dark" loading={pending}
         >
-          Apply
+          {t("apply")}
         </Button>
       </div>
       {rejection && (

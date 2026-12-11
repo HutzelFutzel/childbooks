@@ -2,6 +2,7 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { Layers, Minus, Pencil, Plus, TriangleAlert, X } from "lucide-react";
 import { InfoHint } from "../components/InfoHint";
+import { useCheckoutT } from "../i18n/checkoutT";
 import { cn } from "../lib/cn";
 import { spring } from "../lib/motion";
 import { AnimatedSwap, Collapse } from "./CheckoutKit";
@@ -50,16 +51,15 @@ export function OrderVersions({
   onRemove: (id: string) => void;
   onCopies: (id: string, copies: number) => void;
 }) {
+  const t = useCheckoutT("versions");
   const several = rows.length > 1;
   return (
     <div className="space-y-2.5">
       {several && (
         <div>
           <p className="flex items-center gap-1.5 text-sm font-semibold text-ink-800" id="order-versions-label">
-            In this order
-            <InfoHint title="In this order">
-              One order, one shipping charge, all to the same address. Pick a version to change it above.
-            </InfoHint>
+            {t("title")}
+            <InfoHint title={t("title")}>{t("hint")}</InfoHint>
           </p>
         </div>
       )}
@@ -95,24 +95,24 @@ export function OrderVersions({
                         <span className="block truncate text-sm font-medium capitalize text-ink-800">{row.label}</span>
                         <span className="block text-xs text-ink-500">
                           {row.active ? (
-                            <>
-                              Editing above ·{" "}
-                              <AnimatedSwap value={`${row.copies} ${row.copies === 1 ? "copy" : "copies"}`} />
-                            </>
+                            t.rich("editing", {
+                              count: row.copies,
+                              copies: () => <AnimatedSwap value={t("copies", { count: row.copies })} />,
+                            })
                           ) : (
-                            `${row.copies} ${row.copies === 1 ? "copy" : "copies"}`
+                            t("copies", { count: row.copies })
                           )}
                         </span>
                       </span>
                       {!row.active && (
                         <span
                           role="group"
-                          aria-label={`Copies of ${row.label}`}
+                          aria-label={t("copiesOf", { label: row.label })}
                           className="inline-flex items-center rounded-xl bg-white ring-1 ring-inset ring-ink-200"
                         >
                           <button
                             type="button"
-                            aria-label={`One fewer copy of ${row.label}`}
+                            aria-label={t("fewer", { label: row.label })}
                             disabled={row.copies <= 1}
                             onClick={() => onCopies(row.id, row.copies - 1)}
                             className="flex size-7 items-center justify-center rounded-lg text-ink-600 transition hover:bg-ink-100 disabled:opacity-30 disabled:hover:bg-transparent"
@@ -124,7 +124,7 @@ export function OrderVersions({
                           </output>
                           <button
                             type="button"
-                            aria-label={`One more copy of ${row.label}`}
+                            aria-label={t("more", { label: row.label })}
                             disabled={row.copies >= row.maxCopies}
                             onClick={() => onCopies(row.id, row.copies + 1)}
                             className="flex size-7 items-center justify-center rounded-lg text-ink-600 transition hover:bg-ink-100 disabled:opacity-30 disabled:hover:bg-transparent"
@@ -137,7 +137,7 @@ export function OrderVersions({
                         <button
                           type="button"
                           onClick={() => onEdit(row.id)}
-                          aria-label={`Change ${row.label}`}
+                          aria-label={t("change", { label: row.label })}
                           className="flex size-8 items-center justify-center rounded-xl text-ink-500 transition hover:bg-ink-100 hover:text-ink-800"
                         >
                           <Pencil className="size-3.5" />
@@ -146,7 +146,7 @@ export function OrderVersions({
                       <button
                         type="button"
                         onClick={() => onRemove(row.id)}
-                        aria-label={`Remove ${row.label} from the order`}
+                        aria-label={t("remove", { label: row.label })}
                         className="flex size-8 items-center justify-center rounded-xl text-ink-400 transition hover:bg-danger-50 hover:text-danger-600"
                       >
                         <X className="size-4" />
@@ -184,9 +184,9 @@ export function OrderVersions({
           {several ? <Plus className="size-4" /> : <Layers className="size-4" />}
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block text-sm font-medium text-ink-800">Add another version</span>
+          <span className="block text-sm font-medium text-ink-800">{t("add")}</span>
           <span className="block text-xs text-ink-500">
-            {addBlockedReason ?? "Same shipping charge"}
+            {addBlockedReason ?? t("sameShipping")}
           </span>
         </span>
       </button>

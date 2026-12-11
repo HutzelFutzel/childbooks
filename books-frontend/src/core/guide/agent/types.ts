@@ -109,6 +109,7 @@ export type RequirementId =
   | "portraitsDrawn"
   | "signedIn"
   | "storyIdle"
+  | "storyReviewed"
   | "bookSetup"
   | "coverWords"
   | "storyAccepted";
@@ -215,6 +216,11 @@ export type CommandResult =
 export interface CommandContext {
   now: number;
   guest: boolean;
+  /**
+   * Prepared story changes wait for the reader's keep-or-drop. Set by the app
+   * from the revisions it sees, never by the interpreter.
+   */
+  storyReviewWaiting?: boolean;
   /** The art styles on offer, for resolving "watercolor" to an id. */
   styles: readonly {
     id: string;

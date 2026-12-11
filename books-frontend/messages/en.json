@@ -64,13 +64,41 @@
       "unverifiedBody": "Our print partner won't accept an address it can't confirm, so please double-check the street, city and postal code before paying.",
       "adjustedSlightly": "The carrier adjusted your address slightly",
       "confirmedTitle": "Shipping address confirmed",
-      "checkTitle": "Check your shipping address",
-      "checkBody": "The delivery carrier suggests a slightly different version. Picking theirs is the safest way to make sure your book arrives.",
-      "youEntered": "You entered",
+      "checkTitle": "Is this the right address?",
+      "checkBody": "The delivery carrier would write it slightly differently. We recommend their version — it's the one their system can deliver to.",
+      "youEntered": "You typed:",
       "carrierSuggests": "Carrier suggests",
       "recommended": "Recommended",
-      "useSuggested": "Use suggested address",
-      "keepMine": "Keep mine as entered"
+      "useSuggested": "Use this address",
+      "keepMine": "Keep what I typed",
+      "changesHighlighted": "Changes highlighted",
+      "useCarrierInstead": "Use the carrier's version instead",
+      "confirmGroup": "Confirm your shipping address",
+      "field": {
+        "street1": "Street",
+        "street2": "Apartment or unit",
+        "city": "City",
+        "state_code": "State or region",
+        "postcode": "Postal code",
+        "country_code": "Country"
+      },
+      "check": {
+        "street1": "Check the street.",
+        "street2": "Check the apartment or unit.",
+        "city": "Check the city.",
+        "state_code": "Check the state or region.",
+        "postcode": "Check the postal code.",
+        "country_code": "Check the country."
+      },
+      "warnUnmatched": "Part of this address couldn't be matched.",
+      "warnReformatted": "Part of this address was reformatted.",
+      "printedAs": "{field} will be printed as “{to}”.",
+      "fieldReformatted": "{field} was reformatted.",
+      "keptOwn": "You chose to keep this address as you entered it. The carrier would have used <b>{address}</b>.",
+      "carrierAdjusted": "The delivery carrier adjusted this address to <b>{address}</b>.",
+      "helpKept": "If the parcel can't be delivered as addressed, <contact>contact us</contact> and we'll help sort it out.",
+      "helpStop": "If that isn't right, <contact>contact us</contact> straight away — we can still stop the order.",
+      "helpLate": "If that isn't right, <contact>contact us</contact> and we'll help sort it out."
     },
     "binding": {
       "saddle-stitch": {
@@ -102,7 +130,9 @@
       "justNow": "Just now",
       "settling": {
         "title": "Confirming your payment…",
-        "body": "{what} This takes a few seconds. You can leave this page — we'll email you either way."
+        "body": "{what} This takes a few seconds. You can leave this page — we'll email you either way.",
+        "titleLate": "Still confirming your payment…",
+        "bodyLate": "This is taking longer than usual. If you've been charged, your purchase is safe — it will show up in your account as soon as the payment is confirmed, and we'll email you. You can close this page."
       },
       "order": {
         "eyebrowConfirmed": "Order confirmed",
@@ -126,7 +156,17 @@
         "trackParcel": "Track your parcel",
         "shippingTo": "Shipping to",
         "methodAndBinding": "{method} · {binding}",
-        "carrierAdjusted": "The carrier adjusted this to <addr>{address}</addr>. If that's wrong, contact us now — the order can still be stopped."
+        "carrierAdjusted": "The carrier adjusted this to <addr>{address}</addr>. If that's wrong, contact us now — the order can still be stopped.",
+        "eyebrowCancelled": "Order canceled",
+        "titleCancelled": "This order was canceled",
+        "subtitleRefunded": "You've been refunded in full. Refunds usually show on your statement within 5–10 days.",
+        "subtitleCancelled": "No book is being printed for this order. Our team will email you about a reprint or a refund.",
+        "testOrder": "<b>Test order.</b> Nothing was charged and nothing goes to the printer. Once the files are ready, download the print package from Admin → Orders.",
+        "wouldHaveCost": "Would have cost",
+        "cancelledRefunded": "Canceled and refunded",
+        "preparingFiles": "Preparing print files",
+        "prepProgress": "{stage} · {done} of {total}",
+        "methodFallback": "{method} delivery"
       },
       "ebook": {
         "eyebrow": "Purchase complete",
@@ -195,27 +235,63 @@
       "pitch": "A beautiful, high-quality PDF of your finished book — read it on any tablet, phone or computer, forever. Pages are the {width} × {height} in shape you designed, so it reads exactly like the printed copy.",
       "price": "Price",
       "included": "Included",
-      "includedWithPlan": "Digital editions are included with your {plan} plan.",
-      "memberPrice": "Your {plan} member price.",
-      "printOwnerDiscount": "Includes your {pct}% discount for owning the printed book.",
+      "includedWithPlan": "Included with your {plan} plan.",
+      "memberPrice": "Your {plan} member price is applied.",
+      "printOwnerDiscount": "Includes your {pct}% printed-book owner discount.",
       "getIncluded": "Get your ebook — included in your plan",
       "buyFor": "Buy the ebook · {price}",
-      "noPaymentNeeded": "No payment needed — this is part of your plan.",
-      "securePayment": "Secure payment by Stripe. Your download unlocks right after payment.",
+      "noPaymentNeeded": "No payment needed",
+      "securePayment": "Secure payment with Stripe",
       "statusPreparing": "Preparing your book…",
       "statusUpdating": "Updating your ebook…",
       "statusAdding": "Adding it to your library…",
       "statusPayment": "Opening secure payment…",
       "errorQuote": "We couldn't price the ebook.",
       "errorPrepare": "We couldn't prepare your book.",
-      "errorCheckout": "We couldn't start checkout."
+      "errorCheckout": "We couldn't start checkout.",
+      "checkingAvailability": "Checking availability…",
+      "badgeOwned": "it's yours!",
+      "headingOwned": "Ready whenever you are",
+      "headingNew": "The same story, made portable",
+      "formatLine": "PDF · {width} × {height} in · every page",
+      "whatYouGet": "What you get",
+      "whatYouGetBody": "Your complete book in reading order, as one crisp PDF for tablets, phones and computers. Download it again anytime from Downloads.",
+      "staleTitle": "Your design has changed",
+      "staleBody": "Refresh the PDF with your latest edits at no extra cost.",
+      "updateEdition": "Update digital edition",
+      "stepAdd": "Add it",
+      "stepAddText": "It's part of your plan, so there's nothing to pay.",
+      "stepPay": "Pay",
+      "stepPayText": "Stripe handles the payment and shows any tax first.",
+      "stepMake": "We make the PDF",
+      "stepMakeText": "Your book is turned into a PDF, usually in about a minute.",
+      "stepRead": "Read anywhere",
+      "stepReadText": "Download it right away, and again anytime from Downloads.",
+      "yourOrder": "your order",
+      "untitled": "Your storybook",
+      "editionLine": "Digital edition · High-quality PDF",
+      "yourCopy": "Your copy",
+      "total": "Total",
+      "purchased": "Purchased",
+      "priceUnavailable": "Price unavailable.",
+      "taxNote": "Sales tax, if any, is added at payment.",
+      "preparingEbook": "Preparing your ebook…",
+      "addToDownloads": "Add to Downloads",
+      "updatingPrice": "Updating price…",
+      "currentlyUnavailable": "Currently unavailable",
+      "alreadyInAccount": "Already in your account",
+      "securePaymentTitle": "Secure payment",
+      "securePaymentHint": "Stripe handles the payment. Your download unlocks right after purchase.",
+      "sheetTitle": "Your ebook",
+      "sheetDetail": "Ebook · PDF download"
     },
     "format": {
       "legend": "Binding",
       "hint": "How the book is held together. Every option prints the same pages at the same size.",
       "pageRounding": "Printed as {pages} pages (this binding works in {step}s)",
       "needsMore": "Needs at least {min} pages — your book has {pages}.",
-      "takesFewer": "Takes up to {max} pages — your book has {pages}."
+      "takesFewer": "Takes up to {max} pages — your book has {pages}.",
+      "paddingNote": "{story} + {blank} blank = {pages} printed pages"
     },
     "variant": {
       "unavailable": "Not available with the current selection",
@@ -350,7 +426,7 @@
       "addPages": "Add {count, plural, one {# more page} other {# more pages}} before ordering.",
       "removePages": "Remove some pages before ordering.",
       "maxCopies": "You can order up to {count, plural, one {# copy} other {# copies}} at a time.",
-      "preflightTitle": "Worth a look before you print",
+      "preflightTitle": "{count, plural, one {# thing worth a look before you print} other {# things worth a look before you print}}",
       "preflightMore": "…and {count} more.",
       "preflightAdvisory": "You can order anyway — these are judgment calls, not errors.",
       "gateAnyPlan": "This printed product is available with any paid subscription. Upgrade your plan to order it.",
@@ -358,16 +434,16 @@
       "loadingAddresses": "Loading saved addresses…",
       "savedAddress": "Use a saved address",
       "newAddress": "New address…",
-      "saveAddress": "Save this address for next time",
+      "saveAddress": "Save for next time",
       "addressLabelFallback": "Address",
       "field": {
         "name": "Recipient name",
         "email": "Email",
         "phone": "Phone",
         "address": "Address",
-        "line2": "Address line 2",
+        "line2": "Apartment, suite, etc.",
         "city": "City",
-        "region": "State / County",
+        "region": "State / Province",
         "postal": "Postal / ZIP",
         "country": "Country",
         "copies": "Copies",
@@ -381,22 +457,159 @@
         "line2": "Apt, suite (optional)"
       },
       "estimatedCost": "Estimated cost",
-      "quoting": "Getting a live quote…",
-      "quoteHint": "Enter a city, state and postal code to see pricing.",
+      "quoting": "Updating price…",
+      "quoteHint": "Complete the delivery address to see the total.",
       "quoteError": "We couldn't price this destination. Check the city, state and postal code.",
       "quoteAuthError": "Please sign in again to see live pricing.",
       "lineBooks": "Books ({copies} × {price})",
       "planSaves": "Your plan saves you {pct}% (was {was} per copy).",
       "lineShipping": "Shipping",
       "lineTotal": "Estimated total",
-      "paymentNote": "Payment is processed securely by Stripe. You'll review the final total — including any tax — before paying. Your order is sent to print only after payment succeeds.",
+      "paymentNote": "Stripe handles the payment and shows any tax before you pay. Your book goes to print only after payment succeeds.",
       "statusCoverSize": "Calculating cover size…",
       "statusChecking": "Checking your book…",
       "statusRedirecting": "Redirecting to secure checkout…",
       "errorSubscription": "This product is only available with a subscription. Upgrade your plan to order it.",
       "errorAddressUnverified": "This shipping address couldn't be verified. Please check and correct it.",
       "errorAddressUnreviewed": "The delivery carrier suggested an address correction — pick one before paying.",
-      "errorIncomplete": "Add a recipient name, phone number and full shipping address."
+      "errorIncomplete": "Complete the required delivery address fields.",
+      "aPage": "A page",
+      "unavailableBinding": "Unavailable binding",
+      "linenColor": "{color} linen",
+      "taxIdFallback": "Tax ID",
+      "version": {
+        "unavailable": "Not available for this destination — remove it or pick another.",
+        "tooLong": "Your book is too long for this binding.",
+        "needsMembership": "Needs an eligible membership.",
+        "duplicate": "Same as another version — their copies are printed together.",
+        "maxVersions": "An order can hold up to {count} versions.",
+        "maxBooks": "An order can hold up to {count} books.",
+        "problem": "Version {n} ({label}): {problem}"
+      },
+      "region": {
+        "select": "Select a state / province",
+        "unrecognized": "{region} — not recognized",
+        "pickFromList": "Please pick this from the list.",
+        "codeHint": "The carrier won't deliver here without the official code (e.g. {example}), not the full name.",
+        "addOptional": "Add state / region (optional)"
+      },
+      "quoteNetworkError": "We couldn't reach our servers to price this. Check your connection and try again.",
+      "requirement": {
+        "noPictures": "{count, plural, one {# page has no picture yet. Draw it in your book first, then order.} other {# pages have no picture yet. Draw them in your book first, then order.}}",
+        "tooLongSwitch": "Your book is too long for a {binding} — switch to a {alternative} below.",
+        "tooLong": "Your book is too long for a {binding}.",
+        "maxBooks": "You can order up to {count} books in one order."
+      },
+      "checkPhone": "Check the phone number.",
+      "checkTaxId": "Check the {label}.",
+      "block": {
+        "membership": "This binding requires an eligible membership.",
+        "loadingDestinations": "Loading available destinations…",
+        "chooseServiced": "Choose a destination we currently ship to.",
+        "chooseRegion": "Choose a recognized state or province.",
+        "noMethod": "Choose a destination with an available delivery method.",
+        "correctAddress": "Correct the delivery address before continuing.",
+        "reviewSuggestion": "Review the carrier's address suggestion.",
+        "updatingTotal": "Updating the delivery total…",
+        "addCityPostal": "Add the city and postal code to calculate the total.",
+        "reviewDetails": "Review the order details before continuing."
+      },
+      "status": {
+        "saving": "Saving your book…",
+        "placingTest": "Placing test order…"
+      },
+      "errorPriceNotReady": "We're still working out your price. Please try again in a moment.",
+      "hostedFallback": "Payment continues on Stripe's secure page. Check your order and press the button again.",
+      "cta": {
+        "preparing": "Preparing your book…",
+        "opening": "Opening secure payment…",
+        "placeTest": "Place test order"
+      },
+      "steps": {
+        "book": "Your book",
+        "delivery": "Delivery",
+        "payment": "Payment"
+      },
+      "spec": {
+        "binding": "Binding",
+        "jacketFinish": "Jacket finish",
+        "coverFinish": "Cover finish",
+        "cloth": "Cloth",
+        "spineFoil": "Spine foil",
+        "foilWithText": "{foil} · “{text}”",
+        "plainSpine": "{foil} · plain spine"
+      },
+      "busy": {
+        "page": "page {n}",
+        "backCover": "the back cover",
+        "frontCover": "the front cover",
+        "plan": "the page plan",
+        "picture": "a picture",
+        "pictures": "{count} pictures",
+        "reason": "Still drawing {what}. You can order when it finishes.",
+        "onHold": "{reason} Ordering is on hold so the book prints as you see it."
+      },
+      "orderDetails": "Order details",
+      "section": {
+        "bookHint": "How it's bound, how the cover feels, and how many you need.",
+        "deliveryHint": "Where to send it, and how fast.",
+        "paymentHint": "Paid securely through Stripe on this page. Your book goes to print only after payment succeeds."
+      },
+      "summary": {
+        "versionsBooks": "{versions, plural, one {# version} other {# versions}} · {books, plural, one {# book} other {# books}}"
+      },
+      "seePlans": "See the plans",
+      "backToBook": "Back to the book",
+      "copiesOfVersion": "Copies of this version",
+      "oneFewerCopy": "One fewer copy",
+      "oneMoreCopy": "One more copy",
+      "upToBooksOrder": "Up to {count} books across the whole order.",
+      "upToAtATime": "Up to {count} at a time.",
+      "preflight": {
+        "textCrossesGutter": "Text on {page} runs across the middle of the spread, where the pages meet at the binding. Part of it will curve into the fold.",
+        "textOutsideSafeArea": "Text on {page} sits close to the edge or the binding. Move it inward so nothing is trimmed off or lost in the fold.",
+        "pageHasNoArtwork": "{page} has no illustration and will print blank."
+      },
+      "moveTextInward": "Move text inward",
+      "unservicedCountry": "We're sorry — we don't currently ship to {country}. Choose another destination to continue.",
+      "missing": {
+        "name": "Enter the recipient's name.",
+        "street": "Enter the street address.",
+        "city": "Enter the city.",
+        "region": "Enter the state or province.",
+        "postal": "Enter the postal code.",
+        "phone": "Enter a phone number.",
+        "taxId": "Enter the {label}."
+      },
+      "addLine2": "Add apartment, suite, etc.",
+      "phoneTip": "Only for the carrier, if there's a problem delivering it.",
+      "emailTip": "We send shipping updates here.",
+      "recipientTaxId": "Recipient {label}",
+      "taxIdHint": "Customs in this country requires the recipient's tax number before a parcel can clear.",
+      "correctedAddress": "Using the carrier's corrected address.",
+      "correctedAddressChecking": "Using the carrier's corrected address — checking it…",
+      "changeOrder": "Change order",
+      "securePayment": "Secure payment",
+      "securePaymentStripe": "Secure payment with Stripe",
+      "yourOrder": "your order",
+      "meta": {
+        "versions": "{count, plural, one {# version} other {# versions}}",
+        "printedPages": "{count} printed pages",
+        "copies": "{count, plural, one {# copy} other {# copies}}"
+      },
+      "tryAgain": "Try again",
+      "ready": "Everything's ready — you can pay.",
+      "testOrder": {
+        "title": "Test order",
+        "note": "Admins only. Runs the whole order, print preparation and upscaling included, but nothing is charged and nothing goes to the printer. Download the print package from Admin → Orders."
+      },
+      "lineBook": "Book",
+      "lineVersion": "{label} ({copies} × {price})",
+      "lineTax": "Tax",
+      "taxIncluded": "Includes {amount} tax.",
+      "noTax": "No tax is added to this order. The price you see is the price you pay.",
+      "total": "Total",
+      "progress": "Order progress"
     },
     "orders": {
       "title": "Orders & payments",
@@ -404,7 +617,7 @@
       "tabPayments": "Payments & receipts",
       "loadingOrders": "Loading your orders…",
       "noOrdersTitle": "No orders yet",
-      "noOrdersBody": "When you order a printed book it'll show up here with live status, tracking and the print files we sent to the press.",
+      "noOrdersBody": "When you order a printed book it'll show up here with live status, tracking and your invoice.",
       "loadingPayments": "Loading your payments…",
       "noPaymentsTitle": "No payments yet",
       "noPaymentsBody": "Receipts for your orders and subscriptions will appear here once you've paid.",
@@ -431,7 +644,8 @@
         "failed": "Failed",
         "refunded": "Refunded",
         "partiallyRefunded": "Partly refunded"
-      }
+      },
+      "reorderDetail": "Same book, same delivery address"
     },
     "shipping": {
       "option": {
@@ -447,6 +661,20 @@
         "StandardPlus": "Standard Plus delivery",
         "Express": "Express delivery",
         "Overnight": "Overnight delivery"
+      },
+      "speed": {
+        "label": "Delivery speed",
+        "noDestinations": "Print ordering is not available in any destination right now.",
+        "chooseDestination": "Choose a destination to see delivery options.",
+        "noneAvailable": "No delivery options are currently available for this destination.",
+        "cheapest": "Cheapest",
+        "fastest": "Fastest",
+        "timeAtCheckout": "Delivery time confirmed at checkout",
+        "checkingPrice": "Checking price",
+        "unavailable": "Unavailable",
+        "free": "Free",
+        "transitDays": "{count, plural, one {# business day} other {# business days}}",
+        "transitRange": "{min}–{max} business days"
       }
     },
     "survey": {
@@ -479,7 +707,7 @@
     "status": {
       "stage": {
         "draft": "Received",
-        "onHold": "Needs attention",
+        "onHold": "Delayed",
         "inProgress": "In production",
         "complete": "Shipped",
         "cancelled": "Canceled",
@@ -506,7 +734,20 @@
           "label": "Needs our attention",
           "detail": "We couldn't get this book onto the press. Our team has been alerted and will be in touch about a reprint or a refund. You won't be charged twice."
         }
-      }
+      },
+      "stageDetail": {
+        "draft": "We've sent your book to our print partner.",
+        "onHold": "Your book is waiting at our print partner. We're already on it — there's nothing you need to do.",
+        "inProgress": "Your book is being printed. You'll get tracking as soon as it ships.",
+        "complete": "Your book has shipped.",
+        "cancelled": "This print job was canceled. Our team will email you about a reprint or a refund."
+      },
+      "prepStage": {
+        "pages": "Laying out your pages",
+        "pictures": "Sharpening your pictures",
+        "print": "Building the print files"
+      },
+      "refundedDetail": "This order was canceled and refunded in full. Refunds usually show on your statement within 5–10 days."
     },
     "legal": {
       "buyNow": "Buy now",
@@ -523,6 +764,133 @@
       "inAppBindingNote": "Clicking “{button}” places a binding order with an obligation to pay.",
       "bindingOrderNote": "Clicking “{button}” takes you to secure payment, where you place a binding order with an obligation to pay.",
       "termsApply": "Our <terms>Terms</terms> apply."
+    },
+    "invoice": {
+      "download": "Download invoice",
+      "creditNote": "Credit note"
+    },
+    "stage": {
+      "eyebrow": {
+        "print": "almost in your hands!",
+        "ebook": "ready in a minute!"
+      },
+      "headline": {
+        "print": "Bring {title} home",
+        "ebook": "Read {title} anywhere"
+      },
+      "quotedTitle": "“{title}”",
+      "untitled": "your storybook",
+      "backToBook": "Back to the book",
+      "secure": "Secure checkout",
+      "bundle": "Own the print? {pct}% off the ebook.",
+      "unlockGuest": "Create a free account to unlock",
+      "unlockUnverified": "Verify your email to unlock",
+      "owned": "Already yours",
+      "included": "Included in your plan",
+      "instant": "Instant download",
+      "switchLabel": "How would you like your book?",
+      "printTitle": "Printed book",
+      "printChip": "Shipped to your door",
+      "ebookTitle": "Digital edition"
+    },
+    "account": {
+      "sentTitle": "Verification email sent",
+      "sentBody": "Check your inbox (and spam folder).",
+      "notYetTitle": "Not verified yet",
+      "notYetBody": "Open the link in the email we sent, then try again.",
+      "guestTitle": "Create a free account to order",
+      "unverifiedTitle": "Verify your email to order",
+      "guestBody": "Your book is saved to your account, so you can order it, track it and reorder it later. It only takes a moment.",
+      "unverifiedBodyEmail": "We sent a link to {email}. Open it, and your order form appears right here.",
+      "unverifiedBody": "Open the link in the email we sent you, and your order form appears right here.",
+      "authPrompt": "Create a free account to order your book.",
+      "createAccount": "Create a free account",
+      "verified": "I've verified it",
+      "resend": "Send the link again"
+    },
+    "versions": {
+      "title": "In this order",
+      "hint": "One order, one shipping charge, all to the same address. Pick a version to change it above.",
+      "editing": "Editing above · <copies>{count, plural, one {# copy} other {# copies}}</copies>",
+      "copies": "{count, plural, one {# copy} other {# copies}}",
+      "copiesOf": "Copies of {label}",
+      "fewer": "One fewer copy of {label}",
+      "more": "One more copy of {label}",
+      "change": "Change {label}",
+      "remove": "Remove {label} from the order",
+      "add": "Add another version",
+      "sameShipping": "Same shipping charge"
+    },
+    "media": {
+      "viewPhotos": "{count, plural, one {View photo of {label}} other {View # photos of {label}}}",
+      "viewPhotosOf": "View photos of {label}",
+      "photoCount": "{count, plural, one {Photo} other {# photos}}",
+      "close": "Close photo preview",
+      "previous": "Previous photo",
+      "next": "Next photo",
+      "viewPhoto": "View photo {n}"
+    },
+    "spine": {
+      "title": "Spine stamp",
+      "body": "Stamped in {foil} foil down the spine. Up to {max} characters for both lines together.",
+      "reset": "Use book title",
+      "titleLabel": "Title",
+      "titlePlaceholder": "Book title",
+      "authorLabel": "Author",
+      "optional": "Optional",
+      "willRead": "Will read: <b>{stamp}</b>",
+      "quoted": "“{text}”",
+      "nothingStampable": "None of this can be stamped, so the spine will be plain.",
+      "plain": "Plain spine — nothing stamped.",
+      "removedChars": "Only Latin letters, numbers and simple punctuation can be stamped — the rest is left out.",
+      "titleShortened": "The title is too long for the spine and is shortened.",
+      "authorDropped": "There's no room for the author beside this title, so only the title is stamped."
+    },
+    "pageCount": {
+      "tooLong": "{count, plural, one {# page is} other {# pages is}} too long for a {binding}",
+      "tooLongDetail": "A {binding} holds up to {max} pages.",
+      "noBlank": "{count, plural, one {# page} other {# pages}}, no blank pages",
+      "padded": "{story, plural, one {# story page} other {# story pages}} + {blank} blank = {printed, plural, one {# printed page} other {# printed pages}}",
+      "whyMinimum": "A {binding} needs at least {min} pages.",
+      "whySheets": "A {binding} is made in sheets of {step} pages.",
+      "whyEven": "A {binding} is printed on two-sided sheets, so the page count is always even.",
+      "blankAdded": "{blank, plural, one {The # blank page is} other {The # blank pages are}} added at the end. The price is for {printed} pages.",
+      "noBinding": "No binding at this size holds a book this long. Remove some pages, or split it into two books.",
+      "switchTo": "Switch to {binding}",
+      "altNoBlank": "No blank pages",
+      "altSummary": "{printed} pages · {blank} blank",
+      "fillBlank": "Or fill a blank page:",
+      "dedicationHint": "A dedication or “this book belongs to” page goes at the front, which is done in the studio.",
+      "dedicationLink": "Add a dedication page in the studio",
+      "template": {
+        "dedication": "Dedication",
+        "belongs": "This book belongs to…",
+        "drawing": "Drawing page",
+        "notes": "Notes & memories"
+      }
+    },
+    "coupon": {
+      "haveCode": "Have a code?",
+      "placeholder": "Discount code",
+      "apply": "Apply",
+      "remove": "Remove code",
+      "offWith": "{amount} off with {code}",
+      "offWithAtPay": "{amount} off with {code} — applied when you pay.",
+      "offAtPay": "{amount} off — applied when you pay.",
+      "checkFailed": "We couldn't check that code."
+    },
+    "payment": {
+      "failed": "The payment didn't go through. Nothing was charged.",
+      "loadFailedTitle": "The payment form couldn't load.",
+      "loadFailedBody": "{error} Nothing has been charged. Please try again in a moment.",
+      "orPayAnother": "or pay another way",
+      "sameAsDelivery": "Billing address is the same as delivery",
+      "encrypted": "Encrypted and processed by Stripe. Card details never reach our servers.",
+      "back": "Back",
+      "cancel": "Cancel",
+      "title": "Payment",
+      "secure": "Secure payment",
+      "hosted": "Payment continues on Stripe's secure page."
     }
   },
   "consent": {
@@ -1067,7 +1435,12 @@
       "editPeopleCount": "{n} people",
       "editCharactersCount": "{n} characters",
       "editPlacesCount": "{n} places",
-      "editAnd": "and"
+      "editAnd": "and",
+      "orderedOn": "Ordered on {date}",
+      "trackOrder": "Track your order",
+      "orderMore": "Order more copies",
+      "orderAnyway": "Order anyway",
+      "membersOnlySize": "Ordering needs a membership"
     },
     "storyEditor": {
       "headStory": "Story",
@@ -1455,7 +1828,12 @@
       "styleNotRead": "I couldn't read a style from this picture, so I haven't added it yet.",
       "styleRetry": "Try again",
       "photoAdded": "Photo of {name}",
-      "drawingAdded": "Artwork of {name}"
+      "drawingAdded": "Artwork of {name}",
+      "drawingNow": "I'm drawing {name} now",
+      "drawingNowHint": "This takes a minute or two. Once the portrait is ready, you can change anything about {name} here.",
+      "changeTitle": "Change something about {name}",
+      "changeHint": "Type it in the chat below, like shorter hair, a red jumper or glasses, and I'll redraw {name} with it.",
+      "changeOwnRow": "Or draw {name} from:"
     },
     "brief": {
       "title": "Shape the story",

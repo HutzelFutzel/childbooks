@@ -13,8 +13,9 @@ import {
   whenStoryToChange,
 } from "./relevance";
 
-/** How much of the reader's request a story change takes; the rest is named, never dropped silently. */
-export const STORY_INSTRUCTION_CHARS = 2000;
+import { STORY_INSTRUCTION_CHARS } from "../../../story/revision";
+
+export { STORY_INSTRUCTION_CHARS };
 
 export const STORY_COMMANDS: CommandDef[] = [
   {
@@ -34,7 +35,7 @@ export const STORY_COMMANDS: CommandDef[] = [
       "Try a completely different story",
     ],
     help: "Writes the story from what you've told me. If there's already a story, it gets replaced, so I'll check with you first.",
-    requires: ["notLocked", "storyIdle"],
+    requires: ["notLocked", "storyIdle", "storyReviewed"],
     impact: (project) =>
       project.config.storyText.trim()
         ? { level: "destructive", effects: [{ kind: "replacesStory", words: wordCount(project.config.storyText) }] }

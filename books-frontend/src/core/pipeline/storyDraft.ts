@@ -12,7 +12,7 @@
 import { z } from "zod";
 import { getTextProvider } from "../providers";
 import type { ProviderCredentials } from "../providers/types";
-import type { BookConfig, StoryBrief } from "../types";
+import type { Anchor, BookConfig, StoryBrief } from "../types";
 import { withRetry } from "./retry";
 import type { PromptContext } from "../prompts/context";
 import { buildStoryDraftPrompt } from "../prompts/story";
@@ -20,6 +20,8 @@ import { inspectDraft, issueScore, type DraftIssues } from "./storyValidate";
 import { wordCount } from "../story/brief";
 import { restoreModelLineBreaks } from "../story/lineBreaks";
 import { readPartialFields } from "../story/partialJson";
+import { cleanSubtitleIdeas } from "../story/subtitleIdeas";
+import { analysisSchema, storyFactsInstruction, type AnalysisResult } from "./analysis";
 
 const storyDraftSchema = z.object({
   title: z.string(),
@@ -27,22 +29,22 @@ const storyDraftSchema = z.object({
   subtitles: z.array(z.string()).optional(),
 });
 
-export type StoryDraft = z.infer<typeof storyDraftSchema>;
+/**
+ * The draft with the reading of it in the same answer. The facts come after
+ * the words, so the story still streams from its first word.
+ */
+const storyDraftWithFactsSchema = storyDraftSchema.extend({
+  summary: analysisSchema.shape.summary,
+  anchors: analysisSchema.shape.anchors,
+  embeddings: analysisSchema.shape.embeddings,
+});
 
-/** At most three distinct, short subtitle ideas, none repeating the title. */
-export function cleanSubtitleIdeas(ideas: readonly string[] | undefined, title: string): string[] {
-  const key = (text: string) => text.toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-  const seen = new Set([key(title)]);
-  const out: string[] = [];
-  for (const raw of ideas ?? []) {
-    const idea = raw.trim().replace(/^["'“”„«»]+|["'“”„«»]+$/g, "").trim();
-    if (!idea || idea.length > 80 || seen.has(key(idea))) continue;
-    seen.add(key(idea));
-    out.push(idea);
-    if (out.length === 3) break;
-  }
-  return out;
-}
+export type StoryDraft = z.infer<typeof storyDraftSchema> & {
+  /** The reading of this draft, as the model returned it, when it was asked for. */
+  facts?: AnalysisResult;
+};
+
+export { cleanSubtitleIdeas };
 
 export interface GenerateStoryDraftInput {
   brief: StoryBrief;
@@ -60,6 +62,12 @@ export interface GenerateStoryDraftInput {
    * result replaces the first only when it is better.
    */
   onProgress?: (progress: StoryDraftProgress) => void;
+  /**
+   * Also read the story as it is written: who is in it, the places and things
+   * that recur. The book then needs no separate reading of a story it just got.
+   * `previousAnchors` are the subjects the book already has, so a rewrite keeps them.
+   */
+  readFacts?: { previousAnchors?: Anchor[] };
 }
 
 export type StoryDraftProgress =
@@ -87,16 +95,19 @@ export function partialStoryDraft(raw: string): { title: string; story: string }
 
 /** Write a complete story (+ title) from the brief. */
 export async function generateStoryDraft(input: GenerateStoryDraftInput): Promise<StoryDraft> {
-  const { brief, config, creds, model, signal, prompts, onProgress } = input;
+  const { brief, config, creds, model, signal, prompts, onProgress, readFacts } = input;
   const provider = getTextProvider(config.textModel!.provider);
+  const factsRules = readFacts ? storyFactsInstruction(config, prompts, readFacts.previousAnchors) : "";
 
   const write = async (repairInstruction?: string, follow?: (raw: string) => void): Promise<StoryDraft> => {
-    const { system, user } = buildStoryDraftPrompt(config, brief, prompts, repairInstruction);
+    const prompt = buildStoryDraftPrompt(config, brief, prompts, repairInstruction);
+    const system = factsRules ? `${prompt.system}\n\n${factsRules}` : prompt.system;
+    const user = prompt.user;
     const result = await withRetry(
       () =>
-        provider.generateStructured<StoryDraft>(creds, {
+        provider.generateStructured<z.infer<typeof storyDraftSchema> & Partial<AnalysisResult>>(creds, {
           model,
-          schema: storyDraftSchema,
+          schema: (factsRules ? storyDraftWithFactsSchema : storyDraftSchema) as typeof storyDraftSchema,
           schemaName: "story_draft",
           temperature: 0.8,
           messages: [
@@ -109,10 +120,15 @@ export async function generateStoryDraft(input: GenerateStoryDraftInput): Promis
       { signal },
     );
     const title = result.title.trim();
+    const facts: AnalysisResult | undefined =
+      factsRules && typeof result.summary === "string" && Array.isArray(result.anchors)
+        ? { summary: result.summary, anchors: result.anchors, embeddings: result.embeddings ?? [] }
+        : undefined;
     return {
       title,
       story: restoreModelLineBreaks(result.story).trim(),
       subtitles: cleanSubtitleIdeas(result.subtitles, title),
+      ...(facts ? { facts } : {}),
     };
   };
 

@@ -212,7 +212,7 @@ export function withVersionRestored(project: Project, locale: BookLanguageId): P
     locale,
   );
   // Who is in this story is already known; nothing about it needs reading again.
-  if (next.analysis) next = { ...next, analysis: { ...next.analysis, sourceStoryText: kept.storyText } };
+  if (next.analysis) next = { ...next, analysis: { ...next.analysis, sourceStoryText: kept.storyText, readStoryText: undefined } };
   const extraction = authoringOf(next).extraction;
   if (extraction) {
     next = withAuthoring(next, {

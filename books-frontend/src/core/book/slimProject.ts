@@ -121,8 +121,9 @@ export function slimProjectForRender(project: Project, opts: SlimOptions): Proje
   const analysis =
     opts.keepAnalysis && project.analysis
       ? (() => {
-          const { sourceStoryText: _drop, ...rest } = project.analysis;
+          const { sourceStoryText: _drop, readStoryText: _read, ...rest } = project.analysis;
           void _drop;
+          void _read;
           return rest;
         })()
       : undefined;

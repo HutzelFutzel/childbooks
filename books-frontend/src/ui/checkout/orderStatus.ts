@@ -8,6 +8,22 @@
  */
 import type { OrderRecord, OrderStage } from "../../core/fulfillment/types";
 import type { FulfillmentState, PrintPrepProgress, UserPaymentRecord } from "../../platform/payments";
+import { checkoutT } from "../i18n/checkoutT";
+
+/*
+ * The wording lives in `checkout.status.*`. The records below keep their plain
+ * shape for callers (`STAGE_STATUS.onHold.label`, `STAGE_DETAIL[stage]`), but
+ * each string is a getter, so it's read in the browser's language at the
+ * moment it's shown rather than once at module load.
+ */
+const status = () => checkoutT("status");
+
+/** A record whose values are looked up when read. */
+function lazyRecord<K extends string, V>(keys: readonly K[], read: (key: K) => V): Record<K, V> {
+  const out = {} as Record<K, V>;
+  for (const key of keys) Object.defineProperty(out, key, { enumerable: true, get: () => read(key) });
+  return out;
+}
 
 export interface StatusDescriptor {
   label: string;
@@ -15,15 +31,41 @@ export interface StatusDescriptor {
   badge: string;
 }
 
-export const STAGE_STATUS: Record<OrderStage, StatusDescriptor> = {
-  draft: { label: "Received", badge: "bg-ink-100 text-ink-600" },
-  // Not "needs attention": nothing a customer can do clears a hold at the printer.
-  onHold: { label: "Delayed", badge: "bg-accent-100 text-accent-700" },
-  inProgress: { label: "In production", badge: "bg-info-100 text-info-700" },
-  complete: { label: "Shipped", badge: "bg-success-100 text-success-700" },
-  cancelled: { label: "Canceled", badge: "bg-ink-100 text-ink-500" },
-  error: { label: "Issue", badge: "bg-danger-100 text-danger-700" },
+const STAGES = ["draft", "onHold", "inProgress", "complete", "cancelled", "error"] as const satisfies readonly OrderStage[];
+
+const STAGE_BADGE: Record<OrderStage, string> = {
+  draft: "bg-ink-100 text-ink-600",
+  // Labelled "Delayed", not "needs attention": nothing a customer can do clears a hold at the printer.
+  onHold: "bg-accent-100 text-accent-700",
+  inProgress: "bg-info-100 text-info-700",
+  complete: "bg-success-100 text-success-700",
+  cancelled: "bg-ink-100 text-ink-500",
+  error: "bg-danger-100 text-danger-700",
 };
+
+export const STAGE_STATUS: Record<OrderStage, StatusDescriptor> = lazyRecord(STAGES, (stage) => ({
+  get label() {
+    return status()(`stage.${stage}`);
+  },
+  badge: STAGE_BADGE[stage],
+}));
+
+type FulfillmentDescriptor = { label: string; detail: string; tone: "info" | "success" | "warning" | "danger" };
+
+function fulfillmentDescriptor(
+  key: "preparing" | FulfillmentState,
+  tone: FulfillmentDescriptor["tone"],
+): FulfillmentDescriptor {
+  return {
+    get label() {
+      return status()(`fulfillment.${key}.label`);
+    },
+    get detail() {
+      return status()(`fulfillment.${key}.detail`);
+    },
+    tone,
+  };
+}
 
 /**
  * What a paid order's fulfillment state means to the person who paid.
@@ -31,38 +73,16 @@ export const STAGE_STATUS: Record<OrderStage, StatusDescriptor> = {
  * `retrying` deliberately reads as reassurance rather than an error: the sweep
  * is still working on it and there is nothing for the customer to do. Only
  * `failed` — the retry budget spent — asks them to expect contact from us.
+ *
+ * The `retrying` wording covers both ways this goes wrong — never reaching the
+ * press, and being turned away by it — because the customer can't tell those
+ * apart and doesn't benefit from being asked to.
  */
-export const FULFILLMENT_STATUS: Record<
-  FulfillmentState,
-  { label: string; detail: string; tone: "info" | "success" | "warning" | "danger" }
-> = {
-  pending: {
-    label: "Sending to print",
-    detail: "We're sending your book to the press. This usually takes a minute or two.",
-    tone: "info",
-  },
-  placed: {
-    label: "At the press",
-    detail: "Your book is with our print partner. You'll get tracking as soon as it ships.",
-    tone: "success",
-  },
-  // Wording covers both ways this goes wrong — never reaching the press, and
-  // being turned away by it — because the customer can't tell those apart and
-  // doesn't benefit from being asked to.
-  retrying: {
-    label: "Still working on it",
-    detail:
-      "Getting your book onto the press didn't work first time, so we're trying again " +
-      "automatically. Nothing for you to do — and you won't be charged again.",
-    tone: "warning",
-  },
-  failed: {
-    label: "Needs our attention",
-    detail:
-      "We couldn't get this book onto the press. Our team has been alerted and will be in " +
-      "touch about a reprint or a refund. You won't be charged twice.",
-    tone: "danger",
-  },
+export const FULFILLMENT_STATUS: Record<FulfillmentState, FulfillmentDescriptor> = {
+  pending: fulfillmentDescriptor("pending", "info"),
+  placed: fulfillmentDescriptor("placed", "success"),
+  retrying: fulfillmentDescriptor("retrying", "warning"),
+  failed: fulfillmentDescriptor("failed", "danger"),
 };
 
 /**
@@ -70,23 +90,16 @@ export const FULFILLMENT_STATUS: Record<
  * pictures brought up to full print resolution. It runs entirely on our side,
  * so the wording says the page needn't stay open.
  */
-export const PREPARING_FILES_STATUS: (typeof FULFILLMENT_STATUS)[FulfillmentState] = {
-  label: "Getting your book print-ready",
-  detail:
-    "We're preparing your book's pages and pictures at full print resolution before it goes to the press. " +
-    "This can take up to an hour — you don't need to keep this page open.",
-  tone: "info",
-};
+export const PREPARING_FILES_STATUS: FulfillmentDescriptor = fulfillmentDescriptor("preparing", "info");
 
 /** What each stage of that preparation is called, for the progress shown under it. */
-export const PREP_STAGE_LABEL: Record<PrintPrepProgress["stage"], string> = {
-  pages: "Laying out your pages",
-  pictures: "Sharpening your pictures",
-  print: "Building the print files",
-};
+export const PREP_STAGE_LABEL: Record<PrintPrepProgress["stage"], string> = lazyRecord(
+  ["pages", "pictures", "print"] as const,
+  (stage) => status()(`prepStage.${stage}`),
+);
 
 /** The fulfillment wording for a payment, with file preparation as its own step. */
-export function fulfillmentStatusOf(payment: UserPaymentRecord | null): (typeof FULFILLMENT_STATUS)[FulfillmentState] {
+export function fulfillmentStatusOf(payment: UserPaymentRecord | null): FulfillmentDescriptor {
   const state = payment?.fulfillmentState ?? "pending";
   if (state === "pending" && payment?.printPrepState === "preparing") return PREPARING_FILES_STATUS;
   return FULFILLMENT_STATUS[state];
@@ -96,15 +109,9 @@ export function fulfillmentStatusOf(payment: UserPaymentRecord | null): (typeof 
  * What each printer stage means, in our words. The printer's own notes are
  * written for its operators — file names, field codes — and stay with support.
  */
-export const STAGE_DETAIL: Record<OrderStage, string> = {
-  draft: "We've sent your book to our print partner.",
-  onHold:
-    "Your book is waiting at our print partner. We're already on it — there's nothing you need to do.",
-  inProgress: "Your book is being printed. You'll get tracking as soon as it ships.",
-  complete: "Your book has shipped.",
-  cancelled: "This print job was canceled. Our team will email you about a reprint or a refund.",
-  error: FULFILLMENT_STATUS.failed.detail,
-};
+export const STAGE_DETAIL: Record<OrderStage, string> = lazyRecord(STAGES, (stage) =>
+  stage === "error" ? FULFILLMENT_STATUS.failed.detail : status()(`stageDetail.${stage}`),
+);
 
 /** True when an order's state is one worth flagging to the customer. */
 export function orderNeedsAttention(stage: OrderStage): boolean {
@@ -130,7 +137,7 @@ export type OrderHealth =
 export function orderStatusDetail(payment: UserPaymentRecord | null, order: OrderRecord | null): string {
   if (payment?.fulfillmentIssue) return payment.fulfillmentIssue;
   if (payment?.status === "refunded") {
-    return "This order was canceled and refunded in full. Refunds usually show on your statement within 5–10 days.";
+    return status()("refundedDetail");
   }
   // A dead job being replaced reads as "trying again", not as the dead job.
   if (payment?.fulfillmentState === "retrying") return FULFILLMENT_STATUS.retrying.detail;

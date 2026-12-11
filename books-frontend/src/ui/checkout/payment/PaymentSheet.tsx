@@ -12,6 +12,7 @@ import { BookOpen, Gift, Lock, Sparkles, Star } from "lucide-react";
 import type { ReactNode } from "react";
 import { ButtonLink } from "../../components/Button";
 import { Modal } from "../../components/Modal";
+import { useCheckoutT } from "../../i18n/checkoutT";
 import { useLegalT } from "../../i18n/legalT";
 import { LazyPaymentPanel as PaymentPanel } from "./LazyPaymentPanel";
 import { usePaymentSheet, type PaymentRecapKind } from "./beginPayment";
@@ -29,20 +30,21 @@ export function PaymentSheet() {
   const open = usePaymentSheet((s) => s.open);
   const close = usePaymentSheet((s) => s.close);
   const { t } = useLegalT();
+  const tp = useCheckoutT("payment");
   return (
     <Modal
       open={Boolean(open)}
       onClose={close}
       size="max-w-xl"
       icon={open ? ICONS[open.recap.kind] : <Lock aria-hidden className="size-5" />}
-      title={open?.recap.title ?? "Payment"}
+      title={open?.recap.title ?? tp("title")}
       subtitle={
         open ? (
           <span className="flex flex-wrap items-center gap-x-2">
             {open.recap.detail ? <span>{open.recap.detail}</span> : null}
             <span className="inline-flex items-center gap-1 text-ink-600">
               <Lock aria-hidden className="size-3.5" />
-              Secure payment
+              {tp("secure")}
             </span>
           </span>
         ) : null
@@ -53,7 +55,7 @@ export function PaymentSheet() {
           payment={open.payment}
           legalNote={open.recap.legal === "digitalWaiverGiven" ? <DigitalWaiverGivenNote /> : undefined}
           onBack={close}
-          backLabel="Cancel"
+          backLabel={tp("cancel")}
         />
       ) : open?.hostedUrl ? (
         <HostedStep url={open.hostedUrl} waiverGiven={open.recap.legal === "digitalWaiverGiven"} label={t(open.recap.kind === "subscription" ? "checkout.legal.subscribeNow" : "checkout.legal.buyNow")} />
@@ -64,9 +66,10 @@ export function PaymentSheet() {
 
 /** Payment continues on Stripe's page: the binding button is ours, and leads there. */
 function HostedStep({ url, label, waiverGiven }: { url: string; label: string; waiverGiven: boolean }) {
+  const tp = useCheckoutT("payment");
   return (
     <div className="space-y-4">
-      <p className="text-sm text-ink-600">Payment continues on Stripe&apos;s secure page.</p>
+      <p className="text-sm text-ink-600">{tp("hosted")}</p>
       {waiverGiven ? <DigitalWaiverGivenNote /> : null}
       <ButtonLink href={url} size="lg" className="w-full">
         <Lock aria-hidden className="size-4.5" />

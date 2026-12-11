@@ -23,20 +23,26 @@ export const CAST_EASE = { land: GSAP_EASE, travel: GSAP_EASE_TRAVEL, leave: GSA
 /** The flip id a person's portrait carries, in the reel and on the stage, so one can grow into the other. */
 export const castFlipId = (castId: string) => `cast-${castId}`;
 
-/** One person's portrait and whether it is being drawn or prepared right now. */
-export function useCastPortrait(project: Project, member: StoryCastMember) {
-  const portrait = currentPortrait(project, member.id);
-  const url = useBlobUrl(portrait?.blobId);
-  const name = member.name.trim();
+/** The character sheet drawn for this person, matched by cast id, else by name. */
+export function characterAnchorOf(project: Project, castId: string, name: string) {
   const anchors = project.anchors ?? [];
-  const characterAnchor =
-    anchors.find((anchor) => anchor.type === "character" && anchor.castId === member.id) ??
+  return (
+    anchors.find((anchor) => anchor.type === "character" && anchor.castId === castId) ??
     anchors.find(
       (anchor) =>
         anchor.type === "character" &&
         !anchor.castId &&
         normalizeAnchorName(anchor.name) === normalizeAnchorName(name),
-    );
+    )
+  );
+}
+
+/** One person's portrait and whether it is being drawn or prepared right now. */
+export function useCastPortrait(project: Project, member: StoryCastMember) {
+  const portrait = currentPortrait(project, member.id);
+  const url = useBlobUrl(portrait?.blobId);
+  const name = member.name.trim();
+  const characterAnchor = characterAnchorOf(project, member.id, name);
   const { working, preparing } = useUnitWorking(member.id, characterAnchor?.id, false, Boolean(url));
   return {
     url,

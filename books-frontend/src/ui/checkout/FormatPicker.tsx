@@ -10,6 +10,7 @@ import { formatMoneyDelta } from "../../core/i18n/format";
 import { limitsOf, planPageCount, type PageCountPlan } from "../../core/print/pageCountPlan";
 import { useAppConfigStore } from "../../state/appConfigStore";
 import { InfoHint } from "../components/InfoHint";
+import { useCheckoutT, type CheckoutKey, type CheckoutT } from "../i18n/checkoutT";
 import { cn } from "../lib/cn";
 import { MediaLightboxModal } from "./MediaLightboxModal";
 import { OptionTile } from "./OptionTile";
@@ -55,6 +56,8 @@ export function FormatPicker({
   quiet?: boolean;
 }) {
   const media = useAppConfigStore((s) => s.catalogMedia);
+  const t = useCheckoutT("format");
+  const tb = useCheckoutT("binding");
   // Kept after closing so the lightbox can play its exit with the photos still in it.
   const [gallery, setGallery] = useState<{ open: boolean; title: string; photos: readonly CatalogPhoto[] }>({
     open: false,
@@ -63,7 +66,7 @@ export function FormatPicker({
   });
   const rows = formats
     .map((format) => ({
-      ...describe(format, catalog.get(format.sku), contentPages, currency),
+      ...describe(format, catalog.get(format.sku), contentPages, currency, t, tb),
       photos: resolvedPhotosFor(media, optionMediaKey("binding", format.binding)),
     }))
     .sort((a, b) => Number(b.fits) - Number(a.fits) || a.sortOrder - b.sortOrder);
@@ -80,17 +83,11 @@ export function FormatPicker({
   return (
     <fieldset className={cn("space-y-3", className)}>
       <legend className="flex items-center gap-1.5 text-sm font-semibold text-ink-800">
-        Binding
-        {quiet && (
-          <InfoHint title="Binding">
-            How the book is held together. Every option prints the same pages at the same size.
-          </InfoHint>
-        )}
+        {t("legend")}
+        {quiet && <InfoHint title={t("legend")}>{t("hint")}</InfoHint>}
       </legend>
       {!quiet && (
-        <p className="-mt-2 text-xs text-ink-500">
-          How the book is held together. Every option prints the same pages at the same size.
-        </p>
+        <p className="-mt-2 text-xs text-ink-500">{t("hint")}</p>
       )}
       <LayoutGroup id="binding-picker">
         <div className="grid gap-2.5 sm:grid-cols-2">
@@ -125,7 +122,7 @@ export function FormatPicker({
                   // another binding — on every card it read as noise.
                   row.fits && row.plan.status === "padded-heavy" ? (
                     <span className="text-xs text-ink-500">
-                      {row.plan.story} + {row.plan.blank} blank = {row.pageCount} printed pages
+                      {t("paddingNote", { story: row.plan.story, blank: row.plan.blank, pages: row.pageCount })}
                     </span>
                   ) : undefined
                 }
@@ -138,7 +135,7 @@ export function FormatPicker({
         isOpen={gallery.open}
         onClose={() => setGallery((g) => ({ ...g, open: false }))}
         title={gallery.title}
-        subtitle="Binding"
+        subtitle={t("legend")}
         photos={gallery.photos}
       />
     </fieldset>
@@ -166,6 +163,8 @@ function describe(
   entry: PublicProduct | undefined,
   contentPages: number,
   currency: string,
+  t: CheckoutT<"format">,
+  tb: CheckoutT<"binding">,
 ): FormatRow {
   // The admin catalog wins over the provider catalog's own limits: an admin can
   // narrow what we're willing to sell, and the backend enforces their number.
@@ -181,7 +180,7 @@ function describe(
 
   const short =
     plan.status === "too-long"
-      ? `Takes up to ${limits.max} pages — your book has ${contentPages}.`
+      ? t("takesFewer", { max: limits.max, pages: contentPages })
       : "";
 
   return {
@@ -189,8 +188,8 @@ function describe(
     // Deliberately not the catalog's product name: that's the whole format
     // ("Square hardcover · 8.5 × 8.5″"), and repeating a size the customer
     // already chose is what made the old picker read as a second size question.
-    label: bindingNoun(format.binding),
-    blurb: bindingBlurb(format.binding),
+    label: bindingText(tb, format.binding, "noun"),
+    blurb: bindingText(tb, format.binding, "blurb"),
     sortOrder: entry?.sortOrder ?? Number.MAX_SAFE_INTEGER,
     fits: short === "",
     reason: short,
@@ -198,4 +197,18 @@ function describe(
     plan,
     price,
   };
+}
+
+/**
+ * A binding's name or blurb in the reader's language (`checkout.binding.<id>`),
+ * or core's English wording for a binding the catalogue doesn't know yet.
+ */
+export function bindingText(
+  tb: CheckoutT<"binding">,
+  binding: Parameters<typeof bindingNoun>[0],
+  part: "noun" | "blurb",
+): string {
+  const key = `${binding}.${part}`;
+  if (tb.has(key)) return tb(key as CheckoutKey<"binding">);
+  return part === "noun" ? bindingNoun(binding) : bindingBlurb(binding);
 }

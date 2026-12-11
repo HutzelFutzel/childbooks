@@ -3,6 +3,9 @@
 import { RotateCcw } from "lucide-react";
 import { Field, Input } from "../components/Input";
 import { FOIL_STAMP_MAX_CHARS, foilStampReport } from "../../core/fulfillment/lulu/foilStamp";
+import { VARIANT_AXIS_DEFS } from "../../core/config/variants";
+import { useCheckoutT } from "../i18n/checkoutT";
+import { variantText } from "./VariantPicker";
 
 export interface SpineLines {
   title: string;
@@ -26,24 +29,30 @@ export function SpineStampFields({
   foilLabel: string;
   onChange: (next: SpineLines) => void;
 }) {
+  const t = useCheckoutT("spine");
+  const tv = useCheckoutT("variant");
+  // The caller names the foil in core's English; say it in the reader's language.
+  const foilOption = VARIANT_AXIS_DEFS.foil.options.find((o) => o.label === foilLabel);
+  const foilName = foilOption ? variantText(tv, `option.foil.${foilOption.value}.label`, foilLabel) : foilLabel;
+  // "gold foil" in English; German keeps its capitalised noun ("in Gold").
+  const foil = tv.locale === "en" ? foilName.toLowerCase() : foilName;
   const report = foilStampReport(value);
   const edited = value.title !== defaults.title || value.author !== defaults.author;
   const over = report.length > FOIL_STAMP_MAX_CHARS;
   const notes: string[] = [];
   if (report.removedCharacters) {
-    notes.push("Only Latin letters, numbers and simple punctuation can be stamped — the rest is left out.");
+    notes.push(t("removedChars"));
   }
-  if (report.titleShortened) notes.push("The title is too long for the spine and is shortened.");
-  if (report.authorDropped) notes.push("There's no room for the author beside this title, so only the title is stamped.");
+  if (report.titleShortened) notes.push(t("titleShortened"));
+  if (report.authorDropped) notes.push(t("authorDropped"));
 
   return (
     <div className="space-y-3 rounded-xl border border-ink-100 bg-ink-50/50 p-3.5">
       <div className="flex items-start justify-between gap-2">
         <div>
-          <p className="text-xs font-semibold text-ink-800">Spine stamp</p>
+          <p className="text-xs font-semibold text-ink-800">{t("title")}</p>
           <p className="text-xs leading-relaxed text-ink-500">
-            Stamped in {foilLabel.toLowerCase()} foil down the spine. Up to {FOIL_STAMP_MAX_CHARS} characters for
-            both lines together.
+            {t("body", { foil, max: FOIL_STAMP_MAX_CHARS })}
           </p>
         </div>
         {edited && (
@@ -52,27 +61,27 @@ export function SpineStampFields({
             onClick={() => onChange(defaults)}
             className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-brand-700 hover:underline"
           >
-            <RotateCcw className="size-3" /> Use book title
+            <RotateCcw className="size-3" /> {t("reset")}
           </button>
         )}
       </div>
       <div className="grid gap-3 sm:grid-cols-[2fr_1fr]">
-        <Field label="Title" htmlFor="spine-title">
+        <Field label={t("titleLabel")} htmlFor="spine-title">
           <Input
             id="spine-title"
             value={value.title}
             maxLength={80}
-            placeholder="Book title"
+            placeholder={t("titlePlaceholder")}
             aria-describedby="spine-preview"
             onChange={(e) => onChange({ ...value, title: e.target.value })}
           />
         </Field>
-        <Field label="Author" htmlFor="spine-author">
+        <Field label={t("authorLabel")} htmlFor="spine-author">
           <Input
             id="spine-author"
             value={value.author}
             maxLength={60}
-            placeholder="Optional"
+            placeholder={t("optional")}
             aria-describedby="spine-preview"
             onChange={(e) => onChange({ ...value, author: e.target.value })}
           />
@@ -82,13 +91,14 @@ export function SpineStampFields({
         <p className="flex items-baseline justify-between gap-2">
           <span className="min-w-0 text-ink-700">
             {report.stamp ? (
-              <>
-                Will read: <span className="font-semibold">“{[report.stamp.title, report.stamp.author].filter(Boolean).join(" · ")}”</span>
-              </>
+              t.rich("willRead", {
+                stamp: t("quoted", { text: [report.stamp.title, report.stamp.author].filter(Boolean).join(" · ") }),
+                b: (c) => <span className="font-semibold">{c}</span>,
+              })
             ) : value.title.trim() || value.author.trim() ? (
-              "None of this can be stamped, so the spine will be plain."
+              t("nothingStampable")
             ) : (
-              "Plain spine — nothing stamped."
+              t("plain")
             )}
           </span>
           <span className={over ? "shrink-0 font-medium text-accent-700" : "shrink-0 text-ink-400"}>

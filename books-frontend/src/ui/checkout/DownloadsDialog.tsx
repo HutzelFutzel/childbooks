@@ -21,11 +21,12 @@ import { Button } from "../components/Button";
 import { Modal } from "../components/Modal";
 import { notify } from "../lib/notify";
 import { cn } from "../lib/cn";
+import { useCheckoutT } from "../i18n/checkoutT";
 
-function formatDate(ms: number | null): string {
+function formatDateIn(ms: number | null, locale: string): string {
   if (!ms) return "—";
   try {
-    return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(
+    return new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(
       new Date(ms),
     );
   } catch {
@@ -33,13 +34,10 @@ function formatDate(ms: number | null): string {
   }
 }
 
-const TYPE_LABEL: Record<string, string> = {
-  ebook: "Digital edition (PDF)",
-};
-
 export function DownloadsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const t = useCheckoutT("downloads");
   return (
-    <Modal open={open} onClose={onClose} title="Your downloads" size="max-w-2xl">
+    <Modal open={open} onClose={onClose} title={t("title")} size="max-w-2xl">
       <DownloadsContent active={open} />
     </Modal>
   );
@@ -49,6 +47,7 @@ export function DownloadsDialog({ open, onClose }: { open: boolean; onClose: () 
 export function DownloadsContent({ active = true }: { active?: boolean }) {
   const downloads = useDownloadsStore((s) => s.downloads);
   const loading = useDownloadsStore((s) => s.loading);
+  const t = useCheckoutT("downloads");
 
   // Clear the "new" badge when the user actually looks at the list. The backend
   // stamps seenAt; the live subscription reflects it back into the store.
@@ -59,17 +58,16 @@ export function DownloadsContent({ active = true }: { active?: boolean }) {
   return (
     loading ? (
       <div className="flex items-center justify-center gap-2 py-12 text-ink-500">
-        <Loader2 className="size-5 animate-spin" /> Loading your downloads…
+        <Loader2 className="size-5 animate-spin" /> {t("loading")}
       </div>
     ) : downloads.length === 0 ? (
       <div className="flex flex-col items-center gap-2 py-12 text-center">
         <span className="flex size-12 items-center justify-center rounded-2xl bg-brand-50 text-brand-600">
           <Download className="size-6" />
         </span>
-        <p className="text-sm font-medium text-ink-700">No downloads yet</p>
+        <p className="text-sm font-medium text-ink-700">{t("emptyTitle")}</p>
         <p className="max-w-sm text-sm text-ink-500">
-          When you buy the digital edition of a book it'll appear here to download anytime, on any
-          device.
+          {t("emptyBody")}
         </p>
       </div>
     ) : (
@@ -88,6 +86,8 @@ function DownloadCard({ download }: { download: DownloadEntitlement }) {
   const [events, setEvents] = useState<DownloadEvent[] | null>(null);
   const [loadingEvents, setLoadingEvents] = useState(false);
   const isNew = download.seenAt == null;
+  const t = useCheckoutT("downloads");
+  const formatDate = (ms: number | null) => formatDateIn(ms, t.locale);
 
   const start = async () => {
     // Open a tab synchronously so the async link fetch isn't blocked as a popup.
@@ -124,16 +124,19 @@ function DownloadCard({ download }: { download: DownloadEntitlement }) {
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             <p className="truncate text-sm font-semibold text-ink-800">
-              {download.title || "Your book"}
+              {download.title || t("untitled")}
             </p>
             {isNew && (
               <span className="shrink-0 rounded-full bg-brand-100 px-2 py-0.5 text-xs font-semibold uppercase tracking-wide text-brand-700">
-                New
+                {t("new")}
               </span>
             )}
           </div>
           <p className="mt-0.5 text-xs text-ink-500">
-            {TYPE_LABEL[download.type] ?? "Download"} · bought {formatDate(download.purchasedAt)}
+            {t("boughtOn", {
+              type: download.type === "ebook" ? t("type.ebook") : t("type.other"),
+              date: formatDate(download.purchasedAt),
+            })}
           </p>
         </div>
         <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600">
@@ -143,15 +146,19 @@ function DownloadCard({ download }: { download: DownloadEntitlement }) {
 
       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-500">
         <span>
-          Downloaded <span className="font-medium text-ink-700">{download.downloadCount}</span>{" "}
-          {download.downloadCount === 1 ? "time" : "times"}
+          {t.rich("timesDownloaded", {
+            count: download.downloadCount,
+            n: (chunks) => <span className="font-medium text-ink-700">{chunks}</span>,
+          })}
         </span>
-        {download.lastDownloadedAt && <span>Last: {formatDate(download.lastDownloadedAt)}</span>}
+        {download.lastDownloadedAt && (
+          <span>{t("lastDownloaded", { date: formatDate(download.lastDownloadedAt) })}</span>
+        )}
       </div>
 
       <div className="mt-3 flex items-center gap-2">
         <Button size="sm" leftIcon={<Download className="size-4" />} loading={busy} onClick={() => void start()}>
-          Download
+          {t("download")}
         </Button>
       </div>
 
@@ -160,14 +167,18 @@ function DownloadCard({ download }: { download: DownloadEntitlement }) {
           onClick={() => void toggleHistory()}
           className="flex w-full items-center justify-between text-xs font-medium text-ink-500 hover:text-ink-700"
         >
-          <span>Download history{download.downloadCount > 0 ? ` (${download.downloadCount})` : ""}</span>
+          <span>
+            {download.downloadCount > 0
+              ? t("historyWithCount", { count: download.downloadCount })
+              : t("history")}
+          </span>
           <ChevronDown className={cn("size-4 transition-transform", showHistory && "rotate-180")} />
         </button>
         {showHistory && (
           <div className="mt-2">
             {loadingEvents ? (
               <div className="flex items-center gap-2 py-2 text-xs text-ink-500">
-                <Loader2 className="size-3.5 animate-spin" /> Loading history…
+                <Loader2 className="size-3.5 animate-spin" /> {t("loadingHistory")}
               </div>
             ) : events && events.length > 0 ? (
               <ol className="space-y-2">
@@ -193,7 +204,7 @@ function DownloadCard({ download }: { download: DownloadEntitlement }) {
                 ))}
               </ol>
             ) : (
-              <p className="py-2 text-xs text-ink-400">No downloads recorded yet.</p>
+              <p className="py-2 text-xs text-ink-400">{t("noHistory")}</p>
             )}
           </div>
         )}
