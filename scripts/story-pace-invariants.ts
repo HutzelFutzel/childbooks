@@ -127,6 +127,8 @@ interface Script {
   verse?: { before: string; after: string; reason: string }[];
   rewrite?: string;
   premises?: { angle: string; title: string }[];
+  /** The editor answers only when its call is stopped: a step still running at the time limit. */
+  slowCritique?: boolean;
 }
 let script: Script = { drafts: [] };
 let calls: FakeCalls = {};
@@ -147,6 +149,14 @@ setProviderHttp({
     if (schema === "story_draft") {
       const story = script.drafts.shift() ?? "";
       answer = { title: "A Fake Title", story, subtitles: [] };
+    } else if (schema === "story_critique" && script.slowCritique) {
+      const signal = init?.signal;
+      await new Promise<void>((resolve) => {
+        if (signal?.aborted) return resolve();
+        signal?.addEventListener("abort", () => resolve(), { once: true });
+        setTimeout(resolve, 5_000);
+      });
+      throw signal?.reason ?? new DOMException("The step was stopped.", "AbortError");
     } else if (schema === "story_critique") {
       critiqueSystem = body.messages?.find((m) => m.role === "system")?.content ?? "";
       answer = script.critique ?? { scores: { idea: 4, turn: 4, agency: 4, ending: 4, pageTurns: 4, ageFit: 4 }, notes: [], verdict: "keep", changes: [] };
@@ -375,6 +385,26 @@ check(!rewriteWantsVerse(GROWN, "Make it simpler", { contentLocale: "en-US" }), 
   const edit = buildStoryLineEditPrompt(config("4-5"), guided("Ella"), story, null, { commonWords: common });
   check(edit.system.includes("WORDS TO WEIGH") && edit.system.includes("ominous, gargantuan, reluctantly"), "The flagged rare words do not reach the line editor.");
   check(!buildStoryLineEditPrompt(config("4-5"), guided("Ella"), story).system.includes("WORDS TO WEIGH"), "The line editor is told about rare words without a list.");
+// A step still running when the draft's time is up is skipped: the reader keeps the draft
+// they watched being written. Only their Stop (or the hard limit) fails it.
+{
+  let failed: unknown = null;
+  const started = Date.now();
+  const kept = await draft(guided("Ella"), "12-23m", { drafts: [GROWN], slowCritique: true }, { finishBy: Date.now() + 80 }).catch((err: unknown) => {
+    failed = err;
+    return null;
+  });
+  check(failed === null, `A draft failed when its polish ran out of time (${String(failed)}).`);
+  check(kept?.result.story === GROWN, "A draft whose polish ran out of time did not keep the story as written.");
+  check(Date.now() - started < 3_000, "A polish out of time was waited for instead of skipped.");
+
+  const stop = new AbortController();
+  setTimeout(() => stop.abort(new DOMException("The reader stopped the draft.", "AbortError")), 80);
+  let stopped = false;
+  await draft(guided("Ella"), "12-23m", { drafts: [GROWN], slowCritique: true }, { finishBy: Date.now() + 60_000, signal: stop.signal }).catch(() => {
+    stopped = true;
+  });
+  check(stopped, "The reader's Stop during the polish did not end the draft.");
 }
 
 if (failures.length > 0) {
