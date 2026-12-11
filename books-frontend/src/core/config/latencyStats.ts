@@ -214,8 +214,16 @@ export function isWaitAction(action: string): action is WaitAction {
   return WAIT_ACTIONS.has(action);
 }
 
+/**
+ * A wait's clock starts again when its work changes shape. v2 for story drafts:
+ * the draft is now polished (critique, review, line edit, sometimes a rewrite)
+ * before it is done, so waits measured without the polish would promise too little.
+ * Until a few new waits are in, the studio shows no usual time rather than a wrong one.
+ */
+const WAIT_KEY_VERSION: Partial<Record<WaitAction, number>> = { storyDraft: 2, storyDraftVerse: 2 };
+
 export function waitKey(action: WaitAction): string {
-  return `wait:v1:${action}`;
+  return `wait:v${WAIT_KEY_VERSION[action] ?? 1}:${action}`;
 }
 
 export interface WaitEstimate {
