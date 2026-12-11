@@ -46,10 +46,17 @@ function pruneStarted(): void {
   const { started } = usePortraitStartStore.getState();
   const entries = Object.entries(started);
   if (entries.length === 0) return;
-  const { activeUnitIds, failedUnits } = useJobsStore.getState();
+  const { activeUnitIds, failedUnits, refusedJobs } = useJobsStore.getState();
   const now = Date.now();
+  // A job the server turned down ends the wait at once, not a minute later.
+  const refusedAt = (id: string) =>
+    Math.max(0, ...refusedJobs.filter((job) => job.unitIds.includes(id)).map((job) => job.at));
   const kept = entries.filter(
-    ([id, at]) => !activeUnitIds.has(id) && !((failedUnits[id]?.at ?? 0) >= at) && now - at < STARTED_GRACE_MS,
+    ([id, at]) =>
+      !activeUnitIds.has(id) &&
+      !((failedUnits[id]?.at ?? 0) >= at) &&
+      !(refusedAt(id) >= at) &&
+      now - at < STARTED_GRACE_MS,
   );
   if (kept.length !== entries.length) usePortraitStartStore.setState({ started: Object.fromEntries(kept) });
 }

@@ -88,7 +88,7 @@ interface JobsState {
    */
   failedUnits: Record<string, { error: string; at: number; kind: TaskDoc["kind"]; errorKind?: TaskDoc["errorKind"] }>;
   /** Jobs refused before any task ran (an expired price, too few Sparks). */
-  refusedJobs: { id: string; kind: JobWithId["kind"]; error: string; at: number }[];
+  refusedJobs: { id: string; kind: JobWithId["kind"]; error: string; at: number; unitIds: string[] }[];
   /** Every job of the open project by id, for flows that follow one job to its end. */
   jobStatus: Record<
     string,
@@ -596,7 +596,18 @@ export const useJobsStore = create<JobsState>((set, get) => ({
       const refusedJobs = jobs
         .filter((j) => j.status === "error" && !j.expanded && j.kind !== "screenplay")
         .sort((a, b) => b.updatedAt - a.updatedAt)
-        .map((j) => ({ id: j.id, kind: j.kind, error: j.error ?? "Generation failed to start.", at: j.updatedAt }));
+        .map((j) => ({
+          id: j.id,
+          kind: j.kind,
+          error: j.error ?? "Generation failed to start.",
+          at: j.updatedAt,
+          unitIds: ((j as { tasks?: { id: string }[] }).tasks ?? []).map((t) => t.id),
+        }));
+      // A portrait job turned down before it drew anything has no tasks, so no
+      // frame shows a failure: without a word the drawing would just stop.
+      for (const refused of refusedJobs) {
+        if (refused.kind === "portrait") sayPortraitsRefused(projectId, refused);
+      }
       const latestScreenplay = jobs
         .filter((j) => j.kind === "screenplay")
         .sort((a, b) => b.createdAt - a.createdAt)[0];
@@ -818,6 +829,35 @@ export const useJobsStore = create<JobsState>((set, get) => ({
 function portraitAlreadyIn(project: Project, image: { blobId: string; inputs: PortraitInputs }): boolean {
   const tree = authoringOf(project).portraits?.[image.inputs.subjectId];
   return Boolean(tree && Object.values(tree.nodes).some((node) => node.content.blobId === image.blobId));
+}
+
+/** How recent a refusal must be to be told: an old one was dealt with already. */
+const REFUSAL_NEWS_MS = 10 * 60_000;
+
+function sayPortraitsRefused(projectId: string, refused: JobsState["refusedJobs"][number]): void {
+  if (Date.now() - refused.at > REFUSAL_NEWS_MS) return;
+  const project = liveProject(projectId);
+  if (!project) return;
+  const cast = project.config.storyBrief?.cast ?? [];
+  // Someone drawn since (a retry that worked) needs no news of the old refusal.
+  const portraits = authoringOf(project).portraits ?? {};
+  const missing = refused.unitIds.flatMap((id) => {
+    const name = cast.find((member) => member.id === id)?.name.trim();
+    return name && !portraits[id] ? [name] : [];
+  });
+  if (missing.length === 0) return;
+  // The server's reasons are English sentences; the chat says it in its own words.
+  const key = /price|expired|cover/i.test(refused.error)
+    ? "portraitsPriceChanged"
+    : /spark/i.test(refused.error)
+      ? "portraitsNeedSparks"
+      : "portraitsNotStarted";
+  const mark = `portraitsRefused:${refused.id}`;
+  void import("./chatStudio").then(({ useChatStudio }) => {
+    const chat = useChatStudio.getState();
+    if (chat.said(mark)) return;
+    chat.say([{ key, priority: "result", vars: { names: missing } }], { marks: [mark], unprompted: true });
+  });
 }
 
 function sayPortraitOutpaced(project: Project, subjectId: string, blobId: string): void {
