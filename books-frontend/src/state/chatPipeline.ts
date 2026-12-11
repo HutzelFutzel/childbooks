@@ -11,7 +11,7 @@
 import { resolveAudienceProfile } from "../core/config/audience";
 import { describeError } from "../core/errors";
 import { hardcoverCheck, pageTargetFor, type HardcoverCheck } from "../core/guide/hardcover";
-import { journeyEntry } from "../core/guide/journey";
+import { journeyEntry, pictureNotesOpen } from "../core/guide/journey";
 import {
   manuscriptHash,
   ownWordsStatus,
@@ -292,6 +292,9 @@ export async function ensurePlan(
     );
   }
   if (planRunning(project)) return;
+  // Own words: the notes for the pictures are asked first; a plan made before
+  // them is planned again as soon as a note is given.
+  if (pictureNotesOpen(project)) return;
   const check = hardcoverFor(project);
   if (!check) return;
   await readForUnlisted(project, check);
