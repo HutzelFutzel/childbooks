@@ -1177,8 +1177,8 @@ export function OrderCheckout({
   const requirementError = useMemo(() => {
     if (incompleteUnits > 0) {
       return `${incompleteUnits} ${
-        incompleteUnits === 1 ? "page needs" : "pages need"
-      } artwork or an explicit text-only/blank treatment before ordering.`;
+        incompleteUnits === 1 ? "page has" : "pages have"
+      } no picture yet. Draw ${incompleteUnits === 1 ? "it" : "them"} in your book first, then order.`;
     }
     // Too short is never an error — blank pages are added. Only a book longer
     // than the binding holds can't be printed as chosen.
@@ -1798,7 +1798,14 @@ export function OrderCheckout({
                         className="flex items-start gap-2 rounded-xl border border-danger-200 bg-danger-50 px-3.5 py-3 text-sm text-danger-700"
                       >
                         <TriangleAlert className="mt-0.5 size-4 shrink-0" />
-                        <span>{requirementError}</span>
+                        <span className="flex min-w-0 flex-1 flex-col items-start gap-2">
+                          <span>{requirementError}</span>
+                          {incompleteUnits > 0 && (
+                            <Button size="sm" variant="secondary" onClick={onBack}>
+                              Back to the book
+                            </Button>
+                          )}
+                        </span>
                       </div>
                     </Collapse>
                   )}

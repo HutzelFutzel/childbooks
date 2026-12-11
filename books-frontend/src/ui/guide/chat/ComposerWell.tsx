@@ -846,6 +846,7 @@ function WellBody({
           page={well.page}
           code={well.code}
           onOpenUnit={onOpenUnit}
+          onOrder={onOrder}
           onDefault={onDefault}
         />
       );
@@ -1460,12 +1461,14 @@ function PrintFixAction({
   page,
   code,
   onOpenUnit,
+  onOrder,
   onDefault,
 }: {
   unitId: string;
   page: number | null;
   code: PreflightCode;
   onOpenUnit: (unitId: string) => void;
+  onOrder: () => void;
   onDefault: (run: (() => void) | null) => void;
 }) {
   const t = useGuideT("chrome");
@@ -1505,6 +1508,10 @@ function PrintFixAction({
         </Quiet>
         <Quiet subtle onClick={() => onOpenUnit(unitId)}>
           {label("showMe")}
+        </Quiet>
+        {/* Text near the edge is a judgment call, as the order screen says too: never a wall. */}
+        <Quiet subtle onClick={onOrder}>
+          {t("orderAnyway")}
         </Quiet>
       </div>
     </div>

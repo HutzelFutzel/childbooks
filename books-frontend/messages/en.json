@@ -1070,7 +1070,8 @@
       "editAnd": "and",
       "orderedOn": "Ordered on {date}",
       "trackOrder": "Track your order",
-      "orderMore": "Order more copies"
+      "orderMore": "Order more copies",
+      "orderAnyway": "Order anyway"
     },
     "storyEditor": {
       "headStory": "Story",

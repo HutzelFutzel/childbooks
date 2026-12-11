@@ -1070,7 +1070,8 @@
       "editAnd": "und",
       "orderedOn": "Bestellt am {date}",
       "trackOrder": "Bestellung verfolgen",
-      "orderMore": "Weitere Exemplare bestellen"
+      "orderMore": "Weitere Exemplare bestellen",
+      "orderAnyway": "Trotzdem bestellen"
     },
     "storyEditor": {
       "headStory": "Geschichte",
