@@ -1067,7 +1067,10 @@
       "editPeopleCount": "{n} people",
       "editCharactersCount": "{n} characters",
       "editPlacesCount": "{n} places",
-      "editAnd": "and"
+      "editAnd": "and",
+      "orderedOn": "Ordered on {date}",
+      "trackOrder": "Track your order",
+      "orderMore": "Order more copies"
     },
     "storyEditor": {
       "headStory": "Story",

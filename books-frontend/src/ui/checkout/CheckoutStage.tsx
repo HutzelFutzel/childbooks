@@ -32,6 +32,8 @@ import { formatMoney } from "./CheckoutKit";
 import { DrawnCheck } from "./CheckoutDecor";
 import { EbookCheckout } from "./EbookDialog";
 import { OrderCheckout } from "./OrderDialog";
+import { AccountGate } from "./AccountGate";
+import { useAuthStore } from "../../state/authStore";
 
 export type CheckoutFormat = "print" | "ebook";
 
@@ -58,6 +60,11 @@ export function CheckoutStage({
 }) {
   const scope = useRef<HTMLDivElement>(null);
   const page = useRef<HTMLDivElement>(null);
+  // Ordering print needs a verified account (the server refuses anything else):
+  // say so first, instead of an order form whose price never comes.
+  const accessLevel = useAuthStore((s) => s.accessLevel);
+  const printAccess: "full" | "guest" | "unverified" =
+    accessLevel === "guest" || accessLevel === "unverified" ? accessLevel : "full";
   // `format` answers the click at once (the switch moves); `shown` is what's on
   // the page, and changes halfway through the turn.
   const [format, setFormat] = useState<CheckoutFormat>("print");
@@ -159,6 +166,8 @@ export function CheckoutStage({
                 initialQuote={teaser}
                 onBusyChange={setBusy}
               />
+            ) : printAccess !== "full" ? (
+              <AccountGate access={printAccess} />
             ) : (
               <OrderCheckout
                 onBack={onBack}

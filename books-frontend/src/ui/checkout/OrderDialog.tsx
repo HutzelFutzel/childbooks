@@ -93,6 +93,7 @@ import { QuoteCouponField } from "./QuoteCouponField";
 import { OfferPreviewNote } from "./OfferPreviewNote";
 import { useShipCountry } from "../hooks/useShipCountry";
 import { Button } from "../components/Button";
+import { useBillingUiStore } from "../../state/billingUiStore";
 import { PageCountNotice } from "./PageCountNotice";
 import { Card, CardBody, CardHeader, CardTitle } from "../components/Card";
 import { Field, Input } from "../components/Input";
@@ -189,6 +190,7 @@ export function OrderCheckout({
 }) {
   const provider = useMemo(() => createFulfillment(), []);
   const email = useAuthStore((s) => s.user?.email ?? "");
+  const openPlans = useBillingUiStore((s) => s.openPlans);
 
   // The book's SIZE is fixed by the design (every illustration was generated at
   // its aspect). The BINDING isn't: the formats below all print the same pages at
@@ -1771,10 +1773,15 @@ export function OrderCheckout({
                     <Collapse key="gate" stacked>
                       <div className="flex items-start gap-2 rounded-xl border border-accent-200 bg-accent-50 px-3.5 py-3 text-sm text-accent-800">
                         <ShieldCheck className="mt-0.5 size-4 shrink-0" />
-                        <span>
-                          {accessGate.mode === "subscribersOnly"
-                            ? "This printed product is available with any paid subscription. Upgrade your plan to order it."
-                            : "This printed product is available on select subscription plans. Upgrade your plan to order it."}
+                        <span className="flex min-w-0 flex-1 flex-col items-start gap-2">
+                          <span>
+                            {accessGate.mode === "subscribersOnly"
+                              ? "This printed product is available with any paid subscription. Upgrade your plan to order it."
+                              : "This printed product is available on select subscription plans. Upgrade your plan to order it."}
+                          </span>
+                          <Button size="sm" variant="secondary" onClick={openPlans}>
+                            See the plans
+                          </Button>
                         </span>
                       </div>
                     </Collapse>

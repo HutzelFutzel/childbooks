@@ -1067,7 +1067,10 @@
       "editPeopleCount": "{n} Personen",
       "editCharactersCount": "{n} Figuren",
       "editPlacesCount": "{n} Orte",
-      "editAnd": "und"
+      "editAnd": "und",
+      "orderedOn": "Bestellt am {date}",
+      "trackOrder": "Bestellung verfolgen",
+      "orderMore": "Weitere Exemplare bestellen"
     },
     "storyEditor": {
       "headStory": "Geschichte",
