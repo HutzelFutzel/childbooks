@@ -1455,7 +1455,12 @@
       "styleNotRead": "Ich konnte aus diesem Bild keinen Stil lesen und habe es deshalb noch nicht hinzugefügt.",
       "styleRetry": "Nochmal versuchen",
       "photoAdded": "Foto von {name}",
-      "drawingAdded": "Bild von {name}"
+      "drawingAdded": "Bild von {name}",
+      "drawingNow": "Ich zeichne {name} gerade",
+      "drawingNowHint": "Das dauert ein, zwei Minuten. Sobald das Porträt fertig ist, kannst du hier alles an {name} ändern.",
+      "changeTitle": "Etwas an {name} ändern",
+      "changeHint": "Schreib es unten in den Chat, zum Beispiel kürzere Haare, ein roter Pulli oder eine Brille, und ich zeichne {name} damit neu.",
+      "changeOwnRow": "Oder {name} zeichnen nach:"
     },
     "brief": {
       "title": "Geschichte gestalten",

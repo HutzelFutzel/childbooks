@@ -1455,7 +1455,12 @@
       "styleNotRead": "I couldn't read a style from this picture, so I haven't added it yet.",
       "styleRetry": "Try again",
       "photoAdded": "Photo of {name}",
-      "drawingAdded": "Artwork of {name}"
+      "drawingAdded": "Artwork of {name}",
+      "drawingNow": "I'm drawing {name} now",
+      "drawingNowHint": "This takes a minute or two. Once the portrait is ready, you can change anything about {name} here.",
+      "changeTitle": "Change something about {name}",
+      "changeHint": "Type it in the chat below, like shorter hair, a red jumper or glasses, and I'll redraw {name} with it.",
+      "changeOwnRow": "Or draw {name} from:"
     },
     "brief": {
       "title": "Shape the story",
