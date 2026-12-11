@@ -160,6 +160,8 @@ setProviderHttp({
     } else if (schema === "story_critique") {
       critiqueSystem = body.messages?.find((m) => m.role === "system")?.content ?? "";
       answer = script.critique ?? { scores: { idea: 4, turn: 4, agency: 4, ending: 4, pageTurns: 4, ageFit: 4 }, notes: [], verdict: "keep", changes: [] };
+    } else if (schema === "story_analysis") {
+      answer = { summary: "A girl's morning.", anchors: [{ name: "Ella", type: "character", description: "A human toddler.", importance: "high" }], embeddings: [] };
     } else if (schema === "story_review") {
       answer = { problems: [], changes: [] };
     } else if (schema === "story_fix") {
@@ -299,6 +301,29 @@ const GROWN =
     },
   });
   check((c.story_draft ?? 0) === 2 && steps.includes("revision"), "A prose draft the editor found flat was not revised.");
+}
+
+// The draft is read while it is polished, not after; a draft written again is not given the first one's reading.
+{
+  const reader = { readFacts: { step: { ...step, model: "fake-reader" } } };
+  const kept = await draft(guided("Ella"), "12-23m", { drafts: [GROWN] }, reader);
+  check(kept.result.facts?.anchors.some((a) => a.name === "Ella") === true, "A polished draft did not come back read.");
+  check((kept.calls.story_analysis ?? 0) === 1, `The draft was read ${kept.calls.story_analysis ?? 0} times.`);
+  const rewritten = await draft(
+    guided("Ella"),
+    "12-23m",
+    {
+      drafts: [GROWN, GROWN.replace("Here we go", "Off we go")],
+      critique: {
+        scores: { idea: 2, turn: 2, agency: 3, ending: 3, pageTurns: 3, ageFit: 4 },
+        notes: [{ problem: "Flat", where: "whole story", fix: "A turn" }],
+        verdict: "revise",
+        changes: [],
+      },
+    },
+    reader,
+  );
+  check(rewritten.result.facts === undefined, "A draft the editor had written again came back with the first draft's reading.");
 }
 
 // 7. The thinking line, translated for a German reader.

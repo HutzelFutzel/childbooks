@@ -49,7 +49,6 @@ import {
 } from "./modelResolve";
 import {
   analyzeStory,
-  finishAnalysis,
   generateAnchorDescription,
   readsFactsWithDraft,
 } from "../../books-frontend/src/core/pipeline/analysis";
@@ -604,7 +603,14 @@ async function streamStoryDraft(
   }
 }
 
-type StoryStepAction = "storyPremise" | "storyCritique" | "storyReview" | "storyLineEdit" | "storyVerse" | "storyThought";
+type StoryStepAction =
+  | "storyPremise"
+  | "storyCritique"
+  | "storyReview"
+  | "storyLineEdit"
+  | "storyVerse"
+  | "storyThought"
+  | "storyAnalysis";
 
 /**
  * The model for an optional step around a fresh draft (the review, the line
@@ -712,9 +718,10 @@ export function registerAiRoutes(app: Express): void {
       const light = isShortBook(buildStoryDraftPrompt(project.config, brief, prompts).craft.structure);
       const startedAt = Date.now();
       const verseBook = wantsVerse(brief);
-      // The story is read as it is written, so the book needs no second call to
-      // find who is in it. Cast drawings still need their own look first.
-      const readFacts = readsFactsWithDraft(project.config) ? { previousAnchors: project.anchors } : undefined;
+      // Who is in the story is read on the reading's own model, alongside the
+      // polish: no time added for the parent. Cast drawings still need their own look first.
+      const reader = readsFactsWithDraft(project.config) ? storyStep("storyAnalysis", await optionalStoryStepModel("storyAnalysis")) : undefined;
+      const readFacts = reader ? { step: reader, ...(project.anchors ? { previousAnchors: project.anchors } : {}) } : undefined;
       const draft = async (signal: AbortSignal, onProgress?: (progress: StoryDraftProgress) => void) => {
         let chosenIdea: StoryPremise | null = null;
         // The run's timeline and kind, for the admin's story pipeline view (never shown to the parent).
@@ -843,11 +850,9 @@ export function registerAiRoutes(app: Express): void {
         });
         const { facts, ...words } = value;
         if (!facts) return words;
-        // Read against the facts the author gave, exactly as the separate reading is.
-        const read = finishAnalysis(facts, { config: project.config, previousAnchors: project.anchors });
         return {
           ...words,
-          analysis: { summary: read.summary, anchors: read.anchors, embeddings: read.embeddings, model: model.id },
+          analysis: { summary: facts.summary, anchors: facts.anchors, embeddings: facts.embeddings, model: facts.model },
         };
       };
       if ((req.body as { stream?: unknown }).stream === true) {

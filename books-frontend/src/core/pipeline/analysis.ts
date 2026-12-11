@@ -24,7 +24,7 @@ import { castKindPhrase } from "../story/castKinds";
 import { beingFromDescription, bodyPlanOf as castBodyPlan } from "../book/anchorBeing";
 import { resolveAgeLlmGuidance } from "../prompts/age";
 import { resolvePromptsConfig, type PromptContext } from "../prompts/context";
-import { renderPromptBlocks, renderTextPrompt } from "../prompts/render";
+import { renderTextPrompt } from "../prompts/render";
 
 const anchorItemSchema = z.object({
   name: z.string(),
@@ -610,6 +610,9 @@ export async function generateAnchorDescription(
     : description;
 }
 
+/** A reading of a story, as the book takes it. */
+export type StoryReading = Awaited<ReturnType<typeof analyzeStory>>;
+
 /**
  * Whether a story draft can return the reading with its words. A cast member
  * with uploaded drawings needs those drawings looked at first (the separate
@@ -619,52 +622,3 @@ export function readsFactsWithDraft(config: BookConfig): boolean {
   return !namedCast(briefOf(config)).some((member) => (member.sourceArt?.length ?? 0) > 0);
 }
 
-/**
- * The reading's own rules, for a story draft that returns the reading with its
- * words: the story is written once and never read again just to find who is in
- * it. Rendered from the reading's template, so the dashboard's wording for it
- * holds here too. The title rule is left out (the draft has its own), and so
- * are the story and the age blocks the draft already carries.
- */
-export function storyFactsInstruction(
-  config: BookConfig,
-  prompts: PromptContext | undefined,
-  previousAnchors?: Anchor[],
-): string {
-  const resolved = resolvePromptsConfig(prompts);
-  const castHints = castPromptLines(briefOf(config));
-  const existingSubjects = existingSubjectLines(previousAnchors);
-  const ctx = {
-    vars: {
-      languageName: getBookLanguage(config.contentLocale).englishName,
-      castHints,
-      existingSubjects,
-      story: "",
-      age: "",
-      ageGuidance: "",
-      artLooks: "",
-      artworkNames: "",
-      missingSubjects: "",
-    },
-    flags: {
-      hasExistingSubjects: existingSubjects.length > 0,
-      hasMissingSubjects: false,
-      hasCastHints: castHints.length > 0,
-      hasArtLooks: false,
-      hasArtworkNames: false,
-    },
-  };
-  const skipSystem = new Set(["bookTitle"]);
-  const keepUser = new Set(["castHints", "existingSubjects"]);
-  const system = Object.entries(renderPromptBlocks(resolved, "storyAnalysis", "system", ctx))
-    .filter(([id]) => !skipSystem.has(id))
-    .map(([, text]) => text);
-  const user = Object.entries(renderPromptBlocks(resolved, "storyAnalysis", "user", ctx))
-    .filter(([id]) => keepUser.has(id))
-    .map(([, text]) => text);
-  return [
-    "AFTER THE STORY: read the story you just wrote as the book's art director, and return what you find in 'summary', 'anchors' and 'embeddings'. Read only the finished story. These rules are for that reading only; they never change the story:",
-    ...system,
-    ...user,
-  ].join("\n\n");
-}

@@ -13,7 +13,7 @@ import {
   reconcileAnchorIds,
 } from "../books-frontend/src/core/book/anchorRefs";
 import { matchAnchorNames } from "../books-frontend/src/core/pipeline/screenplay";
-import { finishAnalysis, readsFactsWithDraft, storyFactsInstruction } from "../books-frontend/src/core/pipeline/analysis";
+import { finishAnalysis, readsFactsWithDraft } from "../books-frontend/src/core/pipeline/analysis";
 import { generateStoryDraft } from "../books-frontend/src/core/pipeline/storyDraft";
 import { significantUnlisted, withNewSubjectsOnPages } from "../books-frontend/src/core/guide/unlistedRead";
 import { subjectsMayHaveChanged } from "../books-frontend/src/core/guide/storyChange";
@@ -437,18 +437,6 @@ assert.deepEqual(mergeAliasNames("Bluey", ["Bluey"], ["the blue toy elephant"], 
     storyBrief: brief,
   };
 
-  // The draft carries the reading's own rules, not its title rule or a story to read.
-  const rules = storyFactsInstruction(config, undefined);
-  assert.match(rules, /ONE IDENTITY PER SUBJECT/);
-  assert.match(rules, /KIND OF BEING COMES FIRST/);
-  assert.match(rules, /Hugo/, "The cast's facts reach the reading in the draft.");
-  assert.doesNotMatch(rules, /Also return title/);
-  assert.doesNotMatch(rules, /^STORY:$/m);
-  assert.doesNotMatch(rules, /EXISTING SUBJECTS/);
-  const again = storyFactsInstruction(config, undefined, [anchor({ id: "lamp-1", name: "the lamp", type: "object", description: "A brass lamp." })]);
-  assert.match(again, /EXISTING SUBJECTS/, "A rewrite is shown the subjects the book already has.");
-  assert.match(again, /lamp-1/);
-
   // A cast member with drawings is read on its own, after the drawings are looked at.
   assert.equal(readsFactsWithDraft(config), true);
   const drawn: BookConfig = {
@@ -475,37 +463,48 @@ assert.deepEqual(mergeAliasNames("Bluey", ["Bluey"], ["the blue toy elephant"], 
   assert.equal(hugo?.castId, "cast-1");
   assert.ok(read.anchors.some((a) => a.name === "Windy Hill" && a.type === "place"));
 
-  // One call writes the story and reads it; the facts come back with the draft.
+  // The draft is read on the reading's own model, beside the polish; the writer only writes.
   const provider = openaiTextProvider as unknown as {
-    generateStructured: (creds: unknown, req: { messages: { content: string }[]; schema: { shape: Record<string, unknown> } }) => Promise<unknown>;
+    generateStructured: (creds: unknown, req: { model: string; schemaName?: string; schema: { shape: Record<string, unknown> } }) => Promise<unknown>;
   };
   const original = provider.generateStructured;
-  const asked: { system: string; fields: string[] }[] = [];
+  const asked: { name: string; model: string; fields: string[] }[] = [];
   const story = "Hugo ran up Windy Hill with his red kite.\n\nThe wind tugged and tugged.\n\nHugo laughed all the way home.";
   provider.generateStructured = async (_creds, req) => {
-    asked.push({ system: req.messages[0]!.content, fields: Object.keys(req.schema.shape) });
-    return {
-      title: "Hugo and the Kite",
-      story,
-      subtitles: ["A windy day"],
-      summary: "A boy flies a kite.",
-      anchors: [{ name: "Hugo", type: "character", description: "A human boy.", importance: "high" }],
-      embeddings: [],
-    };
+    asked.push({ name: req.schemaName ?? "", model: req.model, fields: Object.keys(req.schema.shape) });
+    if (req.schemaName === "story_analysis") {
+      return {
+        summary: "A boy flies a kite.",
+        anchors: [{ name: "Hugo", type: "character", description: "A human boy.", importance: "high", ageYears: 9, ageBasis: "inferred" }],
+        embeddings: [],
+      };
+    }
+    return { title: "Hugo and the Kite", story, subtitles: ["A windy day"] };
   };
+  const reader = { provider: "openai" as const, model: "reader-model", creds: { apiKey: "x" } };
   try {
-    const plain = await generateStoryDraft({ brief, config, creds: { apiKey: "x" }, model: "test-model" });
+    const plain = await generateStoryDraft({ brief, config, creds: { apiKey: "x" }, model: "test-model", examples: false });
     assert.equal(plain.facts, undefined, "A draft not asked to read itself returns no reading.");
-    assert.ok(!asked[0]!.fields.includes("anchors"));
-    assert.doesNotMatch(asked[0]!.system, /AFTER THE STORY/);
+    assert.ok(asked.every((call) => call.name !== "story_analysis"));
     asked.length = 0;
-    const withFacts = await generateStoryDraft({ brief, config, creds: { apiKey: "x" }, model: "test-model", readFacts: {} });
-    // The words come first in the answer, so the story still streams from its first word.
-    assert.deepEqual(asked[0]!.fields.slice(0, 2), ["title", "story"]);
-    assert.ok(asked[0]!.fields.includes("anchors"));
-    assert.match(asked[0]!.system, /AFTER THE STORY/);
-    assert.equal(withFacts.facts?.anchors[0]?.name, "Hugo");
-    assert.equal(withFacts.facts?.summary, "A boy flies a kite.");
+    const withFacts = await generateStoryDraft({ brief, config, creds: { apiKey: "x" }, model: "test-model", examples: false, readFacts: { step: reader } });
+    const writer = asked.find((call) => call.name === "story_draft");
+    assert.ok(writer && !writer.fields.includes("anchors"), "The writer was asked for the reading too.");
+    const reading = asked.find((call) => call.name === "story_analysis");
+    assert.equal(reading?.model, "reader-model", "The draft was not read on the reading's own model.");
+    assert.equal(withFacts.facts?.model, "reader-model");
+    const read = withFacts.facts?.anchors.find((a) => a.name === "Hugo");
+    // The finished reading: the author's facts already hold in it.
+    assert.equal(read?.ageYears, 5, "The draft's reading did not keep the author's stated age.");
+    assert.equal(read?.castId, "cast-1");
+    // A reading that fails leaves the draft as it is, to be read on its own later.
+    provider.generateStructured = async (_creds, req) => {
+      if (req.schemaName === "story_analysis") throw new Error("reader down");
+      return { title: "Hugo and the Kite", story, subtitles: [] };
+    };
+    const unread = await generateStoryDraft({ brief, config, creds: { apiKey: "x" }, model: "test-model", examples: false, readFacts: { step: reader } });
+    assert.equal(unread.story, story);
+    assert.equal(unread.facts, undefined);
   } finally {
     provider.generateStructured = original;
   }
