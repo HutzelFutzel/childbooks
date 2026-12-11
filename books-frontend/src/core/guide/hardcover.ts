@@ -125,6 +125,29 @@ export function hardcoverCheck(
 }
 
 /** The page target handed to the page plan for this check. */
+/**
+ * Words per page an age group had before its target moved, by age group id.
+ * A book planned then keeps its pages: the plan it was made from is still read
+ * at the old density, so the new one does not quietly change its page count,
+ * plan it again or ask the hardcover question anew. Books planned later, and
+ * books without a plan, use the age group's density as it is now.
+ */
+const WORDS_PER_PAGE_BEFORE: Readonly<Record<string, readonly number[]>> = {
+  "2y": [22],
+  "3y": [28],
+};
+
+/** The density to read a book at: its age group's, or the one its existing plan was made at (above). */
+export function plannedDensity(
+  config: Pick<BookConfig, "ageRangeId" | "pageTarget">,
+  hasPlan: boolean,
+  density: Pick<AudienceDensity, "targetWordsPerPage">,
+): Pick<AudienceDensity, "targetWordsPerPage"> {
+  const stamped = config.pageTarget?.wordsPerPage;
+  if (!hasPlan || !stamped || stamped === density.targetWordsPerPage) return density;
+  return WORDS_PER_PAGE_BEFORE[config.ageRangeId]?.includes(stamped) ? { targetWordsPerPage: stamped } : density;
+}
+
 export function pageTargetFor(check: HardcoverCheck): NonNullable<BookConfig["pageTarget"]> {
   return {
     pages: check.pages,

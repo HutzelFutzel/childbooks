@@ -21,7 +21,7 @@ import de from "../books-frontend/messages/de.json";
 import { cardPlaceholderKind, composerForChoice, ENTER_NEVER_ACCEPTS, guideActivity } from "../books-frontend/src/core/guide/activity";
 import { availableViews, bookViewOf, BOOK_CHOICE_KINDS, deriveJourney, type Journey } from "../books-frontend/src/core/guide/journey";
 import { guideLayout, GUIDE_MOBILE_MAX, GUIDE_CHAT_COLUMN_PX, GUIDE_FOCUS_MIN_PANE } from "../books-frontend/src/core/guide/layout";
-import { hardcoverCheck, roundPages, shapeProducts } from "../books-frontend/src/core/guide/hardcover";
+import { hardcoverCheck, plannedDensity, roundPages, shapeProducts } from "../books-frontend/src/core/guide/hardcover";
 import { chipForView, resolveGuideTarget, targetHomeView } from "../books-frontend/src/core/guide/target";
 import { authoringOf, withAuthoring } from "../books-frontend/src/core/guide/projectState";
 import { mergeBooks, resolveBookConflict } from "../books-frontend/src/core/guide/merge";
@@ -1323,6 +1323,17 @@ for (const width of [320, GUIDE_MOBILE_MAX, GUIDE_MOBILE_MAX + 1, 1024, 1280, GU
 }
 
 // --- Hardcover check -----------------------------------------------------------
+
+// A book planned before its age group's words per page moved keeps its pages; others use the new density.
+{
+  const now = { targetWordsPerPage: 16 };
+  const planned = { ageRangeId: "2y", pageTarget: { pages: 20, wordsPerPage: 22, case: "natural" as const } };
+  cases += 4;
+  if (plannedDensity(planned, true, now).targetWordsPerPage !== 22) fail("A planned 2y book was read at the new words per page and planned again.");
+  if (plannedDensity(planned, false, now).targetWordsPerPage !== 16) fail("A book without a plan kept the old words per page.");
+  if (plannedDensity({ ...planned, ageRangeId: "4-5" }, true, now).targetWordsPerPage !== 16) fail("An age change kept the old age group's words per page.");
+  if (plannedDensity({ ageRangeId: "2y" }, true, now).targetWordsPerPage !== 16) fail("A book with no page target was read at an old density.");
+}
 
 {
   const config = GUIDE_BOOK_STATES[0]!.project.config;

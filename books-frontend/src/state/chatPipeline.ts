@@ -10,7 +10,7 @@
  */
 import { resolveAudienceProfile } from "../core/config/audience";
 import { describeError } from "../core/errors";
-import { hardcoverCheck, pageTargetFor, type HardcoverCheck } from "../core/guide/hardcover";
+import { hardcoverCheck, pageTargetFor, plannedDensity, type HardcoverCheck } from "../core/guide/hardcover";
 import { journeyEntry, pictureNotesOpen } from "../core/guide/journey";
 import {
   manuscriptHash,
@@ -243,7 +243,8 @@ export async function advanceStoryPipeline(
 export function hardcoverFor(project: Project): HardcoverCheck | null {
   if (!project.config.storyText.trim()) return null;
   const profile = resolveAudienceProfile(project.config.ageRangeId, useAppConfigStore.getState().audience);
-  return hardcoverCheck(project.config, profile.density, authoringOf(project).hardcover);
+  const density = plannedDensity(project.config, Boolean(project.screenplay), profile.density);
+  return hardcoverCheck(project.config, density, authoringOf(project).hardcover);
 }
 
 /** Whether the visible screenplay matches the currently reviewed book setup. */
