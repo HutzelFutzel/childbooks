@@ -15,27 +15,59 @@ This is the design every phase builds against. Decisions are marked ✔ where th
 - ✔ **Pricing stays open.** Every translation step is booked under its own label so its cost can be watched first.
 - ✔ **The lead language prints in the full text color; the others in a softer tone of it** (see "Telling the languages apart").
 
-## The rule that makes it safe: every piece of text knows its language
+## The rule that makes it safe: words and boxes are separate, and every line is bound
 
-Text is never matched to a language by position, order or guess. Each place that holds words carries its language explicitly, and code checks that the set is complete and has no strays.
+The words of a page and the boxes that show them are two different things. The words live in the page plan as **lines**; a box shows lines; each line in a box says which line and which language it is. A box no longer belongs to a language, so a page can be laid out any way the parent likes: one box per language, two languages alternating line by line in one box, the lead at the top and the others at the foot, a line moved into a speech bubble, three columns. The words stay correct whatever the arrangement, because they are matched by their binding, never by position, order or which box they sit in.
+
+**The words (content), per page:**
+
+```ts
+spread.lines = [
+  { id: "l1", text: { "de-DE": "Der Mond ist rund.", "en-US": "The moon is round." } },
+  { id: "l2", text: { "de-DE": "Lotta schläft.",     "en-US": "Lotta sleeps." } },
+]
+spread.text = lead lines joined   // kept, so everything that reads it today still works
+```
+
+- A **line** is the unit the languages are aligned on: a verse line in a rhyming book, a sentence in prose. Its id is shared by all languages.
+- The translator returns one text per line id (structured output keyed by id), so alignment comes from the translation itself, not from guessing afterwards.
+- Each line's other-language text also remembers the lead text it was made from (`from`) and whether the parent fixed it by hand (`hand`).
+
+**The boxes (presentation):** each paragraph of a text box is either
+
+- **bound**: `source: { lineId, lang }`: it shows that line in that language, and editing it edits exactly that line in that language; or
+- **free**: the parent's own extra text ("For Lotta, with love"), never touched by translation or the story.
+
+A box can hold any mix of bound paragraphs from any languages, and any number of boxes on a page can hold bound paragraphs. Splitting, merging or moving boxes, and dragging a line from one box to another, keeps every binding.
 
 | Where | Today | With several languages |
 |---|---|---|
 | Book | `config.contentLocale` | stays the **lead**; `config.languages = { others: BookLanguageId[], layout, rhyme: Record<lang, "rhyme" \| "close"> }` |
-| Story before the pages exist | `config.storyText` (lead) | lead as today; each other language in `storyLanguages[lang]`, split into the same **segments** (paragraphs with shared ids) so a paragraph of one language is the paragraph of another |
-| Page plan | `spread.text` (lead) | lead as today; `spread.translations[lang] = { text, from, hand? }`: `from` is the lead text it was made from, `hand` marks a parent's own fix |
-| Page | one story box (`role: "story-body"`) | one story box **per language**, each with `lang` (absent means the lead, so every existing book stays valid) |
-| Cover | title and subtitle boxes | title and subtitle per language the same way (`role` + `lang`); the layout decides whether the cover shows one or all |
+| Story before the pages exist | `config.storyText` (lead) | the same lines, at story level: the lead split into lines with ids, each other language in `storyLanguages[lang]` keyed by those ids; the page plan hands the lines on to the pages |
+| Page plan | `spread.text` | `spread.lines` (above); `spread.text` stays as the lead lines joined |
+| Text box paragraph | plain paragraph, the whole box mirrors `spread.text` | `source: { lineId, lang }` when bound; absent when free |
+| Cover | title and subtitle boxes | title and subtitle as lines (`title`, `subtitle`), bound the same way |
 
-`storyBoxOf(page)` becomes `storyBoxOf(page, lang)`, and the page-words gate (`core/book/pageWordsGate.ts`) keeps plan and box in agreement **per language**: the box with `lang: "en-US"` mirrors `spread.translations["en-US"]`, the lead box mirrors `spread.text`. A page with two boxes of the *same* language stays ambiguous, as today; two boxes of different languages no longer are.
+**The page-words gate** (`core/book/pageWordsGate.ts`) works per binding instead of per box: for each bound paragraph, the paragraph and `spread.lines[lineId].text[lang]` must say the same thing; whichever changed is copied to the other, as today. Free paragraphs are left alone. A page with one story box and no bindings (every book today) is read as one box bound to all the lead's lines, so nothing changes for existing books until a second language is added; adding one binds the paragraphs.
 
-**Invariants (a CI check, like `check:languages`):** every page with words has exactly one story box per book language (unless the parent removed one on purpose); no box, translation or segment holds a language the book does not have; every box's words equal its language's plan text after the gate; removing a language removes exactly its boxes and keeps its words in `storyLanguages` (adding it back is free); switching the lead swaps which field is the lead and never moves words between languages.
+**Line breaks:** Enter inside a bound paragraph is a soft break inside the same line (where the line wraps), never a new line of the story, so one language's typing can never shift another's alignment. A new line of the story comes from editing the lead (the page is re-split and the other languages follow for that page) or from an explicit "Split line here", which splits it in every language.
+
+**What every page must hold (a CI check, like `check:languages`):**
+
+- every line of the page, in every language of the book, is shown exactly once on the page, unless the parent hid it on purpose (`page.hiddenLines`);
+- every bound paragraph points at a line and a language the page and the book have;
+- every bound paragraph's words equal its line's text in that language after the gate;
+- removing a language removes exactly its bound paragraphs (and a box left empty by that) and keeps its words in `storyLanguages`, so adding it back is free;
+- changing the lead never moves words between languages;
+- a layout change rearranges only boxes the layout placed; a page the parent arranged keeps its arrangement and is offered "Lay out again".
+
+The chat addresses words the same way: "page 4 in English" resolves to that page's English lines, wherever they are shown.
 
 ## Writing and translating
 
 1. **The lead is written as today** (our pipeline, or the parent's own words).
 2. **A style card** is read once from the lead: verse or prose, metre and rhyme scheme, refrains, sound words, the storyteller's voice, tone, age band. Our drafts already know most of it; for own words code reads verse and refrains, a short model call adds the tone.
-3. **Each other language is written from the lead and the card, page by page (or segment by segment before the pages exist), all languages at the same time.** It may reword, never change what a page shows or what happens on it ("a cat" never becomes "a hat" for a rhyme).
+3. **Each other language is written from the lead and the card, line by line (one text per line id), page by page once pages exist, all languages at the same time.** It may reword, never change what a page shows or what happens on it ("a cat" never becomes "a hat" for a rhyme).
 4. **Checks in each language, in parallel:** the rhyme check and the verse editor on flagged lines (that language's pack), the age check, and a picture check: every character and object of the page is in every language's text.
 
 Two or three languages take about as long as one. The creative steps (idea, writing, critique) never run per language.
@@ -63,7 +95,7 @@ The scope is decided per page, from what actually changed, so a one-word fix sta
 
 ## The text editor
 
-- Each paragraph (page, once pages exist) shows the lead, with the other languages under it, smaller and in the softer tone, each with a small language tag (DE, EN, FR). It reads like the "paragraph by paragraph" page.
+- Each line shows the lead, with the other languages under it, smaller and in the softer tone, each with a small language tag (DE, EN, FR). The editor shows the words, not the page arrangement: the same line is edited here and on the page.
 - Each language is editable in place; the scope rules above apply.
 - A paragraph being rewritten shows "updating" on the languages that follow and fills in when done.
 - A filter: all languages, or one.
@@ -79,20 +111,21 @@ The scope is decided per page, from what actually changed, so a one-word fix sta
 ## Pages, layouts and print
 
 - **The page plan knows the languages.** It budgets words per page across all of them (two languages need about half the words per language, or more pages), and the layout decides where each language's box goes.
-- **Layouts** become slot sets per language: paragraph by paragraph stacks the boxes; sentence by sentence interleaves sentences inside one shared box set (each sentence's languages as separate runs, each run tagged with its language); facing pages puts the lead on the left page and the second language on the right (two languages only); main + subtitle puts the lead large and the others smaller below it.
+- **A layout is only a starting arrangement**: it creates boxes and puts bound lines into them. Paragraph by paragraph: one box per language. Line by line: one box, the languages alternating line by line. Facing pages: the lead on the left page, the second language on the right (two languages). Main + subtitle: the lead large, the others smaller below it. After that the parent can rearrange anything (move a line to another box, add a box, split one), and the bindings keep every word correct.
 - **Fonts:** every font in a book must cover all its languages' letters (Turkish, Polish); the font picker filters by coverage.
 - **Word targets:** the lead's target in a multi-language book drops (Phase 4 of the plan), so the page holds every language at the band's reading size.
 
 ## Telling the languages apart
 
+- The tone follows the language of each bound paragraph, not the box, so alternating lines in one box get alternating tones. A paragraph the parent styles by hand keeps their style.
 - The lead prints in the box's text color (black, or the color measured from the art under it).
 - The others print in a **softer tone of that same color**: mixed toward the background so it reads as gray on a light page and as a lighter tone on a dark one, never below a readable contrast (4.5:1 against what is behind it). Optionally italic.
 - The order and tone are the same on every page of the book. No flags (a language is not a country); the small tag appears in the editor only, not in print.
 
 ## Build order
 
-1. **Data and safety:** `config.languages`, `spread.translations`, `lang` on boxes, `storyBoxOf(page, lang)`, the per-language gate, segments in `storyLanguages`, the invariant check. Existing books unchanged.
-2. **Translation:** the style card, rhyme detection for own words, page-by-page and segment-by-segment translation in parallel, the checks per language, cost labels.
+1. **Data and safety:** `config.languages`, `spread.lines`, bound paragraphs (`source`), the gate per binding, lines in `storyLanguages`, soft breaks, `hiddenLines`, the invariant check. Existing books unchanged.
+2. **Translation:** the style card, rhyme detection for own words, line-by-line translation keyed by line id, all languages in parallel, the checks per language, cost labels.
 3. **Scope of changes:** the editor and box edit rules, the chat's language-aware edits, hand fixes.
 4. **The editor and the language chips**, add, remove and make lead, in the editor and in the chat; the guided-mode row on the brief review.
 5. **Pages:** the page plan's word budget, the four layouts, the softer tone, font coverage, PDF and print.
