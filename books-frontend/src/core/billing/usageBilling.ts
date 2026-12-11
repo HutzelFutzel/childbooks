@@ -9,6 +9,8 @@ export const NON_BILLABLE_GENERATION_STEPS = new Set([
   "storyPremise",
   // The editor's critique of a fresh draft and the revision it asks for (`pipeline/storyCritique.ts`): our quality work.
   "storyCritique",
+  // The verse editor's fixes to a rhyming draft (`pipeline/storyVerse.ts`): our quality work.
+  "storyVerse",
   "gridCheck",
   "imageRepair",
   "dedupe",

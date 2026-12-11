@@ -92,6 +92,7 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
       blk("examples", EXAMPLES_TEXT, "hasExamples"),
       blk("stockPhrases", STOCK_TEXT, "hasStockPhrases"),
       blk("verseCraft", VERSE_CRAFT_TEXT, "hasVerse"),
+      blk("metre", "THE METRE for this book (hold it in every line; count the beats as you write):\n{{metre}}", "hasMetre"),
       blk("priority", PRIORITY_TEXT),
       blk("device", "STYLISTIC DEVICE (follow it throughout): {{deviceGuidance}}", "hasDevice"),
       blk("safety", "NEVER include: {{safetyList}}. {{safetyNote}}"),
@@ -159,6 +160,7 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
       blk("examples", EXAMPLES_TEXT, "hasExamples"),
       blk("stockPhrases", STOCK_TEXT, "hasStockPhrases"),
       blk("verseCraft", VERSE_CRAFT_TEXT, "hasVerse"),
+      blk("metre", "THE METRE for this book (hold it in every line; count the beats as you write):\n{{metre}}", "hasMetre"),
       blk("priority", PRIORITY_TEXT),
       blk(
         "names",
@@ -390,6 +392,33 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
       blk("age", "Target age range: {{age}}."),
       blk("wishes", "\nWHAT THE WRITER WAS ASKED FOR (the parent's wishes and the premise):\n{{briefDetails}}"),
       blk("story", "\nMANUSCRIPT:\n---\n{{story}}\n---"),
+    ],
+  },
+
+  // core/pipeline/storyVerse.ts → proposeVerseFixes (a rhyming draft whose lines code flagged)
+  "storyVerse/fix": {
+    system: [
+      blk(
+        "role",
+        "You are the verse editor of a picture-book list, with a perfect ear for rhythm and rhyme in {{languageName}}. A parent will read this poem aloud a hundred times: every line must land on the beat, and every rhyme must be true when spoken, not only on the page. You fix only the lines you are given.",
+      ),
+      blk("ageGuidance", "WHAT THIS AGE NEEDS:\n{{ageGuidance}}"),
+      blk("metre", "THE METRE of this book:\n{{metre}}", "hasMetre"),
+      blk("verseCraft", VERSE_CRAFT_TEXT),
+      blk(
+        "rules",
+        "Rewrite each flagged pair of lines so that the two lines rhyme fully when spoken (in German, pure rhymes), the rhyme words are strong and fresh, both lines carry the same number of beats as the lines around them, the word order is natural speech, and the meaning, the events, the names and everything the parent asked for stay as they are. A fresh rhyme beats a clever one: never reach for an odd word because it rhymes. If a flagged pair already reads well aloud (the check can be fooled by spelling), leave it out. NEVER include: {{safetyList}}.",
+      ),
+      blk("houseRules", RULES_BLOCK_TEXT, "hasRules"),
+      blk(
+        "output",
+        "Return `changes`: one per pair you change. `before` is the flagged lines copied exactly as given, both of them, with the line break between them. `after` is the new lines, the same number of lines, separated by a line break. `reason` says in a few words what you fixed.",
+      ),
+    ],
+    user: [
+      blk("age", "Target age range: {{age}}."),
+      blk("poem", "\nTHE WHOLE POEM (read it all for its voice and its story):\n---\n{{story}}\n---"),
+      blk("flagged", "\nLINES TO FIX:\n{{flagged}}"),
     ],
   },
 
@@ -2267,6 +2296,8 @@ const PROTAGONIST_SAMPLE =
   "The hero should be about 4–6 years old — a touch older than the reader, which is who a preschooler wants to be.";
 const HOUSE_RULES_SAMPLE =
   "THE PARENT'S HOUSE RULES for this book. Follow every one, on every page. …\n<parent_rules>\n- Mama, not Mommy\n- no moral at the end\n</parent_rules>";
+const METRE_SAMPLE =
+  "Steady: da-DUM da-DUM da-DUM da-DUM, four even beats.\nGood for a clear, even walk for a story with a plot.\nIt sounds like this: The fox went out to find the moon / and took a ladder and a spoon.";
 const SKILL_CRAFT_SAMPLE =
   "Cut whole sentences and beats before you cut words from every line. First go: description the picture will show…";
 const PREMISE_SAMPLE =
@@ -2322,8 +2353,9 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
           V("premise", "The premise the book is built on: picked by the parent from the idea cards, or by the pipeline.", PREMISE_SAMPLE),
           V("previousDraft", "The first draft, when the editor's critique asked for a revision.", "Once upon a time…"),
           V("editorNotes", "The critique's notes, numbered, most important first.", "1. The hero never causes the turn — Let Mia's own idea fix the tower."),
+          V("metre", "The metre a rhyming draft is written in (core/story/metres.ts): its beat, what it is for, and an example line.", METRE_SAMPLE),
         ],
-        sampleFlags: { hasTheme: true, hasSetting: false, hasDevice: true, hasSentenceLimit: true, hasRoles: true, hasDetails: true, hasSourceText: true, isRepair: false, plotRequired: true, hasStockPhrases: true, hasVerse: false, hasExamples: true, hasPremise: true, isRevision: false },
+        sampleFlags: { hasTheme: true, hasSetting: false, hasDevice: true, hasSentenceLimit: true, hasRoles: true, hasDetails: true, hasSourceText: true, isRepair: false, plotRequired: true, hasStockPhrases: true, hasVerse: false, hasExamples: true, hasPremise: true, isRevision: false, hasMetre: false },
       },
       {
         key: "storyDraft/coWrite",
@@ -2362,6 +2394,7 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
           V("premise", "The premise the book is built on: picked by the parent from the idea cards, or by the pipeline.", PREMISE_SAMPLE),
           V("previousDraft", "The first draft, when the editor's critique asked for a revision.", "Once upon a time…"),
           V("editorNotes", "The critique's notes, numbered, most important first.", "1. The hero never causes the turn — Let Mia's own idea fix the tower."),
+          V("metre", "The metre a rhyming draft is written in (core/story/metres.ts): its beat, what it is for, and an example line.", METRE_SAMPLE),
         ],
         sampleFlags: {
           hasTheme: true,
@@ -2380,6 +2413,7 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
           hasExamples: true,
           hasPremise: true,
           isRevision: false,
+          hasMetre: false,
         },
       },
       {
@@ -2538,6 +2572,31 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
           V("story", "The freshly written draft.", "Once upon a time…"),
         ],
         sampleFlags: { hasRubric: true, hasRules: true },
+      },
+    ],
+  },
+  {
+    actionId: "storyVerse",
+    label: "Verse editor (rhyming drafts)",
+    description:
+      "For a rhyming draft only: code checks every rhyme pair (English from a pronouncing dictionary, German from its spelling) and how evenly the paired lines read; the verse editor rewrites only the pairs that fail, and code keeps a fix only if the verse is better and every other rule still holds.",
+    kind: "text",
+    templates: [
+      {
+        key: "storyVerse/fix",
+        label: "Fix flagged verse lines",
+        description: "Returns new lines for the flagged pairs only; leaves out pairs that already read well aloud.",
+        variables: [
+          V("age", "Target age-range label.", "4–5 years"),
+          V("ageGuidance", "The age band's story overlay.", AGE_SAMPLE),
+          V("languageName", "The book's language.", "German"),
+          V("metre", "The book's metre, when one was chosen.", METRE_SAMPLE),
+          V("safetyList", "The age band's never-include list.", SAFETY_SAMPLE),
+          V("houseRules", "The parent's house rules for this book, fenced as data.", HOUSE_RULES_SAMPLE),
+          V("story", "The whole rhyming draft.", "Once upon a time…"),
+          V("flagged", "The flagged pairs: the lines, exactly, and what the check found.", "Lines 9–10: \"the moon came out to play / and Paul went off to bed\" — \"play\" and \"bed\" do not rhyme"),
+        ],
+        sampleFlags: { hasMetre: true, hasRules: true },
       },
     ],
   },

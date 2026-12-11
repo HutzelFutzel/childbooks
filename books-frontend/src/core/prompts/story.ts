@@ -6,6 +6,7 @@
  * rules when validating an incoming request, and so the admin preview and the
  * real call can never drift apart.
  */
+import { metreById, metreLines } from "../story/metres";
 import { editCraftBlock } from "../story/editCrafts";
 import { storyTargetWords } from "../story/storyLength";
 import type { StoryBrief, BookConfig, StoryPremise } from "../types";
@@ -163,6 +164,8 @@ export function buildStoryDraftPrompt(
   const stockPhrases = stockPhrasesFor(config.contentLocale).join("; ");
   const examples = examplePassagesBlock(extras?.examples ?? []);
   const premise = premiseLines(brief.premise);
+  const chosenMetre = wantsVerse(brief) ? metreById(brief.verseMetre) : null;
+  const metre = chosenMetre ? metreLines(chosenMetre, config.contentLocale) : "";
   const { system, user } = renderTextPrompt(resolvePromptsConfig(ctx), key, {
     vars: {
       age: ageBandLabel(config.ageRangeId),
@@ -195,6 +198,7 @@ export function buildStoryDraftPrompt(
       premise,
       previousDraft: extras?.revision?.previousDraft ?? "",
       editorNotes: extras?.revision?.editorNotes ?? "",
+      metre,
     },
     flags: {
       hasTheme: Boolean(themeGuidance),
@@ -214,6 +218,7 @@ export function buildStoryDraftPrompt(
       hasExamples: Boolean(examples),
       hasPremise: Boolean(premise),
       isRevision: Boolean(extras?.revision),
+      hasMetre: Boolean(metre),
     },
   });
 
@@ -469,6 +474,34 @@ export function buildStoryCritiquePrompt(
       story,
     },
     flags: { hasRubric: rubric.ids.length > 0, hasRules: Boolean(houseRules) },
+  });
+}
+
+/** The verse editor's prompt: the whole poem, its metre, and the pairs code flagged. */
+export function buildStoryVersePrompt(
+  config: Pick<BookConfig, "ageRangeId" | "readingModeId" | "contentLocale">,
+  brief: StoryBrief,
+  story: string,
+  flagged: string,
+  ctx?: PromptContext | null,
+): { system: string; user: string } {
+  const draft = buildStoryDraftPrompt(config, brief, ctx);
+  const overlays = resolveAudienceOverlays(config.ageRangeId, config.readingModeId, ctx);
+  const houseRules = houseRulesFor(brief);
+  const chosen = metreById(brief.verseMetre);
+  const metre = chosen ? metreLines(chosen, config.contentLocale) : "";
+  return renderTextPrompt(resolvePromptsConfig(ctx), "storyVerse/fix", {
+    vars: {
+      age: draft.profile.label,
+      ageGuidance: overlays.story,
+      languageName: getBookLanguage(config.contentLocale).englishName,
+      metre,
+      safetyList: draft.craft.safety.avoid.join("; "),
+      houseRules,
+      story,
+      flagged,
+    },
+    flags: { hasMetre: Boolean(metre), hasRules: Boolean(houseRules) },
   });
 }
 

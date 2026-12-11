@@ -79,7 +79,8 @@ import {
   normalizeStoryBriefForCraft,
   storyBriefSchema,
 } from "../../books-frontend/src/core/story/brief";
-import { resolveStoryCraftFor } from "../../books-frontend/src/core/prompts/story";
+import { resolveStoryCraftFor, wantsVerse } from "../../books-frontend/src/core/prompts/story";
+import { pronouncerFor } from "./pronounce";
 import { generateScreenplay } from "../../books-frontend/src/core/pipeline/screenplay";
 import { renderAnchor, type AnchorRunOptions } from "../../books-frontend/src/core/pipeline/anchorRun";
 import {
@@ -570,7 +571,7 @@ async function streamStoryDraft(
   }
 }
 
-type StoryStepAction = "storyPremise" | "storyCritique" | "storyReview" | "storyLineEdit";
+type StoryStepAction = "storyPremise" | "storyCritique" | "storyReview" | "storyLineEdit" | "storyVerse";
 
 /**
  * The model for an optional step around a fresh draft (the review, the line
@@ -640,6 +641,9 @@ export function registerAiRoutes(app: Express): void {
         optionalStoryStepModel("storyPremise"),
         optionalStoryStepModel("storyCritique"),
       ]);
+      // Only a rhyming book needs the verse editor, and only an English one the dictionary.
+      const verse = wantsVerse(parsedBrief) ? await optionalStoryStepModel("storyVerse") : null;
+      const pronounce = verse ? await pronouncerFor(project.config.contentLocale) : null;
       const brief = normalizeStoryBriefForCraft(
         parsedBrief,
         resolveStoryCraftFor(project.config.ageRangeId, prompts),
@@ -658,6 +662,7 @@ export function registerAiRoutes(app: Express): void {
             ...(review ? { review: storyStep("storyReview", review) } : {}),
             ...(lineEdit ? { lineEdit: storyStep("storyLineEdit", lineEdit) } : {}),
             ...(premise ? { premise: storyStep("storyPremise", premise) } : {}),
+            ...(verse ? { verse: { ...storyStep("storyVerse", verse)!, pronounce } } : {}),
             ...(critique
               ? {
                   critique: {

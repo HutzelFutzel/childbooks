@@ -104,7 +104,13 @@ const words = (text: string) => text.split(/\s+/).filter(Boolean).length;
 export function applyLineEdits(
   story: string,
   changes: readonly LineEditChange[],
-  ctx: { brief: StoryBrief; structure: StoryStructureRules; locale?: string | null },
+  ctx: {
+    brief: StoryBrief;
+    structure: StoryStructureRules;
+    locale?: string | null;
+    /** For verse: how badly the rhymes and beats fail (`story/verse.ts`); a change that makes it worse is dropped. */
+    verseFault?: (story: string) => number;
+  },
 ): LineEditResult {
   const dropped: string[] = [];
   const kept: LineEditResult["kept"] = [];
@@ -123,7 +129,12 @@ export function applyLineEdits(
     // point of a line edit, so only falling out of the range counts.
     const total = words(text);
     const outside = total < ctx.structure.minWords || total > ctx.structure.maxWords ? 1 : 0;
-    return { issues: issueScore(issues) - issues.wordMiss + outside * 500, stock: lint.stockCount, moral: lint.moralEnding };
+    return {
+      issues: issueScore(issues) - issues.wordMiss + outside * 500,
+      stock: lint.stockCount,
+      moral: lint.moralEnding,
+      verse: ctx.verseFault ? ctx.verseFault(text) : 0,
+    };
   };
   let current = story;
   let now = score(current);
@@ -144,6 +155,7 @@ export function applyLineEdits(
     if (after.issues > now.issues) dropped.push("broke the age group's or the parent's rules");
     else if (after.stock > now.stock) dropped.push("added a stock phrase");
     else if (after.moral && !now.moral) dropped.push("spelled out a moral");
+    else if (after.verse > now.verse) dropped.push("broke a rhyme or the beat");
     else {
       current = next;
       now = after;

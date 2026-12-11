@@ -137,6 +137,13 @@ export const FIXTURES: StoryFixture[] = [
     expect: { mention: ["Lotta"] },
   },
   {
+    name: "german-rhyme",
+    about: "German rhyme for a 3-year-old: pure German rhymes, a steady beat and natural word order, not translated English verse.",
+    config: { ageRangeId: "3y", contentLocale: "de-DE" },
+    brief: guided(["Paul"], { themeId: "feelings", deviceIds: ["rhyme"] }),
+    expect: { mention: ["Paul"], verse: true },
+  },
+  {
     name: "mystery-six",
     about: "A small mystery for 6–7 with clues: a fair puzzle, dialogue and a child who solves it.",
     config: { ageRangeId: "6-7", readingModeId: "read-aloud", contentLocale: "en-US" },

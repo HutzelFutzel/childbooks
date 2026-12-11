@@ -12,6 +12,7 @@ export type TextActionId =
   | "storyCheck" // checkStoryFit — advisory age-fit read of the author's own text
   | "storyPremise" // generateStoryPremises — pitches story ideas, for the chat's idea cards and for the draft
   | "storyLineEdit" // proposeLineEdits — rewrites the weakest lines of a generated draft
+  | "storyVerse" // proposeVerseFixes — rewrites the rhyme pairs of a rhyming draft that code flagged
   | "storyCritique" // critiqueStoryDraft — an editor reads a generated draft for the story itself, and may ask for one revision
   | "storyReview" // reviewStoryDraft — fixes a generated draft's breaches of the age band and the parent's rules
   | "storyAnalysis" // analyzeStory — extract anchors from the story
@@ -51,6 +52,7 @@ export const TEXT_ACTIONS: ActionInfo<TextActionId>[] = [
   { id: "storyEdit", label: "Story refinement", modality: "text", help: "Makes a precise requested change while preserving the rest of the manuscript and its voice." },
   { id: "storyPremise", label: "Story ideas (premises)", modality: "text", help: "Pitches a few different story ideas before a word is written, each from a different angle dealt by code, so two books from the same brief do not tell the same story. Shown as idea cards in the chat; when the parent picks none (and did not tell us the plot), the draft pitches four and builds on one of the best. Runs before the draft, so it adds its time to the wait for the first words: a fast model with low reasoning is right here. Optional: switch it off and the writer invents the idea itself." },
   { id: "storyCritique", label: "Story critique (generated drafts)", modality: "text", help: "An editor reads every freshly written draft for the story itself: a fresh idea, a real turn, a hero who makes it happen, an ending that lands, page turns, age fit. When the story falls flat, the writer writes the draft once more with the editor's notes (on the story draft's model), and the new draft is kept only if it breaks no rule the first one kept. The read adds its time after the draft (\"The editor is reading the story\"); a revision adds a whole draft more. Strong reasoning matters here, not speed. Optional: switch it off to return drafts as written." },
+  { id: "storyVerse", label: "Verse editor (rhyming drafts)", modality: "text", help: "Rhyming drafts only. Code checks every rhyme pair (English from a pronouncing dictionary, German from its spelling), whether paired lines carry the same weight aloud, and worn rhymes; when something fails, the verse editor rewrites only those pairs, and code keeps a fix only if the verse comes out better and every other rule holds. A draft that passes costs no call. Runs at the same time as the other polish steps. Rhyme is hard: the strongest writing model, medium reasoning. Optional: switch it off to return rhyming drafts as written." },
   { id: "storyLineEdit", label: "Line edit (generated drafts)", modality: "text", help: "Marks the weakest lines of every freshly written draft (flat verbs, named feelings, stock phrases, lines that trip aloud) and rewrites only those; code keeps a change only if the story still keeps every rule. Runs at the same time as the review, so the parent waits for the slower of the two (\"Polishing every line\"). Word quality lives here: the strongest writing model, medium reasoning. Optional: switch it off to save the wait." },
   { id: "storyReview", label: "Story review (generated drafts)", modality: "text", help: "Reads every freshly written draft before the family sees it and fixes, line by line, only what breaks the age band, its never-include list, the parent's leave-outs and house rules, or spells out a moral. Adds a few seconds after the draft; the parent watches it as \"Checking every line is right for this age\". A fast model with low reasoning is right here. Optional: switch it off to return drafts unreviewed." },
   { id: "storyCheck", label: "Story age-fit check", modality: "text", help: "Advisory read of a story the author wrote themselves: does it suit the age band they picked?" },
@@ -87,7 +89,7 @@ export const ALL_TEXT_ACTION_IDS = TEXT_ACTIONS.map((a) => a.id);
  * Steps an admin may switch off: quality passes the pipeline works without.
  * Every other text action is the work itself and always runs.
  */
-export const OPTIONAL_TEXT_ACTIONS: readonly TextActionId[] = ["storyPremise", "storyCritique", "storyReview", "storyLineEdit"];
+export const OPTIONAL_TEXT_ACTIONS: readonly TextActionId[] = ["storyPremise", "storyCritique", "storyReview", "storyLineEdit", "storyVerse"];
 export const ALL_IMAGE_ACTION_IDS = IMAGE_ACTIONS.map((a) => a.id);
 
 /**

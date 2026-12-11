@@ -101,6 +101,7 @@ export const storyBriefSchema = z.object({
   details: storyDetailsSchema.optional(),
   sourceText: z.string().max(4000).optional(),
   premise: storyPremiseSchema.optional(),
+  verseMetre: z.string().max(40).optional(),
   generatedAt: z.number().optional(),
   generatedSignature: z.string().max(4000).optional(),
   generatedForAge: z.string().max(40).optional(),

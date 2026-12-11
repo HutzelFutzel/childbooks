@@ -591,6 +591,11 @@ export interface StoryBrief {
    */
   sourceText?: string;
   /**
+   * The metre a rhyming draft is written in (`core/story/metres.ts`). Set by
+   * the pipeline when the book rhymes; not part of the brief's signature.
+   */
+  verseMetre?: string;
+  /**
    * The premise the story is built on: picked by the parent from the idea
    * cards, or absent, in which case the draft makes and picks its own
    * (`pipeline/storyPremises.ts`).

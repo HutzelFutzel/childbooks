@@ -82,6 +82,12 @@ import { inspectDraft, splitSentences } from "../books-frontend/src/core/pipelin
 import { VOICE_CARDS, isVoiceCardId, pickVoice } from "../books-frontend/src/core/story/voiceCards";
 import { EXAMPLE_PASSAGES, pickExamplePassages } from "../books-frontend/src/core/story/examplePassages";
 import { applyLineEdits } from "../books-frontend/src/core/pipeline/storyLineEdit";
+import { dictionary as cmuDictionary } from "cmu-pronouncing-dictionary";
+import { checkVerse, cmuPronouncer, unevenLines, verseFaultScore, wordsRhyme } from "../books-frontend/src/core/story/verse";
+import { METRES, isMetreId, metreById, metresFor, pickMetre } from "../books-frontend/src/core/story/metres";
+import { applyVerseFixes, flaggedText, verseTargets } from "../books-frontend/src/core/pipeline/storyVerse";
+import { withMetre } from "../books-frontend/src/core/pipeline/storyDraft";
+import { buildStoryVersePrompt } from "../books-frontend/src/core/prompts/story";
 import { asPremise, pickPremise, wantsPitchedPremise, type PitchedPremise } from "../books-frontend/src/core/pipeline/storyPremises";
 import { PREMISE_ANGLES, dealPremiseAngles, premiseAnglesFor } from "../books-frontend/src/core/story/premiseAngles";
 import { storyPremiseSchema } from "../books-frontend/src/core/story/brief";
@@ -1009,6 +1015,88 @@ function sampleFor(id: StoryDetailId, project: Project): DetailPatch {
   check(!buildStoryDraftPrompt(config, base as never, null).user.includes("YOUR FIRST DRAFT"), "A first draft shows an empty revision block.");
 }
 notes.push("Critique: scores cleaned, revision only on a real flaw with notes, prompts carry the premise, rules, draft and notes; 11 skill craft briefs matched in English and German");
+
+// --- Verse: the rhyme checker, metres per band, the verse editor's gate ---
+{
+  const pronounce = cmuPronouncer(cmuDictionary);
+  const en = (a: string, b: string) => wordsRhyme(a, b, "en-US", pronounce);
+  const de = (a: string, b: string) => wordsRhyme(a, b, "de-DE");
+  for (const [a, b] of [["said", "bed"], ["through", "blue"], ["daughter", "water"], ["flower", "hour"], ["bear", "there"], ["smear", "here"]]) {
+    check(en(a!, b!) === true, `English "${a}" and "${b}" were not heard as a rhyme.`);
+  }
+  for (const [a, b] of [["moon", "room"], ["love", "move"], ["night", "night"], ["slept", "yet"]]) {
+    check(en(a!, b!) !== true, `English "${a}" and "${b}" were heard as a rhyme.`);
+  }
+  check(wordsRhyme("glimp", "blimp", "en-US", null) === true && wordsRhyme("glimp", "bloop", "en-US", null) === null, "Without the dictionary, spelling did not decide or stay unknown.");
+  for (const [a, b] of [["Haus", "Maus"], ["quer", "mehr"], ["weg", "Fleck"], ["hinterher", "mehr"], ["Kater", "Vater"], ["Bäume", "Träume"]]) {
+    check(de(a!, b!) === true, `German "${a}" and "${b}" were not heard as a rhyme.`);
+  }
+  for (const [a, b] of [["müde", "Lied"], ["Hund", "Hand"], ["klein", "auch"], ["leise", "Arm"]]) {
+    check(de(a!, b!) !== true, `German "${a}" and "${b}" were heard as a rhyme.`);
+  }
+
+  const good = "The cat sat on a mat,\nShe wore a purple hat.\nThe dog ran to the log,\nAnd vanished in the fog.\nThe fox crept up the hill,\nAnd then he stood quite still.";
+  const goodCheck = checkVerse(good, { locale: "en-US", pronounce });
+  check(goodCheck.verse && goodCheck.rhymeRate === 1 && goodCheck.problems.length === 0, `Clean couplets were flagged (${goodCheck.problems.map((p) => p.detail).join("; ")}).`);
+  const broken = good.replace("And vanished in the fog.", "And then it went to sleep.");
+  const brokenCheck = checkVerse(broken, { locale: "en-US", pronounce });
+  check(brokenCheck.problems.some((p) => p.kind === "noRhyme"), "A couplet that does not rhyme was not flagged.");
+  check(verseFaultScore(brokenCheck) > verseFaultScore(goodCheck), "A missing rhyme did not make the verse score worse.");
+  const refrain = "Stomp, stomp, up the hill,\nNever, never standing still.\n\nOne, two, three,\nlook at me!\n\nRain on the roof,\nwind in the tree,\nsnug in the house,\nMama and me.\n\nOne, two, three,\nlook at me!";
+  const refrainCheck = checkVerse(refrain, { locale: "en-US", pronounce });
+  check(refrainCheck.problems.filter((p) => p.kind === "noRhyme").length === 0, `An abcb stanza or a repeated refrain was flagged (${refrainCheck.problems.map((p) => p.detail).join("; ")}).`);
+  check(!checkVerse("Lina had a kite. It was red. The wind took it over the trees and far away to the sea, where a gull found it.", { locale: "en-US" }).verse, "Prose was read as verse.");
+  const line = (text: string, syllables: number) => ({ text, stanza: 0, endWord: "", syllables, stresses: "" });
+  check(!unevenLines(line("a", 8), line("b", 9)) && unevenLines(line("a", 6), line("b", 14)), "Uneven couplets were judged wrongly.");
+
+  const targets = verseTargets(brokenCheck);
+  check(targets.length > 0 && targets[0]!.problems.some((p) => p.kind === "noRhyme"), "The missing rhyme was not the verse editor's first target.");
+  check(flaggedText(brokenCheck, targets).includes("And then it went to sleep."), "The flagged lines did not reach the verse editor.");
+  const issues = () => 0;
+  const fixed = applyVerseFixes(broken, [{ before: "And then it went to sleep.", after: "And vanished in the fog.", reason: "rhyme" }], { locale: "en-US", pronounce, issues });
+  check(fixed.kept.length === 1 && fixed.story.includes("vanished in the fog"), `A fix that restores the rhyme was dropped (${fixed.dropped.join("; ")}).`);
+  const worse = applyVerseFixes(good, [{ before: "And vanished in the fog.", after: "And then it went to sleep.", reason: "x" }], { locale: "en-US", pronounce, issues });
+  check(worse.kept.length === 0 && worse.story === good, "A fix that breaks a rhyme was kept.");
+  const longer = applyVerseFixes(broken, [{ before: "And then it went to sleep.", after: "And vanished\nin the fog.", reason: "x" }], { locale: "en-US", pronounce, issues });
+  check(longer.kept.length === 0 && longer.dropped[0] === "changed the number of lines", "A fix that changes the number of lines was kept.");
+  const ruled = applyVerseFixes(broken, [{ before: "And then it went to sleep.", after: "And vanished in the fog.", reason: "x" }], { locale: "en-US", pronounce, issues: (text) => (text.includes("fog") ? 1 : 0) });
+  check(ruled.kept.length === 0, "A verse fix that broke a rule was kept.");
+
+  const verseStructure = { minWords: 10, maxWords: 400, beats: 3, maxSentenceWords: 30 } as never;
+  const verseFault = (text: string) => verseFaultScore(checkVerse(text, { locale: "en-US", pronounce }));
+  const lineEdited = applyLineEdits(good, [{ before: "And vanished in the fog.", after: "And vanished in the mist.", reason: "verb" }], { brief: createDefaultStoryBrief("guided") as never, structure: verseStructure, locale: "en-US", verseFault });
+  check(lineEdited.applied === 0, "A line edit that broke a rhyme was kept.");
+
+  const ids = new Set(METRES.map((m) => m.id));
+  check(ids.size === METRES.length, "Two metres share an id.");
+  for (const metre of METRES) {
+    check(isMetreId(metre.id) && metreById(metre.id) === metre, `Metre ${metre.id} is not found by its id.`);
+    check(/^[01]+$/.test(metre.foot) && metre.example.en.length > 0 && metre.example.de.length > 0, `Metre ${metre.id} misses its foot or an example.`);
+    check(!/(colour|favourite|cosier|realise|grey)/i.test(metre.label + metre.feel + metre.pattern), `Metre ${metre.id} uses British spelling.`);
+  }
+  check(!isMetreId("hexameter") && metreById(undefined) === null, "An unknown metre was accepted.");
+  for (const profile of AUDIENCE_PROFILES.filter((p) => p.enabled)) {
+    const all = metresFor(profile.id);
+    check(all.length >= 1, `Age band ${profile.id} has no metre to write verse in.`);
+    const calm = metresFor(profile.id, { bedtime: true });
+    check(calm.length >= 1 && calm.every((m) => m.bedtime), `Bedtime verse for ${profile.id} offers a lively metre or none.`);
+    check(all.some((m) => m.id === pickMetre(profile.id, { random: () => 0.5 })?.id), `The metre picked for ${profile.id} is not one its band offers.`);
+  }
+
+  const verseBrief = { ...createDefaultStoryBrief("guided"), cast: [{ id: "c1", name: "Lina" }], deviceIds: ["rhyme"] };
+  const verseConfig = { ...createDefaultConfig("en-US"), ageRangeId: "4-5" };
+  const metred = withMetre(verseBrief as never, verseConfig, () => 0.1);
+  check(isMetreId(metred.verseMetre), "A rhyming book was not given a metre.");
+  check(withMetre({ ...verseBrief, verseMetre: "ballad" } as never, verseConfig).verseMetre === "ballad", "A chosen metre was replaced.");
+  const prose = { ...verseBrief, deviceIds: [] };
+  check(withMetre(prose as never, verseConfig).verseMetre === undefined, "A prose book was given a metre.");
+  const vp = buildStoryDraftPrompt(verseConfig, metred as never, null);
+  check(vp.system.includes("THE METRE"), "The metre did not reach the draft prompt of a rhyming book.");
+  check(!buildStoryDraftPrompt(verseConfig, prose as never, null).system.includes("THE METRE"), "A prose book's draft prompt shows a metre.");
+  const fixPrompt = buildStoryVersePrompt(verseConfig, metred as never, broken, flaggedText(brokenCheck, targets));
+  check(fixPrompt.user.includes("And then it went to sleep.") && fixPrompt.system.includes("THE METRE"), "The verse editor's prompt misses the flagged lines or the metre.");
+  notes.push(`Verse: rhymes heard in English (dictionary) and German, ${METRES.length} metres for every band, fixes kept only when the verse gets better`);
+}
 
 report.push("Story options");
 report.push(

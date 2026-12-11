@@ -19,6 +19,8 @@
  *   yarn eval:story --line-edit-model <id>    an exact line-edit model (default: the storyLineEdit binding's)
  *   yarn eval:story --no-examples             write without example passages
  *   yarn eval:story --no-premise              write without pitching a premise first
+ *   yarn eval:story --no-verse                skip the verse editor on rhyming drafts
+ *   yarn eval:story --verse-model <id>        an exact verse-editor model (default: the storyVerse binding's)
  *   yarn eval:story --no-critique             skip the editor's critique (and its revision)
  *   yarn eval:story --critique-model <id>     an exact critique model (default: the storyCritique binding's)
  *   yarn eval:story --premise-model <id>      an exact premise model (default: the storyPremise binding's)
@@ -48,6 +50,8 @@ import { applyTextParams } from "../../books-frontend/src/core/providers/textPar
 import { getTextProvider } from "../../books-frontend/src/core/providers";
 import { generateStoryDraft } from "../../books-frontend/src/core/pipeline/storyDraft";
 import type { StoryCritique } from "../../books-frontend/src/core/pipeline/storyCritique";
+import { dictionary as cmuDictionary } from "cmu-pronouncing-dictionary";
+import { checkVerse, cmuPronouncer } from "../../books-frontend/src/core/story/verse";
 import { buildStoryDraftPrompt } from "../../books-frontend/src/core/prompts/story";
 import { resolveAudienceProfile } from "../../books-frontend/src/core/config/audience";
 import { getBookLanguage } from "../../books-frontend/src/core/config/bookLanguages";
@@ -95,6 +99,15 @@ const LINE_EDIT = !flag("no-line-edit");
 const EXAMPLES = !flag("no-examples");
 const PREMISE = !flag("no-premise");
 const CRITIQUE = !flag("no-critique");
+const VERSE = !flag("no-verse");
+const verseBinding = modelConfig.textBindings.storyVerse;
+const VERSE_MODEL =
+  option("verse-model") ??
+  (WRITER_PROVIDER === verseBinding.provider && verseBinding.model
+    ? verseBinding.model
+    : modelConfig.slots.text[WRITER_PROVIDER][verseBinding.speed]);
+const VERSE_PARAMS: TextCallParams = { ...(DEFAULT_TEXT_PARAMS.storyVerse ?? {}) };
+const pronounce = cmuPronouncer(cmuDictionary);
 const critiqueBinding = modelConfig.textBindings.storyCritique;
 const CRITIQUE_MODEL =
   option("critique-model") ??
@@ -191,6 +204,8 @@ interface StoryResult {
   review?: { problems: string[]; applied: number; skipped?: string };
   /** The line edit: proposed, kept (before → after) and why the rest were dropped. */
   lineEdit?: { proposed: number; kept: { before: string; after: string; reason: string }[]; dropped: string[] };
+  /** The metre a rhyming draft was written in, and what the verse editor fixed. */
+  verse?: { metre: string | null; flagged?: number; kept?: string[]; dropped?: string[] };
   /** What the editor scored and said, and whether its revision was kept. */
   critique?: { scores: Record<string, number>; notes: string[]; verdict: string; outcome: string };
   /** The premise the story was built on, and the titles of the ones pitched. */
@@ -242,6 +257,8 @@ async function writeOnce(fixture: StoryFixture, run: number): Promise<StoryResul
   let premise: StoryResult["premise"] = null;
   const critiqueCtx: CallContext = { provider: WRITER_PROVIDER, params: CRITIQUE_PARAMS, calls: 0 };
   let critique: StoryResult["critique"];
+  const verseCtx: CallContext = { provider: WRITER_PROVIDER, params: VERSE_PARAMS, calls: 0 };
+  let verse: StoryResult["verse"];
   let voice: string | null = null;
   let examples: string[] = [];
   const brief = VOICE ? { ...fixture.brief, details: { ...(fixture.brief.details ?? {}), storyteller: { ids: [VOICE] } } } : fixture.brief;
@@ -293,6 +310,28 @@ async function writeOnce(fixture: StoryFixture, run: number): Promise<StoryResul
               },
             }
           : {}),
+        onMetre: (id: string | null) => {
+          verse = { ...(verse ?? {}), metre: id };
+        },
+        ...(VERSE
+          ? {
+              verse: {
+                provider: WRITER_PROVIDER,
+                model: VERSE_MODEL,
+                creds: { apiKey: apiKey(WRITER_PROVIDER) },
+                run: <T,>(fn: () => Promise<T>) => callParams.run(verseCtx, fn),
+                pronounce,
+              },
+              onVerse: (result: { flagged: number; kept: { before: string; after: string }[]; dropped: string[] }) => {
+                verse = {
+                  metre: verse?.metre ?? null,
+                  flagged: result.flagged,
+                  kept: result.kept.map((k) => `${k.before.replace(/\n/g, " / ")} → ${k.after.replace(/\n/g, " / ")}`),
+                  dropped: result.dropped,
+                };
+              },
+            }
+          : {}),
         ...(CRITIQUE
           ? {
               critique: {
@@ -340,9 +379,10 @@ async function writeOnce(fixture: StoryFixture, run: number): Promise<StoryResul
       ...(lineEdit ? { lineEdit } : {}),
       premise,
       ...(critique ? { critique } : {}),
+      ...(verse ? { verse } : {}),
       voice,
       examples,
-      calls: ctx.calls + reviewCtx.calls + lineEditCtx.calls + premiseCtx.calls + critiqueCtx.calls,
+      calls: ctx.calls + reviewCtx.calls + lineEditCtx.calls + premiseCtx.calls + critiqueCtx.calls + verseCtx.calls,
       title: draft.title,
       subtitles: draft.subtitles,
       story: draft.story,
@@ -356,7 +396,7 @@ async function writeOnce(fixture: StoryFixture, run: number): Promise<StoryResul
       ok: false,
       error: details ? `${message}: ${String(details).slice(0, 600)}` : message,
       seconds: (Date.now() - startedAt) / 1000,
-      calls: ctx.calls + reviewCtx.calls + lineEditCtx.calls + premiseCtx.calls + critiqueCtx.calls,
+      calls: ctx.calls + reviewCtx.calls + lineEditCtx.calls + premiseCtx.calls + critiqueCtx.calls + verseCtx.calls,
     };
   }
 }
@@ -436,6 +476,8 @@ interface Rates {
   missingMention: number | null;
   forbiddenFound: number | null;
   verseKept: number | null;
+  rhymeRate: number | null;
+  verseProblems: number | null;
   stockPer100: number | null;
   fillerPer100: number | null;
   lyPer100: number | null;
@@ -496,6 +538,14 @@ function summarise(results: StoryResult[], varieties: VarietyVerdict[], phraseCo
     missingMention: mean(m.map((x) => x.missingMention.length)),
     forbiddenFound: mean(m.map((x) => x.forbiddenFound.length)),
     verseKept: share(m.filter((x) => x.verseAsked).map((x) => x.verseShaped)),
+    rhymeRate: mean(ok.flatMap((r) => {
+      const check = r.story && r.metrics?.verseAsked ? checkVerse(r.story, { locale: FIXTURES.find((f) => f.name === r.fixture)?.config.contentLocale ?? "en-US", pronounce }) : null;
+      return check?.verse && check.rhymeRate !== null ? [check.rhymeRate] : [];
+    })),
+    verseProblems: mean(ok.flatMap((r) => {
+      const check = r.story && r.metrics?.verseAsked ? checkVerse(r.story, { locale: FIXTURES.find((f) => f.name === r.fixture)?.config.contentLocale ?? "en-US", pronounce }) : null;
+      return check?.verse ? [check.problems.filter((p) => p.kind !== "wornRhyme").length] : [];
+    })),
     stockPer100: mean(m.map((x) => x.stock.per100)),
     fillerPer100: mean(m.map((x) => x.filler.per100)),
     lyPer100: mean(m.flatMap((x) => (x.lyAdverbsPer100 === null ? [] : [x.lyAdverbsPer100]))),
@@ -534,6 +584,8 @@ const ROWS: { key: keyof Rates; label: string; higher: boolean; kind: Kind }[] =
   { key: "missingMention", label: "Must-mention words missing (per story)", higher: false, kind: "num" },
   { key: "forbiddenFound", label: "Leave-out words present (per story)", higher: false, kind: "num" },
   { key: "verseKept", label: "Rhyme asked for and set in verse", higher: true, kind: "pct" },
+  { key: "rhymeRate", label: "Rhyme pairs that truly rhyme (code check)", higher: true, kind: "pct" },
+  { key: "verseProblems", label: "Missing rhymes and uneven couplets (per verse story)", higher: false, kind: "num" },
   { key: "stockPer100", label: "Stock phrases per 100 words", higher: false, kind: "num" },
   { key: "fillerPer100", label: "Filler words per 100 words", higher: false, kind: "num" },
   { key: "lyPer100", label: "-ly adverbs per 100 words (English)", higher: false, kind: "num" },
@@ -631,6 +683,7 @@ function report(
         out.push(`Failed: ${r.error}`);
         continue;
       }
+      if (r.verse) out.push(`Verse: metre ${r.verse.metre ?? "none"}${r.verse.flagged !== undefined ? `, ${r.verse.flagged} flagged, ${r.verse.kept?.length ?? 0} fixed${r.verse.dropped?.length ? ` (dropped: ${r.verse.dropped.join(", ")})` : ""}` : ""}${r.verse.kept?.length ? `\n${r.verse.kept.map((k) => `- ${k}`).join("\n")}` : ""}`);
       if (r.critique) out.push(`Editor: ${r.critique.verdict}, ${r.critique.outcome} (${Object.entries(r.critique.scores).map(([k, v]) => `${k} ${v}`).join(", ")})${r.critique.notes.length ? `\n${r.critique.notes.map((n) => `- ${n}`).join("\n")}` : ""}`);
       if (r.premise) out.push(`Idea: **${r.premise.title}** — ${r.premise.hook}${r.premise.angle ? ` (angle: ${r.premise.angle})` : ""}. Pitched: ${r.premise.pitched.join(" · ")}`);
       const m = r.metrics!;
