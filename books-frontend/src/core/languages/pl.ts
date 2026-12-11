@@ -9,6 +9,7 @@
  */
 import type { LanguagePack } from "./types";
 import { BABY, EARLY, OLDER, PRESCHOOL, TODDLER, stressFromEnd } from "./bands";
+import { devoiced, spelledRhyme } from "./spelledRhyme";
 
 const WEAK = new Set("i a w z na do od po o u że się to ten ta mi ci go jej ich nie by".split(" "));
 
@@ -54,6 +55,9 @@ export const pl: LanguagePack = {
   code: "pl",
   englishName: "Polish",
   review: "needs-native-review",
+  // The common-word list misses most verb forms (past tenses, persons), so ordinary verbs read as rare.
+  // No rare-word budget until the list is built from stems.
+  words: { rareWordBudget: false },
   verse: {
     system: "syllabic",
     syllables: (word) => {
@@ -61,7 +65,7 @@ export const pl: LanguagePack = {
       if (count === 1) return WEAK.has(word) ? "0" : "1";
       return stressFromEnd(count, 2);
     },
-    rhymes: (a, b) => tail(a) === tail(b),
+    rhymes: (a, b) => spelledRhyme(tail(a), tail(b), (ending) => devoiced(ending.replace(/ż/g, "sz").replace(/ź/g, "ś"))),
     wornRhymes: [
       ["serce", "w rozterce"],
       ["kocha", "trocha"],

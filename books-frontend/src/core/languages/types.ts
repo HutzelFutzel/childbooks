@@ -53,6 +53,22 @@ export interface LanguageCraft {
   wornTitles: readonly string[];
 }
 
+/** How the rare-word check (`story/wordLevel.ts`) reads the language's common-word list. */
+export interface LanguageWords {
+  /**
+   * Other forms to look a word up by when it is not on the list itself
+   * ("cuddled" → "cuddle"): the list holds a word's frequent forms, not all of them.
+   */
+  baseForms?(word: string): readonly string[];
+  /**
+   * False while the list holds too few of the language's inflected forms to
+   * tell a rare word from an everyday one in a less frequent form (Polish and
+   * Turkish verbs): such a story would be sent to the line editor full of
+   * ordinary words, crowding out its real edits. Default true.
+   */
+  rareWordBudget?: boolean;
+}
+
 export interface LanguageExample {
   id: string;
   /** Age bands it is written for (shipped and retired ids). */
@@ -71,6 +87,7 @@ export interface LanguagePack {
   review: PackReview;
   verse: LanguageVerse;
   craft: LanguageCraft;
+  words?: LanguageWords;
   /** One original line per metre id (`story/metres.ts`), in the language's own sound. */
   metreExamples: Readonly<Record<string, string>>;
   /** Original example passages: the craft bar, shown (`story/examplePassages.ts`). */

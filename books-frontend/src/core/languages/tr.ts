@@ -10,6 +10,7 @@
  */
 import type { LanguagePack } from "./types";
 import { BABY, EARLY, OLDER, PRESCHOOL, TODDLER, stressFromEnd } from "./bands";
+import { devoiced, spelledRhyme } from "./spelledRhyme";
 
 const WEAK = new Set("ve ile de da ki mi mı mu mü bir bu şu o ben sen biz siz".split(" "));
 const VOWELS = /[aeıioöuüâîû]/g;
@@ -31,6 +32,9 @@ export const tr: LanguagePack = {
   code: "tr",
   englishName: "Turkish",
   review: "needs-native-review",
+  // The common-word list misses most verb forms (past tenses, persons), so ordinary verbs read as rare.
+  // No rare-word budget until the list is built from stems.
+  words: { rareWordBudget: false },
   verse: {
     system: "syllabic",
     syllables: (word) => {
@@ -38,7 +42,7 @@ export const tr: LanguagePack = {
       if (count === 1) return WEAK.has(lower(word)) ? "0" : "1";
       return stressFromEnd(count, 1);
     },
-    rhymes: (a, b) => tail(a) === tail(b),
+    rhymes: (a, b) => spelledRhyme(tail(a), tail(b), (ending) => devoiced(ending.replace(/c/g, "ç"))),
     wornRhymes: [
       ["gönül", "gül", "bülbül"],
       ["yar", "var", "bahar"],

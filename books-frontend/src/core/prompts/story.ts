@@ -16,6 +16,7 @@ import { ageBandLabel } from "../config/storyCraftCatalog";
 import { optionGuidance, optionsGuidance, resolveStoryCraft, type StoryCraftConfig } from "../config/storyCraft";
 import { getBookLanguage } from "../config/bookLanguages";
 import { castHasDetails, castPromptLines, heroesLine, namedCast, namedHeroes } from "../story/brief";
+import { mentionedNames } from "../pipeline/storyValidate";
 import { rareWordsOverBudget, type CommonWords } from "../story/wordLevel";
 import { sourceTextForPrompt } from "../story/sourceText";
 import { examplePassagesBlock, type ExamplePassage } from "../story/examplePassages";
@@ -573,7 +574,8 @@ export function buildStoryLineEditPrompt(
         common: extra.commonWords,
         locale: config.contentLocale,
         ageRangeId: config.ageRangeId,
-        names: [...namedHeroes(brief), ...namedCast(brief).map((c) => c.name)],
+        // Names the parent gave for people outside the cast too ("their dog Brummbart").
+        names: [...namedHeroes(brief), ...namedCast(brief).map((c) => c.name), ...mentionedNames(brief)],
       }).words
     : [];
   return renderTextPrompt(resolvePromptsConfig(ctx), "storyLineEdit/draft", {

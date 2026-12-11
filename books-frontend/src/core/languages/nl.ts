@@ -10,6 +10,7 @@
  */
 import type { LanguagePack } from "./types";
 import { BABY, EARLY, OLDER, PRESCHOOL, TODDLER } from "./bands";
+import { devoiced, spelledRhyme } from "./spelledRhyme";
 
 const WEAK = new Set("de het een en of maar in op aan met van voor naar bij uit is was zijn ik je jij hij zij we wij ze ons hun er dat dan als zo te om".split(" "));
 const PREFIX = /^(be|ge|ver|ont|her|er)(?=[^aeiouy]*[aeiouy])/;
@@ -59,7 +60,7 @@ export const nl: LanguagePack = {
   verse: {
     system: "accentual",
     syllables: (word) => syllables(word),
-    rhymes: (a, b) => tail(a) === tail(b),
+    rhymes: (a, b) => spelledRhyme(tail(a), tail(b), devoiced),
     wornRhymes: [
       ["hart", "smart", "start"],
       ["nacht", "zacht", "lacht", "wacht"],

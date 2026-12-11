@@ -16,7 +16,7 @@ import { es } from "./es";
 import { it } from "./it";
 import { pt } from "./pt";
 
-export type { LanguagePack, LanguageCraft, LanguageVerse, LanguageExample, PackReview, VerseSystem } from "./types";
+export type { LanguagePack, LanguageCraft, LanguageVerse, LanguageExample, LanguageWords, PackReview, VerseSystem } from "./types";
 
 export const LANGUAGE_PACKS: Readonly<Record<string, LanguagePack>> = Object.freeze({ en, de, fr, nl, tr, pl, es, it, pt });
 

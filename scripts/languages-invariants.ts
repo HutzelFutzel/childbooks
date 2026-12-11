@@ -115,12 +115,16 @@ const RHYMES: [string, string, string, boolean | null][] = [
   ["nl-NL", "maan", "staan", true],
   ["nl-NL", "kat", "pad", true],
   ["nl-NL", "maan", "man", false],
+  ["nl-NL", "web", "step", null],
   ["pl-PL", "kotek", "płotek", true],
   ["pl-PL", "rano", "siano", true],
   ["pl-PL", "dom", "kot", false],
+  // A voiced and a voiceless ending, said alike at the end of a word: not sure, never "no rhyme".
+  ["pl-PL", "róg", "kruk", null],
   ["tr-TR", "kedi", "dedi", true],
   ["tr-TR", "dağ", "bağ", true],
   ["tr-TR", "elma", "kedi", false],
+  ["tr-TR", "ad", "kat", null],
 ];
 for (const [locale, a, b, expected] of RHYMES) {
   const got = wordsRhyme(a, b, locale, null);

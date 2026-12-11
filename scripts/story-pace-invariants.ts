@@ -410,6 +410,22 @@ check(!rewriteWantsVerse(GROWN, "Make it simpler", { contentLocale: "en-US" }), 
   const edit = buildStoryLineEditPrompt(config("4-5"), guided("Ella"), story, null, { commonWords: common });
   check(edit.system.includes("WORDS TO WEIGH") && edit.system.includes("ominous, gargantuan, reluctantly"), "The flagged rare words do not reach the line editor.");
   check(!buildStoryLineEditPrompt(config("4-5"), guided("Ella"), story).system.includes("WORDS TO WEIGH"), "The line editor is told about rare words without a list.");
+
+  // Another form of a common word is common ("cuddled" when the list has "cuddle").
+  const forms = rareWords("Ella cuddled the dog and hugged the cat. She was happier.", { common: commonWordSet(["the", "dog", "and", "cat", "she", "was", "cuddle", "hug", "happy"]), locale: "en-US", names: ["Ella"] });
+  check(forms.words.length === 0, `Inflected forms of common words are flagged (${forms.words.join(", ")}).`);
+  // Where the list misses most inflected forms, there is no budget: ordinary verbs would crowd out the edits.
+  const polish = "Ola pobiegła do domu. Mama przytuliła Olę. Potem wypiły kakao i zjadły ciastka. Kotek zamruczał na kolanach.";
+  check(rareWordsOverBudget(polish, { common: commonWordSet(["do", "domu", "mama", "potem", "kakao", "kotek", "na"]), locale: "pl-PL", ageRangeId: "4-5" }).words.length === 0, "A Polish story's verb forms are sent to the line editor as rare words.");
+  // A name the parent gave for someone outside the cast is never a rare word.
+  const named = buildStoryLineEditPrompt(
+    config("4-5"),
+    guided("Ella", { mustInclude: "their dog Brummbart" }),
+    "Ella and Brummbart sat on the ominous gargantuan mat, reluctantly.",
+    null,
+    { commonWords: common },
+  );
+  check(named.system.includes("WORDS TO WEIGH") && !/WORDS TO WEIGH[^\n]*Brummbart/.test(named.system), "A name the parent gave is flagged as a rare word.");
 }
 
 // A step still running when the draft's time is up is skipped: the reader keeps the draft

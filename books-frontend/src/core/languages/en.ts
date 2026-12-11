@@ -73,10 +73,33 @@ function englishRhyme(a: string, b: string, pronounce?: Pronouncer | null): bool
 }
 
 
+/**
+ * Forms of an English word to look up when the word itself is not on the
+ * common list: the list has "cuddle" and "cuddling", not "cuddled".
+ */
+function englishBaseForms(word: string): string[] {
+  const forms: string[] = [];
+  const add = (stem: string) => {
+    if (stem.length >= 3) forms.push(stem, `${stem}e`);
+    // hugged → hug, running → run
+    if (stem.length >= 4 && stem.at(-1) === stem.at(-2)) forms.push(stem.slice(0, -1));
+  };
+  if (word.endsWith("ied") || word.endsWith("ies") || word.endsWith("ier")) forms.push(`${word.slice(0, -3)}y`);
+  if (word.endsWith("iest")) forms.push(`${word.slice(0, -4)}y`);
+  if (word.endsWith("ed")) add(word.slice(0, -2));
+  if (word.endsWith("ing")) add(word.slice(0, -3));
+  if (word.endsWith("es")) forms.push(word.slice(0, -2));
+  if (word.endsWith("s") && !word.endsWith("ss")) forms.push(word.slice(0, -1));
+  if (word.endsWith("er") || word.endsWith("est")) add(word.slice(0, word.endsWith("er") ? -2 : -3));
+  if (word.endsWith("ly")) forms.push(word.slice(0, -2));
+  return forms;
+}
+
 export const en: LanguagePack = {
   code: "en",
   englishName: "English",
   review: "native-reviewed",
+  words: { baseForms: englishBaseForms },
   verse: {
     system: "accentual",
     syllables: (word, pronounce) => englishSyllables(word, pronounce),

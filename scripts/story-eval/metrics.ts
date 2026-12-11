@@ -14,7 +14,7 @@
  *   for the same brief, and phrases that recur across different briefs.
  */
 import { rareWordBudget, rareWords, type CommonWords } from "../../books-frontend/src/core/story/wordLevel";
-import { inspectDraft, splitSentences } from "../../books-frontend/src/core/pipeline/storyValidate";
+import { inspectDraft, mentionedNames, splitSentences } from "../../books-frontend/src/core/pipeline/storyValidate";
 import { storyTargetWords } from "../../books-frontend/src/core/story/storyLength";
 import { namedCast, namedHeroes, wordCount } from "../../books-frontend/src/core/story/brief";
 import type { StoryStructureRules } from "../../books-frontend/src/core/config/storyCraftCatalog";
@@ -141,7 +141,7 @@ export function measureStory(input: {
 }
 
 function rareWordMetric(story: string, brief: StoryBrief, config: BookConfig, common: CommonWords): StoryMetrics["rareWords"] {
-  const names = [...namedHeroes(brief), ...namedCast(brief).map((c) => c.name)];
+  const names = [...namedHeroes(brief), ...namedCast(brief).map((c) => c.name), ...mentionedNames(brief)];
   const found = rareWords(story, { common, locale: config.contentLocale, names });
   return {
     found: found.words.length,

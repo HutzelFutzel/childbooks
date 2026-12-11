@@ -10,7 +10,7 @@
  * The lists live in `functions/data/common-words/<language>.txt.gz` (see the
  * README there) and are loaded by `functions/src/commonWords.ts`.
  */
-import { baseLanguage } from "../languages";
+import { baseLanguage, languagePack } from "../languages";
 
 /** The words common in one language, lowercased. */
 export interface CommonWords {
@@ -111,10 +111,14 @@ export function rareWords(story: string, options: RareWordsOptions): RareWordsRe
     counts.set(key, (counts.get(key) ?? 0) + 1);
     if (!firstSeen.has(key)) firstSeen.set(key, raw);
   }
+  const pack = languagePack(options.locale ?? "en");
+  // Without its own pack a language has no forms of its own to look up.
+  const baseForms = pack.fallback ? undefined : pack.words?.baseForms;
   const words: string[] = [];
   for (const [key, count] of counts) {
     if (count >= REPEATED || named.has(key)) continue;
     if (isCommon(key, options.common, compounds)) continue;
+    if (baseForms?.(key).some((form) => options.common.has(form))) continue;
     // A possessive or contraction of a common word ("the fox's", "Mama'll"); a German genitive of a name ("Lottas").
     const stem = key.replace(/'(?:s|ll|d|re|ve)$/u, "");
     if (stem !== key && (isCommon(stem, options.common, compounds) || named.has(stem))) continue;
@@ -164,7 +168,8 @@ export function rareWordsOverBudget(
   options: RareWordsOptions & { ageRangeId?: string | null },
 ): { words: string[]; budget: number | null; found: number } {
   const { words, total } = rareWords(story, options);
-  const budget = rareWordBudget(options.ageRangeId, total);
+  const pack = languagePack(options.locale ?? "en");
+  const budget = pack.words?.rareWordBudget === false && !pack.fallback ? null : rareWordBudget(options.ageRangeId, total);
   if (budget == null || words.length <= budget) return { words: [], budget, found: words.length };
   return { words: words.slice(0, RARE_WORDS_MAX), budget, found: words.length };
 }
