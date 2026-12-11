@@ -34,13 +34,15 @@ import type {
   StripeCheckoutExpressCheckoutElementOptions,
   StripeExpressCheckoutElementConfirmEvent,
 } from "@stripe/stripe-js";
-import { trackPaymentStep, type InAppPayment } from "../../../platform/payments";
+import { inPlaceOrder, trackPaymentStep, type InAppPayment } from "../../../platform/payments";
+import { useCheckoutUiStore } from "../../../state/checkoutUiStore";
 import { Button } from "../../components/Button";
 import { useLegalT } from "../../i18n/legalT";
 import { cn } from "../../lib/cn";
 import { gsap, prefersReducedMotion, useGSAP } from "../../lib/gsap";
 import { BRAND_APPEARANCE, brandFonts, stripeFor } from "./stripeElements";
-import { setPaymentInProgress } from "./beginPayment";
+import { setPaymentInProgress, usePaymentInProgress } from "./beginPayment";
+import { clearCheckoutDraft } from "../checkoutDraft";
 import { BindingOrderNote } from "../ConsumerLawNotices";
 
 export interface PaymentPanelProps {
@@ -156,13 +158,20 @@ function PaymentForm({ payment, deliveryAddress, legalNote, onBack, backLabel = 
     setPaymentInProgress(payment.clientSecret);
     setPaying(true);
     trackPaymentStep(payment, "pay", { method: expressEvent?.expressPaymentType ?? method.current });
+    // A print order confirms in place when the method needs no redirect (a card,
+    // a wallet): the confirmation opens over the book instead of reloading it.
+    const inPlace = inPlaceOrder(payment);
     try {
       const result = await checkout.confirm({
-        redirect: "always",
+        redirect: inPlace ? "if_required" : "always",
         ...(expressEvent ? { expressCheckoutConfirmEvent: expressEvent } : {}),
         ...(!expressEvent && billingFromDelivery && deliveryAddress ? { billingAddress: deliveryAddress } : {}),
       });
-      // Success leaves the page for the return URL; only a failure comes back here.
+      // Success leaves the page for the return URL, unless it was confirmed in place.
+      if (result.type === "success" && inPlace) {
+        confirmInPlace(inPlace);
+        return;
+      }
       if (result.type === "error") {
         const e = result.error;
         trackPaymentStep(
@@ -279,4 +288,19 @@ function PaymentForm({ payment, deliveryAddress, legalNote, onBack, backLabel = 
       </div>
     </div>
   );
+}
+
+/** What the return URL would have done, without leaving the page. */
+function confirmInPlace(order: { paymentId: string; projectId: string | null }): void {
+  const url = new URL(window.location.href);
+  url.searchParams.set("checkout", "success");
+  url.searchParams.set("payment", order.paymentId);
+  if (order.projectId) url.searchParams.set("project", order.projectId);
+  // Kept in the address, so a refresh still finds the confirmation.
+  window.history.replaceState(window.history.state, "", url.toString());
+  // Paid: closing what is left of the pay step must not end this session (the
+  // secret stays marked), but nothing is mid-payment any more.
+  usePaymentInProgress.setState({ paying: false });
+  if (order.projectId) clearCheckoutDraft(order.projectId);
+  useCheckoutUiStore.getState().openConfirmation({ kind: "order", ...order });
 }

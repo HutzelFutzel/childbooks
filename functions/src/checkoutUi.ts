@@ -157,10 +157,19 @@ export interface CheckoutStartReply {
   taxIdCollection?: boolean;
   /** "subscription" sessions get "subscribe now" wording on the button. */
   mode?: Stripe.Checkout.Session.Mode;
+  /**
+   * Where Stripe returns after a redirect payment method. The app reads what was
+   * bought from it, so a card payment that needs no redirect can confirm in place.
+   */
+  returnUrl?: string;
 }
 
 export function checkoutStartReply(
-  session: Pick<Stripe.Checkout.Session, "url" | "client_secret" | "ui_mode" | "billing_address_collection" | "tax_id_collection" | "mode">,
+  session: Pick<
+    Stripe.Checkout.Session,
+    "url" | "client_secret" | "ui_mode" | "billing_address_collection" | "tax_id_collection" | "mode"
+  > &
+    Partial<Pick<Stripe.Checkout.Session, "return_url">>,
 ): CheckoutStartReply {
   if (session.ui_mode === "elements" && session.client_secret) {
     return {
@@ -169,6 +178,7 @@ export function checkoutStartReply(
       billingAddressRequired: session.billing_address_collection === "required",
       taxIdCollection: session.tax_id_collection?.enabled === true,
       mode: session.mode,
+      ...(session.return_url ? { returnUrl: session.return_url } : {}),
     };
   }
   return { url: session.url ?? undefined };

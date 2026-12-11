@@ -41,6 +41,7 @@ import { anchorImageIsCurrent } from "../../core/book/anchorFreshness";
 import { guideCopy } from "../../core/guide/copy";
 import { useAppConfigStore } from "../../state/appConfigStore";
 import { useCheckoutReturn } from "../../state/checkoutReturn";
+import { useCheckoutUiStore } from "../../state/checkoutUiStore";
 import { chatLocaleOf, messageText, useChatStudio } from "../../state/chatStudio";
 import { markExcerpt } from "../../core/story/storyMark";
 import { useRevisionActivity } from "./useRevisionActivity";
@@ -156,6 +157,11 @@ function StudioShell({ project }: { project: Project }) {
       .getState()
       .say([{ key: "formatChangedAtCheckout", priority: "result", vars: { what: bindingNoun(now) } }], { unprompted: true });
   }, [ordering]);
+  // Paid in place: the confirmation takes over, and the checkout behind it closes.
+  const confirming = useCheckoutUiStore((s) => s.confirmation?.kind === "order");
+  useEffect(() => {
+    if (confirming) setOrdering(false);
+  }, [confirming]);
   // Back from a payment that wasn't completed: the checkout as it was left.
   const reopenCheckout = useCheckoutReturn((s) => s.reopen);
   useEffect(() => {
