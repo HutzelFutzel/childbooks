@@ -1,12 +1,15 @@
 "use client";
 
-import { useState } from "react";
-import { LifeBuoy, LogOut, MessageSquareHeart } from "lucide-react";
+import { useEffect, useState } from "react";
+import { LifeBuoy, LogOut, MessageSquareHeart, PenLine } from "lucide-react";
 import { useAuthStore, userLabel, userSecondaryLine } from "../../../state/authStore";
 import { useProfileStore } from "../../../state/profileStore";
 import { useSupportUiStore } from "../../../state/supportUiStore";
 import { setSurveyOptOut } from "../../../platform/surveys";
+import { saveWritingRules, type SavedWritingRules } from "../../../platform/writingRules";
+import { ACCOUNT_RULES_MAX, ACCOUNT_RULES_MAX_CHARS } from "../../../core/story/accountRules";
 import { Button } from "../../components/Button";
+import { Field, Textarea } from "../../components/Input";
 import { cn } from "../../lib/cn";
 import { PaperCard, SheetSection } from "../parts";
 
@@ -43,6 +46,10 @@ export function SettingsSection() {
             Sign out
           </Button>
         </PaperCard>
+      </SheetSection>
+
+      <SheetSection title="Your writing rules">
+        <WritingRules />
       </SheetSection>
 
       <SheetSection title="Preferences">
@@ -120,6 +127,85 @@ function SurveyPreference() {
           )}
         />
       </button>
+    </PaperCard>
+  );
+}
+
+/**
+ * The parent's rules for every book they make: words ("Mama, not Mommy"),
+ * things never to include, tone. Each book's own rules come first; these are
+ * laid under them by the backend before every writing step.
+ */
+function WritingRules() {
+  const stored = useProfileStore((s) => s.profile?.writingRules?.text ?? "");
+  const [draft, setDraft] = useState(stored);
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<SavedWritingRules | null>(null);
+  const [failed, setFailed] = useState(false);
+  // A save elsewhere (another tab) arrives through the profile subscription.
+  useEffect(() => setDraft(stored), [stored]);
+  const changed = draft.trim() !== stored.trim();
+
+  const save = async () => {
+    setBusy(true);
+    setFailed(false);
+    const saved = await saveWritingRules(draft);
+    setBusy(false);
+    if (!saved) {
+      setFailed(true);
+      return;
+    }
+    setResult(saved);
+    setDraft(saved.text);
+  };
+
+  return (
+    <PaperCard className="flex items-start gap-4 p-5 sm:p-6">
+      <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
+        <PenLine className="size-5" />
+      </span>
+      <div className="min-w-0 flex-1 space-y-3">
+        <div>
+          <p className="font-semibold text-ink-900">Rules for every book</p>
+          <p className="mt-0.5 text-sm leading-relaxed text-ink-500">
+            How you want your stories written, one rule per line: the words your family uses, things never to include, the
+            tone. They hold in every book and every edit. A rule you give one book wins over these.
+          </p>
+        </div>
+        <Field label="Your rules" hint={`Up to ${ACCOUNT_RULES_MAX} rules. Safety rules for each age group always come first.`}>
+          <Textarea
+            value={draft}
+            rows={5}
+            maxLength={ACCOUNT_RULES_MAX_CHARS}
+            placeholder={"Mama, not Mommy\nNo moral at the end\nNo princesses"}
+            onChange={(e) => {
+              setDraft(e.target.value);
+              setResult(null);
+            }}
+          />
+        </Field>
+        {result && (result.refused.length > 0 || result.dropped.length > 0) && (
+          <div className="space-y-1 text-sm text-ink-600">
+            {result.refused.length > 0 && (
+              <p>
+                Left out, because they are about how the writer works, not about your story: {result.refused.map((r) => `“${r}”`).join(", ")}
+              </p>
+            )}
+            {result.dropped.length > 0 && (
+              <p>
+                Only the first {ACCOUNT_RULES_MAX} are kept. Not saved: {result.dropped.map((r) => `“${r}”`).join(", ")}
+              </p>
+            )}
+          </div>
+        )}
+        {failed && <p className="text-sm text-danger-600">Couldn't save your rules. Please try again.</p>}
+        <div className="flex flex-wrap items-center gap-3">
+          <Button variant="dark" size="sm" loading={busy} disabled={!changed} onClick={() => void save()}>
+            Save rules
+          </Button>
+          {!changed && result && <span className="text-xs font-medium text-ink-500">Saved.</span>}
+        </div>
+      </div>
     </PaperCard>
   );
 }

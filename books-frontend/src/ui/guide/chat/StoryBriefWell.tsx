@@ -18,7 +18,12 @@ import {
 } from "../../../core/guide/storyDetails";
 import { briefOf } from "../../../core/story/brief";
 import type { Project, StoryPremise } from "../../../core/types";
+import { cleanAccountRules } from "../../../core/story/accountRules";
+import { parseHouseRules } from "../../../core/story/wordCraft";
+import { saveWritingRules } from "../../../platform/writingRules";
 import { useAppConfigStore } from "../../../state/appConfigStore";
+import { useAuthStore } from "../../../state/authStore";
+import { useProfileStore } from "../../../state/profileStore";
 import { useChatStudio } from "../../../state/chatStudio";
 import { useStoryPremises } from "../../../state/storyPremises";
 import { cn } from "../../lib/cn";
@@ -241,6 +246,8 @@ export function StoryBriefWell({
         <WellHint onClick={focusComposer}>{t("typeBelowHint")}</WellHint>
       )}
 
+      <AccountRules bookRules={brief.details?.rules?.text ?? ""} />
+
       {config.ideas !== "off" && brief.mode !== "own" && !brief.customTheme?.trim() && (
         <StoryIdeas project={project} autoLoad={config.ideas === "show"} />
       )}
@@ -251,6 +258,55 @@ export function StoryBriefWell({
           <ArrowRight className="size-4" aria-hidden />
         </WellButton>
       </div>
+    </div>
+  );
+}
+
+/**
+ * The parent's rules for every book, shown under this book's so nothing steers
+ * the story unseen, and a way to keep this book's rules for all of them. Only
+ * for a signed-in account: a guest has no account to keep them on.
+ */
+function AccountRules({ bookRules }: { bookRules: string }) {
+  const t = useGuideT("brief");
+  const account = useProfileStore((s) => s.profile?.writingRules?.text ?? "");
+  const signedIn = useAuthStore((s) => Boolean(s.user && !s.user.isAnonymous && s.user.emailVerified));
+  const [state, setState] = useState<"idle" | "saving" | "saved" | "failed">("idle");
+  const accountRules = parseHouseRules(account).rules;
+  const known = new Set(accountRules.map((rule) => rule.toLowerCase()));
+  const fresh = parseHouseRules(bookRules).rules.filter((rule) => !known.has(rule.toLowerCase()));
+  if (!signedIn || (accountRules.length === 0 && fresh.length === 0 && state !== "saved")) return null;
+
+  const keep = async () => {
+    setState("saving");
+    const saved = await saveWritingRules(cleanAccountRules([account, ...fresh].join("\n")).text);
+    setState(saved ? "saved" : "failed");
+  };
+
+  return (
+    <div className="flex flex-col gap-1 px-0.5">
+      {accountRules.length > 0 && (
+        <WellNote className="text-xs">
+          {t("accountRules", { rules: accountRules.join("; ") })}{" "}
+          <a
+            href="/account/settings"
+            target="_blank"
+            rel="noopener"
+            className="font-medium text-ink-600 underline decoration-ink-300 underline-offset-2 hover:text-ink-900"
+          >
+            {t("accountRulesChange")}
+          </a>
+        </WellNote>
+      )}
+      {fresh.length > 0 && state !== "saved" && (
+        <div>
+          <WellLink onClick={() => void keep()} disabled={state === "saving"}>
+            {t("accountRulesSave")}
+          </WellLink>
+        </div>
+      )}
+      {state === "saved" && <WellNote className="text-xs">{t("accountRulesSaved")}</WellNote>}
+      {state === "failed" && <WellNote className="text-xs">{t("accountRulesFailed")}</WellNote>}
     </div>
   );
 }

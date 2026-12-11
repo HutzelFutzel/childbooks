@@ -14,6 +14,8 @@ import { ensureAdmin } from "./storage";
 import { newSpendLedger, runWithSpendLedger, withUsage } from "./usage";
 import { log } from "./logs";
 import { reportProviderOutage } from "./providerOutage";
+import { readWritingRules } from "./writingRules";
+import { withAccountRules } from "../../books-frontend/src/core/story/accountRules";
 import {
   reviseStory,
   rewriteStory,
@@ -288,11 +290,20 @@ async function runRevision(uid: string, jobId: string): Promise<void> {
   // still paid for: `withUsage` hands them to this ledger instead of dropping them.
   const spend = newSpendLedger();
   try {
-    const [model, prompts] = await Promise.all([resolveTextAction("storyEdit"), loadPromptContext()]);
+    const [model, prompts, accountRules] = await Promise.all([
+      resolveTextAction("storyEdit"),
+      loadPromptContext(),
+      readWritingRules(uid),
+    ]);
     const restyle = !job.selection && rewritesWholeStory(job.instruction);
     const params = editParams(model.params, restyle);
     const editInput = {
-      config: { ...job.config, textModel: { ...model, params } },
+      config: {
+        ...job.config,
+        // The parent's rules for every book hold in an edit too, under the book's own.
+        storyBrief: withAccountRules(job.config.storyBrief, accountRules),
+        textModel: { ...model, params },
+      },
       story: job.baseStory,
       instruction: job.instruction,
       selection: job.selection,

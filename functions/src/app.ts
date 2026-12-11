@@ -81,6 +81,7 @@ import {
   registerQrRedirectRoute,
 } from "./coupons/routes";
 import { registerSurveyRoutes } from "./surveys/routes";
+import { registerWritingRulesRoutes } from "./writingRules";
 import { registerAffiliateRoutes } from "./affiliates";
 import { registerAffiliateWebhookRoute } from "./affiliates/webhook";
 import { registerAffiliateAdminRoutes } from "./affiliates/admin";
@@ -296,6 +297,7 @@ export function createApp(): Express {
   registerCouponUserRoutes(app);
   registerCouponAdminRoutes(app);
   registerSurveyRoutes(app);
+  registerWritingRulesRoutes(app);
   registerAffiliateRoutes(app);
   registerAffiliateAdminRoutes(app);
   // Develop only: pull settings and content from production into the local

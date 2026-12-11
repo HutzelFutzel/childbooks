@@ -81,6 +81,8 @@ import {
 } from "../../books-frontend/src/core/story/brief";
 import { resolveStoryCraftFor, wantsVerse } from "../../books-frontend/src/core/prompts/story";
 import { pronouncerFor } from "./pronounce";
+import { readWritingRules } from "./writingRules";
+import { withAccountRules } from "../../books-frontend/src/core/story/accountRules";
 import { generateScreenplay } from "../../books-frontend/src/core/pipeline/screenplay";
 import { renderAnchor, type AnchorRunOptions } from "../../books-frontend/src/core/pipeline/anchorRun";
 import {
@@ -633,20 +635,22 @@ export function registerAiRoutes(app: Express): void {
         });
         return;
       }
-      const [model, prompts, review, lineEdit, premise, critique] = await Promise.all([
+      const [model, prompts, review, lineEdit, premise, critique, accountRules] = await Promise.all([
         resolveText("storyDraft"),
         loadPromptContext(),
         optionalStoryStepModel("storyReview"),
         optionalStoryStepModel("storyLineEdit"),
         optionalStoryStepModel("storyPremise"),
         optionalStoryStepModel("storyCritique"),
+        readWritingRules(req.uid),
       ]);
       // Only a rhyming book needs the verse editor, and only an English one the dictionary.
       const verse = wantsVerse(parsedBrief) ? await optionalStoryStepModel("storyVerse") : null;
       const pronounce = verse ? await pronouncerFor(project.config.contentLocale) : null;
-      const brief = normalizeStoryBriefForCraft(
-        parsedBrief,
-        resolveStoryCraftFor(project.config.ageRangeId, prompts),
+      // The parent's rules for every book sit under this book's own, for every step.
+      const brief = withAccountRules(
+        normalizeStoryBriefForCraft(parsedBrief, resolveStoryCraftFor(project.config.ageRangeId, prompts)),
+        accountRules,
       );
       const startedAt = Date.now();
       const draft = async (signal: AbortSignal, onProgress?: (progress: StoryDraftProgress) => void) => {
@@ -722,13 +726,14 @@ export function registerAiRoutes(app: Express): void {
         return;
       }
       const source = sourceLocale && isBookLanguageId(sourceLocale) ? sourceLocale : project.config.contentLocale;
-      const [model, prompts] = await Promise.all([resolveText("storyDraft"), loadPromptContext()]);
+      const [model, prompts, accountRules] = await Promise.all([resolveText("storyDraft"), loadPromptContext(), readWritingRules(req.uid)]);
       const startedAt = Date.now();
       const { value, events, stats } = await withUsage(() =>
         translateStory({
           config: withTextModel(
             {
               ...project.config,
+              storyBrief: withAccountRules(project.config.storyBrief, accountRules),
               contentLocale: target,
             },
             model,
@@ -1813,10 +1818,13 @@ export function registerAiRoutes(app: Express): void {
         res.status(429).json({ error: { message: "That's a lot of ideas in a short time. Pick one, or just write the story." } });
         return;
       }
-      const prompts = await loadPromptContext();
-      const brief = normalizeStoryBriefForCraft(
-        { ...(parsed.data as StoryBrief), premise: undefined },
-        resolveStoryCraftFor(project.config.ageRangeId, prompts),
+      const [prompts, accountRules] = await Promise.all([loadPromptContext(), readWritingRules(req.uid)]);
+      const brief = withAccountRules(
+        normalizeStoryBriefForCraft(
+          { ...(parsed.data as StoryBrief), premise: undefined },
+          resolveStoryCraftFor(project.config.ageRangeId, prompts),
+        ),
+        accountRules,
       );
       const startedAt = Date.now();
       const { value, events, stats } = await withUsage(

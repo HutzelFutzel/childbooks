@@ -1479,6 +1479,11 @@
       "cancel": "Abbrechen",
       "bedtimeHint": "Ruhiges Tempo, das sanft zum Einschlafen führt.",
       "typeBelowHint": "Lieblingsdinge, ein Familiendetail oder etwas, das wegbleiben soll? Schreib es einfach unten in den Chat.",
+      "accountRules": "Deine Regeln für alle Bücher gelten auch: {rules}",
+      "accountRulesChange": "Ändern",
+      "accountRulesSave": "Diese Regeln für alle meine Bücher nutzen",
+      "accountRulesSaved": "Für alle deine Bücher gespeichert.",
+      "accountRulesFailed": "Das hat nicht geklappt. Du kannst sie in deinem Konto eintragen.",
       "fields": {
         "about": "Was passiert",
         "bedtime": "Gute-Nacht-Geschichte",

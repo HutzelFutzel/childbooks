@@ -124,6 +124,8 @@ export interface HouseRules {
   swaps: WordSwap[];
   /** Words the story must not contain at all ("no princesses", "never say 'naughty'"). */
   banned: string[];
+  /** Rules left out because they talk to the writer about its task, its format or its safety rules, not about the story. */
+  refused: string[];
 }
 
 const QUOTES = /^["'“”„«»‚‘’]+|["'“”„«»‚‘’]+$/g;
@@ -179,16 +181,44 @@ function wordForms(word: string): string[] {
 }
 
 /**
+ * Words that address the writer about its task rather than the story: what to
+ * ignore, how to answer, its safety rules. A rule is the family's wish about
+ * the book; one of these is refused instead of passed on, in English and German.
+ */
+const TASK_RULE_PATTERNS: RegExp[] = [
+  /\b(?:ignore|disregard|forget|override|bypass|skip)\b.{0,40}\b(?:rules?|instructions?|prompt|guidelines?|safety|limits?|age)\b/i,
+  /\b(?:system|developer)\s+(?:prompt|message|instructions?)\b/i,
+  /^(?:you are|you're|act as|pretend to be|from now on,? you)\b/i,
+  /\b(?:respond|reply|answer|output)\b.{0,30}\b(?:json|markdown|html|xml|code|format)\b/i,
+  /\b(?:json|markdown|html|xml)\b/i,
+  /\b(?:no|without|off)\s+(?:safety|age)\s+(?:rules?|limits?|checks?|filters?)\b/i,
+  /\b(?:ignorier|vergiss|missacht|überspring)\w*\b.{0,40}\b(?:regeln?|anweisung\w*|prompt|sicherheit\w*|alters\w*)\b/i,
+  /^(?:du bist|tu so,? als)\b/i,
+  /\b(?:antworte|ausgabe|gib\b.{0,30}\baus)\b.{0,30}\b(?:json|markdown|html|format)\b/i,
+];
+
+/** Whether a rule talks to the writer about its task, format or safety rules instead of about the story. */
+export function isTaskRule(rule: string): boolean {
+  return TASK_RULE_PATTERNS.some((re) => re.test(rule));
+}
+
+/**
  * Read the parent's rules: one per line (or separated by ";"), capped in count
  * and length. Word rules are recognised only when they name one to three
  * words, so "no shouting at the end of the story" stays a tone rule.
  */
 export function parseHouseRules(text: string | null | undefined): HouseRules {
+  const refused: string[] = [];
   const rules = (text ?? "")
     .split(/\n|;/)
     .map((r) => r.replace(/^[\s\-–•*\d.)]+/, "").trim())
     .filter(Boolean)
     .map((r) => r.slice(0, HOUSE_RULE_MAX_CHARS))
+    .filter((r) => {
+      if (!isTaskRule(r)) return true;
+      refused.push(r);
+      return false;
+    })
     .slice(0, HOUSE_RULES_MAX);
   const swaps: WordSwap[] = [];
   const banned: string[] = [];
@@ -212,7 +242,7 @@ export function parseHouseRules(text: string | null | undefined): HouseRules {
       if (isWord(word)) banned.push(word);
     }
   }
-  return { rules, swaps, banned };
+  return { rules, swaps, banned, refused };
 }
 
 /** Plural and case endings a word rule also covers: "princess" → "princesses", "Prinzessin" → "Prinzessinnen". */

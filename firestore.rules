@@ -165,6 +165,13 @@ service cloud.firestore {
       return fieldUnchanged('surveyProfile');
     }
 
+    // The parent's writing rules for every book reach every writing prompt, so
+    // they are written only by `/account/writing-rules`, which cleans them
+    // (task-like rules refused, count and length capped).
+    function writingRulesUnchanged() {
+      return fieldUnchanged('writingRules');
+    }
+
     // Acquisition tokens can unlock an auto-granted coupon. They are proposed
     // through `/account/arrival`, normalized by the backend, and must never be
     // writable on the profile directly — otherwise a customer could add
@@ -202,7 +209,8 @@ service cloud.firestore {
       allow read: if signedInAs(uid);
       allow write: if signedInAs(uid) && isValidProfile(request.resource.data)
         && sparkBalanceUnchanged() && referralFieldsUnchanged() && meteringFieldsUnchanged()
-        && surveyProfileUnchanged() && acquisitionProfileUnchanged() && deviceMetaUnchanged();
+        && surveyProfileUnchanged() && acquisitionProfileUnchanged() && deviceMetaUnchanged()
+        && writingRulesUnchanged();
     }
     match /users/{uid}/addresses/{addressId} {
       allow create, update: if signedInAs(uid) && isValidAddress(request.resource.data);
