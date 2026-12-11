@@ -21,6 +21,8 @@ import type { AgentWell as ChatStudioAgentWell } from "../../state/guideAgent";
 import { BusyPill, showBusy, useBusyPhrase } from "./book/BusyPill";
 import { useBookBusy } from "../../state/useBookBusy";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { bookProductForConfig } from "../../core/book";
+import { bindingNoun } from "../../core/fulfillment/lulu/products";
 import { describePages, interiorUnitIds, pagesNamedIn } from "../../core/book/pageRefs";
 import { COVER_BACK_ID, COVER_FRONT_ID } from "../../core/types";
 import { AnimatePresence, LayoutGroup, motion } from "framer-motion";
@@ -38,6 +40,8 @@ import { briefOf, namedCast } from "../../core/story/brief";
 import { anchorImageIsCurrent } from "../../core/book/anchorFreshness";
 import { guideCopy } from "../../core/guide/copy";
 import { useAppConfigStore } from "../../state/appConfigStore";
+import { useCheckoutReturn } from "../../state/checkoutReturn";
+import { useCheckoutUiStore } from "../../state/checkoutUiStore";
 import { chatLocaleOf, messageText, useChatStudio } from "../../state/chatStudio";
 import { markExcerpt } from "../../core/story/storyMark";
 import { useRevisionActivity } from "./useRevisionActivity";
@@ -51,6 +55,7 @@ import { useAuthStore } from "../../state/authStore";
 import { Drawer } from "../components/Drawer";
 import { cn } from "../lib/cn";
 import { StudioProvider, useStudio } from "../studio/StudioContext";
+import { rememberPreviewBook } from "../studio/editEntry";
 import { CastView } from "./book/CastView";
 import { PageFocus } from "./book/PageFocus";
 import { PagesView } from "./book/PagesView";
@@ -82,6 +87,7 @@ import { ChatErrorLine } from "./chat/ChatErrorLine";
 import { ConflictCard } from "./chat/ConflictCard";
 import { GuideAvatar } from "./chat/GuideAvatar";
 import { GuideCharacter } from "./chat/GuideCharacter";
+import { useJobsStore } from "../../state/jobsStore";
 import { WorkingCard } from "./chat/WorkingCard";
 import { poseForActivity, type GuidePose } from "../../core/guide/poses";
 import { JourneyStrip, useChapterArrival } from "./chat/JourneyStrip";
@@ -132,6 +138,35 @@ function StudioShell({ project }: { project: Project }) {
   // The editor's "order" button opens checkout here; everything else stays on
   // the conversation.
   const openOrder = useCallback(() => setOrdering(true), []);
+  // Picking another binding at checkout changes the book's format; leaving
+  // without ordering keeps it, so the chat says so instead of leaving it unnoticed.
+  const skuAtOpen = useRef<string | null>(null);
+  useEffect(() => {
+    const live = useProjectsStore.getState().current();
+    if (ordering) {
+      skuAtOpen.current = live?.config.productSku ?? "";
+      return;
+    }
+    const before = skuAtOpen.current;
+    skuAtOpen.current = null;
+    if (!before || !live?.config.productSku) return;
+    const was = bookProductForConfig({ productSku: before }).binding;
+    const now = bookProductForConfig(live.config).binding;
+    if (was === now) return;
+    useChatStudio
+      .getState()
+      .say([{ key: "formatChangedAtCheckout", priority: "result", vars: { what: bindingNoun(now) } }], { unprompted: true });
+  }, [ordering]);
+  // Paid in place: the confirmation takes over, and the checkout behind it closes.
+  const confirming = useCheckoutUiStore((s) => s.confirmation?.kind === "order");
+  useEffect(() => {
+    if (confirming) setOrdering(false);
+  }, [confirming]);
+  // Back from a payment that wasn't completed: the checkout as it was left.
+  const reopenCheckout = useCheckoutReturn((s) => s.reopen);
+  useEffect(() => {
+    if (reopenCheckout && useCheckoutReturn.getState().takeReopen()) setOrdering(true);
+  }, [reopenCheckout]);
   return (
     <StudioProvider project={project} pagesOpen={journey.locked} onOpenOrder={openOrder}>
       <ChatShell project={project} journey={journey} ordering={ordering} onOrdering={setOrdering} />
@@ -403,6 +438,13 @@ function ChatShell({
   const analysisRunning = useChatStudio((s) => s.analysisRunning);
   const starting = useChatStudio((s) => s.starting);
   const quotes = useChatStudio((s) => s.quotes);
+  // The plan starts while the people are drawn: its time runs from the asking.
+  const planSince = useJobsStore((s) => {
+    const job = s.screenplayJob;
+    return job && (job.status === "pending" || job.status === "running") && !job.id.startsWith("starting-")
+      ? job.createdAt
+      : undefined;
+  });
   const portraitProgress = {
     done: cast.filter((member) => Boolean(currentPortrait(project, member.id))).length,
     total: cast.length,
@@ -420,6 +462,7 @@ function ChatShell({
     extractionRunning,
     analysisRunning,
     planRunning: journey.planRunning,
+    planSince,
     waiting: journey.chatWell ? null : journey.waiting,
     storyRunning: journey.storyStatus === "running",
     revisionRunning,
@@ -674,6 +717,8 @@ function ChatShell({
   const center = composer;
 
   const enterFocus = (unitId: string) => {
+    // Edit opens from where the book is now, so it can be seen to stay (ui/studio/editEntry).
+    rememberPreviewBook();
     setFocusUnit(unitId);
     store().setFocus(true);
   };

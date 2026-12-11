@@ -2742,7 +2742,7 @@ export function registerStripeUserRoutes(app: Express): void {
       // its own cover, which only the render can lay out. Uploaded files are one
       // interior and one cover, so they can only ever be a single version.
       if (mixed && (!body.fingerprint || body.assets?.length)) {
-        clientError(res, "Your book needs to be prepared for printing again. Please close this and try ordering once more.");
+        clientError(res, "Your book needs to be prepared for printing again. Go back to your book and open the order again: what you entered is kept.");
         return;
       }
 
@@ -2844,7 +2844,7 @@ export function registerStripeUserRoutes(app: Express): void {
       if (serverRendered && !(cachedInterior && cachedCovers.every(Boolean))) {
         filesAfterPayment = documentsForVersions(orderLines, parseDocuments(body.documents));
         if (!filesAfterPayment) {
-          clientError(res, "Your book needs to be prepared for printing again. Please close this and try ordering once more.");
+          clientError(res, "Your book needs to be prepared for printing again. Go back to your book and open the order again: what you entered is kept.");
           return;
         }
       }
@@ -2909,7 +2909,7 @@ export function registerStripeUserRoutes(app: Express): void {
         // which is what re-opening the order dialog does.
         clientError(
           res,
-          "Your book needs to be prepared for printing again. Please close this and try ordering once more.",
+          "Your book needs to be prepared for printing again. Go back to your book and open the order again: what you entered is kept.",
         );
         return;
       }
@@ -2950,7 +2950,7 @@ export function registerStripeUserRoutes(app: Express): void {
           }).catch(() => undefined);
           clientError(
             res,
-            "Your book needs to be prepared for printing again. Please close this and try ordering once more.",
+            "Your book needs to be prepared for printing again. Go back to your book and open the order again: what you entered is kept.",
           );
           return;
         }

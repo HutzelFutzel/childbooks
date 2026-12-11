@@ -26,12 +26,15 @@ import { useAppConfigStore } from "../../state/appConfigStore";
 import { useEbookCurrency } from "../hooks/useBuyerCurrency";
 import { Button } from "../components/Button";
 import type { DesignPage } from "../design/designInit";
+import { useCheckoutT } from "../i18n/checkoutT";
 import { cn } from "../lib/cn";
 import { gsap, prefersReducedMotion, useGSAP } from "../lib/gsap";
 import { formatMoney } from "./CheckoutKit";
 import { DrawnCheck } from "./CheckoutDecor";
 import { EbookCheckout } from "./EbookDialog";
 import { OrderCheckout } from "./OrderDialog";
+import { AccountGate } from "./AccountGate";
+import { useAuthStore } from "../../state/authStore";
 
 export type CheckoutFormat = "print" | "ebook";
 
@@ -58,6 +61,11 @@ export function CheckoutStage({
 }) {
   const scope = useRef<HTMLDivElement>(null);
   const page = useRef<HTMLDivElement>(null);
+  // Ordering print needs a verified account (the server refuses anything else):
+  // say so first, instead of an order form whose price never comes.
+  const accessLevel = useAuthStore((s) => s.accessLevel);
+  const printAccess: "full" | "guest" | "unverified" =
+    accessLevel === "guest" || accessLevel === "unverified" ? accessLevel : "full";
   // `format` answers the click at once (the switch moves); `shown` is what's on
   // the page, and changes halfway through the turn.
   const [format, setFormat] = useState<CheckoutFormat>("print");
@@ -159,6 +167,8 @@ export function CheckoutStage({
                 initialQuote={teaser}
                 onBusyChange={setBusy}
               />
+            ) : printAccess !== "full" ? (
+              <AccountGate access={printAccess} />
             ) : (
               <OrderCheckout
                 onBack={onBack}
@@ -204,18 +214,8 @@ function useEbookTeaser(projectId: string, enabled: boolean): EbookQuote | null 
 /* Header                                                                     */
 /* ------------------------------------------------------------------------- */
 
-const COPY: Record<CheckoutFormat, { eyebrow: string; lead: string; tail: string }> = {
-  print: {
-    eyebrow: "almost in your hands!",
-    lead: "Bring",
-    tail: "home",
-  },
-  ebook: {
-    eyebrow: "ready in a minute!",
-    lead: "Read",
-    tail: "anywhere",
-  },
-};
+/** Splits a headline around the book's title, which is set (and animated) on its own. */
+const TITLE_MARK = "\u0000";
 
 function StageHeader({
   format,
@@ -237,8 +237,11 @@ function StageHeader({
   bundlePct: number;
 }) {
   const title = useRef<HTMLHeadingElement>(null);
-  const copy = COPY[format];
-  const bookTitle = projectTitle.trim() || "your storybook";
+  const t = useCheckoutT("stage");
+  const bookTitle = projectTitle.trim() || t("untitled");
+  const [lead = "", tail = ""] = t(format === "print" ? "headline.print" : "headline.ebook", {
+    title: TITLE_MARK,
+  }).split(TITLE_MARK);
 
   // The headline rises word by word, again on every switch.
   useGSAP(
@@ -265,11 +268,11 @@ function StageHeader({
           disabled={busy}
           className="-ml-2"
         >
-          Back to the book
+          {t("backToBook")}
         </Button>
         <span className="inline-flex items-center gap-1.5 rounded-full bg-white/80 px-3 py-1.5 text-xs font-medium text-ink-600 shadow-soft ring-1 ring-ink-100 backdrop-blur">
           <Lock className="size-3.5 text-brand-600" />
-          Secure checkout
+          {t("secure")}
         </span>
       </div>
 
@@ -278,12 +281,21 @@ function StageHeader({
           data-eyebrow
           className="inline-block origin-left -rotate-2 font-hand text-2xl font-semibold leading-none text-brand-600 sm:text-[1.7rem]"
         >
-          {copy.eyebrow}
+          {t(format === "print" ? "eyebrow.print" : "eyebrow.ebook")}
         </p>
         <h1 className="mt-2 font-editorial text-[2.1rem] font-semibold leading-[1.08] tracking-tight text-ink-900 sm:text-5xl">
-          <Words text={copy.lead} />{" "}
-          <Words text={`“${bookTitle}”`} className="italic text-brand-600" />{" "}
-          <Words text={copy.tail} />
+          {lead.trim() && (
+            <>
+              <Words text={lead.trim()} />{" "}
+            </>
+          )}
+          <Words text={t("quotedTitle", { title: bookTitle })} className="italic text-brand-600" />
+          {tail.trim() && (
+            <>
+              {" "}
+              <Words text={tail.trim()} />
+            </>
+          )}
         </h1>
       </div>
 
@@ -298,7 +310,7 @@ function StageHeader({
       {showBundle && (
         <p className="mt-3 flex items-center gap-1.5 pl-1 font-hand text-xl leading-tight text-ink-500">
           <Sparkles className="size-4 text-accent-500" />
-          Own the print? {bundlePct}% off the ebook.
+          {t("bundle", { pct: bundlePct })}
         </p>
       )}
     </header>
@@ -345,6 +357,7 @@ function FormatSwitch({
   const root = useRef<HTMLDivElement>(null);
   const pill = useRef<HTMLDivElement>(null);
   const placed = useRef(false);
+  const t = useCheckoutT("stage");
 
   // The white "selected" card slides under whichever tile is chosen.
   const place = useCallback(
@@ -392,14 +405,14 @@ function FormatSwitch({
   const ebookLocked = ebookAccess !== "available";
   const ebookChip = ebookLocked ? (
     <Chip tone="muted" icon={<MailCheck className="size-3" />}>
-      {ebookAccess === "guest" ? "Create a free account to unlock" : "Verify your email to unlock"}
+      {ebookAccess === "guest" ? t("unlockGuest") : t("unlockUnverified")}
     </Chip>
   ) : teaser?.owned ? (
     <Chip tone="success" icon={<Check className="size-3" strokeWidth={3} />}>
-      Already yours
+      {t("owned")}
     </Chip>
   ) : teaser?.included ? (
-    <Chip tone="success">Included in your plan</Chip>
+    <Chip tone="success">{t("included")}</Chip>
   ) : teaser && teaser.enabled && teaser.price > 0 ? (
     <Chip tone="brand">
       {teaser.price < teaser.listPrice && (
@@ -408,14 +421,14 @@ function FormatSwitch({
       {formatMoney(teaser.price, teaser.currency)}
     </Chip>
   ) : (
-    <Chip tone="muted">Instant download</Chip>
+    <Chip tone="muted">{t("instant")}</Chip>
   );
 
   return (
     <div
       ref={root}
       role="radiogroup"
-      aria-label="How would you like your book?"
+      aria-label={t("switchLabel")}
       className="relative mt-7 grid max-w-3xl grid-cols-2 gap-2.5 rounded-3xl bg-paper-200/70 p-1.5 ring-1 ring-inset ring-paper-400 sm:gap-3"
     >
       <div
@@ -429,8 +442,8 @@ function FormatSwitch({
         disabled={disabled}
         onChoose={onChoose}
         art={<PrintArt />}
-        title="Printed book"
-        chip={<Chip tone="accent">Shipped to your door</Chip>}
+        title={t("printTitle")}
+        chip={<Chip tone="accent">{t("printChip")}</Chip>}
       />
       <FormatTile
         value="ebook"
@@ -439,7 +452,7 @@ function FormatSwitch({
         locked={ebookLocked}
         onChoose={onChoose}
         art={<EbookArt />}
-        title="Digital edition"
+        title={t("ebookTitle")}
         chip={ebookChip}
       />
     </div>

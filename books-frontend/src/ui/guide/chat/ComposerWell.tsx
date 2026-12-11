@@ -8,9 +8,11 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { motion } from "framer-motion";
+import { useLocale } from "next-intl";
 import {
   AlertCircle,
   ArrowRight,
+  Check,
   CheckCircle2,
   ChevronDown,
   Clock,
@@ -26,6 +28,8 @@ import type { GuideLineCandidate } from "../../../core/guide/speech";
 import type { Project } from "../../../core/types";
 import { useAppConfigStore } from "../../../state/appConfigStore";
 import { useAuthStore } from "../../../state/authStore";
+import { useAccountUiStore } from "../../../state/accountUiStore";
+import { useOrdersStore } from "../../../state/ordersStore";
 import {
   bookDrawDuration,
   drawBookUnits,
@@ -244,7 +248,7 @@ export function ComposerWell({
         exit="exit"
         className="flex w-full items-center justify-start px-1"
       >
-        <OrderAction onOrder={onOrder} onDefault={onDefault} quiet />
+        <OrderedOrAction onOrder={onOrder} onDefault={onDefault} />
       </motion.div>
     );
   }
@@ -842,6 +846,7 @@ function WellBody({
           page={well.page}
           code={well.code}
           onOpenUnit={onOpenUnit}
+          onOrder={onOrder}
           onDefault={onDefault}
         />
       );
@@ -1456,12 +1461,14 @@ function PrintFixAction({
   page,
   code,
   onOpenUnit,
+  onOrder,
   onDefault,
 }: {
   unitId: string;
   page: number | null;
   code: PreflightCode;
   onOpenUnit: (unitId: string) => void;
+  onOrder: () => void;
   onDefault: (run: (() => void) | null) => void;
 }) {
   const t = useGuideT("chrome");
@@ -1501,6 +1508,10 @@ function PrintFixAction({
         </Quiet>
         <Quiet subtle onClick={() => onOpenUnit(unitId)}>
           {label("showMe")}
+        </Quiet>
+        {/* Text near the edge is a judgment call, as the order screen says too: never a wall. */}
+        <Quiet subtle onClick={onOrder}>
+          {t("orderAnyway")}
         </Quiet>
       </div>
     </div>
@@ -1559,6 +1570,55 @@ function RedrawAction({
       })}
       onDefault={onDefault}
     />
+  );
+}
+
+/**
+ * The way out once the book is ordered: when, and where to follow it, with more
+ * copies a quiet step away. Enter no longer opens the checkout. Before any
+ * order, the Order button as always.
+ */
+function OrderedOrAction({
+  onOrder,
+  onDefault,
+}: {
+  onOrder: () => void;
+  onDefault: (run: (() => void) | null) => void;
+}) {
+  const t = useGuideT("chrome");
+  const locale = useLocale();
+  const projectId = useProjectsStore((s) => s.current()?.id ?? null);
+  const full = useAuthStore((s) => s.accessLevel === "full");
+  const watchOrders = useOrdersStore((s) => s.watch);
+  const openOrders = useAccountUiStore((s) => s.openOrders);
+  useEffect(() => {
+    if (full) watchOrders();
+  }, [full, watchOrders]);
+  const ordered = useOrdersStore((s) =>
+    projectId
+      ? s.orders
+          .filter((order) => order.projectId === projectId && order.stage !== "cancelled")
+          .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))[0] ?? null
+      : null,
+  );
+  useEffect(() => {
+    if (ordered) onDefault(null);
+  }, [ordered, onDefault]);
+  if (!ordered) return <OrderAction onOrder={onOrder} onDefault={onDefault} quiet />;
+  const date = new Date(ordered.createdAt ?? Date.now()).toLocaleDateString(locale, { day: "numeric", month: "long" });
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <span className="inline-flex min-h-7 items-center gap-1.5 rounded-full bg-success-50 px-3 text-xs font-semibold text-success-700 ring-1 ring-success-200">
+        <Check className="size-3.5" aria-hidden />
+        {t("orderedOn", { date })}
+      </span>
+      <Button type="button" variant="secondary" size="sm" onClick={openOrders}>
+        {t("trackOrder")}
+      </Button>
+      <Button type="button" variant="ghost" size="sm" onClick={onOrder}>
+        {t("orderMore")}
+      </Button>
+    </div>
   );
 }
 

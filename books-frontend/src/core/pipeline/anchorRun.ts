@@ -636,10 +636,14 @@ export async function renderAnchor(
   // A restyle keeps the base grid/cell identities but moves legacy sheets onto
   // the canonical landscape canvas.
   const targetLayout = layoutOf(spec);
-  const layout =
+  const drawnLayout =
     restyle && baseLayout
       ? { ...baseLayout, width: targetLayout.width, height: targetLayout.height }
       : targetLayout;
+  // An edit of an older place sheet keeps that sheet's own views, which were not
+  // drawn from a layout: it must not claim the fixed set views.
+  const { setViews: _claimed, ...withoutViews } = drawnLayout;
+  const layout = editFromImage && !baseLayout?.setViews ? withoutViews : drawnLayout;
   if (env.composite.cropThumbnail) {
     try {
       const cell = layout.headCell ?? layout.bodyCell;

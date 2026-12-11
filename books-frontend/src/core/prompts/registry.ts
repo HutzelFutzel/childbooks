@@ -314,6 +314,11 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
         "oneScene",
         "Do not extract clothing or carried signature items (fold yellow boots into Mila's description), one-scene props (a picnic blanket, a snack, a bandage, a scar), or a location that appears only once (a mud patch, then grass, then an oak tree). A place the story comes back to, such as a hospital room, is a place and must be kept. Those one-scene details belong in page briefs, not reference sheets.",
       ),
+      // A new block, so a template an admin has already saved gains it too.
+      blk(
+        "placeLayout",
+        "PLACES ARE SETS: a PLACE is a set that every page is drawn in, indoors or out (a room, a garden, a beach, a forest clearing, the deck of a boat). Its description first gives its full look as for any subject (the colours, materials and light, and the shape and colour of each thing in it), then ends with \"Layout:\" and the place as seen from its MAIN VIEW, the way it is usually seen: what stands across it from left to right, and what is in front or behind when the story goes there (for example: Layout: from the main view, left to right: the green armchair with the wicker basket on the floor beside it, a small side table with a lamp, the tall window with yellow curtains, the white door to the hall.). Name each thing the story uses in this place, even if only on some pages (the basket a cat might hide in), and what such a place plainly needs; never a thing that belongs to one moment (a cup of tea, a toy left out). The layout never changes from page to page.",
+      ),
       blk(
         "ageSeparation",
         'AGE HAS ONE VISUAL FIELD: for every character, set "ageYears" to the best age to draw and set "ageBasis" to "stated", "inferred", or "suggested". Preserve an age stated in the story or cast. Otherwise infer from words such as toddler, older sister, parent or grandfather. If the story is silent, make a sensible visual-age suggestion consistent with the character role and target audience. Never put a numeric age, "years old", "year-old", or "aged N" in "description"; that field is only visible appearance.',
@@ -386,6 +391,11 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
       blk(
         "ageSeparation",
         'When "{{type}}" is a character, do not include a numeric age, "years old", "year-old", or "aged N". Age is stored separately from the visual description.',
+      ),
+      // A new block, so a template an admin has already saved gains it too.
+      blk(
+        "placeLayout",
+        "When \"{{type}}\" is a place, write its look in 1-3 sentences, then its layout: a PLACE is a set that every page is drawn in, indoors or out (a room, a garden, a beach, a forest clearing, the deck of a boat). Its description first gives its full look as for any subject (the colours, materials and light, and the shape and colour of each thing in it), then ends with \"Layout:\" and the place as seen from its MAIN VIEW, the way it is usually seen: what stands across it from left to right, and what is in front or behind when the story goes there (for example: Layout: from the main view, left to right: the green armchair with the wicker basket on the floor beside it, a small side table with a lamp, the tall window with yellow curtains, the white door to the hall.). Name each thing the story uses in this place, even if only on some pages (the basket a cat might hide in), and what such a place plainly needs; never a thing that belongs to one moment (a cup of tea, a toy left out). The layout never changes from page to page.",
       ),
       blk(
         "distinctWardrobe",
@@ -482,7 +492,33 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
       ),
       blk(
         "staging",
-        "PICTURES: each illustration brief shows what its page's words say — every person, animal and object the words name is in it, doing what the words say. Vary the distance and angle from page to page (wide, medium, close) so two neighbouring pages are never staged alike, and let a picture add what the words leave out instead of repeating them.",
+        "PICTURES: each illustration brief shows what its page's words say — every person, animal and object the words show on the page is in it, doing what the words say (WHO IS IN THE PICTURE says who the words name without showing). Vary the distance and angle from page to page (wide, medium, close) so two neighbouring pages are never staged alike, and let a picture add what the words leave out instead of repeating them.",
+      ),
+      // A new block, so a template an admin has already saved gains it too.
+      blk(
+        "onPicture",
+        "WHO IS IN THE PICTURE: words that name someone do not put them in the picture. When a page's words look for someone (\"Where is Cat?\", \"Is Cat in the basket?\"), say they are not there (\"No, just soft yarn\"), or speak of someone who is away, somewhere else or only thought about, that someone is NOT in the picture: list them in 'offstage', leave them out of 'anchors', and never write their name in that page's illustration brief. Describe only what is seen: the place being searched, who is searching, and what is found instead. Just before a hidden character is found, a small clue can make the search more fun: then list them in 'anchors' and say in 'hints' exactly which small part of them shows (\"only the tip of a striped tail pokes out from under the blanket\"); the rest stays out of sight. Never give a clue on a page whose words say the hiding place is empty, and never show more than the clue before the page that finds them. On every other page, everyone the words show is in the picture and in 'anchors'. 'offstage' and 'hints' are empty on most pages.",
+      ),
+      // New blocks, so a template an admin has already saved gains them too.
+      blk(
+        "camera",
+        "CAMERA: plan the pictures as a sequence, the way a picture-book artist storyboards a book. For every page choose 'shot': wide (the whole place, the characters small in it: to open a new place, show a journey, or give the high point its size), medium (whole figures and what they do: most action), close (a face or hands, where a feeling shows: worry, a giggle, a hug) or detail (one small thing up close: a clue, a found object, a hand reaching). Choose 'angle': eye (a small child's eye height, the usual one), low (looking up: someone or something big, brave or towering) or high (looking down: someone small, lost or alone, or a map of a place). Let each choice come from what the page is about, never from the page before; open a new place wide, come close when a feeling matters, never give three pages in a row the same shot, and give the high point the widest or the boldest one. The youngest readers (under three) need one clear subject they can point at: give them mostly medium and close shots at eye height. Write the layout note to match the shot.",
+      ),
+      blk(
+        "setView",
+        "WHERE THE CAMERA LOOKS: a place in the ANCHORS list is a set; its description ends with its layout, what stands where from left to right as seen from its main view. For every page choose 'view': main (the whole place as its layout describes it), left (nearer to the left part of that view), right (nearer to the right part), or above (looking down on the whole place). Choose the part where the page's action happens: if the layout puts the armchair on the left and the page is about the armchair, the view is left. Keep the same view while the action stays in one spot. A page in no listed place uses main; on a page with two listed places, choose for the one the action is in.",
+      ),
+      blk(
+        "adds",
+        "WHAT THE PICTURE ADDS: in a picture book the pictures tell what the words leave out. For every page write in 'adds' the one thing its picture shows that the words do not say, and put it in the illustration brief too: a feeling on a face the words do not name, a small running story in the background that changes from page to page (a mouse that follows the search, a snowman that melts), a detail a child can find and point at, or a funny difference between what the words say and what we see. It never contradicts the words, never adds a named character, and never shows someone the page keeps out of the picture. A running story comes back on several pages, a little further along each time.",
+      ),
+      blk(
+        "clueTurn",
+        "A CLUE AND ITS FIND: a clue (someone shown only in part, in 'hints') goes on a right-hand page, and the page that finds them is the left-hand page after the turn. Never let a clue face its find across an open book: the reader would see the find before turning. A page that asks or sets up (\"Is Duck behind the tap?\", the door creaks open) shows the moment just before the answer: the closed lid, the hand at the curtain, the faces turned toward the door. It never shows what is or is not there, and never calls the place empty: the answer belongs to the page after the turn, and a brief that already shows it, or says nothing is there, contradicts that page.",
+      ),
+      blk(
+        "sideStory",
+        "SIDE STORY: give the book one small story that only the pictures tell, the way the best picture books hide a second story for the child to follow: a little creature or thing that is never named in the words and has its own small adventure from page to page (a mouse that follows the search and curls up with the found cat at the end; a snail that crosses the whole garden; a paper boat that drifts from the bath to the windowsill). Describe it once in 'sideStory': 'look' says what it is and how it always looks (size, colours, one marking), 'arc' says what happens to it from the first page to the last, and both are in English. It is not anyone in the ANCHORS list and not a named character, it fits the story's world, and it never hides, finds or stands in for someone the words look for. On each page where it shows, say in 'sideStep' what it does there, a little further along each time, and put it in the illustration brief; leave 'sideStep' empty where it does not show. Let it show on most pages, but not where the page must stay quiet and simple (a reveal everyone should look at, the high point). For the youngest readers (under three) keep it to one easy thing to spot and point at. When the story is too short or too serious for one, set 'sideStory' to null and leave every 'sideStep' empty.",
       ),
       blk(
         "pictureStyle",
@@ -537,8 +573,14 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
       blk("story", "\nSTORY:\n{{story}}"),
       blk(
         "fixedPages",
-        "\nTHE PAGES ARE ALREADY CUT. Return exactly {{fixedCount}} spreads, in this order, one for each of the texts below. Copy each text exactly into that spread's 'text' (it is not changed, shortened or moved). Write for each page only the kind, the illustration brief, the layout note, the continuity and the anchors; set 'wordless' to false.\n{{fixedPages}}",
+        "\nTHE PAGES ARE ALREADY CUT. Return exactly {{fixedCount}} spreads, in this order, one for each of the texts below. Copy each text exactly into that spread's 'text' (it is not changed, shortened or moved). Write for each page only the kind, the illustration brief, the layout note, the continuity, the anchors, and who is off the picture or shown only in part; set 'wordless' to false.\n{{fixedPages}}",
         "hasFixedPages",
+      ),
+      // A new block, so a template an admin has already saved gains it too.
+      blk(
+        "keptPages",
+        "\nTHE PAGES ARE ALREADY CUT, AND MOST OF THEM ARE ALREADY PLANNED. Here is the whole book, page by page: a page marked KEEP is finished and stays exactly as it is; a page marked WRITE has its words but no picture yet.\n{{keptPlan}}\n\nReturn exactly {{writeCount}} spreads, one for each WRITE page, in the order below, and nothing for the KEEP pages. Copy each text exactly into that spread's 'text' (it is not changed, shortened or moved). Write for each one the kind, the illustration brief, the layout note, the continuity, the camera, what the picture adds, the side story's step, the anchors, and who is off the picture or shown only in part, so that it belongs with the KEEP pages around it; set 'wordless' to false.\n{{writePages}}",
+        "hasKeptPages",
       ),
       blk(
         "revision",
@@ -560,9 +602,19 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
         "Check each page's PICTURE BRIEF (never its words, which belong to the author) for: AGE — it shows or suggests something unfit for this reader; INVENTED — it adds a named or important person, animal, place or event the story does not have, or leaves out someone its own words name; CONTRADICTION — it disagrees with its own words or with how a person in the book is described; CROWDED — it needs more figures than one picture can hold for this reader.",
       ),
       blk("safety", "NEVER-INCLUDE list for this reader: {{safetyList}}.", "hasSafety"),
+      // A new block, so a template an admin has already saved gains it too.
+      blk(
+        "hidden",
+        "A CONTRADICTION also includes a picture that shows someone its words look for, say is not there or speak of as away (\"Is Cat in the basket?\" \"No, just yarn.\"), and a picture that shows a hidden character before the page that finds them. A small part listed as shown only in part, just before they are found, is fine. Fix such a page by keeping that character out of the picture, not by changing the words.",
+      ),
+      // A new block, so a template an admin has already saved gains it too.
+      blk(
+        "flat",
+        "FLAT — a picture that only repeats its words and shows nothing they leave out (no feeling, no detail to find, no small story of its own), or the third page in a row with the same camera. Report a flat page only when it is plainly flat, and fix it by naming what the picture should add or how the camera should change; never by adding a named character or a new event.",
+      ),
       blk(
         "output",
-        "Return one issue per problem: the page number, its kind (age, invented, contradiction or crowded), what is wrong in one sentence, and how the picture brief should change in one sentence. Return at most {{maxIssues}} issues, the most important first, and an empty list when the plan is sound.",
+        "Return one issue per problem: the page number, its kind (age, invented, contradiction, crowded or flat), what is wrong in one sentence, and how the picture brief should change in one sentence. Return at most {{maxIssues}} issues, the most important first, and an empty list when the plan is sound.",
       ),
     ],
     user: [
@@ -589,8 +641,12 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
         "Tie only lines at most {{maxSpan}} lines apart and in the same part of the story. Tie a line to at most three others. Do not tie lines merely because they are next to each other: a tie means a reader would be hurt by a page turn between them. Prose with no rhyme or pattern has no ties, so return an empty list for it.",
       ),
       blk(
+        "turns",
+        "Also report the story's TURNS: a line that makes the reader wonder (a question, a search, a guess, a door about to open, a hand reaching under a blanket) and the later line that answers it (what is found, what is really there). A picture book hides the answer behind a page turn, so the reader turns the page to find out. Give the line numbers as setup and reveal, the setup first, at most {{turnSpan}} lines apart and in the same part of the story; the reveal is the first line of the answer. A turn is not a tie: never tie a setup to its reveal. Three kinds are easy to miss. The FIND at the end of a search is a reveal too, however long the search: its setup is the last line before it (the last place looked, the clue, a wobble, a giggle). A CLIFFHANGER is one: an action whose outcome the next line tells (she reached for the kite, and then: Splash!; the door creaked open, and then: who is there). And an ARRIVAL: a knock, footsteps or a voice, and then who it is. Report only real questions and surprises, not every two lines in a row, and an empty list when the story has none.",
+      ),
+      blk(
         "output",
-        'Return {"ties": [{"a": 3, "b": 4, "kind": "rhyme"}, …]}: "a" and "b" are the line numbers shown, and "kind" is rhyme, refrain, pattern or thought.',
+        'Return {"ties": [{"a": 3, "b": 4, "kind": "rhyme"}, …], "turns": [{"setup": 5, "reveal": 6}, …]}: "a" and "b" are the line numbers shown, and "kind" is rhyme, refrain, pattern or thought.',
       ),
     ],
     user: [blk("story", "THE STORY, one numbered line per verse line or sentence:\n{{story}}")],
@@ -710,6 +766,28 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
         "ask",
         'The cover was meant to carry exactly these lines:\n{{expected}}\n\nFor each of "title", "subtitle" and "author", return {"found", "text", "x", "y", "width", "height"}: "text" is what is ACTUALLY painted for that line (join a line broken over several rows with spaces), and the box is the tightest rectangle around all of it. Set "found": false when that line is not on the cover. A line marked NONE must come back "found": false; if a name, a "by …" credit or a tagline is painted there anyway, report it as that line with "found": true and its text. Put any other writing you can see — stray letters, labels, signatures, gibberish — in "other" as a list of strings (empty when there is none). Return {"title": {...}, "subtitle": {...}, "author": {...}, "other": [...]}.',
       ),
+    ],
+  },
+
+  // core/pipeline/placeSides.ts → readPlaceSides (a page's place against its reference)
+  "bindingPass/placeSides": {
+    system: [
+      blk(
+        "role",
+        "You are a precise vision system for children's-book illustrations. You report where things stand in two pictures of the same place, exactly as each picture shows it, even when the two disagree. Reply with JSON only.",
+      ),
+    ],
+    user: [
+      blk(
+        "ask",
+        'Both pictures show {{place}}. List the things that are fixed in it and can be seen in both pictures: windows, doors, large furniture, big trees, rocks, buildings. Leave out people, animals, pictures on the wall, and anything someone could carry or push aside. For each, give "reference", the horizontal centre of it in the FIRST picture, and "page", the same in the SECOND picture: 0 is the left edge of that picture, 1 its right edge. Use null where you cannot tell. Return {"things": [{"name", "reference", "page"}, ...]}.',
+      ),
+      blk(
+        "sheet",
+        "The FIRST picture is a sheet with four views in a grid. Look only at its TOP-LEFT view, and measure within that view: 0 is the left edge of that view, 1 its right edge.",
+        "isSheet",
+      ),
+      blk("layout", "For their names, what stands there: {{layout}}", "hasLayout"),
     ],
   },
 
@@ -1277,6 +1355,12 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
         'An object reference sheet of "{{anchorName}}", laid out as a strict grid of exactly {{cellCount}} equal cells ({{gridShape}}), read left to right then top to bottom, evenly spaced with generous white gutters between them. Draw exactly one view per cell — no more, no fewer — in exactly this order: {{viewList}}. Keep identical shape, proportions, materials, markings and colors across every cell; only the viewpoint changes. Draw every cell at the same scale, as if photographed from the same distance.',
         "isObject",
       ),
+      // A new block, so a template an admin has already saved gains it too.
+      blk(
+        "placeSet",
+        "This place is a SET with a fixed layout, given at the end of its description as seen from its main view, left to right. Every cell shows that same place from the same side: the two closer cells are the left and the right part of the main view seen nearer, never another side of the place, and everything keeps its left-to-right order in every cell. Never mirror it. Draw only what the description names: no toys, books, food, people or animals it does not list, and no wall, window, door, fireplace, tree or building it does not have.",
+        "isPlace",
+      ),
       blk(
         "gridRepair",
         "IMPORTANT CORRECTION: a previous attempt at this exact sheet drew {{actualPanelCount}} panels instead of the required {{cellCount}}. This is critical — this time draw EXACTLY {{cellCount}} panels, no more and no fewer, one per listed view, arranged in the grid described above.",
@@ -1534,8 +1618,39 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
         "hasWardrobe",
       ),
       blk(
+        "hints",
+        "Shown only in part on this page: {{hintList}}. Draw just that part of them, matching their reference image; the rest of them stays hidden out of sight, so the reader has to guess.",
+        "hasHints",
+      ),
+      blk(
+        "offstage",
+        "Nobody else is in this picture: no other person or animal hides, peeks out or is half visible anywhere in it.",
+        "hasOffstage",
+      ),
+      blk(
         "settings",
         "These places/objects must match their reference images EXACTLY — {{settingsList}}. Keep the same architecture, layout, furniture, props, materials, colors and SHAPE; only the camera angle or viewpoint may change. Do not redesign, rearrange, add or remove their elements unless this page's description explicitly says the setting changed. A name is a label only — do not draw a star-shaped balloon because an object is named Star Balloon.",
+        "hasSettings",
+      ),
+      // New blocks, so a template an admin has already saved gains them too.
+      blk(
+        "setView",
+        "In {{setViewPlaces}}, draw {{setViewWords}}, as the matching cell of its reference sheet shows it.",
+        "hasSetView",
+      ),
+      blk(
+        "setLayout",
+        "As seen from its main view, left to right: {{setLayout}} A close or detail shot shows a part of that same row, in the same order and on the same side: nothing changes place.",
+        "hasSetLayout",
+      ),
+      blk(
+        "placePage",
+        "One reference image is another page of this book set in {{placePageNames}}. Take only the place from it: what stands there, on which side, and how it looks. Do NOT copy its characters, their poses, its action, its framing or where its empty space is; this page has its own.",
+        "hasPlacePage",
+      ),
+      blk(
+        "setFraming",
+        "A place keeps its own left and right: never mirror it or move its furniture to make room for the words or the characters. To put the action where the composition needs it, move or turn the camera within the place instead.",
         "hasSettings",
       ),
       blk(
@@ -1625,6 +1740,13 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
         "layoutInsetTransparent",
         "This illustration is placed on the page as transparent cutout artwork beside the text. Isolate the complete subject and essential foreground objects on a genuinely transparent background with clean natural edges and no rectangular backdrop, scenery panel, checkerboard pattern, matte, border or frame.",
         "layoutInsetTransparent",
+      ),
+      // A new block, so a template an admin has already saved gains it too.
+      blk("camera", "Camera for this picture: {{cameraLine}}.", "hasCamera"),
+      blk(
+        "sideStep",
+        "A small running story goes through this book's pictures, never mentioned in its words: {{sideLook}}. In this picture: {{sideStep}}. Draw it exactly the same on every page it appears (same size, colours and markings), small and off to one side, so it never takes the place of the page's main action or covers anyone.",
+        "hasSideStep",
       ),
       blk(
         "layoutStagingNote",
@@ -2151,7 +2273,8 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
       {
         key: "storyAnalysis",
         label: "Analysis",
-        description: "System + user prompt for extracting only the consistency-critical anchors from the story.",
+        description:
+          "System + user prompt for extracting only the consistency-critical anchors from the story. A story the guide writes is read in the same call: its system rules (all but the title rule) and the cast and existing-subject blocks are added to the draft prompt.",
         variables: [
           V("age", "Target age-range label.", "6–8"),
           V("ageGuidance", "Age-band writing guidance overlay.", AGE_SAMPLE),
@@ -2255,6 +2378,13 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
           V("wordlessMax", "How many wordless pages the book may have.", "2"),
           V("fixedCount", "When the pages were already cut: how many.", "12"),
           V("fixedPages", "When the pages were already cut: each page's exact text, numbered.", "Page 1:\nMia woke up.\n\nPage 2:\nThe sun was out."),
+          V(
+            "keptPlan",
+            "When a cut keeps most pages: the whole book, each page marked KEEP (with its picture) or WRITE.",
+            "Page 1 — KEEP (single)\nWords: Mia woke up.\nPicture: Mia stretching in bed.\nView of the place: main\n\nPage 2 — WRITE\nWords: The sun was out.",
+          ),
+          V("writeCount", "When a cut keeps most pages: how many pages are written.", "1"),
+          V("writePages", "When a cut keeps most pages: each page to write, its exact text, numbered as in the book.", "Page 2:\nThe sun was out."),
         ],
         sampleFlags: {
           isRevision: false,
@@ -2267,6 +2397,7 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
           hasSafety: true,
           allowsWordless: false,
           hasFixedPages: false,
+          hasKeptPages: false,
           hasPictured: true,
         },
       },
@@ -2297,6 +2428,7 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
             "1. Der Mond schien hell,\n2. der Wind ging schnell.\n\n3. Die Katze lief fort,\n4. an einen stillen Ort.",
           ),
           V("maxSpan", "The most lines apart two tied lines may be.", "8"),
+          V("turnSpan", "The most lines apart a setup and its reveal may be.", "6"),
         ],
         sampleFlags: {},
       },
@@ -2360,6 +2492,17 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
           V("expected", "The lines the cover should carry, one per line.", '- title: "Lina and the Moon Boat"\n- author: "Mama & Papa"'),
         ],
         sampleFlags: {},
+      },
+      {
+        key: "bindingPass/placeSides",
+        label: "Place side check",
+        description:
+          "Reads where the fixed things of a place stand in a reference and in a freshly drawn page. A page that turned the place around is drawn once more.",
+        variables: [
+          V("place", "The place's name.", "Grandma's Living Room"),
+          V("layout", "What stands where in it, left to right.", "the armchair, the side table, the window."),
+        ],
+        sampleFlags: { isSheet: false, hasLayout: true },
       },
       {
         key: "bindingPass/portraitQuality",
@@ -2900,6 +3043,10 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
           ),
           V("charactersList", "Referenced characters with descriptions.", "Amanda (a curious girl)"),
           V("settingsList", "Referenced places/objects.", "the bedroom (a cozy attic room)"),
+          V("setViewPlaces", "The page's places whose sheets are drawn from their layout.", "Grandma's Living Room"),
+          V("setViewWords", "Which part of them the camera shows, as the page plan chose.", "the right part of its main view, nearer (the CLOSER, RIGHT cell)"),
+          V("placePageNames", "The places another page is sent along for.", "Grandma's Living Room"),
+          V("setLayout", "The layout at the end of the places' descriptions: what stands where, left to right, from the main view.", "the green armchair with the wicker basket beside it, a side table with a lamp, the tall window, the door to the hall."),
           V(
             "heightsList",
             "Relative sizes of the characters on this page.",
@@ -2953,6 +3100,10 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
           V("artDirection", "The screenplay's book-wide art direction.", "Soft morning light; a red scarf returns on every page."),
           V("continuityNote", "The page's place, time of day, weather and what changed since the page before.", "the kitchen, early morning, frost outside; Mia is now awake"),
           V("wardrobeList", "A character's outfit on this page when it differs from the reference sheet.", "Mia wears blue pyjamas with stars"),
+          V("hintList", "Characters seen only in part on this page (a clue before they are found), and which part shows.", "Cat: only the tip of a ginger tail pokes out from under the blanket"),
+          V("sideLook", "How the book's side story always looks (a small creature or thing the pictures follow).", "a tiny grey mouse with a pink nose and a red thread scarf"),
+          V("sideStep", "What the side story does in this picture.", "the mouse peeks out of the slipper, holding a crumb"),
+          V("cameraLine", "The camera the page plan chose for this page: how much of the scene, and from what height.", "a wide shot that takes in the whole place, the characters small within it, from low down, looking up, so what stands above feels big"),
           V("safetyVisual", "The age band's 'never include' list, for the picture.", SAFETY_SAMPLE),
         ],
         sampleFlags: {
@@ -2962,10 +3113,17 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
           hasArtDirection: true,
           hasContinuity: true,
           hasWardrobe: false,
+          hasHints: false,
+          hasOffstage: false,
+          hasCamera: true,
+          hasSideStep: true,
           hasSafetyVisual: true,
           hasAgeVisual: true,
           hasCharacters: true,
           hasSettings: false,
+          hasSetView: false,
+          hasSetLayout: false,
+          hasPlacePage: false,
           hasHeights: true,
           hasDescribed: false,
           hasEmbedded: false,

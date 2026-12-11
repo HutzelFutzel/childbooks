@@ -36,6 +36,7 @@ import { Tabs } from "../components/Tabs";
 import { cn } from "../lib/cn";
 import { OtherContractsLink, WithdrawalControl } from "./WithdrawalControl";
 import { beginPayment } from "./payment/beginPayment";
+import { checkoutT, useCheckoutT, type CheckoutT } from "../i18n/checkoutT";
 
 const STAGE = STAGE_STATUS;
 
@@ -49,10 +50,10 @@ function money(amount: string, currency: string): string {
   }
 }
 
-function formatDate(ms: number | null): string {
-  if (!ms) return "Just now";
+function formatDate(ms: number | null, t: CheckoutT<"orders">): string {
+  if (!ms) return t("justNow");
   try {
-    return new Intl.DateTimeFormat(undefined, {
+    return new Intl.DateTimeFormat(t.locale, {
       dateStyle: "medium",
       timeStyle: "short",
     }).format(new Date(ms));
@@ -62,8 +63,9 @@ function formatDate(ms: number | null): string {
 }
 
 export function OrdersDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const t = useCheckoutT("orders");
   return (
-    <Modal open={open} onClose={onClose} title="Orders & payments" size="max-w-2xl">
+    <Modal open={open} onClose={onClose} title={t("title")} size="max-w-2xl">
       <OrdersContent />
     </Modal>
   );
@@ -71,6 +73,7 @@ export function OrdersDialog({ open, onClose }: { open: boolean; onClose: () => 
 
 /** Route-friendly order and receipt history shared with the legacy modal. */
 export function OrdersContent() {
+  const t = useCheckoutT("orders");
   const orders = useOrdersStore((s) => s.orders);
   const loading = useOrdersStore((s) => s.loading);
   const payments = usePaymentsStore((s) => s.payments);
@@ -85,16 +88,16 @@ export function OrdersContent() {
     } catch {
       /* catalog optional */
     }
-    return (sku: string) => map.get(sku) ?? "Printed book";
-  }, []);
+    return (sku: string) => map.get(sku) ?? t("printedBook");
+  }, [t]);
 
   return (
     <>
       <div className="mb-4">
         <Tabs
           items={[
-            { id: "orders", label: "Orders" },
-            { id: "payments", label: "Payments & receipts" },
+            { id: "orders", label: t("tabOrders") },
+            { id: "payments", label: t("tabPayments") },
           ]}
           value={view}
           onChange={(id) => setView(id as "orders" | "payments")}
@@ -104,17 +107,16 @@ export function OrdersContent() {
       {view === "orders" ? (
         loading ? (
           <div className="flex items-center justify-center gap-2 py-12 text-ink-500">
-            <Loader2 className="size-5 animate-spin" /> Loading your orders…
+            <Loader2 className="size-5 animate-spin" /> {t("loadingOrders")}
           </div>
         ) : orders.length === 0 ? (
           <div className="flex flex-col items-center gap-2 py-12 text-center">
             <span className="flex size-12 items-center justify-center rounded-2xl bg-brand-50 text-brand-600">
               <Package className="size-6" />
             </span>
-            <p className="text-sm font-medium text-ink-700">No orders yet</p>
+            <p className="text-sm font-medium text-ink-700">{t("noOrdersTitle")}</p>
             <p className="max-w-sm text-sm text-ink-500">
-              When you order a printed book it'll show up here with live status, tracking and your
-              invoice.
+              {t("noOrdersBody")}
             </p>
           </div>
         ) : (
@@ -126,16 +128,16 @@ export function OrdersContent() {
         )
       ) : paymentsLoading ? (
         <div className="flex items-center justify-center gap-2 py-12 text-ink-500">
-          <Loader2 className="size-5 animate-spin" /> Loading your payments…
+          <Loader2 className="size-5 animate-spin" /> {t("loadingPayments")}
         </div>
       ) : payments.length === 0 ? (
         <div className="flex flex-col items-center gap-2 py-12 text-center">
           <span className="flex size-12 items-center justify-center rounded-2xl bg-brand-50 text-brand-600">
             <Receipt className="size-6" />
           </span>
-          <p className="text-sm font-medium text-ink-700">No payments yet</p>
+          <p className="text-sm font-medium text-ink-700">{t("noPaymentsTitle")}</p>
           <p className="max-w-sm text-sm text-ink-500">
-            Receipts for your orders and subscriptions will appear here once you've paid.
+            {t("noPaymentsBody")}
           </p>
         </div>
       ) : (
@@ -150,15 +152,17 @@ export function OrdersContent() {
   );
 }
 
-const PAYMENT_STATUS: Record<PaymentStatus, { label: string; badge: string }> = {
-  pending: { label: "Pending", badge: "bg-accent-100 text-accent-700" },
-  paid: { label: "Paid", badge: "bg-success-100 text-success-700" },
-  failed: { label: "Failed", badge: "bg-danger-100 text-danger-700" },
-  refunded: { label: "Refunded", badge: "bg-ink-100 text-ink-600" },
-  partially_refunded: { label: "Partly refunded", badge: "bg-info-100 text-info-700" },
+const PAYMENT_STATUS: Record<PaymentStatus, { key: "pending" | "paid" | "failed" | "refunded" | "partiallyRefunded"; badge: string }> = {
+  pending: { key: "pending", badge: "bg-accent-100 text-accent-700" },
+  paid: { key: "paid", badge: "bg-success-100 text-success-700" },
+  failed: { key: "failed", badge: "bg-danger-100 text-danger-700" },
+  refunded: { key: "refunded", badge: "bg-ink-100 text-ink-600" },
+  partially_refunded: { key: "partiallyRefunded", badge: "bg-info-100 text-info-700" },
 };
 
 function PaymentCard({ payment }: { payment: UserPaymentRecord }) {
+  const t = useCheckoutT("orders");
+  const tStatus = useCheckoutT("status");
   const status = PAYMENT_STATUS[payment.status] ?? PAYMENT_STATUS.pending;
   const [reordering, setReordering] = useState(false);
   const [reorderError, setReorderError] = useState<string | null>(null);
@@ -186,14 +190,15 @@ function PaymentCard({ payment }: { payment: UserPaymentRecord }) {
     setReorderError(null);
     try {
       const start = await startReorderCheckout(payment.id);
+      const tNow = checkoutT("orders");
       const paying = beginPayment(start, {
         kind: "order",
-        title: payment.description || "Order again",
-        detail: "Same book, same delivery address",
+        title: payment.description || tNow("orderAgain"),
+        detail: tNow("reorderDetail"),
       });
       if (paying === "sheet") setReordering(false);
     } catch (err) {
-      setReorderError((err as Error)?.message ?? "We couldn't start checkout.");
+      setReorderError((err as Error)?.message ?? checkoutT("orders")("reorderFailed"));
       setReordering(false);
     }
   };
@@ -203,23 +208,23 @@ function PaymentCard({ payment }: { payment: UserPaymentRecord }) {
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="truncate text-sm font-semibold text-ink-800">
-            {payment.description || (payment.kind === "subscription" ? "Subscription" : "Order")}
+            {payment.description || (payment.kind === "subscription" ? t("subscription") : t("order"))}
           </p>
-          <p className="mt-0.5 text-xs text-ink-500">{formatDate(payment.createdAt)}</p>
+          <p className="mt-0.5 text-xs text-ink-500">{formatDate(payment.createdAt, t)}</p>
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1">
           <span className="text-sm font-semibold text-ink-900">
             {money(String(payment.amount), payment.currency)}
           </span>
           <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-medium", status.badge)}>
-            {status.label}
+            {t(`paymentStatus.${status.key}`)}
           </span>
         </div>
       </div>
 
       {payment.refundedAmount > 0 && (
         <p className="mt-2 text-xs text-ink-500">
-          Refunded {money(String(payment.refundedAmount), payment.currency)}
+          {t("refunded", { amount: money(String(payment.refundedAmount), payment.currency) })}
         </p>
       )}
 
@@ -231,7 +236,7 @@ function PaymentCard({ payment }: { payment: UserPaymentRecord }) {
           state={health === "working" ? "retrying" : "failed"}
           label={
             health === "cancelled"
-              ? "Canceled"
+              ? tStatus("stage.cancelled")
               : order?.stage === "onHold" && payment.fulfillmentState !== "retrying"
                 ? STAGE_STATUS.onHold.label
                 : undefined
@@ -259,10 +264,10 @@ function PaymentCard({ payment }: { payment: UserPaymentRecord }) {
           {canReorder && (
             <>
               <Button size="sm" variant="secondary" onClick={viewStatus}>
-                Order status
+                {t("orderStatus")}
               </Button>
               <Button size="sm" variant="ghost" loading={reordering} onClick={() => void reorder()}>
-                Order again
+                {t("orderAgain")}
               </Button>
             </>
           )}
@@ -317,6 +322,7 @@ function OrderCard({
   order: OrderRecord;
   productLabel: (sku: string) => string;
 }) {
+  const t = useCheckoutT("orders");
   const [openDetails, setOpenDetails] = useState(false);
   const stage = STAGE[order.stage] ?? STAGE.draft;
   const needsAttention = orderNeedsAttention(order.stage);
@@ -337,7 +343,7 @@ function OrderCard({
             {orderContents(order, productLabel)}
           </p>
           <p className="mt-0.5 text-xs text-ink-500">
-            {formatDate(order.createdAt)} · {order.copies} {order.copies === 1 ? "copy" : "copies"} ·{" "}
+            {t("copiesOn", { date: formatDate(order.createdAt, t), count: order.copies })} ·{" "}
             <span className="font-mono">{order.id}</span>
           </p>
         </div>
@@ -375,7 +381,7 @@ function OrderCard({
       {/* Ship-to + cost */}
       <div className="mt-3 grid grid-cols-2 gap-3 text-xs text-ink-600">
         <div>
-          <p className="font-medium text-ink-700">Ship to</p>
+          <p className="font-medium text-ink-700">{t("shipTo")}</p>
           <p className="mt-0.5 leading-relaxed">
             {order.recipient.name}
             <br />
@@ -388,7 +394,7 @@ function OrderCard({
         </div>
         {total > 0 && (
           <div className="text-right">
-            <p className="font-medium text-ink-700">Charged</p>
+            <p className="font-medium text-ink-700">{t("charged")}</p>
             <p className="mt-0.5 text-sm font-semibold text-ink-900">
               {money(String(total), currency)}
             </p>
@@ -415,7 +421,7 @@ function OrderCard({
               >
                 <Truck className="size-3.5 shrink-0" />
                 <span className="truncate">
-                  {[s.carrier, s.service].filter(Boolean).join(" ") || "Shipment"}
+                  {[s.carrier, s.service].filter(Boolean).join(" ") || t("shipment")}
                   {s.trackingNumber ? ` · ${s.trackingNumber}` : ""}
                 </span>
               </a>
@@ -431,7 +437,7 @@ function OrderCard({
             onClick={() => setOpenDetails((v) => !v)}
             className="flex w-full items-center justify-between text-xs font-medium text-ink-500 hover:text-ink-700"
           >
-            <span>Status history ({order.statusHistory.length})</span>
+            <span>{t("statusHistory", { count: order.statusHistory.length })}</span>
             <ChevronDown
               className={cn("size-4 transition-transform", openDetails && "rotate-180")}
             />
@@ -447,7 +453,7 @@ function OrderCard({
                       <StageDot stage={entry.stage} />
                       <div className="min-w-0">
                         <p className="font-medium text-ink-700">{s.label}</p>
-                        <p className="text-ink-400">{formatDate(entry.at)}</p>
+                        <p className="text-ink-400">{formatDate(entry.at, t)}</p>
                       </div>
                     </li>
                   );
@@ -472,6 +478,7 @@ function StageDot({ stage }: { stage: OrderStage }) {
 
 /** Toolbar trigger: opens the orders dialog. Shows a dot when any need attention. */
 export function OrdersButton() {
+  const t = useCheckoutT("orders");
   const [open, setOpen] = useState(false);
   const needsAttention = useOrdersStore((s) =>
     s.orders.some((o) => orderNeedsAttention(o.stage)),
@@ -492,7 +499,7 @@ export function OrdersButton() {
         }
         onClick={() => setOpen(true)}
       >
-        Orders
+        {t("tabOrders")}
       </Button>
       <OrdersDialog open={open} onClose={() => setOpen(false)} />
     </>

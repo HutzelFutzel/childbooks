@@ -4,13 +4,23 @@
  * Known long operations are named immediately. A decorative trace is not a
  * status. Priority follows what the reader is waiting on, not what started first.
  */
+import type { WaitAction } from "../config/latencyStats";
+
+/**
+ * A wait on text the studio can put a usual time to: the server actions behind
+ * it, one after another, and when it began if that was before the card showed.
+ */
+export interface TimedWait {
+  waits?: WaitAction[];
+  since?: number;
+}
 
 export type GuideActivity =
   | { id: "understanding" }
-  | { id: "readingStory" }
-  | { id: "writingStory" }
-  | { id: "revisingStory" }
-  | { id: "planningPages" }
+  | ({ id: "readingStory" } & TimedWait)
+  | ({ id: "writingStory" } & TimedWait)
+  | ({ id: "revisingStory" } & TimedWait)
+  | ({ id: "planningPages" } & TimedWait)
   | { id: "estimating" }
   | { id: "startingBook" }
   | { id: "preparingBook"; done: number; total: number }
@@ -22,6 +32,8 @@ export interface ActivityInput {
   extractionRunning?: boolean;
   analysisRunning?: boolean;
   planRunning?: boolean;
+  /** When the page plan being waited for was asked for. */
+  planSince?: number;
   storyRunning?: boolean;
   /** A change to the story is being prepared on the server. */
   revisionRunning?: boolean;
@@ -56,11 +68,15 @@ export function guideActivity(input: ActivityInput): GuideActivity | null {
     const portraits = input.portraits ?? { done: 0, total: 0 };
     return { id: "drawingPeople", done: portraits.done, total: portraits.total };
   }
-  if (input.storyRunning) return { id: "writingStory" };
+  if (input.storyRunning) return { id: "writingStory", waits: ["storyDraft"] };
   if (input.sending) return { id: "understanding" };
-  if (input.revisionRunning) return { id: "revisingStory" };
-  if (input.extractionRunning || input.analysisRunning) return { id: "readingStory" };
-  if (input.planRunning) return { id: "planningPages" };
+  if (input.revisionRunning) return { id: "revisingStory", waits: ["storyEdit"] };
+  // Names and ages are read first, then the whole story: the reader waits for both.
+  if (input.extractionRunning) return { id: "readingStory", waits: ["guideExtractCast", "storyAnalysis"] };
+  if (input.analysisRunning) return { id: "readingStory", waits: ["storyAnalysis"] };
+  if (input.planRunning) {
+    return { id: "planningPages", waits: ["screenplay"], ...(input.planSince ? { since: input.planSince } : {}) };
+  }
   if (input.estimating) return { id: "estimating" };
   if (input.waiting) return { id: input.waiting === "reading" ? "readingStory" : "planningPages" };
   return null;

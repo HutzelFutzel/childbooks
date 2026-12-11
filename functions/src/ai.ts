@@ -47,7 +47,12 @@ import {
   resolveTextAction,
   ServiceUnavailable,
 } from "./modelResolve";
-import { analyzeStory, generateAnchorDescription } from "../../books-frontend/src/core/pipeline/analysis";
+import {
+  analyzeStory,
+  finishAnalysis,
+  generateAnchorDescription,
+  readsFactsWithDraft,
+} from "../../books-frontend/src/core/pipeline/analysis";
 import {
   extractArtStyleFromImages,
   type ExtractArtStyleResult,
@@ -599,6 +604,9 @@ export function registerAiRoutes(app: Express): void {
         resolveStoryCraftFor(project.config.ageRangeId, prompts),
       );
       const startedAt = Date.now();
+      // The story is read as it is written, so the book needs no second call to
+      // find who is in it. Cast drawings still need their own look first.
+      const readFacts = readsFactsWithDraft(project.config) ? { previousAnchors: project.anchors } : undefined;
       const draft = async (signal: AbortSignal, onProgress?: (progress: StoryDraftProgress) => void) => {
         const { value, events, stats } = await withUsage(() =>
           generateStoryDraft({
@@ -609,6 +617,7 @@ export function registerAiRoutes(app: Express): void {
             prompts,
             signal,
             ...(onProgress ? { onProgress } : {}),
+            ...(readFacts ? { readFacts } : {}),
           }),
           model.params,
         );
@@ -624,7 +633,14 @@ export function registerAiRoutes(app: Express): void {
           startedAt,
           models: { text: model },
         });
-        return value;
+        const { facts, ...words } = value;
+        if (!facts) return words;
+        // Read against the facts the author gave, exactly as the separate reading is.
+        const read = finishAnalysis(facts, { config: project.config, previousAnchors: project.anchors });
+        return {
+          ...words,
+          analysis: { summary: read.summary, anchors: read.anchors, embeddings: read.embeddings, model: model.id },
+        };
       };
       if ((req.body as { stream?: unknown }).stream === true) {
         await streamStoryDraft(res, draft);

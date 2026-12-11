@@ -18,6 +18,7 @@ import { getCursor, pruneToRecent, type VersionTree } from "../versioning";
 import type { IllustrationImage, Project, RemovedPage, ScreenplayDoc, ScreenplaySpread } from "../types";
 import { withoutStyleAsides } from "./styleRequest";
 import { insertSpreadProject, removeSpreadProject, withSpreads } from "./pageEdits";
+import { withCastListing } from "./pageCast";
 import { storyBoxOf } from "./storyBox";
 import { canonWords, rewordParagraphs, wordsOfParagraphs } from "./pageWords";
 
@@ -112,7 +113,7 @@ export function setPageCast(project: Project, id: string, anchorIds: readonly st
   return patchSpread(project, id, (spread) => {
     const same = ids.length === spread.anchorIds.length && ids.every((anchorId, i) => spread.anchorIds[i] === anchorId);
     if (same) return spread;
-    return { ...spread, anchorIds: ids, anchorNames: ids.map((anchorId) => known.get(anchorId)!.name) };
+    return withCastListing(spread, ids, ids.map((anchorId) => known.get(anchorId)!.name));
   });
 }
 

@@ -24,11 +24,12 @@ import { renderSinglePrompt } from "../prompts/render";
 import { visualDescription } from "../book/anchorDescription";
 import { namesOf, restatesLook, withoutLookAsides } from "../book/pictureLook";
 import { withoutStyleAsides } from "../book/styleRequest";
-import type { Anchor, BookConfig, ScreenplaySpread } from "../types";
+import type { Anchor, BookConfig, PictureShot, ScreenplaySpread, SetView, ShotAngle, ShotSize } from "../types";
 import { layoutPromptFacts, type LayoutPlan } from "../book/layouts";
 import { describeSubjectInset } from "../book/subjectInset";
 import { relativeHeightsText } from "../book/anchorScale";
 import { beingPhrase } from "../book/anchorBeing";
+import { anchorNameKeys } from "../book/anchorRefs";
 import { withRetry, type RetryOptions } from "./retry";
 
 /**
@@ -89,6 +90,11 @@ export interface BuildIllustrationPromptInput {
    */
   removedAnchors?: Anchor[];
   /**
+   * The page's words name these, but its picture leaves them out (the page's
+   * `offstageIds`). No note that reaches the illustrator names them.
+   */
+  offstageAnchors?: Anchor[];
+  /**
    * Subjects whose design changed since this page was last generated, so an
    * edit should ALSO refresh them to their new reference (not just apply the
    * textual change). Names not already mentioned by the edit.
@@ -118,6 +124,8 @@ export interface BuildIllustrationPromptInput {
   hasStyleRef?: boolean;
   /** A relative-size chart was prepended to the references. */
   hasScaleChart?: boolean;
+  /** Places another page of the book is sent along for, as a reference for the place alone. */
+  placePageNames?: string[];
   /**
    * Whether the current page illustration is appended as the FINAL reference
    * image (used for edits, to preserve composition).
@@ -177,6 +185,10 @@ export interface BuildIllustrationPromptInput {
   calmRetry?: boolean;
   /** The screenplay's book-wide art direction (recurring motifs, palette, camera habits). */
   artDirection?: string;
+  /** How the book's side story always looks; drawn only where the page has a side step. */
+  sideLook?: string;
+  /** The page's places whose sheet has the fixed set views, so the page's `view` can name a cell. */
+  setViewPlaces?: Anchor[];
 }
 
 /** Enough of a page's words to tell what happens, not a second story in the prompt. */
@@ -187,6 +199,52 @@ function clip(text: string, max: number): string {
   return flat.length <= max ? flat : `${flat.slice(0, max).trimEnd()}…`;
 }
 
+/**
+ * `text` without the sentences (or `;`-separated clauses) that name any of
+ * `keys` as whole words. Text that names none of them comes back unchanged.
+ */
+export function withoutSentencesNaming(text: string, keys: readonly string[]): string {
+  const words = keys.map((key) => key.trim()).filter((key) => key.length >= 2);
+  if (words.length === 0 || !text) return text;
+  const escape = (key: string) => key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const names = new RegExp(`(^|[^\\p{L}\\p{N}])(${words.map(escape).join("|")})($|[^\\p{L}\\p{N}])`, "iu");
+  if (!names.test(text)) return text;
+  const parts = text.split(/(?<=[.!?;])\s+/u);
+  return parts.filter((part) => !names.test(part)).join(" ").trim();
+}
+
+const SHOT_SIZE_WORDS: Record<ShotSize, string> = {
+  wide: "a wide shot that takes in the whole place, the characters small within it",
+  medium: "a medium shot that shows the characters whole, with what they are doing",
+  close: "a close shot of a face or hands, where the feeling shows",
+  detail: "a detail shot: one small thing seen up close fills the picture",
+};
+const SHOT_ANGLE_WORDS: Record<ShotAngle, string> = {
+  eye: "from a small child's eye height",
+  low: "from low down, looking up, so what stands above feels big",
+  high: "from above, looking down",
+};
+
+const SET_VIEW_WORDS: Record<SetView, string> = {
+  main: "the whole place from its main view (the MAIN VIEW cell)",
+  left: "the left part of its main view, nearer (the CLOSER, LEFT cell)",
+  right: "the right part of its main view, nearer (the CLOSER, RIGHT cell)",
+  above: "the whole place from above (the FROM ABOVE cell)",
+};
+
+/** The layout at the end of a place's description ("Layout: …"), or "" when it has none. */
+export function placeLayoutText(description: string): string {
+  const at = description.search(/\blayout\s*:/i);
+  if (at < 0) return "";
+  return description.slice(at).replace(/^layout\s*:\s*/i, "").replace(/^from the main view,?\s*(left to right:?)?\s*/i, "").trim();
+}
+
+/** The camera the plan chose for a page, in words for the illustrator. */
+export function cameraLine(shot: PictureShot | undefined): string {
+  if (!shot || !(shot.size in SHOT_SIZE_WORDS) || !(shot.angle in SHOT_ANGLE_WORDS)) return "";
+  return `${SHOT_SIZE_WORDS[shot.size]}, ${SHOT_ANGLE_WORDS[shot.angle]}`;
+}
+
 export function buildIllustrationPrompt(input: BuildIllustrationPromptInput): string {
   const {
     spread,
@@ -194,12 +252,14 @@ export function buildIllustrationPrompt(input: BuildIllustrationPromptInput): st
     referencedAnchors,
     describedAnchors = [],
     removedAnchors = [],
+    offstageAnchors = [],
     refreshAnchors = [],
     addedAnchors = [],
     keptAnchors = [],
     embeddedPairs = [],
     hasStyleRef = false,
     hasScaleChart = false,
+    placePageNames = [],
     hasCompositionRef = false,
     maskMode = false,
     restyle = false,
@@ -218,6 +278,8 @@ export function buildIllustrationPrompt(input: BuildIllustrationPromptInput): st
     calmOvershoot = 0,
     calmRetry = false,
     artDirection,
+    sideLook,
+    setViewPlaces = [],
   } = input;
   const styleText = resolveArtStyleText(config.artStyle, prompts);
   // The look belongs to the book: a page can change what is drawn, never how. Whatever asks for
@@ -269,7 +331,12 @@ export function buildIllustrationPrompt(input: BuildIllustrationPromptInput): st
         calmOvershoot,
       })
     : null;
-  const pageNote = spread.layoutNote.trim();
+  // Notes written for the whole book or the page can still name someone this
+  // picture leaves out ("Cat's ginger fur returns on every page"); that sentence
+  // goes, or the illustrator draws them.
+  const offstageKeys = offstageAnchors.flatMap(anchorNameKeys);
+  const unnamed = (text: string) => withoutSentencesNaming(text, offstageKeys);
+  const pageNote = unnamed(spread.layoutNote.trim());
   // A preserved composition or a cutout has nothing to re-compose, and a
   // lettered cover places its own words.
   const subjectInsetActive =
@@ -313,6 +380,9 @@ export function buildIllustrationPrompt(input: BuildIllustrationPromptInput): st
     );
   }
   legendNames.push(...referencedAnchors.map((a) => a.name));
+  if (placePageNames.length > 0) {
+    legendNames.push(`another page of this book in ${placePageNames.join(" and ")} (match the place only, not its characters, poses or framing)`);
+  }
   if (hasCompositionRef) {
     legendNames.push(maskMode ? "the page being edited" : "the current page of this book");
   }
@@ -356,18 +426,31 @@ export function buildIllustrationPrompt(input: BuildIllustrationPromptInput): st
   // book's look. None of this applies to a cover, a masked edit or a drawing
   // that keeps its composition: those already have their picture.
   const freshPage = !isCover && !maskMode && !hasCompositionRef;
-  const pageWords = freshPage ? clip(spread.text ?? "", PAGE_WORDS_MAX) : "";
-  const artDirectionText = freshPage ? clip(artDirection ?? "", 400) : "";
+  // Someone the words name but the picture leaves out ("Is Cat in the basket?").
+  // The words would name them to the illustrator, who draws whoever it is told
+  // of, so such a page is drawn from its brief alone and nobody is named.
+  const offstage = !isCover && (spread.offstageIds ?? []).length > 0;
+  // Only a fresh page is staged anew; an edit keeps the camera of the picture it edits.
+  const camera = freshPage ? cameraLine(spread.shot) : "";
+  // Which side of the set the camera faces, only where the sheet draws that side.
+  const setViewNames = freshPage && spread.view ? setViewPlaces.map((a) => a.name).filter(Boolean) : [];
+  // The side story shows only on a fresh page that has a step of it, never on a cover.
+  const sideLookText = freshPage ? clip(unnamed(sideLook ?? "").trim(), 200) : "";
+  const sideStep = sideLookText ? clip(unnamed(spread.sideStep ?? ""), 200) : "";
+  const pageWords = freshPage && !offstage ? clip(spread.text ?? "", PAGE_WORDS_MAX) : "";
+  const artDirectionText = freshPage ? clip(unnamed(artDirection ?? ""), 400) : "";
   // A cutout has no place, light or weather of its own to keep consistent.
   const continuityNote =
-    freshPage && !transparentBackground ? clip(withoutStyleAsides(spread.continuity ?? ""), 200) : "";
+    freshPage && !transparentBackground ? clip(unnamed(withoutStyleAsides(spread.continuity ?? "")), 200) : "";
   const pageAnchors = [...referencedAnchors, ...keptAnchors, ...describedAnchors];
   // A character whose reference is on the page looks like it; a look the brief
   // spells out for them (a plan written before their portrait) only fights it.
   const drawnFromReference = [...referencedAnchors, ...keptAnchors].filter((a) => a.type === "character");
-  const illustrationBrief = withoutStyleAsides(
-    withoutLookAsides(spread.illustration.trim(), namesOf(drawnFromReference)),
-  );
+  const fullBrief = withoutStyleAsides(withoutLookAsides(spread.illustration.trim(), namesOf(drawnFromReference)));
+  // A brief should never name someone the page keeps out of its picture (the
+  // plan check sends such a plan back); if one still does, those sentences go,
+  // unless nothing would be left of it.
+  const illustrationBrief = unnamed(fullBrief) || fullBrief;
   const wardrobeList = freshPage
     ? (spread.wardrobe ?? [])
         .flatMap((entry) => {
@@ -380,6 +463,16 @@ export function buildIllustrationPrompt(input: BuildIllustrationPromptInput): st
         .join("; ")
     : "";
   const safetyVisual = isCover ? "" : audience.safetyList.trim();
+  // A clue before someone is found: only a part of them shows.
+  const hintList = isCover
+    ? ""
+    : (spread.hints ?? [])
+        .flatMap((h) => {
+          const who = pageAnchors.find((a) => a.id === h.anchorId);
+          const hint = withoutStyleAsides(h.hint.trim());
+          return who && hint ? [`${who.name}: ${hint}`] : [];
+        })
+        .join("; ");
 
   const prompt = renderSinglePrompt(resolvePromptsConfig(prompts), "pageIllustration/default", {
     vars: {
@@ -394,6 +487,13 @@ export function buildIllustrationPrompt(input: BuildIllustrationPromptInput): st
       castNames: castNames.join(", "),
       removedList: removedAnchors.map((a) => a.name).join(", "),
       layoutNote: pageNote,
+      cameraLine: camera,
+      setViewPlaces: setViewNames.join(" and "),
+      setViewWords: spread.view ? SET_VIEW_WORDS[spread.view] : "",
+      setLayout: clip(setViewPlaces.map((a) => placeLayoutText(a.description)).filter(Boolean).join(" "), 600),
+      placePageNames: placePageNames.join(" and "),
+      sideLook: sideLookText,
+      sideStep,
       calmRegions: facts?.calmRegions ?? "",
       focalRegion: facts?.focalRegion ?? "",
       regionTreatment: facts?.treatmentInstruction ?? "",
@@ -412,6 +512,7 @@ export function buildIllustrationPrompt(input: BuildIllustrationPromptInput): st
       artDirection: artDirectionText,
       continuityNote,
       wardrobeList,
+      hintList,
       safetyVisual,
     },
     flags: {
@@ -431,10 +532,17 @@ export function buildIllustrationPrompt(input: BuildIllustrationPromptInput): st
       hasArtDirection: Boolean(artDirectionText),
       hasContinuity: Boolean(continuityNote),
       hasWardrobe: Boolean(wardrobeList),
+      hasHints: Boolean(hintList),
+      hasOffstage: offstage,
       hasSafetyVisual: Boolean(safetyVisual),
       // When baking cover text, suppress the "leave clean negative space" +
       // "no text" clauses and instead instruct the model to render typography.
       hasLayoutNote: Boolean(pageNote) && !bakeTextActive,
+      hasCamera: Boolean(camera),
+      hasSetView: setViewNames.length > 0,
+      hasSetLayout: setViewNames.length > 0 && setViewPlaces.some((a) => placeLayoutText(a.description)),
+      hasPlacePage: placePageNames.length > 0,
+      hasSideStep: Boolean(sideStep),
       layoutGeneric: !facts && !pageNote && !bakeTextActive,
       // Keep a calm band for overlay text (full-bleed art), or compose the art
       // to fill its own frame (inset art) — never both. Bleed/trim copy is

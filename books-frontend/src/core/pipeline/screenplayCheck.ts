@@ -15,12 +15,17 @@ import type { Anchor, CoverSpec, ScreenplayDoc, ScreenplaySpread } from "../type
 import { anchorNameKeys, normalizeAnchorName } from "../book/anchorRefs";
 import { paginate } from "./pagination";
 import { inspectPageSentences, inspectScreenplayDensity } from "./screenplayFit";
-import { describeCut, inspectCuts, type Tie } from "./screenplayCuts";
+import { describeCut, inspectCuts, revealsFacingSetups, type Tie, type Turn } from "./screenplayCuts";
 import { firstTextMismatch } from "./screenplayText";
 
 export type ScreenplayProblemCode =
   | "text-mismatch"
   | "verse-split"
+  | "reveal-facing"
+  | "clue-facing"
+  | "side-story-thin"
+  | "shot-run"
+  | "adds-missing"
   | "name-unknown"
   | "name-ambiguous"
   | "too-many-figures"
@@ -28,7 +33,8 @@ export type ScreenplayProblemCode =
   | "empty-text"
   | "over-density"
   | "spread-misplaced"
-  | "wordless-misuse";
+  | "wordless-misuse"
+  | "offstage-named";
 
 export interface ScreenplayProblem {
   code: ScreenplayProblemCode;
@@ -110,6 +116,10 @@ function withAnchors<T extends { anchorIds: string[]; anchorNames?: string[] }>(
  * Puts everyone the page names on the page. A person the words or the picture
  * brief name is drawn from their reference sheet, never from a guess; and the
  * book's heroes appear on the front cover. A person the model listed stays.
+ *
+ * Except someone the plan keeps off the picture: words that ask where Cat is,
+ * or say it is not there, name Cat without showing it. Drawing them anyway puts
+ * the cat in the basket the next page says only holds yarn.
  */
 export function completeScreenplayCast(
   doc: ScreenplayDoc,
@@ -119,7 +129,11 @@ export function completeScreenplayCast(
   const spreads = doc.spreads.map((spread) =>
     spread.placeholder
       ? spread
-      : withAnchors(spread, anchors, anchorsNamedOnPage(`${spread.text}\n${spread.illustration}`, anchors)),
+      : withAnchors(
+          spread,
+          anchors,
+          anchorsNamedOnPage(`${spread.text}\n${spread.illustration}`, anchors).filter((a) => !spread.offstageIds?.includes(a.id)),
+        ),
   );
   let frontCover: CoverSpec | undefined = doc.frontCover;
   if (frontCover) {
@@ -156,6 +170,8 @@ export interface ScreenplayCheckInput {
   wordlessAllowed: number;
   /** Lines that belong together which only a reader hears (rhymes, refrains); the text's own structure is always read. */
   ties?: readonly Tie[];
+  /** Setups and the reveals that answer them: a page turn belongs between each pair. */
+  turns?: readonly Turn[];
   /** The book's language, for reading sentences. */
   locale?: string;
 }
@@ -171,6 +187,15 @@ export interface ScreenplayCheck {
 const WEIGHT: Record<ScreenplayProblemCode, number> = {
   "text-mismatch": 100,
   "verse-split": 20,
+  // Below a cut stanza: a reveal is never bought with a broken rhyme.
+  "reveal-facing": 8,
+  // Craft, not correctness: they rank one plan above another but never send a
+  // plan back, so a repair can never cost the words for the sake of a camera.
+  "shot-run": 1,
+  "side-story-thin": 1,
+  // The clue spoils the find it faces: a picture-only fix, so it is sent back.
+  "clue-facing": 5,
+  "adds-missing": 1,
   "empty-text": 10,
   "name-unknown": 3,
   "name-ambiguous": 3,
@@ -179,6 +204,8 @@ const WEIGHT: Record<ScreenplayProblemCode, number> = {
   "over-density": 2,
   "spread-misplaced": 4,
   "wordless-misuse": 4,
+  // The image model draws whoever its brief names, so this is the cat in the basket again.
+  "offstage-named": 6,
 };
 
 const label = (page: number | "front" | "back" | undefined): string =>
@@ -210,6 +237,19 @@ export function inspectScreenplay(input: ScreenplayCheckInput): ScreenplayCheck 
       for (const cut of cuts?.excess ?? []) {
         add({ code: "verse-split", page: cut.page, repair: true, message: describeCut(cut) });
       }
+      // A reveal waits behind a page turn: the reader sees it only after turning.
+      // Page 1 is a right-hand page, so the pages a reader sees at once are 2–3, 4–5, …
+      const printed = paginate(doc).pageMap;
+      const openingOf = (index: number) => Math.floor((printed.get(spreads[index]!.id)?.[0] ?? index + 1) / 2);
+      for (const facing of revealsFacingSetups(story, pageTexts, input.turns ?? [], openingOf, input.locale)) {
+        const same = facing.setupPage === facing.revealPage;
+        add({
+          code: "reveal-facing",
+          page: facing.revealPage + 1,
+          repair: true,
+          message: `${label(facing.setupPage + 1)} sets up "…${facing.setup}" and "${facing.reveal}…" answers it ${same ? "on the same page" : `on ${label(facing.revealPage + 1)}, which faces it`}, so the reader sees the answer before turning the page. End a right-hand page with the setup and begin the next left-hand page with the answer; keep every word.`,
+        });
+      }
     }
   }
 
@@ -229,6 +269,64 @@ export function inspectScreenplay(input: ScreenplayCheckInput): ScreenplayCheck 
       });
     }
   });
+
+  // 2b. The pictures are a sequence: no three pages in a row with the same camera,
+  // and every picture shows something its words leave out.
+  const pictured = spreads.map((s, i) => ({ s, page: i + 1 })).filter(({ s }) => !s.placeholder);
+  pictured.forEach(({ s, page }, k) => {
+    const a = pictured[k - 1]?.s.shot;
+    const b = pictured[k - 2]?.s.shot;
+    if (s.shot && a && b && s.shot.size === a.size && a.size === b.size) {
+      add({
+        code: "shot-run",
+        page,
+        repair: false,
+        message: `${label(page)} is the third page in a row seen as a ${s.shot.size} shot. Change its camera to suit what the page is about.`,
+      });
+    }
+  });
+  if (pictured.some(({ s }) => s.shot)) {
+    const missing = pictured.filter(({ s }) => !s.blankCanvas && !(s.adds ?? "").trim());
+    for (const { page } of missing) {
+      add({ code: "adds-missing", page, repair: false, message: `${label(page)}'s picture adds nothing to its words: say what it shows that they leave out.` });
+    }
+  }
+
+  // 2c. A clue (someone shown only in part) waits behind a page turn from its find:
+  // the reader sees a tail, turns the page, and there is Cat.
+  {
+    const printed = paginate(doc).pageMap;
+    const openingAt = (index: number) => Math.floor((printed.get(spreads[index]!.id)?.[0] ?? index + 1) / 2);
+    spreads.forEach((spread, i) => {
+      for (const hint of spread.hints ?? []) {
+        const found = spreads.findIndex(
+          (later, k) => k > i && later.anchorIds.includes(hint.anchorId) && !(later.hints ?? []).some((h) => h.anchorId === hint.anchorId),
+        );
+        if (found < 0 || openingAt(found) > openingAt(i)) continue;
+        const name = anchors.find((a) => a.id === hint.anchorId)?.name ?? "they";
+        add({
+          code: "clue-facing",
+          page: i + 1,
+          repair: true,
+          message: `${label(i + 1)} shows only a clue of ${name}, but ${label(found + 1)}, where ${name} is found, faces it, so the find shows before the page turn. Give the clue to the right-hand page just before the turn that leads to the find (or drop it), and change nothing else.`,
+        });
+      }
+    });
+  }
+
+  // 2d. A book long enough for one carries a side story on several pages.
+  if (pictured.some(({ s }) => s.shot) && pictured.length >= 8) {
+    const steps = pictured.filter(({ s }) => (s.sideStep ?? "").trim()).length;
+    if (!doc.sideStory || steps < 3) {
+      add({
+        code: "side-story-thin",
+        repair: false,
+        message: doc.sideStory
+          ? `The side story shows on only ${steps} page${steps === 1 ? "" : "s"}: let it come back on most pages.`
+          : "The pictures have no side story of their own.",
+      });
+    }
+  }
 
   // 3. A wordless page is rare, deliberate and never the opening or two in a row.
   const wordless = spreads.map((s) => Boolean(s.wordless));
@@ -268,6 +366,21 @@ export function inspectScreenplay(input: ScreenplayCheckInput): ScreenplayCheck 
           : `${label(issue.page)} lists "${issue.name}", which matches more than one anchor. Use the exact name of one of: ${valid}.`,
     });
   }
+
+  // 4b. Someone kept off the picture is not named in its brief: the brief is what the illustrator draws.
+  spreads.forEach((spread, i) => {
+    if (spread.placeholder || !spread.offstageIds?.length) return;
+    const offstage = new Set(spread.offstageIds);
+    const named = anchorsNamedOnPage(spread.illustration, anchors).filter((a) => offstage.has(a.id));
+    if (named.length === 0) return;
+    const who = named.map((a) => a.name).join(" and ");
+    add({
+      code: "offstage-named",
+      page: i + 1,
+      repair: true,
+      message: `${label(i + 1)} keeps ${who} out of the picture, but its picture brief names them. Describe only what is seen (the place being searched, the people looking) and never write ${who}'s name in that brief.`,
+    });
+  });
 
   // 5. Age band: how many figures share a picture, and how much a page holds.
   if (profile) {

@@ -126,6 +126,7 @@ import {
   derivedArtStyle,
   hasSourceArt,
 } from "../../books-frontend/src/core/book/sourceArt";
+import { planLeadPages, type LeadPage } from "../../books-frontend/src/core/book/leadPages";
 import { spreadsById } from "../../books-frontend/src/core/book/units";
 import { interiorUnitIds } from "../../books-frontend/src/core/book/pageRefs";
 import { orderTasksForDispatch } from "../../books-frontend/src/core/jobs/dispatchOrder";
@@ -142,7 +143,12 @@ import {
   renderAnchor,
   type AnchorRender,
 } from "../../books-frontend/src/core/pipeline/anchorRun";
-import { InPlaceEditError, renderIllustration } from "../../books-frontend/src/core/pipeline/illustrationRun";
+import {
+  applyIllustrationRender,
+  InPlaceEditError,
+  renderIllustration,
+  type IllustrationRender,
+} from "../../books-frontend/src/core/pipeline/illustrationRun";
 import { signalUntil } from "../../books-frontend/src/core/pipeline/illustrationRun";
 import { generateScreenplay } from "../../books-frontend/src/core/pipeline/screenplay";
 import {
@@ -606,15 +612,55 @@ function dispatchOrderOf(job: AnyJob, ids: string[], dependsMap?: Map<string, st
 // ---------------------------------------------------------------------------
 
 /**
- * Compute each task's dependency ids. Pages/covers have none (fully parallel);
+ * The page each page of this job takes its place from (`core/book/leadPages`):
+ * one drawn in this job, or one that already stands. Only pages drawn from
+ * scratch have one; a page that is changed keeps its own picture.
+ */
+function leadPagesOf(job: AnyJob): Map<string, LeadPage> {
+  if (job.kind !== "refresh" && job.kind !== "book") return new Map();
+  try {
+    const fresh: string[] = [];
+    const sheets = new Set<string>();
+    for (const t of job.tasks ?? []) {
+      if (taskKindOf(job, t) === "anchors") sheets.add(t.id);
+      else {
+        const o = (t as RefreshTask).options;
+        if (!o?.edit?.trim() && !o?.useReference && !o?.restyle && !o?.region) fresh.push(t.id);
+      }
+    }
+    return planLeadPages(job.project, fresh, sheets);
+  } catch (err) {
+    logger.warn("[fan] lead pages failed; drawing without them", { err: String(err) });
+    return new Map();
+  }
+}
+
+/** A dependency the task can do without: a lead page that fails never fails the pages after it. */
+const isSoftDep = (t: Pick<TaskDoc, "options">, id: string): boolean => t.options?.placeFrom === id;
+
+/** Whether a dependency no longer holds the task back. */
+const depSettled = (t: Pick<TaskDoc, "options">, id: string, status: JobStatus | undefined): boolean =>
+  status === "done" || (status === "error" && isSoftDep(t, id));
+
+/**
+ * Compute each task's dependency ids. Covers have none, and pages only their
+ * sheets and the lead page of their place;
  * an anchor depends on the contained anchors that are also part of THIS job, so
  * a child (e.g. a bed) renders before the anchor that embeds it (the room).
  */
 function buildDependsOn(job: AnyJob): Map<string, string[]> {
   const out = new Map<string, string[]>();
   const specs = job.tasks ?? [];
-  if (job.kind !== "anchors" && job.kind !== "book") {
+  if (job.kind !== "anchors" && job.kind !== "book" && job.kind !== "refresh") {
     for (const t of specs) out.set(t.id, []);
+    return out;
+  }
+  const leads = leadPagesOf(job);
+  if (job.kind === "refresh") {
+    for (const t of specs) {
+      const lead = leads.get(t.id);
+      out.set(t.id, lead?.waits ? [lead.leadId] : []);
+    }
     return out;
   }
   const anchors = job.project.anchors ?? [];
@@ -630,6 +676,9 @@ function buildDependsOn(job: AnyJob): Map<string, string[]> {
       const deps = spread
         ? effectiveAnchorIds(anchors, spread).filter((id) => inJob.has(id))
         : [];
+      // ...and for the page its place is taken from.
+      const lead = leads.get(t.id);
+      if (lead?.waits) deps.push(lead.leadId);
       out.set(t.id, Array.from(new Set(deps)));
       continue;
     }
@@ -858,6 +907,7 @@ async function expandJob(ref: DocumentReference, uid: string, job: AnyJob): Prom
   const frozen = tier ? { generationTuning: await getGenerationTuningConfig() } : undefined;
 
   const dependsMap = buildDependsOn(job);
+  const leads = leadPagesOf(job);
   const lane = laneFor(job.kind, specs.length);
   const col = tasksCol(uid, ref.id);
   const now = Date.now();
@@ -872,6 +922,9 @@ async function expandJob(ref: DocumentReference, uid: string, job: AnyJob): Prom
       status: "pending",
       dependsOn: dependsMap.get(spec.id) ?? [],
       ...taskPayload(taskKindOf(job, spec), spec),
+      ...(leads.has(spec.id)
+        ? { options: { ...((spec as RefreshTask).options ?? {}), placeFrom: leads.get(spec.id)!.leadId } }
+        : {}),
       ...(taskQuoteKeys.has(spec.id) ? { quoteKey: taskQuoteKeys.get(spec.id) } : {}),
       reconciliationVersion: 1,
       updatedAt: now,
@@ -1252,7 +1305,7 @@ async function retryFailedTasks(ref: DocumentReference, uid: string, route: Queu
   // A task whose dependency is gone, and is not itself being retried, can
   // never become ready. Leave it failed so the wave doesn't sit pending.
   const canRetry = worthRetrying.filter((t) =>
-    t.dependsOn.every((id) => statusById.get(id) === "done" || retrying.has(id)),
+    t.dependsOn.every((id) => depSettled(t, id, statusById.get(id)) || retrying.has(id)),
   );
   if (canRetry.length === 0) {
     await forceFinalize(ref, uid);
@@ -1287,7 +1340,7 @@ async function retryFailedTasks(ref: DocumentReference, uid: string, route: Queu
   logger.info("[fan] recovery pass for failed tasks", { jobId: ref.id, count: canRetry.length });
 
   const ready = canRetry
-    .filter((t) => t.dependsOn.every((id) => !retrying.has(id) && statusById.get(id) === "done"))
+    .filter((t) => t.dependsOn.every((id) => !retrying.has(id) && depSettled(t, id, statusById.get(id))))
     .map((t) => t.id);
   await enqueueTasks(uid, ref.id, ready, route);
 }
@@ -1303,7 +1356,15 @@ async function skipDependents(
   failedId: string,
 ): Promise<void> {
   const q = await tasksCol(uid, ref.id).where("dependsOn", "array-contains", failedId).get();
+  const freed: string[] = [];
   for (const d of q.docs) {
+    const waiting = d.data() as TaskDoc;
+    if (isSoftDep(waiting, failedId)) {
+      const deps = await readDeps(uid, ref.id, waiting.dependsOn);
+      const ready = waiting.dependsOn.every((id) => depSettled(waiting, id, deps.find((x) => x.id === id)?.status));
+      if (waiting.status === "pending" && ready) freed.push(waiting.id);
+      continue;
+    }
     const skipped = await db().runTransaction(async (tx) => {
       const snap = await tx.get(d.ref);
       const t = snap.data() as TaskDoc | undefined;
@@ -1318,6 +1379,15 @@ async function skipDependents(
     if (!skipped) continue;
     await skipDependents(ref, uid, d.id);
     await finalizeIfComplete(ref, "fail");
+  }
+  if (freed.length > 0) {
+    // Best-effort: the reaper sends them too, only later.
+    const job = (await ref.get().catch(() => null))?.data() as AnyJob | undefined;
+    if (job) {
+      await enqueueTasks(uid, ref.id, freed, job).catch((err) =>
+        logger.warn("[fan] could not send the pages behind a failed lead", { jobId: ref.id, err: String(err) }),
+      );
+    }
   }
 }
 
@@ -1339,7 +1409,7 @@ async function enqueueReadyDependents(
   const ready: string[] = [];
   for (const c of candidates) {
     const deps = await readDeps(uid, jobId, c.dependsOn);
-    const allDone = c.dependsOn.every((id) => deps.find((d) => d.id === id)?.status === "done");
+    const allDone = c.dependsOn.every((id) => depSettled(c, id, deps.find((d) => d.id === id)?.status));
     if (allDone) ready.push(c.id);
   }
   // A finished sheet frees every page drawn from it at once: book order among them too.
@@ -1767,6 +1837,11 @@ async function hydrateAnchorDeps(
   const byId = new Map((project.anchors ?? []).map((a) => [a.id, a]));
   for (const d of deps) {
     if (d.status !== "done" || !d.result) continue;
+    if (isSoftDep(task, d.id)) {
+      const pages = (project.illustrations ??= {});
+      pages[d.id] = applyIllustrationRender(pages[d.id], d.result as IllustrationRender);
+      continue;
+    }
     const anchor = byId.get(d.id);
     if (anchor) anchor.versions = applyAnchorRender(anchor.versions, d.result as AnchorRender);
   }
@@ -1786,8 +1861,6 @@ async function renderTask(
   if (job.kind === "book") {
     const kind = taskKindOf(job, task);
     const project = structuredClone(job.project);
-    // Sheets drawn earlier in this job aren't in the snapshot yet.
-    if (kind === "refresh") await hydrateAnchorDeps(uid, jobId, task, project);
     const view = { ...job, kind, project } as PipelineRefreshJob | AnchorsJob;
     return renderTask(uid, jobId, view as AnyJob, task, tier, signal, deadlineAt);
   }
@@ -1825,6 +1898,7 @@ async function renderTask(
       source: "worker",
       settleKey: taskSettleKey(jobId, task.id),
       startedAt,
+      ...(typeof job.createdAt === "number" ? { waitStartedAt: job.createdAt } : {}),
       models: { text: model },
     });
     return {
@@ -2167,6 +2241,8 @@ async function renderTask(
   const project = (job as PipelineRefreshJob | AnchorsJob).project;
   const projectId = job.projectId ?? project?.id;
   if (job.kind === "refresh") {
+    // Sheets and lead pages drawn earlier in this job aren't in the snapshot yet.
+    await hydrateAnchorDeps(uid, task.jobId, task, project);
     const spread = spreadsById(project).get(task.id);
     if (!spread) throw new Error("Spread not found in the project snapshot.");
     const action = illustrationActionFor(task.id);
@@ -2597,7 +2673,7 @@ async function runClaimedTask(run: ClaimedRun): Promise<void> {
   // dep's completion (or the reaper) re-queue us when truly ready.
   if (task.dependsOn && task.dependsOn.length > 0) {
     const deps = await readDeps(uid, jobId, task.dependsOn);
-    if (deps.some((d) => d.status === "error")) {
+    if (deps.some((d) => d.status === "error" && !isSoftDep(task, d.id))) {
       const marked = await markTaskError(
         taskRef,
         claimToken,
@@ -2610,7 +2686,7 @@ async function runClaimedTask(run: ClaimedRun): Promise<void> {
       }
       return;
     }
-    const allDone = task.dependsOn.every((id) => deps.find((d) => d.id === id)?.status === "done");
+    const allDone = task.dependsOn.every((id) => depSettled(task, id, deps.find((d) => d.id === id)?.status));
     if (!allDone) {
       // A premature dispatch is not an attempt: give the claim back whole.
       await releaseTask(taskRef, claimToken);
@@ -3093,7 +3169,7 @@ async function resumeJob(ref: DocumentReference, uid: string, job: AnyJob): Prom
 
   const statusById = new Map(all.map((t) => [t.id, t.status]));
   const ready = nonTerminal.filter((t) => {
-    if (!t.dependsOn.every((id) => statusById.get(id) === "done")) return false;
+    if (!t.dependsOn.every((id) => depSettled(t, id, statusById.get(id)))) return false;
     // A worker that stopped heartbeating, or a queue message that was lost.
     if (t.status === "running") return !t.claimedUntil || t.claimedUntil < now;
     // Counted from the last re-send too: re-enqueueing does not touch `updatedAt`,
@@ -3127,7 +3203,7 @@ async function resumeJob(ref: DocumentReference, uid: string, job: AnyJob): Prom
   const blocked = nonTerminal.filter((t) =>
     t.dependsOn.some((id) => {
       const status = statusById.get(id);
-      return status === "error" || status === undefined;
+      return (status === "error" && !isSoftDep(t, id)) || status === undefined;
     }),
   );
   if (blocked.length === nonTerminal.length && blocked.length > 0) {

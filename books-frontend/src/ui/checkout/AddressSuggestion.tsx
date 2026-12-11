@@ -17,6 +17,7 @@ import { CircleCheck, MapPin, TriangleAlert } from "lucide-react";
 import { subdivisionsFor } from "../../core/config/subdivisions";
 import type { AddressValidation, AddressWarning, SuggestedAddress } from "../../core/fulfillment/types";
 import { Button } from "../components/Button";
+import { checkoutT, useCheckoutT, type CheckoutKey, type CheckoutT } from "../i18n/checkoutT";
 
 /** The form's current address, in the shape the comparison needs. */
 export interface EnteredAddress {
@@ -86,27 +87,26 @@ export function suggestionKey(validation: AddressValidation | null): string {
   return JSON.stringify(validation.suggested);
 }
 
-const FIELD_LABELS: Record<string, string> = {
-  street1: "Street",
-  street2: "Apartment or unit",
-  city: "City",
-  state_code: "State or region",
-  postcode: "Postal code",
-  country_code: "Country",
-};
+/** The carrier's field codes we can name (`checkout.address.field.*` / `check.*`). */
+const FIELDS = new Set(["street1", "street2", "city", "state_code", "postcode", "country_code"]);
 
 /**
  * A carrier remark in the customer's words. They arrive as
  * "street1: Holstenstr. 40 -> Holstenstraße 40" — field codes and arrows meant
  * for an operator. Anything we can't read is summarised rather than shown raw.
  */
-export function friendlyAddressWarnings(warnings: AddressWarning[], mode: "changed" | "invalid"): string[] {
+export function friendlyAddressWarnings(
+  warnings: AddressWarning[],
+  mode: "changed" | "invalid",
+  t: CheckoutT<"address"> = checkoutT("address"),
+): string[] {
   const lines = warnings.map((w) => {
-    const label = w.field ? FIELD_LABELS[w.field.toLowerCase()] : undefined;
-    if (!label) return mode === "invalid" ? "Part of this address couldn't be matched." : "Part of this address was reformatted.";
-    if (mode === "invalid") return `Check the ${label.toLowerCase()}.`;
+    const field = w.field?.toLowerCase();
+    if (!field || !FIELDS.has(field)) return mode === "invalid" ? t("warnUnmatched") : t("warnReformatted");
+    if (mode === "invalid") return t(`check.${field}` as CheckoutKey<"address">);
+    const label = t(`field.${field}` as CheckoutKey<"address">);
     const to = w.message.includes("->") ? w.message.slice(w.message.lastIndexOf("->") + 2).trim() : "";
-    return to ? `${label} will be printed as “${to}”.` : `${label} was reformatted.`;
+    return to ? t("printedAs", { field: label, to }) : t("fieldReformatted", { field: label });
   });
   return [...new Set(lines)];
 }
@@ -124,6 +124,7 @@ export function AddressSuggestion({
   onUseSuggested: (next: EnteredAddress) => void;
   onKeepEntered: () => void;
 }) {
+  const t = useCheckoutT("address");
   const { suggested, warnings } = validation;
 
   // The provider can't validate this address at all, which means it will refuse
@@ -134,15 +135,12 @@ export function AddressSuggestion({
       <div className="rounded-xl border border-danger-300 bg-danger-50 px-3.5 py-3">
         <p className="flex items-center gap-1.5 text-sm font-semibold text-danger-900">
           <TriangleAlert className="size-4 shrink-0" />
-          We couldn&apos;t verify this address
+          {t("unverifiedTitle")}
         </p>
-        <p className="mt-0.5 text-xs leading-relaxed text-danger-800">
-          Our print partner won&apos;t accept an address it can&apos;t confirm, so please double-check
-          the street, city and postal code before paying.
-        </p>
+        <p className="mt-0.5 text-xs leading-relaxed text-danger-800">{t("unverifiedBody")}</p>
         {warnings.length > 0 && (
           <ul className="mt-1.5 space-y-0.5 pl-5 text-xs text-danger-800">
-            {friendlyAddressWarnings(warnings, "invalid").map((line) => (
+            {friendlyAddressWarnings(warnings, "invalid", t).map((line) => (
               <li key={line} className="list-disc">
                 {line}
               </li>
@@ -160,10 +158,10 @@ export function AddressSuggestion({
     return (
       <div className="rounded-xl border border-ink-200 bg-ink-50 px-3.5 py-3 text-xs text-ink-600">
         <p className="flex items-center gap-1.5 font-medium text-ink-700">
-          <MapPin className="size-3.5" /> The carrier adjusted your address slightly
+          <MapPin className="size-3.5" /> {t("adjustedSlightly")}
         </p>
         <ul className="mt-1 space-y-0.5 pl-5">
-          {friendlyAddressWarnings(warnings, "changed").map((line) => (
+          {friendlyAddressWarnings(warnings, "changed", t).map((line) => (
             <li key={line} className="list-disc">
               {line}
             </li>
@@ -182,7 +180,7 @@ export function AddressSuggestion({
       <div className="rounded-2xl border border-ink-200 bg-white px-3.5 py-3">
         <p className="flex items-center gap-1.5 text-sm font-semibold text-ink-800">
           <CircleCheck className="size-4 shrink-0 text-success-600" />
-          Shipping address confirmed
+          {t("confirmedTitle")}
         </p>
         <div className="mt-1.5 text-xs leading-relaxed text-ink-600">
           <AddressLines current={entered} compareTo={entered} />
@@ -193,7 +191,7 @@ export function AddressSuggestion({
             onClick={() => onUseSuggested(corrected)}
             className="mt-2 text-xs font-medium text-ink-500 underline decoration-ink-300 underline-offset-2 transition hover:text-ink-700"
           >
-            Use the carrier&apos;s version instead
+            {t("useCarrierInstead")}
           </button>
         )}
       </div>
@@ -201,21 +199,18 @@ export function AddressSuggestion({
   }
 
   return (
-    <div role="group" aria-label="Confirm your shipping address" className="rounded-2xl border border-accent-300 bg-accent-50 px-4 py-3.5">
+    <div role="group" aria-label={t("confirmGroup")} className="rounded-2xl border border-accent-300 bg-accent-50 px-4 py-3.5">
       <p className="flex items-center gap-1.5 text-sm font-semibold text-accent-900">
         <MapPin className="size-4 shrink-0" />
-        Is this the right address?
+        {t("checkTitle")}
       </p>
-      <p className="mt-0.5 text-xs leading-relaxed text-accent-800">
-        The delivery carrier would write it slightly differently. We recommend their version — it&apos;s
-        the one their system can deliver to.
-      </p>
+      <p className="mt-0.5 text-xs leading-relaxed text-accent-800">{t("checkBody")}</p>
 
       <div className="mt-3 rounded-xl border border-success-200 bg-white px-3.5 py-2.5">
         <p className="mb-1 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-ink-400">
-          Recommended
+          {t("recommended")}
           <span className="rounded-full bg-success-100 px-1.5 py-px text-xs font-medium normal-case tracking-normal text-success-700">
-            Changes highlighted
+            {t("changesHighlighted")}
           </span>
         </p>
         <div className="text-sm leading-relaxed text-ink-800">
@@ -224,19 +219,19 @@ export function AddressSuggestion({
       </div>
 
       <p className="mt-2 text-xs leading-relaxed text-accent-800/90">
-        <span className="font-medium">You typed:</span> {formatLines(entered).join(" · ")}
+        <span className="font-medium">{t("youEntered")}</span> {formatLines(entered).join(" · ")}
       </p>
 
       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
         <Button size="sm" onClick={() => onUseSuggested(corrected)}>
-          Use this address
+          {t("useSuggested")}
         </Button>
         <button
           type="button"
           onClick={onKeepEntered}
           className="text-xs font-medium text-accent-900 underline decoration-accent-400 underline-offset-2 transition hover:text-accent-900"
         >
-          Keep what I typed
+          {t("keepMine")}
         </button>
       </div>
     </div>

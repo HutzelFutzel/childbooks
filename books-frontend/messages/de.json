@@ -64,13 +64,41 @@
       "unverifiedBody": "Unsere Druckerei nimmt keine Adresse an, die sie nicht bestätigen kann. Bitte prüfe Straße, Ort und Postleitzahl noch einmal, bevor du bezahlst.",
       "adjustedSlightly": "Der Versanddienst hat deine Adresse leicht angepasst",
       "confirmedTitle": "Lieferadresse bestätigt",
-      "checkTitle": "Prüfe deine Lieferadresse",
-      "checkBody": "Der Versanddienst schlägt eine leicht abweichende Version vor. Seine Variante ist der sicherste Weg, damit dein Buch ankommt.",
-      "youEntered": "Deine Eingabe",
+      "checkTitle": "Ist das die richtige Adresse?",
+      "checkBody": "Der Versanddienst würde sie etwas anders schreiben. Wir empfehlen seine Version – an die kann sein System auch zustellen.",
+      "youEntered": "Deine Eingabe:",
       "carrierSuggests": "Vorschlag des Versanddienstes",
       "recommended": "Empfohlen",
-      "useSuggested": "Vorgeschlagene Adresse übernehmen",
-      "keepMine": "Meine Eingabe behalten"
+      "useSuggested": "Diese Adresse verwenden",
+      "keepMine": "Meine Eingabe behalten",
+      "changesHighlighted": "Änderungen markiert",
+      "useCarrierInstead": "Doch die Version des Versanddienstes verwenden",
+      "confirmGroup": "Bestätige deine Lieferadresse",
+      "field": {
+        "street1": "Straße",
+        "street2": "Wohnung oder Adresszusatz",
+        "city": "Ort",
+        "state_code": "Bundesland oder Region",
+        "postcode": "Postleitzahl",
+        "country_code": "Land"
+      },
+      "check": {
+        "street1": "Prüfe die Straße.",
+        "street2": "Prüfe den Adresszusatz.",
+        "city": "Prüfe den Ort.",
+        "state_code": "Prüfe Bundesland oder Region.",
+        "postcode": "Prüfe die Postleitzahl.",
+        "country_code": "Prüfe das Land."
+      },
+      "warnUnmatched": "Ein Teil dieser Adresse ließ sich nicht zuordnen.",
+      "warnReformatted": "Ein Teil dieser Adresse wurde umformatiert.",
+      "printedAs": "{field} wird als „{to}“ gedruckt.",
+      "fieldReformatted": "{field} wurde umformatiert.",
+      "keptOwn": "Du hast diese Adresse so behalten, wie du sie eingegeben hast. Der Versanddienst hätte <b>{address}</b> verwendet.",
+      "carrierAdjusted": "Der Versanddienst hat diese Adresse zu <b>{address}</b> angepasst.",
+      "helpKept": "Falls das Paket so nicht zugestellt werden kann, <contact>schreib uns</contact> – wir helfen dir weiter.",
+      "helpStop": "Falls das nicht stimmt, <contact>schreib uns</contact> gleich – wir können die Bestellung noch stoppen.",
+      "helpLate": "Falls das nicht stimmt, <contact>schreib uns</contact> – wir helfen dir weiter."
     },
     "binding": {
       "saddle-stitch": {
@@ -102,7 +130,9 @@
       "justNow": "Gerade eben",
       "settling": {
         "title": "Wir bestätigen deine Zahlung…",
-        "body": "{what} Das dauert nur wenige Sekunden. Du kannst diese Seite verlassen – wir schreiben dir in jedem Fall eine E-Mail."
+        "body": "{what} Das dauert nur wenige Sekunden. Du kannst diese Seite verlassen – wir schreiben dir in jedem Fall eine E-Mail.",
+        "titleLate": "Wir bestätigen deine Zahlung noch…",
+        "bodyLate": "Das dauert länger als sonst. Falls dir schon etwas abgebucht wurde, ist dein Kauf sicher – er erscheint in deinem Konto, sobald die Zahlung bestätigt ist, und wir schreiben dir eine E-Mail. Du kannst diese Seite schließen."
       },
       "order": {
         "eyebrowConfirmed": "Bestellung bestätigt",
@@ -126,7 +156,17 @@
         "trackParcel": "Sendung verfolgen",
         "shippingTo": "Versand an",
         "methodAndBinding": "{method} · {binding}",
-        "carrierAdjusted": "Der Versanddienst hat dies zu <addr>{address}</addr> geändert. Falls das nicht stimmt, melde dich sofort bei uns – die Bestellung kann noch gestoppt werden."
+        "carrierAdjusted": "Der Versanddienst hat dies zu <addr>{address}</addr> geändert. Falls das nicht stimmt, melde dich sofort bei uns – die Bestellung kann noch gestoppt werden.",
+        "eyebrowCancelled": "Bestellung storniert",
+        "titleCancelled": "Diese Bestellung wurde storniert",
+        "subtitleRefunded": "Du hast den vollen Betrag zurückerhalten. Erstattungen erscheinen meist innerhalb von 5–10 Tagen auf deinem Kontoauszug.",
+        "subtitleCancelled": "Für diese Bestellung wird kein Buch gedruckt. Unser Team schreibt dir wegen Nachdruck oder Erstattung.",
+        "testOrder": "<b>Testbestellung.</b> Es wurde nichts berechnet und nichts geht an die Druckerei. Sobald die Dateien fertig sind, lädst du das Druckpaket unter Admin → Bestellungen herunter.",
+        "wouldHaveCost": "Hätte gekostet",
+        "cancelledRefunded": "Storniert und erstattet",
+        "preparingFiles": "Druckdateien werden vorbereitet",
+        "prepProgress": "{stage} · {done} von {total}",
+        "methodFallback": "Versand: {method}"
       },
       "ebook": {
         "eyebrow": "Kauf abgeschlossen",
@@ -195,27 +235,63 @@
       "pitch": "Ein schönes, hochwertiges PDF deines fertigen Buches – für immer lesbar auf Tablet, Handy oder Computer. Die Seiten haben das von dir gestaltete Format von {width} × {height} Zoll, es liest sich also genau wie das gedruckte Exemplar.",
       "price": "Preis",
       "included": "Enthalten",
-      "includedWithPlan": "Digitale Ausgaben sind in deinem Tarif {plan} enthalten.",
-      "memberPrice": "Dein Mitgliederpreis im Tarif {plan}.",
+      "includedWithPlan": "In deinem Tarif {plan} enthalten.",
+      "memberPrice": "Dein Mitgliederpreis im Tarif {plan} ist berücksichtigt.",
       "printOwnerDiscount": "Enthält deinen Rabatt von {pct} %, weil du das gedruckte Buch besitzt.",
       "getIncluded": "E-Book holen – in deinem Tarif enthalten",
       "buyFor": "E-Book kaufen · {price}",
-      "noPaymentNeeded": "Keine Zahlung nötig – das ist Teil deines Tarifs.",
-      "securePayment": "Sichere Zahlung über Stripe. Der Download wird direkt nach der Zahlung freigeschaltet.",
+      "noPaymentNeeded": "Keine Zahlung nötig",
+      "securePayment": "Sichere Zahlung über Stripe",
       "statusPreparing": "Dein Buch wird vorbereitet…",
       "statusUpdating": "Dein E-Book wird aktualisiert…",
       "statusAdding": "Wird deiner Bibliothek hinzugefügt…",
       "statusPayment": "Sichere Zahlung wird geöffnet…",
       "errorQuote": "Wir konnten den Preis für das E-Book nicht ermitteln.",
       "errorPrepare": "Wir konnten dein Buch nicht vorbereiten.",
-      "errorCheckout": "Wir konnten den Bezahlvorgang nicht starten."
+      "errorCheckout": "Wir konnten den Bezahlvorgang nicht starten.",
+      "checkingAvailability": "Verfügbarkeit wird geprüft…",
+      "badgeOwned": "gehört dir!",
+      "headingOwned": "Bereit, wann immer du es bist",
+      "headingNew": "Dieselbe Geschichte, für unterwegs",
+      "formatLine": "PDF · {width} × {height} Zoll · jede Seite",
+      "whatYouGet": "Was du bekommst",
+      "whatYouGetBody": "Dein komplettes Buch in Lesereihenfolge, als ein gestochen scharfes PDF für Tablet, Handy und Computer. Du kannst es jederzeit wieder unter „Downloads“ herunterladen.",
+      "staleTitle": "Dein Design hat sich geändert",
+      "staleBody": "Aktualisiere das PDF mit deinen neuesten Änderungen – ohne Aufpreis.",
+      "updateEdition": "Digitale Ausgabe aktualisieren",
+      "stepAdd": "Hinzufügen",
+      "stepAddText": "Es ist Teil deines Tarifs, du zahlst also nichts.",
+      "stepPay": "Bezahlen",
+      "stepPayText": "Stripe wickelt die Zahlung ab und zeigt dir vorher eventuelle Steuern.",
+      "stepMake": "Wir erstellen das PDF",
+      "stepMakeText": "Dein Buch wird zu einem PDF – meist in etwa einer Minute.",
+      "stepRead": "Überall lesen",
+      "stepReadText": "Lade es sofort herunter und jederzeit wieder unter „Downloads“.",
+      "yourOrder": "deine Bestellung",
+      "untitled": "Dein Bilderbuch",
+      "editionLine": "Digitale Ausgabe · Hochwertiges PDF",
+      "yourCopy": "Dein Exemplar",
+      "total": "Gesamt",
+      "purchased": "Gekauft",
+      "priceUnavailable": "Preis nicht verfügbar.",
+      "taxNote": "Eventuelle Steuern kommen bei der Zahlung hinzu.",
+      "preparingEbook": "Dein E-Book wird vorbereitet…",
+      "addToDownloads": "Zu Downloads hinzufügen",
+      "updatingPrice": "Preis wird aktualisiert…",
+      "currentlyUnavailable": "Derzeit nicht verfügbar",
+      "alreadyInAccount": "Schon in deinem Konto",
+      "securePaymentTitle": "Sichere Zahlung",
+      "securePaymentHint": "Stripe wickelt die Zahlung ab. Dein Download wird direkt nach dem Kauf freigeschaltet.",
+      "sheetTitle": "Dein E-Book",
+      "sheetDetail": "E-Book · PDF-Download"
     },
     "format": {
       "legend": "Bindung",
       "hint": "Wie das Buch zusammengehalten wird. Jede Option druckt dieselben Seiten im selben Format.",
       "pageRounding": "Wird als {pages} Seiten gedruckt (diese Bindung arbeitet in {step}er-Schritten)",
       "needsMore": "Braucht mindestens {min} Seiten – dein Buch hat {pages}.",
-      "takesFewer": "Nimmt bis zu {max} Seiten – dein Buch hat {pages}."
+      "takesFewer": "Nimmt bis zu {max} Seiten – dein Buch hat {pages}.",
+      "paddingNote": "{story} + {blank} leer = {pages} gedruckte Seiten"
     },
     "variant": {
       "unavailable": "Mit der aktuellen Auswahl nicht verfügbar",
@@ -350,7 +426,7 @@
       "addPages": "Füge {count, plural, one {# weitere Seite} other {# weitere Seiten}} hinzu, bevor du bestellst.",
       "removePages": "Entferne einige Seiten, bevor du bestellst.",
       "maxCopies": "Du kannst höchstens {count, plural, one {# Exemplar} other {# Exemplare}} auf einmal bestellen.",
-      "preflightTitle": "Ein Blick lohnt sich, bevor du druckst",
+      "preflightTitle": "{count, plural, one {# Sache, die du dir vor dem Druck ansehen solltest} other {# Dinge, die du dir vor dem Druck ansehen solltest}}",
       "preflightMore": "… und {count} weitere.",
       "preflightAdvisory": "Du kannst trotzdem bestellen – das sind Ermessensfragen, keine Fehler.",
       "gateAnyPlan": "Dieses Druckprodukt ist mit jedem bezahlten Abo verfügbar. Führe ein Upgrade durch, um es zu bestellen.",
@@ -358,16 +434,16 @@
       "loadingAddresses": "Gespeicherte Adressen werden geladen…",
       "savedAddress": "Gespeicherte Adresse verwenden",
       "newAddress": "Neue Adresse…",
-      "saveAddress": "Diese Adresse für das nächste Mal speichern",
+      "saveAddress": "Für das nächste Mal speichern",
       "addressLabelFallback": "Adresse",
       "field": {
         "name": "Name des Empfängers",
         "email": "E-Mail",
         "phone": "Telefon",
         "address": "Adresse",
-        "line2": "Adresszusatz",
+        "line2": "Wohnung, Etage usw.",
         "city": "Ort",
-        "region": "Bundesland / Region",
+        "region": "Bundesland / Provinz",
         "postal": "Postleitzahl",
         "country": "Land",
         "copies": "Exemplare",
@@ -381,22 +457,159 @@
         "line2": "Wohnung, Etage (optional)"
       },
       "estimatedCost": "Geschätzte Kosten",
-      "quoting": "Aktueller Preis wird ermittelt…",
-      "quoteHint": "Gib Ort, Region und Postleitzahl ein, um die Preise zu sehen.",
+      "quoting": "Preis wird aktualisiert…",
+      "quoteHint": "Vervollständige die Lieferadresse, um die Gesamtsumme zu sehen.",
       "quoteError": "Wir konnten für dieses Ziel keinen Preis ermitteln. Prüfe Ort, Region und Postleitzahl.",
       "quoteAuthError": "Bitte melde dich erneut an, um aktuelle Preise zu sehen.",
       "lineBooks": "Bücher ({copies} × {price})",
       "planSaves": "Dein Tarif spart dir {pct} % (vorher {was} pro Exemplar).",
       "lineShipping": "Versand",
       "lineTotal": "Geschätzte Gesamtsumme",
-      "paymentNote": "Die Zahlung wird sicher über Stripe abgewickelt. Du siehst die endgültige Summe – inklusive Steuern – vor dem Bezahlen. Deine Bestellung geht erst nach erfolgreicher Zahlung in den Druck.",
+      "paymentNote": "Stripe wickelt die Zahlung ab und zeigt dir alle Steuern, bevor du bezahlst. Dein Buch geht erst in den Druck, wenn die Zahlung geklappt hat.",
       "statusCoverSize": "Cover-Größe wird berechnet…",
       "statusChecking": "Dein Buch wird geprüft…",
       "statusRedirecting": "Weiterleitung zur sicheren Kasse…",
       "errorSubscription": "Dieses Produkt ist nur mit einem Abo verfügbar. Führe ein Upgrade durch, um es zu bestellen.",
       "errorAddressUnverified": "Diese Lieferadresse konnte nicht geprüft werden. Bitte korrigiere sie.",
       "errorAddressUnreviewed": "Der Versanddienst hat eine Adresskorrektur vorgeschlagen – wähle eine Variante, bevor du bezahlst.",
-      "errorIncomplete": "Gib Empfängername, Telefonnummer und die vollständige Lieferadresse an."
+      "errorIncomplete": "Fülle die Pflichtfelder der Lieferadresse aus.",
+      "aPage": "Eine Seite",
+      "unavailableBinding": "Bindung nicht verfügbar",
+      "linenColor": "Leinen in {color}",
+      "taxIdFallback": "Steuernummer",
+      "version": {
+        "unavailable": "Für dieses Lieferland nicht verfügbar – entferne die Variante oder wähle eine andere.",
+        "tooLong": "Dein Buch ist zu lang für diese Bindung.",
+        "needsMembership": "Braucht eine passende Mitgliedschaft.",
+        "duplicate": "Genau wie eine andere Variante – die Exemplare werden zusammen gedruckt.",
+        "maxVersions": "Eine Bestellung kann bis zu {count} Varianten enthalten.",
+        "maxBooks": "Eine Bestellung kann bis zu {count} Bücher enthalten.",
+        "problem": "Variante {n} ({label}): {problem}"
+      },
+      "region": {
+        "select": "Bundesland / Provinz wählen",
+        "unrecognized": "{region} – nicht erkannt",
+        "pickFromList": "Bitte wähle das aus der Liste.",
+        "codeHint": "Der Versanddienst liefert hierher nur mit dem offiziellen Kürzel (z. B. {example}), nicht mit dem ausgeschriebenen Namen.",
+        "addOptional": "Bundesland / Region hinzufügen (optional)"
+      },
+      "quoteNetworkError": "Wir konnten unsere Server nicht erreichen, um den Preis zu berechnen. Prüfe deine Verbindung und versuch es noch einmal.",
+      "requirement": {
+        "noPictures": "{count, plural, one {# Seite hat noch kein Bild. Zeichne es zuerst in deinem Buch, dann kannst du bestellen.} other {# Seiten haben noch kein Bild. Zeichne sie zuerst in deinem Buch, dann kannst du bestellen.}}",
+        "tooLongSwitch": "Dein Buch ist zu lang für ein {binding} – wechsle unten zu {alternative}.",
+        "tooLong": "Dein Buch ist zu lang für ein {binding}.",
+        "maxBooks": "Du kannst bis zu {count} Bücher in einer Bestellung bestellen."
+      },
+      "checkPhone": "Prüfe die Telefonnummer.",
+      "checkTaxId": "Prüfe die {label}.",
+      "block": {
+        "membership": "Diese Bindung braucht eine passende Mitgliedschaft.",
+        "loadingDestinations": "Verfügbare Lieferländer werden geladen…",
+        "chooseServiced": "Wähle ein Land, in das wir aktuell liefern.",
+        "chooseRegion": "Wähle ein gültiges Bundesland bzw. eine gültige Provinz.",
+        "noMethod": "Wähle ein Land, für das eine Versandart verfügbar ist.",
+        "correctAddress": "Korrigiere die Lieferadresse, bevor du weitermachst.",
+        "reviewSuggestion": "Sieh dir den Adressvorschlag des Versanddienstes an.",
+        "updatingTotal": "Gesamtsumme mit Versand wird aktualisiert…",
+        "addCityPostal": "Gib Ort und Postleitzahl ein, um die Gesamtsumme zu berechnen.",
+        "reviewDetails": "Prüfe die Bestelldetails, bevor du weitermachst."
+      },
+      "status": {
+        "saving": "Dein Buch wird gespeichert…",
+        "placingTest": "Testbestellung wird aufgegeben…"
+      },
+      "errorPriceNotReady": "Wir berechnen deinen Preis noch. Versuch es gleich noch einmal.",
+      "hostedFallback": "Die Zahlung geht auf der sicheren Seite von Stripe weiter. Prüfe deine Bestellung und klick noch einmal auf den Button.",
+      "cta": {
+        "preparing": "Dein Buch wird vorbereitet…",
+        "opening": "Sichere Zahlung wird geöffnet…",
+        "placeTest": "Testbestellung aufgeben"
+      },
+      "steps": {
+        "book": "Dein Buch",
+        "delivery": "Lieferung",
+        "payment": "Zahlung"
+      },
+      "spec": {
+        "binding": "Bindung",
+        "jacketFinish": "Umschlag-Oberfläche",
+        "coverFinish": "Cover-Oberfläche",
+        "cloth": "Stoff",
+        "spineFoil": "Rückenprägung",
+        "foilWithText": "{foil} · „{text}“",
+        "plainSpine": "{foil} · ohne Rückentext"
+      },
+      "busy": {
+        "page": "Seite {n}",
+        "backCover": "die Rückseite",
+        "frontCover": "das Titelbild",
+        "plan": "der Seitenplan",
+        "picture": "ein Bild",
+        "pictures": "{count} Bilder",
+        "reason": "Noch in Arbeit: {what}. Du kannst bestellen, sobald alles fertig ist.",
+        "onHold": "{reason} Die Bestellung wartet so lange, damit dein Buch genau so gedruckt wird, wie du es siehst."
+      },
+      "orderDetails": "Bestelldetails",
+      "section": {
+        "bookHint": "Wie es gebunden ist, wie sich das Cover anfühlt und wie viele du brauchst.",
+        "deliveryHint": "Wohin es geht und wie schnell.",
+        "paymentHint": "Sicher bezahlt über Stripe, direkt auf dieser Seite. Dein Buch geht erst in den Druck, wenn die Zahlung geklappt hat."
+      },
+      "summary": {
+        "versionsBooks": "{versions, plural, one {# Variante} other {# Varianten}} · {books, plural, one {# Buch} other {# Bücher}}"
+      },
+      "seePlans": "Tarife ansehen",
+      "backToBook": "Zurück zum Buch",
+      "copiesOfVersion": "Exemplare dieser Variante",
+      "oneFewerCopy": "Ein Exemplar weniger",
+      "oneMoreCopy": "Ein Exemplar mehr",
+      "upToBooksOrder": "Bis zu {count} Bücher in der gesamten Bestellung.",
+      "upToAtATime": "Bis zu {count} auf einmal.",
+      "preflight": {
+        "textCrossesGutter": "Text auf {page} läuft über die Mitte der Doppelseite, wo die Seiten in der Bindung zusammentreffen. Ein Teil davon verschwindet im Falz.",
+        "textOutsideSafeArea": "Text auf {page} sitzt nah am Rand oder an der Bindung. Schieb ihn nach innen, damit nichts abgeschnitten wird oder im Falz verschwindet.",
+        "pageHasNoArtwork": "{page} hat keine Illustration und wird leer gedruckt."
+      },
+      "moveTextInward": "Text nach innen schieben",
+      "unservicedCountry": "Tut uns leid – nach {country} liefern wir derzeit nicht. Wähle ein anderes Land, um weiterzumachen.",
+      "missing": {
+        "name": "Gib den Namen des Empfängers ein.",
+        "street": "Gib Straße und Hausnummer ein.",
+        "city": "Gib den Ort ein.",
+        "region": "Gib das Bundesland bzw. die Provinz ein.",
+        "postal": "Gib die Postleitzahl ein.",
+        "phone": "Gib eine Telefonnummer ein.",
+        "taxId": "Gib die {label} ein."
+      },
+      "addLine2": "Adresszusatz hinzufügen (Wohnung, Etage usw.)",
+      "phoneTip": "Nur für den Versanddienst, falls es bei der Zustellung ein Problem gibt.",
+      "emailTip": "Hierhin schicken wir Updates zum Versand.",
+      "recipientTaxId": "{label} des Empfängers",
+      "taxIdHint": "Der Zoll in diesem Land verlangt die Steuernummer des Empfängers, bevor ein Paket abgefertigt wird.",
+      "correctedAddress": "Die korrigierte Adresse des Versanddienstes wird verwendet.",
+      "correctedAddressChecking": "Die korrigierte Adresse des Versanddienstes wird verwendet – wird geprüft…",
+      "changeOrder": "Bestellung ändern",
+      "securePayment": "Sichere Zahlung",
+      "securePaymentStripe": "Sichere Zahlung mit Stripe",
+      "yourOrder": "deine Bestellung",
+      "meta": {
+        "versions": "{count, plural, one {# Variante} other {# Varianten}}",
+        "printedPages": "{count} gedruckte Seiten",
+        "copies": "{count, plural, one {# Exemplar} other {# Exemplare}}"
+      },
+      "tryAgain": "Nochmal versuchen",
+      "ready": "Alles bereit – du kannst bezahlen.",
+      "testOrder": {
+        "title": "Testbestellung",
+        "note": "Nur für Admins. Durchläuft die komplette Bestellung inklusive Druckvorbereitung und Hochskalierung, aber es wird nichts berechnet und nichts geht an die Druckerei. Das Druckpaket kannst du unter Admin → Bestellungen herunterladen."
+      },
+      "lineBook": "Buch",
+      "lineVersion": "{label} ({copies} × {price})",
+      "lineTax": "Steuern",
+      "taxIncluded": "Inkl. {amount} Steuern.",
+      "noTax": "Auf diese Bestellung kommen keine Steuern hinzu. Der Preis, den du siehst, ist der Preis, den du zahlst.",
+      "total": "Gesamt",
+      "progress": "Bestellfortschritt"
     },
     "orders": {
       "title": "Bestellungen & Zahlungen",
@@ -404,7 +617,7 @@
       "tabPayments": "Zahlungen & Belege",
       "loadingOrders": "Deine Bestellungen werden geladen…",
       "noOrdersTitle": "Noch keine Bestellungen",
-      "noOrdersBody": "Wenn du ein gedrucktes Buch bestellst, erscheint es hier – mit aktuellem Status, Sendungsverfolgung und den Druckdateien, die wir an die Druckerei geschickt haben.",
+      "noOrdersBody": "Wenn du ein gedrucktes Buch bestellst, erscheint es hier – mit aktuellem Status, Sendungsverfolgung und deiner Rechnung.",
       "loadingPayments": "Deine Zahlungen werden geladen…",
       "noPaymentsTitle": "Noch keine Zahlungen",
       "noPaymentsBody": "Belege für deine Bestellungen und Abos erscheinen hier, sobald du bezahlt hast.",
@@ -431,7 +644,8 @@
         "failed": "Fehlgeschlagen",
         "refunded": "Erstattet",
         "partiallyRefunded": "Teilweise erstattet"
-      }
+      },
+      "reorderDetail": "Gleiches Buch, gleiche Lieferadresse"
     },
     "shipping": {
       "option": {
@@ -447,6 +661,20 @@
         "StandardPlus": "Standard-Plus-Versand",
         "Express": "Expressversand",
         "Overnight": "Overnight-Versand"
+      },
+      "speed": {
+        "label": "Liefergeschwindigkeit",
+        "noDestinations": "Druckbestellungen sind gerade in kein Land möglich.",
+        "chooseDestination": "Wähle ein Lieferland, um die Versandoptionen zu sehen.",
+        "noneAvailable": "Für dieses Land gibt es derzeit keine Versandoptionen.",
+        "cheapest": "Am günstigsten",
+        "fastest": "Am schnellsten",
+        "timeAtCheckout": "Lieferzeit wird an der Kasse bestätigt",
+        "checkingPrice": "Preis wird geprüft",
+        "unavailable": "Nicht verfügbar",
+        "free": "Kostenlos",
+        "transitDays": "{count, plural, one {# Werktag} other {# Werktage}}",
+        "transitRange": "{min}–{max} Werktage"
       }
     },
     "survey": {
@@ -479,7 +707,7 @@
     "status": {
       "stage": {
         "draft": "Eingegangen",
-        "onHold": "Braucht Aufmerksamkeit",
+        "onHold": "Verzögert",
         "inProgress": "In Produktion",
         "complete": "Versandt",
         "cancelled": "Storniert",
@@ -506,7 +734,20 @@
           "label": "Braucht unsere Aufmerksamkeit",
           "detail": "Wir konnten dieses Buch nicht in den Druck geben. Unser Team ist informiert und meldet sich wegen Nachdruck oder Erstattung. Es wird nichts doppelt berechnet."
         }
-      }
+      },
+      "stageDetail": {
+        "draft": "Wir haben dein Buch an unseren Druckpartner geschickt.",
+        "onHold": "Dein Buch wartet bei unserem Druckpartner. Wir kümmern uns schon darum – du musst nichts tun.",
+        "inProgress": "Dein Buch wird gerade gedruckt. Du erhältst die Sendungsverfolgung, sobald es verschickt wird.",
+        "complete": "Dein Buch ist unterwegs zu dir.",
+        "cancelled": "Dieser Druckauftrag wurde storniert. Unser Team schreibt dir wegen Nachdruck oder Erstattung."
+      },
+      "prepStage": {
+        "pages": "Deine Seiten werden gesetzt",
+        "pictures": "Deine Bilder werden geschärft",
+        "print": "Die Druckdateien werden erstellt"
+      },
+      "refundedDetail": "Diese Bestellung wurde storniert und vollständig erstattet. Erstattungen erscheinen meist innerhalb von 5–10 Tagen auf deinem Kontoauszug."
     },
     "legal": {
       "buyNow": "Zahlungspflichtig bestellen",
@@ -523,6 +764,133 @@
       "inAppBindingNote": "Mit Klick auf „{button}“ gibst du eine verbindliche, zahlungspflichtige Bestellung ab.",
       "bindingOrderNote": "Mit „{button}“ gelangst du zur sicheren Zahlung, wo du eine verbindliche, zahlungspflichtige Bestellung abgibst.",
       "termsApply": "Es gelten unsere <terms>AGB</terms>."
+    },
+    "invoice": {
+      "download": "Rechnung herunterladen",
+      "creditNote": "Gutschrift"
+    },
+    "stage": {
+      "eyebrow": {
+        "print": "fast in deinen Händen!",
+        "ebook": "in einer Minute bereit!"
+      },
+      "headline": {
+        "print": "Hol {title} nach Hause",
+        "ebook": "Lies {title} überall"
+      },
+      "quotedTitle": "„{title}“",
+      "untitled": "dein Bilderbuch",
+      "backToBook": "Zurück zum Buch",
+      "secure": "Sicher bezahlen",
+      "bundle": "Druckausgabe dazu? {pct} % Rabatt aufs E-Book.",
+      "unlockGuest": "Mit kostenlosem Konto freischalten",
+      "unlockUnverified": "E-Mail bestätigen zum Freischalten",
+      "owned": "Gehört schon dir",
+      "included": "In deinem Tarif enthalten",
+      "instant": "Sofort zum Download",
+      "switchLabel": "Wie möchtest du dein Buch haben?",
+      "printTitle": "Gedrucktes Buch",
+      "printChip": "Bis an deine Haustür",
+      "ebookTitle": "Digitale Ausgabe"
+    },
+    "account": {
+      "sentTitle": "Bestätigungs-E-Mail verschickt",
+      "sentBody": "Schau in dein Postfach (und in den Spam-Ordner).",
+      "notYetTitle": "Noch nicht bestätigt",
+      "notYetBody": "Öffne den Link in unserer E-Mail und versuch es dann noch einmal.",
+      "guestTitle": "Erstelle ein kostenloses Konto, um zu bestellen",
+      "unverifiedTitle": "Bestätige deine E-Mail, um zu bestellen",
+      "guestBody": "Dein Buch wird in deinem Konto gespeichert – so kannst du es bestellen, die Lieferung verfolgen und es später nachbestellen. Das dauert nur einen Moment.",
+      "unverifiedBodyEmail": "Wir haben dir einen Link an {email} geschickt. Öffne ihn, und dein Bestellformular erscheint genau hier.",
+      "unverifiedBody": "Öffne den Link in der E-Mail, die wir dir geschickt haben, und dein Bestellformular erscheint genau hier.",
+      "authPrompt": "Erstelle ein kostenloses Konto, um dein Buch zu bestellen.",
+      "createAccount": "Kostenloses Konto erstellen",
+      "verified": "Ich hab's bestätigt",
+      "resend": "Link noch mal senden"
+    },
+    "versions": {
+      "title": "In dieser Bestellung",
+      "hint": "Eine Bestellung, einmal Versand, alles an dieselbe Adresse. Wähl eine Version aus, um sie oben zu ändern.",
+      "editing": "Wird oben bearbeitet · <copies>{count, plural, one {# Exemplar} other {# Exemplare}}</copies>",
+      "copies": "{count, plural, one {# Exemplar} other {# Exemplare}}",
+      "copiesOf": "Exemplare von {label}",
+      "fewer": "Ein Exemplar weniger von {label}",
+      "more": "Ein Exemplar mehr von {label}",
+      "change": "{label} ändern",
+      "remove": "{label} aus der Bestellung entfernen",
+      "add": "Weitere Version hinzufügen",
+      "sameShipping": "Keine zusätzlichen Versandkosten"
+    },
+    "media": {
+      "viewPhotos": "{count, plural, one {Foto von {label} ansehen} other {# Fotos von {label} ansehen}}",
+      "viewPhotosOf": "Fotos von {label} ansehen",
+      "photoCount": "{count, plural, one {Foto} other {# Fotos}}",
+      "close": "Fotovorschau schließen",
+      "previous": "Vorheriges Foto",
+      "next": "Nächstes Foto",
+      "viewPhoto": "Foto {n} ansehen"
+    },
+    "spine": {
+      "title": "Prägung auf dem Buchrücken",
+      "body": "Längs auf den Buchrücken geprägt, in {foil}. Bis zu {max} Zeichen für beide Zeilen zusammen.",
+      "reset": "Buchtitel verwenden",
+      "titleLabel": "Titel",
+      "titlePlaceholder": "Buchtitel",
+      "authorLabel": "Autor",
+      "optional": "Optional",
+      "willRead": "Wird geprägt: <b>{stamp}</b>",
+      "quoted": "„{text}“",
+      "nothingStampable": "Nichts davon lässt sich prägen, der Buchrücken bleibt also schlicht.",
+      "plain": "Schlichter Buchrücken – ohne Prägung.",
+      "removedChars": "Prägen lassen sich nur lateinische Buchstaben, Zahlen und einfache Satzzeichen – der Rest fällt weg.",
+      "titleShortened": "Der Titel ist zu lang für den Buchrücken und wird gekürzt.",
+      "authorDropped": "Neben diesem Titel ist kein Platz mehr für den Autor, deshalb wird nur der Titel geprägt."
+    },
+    "pageCount": {
+      "tooLong": "{count, plural, one {# Seite ist} other {# Seiten sind}} zu viel für ein {binding}",
+      "tooLongDetail": "Ein {binding} fasst höchstens {max} Seiten.",
+      "noBlank": "{count, plural, one {# Seite} other {# Seiten}}, keine leeren Seiten",
+      "padded": "{story, plural, one {# Seite Geschichte} other {# Seiten Geschichte}} + {blank} leer = {printed, plural, one {# gedruckte Seite} other {# gedruckte Seiten}}",
+      "whyMinimum": "Ein {binding} braucht mindestens {min} Seiten.",
+      "whySheets": "Ein {binding} wird in Bögen zu je {step} Seiten gefertigt.",
+      "whyEven": "Ein {binding} wird auf beidseitig bedruckte Bögen gedruckt, die Seitenzahl ist also immer gerade.",
+      "blankAdded": "{blank, plural, one {Die leere Seite kommt} other {Die # leeren Seiten kommen}} ans Ende. Der Preis gilt für {printed} Seiten.",
+      "noBinding": "Keine Bindung in diesem Format fasst ein so langes Buch. Nimm ein paar Seiten raus oder teile es auf zwei Bücher auf.",
+      "switchTo": "Auf {binding} wechseln",
+      "altNoBlank": "Keine leeren Seiten",
+      "altSummary": "{printed} Seiten · {blank} leer",
+      "fillBlank": "Oder füll eine leere Seite:",
+      "dedicationHint": "Eine Widmung oder eine „Dieses Buch gehört …“-Seite kommt nach vorne – das machst du im Studio.",
+      "dedicationLink": "Widmungsseite im Studio hinzufügen",
+      "template": {
+        "dedication": "Widmung",
+        "belongs": "Dieses Buch gehört …",
+        "drawing": "Malseite",
+        "notes": "Notizen & Erinnerungen"
+      }
+    },
+    "coupon": {
+      "haveCode": "Hast du einen Code?",
+      "placeholder": "Rabattcode",
+      "apply": "Einlösen",
+      "remove": "Code entfernen",
+      "offWith": "{amount} Rabatt mit {code}",
+      "offWithAtPay": "{amount} Rabatt mit {code} – wird beim Bezahlen abgezogen.",
+      "offAtPay": "{amount} Rabatt – wird beim Bezahlen abgezogen.",
+      "checkFailed": "Wir konnten diesen Code nicht prüfen."
+    },
+    "payment": {
+      "failed": "Die Zahlung hat nicht geklappt. Es wurde nichts abgebucht.",
+      "loadFailedTitle": "Das Zahlungsformular konnte nicht geladen werden.",
+      "loadFailedBody": "{error} Es wurde nichts abgebucht. Bitte versuch es gleich noch einmal.",
+      "orPayAnother": "oder anders bezahlen",
+      "sameAsDelivery": "Rechnungsadresse ist die Lieferadresse",
+      "encrypted": "Verschlüsselt und abgewickelt von Stripe. Deine Kartendaten erreichen nie unsere Server.",
+      "back": "Zurück",
+      "cancel": "Abbrechen",
+      "title": "Zahlung",
+      "secure": "Sichere Zahlung",
+      "hosted": "Die Zahlung geht auf der sicheren Seite von Stripe weiter."
     }
   },
   "consent": {
@@ -827,6 +1195,12 @@
       "chapterNow": "{chapter}, jetzt",
       "chapterMessages": "{count, plural, one {# Nachricht} other {# Nachrichten}}",
       "workingStill": "Ich arbeite noch, gleich geschafft",
+      "waitUsually": "Dauert meist etwa {time}",
+      "waitLonger": "Dauert länger als sonst. Ich arbeite noch daran.",
+      "waitUnknown": "Ich arbeite noch daran",
+      "waitSeconds": "{sec} Sek.",
+      "waitMinutes": "{min} Min.",
+      "waitMinutesSeconds": "{min} Min. {sec} Sek.",
       "searchStyles": "Buchstile durchsuchen",
       "styleLocked": "Die Seiten sind in diesem Stil gezeichnet, deshalb steht er für das ganze Buch fest. Die anderen kannst du dir trotzdem ansehen.",
       "styleSelected": "Ausgewählt",
@@ -1061,7 +1435,12 @@
       "editPeopleCount": "{n} Personen",
       "editCharactersCount": "{n} Figuren",
       "editPlacesCount": "{n} Orte",
-      "editAnd": "und"
+      "editAnd": "und",
+      "orderedOn": "Bestellt am {date}",
+      "trackOrder": "Bestellung verfolgen",
+      "orderMore": "Weitere Exemplare bestellen",
+      "orderAnyway": "Trotzdem bestellen",
+      "membersOnlySize": "Bestellen nur mit Mitgliedschaft"
     },
     "storyEditor": {
       "headStory": "Geschichte",
@@ -1449,7 +1828,12 @@
       "styleNotRead": "Ich konnte aus diesem Bild keinen Stil lesen und habe es deshalb noch nicht hinzugefügt.",
       "styleRetry": "Nochmal versuchen",
       "photoAdded": "Foto von {name}",
-      "drawingAdded": "Bild von {name}"
+      "drawingAdded": "Bild von {name}",
+      "drawingNow": "Ich zeichne {name} gerade",
+      "drawingNowHint": "Das dauert ein, zwei Minuten. Sobald das Porträt fertig ist, kannst du hier alles an {name} ändern.",
+      "changeTitle": "Etwas an {name} ändern",
+      "changeHint": "Schreib es unten in den Chat, zum Beispiel kürzere Haare, ein roter Pulli oder eine Brille, und ich zeichne {name} damit neu.",
+      "changeOwnRow": "Oder {name} zeichnen nach:"
     },
     "brief": {
       "title": "Geschichte gestalten",

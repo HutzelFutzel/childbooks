@@ -342,7 +342,7 @@ export const PEOPLE_COMMANDS: CommandDef[] = [
     ],
     examples: ["Rename Arthur to Artie", "Call Brian 'Bri' instead", "Change Maya's name to Mia in the story too"],
     help: "Renames someone everywhere: in the cast, the story, the page plan and the title. Their portrait stays the same.",
-    requires: ["notLocked", "storyIdle"],
+    requires: ["notLocked", "storyIdle", "storyReviewed"],
     impact: (project, args) => {
       const found = resolvePerson(project, arg(args, "person"));
       const to = cleanName(arg(args, "newName"));

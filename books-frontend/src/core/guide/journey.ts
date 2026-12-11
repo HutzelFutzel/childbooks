@@ -227,6 +227,17 @@ export interface Journey {
 /** Answerable before the story is read: the book's shape and its cover words. */
 export const BOOK_CHOICE_KINDS: ReadonlySet<string> = new Set(["formatChoice", "layoutChoice", "coverWords"]);
 
+/**
+ * Own words: the question about notes for the pictures is still to be asked.
+ * The page plan waits for it, since a note changes what the pages show.
+ */
+export function pictureNotesOpen(project: Project): boolean {
+  if (journeyEntry(project) !== "own") return false;
+  const authoring = authoringOf(project);
+  const asked = [...(authoring.answeredFacts ?? []), ...(authoring.skippedFacts ?? [])].includes("pictureNotes");
+  return !asked && !briefOf(project.config).pictureNotes?.trim();
+}
+
 /** The entry the reader chose, or the one a book begun elsewhere implies. */
 export function journeyEntry(project: Project): GuideEntry | null {
   const state = authoringOf(project);
@@ -589,14 +600,9 @@ export function deriveJourney(
           : { kind: "drawBook", pages: hc?.pages ?? 0 };
     // Own words: who the pages are for. Asked up front, and again only when a stated age disagrees.
     const ownAudience = own?.read && !needsCastFix ? ownAudienceQuestion(project, signals.audience) : null;
-    const notesAsked = ["answeredFacts", "skippedFacts"].some((key) =>
-      (authoringOf(project)[key as "answeredFacts" | "skippedFacts"] ?? []).includes("pictureNotes"),
-    );
-    // Still asked once the pages are planned: a note then plans them again.
+    // The page plan waits for this answer (`pictureNotesOpen`): a note given after it would plan them again.
     const pictureNotes: WellItem | null =
-      own?.read && !needsCastFix && !notesAsked && !briefOf(project.config).pictureNotes?.trim()
-        ? { kind: "pictureNotes" }
-        : null;
+      own?.read && !needsCastFix && pictureNotesOpen(project) ? { kind: "pictureNotes" } : null;
     const bookChoices: (WellItem | null)[] = [
       !formatReady ? { kind: "formatChoice" } : null,
       !layoutReady ? { kind: "layoutChoice" } : null,

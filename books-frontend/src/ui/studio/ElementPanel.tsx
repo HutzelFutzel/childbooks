@@ -65,14 +65,24 @@ function PanelShell({
   title,
   subtitle,
   onClose,
+  chromeless = false,
   children,
 }: {
   icon: React.ReactNode;
   title: string;
   subtitle?: string;
   onClose: () => void;
+  /** Inside the Edit mode page card, which names the page and the tool itself. */
+  chromeless?: boolean;
   children: React.ReactNode;
 }) {
+  if (chromeless) {
+    return (
+      <div className="h-full min-h-0 w-full overflow-y-auto" data-floating-bar-obstacle>
+        {children}
+      </div>
+    );
+  }
   return (
     <div
       className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-white"
@@ -114,6 +124,7 @@ export function ElementPanel({
   arrangePages,
   activePageId,
   onClose,
+  chromeless = false,
 }: {
   /** Docked tool opened from the page toolbar (arrange / setup / page). */
   toolPanel: StudioToolPanel | null;
@@ -122,6 +133,8 @@ export function ElementPanel({
   /** The page the canvas is on, which the page card is about. */
   activePageId?: string;
   onClose: () => void;
+  /** Leave the header (and the page picker) to the Edit mode page card around it. */
+  chromeless?: boolean;
 }) {
   const studio = useStudio();
   const { selection } = studio;
@@ -133,6 +146,7 @@ export function ElementPanel({
     return (
       <PanelShell
         icon={<LayersIcon className="size-4" />}
+        chromeless={chromeless}
         title="Arrange layout"
         subtitle={
           arrangePages.length > 1
@@ -152,6 +166,7 @@ export function ElementPanel({
     return (
       <PanelShell
         icon={<FileText className="size-4" />}
+        chromeless={chromeless}
         title={
           activePageId === COVER_FRONT_ID
             ? "Front cover"
@@ -161,7 +176,7 @@ export function ElementPanel({
         }
         onClose={onClose}
       >
-        {arrangePages.length === 2 ? (
+        {arrangePages.length === 2 && !chromeless ? (
           <div role="radiogroup" aria-label="Which page" className="mx-4 mt-3 inline-flex rounded-lg bg-ink-900/[0.05] p-0.5">
             {arrangePages.map((page) => (
               <button
@@ -193,6 +208,7 @@ export function ElementPanel({
     return (
       <PanelShell
         icon={<LayoutTemplate className="size-4" />}
+        chromeless={chromeless}
         title="Book setup"
         subtitle="Size, layout and page color"
         onClose={onClose}

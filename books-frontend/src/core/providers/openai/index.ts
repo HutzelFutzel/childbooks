@@ -34,11 +34,12 @@ interface OpenAIModelList {
 }
 
 interface ChatCompletion {
-  choices: { message: { content: string | null } }[];
+  /** `finish_reason` is `length` when the answer ran out of `max_completion_tokens` (reasoning included). */
+  choices: { message: { content: string | null }; finish_reason?: string }[];
 }
 
 interface ChatCompletionChunk {
-  choices?: { delta?: { content?: string | null } }[];
+  choices?: { delta?: { content?: string | null }; finish_reason?: string | null }[];
   error?: { message?: string };
 }
 
@@ -165,6 +166,8 @@ export const openaiTextProvider: TextProvider = {
     req: StructuredRequest<T>,
   ): Promise<T> {
     const openaiSchema = toOpenAISchema(req.schema);
+    /** Why the last answer ended. */
+    let finishReason: string | undefined;
 
     const body = (
       messages: { role: string; content: string | VisionPart[] }[],
@@ -187,6 +190,7 @@ export const openaiTextProvider: TextProvider = {
         signal: req.signal,
         body: JSON.stringify(body(messages, responseFormat)),
       });
+      finishReason = json.choices[0]?.finish_reason;
       return json.choices[0]?.message?.content ?? "";
     };
 
@@ -222,6 +226,7 @@ export const openaiTextProvider: TextProvider = {
             details: payload.slice(0, 500),
           });
         }
+        finishReason = chunk.choices?.[0]?.finish_reason ?? finishReason;
         const delta = chunk.choices?.[0]?.delta?.content;
         if (typeof delta === "string" && delta) {
           text += delta;
@@ -277,6 +282,15 @@ export const openaiTextProvider: TextProvider = {
     try {
       parsed = JSON.parse(extractJson(raw));
     } catch (err) {
+      // An answer cut off by its token budget is not the model writing bad JSON: say so.
+      if (finishReason === "length") {
+        throw new ProviderError("The answer was cut off at its token limit (finish_reason length)", {
+          kind: "parse",
+          provider: "openai",
+          cause: err,
+          details: `max_completion_tokens ${req.maxOutputTokens ?? "default"}; answer ends: ${raw.slice(-300)}`,
+        });
+      }
       throw new ProviderError("Model did not return valid JSON", {
         kind: "parse",
         provider: "openai",

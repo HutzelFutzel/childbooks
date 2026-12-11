@@ -76,7 +76,7 @@ export function peopleWithoutPortrait(project: Project): { id: string; name: str
 interface RequirementSpec {
   /** Plain description, for the admin skills table and the help sheet. */
   label: string;
-  met: (project: Project, ctx: Pick<CommandContext, "guest">) => boolean;
+  met: (project: Project, ctx: Pick<CommandContext, "guest" | "storyReviewWaiting">) => boolean;
   remedy: (project: Project) => Omit<Remedy, "requirement">;
 }
 
@@ -97,6 +97,11 @@ export const REQUIREMENTS: Record<RequirementId, RequirementSpec> = {
     label: "The story is not being written right now",
     met: (p) => authoringOf(p).storyRun?.status !== "running",
     remedy: () => ({ what: "the story to finish writing. It'll only take a moment.", view: "story" }),
+  },
+  storyReviewed: {
+    label: "No prepared story changes wait for a keep-or-drop",
+    met: (_p, ctx) => !ctx.storyReviewWaiting,
+    remedy: () => ({ what: "the changes waiting in the story to be kept or dropped first.", view: "story" }),
   },
   hasStory: {
     label: "There is a story",
@@ -175,7 +180,7 @@ export const REQUIREMENTS: Record<RequirementId, RequirementSpec> = {
 export function firstUnmet(
   project: Project,
   requires: readonly RequirementId[],
-  ctx: Pick<CommandContext, "guest">,
+  ctx: Pick<CommandContext, "guest" | "storyReviewWaiting">,
 ): Remedy | null {
   for (const id of requires) {
     const spec = REQUIREMENTS[id];

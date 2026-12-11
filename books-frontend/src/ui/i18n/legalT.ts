@@ -25,7 +25,7 @@ export function legalUiLocale(): string {
   return CATALOGUES[language] && isPublished(language) ? language : "en";
 }
 
-function translatorFor(locale: string) {
+export function translatorFor(locale: string) {
   return createTranslator({
     locale,
     messages: CATALOGUES[locale] ?? en,

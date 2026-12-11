@@ -8,6 +8,10 @@ export const NON_BILLABLE_GENERATION_STEPS = new Set([
   // A page asked for as a transparent cutout that came back with a painted
   // backdrop is drawn once more; the second drawing is ours.
   "cutoutRetry",
+  // A page that turned its place around is drawn once more; the redraw and the
+  // vision read that found it are ours.
+  "sidesRetry",
+  "placeSides",
   // A cover whose painted words came back wrong is drawn again, and the vision
   // read that found the fault is part of the same check. The reader is quoted
   // one cover; the redraws and the reading are ours.
