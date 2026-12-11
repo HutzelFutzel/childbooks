@@ -25,7 +25,7 @@ import { useAppConfigStore } from "../../../state/appConfigStore";
 import { useAuthStore } from "../../../state/authStore";
 import { useProfileStore } from "../../../state/profileStore";
 import { useChatStudio } from "../../../state/chatStudio";
-import { useStoryPremises } from "../../../state/storyPremises";
+import { ideasSignature, useStoryPremises } from "../../../state/storyPremises";
 import { cn } from "../../lib/cn";
 import { WellButton, WellHint, WellLabel, WellLink, WellNote, WellTile, WellTileGroup } from "./wellKit";
 import { useGuideLabel, useGuideT } from "../intl";
@@ -333,9 +333,18 @@ function StoryIdeas({ project, autoLoad }: { project: Project; autoLoad: boolean
     if (autoLoad && !chosen && useStoryPremises.getState().projectId !== project.id) {
       void load(latest.current);
     }
-    // Once per book: a later change to the brief keeps the ideas on screen.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoLoad, project.id]);
+
+  // Ideas pitched for another theme, child or detail no longer fit: pitch again
+  // for the brief as it is now. A picked idea stays: the parent chose it.
+  const signature = ideasSignature(project);
+  useEffect(() => {
+    const shown = useStoryPremises.getState();
+    if (chosen || shown.projectId !== project.id || shown.status === "loading" || shown.status === "idle") return;
+    if (shown.signature !== signature) void load(latest.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signature]);
 
   const sameIdea = (a: StoryPremise, b: StoryPremise | null) => Boolean(b) && a.title === b?.title && a.hook === b?.hook;
   const shown = chosen && !premises.some((premise) => sameIdea(premise, chosen)) ? [chosen, ...premises] : premises;
