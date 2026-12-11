@@ -680,6 +680,8 @@ export interface SparkGiftSummary {
   message: string | null;
   createdAt: number;
   claimedAt: number | null;
+  /** The payment that bought it (absent from older backends). */
+  paymentId?: string | null;
 }
 
 /** The gifts the signed-in user has bought (claim codes + redeemed status). */

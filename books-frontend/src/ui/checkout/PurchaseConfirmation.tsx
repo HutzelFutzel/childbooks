@@ -795,21 +795,40 @@ function GiftBody({ paymentId }: { paymentId: string | null }) {
   const [copied, setCopied] = useState(false);
 
   // The claim code is the whole product here, so it's fetched and shown large
-  // rather than left for the customer to hunt for in their wallet.
+  // rather than left for the customer to hunt for in their wallet. It must be
+  // THIS payment's code, not the newest gift: someone who bought two would
+  // otherwise be shown the other one. The webhook that creates the gift can
+  // land after this screen opens, so look again a few times before giving up.
   useEffect(() => {
     let cancelled = false;
-    void listMyGifts()
-      .then((gifts) => {
-        if (cancelled) return;
-        const newest = [...gifts].sort((a, b) => b.createdAt - a.createdAt)[0];
-        setCode(newest?.code ?? null);
-      })
-      .catch(() => setCode(null))
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const attempt = (tries: number) => {
+      void listMyGifts()
+        .then((gifts) => {
+          if (cancelled) return;
+          const mine = paymentId ? gifts.find((g) => g.paymentId === paymentId) : undefined;
+          if (mine) {
+            setCode(mine.code);
+            setLoading(false);
+          } else if (tries > 1) {
+            timer = setTimeout(() => attempt(tries - 1), 2500);
+          } else {
+            setCode(null);
+            setLoading(false);
+          }
+        })
+        .catch(() => {
+          if (cancelled) return;
+          setCode(null);
+          setLoading(false);
+        });
+    };
+    setLoading(true);
+    setCode(null);
+    attempt(paymentId ? 8 : 1);
     return () => {
       cancelled = true;
+      if (timer) clearTimeout(timer);
     };
   }, [paymentId]);
 
