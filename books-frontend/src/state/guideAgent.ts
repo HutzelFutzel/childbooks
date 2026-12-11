@@ -70,7 +70,12 @@ import {
   storyFitRemote,
   storyTranslateRemote,
 } from "../platform/aiClient";
-import { startStoryRevision, StoryRevisionOpenError, storyReviewWaiting } from "../platform/storyRevisions";
+import {
+  queueStoryChangeAfterDraft,
+  startStoryRevision,
+  StoryRevisionOpenError,
+  storyReviewWaiting,
+} from "../platform/storyRevisions";
 import { confirmCoverWords, setAuthor, setSubtitle, setTitle, stepPicture, updateCastMember } from "../ui/guide/bookActions";
 import { fontsForBookLanguage } from "../ui/typography/fonts";
 import { useAppConfigStore } from "./appConfigStore";
@@ -637,6 +642,16 @@ export async function executeAgentCalls(
   // The page the reader named comes into view, so the right side shows what the line is about.
   if (scoped && scoped.ids.length > 0 && calls.some(pageScopedCall) && plan.steps.length > 0) {
     turn.goToPage = scoped.ids[0]!;
+  }
+  // A change asked for while the draft is still being written is not refused:
+  // it waits for the draft and is made on it, so it need not be typed again.
+  if (authoringOf(project).storyRun?.status === "running" && !authoringOf(project).storyRun?.translating) {
+    const waiting = plan.blocked.filter((item) => item.call.id === "reviseStory" && item.call.args.instruction?.trim());
+    if (waiting.length > 0) {
+      plan.blocked = plan.blocked.filter((item) => !waiting.includes(item));
+      for (const item of waiting) queueStoryChangeAfterDraft(project.id, item.call.args.instruction!.trim());
+      plan.beats.push(beat("storyChangeQueued", undefined, { priority: "answer" }));
+    }
   }
   turn.chose = plan.steps.some((step) => PICTURE_CHOICE_COMMANDS.has(step.call.id));
   turn.beats.push(...plan.beats);

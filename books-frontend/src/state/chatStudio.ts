@@ -149,7 +149,13 @@ import { markExcerpt, selectionForMark, type StoryMark } from "../core/story/sto
 import { takeMark } from "./storyMark";
 import { endStoryStream, polishStoryStream, settleStoryStream, startStoryStream, updateStoryStream } from "./storyStream";
 import { useProjectsStore, whenProjectStored } from "./projectsStore";
-import { beginEagerStoryRevision, cancelEagerStoryRevision, startStoryRevision } from "../platform/storyRevisions";
+import {
+  beginEagerStoryRevision,
+  cancelEagerStoryRevision,
+  startStoryRevision,
+  StoryRevisionOpenError,
+  takeStoryChangesAfterDraft,
+} from "../platform/storyRevisions";
 import { getRepos } from "./repos";
 import {
   agentConfig,
@@ -640,6 +646,13 @@ async function draftStory(): Promise<void> {
     await patchBook((p) => withLinkedAudience(p, audienceConfig()));
     project = live() ?? project;
   }
+  watchSupersededDraft();
+  // Writing over a story the reader has: what they had stays one Undo away, on
+  // the message that asked for the new one.
+  const replacing = project.config.storyText.trim() ? project : null;
+  const askedBy = replacing
+    ? useChatStudio.getState().session.messages.findLast((m) => m.role === "reader")?.id
+    : undefined;
   const token = ++storyToken;
   const { ageRangeId, readingModeId, contentLocale } = project.config;
   const signature = storyBriefSignature(brief, ageRangeId, readingModeId, contentLocale);
@@ -673,6 +686,7 @@ async function draftStory(): Promise<void> {
       // latest facts, or ends, rather than leave the story "writing" for good.
       const ownWords = journeyEntry(current) === "own" || now.mode === "own";
       if (!ownWords && isBriefReady(now)) {
+        sayRewriting();
         void draftStory();
         return;
       }
@@ -712,9 +726,17 @@ async function draftStory(): Promise<void> {
         ),
       ),
     );
+    if (replacing && askedBy) keepUndoOfReplacedStory(askedBy, replacing);
     useChatStudio.getState().say([{ key: "storyReady", priority: "result" }], { unprompted: true });
+    // What the reader asked to change while it was written, made on the draft now.
+    const asked = takeStoryChangesAfterDraft(projectId);
+    if (asked) {
+      const { reviseStoryFor } = await import("../ui/guide/bookActions");
+      await reviseStoryFor(asked);
+    }
   } catch (err) {
     if (token !== storyToken || storyStopped === startedAt) return;
+    takeStoryChangesAfterDraft(projectId);
     await patchBook((p) =>
       authoringOf(p).storyRun?.startedAt === startedAt
         ? withAuthoring(p, { storyRun: { signature, startedAt, status: "failed", error: describeError(err) } })
@@ -725,6 +747,22 @@ async function draftStory(): Promise<void> {
     if (storyAbort === abort) storyAbort = null;
     if (!revealing) endStoryStream(startedAt);
   }
+}
+
+/** Put the story a new draft replaced behind Undo on the reader's message that asked for it. */
+function keepUndoOfReplacedStory(messageId: string, before: Project): void {
+  const after = live();
+  if (!after || after.id !== before.id) return;
+  const restore = snapshot(before, after);
+  if (!restore || restore.length > GUIDE_RESTORE_MAX_CHARS) return;
+  useChatStudio.setState((state) => ({
+    session: {
+      ...state.session,
+      messages: state.session.messages.map((m) =>
+        m.id === messageId && m.role === "reader" && !m.restore ? { ...m, restore } : m,
+      ),
+    },
+  }));
 }
 
 /**
@@ -738,6 +776,8 @@ async function stopStoryDraft(): Promise<void> {
   if (!project || run?.status !== "running" || run.translating) return;
   storyStopped = run.startedAt;
   storyToken += 1;
+  // A change asked for during this draft has nothing left to be made on.
+  takeStoryChangesAfterDraft(project.id);
   storyAbort?.abort();
   storyAbort = null;
   endStoryStream(run.startedAt);
@@ -749,6 +789,35 @@ async function stopStoryDraft(): Promise<void> {
       : p,
   );
   useChatStudio.getState().say([{ key: "storyStopped", priority: "result" }], { unprompted: true });
+}
+
+function sayRewriting(): void {
+  useChatStudio.getState().say([{ key: "storyRewriting", priority: "result" }], { unprompted: true });
+}
+
+let supersededWatch: (() => void) | null = null;
+let supersededTimer: ReturnType<typeof setTimeout> | null = null;
+
+/**
+ * A fact changed outside the chat (an age typed on a plate, a kind on the
+ * cast) while the draft is written: start again from it now, and say so,
+ * rather than finish a draft that is thrown away the moment it lands. A
+ * change made in the chat is the turn's own to restart.
+ */
+function watchSupersededDraft(): void {
+  if (supersededWatch) return;
+  supersededWatch = useProjectsStore.subscribe(() => {
+    if (supersededTimer) return;
+    supersededTimer = setTimeout(() => {
+      supersededTimer = null;
+      const project = live();
+      if (!project || useChatStudio.getState().sending || !storyRunSuperseded(project)) return;
+      const brief = briefOf(project.config);
+      if (journeyEntry(project) === "own" || brief.mode === "own" || !isBriefReady(brief)) return;
+      sayRewriting();
+      void draftStory();
+    }, 1200);
+  });
 }
 
 /** Whether the reader stopped a draft of these very facts, and gave no new one since. */
@@ -1536,7 +1605,8 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
           await get().startStory();
           return;
         }
-        if (!locked && !project.config.storyText.trim()) {
+        // A draft being written is the story already: a long message then is about it, not a manuscript.
+        if (!locked && !project.config.storyText.trim() && authoringOf(project).storyRun?.status !== "running") {
           const entry = authoringOf(project).entry ?? null;
           // A short message is settled in code; a longer one is read by a small model, in any
           // language. A reading that fails or is late is asked about, never guessed.
@@ -1740,7 +1810,9 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
     }),
 
     retryStory: async () => {
-      await draftStory();
+      // Started, not awaited: a tap holds the chat's turn only while it runs, and the
+      // draft takes a while. It reports its own end (ready, failed) in the chat.
+      void draftStory();
     },
 
     stopStory: async () => {
@@ -2557,9 +2629,17 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
       outcome.applied.length === 0 &&
       outcome.intent === "revise" &&
       after.config.storyText.trim().length >= 20 &&
-      !authoringOf(after).lockedAt
+      !authoringOf(after).lockedAt &&
+      // A draft about to replace this text would leave the change made on the old one.
+      authoringOf(after).storyRun?.status !== "running"
     ) {
-      await startStoryRevision(after, message);
+      try {
+        await startStoryRevision(after, message);
+        get().say([{ key: "storyRevising", priority: "result" }], { unprompted: true });
+      } catch (err) {
+        if (!(err instanceof StoryRevisionOpenError)) throw err;
+        get().say([{ key: "revisionStillOpen", priority: "answer" }], { unprompted: true });
+      }
       set({ sending: false, view: "story" });
       if (outcome.turnId) {
         reportGuideTurnOutcomeRemote({
@@ -2582,7 +2662,9 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
       ? await settlePictures(project, outcome.applied.includes("artStyle"))
       : null;
     const receipt = withEdits(receiptFor(live() ?? after, outcome.applied), turnFactEdits, lastReaderId());
-    if (agent.enabled && outcome.applied.includes("storyIdea") && (await offerRewrite(receipt))) {
+    // A new detail, or a new reading age (the words were pitched at the old one), after the story exists.
+    const rewriteWorthy = outcome.applied.includes("storyIdea") || outcome.applied.includes("audience");
+    if (agent.enabled && rewriteWorthy && (await offerRewrite(receipt))) {
       if (settled) get().say([settled]);
       set({ sending: false });
       report(outcome.applied);

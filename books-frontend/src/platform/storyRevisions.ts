@@ -7,10 +7,11 @@ import {
 } from "firebase/firestore";
 import { getFirebaseAuth, getFirebaseDb } from "../lib/firebase";
 import type { Project } from "../core/types";
-import type {
-  StoryRevisionDecision,
-  StoryRevisionJob,
-  StoryRevisionSelection,
+import {
+  STORY_INSTRUCTION_CHARS,
+  type StoryRevisionDecision,
+  type StoryRevisionJob,
+  type StoryRevisionSelection,
 } from "../core/story/revision";
 import { backendFetch } from "./backend";
 import { useAuthStore } from "../state/authStore";
@@ -121,6 +122,8 @@ export async function startStoryRevision(
   selection?: StoryRevisionSelection,
   options: { eager?: boolean; quiet?: boolean } = {},
 ): Promise<string> {
+  // Every path (the eager start, a plain message) stays within what the server takes.
+  instruction = instruction.trim().slice(0, STORY_INSTRUCTION_CHARS);
   const key = revisionKey(project.id, instruction, selection);
   const existing = inflight.get(key);
   if (existing) {
@@ -219,4 +222,23 @@ export async function finishStoryRevision(
     body: JSON.stringify({ status, resultHash }),
   });
   if (!res.ok) throw new Error(await errorMessage(res, "The revision could not be finished."));
+}
+
+/** Per book: changes the reader asked for while the draft was still being written. */
+const afterDraft = new Map<string, string[]>();
+
+/** Keep a change asked for during the draft, to be made once the draft lands. */
+export function queueStoryChangeAfterDraft(projectId: string, instruction: string): void {
+  const waiting = afterDraft.get(projectId) ?? [];
+  if (!waiting.includes(instruction)) afterDraft.set(projectId, [...waiting, instruction]);
+}
+
+/**
+ * The changes waiting for this book's draft, as one request, and forget them.
+ * Called when the draft lands (to make them) or is stopped or fails (to drop them).
+ */
+export function takeStoryChangesAfterDraft(projectId: string): string | null {
+  const waiting = afterDraft.get(projectId);
+  afterDraft.delete(projectId);
+  return waiting?.length ? waiting.join("\n") : null;
 }

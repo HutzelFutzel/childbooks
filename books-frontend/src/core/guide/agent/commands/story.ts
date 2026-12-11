@@ -13,8 +13,9 @@ import {
   whenStoryToChange,
 } from "./relevance";
 
-/** How much of the reader's request a story change takes; the rest is named, never dropped silently. */
-export const STORY_INSTRUCTION_CHARS = 2000;
+import { STORY_INSTRUCTION_CHARS } from "../../../story/revision";
+
+export { STORY_INSTRUCTION_CHARS };
 
 export const STORY_COMMANDS: CommandDef[] = [
   {
