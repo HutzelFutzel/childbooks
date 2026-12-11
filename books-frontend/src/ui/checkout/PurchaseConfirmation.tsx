@@ -58,6 +58,7 @@ import { notify } from "../lib/notify";
 import { PREP_STAGE_LABEL, STAGE_STATUS, fulfillmentStatusOf, orderContents, orderHealth, orderStatusDetail } from "./orderStatus";
 import { SurveyCard } from "./SurveyCard";
 import { InvoiceLink } from "./InvoiceLink";
+import { checkoutT, useCheckoutT, type CheckoutT } from "../i18n/checkoutT";
 
 function money(amount: number | string, currency: string): string {
   const n = Number(amount);
@@ -69,10 +70,10 @@ function money(amount: number | string, currency: string): string {
   }
 }
 
-function formatDate(ms: number | null): string {
-  if (!ms) return "Just now";
+function formatDate(ms: number | null, t: CheckoutT<"confirmation">): string {
+  if (!ms) return t("justNow");
   try {
-    return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(
+    return new Intl.DateTimeFormat(t.locale, { dateStyle: "medium", timeStyle: "short" }).format(
       new Date(ms),
     );
   } catch {
@@ -91,6 +92,7 @@ export function PurchaseConfirmation() {
   const pathname = usePathname();
   const confirmation = useCheckoutUiStore((s) => s.confirmation);
   const close = useCheckoutUiStore((s) => s.closeConfirmation);
+  const t = useCheckoutT("confirmation");
 
   // The payment id lives in the URL so a refresh returns here. Clear it on
   // dismiss — the screen is re-openable from the orders list, so nothing is
@@ -134,7 +136,7 @@ export function PurchaseConfirmation() {
         >
           <button
             onClick={dismiss}
-            aria-label="Close"
+            aria-label={t("close")}
             className="absolute right-4 top-4 z-10 rounded-xl p-2 text-ink-400 transition hover:bg-ink-100 hover:text-ink-700"
           >
             <X className="size-5" />
@@ -159,7 +161,7 @@ export function PurchaseConfirmation() {
 
             <div className="mt-8 flex justify-center">
               <Button variant="ghost" onClick={dismiss} rightIcon={<ArrowRight className="size-4" />}>
-                Back to your book
+                {t("backToBook")}
               </Button>
             </div>
           </motion.div>
@@ -174,6 +176,7 @@ export function PurchaseConfirmation() {
 function InviteAfterPurchase({ onInvite }: { onInvite: () => void }) {
   const router = useRouter();
   const referral = useAppConfigStore((s) => s.referral);
+  const t = useCheckoutT("confirmation");
   if (!referral.enabled) return null;
   const teaser = inviteTeaser(freezeTerms(referral));
   return (
@@ -189,7 +192,7 @@ function InviteAfterPurchase({ onInvite }: { onInvite: () => void }) {
         <Users className="size-5" />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-sm font-semibold text-success-900">Know another parent who&apos;d love this?</span>
+        <span className="block text-sm font-semibold text-success-900">{t("inviteHeading")}</span>
         <span className="block text-xs text-success-800/80">{teaser}</span>
       </span>
       <ArrowRight className="size-4 shrink-0 text-success-700" />
@@ -307,6 +310,7 @@ function Row({ label, value, bold }: { label: string; value: string; bold?: bool
 function Settling({ what }: { what: string }) {
   // Usually seconds. If the confirmation is slow, say so rather than spin forever:
   // the customer has paid, and "a few seconds" turning into minutes reads as a fault.
+  const t = useCheckoutT("confirmation");
   const [late, setLate] = useState(false);
   useEffect(() => {
     const timer = setTimeout(() => setLate(true), 45_000);
@@ -316,12 +320,10 @@ function Settling({ what }: { what: string }) {
     <div className="mt-8 flex flex-col items-center gap-3 rounded-2xl border border-ink-100 bg-white px-4 py-10 text-center shadow-soft">
       <Loader2 className="size-6 animate-spin text-brand-600" />
       <p className="text-sm font-medium text-ink-700">
-        {late ? "Still confirming your payment…" : "Confirming your payment…"}
+        {late ? t("settling.titleLate") : t("settling.title")}
       </p>
       <p className="max-w-sm text-xs leading-relaxed text-ink-500">
-        {late
-          ? "This is taking longer than usual. If you've been charged, your purchase is safe — it will show up in your account as soon as the payment is confirmed, and we'll email you. You can close this page."
-          : `${what} This takes a few seconds. You can leave this page — we'll email you either way.`}
+        {late ? t("settling.bodyLate") : t("settling.body", { what })}
       </p>
     </div>
   );
@@ -379,6 +381,7 @@ function usePayment(paymentId: string | null): { payment: UserPaymentRecord | nu
 // ---- Print order -----------------------------------------------------------
 
 function OrderBody({ paymentId }: { paymentId: string | null }) {
+  const t = useCheckoutT("confirmation");
   const { payment } = usePayment(paymentId);
   const orders = useOrdersStore((s) => s.orders);
   const openOrders = useAccountUiStore((s) => s.openOrders);
@@ -394,8 +397,8 @@ function OrderBody({ paymentId }: { paymentId: string | null }) {
     } catch {
       /* catalog optional */
     }
-    return (sku: string) => map.get(sku) ?? "Printed book";
-  }, []);
+    return (sku: string) => map.get(sku) ?? t("printedBook");
+  }, [t]);
 
   // A fully refunded order is settled too — just not in the customer's favour of a book.
   const settled =
@@ -410,30 +413,36 @@ function OrderBody({ paymentId }: { paymentId: string | null }) {
     <>
       <Hero
         icon={<Package className="size-6" />}
-        eyebrow={health === "ok" ? "Order confirmed" : health === "cancelled" ? "Order canceled" : "Order received"}
+        eyebrow={
+          health === "ok"
+            ? t("order.eyebrowConfirmed")
+            : health === "cancelled"
+              ? t("order.eyebrowCancelled")
+              : t("order.eyebrowReceived")
+        }
         title={
           !settled
-            ? "Thank you for your order"
+            ? t("order.titleSettling")
             : health === "ok"
-              ? "Your book is on its way"
+              ? t("order.titleOk")
               : health === "working"
-                ? "We're sorting something out"
+                ? t("order.titleWorking")
                 : health === "cancelled"
-                  ? "This order was canceled"
-                  : "Your order needs our attention"
+                  ? t("order.titleCancelled")
+                  : t("order.titleStuck")
         }
         subtitle={
           !settled
-            ? "We're confirming your payment with our provider."
+            ? t("order.subtitleSettling")
             : health === "ok"
-              ? "We've got your payment and your book is heading to the press. Everything below is also in your email."
+              ? t("order.subtitleOk")
               : health === "working"
-                ? "Your payment went through, but the press didn't accept the book first time. We're on it — the details are below."
+                ? t("order.subtitleWorking")
                 : health === "cancelled"
                   ? payment?.status === "refunded"
-                    ? "You've been refunded in full. Refunds usually show on your statement within 5–10 days."
-                    : "No book is being printed for this order. Our team will email you about a reprint or a refund."
-                  : "Your payment went through, but we couldn't get this book onto the press. Our team has been alerted and will be in touch."
+                    ? t("order.subtitleRefunded")
+                    : t("order.subtitleCancelled")
+                  : t("order.subtitleStuck")
         }
         tone={health === "ok" ? "brand" : "neutral"}
         // Never celebrate an order that isn't actually going to arrive.
@@ -441,42 +450,41 @@ function OrderBody({ paymentId }: { paymentId: string | null }) {
       />
 
       {!payment || !settled ? (
-        <Settling what="Your order is reserved and nothing will be lost." />
+        <Settling what={t("order.settlingNote")} />
       ) : (
         <div className="mt-8 space-y-4">
           {payment.testOrder && (
             <p className="rounded-2xl border border-dashed border-accent-300 bg-accent-50 px-4 py-3 text-sm text-accent-900">
-              <strong>Test order.</strong> Nothing was charged and nothing goes to the printer. Once the files are
-              ready, download the print package from Admin → Orders.
+              {t.rich("order.testOrder", { b: (chunks) => <strong>{chunks}</strong> })}
             </p>
           )}
           {/* Where it stands. The one thing someone opens this screen to learn. */}
           <FulfillmentPanel payment={payment} order={order} />
 
-          <Panel title="Order summary">
-            <p className="text-sm font-semibold text-ink-800">{payment.description || "Printed book"}</p>
+          <Panel title={t("order.summary")}>
+            <p className="text-sm font-semibold text-ink-800">{payment.description || t("printedBook")}</p>
             <p className="mt-0.5 text-xs text-ink-500">
-              {formatDate(payment.createdAt)}
-              {order && (
-                <>
-                  {" · "}
-                  {order.items
-                    ? orderContents(order, productLabel)
-                    : `${order.copies} ${order.copies === 1 ? "copy" : "copies"} · ${productLabel(order.productSku)}`}
-                </>
-              )}
+              {!order
+                ? formatDate(payment.createdAt, t)
+                : order.items
+                  ? `${formatDate(payment.createdAt, t)} · ${orderContents(order, productLabel)}`
+                  : t("order.summaryMeta", {
+                      date: formatDate(payment.createdAt, t),
+                      count: order.copies,
+                      product: productLabel(order.productSku),
+                    })}
             </p>
             <div className="mt-3 space-y-1 border-t border-ink-100 pt-3">
               {payment.items.map((item, i) => (
                 <Row
                   key={i}
-                  label={item.quantity > 1 ? `${item.label} × ${item.quantity}` : item.label}
+                  label={item.quantity > 1 ? t("order.lineTimes", { label: item.label, quantity: item.quantity }) : item.label}
                   value={money(item.amount, payment.currency)}
                 />
               ))}
               <div className="my-1 h-px bg-ink-100" />
               <Row
-                label={payment.testOrder ? "Would have cost" : "Total paid"}
+                label={payment.testOrder ? t("order.wouldHaveCost") : t("order.totalPaid")}
                 value={money(payment.amount, payment.currency)}
                 bold
               />
@@ -488,7 +496,7 @@ function OrderBody({ paymentId }: { paymentId: string | null }) {
 
           <div className="flex flex-wrap justify-center gap-2">
             <Button variant="secondary" size="sm" onClick={openOrders}>
-              Track this order
+              {t("order.track")}
             </Button>
           </div>
         </div>
@@ -507,6 +515,8 @@ function FulfillmentPanel({
   // The order record is the better source once it exists (it carries the
   // printer's own stage); before then, the payment's fulfillment state is all
   // we have — and saying nothing there is what left people in the dark.
+  const t = useCheckoutT("confirmation");
+  const tStatus = useCheckoutT("status");
   const state = payment.fulfillmentState ?? "pending";
   const fulfillment = fulfillmentStatusOf(payment);
   const stage = order ? STAGE_STATUS[order.stage] : null;
@@ -555,8 +565,8 @@ function FulfillmentPanel({
               ? (stage?.label ?? fulfillment.label)
               : health === "cancelled"
                 ? payment.status === "refunded"
-                  ? "Canceled and refunded"
-                  : "Canceled"
+                  ? t("order.cancelledRefunded")
+                  : tStatus("stage.cancelled")
                 : fulfillment.label}
           </p>
           <p className="mt-0.5 text-xs leading-relaxed text-ink-600">{orderStatusDetail(payment, order)}</p>
@@ -565,7 +575,7 @@ function FulfillmentPanel({
           )}
           {order && (
             <p className="mt-1.5 text-xs text-ink-400">
-              Order <span className="font-mono">{order.id}</span>
+              {t("order.orderId")} <span className="font-mono">{order.id}</span>
             </p>
           )}
         </div>
@@ -579,7 +589,7 @@ function FulfillmentPanel({
           className="mt-3 flex items-center gap-2 rounded-xl border border-ink-200 bg-white px-3 py-2 text-xs font-medium text-brand-700 transition hover:bg-brand-50"
         >
           <Truck className="size-3.5 shrink-0" />
-          Track your parcel
+          {t("order.trackParcel")}
           {shipment.carrier ? ` · ${shipment.carrier}` : ""}
         </a>
       )}
@@ -589,6 +599,7 @@ function FulfillmentPanel({
 
 /** Where preparing the print files is, live from the payment record; indeterminate until the server says. */
 function PrepProgress({ progress }: { progress: PrintPrepProgress | null }) {
+  const t = useCheckoutT("confirmation");
   const percent = progress ? Math.round((progress.done / progress.total) * 100) : null;
   return (
     <div className="mt-2.5">
@@ -597,7 +608,7 @@ function PrepProgress({ progress }: { progress: PrintPrepProgress | null }) {
         aria-valuemin={0}
         aria-valuemax={progress?.total ?? 1}
         aria-valuenow={progress?.done ?? 0}
-        aria-label="Preparing print files"
+        aria-label={t("order.preparingFiles")}
         className="relative h-1.5 overflow-hidden rounded-full bg-info-100"
       >
         {percent != null ? (
@@ -617,7 +628,11 @@ function PrepProgress({ progress }: { progress: PrintPrepProgress | null }) {
       </div>
       {progress && (
         <p className="mt-1 text-xs text-ink-500">
-          {PREP_STAGE_LABEL[progress.stage]} · {progress.done} of {progress.total}
+          {t("order.prepProgress", {
+            stage: PREP_STAGE_LABEL[progress.stage],
+            done: progress.done,
+            total: progress.total,
+          })}
         </p>
       )}
     </div>
@@ -625,9 +640,21 @@ function PrepProgress({ progress }: { progress: PrintPrepProgress | null }) {
 }
 
 function ShipToPanel({ order }: { order: OrderRecord }) {
+  const t = useCheckoutT("confirmation");
+  const tShipping = useCheckoutT("shipping");
+  const tBinding = useCheckoutT("binding");
   const { address } = order.recipient;
+  const binding = bindingOf(order.productSku);
+  const methodKey = `method.${order.shippingMethod}`;
+  const method = tShipping.has(methodKey)
+    ? tShipping(methodKey as Parameters<typeof tShipping>[0])
+    : t("order.methodFallback", { method: order.shippingMethod });
+  const bindingKey = `${binding}.noun`;
+  const bindingLabel = tBinding.has(bindingKey)
+    ? tBinding(bindingKey as Parameters<typeof tBinding>[0])
+    : bindingNoun(binding);
   return (
-    <Panel title="Shipping to">
+    <Panel title={t("order.shippingTo")}>
       <p className="text-sm leading-relaxed text-ink-700">
         {order.recipient.name}
         <br />
@@ -640,12 +667,7 @@ function ShipToPanel({ order }: { order: OrderRecord }) {
         {address.countryCode}
       </p>
       <p className="mt-2 text-xs text-ink-500">
-        {order.shippingMethod === "Budget"
-          ? "Budget delivery"
-          : order.shippingMethod === "StandardPlus"
-            ? "Standard Plus delivery"
-            : `${order.shippingMethod} delivery`}{" "}
-        · {bindingNoun(bindingOf(order.productSku))}
+        {t("order.methodAndBinding", { method, binding: bindingLabel })}
       </p>
       <AddressCorrectionNote order={order} className="mt-2" />
     </Panel>
@@ -667,6 +689,7 @@ function bindingOf(sku: string) {
 // ---- Ebook -----------------------------------------------------------------
 
 function EbookBody({ projectId, paymentId }: { projectId: string | null; paymentId: string | null }) {
+  const t = useCheckoutT("confirmation");
   const [downloading, setDownloading] = useState(false);
   const { payment } = usePayment(paymentId);
   // The entitlement is written by the same webhook that confirms the payment, so
@@ -697,9 +720,9 @@ function EbookBody({ projectId, paymentId }: { projectId: string | null; payment
     <>
       <Hero
         icon={<BookOpen className="size-6" />}
-        eyebrow="Purchase complete"
-        title="Your ebook is ready"
-        subtitle="The digital edition is yours to keep. Download it as many times as you like, on any device."
+        eyebrow={t("ebook.eyebrow")}
+        title={t("ebook.title")}
+        subtitle={t("ebook.subtitle")}
         celebrate
       />
       {entitled ? (
@@ -712,16 +735,16 @@ function EbookBody({ projectId, paymentId }: { projectId: string | null; payment
               disabled={!projectId}
               onClick={() => void download()}
             >
-              Download your ebook
+              {t("ebook.download")}
             </Button>
             <p className="text-xs text-ink-400">
-              It&apos;s saved to your account — find it any time under Downloads.
+              {t("ebook.savedNote")}
             </p>
             {payment && <InvoiceLink payment={payment} variant="link" />}
           </div>
         </Panel>
       ) : (
-        <Settling what="Your ebook unlocks as soon as the payment clears." />
+        <Settling what={t("ebook.settlingNote")} />
       )}
     </>
   );
@@ -730,6 +753,7 @@ function EbookBody({ projectId, paymentId }: { projectId: string | null; payment
 // ---- Sparks ----------------------------------------------------------------
 
 function SparksBody({ paymentId }: { paymentId: string | null }) {
+  const t = useCheckoutT("confirmation");
   const { payment } = usePayment(paymentId);
   const balance = useSparksStore((s) => s.balance);
   const settled = !paymentId || payment?.status === "paid";
@@ -738,20 +762,20 @@ function SparksBody({ paymentId }: { paymentId: string | null }) {
     <>
       <Hero
         icon={<Sparkles className="size-6" />}
-        eyebrow="Top-up complete"
-        title="Your Sparks are in"
-        subtitle="Sparks never expire — spend them on stories, illustrations and revisions whenever you like."
+        eyebrow={t("sparks.eyebrow")}
+        title={t("sparks.title")}
+        subtitle={t("sparks.subtitle")}
         celebrate={settled}
       />
       {!settled ? (
-        <Settling what="Your Sparks land the moment it clears." />
+        <Settling what={t("sparks.settlingNote")} />
       ) : (
         <Panel className="mt-8">
           <div className="flex items-center justify-between">
-            <span className="text-sm text-ink-500">Your balance</span>
+            <span className="text-sm text-ink-500">{t("sparks.balance")}</span>
             <span className="flex items-center gap-1.5 text-xl font-bold text-ink-900">
               <Sparkles className="size-4 text-brand-600" />
-              {balance.toLocaleString()}
+              {balance.toLocaleString(t.locale)}
             </span>
           </div>
           {payment && <InvoiceLink payment={payment} variant="link" className="mt-3" />}
@@ -764,6 +788,7 @@ function SparksBody({ paymentId }: { paymentId: string | null }) {
 // ---- Spark gift ------------------------------------------------------------
 
 function GiftBody({ paymentId }: { paymentId: string | null }) {
+  const t = useCheckoutT("confirmation");
   const { payment } = usePayment(paymentId);
   const [code, setCode] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -795,7 +820,7 @@ function GiftBody({ paymentId }: { paymentId: string | null }) {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      notify.error("Couldn't copy the code — select and copy it manually.");
+      notify.error(checkoutT("confirmation")("gift.copyFailed"));
     }
   };
 
@@ -803,15 +828,15 @@ function GiftBody({ paymentId }: { paymentId: string | null }) {
     <>
       <Hero
         icon={<Gift className="size-6" />}
-        eyebrow="Gift purchased"
-        title="Your gift is ready to give"
-        subtitle="Share the code below with whoever you're spoiling. They redeem it in their own account."
+        eyebrow={t("gift.eyebrow")}
+        title={t("gift.title")}
+        subtitle={t("gift.subtitle")}
         celebrate
       />
-      <Panel className="mt-8" title="Claim code">
+      <Panel className="mt-8" title={t("gift.claimCode")}>
         {loading ? (
           <div className="flex items-center gap-2 py-3 text-sm text-ink-500">
-            <Loader2 className="size-4 animate-spin" /> Fetching your code…
+            <Loader2 className="size-4 animate-spin" /> {t("gift.fetching")}
           </div>
         ) : code ? (
           <div className="flex flex-wrap items-center gap-3">
@@ -824,13 +849,12 @@ function GiftBody({ paymentId }: { paymentId: string | null }) {
               leftIcon={<Copy className="size-3.5" />}
               onClick={() => void copy()}
             >
-              {copied ? "Copied" : "Copy"}
+              {copied ? t("gift.copied") : t("gift.copy")}
             </Button>
           </div>
         ) : (
           <p className="py-2 text-sm text-ink-500">
-            Your code is being generated — you&apos;ll find it in your Sparks wallet under “Gifts
-            you bought”, and in your email receipt.
+            {t("gift.generating")}
           </p>
         )}
         {payment?.status === "paid" && <InvoiceLink payment={payment} variant="link" className="mt-3" />}
@@ -842,19 +866,19 @@ function GiftBody({ paymentId }: { paymentId: string | null }) {
 // ---- Subscription ----------------------------------------------------------
 
 function SubscriptionBody() {
+  const t = useCheckoutT("confirmation");
   return (
     <>
       <Hero
         icon={<Sparkles className="size-6" />}
-        eyebrow="Welcome aboard"
-        title="Your plan is active"
-        subtitle="Your member benefits are live right now — monthly Sparks, member pricing and every premium extra your plan includes."
+        eyebrow={t("subscription.eyebrow")}
+        title={t("subscription.title")}
+        subtitle={t("subscription.subtitle")}
         celebrate
       />
       <Panel className="mt-8">
         <p className="text-sm leading-relaxed text-ink-600">
-          You can review or change your plan any time from the account menu. Your first Spark grant
-          has already been added to your balance.
+          {t("subscription.body")}
         </p>
       </Panel>
     </>
