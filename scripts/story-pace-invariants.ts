@@ -13,10 +13,11 @@ import { generateStoryDraft, type GenerateStoryDraftInput } from "../books-front
 import { cleanCritique } from "../books-frontend/src/core/pipeline/storyCritique";
 import { needsRewrite } from "../books-frontend/src/core/pipeline/storyFix";
 import { verseTargets } from "../books-frontend/src/core/pipeline/storyVerse";
+import { rewriteStory, rewriteWantsVerse } from "../books-frontend/src/core/pipeline/storyRevision";
 import { isShortBook, lightPolishParams, thoughtHeadline } from "../books-frontend/src/core/pipeline/storyPace";
 import { cleanThoughtLine, thoughtLanguageName, thoughtNeedsTranslation, translateThought } from "../books-frontend/src/core/pipeline/storyThought";
 import { buildStoryCritiquePrompt, buildStoryDraftPrompt, buildStoryFixPrompt } from "../books-frontend/src/core/prompts/story";
-import { checkVerse } from "../books-frontend/src/core/story/verse";
+import { checkVerse, cmuPronouncer } from "../books-frontend/src/core/story/verse";
 import { wantsPitchedPremise } from "../books-frontend/src/core/story/brief";
 import { createDefaultModelConfig, normalizeModelConfig } from "../books-frontend/src/core/config/modelConfig";
 import type { DraftIssues } from "../books-frontend/src/core/pipeline/storyValidate";
@@ -119,6 +120,7 @@ interface Script {
   critique?: unknown;
   fix?: { before: string; after: string }[];
   verse?: { before: string; after: string; reason: string }[];
+  rewrite?: string;
 }
 let script: Script = { drafts: [] };
 let calls: FakeCalls = {};
@@ -148,6 +150,8 @@ setProviderHttp({
     } else if (schema === "story_thought") {
       thoughtPrompt = (body.messages ?? []).map((m) => m.content).join("\n");
       answer = { line: "„Suche einen Reim auf Mond“" };
+    } else if (schema === "story_rewrite") {
+      answer = { summary: "Rewrote it.", story: script.rewrite ?? "" };
     } else if (schema === "story_verse") {
       answer = { changes: script.verse ?? [] };
     }
@@ -280,6 +284,35 @@ const GROWN =
   const line = await translateThought({ line: "Finding a rhyme for moon", uiLocale: "de", ...step });
   check(line === "Suche einen Reim auf Mond", `The translated thinking line came back as ${JSON.stringify(line)}.`);
   check(thoughtPrompt.includes("German") && thoughtPrompt.includes("Finding a rhyme for moon"), "The translation prompt misses the language or the line.");
+}
+
+// 8. "Make it rhyme" in the chat: the rewrite goes through the verse check and editor like a fresh rhyming draft.
+check(rewriteWantsVerse(SHORT, "Make it rhyme", { contentLocale: "en-US" }), "\"Make it rhyme\" does not ask for verse.");
+check(rewriteWantsVerse(VERSE, "Make it simpler", { contentLocale: "en-US" }), "A simpler rewrite of a rhyming story is not kept rhyming.");
+check(!rewriteWantsVerse(GROWN, "Make it simpler", { contentLocale: "en-US" }), "A simpler rewrite of prose is sent to the verse editor.");
+{
+  const limping = VERSE.replace("Ella hears a lark in the park.", "Ella sees a star so far.");
+  script = {
+    drafts: [],
+    rewrite: limping,
+    verse: [{ before: "Ella in the dark, hark hark,\nElla sees a star so far.", after: "Ella in the dark, hark hark,\nElla hears a lark in the park.", reason: "rhyme" }],
+  };
+  calls = {};
+  const input = { config: config("12-23m"), story: GROWN, instruction: "Make it rhyme", creds: { apiKey: "test" }, provider: "openai" as const, model: "fake-editor" };
+  // A few dictionary entries, so the check can hear that "hark" and "far" do not rhyme.
+  const pronounce = cmuPronouncer({ hark: "HH AA1 R K", far: "F AA1 R", park: "P AA1 R K" });
+  const proposal = await rewriteStory({ ...input, verse: { ...step, pronounce } });
+  const after = proposal.changes.map((change) => change.after).join("\n");
+  check((calls.story_verse ?? 0) === 1, `"Make it rhyme" ran the verse editor ${calls.story_verse ?? 0} times.`);
+  check(after.includes("lark in the park") && !after.includes("star so far"), "The verse editor's fix did not reach the parent's review.");
+  script = { drafts: [], rewrite: limping };
+  calls = {};
+  await rewriteStory(input);
+  check(!calls.story_verse, "A rewrite without a verse model called the verse editor.");
+  script = { drafts: [], rewrite: GROWN.replace("Here we go", "Off we go") };
+  calls = {};
+  await rewriteStory({ ...input, story: GROWN, instruction: "Make it simpler", verse: { ...step, pronounce: null } });
+  check(!calls.story_verse, "A prose rewrite called the verse editor.");
 }
 
 if (failures.length > 0) {
