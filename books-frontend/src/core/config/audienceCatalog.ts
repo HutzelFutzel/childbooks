@@ -482,6 +482,13 @@ const d = (level: number, guidance: string): AudienceDimension => ({ level, guid
  * story. That is why `2y` allows up to 750 words and why the bands from four
  * upwards all offer all three reading modes.
  *
+ * The range is the freedom; `targetWords` is what a strong book of that age
+ * usually runs to (board books under 100 words, picture books for two- to
+ * five-year-olds about 250–550, as published picture books run today), and the
+ * longest sentence follows the same norms. The reading mode and the parent's
+ * "shorter" / "longer" move the target inside the range
+ * (`core/story/storyLength.ts`).
+ *
  * The four original ids (`0-2`, `3-5`, `6-8`, `9-12`) and the two month-level
  * bands remain here, hidden. Every book already stamped with one keeps
  * resolving exactly the contract it was written under; they are simply no
@@ -562,6 +569,7 @@ export const DEFAULT_AUDIENCE_PROFILES: AudienceProfile[] = [
     structure: {
       minWords: 15,
       maxWords: 90,
+      targetWords: 40,
       beats: 2,
       maxSentenceWords: 8,
       plotRequired: false,
@@ -670,10 +678,11 @@ export const DEFAULT_AUDIENCE_PROFILES: AudienceProfile[] = [
       sensoryLanguage: d(2, "Sound, texture and movement throughout."),
     },
     structure: {
-      minWords: 35,
+      minWords: 30,
       maxWords: 180,
+      targetWords: 80,
       beats: 3,
-      maxSentenceWords: 12,
+      maxSentenceWords: 10,
       plotRequired: false,
     },
     density: {
@@ -780,14 +789,15 @@ export const DEFAULT_AUDIENCE_PROFILES: AudienceProfile[] = [
       sensoryLanguage: d(2, "Kinetic and physical throughout."),
     },
     structure: {
-      minWords: 90,
+      minWords: 60,
       maxWords: 750,
+      targetWords: 250,
       beats: 5,
-      maxSentenceWords: 22,
+      maxSentenceWords: 17,
       plotRequired: false,
     },
     density: {
-      targetWordsPerPage: 22,
+      targetWordsPerPage: 16,
       maxWordsPerPage: 50,
       targetSentencesPerPage: 2,
       maxFocalCharactersPerScene: 3,
@@ -886,14 +896,15 @@ export const DEFAULT_AUDIENCE_PROFILES: AudienceProfile[] = [
       sensoryLanguage: d(2, "Rich and physical."),
     },
     structure: {
-      minWords: 180,
+      minWords: 120,
       maxWords: 850,
+      targetWords: 400,
       beats: 6,
-      maxSentenceWords: 24,
+      maxSentenceWords: 20,
       plotRequired: true,
     },
     density: {
-      targetWordsPerPage: 28,
+      targetWordsPerPage: 24,
       maxWordsPerPage: 60,
       targetSentencesPerPage: 2,
       maxFocalCharactersPerScene: 3,
@@ -1006,10 +1017,11 @@ export const DEFAULT_AUDIENCE_PROFILES: AudienceProfile[] = [
       sensoryLanguage: d(1, "Selective and purposeful."),
     },
     structure: {
-      minWords: 250,
+      minWords: 200,
       maxWords: 1000,
+      targetWords: 550,
       beats: 7,
-      maxSentenceWords: 28,
+      maxSentenceWords: 25,
       plotRequired: true,
     },
     density: {
@@ -1128,10 +1140,11 @@ export const DEFAULT_AUDIENCE_PROFILES: AudienceProfile[] = [
       sensoryLanguage: d(1, "Used to ground scenes."),
     },
     structure: {
-      minWords: 450,
+      minWords: 350,
       maxWords: 1500,
+      targetWords: 900,
       beats: 8,
-      maxSentenceWords: 30,
+      maxSentenceWords: 28,
       plotRequired: true,
     },
     density: {
@@ -1248,8 +1261,9 @@ export const DEFAULT_AUDIENCE_PROFILES: AudienceProfile[] = [
       sensoryLanguage: d(1, "Specific and purposeful."),
     },
     structure: {
-      minWords: 700,
+      minWords: 600,
       maxWords: 2200,
+      targetWords: 1500,
       beats: 9,
       maxSentenceWords: 34,
       plotRequired: true,
@@ -1367,8 +1381,9 @@ export const DEFAULT_AUDIENCE_PROFILES: AudienceProfile[] = [
       sensoryLanguage: d(1, "Precise and atmospheric."),
     },
     structure: {
-      minWords: 1000,
+      minWords: 900,
       maxWords: 3000,
+      targetWords: 2200,
       beats: 10,
       maxSentenceWords: 40,
       plotRequired: true,

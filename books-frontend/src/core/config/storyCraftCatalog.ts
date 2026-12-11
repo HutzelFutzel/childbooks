@@ -107,7 +107,7 @@ const BAND_CRAFT: Record<AgeBandId, Omit<AgeBandStoryCraft, "voices">> = {
       opt("garden", "The garden", "Just outside the door.", "Set it in a small garden or yard just outside the door."),
       opt("gentle-outdoors", "Out in the world", "A pram walk on a soft day.", "Set it on a gentle outing — a pram walk, a park bench, leaves moving — at the baby's eye level."),
     ],
-    structure: { minWords: 15, maxWords: 90, beats: 2, maxSentenceWords: 8 },
+    structure: { minWords: 15, maxWords: 90, targetWords: 40, beats: 2, maxSentenceWords: 8 },
     protagonist: {
       minAge: 0,
       maxAge: 2,
@@ -154,7 +154,7 @@ const BAND_CRAFT: Record<AgeBandId, Omit<AgeBandStoryCraft, "voices">> = {
       opt("bath", "Bath time", "Warm water and splashing.", "Set it at bath time: water, bubbles, toys, a warm towel at the end."),
       opt("bedroom", "The bedroom", "Pajamas, teddy, curtains, dark.", "Set it in the bedroom at the end of the day, moving steadily towards sleep."),
     ],
-    structure: { minWords: 35, maxWords: 180, beats: 3, maxSentenceWords: 12 },
+    structure: { minWords: 30, maxWords: 180, targetWords: 80, beats: 3, maxSentenceWords: 10 },
     protagonist: {
       minAge: 1,
       maxAge: 3,
@@ -201,7 +201,7 @@ const BAND_CRAFT: Record<AgeBandId, Omit<AgeBandStoryCraft, "voices">> = {
       opt("neighbourhood", "Our street", "Shops, neighbors, the bus.", "Set it on a familiar street of shops, neighbors and short journeys."),
       opt("one-rule-magic", "A magical place", "Impossible, with one clear rule.", "Set it somewhere gently impossible that obeys exactly one magical rule, stated plainly and never broken."),
     ],
-    structure: { minWords: 90, maxWords: 750, beats: 5, maxSentenceWords: 22 },
+    structure: { minWords: 60, maxWords: 750, targetWords: 250, beats: 5, maxSentenceWords: 17 },
     protagonist: {
       minAge: 2,
       maxAge: 4,
@@ -245,7 +245,7 @@ const BAND_CRAFT: Record<AgeBandId, Omit<AgeBandStoryCraft, "voices">> = {
       opt("town", "The town", "Shops, buses, busy pavements.", "Set it in a small town of shops, buses and busy pavements."),
       opt("magical", "A magical place", "Somewhere impossible and lovely.", "Set it somewhere gently impossible — a cloud, a tiny door, a world inside a cupboard — with rules it keeps."),
     ],
-    structure: { minWords: 180, maxWords: 850, beats: 6, maxSentenceWords: 24 },
+    structure: { minWords: 120, maxWords: 850, targetWords: 400, beats: 6, maxSentenceWords: 20 },
     protagonist: {
       minAge: 3,
       maxAge: 5,
@@ -291,7 +291,7 @@ const BAND_CRAFT: Record<AgeBandId, Omit<AgeBandStoryCraft, "voices">> = {
       opt("space", "Space", "Ships, moons and strange planets.", "Set it in space: a small ship, an odd moon, one alien with a clear personality."),
       opt("simple-fantasy", "A world with simple rules", "Impossible, but consistent.", "Set it in an invented world with two or three consistent rules the story always respects."),
     ],
-    structure: { minWords: 250, maxWords: 1000, beats: 7, maxSentenceWords: 28 },
+    structure: { minWords: 200, maxWords: 1000, targetWords: 550, beats: 7, maxSentenceWords: 25 },
     protagonist: {
       minAge: 4,
       maxAge: 7,
@@ -338,7 +338,7 @@ const BAND_CRAFT: Record<AgeBandId, Omit<AgeBandStoryCraft, "voices">> = {
       opt("space-station", "A space station", "Corridors, airlocks and a long way from home.", "Set it on a space station: confined, technical, and a very long way from help."),
       opt("simple-fantasy", "A fantasy world", "Its own rules, kept consistently.", "Set it in an invented world with a few consistent rules the story always obeys."),
     ],
-    structure: { minWords: 450, maxWords: 1500, beats: 8, maxSentenceWords: 30 },
+    structure: { minWords: 350, maxWords: 1500, targetWords: 900, beats: 8, maxSentenceWords: 28 },
     protagonist: {
       minAge: 6,
       maxAge: 9,
@@ -384,7 +384,7 @@ const BAND_CRAFT: Record<AgeBandId, Omit<AgeBandStoryCraft, "voices">> = {
       opt("fantasy", "A built world", "Its own history, rules and politics.", "Set it in an invented world with a consistent history and rules the plot obeys."),
       opt("space", "Space", "Ships, stations and strange planets.", "Set it in space, where distance and dependence on equipment shape every decision."),
     ],
-    structure: { minWords: 700, maxWords: 2200, beats: 9, maxSentenceWords: 34 },
+    structure: { minWords: 600, maxWords: 2200, targetWords: 1500, beats: 9, maxSentenceWords: 34 },
     protagonist: {
       minAge: 8,
       maxAge: 11,
@@ -432,7 +432,7 @@ const BAND_CRAFT: Record<AgeBandId, Omit<AgeBandStoryCraft, "voices">> = {
       opt("near-future", "The near future", "Slightly ahead of now.", "Set it slightly ahead of now: change one thing about the world and follow the consequences honestly."),
       opt("space", "Space", "Ships, stations and the long dark.", "Set it in space, where distance, dependence and isolation shape every decision."),
     ],
-    structure: { minWords: 1000, maxWords: 3000, beats: 10, maxSentenceWords: 40 },
+    structure: { minWords: 900, maxWords: 3000, targetWords: 2200, beats: 10, maxSentenceWords: 40 },
     protagonist: {
       minAge: 10,
       maxAge: 13,

@@ -747,15 +747,26 @@ function sampleFor(id: StoryDetailId, project: Project): DetailPatch {
   notes.push("Story words: kept before the draft, read by both templates, never in the signature, go-aheads and joined idea claims screened");
 }
 
-// --- Length: drafts aim past the middle of the age range, never at its minimum ---
+// --- Length: a wide range, one target per age group, moved by reading mode and the parent's choice ---
 {
-  const shipped = AUDIENCE_PROFILES.map((profile) => profile.structure);
+  const shipped = AUDIENCE_PROFILES.filter((profile) => profile.enabled).map((profile) => profile.structure);
   for (const rules of shipped) {
     const target = storyTargetWords(rules);
-    const middle = (rules.minWords + rules.maxWords) / 2;
-    check(target >= middle && target <= rules.maxWords, `A ${rules.minWords}–${rules.maxWords} word range aims for ${target}, not past its middle.`);
+    check(Boolean(rules.targetWords), `The ${rules.minWords}–${rules.maxWords} word range sets no target of its own.`);
+    check(target > rules.minWords * 1.5 && target < rules.maxWords, `A ${rules.minWords}–${rules.maxWords} word range aims for ${target}, too close to an end.`);
     check(thinStoryFloor(rules) > rules.minWords && thinStoryFloor(rules) < target, `The thin floor for ${rules.minWords}–${rules.maxWords} is not between the minimum and the target.`);
+    const alone = storyTargetWords(rules, { readingModeId: "independent" });
+    const short = storyTargetWords(rules, { length: "short" });
+    const long = storyTargetWords(rules, { length: "long" });
+    check(alone < target && alone >= rules.minWords, `Reading alone does not shorten the ${rules.minWords}–${rules.maxWords} target.`);
+    check(short < target && short >= rules.minWords, `"Shorter" does not shorten the ${rules.minWords}–${rules.maxWords} target.`);
+    check(long > target && long <= rules.maxWords, `"Longer" does not lengthen the ${rules.minWords}–${rules.maxWords} target.`);
   }
+  // Young bands follow published norms: board books well under 100 words, picture books for two- to five-year-olds under 600.
+  const targetOf = (id: string) => storyTargetWords(AUDIENCE_PROFILES.find((p) => p.id === id)!.structure);
+  check(targetOf("0-11m") <= 60 && targetOf("12-23m") <= 100, "A board book aims for more than a board book holds.");
+  check(targetOf("2y") <= 300 && targetOf("3y") <= 450 && targetOf("4-5") <= 600, "A picture book for under-sixes aims past today's picture-book length.");
+  check(targetOf("2y") < targetOf("3y") && targetOf("3y") < targetOf("4-5") && targetOf("4-5") < targetOf("6-7"), "Targets do not grow with age.");
   // An age group's own target wins, and is kept inside the range.
   check(storyTargetWords({ minWords: 100, maxWords: 300, targetWords: 150 }) === 150, "An age group's own target was ignored.");
   check(storyTargetWords({ minWords: 100, maxWords: 300, targetWords: 900 }) === 300, "A target above the range was not brought back into it.");
@@ -777,7 +788,17 @@ function sampleFor(id: StoryDetailId, project: Project): DetailPatch {
   check(thin.wordMiss > 0 && /aim for about/.test(thin.repairInstruction), "A draft at the minimum length was accepted without asking for more.");
   const full = inspectDraft(words(target), brief, { ...rules, maxSentenceWords: 0 });
   check(full.wordMiss === 0, "A draft at the target length was flagged.");
-  notes.push(`Story length: ${shipped.length} age groups aim past the middle of their range; thin drafts get one repair asking for more story`);
+  // The parent's "longer" reaches the prompt as a higher number; reading alone as a lower one.
+  const longer = buildStoryDraftPrompt(book, { ...briefOf(book), details: { length: { ids: ["long"] } } } as never, null);
+  check(storyTargetWords(longer.craft.structure) > target, "The parent's \"longer\" did not raise the word count in the prompt.");
+  const fourAlone = { ...createDefaultConfig(), ageRangeId: "4-5", readingModeId: "independent" as const };
+  const fourAloud = { ...fourAlone, readingModeId: "read-aloud" as const };
+  check(
+    storyTargetWords(buildStoryDraftPrompt(fourAlone, briefOf(fourAlone), null).craft.structure) <
+      storyTargetWords(buildStoryDraftPrompt(fourAloud, briefOf(fourAloud), null).craft.structure),
+    "A book a child reads alone aims for as many words as one read aloud.",
+  );
+  notes.push(`Story length: ${shipped.length} age groups set their own target inside a wide range; reading alone and "shorter" lower it, "longer" raises it; thin drafts get one repair asking for more story`);
 }
 
 // --- Languages: chosen as a language first, then where it is read ---------------

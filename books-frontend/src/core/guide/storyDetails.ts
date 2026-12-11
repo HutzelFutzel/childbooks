@@ -201,8 +201,8 @@ const VOICES = [
 ];
 
 const LENGTHS = [
-  opt("short", "Shorter", "Aim for the lower end of the word range: a short, quick read."),
-  opt("long", "Longer", "Aim for the upper end of the word range: a fuller story."),
+  opt("short", "Shorter", "A short, quick read: the word count to aim for is already set lower, keep to it."),
+  opt("long", "Longer", "A fuller story: the word count to aim for is already set higher, reach it with more story, never padding."),
 ];
 
 export const STORY_DETAILS: Record<StoryDetailId, StoryDetailDef> = {
@@ -448,7 +448,7 @@ export const STORY_DETAILS: Record<StoryDetailId, StoryDetailDef> = {
     group: "craft",
     kind: "choice",
     label: "Length",
-    effect: "Shorter or longer, always inside the age band's word range.",
+    effect: "Moves the word count to aim for (shorter: about two thirds; longer: halfway to the top of the range), always inside the age band's word range.",
     question: "Should it be on the shorter or the longer side?",
     ownWords: false,
     maxIds: 1,

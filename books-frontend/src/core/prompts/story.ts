@@ -8,7 +8,7 @@
  */
 import { metreById, metreLines } from "../story/metres";
 import { editCraftBlock } from "../story/editCrafts";
-import { storyTargetWords } from "../story/storyLength";
+import { lengthChoiceOf, storyTargetWords, withStoryTarget } from "../story/storyLength";
 import type { StoryBrief, BookConfig, StoryPremise } from "../types";
 import type { PremiseAngle } from "../story/premiseAngles";
 import type { AgeBandStoryCraft } from "../config/storyCraftCatalog";
@@ -131,14 +131,19 @@ export function buildStoryDraftPrompt(
   const language = getBookLanguage(config.contentLocale);
   const craft: AgeBandStoryCraft = {
     ...baseCraft,
-    structure: {
-      ...baseCraft.structure,
-      minWords: Math.max(1, Math.round(baseCraft.structure.minWords * language.wordCountFactor)),
-      maxWords: Math.max(1, Math.round(baseCraft.structure.maxWords * language.wordCountFactor)),
-      targetWords: baseCraft.structure.targetWords
-        ? Math.max(1, Math.round(baseCraft.structure.targetWords * language.wordCountFactor))
-        : undefined,
-    },
+    // The book's own length: the range in this language, and one target moved
+    // by the reading mode and the parent's "shorter" / "longer".
+    structure: withStoryTarget(
+      {
+        ...baseCraft.structure,
+        minWords: Math.max(1, Math.round(baseCraft.structure.minWords * language.wordCountFactor)),
+        maxWords: Math.max(1, Math.round(baseCraft.structure.maxWords * language.wordCountFactor)),
+        targetWords: baseCraft.structure.targetWords
+          ? Math.max(1, Math.round(baseCraft.structure.targetWords * language.wordCountFactor))
+          : undefined,
+      },
+      { readingModeId: config.readingModeId, length: lengthChoiceOf(brief.details) },
+    ),
   };
   const effectiveDeviceIds =
     brief.deviceIds && brief.deviceIds.length > 0 ? brief.deviceIds : brief.deviceId ?? undefined;
