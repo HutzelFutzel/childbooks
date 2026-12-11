@@ -1071,7 +1071,8 @@
       "orderedOn": "Ordered on {date}",
       "trackOrder": "Track your order",
       "orderMore": "Order more copies",
-      "orderAnyway": "Order anyway"
+      "orderAnyway": "Order anyway",
+      "membersOnlySize": "Ordering needs a membership"
     },
     "storyEditor": {
       "headStory": "Story",

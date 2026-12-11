@@ -1071,7 +1071,8 @@
       "orderedOn": "Bestellt am {date}",
       "trackOrder": "Bestellung verfolgen",
       "orderMore": "Weitere Exemplare bestellen",
-      "orderAnyway": "Trotzdem bestellen"
+      "orderAnyway": "Trotzdem bestellen",
+      "membersOnlySize": "Bestellen nur mit Mitgliedschaft"
     },
     "storyEditor": {
       "headStory": "Geschichte",

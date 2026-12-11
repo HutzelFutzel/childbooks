@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import { Lock } from "lucide-react";
 import { bookProductForConfig } from "../../../core/book";
 import {
   layoutAvailability,
@@ -14,6 +15,7 @@ import type { Project } from "../../../core/types";
 import { useAppConfigStore } from "../../../state/appConfigStore";
 import { useChatStudio } from "../../../state/chatStudio";
 import { useOfferableFormats, trimKey } from "../../hooks/useOfferableFormats";
+import { useProductAccess } from "../../hooks/useProductAccess";
 import { LayoutSchematic } from "../../design/LayoutSchematic";
 import { cn } from "../../lib/cn";
 import { chooseBookFormat, chooseBookLayout } from "../bookActions";
@@ -35,7 +37,10 @@ export function BookFormatChoice({
   onChoose?: ChooseHandler;
 }) {
   const t = useGuideT("chrome");
-  const { sizes } = useOfferableFormats();
+  const { sizes, offerable } = useOfferableFormats();
+  // A size every binding of which needs a membership is marked here, where it is
+  // chosen, rather than first refused at checkout after the book is drawn.
+  const accessFor = useProductAccess();
   const current = bookProductForConfig(project.config);
   const selected = trimKey(current);
   const confirmed = Boolean(authoringOf(project).bookSetup?.formatConfirmedAt);
@@ -63,13 +68,25 @@ export function BookFormatChoice({
           const shape = bookSizeFromAspect(size.rep.aspect);
           const shapeName = shape === "square" ? t("square") : shape === "landscape" ? t("landscape") : t("portrait");
           const dimensions = `${Math.round(size.rep.trim.widthIn * 10) / 10} × ${Math.round(size.rep.trim.heightIn * 10) / 10}″`;
+          const membersOnly =
+            size.formats.length > 0 && !size.formats.some((format) => accessFor(offerable.get(format.sku)).ok);
           return (
             <WellTile
               key={size.key}
               pressed={active}
               onClick={() => onChoose(`${shapeName}, ${dimensions}`, () => chooseBookFormat(keep.sku, keep.aspect))}
               title={shapeName}
-              hint={<span className="whitespace-nowrap">{dimensions}</span>}
+              hint={
+                <span className="flex flex-col">
+                  <span className="whitespace-nowrap">{dimensions}</span>
+                  {membersOnly && (
+                    <span className="inline-flex items-center gap-1 text-accent-700">
+                      <Lock className="size-3" aria-hidden />
+                      {t("membersOnlySize")}
+                    </span>
+                  )}
+                </span>
+              }
               mediaClassName="h-16 sm:h-24"
               media={
                 <span

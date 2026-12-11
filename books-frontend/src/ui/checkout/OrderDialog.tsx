@@ -19,12 +19,7 @@ import {
   Zap,
 } from "lucide-react";
 import { bookProductForConfig, formatCapabilitiesForProject } from "../../core/book";
-import { findPublicPlanByPriceId } from "../../core/config/plans";
-import {
-  findPublicProductForSku,
-  planMeetsAccess,
-  productAccessOf,
-} from "../../core/config/products";
+import { findPublicProductForSku } from "../../core/config/products";
 import { allowedMarketsFor } from "../../core/config/productMath";
 import {
   currencyForMarket,
@@ -82,18 +77,17 @@ import {
 } from "../../platform/payments";
 import { fromMinorUnits, type PrintQuoteView } from "../../core/billing/printQuote";
 import { isDev } from "../../platform/runtime";
-import { activeSubscription } from "../../platform/subscriptions";
 import { useAuthStore } from "../../state/authStore";
 import { useProfileStore } from "../../state/profileStore";
 import { bookSaveProblem, flushProjectSaves, useProjectsStore } from "../../state/projectsStore";
 import { useAppConfigStore } from "../../state/appConfigStore";
-import { useSubscriptionStore } from "../../state/subscriptionStore";
 import { useFormatsForConfigSize } from "../hooks/useOfferableFormats";
 import { QuoteCouponField } from "./QuoteCouponField";
 import { OfferPreviewNote } from "./OfferPreviewNote";
 import { useShipCountry } from "../hooks/useShipCountry";
 import { Button } from "../components/Button";
 import { useBillingUiStore } from "../../state/billingUiStore";
+import { useProductAccess } from "../hooks/useProductAccess";
 import { readCheckoutDraft, writeCheckoutDraft } from "./checkoutDraft";
 import { PageCountNotice } from "./PageCountNotice";
 import { Card, CardBody, CardHeader, CardTitle } from "../components/Card";
@@ -227,18 +221,12 @@ export function OrderCheckout({
   // checkout; this mirrors it so we can disable ordering + explain why up front.
   const publicProducts = useAppConfigStore((s) => s.products.products);
   const catalogMedia = useAppConfigStore((s) => s.catalogMedia);
-  const publicPlans = useAppConfigStore((s) => s.plans.plans);
   // The open markets bound the country picker. Empty until the snapshot lands,
   // which is the right way round — offering a country we don't ship to sends
   // the customer down a path checkout refuses.
   const registry = useAppConfigStore((s) => s.markets);
   const marketsLoaded = useAppConfigStore((s) => s.marketsLoaded);
   const pricingSettings = useAppConfigStore((s) => s.pricingSettings);
-  const subscriptions = useSubscriptionStore((s) => s.subscriptions);
-  const watchSubscriptions = useSubscriptionStore((s) => s.watch);
-  useEffect(() => {
-    watchSubscriptions();
-  }, [watchSubscriptions]);
   const catalogProduct = useMemo(
     () => findPublicProductForSku(publicProducts, product.sku),
     [publicProducts, product.sku],
@@ -304,18 +292,7 @@ export function OrderCheckout({
   );
   // Whether this customer's plan may order a catalog entry. One rule for the
   // version being edited and every other version on the order.
-  const accessFor = useMemo(() => {
-    const sub = activeSubscription(subscriptions);
-    const plan = sub ? findPublicPlanByPriceId(publicPlans, sub.priceId) : null;
-    const planId = plan?.id ?? publicPlans.find((p) => p.isFree)?.id ?? "free";
-    const isSubscribed = Boolean(plan && !plan.isFree);
-    return (entry: typeof catalogProduct) => {
-      if (!entry) return { ok: true as const, mode: "public" as const };
-      const access = productAccessOf(entry.conditions);
-      if (access.mode === "public") return { ok: true as const, mode: access.mode };
-      return { ok: planMeetsAccess(access, { planId, isSubscribed }), mode: access.mode };
-    };
-  }, [publicPlans, subscriptions]);
+  const accessFor = useProductAccess();
   const accessGate = useMemo(() => accessFor(catalogProduct), [accessFor, catalogProduct]);
 
   const savedAddresses = useProfileStore((s) => s.addresses);
