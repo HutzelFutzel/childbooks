@@ -20,6 +20,7 @@ import { sourceTextForPrompt } from "../story/sourceText";
 import { examplePassagesBlock, type ExamplePassage } from "../story/examplePassages";
 import { detailPromptLines, houseRulesBlock, type StoryDetailId } from "../guide/storyDetails";
 import { stockPhrasesFor, wornTitleShapesFor } from "../story/wordCraft";
+import { languagePack } from "../languages";
 import {
   resolveAudienceProfile,
   resolveAvoidList,
@@ -355,7 +356,7 @@ export function buildStoryRevisionPrompt(
     ? optionsGuidance(craft.devices, effectiveDeviceIds, brief.customDevice)
     : "";
 
-  const skillCraft = editCraftBlock(instruction);
+  const skillCraft = editCraftBlock(instruction, config.contentLocale);
   const { system, user } = renderTextPrompt(resolvePromptsConfig(ctx), "storyEdit/revise", {
     vars: {
       age: ageBandLabel(config.ageRangeId),
@@ -392,7 +393,7 @@ export function buildStoryRewritePrompt(
   const effectiveDeviceIds = brief?.deviceIds && brief.deviceIds.length > 0 ? brief.deviceIds : brief?.deviceId ?? undefined;
   const deviceGuidance = brief ? optionsGuidance(craft.devices, effectiveDeviceIds, brief.customDevice) : "";
   const houseRules = houseRulesFor(brief);
-  const skillCraft = editCraftBlock(instruction);
+  const skillCraft = editCraftBlock(instruction, config.contentLocale);
   return renderTextPrompt(resolvePromptsConfig(ctx), "storyEdit/rewrite", {
     vars: {
       age: ageBandLabel(config.ageRangeId),
@@ -494,6 +495,7 @@ export function buildStoryVersePrompt(
       ageGuidance: overlays.story,
       languageName: getBookLanguage(config.contentLocale).englishName,
       metre,
+      rhymeRules: languagePack(config.contentLocale).verse.rules,
       safetyList: draft.craft.safety.avoid.join("; "),
       houseRules,
       story,

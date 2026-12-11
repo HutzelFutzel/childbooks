@@ -2,20 +2,19 @@
  * Verse, checked in code: which lines should rhyme, whether they do, and
  * whether a couplet's two lines carry the same weight when read aloud.
  *
- * English rhymes are decided from pronunciations (a {@link Pronouncer}, the CMU
- * dictionary on the server): two words rhyme when everything from their last
- * stressed vowel on sounds the same. A word the dictionary does not know (a
- * child's name) falls back to its spelling, and a spelling that does not match
- * is "unknown", never "wrong": English spelling cannot prove a rhyme fails.
- * German spelling is regular enough to decide both ways from the letters.
+ * How a language rhymes and stresses its words lives in its language pack
+ * (`core/languages/<code>.ts`): English decides rhymes from a pronouncing
+ * dictionary (a {@link Pronouncer}, the CMU dictionary on the server), the
+ * others from their spelling. A pack answers "unknown" where its spelling
+ * cannot prove a rhyme fails (English without the dictionary, French), so a
+ * guess never sends good verse to the editor.
  *
- * Stress comes from the same pronunciations (English) or from German's rule
- * of thumb (the first syllable of the stem, past an unstressed prefix), and
- * small function words are read unstressed. That is good enough to say that a
- * line limps next to its partner, and how well a line keeps a metre; it is not
- * a scansion a poet would sign. The pipeline uses these checks to find lines
- * worth a second look and to refuse fixes that make the verse worse.
+ * That is good enough to say that a line limps next to its partner, and how
+ * well a line keeps a metre; it is not a scansion a poet would sign. The
+ * pipeline uses these checks to find lines worth a second look and to refuse
+ * fixes that make the verse worse.
  */
+import { languagePack } from "../languages";
 
 /** Ways to pronounce a word, each a list of ARPAbet phones with stress digits ("K AE1 T"); null when unknown. */
 export type Pronouncer = (word: string) => string[][] | null;
@@ -62,7 +61,6 @@ export interface CheckVerseOptions {
   pronounce?: Pronouncer | null;
 }
 
-const isGerman = (locale: string) => locale.toLowerCase().startsWith("de");
 
 /** Lines that look like verse: mostly short lines, several of them. */
 export function looksLikeVerse(story: string): boolean {
@@ -93,15 +91,7 @@ function wordsOf(line: string): string[] {
   ).map((word) => word.replace(/'+$/, ""));
 }
 
-// ---- English ------------------------------------------------------------------------------
-
-const EN_WEAK = new Set(
-  "a an the and or but if of to in on at by for from with as is am are was were be been it its his her my your our their him them us me we he she they i you that than so can will has had have do does".split(
-    " ",
-  ),
-);
-
-const VOWEL_PHONE = /\d$/;
+// ---- Pronouncing dictionaries ---------------------------------------------------------
 
 /** A pronouncer over a CMU-style dictionary (`word`, `word(2)`, … → "K AE1 T"). */
 export function cmuPronouncer(dictionary: Readonly<Record<string, string>>): Pronouncer {
@@ -116,151 +106,14 @@ export function cmuPronouncer(dictionary: Readonly<Record<string, string>>): Pro
   };
 }
 
-/** From the last stressed vowel to the end, stress digits dropped: what must match for a rhyme. */
-function phoneTail(phones: readonly string[]): string {
-  let at = -1;
-  for (let i = phones.length - 1; i >= 0; i -= 1) {
-    if (/[12]$/.test(phones[i]!)) {
-      at = i;
-      break;
-    }
-  }
-  for (let i = phones.length - 1; at < 0 && i >= 0; i -= 1) if (VOWEL_PHONE.test(phones[i]!)) at = i;
-  if (at < 0) return phones.join(" ");
-  const tail = phones.slice(at).map((phone) => phone.replace(/\d$/, ""));
-  // Before an r the dictionary spells one sound two ways (here/smear, there/bear, more/four).
-  if (tail[1] === "R") tail[0] = R_VOWELS[tail[0]!] ?? tail[0]!;
-  return tail.join(" ");
-}
-
-const R_VOWELS: Record<string, string> = { IY: "IH", EY: "EH", OW: "AO", UW: "UH" };
-
-/** English spelling's guess at a rhyme tail: the last vowel group and what follows, a silent e dropped. */
-function spellingTail(word: string): string {
-  let w = word.toLowerCase().replace(/[^a-z]/g, "");
-  if (w.length > 3 && /[^aeiou]e$/.test(w)) w = w.slice(0, -1);
-  const match = w.match(/[aeiouy]+[^aeiouy]*$/);
-  return match ? match[0] : w;
-}
-
-function englishSyllables(word: string, pronounce?: Pronouncer | null): string {
-  const known = pronounce?.(word)?.[0];
-  if (known) {
-    const vowels = known.filter((phone) => VOWEL_PHONE.test(phone));
-    if (vowels.length === 1) return EN_WEAK.has(word) ? "0" : "1";
-    return vowels.map((phone) => (/[12]$/.test(phone) ? "1" : "0")).join("");
-  }
-  let w = word.replace(/[^a-z]/g, "");
-  if (!w) return "";
-  if (w.length > 2 && /[^aeiouy]e$/.test(w) && !/[^aeiouy]le$/.test(w)) w = w.slice(0, -1);
-  if (/[^td]ed$/.test(w)) w = w.slice(0, -2) + "d";
-  const count = Math.max(1, (w.match(/[aeiouy]+/g) ?? []).length);
-  if (count === 1) return EN_WEAK.has(word) ? "0" : "1";
-  return "1" + "0".repeat(count - 1);
-}
-
-function englishRhyme(a: string, b: string, pronounce?: Pronouncer | null): boolean | null {
-  const pa = pronounce?.(a);
-  const pb = pronounce?.(b);
-  if (pa && pb) {
-    const tails = new Set(pa.map(phoneTail));
-    return pb.some((phones) => tails.has(phoneTail(phones)));
-  }
-  return spellingTail(a) === spellingTail(b) ? true : null;
-}
-
-// ---- German --------------------------------------------------------------------------------
-
-const DE_WEAK = new Set(
-  "der die das den dem des ein eine einen einem einer und oder aber im in an am auf zu zum zur mit von vom bei aus für ist sind war es er sie wir ihr ich du sich so wie als dann denn doch noch nur schon auch hat hab hast mein dein sein uns euch".split(
-    " ",
-  ),
-);
-const DE_PREFIX = /^(be|ge|er|ver|zer|ent|emp)(?=[^aeiouäöü]*[aeiouäöü])/;
-
-/** German spelling made to sound alike: long-vowel markers and doubled letters dropped, final hardening. */
-function germanSound(word: string): string {
-  return word
-    .toLowerCase()
-    .replace(/qu/g, "kv")
-    .replace(/ß/g, "s")
-    .replace(/äu/g, "eu")
-    .replace(/ai/g, "ei")
-    .replace(/ä/g, "e")
-    .replace(/ie|ih/g, "i")
-    .replace(/([aeouöü])h(?![aeiouäöü])/g, "$1")
-    .replace(/dt$|d$/g, "t")
-    .replace(/g$/, "k")
-    .replace(/b$/, "p")
-    .replace(/ck/g, "k")
-    .replace(/tz/g, "z")
-    .replace(/([bcdfgklmnprstz])\1/g, "$1")
-    .replace(/aa/g, "a")
-    .replace(/ee/g, "e")
-    .replace(/oo/g, "o");
-}
-
-const DE_VOWELS = /eu|ei|au|[aeiouöüy]/g;
-
-function germanSyllableCount(word: string): number {
-  return Math.max(1, (germanSound(word).match(DE_VOWELS) ?? []).length);
-}
-
-function germanSyllables(word: string): string {
-  const count = germanSyllableCount(word);
-  if (count === 1) return DE_WEAK.has(word) ? "0" : "1";
-  return DE_PREFIX.test(word) ? "01" + "0".repeat(count - 2) : "1" + "0".repeat(count - 1);
-}
-
-/** From the stressed vowel on: the last vowel, unless it is the e of an unstressed ending (-e, -en, -er, -el, -em, -es, -et). */
-function germanTail(word: string): string {
-  const sound = germanSound(word);
-  const vowels = [...sound.matchAll(DE_VOWELS)];
-  if (vowels.length === 0) return sound;
-  let pick = vowels[vowels.length - 1]!;
-  const rest = sound.slice(pick.index!);
-  // A final "-her" is stressed (hinterher, daher, vorher); other endings in e are not.
-  const stressedHer = rest === "er" && sound[pick.index! - 1] === "h";
-  if (vowels.length > 1 && pick[0] === "e" && /^e[nrlmst]?$/.test(rest) && !stressedHer) pick = vowels[vowels.length - 2]!;
-  return sound.slice(pick.index!);
-}
-
-function germanRhyme(a: string, b: string): boolean {
-  return germanTail(a) === germanTail(b);
-}
-
-// ---- Worn pairs ----------------------------------------------------------------------------
-
-const WORN: Record<"en" | "de", readonly (readonly string[])[]> = {
-  en: [
-    ["night", "light", "bright", "tight", "sight"],
-    ["day", "play", "way", "away", "say"],
-    ["fun", "sun", "run", "done"],
-    ["bed", "head", "said"],
-    ["tree", "free", "me", "see", "be"],
-    ["you", "too", "do", "new"],
-    ["heart", "start", "apart"],
-  ],
-  de: [
-    ["haus", "maus", "raus", "aus"],
-    ["herz", "schmerz"],
-    ["sonne", "wonne"],
-    ["nacht", "lacht", "gemacht", "gedacht"],
-    ["glück", "zurück", "stück"],
-  ],
-};
-
-function wornPair(a: string, b: string, german: boolean): boolean {
-  return WORN[german ? "de" : "en"].some((set) => set.includes(a) && set.includes(b));
-}
 
 // ---- The check -----------------------------------------------------------------------------
 
 /** Every syllable of a line, as stress digits. */
 export function lineStresses(line: string, locale: string, pronounce?: Pronouncer | null): string {
-  const german = isGerman(locale);
+  const { verse } = languagePack(locale);
   return wordsOf(line)
-    .map((word) => (german ? germanSyllables(word) : englishSyllables(word, pronounce)))
+    .map((word) => verse.syllables(word, pronounce))
     .join("");
 }
 
@@ -268,7 +121,7 @@ export function lineStresses(line: string, locale: string, pronounce?: Pronounce
 export function wordsRhyme(a: string, b: string, locale: string, pronounce?: Pronouncer | null): boolean | null {
   if (!a || !b) return null;
   if (a === b) return false;
-  return isGerman(locale) ? germanRhyme(a, b) : englishRhyme(a, b, pronounce);
+  return languagePack(locale).verse.rhymes(a, b, pronounce);
 }
 
 /** Two lines read aloud carry clearly different weight: far apart in syllables. */
@@ -300,7 +153,8 @@ function splitLines(story: string): { text: string; stanza: number }[] {
 
 export function checkVerse(story: string, options: CheckVerseOptions): VerseCheck {
   const { locale, pronounce } = options;
-  const german = isGerman(locale);
+  const worn = languagePack(locale).verse.wornRhymes;
+  const wornPair = (a: string, b: string) => worn.some((set) => set.includes(a) && set.includes(b));
   if (!looksLikeVerse(story)) return { verse: false, lines: [], scheme: "none", pairs: [], rhymeRate: null, problems: [] };
 
   const lines: VerseLine[] = splitLines(story).map(({ text, stanza }) => {
@@ -371,7 +225,7 @@ export function checkVerse(story: string, options: CheckVerseOptions): VerseChec
       problems.push({ kind: "sameWord", lines: [pair.a, pair.b], detail: `"${a.endWord}" rhymes with itself` });
     } else if (pair.rhymes === false) {
       problems.push({ kind: "noRhyme", lines: [pair.a, pair.b], detail: `"${a.endWord}" and "${b.endWord}" do not rhyme` });
-    } else if (pair.rhymes === true && wornPair(a.endWord, b.endWord, german)) {
+    } else if (pair.rhymes === true && wornPair(a.endWord, b.endWord)) {
       problems.push({ kind: "wornRhyme", lines: [pair.a, pair.b], detail: `"${a.endWord} / ${b.endWord}" is a worn rhyme` });
     }
     // Lines that rhyme across a gap (ABAB, a ballad's 4 and 3 beats) may differ by design.

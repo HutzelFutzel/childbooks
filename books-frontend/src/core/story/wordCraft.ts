@@ -9,56 +9,21 @@
  * Nothing here judges quality on its own. It catches what models are
  * measurably bad at avoiding, and what a parent asked for in words that can be
  * checked exactly: "Mama, not Mommy" either holds on every page or it does not.
+ *
+ * The lists for each language live in its pack (`core/languages/<code>.ts`).
  */
-
-export type CraftLanguage = "en" | "de" | "other";
-
-export function craftLanguage(locale: string | null | undefined): CraftLanguage {
-  const l = (locale ?? "en").toLowerCase();
-  return l.startsWith("en") ? "en" : l.startsWith("de") ? "de" : "other";
-}
+import { baseLanguage, hasLanguagePack, languagePack } from "../languages";
 
 /**
- * Stock phrases of machine-written children's stories. Each is fine once in a
- * human book; a story full of them reads like every other. Lowercase
- * substrings, so a stem ("sparkl") catches its forms.
+ * The language a book's craft lists come from. Every book language with a
+ * pack has its own (`core/languages`); "other" is a language without one,
+ * which gets no lint at all rather than English lists that cannot match.
  */
-export const STOCK_PHRASES: Record<Exclude<CraftLanguage, "other">, readonly string[]> = {
-  en: [
-    "learned that", "learned a valuable", "realized that", "the most important thing",
-    "and from that day on", "from that day forward", "from then on",
-    "best day ever", "happily ever after", "once upon a time",
-    "heart swelled", "hearts full", "filled with joy", "full of joy", "beamed with pride",
-    "giggled", "giggling", "twinkle", "sparkl", "shimmer", "magical",
-    "eyes widened", "eyes sparkled", "a big smile", "with a smile", "grinned from ear to ear",
-    "couldn't help but", "let out a", "a warm glow", "warm and cozy", "snuggled",
-    "whispered softly", "gently", "suddenly", "little did",
-    "together, they", "friendship is", "true friends", "the power of",
-    "at the end of the day", "it was time to", "with all their might", "with all her might", "with all his might",
-    "felt a flutter", "brave little",
-  ],
-  de: [
-    "lernte, dass", "hatte gelernt", "das wichtigste ist", "von diesem tag an", "von da an",
-    "der schönste tag", "es war einmal", "und wenn sie nicht gestorben",
-    "das herz ging", "überglücklich", "strahlte über das ganze gesicht", "voller freude",
-    "kicherte", "glitzer", "funkel", "magisch", "zauberhaft",
-    "plötzlich", "auf einmal", "sanft", "kuschelig", "mit aller kraft",
-    "freundschaft ist", "echte freunde", "gemeinsam schafften", "zusammen schafften",
-    "kleine held", "mutige kleine",
-  ],
-};
+export type CraftLanguage = string;
 
-/** Words that usually take space without adding meaning. */
-export const FILLER_WORDS: Record<Exclude<CraftLanguage, "other">, readonly string[]> = {
-  en: ["very", "really", "just", "quite", "so much", "began to", "started to", "a little bit", "kind of", "sort of"],
-  de: ["sehr", "wirklich", "ganz", "eigentlich", "irgendwie", "fing an zu", "begann zu", "ein bisschen"],
-};
-
-/** The ending spelling out the lesson instead of letting the story carry it. */
-const MORAL: Record<Exclude<CraftLanguage, "other">, RegExp> = {
-  en: /\b(learn(ed|t)|lesson|realiz(ed|es)|understood that|important (thing|to)|the (real|true) (treasure|magic|gift))\b/i,
-  de: /\b(gelernt|lernte|lektion|verstand(en)?,? dass|wichtig(ste)? (ist|war)|der wahre schatz)\b/i,
-};
+export function craftLanguage(locale: string | null | undefined): CraftLanguage {
+  return hasLanguagePack(locale) ? baseLanguage(locale) : "other";
+}
 
 function countPhrases(text: string, phrases: readonly string[]): Record<string, number> {
   const lower = text.toLowerCase();
@@ -84,47 +49,33 @@ export interface WordCraftLint {
 
 /** Find the stock phrases, filler words and a stated moral in a story. */
 export function lintWordCraft(story: string, locale: string | null | undefined): WordCraftLint {
-  const lang = craftLanguage(locale);
-  if (lang === "other") return { stock: {}, stockCount: 0, fillerCount: 0, moralEnding: false };
-  const stock = countPhrases(story, STOCK_PHRASES[lang]);
+  if (!hasLanguagePack(locale)) return { stock: {}, stockCount: 0, fillerCount: 0, moralEnding: false };
+  const { craft } = languagePack(locale);
+  const stock = countPhrases(story, craft.stockPhrases);
   // Pad and strip punctuation so a filler word matches only as a whole word.
   const spaced = ` ${story.toLowerCase().replace(/[^\p{L}\p{N}' ]+/gu, " ")} `;
-  const filler = countPhrases(spaced, FILLER_WORDS[lang].map((w) => ` ${w} `));
+  const filler = countPhrases(spaced, craft.fillerWords.map((w) => ` ${w} `));
   const paragraphs = story.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
   return {
     stock,
     stockCount: Object.values(stock).reduce((a, b) => a + b, 0),
     fillerCount: Object.values(filler).reduce((a, b) => a + b, 0),
-    moralEnding: MORAL[lang].test(paragraphs.slice(-1).join(" ")),
+    moralEnding: craft.moral.test(paragraphs.slice(-1).join(" ")),
   };
 }
 
 /** The stock phrases for a book's language, for the writer's "avoid" line. */
 export function stockPhrasesFor(locale: string | null | undefined): readonly string[] {
-  const lang = craftLanguage(locale);
-  return lang === "other" ? [] : STOCK_PHRASES[lang];
+  return hasLanguagePack(locale) ? languagePack(locale).craft.stockPhrases : [];
 }
 
 /**
  * Title shapes a pitcher reaches for again and again ("The Last Blue Crayon",
- * "Before the Lamp Goes Out"). One is fine; a family offered them every time
- * reads the same book. Patterns with "…" for the part that changes.
+ * "Before the Lamp Goes Out"), in the book's language; the English ones stand
+ * in for a language without a pack.
  */
-export const WORN_TITLE_SHAPES: Record<Exclude<CraftLanguage, "other">, readonly string[]> = {
-  en: [
-    "The Last …", "Before the … Goes Out", "The Day the …", "The Little … Who …", "… and the Big …",
-    "The Great … Adventure", "The Magic …", "…'s Big Day", "The … That Wasn't", "Where the … Go",
-  ],
-  de: [
-    "Der letzte …", "Bevor das … ausgeht", "Der Tag, an dem …", "Der kleine …, der …", "… und das große …",
-    "Das große …-Abenteuer", "Der magische …", "…s großer Tag", "Wo die … wohnen",
-  ],
-};
-
-/** Worn title shapes for a book's language; the English ones stand in for a language without its own list. */
 export function wornTitleShapesFor(locale: string | null | undefined): readonly string[] {
-  const lang = craftLanguage(locale);
-  return WORN_TITLE_SHAPES[lang === "other" ? "en" : lang];
+  return languagePack(locale).craft.wornTitles;
 }
 
 // ── The parent's house rules ────────────────────────────────────────────────

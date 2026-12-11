@@ -9,6 +9,7 @@ This repository keeps its working rules as skills in `.claude/skills/<name>/SKIL
 | [config-keys](.claude/skills/config-keys/SKILL.md) | Code starts reading a new key, token, secret, endpoint URL, env var or per-environment value; integrating a new third-party service; a feature that falls back while something is unset. |
 | [ui-components](.claude/skills/ui-components/SKILL.md) | Creating or changing any interface in `books-frontend`. |
 | [guide-agent-skills](.claude/skills/guide-agent-skills/SKILL.md) | Adding or changing a skill of the Chat studio's guide. |
+| [add-book-language](.claude/skills/add-book-language/SKILL.md) | Adding a book (content) language or region; changing a language's rhyme, syllable, phrase or example rules in `core/languages`; any story code that would treat one language differently from another. |
 | `gsap-*` | Writing animation with GSAP. |
 
 More background: `docs/INVOICES.md`, `docs/LEGAL_TEXTS.md`.

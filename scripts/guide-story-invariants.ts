@@ -84,7 +84,7 @@ import { EXAMPLE_PASSAGES, pickExamplePassages } from "../books-frontend/src/cor
 import { applyLineEdits } from "../books-frontend/src/core/pipeline/storyLineEdit";
 import { dictionary as cmuDictionary } from "cmu-pronouncing-dictionary";
 import { checkVerse, cmuPronouncer, unevenLines, verseFaultScore, wordsRhyme } from "../books-frontend/src/core/story/verse";
-import { METRES, isMetreId, metreById, metresFor, pickMetre } from "../books-frontend/src/core/story/metres";
+import { METRES, isMetreId, metreById, metreExample, metresFor, pickMetre } from "../books-frontend/src/core/story/metres";
 import { applyVerseFixes, flaggedText, verseTargets } from "../books-frontend/src/core/pipeline/storyVerse";
 import { withMetre } from "../books-frontend/src/core/pipeline/storyDraft";
 import { houseRulesBlock } from "../books-frontend/src/core/guide/storyDetails";
@@ -872,7 +872,8 @@ function sampleFor(id: StoryDetailId, project: Project): DetailPatch {
 
   const lint = lintWordCraft("Suddenly her eyes sparkled. She was very happy.\n\nShe learned that friends matter.", "en-US");
   check(lint.stockCount >= 2 && lint.fillerCount === 1 && lint.moralEnding, `The word-craft lint missed stock, filler or a stated moral (${JSON.stringify(lint)}).`);
-  check(lintWordCraft("Il était une fois.", "fr-FR").stockCount === 0, "The lint guessed at a language it has no list for.");
+  check(lintWordCraft("Once upon a time.", "sv-SE").stockCount === 0, "The lint guessed at a language it has no list for.");
+  check(lintWordCraft("Il était une fois un renard.", "fr-FR").stockCount === 1, "The French lint missed a French stock phrase.");
   notes.push("Parent's rules: swaps and bans parsed (en, de), tone rules left to the writer, whole-word checks, carried by draft, rewrite, revision and review");
 }
 
@@ -902,14 +903,17 @@ function sampleFor(id: StoryDetailId, project: Project): DetailPatch {
     check(!ids.has(p.id), `Two example passages are called ${p.id}.`);
     ids.add(p.id);
     check(p.voices.every(isVoiceCardId), `Example ${p.id} names an unknown voice.`);
-    const lint = lintWordCraft(p.text, p.lang === "de" ? "de-DE" : "en-US");
+    const lint = lintWordCraft(p.text, p.lang);
     check(lint.stockCount === 0 && !lint.moralEnding, `Example ${p.id} uses a stock phrase or states a moral (${Object.keys(lint.stock).join(", ")}).`);
   }
   check(EXAMPLE_PASSAGES.some((p) => p.verse && p.lang === "en") && EXAMPLE_PASSAGES.some((p) => p.verse && p.lang === "de"), "There is no verse example in English and German.");
   const picked = pickExamplePassages({ locale: "de-DE", ageRangeId: "4-5", voiceId: "dry-funny", random: seq(0.5) });
   check(picked.length === 2 && picked.every((p) => p.lang === "de" && !p.verse && p.bands.includes("4-5")), "Examples for a German 4–5 book were not German prose for that age.");
   check(picked[0]!.voices.includes("dry-funny"), "The chosen voice's example was not shown first.");
-  check(pickExamplePassages({ locale: "fr-FR", ageRangeId: "6-7", random: seq(0.3) }).every((p) => p.lang === "en"), "A language without its own examples did not fall back to English.");
+  check(pickExamplePassages({ locale: "sv-SE", ageRangeId: "6-7", random: seq(0.3) }).every((p) => p.lang === "en"), "A language without its own examples did not fall back to English.");
+  const french = pickExamplePassages({ locale: "fr-FR", ageRangeId: "6-7", random: seq(0.3) });
+  check(french.length === 2 && french[0]!.lang === "fr" && french[1]!.lang === "en", "A language with too few examples for the age was not shown its own first, topped up with English.");
+  check(pickExamplePassages({ locale: "es-ES", ageRangeId: "3y", verse: true, random: seq(0.3) })[0]?.lang === "es", "A Spanish rhyming book was not shown Spanish verse.");
   check(pickExamplePassages({ locale: "en-US", ageRangeId: "3y", verse: true, random: seq(0.3) }).every((p) => p.verse), "A verse book was shown prose examples while verse ones exist.");
 
   // The voice: the parent's choice stands; otherwise one of the band's, and the writer is told it.
@@ -1108,7 +1112,7 @@ notes.push("Critique: scores cleaned, revision only on a real flaw with notes, p
   check(ids.size === METRES.length, "Two metres share an id.");
   for (const metre of METRES) {
     check(isMetreId(metre.id) && metreById(metre.id) === metre, `Metre ${metre.id} is not found by its id.`);
-    check(/^[01]+$/.test(metre.foot) && metre.example.en.length > 0 && metre.example.de.length > 0, `Metre ${metre.id} misses its foot or an example.`);
+    check(/^[01]+$/.test(metre.foot) && metreExample(metre, "en-US").length > 0 && metreExample(metre, "de-DE").length > 0, `Metre ${metre.id} misses its foot or an example.`);
     check(!/(colour|favourite|cosier|realise|grey)/i.test(metre.label + metre.feel + metre.pattern), `Metre ${metre.id} uses British spelling.`);
   }
   check(!isMetreId("hexameter") && metreById(undefined) === null, "An unknown metre was accepted.");

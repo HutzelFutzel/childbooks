@@ -6,7 +6,11 @@
  * stanza to stanza, which is exactly what makes a parent stumble. When the
  * parent does not choose, one of the band's metres is picked at random (a calm
  * one for bedtime), the same way the storyteller's voice is.
+ *
+ * The example line for each metre is written in each language's own sound and
+ * lives in its pack (`core/languages`).
  */
+import { languagePack } from "../languages";
 
 export interface Metre {
   id: string;
@@ -19,8 +23,8 @@ export interface Metre {
   beats: number;
   /** What it is good for, for the writer. */
   feel: string;
-  /** An original line in the metre, per language. */
-  example: { en: string; de: string };
+  /** The line length in a language that counts syllables (French, Spanish, …), for the writer. */
+  syllableGuide: string;
   bands: readonly string[];
   /** Suits a story that winds down to sleep. */
   bedtime: boolean;
@@ -34,7 +38,7 @@ export const METRES: readonly Metre[] = [
     foot: "10",
     beats: 2,
     feel: "the tiniest listeners: short lines a baby can bounce to, with a beat you could clap",
-    example: { en: "Splash, splash, / in the tub. / Duck says quack, / rub-a-dub.", de: "Platsch, platsch, / Bad ist da. / Ente quakt: / Hurra!" },
+    syllableGuide: "about 4 syllables a line",
     bands: ["0-11m", "12-23m", "2y", "0-2"],
     bedtime: true,
   },
@@ -45,7 +49,7 @@ export const METRES: readonly Metre[] = [
     foot: "10",
     beats: 4,
     feel: "a confident chant to march, clap or skip to; every line starts on a strong beat",
-    example: { en: "Stomping, stomping, up the hill, / Fergus never could keep still.", de: "Stampfen, stampfen, Berg hinauf, / Fridolin hört gar nicht auf." },
+    syllableGuide: "7 or 8 syllables a line",
     bands: ["12-23m", "2y", "3y", "4-5", "0-2", "3-5"],
     bedtime: false,
   },
@@ -56,7 +60,7 @@ export const METRES: readonly Metre[] = [
     foot: "001",
     beats: 4,
     feel: "lively, funny, rolling stories that gallop to the page turn; the light syllables must stay light",
-    example: { en: "When the wind in the orchard went whooshing around, / every apple went bump on the soft, muddy ground.", de: "Und der Wind in den Bäumen, der pustete sehr, / und die Äpfel, die purzelten kreuz und quer." },
+    syllableGuide: "11 or 12 syllables a line",
     bands: ["3y", "4-5", "6-7", "8-9", "3-5", "6-8"],
     bedtime: false,
   },
@@ -67,7 +71,7 @@ export const METRES: readonly Metre[] = [
     foot: "01",
     beats: 4,
     feel: "a clear, even walk for a story with a plot; calm enough for bedtime, sturdy enough for adventure",
-    example: { en: "The fox went out to find the moon / and took a ladder and a spoon.", de: "Der Fuchs ging los, den Mond zu sehn, / mit einer Leiter, das war schön." },
+    syllableGuide: "8 syllables a line",
     bands: ["3y", "4-5", "6-7", "8-9", "10-12", "3-5", "6-8", "9-12"],
     bedtime: true,
   },
@@ -78,7 +82,7 @@ export const METRES: readonly Metre[] = [
     foot: "01",
     beats: 4,
     feel: "a story told like an old song, for a real plot with a turn: the short line lands each stanza",
-    example: { en: "The lighthouse keeper's daughter Bea / could whistle down the gulls; / she whistled up a storm one night / and hid among the hulls.", de: "Die Leuchtturmwärter-Tochter Lea / rief Möwen übers Meer; / sie rief sie einmal in der Nacht, / da kam der Sturm daher." },
+    syllableGuide: "8 syllables, then 6, alternating",
     bands: ["6-7", "8-9", "10-12", "6-8", "9-12"],
     bedtime: false,
   },
@@ -89,7 +93,7 @@ export const METRES: readonly Metre[] = [
     foot: "100",
     beats: 3,
     feel: "a slow rocking beat for winding down: soft sounds, long vowels, each stanza quieter than the last",
-    example: { en: "Hushabye, little one, cuddle up tight, / the owls in the meadow are singing goodnight.", de: "Schlafe nun, Kleines, die Sterne sind wach, / und leise, ganz leise, schläft auch das Dach." },
+    syllableGuide: "10 or 11 syllables a line, in a rocking rhythm",
     bands: ["0-11m", "12-23m", "2y", "3y", "4-5", "0-2", "3-5"],
     bedtime: true,
   },
@@ -118,13 +122,26 @@ export function pickMetre(ageRangeId: string, options: { bedtime?: boolean; rand
   return pool[Math.min(pool.length - 1, Math.floor(roll * pool.length))]!;
 }
 
-/** The metre as the writer reads it, in the book's language. */
+/** An original line in the metre, in the book's language (English where the pack has none). */
+export function metreExample(metre: Metre, locale?: string | null): string {
+  return languagePack(locale).metreExamples[metre.id] ?? languagePack("en").metreExamples[metre.id] ?? "";
+}
+
+/**
+ * The metre as the writer reads it, in the book's language: the beat, and in
+ * a language whose verse counts syllables, the count to keep; then how
+ * rhyme works in that language.
+ */
 export function metreLines(metre: Metre, locale?: string | null): string {
-  const example = (locale ?? "").toLowerCase().startsWith("de") ? metre.example.de : metre.example.en;
+  const pack = languagePack(locale);
   return [
     `${metre.label}: ${metre.pattern}.`,
+    ...(pack.verse.system === "syllabic"
+      ? [`In ${pack.englishName} the measure is the syllable count: ${metre.syllableGuide}, the same in every line of a stanza, with the last stressed syllable in the same place; the beat above is the feel, not a rule.`]
+      : []),
     `Good for ${metre.feel}.`,
-    `It sounds like this (an example of the beat only, never to be copied): ${example}`,
+    `It sounds like this (an example of the beat only, never to be copied): ${metreExample(metre, locale)}`,
+    `Rhyme in ${pack.englishName}: ${pack.verse.rules}`,
   ].join("\n");
 }
 

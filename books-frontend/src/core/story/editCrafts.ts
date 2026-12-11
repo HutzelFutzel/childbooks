@@ -10,6 +10,8 @@
  * it well. A request no brief matches is edited as before.
  */
 
+import { languagePack } from "../languages";
+
 export const EDIT_CRAFT_IDS = [
   "rhyme",
   "readAloud",
@@ -42,7 +44,7 @@ export const EDIT_CRAFTS: readonly EditCraft[] = [
     match: W("rhyme\\w*|rhyming|verse|verses|poem|reim\\w*|gereimt|versen?|gedicht\\w*"),
     brief: [
       "Choose one metre that suits the story and hold it in every line: a bouncy four-beat line with skips (da-da-DUM) for lively stories, a steady da-DUM for calm ones. Count stresses, not syllables, and let every word keep its natural stress.",
-      "Rhyme on strong, concrete words at the end of the line. Never twist word order to reach a rhyme, never pick a word only because it rhymes, never pad a line with filler to fill the beat. Full rhymes only; in German pure rhymes (Haus/Maus), never near-rhymes.",
+      "Rhyme on strong, concrete words at the end of the line. Never twist word order to reach a rhyme, never pick a word only because it rhymes, never pad a line with filler to fill the beat. Full rhymes only, by the rules of the book's language, never near-rhymes.",
       "Couplets (AABB) or a rhyme on the second and fourth line (ABCB). A refrain stanza may return. When a couplet will not rhyme naturally, rewrite both lines, never force one.",
       "Keep every event, name and the ending. Each verse line on its own line, a blank line between stanzas.",
     ].join("\n"),
@@ -151,9 +153,16 @@ export function editCraftsFor(instruction: string): EditCraft[] {
   return (specific.length > 0 ? specific : found).slice(0, MAX_CRAFTS);
 }
 
-/** The briefs as the prompt reads them; "" when the request matched none. */
-export function editCraftBlock(instruction: string): string {
+/**
+ * The briefs as the prompt reads them; "" when the request matched none. A
+ * request for rhyme also gets how rhyme works in the book's language.
+ */
+export function editCraftBlock(instruction: string, locale?: string | null): string {
   return editCraftsFor(instruction)
-    .map((craft) => craft.brief)
+    .map((craft) => {
+      if (craft.id !== "rhyme") return craft.brief;
+      const pack = languagePack(locale);
+      return `${craft.brief}\nRhyme in ${pack.englishName}: ${pack.verse.rules}`;
+    })
     .join("\n\n");
 }

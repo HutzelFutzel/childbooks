@@ -127,6 +127,8 @@ jobs:
       # step 10): end to end on a fake provider, so no model is called.
       - name: Check story pace
         run: yarn check:story-pace
+      - name: Check language packs
+        run: yarn check:languages
 
       # The studio's motion stays one language (docs/MOTION.md): no bouncy curves,
       # hand-written eases or durations, endless loops or animated filters beyond

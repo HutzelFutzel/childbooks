@@ -460,7 +460,7 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
       blk("verseCraft", VERSE_CRAFT_TEXT),
       blk(
         "rules",
-        "Rewrite each flagged pair of lines so that the two lines rhyme fully when spoken (in German, pure rhymes), the rhyme words are strong and fresh, both lines carry the same number of beats as the lines around them, the word order is natural speech, and the meaning, the events, the names and everything the parent asked for stay as they are. A fresh rhyme beats a clever one: never reach for an odd word because it rhymes. If a flagged pair already reads well aloud (the check can be fooled by spelling), leave it out. NEVER include: {{safetyList}}.",
+        "Rewrite each flagged pair of lines so that the two lines rhyme fully when spoken by the rules of the book's language ({{rhymeRules}}), the rhyme words are strong and fresh, both lines carry the same number of beats as the lines around them, the word order is natural speech, and the meaning, the events, the names and everything the parent asked for stay as they are. A fresh rhyme beats a clever one: never reach for an odd word because it rhymes. If a flagged pair already reads well aloud (the check can be fooled by spelling), leave it out. NEVER include: {{safetyList}}.",
       ),
       blk("houseRules", RULES_BLOCK_TEXT, "hasRules"),
       blk(
@@ -2680,7 +2680,7 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
     actionId: "storyVerse",
     label: "Verse editor (rhyming drafts)",
     description:
-      "For a rhyming draft only: code checks every rhyme pair (English from a pronouncing dictionary, German from its spelling) and how evenly the paired lines read; the verse editor rewrites only the pairs that fail, and code keeps a fix only if the verse is better and every other rule still holds.",
+      "For a rhyming draft only: code checks every rhyme pair by the book language's own rules (English from a pronouncing dictionary, every other language from its spelling) and how evenly the paired lines read; the verse editor rewrites only the pairs that fail, and code keeps a fix only if the verse is better and every other rule still holds.",
     kind: "text",
     templates: [
       {
@@ -2692,6 +2692,7 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
           V("ageGuidance", "The age band's story overlay.", AGE_SAMPLE),
           V("languageName", "The book's language.", "German"),
           V("metre", "The book's metre, when one was chosen.", METRE_SAMPLE),
+          V("rhymeRules", "How rhyme works in the book's language (its language pack, core/languages).", "Reine Reime only (pure rhymes): from the stressed vowel on, the words sound exactly alike (Haus/Maus)."),
           V("safetyList", "The age band's never-include list.", SAFETY_SAMPLE),
           V("houseRules", "The parent's house rules for this book, fenced as data.", HOUSE_RULES_SAMPLE),
           V("story", "The whole rhyming draft.", "Once upon a time…"),
