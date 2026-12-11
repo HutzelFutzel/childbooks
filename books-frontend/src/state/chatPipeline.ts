@@ -25,7 +25,8 @@ import { isRealStoryChange } from "../core/guide/storyChange";
 import { guideCopy } from "../core/guide/copy";
 import { failureDetail } from "../core/guide/events";
 import { isOlderBasis, planBasis, planBasisMatches, stamp } from "../core/guide/planBasis";
-import { getCursor } from "../core/versioning";
+import { getCursor, updateNodeContent } from "../core/versioning";
+import { significantUnlisted, withNewSubjectsOnPages } from "../core/guide/unlistedRead";
 import { withInventedTitle, withManuscriptHeading } from "../ui/guide/bookTitle";
 import { readManuscript, withoutHeading } from "../core/story/manuscriptShape";
 import type { Anchor, Project } from "../core/types";
@@ -243,11 +244,14 @@ export function planRunning(project: Project): boolean {
  * The plan found people, places or things recurring in the story that the book
  * has no reference for. Read the story again with them named, once per story: a
  * plan that keeps reporting the same thing must never keep the reading running.
- * The new reading changes who is in the book, which plans the pages again.
+ * Only what several of the plan's pictures show is worth that reading; a detail
+ * one picture brief carries is left to that brief. When the reading adds just
+ * places or things, they go onto the pages that show them and the plan stands;
+ * a new person plans the pages again.
  */
 async function readForUnlisted(project: Project, check: HardcoverCheck): Promise<void> {
   const doc = project.screenplay ? getCursor(project.screenplay)?.content : undefined;
-  const missing = doc?.unlisted ?? [];
+  const missing = significantUnlisted(doc);
   const story = stamp(project.config.storyText);
   if (missing.length === 0 || !planBasisMatches(project, check) || authoringOf(project).unlistedReadFor === story) return;
   const chat = useChatStudio.getState();
@@ -258,7 +262,18 @@ async function readForUnlisted(project: Project, check: HardcoverCheck): Promise
   chat.setAnalysisRunning(true);
   try {
     await useProjectsStore.getState().patchCurrent((p) => (p.id === project.id ? withAuthoring(p, { unlistedReadFor: story }) : p));
-    await runAnalysis(project.id, { missing });
+    const before = live(project.id)?.anchors ?? [];
+    const plannedAt = project.screenplay?.cursorId;
+    if (await runAnalysis(project.id, { missing })) {
+      await useProjectsStore.getState().patchCurrent((p) => {
+        if (p.id !== project.id || !p.screenplay || p.screenplay.cursorId !== plannedAt) return p;
+        const patched = withNewSubjectsOnPages(getCursor(p.screenplay).content, before, p.anchors ?? []);
+        if (!patched) return p;
+        const next = { ...p, screenplay: updateNodeContent(p.screenplay, p.screenplay.cursorId, patched) };
+        // The plan stands with them on its pages: it is the plan for who is in the book now.
+        return withAuthoring(next, { planBasis: planBasis(next, check) });
+      });
+    }
   } catch {
     // Advisory: the plan stands as it is, and the story is not read for this again.
   } finally {
@@ -277,6 +292,9 @@ export async function ensurePlan(
 ): Promise<void> {
   const project = live(projectId);
   if (!project || !storyOpen(project) || !project.analysis || needsAnalysis(project)) return;
+  // A reading under way changes who is in the book: the run that started it plans
+  // once it lands (or puts what it found on the pages), never a call in between.
+  if (useChatStudio.getState().analysisRunning) return;
   // Not held for the shape and layout taps. A new book already has a shape and a
   // layout, and the plan is the slowest thing before Draw the book: made now, it is
   // ready by the time those are answered. A different answer changes the basis

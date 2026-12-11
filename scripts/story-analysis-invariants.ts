@@ -15,9 +15,10 @@ import {
 import { matchAnchorNames } from "../books-frontend/src/core/pipeline/screenplay";
 import { finishAnalysis, readsFactsWithDraft, storyFactsInstruction } from "../books-frontend/src/core/pipeline/analysis";
 import { generateStoryDraft } from "../books-frontend/src/core/pipeline/storyDraft";
+import { significantUnlisted, withNewSubjectsOnPages } from "../books-frontend/src/core/guide/unlistedRead";
 import { openaiTextProvider } from "../books-frontend/src/core/providers/openai";
 import { createDefaultStoryBrief } from "../books-frontend/src/core/story/brief";
-import { createDefaultConfig, type BookConfig, type StoryBrief } from "../books-frontend/src/core/types";
+import { createDefaultConfig, type BookConfig, type ScreenplayDoc, type StoryBrief } from "../books-frontend/src/core/types";
 import { createDefaultPromptsConfig } from "../books-frontend/src/core/prompts/registry";
 import { renderTextPrompt } from "../books-frontend/src/core/prompts/render";
 import type { Anchor, AnchorImportance, AnchorType, BodyPlan } from "../books-frontend/src/core/types";
@@ -507,6 +508,51 @@ assert.deepEqual(mergeAliasNames("Bluey", ["Bluey"], ["the blue toy elephant"], 
   } finally {
     provider.generateStructured = original;
   }
+}
+
+// --- The page plan's unlisted things ------------------------------------------
+{
+  const spread = (id: string, illustration: string, anchorIds: string[] = ["hugo"]) =>
+    ({ id, kind: "single", text: "", illustration, layoutNote: "", anchorIds, anchorNames: anchorIds.map((x) => x) }) as never;
+  const doc = {
+    notes: "",
+    spreads: [
+      spread("s1", "Hugo walks past a butterfly towards Blackberry Hill in the distance."),
+      spread("s2", "Hugo crawls through the tunnel under the road."),
+      spread("s3", "Hugo climbs the slope of Blackberry Hill with his red kite."),
+      spread("s4", "On top of blackberry hill, Hugo lets the red kite fly.", ["hugo", "forest"]),
+      spread("s5", "Hugo in the forest, his kite caught in a branch.", ["hugo", "forest"]),
+    ],
+    unlisted: ["the tunnel", "a butterfly", "Blackberry Hill", "the red kite"],
+    frontCover: {},
+    backCover: {},
+  } as unknown as ScreenplayDoc;
+  // One picture's tunnel and butterfly are left to their briefs; what several pictures show is read for.
+  assert.deepEqual(significantUnlisted(doc), ["Blackberry Hill", "the red kite"]);
+  assert.deepEqual(significantUnlisted(undefined), []);
+
+  const hugo = anchor({ id: "hugo", name: "Hugo", type: "character", description: "A boy." });
+  const forest = anchor({ id: "forest", name: "the forest", type: "place", description: "Woods." });
+  const hill = anchor({ id: "hill", name: "Blackberry Hill", type: "place", description: "A hill." });
+  const kite = anchor({ id: "kite", name: "the red kite", type: "object", description: "A red kite." });
+
+  const patched = withNewSubjectsOnPages(doc, [hugo, forest], [hugo, forest, hill, kite]);
+  assert.ok(patched, "Places and things a reading adds go onto the plan's pages.");
+  const ids = (id: string) => patched!.spreads.find((s) => s.id === id)!.anchorIds;
+  assert.deepEqual(ids("s1"), ["hugo", "hill"]);
+  assert.deepEqual(ids("s2"), ["hugo"], "A page whose picture does not show them is left as it is.");
+  assert.deepEqual(ids("s3"), ["hugo", "hill", "kite"]);
+  // A page already set somewhere keeps its place; the thing it shows still joins it.
+  assert.deepEqual(ids("s4"), ["hugo", "forest", "kite"]);
+  assert.deepEqual(ids("s5"), ["hugo", "forest"], "Only its names find a thing: \"his kite\" is not \"the red kite\".");
+  assert.deepEqual(patched!.spreads.find((s) => s.id === "s3")!.anchorNames, ["hugo", "Blackberry Hill", "the red kite"]);
+
+  // A new person, a dropped subject or a subject of another kind plans the pages again.
+  const mia = anchor({ id: "mia", name: "Mia", type: "character", description: "A girl." });
+  assert.equal(withNewSubjectsOnPages(doc, [hugo, forest], [hugo, forest, mia]), null);
+  assert.equal(withNewSubjectsOnPages(doc, [hugo, forest], [hugo, hill]), null);
+  assert.equal(withNewSubjectsOnPages(doc, [hugo, forest], [hugo, { ...forest, type: "object" }]), null);
+  assert.equal(withNewSubjectsOnPages(doc, [hugo, forest], [hugo, forest]), doc);
 }
 
 console.log("Story analysis invariants passed.");
