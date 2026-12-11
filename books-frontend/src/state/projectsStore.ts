@@ -743,10 +743,16 @@ export const useProjectsStore = create<ProjectsState>((set, get) => ({
         ids.add(subject.id);
         embeddedByContainer.set(container.id, ids);
       }
+      // A second reading of the same words (the page plan asked about someone it
+      // found) is the same reading with more in it. It keeps its date, so the
+      // pages are not planned again for nothing (a new subject changes who is in
+      // the book, which does plan them again), and a cast already confirmed stays so.
+      const sameStory =
+        Boolean(p.analysis) && p.analysis!.sourceStoryText === analysis.sourceStoryText;
       const next: Project = {
         ...p,
-        analysis,
-        config: { ...p.config, castReady: false },
+        analysis: sameStory ? { ...analysis, generatedAt: p.analysis!.generatedAt } : analysis,
+        config: { ...p.config, castReady: sameStory ? p.config.castReady : false },
         anchors: reconciled.map((anchor) => {
           const bucket = likenessByName.get(normalizeAnchorName(anchor.name));
           const likenessPhoto =
@@ -764,7 +770,11 @@ export const useProjectsStore = create<ProjectsState>((set, get) => ({
             ...(likenessPhoto ? { likenessPhoto } : {}),
             ...(sourceArt?.length ? { sourceArt } : {}),
             ...(lookFromArt ? { lookFromArt } : {}),
-            containedIds: [...(embeddedByContainer.get(anchor.id) ?? [])],
+            // A drawn sheet keeps what it was drawn with when the words did not change.
+            containedIds:
+              sameStory && anchor.versions && anchor.containedIds
+                ? anchor.containedIds
+                : [...(embeddedByContainer.get(anchor.id) ?? [])],
           };
         }),
       };

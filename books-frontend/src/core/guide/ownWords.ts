@@ -314,7 +314,7 @@ function storyLookPatch(
  */
 export function withAnalysisCharacters(
   project: Project,
-  anchors: readonly {
+  anchors: ReadonlyArray<{
     name: string;
     type: string;
     ageYears?: number;
@@ -324,7 +324,8 @@ export function withAnalysisCharacters(
     bodyPlan?: string;
     /** The cast member this character is, when the reading knows. */
     castId?: string;
-  }[],
+  }>,
+  options: { keepSettledLooks?: boolean } = {},
 ): Project {
   const brief = briefOf(project.config);
   const cast = [...(brief.cast ?? [])];
@@ -374,7 +375,15 @@ export function withAnalysisCharacters(
         cast[existingIndex] = existing;
         changed = true;
       }
-      const look = storyLookPatch(existing, anchor);
+      // A reading of the same story (the page plan asked about someone it found)
+      // says nothing new about the people already in it. Someone drawn, or whose
+      // look the family settled ("let the story decide" included), keeps the look
+      // they were drawn from: a reworded description is a portrait out of date
+      // that nobody changed.
+      const settled =
+        options.keepSettledLooks &&
+        (drawn || Boolean(authoringOf(project).looksDecided?.includes(existing.id)));
+      const look = settled ? null : storyLookPatch(existing, anchor);
       if (look) {
         cast[existingIndex] = { ...existing, ...look };
         changed = true;

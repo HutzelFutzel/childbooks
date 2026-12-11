@@ -494,6 +494,10 @@ async function reconcileTask(task: TaskDoc, projectId: string): Promise<boolean>
         await useProjectsStore.getState().patchCurrent((current) =>
           withoutUsedPhotos(withPortraitAnchorReferences(withPortrait(current, image).project), task.id, image.inputs),
         );
+      } else if (!portraitAlreadyIn(project, image)) {
+        // Refused because the person changed while it was drawn: say so, so a
+        // portrait that never shows up is not a silent loss.
+        sayPortraitOutpaced(project, image.inputs.subjectId, image.blobId);
       }
       await markTaskApplied(task.jobId, task.id);
     } finally {
@@ -809,3 +813,21 @@ export const useJobsStore = create<JobsState>((set, get) => ({
     });
   },
 }));
+
+/** Whether this exact render is already one of the person's portrait versions. */
+function portraitAlreadyIn(project: Project, image: { blobId: string; inputs: PortraitInputs }): boolean {
+  const tree = authoringOf(project).portraits?.[image.inputs.subjectId];
+  return Boolean(tree && Object.values(tree.nodes).some((node) => node.content.blobId === image.blobId));
+}
+
+function sayPortraitOutpaced(project: Project, subjectId: string, blobId: string): void {
+  const name = project.config.storyBrief?.cast?.find((member) => member.id === subjectId)?.name.trim();
+  if (!name) return;
+  const mark = `portraitOutpaced:${blobId}`;
+  // Loaded late: the chat store depends on this one.
+  void import("./chatStudio").then(({ useChatStudio }) => {
+    const chat = useChatStudio.getState();
+    if (chat.said(mark)) return;
+    chat.say([{ key: "portraitOutpaced", priority: "result", vars: { names: name } }], { marks: [mark], unprompted: true });
+  });
+}

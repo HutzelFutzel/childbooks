@@ -30,6 +30,7 @@ export const GUIDE_LINE_KEYS = [
   "portraitsReady",
   "portraitsAllReady",
   "portraitsFailed",
+  "portraitOutpaced",
   "lookReady",
   "languageNote",
   "readingAgeNote",
@@ -269,6 +270,8 @@ export const DEFAULT_GUIDE_COPY: Record<GuideCopyKey, string> = {
   portraitsReady: "The portraits of {names} are ready.",
   portraitsAllReady: "Everyone's portraits are ready.",
   portraitsFailed: "{names} didn't come out this time.",
+  portraitOutpaced:
+    "{names}'s portrait finished after their look had changed, so I left it out: it showed the old look.",
   lookReady: "This drawing now sets the look of the whole book.",
   languageNote: "I'll write the story in {language}.",
   readingAgeNote: "{names} is {n}, so I'll pitch the words at that age.",

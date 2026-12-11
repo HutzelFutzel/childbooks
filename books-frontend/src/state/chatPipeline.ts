@@ -142,7 +142,7 @@ export async function runAnalysis(projectId: string, options: { missing?: string
   const heading = own ? readManuscript(story).heading : null;
   await useProjectsStore.getState().patchCurrent((project) => {
     if (project.id !== projectId) return project;
-    const cast = withAnalysisCharacters(project, result.anchors);
+    const cast = withAnalysisCharacters(project, result.anchors, { keepSettledLooks: asked });
     const titled = heading ? withManuscriptHeading(cast, heading) : withInventedTitle(cast, result.title ?? "");
     if (!own || !result.subtitles?.length) return titled;
     return withAuthoring(titled, { cover: { ...authoringOf(titled).cover, subtitleIdeas: result.subtitles.slice(0, 3) } });
@@ -249,9 +249,11 @@ async function readForUnlisted(project: Project, check: HardcoverCheck): Promise
   const chat = useChatStudio.getState();
   // Another reading is under way: this one waits for the next look, unmarked.
   if (chat.analysisRunning) return;
-  await useProjectsStore.getState().patchCurrent((p) => (p.id === project.id ? withAuthoring(p, { unlistedReadFor: story }) : p));
+  // Marked running before anything is awaited: Draw the book must not show for
+  // the moment between the plan landing and this reading starting.
   chat.setAnalysisRunning(true);
   try {
+    await useProjectsStore.getState().patchCurrent((p) => (p.id === project.id ? withAuthoring(p, { unlistedReadFor: story }) : p));
     await runAnalysis(project.id, { missing });
   } catch {
     // Advisory: the plan stands as it is, and the story is not read for this again.
@@ -280,8 +282,11 @@ export async function ensurePlan(
   const requested = authoringOf(project).planRequestedFor;
   if (requested && job?.id === requested && job.status === "error") {
     // The rerun failed: keep the plan on screen and stop waiting for it. The
-    // next real change asks again.
-    if (!options.retry) return;
+    // next real change asks again: only a basis that is still the one that
+    // failed waits for the reader's retry.
+    const failedCheck = hardcoverFor(project);
+    const sameBasis = !failedCheck || authoringOf(project).planBasis === planBasis(project, failedCheck);
+    if (!options.retry && sameBasis) return;
     await useProjectsStore.getState().patchCurrent((p) =>
       withAuthoring(p, { planRequestedFor: undefined }),
     );
