@@ -148,8 +148,25 @@ export function settleStoryStream(startedAt: number, title: string, story: strin
     useStoryStream.setState(EMPTY);
     return false;
   }
+  // After a polish, the page reveals only what it was streaming. A polish that
+  // fixed lines without writing anything new, or a rewrite that was dropped for
+  // the draft before it, is the story the reader already read with a few lines
+  // changed: it comes back whole at once, never typed out again from the start.
+  if (stream.pass > 0 && !continuesStreamed(stream.story, story)) {
+    useStoryStream.setState(EMPTY);
+    return false;
+  }
   useStoryStream.setState({ title, story, polishing: false, previous: "", settling: true });
   return true;
+}
+
+/** Whether the finished text is the one being streamed (the last words may not have arrived yet). */
+function continuesStreamed(streamed: string, story: string): boolean {
+  const shown = streamed.replace(/\s+/g, " ").trim();
+  if (!shown) return false;
+  // The newest word on screen may still be half written.
+  const whole = shown.replace(/\S*$/, "").trim();
+  return story.replace(/\s+/g, " ").trim().startsWith(whole);
 }
 
 export function endStoryStream(startedAt: number): void {
