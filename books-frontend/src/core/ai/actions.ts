@@ -10,6 +10,7 @@ export type TextActionId =
   | "storyDraft" // generateStoryDraft — write the story (guided / co-write modes)
   | "storyEdit" // reviseStory — surgical author-requested manuscript changes
   | "storyCheck" // checkStoryFit — advisory age-fit read of the author's own text
+  | "storyPremise" // generateStoryPremises — pitches story ideas, for the chat's idea cards and for the draft
   | "storyLineEdit" // proposeLineEdits — rewrites the weakest lines of a generated draft
   | "storyReview" // reviewStoryDraft — fixes a generated draft's breaches of the age band and the parent's rules
   | "storyAnalysis" // analyzeStory — extract anchors from the story
@@ -47,6 +48,7 @@ export interface ActionInfo<Id extends string> {
 export const TEXT_ACTIONS: ActionInfo<TextActionId>[] = [
   { id: "storyDraft", label: "Story draft", modality: "text", help: "Writes the story — either from a name + theme (guided) or from the real cast, occasion and place (co-write)." },
   { id: "storyEdit", label: "Story refinement", modality: "text", help: "Makes a precise requested change while preserving the rest of the manuscript and its voice." },
+  { id: "storyPremise", label: "Story ideas (premises)", modality: "text", help: "Pitches a few different story ideas before a word is written, each from a different angle dealt by code, so two books from the same brief do not tell the same story. Shown as idea cards in the chat; when the parent picks none (and did not tell us the plot), the draft pitches four and builds on one of the best. Runs before the draft, so it adds its time to the wait for the first words: a fast model with low reasoning is right here. Optional: switch it off and the writer invents the idea itself." },
   { id: "storyLineEdit", label: "Line edit (generated drafts)", modality: "text", help: "Marks the weakest lines of every freshly written draft (flat verbs, named feelings, stock phrases, lines that trip aloud) and rewrites only those; code keeps a change only if the story still keeps every rule. Runs at the same time as the review, so the parent waits for the slower of the two (\"Polishing every line\"). Word quality lives here: the strongest writing model, medium reasoning. Optional: switch it off to save the wait." },
   { id: "storyReview", label: "Story review (generated drafts)", modality: "text", help: "Reads every freshly written draft before the family sees it and fixes, line by line, only what breaks the age band, its never-include list, the parent's leave-outs and house rules, or spells out a moral. Adds a few seconds after the draft; the parent watches it as \"Checking every line is right for this age\". A fast model with low reasoning is right here. Optional: switch it off to return drafts unreviewed." },
   { id: "storyCheck", label: "Story age-fit check", modality: "text", help: "Advisory read of a story the author wrote themselves: does it suit the age band they picked?" },
@@ -83,7 +85,7 @@ export const ALL_TEXT_ACTION_IDS = TEXT_ACTIONS.map((a) => a.id);
  * Steps an admin may switch off: quality passes the pipeline works without.
  * Every other text action is the work itself and always runs.
  */
-export const OPTIONAL_TEXT_ACTIONS: readonly TextActionId[] = ["storyReview", "storyLineEdit"];
+export const OPTIONAL_TEXT_ACTIONS: readonly TextActionId[] = ["storyPremise", "storyReview", "storyLineEdit"];
 export const ALL_IMAGE_ACTION_IDS = IMAGE_ACTIONS.map((a) => a.id);
 
 /**

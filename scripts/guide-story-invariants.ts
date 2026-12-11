@@ -19,6 +19,7 @@ import en from "../books-frontend/messages/en.json";
 import de from "../books-frontend/messages/de.json";
 import {
   BRIEF_STARTS,
+  IDEA_POLICIES,
   STORY_DETAIL_POLICIES,
   askedDetails,
   briefStage,
@@ -81,8 +82,11 @@ import { inspectDraft, splitSentences } from "../books-frontend/src/core/pipelin
 import { VOICE_CARDS, isVoiceCardId, pickVoice } from "../books-frontend/src/core/story/voiceCards";
 import { EXAMPLE_PASSAGES, pickExamplePassages } from "../books-frontend/src/core/story/examplePassages";
 import { applyLineEdits } from "../books-frontend/src/core/pipeline/storyLineEdit";
+import { asPremise, pickPremise, wantsPitchedPremise, type PitchedPremise } from "../books-frontend/src/core/pipeline/storyPremises";
+import { PREMISE_ANGLES, dealPremiseAngles, premiseAnglesFor } from "../books-frontend/src/core/story/premiseAngles";
+import { storyPremiseSchema } from "../books-frontend/src/core/story/brief";
 import { withStoryteller } from "../books-frontend/src/core/pipeline/storyDraft";
-import { buildStoryLineEditPrompt } from "../books-frontend/src/core/prompts/story";
+import { buildStoryLineEditPrompt, buildStoryPremisePrompt } from "../books-frontend/src/core/prompts/story";
 import { parseStoryBeats, serializeStoryBeats } from "../books-frontend/src/core/story/beats";
 import { restoreModelLineBreaks } from "../books-frontend/src/core/story/lineBreaks";
 import { storyTargetWords, thinStoryFloor } from "../books-frontend/src/core/story/storyLength";
@@ -217,13 +221,20 @@ function sampleFor(id: StoryDetailId, project: Project): DetailPatch {
   check(!("nope" in junk.details), "An unknown story detail was kept in the policy.");
   const legacy = normalizeGuideConfig({});
   check(JSON.stringify(legacy.brief) === JSON.stringify(defaults), "A stored guide config without story options doesn't get the defaults.");
+  check(defaults.ideas === "offer", `Story ideas default to "${defaults.ideas}", not "offer".`);
+  check(normalizeGuideBriefConfig({ ideas: "always" }).ideas === defaults.ideas, "An unknown ideas policy was kept.");
   for (const start of BRIEF_STARTS) {
     for (const policy of STORY_DETAIL_POLICIES) {
-      const config: GuideBriefConfig = {
-        start,
-        details: Object.fromEntries(STORY_DETAIL_IDS.map((id) => [id, policy])) as GuideBriefConfig["details"],
-      };
-      check(describeBriefPolicy(config).trim().length > 0, `No admin summary for start=${start}, all ${policy}.`);
+      for (const ideas of IDEA_POLICIES) {
+        const config: GuideBriefConfig = {
+          start,
+          ideas,
+          details: Object.fromEntries(STORY_DETAIL_IDS.map((id) => [id, policy])) as GuideBriefConfig["details"],
+        };
+        check(guideBriefConfigSchema.safeParse(config).success, `The policy start=${start}, ideas=${ideas} fails its schema.`);
+        check(normalizeGuideBriefConfig(config).ideas === ideas, `The ideas policy "${ideas}" did not survive a round trip.`);
+        check(describeBriefPolicy(config).trim().length > 0, `No admin summary for start=${start}, all ${policy}.`);
+      }
     }
   }
 }
@@ -861,6 +872,65 @@ function sampleFor(id: StoryDetailId, project: Project): DetailPatch {
   const lep = buildStoryLineEditPrompt(config, pickedVoice.brief as never, story);
   check(lep.system.length > 400 && lep.user.includes(story) && (lep.system + lep.user).includes(card.llmGuidance.slice(0, 60)), "The line-edit prompt is empty or misses the story or the voice.");
   notes.push(`Craft: ${VOICE_CARDS.length} voices, ${EXAMPLE_PASSAGES.length} example passages (en, de) checked per band; line edits gated by names, rules, stock phrases and growth`);
+}
+
+// --- Premises: angles per band, the pick, the prompts and the brief ---
+{
+  const offered = AUDIENCE_PROFILES.filter((p) => p.enabled !== false);
+  let r = 0.37;
+  const rand = () => (r = (r * 9301 + 49297) % 233280 / 233280);
+  for (const band of offered) {
+    const angles = premiseAnglesFor(band.id);
+    check(angles.length >= 3, `${band.id} has only ${angles.length} premise angles.`);
+    const dealt = dealPremiseAngles(band.id, 3, rand);
+    check(dealt.length === 3 && new Set(dealt.map((a) => a.id)).size === 3, `Premise angles dealt for ${band.id} are not three distinct ones.`);
+  }
+  check(new Set(PREMISE_ANGLES.map((a) => a.id)).size === PREMISE_ANGLES.length, "Two premise angles share an id.");
+  check(PREMISE_ANGLES.every((a) => !/\b(mum|neighbour|colour|favourite|cosy|humour)\b/i.test(a.brief)), "A premise angle uses British spelling.");
+
+  const idea = (title: string, appeal: number): PitchedPremise => ({
+    title,
+    hook: `${title} hook`,
+    want: "to find the lost shoe",
+    obstacle: "the dog has it",
+    turn: "she trades a sock",
+    ending: "both shoes, one sock",
+    appeal,
+  });
+  const pitched = [idea("A", 5), idea("B", 2), idea("C", 4), idea("D", 3)];
+  for (const value of [0, 0.3, 0.6, 0.99]) {
+    const picked = pickPremise(pitched, () => value);
+    check(picked !== null && ["A", "C"].includes(picked.title), `The pick took "${picked?.title}", below the best idea's appeal by more than one.`);
+    check(picked !== null && !("appeal" in picked), "A picked premise still carries its appeal score.");
+  }
+  check(pickPremise([]) === null, "A pick from no ideas returned one.");
+  check(!("appeal" in asPremise(idea("E", 3))), "asPremise kept the appeal score.");
+
+  const base = { ...createDefaultStoryBrief("guided"), cast: [{ id: "c1", name: "Lina" }], themeId: "friendship" };
+  const premise = asPremise(idea("The Shoe Thief", 4));
+  check(wantsPitchedPremise(base as never), "A bare brief does not get a pitched premise.");
+  check(!wantsPitchedPremise({ ...base, premise } as never), "A brief with a picked idea gets another one pitched.");
+  check(!wantsPitchedPremise({ ...base, customTheme: "Lina finds a dragon egg" } as never), "The parent's own plot was overridden by a pitched premise.");
+  check(!wantsPitchedPremise({ ...createDefaultStoryBrief("own") } as never), "A parent's own words get a pitched premise.");
+
+  check(storyPremiseSchema.safeParse(premise).success, "A valid premise fails its schema.");
+  check(!storyPremiseSchema.safeParse({ ...premise, title: "" }).success, "A premise without a title passes its schema.");
+  check(!storyPremiseSchema.safeParse({ ...premise, hook: "x".repeat(401) }).success, "An overlong premise line passes its schema.");
+
+  const config = { ...createDefaultConfig("en-US"), ageRangeId: "4-5" };
+  const dealt = dealPremiseAngles("4-5", 3, rand);
+  const pp = buildStoryPremisePrompt(config, base as never, dealt);
+  check(pp.system.length > 400 && dealt.every((a) => pp.system.includes(a.brief.slice(0, 40))), "The premise prompt is empty or misses an angle.");
+  check(pp.user.includes("Lina"), "The premise prompt does not see the brief.");
+  const withIdea = buildStoryDraftPrompt(config, { ...base, premise } as never, null);
+  check((withIdea.system + withIdea.user).includes("The Shoe Thief") && (withIdea.system + withIdea.user).includes("she trades a sock"), "A picked premise is not in the draft prompt.");
+  const without = buildStoryDraftPrompt(config, base as never, null);
+  check(!(without.system + without.user).includes("THE PREMISE"), "A draft without a premise shows an empty premise block.");
+
+  const sign = (b: object) => storyBriefSignature(b as never, "4-5", config.readingModeId, "en-US");
+  check(sign(base) !== sign({ ...base, premise }), "Picking an idea does not change the brief's signature.");
+  check(sign(base) === sign({ ...base, premise: undefined }), "A brief without a premise changed its signature.");
+  notes.push(`Premises: ${PREMISE_ANGLES.length} angles, ≥3 per offered band; pick, gating, schema, prompts and signature checked`);
 }
 
 report.push("Story options");

@@ -1130,7 +1130,8 @@
       "authorEdit": "Your edit, made while the guide was writing",
       "dismiss": "Dismiss",
       "keys": "move · A accept · R reject",
-      "polish_lineEdit": "Polishing every line"
+      "polish_lineEdit": "Polishing every line",
+      "headIdeaMeta": "The idea: {idea}"
     },
     "storyTools": {
       "preparingChanges": "Preparing your changes…",
@@ -1464,6 +1465,13 @@
       "title": "Shape the story",
       "status": "Optional",
       "hint": "Everything here is optional. Pick what matters to you, or go straight to writing.",
+      "ideasTitle": "Story ideas",
+      "ideasShow": "Show me 3 story ideas",
+      "ideasMore": "Other ideas",
+      "ideasLoading": "Thinking up ideas…",
+      "ideasError": "No ideas came back this time. Try again, or just write the story.",
+      "ideasHint": "Pick one to build the book on, or skip it: the story will find its own idea.",
+      "ideasChosen": "The story will be built on this idea. Tap it again to let it go.",
       "remove": "Remove {label}",
       "cancel": "Cancel",
       "bedtimeHint": "Calm pacing that winds down to sleep.",

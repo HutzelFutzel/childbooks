@@ -7,7 +7,8 @@
  * real call can never drift apart.
  */
 import { storyTargetWords } from "../story/storyLength";
-import type { StoryBrief, BookConfig } from "../types";
+import type { StoryBrief, BookConfig, StoryPremise } from "../types";
+import type { PremiseAngle } from "../story/premiseAngles";
 import type { AgeBandStoryCraft } from "../config/storyCraftCatalog";
 import { ageBandLabel } from "../config/storyCraftCatalog";
 import { optionGuidance, optionsGuidance, resolveStoryCraft, type StoryCraftConfig } from "../config/storyCraft";
@@ -156,6 +157,7 @@ export function buildStoryDraftPrompt(
   const sourceText = sourceTextForPrompt(brief);
   const stockPhrases = stockPhrasesFor(config.contentLocale).join("; ");
   const examples = examplePassagesBlock(extras?.examples ?? []);
+  const premise = premiseLines(brief.premise);
   const { system, user } = renderTextPrompt(resolvePromptsConfig(ctx), key, {
     vars: {
       age: ageBandLabel(config.ageRangeId),
@@ -185,6 +187,7 @@ export function buildStoryDraftPrompt(
       briefDetails,
       stockPhrases,
       examples,
+      premise,
     },
     flags: {
       hasTheme: Boolean(themeGuidance),
@@ -202,6 +205,7 @@ export function buildStoryDraftPrompt(
       hasStockPhrases: Boolean(stockPhrases),
       hasVerse: wantsVerse(brief),
       hasExamples: Boolean(examples),
+      hasPremise: Boolean(premise),
     },
   });
 
@@ -451,5 +455,49 @@ export function buildStoryLineEditPrompt(
       story,
     },
     flags: { hasRules: Boolean(houseRules), hasDetails: true, hasVerse: wantsVerse(brief) },
+  });
+}
+
+/** A premise as the writer reads it, one labelled line per part; "" when there is none. */
+export function premiseLines(premise: StoryPremise | null | undefined): string {
+  if (!premise) return "";
+  return [
+    `Title idea: ${premise.title}`,
+    `The idea: ${premise.hook}`,
+    `Wants: ${premise.want}`,
+    `In the way: ${premise.obstacle}`,
+    `The turn: ${premise.turn}`,
+    `Last page: ${premise.ending}`,
+    ...(premise.refrain?.trim() ? [`A line that may return: ${premise.refrain.trim()}`] : []),
+  ].join("\n");
+}
+
+/**
+ * Pitch premises for a book: one per angle dealt by code, from everything known
+ * about the book as the writer would be told it (names, theme, details, the
+ * parent's own words), inside the age band's story overlay and safety list.
+ */
+export function buildStoryPremisePrompt(
+  config: Pick<BookConfig, "ageRangeId" | "readingModeId" | "contentLocale">,
+  brief: StoryBrief,
+  angles: readonly PremiseAngle[],
+  ctx?: PromptContext | null,
+): { system: string; user: string } {
+  const draft = buildStoryDraftPrompt(config, { ...brief, premise: undefined }, ctx);
+  const overlays = resolveAudienceOverlays(config.ageRangeId, config.readingModeId, ctx);
+  const houseRules = houseRulesFor(brief);
+  return renderTextPrompt(resolvePromptsConfig(ctx), "storyPremise/ideas", {
+    vars: {
+      age: draft.profile.label,
+      ageGuidance: overlays.story,
+      languageName: getBookLanguage(config.contentLocale).englishName,
+      count: String(angles.length),
+      angles: angles.map((a, i) => `${i + 1}. [${a.id}] ${a.brief}`).join("\n"),
+      stockPhrases: stockPhrasesFor(config.contentLocale).join("; ") || "none listed",
+      safetyList: draft.craft.safety.avoid.join("; "),
+      houseRules,
+      briefDetails: draft.user,
+    },
+    flags: { hasRules: Boolean(houseRules) },
   });
 }

@@ -111,6 +111,7 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
       blk("setting", "Setting: {{settingGuidance}}", "hasSetting"),
       blk("roles", "\nWHO THEY ARE (keep these relationships exactly):\n{{cast}}", "hasRoles"),
       blk("details", "\nWHAT THE PARENT ASKED FOR (follow every line):\n{{briefDetails}}", "hasDetails"),
+      blk("premise", "\nTHE PREMISE this book is built on (keep its idea, the hero's want, the turn and the last page; invent every scene, word and detail yourself, and make it better where you can):\n{{premise}}", "hasPremise"),
       blk("parentWords", SOURCE_FACTS_BLOCK, "hasSourceText"),
       blk(
         "repair",
@@ -179,6 +180,7 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
       blk("setting", "Setting guidance: {{settingGuidance}}", "hasSetting"),
       blk("mustInclude", "\nMUST BE IN THE STORY: {{mustInclude}}", "hasMustInclude"),
       blk("details", "\nWHAT THE PARENT ASKED FOR (follow every line):\n{{briefDetails}}", "hasDetails"),
+      blk("premise", "\nTHE PREMISE this book is built on (keep its idea, the hero's want, the turn and the last page; invent every scene, word and detail yourself, and make it better where you can):\n{{premise}}", "hasPremise"),
       blk("parentWords", SOURCE_FACTS_BLOCK, "hasSourceText"),
       blk(
         "repair",
@@ -340,6 +342,35 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
       blk("age", "Target age range: {{age}}."),
       blk("wishes", "\nWHAT THE PARENT ASKED FOR:\n{{briefDetails}}", "hasDetails"),
       blk("story", "\nMANUSCRIPT:\n---\n{{story}}\n---"),
+    ],
+  },
+
+  // core/pipeline/storyPremises.ts → generateStoryPremises
+  "storyPremise/ideas": {
+    system: [
+      blk(
+        "role",
+        "You are the commissioning editor of a picture-book list known for books children ask for again and again. Before a word is written, you pitch story ideas for one particular child. A great premise has a hook a parent can say in one breath, a hero who wants something concrete, an obstacle that matters at this age, a turn the hero makes happen (never luck, never a grown-up stepping in), and a last page that lands: a callback, a reversal or a quiet image.",
+      ),
+      blk("language", "Write every premise in {{languageName}}, in plain words a parent reads in five seconds."),
+      blk("ageGuidance", "WHAT STORIES FOR THIS AGE CAN CARRY:\n{{ageGuidance}}"),
+      blk(
+        "angles",
+        "Pitch exactly {{count}} premises, one per angle below, in this order. Each must be a genuinely different story: a different want, a different obstacle, a different kind of turn and ending, not the same plot with other props. Take each angle seriously, but find the version only this child, this theme and these details could have.\n{{angles}}",
+      ),
+      blk(
+        "avoid",
+        "Avoid the first idea anyone would have, stories that end in a lesson spoken aloud, and these worn phrases: {{stockPhrases}}. NEVER include: {{safetyList}}.",
+      ),
+      blk("houseRules", RULES_BLOCK_TEXT, "hasRules"),
+      blk(
+        "output",
+        "For each premise return: `angle` (its id from the list), `title` (a working title, a few words), `hook` (one sentence, the idea), `want`, `obstacle`, `turn`, `ending` (one short sentence each), `refrain` (a line that could return through the book, or an empty string), and `appeal` (1–5: how much a child of this age would beg to hear this one again; be honest, not every idea is a 5).",
+      ),
+    ],
+    user: [
+      blk("age", "Target age range: {{age}}."),
+      blk("brief", "\nWHAT WE KNOW ABOUT THE BOOK (every premise must keep all of it):\n{{briefDetails}}"),
     ],
   },
 
@@ -2188,6 +2219,8 @@ const PROTAGONIST_SAMPLE =
   "The hero should be about 4–6 years old — a touch older than the reader, which is who a preschooler wants to be.";
 const HOUSE_RULES_SAMPLE =
   "THE PARENT'S HOUSE RULES for this book. Follow every one, on every page. …\n<parent_rules>\n- Mama, not Mommy\n- no moral at the end\n</parent_rules>";
+const PREMISE_SAMPLE =
+  "Title idea: The Puddle Ferry\nThe idea: Mia runs a ferry service across the biggest puddle in the park, until the puddle starts to dry up.\nWants: to carry every toy across before teatime\nIn the way: the sun\nThe turn: Mia makes rain with the watering can\nLast page: the ferry, beached, carrying one snail\nA line that may return: All aboard, and mind your feet!";
 const EXAMPLES_SAMPLE =
   "<example>\nWhere is Bear?\nNot in the box.\nNot in the boot.\n</example>\n<example>\nThe boats come home to the harbour. One by one they bump the wall, soft as a knock from a friend.\n</example>";
 const STOCK_SAMPLE = "learned that; best day ever; giggled; sparkl; suddenly; heart swelled";
@@ -2236,8 +2269,9 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
           V("repairInstruction", "Why the previous attempt was rejected (retry only).", "it was 512 words, which is over the 320-word limit."),
           V("stockPhrases", "Stock phrases in the book's language the writer must avoid.", STOCK_SAMPLE),
           V("examples", "Two example passages for this age, language and storyteller's voice (core/story/examplePassages.ts), picked per draft.", EXAMPLES_SAMPLE),
+          V("premise", "The premise the book is built on: picked by the parent from the idea cards, or by the pipeline.", PREMISE_SAMPLE),
         ],
-        sampleFlags: { hasTheme: true, hasSetting: false, hasDevice: true, hasSentenceLimit: true, hasRoles: true, hasDetails: true, hasSourceText: true, isRepair: false, plotRequired: true, hasStockPhrases: true, hasVerse: false, hasExamples: true },
+        sampleFlags: { hasTheme: true, hasSetting: false, hasDevice: true, hasSentenceLimit: true, hasRoles: true, hasDetails: true, hasSourceText: true, isRepair: false, plotRequired: true, hasStockPhrases: true, hasVerse: false, hasExamples: true, hasPremise: true },
       },
       {
         key: "storyDraft/coWrite",
@@ -2273,6 +2307,7 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
           V("repairInstruction", "Why the previous attempt was rejected (retry only).", "it left out Luca, who must appear."),
           V("stockPhrases", "Stock phrases in the book's language the writer must avoid.", STOCK_SAMPLE),
           V("examples", "Two example passages for this age, language and storyteller's voice (core/story/examplePassages.ts), picked per draft.", EXAMPLES_SAMPLE),
+          V("premise", "The premise the book is built on: picked by the parent from the idea cards, or by the pipeline.", PREMISE_SAMPLE),
         ],
         sampleFlags: {
           hasTheme: true,
@@ -2289,6 +2324,7 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
           hasStockPhrases: true,
           hasVerse: false,
           hasExamples: true,
+          hasPremise: true,
         },
       },
       {
@@ -2417,6 +2453,32 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
           V("story", "The freshly written draft.", "Once upon a time…"),
         ],
         sampleFlags: { hasRubric: true, hasRules: true, hasDetails: true },
+      },
+    ],
+  },
+  {
+    actionId: "storyPremise",
+    label: "Story ideas (premises)",
+    description:
+      "Pitches several different premises before a story is written, each from a different angle dealt by code, so two books from the same brief do not tell the same story. Shown as idea cards in the chat, or one is picked for the parent.",
+    kind: "text",
+    templates: [
+      {
+        key: "storyPremise/ideas",
+        label: "Pitch premises",
+        description: "One premise per angle: title, hook, want, obstacle, turn, ending, a refrain and an honest appeal score.",
+        variables: [
+          V("age", "Target age-range label.", "4–5 years"),
+          V("ageGuidance", "The age band's story overlay.", AGE_SAMPLE),
+          V("languageName", "The book's language.", "German"),
+          V("count", "How many premises.", "3"),
+          V("angles", "One angle per premise, numbered (core/story/premiseAngles.ts).", "1. [plan-goes-wrong] The hero has a plan; it goes wrong three times…\n2. [secret-world] An ordinary place hides a small world…"),
+          V("stockPhrases", "Stock phrases in the book's language.", STOCK_SAMPLE),
+          V("safetyList", "The age band's never-include list.", SAFETY_SAMPLE),
+          V("houseRules", "The parent's house rules for this book, fenced as data.", HOUSE_RULES_SAMPLE),
+          V("briefDetails", "Everything known about the book, as the writer would be told it.", BRIEF_DETAILS_SAMPLE),
+        ],
+        sampleFlags: { hasRules: true },
       },
     ],
   },

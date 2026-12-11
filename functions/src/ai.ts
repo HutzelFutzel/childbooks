@@ -70,6 +70,7 @@ import { coverSpread } from "../../books-frontend/src/core/book/units";
 import { coverLinesOf } from "../../books-frontend/src/core/book/coverLines";
 import { isBookLanguageId } from "../../books-frontend/src/core/config/bookLanguages";
 import { generateStoryDraft, type StoryDraft, type StoryDraftProgress } from "../../books-frontend/src/core/pipeline/storyDraft";
+import { asPremise, generateStoryPremises, PREMISE_CARDS } from "../../books-frontend/src/core/pipeline/storyPremises";
 import { translateStory } from "../../books-frontend/src/core/pipeline/storyTranslate";
 import { checkStoryFit } from "../../books-frontend/src/core/pipeline/storyFit";
 import {
@@ -482,6 +483,7 @@ const STORY_STREAM_FLUSH_MS = 60;
  * (`application/x-ndjson`):
  *
  *   {"type":"start"}                          at once, so the reader knows it began
+ *   {"type":"idea","title","hook"}            the premise the story is built on, before its first word
  *   {"type":"writing","title","story"}        the whole text so far (first, and after a restart)
  *   {"type":"more","text"}                    words added to the end of the story
  *   {"type":"polishing","reason"}             the draft missed its rules; one more pass, sent like the first
@@ -529,6 +531,10 @@ async function streamStoryDraft(
     sentStory = story;
   };
   const onProgress = (progress: StoryDraftProgress) => {
+    if (progress.phase === "idea") {
+      line({ type: "idea", title: progress.premise.title, hook: progress.premise.hook });
+      return;
+    }
     if (progress.phase === "polishing") {
       if (timer) clearTimeout(timer);
       flush();
@@ -564,12 +570,14 @@ async function streamStoryDraft(
   }
 }
 
+type StoryStepAction = "storyPremise" | "storyReview" | "storyLineEdit";
+
 /**
- * The model for an optional step after a fresh draft (the review, the line
+ * The model for an optional step around a fresh draft (the review, the line
  * edit), or null when the step is switched off or no model can run it. A
  * missing step never blocks the draft.
  */
-async function optionalStoryStepModel(action: "storyReview" | "storyLineEdit"): Promise<ModelSelection | null> {
+async function optionalStoryStepModel(action: StoryStepAction): Promise<ModelSelection | null> {
   const cfg = await getModelConfig();
   if (!textActionEnabled(cfg, action)) return null;
   try {
@@ -580,7 +588,7 @@ async function optionalStoryStepModel(action: "storyReview" | "storyLineEdit"): 
 }
 
 /** A step model for the draft pipeline: its own parameters, and its own step in the cost breakdown. */
-function storyStep(action: "storyReview" | "storyLineEdit", selection: ModelSelection | null) {
+function storyStep(action: StoryStepAction, selection: ModelSelection | null) {
   if (!selection) return undefined;
   return {
     provider: selection.provider,
@@ -593,6 +601,9 @@ function storyStep(action: "storyReview" | "storyLineEdit", selection: ModelSele
 /** Page suggestions a person may ask for in one window. Generous for real use, closed to loops. */
 const PAGE_SCENE_PER_WINDOW = 40;
 const PAGE_SCENE_WINDOW_MS = 10 * 60_000;
+/** Rounds of idea cards a person may ask for in one window: plenty to browse, closed to loops. */
+const PREMISE_CARDS_PER_WINDOW = 20;
+const PREMISE_CARDS_WINDOW_MS = 10 * 60_000;
 
 export function registerAiRoutes(app: Express): void {
   const json = express.json({ limit: "50mb" });
@@ -621,11 +632,12 @@ export function registerAiRoutes(app: Express): void {
         });
         return;
       }
-      const [model, prompts, review, lineEdit] = await Promise.all([
+      const [model, prompts, review, lineEdit, premise] = await Promise.all([
         resolveText("storyDraft"),
         loadPromptContext(),
         optionalStoryStepModel("storyReview"),
         optionalStoryStepModel("storyLineEdit"),
+        optionalStoryStepModel("storyPremise"),
       ]);
       const brief = normalizeStoryBriefForCraft(
         parsedBrief,
@@ -644,6 +656,7 @@ export function registerAiRoutes(app: Express): void {
             ...(onProgress ? { onProgress } : {}),
             ...(review ? { review: storyStep("storyReview", review) } : {}),
             ...(lineEdit ? { lineEdit: storyStep("storyLineEdit", lineEdit) } : {}),
+            ...(premise ? { premise: storyStep("storyPremise", premise) } : {}),
           }),
           model.params,
         );
@@ -1764,6 +1777,67 @@ export function registerAiRoutes(app: Express): void {
    * The answer is cleaned in code: a style request is taken out and only the book's
    * own people can be named.
    */
+  // Idea cards for the chat: a few premises the parent can pick from before the
+  // story is written. Free (no price rule), rate-limited, and off when the
+  // storyPremise step is switched off in Admin.
+  app.post("/ai/story-premises", json, async (req: AuthedRequest, res: Response) => {
+    try {
+      const { project, brief: rawBrief } = req.body as { project?: Project; brief?: unknown };
+      const parsed = storyBriefSchema.safeParse(rawBrief);
+      if (!project?.config || !parsed.success || parsed.data.mode === "own") {
+        res.status(400).json({ error: { message: "That story brief isn't valid." } });
+        return;
+      }
+      const selection = await optionalStoryStepModel("storyPremise");
+      if (!selection) {
+        res.status(409).json({ error: { message: "Story ideas are switched off." } });
+        return;
+      }
+      if (await consumeRateLimit(`story_premises_${req.uid}`, PREMISE_CARDS_PER_WINDOW, PREMISE_CARDS_WINDOW_MS)) {
+        res.status(429).json({ error: { message: "That's a lot of ideas in a short time. Pick one, or just write the story." } });
+        return;
+      }
+      const prompts = await loadPromptContext();
+      const brief = normalizeStoryBriefForCraft(
+        { ...(parsed.data as StoryBrief), premise: undefined },
+        resolveStoryCraftFor(project.config.ageRangeId, prompts),
+      );
+      const startedAt = Date.now();
+      const { value, events, stats } = await withUsage(
+        () =>
+          generateStoryPremises({
+            brief,
+            config: project.config,
+            count: PREMISE_CARDS,
+            provider: selection.provider,
+            model: selection.id,
+            creds: { apiKey: apiKeyFor(selection.provider) },
+            prompts,
+            signal: requestDeadline(),
+          }),
+        selection.params,
+      );
+      await meterAndSettle({
+        uid: req.uid!,
+        action: "storyPremise",
+        events,
+        stats,
+        ...(typeof project.id === "string" && project.id ? { projectId: project.id } : {}),
+        kind: "fresh",
+        source: "sync",
+        startedAt,
+        models: { text: selection },
+      });
+      if (value.length === 0) {
+        res.status(422).json({ error: { message: "No ideas came back this time. Try again, or just write the story." } });
+        return;
+      }
+      res.json({ premises: value.map(asPremise) });
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
   app.post("/ai/page-scene", json, async (req: AuthedRequest, res: Response) => {
     try {
       const body = (req.body ?? {}) as { projectId?: unknown; request?: unknown };

@@ -20,6 +20,8 @@ export interface StoryStream {
   polishing: boolean;
   /** Why, for the reader. */
   reason: PolishReason | null;
+  /** The idea the story is being built on, in one sentence, while it is written. */
+  idea: string;
   /** The first draft, shown dimmed until the second pass has its first words. */
   previous: string;
   /** Which pass `story` belongs to: 0 the first, 1 the polish. */
@@ -40,6 +42,7 @@ const EMPTY: StoryStream = {
   story: "",
   polishing: false,
   reason: null,
+  idea: "",
   previous: "",
   pass: 0,
   settling: false,
@@ -56,6 +59,12 @@ export function polishStoryStream(startedAt: number, reason: PolishReason): void
   const stream = useStoryStream.getState();
   if (stream.startedAt !== startedAt) return;
   useStoryStream.setState({ polishing: true, reason, previous: stream.story, story: "", pass: stream.pass + 1 });
+}
+
+/** The idea the draft is built on, shown while it is written. */
+export function ideaStoryStream(startedAt: number, idea: string): void {
+  if (useStoryStream.getState().startedAt !== startedAt) return;
+  useStoryStream.setState({ idea });
 }
 
 export function updateStoryStream(startedAt: number, patch: Partial<Pick<StoryStream, "title" | "story">>): void {

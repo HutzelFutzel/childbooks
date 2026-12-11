@@ -23,7 +23,7 @@ import { Button } from "../../../components/Button";
 export type RailHeadState =
   | { kind: "story"; words: number }
   | { kind: "marked"; text: string; onClear: () => void }
-  | { kind: "writing"; translating: boolean; polishing?: boolean; reason?: PolishReason | null }
+  | { kind: "writing"; translating: boolean; polishing?: boolean; reason?: PolishReason | null; idea?: string }
   | { kind: "revising"; instruction: string }
   | { kind: "review"; instruction: string; left: number; total: number; paused: boolean; onResume: () => void }
   | { kind: "error"; message: string; onDismiss: () => void };
@@ -56,7 +56,11 @@ export function RailHead({ state, compact = false }: { state: RailHeadState; com
           {t(state.translating ? "headTranslating" : state.polishing ? "headPolishing" : "headWriting")} <Dots />
         </>
       );
-      meta = state.polishing ? t(state.reason ? `polish_${state.reason}` : "headPolishingMeta") : t("headWritingMeta");
+      meta = state.polishing
+        ? t(state.reason ? `polish_${state.reason}` : "headPolishingMeta")
+        : state.idea
+          ? t("headIdeaMeta", { idea: state.idea })
+          : t("headWritingMeta");
       break;
     case "revising":
       icon = <Sparkles className="size-4" aria-hidden />;

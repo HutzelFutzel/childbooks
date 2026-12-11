@@ -1130,7 +1130,8 @@
       "authorEdit": "Deine Änderung, während der Guide geschrieben hat",
       "dismiss": "Ausblenden",
       "keys": "wechseln · A übernehmen · R ablehnen",
-      "polish_lineEdit": "Jede Zeile wird geschliffen"
+      "polish_lineEdit": "Jede Zeile wird geschliffen",
+      "headIdeaMeta": "Die Idee: {idea}"
     },
     "storyTools": {
       "preparingChanges": "Änderungen werden vorbereitet …",
@@ -1464,6 +1465,13 @@
       "title": "Geschichte gestalten",
       "status": "Optional",
       "hint": "Alles hier ist freiwillig. Wähl, was dir wichtig ist, oder leg direkt los.",
+      "ideasTitle": "Story-Ideen",
+      "ideasShow": "Zeig mir 3 Story-Ideen",
+      "ideasMore": "Andere Ideen",
+      "ideasLoading": "Ideen werden ausgedacht…",
+      "ideasError": "Diesmal kamen keine Ideen zurück. Versuch es noch einmal oder lass die Geschichte einfach schreiben.",
+      "ideasHint": "Wähle eine als Grundlage für das Buch, oder lass es: Die Geschichte findet dann ihre eigene Idee.",
+      "ideasChosen": "Die Geschichte wird auf dieser Idee aufgebaut. Tippe sie noch einmal an, um sie loszulassen.",
       "remove": "{label} entfernen",
       "cancel": "Abbrechen",
       "bedtimeHint": "Ruhiges Tempo, das sanft zum Einschlafen führt.",

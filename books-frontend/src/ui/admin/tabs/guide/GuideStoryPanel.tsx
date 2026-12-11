@@ -13,6 +13,7 @@ import {
   askedDetails,
   type BriefStart,
   type GuideBriefConfig,
+  type IdeaPolicy,
   type StoryDetailPolicy,
 } from "../../../../core/guide/briefPolicy";
 import { STORY_DETAIL_GROUPS, STORY_DETAIL_IDS, STORY_DETAILS, type StoryDetailId } from "../../../../core/guide/storyDetails";
@@ -32,6 +33,24 @@ const STARTS: { value: BriefStart; label: string; detail: string }[] = [
     label: "Right away",
     detail:
       "The story starts as soon as names and ages are known and any Ask questions are answered. Parents can still mention details in the chat, and those are used.",
+  },
+];
+
+const IDEAS: { value: IdeaPolicy; label: string; detail: string }[] = [
+  {
+    value: "off",
+    label: "No cards",
+    detail: "Parents see no ideas. Each draft still pitches a few and builds on one of the best (unless “Story ideas” is off in Models).",
+  },
+  {
+    value: "offer",
+    label: "On request",
+    detail: "A “Show me ideas” button on the story card. Quick parents ignore it; curious ones get three ideas to pick from.",
+  },
+  {
+    value: "show",
+    label: "Always",
+    detail: "Three ideas load as soon as the story card appears. One more model call per book, even when nobody picks.",
   },
 ];
 
@@ -84,6 +103,45 @@ export function GuideStoryPanel({
                 aria-checked={on}
                 disabled={readOnly}
                 onClick={() => onChange({ ...brief, start: option.value })}
+                className={cn(
+                  "rounded-xl bg-white p-3.5 text-left ring-1 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-400 disabled:cursor-default",
+                  on ? "ring-2 ring-ink-900" : "ring-ink-100 enabled:hover:ring-ink-300",
+                )}
+              >
+                <span className="flex items-center gap-2">
+                  <span
+                    className={cn(
+                      "flex size-4 shrink-0 items-center justify-center rounded-full ring-1",
+                      on ? "bg-ink-900 ring-ink-900" : "ring-ink-300",
+                    )}
+                    aria-hidden
+                  >
+                    {on && <span className="size-1.5 rounded-full bg-white" />}
+                  </span>
+                  <span className="text-sm font-semibold text-ink-900">{option.label}</span>
+                </span>
+                <span className="mt-1.5 block text-xs leading-relaxed text-ink-500">{option.detail}</span>
+              </button>
+            );
+          })}
+        </div>
+      </Section>
+
+      <Section
+        title="Story ideas"
+        hint="Idea cards: a few different story ideas a parent can pick before anything is written. Skipping them is always fine."
+      >
+        <div className="grid gap-2.5 sm:grid-cols-3" role="radiogroup" aria-label="Story ideas">
+          {IDEAS.map((option) => {
+            const on = brief.ideas === option.value;
+            return (
+              <button
+                key={option.value}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                disabled={readOnly}
+                onClick={() => onChange({ ...brief, ideas: option.value })}
                 className={cn(
                   "rounded-xl bg-white p-3.5 text-left ring-1 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-400 disabled:cursor-default",
                   on ? "ring-2 ring-ink-900" : "ring-ink-100 enabled:hover:ring-ink-300",

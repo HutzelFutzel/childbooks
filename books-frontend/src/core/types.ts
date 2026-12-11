@@ -590,6 +590,12 @@ export interface StoryBrief {
    * make a written draft look stale.
    */
   sourceText?: string;
+  /**
+   * The premise the story is built on: picked by the parent from the idea
+   * cards, or absent, in which case the draft makes and picks its own
+   * (`pipeline/storyPremises.ts`).
+   */
+  premise?: StoryPremise;
   /** When the current `storyText` was generated from this brief. */
   generatedAt?: number;
   /**
@@ -602,6 +608,26 @@ export interface StoryBrief {
   generatedForAge?: string;
   /** Content locale the current draft was written for. */
   generatedForLocale?: BookLanguageId;
+}
+
+/** A story idea in a few lines: what the book is about before a word of it is written. */
+export interface StoryPremise {
+  /** The angle it was made from (`story/premiseAngles.ts`). */
+  angle?: string;
+  /** A working title. */
+  title: string;
+  /** The idea in one sentence, as a parent would be told it. */
+  hook: string;
+  /** What the hero wants. */
+  want: string;
+  /** What stands in the way. */
+  obstacle: string;
+  /** The turn: how the hero, not luck or a grown-up, changes things. */
+  turn: string;
+  /** The last page: the image or line the book ends on. */
+  ending: string;
+  /** A line that could come back through the book, when the idea has one. */
+  refrain?: string;
 }
 
 /** One story detail: catalog ids, the reader's own words, or a yes. */

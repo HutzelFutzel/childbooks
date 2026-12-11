@@ -7,7 +7,7 @@
  * is the one place to type. The card never has an input of its own.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, Check, ChevronDown, Moon, X } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, Lightbulb, Moon, RefreshCw, X } from "lucide-react";
 import { resolveStoryCraft } from "../../../core/config/storyCraft";
 import { offeredDetails } from "../../../core/guide/briefPolicy";
 import {
@@ -17,11 +17,12 @@ import {
   type StoryDetailId,
 } from "../../../core/guide/storyDetails";
 import { briefOf } from "../../../core/story/brief";
-import type { Project } from "../../../core/types";
+import type { Project, StoryPremise } from "../../../core/types";
 import { useAppConfigStore } from "../../../state/appConfigStore";
 import { useChatStudio } from "../../../state/chatStudio";
+import { useStoryPremises } from "../../../state/storyPremises";
 import { cn } from "../../lib/cn";
-import { WellButton, WellHint, WellNote } from "./wellKit";
+import { WellButton, WellHint, WellLabel, WellLink, WellNote, WellTile, WellTileGroup } from "./wellKit";
 import { useGuideLabel, useGuideT } from "../intl";
 
 export function StoryBriefWell({
@@ -240,11 +241,90 @@ export function StoryBriefWell({
         <WellHint onClick={focusComposer}>{t("typeBelowHint")}</WellHint>
       )}
 
+      {config.ideas !== "off" && brief.mode !== "own" && !brief.customTheme?.trim() && (
+        <StoryIdeas project={project} autoLoad={config.ideas === "show"} />
+      )}
+
       <div className="w-full border-t border-dashed border-ink-900/10 pt-3">
         <WellButton kind="commit" onClick={() => start.current()} className="min-h-11 px-5 text-base font-semibold">
           {label("writeStory")}
           <ArrowRight className="size-4" aria-hidden />
         </WellButton>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Three story ideas to build the book on, pitched for the brief as it stands.
+ * Optional like everything on the card: without a pick the story still gets an
+ * idea of its own while it is written. Tapping the chosen idea again lets it go.
+ */
+const NO_PREMISES: StoryPremise[] = [];
+
+function StoryIdeas({ project, autoLoad }: { project: Project; autoLoad: boolean }) {
+  const t = useGuideT("brief");
+  const mine = useStoryPremises((s) => s.projectId === project.id);
+  const status = useStoryPremises((s) => (mine ? s.status : "idle"));
+  const premises = useStoryPremises((s) => (mine ? s.premises : NO_PREMISES));
+  const load = useStoryPremises((s) => s.load);
+  const pick = useStoryPremises((s) => s.pick);
+  const chosen = briefOf(project.config).premise ?? null;
+  const latest = useRef(project);
+  latest.current = project;
+
+  useEffect(() => {
+    if (autoLoad && !chosen && useStoryPremises.getState().projectId !== project.id) {
+      void load(latest.current);
+    }
+    // Once per book: a later change to the brief keeps the ideas on screen.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoLoad, project.id]);
+
+  const sameIdea = (a: StoryPremise, b: StoryPremise | null) => Boolean(b) && a.title === b?.title && a.hook === b?.hook;
+  const shown = chosen && !premises.some((premise) => sameIdea(premise, chosen)) ? [chosen, ...premises] : premises;
+  const loading = status === "loading";
+
+  if (shown.length === 0 && !loading) {
+    return (
+      <div className="flex flex-col gap-1.5">
+        <WellButton kind="option" icon={<Lightbulb className="size-4" aria-hidden />} onClick={() => void load(project)}>
+          {t("ideasShow")}
+        </WellButton>
+        {status === "error" && <WellNote className="px-0.5">{t("ideasError")}</WellNote>}
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-2" aria-busy={loading}>
+      <WellLabel>{t("ideasTitle")}</WellLabel>
+      {shown.length > 0 && (
+        <WellTileGroup key={shown.map((premise) => premise.title).join("|")} label={t("ideasTitle")} className="flex flex-col gap-1.5">
+          {shown.map((premise) => {
+            const on = sameIdea(premise, chosen);
+            return (
+              <WellTile
+                key={premise.title}
+                size="sm"
+                pressed={on}
+                disabled={loading}
+                title={premise.title}
+                hint={premise.hook}
+                onClick={() => void pick(on ? null : premise)}
+              />
+            );
+          })}
+        </WellTileGroup>
+      )}
+      {loading && <WellNote className="px-0.5">{t("ideasLoading")}</WellNote>}
+      {status === "error" && !loading && <WellNote className="px-0.5">{t("ideasError")}</WellNote>}
+      <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
+        <WellNote>{chosen ? t("ideasChosen") : t("ideasHint")}</WellNote>
+        <WellLink onClick={() => void load(project)} disabled={loading} className="inline-flex items-center gap-1">
+          <RefreshCw className={cn("size-3", loading && "animate-spin")} aria-hidden />
+          {t("ideasMore")}
+        </WellLink>
       </div>
     </div>
   );

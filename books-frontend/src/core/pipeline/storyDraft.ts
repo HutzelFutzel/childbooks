@@ -12,11 +12,12 @@
 import { z } from "zod";
 import { getTextProvider } from "../providers";
 import type { ProviderCredentials } from "../providers/types";
-import type { BookConfig, StoryBrief } from "../types";
+import type { BookConfig, StoryBrief, StoryPremise } from "../types";
 import { withRetry } from "./retry";
 import type { PromptContext } from "../prompts/context";
 import { buildStoryDraftPrompt, wantsVerse } from "../prompts/story";
 import { pickVoice } from "../story/voiceCards";
+import { generateStoryPremises, pickPremise, PREMISES_FOR_PICK, wantsPitchedPremise, type PitchedPremise } from "./storyPremises";
 import { pickExamplePassages, type ExamplePassage } from "../story/examplePassages";
 import { inspectDraft, issueScore, type DraftIssues } from "./storyValidate";
 import { wordCount } from "../story/brief";
@@ -89,6 +90,14 @@ export interface GenerateStoryDraftInput {
   lineEdit?: StoryStepModel;
   /** What the line edit proposed, kept and dropped, for logs and the evaluation. */
   onLineEdit?: (result: LineEditResult) => void;
+  /**
+   * Pitch premises and build the draft on one (`pipeline/storyPremises.ts`),
+   * on its own model, when the parent neither picked an idea card nor told us
+   * the plot. Absent: the writer invents the idea itself.
+   */
+  premise?: StoryStepModel;
+  /** The premises pitched and the one written, for logs and the evaluation. */
+  onPremise?: (chosen: StoryPremise | null, pitched: readonly PitchedPremise[]) => void;
   /** The storyteller's voice the draft is written in (chosen by the parent or picked), for logs and the evaluation. */
   onVoice?: (voiceId: string | null) => void;
   /** Random source for the picked voice and examples; tests pass a fixed one. */
@@ -119,6 +128,7 @@ export function withStoryteller(
 }
 
 export type StoryDraftProgress =
+  | { phase: "idea"; premise: StoryPremise }
   | { phase: "writing"; title: string; story: string }
   | { phase: "polishing"; reason: PolishReason };
 
@@ -144,7 +154,9 @@ export function partialStoryDraft(raw: string): { title: string; story: string }
 
 /** Write a complete story (+ title) from the brief. */
 export async function generateStoryDraft(input: GenerateStoryDraftInput): Promise<StoryDraft> {
-  const voiced = withStoryteller(input.brief, input.config, input.prompts, input.random);
+  const withIdea = await withPremise(input);
+  if (withIdea.premise) input.onProgress?.({ phase: "idea", premise: withIdea.premise });
+  const voiced = withStoryteller(withIdea, input.config, input.prompts, input.random);
   input.onVoice?.(voiced.voiceId);
   const run = { ...input, brief: voiced.brief };
   const examples =
@@ -160,6 +172,40 @@ export async function generateStoryDraft(input: GenerateStoryDraftInput): Promis
   input.onExamples?.(examples);
   const drafted = await writeStoryDraft(run, examples);
   return input.review || input.lineEdit ? polished(run, drafted) : drafted;
+}
+
+/**
+ * The brief with a premise to build on: the parent's pick stands; otherwise,
+ * when the step runs and the parent did not tell us the plot, a few are
+ * pitched and one is picked. A pitch that fails or returns nothing leaves the
+ * brief as it was, and the writer invents the idea itself as before.
+ */
+async function withPremise(input: GenerateStoryDraftInput): Promise<StoryBrief> {
+  const { brief, config, signal, prompts, random } = input;
+  if (!input.premise || !wantsPitchedPremise(brief)) return brief;
+  const step = input.premise;
+  try {
+    const call = () =>
+      generateStoryPremises({
+        brief,
+        config,
+        count: PREMISES_FOR_PICK,
+        provider: step.provider,
+        model: step.model,
+        creds: step.creds,
+        signal,
+        prompts,
+        random,
+      });
+    const pitched = await (step.run ? step.run(call) : call());
+    const chosen = pickPremise(pitched, random);
+    input.onPremise?.(chosen, pitched);
+    return chosen ? { ...brief, premise: chosen } : brief;
+  } catch (err) {
+    if (signal?.aborted) throw err;
+    console.warn(`Story premise skipped: ${err instanceof Error ? err.message : String(err)}`);
+    return brief;
+  }
 }
 
 /**

@@ -28,9 +28,19 @@ export type StoryDetailPolicy = (typeof STORY_DETAIL_POLICIES)[number];
 export const BRIEF_STARTS = ["wait", "auto"] as const;
 export type BriefStart = (typeof BRIEF_STARTS)[number];
 
+/**
+ * Story idea cards (`pipeline/storyPremises.ts`):
+ * - `off`: no cards. The draft still pitches and picks its own idea, unless the step is off in Admin → Models.
+ * - `offer`: a "Show me ideas" button on the story card.
+ * - `show`: the cards load as soon as the story card appears.
+ */
+export const IDEA_POLICIES = ["off", "offer", "show"] as const;
+export type IdeaPolicy = (typeof IDEA_POLICIES)[number];
+
 export interface GuideBriefConfig {
   start: BriefStart;
   details: Record<StoryDetailId, StoryDetailPolicy>;
+  ideas: IdeaPolicy;
 }
 
 export function createDefaultGuideBriefConfig(): GuideBriefConfig {
@@ -55,6 +65,7 @@ export function createDefaultGuideBriefConfig(): GuideBriefConfig {
       length: "off",
       rules: "offer",
     },
+    ideas: "offer",
   };
 }
 
@@ -65,6 +76,7 @@ export const guideBriefConfigSchema = z.object({
   details: z.object(
     Object.fromEntries(STORY_DETAIL_IDS.map((id) => [id, policySchema])) as Record<StoryDetailId, typeof policySchema>,
   ),
+  ideas: z.enum(IDEA_POLICIES),
 });
 
 /** Field by field onto the defaults; an unknown value keeps the shipped one. */
@@ -82,6 +94,7 @@ export function normalizeGuideBriefConfig(input: unknown): GuideBriefConfig {
           : defaults.details[id],
       ]),
     ) as Record<StoryDetailId, StoryDetailPolicy>,
+    ideas: IDEA_POLICIES.includes(stored.ideas as IdeaPolicy) ? (stored.ideas as IdeaPolicy) : defaults.ideas,
   };
 }
 
@@ -136,5 +149,11 @@ export function describeBriefPolicy(config: GuideBriefConfig): string {
       : offered > 0 || asked.length > 0
         ? `The story is written as soon as the guide knows who it's for${asked.length > 0 ? " and has asked its questions" : ""}. Parents can still mention any detail in their message.`
         : "The story is written as soon as the guide knows who it's for.";
-  return `${start}${askPart}`;
+  const ideas =
+    config.start === "wait" && config.ideas !== "off"
+      ? config.ideas === "show"
+        ? " Three story ideas appear on the card to pick from."
+        : " Parents can ask the card for three story ideas to pick from."
+      : "";
+  return `${start}${askPart}${ideas}`;
 }

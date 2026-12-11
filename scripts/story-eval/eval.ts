@@ -18,6 +18,8 @@
  *   yarn eval:story --no-line-edit            skip the line edit after the draft
  *   yarn eval:story --line-edit-model <id>    an exact line-edit model (default: the storyLineEdit binding's)
  *   yarn eval:story --no-examples             write without example passages
+ *   yarn eval:story --no-premise              write without pitching a premise first
+ *   yarn eval:story --premise-model <id>      an exact premise model (default: the storyPremise binding's)
  *   yarn eval:story --voice <id>              one storyteller voice for every brief (default: the parent's or a random one)
  *   yarn eval:story --review-model <id>       an exact review model (default: the storyReview binding's)
  *
@@ -52,7 +54,7 @@ import {
   type TextCallParams,
 } from "../../books-frontend/src/core/config/modelConfig";
 import type { ProviderId } from "../../books-frontend/src/core/config/options";
-import { createDefaultConfig, type BookConfig } from "../../books-frontend/src/core/types";
+import { createDefaultConfig, type BookConfig, type StoryPremise } from "../../books-frontend/src/core/types";
 import { FIXTURES, type StoryFixture } from "./fixtures";
 import { exampleEcho, measureStory, sameBriefOverlap, sharedPhrases, type StoryMetrics } from "./metrics";
 import { CRITERION_IDS, judgeStory, judgeVariety, type CriterionId, type JudgeVerdict, type VarietyVerdict } from "./judge";
@@ -88,6 +90,14 @@ const WRITER_PARAMS: TextCallParams = {
 const REVIEW = !flag("no-review");
 const LINE_EDIT = !flag("no-line-edit");
 const EXAMPLES = !flag("no-examples");
+const PREMISE = !flag("no-premise");
+const premiseBinding = modelConfig.textBindings.storyPremise;
+const PREMISE_MODEL =
+  option("premise-model") ??
+  (WRITER_PROVIDER === premiseBinding.provider && premiseBinding.model
+    ? premiseBinding.model
+    : modelConfig.slots.text[WRITER_PROVIDER][premiseBinding.speed]);
+const PREMISE_PARAMS: TextCallParams = { ...(DEFAULT_TEXT_PARAMS.storyPremise ?? {}) };
 const VOICE = option("voice");
 const lineEditBinding = modelConfig.textBindings.storyLineEdit;
 const LINE_EDIT_MODEL =
@@ -170,6 +180,8 @@ interface StoryResult {
   review?: { problems: string[]; applied: number; skipped?: string };
   /** The line edit: proposed, kept (before → after) and why the rest were dropped. */
   lineEdit?: { proposed: number; kept: { before: string; after: string; reason: string }[]; dropped: string[] };
+  /** The premise the story was built on, and the titles of the ones pitched. */
+  premise?: { title: string; hook: string; angle?: string; pitched: string[] } | null;
   /** The storyteller's voice the story was written in. */
   voice?: string | null;
   /** The example passages the writer was shown. */
@@ -213,6 +225,8 @@ async function writeOnce(fixture: StoryFixture, run: number): Promise<StoryResul
   const reviewCtx: CallContext = { provider: WRITER_PROVIDER, params: REVIEW_PARAMS, calls: 0 };
   const lineEditCtx: CallContext = { provider: WRITER_PROVIDER, params: LINE_EDIT_PARAMS, calls: 0 };
   let lineEdit: StoryResult["lineEdit"];
+  const premiseCtx: CallContext = { provider: WRITER_PROVIDER, params: PREMISE_PARAMS, calls: 0 };
+  let premise: StoryResult["premise"] = null;
   let voice: string | null = null;
   let examples: string[] = [];
   const brief = VOICE ? { ...fixture.brief, details: { ...(fixture.brief.details ?? {}), storyteller: { ids: [VOICE] } } } : fixture.brief;
@@ -249,6 +263,21 @@ async function writeOnce(fixture: StoryFixture, run: number): Promise<StoryResul
               },
             }
           : {}),
+        ...(PREMISE
+          ? {
+              premise: {
+                provider: WRITER_PROVIDER,
+                model: PREMISE_MODEL,
+                creds: { apiKey: apiKey(WRITER_PROVIDER) },
+                run: <T,>(fn: () => Promise<T>) => callParams.run(premiseCtx, fn),
+              },
+              onPremise: (chosen: StoryPremise | null, pitched: readonly StoryPremise[]) => {
+                premise = chosen
+                  ? { title: chosen.title, hook: chosen.hook, ...(chosen.angle ? { angle: chosen.angle } : {}), pitched: pitched.map((p) => p.title) }
+                  : null;
+              },
+            }
+          : {}),
         examples: EXAMPLES,
         onVoice: (id: string | null) => {
           voice = id;
@@ -262,7 +291,7 @@ async function writeOnce(fixture: StoryFixture, run: number): Promise<StoryResul
               repaired = true;
               repairReason = progress.reason;
             }
-          } else if (firstWordsAt === undefined && progress.story.trim()) firstWordsAt = Date.now();
+          } else if (progress.phase === "writing" && firstWordsAt === undefined && progress.story.trim()) firstWordsAt = Date.now();
         },
       }),
     );
@@ -276,9 +305,10 @@ async function writeOnce(fixture: StoryFixture, run: number): Promise<StoryResul
       ...(repairReason ? { repairReason } : {}),
       ...(review ? { review } : {}),
       ...(lineEdit ? { lineEdit } : {}),
+      premise,
       voice,
       examples,
-      calls: ctx.calls + reviewCtx.calls + lineEditCtx.calls,
+      calls: ctx.calls + reviewCtx.calls + lineEditCtx.calls + premiseCtx.calls,
       title: draft.title,
       subtitles: draft.subtitles,
       story: draft.story,
@@ -292,7 +322,7 @@ async function writeOnce(fixture: StoryFixture, run: number): Promise<StoryResul
       ok: false,
       error: details ? `${message}: ${String(details).slice(0, 600)}` : message,
       seconds: (Date.now() - startedAt) / 1000,
-      calls: ctx.calls + reviewCtx.calls + lineEditCtx.calls,
+      calls: ctx.calls + reviewCtx.calls + lineEditCtx.calls + premiseCtx.calls,
     };
   }
 }
@@ -558,6 +588,7 @@ function report(
         out.push(`Failed: ${r.error}`);
         continue;
       }
+      if (r.premise) out.push(`Idea: **${r.premise.title}** — ${r.premise.hook}${r.premise.angle ? ` (angle: ${r.premise.angle})` : ""}. Pitched: ${r.premise.pitched.join(" · ")}`);
       const m = r.metrics!;
       const flags = [
         m.lengthMiss > 0 ? `${m.words} words, outside ${m.minWords}–${m.maxWords}` : `${m.words} words (target ${m.target})`,

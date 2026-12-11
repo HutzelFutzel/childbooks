@@ -11,7 +11,7 @@ import type { PageSceneRequest, PageSceneResult } from "../core/book/pageScene";
 import { backendFetch } from "./backend";
 import { useAuthStore } from "../state/authStore";
 import { useSparksUiStore } from "../state/sparksUiStore";
-import type { Anchor, GuideEntry, Project, ScreenplayDoc, StoryBrief } from "../core/types";
+import type { Anchor, GuideEntry, Project, ScreenplayDoc, StoryBrief, StoryPremise } from "../core/types";
 import { slimProjectForRender } from "../core/book/slimProject";
 import { bindProjectLikenessPhotos } from "./likeness";
 import type { AnchorRender, AnchorRunOptions } from "../core/pipeline/anchorRun";
@@ -203,6 +203,7 @@ function isPolishReason(value: unknown): value is PolishReason {
 
 /** What a draft that is being written has shown so far. */
 export type StoryDraftStreamEvent =
+  | { type: "idea"; title: string; hook: string }
   | { type: "writing"; title: string; story: string }
   | { type: "polishing"; reason: PolishReason };
 
@@ -212,6 +213,29 @@ export type StoryDraftStreamEvent =
  * starts). Resolves with the finished draft, as {@link postAi} would. A backend
  * that answers in one piece is read as one piece; nothing is followed then.
  */
+/** Three story ideas for the brief as it stands. Free, rate-limited. */
+export async function storyPremisesRemote(
+  project: Project,
+  brief: StoryBrief,
+  options: { signal?: AbortSignal } = {},
+): Promise<StoryPremise[]> {
+  const res = await backendFetch("/ai/story-premises", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ project: slimProjectForRender(project, {}), brief }),
+    signal: options.signal,
+  });
+  let parsed: unknown = null;
+  try {
+    parsed = await res.json();
+  } catch {
+    parsed = null;
+  }
+  if (!res.ok) throw aiError(res.status, parsed as ErrorBody | null);
+  const premises = (parsed as { premises?: StoryPremise[] } | null)?.premises;
+  return Array.isArray(premises) ? premises : [];
+}
+
 export async function storyDraftRemote(
   project: Project,
   brief: StoryBrief,
@@ -257,7 +281,10 @@ export async function storyDraftRemote(
     } catch {
       return;
     }
-    if (event.type === "writing") {
+    if (event.type === "idea") {
+      const hook = typeof (event as { hook?: unknown }).hook === "string" ? (event as { hook: string }).hook : "";
+      if (hook) onProgress?.({ type: "idea", title: event.title ?? "", hook });
+    } else if (event.type === "writing") {
       title = event.title ?? "";
       story = event.story ?? "";
       onProgress?.({ type: "writing", title, story });
