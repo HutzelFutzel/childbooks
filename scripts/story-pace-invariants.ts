@@ -314,6 +314,21 @@ const GROWN =
   check(stopped, "The reader's Stop during the polish did not end the draft.");
 }
 
+// A picked idea card gives way to the parent's own plot.
+{
+  const premise = { title: "The Lost Kite", hook: "Ella's kite flies off to the moon", want: "get it back", obstacle: "it is far", turn: "a bird helps", ending: "home at dusk" };
+  const withIdea = guided("Ella", { premise } as Partial<StoryBrief>);
+  const prompt = (brief: StoryBrief) => {
+    const p = buildStoryDraftPrompt(config("3-5"), brief, null);
+    return `${p.system}\n${p.user}`;
+  };
+  check(prompt(withIdea).includes("Ella's kite flies off to the moon"), "A picked idea did not reach the writer.");
+  check(
+    !prompt({ ...withIdea, customTheme: "Her first day at school" }).includes("Ella's kite flies off to the moon"),
+    "A picked idea still steered the story after the parent typed their own plot.",
+  );
+}
+
 if (failures.length > 0) {
   console.error(`Story pace: ${failures.length} of ${cases} checks failed:`);
   for (const failure of failures) console.error(`  - ${failure}`);

@@ -155,7 +155,8 @@ export function buildStoryDraftPrompt(
   const sourceText = sourceTextForPrompt(brief);
   const stockPhrases = stockPhrasesFor(config.contentLocale).join("; ");
   const examples = examplePassagesBlock(extras?.examples ?? []);
-  const premise = premiseLines(brief.premise);
+  // The parent's own plot is the idea: a card picked before it was typed is not.
+  const premise = premiseLines(brief.customTheme?.trim() ? undefined : brief.premise);
   const chosenMetre = wantsVerse(brief) ? metreById(brief.verseMetre) : null;
   const metre = chosenMetre ? metreLines(chosenMetre, config.contentLocale) : "";
   const { system, user } = renderTextPrompt(resolvePromptsConfig(ctx), key, {
