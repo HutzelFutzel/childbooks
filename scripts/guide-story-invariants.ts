@@ -91,6 +91,18 @@ import { houseRulesBlock } from "../books-frontend/src/core/guide/storyDetails";
 import { ACCOUNT_RULES_MAX, cleanAccountRules, mergeHouseRules, withAccountRules } from "../books-frontend/src/core/story/accountRules";
 import { isTaskRule, parseHouseRules as parseRules } from "../books-frontend/src/core/story/wordCraft";
 import { migrateProfile } from "../books-frontend/src/core/profile/types";
+import {
+  costByStoryStep,
+  createStoryTimer,
+  filterPipelineRuns,
+  measuredPrice,
+  pipelineStats,
+  projectRollups,
+  type PipelineRunRow,
+} from "../books-frontend/src/core/analytics/storyPipeline";
+import { NON_BILLABLE_GENERATION_STEPS } from "../books-frontend/src/core/billing/usageBilling";
+import { guideActivity } from "../books-frontend/src/core/guide/activity";
+import { startStoryStream, stepStoryStream, summaryStoryStream, usePolishSummary, useStoryStream } from "../books-frontend/src/state/storyStream";
 import { buildStoryVersePrompt } from "../books-frontend/src/core/prompts/story";
 import { asPremise, pickPremise, wantsPitchedPremise, type PitchedPremise } from "../books-frontend/src/core/pipeline/storyPremises";
 import { PREMISE_ANGLES, dealPremiseAngles, premiseAnglesFor } from "../books-frontend/src/core/story/premiseAngles";
@@ -1137,6 +1149,85 @@ notes.push("Critique: scores cleaned, revision only on a real flaw with notes, p
   check(migrateProfile({ writingRules: { text: "No dragons", updatedAt: 5 } }).writingRules?.text === "No dragons", "The profile lost the stored rules.");
   check(migrateProfile({ writingRules: { text: "  " } }).writingRules === null && migrateProfile({}).writingRules === null, "An empty profile showed rules.");
   notes.push(`Account rules: at most ${ACCOUNT_RULES_MAX}, laid under each book's (the book's own win a clash), task-like rules refused in English and German`);
+}
+
+// --- The story pipeline's timeline, costs per step and measured price (admin only), and the reader's step strip ---
+{
+  let clock = 1000;
+  const timer = createStoryTimer(1000, () => clock);
+  clock = 1500;
+  timer.step({ step: "write", state: "start" });
+  clock = 3000;
+  timer.firstWords();
+  clock = 4000;
+  timer.firstWords();
+  clock = 9000;
+  timer.step({ step: "write", state: "end", ok: true });
+  timer.step({ step: "critique", state: "start" });
+  timer.step({ step: "verse", state: "start" });
+  clock = 12000;
+  timer.step({ step: "verse", state: "end", ok: false });
+  clock = 15000;
+  timer.step({ step: "critique", state: "end", ok: true });
+  const line = timer.timeline();
+  check(line.firstWordsMs === 2000, "The first words were not timed once, from the start.");
+  check(line.writtenMs === 8000 && line.steps.write?.ms === 7500, "The writing was not timed from its own start to its end.");
+  check(line.steps.critique?.ms === 6000 && line.steps.verse?.ms === 3000 && line.steps.verse?.failed === 1, "Steps side by side were not timed apart, or a failed one not counted.");
+
+  const run = (over: Partial<PipelineRunRow>): PipelineRunRow => ({
+    runId: Math.random().toString(36).slice(2),
+    at: 1,
+    uid: "u1",
+    projectId: "p1",
+    action: "storyDraft",
+    outcome: "ok",
+    durationMs: 90000,
+    costUsd: { total: 0.1, billable: 0.04, unbilled: 0.06, byStep: { storyDraft: 0.04, storyCritique: 0.03, storyReview: 0.03 } },
+    sparksCharged: 2,
+    story: { verse: false, ageRangeId: "4-5", premise: true, timeline: line, summary: { editorFixes: 2, reviewFixes: 0, verseFixes: 0, lineEdits: 3, revised: false } },
+    ...over,
+  });
+  const rows = [
+    run({}),
+    run({ projectId: "p2", costUsd: { total: 0.3, billable: 0.1, unbilled: 0.2, byStep: { unlabeled: 0.1, storyVerse: 0.2 } }, story: { verse: true, ageRangeId: "2y", premise: false, timeline: { steps: {} } } }),
+    run({ uid: "u2", projectId: "p3", outcome: "failed", costUsd: { total: 0.05, billable: 0.05, unbilled: 0, byStep: {} }, story: undefined }),
+  ];
+  check(costByStoryStep(rows[1]!).write === 0.1, "A run from before the writer had its own step lost its writing cost.");
+  const stats = pipelineStats(rows);
+  check(stats.runs === 3 && stats.projects === 3, "Runs or books were miscounted.");
+  check(stats.steps.find((x) => x.step === "verse")?.runs === 2, "A step that ran in some runs was not counted in each (the timeline and the cost both say so).");
+  check(stats.steps[0]?.step === "write", "Steps are not in the order they happen.");
+  check(Math.abs(stats.changes.lineEdits - 3) < 1e-9, "What the polish changed was not averaged over the polished runs.");
+  check(filterPipelineRuns(rows, { form: "verse" }).length === 1 && filterPipelineRuns(rows, { ageRangeId: "4-5" }).length === 1, "The kind-of-story or age-band filter is wrong.");
+  check(filterPipelineRuns(rows, { projects: new Set(["u1/p1", "u1/p2"]) }).length === 2, "Ticked books were not added up on their own.");
+  check(projectRollups(rows)[0]?.projectId === "p2", "Books are not listed costliest first.");
+  const sparksCfg = { sparkValueUsd: 0.02, markupMultiplier: 2.5 };
+  const full = measuredPrice(rows, sparksCfg, { basis: "full", statistic: "mean" })!;
+  const asked = measuredPrice(rows, sparksCfg, { basis: "requested", statistic: "mean" })!;
+  check(full.runs === 2 && Math.abs(full.basisUsd - 0.2) < 1e-9, "The measured price counted a failed run, or the wrong cost.");
+  check(full.suggestedSparks === Math.ceil((0.2 * 2.5) / 0.02) && asked.suggestedSparks < full.suggestedSparks, "The suggested price does not follow the cost it is based on.");
+  check(measuredPrice([], sparksCfg, { basis: "full", statistic: "median" }) === null, "A price was suggested without runs.");
+  check(NON_BILLABLE_GENERATION_STEPS.has("storyRevision") && !NON_BILLABLE_GENERATION_STEPS.has("storyDraft") && !NON_BILLABLE_GENERATION_STEPS.has("storyRepair"), "The rewrite is billed to the parent, or the writing is not.");
+
+  check(guideActivity({ storyRunning: true, storyVerse: true })?.waits?.[0] === "storyDraftVerse", "A rhyming story's wait is not timed on its own clock.");
+  check(guideActivity({ storyRunning: true })?.waits?.[0] === "storyDraft", "A prose story's wait moved off its clock.");
+
+  startStoryStream("book", 7);
+  stepStoryStream(7, { step: "write", state: "start", ok: true });
+  stepStoryStream(7, { step: "critique", state: "start", ok: true });
+  stepStoryStream(7, { step: "review", state: "start", ok: true });
+  stepStoryStream(7, { step: "review", state: "end", ok: false });
+  stepStoryStream(8, { step: "verse", state: "start", ok: true });
+  const shown = useStoryStream.getState().steps;
+  check(shown.length === 2 && shown[0]!.step === "critique" && shown[1]!.state === "failed", `The reader's step strip is wrong (${JSON.stringify(shown)}).`);
+  stepStoryStream(7, { step: "review", state: "start", ok: true });
+  check(useStoryStream.getState().steps[1]!.state === "running", "A step that runs again is not shown running again.");
+  summaryStoryStream(7, { editorFixes: 1, reviewFixes: 0, verseFixes: 0, lineEdits: 2, revised: false });
+  useStoryStream.setState({ steps: [], projectId: null, startedAt: null });
+  check(usePolishSummary.getState().summary?.lineEdits === 2 && usePolishSummary.getState().projectId === "book", "What the polish changed was lost when the stream ended.");
+  startStoryStream("book", 9);
+  check(usePolishSummary.getState().summary === null, "A new story still shows the last one's polish.");
+  notes.push("Story pipeline: step timeline, cost per step (older runs folded in), filters, ticked books, measured price, wait clock per kind and the reader's step strip checked");
 }
 
 report.push("Story options");

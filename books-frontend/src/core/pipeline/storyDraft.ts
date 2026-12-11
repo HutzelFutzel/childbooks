@@ -122,6 +122,19 @@ export interface GenerateStoryDraftInput {
   onVerse?: (result: VerseFixResult & { flagged: number }) => void;
   /** The metre a rhyming draft is written in, for logs and the evaluation. */
   onMetre?: (metreId: string | null) => void;
+  /**
+   * Each step starting and ending (the idea, the writing, a repair, the editor,
+   * the review, the line edit, the verse check, a revision), for the reader's
+   * progress and the run's timeline. Also sent through `onProgress` as `step`.
+   */
+  onStep?: (event: StoryStepEvent) => void;
+  /** What the polish changed, once it is done. Also sent through `onProgress` as `summary`. */
+  onSummary?: (summary: PolishSummary) => void;
+  /**
+   * Wraps the writer's own calls (the first draft and a repair), so the caller
+   * can book them under their own step in the cost breakdown.
+   */
+  writerRun?: <T>(step: "write" | "repair", fn: () => Promise<T>) => Promise<T>;
   /** The premises pitched and the one written, for logs and the evaluation. */
   onPremise?: (chosen: StoryPremise | null, pitched: readonly PitchedPremise[]) => void;
   /** The storyteller's voice the draft is written in (chosen by the parent or picked), for logs and the evaluation. */
@@ -156,7 +169,30 @@ export function withStoryteller(
 export type StoryDraftProgress =
   | { phase: "idea"; premise: StoryPremise }
   | { phase: "writing"; title: string; story: string }
-  | { phase: "polishing"; reason: PolishReason };
+  | { phase: "polishing"; reason: PolishReason }
+  | ({ phase: "step" } & StoryStepEvent)
+  | { phase: "summary"; summary: PolishSummary };
+
+export { STORY_STEP_IDS, emptyPolishSummary, type PolishSummary, type StoryStepEvent, type StoryStepId } from "./storySteps";
+import { emptyPolishSummary, type PolishSummary, type StoryStepEvent, type StoryStepId } from "./storySteps";
+
+function emitStep(input: Pick<GenerateStoryDraftInput, "onStep" | "onProgress">, event: StoryStepEvent): void {
+  input.onStep?.(event);
+  input.onProgress?.({ phase: "step", ...event });
+}
+
+/** Run one step, telling the caller when it starts and ends. Errors pass through, marked as a failed end. */
+async function timed<T>(input: Pick<GenerateStoryDraftInput, "onStep" | "onProgress">, step: StoryStepId, fn: () => Promise<T>): Promise<T> {
+  emitStep(input, { step, state: "start" });
+  try {
+    const value = await fn();
+    emitStep(input, { step, state: "end", ok: true });
+    return value;
+  } catch (err) {
+    emitStep(input, { step, state: "end", ok: false });
+    throw err;
+  }
+}
 
 /** Why a first draft is written once more, in words a reader can be shown. */
 export type PolishReason = "names" | "rules" | "longer" | "shorter" | "sentences" | "review" | "lineEdit" | "critique" | "revision" | "verse";
@@ -202,7 +238,12 @@ export async function generateStoryDraft(input: GenerateStoryDraftInput): Promis
         });
   input.onExamples?.(examples);
   const drafted = await writeStoryDraft(run, examples);
-  return input.critique || input.review || input.lineEdit || (input.verse && wantsVerse(metred)) ? polished(run, examples, drafted) : drafted;
+  if (!(input.critique || input.review || input.lineEdit || (input.verse && wantsVerse(metred)))) return drafted;
+  const summary = emptyPolishSummary();
+  const done = await polished(run, examples, drafted, summary);
+  input.onSummary?.(summary);
+  input.onProgress?.({ phase: "summary", summary });
+  return done;
 }
 
 /** The brief with a metre for a rhyming book: the one already set stands; otherwise one of the band's (a calm one for bedtime). */
@@ -235,7 +276,7 @@ async function withPremise(input: GenerateStoryDraftInput): Promise<StoryBrief> 
         prompts,
         random,
       });
-    const pitched = await (step.run ? step.run(call) : call());
+    const pitched = await timed(input, "premise", () => (step.run ? step.run(call) : call()));
     const chosen = pickPremise(pitched, random);
     input.onPremise?.(chosen, pitched);
     return chosen ? { ...brief, premise: chosen } : brief;
@@ -263,14 +304,19 @@ async function withPremise(input: GenerateStoryDraftInput): Promise<StoryBrief> 
  * the first draft only if it is no worse by the same checks, and then gets its
  * own review and line edit (the ones made on the first draft no longer fit).
  */
-async function polished(input: GenerateStoryDraftInput, examples: readonly ExamplePassage[], draft: StoryDraft): Promise<StoryDraft> {
+async function polished(
+  input: GenerateStoryDraftInput,
+  examples: readonly ExamplePassage[],
+  draft: StoryDraft,
+  summary: PolishSummary,
+): Promise<StoryDraft> {
   const { brief, config, signal, prompts, onProgress, onReview, onLineEdit, onCritique, onVerse } = input;
   const reason: PolishReason = input.critique ? "critique" : input.lineEdit ? "lineEdit" : input.review ? "review" : "verse";
   onProgress?.({ phase: "polishing", reason });
-  const step = async <T,>(name: string, model: StoryStepModel | undefined, call: (m: StoryStepModel) => Promise<T>): Promise<T | null> => {
+  const step = async <T,>(name: StoryStepId, model: StoryStepModel | undefined, call: (m: StoryStepModel) => Promise<T>): Promise<T | null> => {
     if (!model) return null;
     try {
-      return await (model.run ? model.run(() => call(model)) : call(model));
+      return await timed(input, name, () => (model.run ? model.run(() => call(model)) : call(model)));
     } catch (err) {
       if (signal?.aborted) throw err;
       console.warn(`Story ${name} skipped: ${err instanceof Error ? err.message : String(err)}`);
@@ -283,7 +329,7 @@ async function polished(input: GenerateStoryDraftInput, examples: readonly Examp
   const [critique, review, proposals, verse] = await Promise.all([
     step("critique", input.critique, (m) => critiqueStoryDraft({ ...base, provider: m.provider, model: m.model, creds: m.creds })),
     step("review", input.review, (m) => reviewStoryDraft({ ...base, provider: m.provider, model: m.model, creds: m.creds })),
-    step("line edit", input.lineEdit, (m) => proposeLineEdits({ ...base, provider: m.provider, model: m.model, creds: m.creds })),
+    step("lineEdit", input.lineEdit, (m) => proposeLineEdits({ ...base, provider: m.provider, model: m.model, creds: m.creds })),
     verseBook
       ? step("verse", input.verse, (m) => proposeVerseFixes({ ...base, provider: m.provider, model: m.model, creds: m.creds, pronounce }))
       : Promise.resolve(null),
@@ -295,8 +341,11 @@ async function polished(input: GenerateStoryDraftInput, examples: readonly Examp
   if (critique && input.critique && critiqueAsksRevision(critique)) {
     const revised = await revisedDraft(input, examples, draft, critique);
     if (revised) {
+      summary.revised = true;
       // The review and line edit were made on the first draft: the revision gets its own.
-      return input.review || input.lineEdit ? polished({ ...input, critique: undefined }, examples, revised) : revised;
+      return input.review || input.lineEdit || (input.verse && verseBook)
+        ? polished({ ...input, critique: undefined }, examples, revised, summary)
+        : revised;
     }
   }
 
@@ -305,19 +354,26 @@ async function polished(input: GenerateStoryDraftInput, examples: readonly Examp
     const patched = applyCritiqueChanges(story, critique);
     const keep = patched.applied > 0 && issues(patched.story) <= issues(story);
     onCritique?.(critique, keep ? "patched" : critique.changes.length > 0 ? "patchDropped" : "kept");
-    if (keep) story = patched.story;
+    if (keep) {
+      story = patched.story;
+      summary.editorFixes += patched.applied;
+    }
   }
   if (review) {
     onReview?.(review);
     if (review.applied > 0 && review.changes?.length) {
       const fixed = applyExactFixes(story, review.changes, REVIEW_MAX_CHANGED_SHARE);
-      if (fixed.applied > 0 && issues(fixed.story) <= issues(story)) story = fixed.story;
+      if (fixed.applied > 0 && issues(fixed.story) <= issues(story)) {
+        story = fixed.story;
+        summary.reviewFixes += fixed.applied;
+      }
     }
   }
   if (verse) {
     const fixed = applyVerseFixes(story, verse.fixes, { locale: config.contentLocale ?? "en-US", pronounce, issues });
     onVerse?.({ ...fixed, flagged: verse.check.problems.length });
     story = fixed.story;
+    summary.verseFixes += fixed.kept.length;
   }
   if (proposals) {
     const verseFault = verseBook
@@ -326,6 +382,7 @@ async function polished(input: GenerateStoryDraftInput, examples: readonly Examp
     const edited = applyLineEdits(story, proposals, { brief, structure: craft.structure, locale: config.contentLocale, verseFault });
     onLineEdit?.(edited);
     story = edited.story;
+    summary.lineEdits += edited.applied;
   }
   return story === draft.story ? draft : { ...draft, story };
 }
@@ -344,7 +401,7 @@ async function revisedDraft(
   let revised: StoryDraft;
   try {
     const call = () => writeAttempt(input, examples, { revision }, follower(onProgress));
-    revised = await (step.runRevision ? step.runRevision(call) : call());
+    revised = await timed(input, "revision", () => (step.runRevision ? step.runRevision(call) : call()));
   } catch (err) {
     if (signal?.aborted) throw err;
     console.warn(`Story revision skipped: ${err instanceof Error ? err.message : String(err)}`);
@@ -411,7 +468,9 @@ async function writeAttempt(
 async function writeStoryDraft(input: GenerateStoryDraftInput, examples: readonly ExamplePassage[] = []): Promise<StoryDraft> {
   const { brief, config, prompts, onProgress } = input;
   const { craft } = buildStoryDraftPrompt(config, brief, prompts);
-  const first = await writeAttempt(input, examples, {}, follower(onProgress));
+  const writer = <T,>(kind: "write" | "repair", fn: () => Promise<T>) =>
+    timed(input, kind, () => (input.writerRun ? input.writerRun(kind, fn) : fn()));
+  const first = await writer("write", () => writeAttempt(input, examples, {}, follower(onProgress)));
   const firstIssues = inspectDraft(first.story, brief, craft.structure, config.contentLocale);
   if (!firstIssues.repairInstruction) return first;
 
@@ -419,7 +478,9 @@ async function writeStoryDraft(input: GenerateStoryDraftInput, examples: readonl
   // second miss is still a perfectly readable story, and a third call would
   // cost more than the difference is worth.
   onProgress?.({ phase: "polishing", reason: polishReason(firstIssues, first.story, craft.structure.maxWords) });
-  const second = await writeAttempt(input, examples, { repairInstruction: firstIssues.repairInstruction }, follower(onProgress));
+  const second = await writer("repair", () =>
+    writeAttempt(input, examples, { repairInstruction: firstIssues.repairInstruction }, follower(onProgress)),
+  );
   const secondIssues = inspectDraft(second.story, brief, craft.structure, config.contentLocale);
   return issueScore(secondIssues) <= issueScore(firstIssues) ? second : first;
 }

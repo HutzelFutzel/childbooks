@@ -1,5 +1,15 @@
 import { create } from "zustand";
 import type { PolishReason } from "../core/pipeline/storyDraft";
+import type { PolishSummary, StoryStepEvent, StoryStepId } from "../core/pipeline/storySteps";
+
+/** A step of the polish as the reader sees it: running, done, or skipped after a failure. */
+export interface StreamStep {
+  step: StoryStepId;
+  state: "running" | "done" | "failed";
+}
+
+/** The polish steps the reader is shown, in the order they started (the idea and the writing are told elsewhere). */
+const SHOWN_STEPS: ReadonlySet<StoryStepId> = new Set(["critique", "review", "lineEdit", "verse", "revision"]);
 
 /**
  * The story as the guide is writing it, for the manuscript to show word by word.
@@ -26,6 +36,8 @@ export interface StoryStream {
   previous: string;
   /** Which pass `story` belongs to: 0 the first, 1 the polish. */
   pass: number;
+  /** The polish steps so far, in the order they started. */
+  steps: StreamStep[];
   /**
    * The finished draft is in the book, and the page is still revealing it. A
    * model that thinks first sends its words in a few large pieces at the end;
@@ -45,6 +57,7 @@ const EMPTY: StoryStream = {
   idea: "",
   previous: "",
   pass: 0,
+  steps: [],
   settling: false,
 };
 
@@ -52,6 +65,7 @@ export const useStoryStream = create<StoryStream>(() => EMPTY);
 
 export function startStoryStream(projectId: string, startedAt: number): void {
   useStoryStream.setState({ ...EMPTY, projectId, startedAt });
+  usePolishSummary.setState({ projectId: null, startedAt: null, summary: null });
 }
 
 /** The first draft is done but missed its rules: it stays, dimmed, while the second pass starts writing. */
@@ -61,6 +75,35 @@ export function polishStoryStream(startedAt: number, reason: PolishReason): void
   // Two steps in a row (the editor reads, then the lines are polished) write
   // nothing in between: the draft on screen stays the one last written.
   useStoryStream.setState({ polishing: true, reason, previous: stream.story || stream.previous, story: "", pass: stream.pass + 1 });
+}
+
+/** A polish step started or ended. A step that runs again (a review after a rewrite) is shown running again. */
+export function stepStoryStream(startedAt: number, event: Pick<StoryStepEvent, "step" | "state"> & { ok: boolean }): void {
+  const stream = useStoryStream.getState();
+  if (stream.startedAt !== startedAt || !SHOWN_STEPS.has(event.step)) return;
+  const state: StreamStep["state"] = event.state === "start" ? "running" : event.ok ? "done" : "failed";
+  const known = stream.steps.some((s) => s.step === event.step);
+  const steps = known
+    ? stream.steps.map((s) => (s.step === event.step ? { ...s, state } : s))
+    : [...stream.steps, { step: event.step, state }];
+  useStoryStream.setState({ steps });
+}
+
+/**
+ * What the polish changed in the last story written, for the story's header
+ * once the stream is over. Its own store: the stream empties when the story
+ * lands, and the reader should still see what the editor did.
+ */
+export const usePolishSummary = create<{ projectId: string | null; startedAt: number | null; summary: PolishSummary | null }>(() => ({
+  projectId: null,
+  startedAt: null,
+  summary: null,
+}));
+
+export function summaryStoryStream(startedAt: number, summary: PolishSummary): void {
+  const stream = useStoryStream.getState();
+  if (stream.startedAt !== startedAt) return;
+  usePolishSummary.setState({ projectId: stream.projectId, startedAt, summary });
 }
 
 /** The idea the draft is built on, shown while it is written. */

@@ -23,7 +23,7 @@ import type {
   ActionCostSeriesPoint,
   CostGranularity,
 } from "../../../core/analytics/types";
-import { TEXT_ACTIONS, IMAGE_ACTIONS } from "../../../core/ai/actions";
+import { TEXT_ACTIONS, IMAGE_ACTIONS, isImageAction } from "../../../core/ai/actions";
 import { DEFAULT_IMAGE_TIER_LABELS, type ImageTier } from "../../../core/config/modelConfig";
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -256,11 +256,16 @@ export function CostIntelligenceTab() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-ink-100">
-                {report.actions.map((a) => (
-                  <tr key={`${a.action}:${a.tier ?? ""}`} className={a.underwaterAtP90 ? "bg-accent-50/60" : "bg-white"}>
+                {report.actions.map((a) => {
+                  // A text action is one run of several calls (a story: the writer, the editor, the checks):
+                  // a price per call means nothing there. Its price per run is in Costs → Story pipeline.
+                  const perRun = !isImageAction(a.action);
+                  const underwater = a.underwaterAtP90 && !perRun;
+                  return (
+                  <tr key={`${a.action}:${a.tier ?? ""}`} className={underwater ? "bg-accent-50/60" : "bg-white"}>
                     <td className="px-3 py-2 font-medium text-ink-800">
                       <span className="flex items-center gap-1.5">
-                        {a.underwaterAtP90 && <AlertTriangle className="size-3.5 text-accent-500" />}
+                        {underwater && <AlertTriangle className="size-3.5 text-accent-500" />}
                         {ACTION_LABELS[a.action] ?? a.action}
                         {a.tier && (
                           <span
@@ -283,13 +288,14 @@ export function CostIntelligenceTab() {
                     <td className="px-3 py-2 text-right tabular-nums text-ink-500">{usd(a.maxUsd)}</td>
                     <td className="px-3 py-2 text-right tabular-nums text-ink-600">{usd(a.totalUsd)}</td>
                     <td className="px-3 py-2 text-right tabular-nums font-medium text-brand-700">
-                      {a.sparkPrice != null ? `${a.sparkPrice} ✦` : "free"}
+                      {perRun ? <span className="font-normal text-ink-500">per run: Story pipeline</span> : a.sparkPrice != null ? `${a.sparkPrice} ✦` : "free"}
                     </td>
-                    <td className={`px-3 py-2 text-right tabular-nums ${a.marginUsd != null && a.marginUsd < 0 ? "text-danger-600" : "text-success-600"}`}>
-                      {a.marginUsd != null ? usd(a.marginUsd) : "—"}
+                    <td className={`px-3 py-2 text-right tabular-nums ${!perRun && a.marginUsd != null && a.marginUsd < 0 ? "text-danger-600" : "text-success-600"}`}>
+                      {!perRun && a.marginUsd != null ? usd(a.marginUsd) : "—"}
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
                 {report.actions.length === 0 && (
                   <tr>
                     <td colSpan={9} className="px-3 py-6 text-center text-ink-400">

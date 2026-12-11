@@ -9,6 +9,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { GuideIntl } from "../intl";
 import { WorkingCard } from "../chat/WorkingCard";
+import { StoryPolishPage } from "../book/story/StoryStreamPage";
+import { getBookLanguage } from "../../../core/config/bookLanguages";
+import type { StreamStep } from "../../../state/storyStream";
 import type { NormRect } from "../../../core/design";
 import type { EditEvent } from "../../../core/guide/edit/events";
 import { GUIDE_COMMAND_IDS, type GuideCommandId } from "../../../core/guide/agent/ids";
@@ -176,12 +179,68 @@ export function MotionGallery() {
       </header>
       <StudioPath reduced={reduced} />
       <WaitRow />
+      <PolishRow round={round} />
       <div className="mx-auto grid max-w-6xl gap-5 sm:grid-cols-2 lg:grid-cols-3">
         {ORDER.map((kind, index) => (
           <KindCard key={kind} kind={kind} reduced={reduced} round={round} delay={index * DURATION.base} />
         ))}
       </div>
     </main>
+  );
+}
+
+/**
+ * The story's polish, after the first draft: the steps that work on it side by
+ * side, each pill rising in as its step starts and taking its check when it
+ * ends, as a real run sends them (the editor, the age check, every line, the
+ * rhymes; one step skipped after a failure). Replays with "Play all".
+ */
+const POLISH_SCRIPT: { at: number; step: StreamStep["step"]; state: StreamStep["state"] }[] = [
+  { at: 0, step: "critique", state: "running" },
+  { at: 60, step: "review", state: "running" },
+  { at: 120, step: "lineEdit", state: "running" },
+  { at: 180, step: "verse", state: "running" },
+  { at: 2200, step: "review", state: "done" },
+  { at: 3400, step: "verse", state: "failed" },
+  { at: 4600, step: "lineEdit", state: "done" },
+  { at: 6200, step: "critique", state: "done" },
+];
+
+function PolishRow({ round }: { round: number }) {
+  const [steps, setSteps] = useState<StreamStep[]>([]);
+  const scroller = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    setSteps([]);
+    const timers = POLISH_SCRIPT.map(({ at, step, state }) =>
+      setTimeout(
+        () =>
+          setSteps((prev) =>
+            prev.some((s) => s.step === step) ? prev.map((s) => (s.step === step ? { step, state } : s)) : [...prev, { step, state }],
+          ),
+        at,
+      ),
+    );
+    return () => timers.forEach(clearTimeout);
+  }, [round]);
+  return (
+    <section className="mx-auto mb-5 max-w-6xl rounded-2xl bg-white p-4 shadow-soft ring-1 ring-ink-900/5">
+      <h2 className="font-display text-lg font-semibold">The story's polish</h2>
+      <p className="mt-1 text-sm text-ink-600">
+        After the first draft, the editor, the age check, every line and the rhymes work at the same time. Each step shows
+        while it works and takes its check when it is done.
+      </p>
+      <GuideIntl>
+        <div ref={scroller} className="mt-10 rounded-2xl bg-paper-50 pb-6 pt-10">
+          <StoryPolishPage
+            previous={"Pip the snail had a house on her back,\nand a very long way to the garden shack.\nShe counted the stones and she counted the trees,\nshe counted the ants and the bumblebees."}
+            reason="critique"
+            steps={steps}
+            language={getBookLanguage("en-US")}
+            scrollerRef={scroller}
+          />
+        </div>
+      </GuideIntl>
+    </section>
   );
 }
 

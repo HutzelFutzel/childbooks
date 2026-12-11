@@ -51,6 +51,7 @@ import {
   type RunOutcome,
 } from "./actionRun";
 import { flowComparison } from "./flowComparison";
+import { listPipelineRuns, PIPELINE_MAX_RUNS } from "./storyPipelineReport";
 import { computeBookCosts } from "./bookCosts";
 import {
   DEFAULT_BOOK_COST_QUERY,
@@ -2332,6 +2333,23 @@ export function registerAnalyticsRoutes(app: Express): void {
         getSparksConfig(),
       ]);
       res.json(await computeBookCosts({ query, sparks, excludeUids: excludedUids }));
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  // The story pipeline: each story's cost and time per step, and other text
+  // actions' cost per run, for the admin's filters, averages and price check.
+  app.get("/admin/analytics/story-pipeline", async (req: Request, res: Response) => {
+    try {
+      const now = Date.now();
+      const to = Number(req.query.to);
+      const from = Number(req.query.from);
+      const toMs = Number.isFinite(to) && to > 0 ? to : now;
+      const fromMs = Number.isFinite(from) && from > 0 ? Math.min(from, toMs) : toMs - 30 * 24 * 60 * 60 * 1000;
+      const action = typeof req.query.action === "string" && /^[A-Za-z]{1,40}$/.test(req.query.action) ? req.query.action : undefined;
+      const runs = await listPipelineRuns({ fromMs, toMs, ...(action ? { action } : {}) });
+      res.json({ from: fromMs, to: toMs, runs, capped: runs.length >= PIPELINE_MAX_RUNS });
     } catch (err) {
       handleError(res, err);
     }

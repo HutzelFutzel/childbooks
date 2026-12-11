@@ -47,6 +47,7 @@ import { ALL_IMAGE_ACTION_IDS, type ImageActionId } from "../../books-frontend/s
 import { normalizeImageTier, type ImageTier } from "../../books-frontend/src/core/config/modelConfig";
 import type { ModelSelection, Project } from "../../books-frontend/src/core/types";
 import type { ResolvedImageGenerationOptions } from "../../books-frontend/src/core/config/imageGeneration";
+import type { StoryRunMeta } from "../../books-frontend/src/core/analytics/storyPipeline";
 
 function isImageAction(action: string): action is ImageActionId {
   return (ALL_IMAGE_ACTION_IDS as string[]).includes(action);
@@ -146,6 +147,8 @@ export interface ActionRunDoc {
     inputReferenceCount: number;
   };
   estimateProfile?: GenerationEstimateProfile;
+  /** A story run: its kind (verse, age band) and the timeline of its steps, for the admin's story pipeline view. */
+  story?: StoryRunMeta;
 }
 
 export interface MeterAndSettleArgs {
@@ -195,6 +198,10 @@ export interface MeterAndSettleArgs {
   generation?: ResolvedImageGenerationOptions;
   inputReferenceCount?: number;
   outputSize?: string;
+  /** A story run's kind and timeline (see {@link ActionRunDoc.story}). */
+  story?: StoryRunMeta;
+  /** The wait clock this run counts towards, when not the action's own (a rhyming story). */
+  waitAction?: string;
 }
 
 export interface MeterAndSettleResult {
@@ -237,7 +244,7 @@ function countImages(events: UsageEvent[]): number {
 function durationByStep(events: UsageEvent[]): Record<string, number> {
   const durations: Record<string, number> = {};
   for (const event of events) {
-    const step = event.step ?? "unscoped";
+    const step = event.step ?? "unlabeled";
     durations[step] = (durations[step] ?? 0) + (event.durationMs ?? 0);
   }
   return durations;
@@ -381,6 +388,7 @@ export async function meterAndSettle(args: MeterAndSettleArgs): Promise<MeterAnd
           }
         : {}),
       ...(completedEstimateProfile ? { estimateProfile: completedEstimateProfile } : {}),
+      ...(args.story ? { story: args.story } : {}),
     };
     await db().collection("actionRuns").doc(runId).set(run);
 
@@ -449,6 +457,7 @@ export async function meterAndSettle(args: MeterAndSettleArgs): Promise<MeterAnd
           total: totals.totalUsd,
           billed: totals.billableUsd,
           unbilled: totals.unbilledUsd,
+          byStep: totals.costByStep,
         },
         group: costGroupOf(args.action),
         knownCost: totals.knownCost,
@@ -485,7 +494,7 @@ export async function meterAndSettle(args: MeterAndSettleArgs): Promise<MeterAnd
     // studio's "usually about 2 min". A plan made again after an edit is
     // another kind of wait, and is not counted with the first plan.
     if (outcome === "ok" && !(args.action === "screenplay" && args.kind !== "fresh")) {
-      await recordWaitLatency(args.action, Math.max(0, at - (args.waitStartedAt ?? args.startedAt)));
+      await recordWaitLatency(args.waitAction ?? args.action, Math.max(0, at - (args.waitStartedAt ?? args.startedAt)));
     }
 
     return {

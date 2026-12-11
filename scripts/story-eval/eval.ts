@@ -52,6 +52,8 @@ import { generateStoryDraft } from "../../books-frontend/src/core/pipeline/story
 import type { StoryCritique } from "../../books-frontend/src/core/pipeline/storyCritique";
 import { dictionary as cmuDictionary } from "cmu-pronouncing-dictionary";
 import { checkVerse, cmuPronouncer } from "../../books-frontend/src/core/story/verse";
+import { createStoryTimer, type StoryTimeline } from "../../books-frontend/src/core/analytics/storyPipeline";
+import type { PolishSummary } from "../../books-frontend/src/core/pipeline/storySteps";
 import { buildStoryDraftPrompt } from "../../books-frontend/src/core/prompts/story";
 import { resolveAudienceProfile } from "../../books-frontend/src/core/config/audience";
 import { getBookLanguage } from "../../books-frontend/src/core/config/bookLanguages";
@@ -196,6 +198,9 @@ interface StoryResult {
   seconds?: number;
   /** Until the parent sees the first words stream in. */
   firstWordsSeconds?: number;
+  /** Each step's own time and what the polish changed (the same timeline the admin's story pipeline view shows). */
+  timeline?: StoryTimeline;
+  polishSummary?: PolishSummary;
   /** The first draft missed the band's rules and was written again. */
   repaired?: boolean;
   /** Why it was written again (names, rules, longer, shorter, sentences). */
@@ -246,6 +251,8 @@ async function writeOnce(fixture: StoryFixture, run: number): Promise<StoryResul
   const config = configFor(fixture);
   const startedAt = Date.now();
   let firstWordsAt: number | undefined;
+  const timer = createStoryTimer(startedAt);
+  let polishSummary: PolishSummary | undefined;
   let repaired = false;
   let repairReason: string | undefined;
   let review: StoryResult["review"];
@@ -357,9 +364,13 @@ async function writeOnce(fixture: StoryFixture, run: number): Promise<StoryResul
         onExamples: (passages: readonly { text: string }[]) => {
           examples = passages.map((p) => p.text);
         },
+        onStep: (event) => timer.step(event),
+        onSummary: (summary) => {
+          polishSummary = summary;
+        },
         onProgress: (progress) => {
           if (progress.phase === "polishing") {
-            if (!["review", "lineEdit", "critique", "revision"].includes(progress.reason)) {
+            if (!["review", "lineEdit", "critique", "revision", "verse"].includes(progress.reason)) {
               repaired = true;
               repairReason = progress.reason;
             }
@@ -373,6 +384,8 @@ async function writeOnce(fixture: StoryFixture, run: number): Promise<StoryResul
       ok: true,
       seconds: (Date.now() - startedAt) / 1000,
       ...(firstWordsAt !== undefined ? { firstWordsSeconds: (firstWordsAt - startedAt) / 1000 } : {}),
+      timeline: timer.timeline(),
+      ...(polishSummary ? { polishSummary } : {}),
       repaired,
       ...(repairReason ? { repairReason } : {}),
       ...(review ? { review } : {}),
@@ -682,6 +695,12 @@ function report(
       if (!r.ok) {
         out.push(`Failed: ${r.error}`);
         continue;
+      }
+      if (r.timeline) {
+        const steps = Object.entries(r.timeline.steps)
+          .map(([step, t]) => `${step} ${((t?.ms ?? 0) / 1000).toFixed(0)}s${t?.failed ? " (failed)" : ""}`)
+          .join(", ");
+        out.push(`Steps: ${steps}${r.polishSummary ? ` · changed: editor ${r.polishSummary.editorFixes}, review ${r.polishSummary.reviewFixes}, rhymes ${r.polishSummary.verseFixes}, lines ${r.polishSummary.lineEdits}${r.polishSummary.revised ? ", rewritten" : ""}` : ""}`);
       }
       if (r.verse) out.push(`Verse: metre ${r.verse.metre ?? "none"}${r.verse.flagged !== undefined ? `, ${r.verse.flagged} flagged, ${r.verse.kept?.length ?? 0} fixed${r.verse.dropped?.length ? ` (dropped: ${r.verse.dropped.join(", ")})` : ""}` : ""}${r.verse.kept?.length ? `\n${r.verse.kept.map((k) => `- ${k}`).join("\n")}` : ""}`);
       if (r.critique) out.push(`Editor: ${r.critique.verdict}, ${r.critique.outcome} (${Object.entries(r.critique.scores).map(([k, v]) => `${k} ${v}`).join(", ")})${r.critique.notes.length ? `\n${r.critique.notes.map((n) => `- ${n}`).join("\n")}` : ""}`);

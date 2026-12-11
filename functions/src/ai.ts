@@ -82,6 +82,7 @@ import {
 import { resolveStoryCraftFor, wantsVerse } from "../../books-frontend/src/core/prompts/story";
 import { pronouncerFor } from "./pronounce";
 import { readWritingRules } from "./writingRules";
+import { createStoryTimer, type StoryRunMeta } from "../../books-frontend/src/core/analytics/storyPipeline";
 import { withAccountRules } from "../../books-frontend/src/core/story/accountRules";
 import { generateScreenplay } from "../../books-frontend/src/core/pipeline/screenplay";
 import { renderAnchor, type AnchorRunOptions } from "../../books-frontend/src/core/pipeline/anchorRun";
@@ -538,6 +539,14 @@ async function streamStoryDraft(
       line({ type: "idea", title: progress.premise.title, hook: progress.premise.hook });
       return;
     }
+    if (progress.phase === "step") {
+      line({ type: "step", step: progress.step, state: progress.state, ...(progress.ok === false ? { ok: false } : {}) });
+      return;
+    }
+    if (progress.phase === "summary") {
+      line({ type: "summary", summary: progress.summary });
+      return;
+    }
     if (progress.phase === "polishing") {
       if (timer) clearTimeout(timer);
       flush();
@@ -653,7 +662,22 @@ export function registerAiRoutes(app: Express): void {
         accountRules,
       );
       const startedAt = Date.now();
+      const verseBook = wantsVerse(brief);
       const draft = async (signal: AbortSignal, onProgress?: (progress: StoryDraftProgress) => void) => {
+        // The run's timeline and kind, for the admin's story pipeline view (never shown to the parent).
+        const timer = createStoryTimer(startedAt);
+        const meta: Omit<StoryRunMeta, "timeline"> = {
+          verse: verseBook,
+          ageRangeId: project.config.ageRangeId,
+          ...(project.config.contentLocale ? { locale: project.config.contentLocale } : {}),
+          premise: false,
+        };
+        const follow = onProgress
+          ? (progress: StoryDraftProgress) => {
+              if (progress.phase === "writing" && progress.story) timer.firstWords();
+              onProgress(progress);
+            }
+          : undefined;
         const { value, events, stats } = await withUsage(() =>
           generateStoryDraft({
             brief,
@@ -662,7 +686,25 @@ export function registerAiRoutes(app: Express): void {
             model: model.id,
             prompts,
             signal,
-            ...(onProgress ? { onProgress } : {}),
+            ...(follow ? { onProgress: follow } : {}),
+            onStep: (event) => timer.step(event),
+            onSummary: (summary) => {
+              meta.summary = summary;
+            },
+            onPremise: (chosen) => {
+              meta.premise = Boolean(chosen);
+            },
+            onVoice: (voiceId) => {
+              if (voiceId) meta.voiceId = voiceId;
+            },
+            onMetre: (metreId) => {
+              if (metreId) meta.metre = metreId;
+            },
+            onCritique: (_critique, outcome) => {
+              meta.critique = outcome;
+            },
+            // The writer's own calls get steps of their own in the cost breakdown.
+            writerRun: (kind, fn) => withStep(kind === "repair" ? "storyRepair" : "storyDraft", fn),
             ...(review ? { review: storyStep("storyReview", review) } : {}),
             ...(lineEdit ? { lineEdit: storyStep("storyLineEdit", lineEdit) } : {}),
             ...(premise ? { premise: storyStep("storyPremise", premise) } : {}),
@@ -672,8 +714,8 @@ export function registerAiRoutes(app: Express): void {
                   critique: {
                     ...storyStep("storyCritique", critique)!,
                     // The revision is written by the story's own writer, with its
-                    // parameters, but booked as the critique's work, not the parent's.
-                    runRevision: <T,>(fn: () => Promise<T>) => withStep("storyCritique", fn),
+                    // parameters, but booked on its own absorbed step, not the parent's.
+                    runRevision: <T,>(fn: () => Promise<T>) => withStep("storyRevision", fn),
                   },
                 }
               : {}),
@@ -691,6 +733,8 @@ export function registerAiRoutes(app: Express): void {
           source: "sync",
           startedAt,
           models: { text: model },
+          story: { ...meta, timeline: timer.timeline() },
+          ...(verseBook ? { waitAction: "storyDraftVerse" } : {}),
         });
         return value;
       };

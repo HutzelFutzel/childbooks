@@ -146,7 +146,7 @@ import { forgetThumbs, rememberThumbs } from "./messageThumbs";
 import { isEagerStoryEdit } from "../core/story/revision";
 import { markExcerpt, selectionForMark, type StoryMark } from "../core/story/storyMark";
 import { takeMark } from "./storyMark";
-import { endStoryStream, ideaStoryStream, polishStoryStream, settleStoryStream, startStoryStream, updateStoryStream } from "./storyStream";
+import { endStoryStream, ideaStoryStream, polishStoryStream, settleStoryStream, startStoryStream, stepStoryStream, summaryStoryStream, updateStoryStream } from "./storyStream";
 import { useProjectsStore, whenProjectStored } from "./projectsStore";
 import { beginEagerStoryRevision, cancelEagerStoryRevision, startStoryRevision } from "../platform/storyRevisions";
 import { getRepos } from "./repos";
@@ -658,6 +658,8 @@ async function draftStory(): Promise<void> {
         if (token !== storyToken) return;
         if (event.type === "polishing") polishStoryStream(startedAt, event.reason);
         else if (event.type === "idea") ideaStoryStream(startedAt, event.hook);
+        else if (event.type === "step") stepStoryStream(startedAt, event);
+        else if (event.type === "summary") summaryStoryStream(startedAt, event.summary);
         else updateStoryStream(startedAt, { title: event.title, story: event.story });
       },
     });

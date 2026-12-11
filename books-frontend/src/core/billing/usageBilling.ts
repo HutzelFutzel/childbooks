@@ -11,6 +11,8 @@ export const NON_BILLABLE_GENERATION_STEPS = new Set([
   "storyCritique",
   // The verse editor's fixes to a rhyming draft (`pipeline/storyVerse.ts`): our quality work.
   "storyVerse",
+  // The draft written once more with the editor's notes: booked on its own step so its cost shows apart from the critique's.
+  "storyRevision",
   "gridCheck",
   "imageRepair",
   "dedupe",

@@ -18,10 +18,11 @@ import { useGuideT } from "../../intl";
 import { exitFast, layoutMove, moveBase } from "../../motion";
 import { NoteCard } from "./NoteCard";
 import type { PolishReason } from "../../../../core/pipeline/storyDraft";
+import type { PolishSummary } from "../../../../core/pipeline/storySteps";
 import { Button } from "../../../components/Button";
 
 export type RailHeadState =
-  | { kind: "story"; words: number }
+  | { kind: "story"; words: number; polished?: PolishSummary }
   | { kind: "marked"; text: string; onClear: () => void }
   | { kind: "writing"; translating: boolean; polishing?: boolean; reason?: PolishReason | null; idea?: string }
   | { kind: "revising"; instruction: string }
@@ -40,7 +41,7 @@ export function RailHead({ state, compact = false }: { state: RailHeadState; com
       tone = "plain";
       icon = <FileText className="size-4" aria-hidden />;
       title = t("headStory");
-      meta = t("words", { count: state.words });
+      meta = [t("words", { count: state.words }), ...polishParts(state.polished, t)].join(" · ");
       break;
     case "marked":
       tone = "plain";
@@ -217,4 +218,16 @@ export function RailPlaceholders({ heights }: { heights: number[] }) {
       ))}
     </>
   );
+}
+
+/** What the polish changed, in a few words each, for the story's head line. Nothing when it changed nothing. */
+function polishParts(summary: PolishSummary | undefined, t: ReturnType<typeof useGuideT>): string[] {
+  if (!summary) return [];
+  const parts: string[] = [];
+  if (summary.revised) parts.push(t("summaryRevised"));
+  if (summary.editorFixes > 0) parts.push(t("summaryEditor", { count: summary.editorFixes }));
+  if (summary.verseFixes > 0) parts.push(t("summaryRhymes", { count: summary.verseFixes }));
+  const lines = summary.lineEdits + summary.reviewFixes;
+  if (lines > 0) parts.push(t("summaryLines", { count: lines }));
+  return parts;
 }

@@ -16,14 +16,15 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
-import { Sparkles } from "lucide-react";
+import { Check, Minus, Sparkles } from "lucide-react";
 import type { PolishReason } from "../../../../core/pipeline/storyDraft";
 import type { BookLanguageDefinition } from "../../../../core/config/bookLanguages";
 import { advanceReveal, type RevealState } from "../../../../core/story/streamReveal";
-import { prefersReducedMotion } from "../../../lib/gsap";
+import { gsap, prefersReducedMotion, useGSAP } from "../../../lib/gsap";
+import type { StreamStep } from "../../../../state/storyStream";
 import { cn } from "../../../lib/cn";
 import { useGuideT } from "../../intl";
-import { moveSlow } from "../../motion";
+import { DURATION, GSAP_EASE, moveSlow } from "../../motion";
 import { PAGE_COLUMN, PAGE_TEXT, pageFont } from "./pageStyle";
 
 /** How long a new word takes to settle in; it joins the plain text after. */
@@ -169,11 +170,14 @@ export function StoryStreamPage({
 export function StoryPolishPage({
   previous,
   reason,
+  steps = [],
   language,
   scrollerRef,
 }: {
   previous: string;
   reason: PolishReason | null;
+  /** The polish steps running side by side (the editor, the age check, every line, the rhymes, a rewrite). */
+  steps?: readonly StreamStep[];
   language: BookLanguageDefinition;
   scrollerRef: React.RefObject<HTMLDivElement | null>;
 }) {
@@ -212,6 +216,78 @@ export function StoryPolishPage({
         </div>
         <span className="story-polish-sweep pointer-events-none absolute inset-x-0 top-0 h-40" />
       </motion.div>
+      {/* After the draft, so its words stay where they were; held in view at the bottom while the draft is long. */}
+      {steps.length > 1 && <PolishSteps steps={steps} />}
+    </div>
+  );
+}
+
+/**
+ * The steps working on the draft at the same time, one small pill each: a
+ * violet dot while it works, a check once it is done. A pill rises in when its
+ * step starts and its check fades in when it ends; nothing moves after that.
+ * Shown only when more than one step runs, where a single line could not say
+ * why the wait is longer. With reduced motion everything simply appears.
+ */
+function PolishSteps({ steps }: { steps: readonly StreamStep[] }) {
+  const t = useGuideT("storyEditor");
+  const scope = useRef<HTMLUListElement>(null);
+  const seen = useRef(new Set<string>());
+  useGSAP(
+    () => {
+      const root = scope.current;
+      if (!root) return;
+      const fresh: HTMLElement[] = [];
+      const ticks: Element[] = [];
+      root.querySelectorAll<HTMLElement>("[data-step]").forEach((el) => {
+        const id = el.dataset.step ?? "";
+        const state = el.dataset.state ?? "";
+        if (!seen.current.has(id)) {
+          seen.current.add(id);
+          fresh.push(el);
+        }
+        if (state === "running") {
+          seen.current.delete(`${id}:ended`);
+        } else if (!seen.current.has(`${id}:ended`)) {
+          seen.current.add(`${id}:ended`);
+          const tick = el.querySelector("[data-tick]");
+          if (tick) ticks.push(tick);
+        }
+      });
+      if (prefersReducedMotion()) return;
+      if (fresh.length) gsap.from(fresh, { opacity: 0, y: 8, duration: DURATION.base, ease: GSAP_EASE, stagger: 0.06 });
+      if (ticks.length) gsap.from(ticks, { opacity: 0, scale: 0.6, duration: DURATION.fast, ease: GSAP_EASE });
+    },
+    { scope, dependencies: [steps] },
+  );
+  return (
+    <div className="sticky bottom-6 z-10 mt-6 flex justify-center">
+      <ul ref={scope} aria-label={t("stepsLabel")} aria-live="polite" className="flex flex-wrap justify-center gap-1.5 rounded-full bg-white/90 p-1.5 shadow-soft ring-1 ring-ink-900/5">
+        {steps.map(({ step, state }) => {
+          const name = t(`step_${step}`);
+          return (
+            <li
+              key={step}
+              data-step={step}
+              data-state={state}
+              aria-label={t(state === "running" ? "stepRunning" : state === "done" ? "stepDone" : "stepFailed", { step: name })}
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ring-1 transition-colors",
+                state === "running" ? "bg-magic-50/95 text-magic-800 ring-magic-200" : "bg-white/95 text-ink-600 ring-ink-900/10",
+              )}
+            >
+              {state === "running" ? (
+                <span aria-hidden className="size-1.5 animate-pulse rounded-full bg-magic-500 motion-reduce:animate-none" />
+              ) : state === "done" ? (
+                <Check data-tick aria-hidden className="size-3 text-magic-600" />
+              ) : (
+                <Minus data-tick aria-hidden className="size-3 text-ink-400" />
+              )}
+              <span aria-hidden>{name}</span>
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }

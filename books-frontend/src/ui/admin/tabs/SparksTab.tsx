@@ -148,7 +148,7 @@ export function SparksTab() {
         <EconomyImpact draft={draft} baseCurrency={baseCurrency} />
       </Section>
 
-      <Section title="Action pricing" hint="Text steps are free by default; image actions are priced from measured costs (see Price estimation). The fallback is used only before any cost is known.">
+      <Section title="Action pricing" hint="Text steps are free by default; image actions are priced from measured costs (see Price estimation). The fallback is used only before any cost is known. For a text action, Analysis → Costs → Story pipeline shows what one run really costs and suggests a price.">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>

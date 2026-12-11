@@ -35,6 +35,7 @@ import type { GuideTarget } from "../../core/guide/target";
 import type { GuideMessage } from "../../core/guide/session";
 import type { Project } from "../../core/types";
 import { briefOf, namedCast } from "../../core/story/brief";
+import { wantsVerse } from "../../core/story/verseBrief";
 import { anchorImageIsCurrent } from "../../core/book/anchorFreshness";
 import { guideCopy } from "../../core/guide/copy";
 import { useAppConfigStore } from "../../state/appConfigStore";
@@ -432,6 +433,7 @@ function ChatShell({
     planSince,
     waiting: journey.chatWell ? null : journey.waiting,
     storyRunning: journey.storyStatus === "running",
+    storyVerse: wantsVerse(briefOf(project.config)),
     revisionRunning,
     estimating: Object.values(quotes).some((quote) => quote.status === "loading"),
     startingBook: Boolean(starting),

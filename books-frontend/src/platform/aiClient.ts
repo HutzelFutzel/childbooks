@@ -16,6 +16,7 @@ import { slimProjectForRender } from "../core/book/slimProject";
 import { bindProjectLikenessPhotos } from "./likeness";
 import type { AnchorRender, AnchorRunOptions } from "../core/pipeline/anchorRun";
 import type { PolishReason } from "../core/pipeline/storyDraft";
+import { STORY_STEP_IDS, type PolishSummary, type StoryStepId } from "../core/pipeline/storySteps";
 import type { ExtractArtStyleResult } from "../core/pipeline/styleExtract";
 import type { ExtractArtLookResult } from "../core/pipeline/lookExtract";
 import type { IllustrationRender, IllustrationRunOptions } from "../core/pipeline/illustrationRun";
@@ -205,7 +206,27 @@ function isPolishReason(value: unknown): value is PolishReason {
 export type StoryDraftStreamEvent =
   | { type: "idea"; title: string; hook: string }
   | { type: "writing"; title: string; story: string }
-  | { type: "polishing"; reason: PolishReason };
+  | { type: "polishing"; reason: PolishReason }
+  | { type: "step"; step: StoryStepId; state: "start" | "end"; ok: boolean }
+  | { type: "summary"; summary: PolishSummary };
+
+function isStoryStep(value: unknown): value is StoryStepId {
+  return (STORY_STEP_IDS as readonly unknown[]).includes(value);
+}
+
+/** A summary from the stream, every count a whole number of at least 0. */
+function readPolishSummary(raw: unknown): PolishSummary | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  const count = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? Math.max(0, Math.round(v)) : 0);
+  return {
+    editorFixes: count(r.editorFixes),
+    reviewFixes: count(r.reviewFixes),
+    verseFixes: count(r.verseFixes),
+    lineEdits: count(r.lineEdits),
+    revised: r.revised === true,
+  };
+}
 
 /**
  * Write the story, following it as it is written: `onProgress` gets the title
@@ -295,6 +316,14 @@ export async function storyDraftRemote(
       // The second pass arrives as a new text from its first word.
       story = "";
       onProgress?.({ type: "polishing", reason: isPolishReason(event.reason) ? event.reason : "longer" });
+    } else if (event.type === "step") {
+      const raw = event as { step?: unknown; state?: unknown; ok?: unknown };
+      if (isStoryStep(raw.step) && (raw.state === "start" || raw.state === "end")) {
+        onProgress?.({ type: "step", step: raw.step, state: raw.state, ok: raw.ok !== false });
+      }
+    } else if (event.type === "summary") {
+      const summary = readPolishSummary((event as { summary?: unknown }).summary);
+      if (summary) onProgress?.({ type: "summary", summary });
     } else if (event.type === "done" && event.draft) {
       result = event.draft;
     } else if (event.type === "error") {

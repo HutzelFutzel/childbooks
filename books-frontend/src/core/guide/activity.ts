@@ -35,6 +35,8 @@ export interface ActivityInput {
   /** When the page plan being waited for was asked for. */
   planSince?: number;
   storyRunning?: boolean;
+  /** The story being written rhymes: its wait is timed apart from prose. */
+  storyVerse?: boolean;
   /** A change to the story is being prepared on the server. */
   revisionRunning?: boolean;
   estimating?: boolean;
@@ -68,7 +70,7 @@ export function guideActivity(input: ActivityInput): GuideActivity | null {
     const portraits = input.portraits ?? { done: 0, total: 0 };
     return { id: "drawingPeople", done: portraits.done, total: portraits.total };
   }
-  if (input.storyRunning) return { id: "writingStory", waits: ["storyDraft"] };
+  if (input.storyRunning) return { id: "writingStory", waits: [input.storyVerse ? "storyDraftVerse" : "storyDraft"] };
   if (input.sending) return { id: "understanding" };
   if (input.revisionRunning) return { id: "revisingStory", waits: ["storyEdit"] };
   // Names and ages are read first, then the whole story: the reader waits for both.

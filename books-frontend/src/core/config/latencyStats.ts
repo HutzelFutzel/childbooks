@@ -194,11 +194,14 @@ export function formatDurationRange(range: DurationRange): string {
  * included) to its own bucket, across every project, so the studio can say
  * "usually about 2 min" without anyone keeping the numbers up to date.
  */
-export type WaitAction = "screenplay" | "storyDraft" | "storyEdit" | "storyAnalysis" | "guideExtractCast";
+export type WaitAction = "screenplay" | "storyDraft" | "storyDraftVerse" | "storyEdit" | "storyAnalysis" | "guideExtractCast";
 
 const WAIT_ACTIONS: ReadonlySet<string> = new Set<WaitAction>([
   "screenplay",
   "storyDraft",
+  // A rhyming story takes minutes longer than prose (the verse check, a slower
+  // first draft): one shared clock would be wrong for both.
+  "storyDraftVerse",
   "storyEdit",
   "storyAnalysis",
   "guideExtractCast",
