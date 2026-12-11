@@ -649,6 +649,11 @@ const PAGE_SCENE_WINDOW_MS = 10 * 60_000;
 /** Rounds of idea cards a person may ask for in one window: plenty to browse, closed to loops. */
 const PREMISE_CARDS_PER_WINDOW = 20;
 const PREMISE_CARDS_WINDOW_MS = 10 * 60_000;
+/**
+ * The background pick (`pick: true`) has its own allowance: the parent never
+ * asked for it, so it must not use up their "Other ideas" taps.
+ */
+const PREMISE_PICKS_PER_WINDOW = 12;
 
 export function registerAiRoutes(app: Express): void {
   const json = express.json({ limit: "50mb" });
@@ -1979,7 +1984,10 @@ export function registerAiRoutes(app: Express): void {
         res.status(409).json({ error: { message: "Story ideas are switched off." } });
         return;
       }
-      if (await consumeRateLimit(`story_premises_${req.uid}`, PREMISE_CARDS_PER_WINDOW, PREMISE_CARDS_WINDOW_MS)) {
+      const limited = forDraft
+        ? await consumeRateLimit(`story_premise_picks_${req.uid}`, PREMISE_PICKS_PER_WINDOW, PREMISE_CARDS_WINDOW_MS)
+        : await consumeRateLimit(`story_premises_${req.uid}`, PREMISE_CARDS_PER_WINDOW, PREMISE_CARDS_WINDOW_MS);
+      if (limited) {
         res.status(429).json({ error: { message: "That's a lot of ideas in a short time. Pick one, or just write the story." } });
         return;
       }
@@ -1992,6 +2000,11 @@ export function registerAiRoutes(app: Express): void {
         accountRules,
       );
       const startedAt = Date.now();
+      // A pick the app no longer wants (the brief moved on, or a card was picked) stops here too.
+      const left = new AbortController();
+      res.once("close", () => {
+        if (!res.writableEnded) left.abort(new DOMException("The app stopped the idea pitch.", "AbortError"));
+      });
       const { value, events, stats } = await withUsage(
         () =>
           generateStoryPremises({
@@ -2002,7 +2015,7 @@ export function registerAiRoutes(app: Express): void {
             model: selection.id,
             creds: { apiKey: apiKeyFor(selection.provider) },
             prompts,
-            signal: requestDeadline(),
+            signal: AbortSignal.any([requestDeadline(), left.signal]),
             memory,
           }),
         selection.params,

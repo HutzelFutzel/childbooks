@@ -691,7 +691,7 @@ async function draftStory(): Promise<void> {
   let revealing = false;
   await patchBook((p) => withAuthoring(p, { storyRun: { signature, startedAt, status: "running" } }));
   try {
-    const prefetchedPremise = takePrefetchedPremise(projectId, signature);
+    const prefetchedPremise = await takePrefetchedPremise(projectId, signature, abort.signal);
     // The reader may keep the finished first draft while it is polished (`stopStoryDraft`).
     const kept = new Promise<StoryDraftResult>((resolve) => {
       storyKeep = { startedAt, keep: resolve };
