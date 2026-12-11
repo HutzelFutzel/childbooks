@@ -18,6 +18,7 @@ import { MapPin } from "lucide-react";
 import type { OrderRecord } from "../../core/fulfillment/types";
 import { useSupportUiStore } from "../../state/supportUiStore";
 import { applySuggestion } from "./AddressSuggestion";
+import { useCheckoutT } from "../i18n/checkoutT";
 import { cn } from "../lib/cn";
 
 /** Stages at which the order can still be stopped, so offering that is truthful. */
@@ -37,6 +38,7 @@ export function AddressCorrectionNote({
   order: OrderRecord;
   className?: string;
 }) {
+  const t = useCheckoutT("address");
   const openContact = useSupportUiStore((s) => s.openContact);
   const suggested = order.addressValidation?.suggested ?? null;
   if (!suggested) return null;
@@ -67,26 +69,24 @@ export function AddressCorrectionNote({
     >
       <MapPin className="mt-0.5 size-3.5 shrink-0" />
       <div className="min-w-0 space-y-1">
-        {keptOwn ? (
-          <p>
-            You chose to keep this address as you entered it. The carrier would have used{" "}
-            <span className="font-medium">{full}</span>.
-          </p>
-        ) : (
-          <p>
-            The delivery carrier adjusted this address to <span className="font-medium">{full}</span>.
-          </p>
-        )}
         <p>
-          {keptOwn ? "If the parcel can't be delivered as addressed, " : "If that isn't right, "}
-          <button
-            type="button"
-            onClick={openContact}
-            className="font-semibold underline underline-offset-2 hover:no-underline"
-          >
-            contact us
-          </button>
-          {keptOwn || !canStop ? " and we'll help sort it out." : " straight away — we can still stop the order."}
+          {t.rich(keptOwn ? "keptOwn" : "carrierAdjusted", {
+            address: full,
+            b: (c) => <span className="font-medium">{c}</span>,
+          })}
+        </p>
+        <p>
+          {t.rich(keptOwn ? "helpKept" : canStop ? "helpStop" : "helpLate", {
+            contact: (c) => (
+              <button
+                type="button"
+                onClick={openContact}
+                className="font-semibold underline underline-offset-2 hover:no-underline"
+              >
+                {c}
+              </button>
+            ),
+          })}
         </p>
       </div>
     </div>

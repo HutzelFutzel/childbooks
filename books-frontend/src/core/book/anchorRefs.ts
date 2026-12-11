@@ -142,9 +142,16 @@ export function reconcileAnchorIds(next: Anchor[], prev: Anchor[]): Anchor[] {
     // a name the story chose follows, and the old one stays findable.
     const renamed =
       Boolean(claimed) && followsStory(match) && normalizeAnchorName(a.name) !== normalizeAnchorName(match.name);
+    // A drawn sheet keeps the age and body it was drawn at: another reading
+    // re-guesses an estimate every time, and a guess a year apart would call for a
+    // redraw of the sheet, and of every page it is on, that nobody asked for.
+    // What the story states outright still counts.
+    const drawn = Boolean(match.versions);
     const keepAuthorAge =
       match.ageYears !== undefined &&
-      (match.ageSource === "author" || match.ageSource === undefined);
+      (match.ageSource === "author" ||
+        match.ageSource === undefined ||
+        (drawn && a.ageSource !== "story"));
     return {
       ...a,
       id: match.id,
@@ -168,6 +175,7 @@ export function reconcileAnchorIds(next: Anchor[], prev: Anchor[]): Anchor[] {
             : a.description,
       descriptionUserEdited: match.descriptionUserEdited,
       lookFromArt: a.lookFromArt ?? match.lookFromArt,
+      ...(drawn && match.bodyPlan ? { bodyPlan: match.bodyPlan } : {}),
       ageYears: keepAuthorAge ? match.ageYears : a.ageYears,
       ageSource: keepAuthorAge ? (match.ageSource ?? "author") : a.ageSource,
       userGuidance: match.userGuidance,

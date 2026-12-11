@@ -157,7 +157,7 @@ export const BOOK_COMMANDS: CommandDef[] = [
     args: [{ name: "language", kind: "language", required: true, hint: "language name or code, like 'German' or 'de-DE'" }],
     examples: ["Write the book in Spanish", "The story should be in German", "Translate the story into French"],
     help: "Sets the language the story is written in. Once the story is written, it is translated and everything else stays the same. It can change until the pages are drawn.",
-    requires: ["notLocked", "storyIdle"],
+    requires: ["notLocked", "storyIdle", "storyReviewed"],
     // The translation replaces the story's words, and Undo puts the old ones back whole.
     undoable: true,
     impact: (project, args, ctx) => {

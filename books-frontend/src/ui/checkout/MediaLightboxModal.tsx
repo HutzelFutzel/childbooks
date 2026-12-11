@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { AnimatePresence, motion, type PanInfo } from "framer-motion";
 import { ChevronLeft, ChevronRight, Info, X } from "lucide-react";
 import type { CatalogPhoto } from "../../core/config/catalogMedia";
+import { useCheckoutT } from "../i18n/checkoutT";
 import { cn } from "../lib/cn";
 import { spring } from "../lib/motion";
 import { EASE_OUT } from "./CheckoutKit";
@@ -42,6 +43,7 @@ export function MediaLightboxModal({
   photos,
   initialIndex = 0,
 }: MediaLightboxModalProps) {
+  const t = useCheckoutT("media");
   const [mounted, setMounted] = useState(false);
   const [index, setIndex] = useState(initialIndex);
   const [dir, setDir] = useState(1);
@@ -155,7 +157,7 @@ export function MediaLightboxModal({
                   ref={closeRef}
                   type="button"
                   onClick={onClose}
-                  aria-label="Close photo preview"
+                  aria-label={t("close")}
                   className="flex size-8 items-center justify-center rounded-full text-ink-300 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
                 >
                   <X className="size-4" />
@@ -192,7 +194,7 @@ export function MediaLightboxModal({
                   <button
                     type="button"
                     onClick={() => step(-1)}
-                    aria-label="Previous photo"
+                    aria-label={t("previous")}
                     className="absolute left-3 top-1/2 flex size-10 -translate-y-1/2 items-center justify-center rounded-full bg-ink-900/70 text-white shadow-lg ring-1 ring-white/10 backdrop-blur transition hover:scale-105 hover:bg-ink-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
                   >
                     <ChevronLeft className="size-5" />
@@ -200,7 +202,7 @@ export function MediaLightboxModal({
                   <button
                     type="button"
                     onClick={() => step(1)}
-                    aria-label="Next photo"
+                    aria-label={t("next")}
                     className="absolute right-3 top-1/2 flex size-10 -translate-y-1/2 items-center justify-center rounded-full bg-ink-900/70 text-white shadow-lg ring-1 ring-white/10 backdrop-blur transition hover:scale-105 hover:bg-ink-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
                   >
                     <ChevronRight className="size-5" />
@@ -233,7 +235,7 @@ export function MediaLightboxModal({
                       key={p.storagePath || p.imageUrl}
                       type="button"
                       onClick={() => go(idx)}
-                      aria-label={`View photo ${idx + 1}`}
+                      aria-label={t("viewPhoto", { n: idx + 1 })}
                       aria-current={idx === index ? "true" : undefined}
                       className={cn(
                         "relative size-12 shrink-0 overflow-hidden rounded-lg transition duration-200",

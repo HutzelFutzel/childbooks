@@ -65,6 +65,8 @@ export interface GiftSummary {
   message: string | null;
   createdAt: number;
   claimedAt: number | null;
+  /** The payment that bought it, so a receipt can show its own code. */
+  paymentId: string | null;
 }
 
 /** The gifts a user has BOUGHT (so the buyer can copy/share the claim codes). */
@@ -81,6 +83,7 @@ export async function listGiftsBought(uid: string): Promise<GiftSummary[]> {
         message: (d.message as string) ?? null,
         createdAt: (d.createdAt as number) ?? 0,
         claimedAt: (d.claimedAt as number) ?? null,
+        paymentId: (d.paymentId as string) ?? null,
       };
     })
     .sort((a, b) => b.createdAt - a.createdAt);

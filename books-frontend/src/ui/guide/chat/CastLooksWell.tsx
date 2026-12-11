@@ -15,10 +15,14 @@
  * Quiet mode is the same choices on a person who was selected from the cast.
  * It only saves the source. A portrait that no longer matches offers its own
  * redraw, and it does not take the place of the button that creates the book.
+ *
+ * The card follows the portrait: while it is being drawn it says so and asks
+ * nothing; once it is drawn it asks what to change, with a photo or artwork a
+ * step below, instead of the first-time choice.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { AlertCircle, Camera, ImagePlus, Sparkles } from "lucide-react";
+import { AlertCircle, Camera, ImagePlus, Paintbrush, PenLine, Sparkles } from "lucide-react";
 import { describeError, ProviderError } from "../../../core/errors";
 import {
   lookFocusOf,
@@ -47,6 +51,8 @@ import { fadeFast } from "../motion";
 import { PaidAction } from "./PaidAction";
 import { DrawingPanel, PhotoPanel, photoWasUsedUp, StartNote } from "./LookPickers";
 import { PortraitAgeRow } from "./PortraitAgeRow";
+import { characterAnchorOf } from "../book/cast/castParts";
+import { useUnitWorking } from "../book/UnitStatus";
 import { WellHint, WellLabel, WellLink, WellTile, WellTileGroup, WellTileIcon } from "./wellKit";
 
 type UploadPanel = "photo" | "drawing" | null;
@@ -98,10 +104,15 @@ export function CastLooksWell({
   const tap = useChatStudio((s) => s.tap);
   // A redraw that is running, starting, or already offered in the chat is not offered a second time.
   const redrawOwned = useRedrawOwned(castId);
+  // The same test the cast's frames use: the portrait itself, or the
+  // character sheet drawn from it, is still in the works.
+  const sheetId = characterAnchorOf(project, castId, name)?.id;
+  const drawingNow = useUnitWorking(castId, sheetId).active;
   const focus = lookFocusOf(project);
   const [panel, setPanel] = useState<UploadPanel>(() => {
     if (focus?.castId === castId && (focus.source === "photo" || focus.source === "drawing")) return focus.source;
-    return quiet ? currentSourcePanel(project, castId) : null;
+    // Someone drawn is asked what to change; the source they were drawn from stays folded.
+    return quiet && portraitStatus(project, castId) !== "current" ? currentSourcePanel(project, castId) : null;
   });
   useEffect(() => {
     if (focus?.castId !== castId) return;
@@ -143,13 +154,44 @@ export function CastLooksWell({
   const surpriseDefault = useRef(() => surprise([castId]));
   surpriseDefault.current = () => surprise([castId]);
   useEffect(() => {
-    if (quiet) return;
+    // While the portrait is being drawn there is nothing to choose, so Enter chooses nothing.
+    if (quiet || drawingNow) return;
     onDefault(() => surpriseDefault.current());
     return () => onDefault(null);
-  }, [onDefault, quiet]);
+  }, [onDefault, quiet, drawingNow]);
 
   if (!member) return null;
+  if (drawingNow) {
+    return (
+      <div className="flex w-full flex-col gap-3">
+        {quiet && onClose && (
+          <div className="flex items-center justify-end gap-3">
+            <WellLink onClick={onClose} className="shrink-0">
+              {sheet("close")}
+            </WellLink>
+          </div>
+        )}
+        <div
+          role="status"
+          className="flex items-start gap-3 rounded-2xl bg-magic-50/70 px-3.5 py-3 ring-1 ring-inset ring-magic-200"
+        >
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-white text-magic-600 ring-1 ring-magic-200">
+            <Paintbrush className="size-4 motion-safe:animate-pulse" aria-hidden />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block font-display text-sm font-semibold tracking-tight text-ink-900">
+              {t("drawingNow", { name })}
+            </span>
+            <span className="mt-0.5 block text-xs leading-snug text-ink-600">{t("drawingNowHint", { name })}</span>
+          </span>
+        </div>
+      </div>
+    );
+  }
   const needsAge = missingDetails(member).includes("age");
+  // Drawn and still right: the question is what to change, not where the look comes from.
+  const drawn = quiet ? portraitStatus(project, castId) : "none";
+  const changing = drawn === "current";
   const stale = quiet && !redrawOwned && portraitStatus(project, castId) === "stale";
   const photoUsedUp = photoWasUsedUp(project, member);
   const described = !member.appearanceFromStory && member.appearance?.trim() ? member.appearance.trim() : null;
@@ -180,6 +222,21 @@ export function CastLooksWell({
       <PortraitFailed castId={castId} name={name} onAddPhoto={() => setPanel("photo")} />
       {needsAge && <PortraitAgeRow project={project} member={member} label={t("age", { name })} />}
 
+      {changing && (
+        <WellTile
+          onClick={focusComposer}
+          leading={
+            <WellTileIcon>
+              <PenLine className="size-3.5" aria-hidden />
+            </WellTileIcon>
+          }
+          title={t("changeTitle", { name })}
+          hint={t("changeHint", { name })}
+        />
+      )}
+
+      {/* "Surprise me" is how a first look is chosen: someone drawn has one. */}
+      {drawn === "none" && (
       <div className="flex flex-col gap-1.5">
         <button
           type="button"
@@ -211,9 +268,10 @@ export function CastLooksWell({
           </div>
         )}
       </div>
+      )}
 
       <div className="flex flex-col gap-1.5">
-        <WellLabel>{t("ownRow")}</WellLabel>
+        <WellLabel>{changing ? t("changeOwnRow", { name }) : t("ownRow")}</WellLabel>
         <WellTileGroup className="grid w-full grid-cols-1 gap-1.5 sm:grid-cols-2">
           {options.map((option) => {
             const active = panel === option.id;
@@ -273,7 +331,7 @@ export function CastLooksWell({
         </div>
       )}
 
-      <WellHint onClick={focusComposer}>{t("describeBelowHint", { name })}</WellHint>
+      {!changing && <WellHint onClick={focusComposer}>{t("describeBelowHint", { name })}</WellHint>}
 
       {stale && (
         <PaidAction
