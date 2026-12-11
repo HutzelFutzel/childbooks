@@ -104,6 +104,8 @@ export const STORY_COST_STEPS: Readonly<Record<string, StoryStepId>> = {
   storyReview: "review",
   storyLineEdit: "lineEdit",
   storyVerse: "verse",
+  // The thinking line translated while the writer thinks: part of the writing's wait.
+  storyThought: "write",
   unlabeled: "write",
   unscoped: "write",
 };

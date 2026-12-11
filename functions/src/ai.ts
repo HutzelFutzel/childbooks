@@ -72,6 +72,7 @@ import { isBookLanguageId } from "../../books-frontend/src/core/config/bookLangu
 import { generateStoryDraft, type StoryDraft, type StoryDraftProgress } from "../../books-frontend/src/core/pipeline/storyDraft";
 import { asPremise, generateStoryPremises, pickPremise, PREMISE_CARDS, PREMISES_FOR_PICK, wantsPitchedPremise } from "../../books-frontend/src/core/pipeline/storyPremises";
 import { isShortBook, lightPolishParams } from "../../books-frontend/src/core/pipeline/storyPace";
+import { thoughtNeedsTranslation, translateThought } from "../../books-frontend/src/core/pipeline/storyThought";
 import { translateStory } from "../../books-frontend/src/core/pipeline/storyTranslate";
 import { checkStoryFit } from "../../books-frontend/src/core/pipeline/storyFit";
 import {
@@ -588,7 +589,7 @@ async function streamStoryDraft(
   }
 }
 
-type StoryStepAction = "storyPremise" | "storyCritique" | "storyReview" | "storyLineEdit" | "storyVerse";
+type StoryStepAction = "storyPremise" | "storyCritique" | "storyReview" | "storyLineEdit" | "storyVerse" | "storyThought";
 
 /**
  * The model for an optional step around a fresh draft (the review, the line
@@ -636,7 +637,14 @@ export function registerAiRoutes(app: Express): void {
 
   app.post("/ai/story-draft", json, async (req: AuthedRequest, res: Response) => {
     try {
-      const { project, brief: rawBrief, prefetchedPremise } = req.body as { project: Project; brief: unknown; prefetchedPremise?: unknown };
+      const { project, brief: rawBrief, prefetchedPremise, thoughtLocale: rawThoughtLocale } = req.body as {
+        project: Project;
+        brief: unknown;
+        prefetchedPremise?: unknown;
+        thoughtLocale?: unknown;
+      };
+      // The reader's interface language, for the writer's thinking line.
+      const thoughtLocale = typeof rawThoughtLocale === "string" && /^[a-z]{2}$/i.test(rawThoughtLocale) ? rawThoughtLocale.toLowerCase() : "en";
       // Never let a client-supplied brief reach a prompt unchecked: the mode
       // selects the template, and the theme/device ids index the admin catalog.
       const parsed = storyBriefSchema.safeParse(rawBrief);
@@ -668,6 +676,9 @@ export function registerAiRoutes(app: Express): void {
       ]);
       // Only a rhyming book needs the verse editor, and only an English one the dictionary.
       const verse = verseRequested ? await optionalStoryStepModel("storyVerse") : null;
+      // A reader not in English gets the thinking line translated; without the step, they get none.
+      const translateThoughts = thoughtNeedsTranslation(thoughtLocale);
+      const thinker = translateThoughts ? await optionalStoryStepModel("storyThought") : null;
       const pronounce = verse ? await pronouncerFor(project.config.contentLocale) : null;
       // The parent's rules for every book sit under this book's own, for every step.
       const normalized = withAccountRules(
@@ -694,14 +705,54 @@ export function registerAiRoutes(app: Express): void {
           ...(prefetched?.success ? { premisePrefetched: true } : {}),
           ...(light ? { lightPolish: true } : {}),
         };
+        // The thinking line, translated for a reader not in English. Only the newest
+        // line is shown, none once the first words are there, and a late one never.
+        const translations = new Set<Promise<void>>();
+        let thoughtSeq = 0;
+        let wordsShown = false;
+        const showThought = (headline: string) => {
+          if (!onProgress || wordsShown) return;
+          if (!translateThoughts) {
+            onProgress({ phase: "thinking", headline });
+            return;
+          }
+          if (!thinker) return;
+          const seq = ++thoughtSeq;
+          const work = withStep("storyThought", () =>
+            withTextParams(thinker.params, () =>
+              translateThought({
+                line: headline,
+                uiLocale: thoughtLocale,
+                provider: thinker.provider,
+                model: thinker.id,
+                creds: { apiKey: apiKeyFor(thinker.provider) },
+                signal,
+                prompts,
+              }),
+            ),
+          )
+            .then((line) => {
+              if (line && seq === thoughtSeq && !wordsShown) onProgress({ phase: "thinking", headline: line });
+            })
+            .catch(() => undefined);
+          translations.add(work);
+          void work.finally(() => translations.delete(work));
+        };
         const follow = onProgress
           ? (progress: StoryDraftProgress) => {
-              if (progress.phase === "writing" && progress.story) timer.firstWords();
+              if (progress.phase === "thinking") {
+                showThought(progress.headline);
+                return;
+              }
+              if (progress.phase === "writing" && progress.story) {
+                timer.firstWords();
+                wordsShown = true;
+              }
               onProgress(progress);
             }
           : undefined;
-        const { value, events, stats } = await withUsage(() =>
-          generateStoryDraft({
+        const { value, events, stats } = await withUsage(async () => {
+          const written = await generateStoryDraft({
             brief,
             config: withTextModel(project.config, model),
             creds: { apiKey: apiKeyFor(model.provider) },
@@ -743,9 +794,11 @@ export function registerAiRoutes(app: Express): void {
                   },
                 }
               : {}),
-          }),
-          model.params,
-        );
+          });
+          // A translation still on its way is booked with the run it belongs to.
+          await Promise.allSettled([...translations]);
+          return written;
+        }, model.params);
         await meterAndSettle({
           uid: req.uid!,
           action: "storyDraft",

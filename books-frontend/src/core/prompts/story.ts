@@ -535,6 +535,11 @@ export function buildStoryFixPrompt(
   });
 }
 
+/** The writer's thinking line, to translate into the reader's language. */
+export function buildStoryThoughtPrompt(line: string, language: string, ctx?: PromptContext | null): { system: string; user: string } {
+  return renderTextPrompt(resolvePromptsConfig(ctx), "storyThought/translate", { vars: { language, line }, flags: {} });
+}
+
 /** Most lines one line edit may change: a line edit, not a rewrite. */
 export const LINE_EDIT_MAX_CHANGES = 8;
 

@@ -170,13 +170,13 @@ export function StoryStreamPage({
 /**
  * While the writer thinks before its first words (minutes, for a rhyming
  * book), one short line says what it is working on, from the model's own
- * summary of its thinking. The model writes it in English, so it is shown only
- * to readers in English; everyone else keeps the quiet page and the caret.
+ * summary of its thinking. It arrives in the reader's interface language (the
+ * backend translates it for anyone not reading in English).
  */
 function WriterThought({ thought }: { thought: string }) {
   const t = useGuideT("storyEditor");
-  const english = useLocale().toLowerCase().startsWith("en");
-  if (!english || !thought) return null;
+  const locale = useLocale();
+  if (!thought) return null;
   return (
     <div className="absolute inset-x-0 top-12 flex items-start gap-2 text-sm text-ink-500" aria-live="polite">
       <Sparkles className="mt-0.5 size-4 shrink-0 text-magic-500" aria-hidden />
@@ -184,7 +184,7 @@ function WriterThought({ thought }: { thought: string }) {
       <AnimatePresence initial={false} mode="wait">
         <motion.span
           key={thought}
-          lang="en"
+          lang={locale}
           initial={{ opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0, transition: moveBase }}
           exit={{ opacity: 0, y: -6, transition: exitFast }}

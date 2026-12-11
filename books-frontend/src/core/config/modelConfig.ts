@@ -228,6 +228,8 @@ export const TEXT_PARAM_LIMITS = {
 export const DEFAULT_TEXT_PARAMS: Partial<Record<TextActionId, TextCallParams>> = {
   storyDraft: { reasoning: "high" },
   storyDraftVerse: { reasoning: "high" },
+  // One short line, faithful and fast; a late line is not shown.
+  storyThought: { reasoning: "none", temperature: 0, maxOutputTokens: 80, timeoutMs: 5_000 },
   storyEdit: { reasoning: "medium" },
   storyReview: { reasoning: "low" },
   storyLineEdit: { reasoning: "medium" },
@@ -473,6 +475,7 @@ export function createDefaultModelConfig(): ModelConfig {
     textBindings: {
       storyDraft: { provider: "google", speed: "slow" },
       storyDraftVerse: { provider: "google", speed: "slow" },
+      storyThought: { provider: "google", speed: "ultrafast" },
       storyEdit: { provider: "google", speed: "slow" },
       storyCheck: { provider: "google", speed: "fast" },
       storyReview: { provider: "google", speed: "fast" },

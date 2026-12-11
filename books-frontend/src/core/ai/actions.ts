@@ -8,6 +8,7 @@ import type { Modality } from "../config/options";
 
 export type TextActionId =
   | "storyDraft" // generateStoryDraft — write the story (guided / co-write modes)
+  | "storyThought" // translateThought — the writer's thinking line in the reader's language
   | "storyDraftVerse" // generateStoryDraft — write a rhyming story (its own model and reasoning: verse is where the wait is)
   | "storyEdit" // reviseStory — surgical author-requested manuscript changes
   | "storyCheck" // checkStoryFit — advisory age-fit read of the author's own text
@@ -51,6 +52,7 @@ export interface ActionInfo<Id extends string> {
 export const TEXT_ACTIONS: ActionInfo<TextActionId>[] = [
   { id: "storyDraft", label: "Story draft", modality: "text", help: "Writes the story — either from a name + theme (guided) or from the real cast, occasion and place (co-write)." },
   { id: "storyDraftVerse", label: "Story draft (rhyming books)", modality: "text", help: "Writes rhyming stories. Verse is where the wait is: a strong model thinking at high reasoning can take minutes before the first line appears, while prose takes about one. Until it is set here it uses the Story draft's model. Compare quality and wait in Analysis → Costs → Story pipeline (filter: rhyming) before lowering the reasoning; the verse check and the verse editor still fix rhymes after it." },
+  { id: "storyThought", label: "Writer's thinking line (translation)", modality: "text", help: "While the writer thinks before its first words (minutes, for a rhyming book), the parent sees one short line about what it is working on, from the model's own summary of its thinking (Gemini writers only). The model writes it in English; for readers in another language, this translates each line, a handful per story. A short, faithful job: a lite model with no reasoning. A line that fails or is late is not shown. Not billed to the parent. Optional: switch it off to show the line to English readers only." },
   { id: "storyEdit", label: "Story refinement", modality: "text", help: "Makes a precise requested change while preserving the rest of the manuscript and its voice." },
   { id: "storyPremise", label: "Story ideas (premises)", modality: "text", help: "Pitches a few different story ideas before a word is written, each from a different angle dealt by code, so two books from the same brief do not tell the same story. Shown as idea cards in the chat; when the parent picks none (and did not tell us the plot), the draft pitches four and builds on one of the best. While the parent reviews the brief in the chat, the idea is pitched and picked in the background, so the writer starts at once when they say go; otherwise it runs before the draft and adds its time to the wait for the first words. A fast model with low reasoning is right here. Optional: switch it off and the writer invents the idea itself." },
   { id: "storyCritique", label: "Story critique (generated drafts)", modality: "text", help: "An editor reads every freshly written draft for the story itself: a fresh idea, a real turn, a hero who makes it happen, an ending that lands, page turns, age fit. When the story falls flat, the writer writes the draft once more with the editor's notes (on the story draft's model), and the new draft is kept only if it breaks no rule the first one kept. The read adds its time after the draft (\"The editor is reading the story\"); a revision adds a whole draft more. A rhyming book is never revised (a second verse draft costs minutes): its editor carries out the notes as line fixes, kept only if the rhymes and the beat are no worse. Board books (at most 200 words) are read at low reasoning. Strong reasoning matters here, not speed. Optional: switch it off to return drafts as written." },
@@ -91,7 +93,7 @@ export const ALL_TEXT_ACTION_IDS = TEXT_ACTIONS.map((a) => a.id);
  * Steps an admin may switch off: quality passes the pipeline works without.
  * Every other text action is the work itself and always runs.
  */
-export const OPTIONAL_TEXT_ACTIONS: readonly TextActionId[] = ["storyPremise", "storyCritique", "storyReview", "storyLineEdit", "storyVerse"];
+export const OPTIONAL_TEXT_ACTIONS: readonly TextActionId[] = ["storyPremise", "storyCritique", "storyReview", "storyLineEdit", "storyVerse", "storyThought"];
 export const ALL_IMAGE_ACTION_IDS = IMAGE_ACTIONS.map((a) => a.id);
 
 /**

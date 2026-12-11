@@ -293,9 +293,11 @@ export async function storyDraftRemote(
     onProgress?: (event: StoryDraftStreamEvent) => void;
     /** An idea picked in the background during the chat: the writer starts on it at once. */
     prefetchedPremise?: StoryPremise;
+    /** The reader's interface language: the writer's thinking line arrives in it. */
+    thoughtLocale?: string;
   } = {},
 ): Promise<StoryDraftResult> {
-  const { signal, onProgress, prefetchedPremise } = options;
+  const { signal, onProgress, prefetchedPremise, thoughtLocale } = options;
   const res = await backendFetch("/ai/story-draft", {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/x-ndjson, application/json" },
@@ -304,6 +306,7 @@ export async function storyDraftRemote(
       brief,
       stream: Boolean(onProgress),
       ...(prefetchedPremise ? { prefetchedPremise } : {}),
+      ...(thoughtLocale ? { thoughtLocale } : {}),
     }),
     signal,
   });

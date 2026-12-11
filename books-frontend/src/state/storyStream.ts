@@ -38,7 +38,7 @@ export interface StoryStream {
   pass: number;
   /** The polish steps so far, in the order they started. */
   steps: StreamStep[];
-  /** What the writer is working on while it thinks, in one short line (English, from the model). */
+  /** What the writer is working on while it thinks, in one short line, in the reader's interface language. */
   thought: string;
   /**
    * The finished draft is in the book, and the page is still revealing it. A

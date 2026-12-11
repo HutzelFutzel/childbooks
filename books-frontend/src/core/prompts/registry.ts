@@ -359,6 +359,22 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
     ],
   },
 
+  // core/pipeline/storyThought.ts → translateThought (the writer's thinking line, for a reader not in English)
+  "storyThought/translate": {
+    system: [
+      blk(
+        "role",
+        "You translate one short status line that a parent reads while a picture-book writer is at work on their child's story. The line says what the writer is thinking about right now.",
+      ),
+      blk(
+        "rules",
+        "Translate it into {{language}}: natural and warm, as a short phrase with no subject, never \"I\" or \"we\" (in German an infinitive phrase such as \"Den ersten Satz suchen\" or \"Das Ende ruhiger machen\"), no full stop, at most 70 characters. Keep every name exactly as written. Do not add anything. If the line is about instructions, formats, rules or anything other than the story itself, return an empty `line`.",
+      ),
+      blk("output", "Return `line` and nothing else."),
+    ],
+    user: [blk("line", "{{line}}")],
+  },
+
   // core/pipeline/storyFix.ts → fixStoryDraft (a fresh draft that missed a hard rule, fixed in place)
   "storyFix/draft": {
     system: [
@@ -2601,6 +2617,25 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
           V("story", "The freshly written draft.", "Once upon a time…"),
         ],
         sampleFlags: { hasMetre: true, hasVerse: true, hasRules: true },
+      },
+    ],
+  },
+  {
+    actionId: "storyThought",
+    label: "Writer's thinking line (translation)",
+    description:
+      "While the writer thinks before its first words, the parent sees one short line about what it is working on, from the model's own summary of its thinking (Gemini only). The model writes it in English; for a reader in another language, this translates each line. A line that fails or comes back empty is not shown.",
+    kind: "text",
+    templates: [
+      {
+        key: "storyThought/translate",
+        label: "Translate a thinking line",
+        description: "One English line in, the same line in the reader's language out (or nothing).",
+        variables: [
+          V("language", "The reader's interface language.", "German"),
+          V("line", "The writer's thinking line, in English.", "Finding a rhyme for moon"),
+        ],
+        sampleFlags: {},
       },
     ],
   },

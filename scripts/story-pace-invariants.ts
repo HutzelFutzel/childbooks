@@ -14,6 +14,7 @@ import { cleanCritique } from "../books-frontend/src/core/pipeline/storyCritique
 import { needsRewrite } from "../books-frontend/src/core/pipeline/storyFix";
 import { verseTargets } from "../books-frontend/src/core/pipeline/storyVerse";
 import { isShortBook, lightPolishParams, thoughtHeadline } from "../books-frontend/src/core/pipeline/storyPace";
+import { cleanThoughtLine, thoughtLanguageName, thoughtNeedsTranslation, translateThought } from "../books-frontend/src/core/pipeline/storyThought";
 import { buildStoryCritiquePrompt, buildStoryDraftPrompt, buildStoryFixPrompt } from "../books-frontend/src/core/prompts/story";
 import { checkVerse } from "../books-frontend/src/core/story/verse";
 import { wantsPitchedPremise } from "../books-frontend/src/core/story/brief";
@@ -53,6 +54,12 @@ check(thoughtHeadline("**Checking the JSON schema**\n\nThe output…") === null,
 check(thoughtHeadline("**Re-reading the user's constraints**") === null, "A thought about the instructions reaches the parent.");
 check(thoughtHeadline("just text, no heading") === null, "A thought without a headline is shown.");
 check(thoughtHeadline(`**${"Very long heading ".repeat(6)}**`) === null, "An overlong thought headline is shown.");
+
+check(!thoughtNeedsTranslation("en") && !thoughtNeedsTranslation("en-GB"), "An English reader's thinking line is translated.");
+check(thoughtNeedsTranslation("de"), "A German reader's thinking line is not translated.");
+check(thoughtLanguageName("de") === "German", `The thinking line is translated into "${thoughtLanguageName("de")}", not German.`);
+check(cleanThoughtLine("„Suche einen Reim auf Mond…“") === "Suche einen Reim auf Mond", "A translated thinking line keeps its quotes or trailing dots.");
+check(cleanThoughtLine("") === null && cleanThoughtLine("x".repeat(120)) === null, "An empty or overlong translated line is shown.");
 
 const issues = (over: Partial<DraftIssues>): DraftIssues => ({
   repairInstruction: "it was only 20 words.",
@@ -116,6 +123,7 @@ interface Script {
 let script: Script = { drafts: [] };
 let calls: FakeCalls = {};
 let critiqueSystem = "";
+let thoughtPrompt = "";
 
 setProviderHttp({
   baseUrl: () => "https://fake.test",
@@ -137,6 +145,9 @@ setProviderHttp({
       answer = { problems: [], changes: [] };
     } else if (schema === "story_fix") {
       answer = { changes: (script.fix ?? []).map((c) => ({ ...c, reason: "fix" })) };
+    } else if (schema === "story_thought") {
+      thoughtPrompt = (body.messages ?? []).map((m) => m.content).join("\n");
+      answer = { line: "„Suche einen Reim auf Mond“" };
     } else if (schema === "story_verse") {
       answer = { changes: script.verse ?? [] };
     }
@@ -262,6 +273,13 @@ const GROWN =
     },
   });
   check((c.story_draft ?? 0) === 2 && steps.includes("revision"), "A prose draft the editor found flat was not revised.");
+}
+
+// 7. The thinking line, translated for a German reader.
+{
+  const line = await translateThought({ line: "Finding a rhyme for moon", uiLocale: "de", ...step });
+  check(line === "Suche einen Reim auf Mond", `The translated thinking line came back as ${JSON.stringify(line)}.`);
+  check(thoughtPrompt.includes("German") && thoughtPrompt.includes("Finding a rhyme for moon"), "The translation prompt misses the language or the line.");
 }
 
 if (failures.length > 0) {
