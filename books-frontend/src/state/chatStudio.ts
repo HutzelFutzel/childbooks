@@ -60,6 +60,7 @@ import { statedCast } from "../core/guide/castList";
 import { EMPTY_DECK, type CardDeck } from "../core/guide/cardDeck";
 import { applyGuidePatch, captureGuideFacts, guidePatchContext } from "../core/guide/patch";
 import { authoringOf, withAuthoring, withFactMarks } from "../core/guide/projectState";
+import { stamp } from "../core/guide/planBasis";
 import type { StoryFocus } from "../core/guide/attention";
 import {
   appendGuideMessage,
@@ -740,10 +741,22 @@ async function stopStoryDraft(): Promise<void> {
   storyAbort?.abort();
   storyAbort = null;
   endStoryStream(run.startedAt);
+  // Remember what it was stopped on: the next message that changes nothing
+  // (a question, a thank-you) must not start the same draft again.
   await patchBook((p) =>
-    authoringOf(p).storyRun?.startedAt === run.startedAt ? withAuthoring(p, { storyRun: undefined }) : p,
+    authoringOf(p).storyRun?.startedAt === run.startedAt
+      ? withAuthoring(p, { storyRun: undefined, storyStoppedFor: stamp(run.signature) })
+      : p,
   );
   useChatStudio.getState().say([{ key: "storyStopped", priority: "result" }], { unprompted: true });
+}
+
+/** Whether the reader stopped a draft of these very facts, and gave no new one since. */
+function stoppedOnTheseFacts(project: Project): boolean {
+  const stopped = authoringOf(project).storyStoppedFor;
+  if (!stopped) return false;
+  const c = project.config;
+  return stopped === stamp(storyBriefSignature(briefOf(c), c.ageRangeId, c.readingModeId, c.contentLocale));
 }
 
 /** Whether the story was written from facts that have since changed. */
@@ -967,7 +980,7 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
         if (!get().said("briefOffer")) lines.push({ key: "briefOffer", priority: "question" });
         else if (receipt?.parts.length) lines.push({ key: "briefMore", priority: "question" });
       }
-    } else if (readyToDraft(project, p, { clarificationOpen, brief })) {
+    } else if (readyToDraft(project, p, { clarificationOpen, brief }) && !stoppedOnTheseFacts(project)) {
       // Confirm-once facts are said with the start of the work they confirm.
       for (const fact of factsToConfirm(project, p)) {
         if (fact === "readingAge") {

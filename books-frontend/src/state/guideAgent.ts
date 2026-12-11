@@ -70,7 +70,7 @@ import {
   storyFitRemote,
   storyTranslateRemote,
 } from "../platform/aiClient";
-import { startStoryRevision } from "../platform/storyRevisions";
+import { startStoryRevision, StoryRevisionOpenError, storyReviewWaiting } from "../platform/storyRevisions";
 import { confirmCoverWords, setAuthor, setSubtitle, setTitle, stepPicture, updateCastMember } from "../ui/guide/bookActions";
 import { fontsForBookLanguage } from "../ui/typography/fonts";
 import { useAppConfigStore } from "./appConfigStore";
@@ -163,6 +163,7 @@ export function agentContext(): CommandContext {
     },
     fonts,
     ...(portraitsRunning ? { portraitsRunning } : {}),
+    ...(open && storyReviewWaiting(open.id) ? { storyReviewWaiting: true } : {}),
     guest: useAuthStore.getState().accessLevel === "guest",
     styles: resolveArtStyles(artStyles).map((style) => ({
       id: style.id,
@@ -363,7 +364,14 @@ async function runEffect(effect: CommandEffect, turn: AgentTurn, mark: StoryMark
         turn.view = "story";
         return;
       }
-      await startStoryRevision(project, effect.instruction, selection ?? undefined);
+      try {
+        await startStoryRevision(project, effect.instruction, selection ?? undefined);
+      } catch (err) {
+        if (!(err instanceof StoryRevisionOpenError)) throw err;
+        // Not a failure to retry: the earlier changes wait in the story for a keep-or-drop.
+        turn.beats = turn.beats.filter((b) => b.key !== "storyRevising");
+        turn.beats.push(beat("revisionStillOpen", undefined, { priority: "answer" }));
+      }
       turn.view = "story";
       return;
     }

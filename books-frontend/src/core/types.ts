@@ -459,6 +459,12 @@ export interface StudioAuthoringState {
    */
   unlistedReadFor?: string;
   /**
+   * The story facts (as a stamp of their signature) a draft was stopped on.
+   * The chat does not start the same draft again on its own: the next draft
+   * waits for a changed fact or the reader's go-ahead.
+   */
+  storyStoppedFor?: string;
+  /**
    * Decisions the reader explicitly reviewed in Chat. BookConfig always has
    * defaults, so these receipts distinguish a real choice from an untouched
    * default without creating a second source of truth for the value itself.

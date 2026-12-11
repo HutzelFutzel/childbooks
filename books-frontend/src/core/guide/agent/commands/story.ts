@@ -34,7 +34,7 @@ export const STORY_COMMANDS: CommandDef[] = [
       "Try a completely different story",
     ],
     help: "Writes the story from what you've told me. If there's already a story, it gets replaced, so I'll check with you first.",
-    requires: ["notLocked", "storyIdle"],
+    requires: ["notLocked", "storyIdle", "storyReviewed"],
     impact: (project) =>
       project.config.storyText.trim()
         ? { level: "destructive", effects: [{ kind: "replacesStory", words: wordCount(project.config.storyText) }] }
