@@ -24,7 +24,7 @@ import { Button } from "../../../components/Button";
 export type RailHeadState =
   | { kind: "story"; words: number; polished?: PolishSummary }
   | { kind: "marked"; text: string; onClear: () => void }
-  | { kind: "writing"; translating: boolean; polishing?: boolean; reason?: PolishReason | null; idea?: string }
+  | { kind: "writing"; translating: boolean; polishing?: boolean; reason?: PolishReason | null; idea?: string; ideaLang?: string }
   | { kind: "revising"; instruction: string }
   | { kind: "review"; instruction: string; left: number; total: number; paused: boolean; onResume: () => void }
   | { kind: "error"; message: string; onDismiss: () => void };
@@ -60,7 +60,15 @@ export function RailHead({ state, compact = false }: { state: RailHeadState; com
       meta = state.polishing
         ? t(state.reason ? `polish_${state.reason}` : "headPolishingMeta")
         : state.idea
-          ? t("headIdeaMeta", { idea: state.idea })
+          ? // The idea is in the book's language, the words around it in the app's: quoted, and marked as such.
+            t.rich("headIdeaMeta", {
+              idea: state.idea,
+              q: (chunks) => (
+                <q lang={state.ideaLang} className="italic">
+                  {chunks}
+                </q>
+              ),
+            })
           : t("headWritingMeta");
       break;
     case "revising":

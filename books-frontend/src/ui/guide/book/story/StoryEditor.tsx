@@ -289,7 +289,7 @@ export function StoryEditor({
       : null;
 
   const head: RailHeadState = busy
-    ? { kind: "writing", translating, polishing, reason: polishReason, ...(stream?.idea ? { idea: stream.idea } : {}) }
+    ? { kind: "writing", translating, polishing, reason: polishReason, ...(stream?.idea ? { idea: stream.idea, ideaLang: project.config.contentLocale } : {}) }
     : revising
       ? { kind: "revising", instruction: revision!.instruction }
       : proposal

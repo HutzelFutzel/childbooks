@@ -699,7 +699,7 @@ async function draftStory(): Promise<void> {
     const written = storyDraftRemote(project, brief, {
       signal: abort.signal,
       ...(prefetchedPremise ? { prefetchedPremise } : {}),
-      thoughtLocale: uiLanguage(),
+      thoughtLocale: chatLocaleOf(project).slice(0, 2).toLowerCase(),
       onProgress: (event) => {
         if (token !== storyToken) return;
         if (event.type === "polishing") polishStoryStream(startedAt, event.reason);
