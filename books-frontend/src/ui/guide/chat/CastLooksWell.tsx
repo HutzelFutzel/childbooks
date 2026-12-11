@@ -40,7 +40,6 @@ import { useChatStudio } from "../../../state/chatStudio";
 import { useJobsStore } from "../../../state/jobsStore";
 import { useRedrawOwned } from "../../../state/unitBusy";
 import {
-  usePortraitStartStore,
   chooseAndStartPortraits,
   lookChoiceStartEstimate,
   storyLooksStartEstimate,
@@ -52,6 +51,8 @@ import { fadeFast } from "../motion";
 import { PaidAction } from "./PaidAction";
 import { DrawingPanel, PhotoPanel, photoWasUsedUp, StartNote } from "./LookPickers";
 import { PortraitAgeRow } from "./PortraitAgeRow";
+import { characterAnchorOf } from "../book/cast/castParts";
+import { useUnitWorking } from "../book/UnitStatus";
 import { WellHint, WellLabel, WellLink, WellTile, WellTileGroup, WellTileIcon } from "./wellKit";
 
 type UploadPanel = "photo" | "drawing" | null;
@@ -103,9 +104,10 @@ export function CastLooksWell({
   const tap = useChatStudio((s) => s.tap);
   // A redraw that is running, starting, or already offered in the chat is not offered a second time.
   const redrawOwned = useRedrawOwned(castId);
-  const drawingActive = useJobsStore((s) => s.activeUnitIds.has(castId));
-  const drawingStarted = usePortraitStartStore((s) => castId in s.started);
-  const drawingNow = drawingActive || drawingStarted;
+  // The same test the cast's frames use: the portrait itself, or the
+  // character sheet drawn from it, is still in the works.
+  const sheetId = characterAnchorOf(project, castId, name)?.id;
+  const drawingNow = useUnitWorking(castId, sheetId).active;
   const focus = lookFocusOf(project);
   const [panel, setPanel] = useState<UploadPanel>(() => {
     if (focus?.castId === castId && (focus.source === "photo" || focus.source === "drawing")) return focus.source;
