@@ -55,7 +55,7 @@ import {
 import { briefStage, detailQuestion } from "../core/guide/briefPolicy";
 import type { DetailPatch, StoryDetailId } from "../core/guide/storyDetails";
 import { decideOpeningText, quickOpeningKind } from "../core/guide/manuscript";
-import { storyHandedOver } from "../core/guide/ownWords";
+import { storyHandedOver, withAnalysisCharacters } from "../core/guide/ownWords";
 import { statedCast } from "../core/guide/castList";
 import { EMPTY_DECK, type CardDeck } from "../core/guide/cardDeck";
 import { applyGuidePatch, captureGuideFacts, guidePatchContext } from "../core/guide/patch";
@@ -148,7 +148,7 @@ import { isEagerStoryEdit } from "../core/story/revision";
 import { markExcerpt, selectionForMark, type StoryMark } from "../core/story/storyMark";
 import { takeMark } from "./storyMark";
 import { endStoryStream, polishStoryStream, settleStoryStream, startStoryStream, updateStoryStream } from "./storyStream";
-import { useProjectsStore, whenProjectStored } from "./projectsStore";
+import { bindCastLikenesses, useProjectsStore, whenProjectStored, withStoryAnalysis } from "./projectsStore";
 import {
   beginEagerStoryRevision,
   cancelEagerStoryRevision,
@@ -696,8 +696,23 @@ async function draftStory(): Promise<void> {
       return;
     }
     revealing = settleStoryStream(startedAt, draft.title, draft.story);
+    // The draft came back read: who is in it is saved with its words, in the same
+    // write, so the story is never read a second time just to find them.
+    const read = draft.analysis;
+    const withRead = (p: Project): Project =>
+      read
+        ? withAnalysisCharacters(
+            withStoryAnalysis(
+              p,
+              { summary: read.summary, generatedAt: Date.now(), model: read.model, sourceStoryText: draft.story },
+              read.anchors,
+              read.embeddings,
+            ),
+            read.anchors,
+          )
+        : p;
     await patchBook((p) =>
-      withLanguageRemembered(
+      withRead(withLanguageRemembered(
         withAuthoring(
           {
             ...p,
@@ -724,10 +739,16 @@ async function draftStory(): Promise<void> {
             },
           },
         ),
-      ),
+      )),
     );
+    const saved = read ? live() : undefined;
+    if (saved?.id === projectId) void bindCastLikenesses(saved);
     if (replacing && askedBy) keepUndoOfReplacedStory(askedBy, replacing);
     useChatStudio.getState().say([{ key: "storyReady", priority: "result" }], { unprompted: true });
+    if (read && saved?.id === projectId) {
+      const { sayFoundCast } = await import("./chatPipeline");
+      sayFoundCast(draft.story, read.anchors);
+    }
     // What the reader asked to change while it was written, made on the draft now.
     const asked = takeStoryChangesAfterDraft(projectId);
     if (asked) {

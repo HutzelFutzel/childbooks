@@ -28,7 +28,7 @@ import { isOlderBasis, planBasis, planBasisMatches, stamp } from "../core/guide/
 import { getCursor } from "../core/versioning";
 import { withInventedTitle, withManuscriptHeading } from "../ui/guide/bookTitle";
 import { readManuscript, withoutHeading } from "../core/story/manuscriptShape";
-import type { Project } from "../core/types";
+import type { Anchor, Project } from "../core/types";
 import { analyzeStoryRemote, guideExtractCastRemote, reportGuideEventRemote } from "../platform/aiClient";
 import { createScreenplayJob } from "../platform/jobs";
 import { useAppConfigStore } from "./appConfigStore";
@@ -147,21 +147,25 @@ export async function runAnalysis(projectId: string, options: { missing?: string
     if (!own || !result.subtitles?.length) return titled;
     return withAuthoring(titled, { cover: { ...authoringOf(titled).cover, subtitleIdeas: result.subtitles.slice(0, 3) } });
   });
+  sayFoundCast(story, result.anchors);
+  return true;
+}
+
+/** Tell the reader once per story who and where the reading found. */
+export function sayFoundCast(story: string, anchors: readonly Anchor[]): void {
   const mark = `cast:${manuscriptHash(story)}`;
   const chat = useChatStudio.getState();
-  if (!chat.said(mark)) {
-    const people = result.anchors.filter((anchor) => anchor.include && anchor.type === "character").map((anchor) => anchor.name);
-    const places = result.anchors.filter((anchor) => anchor.include && anchor.type === "place").map((anchor) => anchor.name);
-    const wording = useAppConfigStore.getState().guide.wording;
-    const parts = [
-      people.length > 0 ? { value: guideCopy(wording, "foundCast", { names: people }) } : null,
-      places.length > 0 ? { value: guideCopy(wording, "foundPlaces", { names: places }) } : null,
-    ].filter((part): part is { value: string } => Boolean(part));
-    if (parts.length > 0) {
-      chat.say([], { marks: [mark, "foundCast"], receipt: { parts }, unprompted: true });
-    }
+  if (chat.said(mark)) return;
+  const people = anchors.filter((anchor) => anchor.include && anchor.type === "character").map((anchor) => anchor.name);
+  const places = anchors.filter((anchor) => anchor.include && anchor.type === "place").map((anchor) => anchor.name);
+  const wording = useAppConfigStore.getState().guide.wording;
+  const parts = [
+    people.length > 0 ? { value: guideCopy(wording, "foundCast", { names: people }) } : null,
+    places.length > 0 ? { value: guideCopy(wording, "foundPlaces", { names: places }) } : null,
+  ].filter((part): part is { value: string } => Boolean(part));
+  if (parts.length > 0) {
+    chat.say([], { marks: [mark, "foundCast"], receipt: { parts }, unprompted: true });
   }
-  return true;
 }
 
 /**
