@@ -18,6 +18,7 @@ import {
 import { formatMoneyDelta } from "../../core/i18n/format";
 import { useAppConfigStore } from "../../state/appConfigStore";
 import { InfoHint } from "../components/InfoHint";
+import { useCheckoutT, type CheckoutKey, type CheckoutT } from "../i18n/checkoutT";
 import { cn } from "../lib/cn";
 import { MediaLightboxModal } from "./MediaLightboxModal";
 import { OptionDetail, OptionTile, type SwatchKind } from "./OptionTile";
@@ -65,6 +66,7 @@ export function VariantPicker({
   className?: string;
 }) {
   const storeMedia = useAppConfigStore((s) => s.catalogMedia);
+  const t = useCheckoutT("variant");
   const media = mediaOverride ?? storeMedia;
   // Kept after closing so the lightbox can play its exit with the photos still in it.
   const [gallery, setGallery] = useState<{
@@ -94,12 +96,16 @@ export function VariantPicker({
     <div className={cn("space-y-6", className)}>
       {axes.map((axis) => {
         const def = VARIANT_AXIS_DEFS[axis];
+        const axisLabel = variantText(t, `axis.${axis}.label`, def.label);
+        const axisHint = variantText(t, `axis.${axis}.hint`, def.hint);
         const values = offeredValues(policy, axis);
         const options = values.map((v) => {
           const opt = variantOptionDef(axis, v);
           return {
             v,
             opt,
+            label: variantText(t, `option.${axis}.${v}.label`, opt?.label ?? v),
+            hint: opt?.hint ? variantText(t, `option.${axis}.${v}.hint`, opt.hint) : undefined,
             photos: resolvedPhotosFor(media, variantMediaKey(axis, v)),
             kind: swatchKindFor(axis, v, Boolean(opt?.swatch)),
           };
@@ -113,15 +119,15 @@ export function VariantPicker({
         const chip = showVisual && (axis === "linen" || axis === "foil" || values.length > 4);
         const current = options.find((o) => o.v === value[axis]);
         const open = (o: (typeof options)[number]) =>
-          setGallery({ open: true, title: o.opt?.label ?? o.v, subtitle: def.label, photos: o.photos });
+          setGallery({ open: true, title: o.label, subtitle: axisLabel, photos: o.photos });
 
         return (
           <fieldset key={axis} className="space-y-3">
             <legend className="flex items-center gap-1.5 text-sm font-semibold text-ink-800">
-              {def.label}
-              {quiet && def.hint && <InfoHint title={def.label}>{def.hint}</InfoHint>}
+              {axisLabel}
+              {quiet && axisHint && <InfoHint title={axisLabel}>{axisHint}</InfoHint>}
             </legend>
-            {!quiet && <p className="-mt-2 text-xs text-ink-500">{def.hint}</p>}
+            {!quiet && <p className="-mt-2 text-xs text-ink-500">{axisHint}</p>}
             <LayoutGroup id={`variant-${axis}`}>
               <div className={cn("grid gap-2.5", chip ? CHIP_GRID : "sm:grid-cols-2")}>
                 {options.map((o) => {
@@ -135,8 +141,8 @@ export function VariantPicker({
                   return (
                     <OptionTile
                       key={o.v}
-                      label={o.opt?.label ?? o.v}
-                      description={o.opt?.hint}
+                      label={o.label}
+                      description={o.hint}
                       descriptionAs={quiet ? "hint" : "text"}
                       delta={
                         Math.abs(switchDelta) >= 0.005 && ok
@@ -160,8 +166,8 @@ export function VariantPicker({
             {chip && current && (
               <OptionDetail
                 id={`${axis}:${current.v}`}
-                label={current.opt?.label ?? current.v}
-                description={current.opt?.hint}
+                label={current.label}
+                description={current.hint}
                 photos={current.photos}
                 swatch={current.opt?.swatch}
                 kind={current.kind}
@@ -204,4 +210,12 @@ function axisDelta(
 ): number {
   const delta = policy.options[axis].find((o) => o.value === value)?.priceDelta?.[currency];
   return delta ? delta.perCopy + delta.perPage * Math.max(0, pages) : 0;
+}
+
+/**
+ * An axis or option's wording in the reader's language (`checkout.variant.*`),
+ * or core's English for one the catalogue doesn't know yet.
+ */
+export function variantText(t: CheckoutT<"variant">, key: string, fallback: string): string {
+  return t.has(key) ? t(key as CheckoutKey<"variant">) : fallback;
 }

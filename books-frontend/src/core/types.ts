@@ -459,6 +459,12 @@ export interface StudioAuthoringState {
    */
   unlistedReadFor?: string;
   /**
+   * The story facts (as a stamp of their signature) a draft was stopped on.
+   * The chat does not start the same draft again on its own: the next draft
+   * waits for a changed fact or the reader's go-ahead.
+   */
+  storyStoppedFor?: string;
+  /**
    * Decisions the reader explicitly reviewed in Chat. BookConfig always has
    * defaults, so these receipts distinguish a real choice from an untouched
    * default without creating a second source of truth for the value itself.
@@ -1113,6 +1119,12 @@ export interface StoryAnalysis {
    * when the user has edited the story since the cast was last derived.
    */
   sourceStoryText?: string;
+  /**
+   * The text the reading was actually made from, when small edits were taken
+   * on without reading again (`subjectsMayHaveChanged`). Small edits are
+   * measured against this, so many of them add up to a change that is read.
+   */
+  readStoryText?: string;
 }
 
 /** One unit of the book: a single page or a double-page spread. */

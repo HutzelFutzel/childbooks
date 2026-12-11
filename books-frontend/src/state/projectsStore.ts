@@ -702,103 +702,9 @@ export const useProjectsStore = create<ProjectsState>((set, get) => ({
   },
 
   async setAnalysis(analysis, anchors, embeddings) {
-    // Re-analysis mints fresh anchors; preserve the ids (and images) of anchors
-    // whose name is unchanged so existing screenplay/illustration references —
-    // which point at anchors by id — don't drift and get silently ignored.
-    await mutateCurrent(get, set, (p) => {
-      const reconciled = reconcileAnchorIds(anchors, p.anchors ?? []);
-      const likenessByName = new Map<string, NonNullable<Anchor["likenessPhoto"]>[]>();
-      const sourceArtByName = new Map<string, NonNullable<Anchor["sourceArt"]>[]>();
-      const lookByName = new Map<string, string>();
-      for (const member of p.config.storyBrief?.cast ?? []) {
-        const key = normalizeAnchorName(member.name);
-        if (!key) continue;
-        if (member.likenessPhoto) {
-          const bucket = likenessByName.get(key) ?? [];
-          bucket.push(member.likenessPhoto);
-          likenessByName.set(key, bucket);
-        }
-        if (member.sourceArt?.length) {
-          const bucket = sourceArtByName.get(key) ?? [];
-          bucket.push(member.sourceArt);
-          sourceArtByName.set(key, bucket);
-        }
-        if (member.lookFromArt?.trim()) lookByName.set(key, member.lookFromArt.trim());
-      }
-      // Private embedding dependencies arrive keyed by name because the server
-      // never sees the final reconciled ids. Resolve them here and replace the
-      // old inferred set; there is intentionally no user-facing graph.
-      const byName = new Map<string, (typeof reconciled)[number]>();
-      for (const a of reconciled) {
-        for (const key of anchorNameKeys(a)) {
-          if (!byName.has(key)) byName.set(key, a);
-        }
-      }
-      const embeddedByContainer = new Map<string, Set<string>>();
-      for (const embedding of embeddings ?? []) {
-        const container = byName.get(normalizeAnchorName(embedding.container));
-        const subject = byName.get(normalizeAnchorName(embedding.subject));
-        if (!container || !subject || container.id === subject.id) continue;
-        const ids = embeddedByContainer.get(container.id) ?? new Set<string>();
-        ids.add(subject.id);
-        embeddedByContainer.set(container.id, ids);
-      }
-      const next: Project = {
-        ...p,
-        analysis,
-        config: { ...p.config, castReady: false },
-        anchors: reconciled.map((anchor) => {
-          const bucket = likenessByName.get(normalizeAnchorName(anchor.name));
-          const likenessPhoto =
-            anchor.type === "character" && !anchor.versions
-              ? (anchor.likenessPhoto ?? bucket?.shift())
-              : anchor.likenessPhoto;
-          const artBucket = sourceArtByName.get(normalizeAnchorName(anchor.name));
-          const sourceArt =
-            anchor.type === "character"
-              ? (anchor.sourceArt?.length ? anchor.sourceArt : artBucket?.shift())
-              : anchor.sourceArt;
-          const lookFromArt = anchor.lookFromArt ?? lookByName.get(normalizeAnchorName(anchor.name));
-          return {
-            ...anchor,
-            ...(likenessPhoto ? { likenessPhoto } : {}),
-            ...(sourceArt?.length ? { sourceArt } : {}),
-            ...(lookFromArt ? { lookFromArt } : {}),
-            containedIds: [...(embeddedByContainer.get(anchor.id) ?? [])],
-          };
-        }),
-      };
-      const looks = next.anchors
-        ?.filter((anchor) => anchor.lookFromArt?.trim())
-        .map((anchor) => ({
-          name: anchor.name,
-          description: anchor.lookFromArt!,
-          bodyPlan: anchor.bodyPlan,
-        }));
-      return looks?.length ? applyArtworkLooks(next, looks) : next;
-    });
+    await mutateCurrent(get, set, (p) => withStoryAnalysis(p, analysis, anchors, embeddings));
     const current = get().current();
-    if (current?.config.storyBrief?.cast) {
-      const cast = current.config.storyBrief.cast;
-      await Promise.all(
-        (current.anchors ?? []).flatMap((anchor) => {
-          const photo = anchor.likenessPhoto;
-          if (!photo) return [];
-          const source = cast.find(
-            (member) => member.likenessPhoto?.createdAt === photo.createdAt,
-          );
-          if (!source || source.id === anchor.id) return [];
-          return [
-            bindLikenessPhoto({
-              projectId: current.id,
-              fromSubjectId: source.id,
-              toSubjectId: anchor.id,
-              createdAt: photo.createdAt,
-            }),
-          ];
-        }),
-      );
-    }
+    if (current) await bindCastLikenesses(current);
   },
 
   async patchAnalysis(patch) {
@@ -1789,6 +1695,127 @@ export function bookSaveProblem(projectId: string): string | null {
       return "Your latest changes couldn't be saved, so this version can't be printed yet. Download a copy from the note at the top and contact us; we'll help.";
     default:
       return "Your latest changes aren't saved yet. Check your connection, then try again.";
+  }
+}
+
+/**
+ * The book with a reading of its story: the reading's anchors keep the ids
+ * (and pictures) of the subjects they are, and the cast's photos, drawings and
+ * looks go onto them. Re-analysis mints fresh anchors; preserving the ids of
+ * anchors whose name is unchanged keeps screenplay/illustration references —
+ * which point at anchors by id — from drifting and being silently ignored.
+ */
+export function withStoryAnalysis(
+  p: Project,
+  analysis: StoryAnalysis,
+  anchors: Anchor[],
+  /** Private container dependencies by NAME — resolved after id reconciliation. */
+  embeddings?: { container: string; subject: string }[],
+): Project {
+  const reconciled = reconcileAnchorIds(anchors, p.anchors ?? []);
+  const likenessByName = new Map<string, NonNullable<Anchor["likenessPhoto"]>[]>();
+  const sourceArtByName = new Map<string, NonNullable<Anchor["sourceArt"]>[]>();
+  const lookByName = new Map<string, string>();
+  for (const member of p.config.storyBrief?.cast ?? []) {
+    const key = normalizeAnchorName(member.name);
+    if (!key) continue;
+    if (member.likenessPhoto) {
+      const bucket = likenessByName.get(key) ?? [];
+      bucket.push(member.likenessPhoto);
+      likenessByName.set(key, bucket);
+    }
+    if (member.sourceArt?.length) {
+      const bucket = sourceArtByName.get(key) ?? [];
+      bucket.push(member.sourceArt);
+      sourceArtByName.set(key, bucket);
+    }
+    if (member.lookFromArt?.trim()) lookByName.set(key, member.lookFromArt.trim());
+  }
+  // Private embedding dependencies arrive keyed by name because the server
+  // never sees the final reconciled ids. Resolve them here and replace the
+  // old inferred set; there is intentionally no user-facing graph.
+  const byName = new Map<string, (typeof reconciled)[number]>();
+  for (const a of reconciled) {
+    for (const key of anchorNameKeys(a)) {
+      if (!byName.has(key)) byName.set(key, a);
+    }
+  }
+  const embeddedByContainer = new Map<string, Set<string>>();
+  for (const embedding of embeddings ?? []) {
+    const container = byName.get(normalizeAnchorName(embedding.container));
+    const subject = byName.get(normalizeAnchorName(embedding.subject));
+    if (!container || !subject || container.id === subject.id) continue;
+    const ids = embeddedByContainer.get(container.id) ?? new Set<string>();
+    ids.add(subject.id);
+    embeddedByContainer.set(container.id, ids);
+  }
+  // A second reading of the same words (the page plan asked about someone it
+  // found) is the same reading with more in it. It keeps its date, so the
+  // pages are not planned again for nothing (a new subject changes who is in
+  // the book, which does plan them again), and a cast already confirmed stays so.
+  const sameStory =
+    Boolean(p.analysis) && p.analysis!.sourceStoryText === analysis.sourceStoryText;
+  const next: Project = {
+    ...p,
+    analysis: sameStory ? { ...analysis, generatedAt: p.analysis!.generatedAt } : analysis,
+    config: { ...p.config, castReady: sameStory ? p.config.castReady : false },
+    anchors: reconciled.map((anchor) => {
+      const bucket = likenessByName.get(normalizeAnchorName(anchor.name));
+      const likenessPhoto =
+        anchor.type === "character" && !anchor.versions
+          ? (anchor.likenessPhoto ?? bucket?.shift())
+          : anchor.likenessPhoto;
+      const artBucket = sourceArtByName.get(normalizeAnchorName(anchor.name));
+      const sourceArt =
+        anchor.type === "character"
+          ? (anchor.sourceArt?.length ? anchor.sourceArt : artBucket?.shift())
+          : anchor.sourceArt;
+      const lookFromArt = anchor.lookFromArt ?? lookByName.get(normalizeAnchorName(anchor.name));
+      return {
+        ...anchor,
+        ...(likenessPhoto ? { likenessPhoto } : {}),
+        ...(sourceArt?.length ? { sourceArt } : {}),
+        ...(lookFromArt ? { lookFromArt } : {}),
+        // A drawn sheet keeps what it was drawn with when the words did not change.
+        containedIds:
+          sameStory && anchor.versions && anchor.containedIds
+            ? anchor.containedIds
+            : [...(embeddedByContainer.get(anchor.id) ?? [])],
+      };
+    }),
+  };
+  const looks = next.anchors
+    ?.filter((anchor) => anchor.lookFromArt?.trim())
+    .map((anchor) => ({
+      name: anchor.name,
+      description: anchor.lookFromArt!,
+      bodyPlan: anchor.bodyPlan,
+    }));
+  return looks?.length ? applyArtworkLooks(next, looks) : next;
+}
+
+/** Move each cast photo onto the subject it now belongs to, after a reading. */
+export async function bindCastLikenesses(current: Project): Promise<void> {
+  if (current.config.storyBrief?.cast) {
+    const cast = current.config.storyBrief.cast;
+    await Promise.all(
+      (current.anchors ?? []).flatMap((anchor) => {
+        const photo = anchor.likenessPhoto;
+        if (!photo) return [];
+        const source = cast.find(
+          (member) => member.likenessPhoto?.createdAt === photo.createdAt,
+        );
+        if (!source || source.id === anchor.id) return [];
+        return [
+          bindLikenessPhoto({
+            projectId: current.id,
+            fromSubjectId: source.id,
+            toSubjectId: anchor.id,
+            createdAt: photo.createdAt,
+          }),
+        ];
+      }),
+    );
   }
 }
 

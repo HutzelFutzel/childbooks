@@ -13,6 +13,13 @@ import {
   reconcileAnchorIds,
 } from "../books-frontend/src/core/book/anchorRefs";
 import { matchAnchorNames } from "../books-frontend/src/core/pipeline/screenplay";
+import { finishAnalysis, readsFactsWithDraft, storyFactsInstruction } from "../books-frontend/src/core/pipeline/analysis";
+import { generateStoryDraft } from "../books-frontend/src/core/pipeline/storyDraft";
+import { significantUnlisted, withNewSubjectsOnPages } from "../books-frontend/src/core/guide/unlistedRead";
+import { subjectsMayHaveChanged } from "../books-frontend/src/core/guide/storyChange";
+import { openaiTextProvider } from "../books-frontend/src/core/providers/openai";
+import { createDefaultStoryBrief } from "../books-frontend/src/core/story/brief";
+import { createDefaultConfig, type BookConfig, type ScreenplayDoc, type StoryBrief } from "../books-frontend/src/core/types";
 import { createDefaultPromptsConfig } from "../books-frontend/src/core/prompts/registry";
 import { renderTextPrompt } from "../books-frontend/src/core/prompts/render";
 import type { Anchor, AnchorImportance, AnchorType, BodyPlan } from "../books-frontend/src/core/types";
@@ -417,5 +424,164 @@ assert.deepEqual(mergeAliasNames("Bluey", ["Bluey"], ["the blue toy elephant"], 
   "the blue toy elephant",
   "toy elephant",
 ]);
+
+// --- A drafted story comes back read ------------------------------------------
+{
+  const brief: StoryBrief = {
+    ...createDefaultStoryBrief("guided"),
+    cast: [{ id: "cast-1", name: "Hugo", kind: "person", age: 5 }] as never,
+  };
+  const config: BookConfig = {
+    ...createDefaultConfig("en-US"),
+    textModel: { provider: "openai", id: "test-model" },
+    storyBrief: brief,
+  };
+
+  // The draft carries the reading's own rules, not its title rule or a story to read.
+  const rules = storyFactsInstruction(config, undefined);
+  assert.match(rules, /ONE IDENTITY PER SUBJECT/);
+  assert.match(rules, /KIND OF BEING COMES FIRST/);
+  assert.match(rules, /Hugo/, "The cast's facts reach the reading in the draft.");
+  assert.doesNotMatch(rules, /Also return title/);
+  assert.doesNotMatch(rules, /^STORY:$/m);
+  assert.doesNotMatch(rules, /EXISTING SUBJECTS/);
+  const again = storyFactsInstruction(config, undefined, [anchor({ id: "lamp-1", name: "the lamp", type: "object", description: "A brass lamp." })]);
+  assert.match(again, /EXISTING SUBJECTS/, "A rewrite is shown the subjects the book already has.");
+  assert.match(again, /lamp-1/);
+
+  // A cast member with drawings is read on its own, after the drawings are looked at.
+  assert.equal(readsFactsWithDraft(config), true);
+  const drawn: BookConfig = {
+    ...config,
+    storyBrief: { ...brief, cast: [{ id: "cast-1", name: "Hugo", kind: "person", sourceArt: [{ blobId: "b" }] }] as never },
+  };
+  assert.equal(readsFactsWithDraft(drawn), false);
+
+  // The reading's answer is held to the author's facts like the separate reading's.
+  const read = finishAnalysis(
+    {
+      summary: "A boy and his kite on a windy hill.",
+      anchors: [
+        { name: "Hugo", type: "character", description: "A human boy with curly hair.", importance: "high", ageYears: 9, ageBasis: "inferred" },
+        { name: "Windy Hill", type: "place", description: "A grassy hill. Layout: a lone oak on the left.", importance: "medium" },
+      ],
+      embeddings: [],
+    },
+    { config },
+  );
+  const hugo = read.anchors.find((a) => a.name === "Hugo");
+  assert.equal(hugo?.ageYears, 5, "The author's stated age wins over the model's guess.");
+  assert.equal(hugo?.ageSource, "author");
+  assert.equal(hugo?.castId, "cast-1");
+  assert.ok(read.anchors.some((a) => a.name === "Windy Hill" && a.type === "place"));
+
+  // One call writes the story and reads it; the facts come back with the draft.
+  const provider = openaiTextProvider as unknown as {
+    generateStructured: (creds: unknown, req: { messages: { content: string }[]; schema: { shape: Record<string, unknown> } }) => Promise<unknown>;
+  };
+  const original = provider.generateStructured;
+  const asked: { system: string; fields: string[] }[] = [];
+  const story = "Hugo ran up Windy Hill with his red kite.\n\nThe wind tugged and tugged.\n\nHugo laughed all the way home.";
+  provider.generateStructured = async (_creds, req) => {
+    asked.push({ system: req.messages[0]!.content, fields: Object.keys(req.schema.shape) });
+    return {
+      title: "Hugo and the Kite",
+      story,
+      subtitles: ["A windy day"],
+      summary: "A boy flies a kite.",
+      anchors: [{ name: "Hugo", type: "character", description: "A human boy.", importance: "high" }],
+      embeddings: [],
+    };
+  };
+  try {
+    const plain = await generateStoryDraft({ brief, config, creds: { apiKey: "x" }, model: "test-model" });
+    assert.equal(plain.facts, undefined, "A draft not asked to read itself returns no reading.");
+    assert.ok(!asked[0]!.fields.includes("anchors"));
+    assert.doesNotMatch(asked[0]!.system, /AFTER THE STORY/);
+    asked.length = 0;
+    const withFacts = await generateStoryDraft({ brief, config, creds: { apiKey: "x" }, model: "test-model", readFacts: {} });
+    // The words come first in the answer, so the story still streams from its first word.
+    assert.deepEqual(asked[0]!.fields.slice(0, 2), ["title", "story"]);
+    assert.ok(asked[0]!.fields.includes("anchors"));
+    assert.match(asked[0]!.system, /AFTER THE STORY/);
+    assert.equal(withFacts.facts?.anchors[0]?.name, "Hugo");
+    assert.equal(withFacts.facts?.summary, "A boy flies a kite.");
+  } finally {
+    provider.generateStructured = original;
+  }
+}
+
+// --- The page plan's unlisted things ------------------------------------------
+{
+  const spread = (id: string, illustration: string, anchorIds: string[] = ["hugo"]) =>
+    ({ id, kind: "single", text: "", illustration, layoutNote: "", anchorIds, anchorNames: anchorIds.map((x) => x) }) as never;
+  const doc = {
+    notes: "",
+    spreads: [
+      spread("s1", "Hugo walks past a butterfly towards Blackberry Hill in the distance."),
+      spread("s2", "Hugo crawls through the tunnel under the road."),
+      spread("s3", "Hugo climbs the slope of Blackberry Hill with his red kite."),
+      spread("s4", "On top of blackberry hill, Hugo lets the red kite fly.", ["hugo", "forest"]),
+      spread("s5", "Hugo in the forest, his kite caught in a branch.", ["hugo", "forest"]),
+    ],
+    unlisted: ["the tunnel", "a butterfly", "Blackberry Hill", "the red kite"],
+    frontCover: {},
+    backCover: {},
+  } as unknown as ScreenplayDoc;
+  // One picture's tunnel and butterfly are left to their briefs; what several pictures show is read for.
+  assert.deepEqual(significantUnlisted(doc), ["Blackberry Hill", "the red kite"]);
+  assert.deepEqual(significantUnlisted(undefined), []);
+
+  const hugo = anchor({ id: "hugo", name: "Hugo", type: "character", description: "A boy." });
+  const forest = anchor({ id: "forest", name: "the forest", type: "place", description: "Woods." });
+  const hill = anchor({ id: "hill", name: "Blackberry Hill", type: "place", description: "A hill." });
+  const kite = anchor({ id: "kite", name: "the red kite", type: "object", description: "A red kite." });
+
+  const patched = withNewSubjectsOnPages(doc, [hugo, forest], [hugo, forest, hill, kite]);
+  assert.ok(patched, "Places and things a reading adds go onto the plan's pages.");
+  const ids = (id: string) => patched!.spreads.find((s) => s.id === id)!.anchorIds;
+  assert.deepEqual(ids("s1"), ["hugo", "hill"]);
+  assert.deepEqual(ids("s2"), ["hugo"], "A page whose picture does not show them is left as it is.");
+  assert.deepEqual(ids("s3"), ["hugo", "hill", "kite"]);
+  // A page already set somewhere keeps its place; the thing it shows still joins it.
+  assert.deepEqual(ids("s4"), ["hugo", "forest", "kite"]);
+  assert.deepEqual(ids("s5"), ["hugo", "forest"], "Only its names find a thing: \"his kite\" is not \"the red kite\".");
+  assert.deepEqual(patched!.spreads.find((s) => s.id === "s3")!.anchorNames, ["hugo", "Blackberry Hill", "the red kite"]);
+
+  // A new person, a dropped subject or a subject of another kind plans the pages again.
+  const mia = anchor({ id: "mia", name: "Mia", type: "character", description: "A girl." });
+  assert.equal(withNewSubjectsOnPages(doc, [hugo, forest], [hugo, forest, mia]), null);
+  assert.equal(withNewSubjectsOnPages(doc, [hugo, forest], [hugo, hill]), null);
+  assert.equal(withNewSubjectsOnPages(doc, [hugo, forest], [hugo, { ...forest, type: "object" }]), null);
+  assert.equal(withNewSubjectsOnPages(doc, [hugo, forest], [hugo, forest]), doc);
+}
+
+// --- When an edit is read again -----------------------------------------------
+{
+  const paras = [
+    "Hugo woke up early and ran to the window.",
+    "Outside, the wind was blowing hard over the fields.",
+    "He grabbed his red kite and his yellow boots.",
+    "Together with Mia he climbed Blackberry Hill.",
+    "At the top, the kite flew higher than the birds.",
+    "They walked home tired and happy as the sun went down.",
+  ];
+  const story = paras.join("\n\n");
+  const swapped = (i: number, text: string) => paras.map((p, j) => (j === i ? text : p)).join("\n\n");
+  // A reworded sentence keeps the reading.
+  assert.equal(subjectsMayHaveChanged(story, swapped(1, "Outside, a strong wind was howling across the fields.")), false);
+  assert.equal(subjectsMayHaveChanged(story, story.replace("happy", "very happy")), false);
+  // A new name, a changed number, a scene added or cut, or most of it rewritten is read again.
+  assert.equal(subjectsMayHaveChanged(story, swapped(3, "Together with Mia and Oskar he climbed Blackberry Hill.")), true);
+  assert.equal(subjectsMayHaveChanged(story, swapped(0, "Hugo woke up at 6 and ran to the window.")), true);
+  assert.equal(subjectsMayHaveChanged(story, [...paras, "A dog joined them.", "The dog barked."].join("\n\n")), true);
+  assert.equal(subjectsMayHaveChanged(story, paras.slice(0, 4).join("\n\n")), true);
+  assert.equal(
+    subjectsMayHaveChanged(story, paras.map((p, i) => (i < 3 ? `${p} It was lovely.` : p)).join("\n\n")),
+    true,
+    "Half the paragraphs touched is a rewrite.",
+  );
+  assert.equal(subjectsMayHaveChanged("", story), true);
+}
 
 console.log("Story analysis invariants passed.");

@@ -14,6 +14,7 @@ import type { UserPaymentRecord } from "../../platform/payments";
 import { downloadOwnInvoiceDocument, downloadPaymentInvoice } from "../../platform/invoices";
 import { notify } from "../lib/notify";
 import { cn } from "../lib/cn";
+import { useCheckoutT } from "../i18n/checkoutT";
 
 /** Whether {@link InvoiceLink} has anything to show for this payment. */
 export function hasInvoiceDocument(payment: UserPaymentRecord): boolean {
@@ -31,6 +32,7 @@ export function InvoiceLink({
   variant?: "chip" | "link";
   className?: string;
 }) {
+  const t = useCheckoutT("invoice");
   const [loading, setLoading] = useState<string | null>(null);
   if (!hasInvoiceDocument(payment)) return null;
 
@@ -71,7 +73,7 @@ export function InvoiceLink({
         }
       >
         {icon("invoice", FileText)}
-        Download invoice
+        {t("download")}
         {payment.invoiceNumber && <span className="font-normal text-ink-500">· {payment.invoiceNumber}</span>}
       </button>
       {payment.creditNoteNumbers.map((number) => (
@@ -83,7 +85,7 @@ export function InvoiceLink({
           onClick={() => void run(number, () => downloadOwnInvoiceDocument(number))}
         >
           {icon(number, Receipt)}
-          Credit note <span className="font-normal text-ink-500">· {number}</span>
+          {t("creditNote")} <span className="font-normal text-ink-500">· {number}</span>
         </button>
       ))}
     </span>

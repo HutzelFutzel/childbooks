@@ -488,6 +488,58 @@ for (const { name, project } of GUIDE_BOOK_STATES) {
     if (stated.config.storyBrief?.cast?.[0]?.visualAge?.years !== 9 || portraitStatus(stated, maya.id) !== "stale") {
       fail("An age the story states outright should still reach someone already drawn.");
     }
+
+    // Any reading, of a changed story too, rewords a look: someone drawn keeps theirs.
+    const drawnBody = withAuthoring(
+      {
+        ...drawnMaya,
+        config: {
+          ...drawnMaya.config,
+          storyBrief: {
+            ...drawnMaya.config.storyBrief!,
+            cast: drawnMaya.config.storyBrief!.cast!.map((m) =>
+              m.id === maya.id ? { ...m, appearance: "A girl with short brown hair.", appearanceFromStory: true, bodyPlan: "bipedal" as const } : m,
+            ),
+          },
+        },
+      },
+      {},
+    );
+    const drawnWithLook = withAuthoring(drawnBody, {
+      portraits: {
+        [maya.id]: createVersionTree({
+          blobId: "maya-portrait",
+          mimeType: "image/png",
+          createdAt: 6,
+          inputs: portraitInputs(drawnBody, drawnBody.config.storyBrief!.cast!.find((m) => m.id === maya.id)!),
+        }),
+      },
+    });
+    const reworded = withAnalysisCharacters(drawnWithLook, [
+      { name: "Maya", type: "character", description: "A human girl with a short brown bob.", bodyPlan: "bipedal" },
+    ]);
+    cases += 1;
+    if (reworded.config.storyBrief?.cast?.[0]?.appearance !== "A girl with short brown hair." || portraitStatus(reworded, maya.id) !== "current") {
+      fail("A new reading reworded the look of someone already drawn and left their portrait out of date.");
+    }
+    // A story that makes them another kind of being still changes them.
+    const fox = withAnalysisCharacters(drawnWithLook, [
+      { name: "Maya", type: "character", description: "A small red fox with a white-tipped tail.", bodyPlan: "quadruped" },
+    ]);
+    cases += 1;
+    if (fox.config.storyBrief?.cast?.[0]?.bodyPlan !== "quadruped") {
+      fail("A story that made someone drawn another kind of being did not reach them.");
+    }
+    // A reading of the same words (the plan asked about someone) never does.
+    const sameWords = withAnalysisCharacters(
+      drawnWithLook,
+      [{ name: "Maya", type: "character", description: "A small red fox.", bodyPlan: "quadruped" }],
+      { keepSettledLooks: true },
+    );
+    cases += 1;
+    if (sameWords.config.storyBrief?.cast?.[0]?.bodyPlan !== "bipedal") {
+      fail("A reading of the same words changed the body of someone already drawn.");
+    }
   }
 
   // A reading that put Grandma's look on the cat's row: the cat takes none of it.

@@ -12,7 +12,7 @@
 import { z } from "zod";
 import { getTextProvider } from "../providers";
 import type { ProviderCredentials } from "../providers/types";
-import type { BookConfig, StoryBrief, StoryPremise } from "../types";
+import type { Anchor, BookConfig, StoryBrief, StoryPremise } from "../types";
 import { withRetry } from "./retry";
 import type { PromptContext } from "../prompts/context";
 import { buildStoryDraftPrompt, wantsVerse } from "../prompts/story";
@@ -23,6 +23,8 @@ import { inspectDraft, issueScore, type DraftIssues } from "./storyValidate";
 import { wordCount } from "../story/brief";
 import { restoreModelLineBreaks } from "../story/lineBreaks";
 import { readPartialFields } from "../story/partialJson";
+import { cleanSubtitleIdeas } from "../story/subtitleIdeas";
+import { analysisSchema, storyFactsInstruction, type AnalysisResult } from "./analysis";
 import type { ProviderId } from "../config/options";
 import { REVIEW_MAX_CHANGED_SHARE, reviewStoryDraft, type StoryReviewResult } from "./storyReview";
 import { applyLineEdits, proposeLineEdits, type LineEditResult } from "./storyLineEdit";
@@ -40,22 +42,22 @@ const storyDraftSchema = z.object({
   subtitles: z.array(z.string()).optional(),
 });
 
-export type StoryDraft = z.infer<typeof storyDraftSchema>;
+/**
+ * The draft with the reading of it in the same answer. The facts come after
+ * the words, so the story still streams from its first word.
+ */
+const storyDraftWithFactsSchema = storyDraftSchema.extend({
+  summary: analysisSchema.shape.summary,
+  anchors: analysisSchema.shape.anchors,
+  embeddings: analysisSchema.shape.embeddings,
+});
 
-/** At most three distinct, short subtitle ideas, none repeating the title. */
-export function cleanSubtitleIdeas(ideas: readonly string[] | undefined, title: string): string[] {
-  const key = (text: string) => text.toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-  const seen = new Set([key(title)]);
-  const out: string[] = [];
-  for (const raw of ideas ?? []) {
-    const idea = raw.trim().replace(/^["'“”„«»]+|["'“”„«»]+$/g, "").trim();
-    if (!idea || idea.length > 80 || seen.has(key(idea))) continue;
-    seen.add(key(idea));
-    out.push(idea);
-    if (out.length === 3) break;
-  }
-  return out;
-}
+export type StoryDraft = z.infer<typeof storyDraftSchema> & {
+  /** The reading of this draft, as the model returned it, when it was asked for. */
+  facts?: AnalysisResult;
+};
+
+export { cleanSubtitleIdeas };
 
 /** The model one pipeline step runs on. `run` wraps its calls, so the caller can apply that model's parameters and attribute its spend. */
 export interface StoryStepModel {
@@ -81,6 +83,12 @@ export interface GenerateStoryDraftInput {
    * result replaces the first only when it is better.
    */
   onProgress?: (progress: StoryDraftProgress) => void;
+  /**
+   * Also read the story as it is written: who is in it, the places and things
+   * that recur. The book then needs no separate reading of a story it just got.
+   * `previousAnchors` are the subjects the book already has, so a rewrite keeps them.
+   */
+  readFacts?: { previousAnchors?: Anchor[] };
   /**
    * Review the finished draft against the age band and the parent's wishes
    * before it is returned (`pipeline/storyReview.ts`), on its own model. `run`
@@ -468,17 +476,20 @@ async function writeAttempt(
   extra: { repairInstruction?: string; revision?: { previousDraft: string; editorNotes: string } },
   follow?: (raw: string) => void,
 ): Promise<StoryDraft> {
-  const { brief, config, creds, model, signal, prompts } = input;
+  const { brief, config, creds, model, signal, prompts, readFacts } = input;
   const provider = getTextProvider(config.textModel!.provider);
-  const { system, user } = buildStoryDraftPrompt(config, brief, prompts, extra.repairInstruction, {
+  const factsRules = readFacts ? storyFactsInstruction(config, prompts, readFacts.previousAnchors) : "";
+  const prompt = buildStoryDraftPrompt(config, brief, prompts, extra.repairInstruction, {
     examples,
     ...(extra.revision ? { revision: extra.revision } : {}),
   });
+  const system = factsRules ? `${prompt.system}\n\n${factsRules}` : prompt.system;
+  const user = prompt.user;
   const result = await withRetry(
     () =>
-      provider.generateStructured<StoryDraft>(creds, {
+      provider.generateStructured<z.infer<typeof storyDraftSchema> & Partial<AnalysisResult>>(creds, {
         model,
-        schema: storyDraftSchema,
+        schema: (factsRules ? storyDraftWithFactsSchema : storyDraftSchema) as typeof storyDraftSchema,
         schemaName: "story_draft",
         temperature: 0.8,
         messages: [
@@ -492,10 +503,15 @@ async function writeAttempt(
     { signal },
   );
   const title = result.title.trim();
+  const facts: AnalysisResult | undefined =
+    factsRules && typeof result.summary === "string" && Array.isArray(result.anchors)
+      ? { summary: result.summary, anchors: result.anchors, embeddings: result.embeddings ?? [] }
+      : undefined;
   return {
     title,
     story: restoreModelLineBreaks(result.story).trim(),
     subtitles: cleanSubtitleIdeas(result.subtitles, title),
+    ...(facts ? { facts } : {}),
   };
 }
 

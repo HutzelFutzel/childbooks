@@ -22,6 +22,7 @@ import { LIKENESS_PHOTOS_MAX, type Project, type StoryCastMember } from "../core
 import { tierSparkRange } from "../ui/hooks/useTierEstimate";
 import { useAppConfigStore } from "./appConfigStore";
 import { portraitUnits, startPortraits } from "./chatGeneration";
+import { needsAnalysis } from "./chatPipeline";
 import { quoteKey, useChatStudio, type TapOutcome } from "./chatStudio";
 import { useJobsStore } from "./jobsStore";
 import { campaignMultiplierFor, usePriceOverridesStore } from "./priceOverridesStore";
@@ -46,10 +47,17 @@ function pruneStarted(): void {
   const { started } = usePortraitStartStore.getState();
   const entries = Object.entries(started);
   if (entries.length === 0) return;
-  const { activeUnitIds, failedUnits } = useJobsStore.getState();
+  const { activeUnitIds, failedUnits, refusedJobs } = useJobsStore.getState();
   const now = Date.now();
+  // A job the server turned down ends the wait at once, not a minute later.
+  const refusedAt = (id: string) =>
+    Math.max(0, ...refusedJobs.filter((job) => job.unitIds.includes(id)).map((job) => job.at));
   const kept = entries.filter(
-    ([id, at]) => !activeUnitIds.has(id) && !((failedUnits[id]?.at ?? 0) >= at) && now - at < STARTED_GRACE_MS,
+    ([id, at]) =>
+      !activeUnitIds.has(id) &&
+      !((failedUnits[id]?.at ?? 0) >= at) &&
+      !(refusedAt(id) >= at) &&
+      now - at < STARTED_GRACE_MS,
   );
   if (kept.length !== entries.length) usePortraitStartStore.setState({ started: Object.fromEntries(kept) });
 }
@@ -217,6 +225,35 @@ function othersPrice(
   return total;
 }
 
+/** Whether the story is being read, or about to be, so how people look may still change. */
+function storyBeingRead(project: Project): boolean {
+  return useChatStudio.getState().analysisRunning || needsAnalysis(project);
+}
+
+/** Longest a portrait start waits for the story read before drawing from what is known. */
+const STORY_READ_WAIT_MS = 55_000;
+
+/** Resolves once the story read is done (or the wait gives up, or the book changes). */
+function storyRead(projectId: string): Promise<void> {
+  return new Promise((resolve) => {
+    let finish = () => {};
+    const check = () => {
+      const live = useProjectsStore.getState().current();
+      if (!live || live.id !== projectId || !storyBeingRead(live)) finish();
+    };
+    const unsubChat = useChatStudio.subscribe(check);
+    const unsubProjects = useProjectsStore.subscribe(check);
+    const timer = setTimeout(() => finish(), STORY_READ_WAIT_MS);
+    finish = () => {
+      clearTimeout(timer);
+      unsubChat();
+      unsubProjects();
+      resolve();
+    };
+    check();
+  });
+}
+
 /**
  * Start everyone who can be drawn now, if the quote is within `capSparks` (the
  * price the reader was shown) and the balance covers it. Returns what the tap
@@ -224,6 +261,40 @@ function othersPrice(
  */
 export async function autoStartPortraits(capSparks: number | null): Promise<TapOutcome> {
   if (capSparks === null) return {};
+  const project = useProjectsStore.getState().current();
+  if (!project) return {};
+  const people = portraitsToAutoStart(project);
+  if (people.length === 0) return {};
+  // The story read fills in how people look (age, body, description). A
+  // portrait started before it lands is drawn from less, then dropped as out of
+  // date the moment it arrives: paid for and thrown away. So the frames show
+  // them drawing now, the tap answers now, and the start itself waits for the
+  // read in the background (the chat is not held for it).
+  if (storyBeingRead(project)) {
+    const waiting = people.map((m) => m.id);
+    markStarted(waiting);
+    void (async () => {
+      await storyRead(project.id);
+      usePortraitStartStore.setState((s) => ({
+        started: Object.fromEntries(Object.entries(s.started).filter(([id]) => !waiting.includes(id))),
+      }));
+      // Another book opened meanwhile: this tap's price was never for it.
+      if (useProjectsStore.getState().current()?.id !== project.id) return;
+      const outcome = await startPortraitsNow(capSparks);
+      // Only a start that did not happen needs a word: the reply below already said it is drawing.
+      if (!outcome.spent && outcome.reply?.length) {
+        useChatStudio.getState().say(outcome.reply, { unprompted: true });
+      }
+    })();
+    return {
+      reply: [{ key: "portraitsStarting", priority: "result", vars: { names: joinGuideNames(people.map((m) => m.name.trim())) } }],
+    };
+  }
+  return startPortraitsNow(capSparks);
+}
+
+/** The start itself, for whoever can be drawn at this moment. */
+async function startPortraitsNow(capSparks: number): Promise<TapOutcome> {
   const project = useProjectsStore.getState().current();
   if (!project) return {};
   const people = portraitsToAutoStart(project);

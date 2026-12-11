@@ -19,7 +19,13 @@ import type { CommandDef } from "../types";
 import { beat } from "./shared";
 
 /** A line across the fold can be deliberate; the other two print wrong, so they stop an order. */
-const STOPS_ORDER: ReadonlySet<PreflightCode> = new Set(["text-outside-safe-area", "page-has-no-artwork"]);
+/**
+ * What the order screen itself refuses. Text near the edge is advisory there
+ * ("you can order anyway"), so the chat names it and opens the screen, rather
+ * than refusing what the Order button sells.
+ */
+const STOPS_ORDER: ReadonlySet<PreflightCode> = new Set(["page-has-no-artwork"]);
+const WORTH_A_LOOK: ReadonlySet<PreflightCode> = new Set(["text-outside-safe-area"]);
 
 /** The preflight's findings for this book, or none when it has no pages yet. */
 export function printIssuesOf(project: Project): PreflightIssue[] {
@@ -118,10 +124,14 @@ export const PRINT_COMMANDS: CommandDef[] = [
           say: true,
         };
       }
+      const looks = printIssuesOf(project).filter((issue) => WORTH_A_LOOK.has(issue.code));
+      const note = looks.length > 0 ? ` Worth a look first: ${listOf(looks)}. You can order anyway.` : "";
       return {
         kind: "effect",
         effect: { kind: "openOrder" },
-        beat: beat("done", undefined, { text: "Opening the order screen. You see the price there and confirm yourself; nothing is bought yet." }),
+        beat: beat("done", undefined, {
+          text: `Opening the order screen. You see the price there and confirm yourself; nothing is bought yet.${note}`,
+        }),
       };
     },
   },

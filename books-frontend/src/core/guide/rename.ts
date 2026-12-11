@@ -366,6 +366,9 @@ export function renamePersonEverywhere(
             ...(project.analysis.sourceStoryText !== undefined
               ? { sourceStoryText: swap(project.analysis.sourceStoryText) }
               : {}),
+            ...(project.analysis.readStoryText !== undefined
+              ? { readStoryText: swap(project.analysis.readStoryText) }
+              : {}),
           },
         }
       : {}),

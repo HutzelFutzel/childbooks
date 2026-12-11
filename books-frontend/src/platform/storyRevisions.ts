@@ -7,10 +7,11 @@ import {
 } from "firebase/firestore";
 import { getFirebaseAuth, getFirebaseDb } from "../lib/firebase";
 import type { Project } from "../core/types";
-import type {
-  StoryRevisionDecision,
-  StoryRevisionJob,
-  StoryRevisionSelection,
+import {
+  STORY_INSTRUCTION_CHARS,
+  type StoryRevisionDecision,
+  type StoryRevisionJob,
+  type StoryRevisionSelection,
 } from "../core/story/revision";
 import { backendFetch } from "./backend";
 import { useAuthStore } from "../state/authStore";
@@ -44,14 +45,27 @@ export function subscribeStoryRevisions(
   );
   return onSnapshot(
     q,
-    (snap) =>
-      cb(
-        snap.docs
-          .map((doc) => ({ id: doc.id, ...(doc.data() as StoryRevisionJob) }))
-          .sort((a, b) => b.updatedAt - a.updatedAt),
-      ),
+    (snap) => {
+      const revisions = snap.docs
+        .map((doc) => ({ id: doc.id, ...(doc.data() as StoryRevisionJob) }))
+        .sort((a, b) => b.updatedAt - a.updatedAt);
+      awaitingReview.set(projectId, revisions.some((revision) => revision.status === "ready"));
+      cb(revisions);
+    },
     (err) => console.error("[story-revisions] listener failed", err),
   );
+}
+
+/** Per book: prepared changes wait in the story for the reader's keep-or-drop. */
+const awaitingReview = new Map<string, boolean>();
+
+/**
+ * Whether this book has prepared story changes waiting for the reader's
+ * keep-or-drop, as last seen by a listener. Anything that rewrites the story
+ * underneath that review waits for it.
+ */
+export function storyReviewWaiting(projectId: string): boolean {
+  return awaitingReview.get(projectId) === true;
 }
 
 const inflight = new Map<string, Promise<string>>();
@@ -85,6 +99,14 @@ export function beginEagerStoryRevision(
   return eagerPromise;
 }
 
+/** A change was asked for while an earlier one still waits for the reader's keep-or-drop. */
+export class StoryRevisionOpenError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "StoryRevisionOpenError";
+  }
+}
+
 export async function cancelEagerStoryRevision(): Promise<void> {
   if (!eagerArmed) return;
   eagerArmed = false;
@@ -100,13 +122,15 @@ export async function startStoryRevision(
   selection?: StoryRevisionSelection,
   options: { eager?: boolean; quiet?: boolean } = {},
 ): Promise<string> {
+  // Every path (the eager start, a plain message) stays within what the server takes.
+  instruction = instruction.trim().slice(0, STORY_INSTRUCTION_CHARS);
   const key = revisionKey(project.id, instruction, selection);
   const existing = inflight.get(key);
   if (existing) {
     if (!options.eager) adoptEager();
     return existing;
   }
-  const run = requestStoryRevision(project, instruction, selection, key, options.quiet === true).then((id) => {
+  const run = requestStoryRevision(project, instruction, selection, key, options.quiet === true, options.eager === true).then((id) => {
     if (!options.eager) adoptEager();
     return id;
   });
@@ -123,6 +147,7 @@ async function requestStoryRevision(
   selection: StoryRevisionSelection | undefined,
   key: string,
   quiet = false,
+  eager = false,
 ): Promise<string> {
   const joined = recent.get(project.id);
   if (joined && joined.key === key && Date.now() - joined.at < 60_000) return joined.id;
@@ -147,9 +172,12 @@ async function requestStoryRevision(
     }
     // The interpreter's wording of an edit we already queued. Joining it keeps
     // that run; a later, different edit still has to wait for the review.
-    if (res.status === 409 && body.revisionId && eagerArmed) {
-      const same = recent.get(project.id);
-      if (same && Date.now() - same.at < 60_000) return same.id;
+    // Only the edit this very message queued is joined: a 409 can also name a
+    // review that was already open, and joining that one would report work that
+    // isn't happening (and cancelling the "eager" edit would discard that review).
+    if (res.status === 409 && body.revisionId && eagerArmed && !eager && eagerPromise) {
+      const queued = await eagerPromise.catch(() => "");
+      if (queued && queued === body.revisionId) return queued;
     }
     // A step the guide takes on its own never opens a dialog over the chat: the caller says what happened.
     if (!quiet && res.status === 402 && body.error?.code === "insufficient_sparks") {
@@ -161,6 +189,7 @@ async function requestStoryRevision(
         useAuthStore.getState().openAuthDialog();
       }
     }
+    if (res.status === 409) throw new StoryRevisionOpenError(body.error?.message ?? "Finish the current revision first.");
     throw new Error(body.error?.message ?? "The story could not be revised.");
   }
   const body = (await res.json()) as { revisionId: string };
@@ -193,4 +222,23 @@ export async function finishStoryRevision(
     body: JSON.stringify({ status, resultHash }),
   });
   if (!res.ok) throw new Error(await errorMessage(res, "The revision could not be finished."));
+}
+
+/** Per book: changes the reader asked for while the draft was still being written. */
+const afterDraft = new Map<string, string[]>();
+
+/** Keep a change asked for during the draft, to be made once the draft lands. */
+export function queueStoryChangeAfterDraft(projectId: string, instruction: string): void {
+  const waiting = afterDraft.get(projectId) ?? [];
+  if (!waiting.includes(instruction)) afterDraft.set(projectId, [...waiting, instruction]);
+}
+
+/**
+ * The changes waiting for this book's draft, as one request, and forget them.
+ * Called when the draft lands (to make them) or is stopped or fails (to drop them).
+ */
+export function takeStoryChangesAfterDraft(projectId: string): string | null {
+  const waiting = afterDraft.get(projectId);
+  afterDraft.delete(projectId);
+  return waiting?.length ? waiting.join("\n") : null;
 }

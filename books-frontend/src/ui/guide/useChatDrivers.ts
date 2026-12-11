@@ -19,7 +19,7 @@ import { continueDrawBook } from "../../state/chatGeneration";
 import { advanceStoryPipeline, ensurePlan, needsAnalysis, needsExtraction } from "../../state/chatPipeline";
 import { withCastCharacters } from "../../core/guide/castCharacters";
 import { joinGuideNames } from "../../core/guide/copy";
-import { pagesStarted } from "../../core/guide/journey";
+import { pagesStarted, pictureNotesOpen } from "../../core/guide/journey";
 import { useChatStudio } from "../../state/chatStudio";
 import { useJobsStore } from "../../state/jobsStore";
 import { useProjectsStore } from "../../state/projectsStore";
@@ -141,6 +141,7 @@ export function useChatDrivers(project: Project, journey: ChatJourney): void {
   const bookSetup = authoringOf(project).bookSetup;
   const analysisAt = project.analysis?.generatedAt;
   const planNotesAt = authoringOf(project).planNotesAt;
+  const notesOpen = pictureNotesOpen(project);
   // Someone added or left out after the plan was made is not in it: the plan is made again.
   const whoIsIn = (project.anchors ?? [])
     .filter((anchor) => anchor.include)
@@ -162,6 +163,7 @@ export function useChatDrivers(project: Project, journey: ChatJourney): void {
     hardcover,
     analysisAt,
     planNotesAt,
+    notesOpen,
     project.config.layoutId,
     bookSetup?.formatConfirmedAt,
     bookSetup?.layoutConfirmedAt,

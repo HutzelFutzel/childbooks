@@ -37,6 +37,7 @@ import { notify } from "../lib/notify";
 import { DIGITAL_WAIVER_TEXT_VERSION } from "../../core/config/consumerLaw";
 import { useShipCountry } from "../hooks/useShipCountry";
 import { useLegalT } from "../i18n/legalT";
+import { checkoutT, useCheckoutT } from "../i18n/checkoutT";
 import { BindingOrderNote, DigitalWaiverCheckbox, useEuConsumerRules } from "./ConsumerLawNotices";
 import { beginPayment } from "./payment/beginPayment";
 import { useAppConfigStore } from "../../state/appConfigStore";
@@ -90,6 +91,7 @@ export function EbookCheckout({
   // Something to pay for at all: not owned, not covered by the plan, not free.
   const payable = Boolean(quote && quote.enabled && !quote.owned && !quote.included && quote.price > 0);
   const { t: legalT, locale: legalLocale } = useLegalT();
+  const t = useCheckoutT("ebook");
   // § 356(5) BGB: an EU buyer must expressly agree to immediate delivery and
   // acknowledge losing the right of withdrawal before paying for the ebook.
   // The server enforces the same rule; when it knows better (`waiver_required`)
@@ -171,7 +173,7 @@ export function EbookCheckout({
         // seeded quote means the background refresh merely failed to
         // *improve* on an answer that's still good enough to act on.
         if (!initialQuote) {
-          setError(err instanceof Error ? err.message : "We couldn't price the ebook.");
+          setError(err instanceof Error ? err.message : checkoutT("ebook")("errorQuote"));
         }
         setPhase("ready");
         setPricing(false);
@@ -196,7 +198,7 @@ export function EbookCheckout({
     const run = ++runRef.current;
     setError(null);
     setPhase("rendering");
-    setStatus("Preparing your book…");
+    setStatus(checkoutT("ebook")("statusPreparing"));
     try {
       // The server renders the SAVED book, so the last edit has to be on disk
       // before it looks — otherwise it renders the version before this one.
@@ -219,7 +221,7 @@ export function EbookCheckout({
     } catch (err) {
       if (runRef.current !== run) return;
       setPhase("ready");
-      setError(err instanceof Error ? err.message : "We couldn't prepare your book.");
+      setError(err instanceof Error ? err.message : checkoutT("ebook")("errorPrepare"));
     }
   }
 
@@ -229,7 +231,8 @@ export function EbookCheckout({
       const owned = quote?.owned ?? false;
       const free = included || owned;
       setPhase("redirecting");
-      setStatus(owned ? "Updating your ebook…" : free ? "Adding it to your library…" : "Opening secure payment…");
+      const tNow = checkoutT("ebook");
+      setStatus(owned ? tNow("statusUpdating") : free ? tNow("statusAdding") : tNow("statusPayment"));
       const result = await startEbookCheckout({
         projectId: project.id,
         title: project.title,
@@ -257,8 +260,8 @@ export function EbookCheckout({
       }
       const paying = beginPayment(result, {
         kind: "ebook",
-        title: project.title || "Your ebook",
-        detail: "Ebook · PDF download",
+        title: project.title || checkoutT("ebook")("sheetTitle"),
+        detail: checkoutT("ebook")("sheetDetail"),
         legal: waiverAccepted ? "digitalWaiverGiven" : undefined,
       });
       if (paying === "sheet") {
@@ -268,7 +271,7 @@ export function EbookCheckout({
     } catch (err) {
       if (runRef.current !== run) return;
       setPhase("ready");
-      setError(err instanceof Error ? err.message : "We couldn't start checkout.");
+      setError(err instanceof Error ? err.message : checkoutT("ebook")("errorCheckout"));
       // The price the customer approved no longer holds: show the new one before
       // anything is charged.
       if (err instanceof CheckoutPriceChangedError) setRefresh((n) => n + 1);
@@ -305,32 +308,29 @@ export function EbookCheckout({
                     </div>
                   </div>
                   <span className="absolute -right-6 -top-4 rotate-6 rounded-full bg-white px-3 py-1 font-hand text-lg font-semibold text-brand-600 shadow-soft ring-1 ring-brand-100">
-                    {quote?.owned ? "it's yours!" : "PDF"}
+                    {quote?.owned ? t("badgeOwned") : "PDF"}
                   </span>
                 </div>
               </CoverStage>
               <CardBody className="p-5 sm:p-7">
                 <h2 className="font-editorial text-2xl font-semibold tracking-tight text-ink-900 sm:text-[1.7rem]">
-                  {quote?.owned ? "Ready whenever you are" : "The same story, made portable"}
+                  {quote?.owned ? t("headingOwned") : t("headingNew")}
                 </h2>
                 <p className="mt-1.5 flex items-center gap-1.5 text-sm text-ink-500">
-                  PDF · {trim.widthIn} × {trim.heightIn} in · every page
-                  <InfoHint title="What you get">
-                    Your complete book in reading order, as one crisp PDF for tablets, phones and
-                    computers. Download it again anytime from Downloads.
-                  </InfoHint>
+                  {t("formatLine", { width: trim.widthIn, height: trim.heightIn })}
+                  <InfoHint title={t("whatYouGet")}>{t("whatYouGetBody")}</InfoHint>
                 </p>
 
                 {quote?.owned && mayBeStale && (
                   <div className="mt-6 flex flex-col gap-3 rounded-2xl border border-accent-200 bg-accent-50/70 px-4 py-3.5 sm:flex-row sm:items-center">
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm font-semibold text-ink-800">Your design has changed</p>
+                      <p className="text-sm font-semibold text-ink-800">{t("staleTitle")}</p>
                       <p className="mt-0.5 text-xs leading-relaxed text-ink-500">
-                        Refresh the PDF with your latest edits at no extra cost.
+                        {t("staleBody")}
                       </p>
                     </div>
                     <Button variant="secondary" loading={busy} onClick={() => void buy()}>
-                      Update digital edition
+                      {t("updateEdition")}
                     </Button>
                   </div>
                 )}
@@ -344,13 +344,11 @@ export function EbookCheckout({
               <ol className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-3xl bg-white/70 px-4 py-3 ring-1 ring-ink-100 backdrop-blur">
                 {[
                   {
-                    title: quote?.included ? "Add it" : "Pay",
-                    text: quote?.included
-                      ? "It's part of your plan, so there's nothing to pay."
-                      : "Stripe handles the payment and shows any tax first.",
+                    title: quote?.included ? t("stepAdd") : t("stepPay"),
+                    text: quote?.included ? t("stepAddText") : t("stepPayText"),
                   },
-                  { title: "We make the PDF", text: "Your book is turned into a PDF, usually in about a minute." },
-                  { title: "Read anywhere", text: "Download it right away, and again anytime from Downloads." },
+                  { title: t("stepMake"), text: t("stepMakeText") },
+                  { title: t("stepRead"), text: t("stepReadText") },
                 ].map((step, i) => (
                   <li key={step.title} className="flex items-center gap-1.5">
                     {i > 0 && <span aria-hidden className="mr-1.5 h-px w-5 bg-ink-200" />}
@@ -370,11 +368,11 @@ export function EbookCheckout({
           <Card className="overflow-hidden rounded-3xl shadow-lifted">
             <CardBody className="space-y-5 p-5">
               <div className="text-center">
-                <p className="font-hand text-lg font-semibold leading-none text-brand-600">your order</p>
+                <p className="font-hand text-lg font-semibold leading-none text-brand-600">{t("yourOrder")}</p>
                 <p className="mt-1 truncate font-editorial text-xl font-semibold text-ink-900">
-                  {project.title || "Your storybook"}
+                  {project.title || t("untitled")}
                 </p>
-                <p className="mt-1 text-xs text-ink-500">Digital edition · High-quality PDF</p>
+                <p className="mt-1 text-xs text-ink-500">{t("editionLine")}</p>
               </div>
 
               <TearLine className="!my-0" />
@@ -382,11 +380,11 @@ export function EbookCheckout({
               <div>
                 {phase === "quote" ? (
                   <div className="flex items-center gap-2 text-sm text-ink-500">
-                    <Loader2 className="size-4 animate-spin motion-reduce:animate-none" /> Checking availability…
+                    <Loader2 className="size-4 animate-spin motion-reduce:animate-none" /> {t("checkingAvailability")}
                   </div>
                 ) : quote ? (
                   <div className="flex items-baseline justify-between gap-3">
-                    <span className="text-sm font-semibold text-ink-800">{quote.owned ? "Your copy" : "Total"}</span>
+                    <span className="text-sm font-semibold text-ink-800">{quote.owned ? t("yourCopy") : t("total")}</span>
                     <span className="text-right">
                       {!quote.owned && priceReady && due < quote.listPrice && (
                         <span className="mr-2 text-xs text-ink-400 line-through">
@@ -396,9 +394,9 @@ export function EbookCheckout({
                       <PricePulse value={quote.owned || quote.included || !priceReady ? -1 : due}>
                         <span className="font-editorial text-2xl font-semibold text-ink-900">
                           {quote.owned
-                            ? "Purchased"
+                            ? t("purchased")
                             : quote.included
-                              ? "Included"
+                              ? t("included")
                               : priceReady
                                 ? money(due, quote.currency)
                                 : "…"}
@@ -407,7 +405,7 @@ export function EbookCheckout({
                     </span>
                   </div>
                 ) : (
-                  <p className="text-sm text-danger-600">{error ?? "Price unavailable."}</p>
+                  <p className="text-sm text-danger-600">{error ?? t("priceUnavailable")}</p>
                 )}
               </div>
 
@@ -415,7 +413,7 @@ export function EbookCheckout({
               {payable && priceReady && priceQuote && priceQuote.lines.discounts.some((d) => d.amountMinor > 0) && (
                 <div className="space-y-1 text-xs text-ink-600">
                   <div className="flex items-center justify-between">
-                    <span>Price</span>
+                    <span>{t("price")}</span>
                     <span>{money(fromMinorUnits(priceQuote.lines.listItemsMinor, priceQuote.lines.currency), quote?.currency ?? priceQuote.lines.currency)}</span>
                   </div>
                   {priceQuote.lines.discounts
@@ -434,17 +432,17 @@ export function EbookCheckout({
 
               {quote?.included && quote.planName && (
                 <p className="text-xs leading-relaxed text-success-700">
-                  Included with your {quote.planName} plan.
+                  {t("includedWithPlan", { plan: quote.planName })}
                 </p>
               )}
               {quote && !quote.included && quote.planName && !(priceReady && priceQuote) && (
                 <p className="text-xs leading-relaxed text-success-700">
-                  Your {quote.planName} member price is applied.
+                  {t("memberPrice", { plan: quote.planName })}
                 </p>
               )}
               {quote && quote.discountPct > 0 && !(priceReady && priceQuote) && (
                 <p className="text-xs leading-relaxed text-success-700">
-                  Includes your {quote.discountPct}% printed-book owner discount.
+                  {t("printOwnerDiscount", { pct: quote.discountPct })}
                 </p>
               )}
 
@@ -479,7 +477,7 @@ export function EbookCheckout({
                 />
               )}
               {payable && priceQuote && (
-                <p className="text-xs text-ink-400">Sales tax, if any, is added at payment.</p>
+                <p className="text-xs text-ink-400">{t("taxNote")}</p>
               )}
 
               {quote && quote.enabled && !quote.owned && !quote.included && (
@@ -521,7 +519,7 @@ export function EbookCheckout({
                   loading={downloading}
                   onClick={() => void downloadOwned()}
                 >
-                  Download your ebook
+                  {t("download")}
                 </Button>
               ) : quote?.enabled ? (
                 <Button
@@ -532,31 +530,31 @@ export function EbookCheckout({
                   onClick={() => void buy()}
                 >
                   {busy
-                    ? "Preparing your ebook…"
+                    ? t("preparingEbook")
                     : quote.included
-                      ? "Add to Downloads"
+                      ? t("addToDownloads")
                       : priceReady
                         ? inAppPayment
                           ? `${legalT("checkout.legal.continueToPayment")} · ${money(due, quote.currency)}`
                           : legalT("checkout.legal.buyNowPrice", { price: money(due, quote.currency) })
-                        : "Updating price…"}
+                        : t("updatingPrice")}
                 </Button>
               ) : (
                 <Button className="w-full" size="lg" disabled>
-                  Currently unavailable
+                  {t("currentlyUnavailable")}
                 </Button>
               )}
 
               <p className="flex items-center justify-center gap-1.5 text-xs text-ink-400">
                 <ShieldCheck className="size-3.5 shrink-0" />
                 {quote?.owned
-                  ? "Already in your account"
+                  ? t("alreadyInAccount")
                   : quote?.included
-                    ? "No payment needed"
-                    : "Secure payment with Stripe"}
+                    ? t("noPaymentNeeded")
+                    : t("securePayment")}
                 {payable && (
-                  <InfoHint title="Secure payment" side="top">
-                    Stripe handles the payment. Your download unlocks right after purchase.
+                  <InfoHint title={t("securePaymentTitle")} side="top">
+                    {t("securePaymentHint")}
                   </InfoHint>
                 )}
               </p>

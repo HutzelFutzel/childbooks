@@ -19,12 +19,7 @@ import {
   Zap,
 } from "lucide-react";
 import { bookProductForConfig, formatCapabilitiesForProject } from "../../core/book";
-import { findPublicPlanByPriceId } from "../../core/config/plans";
-import {
-  findPublicProductForSku,
-  planMeetsAccess,
-  productAccessOf,
-} from "../../core/config/products";
+import { findPublicProductForSku } from "../../core/config/products";
 import { allowedMarketsFor } from "../../core/config/productMath";
 import {
   currencyForMarket,
@@ -70,7 +65,7 @@ import { phoneProblem, taxIdProblem } from "../../core/fulfillment/recipientForm
 import { SpineStampFields, type SpineLines } from "./SpineStampFields";
 import { BASE_VARIANT } from "../../core/fulfillment/lulu/products";
 import { skuForVariant, variantFromSku } from "../../core/fulfillment/lulu/skuAxes";
-import type { BookDesign, Project } from "../../core/types";
+import { COVER_BACK_ID, type BookDesign, type Project } from "../../core/types";
 import { addressSummary, type SavedAddress } from "../../core/profile/types";
 import { createFulfillment } from "../../platform/fulfillment";
 import {
@@ -82,17 +77,18 @@ import {
 } from "../../platform/payments";
 import { fromMinorUnits, type PrintQuoteView } from "../../core/billing/printQuote";
 import { isDev } from "../../platform/runtime";
-import { activeSubscription } from "../../platform/subscriptions";
 import { useAuthStore } from "../../state/authStore";
 import { useProfileStore } from "../../state/profileStore";
 import { bookSaveProblem, flushProjectSaves, useProjectsStore } from "../../state/projectsStore";
 import { useAppConfigStore } from "../../state/appConfigStore";
-import { useSubscriptionStore } from "../../state/subscriptionStore";
 import { useFormatsForConfigSize } from "../hooks/useOfferableFormats";
 import { QuoteCouponField } from "./QuoteCouponField";
 import { OfferPreviewNote } from "./OfferPreviewNote";
 import { useShipCountry } from "../hooks/useShipCountry";
 import { Button } from "../components/Button";
+import { useBillingUiStore } from "../../state/billingUiStore";
+import { useProductAccess } from "../hooks/useProductAccess";
+import { readCheckoutDraft, writeCheckoutDraft } from "./checkoutDraft";
 import { PageCountNotice } from "./PageCountNotice";
 import { Card, CardBody, CardHeader, CardTitle } from "../components/Card";
 import { Field, Input } from "../components/Input";
@@ -108,11 +104,12 @@ import { CheckoutCover, CoverStage, DrawnCheck, PricePulse, SectionNumeral, Tear
 import { OptionVisual, type SwatchKind } from "./OptionTile";
 import { insetPageText, type DesignPage } from "../design/designInit";
 import { buildCoverPlan } from "../design/printTargets";
-import { busyReason } from "../../core/guide/bookBusy";
+import type { BookBusy } from "../../core/guide/bookBusy";
 import { useBookBusy } from "../../state/useBookBusy";
 import { FormatPicker } from "./FormatPicker";
 import { BindingOrderNote, PersonalisedGoodsNote, useEuConsumerRules } from "./ConsumerLawNotices";
 import { useLegalT } from "../i18n/legalT";
+import { checkoutT, useCheckoutT, type CheckoutT } from "../i18n/checkoutT";
 import { VariantPicker } from "./VariantPicker";
 import { OrderVersions, type VersionRow } from "./OrderVersions";
 import {
@@ -139,17 +136,48 @@ type Phase = "form" | "rendering" | "submitting";
 
 const MM_PER_IN = 25.4;
 
-const SHIPPING: { value: ShippingMethod; label: string }[] = [
-  { value: "Budget", label: "Budget (slowest, cheapest)" },
-  { value: "Standard", label: "Standard" },
-  { value: "StandardPlus", label: "Standard Plus" },
-  { value: "Express", label: "Express" },
-  { value: "Overnight", label: "Overnight (fastest)" },
-];
+/** A delivery speed in the customer's language; the method id when the catalogue lacks it. */
+function shippingLabel(tShip: CheckoutT<"shipping">, method: ShippingMethod): string {
+  const key = `option.${method}`;
+  return tShip.has(key) ? tShip(key as never) : method;
+}
 
-const SHIPPING_LABEL: Record<ShippingMethod, string> = Object.fromEntries(
-  SHIPPING.map((s) => [s.value, s.label]),
-) as Record<ShippingMethod, string>;
+/** A binding's noun ("hardcover") in the customer's language. */
+function bindingLabelFor(tBinding: CheckoutT<"binding">, binding: string): string {
+  const key = `${binding}.noun`;
+  return tBinding.has(key) ? tBinding(key as never) : bindingNoun(binding as Parameters<typeof bindingNoun>[0]);
+}
+
+/** A variant option's name ("Matte", "Navy") in the customer's language. */
+function optionLabelFor(
+  tVariant: CheckoutT<"variant">,
+  axis: Parameters<typeof variantOptionLabel>[0],
+  value: string,
+): string {
+  const key = `option.${axis}.${value}.label`;
+  return tVariant.has(key) ? tVariant(key as never) : variantOptionLabel(axis, value);
+}
+
+/** `busyReason` in the customer's language: what is still being drawn. */
+function busyText(busy: BookBusy, t: CheckoutT<"order">): string {
+  if (!busy.busy) return "";
+  const names = busy.items.map((item) =>
+    item.kind === "page"
+      ? t("busy.page", { n: item.page })
+      : item.kind === "cover"
+        ? item.id === COVER_BACK_ID
+          ? t("busy.backCover")
+          : t("busy.frontCover")
+        : item.kind === "plan"
+          ? t("busy.plan")
+          : (item.name ?? t("busy.picture")),
+  );
+  const shown =
+    names.length > 3
+      ? t("busy.pictures", { count: names.length })
+      : new Intl.ListFormat(t.locale, { type: "conjunction" }).format(names);
+  return t("busy.reason", { what: shown });
+}
 
 // In dev, seed the form with a real Lulu-priceable address so the live quote
 // fires and the order can be placed without typing. Empty in production.
@@ -189,6 +217,7 @@ export function OrderCheckout({
 }) {
   const provider = useMemo(() => createFulfillment(), []);
   const email = useAuthStore((s) => s.user?.email ?? "");
+  const openPlans = useBillingUiStore((s) => s.openPlans);
 
   // The book's SIZE is fixed by the design (every illustration was generated at
   // its aspect). The BINDING isn't: the formats below all print the same pages at
@@ -204,7 +233,13 @@ export function OrderCheckout({
   // guess must never survive contact with a real address.
   const { country: geoCountry, setCountry: rememberCountry } = useShipCountry();
   const { t: legalT } = useLegalT();
-  const [country, setCountry] = useState(DEV_PREFILL?.country ?? "");
+  const t = useCheckoutT("order");
+  const tShip = useCheckoutT("shipping");
+  const tBinding = useCheckoutT("binding");
+  const tVariant = useCheckoutT("variant");
+  // What was typed here earlier in this visit, kept when checkout was left (`checkoutDraft.ts`).
+  const [draft] = useState(() => readCheckoutDraft(project.id));
+  const [country, setCountry] = useState(draft?.country ?? DEV_PREFILL?.country ?? "");
   // EU consumer-law notes follow the shipping destination (and EU mode).
   const euRules = useEuConsumerRules(country);
   const { formats, offerable: offerableCatalog } = useFormatsForConfigSize(
@@ -222,18 +257,12 @@ export function OrderCheckout({
   // checkout; this mirrors it so we can disable ordering + explain why up front.
   const publicProducts = useAppConfigStore((s) => s.products.products);
   const catalogMedia = useAppConfigStore((s) => s.catalogMedia);
-  const publicPlans = useAppConfigStore((s) => s.plans.plans);
   // The open markets bound the country picker. Empty until the snapshot lands,
   // which is the right way round — offering a country we don't ship to sends
   // the customer down a path checkout refuses.
   const registry = useAppConfigStore((s) => s.markets);
   const marketsLoaded = useAppConfigStore((s) => s.marketsLoaded);
   const pricingSettings = useAppConfigStore((s) => s.pricingSettings);
-  const subscriptions = useSubscriptionStore((s) => s.subscriptions);
-  const watchSubscriptions = useSubscriptionStore((s) => s.watch);
-  useEffect(() => {
-    watchSubscriptions();
-  }, [watchSubscriptions]);
   const catalogProduct = useMemo(
     () => findPublicProductForSku(publicProducts, product.sku),
     [publicProducts, product.sku],
@@ -299,18 +328,7 @@ export function OrderCheckout({
   );
   // Whether this customer's plan may order a catalog entry. One rule for the
   // version being edited and every other version on the order.
-  const accessFor = useMemo(() => {
-    const sub = activeSubscription(subscriptions);
-    const plan = sub ? findPublicPlanByPriceId(publicPlans, sub.priceId) : null;
-    const planId = plan?.id ?? publicPlans.find((p) => p.isFree)?.id ?? "free";
-    const isSubscribed = Boolean(plan && !plan.isFree);
-    return (entry: typeof catalogProduct) => {
-      if (!entry) return { ok: true as const, mode: "public" as const };
-      const access = productAccessOf(entry.conditions);
-      if (access.mode === "public") return { ok: true as const, mode: access.mode };
-      return { ok: planMeetsAccess(access, { planId, isSubscribed }), mode: access.mode };
-    };
-  }, [publicPlans, subscriptions]);
+  const accessFor = useProductAccess();
   const accessGate = useMemo(() => accessFor(catalogProduct), [accessFor, catalogProduct]);
 
   const savedAddresses = useProfileStore((s) => s.addresses);
@@ -352,9 +370,9 @@ export function OrderCheckout({
           const unit = illustrationUnits(project).find((item) => item.id === pageId);
           return unit ? unitIsDone(project, unit) : false;
         },
-        labelFor: (pageId) => pages.find((p) => p.id === pageId)?.label ?? "A page",
+        labelFor: (pageId) => pages.find((p) => p.id === pageId)?.label ?? t("aPage"),
       }),
-    [doc, design, project, pages],
+    [doc, design, project, pages, t],
   );
 
   // Order limits for this format. The admin catalog is authoritative when set;
@@ -368,7 +386,7 @@ export function OrderCheckout({
   // and `copies`). Any others the customer added sit in `otherVersions`, and
   // `activeSlot` is where the one being edited belongs among them, so the list
   // keeps its order while they move between versions.
-  const [copies, setCopies] = useState(1);
+  const [copies, setCopies] = useState(draft?.copies ?? 1);
   const [otherVersions, setOtherVersions] = useState<OrderVersion[]>([]);
   const [activeSlot, setActiveSlot] = useState(0);
   const [activeId, setActiveId] = useState("v0");
@@ -382,9 +400,9 @@ export function OrderCheckout({
     const plan = format ? planPageCount(contentPages, limitsOf(format, entry)) : null;
     const linen = v.variant.linen !== NO_OPTION ? variantOptionDef("linen", v.variant.linen) : undefined;
     const label = [
-      format ? bindingNoun(format.binding) : "Unavailable binding",
-      variantOptionLabel("finish", v.variant.finish),
-      linen ? `${linen.label} linen` : "",
+      format ? bindingLabelFor(tBinding, format.binding) : t("unavailableBinding"),
+      optionLabelFor(tVariant, "finish", v.variant.finish),
+      linen ? t("linenColor", { color: optionLabelFor(tVariant, "linen", v.variant.linen) }) : "",
     ]
       .filter(Boolean)
       .join(" · ");
@@ -407,7 +425,7 @@ export function OrderCheckout({
     () => withActive(otherVersions, activeVersion, activeSlot).map(describeVersion),
     // describeVersion reads only the inputs listed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [otherVersions, activeVersion, activeSlot, formats, publicProducts, contentPages],
+    [otherVersions, activeVersion, activeSlot, formats, publicProducts, contentPages, t, tBinding, tVariant],
   );
   // Any version with a foiled spine takes the spine lines (the others ignore
   // them), so they're asked while one is on the order, not only while it's in
@@ -531,11 +549,11 @@ export function OrderCheckout({
     const active = v.id === activeId;
     const duplicate = versions.find((o) => o.id !== v.id && o.format && o.printSku === v.printSku);
     const problem = !v.format
-      ? "Not available for this destination — remove it or pick another."
+      ? t("version.unavailable")
       : v.tooLong
-        ? "Your book is too long for this binding."
+        ? t("version.tooLong")
         : !accessFor(v.entry).ok
-          ? "Needs an eligible membership."
+          ? t("version.needsMembership")
           : null;
     return {
       id: v.id,
@@ -544,21 +562,25 @@ export function OrderCheckout({
       active,
       maxCopies: active ? activeMaxCopies : Math.min(v.maxCopies, orderCopyCap - (totalCopies - v.copies)),
       problem,
-      note: duplicate ? "Same as another version — their copies are printed together." : null,
+      note: duplicate ? t("version.duplicate") : null,
       editable: Boolean(v.format),
     };
   });
   const addBlockedReason =
     versions.length >= MAX_ORDER_VERSIONS
-      ? `An order can hold up to ${MAX_ORDER_VERSIONS} versions.`
+      ? t("version.maxVersions", { count: MAX_ORDER_VERSIONS })
       : Number.isFinite(orderCopyCap) && totalCopies >= orderCopyCap
-        ? `An order can hold up to ${orderCopyCap} books.`
+        ? t("version.maxBooks", { count: orderCopyCap })
         : null;
   // The other versions' problems, for the gate below. The one in the pickers is
   // checked by the existing rules, which already word its problems.
   const otherVersionProblem = (() => {
     const index = versionRows.findIndex((r) => !r.active && r.problem);
-    return index < 0 ? null : `Version ${index + 1} (${versionRows[index].label}): ${versionRows[index].problem}`;
+    return index < 0 ? null : t("version.problem", {
+          n: index + 1,
+          label: versionRows[index].label,
+          problem: versionRows[index].problem,
+        });
   })();
 
   // Countries this product can actually be shipped to, from the same function
@@ -589,19 +611,19 @@ export function OrderCheckout({
   const [status, setStatus] = useState("");
   const fingerprint = useMemo(() => renderFingerprint(project, design), [project, design]);
 
-  const [name, setName] = useState(DEV_PREFILL?.name ?? "");
-  const [contactEmail, setContactEmail] = useState(email);
-  const [phone, setPhone] = useState(DEV_PREFILL?.phone ?? "");
-  const [line1, setLine1] = useState(DEV_PREFILL?.line1 ?? "");
-  const [line2, setLine2] = useState(DEV_PREFILL?.line2 ?? "");
-  const [city, setCity] = useState(DEV_PREFILL?.city ?? "");
-  const [region, setRegion] = useState(DEV_PREFILL?.region ?? "");
-  const [postal, setPostal] = useState(DEV_PREFILL?.postal ?? "");
+  const [name, setName] = useState(draft?.name ?? DEV_PREFILL?.name ?? "");
+  const [contactEmail, setContactEmail] = useState(draft?.contactEmail || email);
+  const [phone, setPhone] = useState(draft?.phone ?? DEV_PREFILL?.phone ?? "");
+  const [line1, setLine1] = useState(draft?.line1 ?? DEV_PREFILL?.line1 ?? "");
+  const [line2, setLine2] = useState(draft?.line2 ?? DEV_PREFILL?.line2 ?? "");
+  const [city, setCity] = useState(draft?.city ?? DEV_PREFILL?.city ?? "");
+  const [region, setRegion] = useState(draft?.region ?? DEV_PREFILL?.region ?? "");
+  const [postal, setPostal] = useState(draft?.postal ?? DEV_PREFILL?.postal ?? "");
   // The recipient's own tax id, for the handful of customs regimes that demand
   // one. Collected HERE because it is the last cheap moment: the provider only
   // rejects a missing one when the print job is created, which is after the
   // customer has been charged.
-  const [taxId, setTaxId] = useState("");
+  const [taxId, setTaxId] = useState(draft?.taxId ?? "");
   const [formatTouched, setFormatTouched] = useState({ phone: false, taxId: false });
   // Presses of the pay button that the address held up: from the first on, its
   // empty fields say so, and every press takes the customer to the first one.
@@ -617,7 +639,7 @@ export function OrderCheckout({
   // catalog and the country are both known. A fixed default was wrong for most
   // countries — the printer runs a different set of services in each — and the
   // customer only found out when the first quote failed.
-  const [shipping, setShipping] = useState<ShippingMethod>("Budget");
+  const [shipping, setShipping] = useState<ShippingMethod>(draft?.shipping ?? "Budget");
   // The code the customer asked us to try. It is only ever a REQUEST: it goes to
   // the server with the quote, and whether it applied — and for how much — is
   // whatever the quote says. Nothing about a discount is worked out here.
@@ -639,24 +661,25 @@ export function OrderCheckout({
     [],
   );
   const [checkOpen, setCheckOpen] = useState(false);
-  const [showLine2, setShowLine2] = useState(Boolean(DEV_PREFILL?.line2));
+  const [showLine2, setShowLine2] = useState(Boolean(draft?.line2 || DEV_PREFILL?.line2));
   const [showOptionalRegion, setShowOptionalRegion] = useState(false);
 
   // Saved-address book: "" means a new/unsaved address is being entered.
-  const [selectedAddressId, setSelectedAddressId] = useState("");
+  const [selectedAddressId, setSelectedAddressId] = useState(draft?.selectedAddressId ?? "");
   // The saved entry a carrier-corrected address came from. Taking the carrier's
   // version detaches from the selection (like typing would), but saving it should
   // still REPLACE the entry it corrects — otherwise the address book fills with
   // a near-duplicate and the wrong original stays the default.
   const [correctedFromId, setCorrectedFromId] = useState("");
-  const [saveForNextTime, setSaveForNextTime] = useState(true);
+  const [saveForNextTime, setSaveForNextTime] = useState(draft?.saveForNextTime ?? true);
   // Admins only. Hiding it is cosmetic: the server checks the caller again.
   const isAdmin = useAuthStore((s) => s.isAdmin);
   const [testOrderChosen, setTestOrderChosen] = useState(false);
   const testOrder = isAdmin && testOrderChosen;
   // Prefill from the user's preferred address once per dialog open, so returning
   // customers don't retype. Skipped in dev (the DEV_PREFILL already fills it).
-  const prefilledRef = useRef(false);
+  // A kept draft is what the customer chose; the saved address does not replace it.
+  const prefilledRef = useRef(Boolean(draft));
 
   const [quote, setQuote] = useState<PrintQuoteView | null>(null);
   const [quoting, setQuoting] = useState(false);
@@ -755,7 +778,7 @@ export function OrderCheckout({
   // most of those entries were fiction until the quote came back.
   const tableChoices = useMemo(() => {
     const labels = new Map(
-      (catalogProduct?.shipping.methods ?? []).map((m) => [m.method, m.label || SHIPPING_LABEL[m.method]]),
+      (catalogProduct?.shipping.methods ?? []).map((m) => [m.method, m.label || shippingLabel(tShip, m.method)]),
     );
     const rows = (catalogProduct?.shipping.rates ?? []).filter(
       (r) => r.country === country && r.available,
@@ -765,24 +788,24 @@ export function OrderCheckout({
         const terms = row.charged[currency];
         return {
           value: row.method,
-          label: labels.get(row.method) ?? SHIPPING_LABEL[row.method] ?? row.method,
+          label: labels.get(row.method) ?? shippingLabel(tShip, row.method),
           // Absent when the route was never measured. The order still prices —
           // checkout live-quotes it — so the option is offered without a
           // number rather than withheld.
           price: terms ? terms.base + terms.perCopy * totalCopies : null,
-          transit: transitLabel(row.transitDaysMin, row.transitDaysMax),
+          transit: transitLabel(tShip, row.transitDaysMin, row.transitDaysMax),
           days: row.transitDaysMax ?? row.transitDaysMin ?? null,
         };
       })
       .sort((a, b) => (a.price ?? Infinity) - (b.price ?? Infinity));
-  }, [catalogProduct, country, currency, totalCopies]);
+  }, [catalogProduct, country, currency, totalCopies, tShip]);
 
   // Extra fields this destination's carrier demands. Both are hard refusals at
   // the provider rather than style notes, so they're required, not advisory.
   const destination = country.trim().toUpperCase();
   const regionRequired = STATE_CODE_REQUIRED.has(destination);
   const taxIdRequired = TAX_ID_REQUIRED.has(destination);
-  const taxIdLabel = TAX_ID_LABEL[destination] ?? "Tax ID";
+  const taxIdLabel = TAX_ID_LABEL[destination] ?? t("taxIdFallback");
   // A blank first entry when the field is required: preselecting a state the
   // customer never chose is how a parcel goes to the wrong one.
   //
@@ -795,11 +818,11 @@ export function OrderCheckout({
     if (subs.length === 0) return [];
     const known = subs.some((s) => s.code === region);
     return [
-      { value: "", label: "Select a state / province" },
+      { value: "", label: t("region.select") },
       ...subs.map((s) => ({ value: s.code, label: `${s.name} (${s.code})` })),
-      ...(region && !known ? [{ value: region, label: `${region} — not recognized`, disabled: true }] : []),
+      ...(region && !known ? [{ value: region, label: t("region.unrecognized", { region }), disabled: true }] : []),
     ];
-  }, [destination, region]);
+  }, [destination, region, t]);
   const regionUnrecognised =
     regionOptions.length > 0 && Boolean(region) && !subdivisionsFor(destination).some((s) => s.code === region);
   // Asked up front only where the carrier needs it (or we can offer a verified
@@ -1018,6 +1041,25 @@ export function OrderCheckout({
     }
   }, [formats, project.config.productSku, updateConfig]);
 
+  useEffect(() => {
+    writeCheckoutDraft(project.id, {
+      country,
+      name,
+      contactEmail,
+      phone,
+      line1,
+      line2,
+      city,
+      region,
+      postal,
+      taxId,
+      shipping,
+      copies,
+      selectedAddressId,
+      saveForNextTime,
+    });
+  }, [project.id, country, name, contactEmail, phone, line1, line2, city, region, postal, taxId, shipping, copies, selectedAddressId, saveForNextTime]);
+
   // Editing any address field detaches from the picked saved address, so saving
   // creates a new entry instead of silently overwriting the selected one.
   const editAddr = (setter: (value: string) => void, value: string) => {
@@ -1105,13 +1147,13 @@ export function OrderCheckout({
           // Surface the real reason (the backend returns actionable messages
           // like "This product isn't available." or "Currency … isn't
           // supported."). Only fall back to a generic hint when there's none.
+          const tq = checkoutT("order");
           setQuoteError(
             err instanceof FulfillmentError && err.kind === "auth"
-              ? "Please sign in again to see live pricing."
+              ? tq("quoteAuthError")
               : isNetworkError(err)
-                ? "We couldn't reach our servers to price this. Check your connection and try again."
-                : (err instanceof Error && err.message) ||
-                  "We couldn't price this destination. Check the city, state and postal code.",
+                ? tq("quoteNetworkError")
+                : (err instanceof Error && err.message) || tq("quoteError"),
           );
         }
       } finally {
@@ -1165,35 +1207,36 @@ export function OrderCheckout({
         product.sku,
         formats.map((f) => ({
           sku: f.sku,
-          label: bindingNoun(f.binding),
+          label: bindingLabelFor(tBinding, f.binding),
           limits: limitsOf(f, offerableCatalog.get(f.sku)),
         })),
       ),
-    [formats, product.sku, offerableCatalog, contentPages],
+    [formats, product.sku, offerableCatalog, contentPages, tBinding],
   );
 
   const requirementError = useMemo(() => {
     if (incompleteUnits > 0) {
-      return `${incompleteUnits} ${
-        incompleteUnits === 1 ? "page needs" : "pages need"
-      } artwork or an explicit text-only/blank treatment before ordering.`;
+      return t("requirement.noPictures", { count: incompleteUnits });
     }
     // Too short is never an error — blank pages are added. Only a book longer
     // than the binding holds can't be printed as chosen.
     if (pagePlan.status === "too-long") {
+      const binding = bindingLabelFor(tBinding, product.binding);
       return alternative
-        ? `Your book is too long for a ${bindingNoun(product.binding)} — switch to a ${alternative.label} below.`
-        : `Your book is too long for a ${bindingNoun(product.binding)}.`;
+        ? t("requirement.tooLongSwitch", { binding, alternative: alternative.label })
+        : t("requirement.tooLong", { binding });
     }
     if (copies > maxCopies) {
-      return `You can order up to ${maxCopies} copies at a time.`;
+      return t("maxCopies", { count: maxCopies });
     }
     if (otherVersionProblem) return otherVersionProblem;
     if (totalCopies > orderCopyCap) {
-      return `You can order up to ${orderCopyCap} books in one order.`;
+      return t("requirement.maxBooks", { count: orderCopyCap });
     }
     return null;
   }, [
+    t,
+    tBinding,
     incompleteUnits,
     pagePlan.status,
     copies,
@@ -1211,7 +1254,7 @@ export function OrderCheckout({
   const taxIdError = taxIdRequired ? taxIdProblem(destination, taxId) : null;
   const phoneShown = formatTouched.phone || Boolean(selectedAddressId);
   const taxIdShown = formatTouched.taxId;
-  const formatError = phoneError ? "Check the phone number." : taxIdError ? `Check the ${taxIdLabel}.` : null;
+  const formatError = phoneError ? t("checkPhone") : taxIdError ? t("checkTaxId", { label: taxIdLabel }) : null;
 
   const addressComplete = Boolean(
     name.trim() &&
@@ -1256,33 +1299,33 @@ export function OrderCheckout({
     addressAttempts > 0 && !value.trim() ? message : undefined;
 
   const checkoutBlockReason = drawing.busy
-    ? busyReason(drawing)
+    ? busyText(drawing, t)
     : !accessGate.ok
-    ? "This binding requires an eligible membership."
+    ? t("block.membership")
     : requirementError
       ? requirementError
       : !marketsLoaded
-        ? "Loading available destinations…"
+        ? t("block.loadingDestinations")
         : unserviced
-          ? `Choose a destination we currently ship to.`
+          ? t("block.chooseServiced")
           : regionUnrecognised
-            ? "Choose a recognized state or province."
+            ? t("block.chooseRegion")
             : formatError
               ? formatError
               : !addressComplete
-              ? "Complete the required delivery address fields."
+              ? t("errorIncomplete")
               : shippingChoices.length === 0
-                ? "Choose a destination with an available delivery method."
+                ? t("block.noMethod")
                 : addressUnverifiable
-                  ? "Correct the delivery address before continuing."
+                  ? t("block.correctAddress")
                   : addressNeedsReview
-                    ? "Review the carrier's address suggestion."
+                    ? t("block.reviewSuggestion")
                     : quoting
-                      ? "Updating the delivery total…"
+                      ? t("block.updatingTotal")
                       : quoteError
                         ? quoteError
                         : !quote
-                          ? "Add the city and postal code to calculate the total."
+                          ? t("block.addCityPostal")
                           : null;
 
   // What the customer will be charged is `quote.lines.totalMinor` and nothing the
@@ -1393,7 +1436,7 @@ export function OrderCheckout({
       return;
     }
     if (!accessGate.ok) {
-      notify.error("This product is only available with a subscription. Upgrade your plan to order it.");
+      notify.error(t("errorSubscription"));
       return;
     }
     if (addressFixable) {
@@ -1402,22 +1445,22 @@ export function OrderCheckout({
       return;
     }
     if (addressUnverifiable) {
-      notify.error("This shipping address couldn't be verified. Please check and correct it.");
+      notify.error(t("errorAddressUnverified"));
       return;
     }
     if (addressNeedsReview) {
-      notify.error("The delivery carrier suggested an address correction — pick one before paying.");
+      notify.error(t("errorAddressUnreviewed"));
       return;
     }
     if (!canOrder) {
-      notify.error(checkoutBlockReason ?? "Review the order details before continuing.");
+      notify.error(checkoutBlockReason ?? t("block.reviewDetails"));
       return;
     }
     const run = ++runRef.current;
     const live = () => runRef.current === run;
     try {
       setPhase("rendering");
-      setStatus("Saving your book…");
+      setStatus(t("status.saving"));
       // What prints is the SAVED book, so the last edit has to be on disk
       // before checkout copies it.
       await flushProjectSaves();
@@ -1440,9 +1483,9 @@ export function OrderCheckout({
   async function placeOrder(run: number, documents: AssembleRequest[]) {
     try {
       // Nothing is charged without a quote the customer was shown.
-      if (!quote || !priceIsCurrent) throw new Error("We're still working out your price. Please try again in a moment.");
+      if (!quote || !priceIsCurrent) throw new Error(t("errorPriceNotReady"));
       setPhase("submitting");
-      setStatus(testOrder ? "Placing test order…" : "Redirecting to secure checkout…");
+      setStatus(testOrder ? t("status.placingTest") : t("statusRedirecting"));
       const draft = buildOrderDraft({
         product: mixedOrder ? (versions.find((v) => v.printSku === orderItems[0].printSku)?.format ?? product) : product,
         copies: totalCopies,
@@ -1460,7 +1503,7 @@ export function OrderCheckout({
       if (saveForNextTime) {
         void upsertAddress({
           id: selectedAddressId || correctedFromId || undefined,
-          label: city.trim() || name.trim() || "Address",
+          label: city.trim() || name.trim() || t("addressLabelFallback"),
           recipientName: name.trim(),
           phone: phone.trim(),
           email: contactEmail.trim(),
@@ -1512,7 +1555,7 @@ export function OrderCheckout({
         // behind a "continue" button. Say "buy now" and let them click again.
         setHostedFallback(true);
         setPhase("form");
-        notify.info("Payment continues on Stripe's secure page. Check your order and press the button again.");
+        notify.info(t("hostedFallback"));
         return;
       }
       // A test order comes back with the confirmation page instead of Stripe's.
@@ -1589,21 +1632,21 @@ export function OrderCheckout({
   const continueLabel = legalT("checkout.legal.continueToPayment");
   const checkoutCtaLabel =
     phase === "rendering"
-      ? "Preparing your book…"
+      ? t("cta.preparing")
       : phase === "submitting"
         ? testOrder
-          ? "Placing test order…"
-          : "Opening secure payment…"
+          ? t("status.placingTest")
+          : t("cta.opening")
         : addressUnverifiable
-          ? "Check your address"
+          ? t("checkAddress")
           : addressNeedsReview
-            ? "Confirm your address"
+            ? t("confirmAddress")
             : testOrder
-              ? "Place test order"
+              ? t("cta.placeTest")
               : inAppFlow
                 ? continueLabel
                 : buyNowLabel;
-  const bindingLabel = bindingNoun(product.binding);
+  const bindingLabel = bindingLabelFor(tBinding, product.binding);
   const quoteCurrency = quote?.lines.currency || currency;
 
   // ---- The overview: what's settled and what's left, in the customer's words ----
@@ -1622,9 +1665,9 @@ export function OrderCheckout({
   ];
   const remaining = checklist.filter((item) => !item.done);
   const steps: CheckoutStep[] = [
-    { id: "order-book-section", label: "Your book", done: bookDone },
-    { id: "order-delivery-section", label: "Delivery", done: deliveryDone },
-    { id: payStep ? "order-payment-section" : "order-summary", label: "Payment", done: false, ready },
+    { id: "order-book-section", label: t("steps.book"), done: bookDone },
+    { id: "order-delivery-section", label: t("steps.delivery"), done: deliveryDone },
+    { id: payStep ? "order-payment-section" : "order-summary", label: t("steps.payment"), done: false, ready },
   ];
   const scrollToStep = (id: string) => {
     document.getElementById(id)?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
@@ -1636,15 +1679,15 @@ export function OrderCheckout({
   const specRows: SpecRowData[] = [
     {
       key: "binding",
-      label: "Binding",
+      label: t("spec.binding"),
       value: bindingLabel,
       photos: resolvedPhotosFor(catalogMedia, optionMediaKey("binding", product.binding)),
       kind: "plain",
     },
     {
       key: "finish",
-      label: variant.linen !== NO_OPTION ? "Jacket finish" : "Cover finish",
-      value: variantOptionLabel("finish", variant.finish),
+      label: variant.linen !== NO_OPTION ? t("spec.jacketFinish") : t("spec.coverFinish"),
+      value: optionLabelFor(tVariant, "finish", variant.finish),
       photos: resolvedPhotosFor(catalogMedia, variantMediaKey("finish", variant.finish)),
       swatch: finishDef?.swatch,
       kind: variant.finish === "gloss" ? "gloss" : variant.finish === "matte" ? "matte" : "plain",
@@ -1653,8 +1696,8 @@ export function OrderCheckout({
       ? [
           {
             key: "linen",
-            label: "Cloth",
-            value: `${linenDef.label} linen`,
+            label: t("spec.cloth"),
+            value: t("linenColor", { color: optionLabelFor(tVariant, "linen", variant.linen) }),
             photos: resolvedPhotosFor(catalogMedia, variantMediaKey("linen", variant.linen)),
             swatch: linenDef.swatch,
             kind: "cloth" as SwatchKind,
@@ -1665,10 +1708,13 @@ export function OrderCheckout({
       ? [
           {
             key: "foil",
-            label: "Spine foil",
+            label: t("spec.spineFoil"),
             value: foilStamp
-              ? `${foilDef.label} · “${[foilStamp.title, foilStamp.author].filter(Boolean).join(" · ")}”`
-              : `${foilDef.label} · plain spine`,
+              ? t("spec.foilWithText", {
+                  foil: optionLabelFor(tVariant, "foil", variant.foil),
+                  text: [foilStamp.title, foilStamp.author].filter(Boolean).join(" · "),
+                })
+              : t("spec.plainSpine", { foil: optionLabelFor(tVariant, "foil", variant.foil) }),
             photos: resolvedPhotosFor(catalogMedia, variantMediaKey("foil", variant.foil)),
             swatch: foilDef.swatch,
             kind: "foil" as SwatchKind,
@@ -1678,7 +1724,11 @@ export function OrderCheckout({
   ];
   // Each printed SKU in the customer's words, for the price lines of a mixed quote.
   const versionLabels = new Map(versions.map((v) => [v.printSku, v.label]));
-  const bookSummary = [bindingLabel, variantOptionLabel("finish", variant.finish), linenDef ? `${linenDef.label} linen` : ""]
+  const bookSummary = [
+    bindingLabel,
+    optionLabelFor(tVariant, "finish", variant.finish),
+    linenDef ? t("linenColor", { color: optionLabelFor(tVariant, "linen", variant.linen) }) : "",
+  ]
     .filter(Boolean)
     .join(" · ");
   const deliverySummary = deliveryDone
@@ -1707,7 +1757,7 @@ export function OrderCheckout({
                 className="mb-6 flex items-start gap-2 rounded-2xl border border-accent-200 bg-accent-50 px-3.5 py-3 text-sm text-accent-800"
               >
                 <Loader2 className="mt-0.5 size-4 shrink-0 animate-spin motion-reduce:animate-none" />
-                <span>{busyReason(drawing)} Ordering is on hold so the book prints as you see it.</span>
+                <span>{t("busy.onHold", { reason: busyText(drawing, t) })}</span>
               </div>
             </Collapse>
           )}
@@ -1721,7 +1771,7 @@ export function OrderCheckout({
         >
           <div className="flex items-center gap-3">
             <div className="min-w-0 flex-1 pl-1">
-              <p className="text-xs font-medium text-ink-500">{totalLabel(quote)}</p>
+              <p className="text-xs font-medium text-ink-500">{totalLabel(quote, t)}</p>
               <p className="truncate text-sm font-bold text-ink-900">
                 {quote && quoteIsCurrent && priceIsCurrent && !drawing.busy ? (
                   <AnimatedMoney value={fromMinorUnits(quote.lines.totalMinor, quoteCurrency)} currency={quoteCurrency} />
@@ -1747,7 +1797,7 @@ export function OrderCheckout({
                 order being placed out of step with the form on screen: the
                 payment step runs from the values the render started with. */}
             <fieldset disabled={busy || paying} className="m-0 min-w-0 space-y-6 border-0 p-0">
-              <legend className="sr-only">Order details</legend>
+              <legend className="sr-only">{t("orderDetails")}</legend>
 
               {/* ---- 1 · Your book ------------------------------------------- */}
               <div data-reveal>
@@ -1757,11 +1807,11 @@ export function OrderCheckout({
                 <SectionHeading
                   id="order-book-heading"
                   n={1}
-                  title="Your book"
-                  hint="How it's bound, how the cover feels, and how many you need."
+                  title={t("steps.book")}
+                  hint={t("section.bookHint")}
                   done={bookDone}
                   summary={
-                    mixedOrder ? `${versions.length} versions · ${totalCopies} books` : bookSummary
+                    mixedOrder ? t("summary.versionsBooks", { versions: versions.length, books: totalCopies }) : bookSummary
                   }
                 />
 
@@ -1771,10 +1821,13 @@ export function OrderCheckout({
                     <Collapse key="gate" stacked>
                       <div className="flex items-start gap-2 rounded-xl border border-accent-200 bg-accent-50 px-3.5 py-3 text-sm text-accent-800">
                         <ShieldCheck className="mt-0.5 size-4 shrink-0" />
-                        <span>
-                          {accessGate.mode === "subscribersOnly"
-                            ? "This printed product is available with any paid subscription. Upgrade your plan to order it."
-                            : "This printed product is available on select subscription plans. Upgrade your plan to order it."}
+                        <span className="flex min-w-0 flex-1 flex-col items-start gap-2">
+                          <span>
+                            {accessGate.mode === "subscribersOnly" ? t("gateAnyPlan") : t("gateSelectPlans")}
+                          </span>
+                          <Button size="sm" variant="secondary" onClick={openPlans}>
+                            {t("seePlans")}
+                          </Button>
                         </span>
                       </div>
                     </Collapse>
@@ -1791,7 +1844,14 @@ export function OrderCheckout({
                         className="flex items-start gap-2 rounded-xl border border-danger-200 bg-danger-50 px-3.5 py-3 text-sm text-danger-700"
                       >
                         <TriangleAlert className="mt-0.5 size-4 shrink-0" />
-                        <span>{requirementError}</span>
+                        <span className="flex min-w-0 flex-1 flex-col items-start gap-2">
+                          <span>{requirementError}</span>
+                          {incompleteUnits > 0 && (
+                            <Button size="sm" variant="secondary" onClick={onBack}>
+                              {t("backToBook")}
+                            </Button>
+                          )}
+                        </span>
                       </div>
                     </Collapse>
                   )}
@@ -1846,7 +1906,7 @@ export function OrderCheckout({
                       <SpineStampFields
                         value={spineLines}
                         defaults={spineDefaults}
-                        foilLabel={variantOptionLabel("foil", spineFoil)}
+                        foilLabel={optionLabelFor(tVariant, "foil", spineFoil)}
                         onChange={(next) =>
                           setSpineEdit(
                             next.title === spineDefaults.title && next.author === spineDefaults.author
@@ -1861,7 +1921,7 @@ export function OrderCheckout({
 
                 <div>
                   <p className="text-sm font-semibold text-ink-800" id="copies-label">
-                    {versions.length > 1 ? "Copies of this version" : "Copies"}
+                    {versions.length > 1 ? t("copiesOfVersion") : t("field.copies")}
                   </p>
                   <div
                     role="group"
@@ -1870,7 +1930,7 @@ export function OrderCheckout({
                   >
                     <button
                       type="button"
-                      aria-label="One fewer copy"
+                      aria-label={t("oneFewerCopy")}
                       disabled={copies <= 1}
                       onClick={() => setCopies((c) => Math.max(1, c - 1))}
                       className="flex size-9 items-center justify-center rounded-xl text-ink-600 transition hover:bg-ink-100 active:scale-90 disabled:opacity-30 disabled:hover:bg-transparent motion-reduce:transition-none"
@@ -1885,7 +1945,7 @@ export function OrderCheckout({
                     </output>
                     <button
                       type="button"
-                      aria-label="One more copy"
+                      aria-label={t("oneMoreCopy")}
                       disabled={copies >= activeMaxCopies}
                       onClick={() => setCopies((c) => Math.min(c + 1, activeMaxCopies))}
                       className="flex size-9 items-center justify-center rounded-xl text-ink-600 transition hover:bg-ink-100 active:scale-90 disabled:opacity-30 disabled:hover:bg-transparent motion-reduce:transition-none"
@@ -1896,8 +1956,8 @@ export function OrderCheckout({
                   {Number.isFinite(maxCopies) && copies >= activeMaxCopies && (
                     <p className="mt-1.5 text-xs text-ink-500">
                       {mixedOrder && Number.isFinite(orderCopyCap)
-                        ? `Up to ${orderCopyCap} books across the whole order.`
-                        : `Up to ${maxCopies} at a time.`}
+                        ? t("upToBooksOrder", { count: orderCopyCap })
+                        : t("upToAtATime", { count: maxCopies })}
                     </p>
                   )}
                 </div>
@@ -1941,9 +2001,7 @@ export function OrderCheckout({
                     >
                       <TriangleAlert className="size-4 shrink-0" />
                       <span className="flex-1">
-                        {preflight.length === 1
-                          ? "1 thing worth a look before you print"
-                          : `${preflight.length} things worth a look before you print`}
+                        {t("preflightTitle", { count: preflight.length })}
                       </span>
                       <ChevronDown
                         className={cn(
@@ -1959,20 +2017,20 @@ export function OrderCheckout({
                         <ul className="space-y-1 pl-5 text-xs leading-relaxed">
                           {preflight.slice(0, 6).map((issue) => (
                             <li key={`${issue.code}:${issue.pageId}`} className="list-disc">
-                              {issue.message}
+                              {preflightText(issue, t)}
                             </li>
                           ))}
                         </ul>
                         {preflight.length > 6 && (
-                          <p className="pl-5 text-xs">…and {preflight.length - 6} more.</p>
+                          <p className="pl-5 text-xs">{t("preflightMore", { count: preflight.length - 6 })}</p>
                         )}
                         {unsafeFixable.length > 0 && (
                           <Button size="sm" variant="secondary" onClick={moveTextInward}>
-                            Move text inward
+                            {t("moveTextInward")}
                           </Button>
                         )}
                         <p className="text-xs">
-                          You can order anyway — these are judgment calls, not errors.
+                          {t("preflightAdvisory")}
                         </p>
                       </div>
                       </Collapse>
@@ -1995,8 +2053,8 @@ export function OrderCheckout({
                 <SectionHeading
                   id="order-delivery-heading"
                   n={2}
-                  title="Delivery"
-                  hint="Where to send it, and how fast."
+                  title={t("steps.delivery")}
+                  hint={t("section.deliveryHint")}
                   done={deliveryDone}
                   summary={deliverySummary}
                 />
@@ -2004,13 +2062,13 @@ export function OrderCheckout({
                 {/* Saved address picker — lets returning customers reuse an address. */}
                 {addressesLoading && savedAddresses.length === 0 ? (
                   <div className="flex items-center gap-2 text-xs text-ink-400">
-                    <Loader2 className="size-3.5 animate-spin" /> Loading saved addresses…
+                    <Loader2 className="size-3.5 animate-spin" /> {t("loadingAddresses")}
                   </div>
                 ) : savedAddresses.length > 0 ? (
-                  <Field label="Use a saved address">
+                  <Field label={t("savedAddress")}>
                     <Select
                       options={[
-                        { value: "", label: "New address…" },
+                        { value: "", label: t("newAddress") },
                         ...savedAddresses.map((a) => ({ value: a.id, label: addressSummary(a) })),
                       ]}
                       value={selectedAddressId}
@@ -2036,12 +2094,12 @@ export function OrderCheckout({
                   onSubmit={(e) => e.preventDefault()}
                 >
                   <Field
-                    label="Country"
+                    label={t("field.country")}
                     required
                     className="sm:col-span-2"
                     error={
                       unserviced
-                        ? `We're sorry — we don't currently ship to ${countryLabel(country)}. Choose another destination to continue.`
+                        ? t("unservicedCountry", { country: countryLabel(country) })
                         : undefined
                     }
                   >
@@ -2068,26 +2126,26 @@ export function OrderCheckout({
                       autoComplete="shipping country"
                     />
                   </Field>
-                  <Field label="Recipient name" required className="sm:col-span-2" error={missing(name, "Enter the recipient's name.")}>
+                  <Field label={t("field.name")} required className="sm:col-span-2" error={missing(name, t("missing.name"))}>
                     <Input
                       value={name}
                       onChange={(e) => editAddr(setName, e.target.value)}
-                      placeholder="Jane Doe"
+                      placeholder={t("placeholder.name")}
                       autoComplete="shipping name"
                     />
                   </Field>
-                  <Field label="Address" required className="sm:col-span-2" error={missing(line1, "Enter the street address.")}>
+                  <Field label={t("field.address")} required className="sm:col-span-2" error={missing(line1, t("missing.street"))}>
                     <Input
                       value={line1}
                       onChange={(e) => editAddr(setLine1, e.target.value)}
-                      placeholder="Street address"
+                      placeholder={t("placeholder.line1")}
                       autoComplete="shipping address-line1"
                     />
                   </Field>
                   <AnimatePresence initial={false}>
                     {(showLine2 || line2.trim()) && (
                       <Collapse key="line2" className="sm:col-span-2">
-                        <Field label="Apartment, suite, etc.">
+                        <Field label={t("field.line2")}>
                           <Input
                             value={line2}
                             onChange={(e) => editAddr(setLine2, e.target.value)}
@@ -2103,10 +2161,10 @@ export function OrderCheckout({
                       onClick={() => setShowLine2(true)}
                       className="-mt-1 justify-self-start text-xs font-medium text-ink-500 underline decoration-ink-300 underline-offset-2 transition hover:text-ink-700 sm:col-span-2"
                     >
-                      Add apartment, suite, etc.
+                      {t("addLine2")}
                     </button>
                   )}
-                  <Field label="City" required error={missing(city, "Enter the city.")}>
+                  <Field label={t("field.city")} required error={missing(city, t("missing.city"))}>
                     <Input
                       value={city}
                       onChange={(e) => editAddr(setCity, e.target.value)}
@@ -2115,20 +2173,20 @@ export function OrderCheckout({
                   </Field>
                   {showRegion && (
                     <Field
-                      label="State / Province"
+                      label={t("field.region")}
                       required={regionRequired}
                       error={
                         regionUnrecognised
-                          ? "Please pick this from the list."
+                          ? t("region.pickFromList")
                           : regionRequired
-                            ? missing(region, "Enter the state or province.")
+                            ? missing(region, t("missing.region"))
                             : undefined
                       }
                       hint={
                         regionOptions.length > 0
                           ? undefined
                           : regionRequired
-                            ? `The carrier won't deliver here without the official code (e.g. ${PROBE_STATE[destination] ?? "AB"}), not the full name.`
+                            ? t("region.codeHint", { example: PROBE_STATE[destination] ?? "AB" })
                             : undefined
                       }
                     >
@@ -2153,7 +2211,7 @@ export function OrderCheckout({
                       )}
                     </Field>
                   )}
-                  <Field label="Postal / ZIP" required error={missing(postal, "Enter the postal code.")}>
+                  <Field label={t("field.postal")} required error={missing(postal, t("missing.postal"))}>
                     <Input
                       value={postal}
                       onChange={(e) => editAddr(setPostal, e.target.value)}
@@ -2166,15 +2224,15 @@ export function OrderCheckout({
                       onClick={() => setShowOptionalRegion(true)}
                       className="-mt-1 justify-self-start text-xs font-medium text-ink-500 underline decoration-ink-300 underline-offset-2 transition hover:text-ink-700 sm:col-span-2"
                     >
-                      Add state / region (optional)
+                      {t("region.addOptional")}
                     </button>
                   )}
                   <Field
-                    label="Phone"
+                    label={t("field.phone")}
                     required
                     htmlFor="order-phone"
-                    tip="Only for the carrier, if there's a problem delivering it."
-                    error={(phoneShown ? phoneError : null) ?? missing(phone, "Enter a phone number.")}
+                    tip={t("phoneTip")}
+                    error={(phoneShown ? phoneError : null) ?? missing(phone, t("missing.phone"))}
                   >
                     <Input
                       id="order-phone"
@@ -2185,7 +2243,7 @@ export function OrderCheckout({
                       autoComplete="shipping tel"
                     />
                   </Field>
-                  <Field label="Email" className="sm:col-span-2" tip="We send shipping updates here.">
+                  <Field label={t("field.email")} className="sm:col-span-2" tip={t("emailTip")}>
                     <Input
                       type="email"
                       value={contactEmail}
@@ -2198,12 +2256,12 @@ export function OrderCheckout({
                       government id to buy a picture book. */}
                   {taxIdRequired && (
                     <Field
-                      label={`Recipient ${taxIdLabel}`}
+                      label={t("recipientTaxId", { label: taxIdLabel })}
                       required
                       htmlFor="order-tax-id"
                       className="sm:col-span-2"
-                      hint="Customs in this country requires the recipient's tax number before a parcel can clear."
-                      error={(taxIdShown ? taxIdError : null) ?? missing(taxId, `Enter the ${taxIdLabel}.`)}
+                      hint={t("taxIdHint")}
+                      error={(taxIdShown ? taxIdError : null) ?? missing(taxId, t("missing.taxId", { label: taxIdLabel }))}
                     >
                       <Input
                         id="order-tax-id"
@@ -2244,8 +2302,8 @@ export function OrderCheckout({
                       >
                         <MapPin className="size-3.5 shrink-0 text-brand-600" />
                         {quoteIsCurrent
-                          ? "Using the carrier's corrected address."
-                          : "Using the carrier's corrected address — checking it…"}
+                          ? t("correctedAddress")
+                          : t("correctedAddressChecking")}
                       </p>
                     </Collapse>
                   )}
@@ -2259,27 +2317,27 @@ export function OrderCheckout({
                     onChange={(e) => setSaveForNextTime(e.target.checked)}
                     className="size-4 rounded border-ink-300 text-brand-600 focus:ring-brand-400"
                   />
-                  Save for next time
+                  {t("saveAddress")}
                 </label>
 
                 {/* Delivery speed. Cards rather than a dropdown because the choice
                     is between a time and a price, and neither fits in an option
                     label — a customer picking blind between five names is how "why
                     is this taking three weeks" happens. */}
-                <Field label="Delivery speed" required>
+                <Field label={tShip("speed.label")} required>
                   {shippingChoices.length === 0 ? (
                     <p className="text-xs text-ink-400">
                       {!marketsLoaded
-                        ? "Loading available destinations…"
+                        ? t("block.loadingDestinations")
                         : countryOptions.length === 0
-                          ? "Print ordering is not available in any destination right now."
+                          ? tShip("speed.noDestinations")
                           : unserviced || !country
-                            ? "Choose a destination to see delivery options."
-                            : "No delivery options are currently available for this destination."}
+                            ? tShip("speed.chooseDestination")
+                            : tShip("speed.noneAvailable")}
                     </p>
                   ) : (
                     <LayoutGroup id="shipping-speed">
-                      <div className="space-y-2" role="radiogroup" aria-label="Delivery speed">
+                      <div className="space-y-2" role="radiogroup" aria-label={tShip("speed.label")}>
                         {shippingChoices.map((option) => {
                           const selected = shipping === option.value;
                           // The rows are the published rate table, measured ahead
@@ -2343,28 +2401,28 @@ export function OrderCheckout({
                                 <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                                   <span className="font-medium text-ink-800">{option.label}</span>
                                   {option.value === cheapestSpeed && cheapestSpeed !== fastestSpeed && (
-                                    <SpeedBadge tone="green">Cheapest</SpeedBadge>
+                                    <SpeedBadge tone="green">{tShip("speed.cheapest")}</SpeedBadge>
                                   )}
                                   {option.value === fastestSpeed && cheapestSpeed !== fastestSpeed && (
-                                    <SpeedBadge tone="brand">Fastest</SpeedBadge>
+                                    <SpeedBadge tone="brand">{tShip("speed.fastest")}</SpeedBadge>
                                   )}
                                 </span>
                                 <span className="block text-xs text-ink-500">
-                                  {unavailable ?? option.transit ?? "Delivery time confirmed at checkout"}
+                                  {unavailable ?? option.transit ?? tShip("speed.timeAtCheckout")}
                                 </span>
                               </span>
                               <span className="relative flex shrink-0 items-center gap-2 text-sm font-semibold text-ink-800">
                                 {loading ? (
                                   <Loader2
-                                    aria-label="Checking price"
+                                    aria-label={tShip("speed.checkingPrice")}
                                     className="size-4 animate-spin text-ink-400 motion-reduce:animate-none"
                                   />
                                 ) : unavailable != null ? (
-                                  "Unavailable"
+                                  tShip("speed.unavailable")
                                 ) : price == null ? (
                                   "—"
                                 ) : price === 0 ? (
-                                  "Free"
+                                  tShip("speed.free")
                                 ) : (
                                   <AnimatedMoney value={price} currency={currency} />
                                 )}
@@ -2404,16 +2462,16 @@ export function OrderCheckout({
                         <SectionHeading
                           id="order-payment-heading"
                           n={3}
-                          title="Payment"
-                          hint="Paid securely through Stripe on this page. Your book goes to print only after payment succeeds."
-                          summary="Secure payment"
+                          title={t("steps.payment")}
+                          hint={t("section.paymentHint")}
+                          summary={t("securePayment")}
                         />
                         <LazyPaymentPanel
                           payment={payStep.payment}
                           deliveryAddress={deliveryContact}
                           legalNote={euRules ? <PersonalisedGoodsNote /> : undefined}
                           onBack={() => setPayStep(null)}
-                          backLabel="Change order"
+                          backLabel={t("changeOrder")}
                         />
                       </section>
                     </CardBody>
@@ -2437,9 +2495,9 @@ export function OrderCheckout({
                 </motion.div>
               </CoverStage>
               <div className="px-5 pt-4 text-center">
-                <p className="font-hand text-lg font-semibold leading-none text-brand-600">your order</p>
+                <p className="font-hand text-lg font-semibold leading-none text-brand-600">{t("yourOrder")}</p>
                 <p className="mt-1 truncate font-editorial text-xl font-semibold text-ink-900">
-                  {project.title || "Your storybook"}
+                  {project.title || t("untitledBook")}
                 </p>
                 <p className="mt-1 flex items-center justify-center gap-1.5 text-xs text-ink-500">
                   <span>
@@ -2447,10 +2505,14 @@ export function OrderCheckout({
                   </span>
                   <span aria-hidden>·</span>
                   <AnimatedSwap
-                    value={mixedOrder ? `${versions.length} versions` : `${pageCount} printed pages`}
+                    value={
+                      mixedOrder
+                        ? t("meta.versions", { count: versions.length })
+                        : t("meta.printedPages", { count: pageCount })
+                    }
                   />
                   <span aria-hidden>·</span>
-                  <AnimatedSwap value={`${totalCopies} ${totalCopies === 1 ? "copy" : "copies"}`} />
+                  <AnimatedSwap value={t("meta.copies", { count: totalCopies })} />
                 </p>
               </div>
 
@@ -2470,7 +2532,7 @@ export function OrderCheckout({
                               </span>
                               <span className="min-w-0 flex-1">
                                 <span className="block text-xs font-semibold uppercase tracking-wider text-ink-400">
-                                  {v.copies} {v.copies === 1 ? "copy" : "copies"}
+                                  {t("meta.copies", { count: v.copies })}
                                 </span>
                                 <span className="block truncate text-sm font-medium capitalize text-ink-800">
                                   {v.label}
@@ -2510,13 +2572,13 @@ export function OrderCheckout({
                             exit={{ opacity: 0 }}
                             className="absolute right-0 top-0 inline-flex items-center gap-1.5 rounded-full bg-white px-2.5 py-1 text-xs font-medium text-ink-600 shadow-soft ring-1 ring-ink-100"
                           >
-                            <Loader2 className="size-3 animate-spin motion-reduce:animate-none" /> Updating price…
+                            <Loader2 className="size-3 animate-spin motion-reduce:animate-none" /> {t("quoting")}
                           </motion.div>
                         )}
                       </AnimatePresence>
                     </div>
                   ) : quoting ? (
-                    <div role="status" aria-label="Updating price…" className="space-y-2.5">
+                    <div role="status" aria-label={t("quoting")} className="space-y-2.5">
                       <div className="h-4 w-full animate-pulse rounded-full bg-ink-100" />
                       <div className="h-4 w-4/5 animate-pulse rounded-full bg-ink-100" />
                       <div className="h-6 w-full animate-pulse rounded-full bg-ink-100" />
@@ -2525,12 +2587,12 @@ export function OrderCheckout({
                     <div role="alert" className="space-y-2">
                       <p className="leading-relaxed text-danger-600">{quoteError}</p>
                       <Button size="sm" variant="secondary" onClick={() => setQuoteRetry((n) => n + 1)}>
-                        Try again
+                        {t("tryAgain")}
                       </Button>
                     </div>
                   ) : (
                     <p className="leading-relaxed text-ink-500">
-                      Complete the delivery address to see the total.
+                      {t("quoteHint")}
                     </p>
                   )}
                   {/* Only once there's a total: a code is validated against the
@@ -2621,7 +2683,7 @@ export function OrderCheckout({
                       <span className="flex size-5 items-center justify-center rounded-full bg-success-500 text-white">
                         <Check className="size-3" strokeWidth={3.5} />
                       </span>
-                      Everything&apos;s ready — you can pay.
+                      {t("ready")}
                     </motion.p>
                   )}
                 </AnimatePresence>
@@ -2656,28 +2718,25 @@ export function OrderCheckout({
                 {isAdmin && (
                   <div className="rounded-2xl border border-dashed border-accent-300 bg-accent-50/70 px-3.5 py-3">
                     <div className="flex items-center justify-between gap-3">
-                      <p className="text-sm font-semibold text-accent-900">Test order</p>
+                      <p className="text-sm font-semibold text-accent-900">{t("testOrder.title")}</p>
                       <Toggle
                         checked={testOrderChosen}
                         onChange={setTestOrderChosen}
                         disabled={busy}
-                        label="Test order"
+                        label={t("testOrder.title")}
                       />
                     </div>
                     <p className="mt-1 text-xs leading-relaxed text-accent-800">
-                      Admins only. Runs the whole order, print preparation and upscaling included, but
-                      nothing is charged and nothing goes to the printer. Download the print package from
-                      Admin → Orders.
+                      {t("testOrder.note")}
                     </p>
                   </div>
                 )}
 
                 <p className="flex items-center justify-center gap-1.5 text-xs text-ink-400">
                   <ShieldCheck className="size-3.5 shrink-0" />
-                  Secure payment with Stripe
-                  <InfoHint title="Secure payment" side="top">
-                    Stripe handles the payment and shows any tax before you pay. Your book goes to
-                    print only after payment succeeds.
+                  {t("securePaymentStripe")}
+                  <InfoHint title={t("securePayment")} side="top">
+                    {t("paymentNote")}
                   </InfoHint>
                 </p>
               </CardBody>
@@ -2742,13 +2801,14 @@ interface CheckoutStep {
  * jump there — on a form this long the overview is also the navigation.
  */
 function CheckoutSteps({ steps, onJump }: { steps: CheckoutStep[]; onJump: (id: string) => void }) {
+  const t = useCheckoutT("order");
   const activeIndex = Math.max(
     0,
     steps.findIndex((step) => !step.done),
   );
   return (
     <nav
-      aria-label="Order progress"
+      aria-label={t("progress")}
       className="sticky top-0 z-20 mt-6 border-y border-paper-300/80 bg-canvas/80 backdrop-blur-xl"
     >
       <ol className="mx-auto flex w-full max-w-6xl items-center px-4 py-2.5 sm:px-6">
@@ -2888,13 +2948,33 @@ function SpeedBadge({ tone, children }: { tone: "green" | "brand"; children: str
  * and is the one part of this screen a customer will hold us to — inventing it
  * from the tier's name is how "Express" comes to mean whatever they hoped.
  */
-function transitLabel(min: number | undefined, max: number | undefined): string | null {
+function transitLabel(
+  tShip: CheckoutT<"shipping">,
+  min: number | undefined,
+  max: number | undefined,
+): string | null {
   if (min == null && max == null) return null;
   const low = min ?? max;
   const high = max ?? min;
   if (low == null || high == null) return null;
-  const range = low === high ? `${low}` : `${low}–${high}`;
-  return `${range} business day${high === 1 ? "" : "s"}`;
+  return low === high
+    ? tShip("speed.transitDays", { count: high })
+    : tShip("speed.transitRange", { min: low, max: high });
+}
+
+/** A preflight finding in the customer's language; the core's English for a code it doesn't know. */
+function preflightText(issue: ReturnType<typeof preflightInterior>[number], t: CheckoutT<"order">): string {
+  const page = issue.pageLabel;
+  switch (issue.code) {
+    case "text-crosses-gutter":
+      return t("preflight.textCrossesGutter", { page });
+    case "text-outside-safe-area":
+      return t("preflight.textOutsideSafeArea", { page });
+    case "page-has-no-artwork":
+      return t("preflight.pageHasNoArtwork", { page });
+    default:
+      return issue.message;
+  }
 }
 
 function money(amount: string, currency: string): string {
@@ -2915,6 +2995,7 @@ function QuoteLines({
   /** Print SKU → what the customer calls that version. */
   versionLabels: Map<string, string>;
 }) {
+  const t = useCheckoutT("order");
   const { lines } = quote;
   const currency = lines.currency || "USD";
   // Display only: every figure below is an integer the server already settled, and
@@ -2926,13 +3007,17 @@ function QuoteLines({
       {/* A mixed order has no one unit price: a line per version, at its own. */}
       {lines.items && lines.items.length > 1 ? (
         lines.items.map((item) => {
-          const label = versionLabels.get(item.printSku) ?? "Book";
+          const label = versionLabels.get(item.printSku) ?? t("lineBook");
           return (
             <Row
               key={item.printSku}
               label={
                 <span className="capitalize">
-                  {label} ({item.copies} × {money(String(major(item.listUnitMinor)), currency)})
+                  {t("lineVersion", {
+                    label,
+                    copies: item.copies,
+                    price: money(String(major(item.listUnitMinor)), currency),
+                  })}
                 </span>
               }
               value={<AnimatedMoney value={major(item.listItemsMinor)} currency={currency} />}
@@ -2941,7 +3026,7 @@ function QuoteLines({
         })
       ) : (
         <Row
-          label={`Books (${lines.copies} × ${money(String(major(lines.listUnitMinor)), currency)})`}
+          label={t("lineBooks", { copies: lines.copies, price: money(String(major(lines.listUnitMinor)), currency) })}
           value={<AnimatedMoney value={major(lines.listItemsMinor)} currency={currency} />}
         />
       )}
@@ -2966,13 +3051,13 @@ function QuoteLines({
       </AnimatePresence>
       {/* The sticker postage, always: the discount row above already carries any
           at-cost reduction, so books + shipping − discount (+ tax) is the total. */}
-      <Row label="Shipping" value={<AnimatedMoney value={major(lines.listShippingMinor)} currency={currency} />} />
+      <Row label={t("lineShipping")} value={<AnimatedMoney value={major(lines.listShippingMinor)} currency={currency} />} />
       {exclusive && lines.taxMinor > 0 && (
-        <Row label="Tax" value={<AnimatedMoney value={major(lines.taxMinor)} currency={currency} />} />
+        <Row label={t("lineTax")} value={<AnimatedMoney value={major(lines.taxMinor)} currency={currency} />} />
       )}
       <div className="!my-3 h-px bg-ink-100" />
       <div className="flex items-baseline justify-between gap-3">
-        <span className="font-semibold text-ink-800">{totalLabel(quote)}</span>
+        <span className="font-semibold text-ink-800">{totalLabel(quote, t)}</span>
         <PricePulse value={lines.totalMinor}>
           <AnimatedMoney
             value={major(lines.totalMinor)}
@@ -2982,19 +3067,21 @@ function QuoteLines({
         </PricePulse>
       </div>
       {!exclusive && lines.taxMinor > 0 && (
-        <p className="text-xs text-ink-400">Includes {money(String(major(lines.taxMinor)), currency)} tax.</p>
+        <p className="text-xs text-ink-400">
+          {t("taxIncluded", { amount: money(String(major(lines.taxMinor)), currency) })}
+        </p>
       )}
       {/* Said as what the buyer pays, not as a claim about how tax was treated: with no tax in the
           total, the total is all there is. */}
       {lines.taxMinor === 0 && (
-        <p className="text-xs text-ink-400">No tax is added to this order. The price you see is the price you pay.</p>
+        <p className="text-xs text-ink-400">{t("noTax")}</p>
       )}
     </div>
   );
 }
 
-function totalLabel(quote: PrintQuoteView | null): string {
-  return quote ? "Total" : "Estimated total";
+function totalLabel(quote: PrintQuoteView | null, t: CheckoutT<"order">): string {
+  return quote ? t("total") : t("lineTotal");
 }
 
 function Row({ label, value }: { label: ReactNode; value: ReactNode }) {

@@ -47,7 +47,12 @@ import {
   resolveTextAction,
   ServiceUnavailable,
 } from "./modelResolve";
-import { analyzeStory, generateAnchorDescription } from "../../books-frontend/src/core/pipeline/analysis";
+import {
+  analyzeStory,
+  finishAnalysis,
+  generateAnchorDescription,
+  readsFactsWithDraft,
+} from "../../books-frontend/src/core/pipeline/analysis";
 import {
   extractArtStyleFromImages,
   type ExtractArtStyleResult,
@@ -693,6 +698,9 @@ export function registerAiRoutes(app: Express): void {
       // A board book's editor and line edit think less: there are few lines to weigh.
       const light = isShortBook(buildStoryDraftPrompt(project.config, brief, prompts).craft.structure);
       const startedAt = Date.now();
+      // The story is read as it is written, so the book needs no second call to
+      // find who is in it. Cast drawings still need their own look first.
+      const readFacts = readsFactsWithDraft(project.config) ? { previousAnchors: project.anchors } : undefined;
       const verseBook = wantsVerse(brief);
       const draft = async (signal: AbortSignal, onProgress?: (progress: StoryDraftProgress) => void) => {
         // The run's timeline and kind, for the admin's story pipeline view (never shown to the parent).
@@ -760,6 +768,7 @@ export function registerAiRoutes(app: Express): void {
             prompts,
             signal,
             ...(follow ? { onProgress: follow } : {}),
+            ...(readFacts ? { readFacts } : {}),
             onStep: (event) => timer.step(event),
             onSummary: (summary) => {
               meta.summary = summary;
@@ -813,7 +822,14 @@ export function registerAiRoutes(app: Express): void {
           story: { ...meta, timeline: timer.timeline() },
           ...(verseBook ? { waitAction: "storyDraftVerse" } : {}),
         });
-        return value;
+        const { facts, ...words } = value;
+        if (!facts) return words;
+        // Read against the facts the author gave, exactly as the separate reading is.
+        const read = finishAnalysis(facts, { config: project.config, previousAnchors: project.anchors });
+        return {
+          ...words,
+          analysis: { summary: read.summary, anchors: read.anchors, embeddings: read.embeddings, model: model.id },
+        };
       };
       if ((req.body as { stream?: unknown }).stream === true) {
         await streamStoryDraft(res, draft);

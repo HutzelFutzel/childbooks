@@ -202,6 +202,8 @@ export interface InAppPayment {
   taxIdCollection: boolean;
   /** A subscription is confirmed with "subscribe now" wording. */
   subscription: boolean;
+  /** Where Stripe returns after a redirect method; says what was bought (`inPlaceOrder`). */
+  returnUrl?: string;
 }
 export type CheckoutStart = { url: string; inApp?: undefined } | { url?: undefined; inApp: InAppPayment };
 
@@ -214,6 +216,7 @@ function readCheckoutStart(json: CheckoutReplyJson): CheckoutStart {
         billingAddressRequired: json.billingAddressRequired === true,
         taxIdCollection: json.taxIdCollection === true,
         subscription: json.mode === "subscription",
+        ...(json.returnUrl ? { returnUrl: json.returnUrl } : {}),
       },
     };
   }
@@ -228,6 +231,7 @@ type CheckoutReplyJson = {
   billingAddressRequired?: boolean;
   taxIdCollection?: boolean;
   mode?: string;
+  returnUrl?: string;
 };
 
 /**
@@ -676,6 +680,8 @@ export interface SparkGiftSummary {
   message: string | null;
   createdAt: number;
   claimedAt: number | null;
+  /** The payment that bought it (absent from older backends). */
+  paymentId?: string | null;
 }
 
 /** The gifts the signed-in user has bought (claim codes + redeemed status). */
@@ -825,4 +831,21 @@ export function subscribeUserPayments(cb: (payments: UserPaymentRecord[]) => voi
     },
     () => cb([]),
   );
+}
+
+/**
+ * A print order paid in the app, read from its return URL: the payment and the
+ * book it is for. A card that needs no redirect then confirms in place, without
+ * reloading the studio. Null for anything else (it returns through the URL).
+ */
+export function inPlaceOrder(payment: InAppPayment): { paymentId: string; projectId: string | null } | null {
+  if (!payment.returnUrl) return null;
+  try {
+    const params = new URL(payment.returnUrl).searchParams;
+    const paymentId = params.get("payment");
+    if (params.get("checkout") !== "success" || !paymentId) return null;
+    return { paymentId, projectId: params.get("project") };
+  } catch {
+    return null;
+  }
 }

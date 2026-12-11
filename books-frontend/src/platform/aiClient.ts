@@ -179,6 +179,12 @@ export interface StoryDraftResult {
   story: string;
   /** Front-cover subtitle ideas written with the story (drafts only). */
   subtitles?: string[];
+  /**
+   * The reading of this draft, returned with its words: who is in it, and the
+   * places and things that recur. Missing from older servers, and for a cast
+   * with uploaded drawings, which is read on its own.
+   */
+  analysis?: Omit<AnalyzeResult, "title" | "subtitles">;
 }
 
 export interface StoryFitResult {

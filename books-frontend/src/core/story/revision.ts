@@ -654,3 +654,10 @@ export function applyStoryRevision(
 ): string {
   return applyStoryRevisionToCurrent(baseStory, baseStory, proposal, decisions);
 }
+
+/**
+ * How much of the reader's request a story change takes. The chat names the
+ * rest when it cuts (never drops it silently) and the server accepts exactly
+ * this much, so a request the chat sent is never refused for its length.
+ */
+export const STORY_INSTRUCTION_CHARS = 2000;

@@ -24,6 +24,7 @@ import {
 import type { TextCallParams } from "../../books-frontend/src/core/config/modelConfig";
 import {
   rewritesWholeStory,
+  STORY_INSTRUCTION_CHARS,
   storyTextHash,
   type StoryRevisionDecision,
   type StoryRevisionJob,
@@ -92,8 +93,8 @@ export function registerStoryRevisionRoutes(app: Express): void {
         clientError(res, "Write a story before asking for a revision.");
         return;
       }
-      if (!instruction || instruction.length > 1200) {
-        clientError(res, "Describe the change in 1–1,200 characters.");
+      if (!instruction || instruction.length > STORY_INSTRUCTION_CHARS) {
+        clientError(res, `Describe the change in 1–${STORY_INSTRUCTION_CHARS.toLocaleString("en-US")} characters.`);
         return;
       }
       const selection = parseSelection(story, body.selection);

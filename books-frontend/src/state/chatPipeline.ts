@@ -11,7 +11,7 @@
 import { resolveAudienceProfile } from "../core/config/audience";
 import { describeError } from "../core/errors";
 import { hardcoverCheck, pageTargetFor, type HardcoverCheck } from "../core/guide/hardcover";
-import { journeyEntry } from "../core/guide/journey";
+import { journeyEntry, pictureNotesOpen } from "../core/guide/journey";
 import {
   manuscriptHash,
   ownWordsStatus,
@@ -21,14 +21,15 @@ import {
   withManuscriptCast,
 } from "../core/guide/ownWords";
 import { authoringOf, withAuthoring } from "../core/guide/projectState";
-import { isRealStoryChange } from "../core/guide/storyChange";
+import { isRealStoryChange, subjectsMayHaveChanged } from "../core/guide/storyChange";
 import { guideCopy } from "../core/guide/copy";
 import { failureDetail } from "../core/guide/events";
 import { isOlderBasis, planBasis, planBasisMatches, stamp } from "../core/guide/planBasis";
-import { getCursor } from "../core/versioning";
+import { getCursor, updateNodeContent } from "../core/versioning";
+import { significantUnlisted, withNewSubjectsOnPages } from "../core/guide/unlistedRead";
 import { withInventedTitle, withManuscriptHeading } from "../ui/guide/bookTitle";
 import { readManuscript, withoutHeading } from "../core/story/manuscriptShape";
-import type { Project } from "../core/types";
+import type { Anchor, Project } from "../core/types";
 import { analyzeStoryRemote, guideExtractCastRemote, reportGuideEventRemote } from "../platform/aiClient";
 import { createScreenplayJob } from "../platform/jobs";
 import { useAppConfigStore } from "./appConfigStore";
@@ -142,26 +143,30 @@ export async function runAnalysis(projectId: string, options: { missing?: string
   const heading = own ? readManuscript(story).heading : null;
   await useProjectsStore.getState().patchCurrent((project) => {
     if (project.id !== projectId) return project;
-    const cast = withAnalysisCharacters(project, result.anchors);
+    const cast = withAnalysisCharacters(project, result.anchors, { keepSettledLooks: asked });
     const titled = heading ? withManuscriptHeading(cast, heading) : withInventedTitle(cast, result.title ?? "");
     if (!own || !result.subtitles?.length) return titled;
     return withAuthoring(titled, { cover: { ...authoringOf(titled).cover, subtitleIdeas: result.subtitles.slice(0, 3) } });
   });
+  sayFoundCast(story, result.anchors);
+  return true;
+}
+
+/** Tell the reader once per story who and where the reading found. */
+export function sayFoundCast(story: string, anchors: readonly Anchor[]): void {
   const mark = `cast:${manuscriptHash(story)}`;
   const chat = useChatStudio.getState();
-  if (!chat.said(mark)) {
-    const people = result.anchors.filter((anchor) => anchor.include && anchor.type === "character").map((anchor) => anchor.name);
-    const places = result.anchors.filter((anchor) => anchor.include && anchor.type === "place").map((anchor) => anchor.name);
-    const wording = useAppConfigStore.getState().guide.wording;
-    const parts = [
-      people.length > 0 ? { value: guideCopy(wording, "foundCast", { names: people }) } : null,
-      places.length > 0 ? { value: guideCopy(wording, "foundPlaces", { names: places }) } : null,
-    ].filter((part): part is { value: string } => Boolean(part));
-    if (parts.length > 0) {
-      chat.say([], { marks: [mark, "foundCast"], receipt: { parts }, unprompted: true });
-    }
+  if (chat.said(mark)) return;
+  const people = anchors.filter((anchor) => anchor.include && anchor.type === "character").map((anchor) => anchor.name);
+  const places = anchors.filter((anchor) => anchor.include && anchor.type === "place").map((anchor) => anchor.name);
+  const wording = useAppConfigStore.getState().guide.wording;
+  const parts = [
+    people.length > 0 ? { value: guideCopy(wording, "foundCast", { names: people }) } : null,
+    places.length > 0 ? { value: guideCopy(wording, "foundPlaces", { names: places }) } : null,
+  ].filter((part): part is { value: string } => Boolean(part));
+  if (parts.length > 0) {
+    chat.say([], { marks: [mark, "foundCast"], receipt: { parts }, unprompted: true });
   }
-  return true;
 }
 
 /**
@@ -184,7 +189,33 @@ export async function advanceStoryPipeline(
       await runExtraction(projectId);
       if (useChatStudio.getState().extractionError) return;
     }
-    const current = live(projectId);
+    let current = live(projectId);
+    // A small edit keeps the reading it had: the page plan reports anything new
+    // that recurs, and only that is read for.
+    if (
+      current?.analysis &&
+      needsAnalysis(current) &&
+      !useChatStudio.getState().analysisRunning &&
+      !subjectsMayHaveChanged(
+        current.analysis.readStoryText ?? current.analysis.sourceStoryText ?? "",
+        current.config.storyText,
+      )
+    ) {
+      const text = current.config.storyText;
+      await useProjectsStore.getState().patchCurrent((p) =>
+        p.id === projectId && p.analysis && p.config.storyText === text
+          ? {
+              ...p,
+              analysis: {
+                ...p.analysis,
+                sourceStoryText: text,
+                readStoryText: p.analysis.readStoryText ?? p.analysis.sourceStoryText,
+              },
+            }
+          : p,
+      );
+      current = live(projectId);
+    }
     if (
       current &&
       needsAnalysis(current) &&
@@ -239,20 +270,36 @@ export function planRunning(project: Project): boolean {
  * The plan found people, places or things recurring in the story that the book
  * has no reference for. Read the story again with them named, once per story: a
  * plan that keeps reporting the same thing must never keep the reading running.
- * The new reading changes who is in the book, which plans the pages again.
+ * Only what several of the plan's pictures show is worth that reading; a detail
+ * one picture brief carries is left to that brief. When the reading adds just
+ * places or things, they go onto the pages that show them and the plan stands;
+ * a new person plans the pages again.
  */
 async function readForUnlisted(project: Project, check: HardcoverCheck): Promise<void> {
   const doc = project.screenplay ? getCursor(project.screenplay)?.content : undefined;
-  const missing = doc?.unlisted ?? [];
+  const missing = significantUnlisted(doc);
   const story = stamp(project.config.storyText);
   if (missing.length === 0 || !planBasisMatches(project, check) || authoringOf(project).unlistedReadFor === story) return;
   const chat = useChatStudio.getState();
   // Another reading is under way: this one waits for the next look, unmarked.
   if (chat.analysisRunning) return;
-  await useProjectsStore.getState().patchCurrent((p) => (p.id === project.id ? withAuthoring(p, { unlistedReadFor: story }) : p));
+  // Marked running before anything is awaited: Draw the book must not show for
+  // the moment between the plan landing and this reading starting.
   chat.setAnalysisRunning(true);
   try {
-    await runAnalysis(project.id, { missing });
+    await useProjectsStore.getState().patchCurrent((p) => (p.id === project.id ? withAuthoring(p, { unlistedReadFor: story }) : p));
+    const before = live(project.id)?.anchors ?? [];
+    const plannedAt = project.screenplay?.cursorId;
+    if (await runAnalysis(project.id, { missing })) {
+      await useProjectsStore.getState().patchCurrent((p) => {
+        if (p.id !== project.id || !p.screenplay || p.screenplay.cursorId !== plannedAt) return p;
+        const patched = withNewSubjectsOnPages(getCursor(p.screenplay).content, before, p.anchors ?? []);
+        if (!patched) return p;
+        const next = { ...p, screenplay: updateNodeContent(p.screenplay, p.screenplay.cursorId, patched) };
+        // The plan stands with them on its pages: it is the plan for who is in the book now.
+        return withAuthoring(next, { planBasis: planBasis(next, check) });
+      });
+    }
   } catch {
     // Advisory: the plan stands as it is, and the story is not read for this again.
   } finally {
@@ -271,6 +318,9 @@ export async function ensurePlan(
 ): Promise<void> {
   const project = live(projectId);
   if (!project || !storyOpen(project) || !project.analysis || needsAnalysis(project)) return;
+  // A reading under way changes who is in the book: the run that started it plans
+  // once it lands (or puts what it found on the pages), never a call in between.
+  if (useChatStudio.getState().analysisRunning) return;
   // Not held for the shape and layout taps. A new book already has a shape and a
   // layout, and the plan is the slowest thing before Draw the book: made now, it is
   // ready by the time those are answered. A different answer changes the basis
@@ -280,13 +330,19 @@ export async function ensurePlan(
   const requested = authoringOf(project).planRequestedFor;
   if (requested && job?.id === requested && job.status === "error") {
     // The rerun failed: keep the plan on screen and stop waiting for it. The
-    // next real change asks again.
-    if (!options.retry) return;
+    // next real change asks again: only a basis that is still the one that
+    // failed waits for the reader's retry.
+    const failedCheck = hardcoverFor(project);
+    const sameBasis = !failedCheck || authoringOf(project).planBasis === planBasis(project, failedCheck);
+    if (!options.retry && sameBasis) return;
     await useProjectsStore.getState().patchCurrent((p) =>
       withAuthoring(p, { planRequestedFor: undefined }),
     );
   }
   if (planRunning(project)) return;
+  // Own words: the notes for the pictures are asked first; a plan made before
+  // them is planned again as soon as a note is given.
+  if (pictureNotesOpen(project)) return;
   const check = hardcoverFor(project);
   if (!check) return;
   await readForUnlisted(project, check);

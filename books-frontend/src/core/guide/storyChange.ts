@@ -66,3 +66,35 @@ export function isRealStoryChange(before: string, after: string): boolean {
 
 /** The pause after the last keystroke before a rerun is considered. */
 export const STORY_SETTLE_MS = 2500;
+
+/** The most of a story's paragraphs an edit may touch and still be a small one. */
+export const SMALL_EDIT_SHARE = 1 / 3;
+
+function paragraphKeys(text: string): string[] {
+  return text
+    .split(/\n\s*\n/)
+    .map((p) => p.replace(/\s+/g, " ").trim().toLowerCase())
+    .filter(Boolean);
+}
+
+/**
+ * Whether an edit can have changed who or what is in the story, so the story
+ * must be read again. A small edit — the same names and numbers, about the same
+ * paragraphs, and most of them untouched — keeps the reading it had: anything
+ * new it brings that recurs is reported by the page plan, which reads every
+ * word, and only then read for (`core/guide/unlistedRead.ts`). A rewrite, a new
+ * name, a changed age or a scene added or cut is read again.
+ */
+export function subjectsMayHaveChanged(before: string, after: string): boolean {
+  if (!before.trim() || !after.trim()) return true;
+  const namesBefore = namesIn(before);
+  const namesAfter = namesIn(after);
+  if (namesBefore.size !== namesAfter.size || [...namesBefore].some((n) => !namesAfter.has(n))) return true;
+  if (numbersIn(before) !== numbersIn(after)) return true;
+  const was = paragraphKeys(before);
+  const now = paragraphKeys(after);
+  if (Math.abs(was.length - now.length) >= 2) return true;
+  const kept = new Set(was);
+  const touched = now.filter((p) => !kept.has(p)).length + Math.max(0, was.length - now.length);
+  return touched / Math.max(1, now.length) > SMALL_EDIT_SHARE;
+}

@@ -303,6 +303,17 @@ function storyLookPatch(
 }
 
 /**
+ * Whether a reading says this person is now a different kind of body: four legs
+ * where they stood on two. A body the plate never had says nothing, and neither
+ * does a row that describes somebody else.
+ */
+function becameAnotherKind(member: StoryCastMember, anchor: { name?: string; description?: string; bodyPlan?: string }): boolean {
+  const bodyPlan = asBodyPlan(anchor.bodyPlan);
+  if (!bodyPlan || !member.bodyPlan || bodyPlan === member.bodyPlan) return false;
+  return !describesSomeoneElse(member.name, anchor.description?.trim() ?? "");
+}
+
+/**
  * Add people the story analysis found who are not already on the plates.
  *
  * Proper names come from the manuscript reader. Roles such as Mom, Dad and
@@ -314,7 +325,7 @@ function storyLookPatch(
  */
 export function withAnalysisCharacters(
   project: Project,
-  anchors: readonly {
+  anchors: ReadonlyArray<{
     name: string;
     type: string;
     ageYears?: number;
@@ -324,7 +335,8 @@ export function withAnalysisCharacters(
     bodyPlan?: string;
     /** The cast member this character is, when the reading knows. */
     castId?: string;
-  }[],
+  }>,
+  options: { keepSettledLooks?: boolean } = {},
 ): Project {
   const brief = briefOf(project.config);
   const cast = [...(brief.cast ?? [])];
@@ -374,7 +386,19 @@ export function withAnalysisCharacters(
         cast[existingIndex] = existing;
         changed = true;
       }
-      const look = storyLookPatch(existing, anchor);
+      // Someone drawn, or whose look the family settled ("let the story decide"
+      // included), keeps the look they were drawn from, whatever reading comes
+      // next: every reading words a look a little differently, and a reworded
+      // description is a portrait out of date that nobody changed. Only a story
+      // that now makes them another kind of being (the hedgehog is a fox now)
+      // changes it; a reading of the same story (the page plan asked about
+      // someone it found) never does.
+      const settled = drawn || Boolean(authoringOf(project).looksDecided?.includes(existing.id));
+      const look = !settled
+        ? storyLookPatch(existing, anchor)
+        : !options.keepSettledLooks && becameAnotherKind(existing, anchor)
+          ? storyLookPatch(existing, anchor)
+          : null;
       if (look) {
         cast[existingIndex] = { ...existing, ...look };
         changed = true;

@@ -2784,7 +2784,8 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
       {
         key: "storyAnalysis",
         label: "Analysis",
-        description: "System + user prompt for extracting only the consistency-critical anchors from the story.",
+        description:
+          "System + user prompt for extracting only the consistency-critical anchors from the story. A story the guide writes is read in the same call: its system rules (all but the title rule) and the cast and existing-subject blocks are added to the draft prompt.",
         variables: [
           V("age", "Target age-range label.", "6–8"),
           V("ageGuidance", "Age-band writing guidance overlay.", AGE_SAMPLE),
