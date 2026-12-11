@@ -762,6 +762,19 @@ function sampleFor(id: StoryDetailId, project: Project): DetailPatch {
     check(short < target && short >= rules.minWords, `"Shorter" does not shorten the ${rules.minWords}–${rules.maxWords} target.`);
     check(long > target && long <= rules.maxWords, `"Longer" does not lengthen the ${rules.minWords}–${rules.maxWords} target.`);
   }
+  // A reading mode kept from an older age, which this age group does not offer, does not shorten the story.
+  {
+    const toddler = AUDIENCE_PROFILES.find((profile) => profile.id === "3y")!;
+    check(!toddler.readingModes.includes("with-help"), "The 3y group offers reading with help: pick another mode for this check.");
+    {
+      type DraftConfig = Parameters<typeof buildStoryDraftPrompt>[0];
+      const base = { ageRangeId: "3y", contentLocale: "en-US" } as DraftConfig;
+      const brief = createDefaultStoryBrief("guided");
+      const own = buildStoryDraftPrompt(base, brief, null).craft.structure.targetWords;
+      const kept = buildStoryDraftPrompt({ ...base, readingModeId: "with-help" } as DraftConfig, brief, null).craft.structure.targetWords;
+      check(own === kept, `A reading mode the age group does not offer moved its target (${own} → ${kept}).`);
+    }
+  }
   // Young bands follow published norms: board books well under 100 words, picture books for two- to five-year-olds under 600.
   const targetOf = (id: string) => storyTargetWords(AUDIENCE_PROFILES.find((p) => p.id === id)!.structure);
   check(targetOf("0-11m") <= 60 && targetOf("12-23m") <= 100, "A board book aims for more than a board book holds.");

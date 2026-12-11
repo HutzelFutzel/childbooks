@@ -17,6 +17,7 @@ import { optionGuidance, optionsGuidance, resolveStoryCraft, type StoryCraftConf
 import { getBookLanguage } from "../config/bookLanguages";
 import { castHasDetails, castPromptLines, heroesLine, namedCast, namedHeroes } from "../story/brief";
 import { mentionedNames } from "../pipeline/storyValidate";
+import type { ReadingModeId } from "../config/readingModes";
 import { rareWordsOverBudget, type CommonWords } from "../story/wordLevel";
 import { sourceTextForPrompt } from "../story/sourceText";
 import { examplePassagesBlock, type ExamplePassage } from "../story/examplePassages";
@@ -145,7 +146,12 @@ export function buildStoryDraftPrompt(
           ? Math.max(1, Math.round(baseCraft.structure.targetWords * language.wordCountFactor))
           : undefined,
       },
-      { readingModeId: config.readingModeId, length: lengthChoiceOf(brief.details) },
+      {
+        // A mode the age group does not offer (kept from an age before) moves nothing, as in its guidance.
+        readingModeId:
+          config.readingModeId && profile.readingModes.includes(config.readingModeId as ReadingModeId) ? config.readingModeId : null,
+        length: lengthChoiceOf(brief.details),
+      },
     ),
   };
   const effectiveDeviceIds =
