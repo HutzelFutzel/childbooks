@@ -132,6 +132,7 @@ import {
   reportGuideEventRemote,
   reportGuideTurnOutcomeRemote,
   storyDraftRemote,
+  type StoryDraftResult,
 } from "../platform/aiClient";
 import type { GuideEventDetail, GuideEventKind } from "../core/guide/events";
 import { peopleNeedingStatedAge } from "../core/guide/agent/requirements";
@@ -147,7 +148,7 @@ import { forgetThumbs, rememberThumbs } from "./messageThumbs";
 import { isEagerStoryEdit } from "../core/story/revision";
 import { markExcerpt, selectionForMark, type StoryMark } from "../core/story/storyMark";
 import { takeMark } from "./storyMark";
-import { endStoryStream, ideaStoryStream, polishStoryStream, settleStoryStream, startStoryStream, stepStoryStream, summaryStoryStream, thinkStoryStream, updateStoryStream } from "./storyStream";
+import { endStoryStream, ideaStoryStream, useStoryStream, polishStoryStream, settleStoryStream, startStoryStream, stepStoryStream, summaryStoryStream, thinkStoryStream, updateStoryStream } from "./storyStream";
 import { prefetchPremise, takePrefetchedPremise } from "./premisePrefetch";
 import { bindCastLikenesses, useProjectsStore, whenProjectStored, withStoryAnalysis } from "./projectsStore";
 import {
@@ -634,6 +635,12 @@ let storyToken = 0;
 let storyAbort: AbortController | null = null;
 /** The run the reader stopped: its abort is not a failure to report. */
 let storyStopped: number | null = null;
+/**
+ * Hands the draft on screen to the run that is polishing it, when the reader
+ * keeps it: Stop during the polish means "this one is good", never "throw it
+ * away". Set only while a run is waiting for its draft.
+ */
+let storyKeep: { startedAt: number; keep: (draft: StoryDraftResult) => void } | null = null;
 
 async function draftStory(): Promise<void> {
   let project = live();
@@ -668,7 +675,11 @@ async function draftStory(): Promise<void> {
   await patchBook((p) => withAuthoring(p, { storyRun: { signature, startedAt, status: "running" } }));
   try {
     const prefetchedPremise = takePrefetchedPremise(projectId, signature);
-    const draft = await storyDraftRemote(project, brief, {
+    // The reader may keep the finished first draft while it is polished (`stopStoryDraft`).
+    const kept = new Promise<StoryDraftResult>((resolve) => {
+      storyKeep = { startedAt, keep: resolve };
+    });
+    const written = storyDraftRemote(project, brief, {
       signal: abort.signal,
       ...(prefetchedPremise ? { prefetchedPremise } : {}),
       thoughtLocale: uiLanguage(),
@@ -682,6 +693,9 @@ async function draftStory(): Promise<void> {
         else updateStoryStream(startedAt, { title: event.title, story: event.story });
       },
     });
+    // A kept draft ends the request; what it then says is nobody's business.
+    written.catch(() => undefined);
+    const draft = await Promise.race([written, kept]);
     if (token !== storyToken) return;
     const current = live();
     if (!current || current.id !== project.id || authoringOf(current).storyRun?.startedAt !== startedAt) return;
@@ -774,6 +788,7 @@ async function draftStory(): Promise<void> {
     useChatStudio.getState().say([{ key: "storyFailed", priority: "blocking" }], { unprompted: true });
   } finally {
     if (storyAbort === abort) storyAbort = null;
+    if (storyKeep?.startedAt === startedAt) storyKeep = null;
     if (!revealing) endStoryStream(startedAt);
   }
 }
@@ -803,6 +818,20 @@ async function stopStoryDraft(): Promise<void> {
   const project = live();
   const run = project ? authoringOf(project).storyRun : undefined;
   if (!project || run?.status !== "running" || run.translating) return;
+  // The whole draft is on screen and only being polished: keep it as it is.
+  const stream = useStoryStream.getState();
+  if (
+    storyKeep?.startedAt === run.startedAt &&
+    stream.startedAt === run.startedAt &&
+    stream.polishing &&
+    stream.previous.trim()
+  ) {
+    const { keep } = storyKeep;
+    storyKeep = null;
+    keep({ title: stream.title, story: stream.previous.trim() });
+    storyAbort?.abort();
+    return;
+  }
   storyStopped = run.startedAt;
   storyToken += 1;
   // A change asked for during this draft has nothing left to be made on.

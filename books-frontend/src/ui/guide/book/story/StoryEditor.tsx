@@ -313,7 +313,13 @@ export function StoryEditor({
   }, [narrow]);
 
   const status_: StatusState = busy
-    ? { kind: "writing", translating, polishing, ...(writing && onStop ? { onStop } : {}) }
+    ? {
+        kind: "writing",
+        translating,
+        polishing,
+        ...(polishing && stream?.previous.trim() ? { keeps: true } : {}),
+        ...(writing && onStop ? { onStop } : {}),
+      }
     : revising
       ? { kind: "revising" }
       : reviewing
