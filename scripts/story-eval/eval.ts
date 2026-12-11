@@ -19,6 +19,8 @@
  *   yarn eval:story --line-edit-model <id>    an exact line-edit model (default: the storyLineEdit binding's)
  *   yarn eval:story --no-examples             write without example passages
  *   yarn eval:story --no-premise              write without pitching a premise first
+ *   yarn eval:story --no-critique             skip the editor's critique (and its revision)
+ *   yarn eval:story --critique-model <id>     an exact critique model (default: the storyCritique binding's)
  *   yarn eval:story --premise-model <id>      an exact premise model (default: the storyPremise binding's)
  *   yarn eval:story --voice <id>              one storyteller voice for every brief (default: the parent's or a random one)
  *   yarn eval:story --review-model <id>       an exact review model (default: the storyReview binding's)
@@ -45,6 +47,7 @@ import { setProviderHttp } from "../../books-frontend/src/core/providers/httpCon
 import { applyTextParams } from "../../books-frontend/src/core/providers/textParams";
 import { getTextProvider } from "../../books-frontend/src/core/providers";
 import { generateStoryDraft } from "../../books-frontend/src/core/pipeline/storyDraft";
+import type { StoryCritique } from "../../books-frontend/src/core/pipeline/storyCritique";
 import { buildStoryDraftPrompt } from "../../books-frontend/src/core/prompts/story";
 import { resolveAudienceProfile } from "../../books-frontend/src/core/config/audience";
 import { getBookLanguage } from "../../books-frontend/src/core/config/bookLanguages";
@@ -91,6 +94,14 @@ const REVIEW = !flag("no-review");
 const LINE_EDIT = !flag("no-line-edit");
 const EXAMPLES = !flag("no-examples");
 const PREMISE = !flag("no-premise");
+const CRITIQUE = !flag("no-critique");
+const critiqueBinding = modelConfig.textBindings.storyCritique;
+const CRITIQUE_MODEL =
+  option("critique-model") ??
+  (WRITER_PROVIDER === critiqueBinding.provider && critiqueBinding.model
+    ? critiqueBinding.model
+    : modelConfig.slots.text[WRITER_PROVIDER][critiqueBinding.speed]);
+const CRITIQUE_PARAMS: TextCallParams = { ...(DEFAULT_TEXT_PARAMS.storyCritique ?? {}) };
 const premiseBinding = modelConfig.textBindings.storyPremise;
 const PREMISE_MODEL =
   option("premise-model") ??
@@ -180,6 +191,8 @@ interface StoryResult {
   review?: { problems: string[]; applied: number; skipped?: string };
   /** The line edit: proposed, kept (before → after) and why the rest were dropped. */
   lineEdit?: { proposed: number; kept: { before: string; after: string; reason: string }[]; dropped: string[] };
+  /** What the editor scored and said, and whether its revision was kept. */
+  critique?: { scores: Record<string, number>; notes: string[]; verdict: string; outcome: string };
   /** The premise the story was built on, and the titles of the ones pitched. */
   premise?: { title: string; hook: string; angle?: string; pitched: string[] } | null;
   /** The storyteller's voice the story was written in. */
@@ -227,6 +240,8 @@ async function writeOnce(fixture: StoryFixture, run: number): Promise<StoryResul
   let lineEdit: StoryResult["lineEdit"];
   const premiseCtx: CallContext = { provider: WRITER_PROVIDER, params: PREMISE_PARAMS, calls: 0 };
   let premise: StoryResult["premise"] = null;
+  const critiqueCtx: CallContext = { provider: WRITER_PROVIDER, params: CRITIQUE_PARAMS, calls: 0 };
+  let critique: StoryResult["critique"];
   let voice: string | null = null;
   let examples: string[] = [];
   const brief = VOICE ? { ...fixture.brief, details: { ...(fixture.brief.details ?? {}), storyteller: { ids: [VOICE] } } } : fixture.brief;
@@ -278,6 +293,24 @@ async function writeOnce(fixture: StoryFixture, run: number): Promise<StoryResul
               },
             }
           : {}),
+        ...(CRITIQUE
+          ? {
+              critique: {
+                provider: WRITER_PROVIDER,
+                model: CRITIQUE_MODEL,
+                creds: { apiKey: apiKey(WRITER_PROVIDER) },
+                run: <T,>(fn: () => Promise<T>) => callParams.run(critiqueCtx, fn),
+              },
+              onCritique: (result: StoryCritique, outcome: string) => {
+                critique = {
+                  scores: result.scores,
+                  notes: result.notes.map((n) => `${n.problem} → ${n.fix}`),
+                  verdict: result.verdict,
+                  outcome,
+                };
+              },
+            }
+          : {}),
         examples: EXAMPLES,
         onVoice: (id: string | null) => {
           voice = id;
@@ -287,7 +320,7 @@ async function writeOnce(fixture: StoryFixture, run: number): Promise<StoryResul
         },
         onProgress: (progress) => {
           if (progress.phase === "polishing") {
-            if (progress.reason !== "review" && progress.reason !== "lineEdit") {
+            if (!["review", "lineEdit", "critique", "revision"].includes(progress.reason)) {
               repaired = true;
               repairReason = progress.reason;
             }
@@ -306,9 +339,10 @@ async function writeOnce(fixture: StoryFixture, run: number): Promise<StoryResul
       ...(review ? { review } : {}),
       ...(lineEdit ? { lineEdit } : {}),
       premise,
+      ...(critique ? { critique } : {}),
       voice,
       examples,
-      calls: ctx.calls + reviewCtx.calls + lineEditCtx.calls + premiseCtx.calls,
+      calls: ctx.calls + reviewCtx.calls + lineEditCtx.calls + premiseCtx.calls + critiqueCtx.calls,
       title: draft.title,
       subtitles: draft.subtitles,
       story: draft.story,
@@ -322,7 +356,7 @@ async function writeOnce(fixture: StoryFixture, run: number): Promise<StoryResul
       ok: false,
       error: details ? `${message}: ${String(details).slice(0, 600)}` : message,
       seconds: (Date.now() - startedAt) / 1000,
-      calls: ctx.calls + reviewCtx.calls + lineEditCtx.calls + premiseCtx.calls,
+      calls: ctx.calls + reviewCtx.calls + lineEditCtx.calls + premiseCtx.calls + critiqueCtx.calls,
     };
   }
 }
@@ -414,6 +448,9 @@ interface Rates {
   ruleMisses: number | null;
   reviewFound: number | null;
   reviewApplied: number | null;
+  critiquePatched: number | null;
+  critiqueRevised: number | null;
+  critiqueDropped: number | null;
   lineEditsKept: number | null;
   lineEditsDropped: number | null;
   exampleEcho: number | null;
@@ -471,6 +508,9 @@ function summarise(results: StoryResult[], varieties: VarietyVerdict[], phraseCo
     ruleMisses: mean(m.map((x) => x.ruleMisses?.length ?? 0)),
     reviewFound: mean(ok.flatMap((r) => (r.review ? [r.review.problems.length] : []))),
     reviewApplied: mean(ok.flatMap((r) => (r.review ? [r.review.applied] : []))),
+    critiquePatched: mean(ok.flatMap((r) => (r.critique ? [r.critique.outcome === "patched" ? 1 : 0] : []))),
+    critiqueRevised: mean(ok.flatMap((r) => (r.critique ? [r.critique.outcome === "revised" ? 1 : 0] : []))),
+    critiqueDropped: mean(ok.flatMap((r) => (r.critique ? [["revisionDropped", "revisionFailed", "patchDropped"].includes(r.critique.outcome) ? 1 : 0] : []))),
     lineEditsKept: mean(ok.flatMap((r) => (r.lineEdit ? [r.lineEdit.kept.length] : []))),
     lineEditsDropped: mean(ok.flatMap((r) => (r.lineEdit ? [r.lineEdit.dropped.length] : []))),
     exampleEcho: mean(ok.flatMap((r) => {
@@ -506,6 +546,9 @@ const ROWS: { key: keyof Rates; label: string; higher: boolean; kind: Kind }[] =
   { key: "ruleMisses", label: "Parent's rule words still present (per story)", higher: false, kind: "num" },
   { key: "reviewFound", label: "Problems the review found (per story)", higher: false, kind: "num" },
   { key: "reviewApplied", label: "Review fixes applied (per story)", higher: false, kind: "num" },
+  { key: "critiquePatched", label: "Drafts the editor fixed in a few lines (kept)", higher: true, kind: "pct" },
+  { key: "critiqueRevised", label: "Drafts the editor had rewritten (kept)", higher: false, kind: "pct" },
+  { key: "critiqueDropped", label: "Editor's fixes or rewrites dropped by the checks", higher: false, kind: "pct" },
   { key: "lineEditsKept", label: "Line edits kept (per story)", higher: true, kind: "num" },
   { key: "lineEditsDropped", label: "Line edits dropped by the checks (per story)", higher: false, kind: "num" },
   { key: "exampleEcho", label: "Example-passage phrases copied into the story", higher: false, kind: "pct" },
@@ -588,6 +631,7 @@ function report(
         out.push(`Failed: ${r.error}`);
         continue;
       }
+      if (r.critique) out.push(`Editor: ${r.critique.verdict}, ${r.critique.outcome} (${Object.entries(r.critique.scores).map(([k, v]) => `${k} ${v}`).join(", ")})${r.critique.notes.length ? `\n${r.critique.notes.map((n) => `- ${n}`).join("\n")}` : ""}`);
       if (r.premise) out.push(`Idea: **${r.premise.title}** — ${r.premise.hook}${r.premise.angle ? ` (angle: ${r.premise.angle})` : ""}. Pitched: ${r.premise.pitched.join(" · ")}`);
       const m = r.metrics!;
       const flags = [

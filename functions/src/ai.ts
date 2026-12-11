@@ -570,7 +570,7 @@ async function streamStoryDraft(
   }
 }
 
-type StoryStepAction = "storyPremise" | "storyReview" | "storyLineEdit";
+type StoryStepAction = "storyPremise" | "storyCritique" | "storyReview" | "storyLineEdit";
 
 /**
  * The model for an optional step around a fresh draft (the review, the line
@@ -632,12 +632,13 @@ export function registerAiRoutes(app: Express): void {
         });
         return;
       }
-      const [model, prompts, review, lineEdit, premise] = await Promise.all([
+      const [model, prompts, review, lineEdit, premise, critique] = await Promise.all([
         resolveText("storyDraft"),
         loadPromptContext(),
         optionalStoryStepModel("storyReview"),
         optionalStoryStepModel("storyLineEdit"),
         optionalStoryStepModel("storyPremise"),
+        optionalStoryStepModel("storyCritique"),
       ]);
       const brief = normalizeStoryBriefForCraft(
         parsedBrief,
@@ -657,6 +658,16 @@ export function registerAiRoutes(app: Express): void {
             ...(review ? { review: storyStep("storyReview", review) } : {}),
             ...(lineEdit ? { lineEdit: storyStep("storyLineEdit", lineEdit) } : {}),
             ...(premise ? { premise: storyStep("storyPremise", premise) } : {}),
+            ...(critique
+              ? {
+                  critique: {
+                    ...storyStep("storyCritique", critique)!,
+                    // The revision is written by the story's own writer, with its
+                    // parameters, but booked as the critique's work, not the parent's.
+                    runRevision: <T,>(fn: () => Promise<T>) => withStep("storyCritique", fn),
+                  },
+                }
+              : {}),
           }),
           model.params,
         );

@@ -7,6 +7,8 @@ export const NON_BILLABLE_GENERATION_STEPS = new Set([
   "storyLineEdit",
   // The premise pitched inside a draft (`pipeline/storyPremises.ts`): part of writing it, not a second action.
   "storyPremise",
+  // The editor's critique of a fresh draft and the revision it asks for (`pipeline/storyCritique.ts`): our quality work.
+  "storyCritique",
   "gridCheck",
   "imageRepair",
   "dedupe",

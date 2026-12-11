@@ -48,6 +48,8 @@ export interface StoryReviewResult {
   applied: number;
   /** Why the fixes were not applied, when they were not. */
   skipped?: "tooMuch" | "noMatch";
+  /** The fixes that landed, so they can be laid onto a story other steps changed too. */
+  changes?: { before: string; after: string; reason: string }[];
 }
 
 export interface ReviewStoryDraftInput {
@@ -89,5 +91,10 @@ export async function reviewStoryDraft(input: ReviewStoryDraftInput): Promise<St
 
   const decisions = Object.fromEntries(assessed.changes.map((change) => [change.id, "accepted" as const]));
   const fixed = applyStoryRevision(story, { summary: assessed.summary, changes: assessed.changes }, decisions);
-  return { story: fixed.trim(), problems, applied: assessed.changes.length };
+  return {
+    story: fixed.trim(),
+    problems,
+    applied: assessed.changes.length,
+    changes: assessed.changes.map((change) => ({ before: change.before, after: change.after, reason: change.reason ?? "Review fix" })),
+  };
 }

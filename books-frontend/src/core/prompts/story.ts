@@ -6,6 +6,7 @@
  * rules when validating an incoming request, and so the admin preview and the
  * real call can never drift apart.
  */
+import { editCraftBlock } from "../story/editCrafts";
 import { storyTargetWords } from "../story/storyLength";
 import type { StoryBrief, BookConfig, StoryPremise } from "../types";
 import type { PremiseAngle } from "../story/premiseAngles";
@@ -126,7 +127,11 @@ export function buildStoryDraftPrompt(
   ctx?: PromptContext | null,
   repairInstruction?: string,
   /** Per-draft picks the builder cannot make itself (it stays deterministic). */
-  extras?: { examples?: readonly ExamplePassage[] },
+  extras?: {
+    examples?: readonly ExamplePassage[];
+    /** The editor's critique asked for the draft once more: the first draft and the notes. */
+    revision?: { previousDraft: string; editorNotes: string };
+  },
 ): StoryPromptParts {
   const baseCraft = resolveStoryCraftFor(config.ageRangeId, ctx);
   const profile = resolveAudienceProfile(config.ageRangeId, ctx);
@@ -188,6 +193,8 @@ export function buildStoryDraftPrompt(
       stockPhrases,
       examples,
       premise,
+      previousDraft: extras?.revision?.previousDraft ?? "",
+      editorNotes: extras?.revision?.editorNotes ?? "",
     },
     flags: {
       hasTheme: Boolean(themeGuidance),
@@ -206,6 +213,7 @@ export function buildStoryDraftPrompt(
       hasVerse: wantsVerse(brief),
       hasExamples: Boolean(examples),
       hasPremise: Boolean(premise),
+      isRevision: Boolean(extras?.revision),
     },
   });
 
@@ -345,6 +353,7 @@ export function buildStoryRevisionPrompt(
     ? optionsGuidance(craft.devices, effectiveDeviceIds, brief.customDevice)
     : "";
 
+  const skillCraft = editCraftBlock(instruction);
   const { system, user } = renderTextPrompt(resolvePromptsConfig(ctx), "storyEdit/revise", {
     vars: {
       age: ageBandLabel(config.ageRangeId),
@@ -355,11 +364,13 @@ export function buildStoryRevisionPrompt(
       selectedPassage: selection?.text ?? "",
       currentStory: story,
       houseRules: houseRulesFor(brief),
+      skillCraft,
     },
     flags: {
       hasDevice: Boolean(deviceGuidance),
       hasSelection: Boolean(selection),
       hasRules: Boolean(houseRulesFor(brief)),
+      hasSkillCraft: Boolean(skillCraft),
     },
   });
 
@@ -379,6 +390,7 @@ export function buildStoryRewritePrompt(
   const effectiveDeviceIds = brief?.deviceIds && brief.deviceIds.length > 0 ? brief.deviceIds : brief?.deviceId ?? undefined;
   const deviceGuidance = brief ? optionsGuidance(craft.devices, effectiveDeviceIds, brief.customDevice) : "";
   const houseRules = houseRulesFor(brief);
+  const skillCraft = editCraftBlock(instruction);
   return renderTextPrompt(resolvePromptsConfig(ctx), "storyEdit/rewrite", {
     vars: {
       age: ageBandLabel(config.ageRangeId),
@@ -388,8 +400,9 @@ export function buildStoryRewritePrompt(
       houseRules,
       instruction: instruction.trim(),
       currentStory: story,
+      skillCraft,
     },
-    flags: { hasDevice: Boolean(deviceGuidance), hasRules: Boolean(houseRules) },
+    flags: { hasDevice: Boolean(deviceGuidance), hasRules: Boolean(houseRules), hasSkillCraft: Boolean(skillCraft) },
   });
 }
 
@@ -421,6 +434,41 @@ export function buildStoryReviewPrompt(
       story,
     },
     flags: { hasRubric: rubric.ids.length > 0, hasRules: Boolean(houseRules), hasDetails: true },
+  });
+}
+
+/** Most notes one critique gives: the few that matter most. */
+export const CRITIQUE_MAX_NOTES = 4;
+
+/**
+ * The editor's critique of a freshly written draft: the age band's evaluation
+ * overlay and rubric, and everything the writer was asked for, premise included.
+ */
+export function buildStoryCritiquePrompt(
+  config: Pick<BookConfig, "ageRangeId" | "readingModeId" | "contentLocale">,
+  brief: StoryBrief,
+  story: string,
+  ctx?: PromptContext | null,
+): { system: string; user: string } {
+  const draft = buildStoryDraftPrompt(config, brief, ctx);
+  const overlays = resolveAudienceOverlays(config.ageRangeId, config.readingModeId, ctx);
+  const rubric = evaluationRubric(draft.profile);
+  const houseRules = houseRulesFor(brief);
+  return renderTextPrompt(resolvePromptsConfig(ctx), "storyCritique/draft", {
+    vars: {
+      age: draft.profile.label,
+      ageGuidance: overlays.evaluation || overlays.story,
+      dimensionRubric: rubric.instruction,
+      languageName: getBookLanguage(config.contentLocale).englishName,
+      safetyList: draft.craft.safety.avoid.join("; "),
+      minWords: String(draft.craft.structure.minWords),
+      maxWords: String(draft.craft.structure.maxWords),
+      maxNotes: String(CRITIQUE_MAX_NOTES),
+      houseRules,
+      briefDetails: draft.user,
+      story,
+    },
+    flags: { hasRubric: rubric.ids.length > 0, hasRules: Boolean(houseRules) },
   });
 }
 

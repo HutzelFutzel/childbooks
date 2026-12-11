@@ -58,7 +58,9 @@ export function startStoryStream(projectId: string, startedAt: number): void {
 export function polishStoryStream(startedAt: number, reason: PolishReason): void {
   const stream = useStoryStream.getState();
   if (stream.startedAt !== startedAt) return;
-  useStoryStream.setState({ polishing: true, reason, previous: stream.story, story: "", pass: stream.pass + 1 });
+  // Two steps in a row (the editor reads, then the lines are polished) write
+  // nothing in between: the draft on screen stays the one last written.
+  useStoryStream.setState({ polishing: true, reason, previous: stream.story || stream.previous, story: "", pass: stream.pass + 1 });
 }
 
 /** The idea the draft is built on, shown while it is written. */

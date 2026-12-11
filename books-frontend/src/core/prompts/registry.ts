@@ -118,6 +118,11 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
         "\nA previous attempt was rejected: {{repairInstruction}} Write the story again, fixing exactly that while keeping the same characters and the same kind of story.",
         "isRepair",
       ),
+      blk(
+        "revision",
+        "\nYOUR FIRST DRAFT, as the editor read it:\n---\n{{previousDraft}}\n---\nTHE EDITOR'S NOTES, most important first:\n{{editorNotes}}\nWrite the complete story again. Act on every note. Keep everything in the first draft that works: its best lines, its names, its voice, its refrain. Keep every rule above and the length range. The new draft must be a better book as a whole, not only a different one.",
+        "isRevision",
+      ),
     ],
   },
 
@@ -186,6 +191,11 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
         "repair",
         "\nA previous attempt was rejected: {{repairInstruction}} Write the story again, fixing exactly that while keeping the same people, occasion and place.",
         "isRepair",
+      ),
+      blk(
+        "revision",
+        "\nYOUR FIRST DRAFT, as the editor read it:\n---\n{{previousDraft}}\n---\nTHE EDITOR'S NOTES, most important first:\n{{editorNotes}}\nWrite the complete story again. Act on every note. Keep everything in the first draft that works: its best lines, its names, its voice, its refrain. Keep every rule above and the length range. The new draft must be a better book as a whole, not only a different one.",
+        "isRevision",
       ),
     ],
   },
@@ -269,6 +279,7 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
       ),
       blk("houseRules", RULES_BLOCK_TEXT + " Every new or changed line keeps them.", "hasRules"),
       blk("craft", CRAFT_TEXT + " Apply this to the lines you write; never use it as a reason to touch lines the request does not cover."),
+      blk("skillCraft", "HOW A MASTER MAKES THIS KIND OF CHANGE (apply it to every line the request covers):\n{{skillCraft}}", "hasSkillCraft"),
     ],
     user: [
       blk("instruction", "AUTHOR'S REQUEST:\n{{instruction}}"),
@@ -306,6 +317,7 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
         "output",
         "Return the complete revised manuscript in `story` (never a summary, never only the changed parts), and one short sentence in `summary` saying what changed, in the language of the author's request.",
       ),
+      blk("skillCraft", "HOW A MASTER MAKES THIS KIND OF CHANGE (apply it to every line the request covers):\n{{skillCraft}}", "hasSkillCraft"),
     ],
     user: [
       blk("age", "Target age range: {{age}}."),
@@ -341,6 +353,42 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
     user: [
       blk("age", "Target age range: {{age}}."),
       blk("wishes", "\nWHAT THE PARENT ASKED FOR:\n{{briefDetails}}", "hasDetails"),
+      blk("story", "\nMANUSCRIPT:\n---\n{{story}}\n---"),
+    ],
+  },
+
+  // core/pipeline/storyCritique.ts → critiqueStoryDraft (a freshly written draft, before the polish)
+  "storyCritique/draft": {
+    system: [
+      blk(
+        "role",
+        "You are the editor-in-chief of a picture-book list whose books are read aloud a thousand times. You read a fresh manuscript the way a great editor does: for the story, not the commas. You decide whether it is ready, and if it is not, you name the few changes that would turn it into a book a child asks for again.",
+      ),
+      blk("language", "The manuscript is in {{languageName}}. Write your notes in English; quote the manuscript in its own language."),
+      blk("ageGuidance", "WHAT THIS AGE NEEDS:\n{{ageGuidance}}"),
+      blk("rubric", "HOW BOOKS FOR THIS AGE READ:\n{{dimensionRubric}}", "hasRubric"),
+      blk(
+        "scores",
+        "Score each from 1 to 5, honestly; a 5 is rare. `idea`: a fresh, specific story, not the first idea anyone would have; when a premise is given, the draft keeps its idea, the hero's want, the turn and the last page. `turn`: a real turning point the story builds to. `agency`: the hero makes the turn happen; no luck, no grown-up stepping in to fix it. `ending`: the last page lands (a callback, a reversal or a quiet image), and no lesson is spoken aloud. `pageTurns`: each beat gives a reason to turn the page; the middle builds and nothing sags. `ageFit`: the story, its fears and its ideas suit this age.",
+      ),
+      blk(
+        "notes",
+        "Then give at most {{maxNotes}} notes, most important first, only for what would make the biggest difference to the book. Each note names the `problem` in one sentence, says `where` it is (a few words copied from the manuscript, or \"whole story\"), and gives the `fix` concretely enough that the writer can act on it without guessing. Never ask for anything that breaks the parent's wishes, the house rules, the age group's rules ({{safetyList}}) or the length of {{minWords}} to {{maxWords}} words. Leave single words and sentence polish to the line editor. Every note is about the words: never ask for something to be shown only in a picture.",
+      ),
+      blk(
+        "changes",
+        "When the verdict is \"keep\", also carry out each note you can fix in a few lines, as exact replacements in `changes`: `before` is copied character for character from the manuscript and occurs exactly once in it, `after` is the complete new text in the manuscript's voice, rhythm and tense (in verse it keeps the metre and the rhyme), and `note` says which note it carries out. Never change a name. Replacements must not overlap, and together they stay a small part of the story. Leave a note without changes when it needs more than a few lines. When the verdict is \"revise\", return no changes.",
+      ),
+      blk(
+        "verdict",
+        "`verdict` is \"revise\" only when a problem in the story itself would make the book fall flat for the child or the parent: a score of 2 or lower on idea, turn, agency or ending, or a story that misses what the parent asked for. Otherwise it is \"keep\", even when your notes would polish it.",
+      ),
+      blk("houseRules", RULES_BLOCK_TEXT, "hasRules"),
+      blk("output", "Return `scores`, `notes`, `verdict` and `changes`, and no other commentary."),
+    ],
+    user: [
+      blk("age", "Target age range: {{age}}."),
+      blk("wishes", "\nWHAT THE WRITER WAS ASKED FOR (the parent's wishes and the premise):\n{{briefDetails}}"),
       blk("story", "\nMANUSCRIPT:\n---\n{{story}}\n---"),
     ],
   },
@@ -2219,6 +2267,8 @@ const PROTAGONIST_SAMPLE =
   "The hero should be about 4–6 years old — a touch older than the reader, which is who a preschooler wants to be.";
 const HOUSE_RULES_SAMPLE =
   "THE PARENT'S HOUSE RULES for this book. Follow every one, on every page. …\n<parent_rules>\n- Mama, not Mommy\n- no moral at the end\n</parent_rules>";
+const SKILL_CRAFT_SAMPLE =
+  "Cut whole sentences and beats before you cut words from every line. First go: description the picture will show…";
 const PREMISE_SAMPLE =
   "Title idea: The Puddle Ferry\nThe idea: Mia runs a ferry service across the biggest puddle in the park, until the puddle starts to dry up.\nWants: to carry every toy across before teatime\nIn the way: the sun\nThe turn: Mia makes rain with the watering can\nLast page: the ferry, beached, carrying one snail\nA line that may return: All aboard, and mind your feet!";
 const EXAMPLES_SAMPLE =
@@ -2270,8 +2320,10 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
           V("stockPhrases", "Stock phrases in the book's language the writer must avoid.", STOCK_SAMPLE),
           V("examples", "Two example passages for this age, language and storyteller's voice (core/story/examplePassages.ts), picked per draft.", EXAMPLES_SAMPLE),
           V("premise", "The premise the book is built on: picked by the parent from the idea cards, or by the pipeline.", PREMISE_SAMPLE),
+          V("previousDraft", "The first draft, when the editor's critique asked for a revision.", "Once upon a time…"),
+          V("editorNotes", "The critique's notes, numbered, most important first.", "1. The hero never causes the turn — Let Mia's own idea fix the tower."),
         ],
-        sampleFlags: { hasTheme: true, hasSetting: false, hasDevice: true, hasSentenceLimit: true, hasRoles: true, hasDetails: true, hasSourceText: true, isRepair: false, plotRequired: true, hasStockPhrases: true, hasVerse: false, hasExamples: true, hasPremise: true },
+        sampleFlags: { hasTheme: true, hasSetting: false, hasDevice: true, hasSentenceLimit: true, hasRoles: true, hasDetails: true, hasSourceText: true, isRepair: false, plotRequired: true, hasStockPhrases: true, hasVerse: false, hasExamples: true, hasPremise: true, isRevision: false },
       },
       {
         key: "storyDraft/coWrite",
@@ -2308,6 +2360,8 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
           V("stockPhrases", "Stock phrases in the book's language the writer must avoid.", STOCK_SAMPLE),
           V("examples", "Two example passages for this age, language and storyteller's voice (core/story/examplePassages.ts), picked per draft.", EXAMPLES_SAMPLE),
           V("premise", "The premise the book is built on: picked by the parent from the idea cards, or by the pipeline.", PREMISE_SAMPLE),
+          V("previousDraft", "The first draft, when the editor's critique asked for a revision.", "Once upon a time…"),
+          V("editorNotes", "The critique's notes, numbered, most important first.", "1. The hero never causes the turn — Let Mia's own idea fix the tower."),
         ],
         sampleFlags: {
           hasTheme: true,
@@ -2325,6 +2379,7 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
           hasVerse: false,
           hasExamples: true,
           hasPremise: true,
+          isRevision: false,
         },
       },
       {
@@ -2405,8 +2460,9 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
           ),
           V("currentStory", "The immutable manuscript used as the patch base.", "Once upon a time…"),
           V("houseRules", "The parent's house rules for this book, fenced as data.", HOUSE_RULES_SAMPLE),
+          V("skillCraft", "How a master makes the kind of change asked for (core/story/editCrafts.ts), when the request matches one.", SKILL_CRAFT_SAMPLE),
         ],
-        sampleFlags: { hasDevice: true, hasSelection: false, hasRules: true },
+        sampleFlags: { hasDevice: true, hasSelection: false, hasRules: true, hasSkillCraft: true },
       },
       {
         key: "storyEdit/rewrite",
@@ -2425,8 +2481,9 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
           V("houseRules", "The parent's house rules for this book, fenced as data.", HOUSE_RULES_SAMPLE),
           V("instruction", "The author's requested change.", "Make it rhyme."),
           V("currentStory", "The manuscript to rewrite.", "Once upon a time…"),
+          V("skillCraft", "How a master makes the kind of change asked for (core/story/editCrafts.ts), when the request matches one.", SKILL_CRAFT_SAMPLE),
         ],
-        sampleFlags: { hasDevice: true, hasRules: true },
+        sampleFlags: { hasDevice: true, hasRules: true, hasSkillCraft: true },
       },
     ],
   },
@@ -2453,6 +2510,34 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
           V("story", "The freshly written draft.", "Once upon a time…"),
         ],
         sampleFlags: { hasRubric: true, hasRules: true, hasDetails: true },
+      },
+    ],
+  },
+  {
+    actionId: "storyCritique",
+    label: "Story critique (generated drafts)",
+    description:
+      "An editor reads every fresh draft for the story itself: the idea, the turn, the hero's part in it, the ending, the page turns and the age fit. Only when it finds a real flaw does the writer write the draft once more with the notes; the new draft is kept only if it breaks no rule the first one kept.",
+    kind: "text",
+    templates: [
+      {
+        key: "storyCritique/draft",
+        label: "Critique a draft",
+        description: "Scores six story dimensions 1–5, gives up to a few concrete notes, says keep or revise, and carries out the notes it can fix in a few lines.",
+        variables: [
+          V("age", "Target age-range label.", "4–5 years"),
+          V("ageGuidance", "The age band's evaluation overlay.", AGE_SAMPLE),
+          V("dimensionRubric", "The age band's rubric rows, one per line.", RUBRIC_SAMPLE),
+          V("languageName", "The book's language.", "German"),
+          V("safetyList", "The age band's never-include list.", SAFETY_SAMPLE),
+          V("minWords", "Lower bound for story length.", "450"),
+          V("maxWords", "Upper bound for story length.", "800"),
+          V("maxNotes", "Most notes one critique gives.", "4"),
+          V("houseRules", "The parent's house rules for this book, fenced as data.", HOUSE_RULES_SAMPLE),
+          V("briefDetails", "Everything the writer was asked for, the premise included.", BRIEF_DETAILS_SAMPLE),
+          V("story", "The freshly written draft.", "Once upon a time…"),
+        ],
+        sampleFlags: { hasRubric: true, hasRules: true },
       },
     ],
   },

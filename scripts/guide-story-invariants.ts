@@ -86,7 +86,9 @@ import { asPremise, pickPremise, wantsPitchedPremise, type PitchedPremise } from
 import { PREMISE_ANGLES, dealPremiseAngles, premiseAnglesFor } from "../books-frontend/src/core/story/premiseAngles";
 import { storyPremiseSchema } from "../books-frontend/src/core/story/brief";
 import { withStoryteller } from "../books-frontend/src/core/pipeline/storyDraft";
-import { buildStoryLineEditPrompt, buildStoryPremisePrompt } from "../books-frontend/src/core/prompts/story";
+import { buildStoryCritiquePrompt, buildStoryLineEditPrompt, buildStoryPremisePrompt, buildStoryRewritePrompt } from "../books-frontend/src/core/prompts/story";
+import { EDIT_CRAFTS, editCraftsFor, type EditCraftId } from "../books-frontend/src/core/story/editCrafts";
+import { applyCritiqueChanges, cleanCritique, critiqueAsksRevision, editorNotesText } from "../books-frontend/src/core/pipeline/storyCritique";
 import { parseStoryBeats, serializeStoryBeats } from "../books-frontend/src/core/story/beats";
 import { restoreModelLineBreaks } from "../books-frontend/src/core/story/lineBreaks";
 import { storyTargetWords, thinStoryFloor } from "../books-frontend/src/core/story/storyLength";
@@ -538,6 +540,39 @@ function sampleFor(id: StoryDetailId, project: Project): DetailPatch {
   check(rewritesWholeStory("make the text rhymy"), "A rhyme request was treated as a small edit.");
   check(rewritesWholeStory("Make the story a bit shorter"), "Shortening the story was treated as a small edit.");
   check(!rewritesWholeStory("Make the ending warmer"), "A warmer ending rewrote the whole story.");
+  // The chips' own labels, in both languages: the whole-story ones rewrite, the local ones patch.
+  for (const lang of [en, de] as const) {
+    const ideas = (lang as { guide: { ideas: Record<string, string> } }).guide.ideas;
+    for (const id of ["shorterStory", "simplerStory", "readAloudRhythm"]) {
+      check(rewritesWholeStory(ideas[id]!), `"${ideas[id]}" was treated as a small edit.`);
+    }
+    check(!rewritesWholeStory(ideas.warmerEnding!), `"${ideas.warmerEnding}" rewrote the whole story.`);
+    const expected: Record<string, EditCraftId> = {
+      shorterStory: "shorter",
+      simplerStory: "simpler",
+      warmerEnding: "warmerEnding",
+      readAloudRhythm: "readAloud",
+      markNicer: "nicer",
+      markShorter: "shorter",
+      markSimpler: "simpler",
+      markVivid: "vivid",
+    };
+    for (const [id, craft] of Object.entries(expected)) {
+      const found = editCraftsFor(ideas[id]!).map((c) => c.id);
+      check(found[0] === craft, `The skill "${ideas[id]}" got the craft brief ${found.join(", ") || "none"}, not ${craft}.`);
+    }
+  }
+  check(rewritesWholeStory("Mach daraus ein Gedicht, das sich reimt"), "A German rhyme request was treated as a small edit.");
+  check(!rewritesWholeStory("Mach die zweite Seite kürzer"), "A German request about one page rewrote the whole story.");
+  check(editCraftsFor("Make it shorter and simpler").length === 2, "A request for two changes got fewer than two craft briefs.");
+  check(editCraftsFor("Make it funnier and nicer").every((c) => c.id !== "nicer"), "The catch-all 'nicer' brief crowded out a specific one.");
+  check(editCraftsFor("Add the dog to page three").length === 0, "A plain content edit got a craft brief.");
+  check(EDIT_CRAFTS.every((c) => c.brief.length > 150), "A craft brief is too thin to teach anything.");
+  const craftedRewrite = buildStoryRewritePrompt(createDefaultConfig(), prose, "Make it rhyme");
+  check(craftedRewrite.system.includes("HOW A MASTER") && craftedRewrite.system.includes("metre"), "The rhyme rewrite prompt lacks its craft brief.");
+  const craftedRevise = buildStoryRevisionPrompt(createDefaultConfig(), prose, "Make the ending warmer.");
+  check(craftedRevise.system.includes("physical image"), "The warmer-ending edit prompt lacks its craft brief.");
+  check(!buildStoryRevisionPrompt(createDefaultConfig(), prose, "Add the dog to page three").system.includes("HOW A MASTER"), "A plain edit shows an empty craft brief.");
   check(!isEagerStoryEdit("make Maya 5"), "Setting an age was queued as a story edit.");
   check(isEagerStoryEdit("Add a scene at the beach"), "Adding a scene was not recognized as a story edit.");
   check(isEagerStoryEdit("Make this nicer", true), "A marked 'make this nicer' waited for the interpreter.");
@@ -932,6 +967,48 @@ function sampleFor(id: StoryDetailId, project: Project): DetailPatch {
   check(sign(base) === sign({ ...base, premise: undefined }), "A brief without a premise changed its signature.");
   notes.push(`Premises: ${PREMISE_ANGLES.length} angles, ≥3 per offered band; pick, gating, schema, prompts and signature checked`);
 }
+
+// --- The editor's critique: cleaning, when it revises, and its prompts ---
+{
+  const critiqueNotes = [{ problem: "Luck solves it.", where: "a gust of wind", fix: "Let Lina's own idea free the kite." }];
+  const low = cleanCritique({ scores: { idea: 4, turn: 4, agency: 2, ending: 4, pageTurns: 4, ageFit: 5 }, notes: critiqueNotes, verdict: "keep" });
+  check(critiqueAsksRevision(low), "A hero who does not make the turn happen did not ask for a revision.");
+  const fine = cleanCritique({ scores: { idea: 4, turn: 4, agency: 4, ending: 4, pageTurns: 3, ageFit: 4 }, notes: critiqueNotes, verdict: "keep" });
+  check(!critiqueAsksRevision(fine), "A sound story with polish notes was written again.");
+  check(critiqueAsksRevision(cleanCritique({ scores: {}, notes: critiqueNotes, verdict: "revise" })), "The editor's 'revise' was ignored.");
+  check(!critiqueAsksRevision(cleanCritique({ scores: { agency: 1 }, notes: [], verdict: "revise" })), "A revision without notes was asked for.");
+  const junk = cleanCritique({ scores: { idea: 9, turn: -2, agency: "x" as never }, notes: [{ problem: " ", fix: "x" }, ...critiqueNotes, ...critiqueNotes, ...critiqueNotes, ...critiqueNotes], verdict: "maybe" });
+  check(junk.scores.idea === 5 && junk.scores.turn === 3 && junk.scores.agency === 3 && junk.scores.ending === 3, "Critique scores were not clamped to 1–5 with 3 for nonsense.");
+  check(junk.notes.length === 4 && junk.verdict === "keep", "A critique kept an empty note, too many notes or an unknown verdict.");
+  check(cleanCritique(null).notes.length === 0, "A missing critique did not clean to an empty one.");
+  const tale = "Lina ran to the hill. The wind took her kite. A gust brought it back. Lina laughed and ran home with it under her arm, all the way down the long path.";
+  const fixes = cleanCritique({
+    scores: {},
+    notes: critiqueNotes,
+    verdict: "keep",
+    changes: [
+      { before: "A gust brought it back.", after: "Lina tied her scarf to a stick and hooked the string.", note: "1" },
+      { before: "Not in the story.", after: "Anything.", note: "1" },
+    ],
+  });
+  const applied = applyCritiqueChanges(tale, fixes);
+  check(applied.applied === 1 && applied.story.includes("hooked the string") && !applied.story.includes("gust"), "The editor's matching fix was not applied, or a stray one was.");
+  const greedy = applyCritiqueChanges(tale, cleanCritique({ scores: {}, notes: critiqueNotes, verdict: "keep", changes: [{ before: tale.slice(0, 120), after: "Something else entirely.", note: "1" }] }));
+  check(greedy.applied === 0 && greedy.story === tale, "Editor's fixes that rewrite most of the story were applied.");
+  check(cleanCritique({ scores: {}, notes: critiqueNotes, verdict: "revise", changes: fixes.changes.map((c) => ({ ...c, note: c.reason })) }).changes.length === 0, "A critique asking for a revision also patched the draft.");
+  check(editorNotesText(low).startsWith("1. Luck solves it.") && editorNotesText(low).includes("Fix: Let Lina"), "The editor's notes lose their fix.");
+
+  const base = { ...createDefaultStoryBrief("guided"), cast: [{ id: "c1", name: "Lina" }], themeId: "friendship", details: { rules: { text: "no princesses" } } };
+  const config = { ...createDefaultConfig("en-US"), ageRangeId: "4-5" };
+  const premise = { title: "The Kite Thief", hook: "A gull steals Lina's kite.", want: "her kite back", obstacle: "the gull", turn: "she trades her sandwich", ending: "the gull flies the kite" };
+  const cp = buildStoryCritiquePrompt(config, { ...base, premise } as never, "Lina had a kite.");
+  check(cp.system.length > 600 && cp.user.includes("Lina had a kite.") && cp.user.includes("The Kite Thief"), "The critique prompt misses the story or the premise.");
+  check(cp.system.includes("princesses"), "The critique prompt misses the parent's house rules.");
+  const revised = buildStoryDraftPrompt(config, base as never, null, undefined, { revision: { previousDraft: "Lina had a kite.", editorNotes: editorNotesText(low) } });
+  check(revised.user.includes("YOUR FIRST DRAFT") && revised.user.includes("Lina had a kite.") && revised.user.includes("Let Lina's own idea"), "The revision prompt misses the first draft or the notes.");
+  check(!buildStoryDraftPrompt(config, base as never, null).user.includes("YOUR FIRST DRAFT"), "A first draft shows an empty revision block.");
+}
+notes.push("Critique: scores cleaned, revision only on a real flaw with notes, prompts carry the premise, rules, draft and notes; 11 skill craft briefs matched in English and German");
 
 report.push("Story options");
 report.push(
