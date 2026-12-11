@@ -24,7 +24,7 @@ import { wordCount } from "../story/brief";
 import { restoreModelLineBreaks } from "../story/lineBreaks";
 import { readPartialFields } from "../story/partialJson";
 import { cleanSubtitleIdeas } from "../story/subtitleIdeas";
-import { analysisSchema, storyFactsInstruction, type AnalysisResult } from "./analysis";
+import { analyzeStory, type StoryReading } from "./analysis";
 import type { ProviderId } from "../config/options";
 import { REVIEW_MAX_CHANGED_SHARE, reviewStoryDraft, type StoryReviewResult } from "./storyReview";
 import { applyLineEdits, proposeLineEdits, type LineEditResult } from "./storyLineEdit";
@@ -42,19 +42,13 @@ const storyDraftSchema = z.object({
   subtitles: z.array(z.string()).optional(),
 });
 
-/**
- * The draft with the reading of it in the same answer. The facts come after
- * the words, so the story still streams from its first word.
- */
-const storyDraftWithFactsSchema = storyDraftSchema.extend({
-  summary: analysisSchema.shape.summary,
-  anchors: analysisSchema.shape.anchors,
-  embeddings: analysisSchema.shape.embeddings,
-});
-
 export type StoryDraft = z.infer<typeof storyDraftSchema> & {
-  /** The reading of this draft, as the model returned it, when it was asked for. */
-  facts?: AnalysisResult;
+  /**
+   * The reading of this draft: who is in it, the places and things that recur.
+   * Read while the draft is polished, so it costs the reader no time; absent
+   * when it was not asked for, failed, or the draft was written again after it.
+   */
+  facts?: StoryReading & { model: string };
 };
 
 export { cleanSubtitleIdeas };
@@ -84,11 +78,13 @@ export interface GenerateStoryDraftInput {
    */
   onProgress?: (progress: StoryDraftProgress) => void;
   /**
-   * Also read the story as it is written: who is in it, the places and things
-   * that recur. The book then needs no separate reading of a story it just got.
-   * `previousAnchors` are the subjects the book already has, so a rewrite keeps them.
+   * Also read the finished draft: who is in it, the places and things that
+   * recur, on the reading's own model (`step`). It runs alongside the polish,
+   * so the book needs no separate reading of a story it just got and the
+   * reader waits no longer. `previousAnchors` are the subjects the book
+   * already has, so a rewrite keeps them.
    */
-  readFacts?: { previousAnchors?: Anchor[] };
+  readFacts?: { previousAnchors?: Anchor[]; step: StoryStepModel };
   /**
    * When everything after the first draft must be done (ms since the epoch):
    * the repair, the editor's revision and the polish. A step still running then
@@ -289,13 +285,51 @@ export async function generateStoryDraft(input: GenerateStoryDraftInput): Promis
         });
   input.onExamples?.(examples);
   const drafted = await writeStoryDraft(run, examples);
-  if (!(input.critique || input.review || input.lineEdit || (input.verse && wantsVerse(metred)))) return drafted;
+  // Who is in the story is read while it is polished, on the time left.
+  const reading = readDraft(afterDraftInput(run), drafted.story);
+  // Stopped, it fails with the polish: that failure is the one reported.
+  reading.catch(() => undefined);
+  if (!(input.critique || input.review || input.lineEdit || (input.verse && wantsVerse(metred)))) {
+    return withFacts(drafted, await reading);
+  }
   const summary = emptyPolishSummary();
   // Everything after the first draft runs on the time left: what is out of time is skipped.
   const done = await polished(afterDraftInput(run), examples, drafted, summary);
   input.onSummary?.(summary);
   input.onProgress?.({ phase: "summary", summary });
-  return done;
+  const facts = await reading;
+  // Read from the draft before the polish: it holds for lines fixed in place,
+  // not for a draft the editor had written again. That one is read on its own.
+  return summary.revised ? done : withFacts(done, facts);
+}
+
+function withFacts(draft: StoryDraft, facts: StoryDraft["facts"] | null): StoryDraft {
+  return facts ? { ...draft, facts } : draft;
+}
+
+/** The reading of a finished draft, or null when none was asked for or it failed or ran out of time. */
+async function readDraft(input: GenerateStoryDraftInput, story: string): Promise<StoryDraft["facts"] | null> {
+  const ask = input.readFacts;
+  if (!ask) return null;
+  const { step } = ask;
+  try {
+    const call = () =>
+      analyzeStory({
+        story,
+        config: { ...input.config, textModel: { provider: step.provider, id: step.model } },
+        creds: step.creds,
+        model: step.model,
+        ...(input.signal ? { signal: input.signal } : {}),
+        ...(input.prompts ? { prompts: input.prompts } : {}),
+        ...(ask.previousAnchors ? { previousAnchors: ask.previousAnchors } : {}),
+      });
+    const read = await (step.run ? step.run(call) : call());
+    return { ...read, model: step.model };
+  } catch (err) {
+    if (runStopped(input)) throw err;
+    console.warn(`Story reading skipped: ${err instanceof Error ? err.message : String(err)}`);
+    return null;
+  }
 }
 
 /** The brief with a metre for a rhyming book: the one already set stands; otherwise one of the band's (a calm one for bedtime). */
@@ -509,20 +543,17 @@ async function writeAttempt(
   extra: { repairInstruction?: string; revision?: { previousDraft: string; editorNotes: string } },
   follow?: (raw: string) => void,
 ): Promise<StoryDraft> {
-  const { brief, config, creds, model, signal, prompts, readFacts } = input;
+  const { brief, config, creds, model, signal, prompts } = input;
   const provider = getTextProvider(config.textModel!.provider);
-  const factsRules = readFacts ? storyFactsInstruction(config, prompts, readFacts.previousAnchors) : "";
-  const prompt = buildStoryDraftPrompt(config, brief, prompts, extra.repairInstruction, {
+  const { system, user } = buildStoryDraftPrompt(config, brief, prompts, extra.repairInstruction, {
     examples,
     ...(extra.revision ? { revision: extra.revision } : {}),
   });
-  const system = factsRules ? `${prompt.system}\n\n${factsRules}` : prompt.system;
-  const user = prompt.user;
   const result = await withRetry(
     () =>
-      provider.generateStructured<z.infer<typeof storyDraftSchema> & Partial<AnalysisResult>>(creds, {
+      provider.generateStructured<StoryDraft>(creds, {
         model,
-        schema: (factsRules ? storyDraftWithFactsSchema : storyDraftSchema) as typeof storyDraftSchema,
+        schema: storyDraftSchema,
         schemaName: "story_draft",
         temperature: 0.8,
         messages: [
@@ -536,15 +567,10 @@ async function writeAttempt(
     { signal },
   );
   const title = result.title.trim();
-  const facts: AnalysisResult | undefined =
-    factsRules && typeof result.summary === "string" && Array.isArray(result.anchors)
-      ? { summary: result.summary, anchors: result.anchors, embeddings: result.embeddings ?? [] }
-      : undefined;
   return {
     title,
     story: restoreModelLineBreaks(result.story).trim(),
     subtitles: cleanSubtitleIdeas(result.subtitles, title),
-    ...(facts ? { facts } : {}),
   };
 }
 
