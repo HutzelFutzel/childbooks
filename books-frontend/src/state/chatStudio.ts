@@ -645,7 +645,7 @@ let storyKeep: { startedAt: number; keep: (draft: StoryDraftResult) => void } | 
 async function draftStory(): Promise<void> {
   let project = live();
   if (!project) return;
-  const brief = briefOf(project.config);
+  let brief = briefOf(project.config);
   // A pasted manuscript is the story. Drafting would replace the reader's words.
   if (journeyEntry(project) === "own" || brief.mode === "own") return;
   if (!isBriefReady(brief)) return;
@@ -653,6 +653,23 @@ async function draftStory(): Promise<void> {
   if (withLinkedAudience(project, audienceConfig()) !== project) {
     await patchBook((p) => withLinkedAudience(p, audienceConfig()));
     project = live() ?? project;
+  }
+  // A picked idea card is for one story. It goes once the parent tells the plot
+  // themselves, and when they ask for another story from the same brief: written
+  // again on the same idea, "another one" would be the same plot.
+  if (brief.premise) {
+    const sameBrief =
+      brief.generatedSignature ===
+      storyBriefSignature(brief, project.config.ageRangeId, project.config.readingModeId, project.config.contentLocale);
+    if (brief.customTheme?.trim() || (sameBrief && project.config.storyText.trim())) {
+      await patchBook((p) => {
+        const { premise: _dropped, ...rest } = briefOf(p.config);
+        void _dropped;
+        return { ...p, config: { ...p.config, storyBrief: rest } };
+      });
+      project = live() ?? project;
+      brief = briefOf(project.config);
+    }
   }
   watchSupersededDraft();
   // Writing over a story the reader has: what they had stays one Undo away, on
