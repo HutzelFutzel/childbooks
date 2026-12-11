@@ -181,6 +181,13 @@ function withTextModel(config: BookConfig, model: ModelSelection): BookConfig {
  */
 const REQUEST_BUDGET_MS = 280_000;
 
+/**
+ * How long before the request's limit a story draft stops improving itself: a
+ * draft's repair, revision and polish that are still running then are skipped,
+ * and the best draft so far is booked and sent instead of failing at the limit.
+ */
+const STORY_FINISH_MARGIN_MS = 30_000;
+
 function requestDeadline(): AbortSignal {
   return AbortSignal.timeout(REQUEST_BUDGET_MS);
 }
@@ -769,6 +776,7 @@ export function registerAiRoutes(app: Express): void {
             signal,
             ...(follow ? { onProgress: follow } : {}),
             ...(readFacts ? { readFacts } : {}),
+            finishBy: startedAt + REQUEST_BUDGET_MS - STORY_FINISH_MARGIN_MS,
             onStep: (event) => timer.step(event),
             onSummary: (summary) => {
               meta.summary = summary;

@@ -90,6 +90,16 @@ export interface GenerateStoryDraftInput {
    */
   readFacts?: { previousAnchors?: Anchor[] };
   /**
+   * When everything after the first draft must be done (ms since the epoch):
+   * the repair, the editor's revision and the polish. A step still running then
+   * is skipped and the best draft so far is returned, so a request with a time
+   * limit of its own never fails a story the reader has already watched being
+   * written. Only `signal` (the reader's Stop, or the hard limit) fails the draft.
+   */
+  finishBy?: number;
+  /** Set by the pipeline for the steps after the first draft: the run's own signal, which alone fails the draft. */
+  runSignal?: AbortSignal;
+  /**
    * Review the finished draft against the age band and the parent's wishes
    * before it is returned (`pipeline/storyReview.ts`), on its own model. `run`
    * wraps the review's calls, so the caller can apply that model's parameters
@@ -213,6 +223,28 @@ async function timed<T>(input: Pick<GenerateStoryDraftInput, "onStep" | "onProgr
   }
 }
 
+/**
+ * The signal for the steps after the first draft: the run's own, and the time
+ * left until `finishBy`. When only the time ran out, the step is skipped, not failed.
+ */
+function afterDraftSignal(input: Pick<GenerateStoryDraftInput, "signal" | "finishBy">): AbortSignal | undefined {
+  if (input.finishBy === undefined) return input.signal;
+  const left = AbortSignal.timeout(Math.max(0, input.finishBy - Date.now()));
+  return input.signal ? AbortSignal.any([input.signal, left]) : left;
+}
+
+/** The input for a step after the first draft: its signal runs out at `finishBy`; the run's own is kept. */
+function afterDraftInput(input: GenerateStoryDraftInput): GenerateStoryDraftInput {
+  if (input.runSignal || input.finishBy === undefined) return input;
+  // A run with no signal of its own is never stopped: only its steps' time can run out.
+  return { ...input, signal: afterDraftSignal(input), runSignal: input.signal ?? new AbortController().signal };
+}
+
+/** Whether the reader stopped the run (or its hard limit passed), not just a step's time. */
+function runStopped(input: Pick<GenerateStoryDraftInput, "signal" | "runSignal">): boolean {
+  return Boolean((input.runSignal ?? input.signal)?.aborted);
+}
+
 /** Why a first draft is written once more, in words a reader can be shown. */
 export type PolishReason = "names" | "rules" | "longer" | "shorter" | "sentences" | "review" | "lineEdit" | "critique" | "revision" | "verse";
 
@@ -259,7 +291,8 @@ export async function generateStoryDraft(input: GenerateStoryDraftInput): Promis
   const drafted = await writeStoryDraft(run, examples);
   if (!(input.critique || input.review || input.lineEdit || (input.verse && wantsVerse(metred)))) return drafted;
   const summary = emptyPolishSummary();
-  const done = await polished(run, examples, drafted, summary);
+  // Everything after the first draft runs on the time left: what is out of time is skipped.
+  const done = await polished(afterDraftInput(run), examples, drafted, summary);
   input.onSummary?.(summary);
   input.onProgress?.({ phase: "summary", summary });
   return done;
@@ -337,7 +370,7 @@ async function polished(
     try {
       return await timed(input, name, () => (model.run ? model.run(() => call(model)) : call(model)));
     } catch (err) {
-      if (signal?.aborted) throw err;
+      if (runStopped(input)) throw err;
       console.warn(`Story ${name} skipped: ${err instanceof Error ? err.message : String(err)}`);
       return null;
     }
@@ -433,7 +466,7 @@ async function revisedDraft(
     const call = () => writeAttempt(input, examples, { revision }, follower(onProgress));
     revised = await timed(input, "revision", () => (step.runRevision ? step.runRevision(call) : call()));
   } catch (err) {
-    if (signal?.aborted) throw err;
+    if (runStopped(input)) throw err;
     console.warn(`Story revision skipped: ${err instanceof Error ? err.message : String(err)}`);
     onCritique?.(critique, "revisionFailed");
     return null;
@@ -525,12 +558,14 @@ async function writeStoryDraft(input: GenerateStoryDraftInput, examples: readonl
   const firstIssues = inspect(first.story);
   if (!firstIssues.repairInstruction) return first;
   onProgress?.({ phase: "polishing", reason: polishReason(firstIssues, first.story, craft.structure.maxWords) });
+  // The repair runs on the time left: out of time, the first draft stands.
+  const repairInput = afterDraftInput(input);
 
   // First, fix only the lines that miss, in seconds, instead of writing it all again.
   const verse = wantsVerse(brief);
   let best = first;
   let bestIssues = firstIssues;
-  const fixed = await fixedDraft(input, first, firstIssues.repairInstruction);
+  const fixed = await fixedDraft(repairInput, first, firstIssues.repairInstruction);
   if (fixed) {
     const fixedIssues = inspect(fixed.story);
     if (issueScore(fixedIssues) < issueScore(firstIssues)) {
@@ -543,9 +578,16 @@ async function writeStoryDraft(input: GenerateStoryDraftInput, examples: readonl
   // Then one whole repair pass, and keep whichever attempt is closer to the
   // rules — a second miss is still a perfectly readable story, and a third
   // call would cost more than the difference is worth.
-  const second = await writer("repair", () =>
-    writeAttempt(input, examples, { repairInstruction: bestIssues.repairInstruction }, follower(onProgress)),
-  );
+  let second: StoryDraft;
+  try {
+    second = await writer("repair", () =>
+      writeAttempt(repairInput, examples, { repairInstruction: bestIssues.repairInstruction }, follower(onProgress)),
+    );
+  } catch (err) {
+    if (runStopped(input)) throw err;
+    console.warn(`Story repair skipped: ${err instanceof Error ? err.message : String(err)}`);
+    return best;
+  }
   const secondIssues = inspect(second.story);
   return issueScore(secondIssues) <= issueScore(bestIssues) ? second : best;
 }
@@ -570,7 +612,7 @@ async function fixedDraft(input: GenerateStoryDraftInput, draft: StoryDraft, pro
     }
     return { ...draft, story: result.story };
   } catch (err) {
-    if (signal?.aborted) throw err;
+    if (runStopped(input)) throw err;
     console.warn(`Story fix skipped: ${err instanceof Error ? err.message : String(err)}`);
     return null;
   }
