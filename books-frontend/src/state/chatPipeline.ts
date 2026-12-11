@@ -21,7 +21,7 @@ import {
   withManuscriptCast,
 } from "../core/guide/ownWords";
 import { authoringOf, withAuthoring } from "../core/guide/projectState";
-import { isRealStoryChange } from "../core/guide/storyChange";
+import { isRealStoryChange, subjectsMayHaveChanged } from "../core/guide/storyChange";
 import { guideCopy } from "../core/guide/copy";
 import { failureDetail } from "../core/guide/events";
 import { isOlderBasis, planBasis, planBasisMatches, stamp } from "../core/guide/planBasis";
@@ -189,7 +189,33 @@ export async function advanceStoryPipeline(
       await runExtraction(projectId);
       if (useChatStudio.getState().extractionError) return;
     }
-    const current = live(projectId);
+    let current = live(projectId);
+    // A small edit keeps the reading it had: the page plan reports anything new
+    // that recurs, and only that is read for.
+    if (
+      current?.analysis &&
+      needsAnalysis(current) &&
+      !useChatStudio.getState().analysisRunning &&
+      !subjectsMayHaveChanged(
+        current.analysis.readStoryText ?? current.analysis.sourceStoryText ?? "",
+        current.config.storyText,
+      )
+    ) {
+      const text = current.config.storyText;
+      await useProjectsStore.getState().patchCurrent((p) =>
+        p.id === projectId && p.analysis && p.config.storyText === text
+          ? {
+              ...p,
+              analysis: {
+                ...p.analysis,
+                sourceStoryText: text,
+                readStoryText: p.analysis.readStoryText ?? p.analysis.sourceStoryText,
+              },
+            }
+          : p,
+      );
+      current = live(projectId);
+    }
     if (
       current &&
       needsAnalysis(current) &&

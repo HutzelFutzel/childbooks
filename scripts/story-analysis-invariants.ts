@@ -16,6 +16,7 @@ import { matchAnchorNames } from "../books-frontend/src/core/pipeline/screenplay
 import { finishAnalysis, readsFactsWithDraft, storyFactsInstruction } from "../books-frontend/src/core/pipeline/analysis";
 import { generateStoryDraft } from "../books-frontend/src/core/pipeline/storyDraft";
 import { significantUnlisted, withNewSubjectsOnPages } from "../books-frontend/src/core/guide/unlistedRead";
+import { subjectsMayHaveChanged } from "../books-frontend/src/core/guide/storyChange";
 import { openaiTextProvider } from "../books-frontend/src/core/providers/openai";
 import { createDefaultStoryBrief } from "../books-frontend/src/core/story/brief";
 import { createDefaultConfig, type BookConfig, type ScreenplayDoc, type StoryBrief } from "../books-frontend/src/core/types";
@@ -553,6 +554,34 @@ assert.deepEqual(mergeAliasNames("Bluey", ["Bluey"], ["the blue toy elephant"], 
   assert.equal(withNewSubjectsOnPages(doc, [hugo, forest], [hugo, hill]), null);
   assert.equal(withNewSubjectsOnPages(doc, [hugo, forest], [hugo, { ...forest, type: "object" }]), null);
   assert.equal(withNewSubjectsOnPages(doc, [hugo, forest], [hugo, forest]), doc);
+}
+
+// --- When an edit is read again -----------------------------------------------
+{
+  const paras = [
+    "Hugo woke up early and ran to the window.",
+    "Outside, the wind was blowing hard over the fields.",
+    "He grabbed his red kite and his yellow boots.",
+    "Together with Mia he climbed Blackberry Hill.",
+    "At the top, the kite flew higher than the birds.",
+    "They walked home tired and happy as the sun went down.",
+  ];
+  const story = paras.join("\n\n");
+  const swapped = (i: number, text: string) => paras.map((p, j) => (j === i ? text : p)).join("\n\n");
+  // A reworded sentence keeps the reading.
+  assert.equal(subjectsMayHaveChanged(story, swapped(1, "Outside, a strong wind was howling across the fields.")), false);
+  assert.equal(subjectsMayHaveChanged(story, story.replace("happy", "very happy")), false);
+  // A new name, a changed number, a scene added or cut, or most of it rewritten is read again.
+  assert.equal(subjectsMayHaveChanged(story, swapped(3, "Together with Mia and Oskar he climbed Blackberry Hill.")), true);
+  assert.equal(subjectsMayHaveChanged(story, swapped(0, "Hugo woke up at 6 and ran to the window.")), true);
+  assert.equal(subjectsMayHaveChanged(story, [...paras, "A dog joined them.", "The dog barked."].join("\n\n")), true);
+  assert.equal(subjectsMayHaveChanged(story, paras.slice(0, 4).join("\n\n")), true);
+  assert.equal(
+    subjectsMayHaveChanged(story, paras.map((p, i) => (i < 3 ? `${p} It was lovely.` : p)).join("\n\n")),
+    true,
+    "Half the paragraphs touched is a rewrite.",
+  );
+  assert.equal(subjectsMayHaveChanged("", story), true);
 }
 
 console.log("Story analysis invariants passed.");
