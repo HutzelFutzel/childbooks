@@ -410,6 +410,8 @@ check(!rewriteWantsVerse(GROWN, "Make it simpler", { contentLocale: "en-US" }), 
   const edit = buildStoryLineEditPrompt(config("4-5"), guided("Ella"), story, null, { commonWords: common });
   check(edit.system.includes("WORDS TO WEIGH") && edit.system.includes("ominous, gargantuan, reluctantly"), "The flagged rare words do not reach the line editor.");
   check(!buildStoryLineEditPrompt(config("4-5"), guided("Ella"), story).system.includes("WORDS TO WEIGH"), "The line editor is told about rare words without a list.");
+}
+
 // A step still running when the draft's time is up is skipped: the reader keeps the draft
 // they watched being written. Only their Stop (or the hard limit) fails it.
 {
