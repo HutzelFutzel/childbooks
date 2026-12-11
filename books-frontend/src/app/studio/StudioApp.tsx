@@ -49,6 +49,8 @@ import { checkoutReturnStatus } from "@/platform/payments";
 import { useConsentStore } from "@/state/consentStore";
 import { SessionTracker } from "@/ui/analytics/SessionTracker";
 import { InviteFriendsDialog } from "@/ui/referrals/InviteFriendsDialog";
+import { useCheckoutReturn } from "../../state/checkoutReturn";
+import { clearCheckoutDraft } from "../../ui/checkout/checkoutDraft";
 import { notify } from "@/ui/lib/notify";
 import {
   parseStudioPath,
@@ -422,6 +424,8 @@ export default function StudioApp() {
         if (late) dropFromAddress(["sparks", "payment", "draw", "session_id"]);
         else for (const key of ["sparks", "payment", "draw"]) params.delete(key);
       } else {
+        // Ordered: the address typed for it is not kept for the next order.
+        if (kind === "order" && projectId) clearCheckoutDraft(projectId);
         openConfirmation({ kind, paymentId, projectId });
       }
     };
@@ -431,6 +435,7 @@ export default function StudioApp() {
       void checkoutReturnStatus(returnedSession).then((status) => {
         if (status === "open" || status === "expired") {
           notify.info("Payment not completed", "Nothing was charged. You can try again anytime.");
+          if (success === "order") useCheckoutReturn.getState().askReopen();
           dropFromAddress(RETURN_KEYS);
         } else {
           showSuccess(success, true);
@@ -446,6 +451,8 @@ export default function StudioApp() {
       subscription === "cancel"
     ) {
       notify.info("Checkout canceled", "No charge was made. You can try again anytime.");
+      // Back on the book: the print checkout opens again, as it was left.
+      if (checkout === "cancel") useCheckoutReturn.getState().askReopen();
     }
 
     // The confirmation screen owns its own params (it needs them to survive a

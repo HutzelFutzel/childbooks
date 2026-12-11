@@ -119,6 +119,7 @@ export const GUIDE_LINE_KEYS = [
   "markStale",
   "revisionStillOpen",
   "storyChangeQueued",
+  "formatChangedAtCheckout",
   "storyRedraft",
   "styleChanged",
   "undone",
@@ -373,6 +374,7 @@ export const DEFAULT_GUIDE_COPY: Record<GuideCopyKey, string> = {
   markStale: "The part you marked has changed since, so I left the story alone. Mark it again and tell me once more.",
   revisionStillOpen:
     "The last changes are still waiting for you in the story. Keep or drop them first, then tell me this again.",
+  formatChangedAtCheckout: "Your book is set to {what} now, as you picked at checkout. Change it back there anytime.",
   storyChangeQueued: "Got it. I'll make that change as soon as the draft is ready, and show it to you to keep or drop.",
   storyRedraft: "Writing a fresh draft now.",
   styleChanged: "The book now uses the {what} look.",
@@ -580,6 +582,7 @@ export const GUIDE_COPY_HELP: Partial<Record<GuideCopyKey, string>> = {
   markedScope: "Said when the parent has a passage marked but asks about the whole story. Nothing changes; the mark stays until they clear it.",
   markStale: "Said when the marked passage was edited between marking and sending, so the request was not run. Never widened to the whole story.",
   storyRewriting: "Said when a fact changed outside the chat (an age or kind on the cast) while the first draft was being written, so the draft starts again from the latest facts.",
+  formatChangedAtCheckout: "Said when the parent leaves checkout after picking another binding there, which changed the book's format. {what} is the binding, like \"hardcover\".",
   storyChangeQueued: "Said when the parent asks for a story change while the first draft is still being written. The change is made on the draft once it lands.",
   revisionStillOpen: "Said when the parent asks for a story change while earlier prepared changes still wait for their keep-or-drop. Nothing was started.",
   portraitOutpaced: "Said when a portrait finished after the person's look changed, so it was left out instead of shown. {names} is the person.",

@@ -94,6 +94,7 @@ import { OfferPreviewNote } from "./OfferPreviewNote";
 import { useShipCountry } from "../hooks/useShipCountry";
 import { Button } from "../components/Button";
 import { useBillingUiStore } from "../../state/billingUiStore";
+import { readCheckoutDraft, writeCheckoutDraft } from "./checkoutDraft";
 import { PageCountNotice } from "./PageCountNotice";
 import { Card, CardBody, CardHeader, CardTitle } from "../components/Card";
 import { Field, Input } from "../components/Input";
@@ -206,7 +207,9 @@ export function OrderCheckout({
   // guess must never survive contact with a real address.
   const { country: geoCountry, setCountry: rememberCountry } = useShipCountry();
   const { t: legalT } = useLegalT();
-  const [country, setCountry] = useState(DEV_PREFILL?.country ?? "");
+  // What was typed here earlier in this visit, kept when checkout was left (`checkoutDraft.ts`).
+  const [draft] = useState(() => readCheckoutDraft(project.id));
+  const [country, setCountry] = useState(draft?.country ?? DEV_PREFILL?.country ?? "");
   // EU consumer-law notes follow the shipping destination (and EU mode).
   const euRules = useEuConsumerRules(country);
   const { formats, offerable: offerableCatalog } = useFormatsForConfigSize(
@@ -370,7 +373,7 @@ export function OrderCheckout({
   // and `copies`). Any others the customer added sit in `otherVersions`, and
   // `activeSlot` is where the one being edited belongs among them, so the list
   // keeps its order while they move between versions.
-  const [copies, setCopies] = useState(1);
+  const [copies, setCopies] = useState(draft?.copies ?? 1);
   const [otherVersions, setOtherVersions] = useState<OrderVersion[]>([]);
   const [activeSlot, setActiveSlot] = useState(0);
   const [activeId, setActiveId] = useState("v0");
@@ -591,19 +594,19 @@ export function OrderCheckout({
   const [status, setStatus] = useState("");
   const fingerprint = useMemo(() => renderFingerprint(project, design), [project, design]);
 
-  const [name, setName] = useState(DEV_PREFILL?.name ?? "");
-  const [contactEmail, setContactEmail] = useState(email);
-  const [phone, setPhone] = useState(DEV_PREFILL?.phone ?? "");
-  const [line1, setLine1] = useState(DEV_PREFILL?.line1 ?? "");
-  const [line2, setLine2] = useState(DEV_PREFILL?.line2 ?? "");
-  const [city, setCity] = useState(DEV_PREFILL?.city ?? "");
-  const [region, setRegion] = useState(DEV_PREFILL?.region ?? "");
-  const [postal, setPostal] = useState(DEV_PREFILL?.postal ?? "");
+  const [name, setName] = useState(draft?.name ?? DEV_PREFILL?.name ?? "");
+  const [contactEmail, setContactEmail] = useState(draft?.contactEmail || email);
+  const [phone, setPhone] = useState(draft?.phone ?? DEV_PREFILL?.phone ?? "");
+  const [line1, setLine1] = useState(draft?.line1 ?? DEV_PREFILL?.line1 ?? "");
+  const [line2, setLine2] = useState(draft?.line2 ?? DEV_PREFILL?.line2 ?? "");
+  const [city, setCity] = useState(draft?.city ?? DEV_PREFILL?.city ?? "");
+  const [region, setRegion] = useState(draft?.region ?? DEV_PREFILL?.region ?? "");
+  const [postal, setPostal] = useState(draft?.postal ?? DEV_PREFILL?.postal ?? "");
   // The recipient's own tax id, for the handful of customs regimes that demand
   // one. Collected HERE because it is the last cheap moment: the provider only
   // rejects a missing one when the print job is created, which is after the
   // customer has been charged.
-  const [taxId, setTaxId] = useState("");
+  const [taxId, setTaxId] = useState(draft?.taxId ?? "");
   const [formatTouched, setFormatTouched] = useState({ phone: false, taxId: false });
   // Presses of the pay button that the address held up: from the first on, its
   // empty fields say so, and every press takes the customer to the first one.
@@ -619,7 +622,7 @@ export function OrderCheckout({
   // catalog and the country are both known. A fixed default was wrong for most
   // countries — the printer runs a different set of services in each — and the
   // customer only found out when the first quote failed.
-  const [shipping, setShipping] = useState<ShippingMethod>("Budget");
+  const [shipping, setShipping] = useState<ShippingMethod>(draft?.shipping ?? "Budget");
   // The code the customer asked us to try. It is only ever a REQUEST: it goes to
   // the server with the quote, and whether it applied — and for how much — is
   // whatever the quote says. Nothing about a discount is worked out here.
@@ -641,24 +644,25 @@ export function OrderCheckout({
     [],
   );
   const [checkOpen, setCheckOpen] = useState(false);
-  const [showLine2, setShowLine2] = useState(Boolean(DEV_PREFILL?.line2));
+  const [showLine2, setShowLine2] = useState(Boolean(draft?.line2 || DEV_PREFILL?.line2));
   const [showOptionalRegion, setShowOptionalRegion] = useState(false);
 
   // Saved-address book: "" means a new/unsaved address is being entered.
-  const [selectedAddressId, setSelectedAddressId] = useState("");
+  const [selectedAddressId, setSelectedAddressId] = useState(draft?.selectedAddressId ?? "");
   // The saved entry a carrier-corrected address came from. Taking the carrier's
   // version detaches from the selection (like typing would), but saving it should
   // still REPLACE the entry it corrects — otherwise the address book fills with
   // a near-duplicate and the wrong original stays the default.
   const [correctedFromId, setCorrectedFromId] = useState("");
-  const [saveForNextTime, setSaveForNextTime] = useState(true);
+  const [saveForNextTime, setSaveForNextTime] = useState(draft?.saveForNextTime ?? true);
   // Admins only. Hiding it is cosmetic: the server checks the caller again.
   const isAdmin = useAuthStore((s) => s.isAdmin);
   const [testOrderChosen, setTestOrderChosen] = useState(false);
   const testOrder = isAdmin && testOrderChosen;
   // Prefill from the user's preferred address once per dialog open, so returning
   // customers don't retype. Skipped in dev (the DEV_PREFILL already fills it).
-  const prefilledRef = useRef(false);
+  // A kept draft is what the customer chose; the saved address does not replace it.
+  const prefilledRef = useRef(Boolean(draft));
 
   const [quote, setQuote] = useState<PrintQuoteView | null>(null);
   const [quoting, setQuoting] = useState(false);
@@ -1019,6 +1023,25 @@ export function OrderCheckout({
       void updateConfig({ productSku: formats[0].sku });
     }
   }, [formats, project.config.productSku, updateConfig]);
+
+  useEffect(() => {
+    writeCheckoutDraft(project.id, {
+      country,
+      name,
+      contactEmail,
+      phone,
+      line1,
+      line2,
+      city,
+      region,
+      postal,
+      taxId,
+      shipping,
+      copies,
+      selectedAddressId,
+      saveForNextTime,
+    });
+  }, [project.id, country, name, contactEmail, phone, line1, line2, city, region, postal, taxId, shipping, copies, selectedAddressId, saveForNextTime]);
 
   // Editing any address field detaches from the picked saved address, so saving
   // creates a new entry instead of silently overwriting the selected one.

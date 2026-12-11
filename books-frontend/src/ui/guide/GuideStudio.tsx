@@ -21,6 +21,8 @@ import type { AgentWell as ChatStudioAgentWell } from "../../state/guideAgent";
 import { BusyPill, showBusy, useBusyPhrase } from "./book/BusyPill";
 import { useBookBusy } from "../../state/useBookBusy";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { bookProductForConfig } from "../../core/book";
+import { bindingNoun } from "../../core/fulfillment/lulu/products";
 import { describePages, interiorUnitIds, pagesNamedIn } from "../../core/book/pageRefs";
 import { COVER_BACK_ID, COVER_FRONT_ID } from "../../core/types";
 import { AnimatePresence, LayoutGroup, motion } from "framer-motion";
@@ -38,6 +40,7 @@ import { briefOf, namedCast } from "../../core/story/brief";
 import { anchorImageIsCurrent } from "../../core/book/anchorFreshness";
 import { guideCopy } from "../../core/guide/copy";
 import { useAppConfigStore } from "../../state/appConfigStore";
+import { useCheckoutReturn } from "../../state/checkoutReturn";
 import { chatLocaleOf, messageText, useChatStudio } from "../../state/chatStudio";
 import { markExcerpt } from "../../core/story/storyMark";
 import { useRevisionActivity } from "./useRevisionActivity";
@@ -134,6 +137,30 @@ function StudioShell({ project }: { project: Project }) {
   // The editor's "order" button opens checkout here; everything else stays on
   // the conversation.
   const openOrder = useCallback(() => setOrdering(true), []);
+  // Picking another binding at checkout changes the book's format; leaving
+  // without ordering keeps it, so the chat says so instead of leaving it unnoticed.
+  const skuAtOpen = useRef<string | null>(null);
+  useEffect(() => {
+    const live = useProjectsStore.getState().current();
+    if (ordering) {
+      skuAtOpen.current = live?.config.productSku ?? "";
+      return;
+    }
+    const before = skuAtOpen.current;
+    skuAtOpen.current = null;
+    if (!before || !live?.config.productSku) return;
+    const was = bookProductForConfig({ productSku: before }).binding;
+    const now = bookProductForConfig(live.config).binding;
+    if (was === now) return;
+    useChatStudio
+      .getState()
+      .say([{ key: "formatChangedAtCheckout", priority: "result", vars: { what: bindingNoun(now) } }], { unprompted: true });
+  }, [ordering]);
+  // Back from a payment that wasn't completed: the checkout as it was left.
+  const reopenCheckout = useCheckoutReturn((s) => s.reopen);
+  useEffect(() => {
+    if (reopenCheckout && useCheckoutReturn.getState().takeReopen()) setOrdering(true);
+  }, [reopenCheckout]);
   return (
     <StudioProvider project={project} pagesOpen={journey.locked} onOpenOrder={openOrder}>
       <ChatShell project={project} journey={journey} ordering={ordering} onOrdering={setOrdering} />
