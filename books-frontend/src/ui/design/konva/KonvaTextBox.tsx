@@ -14,6 +14,7 @@ import { chromeFor } from "./chrome";
 import { KonvaBackdropBlur } from "./KonvaBackdropBlur";
 import { KonvaBoxShadow } from "./KonvaBoxShadow";
 import { layoutTextBox } from "./textLayout";
+import { useBookLeadLanguage } from "../bookLeadLanguage";
 import { usePatternImage } from "./usePatternImage";
 import type { SpanRef } from "../TextBoxView";
 
@@ -66,6 +67,7 @@ export const KonvaTextBox = forwardRef<
   },
   ref,
 ) {
+  const lead = useBookLeadLanguage();
   const preset = getPreset(box.presetId);
   const colors = {
     fill: box.fill ?? preset.defaults.fill,
@@ -134,7 +136,7 @@ export const KonvaTextBox = forwardRef<
 
   const pad = (box.padding ?? preset.padding) * Math.min(wL, hL);
   const inner = { x: pad, y: pad, w: Math.max(0, wL - 2 * pad), h: Math.max(0, hL - 2 * pad) };
-  const words = layoutTextBox(box, liveBaseSize, inner);
+  const words = layoutTextBox(box, liveBaseSize, inner, lead);
 
   // Detect content that exceeds the clipped box so we can hint at it instead of
   // silently cutting the text off.

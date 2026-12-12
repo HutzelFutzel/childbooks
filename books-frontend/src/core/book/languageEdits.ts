@@ -11,7 +11,7 @@
  * Pure.
  */
 import type { BookLanguageId } from "../config/bookLanguages";
-import type { LanguageChecked, Project, ScreenplayDoc, StoryLine, StoryStyleNote } from "../types";
+import type { LanguageChecked, LanguageLayoutId, Project, ScreenplayDoc, StoryLine, StoryStyleNote } from "../types";
 import { getCursor } from "../versioning";
 import { bookLanguagesOf, languagesSetting, leadLanguageOf, MAX_BOOK_LANGUAGES, nameIn, otherLanguagesOf } from "./bookLanguages";
 import { renameInText } from "../guide/nameText";
@@ -20,6 +20,8 @@ import { reconcilePageWords } from "./pageWordsGate";
 import { joinLines, plainLine, relineText, sameLine, splitLines, withLineText } from "./storyLines";
 import { restampLines, type FollowRestamp } from "./languageScope";
 import { styleSignature } from "./styleCard";
+import { COVER_WORDS, coverWordLines, withCoverWordLines } from "./coverLanguages";
+import { arrangePage, boundBoxesOf, isLayoutOwned, languageLayoutOf } from "./languageLayout";
 
 export type LanguageEdit =
   | { ok: true; project: Project }
@@ -138,7 +140,72 @@ export function withLeadLanguage(project: Project, lang: BookLanguageId): Langua
       return { ...spread, lines, text: joinLines(lines, lang) };
     }),
   );
-  return { ok: true, project: written(project, next) };
+  return { ok: true, project: arrangedAgain(written(project, next)) };
+}
+
+/**
+ * The pages a language layout arranged (and no one rearranged since) laid out
+ * again by it: after the lead changed, so the lead takes the lead's place.
+ */
+function arrangedAgain(project: Project): Project {
+  const design = project.design;
+  const doc = docOf(project);
+  if (!design || !doc) return project;
+  let pages = design.pages;
+  let spreads = doc.spreads;
+  for (const spread of doc.spreads) {
+    const page = pages[spread.id];
+    if (!page?.languageLayout || !spread.lines || !isLayoutOwned(page)) continue;
+    const arranged = arrangePage(page, spread.lines, project.config, page.languageLayout.id);
+    pages = { ...pages, [spread.id]: arranged.page };
+    spreads = spreads.map((candidate) => (candidate.id === spread.id ? { ...candidate, lines: arranged.lines } : candidate));
+  }
+  if (pages === design.pages) return project;
+  const next = withSpreads({ ...project, design: { ...design, pages } }, () => spreads);
+  return written(project, next);
+}
+
+export interface LanguageLayoutEdit {
+  project: Project;
+  /** Pages the layout arranged. */
+  arranged: string[];
+  /** Pages the parent arranged themselves, left as they are (each can be laid out again). */
+  kept: string[];
+}
+
+/**
+ * The book with a language layout (`core/book/languageLayout.ts`): every page
+ * the layout may arrange is arranged by it; a page the parent arranged keeps
+ * its arrangement and is named in `kept`. `pageIds`: only those pages, laid
+ * out again whoever arranged them ("Lay out again").
+ */
+export function withLanguageLayout(project: Project, layout: LanguageLayoutId, pageIds?: readonly string[]): LanguageLayoutEdit {
+  const languages = project.config.languages ?? { others: [] };
+  let next: Project =
+    languages.layout === layout || pageIds ? project : { ...project, config: { ...project.config, languages: { ...languages, layout } } };
+  const design = next.design;
+  const doc = docOf(next);
+  const arranged: string[] = [];
+  const kept: string[] = [];
+  if (design && doc) {
+    let pages = design.pages;
+    let spreads = doc.spreads;
+    for (const spread of doc.spreads) {
+      const page = pages[spread.id];
+      if (!page || !spread.lines || boundBoxesOf(page).length === 0) continue;
+      if (pageIds && !pageIds.includes(spread.id)) continue;
+      if (!pageIds && !isLayoutOwned(page)) {
+        kept.push(spread.id);
+        continue;
+      }
+      const done = arrangePage(page, spread.lines, next.config, pageIds ? languageLayoutOf(next.config) : layout);
+      pages = { ...pages, [spread.id]: done.page };
+      spreads = spreads.map((candidate) => (candidate.id === spread.id ? { ...candidate, lines: done.lines } : candidate));
+      arranged.push(spread.id);
+    }
+    if (pages !== design.pages) next = withSpreads({ ...next, design: { ...design, pages } }, () => spreads);
+  }
+  return { project: written(project, next), arranged, kept };
 }
 
 export interface LineTextWrite {
@@ -187,7 +254,10 @@ export function withLineTexts(project: Project, writes: readonly LineTextWrite[]
       config: { ...next.config, storyLines, storyText: joinLines(storyLines, lead) },
     };
   }
-  if (writes.some((write) => write.pageId !== null)) {
+  if (writes.some((write) => write.pageId === COVER_WORDS)) {
+    next = withCoverWordLines(next, apply(coverWordLines(next), COVER_WORDS));
+  }
+  if (writes.some((write) => write.pageId !== null && write.pageId !== COVER_WORDS)) {
     next = withSpreads(next, (spreads) =>
       spreads.map((spread) => (spread.lines ? { ...spread, lines: apply(spread.lines, spread.id) } : spread)),
     );

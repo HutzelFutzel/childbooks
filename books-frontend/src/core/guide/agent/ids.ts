@@ -21,6 +21,8 @@ export const GUIDE_COMMAND_IDS = [
   "setLeadLanguage",
   "setRhymeMode",
   "explainLanguage",
+  "setLanguageLayout",
+  "moveLine",
   "decideHardcover",
   "changeBookSetup",
   // Story

@@ -4,6 +4,7 @@
  * page (0..1) so it renders crisply at any zoom and exports cleanly.
  */
 import type { BookLanguageId } from "./config/bookLanguages";
+import type { LanguageLayoutId } from "./types";
 
 /** Any CSS color string, including rgba() with alpha. */
 export type ColorValue = string;
@@ -52,6 +53,17 @@ export interface TextSpan {
    * spans without one are the reader's own text, never touched by the story.
    */
   source?: LineSource;
+}
+
+/** What a language layout left on a page: see `PageDesign.languageLayout`. */
+export interface LanguageLayoutMark {
+  id: LanguageLayoutId;
+  /** The area the layout arranged the lines in (all its boxes together). */
+  rect: NormRect;
+  /** Which box showed which languages when the layout left it (`languageShape`). */
+  shape: string;
+  /** Boxes the reader had placed by hand before the layout ran (so their flag is not a new move). */
+  placed: string[];
 }
 
 /** Which line of a page, in which language, a span shows. */
@@ -433,6 +445,12 @@ export interface PageDesign {
   textBoxes: TextBox[];
   /** Lines (in a language) the reader took off this page on purpose: not shown, and not put back. */
   hiddenLines?: LineSource[];
+  /**
+   * The language layout that arranged this page's lines (`core/book/languageLayout.ts`),
+   * and the shape it left. A page whose shape changed since is the reader's own
+   * arrangement: no layout touches it until "Lay out again".
+   */
+  languageLayout?: LanguageLayoutMark;
   /** Decorative shapes / speech bubbles, rendered interleaved with text by z. */
   shapes?: ShapeElement[];
   /** Placed images: uploaded assets + a repositioned generated illustration. */

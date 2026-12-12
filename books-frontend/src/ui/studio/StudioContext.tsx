@@ -91,6 +91,8 @@ import { pickRandomActiveMaskId } from "../../core/config/imageMasks";
 import { useStudioPanelStore } from "./studioPanelStore";
 import { labelForOps, diffDesign } from "../../core/book/changeLog";
 import { canRedoSelector, canUndoSelector, useBookHistory } from "../../state/bookHistory";
+import { BookLeadLanguage } from "../design/bookLeadLanguage";
+import { isMultiLanguage, leadLanguageOf } from "../../core/book/bookLanguages";
 import { useChatStudio } from "../../state/chatStudio";
 import {
   patchStorySnapshot,
@@ -772,6 +774,8 @@ export function StudioProvider({
       return;
     }
 
+    // A book in several languages keeps its reading size; pages that still do not fit are listed.
+    const bodyFitOptions = { readingFloor: isMultiLanguage(project.config) };
     const needsVersion = design.version !== DESIGN_VERSION;
     const needsFontUpgrade =
       LEGACY_DEFAULT_FONTS.has(design.defaultFontFamily) || !design.defaultFontFamily;
@@ -780,7 +784,7 @@ export function StudioProvider({
       const missing = pages.filter((p) => !design.pages[p.id]);
       const stale = pagesNeedingRelayout(design, pages);
       const unsafe = pagesWithUnsafeText(design, pages);
-      const needsBodyFit = fitBookBodyText(design, pages) !== design;
+      const needsBodyFit = fitBookBodyText(design, pages, bodyFitOptions) !== design;
       if (missing.length === 0 && stale.length === 0 && unsafe.length === 0 && !needsBodyFit) return;
     }
 
@@ -801,7 +805,7 @@ export function StudioProvider({
       const stale = pagesNeedingRelayout(current, pages);
       const unsafe = pagesWithUnsafeText(current, pages);
       if (missing.length === 0 && stale.length === 0 && unsafe.length === 0) {
-        const fitted = fitBookBodyText(current, pages);
+        const fitted = fitBookBodyText(current, pages, bodyFitOptions);
         return fitted === current ? live : { ...live, design: fitted };
       }
       const nextPages = { ...current.pages };
@@ -816,7 +820,7 @@ export function StudioProvider({
       }
       // Fit once the new pages exist, so the shared story size accounts for them.
       const seeded = { ...current, version: DESIGN_VERSION, pages: nextPages };
-      return { ...live, design: fitBookBodyText(seeded, pages) };
+      return { ...live, design: fitBookBodyText(seeded, pages, bodyFitOptions) };
     });
   }, [bookLanguages, design, measureFontFamily, pages, project, typography]);
 
@@ -2488,5 +2492,9 @@ export function StudioProvider({
     );
   }
 
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+  return (
+    <Ctx.Provider value={value}>
+      <BookLeadLanguage lead={leadLanguageOf(project.config)}>{children}</BookLeadLanguage>
+    </Ctx.Provider>
+  );
 }

@@ -45,7 +45,7 @@ export function contrastRatio(a: number, b: number): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-function parseHexColor(hex: string): [number, number, number] | null {
+export function parseHexColor(hex: string): [number, number, number] | null {
   let h = hex.trim().replace(/^#/, "");
   if (h.length === 3) h = h.split("").map((c) => c + c).join("");
   if (!/^[0-9a-f]{6}$/i.test(h)) return null;
@@ -53,7 +53,7 @@ function parseHexColor(hex: string): [number, number, number] | null {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
-function toHexColor(r: number, g: number, b: number): string {
+export function toHexColor(r: number, g: number, b: number): string {
   return `#${[r, g, b]
     .map((c) => Math.max(0, Math.min(255, Math.round(c))).toString(16).padStart(2, "0"))
     .join("")}`;

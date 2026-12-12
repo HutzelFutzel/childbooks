@@ -31,6 +31,11 @@ A page's words are **lines** (`spread.lines`): a verse line or a prose paragraph
 16. **Language actions go through `state/bookLanguageActions.ts`** (add, remove, make lead, rhyme mode, write again, what it says), never a hand-made `withLanguageAdded` write in a component or a skill: that is what keeps the chips and the chat the same, and each one a single Undo step.
 17. **Rich text keeps bindings:** anything that turns spans into HTML and back (`ui/design/richText.ts`) carries `data-line` and `data-lang` on a bound run and reads them back.
 
+18. **Where each language goes on a page is the layout's, then the parent's.** Arrange lines with `arrangePage` (`core/book/languageLayout.ts`), never by box position or order; respect `isLayoutOwned` (a page the parent arranged keeps its arrangement; offer "Lay out again"). Layout changes go through `withLanguageLayout` and the `setLayout`/`layOutAgain`/`moveLanguage` actions.
+19. **The tone of a language is computed, never stored.** Draw a span's color with `spanInk` (`core/book/languageTone.ts`) in every renderer; never write a gray onto another language's spans. A color set by hand (`span.color`) wins. Restyling one language sets span-level style on that language's bound spans only.
+20. **The cover's title and subtitle are lines** (`core/book/coverLanguages.ts`): the lead's live on the cover as before, the others in `config.languages.coverLines`. Change another language's cover line with `withCoverLine`; never write the `cover-languages` box's text yourself (the cover gate keeps it in step).
+21. **Every font must print every language.** Read coverage from `core/config/fontCoverage.ts` and gaps from `fontGaps` (`core/book/bookFonts.ts`); offer only covering fonts (`fontsForBookLanguages`) and swap with `withFontSwapped`.
+22. **Text never shrinks below the reading size and is never clipped.** A too-full page is found with `overflowingPages` and fixed by the parent's choice (`withPageWordsSmaller` above `readingFloorPct`, or another layout), never silently.
 ## Files
 
 | What | Where |
@@ -48,6 +53,12 @@ A page's words are **lines** (`spread.lines`): a verse line or a prose paragraph
 | Language actions (shared by the chips and the chat), the view, the checks | `state/bookLanguageActions.ts`, `state/languageView.ts`, `core/book/languageChecks.ts` |
 | The editor: chips, lines, filter, checks | `ui/guide/book/languages/` (in `StoryView.tsx` and `StoryBriefWell.tsx`) |
 | One language from the chat | `core/guide/agent/commands/languageArg.ts`, `pageWordsInLanguage` in `languageEdits.ts`, `reviseLanguageLines` and `askChangeScope` in `lineTranslate.ts`, routes `/ai/book-revise-language` and `/ai/book-scope` |
+| Layouts, limits, word budget, moving a language | `core/book/languageLayout.ts`, the picker and page notes in `ui/guide/book/languages/LanguagePages.tsx` |
+| Too-full pages and the reading floor | `core/book/pageOverflow.ts` (measure registered in `ui/design/designInit.ts`) |
+| The softer tone | `core/book/languageTone.ts` (used by `ui/design/konva/textLayout.ts` and `ui/design/TextBoxView.tsx`) |
+| Fonts per language | `core/config/fontCoverage.ts`, `core/book/bookFonts.ts`, `fontsForBookLanguages` in `ui/typography/fonts.ts` |
+| Cover lines, the cover's languages box, the spine | `core/book/coverLanguages.ts` (called from `coverWordsGate.ts`), `spineTitleOf` in `ui/design/ServerRenderStage.tsx` |
+| Print checks for languages | `preflightLanguages` in `core/print/preflight.ts` |
 | Translation, its checks, "what it says" | `core/pipeline/lineTranslate.ts`, prompts in `core/prompts/bookLanguages.ts`, routes `/ai/book-translate` and `/ai/book-back-translate` in `functions/src/ai.ts`, client `bookTranslateRemote` and `bookBackTranslateRemote` |
 
 ## Prove it

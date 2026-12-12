@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { bookLanguagesOf } from "../../core/book/bookLanguages";
 import { createPortal } from "react-dom";
 import { FloatingBarPortal } from "./FloatingBarPortal";
 import {
@@ -38,6 +39,7 @@ import {
   FONT_CATEGORY_ORDER,
   fontStack,
   fontsForBookLanguage,
+  fontsForBookLanguages,
   getFont,
   loadFont,
   type FontCategory,
@@ -419,11 +421,16 @@ function AlignMenu({
 function FontField({ value, onChange }: { value: string; onChange: (family: string) => void }) {
   const current = getFont(value);
   const languageId = useProjectsStore((state) => state.current()?.config.contentLocale);
+  // A book in several languages offers only fonts that print every language's letters.
+  const languageKey = useProjectsStore((state) => {
+    const config = state.current()?.config;
+    return config ? bookLanguagesOf(config).join(",") : "";
+  });
   const language = getBookLanguage(languageId);
   const languagePolicy = useAppConfigStore((state) => state.bookLanguages);
   const availableFonts = useMemo(
-    () => fontsForBookLanguage(languageId, languagePolicy),
-    [languageId, languagePolicy],
+    () => (languageKey.includes(",") ? fontsForBookLanguages(languageKey.split(","), languagePolicy) : fontsForBookLanguage(languageId, languagePolicy)),
+    [languageId, languageKey, languagePolicy],
   );
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");

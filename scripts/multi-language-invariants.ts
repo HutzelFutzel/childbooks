@@ -38,6 +38,18 @@ import { languageStatus, plainChecks } from "../books-frontend/src/core/book/lan
 import { languagesSetting, rememberedOthers } from "../books-frontend/src/core/book/bookLanguages";
 import { languageSignature } from "../books-frontend/src/core/book/languageEdits";
 import { applyStructural, takeStructural } from "../books-frontend/src/core/book/changeLog";
+import { withLanguageLayout } from "../books-frontend/src/core/book/languageEdits";
+import { layoutLimit, layoutThatFits, wordsPerPageFor } from "../books-frontend/src/core/book/languageLayout";
+import { spanInk } from "../books-frontend/src/core/book/languageTone";
+import { contrastRatio, hexLuminance } from "../books-frontend/src/core/book/regionAnalysis";
+import { COVER_WORDS, coverLineIn } from "../books-frontend/src/core/book/coverLanguages";
+import { COVER_LANGUAGES_BOX, coverLinesFromBox, withCoverLanguages, withCoverLanguagesShown, withCoverLine } from "../books-frontend/src/core/book/coverLanguages";
+import { withLanguageMoved } from "../books-frontend/src/core/book/languageLayout";
+import { fontGaps, withFontSwapped } from "../books-frontend/src/core/book/bookFonts";
+import { DESIGN_COMMANDS } from "../books-frontend/src/core/guide/agent/commands/design";
+import { BOOK_COMMANDS } from "../books-frontend/src/core/guide/agent/commands/book";
+import type { CommandContext } from "../books-frontend/src/core/guide/agent/types";
+import { COVER_FRONT_ID } from "../books-frontend/src/core/types";
 import { JSDOM } from "jsdom";
 import { editorToParagraphs, paragraphsToHtml } from "../books-frontend/src/ui/design/richText";
 
@@ -141,6 +153,8 @@ function translated(project: Project): Project {
   const writes = ["p1", "p2"].flatMap((pageId) =>
     spreadOf(project, pageId).lines!.map((line) => ({ pageId, lineId: line.id, lang: "en-US" as const, text: EN[line.text["de-DE"]!]!, by: "translation" as const })),
   );
+  // The cover's title, as the translation step writes it.
+  writes.push({ pageId: COVER_WORDS, lineId: "title", lang: "en-US", text: "Moon", by: "translation" });
   return withLineTexts(project, writes);
 }
 
@@ -458,12 +472,14 @@ const both = translated(added);
     // A whole book: every line written by id, one call per page, nothing on screen moves.
     const result = await translate(added);
     const pageCalls = calls.filter((c) => c.name === "book_translate").length;
-    check(pageCalls === 2, `Each page with words should be one call; got ${pageCalls}.`);
+    // Two pages and the cover's title.
+    check(pageCalls === 3, `Each page with words (and the cover) should be one call; got ${pageCalls}.`);
     check(calls.every((c) => !/^L\d+: Lotta/mu.test(c.system)), "A line to translate leaked into the system prompt.");
-    check(result.writes.length === 6 && result.writes.every((w) => w.by === "translation" && w.lang === "en-US"), `Expected six English writes, got ${result.writes.length}.`);
-    check(steps.filter((st) => st === "bookTranslate@en-US").length === 2, `Steps are not booked per language: ${steps.join(", ")}`);
+    check(result.writes.length === 7 && result.writes.every((w) => w.by === "translation" && w.lang === "en-US"), `Expected seven English writes (six lines and the title), got ${result.writes.length}.`);
+    check(steps.filter((st) => st === "bookTranslate@en-US").length === 3, `Steps are not booked per language: ${steps.join(", ")}`);
     const done = withBookTranslation(added, result);
     clean(done, "After translating");
+    check(Boolean(coverLineIn(done, "title", "en-US")) && done.title === "Mond", "The title was not written in English, or the lead's title moved.");
     const p1 = spreadOf(done, "p1").lines!;
     check(p1[0]!.text["en-US"] === EN[p1[0]!.text["de-DE"]!] && isLineCurrent(p1[0]!, "en-US", "de-DE"), "A translated line is wrong or not current.");
     check(result.checks.length === 1 && result.checks[0]!.failed.length === 0, "The language's check is missing or names a failure.");
@@ -581,8 +597,10 @@ const both = translated(added);
     check(steps.includes("bookVerse@de-DE") && verseCheck.rhymes === "fixed" && verseCheck.rhymeFaults === 0, `The German rhyme was not fixed: ${JSON.stringify(verseCheck)} ${steps.join(", ")}`);
     check(verseRun.writes.some((w) => w.text === "das Kind schon lange schlief."), "The verse fix did not reach its line.");
     check(steps.includes("bookStyle") && verseRun.style?.tone === "gentle and sleepy at bedtime always", `Own words' tone was not read (or not cut to six words): ${verseRun.style?.tone}`);
-    const translateSystem = calls.find((c) => c.name === "book_translate")?.system ?? "";
-    check(/RHYME:/u.test(translateSystem) && /Form: verse/u.test(translateSystem), "The translator was not told to keep the verse and rhyme.");
+    // The story's pages are told to rhyme; the cover's title is translated plainly.
+    const translateSystems = calls.filter((c) => c.name === "book_translate").map((c) => c.system);
+    check(translateSystems.some((system) => /RHYME:/u.test(system) && /Form: verse/u.test(system)), "The translator was not told to keep the verse and rhyme.");
+    check(translateSystems.some((system) => !/RHYME:/u.test(system)), "The cover's title was told to rhyme.");
     const verseDone = withBookTranslation(en, verseRun);
     clean(verseDone, "After translating verse");
     check(verseDone.config.languages?.style?.of === verseRun.style?.of, "The style read was not stored.");
@@ -597,7 +615,7 @@ const both = translated(added);
     steps.length = 0;
     const closeRun = await translate(close);
     check(closeRun.checks[0]!.rhymes === "off" && !steps.includes("bookVerse@de-DE"), "Stay close still ran the rhyme step.");
-    check(/STAY CLOSE/u.test(calls.find((c) => c.name === "book_translate")?.system ?? ""), "The translator was not told to stay close.");
+    check(calls.some((c) => c.name === "book_translate" && /STAY CLOSE/u.test(c.system)), "The translator was not told to stay close.");
     lineAnswer = (_k, text) => EN[text] ?? `[x] ${text}`;
     verseChanges = [];
 
@@ -817,7 +835,7 @@ const both = translated(added);
   check(plainChecks(base, fine, true).parts[0]!.key === "writing", "A language being written is not said.");
   // A fresh language: missing on its pages.
   const fresh = languageStatus(added, "en-US");
-  check(fresh.missing.length === 2 && plainChecks(added, fresh).parts[0]!.key === "missing" && !plainChecks(added, fresh).ok, "A language not written yet is not named as missing.");
+  check(fresh.missing.length === 3 && fresh.missing.includes(COVER_WORDS) && plainChecks(added, fresh).parts[0]!.key === "missing" && !plainChecks(added, fresh).ok, "A language not written yet is not named as missing.");
   // The lead moved on: behind on that page only.
   const leadLine = spreadOf(base, "p2").lines![0]!;
   const moved = withLineTexts(base, [{ pageId: "p2", lineId: leadLine.id, lang: "de-DE", text: "Der Mond ist groß,", by: "reader" }]);
@@ -875,6 +893,169 @@ const both = translated(added);
   } finally {
     g.Node = saved.Node;
     g.document = saved.document;
+  }
+}
+
+// ── Pages (step 5): layouts, the softer tone, limits ──────────────────────
+{
+  const base = translated(added);
+  const p1 = spreadOf(base, "p1");
+  const leadText = p1.text;
+  const boxesWith = (page: PageDesign) => page.textBoxes.map((box) => [...new Set(box.paragraphs.flatMap((p) => p.spans.map((s) => s.source?.lang).filter(Boolean)))].join(","));
+
+  // Sentence by sentence: soft breaks at sentence ends, rows alternating, nothing else moves.
+  const sentences = withLanguageLayout(base, "sentences");
+  clean(sentences.project, "Sentence by sentence");
+  check(sentences.arranged.includes("p1") && sentences.kept.length === 0, "Sentence by sentence did not arrange the pages.");
+  const s1 = spreadOf(sentences.project, "p1");
+  check(s1.text === leadText, "Sentence breaks changed the lead's words.");
+  const first = s1.lines![0]!;
+  check(first.text["de-DE"]!.includes(SOFT_BREAK) && first.text["en-US"]!.includes(SOFT_BREAK), "A line was not broken into sentences in every language.");
+  check(isLineCurrent(first, "en-US", "de-DE"), "Sentence breaks made English out of date.");
+  const order = runsOf(pageOf(sentences.project, "p1")).map((run) => run.source.lang).join(",");
+  check(order.startsWith("de-DE,en-US,de-DE,en-US"), `Sentences do not alternate: ${order}`);
+  check(pageOf(sentences.project, "p1").textBoxes.length === 1, "Sentence by sentence made more than one box.");
+
+  // Facing: the lead in one column, English beside it.
+  const facing = withLanguageLayout(base, "facing");
+  clean(facing.project, "Facing");
+  const f1 = pageOf(facing.project, "p1");
+  check(boxesWith(f1).join("|") === "de-DE|en-US", `Facing boxes hold the wrong languages: ${boxesWith(f1).join("|")}`);
+  const [left, right] = f1.textBoxes;
+  check(left!.rect.x < right!.rect.x && Math.abs(left!.rect.y - right!.rect.y) < 1e-9, "Facing columns are not side by side.");
+  check(f1.textBoxes[0]!.paragraphs[0]!.spans[0]!.bold === true, "A layout lost a word's style.");
+
+  // Main + subtitle: the others smaller, below.
+  const subtitle = withLanguageLayout(facing.project, "main-subtitle");
+  clean(subtitle.project, "Main + subtitle");
+  const m1 = pageOf(subtitle.project, "p1");
+  check(m1.textBoxes.length === 2 && m1.textBoxes[1]!.rect.y > m1.textBoxes[0]!.rect.y, "The subtitle is not below the main language.");
+  check(m1.textBoxes[1]!.fontSizePct < m1.textBoxes[0]!.fontSizePct, "The subtitle is not smaller.");
+
+  // Back to paragraph by paragraph: one box, in the area the layout had.
+  const back = withLanguageLayout(subtitle.project, "paragraphs");
+  clean(back.project, "Back to paragraphs");
+  const b1 = pageOf(back.project, "p1");
+  check(b1.textBoxes.length === 1 && Math.abs(b1.textBoxes[0]!.rect.h - 0.2) < 1e-9, "Going back to one box did not restore its area.");
+  check(runsOf(b1).map((run) => run.source.lang).join(",") === "de-DE,en-US,de-DE,en-US", "Paragraph by paragraph does not follow each paragraph with its translation.");
+
+  // A page the parent arranged keeps its arrangement; "Lay out again" arranges it.
+  const moved = withPage(facing.project, "p1", {
+    ...f1,
+    textBoxes: f1.textBoxes.map((box, i) => (i === 1 ? { ...box, rect: { ...box.rect, y: 0.1 }, placedByReader: true } : box)),
+  });
+  const kept = withLanguageLayout(moved, "main-subtitle");
+  check(kept.kept.includes("p1") && pageOf(kept.project, "p1").textBoxes[1]!.rect.y === 0.1, "A layout moved a box the parent placed.");
+  clean(kept.project, "A page the parent arranged");
+  const again = withLanguageLayout(kept.project, "main-subtitle", ["p1"]);
+  check(again.arranged.includes("p1") && pageOf(again.project, "p1").textBoxes[1]!.rect.y > 0.7, "Lay out again did not arrange the page.");
+  clean(again.project, "Laid out again");
+
+  // A third language on a facing page joins the other column when its words arrive.
+  const withFrench = ok(withLanguageAdded(facing.project, "fr-FR"), "add French to facing").project;
+  const frWrites = spreadOf(withFrench, "p1").lines!.map((line) => ({ pageId: "p1", lineId: line.id, lang: "fr-FR" as const, text: `FR ${line.text["en-US"]}`, by: "translation" as const }));
+  const french = withLineTexts(withFrench, frWrites);
+  clean(french, "French on a facing page");
+  check(boxesWith(pageOf(french, "p1")).join("|") === "de-DE|en-US,fr-FR", `French did not join the other column: ${boxesWith(pageOf(french, "p1")).join("|")}`);
+
+  // A new lead takes the lead's place.
+  const led = ok(withLeadLanguage(subtitle.project, "en-US"), "lead English on main + subtitle").project;
+  clean(led, "New lead on main + subtitle");
+  check(boxesWith(pageOf(led, "p1")).join("|") === "en-US|de-DE", "The new lead is not in the main box.");
+
+  // Limits and what fits instead.
+  const facts = { languages: 3, maxMonths: 71, mostLeadWords: 40, sentenceWords: 8 };
+  check(layoutLimit("facing", facts) === "facing-two", "Facing accepted three languages.");
+  check(layoutLimit("paragraphs", facts) === "three-short", "Three long languages fit paragraph by paragraph.");
+  check(layoutLimit("sentences", { ...facts, languages: 2, maxMonths: 120 }) === "sentences-young", "Sentence by sentence offered to older readers.");
+  check(layoutThatFits(facts) === "main-subtitle", "Main + subtitle is not suggested for three long languages.");
+  check(wordsPerPageFor(40, 1) === 40 && wordsPerPageFor(40, 2) < 25 && wordsPerPageFor(40, 3) < wordsPerPageFor(40, 2), "The word budget does not drop with languages.");
+
+  // The softer tone: readable, the lead and a hand color untouched.
+  const soft = spanInk({ source: { lineId: "x", lang: "en-US" } }, { color: "#111111" }, "de-DE");
+  const lum = (hex: string) => hexLuminance(hex)!;
+  check(soft !== "#111111" && contrastRatio(lum(soft), 1) >= 7, `The softer tone is not soft or not readable: ${soft}`);
+  const onLight = spanInk({ source: { lineId: "x", lang: "en-US" } }, { color: "#ffffff" }, "de-DE");
+  check(onLight !== "#ffffff" && contrastRatio(lum(onLight), 0) >= 7, `Light ink has no readable softer tone: ${onLight}`);
+  const plate = spanInk({ source: { lineId: "x", lang: "en-US" } }, { color: "#222222", fill: "#f4e6c8" }, "de-DE");
+  check(contrastRatio(lum(plate), lum("#f4e6c8")) >= 4.5, "The softer tone falls below 4.5:1 on its plate.");
+  check(spanInk({ source: { lineId: "x", lang: "de-DE" } }, { color: "#111111" }, "de-DE") === "#111111", "The lead got the softer tone.");
+  check(spanInk({ color: "#ff0000", source: { lineId: "x", lang: "en-US" } }, { color: "#111111" }, "de-DE") === "#ff0000", "A hand color was replaced.");
+}
+
+// ── Pages (step 5): the cover, one language's look, fonts, moving a language ─
+{
+  const titleBox = (): TextBox => ({ ...storyBox("title", "Mond"), id: "title", role: "book-title", rect: { x: 0.1, y: 0.05, w: 0.8, h: 0.15 } } as TextBox);
+  const withCover = (project: Project): Project => withPage(project, COVER_FRONT_ID, { textBoxes: [titleBox()] } as PageDesign);
+  const boxesWith = (page: PageDesign) => page.textBoxes.map((box) => [...new Set(box.paragraphs.flatMap((p) => p.spans.map((s) => s.source?.lang).filter(Boolean)))].join(",")).filter(Boolean);
+  const coverBox = (project: Project) => pageOf(project, COVER_FRONT_ID).textBoxes.find((box) => box.id === COVER_LANGUAGES_BOX);
+
+  // The other languages' titles sit under the lead's, bound to their lines.
+  const shown = withCoverLanguagesShown(withCover(both));
+  const box = coverBox(shown);
+  check(Boolean(box) && textFromParagraphs(box!.paragraphs) === "Moon", `The English title is not on the cover: ${box ? textFromParagraphs(box.paragraphs) : "no box"}`);
+  check(Boolean(box?.paragraphs[0]?.spans.every((span) => span.source?.lang === "en-US" && span.source.lineId === "title")), "The cover's English title is not bound to its line.");
+  const leadTitle = pageOf(shown, COVER_FRONT_ID).textBoxes.find((b) => b.id === "title");
+  check(Boolean(leadTitle) && textFromParagraphs(leadTitle!.paragraphs).trim() === "Mond", `The lead's title box changed: ${JSON.stringify(pageOf(shown, COVER_FRONT_ID).textBoxes.map((b) => [b.id, textFromParagraphs(b.paragraphs)]))}`);
+  check(withCoverLanguagesShown(shown) === shown || JSON.stringify(withCoverLanguagesShown(shown)) === JSON.stringify(shown), "Showing the cover twice changes it.");
+
+  // The lead only, then all again.
+  const leadOnly = withCoverLanguages(shown, "lead");
+  check(!coverBox(leadOnly), "The other titles stayed on a lead-only cover.");
+  check(Boolean(coverBox(withCoverLanguages(leadOnly, "all"))), "The other titles did not come back.");
+
+  // A hand fix in the box, and one through the skill, both land on the line.
+  const edited = withPage(shown, COVER_FRONT_ID, mapSpans(pageOf(shown, COVER_FRONT_ID), (text, lang) => (lang === "en-US" ? "The Moon" : text)));
+  check(coverLineIn(coverLinesFromBox(shown, edited), "title", "en-US") === "The Moon", "An edit in the cover box did not reach the English title.");
+  check(coverLineIn(withCoverLine(shown, "title", "en-US", "Moon Night"), "title", "en-US") === "Moon Night", "A hand-fixed English title was not kept.");
+  const setTitle = BOOK_COMMANDS.find((cmd) => cmd.id === "setTitle")!;
+  const titled = setTitle.run(shown, { title: "Moon Night", language: "English" }, {} as CommandContext);
+  check(titled.kind === "write" && coverLineIn(titled.project, "title", "en-US") === "Moon Night" && titled.project.title === shown.title, `setTitle in English changed the wrong title: ${titled.kind}`);
+  const germanTitle = setTitle.run(shown, { title: "Mondnacht", language: "German" }, {} as CommandContext);
+  check(germanTitle.kind === "effect", "setTitle for the lead did not go the usual way.");
+  check(setTitle.run(shown, { title: "Lune", language: "French" }, {} as CommandContext).kind === "invalid", "A title in a language the book is not in was accepted.");
+  // A one-language book has no cover box.
+  check(!coverBox(withCoverLanguagesShown(withCover(book()))), "A one-language book got a languages box on its cover.");
+
+  // One language's look: only its words change.
+  const color = DESIGN_COMMANDS.find((cmd) => cmd.id === "setTextColor")!;
+  const blue = color.run(both, { color: "#1d3a8a", language: "English" }, {} as CommandContext);
+  check(blue.kind === "write", `Coloring the English was refused: ${blue.kind === "invalid" ? blue.reason : blue.kind}`);
+  if (blue.kind === "write") {
+    const spans = blue.project.design!.pages.p1!.textBoxes.flatMap((b) => b.paragraphs.flatMap((p) => p.spans)).filter((span) => span.source);
+    check(spans.filter((span) => span.source!.lang === "en-US").every((span) => span.color === "#1d3a8a"), "Not every English word turned blue.");
+    check(spans.filter((span) => span.source!.lang === "de-DE").every((span) => span.color !== "#1d3a8a"), "German words turned blue too.");
+    clean(blue.project, "English colored");
+  }
+  const size = DESIGN_COMMANDS.find((cmd) => cmd.id === "setTextSize")!;
+  const smaller = size.run(both, { size: "smaller", language: "en" }, {} as CommandContext);
+  check(smaller.kind === "write" && smaller.project.design!.pages.p1!.textBoxes.flatMap((b) => b.paragraphs.flatMap((p) => p.spans)).every((span) => (span.source?.lang === "en-US" ? (span.sizeMul ?? 1) < 1 : (span.sizeMul ?? 1) === 1)), "Smaller English changed the wrong words.");
+  check(color.run(both, { color: "#1d3a8a", language: "Klingon" }, {} as CommandContext).kind === "invalid", "A style for a language the book is not in was accepted.");
+  check(color.run(book(), { color: "#1d3a8a", language: "English" }, {} as CommandContext).kind === "write", "A one-language book refused a style naming a language.");
+
+  // Fonts that cannot print a language are found and swapped.
+  const polish = ok(withLanguageAdded(book(), "pl-PL"), "add Polish").project;
+  const inBoogaloo = withFontSwapped(polish, "Nunito", "Boogaloo");
+  const gaps = fontGaps(inBoogaloo);
+  check(gaps.length === 1 && gaps[0]!.family === "Boogaloo" && gaps[0]!.langs.join() === "pl-PL", `Boogaloo's missing Polish letters not found: ${JSON.stringify(gaps)}`);
+  check(fontGaps(withFontSwapped(inBoogaloo, "Boogaloo", "Nunito")).length === 0, "Swapping the font left a gap.");
+  check(fontGaps(polish).length === 0, "Nunito reads as missing letters.");
+
+  // A language moved to its own box and back keeps every line shown once.
+  const own = withLanguageMoved(pageOf(both, "p1"), "en-US", "own-box", "de-DE");
+  check(Boolean(own), "English could not move to its own box.");
+  if (own) {
+    const moved = withPage(both, "p1", own);
+    clean(moved, "English in its own box");
+    check(boxesWith(own).join("|") === "de-DE|en-US", `English did not get its own box: ${boxesWith(own).join("|")}`);
+    // Back beside the lead: the move takes the words out, the gate shows them by their lines again.
+    const back = withLanguageMoved(own, "en-US", "with-lead", "de-DE");
+    check(Boolean(back), "English could not move back.");
+    if (back) {
+      const returned = reconcilePageWords(moved, withPage(moved, "p1", back));
+      clean(returned, "English back with the lead");
+      check(boxesWith(pageOf(returned, "p1")).join("|") === "de-DE,en-US", `English did not move back with the lead: ${boxesWith(pageOf(returned, "p1")).join("|")}`);
+    }
   }
 }
 

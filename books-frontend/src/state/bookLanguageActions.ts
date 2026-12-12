@@ -14,14 +14,19 @@
 import { create } from "zustand";
 import type { BookLanguageId } from "../core/config/bookLanguages";
 import { bookLanguagesOf, languageName, leadLanguageOf, otherLanguagesOf } from "../core/book/bookLanguages";
-import { withBookTranslation, withLanguageAdded, withLanguageRemoved, withLeadLanguage, type LanguageEdit } from "../core/book/languageEdits";
+import { withBookTranslation, withLanguageAdded, withLanguageLayout, withLanguageRemoved, withLeadLanguage, type LanguageEdit } from "../core/book/languageEdits";
+import { languageLayoutOf, withLanguageMoved, type LanguagePlace } from "../core/book/languageLayout";
+import { withPageWordsSmaller } from "../core/book/pageOverflow";
+import { fontGaps, withFontSwapped } from "../core/book/bookFonts";
+import { pageNumbersOf } from "../core/book/languageChecks";
 import { translateUnitsOf, flatLine } from "../core/pipeline/lineTranslate";
-import type { LanguageRhymeMode, Project } from "../core/types";
+import type { LanguageLayoutId, LanguageRhymeMode, Project } from "../core/types";
 import { bookBackTranslateRemote, bookTranslateRemote } from "../platform/aiClient";
 import { useBookHistory } from "./bookHistory";
 import { useEditStage } from "./editStage";
 import { editEventFor } from "../core/guide/edit/events";
 import { quietWrites, useProjectsStore } from "./projectsStore";
+import { withCoverLanguages } from "../core/book/coverLanguages";
 
 export type LanguageActionResult =
   | { ok: true; message: string; changeId: string | null }
@@ -48,6 +53,18 @@ interface BookLanguagesState {
   writeLanguage: (lang: BookLanguageId, options?: { force?: boolean; changeId?: string | null }) => Promise<LanguageActionResult>;
   /** Make "what it says" for a language's lines that do not have it yet. */
   explain: (lang: BookLanguageId, readerLocale: string) => Promise<LanguageActionResult>;
+  /** Choose where each language goes on the pages; pages the parent arranged keep their arrangement. */
+  setLayout: (layout: LanguageLayoutId) => Promise<LanguageActionResult & { kept?: string[] }>;
+  /** Lay pages out again with the book's layout, whoever arranged them. */
+  layOutAgain: (pageIds: readonly string[]) => Promise<LanguageActionResult>;
+  /** One language's lines on a page into a box of their own, or back beside the main language. */
+  moveLanguage: (pageId: string, lang: BookLanguageId, place: LanguagePlace) => Promise<LanguageActionResult>;
+  /** A font that cannot print one of the book's languages swapped for one that can, everywhere it prints. */
+  switchFont: (from: string, to: string) => Promise<LanguageActionResult>;
+  /** The front cover shows all the book's languages, or the main one only. */
+  setCoverLanguages: (cover: "all" | "lead") => Promise<LanguageActionResult>;
+  /** A too-full page's words a little smaller, never below the reading size (`pageOverflow.ts`). */
+  smallerWords: (pageId: string, toPct: number) => Promise<LanguageActionResult>;
 }
 
 const live = (): Project | null => useProjectsStore.getState().current() ?? null;
@@ -83,6 +100,30 @@ const REFUSED: Record<Extract<LanguageEdit, { ok: false }>["reason"], (name: str
 
 const toggle = (list: readonly BookLanguageId[] | undefined, lang: BookLanguageId, on: boolean) =>
   on ? [...new Set([...(list ?? []), lang])] : (list ?? []).filter((one) => one !== lang);
+
+export const LAYOUT_NAMES: Record<LanguageLayoutId, string> = {
+  paragraphs: "paragraph by paragraph",
+  sentences: "sentence by sentence",
+  facing: "side by side",
+  "main-subtitle": "main language with the others below",
+};
+
+/** Rearrange the pages (reflow on their text, docs/MOTION.md) as one quiet write and one Undo step. */
+async function rearrange(label: string, change: (book: Project) => Project | null, motion: "reflow" | null = "reflow"): Promise<{ ok: true; changeId: string | null } | { ok: false; message: string }> {
+  const before = live();
+  if (!before) return { ok: false, message: "Open a book first." };
+  useEditStage.getState().capture();
+  await quietWrites(() => useProjectsStore.getState().patchCurrent((latest) => change(latest) ?? latest));
+  const after = live();
+  const changed = Boolean(after && after !== before);
+  const edit = changed && motion
+    ? editEventFor({ id: `${Date.now()}:layout`, motion: { kind: "reflow", part: "pageText" }, source: { skill: "setLanguageLayout" }, before, after: after!, label })
+    : null;
+  useEditStage.getState().play(edit ? [edit] : []);
+  if (!changed) return { ok: true, changeId: null };
+  const entry = useBookHistory.getState().recordStructural({ projectId: after!.id, source: "editor", label, before, after: after!, pages: ["*"] });
+  return { ok: true, changeId: entry?.id ?? null };
+}
 
 /** Apply a language edit to the live book as one quiet write and one Undo step. */
 async function changeLanguages(
@@ -137,7 +178,13 @@ export const useBookLanguages = create<BookLanguagesState>((set, get) => ({
     explainOnce();
     // The words fill in as they are written; adding a language back that kept its words writes only what changed since.
     const wrote = await get().writeLanguage(lang, { changeId: changed.changeId });
-    return wrote.ok ? { ok: true, message: `Added ${name}. ${wrote.message}`, changeId: changed.changeId } : { ok: true, message: `Added ${name}, but ${wrote.message}`, changeId: changed.changeId };
+    // A font without this language's letters is named at once; the Story tab offers the nearest one that has them.
+    const now = live();
+    const gap = now ? fontGaps(now).find((one) => one.langs.includes(lang)) : undefined;
+    const fontNote = gap ? ` ${gap.family} has no letters for ${name}: the Story tab offers a similar font that does.` : "";
+    return wrote.ok
+      ? { ok: true, message: `Added ${name}. ${wrote.message}${fontNote}`, changeId: changed.changeId }
+      : { ok: true, message: `Added ${name}, but ${wrote.message}${fontNote}`, changeId: changed.changeId };
   },
 
   removeLanguage: async (lang) => {
@@ -212,6 +259,82 @@ export const useBookLanguages = create<BookLanguagesState>((set, get) => ({
     } finally {
       set((state) => ({ writing: { ...state.writing, [id]: toggle(state.writing[id], lang, false) } }));
     }
+  },
+
+  setLayout: async (layout) => {
+    const book = live();
+    if (!book) return { ok: false, message: "Open a book first." };
+    let kept: string[] = [];
+    const done = await rearrange(`Languages ${LAYOUT_NAMES[layout]}`, (latest) => {
+      const edit = withLanguageLayout(latest, layout);
+      kept = edit.kept;
+      return edit.project;
+    });
+    if (!done.ok) return done;
+    const pages = pageNumbersOf(live() ?? book, kept);
+    const keptNote = pages.length > 0 ? ` ${pages.length === 1 ? "Page" : "Pages"} ${pages.join(", ")} kept your own arrangement.` : "";
+    return { ok: true, message: `The languages are ${LAYOUT_NAMES[layout]} now.${keptNote}`, changeId: done.changeId, kept };
+  },
+
+  layOutAgain: async (pageIds) => {
+    const book = live();
+    if (!book) return { ok: false, message: "Open a book first." };
+    const done = await rearrange("Laid out again", (latest) => withLanguageLayout(latest, languageLayoutOf(latest.config), pageIds).project);
+    if (!done.ok) return done;
+    const pages = pageNumbersOf(live() ?? book, [...pageIds]);
+    return { ok: true, message: `Laid out ${pages.length === 1 ? `page ${pages[0]}` : `pages ${pages.join(", ")}`} again.`, changeId: done.changeId };
+  },
+
+  moveLanguage: async (pageId, lang, place) => {
+    const book = live();
+    if (!book) return { ok: false, message: "Open a book first." };
+    const name = languageName(lang);
+    const [number] = pageNumbersOf(book, [pageId]);
+    let moved = false;
+    const done = await rearrange(place === "own-box" ? `${name} in its own box` : `${name} beside the main language`, (latest) => {
+      const page = latest.design?.pages[pageId];
+      if (!page || !latest.design) return null;
+      const next = withLanguageMoved(page, lang, place, leadLanguageOf(latest.config));
+      if (!next) return null;
+      moved = true;
+      return { ...latest, design: { ...latest.design, pages: { ...latest.design.pages, [pageId]: next } } };
+    });
+    if (!done.ok) return done;
+    if (!moved) return { ok: false, message: `Page ${number} doesn't show any ${name}.` };
+    return {
+      ok: true,
+      message: place === "own-box" ? `The ${name} on page ${number} has a box of its own now. Drag it wherever you like.` : `The ${name} on page ${number} is beside the main language again.`,
+      changeId: done.changeId,
+    };
+  },
+
+  switchFont: async (from, to) => {
+    const done = await rearrange(`${to} instead of ${from}`, (latest) => withFontSwapped(latest, from, to), null);
+    if (!done.ok) return done;
+    return { ok: true, message: `The book prints in ${to} where it used ${from}, so every language's letters are there.`, changeId: done.changeId };
+  },
+
+  setCoverLanguages: async (cover) => {
+    const done = await rearrange(cover === "all" ? "Every language on the cover" : "Main language on the cover", (latest) => withCoverLanguages(latest, cover), null);
+    if (!done.ok) return done;
+    return {
+      ok: true,
+      message: cover === "all" ? "The cover shows the title in every language." : "The cover shows the title in the main language only.",
+      changeId: done.changeId,
+    };
+  },
+
+  smallerWords: async (pageId, toPct) => {
+    const book = live();
+    if (!book) return { ok: false, message: "Open a book first." };
+    const done = await rearrange("Smaller words", (latest) => {
+      const page = latest.design?.pages[pageId];
+      if (!page || !latest.design) return null;
+      return { ...latest, design: { ...latest.design, pages: { ...latest.design.pages, [pageId]: withPageWordsSmaller(page, toPct) } } };
+    });
+    if (!done.ok) return done;
+    const [number] = pageNumbersOf(live() ?? book, [pageId]);
+    return { ok: true, message: `Made the words on page ${number} a little smaller.`, changeId: done.changeId };
   },
 
   explain: async (lang, readerLocale) => {

@@ -11,6 +11,7 @@
  */
 "use client";
 
+import { bookLanguagesOf } from "../core/book/bookLanguages";
 import { resolveAudienceProfile } from "../core/config/audience";
 import { dimensionDef } from "../core/config/audienceCatalog";
 import { storyTextHash } from "../core/story/revision";
@@ -79,7 +80,7 @@ import {
   storyReviewWaiting,
 } from "../platform/storyRevisions";
 import { confirmCoverWords, setAuthor, setSubtitle, setTitle, stepPicture, updateCastMember } from "../ui/guide/bookActions";
-import { fontsForBookLanguage } from "../ui/typography/fonts";
+import { fontsForBookLanguage, fontsForBookLanguages } from "../ui/typography/fonts";
 import { useAppConfigStore } from "./appConfigStore";
 import { useAuthStore } from "./authStore";
 import { useJobsStore } from "./jobsStore";
@@ -152,7 +153,9 @@ function wording(): GuideCopyOverrides {
 
 export function agentContext(): CommandContext {
   const { artStyles, bookLanguages } = useAppConfigStore.getState();
-  const fonts = fontsForBookLanguage(live()?.config.contentLocale, bookLanguages).map((font) => ({
+  const book = live();
+  // Only fonts that print every one of the book's languages are offered.
+  const fonts = (book ? fontsForBookLanguages(bookLanguagesOf(book.config), bookLanguages) : fontsForBookLanguage(undefined, bookLanguages)).map((font) => ({
     id: font.family,
     label: font.label,
     category: font.category,
@@ -407,6 +410,24 @@ async function runEffect(effect: CommandEffect, turn: AgentTurn, mark: StoryMark
       }
       turn.beats.push(beat("done", undefined, { priority: "answer", text: result.message, ...(result.ok ? { receipt: result.message } : {}) }));
       turn.view = "story";
+      return;
+    }
+    case "languageLayout":
+    case "moveLanguage": {
+      // The actions rearrange the pages themselves (reflow on their text) and record one Undo step.
+      const { useBookLanguages } = await import("./bookLanguageActions");
+      const actions = useBookLanguages.getState();
+      const result =
+        effect.kind === "moveLanguage"
+          ? await actions.moveLanguage(effect.pageId, effect.lang, effect.place)
+          : effect.layout
+            ? await actions.setLayout(effect.layout)
+            : await actions.layOutAgain(effect.pageIds ?? []);
+      if (result.ok && result.changeId) {
+        turn.changeId = result.changeId;
+        turn.wrote = true;
+      }
+      turn.beats.push(beat("done", undefined, { priority: "answer", text: result.message, ...(result.ok ? { receipt: result.message } : {}) }));
       return;
     }
     case "reviseLanguage": {

@@ -29,10 +29,21 @@ const rows = [...source.matchAll(
   /\{\s*id:\s*"([^"]+)".*?import\("@fontsource\/([^/]+)\/([^"]+)"\)\s*\}/g,
 )].map((match) => ({ id: match[1], packageId: match[2], importFile: match[3] }));
 
-const westernBlock = source.match(
-  /const WESTERN_ONLY_FONT_IDS = new Set\(\[([\s\S]*?)\]\);/,
+// The fonts that print Western Latin only live in core, where the print check reads them too.
+const coverageSource = fs.readFileSync(
+  path.join(root, "books-frontend", "src", "core", "config", "fontCoverage.ts"),
+  "utf8",
+);
+const westernBlock = coverageSource.match(
+  /export const WESTERN_ONLY_FONTS[^=]*=\s*\{([\s\S]*?)\};/,
 )?.[1] ?? "";
-const westernOnly = new Set([...westernBlock.matchAll(/"([^"]+)"/g)].map((match) => match[1]));
+const westernOnly = new Set(
+  [...westernBlock.matchAll(/^\s*"?([a-z0-9-]+)"?\s*:/gm)].map((match) => match[1]),
+);
+if (westernOnly.size === 0) {
+  console.error("Book font checks failed:\n- WESTERN_ONLY_FONTS not found in core/config/fontCoverage.ts");
+  process.exit(1);
+}
 
 const failures = [];
 for (const row of rows) {

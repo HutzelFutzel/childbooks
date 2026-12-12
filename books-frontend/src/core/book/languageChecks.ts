@@ -13,6 +13,7 @@ import type { Project, StoryLine } from "../types";
 import { leadLanguageOf, otherLanguagesOf } from "./bookLanguages";
 import { languageSignature } from "./languageEdits";
 import { pageNumberOf } from "./pageRefs";
+import { COVER_WORDS } from "./coverLanguages";
 import { isLineCurrent, plainLine } from "./storyLines";
 import { translateUnitsOf, unnamedOnPage } from "../pipeline/lineTranslate";
 
@@ -68,7 +69,8 @@ export function pageNumbersOf(project: Project, pageIds: readonly (string | null
 
 export type CheckPart =
   | { key: "writing" }
-  | { key: "missing" | "behind"; pages: number[] }
+  /** `cover`: the cover's title or subtitle is among them. */
+  | { key: "missing" | "behind"; pages: number[]; cover?: true }
   | { key: "allWritten" | "rhymes" | "rhymeOpen" | "rhymeOff" | "named" }
   | { key: "unnamed"; names: string[]; pages: number[] }
   | { key: "handFixes"; count: number };
@@ -88,10 +90,10 @@ export function plainChecks(project: Project, status: LanguageStatus, writing = 
     parts.push({ key: "writing" });
     ok = false;
   } else if (status.missing.length > 0) {
-    parts.push({ key: "missing", pages: pageNumbersOf(project, status.missing) });
+    parts.push({ key: "missing", pages: pageNumbersOf(project, status.missing), ...(status.missing.includes(COVER_WORDS) ? { cover: true as const } : {}) });
     ok = false;
   } else if (status.behind.length > 0) {
-    parts.push({ key: "behind", pages: pageNumbersOf(project, status.behind) });
+    parts.push({ key: "behind", pages: pageNumbersOf(project, status.behind), ...(status.behind.includes(COVER_WORDS) ? { cover: true as const } : {}) });
     ok = false;
   } else parts.push({ key: "allWritten" });
   if (status.rhymes === "ok" || status.rhymes === "fixed") parts.push({ key: "rhymes" });

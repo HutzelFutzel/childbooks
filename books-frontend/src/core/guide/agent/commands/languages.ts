@@ -5,7 +5,9 @@
  */
 import { getBookLanguage, isBookLanguageId, type BookLanguageId } from "../../../config/bookLanguages";
 import { bookLanguagesOf, isMultiLanguage, leadLanguageOf, MAX_BOOK_LANGUAGES, otherLanguagesOf } from "../../../book/bookLanguages";
-import type { Project } from "../../../types";
+import type { LanguageLayoutId, Project } from "../../../types";
+import { LANGUAGE_LAYOUTS, languageLayoutOf } from "../../../book/languageLayout";
+import { interiorUnitIds } from "../../../book/pageRefs";
 import { resolveOption } from "../resolve";
 import type { CommandContext, CommandDef, CommandResult } from "../types";
 import { namedBookLanguage } from "./languageArg";
@@ -147,4 +149,80 @@ export const LANGUAGE_COMMANDS: CommandDef[] = [
       return { kind: "effect", effect: { kind: "bookLanguages", action: "explain", lang: picked.lang } };
     },
   },
+  {
+    id: "setLanguageLayout",
+    area: "design",
+    motion: { kind: "reflow", part: "pageText" },
+    aimsAtPages: true,
+    suggest: false,
+    summary:
+      "Choose where the book's languages go on the pages: 'paragraphs' (each paragraph, then its translation; the default), 'sentences' (sentence by sentence, alternating), 'facing' (side by side, two languages), 'main-subtitle' (the main language large, the others smaller below). With pages named and no layout ('lay out page 4 again'), lays those pages out again with the book's layout. Pages the reader arranged themselves keep their arrangement unless named.",
+    args: [
+      { name: "layout", kind: "choice", required: false, hint: "the arrangement; leave empty to lay named pages out again", options: ["paragraphs", "sentences", "facing", "main-subtitle"] },
+    ],
+    examples: ["Put the languages sentence by sentence", "Put the English under the German, smaller", "Lay out page 4 again"],
+    help: "Chooses where each language goes on the pages: paragraph by paragraph, sentence by sentence, side by side, or the main language with the others below.",
+    requires: ["pagesStarted"],
+    undoable: true,
+    run: (project, args, ctx) => {
+      if (!isMultiLanguage(project.config)) return { kind: "invalid", reason: "The book is in one language. Add a language first.", say: true };
+      const layout = arg(args, "layout");
+      const pages = [...new Set(ctx.pages ?? [])].filter((id) => interiorUnitIds(project).includes(id));
+      if (!layout) {
+        if (pages.length === 0) {
+          return askFor("layout", "askWhich", LANGUAGE_LAYOUTS.map((id) => ({ id, label: LAYOUT_LABELS[id] })));
+        }
+        return { kind: "effect", effect: { kind: "languageLayout", pageIds: pages } };
+      }
+      if (!(LANGUAGE_LAYOUTS as readonly string[]).includes(layout)) {
+        return askFor("layout", "askWhich", LANGUAGE_LAYOUTS.map((id) => ({ id, label: LAYOUT_LABELS[id] })));
+      }
+      const chosen = layout as LanguageLayoutId;
+      if (chosen === "facing" && bookLanguagesOf(project.config).length !== 2) {
+        return { kind: "invalid", reason: "Side by side holds two languages. With three, the main language with the others below fits better.", say: true };
+      }
+      if (chosen === languageLayoutOf(project.config) && pages.length === 0) return { kind: "noop", beat: { key: "alreadyThat", priority: "result" } };
+      return { kind: "effect", effect: { kind: "languageLayout", layout: chosen, ...(pages.length > 0 && chosen === languageLayoutOf(project.config) ? { pageIds: pages } : {}) } };
+    },
+  },
+  {
+    id: "moveLine",
+    area: "design",
+    motion: { kind: "reflow", part: "pageText" },
+    aimsAtPages: true,
+    suggest: false,
+    summary:
+      "Move one language's lines on one page into a box of their own, which the reader can then drag anywhere ('put the English of page 3 in its own box'), or back beside the main language ('put the English back with the German on page 3'). The words do not change.",
+    args: [
+      LANGUAGE_ARG,
+      { name: "place", kind: "choice", required: true, hint: "own-box (a box of its own) or with-lead (back beside the main language)", options: ["own-box", "with-lead"] },
+    ],
+    examples: ["Put the English of page 3 in its own box", "Put the French back with the German on page 5"],
+    help: "Moves one language's lines on a page into a box of its own, or back beside the main language.",
+    requires: ["pagesStarted"],
+    undoable: true,
+    run: (project, args, ctx) => {
+      if (!isMultiLanguage(project.config)) return { kind: "invalid", reason: "The book is in one language.", say: true };
+      const pages = [...new Set(ctx.pages ?? [])].filter((id) => interiorUnitIds(project).includes(id));
+      if (pages.length === 0) return { kind: "invalid", reason: "Which page? Say something like “page 3”, or select the page in the book.", say: true };
+      if (pages.length > 1) return { kind: "invalid", reason: "I move a language on one page at a time. Which page first?", say: true };
+      const picked = bookLanguageArg(project, arg(args, "language"), false);
+      if (isResult(picked)) return picked;
+      const place = arg(args, "place");
+      if (place !== "own-box" && place !== "with-lead") {
+        return askFor("place", "askWhich", [{ id: "own-box", label: "A box of its own" }, { id: "with-lead", label: "Beside the main language" }]);
+      }
+      if (place === "with-lead" && picked.lang === leadLanguageOf(project.config)) {
+        return { kind: "invalid", reason: "That is the main language. Name the language to bring back beside it.", say: true };
+      }
+      return { kind: "effect", effect: { kind: "moveLanguage", pageId: pages[0]!, lang: picked.lang, place } };
+    },
+  },
 ];
+
+const LAYOUT_LABELS: Record<LanguageLayoutId, string> = {
+  paragraphs: "Paragraph by paragraph",
+  sentences: "Sentence by sentence",
+  facing: "Side by side",
+  "main-subtitle": "Main language, the others below",
+};

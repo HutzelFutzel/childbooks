@@ -4,6 +4,7 @@
  * We load weight 400 and rely on the browser's faux-bold/italic for variants,
  * which keeps the bundle small and works offline (incl. the Tauri build).
  */
+import { WESTERN_ONLY_FONTS } from "../../core/config/fontCoverage";
 import {
   getBookLanguage,
   type BookLanguagesConfig,
@@ -118,22 +119,8 @@ const BASE_FONTS: Omit<FontDef, "coverage">[] = [
   { id: "covered-by-your-grace", family: "Covered By Your Grace", label: "Covered By Your Grace", category: "hand", load: () => import("@fontsource/covered-by-your-grace/400.css") },
 ];
 
-/**
- * Packages without a latin-ext face, plus the two families intentionally
- * imported as latin-only to avoid their much larger CJK payloads.
- */
-const WESTERN_ONLY_FONT_IDS = new Set([
-  "boogaloo",
-  "chewy",
-  "comic-neue",
-  "gaegu",
-  "gochi-hand",
-  "homemade-apple",
-  "schoolbell",
-  "short-stack",
-  "cherry-bomb-one",
-  "m-plus-rounded-1c",
-]);
+/** Fonts without the extended-Latin letters (`core/config/fontCoverage.ts`). */
+const WESTERN_ONLY_FONT_IDS = new Set(Object.keys(WESTERN_ONLY_FONTS));
 
 export const FONTS: FontDef[] = BASE_FONTS.map((font) => ({
   ...font,
@@ -212,6 +199,37 @@ export function fontsForBookLanguage(
   if (!offered) return certified;
   const ids = new Set(offered);
   return certified.filter((font) => ids.has(font.id));
+}
+
+/** Whether a font prints every letter of every language of a book. */
+export function fontSupportsBookLanguages(font: FontDef, languageIds: readonly string[]): boolean {
+  return languageIds.every((id) => fontSupportsBookLanguage(font, id));
+}
+
+/**
+ * The fonts a book in several languages can use: those every language's offer
+ * holds and whose letters cover every language (docs/MULTI_LANGUAGE.md, "Fonts").
+ */
+export function fontsForBookLanguages(languageIds: readonly string[], config?: BookLanguagesConfig | null): FontDef[] {
+  if (languageIds.length === 0) return fontsForBookLanguage(undefined, config);
+  let keep = fontsForBookLanguage(languageIds[0], config).map((font) => font.id);
+  for (const id of languageIds.slice(1)) {
+    const offered = new Set(fontsForBookLanguage(id, config).map((font) => font.id));
+    keep = keep.filter((fontId) => offered.has(fontId));
+  }
+  const ids = new Set(keep);
+  return FONTS.filter((font) => ids.has(font.id));
+}
+
+/**
+ * The covering font nearest to one that is not: the same kind of letter
+ * (rounded, hand, serif…), else the studio's default. Null when it covers already.
+ */
+export function nearestCoveringFont(family: string, languageIds: readonly string[], config?: BookLanguagesConfig | null): FontDef | null {
+  const font = getFont(family);
+  if (font && fontSupportsBookLanguages(font, languageIds)) return null;
+  const offered = fontsForBookLanguages(languageIds, config);
+  return offered.find((candidate) => candidate.category === font?.category) ?? offered.find((candidate) => candidate.id === DEFAULT_FONT_ID) ?? offered[0] ?? null;
 }
 
 /** Default body family for a book's language. */

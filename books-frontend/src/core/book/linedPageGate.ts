@@ -35,6 +35,7 @@ import {
 } from "./lineBindings";
 import { canonWords, rewordParagraphs, wordsOfParagraphs } from "./pageWords";
 import { storyBoxOf } from "./storyBox";
+import { arrangePage, isLayoutOwned, shownDiffers, withSentenceBreaks } from "./languageLayout";
 import { joinLines, lineForm, linesSay, relineText, withLineText } from "./storyLines";
 
 export interface LinedPage {
@@ -90,12 +91,29 @@ export function reconcileLinedPage(
     // A lead line the reader emptied is gone, in every language.
     lines = lines.map((line) => byId.get(line.id) ?? line).filter((line) => lineForm(line.text[lead]));
 
-    // 4. Nothing shown that is gone; everything shown that has words.
+    // 4. Nothing shown that is gone; everything shown that has words. A page a
+    //    language layout arranged (and no one rearranged since) is laid out
+    //    again by it, so new words go where that layout puts them.
+    const chosen = config.languages?.layout;
+    const laidOut = page.languageLayout
+      ? isLayoutOwned(page)
+        ? page.languageLayout.id
+        : null
+      : chosen && chosen !== "paragraphs" && isLayoutOwned(page)
+        ? chosen
+        : null;
     const ids = new Set(lines.map((line) => line.id));
     page = withoutRuns(page, (source) => !ids.has(source.lineId) || !langs.includes(source.lang));
-    const story = storyBoxOf(page);
-    const storyIndex = story === "none" || story === "several" ? null : page.textBoxes.indexOf(story);
-    page = withMissingLinesShown(page, lines, langs, storyIndex);
+    const unbroken = laidOut === "sentences" && lines.some((line) => withSentenceBreaks(line, langs) !== line);
+    if (laidOut && (shownDiffers(page, lines, langs) || unbroken)) {
+      const arranged = arrangePage(page, lines, config, laidOut);
+      page = arranged.page;
+      lines = arranged.lines;
+    } else {
+      const story = storyBoxOf(page);
+      const storyIndex = story === "none" || story === "several" ? null : page.textBoxes.indexOf(story);
+      page = withMissingLinesShown(page, lines, langs, storyIndex);
+    }
   }
 
   // 5. The plan's text is the lead's lines.

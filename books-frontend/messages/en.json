@@ -2028,7 +2028,45 @@
       "editLine": "{language}, line {n}",
       "pageHeading": "Page {n}",
       "storyHeading": "The story",
-      "handFix": "Changed by you"
+      "handFix": "Changed by you",
+      "layout": "Layout",
+      "layoutFor": "Where the languages go on the pages",
+      "layouts": {
+        "paragraphs": "Paragraph by paragraph",
+        "sentences": "Sentence by sentence",
+        "facing": "Side by side",
+        "main-subtitle": "Main language, others below"
+      },
+      "layoutHints": {
+        "paragraphs": "Each paragraph, then the same paragraph in the other languages.",
+        "sentences": "One sentence at a time, the languages taking turns. Best for short sentences.",
+        "facing": "The main language in one column, the other beside it.",
+        "main-subtitle": "The main language large, the others smaller underneath."
+      },
+      "limits": {
+        "facing-two": "Holds two languages",
+        "sentences-young": "Meant for readers up to about seven",
+        "sentences-long": "The sentences are too long for it",
+        "three-short": "Three languages need shorter pages for this"
+      },
+      "coverFor": "On the cover",
+      "coverAll": "Title in every language",
+      "coverAllHint": "The other titles sit under the main one, a little softer.",
+      "coverLead": "Main language only",
+      "coverLeadHint": "The cover shows just the main title.",
+      "fitsBetter": "{layout} fits this book better.",
+      "useIt": "Use it",
+      "tooFull": "Page {page} is too full",
+      "tooFullHint": "The words run past their box. Nothing is cut off in print until you choose a fix.",
+      "smaller": "Smaller words",
+      "tryLayout": "Try {layout}",
+      "arranged": "{count, plural, one {Page {list} keeps your own arrangement} other {Pages {list} keep your own arrangement}}",
+      "layOutAgain": "Lay out again",
+      "pagesTitle": "On the pages",
+      "fontGap": "{font} has no letters for {languages}",
+      "switchTo": "Switch to {font}",
+      "theCover": "the cover",
+      "coverHeading": "The cover"
     }
   },
   "auth": {

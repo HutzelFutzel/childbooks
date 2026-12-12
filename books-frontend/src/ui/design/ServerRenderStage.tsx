@@ -20,6 +20,10 @@
  *   `{ error }` — this book can't be rendered, and why.
  * Anything else means still working, so the renderer waits.
  */
+import { BookLeadLanguage } from "./bookLeadLanguage";
+import { spineTitleOf } from "../../core/book/coverLanguages";
+import { leadLanguageOf } from "../../core/book/bookLanguages";
+import type { BookLanguageId } from "../../core/config/bookLanguages";
 import { useEffect, useRef, useState } from "react";
 import { EXPORT_DPI } from "../../core/config/options";
 import { coverLinesOf } from "../../core/book/coverLines";
@@ -89,6 +93,8 @@ interface RenderState {
   backCoverLogoAspect: number | null;
   /** Admin-configured fixed edge (cm) for the backcover logo. */
   backCoverLogoSizeCm: number | null;
+  /** The book's lead language: other languages print in the softer tone. */
+  lead: BookLanguageId;
   spine?: {
     widthPx: number;
     heightPx: number;
@@ -133,6 +139,8 @@ declare global {
  * little room for that so a book on the thinnest spine isn't silently left bare.
  */
 const MIN_TITLED_SPINE_IN = 0.25 - 0.005;
+/** How much smaller the spine title may get to carry a second language's title too. */
+const SPINE_BOTH_SHARE = 0.8;
 /** A spine this wide has room for the author after the title. */
 const MIN_AUTHOR_SPINE_IN = 0.5;
 
@@ -185,6 +193,7 @@ export function ServerRenderStage() {
 
   return (
     <div ref={stageRef} data-render-stage>
+      <BookLeadLanguage lead={state.lead}>
       <PrintBook
         targets={state.targets}
         design={state.design}
@@ -195,6 +204,7 @@ export function ServerRenderStage() {
         backCoverLogoAspect={state.backCoverLogoAspect}
         backCoverLogoSizeCm={state.backCoverLogoSizeCm}
       />
+      </BookLeadLanguage>
       <div aria-hidden style={{ display: "none" }}>
         {Object.entries(state.imageMasks.artwork).map(([id, url]) => (
           // Explicit preload participates in waitForStageReady; CSS masks do not
@@ -417,7 +427,16 @@ async function prepare(): Promise<RenderState> {
       spineRequest = { ...spineRequest, background: colors.background, color: colors.text };
     }
     if (spineRequest.text) {
-      spineRequest = { ...spineRequest, fontSizePx: await fitSpineTitle(spineRequest, spineFont) };
+      const leadSize = await fitSpineTitle(spineRequest, spineFont);
+      spineRequest = { ...spineRequest, fontSizePx: leadSize };
+      // A book in several languages: "Lead title · Second title" when both still read at nearly the lead's size.
+      const lead = spineRequest.text;
+      const both = spineTitleOf(project, lead, () => true);
+      if (both.both) {
+        const bothSize = await fitSpineTitle({ ...spineRequest, text: both.text }, spineFont);
+        const chosen = spineTitleOf(project, lead, () => bothSize >= leadSize * SPINE_BOTH_SHARE);
+        if (chosen.both) spineRequest = { ...spineRequest, text: chosen.text, fontSizePx: bothSize };
+      }
     }
   }
 
@@ -431,6 +450,7 @@ async function prepare(): Promise<RenderState> {
     backCoverLogoAspect: payload.backCoverLogoAspect,
     backCoverLogoSizeCm: payload.backCoverLogoSizeCm,
     spine: spineRequest,
+    lead: leadLanguageOf(project.config),
   };
 }
 

@@ -20,6 +20,7 @@
  * style note. Lines the parent fixed by hand are rewritten only when the lead
  * changed under them, or when asked to (`force`).
  */
+import { COVER_WORDS, coverWordLines } from "../book/coverLanguages";
 import { z } from "zod";
 import { getBookLanguage, type BookLanguageId } from "../config/bookLanguages";
 import type { ProviderId } from "../config/options";
@@ -40,7 +41,7 @@ import { checkVerse, type Pronouncer } from "../story/verse";
 import { baseLanguage } from "../languages";
 import type { Anchor, BookConfig, Project, ScreenplayDoc, StoryLine, StoryStyleNote } from "../types";
 import { getCursor } from "../versioning";
-import { bookLanguagesOf, leadLanguageOf, nameIn } from "../book/bookLanguages";
+import { bookLanguagesOf, leadLanguageOf, nameIn, isMultiLanguage } from "../book/bookLanguages";
 import type { LineTextWrite } from "../book/languageEdits";
 import { readStyleCard, styleCardLines, withStyleNote, type StyleCard } from "../book/styleCard";
 import { SOFT_BREAK, isLineCurrent, joinLines, plainLine } from "../book/storyLines";
@@ -141,10 +142,13 @@ function docOf(project: Project): ScreenplayDoc | null {
 
 /** What the book is written in now: its pages with lines, or its story lines before pages exist. */
 export function translateUnitsOf(project: Project): TranslateUnit[] {
+  // The cover's title and subtitle travel with the words, as a unit of their own (`coverLanguages.ts`).
+  const cover = isMultiLanguage(project.config) ? coverWordLines(project) : [];
+  const coverUnit: TranslateUnit[] = cover.length > 0 ? [{ pageId: COVER_WORDS, lines: cover, anchorIds: [] }] : [];
   const lined = (docOf(project)?.spreads ?? []).filter((spread) => spread.lines && spread.lines.length > 0);
-  if (lined.length > 0) return lined.map((spread) => ({ pageId: spread.id, lines: spread.lines!, anchorIds: spread.anchorIds ?? [] }));
+  if (lined.length > 0) return [...coverUnit, ...lined.map((spread) => ({ pageId: spread.id, lines: spread.lines!, anchorIds: spread.anchorIds ?? [] }))];
   const story = project.config.storyLines ?? [];
-  return story.length > 0 ? [{ pageId: null, lines: story, anchorIds: null }] : [];
+  return story.length > 0 ? [...coverUnit, { pageId: null, lines: story, anchorIds: null }] : coverUnit;
 }
 
 /** A line's text as one line for a model: soft breaks become spaces. */
@@ -418,7 +422,8 @@ export async function translateBookLines(input: TranslateBookInput): Promise<Boo
   const empty: BookTranslation = { ...(fromLead ? {} : { source }), writes: [], names: {}, checks: [] };
   if (targets.length === 0 || units.length === 0) return empty;
 
-  const bookLines = allUnits.flatMap((unit) => unit.lines);
+  // The story's lines: the cover's title and subtitle are translated with them but never read as verse.
+  const bookLines = allUnits.filter((unit) => unit.pageId !== COVER_WORDS).flatMap((unit) => unit.lines);
   const leadStory = unitText(bookLines, lead);
   const { card, note } = await readBookStyle({ project, lines: bookLines, model: input.style, pronounce: input.pronounceFor?.(lead) ?? null, prompts, signal, run });
   const craft = resolveStoryCraftFor(config.ageRangeId, prompts);
@@ -462,8 +467,8 @@ export async function translateBookLines(input: TranslateBookInput): Promise<Boo
             lead: source,
             target: lang,
             styleCard: styleText,
-            rhymes: isVerse && rhymes,
-            stayClose: isVerse && card.rhymes && rhymeMode === "close",
+            rhymes: isVerse && rhymes && unit.pageId !== COVER_WORDS,
+            stayClose: isVerse && card.rhymes && rhymeMode === "close" && unit.pageId !== COVER_WORDS,
             names: nameLines,
             context,
             kept: keptText,
@@ -727,7 +732,8 @@ export async function reviseLanguageLines(input: {
 }): Promise<LineTextWrite[]> {
   const { project, lang, instruction, model, prompts, signal } = input;
   const run = input.run ?? direct;
-  const units = translateUnitsOf(project);
+  // A change to the story's tone or words, not to the cover's title.
+  const units = translateUnitsOf(project).filter((unit) => unit.pageId !== COVER_WORDS);
   const lines = units.flatMap((unit) => unit.lines.filter((line) => flatLine(line.text[lang])).map((line) => ({ unit, line })));
   if (lines.length === 0) return [];
   const { text, idOf } = keyed(

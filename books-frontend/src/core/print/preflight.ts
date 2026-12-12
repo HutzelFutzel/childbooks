@@ -14,11 +14,19 @@ import { computePageGuides, type BindingSide, type FormatCapabilities } from "..
 import type { BookDesign, TextBox } from "../design";
 import { withinSafeArea } from "./geometry";
 import type { LeafPlan } from "./pagePlan";
+import type { Project } from "../types";
+import { isMultiLanguage, languageName } from "../book/bookLanguages";
+import { fontGaps, pagesUsingFont } from "../book/bookFonts";
+import { overflowingPages } from "../book/pageOverflow";
 
 export type PreflightCode =
   | "text-outside-safe-area"
   | "text-crosses-gutter"
-  | "page-has-no-artwork";
+  | "page-has-no-artwork"
+  /** A font that cannot print one of the book's languages: the printer would swap in another face. */
+  | "font-missing-letters"
+  /** A page in several languages whose words run past their box. */
+  | "text-too-full";
 
 export interface PreflightIssue {
   code: PreflightCode;
@@ -115,4 +123,36 @@ export function preflightInterior(input: PreflightInput): PreflightIssue[] {
     seen.add(key);
     return true;
   });
+}
+
+/**
+ * The checks a book in several languages adds (docs/MULTI_LANGUAGE.md, "Pages,
+ * layouts and print"): every font prints every language's letters, and every
+ * page holds its words. Too-full pages are measured in the studio
+ * (`overflowingPages`); where text cannot be measured, only fonts are checked.
+ */
+export function preflightLanguages(project: Project, labelFor: (pageId: string) => string): PreflightIssue[] {
+  if (!isMultiLanguage(project.config) || !project.design) return [];
+  const issues: PreflightIssue[] = [];
+  const design = project.design;
+  for (const gap of fontGaps(project)) {
+    const pageId = pagesUsingFont(design, gap.family)[0] ?? "";
+    const names = gap.langs.map(languageName);
+    issues.push({
+      code: "font-missing-letters",
+      pageId,
+      pageLabel: pageId ? labelFor(pageId) : "the book",
+      message: `${gap.family} has no letters for ${names.join(" and ")}, so the printer would use another font for them. Switch to a font that has them (the Story tab offers one).`,
+    });
+  }
+  for (const page of overflowingPages(project) ?? []) {
+    const label = labelFor(page.pageId);
+    issues.push({
+      code: "text-too-full",
+      pageId: page.pageId,
+      pageLabel: label,
+      message: `The words on ${label} run past their box, so part of them would be cut off. Make them a little smaller, try another layout for the languages, or shorten them.`,
+    });
+  }
+  return issues;
 }

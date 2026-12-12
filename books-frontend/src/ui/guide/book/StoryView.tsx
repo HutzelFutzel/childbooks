@@ -32,6 +32,7 @@ import { StoryEditor } from "./story/StoryEditor";
 import { isMultiLanguage, leadLanguageOf } from "../../../core/book/bookLanguages";
 import { LanguageChips } from "./languages/LanguageChips";
 import { LanguageChecks, LanguageFilter, LanguageLines } from "./languages/LanguageLines";
+import { LanguageLayoutPicker, LanguagePages } from "./languages/LanguagePages";
 import { useLanguageView } from "../../../state/languageView";
 
 /** Revisions the guide already announced as ready, so a tab switch does not say it twice. */
@@ -150,10 +151,14 @@ export function StoryView({ project, locked, drawOffered = false }: { project: P
         {(storyText.trim() || several) && (
           <div className="space-y-2.5 border-b border-ink-900/[0.06] px-5 pb-3 sm:px-8">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <LanguageChips project={project} locked={locked} />
+              <div className="flex flex-wrap items-center gap-1.5">
+                <LanguageChips project={project} />
+                {several && project.design && <LanguageLayoutPicker project={project} />}
+              </div>
               {several && <LanguageFilter project={project} />}
             </div>
             {several && <LanguageChecks project={project} />}
+            {several && project.design && <LanguagePages project={project} />}
           </div>
         )}
         {linesView ? (

@@ -15,6 +15,7 @@
  * it says, when the parent asked for it; on a line being rewritten, the violet
  * working pill until it is done.
  */
+import { COVER_WORDS } from "../../../../core/book/coverLanguages";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { useLocale } from "next-intl";
@@ -82,13 +83,16 @@ export function LanguageChecks({ project }: { project: Project }) {
     () => otherLanguagesOf(project.config).map((lang) => ({ lang, check: plainChecks(project, languageStatus(project, lang), writing?.includes(lang)) })),
     [project, writing],
   );
-  const list = (numbers: number[]) =>
-    numbers.length === 0 ? t("theStory") : t("pageList", { count: numbers.length, list: new Intl.ListFormat(locale, { type: "conjunction" }).format(numbers.map(String)) });
+  const list = (numbers: number[], cover?: boolean) => {
+    if (numbers.length === 0) return cover ? t("theCover") : t("theStory");
+    const pages = t("pageList", { count: numbers.length, list: new Intl.ListFormat(locale, { type: "conjunction" }).format(numbers.map(String)) });
+    return cover ? new Intl.ListFormat(locale, { type: "conjunction" }).format([t("theCover"), pages]) : pages;
+  };
   const say = (part: CheckPart) => {
     switch (part.key) {
       case "missing":
       case "behind":
-        return t(`check.${part.key}`, { pages: list(part.pages) });
+        return t(`check.${part.key}`, { pages: list(part.pages, part.cover) });
       case "unnamed":
         return t("check.unnamed", { names: new Intl.ListFormat(locale, { type: "conjunction" }).format(part.names), pages: list(part.pages) });
       case "handFixes":
@@ -120,14 +124,16 @@ export function LanguageLines({ project, readOnly }: { project: Project; readOnl
   const show = useLanguageView((s) => s.show[project.id] ?? "all");
   const units = translateUnitsOf(project);
   const langs = show === "all" ? bookLanguagesOf(project.config) : [show];
+  const heading = (pageId: string | null, n: number | null) =>
+    pageId === COVER_WORDS ? t("coverHeading") : n ? t("pageHeading", { n }) : t("storyHeading");
 
   return (
     <div className={cn(PAGE_COLUMN, "space-y-8 pb-10")}>
       {units.map((unit) => {
         const n = unit.pageId ? pageNumberOf(project, unit.pageId) : null;
         return (
-          <section key={unit.pageId ?? "story"} aria-label={n ? t("pageHeading", { n }) : t("storyHeading")} className="space-y-4">
-            {units.length > 1 && <h3 className="font-display text-xs font-medium uppercase tracking-wide text-ink-400">{n ? t("pageHeading", { n }) : t("storyHeading")}</h3>}
+          <section key={unit.pageId ?? "story"} aria-label={heading(unit.pageId, n)} className="space-y-4">
+            {units.length > 1 && <h3 className="font-display text-xs font-medium uppercase tracking-wide text-ink-400">{heading(unit.pageId, n)}</h3>}
             {unit.lines.map((line, index) => (
               <div key={line.id} className="space-y-1.5">
                 {langs.map((lang) => (

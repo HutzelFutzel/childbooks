@@ -9,6 +9,7 @@ import { hasCurrentVersion } from "../../storyVersions";
 import { resolveOption } from "../resolve";
 import type { CommandDef } from "../types";
 import { arg, askFor, beat } from "./shared";
+import { coverLanguageArg, otherLanguageCoverLine } from "./languageArg";
 import { wordCount } from "../../../story/brief";
 import { whenBookSetUp, whenCanWriteMyself, whenLanguageOpen, whenStory } from "./relevance";
 
@@ -44,13 +45,15 @@ export const BOOK_COMMANDS: CommandDef[] = [
     motion: { kind: "words", part: "title" },
     suggest: [{ id: "changeTitle", group: "book", views: ["story", "pages"], relevant: whenStory }],
     summary: "Change the book's title.",
-    args: [{ name: "title", kind: "text", required: true, hint: "the new title, exactly as the reader wrote it" }],
-    examples: ["Change the title to Moonlight Adventures", "Call the book 'Maya and the Moon'"],
+    args: [{ name: "title", kind: "text", required: true, hint: "the new title, exactly as the reader wrote it" }, coverLanguageArg],
+    examples: ["Change the title to Moonlight Adventures", "Call the book 'Maya and the Moon'", "The English title should be Moon Night"],
     help: "Sets the title on the cover. You can change it any time before the pages are drawn.",
     requires: ["notLocked"],
     run: (project, args) => {
       const title = arg(args, "title").replace(/^["'“„«]+|["'”“»]+$/g, "").slice(0, 120);
       if (!title) return askFor("title", "askText");
+      const inOther = otherLanguageCoverLine(project, args, "title", title);
+      if (inOther) return inOther;
       if (project.title.trim() === title) return { kind: "noop", beat: beat("alreadyThat") };
       return {
         kind: "effect",
@@ -66,12 +69,14 @@ export const BOOK_COMMANDS: CommandDef[] = [
     suggest: [{ id: "changeSubtitle", relevant: whenStory }],
     summary:
       "Change or clear the subtitle on the cover. Also when the guide asked about the cover and the reader picks or writes a subtitle, or says they want none.",
-    args: [{ name: "subtitle", kind: "text", required: true, hint: "the new subtitle; empty text clears it" }],
-    examples: ["Add the subtitle 'A bedtime story'", "Remove the subtitle", "No subtitle, thanks"],
+    args: [{ name: "subtitle", kind: "text", required: true, hint: "the new subtitle; empty text clears it" }, coverLanguageArg],
+    examples: ["Add the subtitle 'A bedtime story'", "Remove the subtitle", "No subtitle, thanks", "In German the subtitle is 'Eine Gutenachtgeschichte'"],
     help: "Sets the small line under the title on the cover.",
     requires: ["notLocked"],
     run: (project, args) => {
       const subtitle = unquote(arg(args, "subtitle")).slice(0, 160);
+      const inOther = otherLanguageCoverLine(project, args, "subtitle", subtitle);
+      if (inOther) return inOther;
       if (cover(project).subtitle !== undefined && coverCardLines(project).subtitle === subtitle) {
         return { kind: "noop", beat: beat("alreadyThat") };
       }

@@ -7,6 +7,8 @@
  * illustration prompt is compiled from. This module only decides *what* text
  * goes into a slot and how a page is re-laid-out when the layout changes.
  */
+import { readingFloorPct, registerOverflowMeasure } from "../../core/book/pageOverflow";
+import { isLayoutOwned, languageShape } from "../../core/book/languageLayout";
 import { bookProductForConfig } from "../../core/book";
 import { planPageLayout } from "../../core/book/pageLayout";
 import type { LayoutPlan, PageSide, ResolvedSlot } from "../../core/book/layouts";
@@ -41,7 +43,7 @@ import {
 } from "../../core/config/typography";
 import { defaultFontForAge, getFont } from "../typography/fonts";
 import { getPreset } from "./presets";
-import { fitBoxHeightPct, fitFontSizePctToBoxHeight } from "./textFit";
+import { boxOverflows, fitBoxHeightPct, fitFontSizePctToBoxHeight } from "./textFit";
 
 export interface DesignPage {
   id: string;
@@ -574,7 +576,17 @@ export function relayoutPageDesign(
   );
   const seen = new Set<string>();
 
-  const textBoxes = pageDesign.textBoxes.map((box) => {
+  // A language layout's own boxes follow its area: the box the layout added
+  // beside the slot's goes, and the page-words gate arranges the languages
+  // again in the slot's new rectangle (`core/book/languageLayout.ts`).
+  const mark = pageDesign.languageLayout;
+  const layoutBox = mark ? pageDesign.textBoxes.find((box) => box.slotId && slots.has(box.slotId)) : undefined;
+  const languageArea = layoutBox ? slots.get(layoutBox.slotId!)!.pageRect : undefined;
+  const ownTextBoxes =
+    mark && languageArea && isLayoutOwned(pageDesign)
+      ? pageDesign.textBoxes.filter((box) => box.slotId || !box.id.endsWith("-more"))
+      : pageDesign.textBoxes;
+  const textBoxes = ownTextBoxes.map((box) => {
     if (!box.slotId) return box;
     const slot = slots.get(box.slotId);
     if (!slot) return box;
@@ -651,6 +663,9 @@ export function relayoutPageDesign(
   };
   if (nextImages.length > 0) next.images = nextImages;
   else delete next.images;
+  if (mark && languageArea && ownTextBoxes !== pageDesign.textBoxes) {
+    next.languageLayout = { ...mark, rect: languageArea, shape: languageShape(next) };
+  }
   // The boxes just took their new slots' preset colors; let the artwork's
   // measured ink apply to them again.
   delete next.inkFor;
@@ -845,7 +860,9 @@ function bodyTargets(design: BookDesign, pages: DesignPage[]): BodyTarget[] {
     );
     for (const box of pageDesign.textBoxes) {
       if (box.role !== "story-body" || box.locked) continue;
-      const fixedHeight = box.autoHeight === false;
+      // A language layout that split the text area (facing, main + subtitle) gave each box its part of it.
+      const splitByLanguages = pageDesign.languageLayout?.id === "facing" || pageDesign.languageLayout?.id === "main-subtitle";
+      const fixedHeight = box.autoHeight === false || splitByLanguages;
       const slot = !fixedHeight && box.slotId ? slots.get(box.slotId) : undefined;
       const fitRect = box.hidden
         ? undefined
@@ -917,7 +934,12 @@ function bodyFitSignature(targets: BodyTarget[], seedPct: number): string {
  *
  * Needs a browser (text is measured on a canvas) and the book font loaded.
  */
-export function fitBookBodyText(design: BookDesign, pages: DesignPage[]): BookDesign {
+export function fitBookBodyText(
+  design: BookDesign,
+  pages: DesignPage[],
+  /** A book in several languages: the size never drops below the reading size by itself (`readingFloorPct`); pages that still do not fit are listed instead. */
+  options?: { readingFloor?: boolean },
+): BookDesign {
   if (design.sharedTextStyles?.["story-body"]) return design;
   const targets = bodyTargets(design, pages);
   if (targets.length === 0) return design;
@@ -935,6 +957,7 @@ export function fitBookBodyText(design: BookDesign, pages: DesignPage[]): BookDe
     const probe: TextBox = { ...t.box, fontSizePct: seedPct, rect: t.fitRect };
     applied = Math.min(applied, fitFontSizePctToBoxHeight(probe, t.aspect, seedPct));
   }
+  if (options?.readingFloor) applied = Math.max(applied, readingFloorPct(seedPct));
 
   const byBox = new Map(targets.map((t) => [t.box.id, t] as const));
   const nextPages: Record<string, PageDesign> = { ...design.pages };
@@ -1070,6 +1093,8 @@ export function ensureStoryBox(
 
 // The assistant adds words to pages through core, which cannot load this file; it calls back here.
 registerStoryBoxEnsurer((project, pageId) => ensureStoryBox(project, pageId));
+// Which pages are too full is measured here, on a canvas, for core's overflow list and print check.
+registerOverflowMeasure(boxOverflows, (project) => new Map(buildDesignPages(project).map((page) => [page.id, page.aspect] as const)));
 
 export { uid as newTextBoxId };
 export { uid as newImageId };

@@ -1797,6 +1797,19 @@ A book in German (lead) and English, with pages drawn. See `docs/MULTI_LANGUAGE.
 | "in the English, call Oma Grandma" | Only the English lines and the English name change. |
 | "rename Bär to Bärchen" (English has its own name for him) | German changes; the reply says English still calls him Little Bear and how to change it there. |
 | A new book after a German and English one | The brief card's Languages row already shows Deutsch and English; × removes English. |
+| "put the languages side by side" | The pages reflow: German in the left box, English in the right. The layout chip reads "Facing". Undo puts them back. |
+| "put the languages side by side" (a book in three languages) | Refused with the reason: facing holds two languages; suggests main + subtitle. |
+| Move a box by hand on page 2, then "put the languages line by line" | Every other page changes; the reply says page 2 kept your own arrangement; the Story tab offers "Lay out again". |
+| "put the English of page 3 in its own box" | A new box with the English appears under the German on page 3; the German stays. "put it back with the German" returns it. |
+| "make the English blue" | Only the English words turn blue on every page; the German stays black. |
+| "make the English a bit smaller" | Only the English words shrink one step. |
+| "make the French blue" (a German and English book) | "This book isn't in French." Nothing changes. |
+| "the English title is Moon Night" | Under the German title on the cover, the English one reads "Moon Night"; the German title and `project.title` stay. |
+| Layout chip → "Main language only" | The English title leaves the cover; "Title in every language" brings it back. |
+| Add Polish to a book set in Boogaloo | The Story tab shows "Boogaloo can't print Polish letters" with "Switch to …"; Print check blocks until switched. |
+| Add French to a drawn book with full pages | French appears on the pages; a page that no longer fits is listed as too full with "Smaller words" and another layout. |
+| Read the book (flipbook), switch "EN" | Only the English words show on the pages; "All" brings the German back. |
+| The library | The book shows "DE · EN" after "Edited …". |
 
 ## When something fails
 

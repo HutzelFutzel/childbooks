@@ -12,7 +12,7 @@ import { unitIsDone } from "../../../book/pageCompletion";
 import { pageNumberOf } from "../../../book/pageRefs";
 import { illustrationUnits } from "../../../book/units";
 import { interiorLeafPlan } from "../../../print/pagePlan";
-import { preflightInterior, type PreflightCode, type PreflightIssue } from "../../../print/preflight";
+import { preflightInterior, preflightLanguages, type PreflightCode, type PreflightIssue } from "../../../print/preflight";
 import type { Project } from "../../../types";
 import { getCursor } from "../../../versioning";
 import type { CommandDef } from "../types";
@@ -31,6 +31,11 @@ const WORTH_A_LOOK: ReadonlySet<PreflightCode> = new Set(["text-outside-safe-are
 export function printIssuesOf(project: Project): PreflightIssue[] {
   if (!project.screenplay || !project.design) return [];
   const units = illustrationUnits(project);
+  const labelFor = (pageId: string) => {
+    const n = pageNumberOf(project, pageId);
+    return n === null ? "the cover" : `page ${n}`;
+  };
+  // A book in several languages: every font prints every language, and every page holds its words.
   return preflightInterior({
     plan: interiorLeafPlan(getCursor(project.screenplay).content),
     design: project.design,
@@ -39,11 +44,8 @@ export function printIssuesOf(project: Project): PreflightIssue[] {
       const unit = units.find((candidate) => candidate.id === pageId);
       return unit ? unitIsDone(project, unit) : false;
     },
-    labelFor: (pageId) => {
-      const n = pageNumberOf(project, pageId);
-      return n === null ? "the cover" : `page ${n}`;
-    },
-  });
+    labelFor,
+  }).concat(preflightLanguages(project, labelFor));
 }
 
 /** One issue in a parent's words. */
@@ -56,6 +58,10 @@ function sentenceFor(issue: PreflightIssue): string {
       return `the words on ${label} run across the fold in the middle`;
     case "page-has-no-artwork":
       return `${label} has no picture yet`;
+    case "font-missing-letters":
+      return `${issue.message.split(", so")[0]!}, so the printer would use another font for them`;
+    case "text-too-full":
+      return `the words on ${label} don't fit their box and would be cut off`;
   }
 }
 

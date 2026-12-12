@@ -2039,7 +2039,45 @@
       "editLine": "{language}, Zeile {n}",
       "pageHeading": "Seite {n}",
       "storyHeading": "Die Geschichte",
-      "handFix": "Von dir geändert"
+      "handFix": "Von dir geändert",
+      "layout": "Anordnung",
+      "layoutFor": "Wo die Sprachen auf den Seiten stehen",
+      "layouts": {
+        "paragraphs": "Absatz für Absatz",
+        "sentences": "Satz für Satz",
+        "facing": "Nebeneinander",
+        "main-subtitle": "Hauptsprache, die anderen darunter"
+      },
+      "layoutHints": {
+        "paragraphs": "Jeder Absatz, danach derselbe Absatz in den anderen Sprachen.",
+        "sentences": "Ein Satz nach dem anderen, die Sprachen im Wechsel. Am besten für kurze Sätze.",
+        "facing": "Die Hauptsprache in einer Spalte, die andere daneben.",
+        "main-subtitle": "Die Hauptsprache groß, die anderen kleiner darunter."
+      },
+      "limits": {
+        "facing-two": "Fasst zwei Sprachen",
+        "sentences-young": "Gedacht für Kinder bis etwa sieben",
+        "sentences-long": "Die Sätze sind dafür zu lang",
+        "three-short": "Drei Sprachen brauchen dafür kürzere Seiten"
+      },
+      "coverFor": "Auf dem Umschlag",
+      "coverAll": "Titel in jeder Sprache",
+      "coverAllHint": "Die anderen Titel stehen etwas heller unter dem Haupttitel.",
+      "coverLead": "Nur die Hauptsprache",
+      "coverLeadHint": "Der Umschlag zeigt nur den Haupttitel.",
+      "fitsBetter": "{layout} passt besser zu diesem Buch.",
+      "useIt": "Übernehmen",
+      "tooFull": "Seite {page} ist zu voll",
+      "tooFullHint": "Der Text läuft über sein Feld hinaus. Im Druck wird nichts abgeschnitten, bis du eine Lösung wählst.",
+      "smaller": "Kleinere Schrift",
+      "tryLayout": "{layout} probieren",
+      "arranged": "{count, plural, one {Seite {list} behält deine eigene Anordnung} other {Seiten {list} behalten deine eigene Anordnung}}",
+      "layOutAgain": "Neu anordnen",
+      "pagesTitle": "Auf den Seiten",
+      "fontGap": "{font} hat keine Buchstaben für {languages}",
+      "switchTo": "Zu {font} wechseln",
+      "theCover": "dem Cover",
+      "coverHeading": "Das Cover"
     }
   },
   "auth": {

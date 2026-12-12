@@ -171,6 +171,10 @@ export type CommandEffect =
       lang: import("../../config/bookLanguages").BookLanguageId;
       mode?: "rhyme" | "close";
     }
+  /** Where the languages go on the pages (`state/bookLanguageActions.ts` setLayout, or layOutAgain for named pages). */
+  | { kind: "languageLayout"; layout?: import("../../types").LanguageLayoutId; pageIds?: string[] }
+  /** One language's lines on one page into a box of their own, or back beside the main language. */
+  | { kind: "moveLanguage"; pageId: string; lang: import("../../config/bookLanguages").BookLanguageId; place: "own-box" | "with-lead" }
   /** Rework one of the book's other languages only, as the reader asked; the lead and the rest stay. */
   | { kind: "reviseLanguage"; lang: import("../../config/bookLanguages").BookLanguageId; instruction: string }
   | { kind: "draftStory" }

@@ -13,6 +13,7 @@
  * and stops when it is done; chips come and go with the studio's presence
  * motion (docs/MOTION.md).
  */
+import { COVER_WORDS } from "../../../../core/book/coverLanguages";
 import { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Check, ChevronDown, Eye, EyeOff, Plus, RefreshCw, Search, Star, X } from "lucide-react";
@@ -37,7 +38,7 @@ import { useLanguageView } from "../../../../state/languageView";
 
 /** Whether the book's main language rhymes: only then is "rhyme or stay close" a question. */
 export function bookRhymes(project: Project): boolean {
-  const lines = translateUnitsOf(project).flatMap((unit) => unit.lines);
+  const lines = translateUnitsOf(project).filter((unit) => unit.pageId !== COVER_WORDS).flatMap((unit) => unit.lines);
   return readStyleCard(project.config, lines).card.rhymes;
 }
 
@@ -53,15 +54,16 @@ function report(result: LanguageActionResult, projectId: string, undoLabel?: str
   }
 }
 
-export function LanguageChips({ project, locked, withLead = false }: { project: Project; locked: boolean; withLead?: boolean }) {
+export function LanguageChips({ project, withLead = false }: { project: Project; withLead?: boolean }) {
   const t = useGuideT("languages");
   const lead = leadLanguageOf(project.config);
   const others = otherLanguagesOf(project.config);
   const writing = useBookLanguages((s) => s.writing[project.id]);
   const enabled = useAppConfigStore((s) => s.bookLanguages);
   const inBook = bookLanguagesOf(project.config);
-  // "+" only while there is room and a language the studio offers that the book is not in yet.
-  const canAdd = !locked && inBook.length < MAX_BOOK_LANGUAGES && enabledBookLanguages(enabled).some((language) => !inBook.includes(language.id));
+  // "+" only while there is room and a language the studio offers that the book is not in yet. A drawn
+  // book takes a language too: the pictures never change, the words go on the pages by the book's layout.
+  const canAdd = inBook.length < MAX_BOOK_LANGUAGES && enabledBookLanguages(enabled).some((language) => !inBook.includes(language.id));
   const several = others.length > 0;
 
   return (

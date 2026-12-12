@@ -10,6 +10,8 @@
  * words themselves still do not match, the story is cut into pages in code and
  * the model only writes the pictures for them.
  */
+import { wordsPerPageFor } from "../book/languageLayout";
+import { bookLanguagesOf } from "../book/bookLanguages";
 import { z } from "zod";
 import { GRAPHICS_DENSITY, SPREAD_USAGE, TEXT_HANDLING, TEXT_PLACEMENT } from "../config/options";
 import { getTextProvider } from "../providers";
@@ -638,8 +640,11 @@ export async function generateScreenplay(
   const hasCutProblem = (check: ScreenplayCheck) =>
     check.problems.some((p) => p.code === "verse-split" || p.code === "reveal-facing");
 
-  const wordsPerPage =
-    config.pageTarget?.wordsPerPage || Math.round(profile.density.targetWordsPerPage * language.wordCountFactor) || 40;
+  // A book in several languages holds every language on each page: the lead aims for fewer words per page.
+  const wordsPerPage = wordsPerPageFor(
+    config.pageTarget?.wordsPerPage || Math.round(profile.density.targetWordsPerPage * language.wordCountFactor) || 40,
+    bookLanguagesOf(config).length,
+  );
   /**
    * How many texts the pages are cut into. A double-page spread is one text on
    * two printed pages, so a target of N printed pages is fewer than N texts.

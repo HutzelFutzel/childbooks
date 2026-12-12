@@ -13,6 +13,7 @@
  * Undo, restores and this file's own writes are `quietWrites`: nothing
  * follows from them. A copy synced from another device is not a write here.
  */
+import { overflowingPages } from "../core/book/pageOverflow";
 import { create } from "zustand";
 import { hasFollowUp, planLanguageFollow, type FollowPlan } from "../core/book/languageScope";
 import { describeFollowUp, mergeFollowPlans, runFollowUp } from "../core/book/languageFollowUp";
@@ -88,8 +89,12 @@ async function flush(projectId: string): Promise<void> {
       return;
     }
     const entry = useBookHistory.getState().recordPlan({ projectId, source: "editor", label: "Other languages updated", before, after });
-    const said = describeFollowUp(after, report);
-    if (!said) return;
+    const followed = describeFollowUp(after, report);
+    if (!followed) return;
+    // A rewrite that made a page too full is named with it; the Story tab lists the fixes.
+    const touched = new Set(report.updated.flatMap((one) => one.pageIds).filter((id): id is string => Boolean(id)));
+    const full = (overflowingPages(after) ?? []).filter((page) => touched.size === 0 || touched.has(page.pageId)).map((page) => page.number);
+    const said = full.length > 0 ? `${followed} ${full.length === 1 ? `Page ${full[0]} is` : `Pages ${full.join(", ")} are`} too full now: the Story tab has the fixes.` : followed;
     // Said in the chat, where the parent sees what the book did; the toast holds the Undo.
     void import("./chatStudio").then(({ useChatStudio }) =>
       useChatStudio.getState().say([{ key: "languagesFollowed", priority: "result", text: said }], { unprompted: true, marks: ["languagesFollowed"] }),

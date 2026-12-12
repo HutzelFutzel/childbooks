@@ -1193,6 +1193,15 @@ export interface BookLanguages {
    * whole text when it was checked: once its words change, the verdict no longer applies.
    */
   checked?: Partial<Record<BookLanguageId, LanguageChecked>>;
+  /**
+   * The cover's title and subtitle in the other languages, as lines (ids `title`
+   * and `subtitle`, `core/book/coverLanguages.ts`). The lead's words are the
+   * book's own title and subtitle, never stored here. Kept for a language taken
+   * off, so adding it back is free.
+   */
+  coverLines?: StoryLine[];
+  /** Whether the front cover shows every language's title (the lead large, the others below) or the lead's only. Default: all. */
+  cover?: "all" | "lead";
 }
 
 export interface LanguageChecked {

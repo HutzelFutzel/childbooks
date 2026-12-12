@@ -65,7 +65,10 @@ export function languagesSetting(
 ): BookLanguages | undefined {
   const kept = cleanOthers(lead, others);
   // One language again: only the names kept for a language taken off remain.
-  if (kept.length === 0) return previous?.names ? { others: [], names: previous.names } : undefined;
+  if (kept.length === 0) {
+    if (!previous?.names && !previous?.coverLines) return undefined;
+    return { others: [], ...(previous.names ? { names: previous.names } : {}), ...(previous.coverLines ? { coverLines: previous.coverLines } : {}) };
+  }
   const rhyme = Object.fromEntries(
     Object.entries(previous?.rhyme ?? {}).filter(([lang]) => (kept as string[]).includes(lang)),
   ) as BookLanguages["rhyme"];
@@ -77,6 +80,8 @@ export function languagesSetting(
     ...(previous?.names ? { names: previous.names } : {}),
     ...(previous?.style ? { style: previous.style } : {}),
     ...(previous?.checked ? { checked: pickLanguages(previous.checked, kept) } : {}),
+    ...(previous?.coverLines ? { coverLines: previous.coverLines } : {}),
+    ...(previous?.cover ? { cover: previous.cover } : {}),
   };
 }
 

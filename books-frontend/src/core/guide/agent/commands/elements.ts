@@ -21,7 +21,7 @@ import { storyBoxOf } from "../../../book/storyBox";
 import { pageWordsInLanguage, withLineTexts } from "../../../book/languageEdits";
 import { isMultiLanguage, leadLanguageOf } from "../../../book/bookLanguages";
 import { joinLines } from "../../../book/storyLines";
-import { namedBookLanguage } from "./languageArg";
+import { coverLanguageArg, namedBookLanguage, otherLanguageCoverLine } from "./languageArg";
 import { coverLinesOf } from "../../../book/coverLines";
 import { authoringOf, withAuthoring } from "../../projectState";
 import { COVER_FRONT_ID, type Project } from "../../../types";
@@ -464,8 +464,9 @@ export const ELEMENT_COMMANDS: CommandDef[] = [
       { name: "part", kind: "choice", required: true, hint: "title, subtitle or author", options: ["title", "subtitle", "author"] },
       { name: "words", kind: "text", required: false, hint: "the new text, exactly as the reader wrote it; leave empty only when they want a subtitle or author removed" },
       { name: "remove", kind: "choice", required: false, hint: "yes only when they want the subtitle or author taken off the cover", options: ["yes"] },
+      coverLanguageArg,
     ],
-    examples: ["Change the title to Moonlight Adventures", "Remove the subtitle", "Put Grandma Lou as the author"],
+    examples: ["Change the title to Moonlight Adventures", "Remove the subtitle", "Put Grandma Lou as the author", "The English title on the cover should be Moon Night"],
     help: "Changes the title, subtitle or author on the front cover of a finished book. If those words are painted into the cover picture, the cover is redrawn with the new ones (you see the price first unless it's small). Undo restores the old words.",
     requires: ["pagesStarted"],
     undoable: true,
@@ -479,6 +480,10 @@ export const ELEMENT_COMMANDS: CommandDef[] = [
       if (part === "title" && !words) return { kind: "ask", arg: "words", beat: beat("askText", undefined, { priority: "question" }), options: [] };
       if (part !== "title" && !words && !clear) return { kind: "ask", arg: "words", beat: beat("askText", undefined, { priority: "question" }), options: [] };
       const next = clear && part !== "title" ? "" : words;
+      if (part !== "author") {
+        const inOther = otherLanguageCoverLine(project, args, part, next);
+        if (inOther) return inOther;
+      }
       const lines = coverLinesOf(project);
       if (lines[part] === next) return { kind: "noop", beat: beat("alreadyThat") };
       const box = project.design?.pages[COVER_FRONT_ID]?.textBoxes.find((candidate) => candidate.role === `book-${part}`);

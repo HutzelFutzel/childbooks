@@ -12,6 +12,8 @@ import {
 import { getPreset } from "./presets";
 import { PatternFill } from "./patterns";
 import { effectiveBaseSize } from "./textFit";
+import { spanInk } from "../../core/book/languageTone";
+import { useBookLeadLanguage } from "./bookLeadLanguage";
 
 export interface SpanRef {
   p: number;
@@ -42,6 +44,7 @@ export function TextBoxView({
   onSelectSpan?: (ref: SpanRef) => void;
 }) {
   const preset = getPreset(box.presetId);
+  const lead = useBookLeadLanguage();
   const colors = {
     fill: box.fill ?? preset.defaults.fill,
     stroke: box.stroke ?? preset.defaults.stroke,
@@ -146,6 +149,8 @@ export function TextBoxView({
                 return (
                   <span
                     key={si}
+                    // A bound span says which language it is in, so hyphenation, quotes and screen readers follow it.
+                    lang={span.source?.lang}
                     onMouseDown={(e) => {
                       if (!onSelectSpan) return;
                       e.stopPropagation();
@@ -159,7 +164,7 @@ export function TextBoxView({
                         [span.underline ? "underline" : "", span.strike ? "line-through" : ""]
                           .filter(Boolean)
                           .join(" ") || undefined,
-                      color: span.color,
+                      color: span.color ?? (span.source && lead && span.source.lang !== lead ? spanInk(span, box, lead) : undefined),
                       fontSize: span.sizeMul ? baseSize * span.sizeMul : undefined,
                       cursor: onSelectSpan ? "text" : undefined,
                       outline: selected ? "2px solid rgba(99,102,241,0.8)" : undefined,

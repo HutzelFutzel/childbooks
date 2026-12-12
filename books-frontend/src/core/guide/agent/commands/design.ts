@@ -18,10 +18,15 @@ import {
   type SharedTextStyle,
   type SharedTextStyleKey,
   type TextBox,
+  type TextSpan,
 } from "../../../design";
 import { COVER_BACK_ID, COVER_FRONT_ID, type Anchor, type Project } from "../../../types";
 import { resolveOption } from "../resolve";
-import type { Beat, CommandArgs, CommandContext, CommandDef, CommandEffect } from "../types";
+import type { Beat, CommandArgs, CommandContext, CommandDef, CommandEffect, CommandResult } from "../types";
+import type { BookLanguageId } from "../../../config/bookLanguages";
+import { isMultiLanguage, languageName, leadLanguageOf } from "../../../book/bookLanguages";
+import { COVER_LANGUAGES_BOX } from "../../../book/coverLanguages";
+import { namedBookLanguage } from "./languageArg";
 import { arg, askFor, beat } from "./shared";
 import { illustrationUnits } from "../../../book/units";
 import { pageNumberOf } from "../../../book/pageRefs";
@@ -178,6 +183,115 @@ function withBoxes(
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
+const languageArg = {
+  name: "language",
+  kind: "text",
+  required: false,
+  hint: "only when the reader names one of the book's languages ('make the English blue'); otherwise leave empty for all of them",
+} as const;
+
+/** A span-level look one language's words can carry on their own. */
+type SpanPatch = (span: TextSpan) => TextSpan;
+
+/**
+ * The language a style request names, on a book in more than one language:
+ * then only the words bound to that language change, span by span, wherever
+ * they sit (a page can mix languages in one box, so the box's own style would
+ * change them all). Null when no language is named or the book has one.
+ */
+function styleLanguage(
+  project: Project,
+  args: CommandArgs,
+): { lang: BookLanguageId; name: string } | { reason: string } | null {
+  const said = arg(args, "language");
+  if (!said || !isMultiLanguage(project.config)) return null;
+  const named = namedBookLanguage(project, said);
+  if (named.kind === "unnamed") return null;
+  if (named.kind === "notInBook") return { reason: `This book isn't in ${named.said}.` };
+  return { lang: named.lang, name: named.name };
+}
+
+/**
+ * Restyle the words of one language: the story's on the pages in scope, or the
+ * title's or subtitle's on the cover (the lead's own box when it is the lead,
+ * else its line in the other-languages box). The author has no languages.
+ */
+function withLanguageSpans(
+  project: Project,
+  part: Part,
+  scope: "page" | "book",
+  lang: BookLanguageId,
+  ctx: Pick<CommandContext, "pages">,
+  patch: SpanPatch,
+): { project: Project } | { reason: string } {
+  const design = project.design;
+  if (!design) return { reason: "The pages have no layout yet." };
+  if (part === "author") return { reason: "The author's name is the same in every language." };
+  const lead = leadLanguageOf(project.config);
+  const onCover = part !== "story";
+  const ids = onCover
+    ? [COVER_FRONT_ID]
+    : (scope === "page" && ctx.pages?.length ? [...ctx.pages] : Object.keys(design.pages)).filter(
+        (id) => id !== COVER_FRONT_ID && id !== COVER_BACK_ID,
+      );
+  const matches = (box: TextBox, span: TextSpan): boolean => {
+    if (box.hidden || box.locked) return false;
+    if (!onCover) return span.source?.lang === lang;
+    if (lang === lead) return box.role === PARTS[part] && span.text.trim().length > 0;
+    return box.id === COVER_LANGUAGES_BOX && span.source?.lang === lang && span.source.lineId === part;
+  };
+  const pages: Record<string, PageDesign> = { ...design.pages };
+  let touched = 0;
+  for (const pageId of ids) {
+    const page = pages[pageId];
+    if (!page) continue;
+    let changed = false;
+    const textBoxes = page.textBoxes.map((box) => {
+      if (!box.paragraphs.some((p) => p.spans.some((span) => matches(box, span)))) return box;
+      changed = true;
+      return {
+        ...box,
+        paragraphs: box.paragraphs.map((p) => ({ ...p, spans: p.spans.map((span) => (matches(box, span) ? patch(span) : span)) })),
+      };
+    });
+    if (changed) {
+      touched += 1;
+      pages[pageId] = { ...page, textBoxes };
+    }
+  }
+  if (touched === 0) {
+    return {
+      reason: onCover
+        ? `The ${PART_NAMES[part].toLowerCase()} in ${languageName(lang)} isn't on the cover.`
+        : `There are no ${languageName(lang)} words on ${scope === "page" ? "this page" : "the pages"} yet.`,
+    };
+  }
+  return { project: { ...project, design: { ...design, pages } } };
+}
+
+/** Run a language-scoped restyle, or null when the request names no language. */
+function languageRestyle(
+  project: Project,
+  args: CommandArgs,
+  ctx: Pick<CommandContext, "pages">,
+  patch: SpanPatch,
+  what: (name: string) => string,
+): CommandResult | null {
+  const named = styleLanguage(project, args);
+  if (!named) return null;
+  if ("reason" in named) return { kind: "invalid", reason: named.reason, say: true };
+  const part = partOf(args);
+  if (!part) return { kind: "invalid", reason: `part must be one of ${PART_OPTIONS.join(", ")}` };
+  const out = withLanguageSpans(project, part, scopeOf(args), named.lang, ctx, patch);
+  if ("reason" in out) return { kind: "invalid", reason: out.reason, say: true };
+  if (same(out.project.design, project.design)) return { kind: "noop", beat: beat("alreadyThat") };
+  return { kind: "write", project: out.project, beat: doneBeat(part, what(named.name)), view: "pages" };
+}
+
+/** A span's size as a multiple of its box's: one step, kept between half and double. */
+const SPAN_SIZE_MIN = 0.5;
+const SPAN_SIZE_MAX = 2;
+
 function doneBeat(part: Part, what: string): Beat {
   return beat("done", undefined, { receipt: `${PART_NAMES[part]}: ${what}` });
 }
@@ -304,9 +418,10 @@ export const DESIGN_COMMANDS: CommandDef[] = [
       { name: "size", kind: "choice", required: true, hint: "larger or smaller", options: ["larger", "smaller"] },
       partArg,
       scopeArg,
+      languageArg,
     ],
-    examples: ["Make the text bigger", "The words are too small", "Make the title smaller", "A bit larger on this page"],
-    help: "Makes the printed words larger or smaller, one step at a time. It changes the whole book unless you say this page. Nothing is redrawn and it costs nothing.",
+    examples: ["Make the text bigger", "The words are too small", "Make the title smaller", "A bit larger on this page", "Make the English words smaller"],
+    help: "Makes the printed words larger or smaller, one step at a time. It changes the whole book unless you say this page. Nothing is redrawn and it costs nothing. On a book in more than one language, naming a language changes only its words.",
     requires: ["pagesStarted"],
     undoable: true,
     run: (project, args, ctx) => {
@@ -318,6 +433,14 @@ export const DESIGN_COMMANDS: CommandDef[] = [
       const picked = boxesFor(project, part, scope, ctx);
       if ("reason" in picked) return { kind: "invalid", reason: picked.reason, say: true };
       const factor = size === "larger" ? SIZE_STEP : 1 / SIZE_STEP;
+      const inOne = languageRestyle(
+        project,
+        args,
+        ctx,
+        (span) => ({ ...span, sizeMul: round4(clamp((span.sizeMul ?? 1) * factor, SPAN_SIZE_MIN, SPAN_SIZE_MAX)) }),
+        (name) => `${name} ${size}`,
+      );
+      if (inOne) return inOne;
       const next = (value: number) => round4(clamp(value * factor, SIZE_MIN, SIZE_MAX));
       const out = withBoxes(
         project,
@@ -344,9 +467,10 @@ export const DESIGN_COMMANDS: CommandDef[] = [
       { name: "color", kind: "text", required: true, hint: "a color name like 'dark blue' or a hex code, as the reader said it" },
       partArg,
       scopeArg,
+      languageArg,
     ],
-    examples: ["Make the text dark blue", "White text on this page", "Change the title color to #aa3300"],
-    help: "Changes the color of the printed words. Name a color or give a hex code. It changes the whole book unless you say this page.",
+    examples: ["Make the text dark blue", "White text on this page", "Change the title color to #aa3300", "Make the German text dark green"],
+    help: "Changes the color of the printed words. Name a color or give a hex code. It changes the whole book unless you say this page. On a book in more than one language, naming a language changes only its words.",
     requires: ["pagesStarted"],
     undoable: true,
     run: (project, args, ctx) => {
@@ -361,6 +485,8 @@ export const DESIGN_COMMANDS: CommandDef[] = [
           say: true,
         };
       }
+      const inOne = languageRestyle(project, args, ctx, (span) => ({ ...span, color }), (name) => `${name} ${wanted || color}`);
+      if (inOne) return inOne;
       const part = partOf(args);
       if (!part) return { kind: "invalid", reason: `part must be one of ${PART_OPTIONS.join(", ")}` };
       const scope = scopeOf(args);
@@ -426,9 +552,10 @@ export const DESIGN_COMMANDS: CommandDef[] = [
       { name: "font", kind: "text", required: true, hint: "the font's name, as the reader said it" },
       partArg,
       scopeArg,
+      languageArg,
     ],
-    examples: ["Use a serif font", "Change the font to Lora", "Make the title handwritten"],
-    help: "Changes the font of the printed words to one of the book's fonts. It changes the whole book unless you say this page.",
+    examples: ["Use a serif font", "Change the font to Lora", "Make the title handwritten", "Put the French in a handwritten font"],
+    help: "Changes the font of the printed words to one of the book's fonts. It changes the whole book unless you say this page. On a book in more than one language, naming a language changes only its words.",
     requires: ["pagesStarted"],
     undoable: true,
     run: (project, args, ctx) => {
@@ -469,6 +596,8 @@ export const DESIGN_COMMANDS: CommandDef[] = [
         );
       }
       const family = match.value.id;
+      const inOne = languageRestyle(project, args, ctx, (span) => ({ ...span, fontFamily: family }), (name) => `${name} in ${match.value.label}`);
+      if (inOne) return inOne;
       const part = partOf(args);
       if (!part) return { kind: "invalid", reason: `part must be one of ${PART_OPTIONS.join(", ")}` };
       const scope = scopeOf(args);
@@ -648,9 +777,10 @@ export const DESIGN_COMMANDS: CommandDef[] = [
       { name: "state", kind: "choice", required: false, hint: "'off' to remove it; leave empty to turn it on", options: ["on", "off"] },
       partArg,
       scopeArg,
+      languageArg,
     ],
-    examples: ["Make the text bold", "Italic words on this page", "Take the underline off", "Make the title bold"],
-    help: "Makes the printed words bold, italic or underlined, or plain again. It changes the whole book unless you say this page.",
+    examples: ["Make the text bold", "Italic words on this page", "Take the underline off", "Make the title bold", "Make the English italic"],
+    help: "Makes the printed words bold, italic or underlined, or plain again. It changes the whole book unless you say this page. On a book in more than one language, naming a language changes only its words.",
     requires: ["pagesStarted"],
     undoable: true,
     run: (project, args, ctx) => {
@@ -668,6 +798,21 @@ export const DESIGN_COMMANDS: CommandDef[] = [
         emphasis === "plain"
           ? { bold: false, italic: false, underline: false }
           : { [emphasis]: on };
+      const inOne = languageRestyle(
+        project,
+        args,
+        ctx,
+        (span) => {
+          const next: TextSpan = { ...span };
+          for (const key of ["bold", "italic", "underline"] as const) {
+            const value = patch[key];
+            if (value !== undefined) next[key] = value;
+          }
+          return next;
+        },
+        (name) => `${name} ${emphasis === "plain" ? "plain" : `${emphasis} ${on ? "on" : "off"}`}`,
+      );
+      if (inOne) return inOne;
       const out = withBoxes(
         project,
         part,
