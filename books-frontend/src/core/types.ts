@@ -1180,6 +1180,19 @@ export interface BookLanguages {
    * Kept for a language that is taken off, so adding it back is free.
    */
   names?: Partial<Record<BookLanguageId, Record<string, string>>>;
+  /**
+   * What code and a short model call read from the lead's words, for a story
+   * the parent wrote themselves (`core/book/styleCard.ts`): whether it rhymes
+   * and its tone. `of` is the signature of the lead text it was read from, so
+   * it is read again only after the words changed.
+   */
+  style?: StoryStyleNote;
+}
+
+export interface StoryStyleNote {
+  of: string;
+  rhymes: boolean;
+  tone?: string;
 }
 
 /**

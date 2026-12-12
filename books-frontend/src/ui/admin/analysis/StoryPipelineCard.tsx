@@ -23,6 +23,8 @@ import {
   type PipelineFilter,
   type PipelineRunRow,
   type PriceStatistic,
+  costByLanguage,
+  TRANSLATION_STEP_LABELS,
 } from "../../../core/analytics/storyPipeline";
 import { downloadCsv } from "./csv";
 import { fmtDateTime, fmtNumber, fmtPct, fmtUsd } from "./format";
@@ -120,6 +122,7 @@ export function StoryPipelineCard() {
     [filtered, onlySelected, selected],
   );
   const stats = useMemo(() => pipelineStats(shown), [shown]);
+  const byLanguage = useMemo(() => costByLanguage(shown), [shown]);
   const price = useMemo(() => measuredPrice(shown, sparks, { basis, statistic }), [shown, sparks, basis, statistic]);
   const currentPrice = filter.action ? estimateForAction(sparks, filter.action) : null;
   const pricing = filter.action ? sparks.actions[filter.action]?.mode ?? "free" : null;
@@ -324,6 +327,36 @@ export function StoryPipelineCard() {
           ) : (
             <p className="mt-3 text-sm text-ink-500">No finished runs to measure.</p>
           )}
+        </Section>
+      )}
+
+      {byLanguage.length > 0 && (
+        <Section
+          title="By language"
+          hint="Books in several languages: what each step costs per language, over the runs shown. The style read of a parent's own story belongs to the book, not a language, and is not listed."
+        >
+          <table className="w-full text-sm">
+            <thead className="text-left text-xs text-ink-500">
+              <tr>
+                <th className="py-2 pr-3 font-medium">Language</th>
+                <th className="py-2 pr-3 font-medium">Step</th>
+                <th className="py-2 pr-3 font-medium">Runs</th>
+                <th className="py-2 pr-3 font-medium">Per run</th>
+                <th className="py-2 font-medium">Total</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-ink-900/5">
+              {byLanguage.map((row) => (
+                <tr key={`${row.lang}|${row.step}`}>
+                  <td className="py-1.5 pr-3 font-mono text-xs text-ink-700">{row.lang}</td>
+                  <td className="py-1.5 pr-3">{TRANSLATION_STEP_LABELS[row.step] ?? row.step}</td>
+                  <td className="py-1.5 pr-3">{fmtNumber(row.runs)}</td>
+                  <td className="py-1.5 pr-3">{fmtUsd(row.avgUsd)}</td>
+                  <td className="py-1.5">{fmtUsd(row.totalUsd)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </Section>
       )}
 

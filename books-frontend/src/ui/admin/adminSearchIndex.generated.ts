@@ -255,6 +255,7 @@ export const ADMIN_SEARCH_INDEX: readonly (readonly [string, string])[] = [
   ["Buying","/admin/marketing/campaigns"],
   ["By customer","/admin/customers/books"],
   ["By kind","/admin/studio/guided-studio/flows"],
+  ["By language","/admin/reports/costs"],
   ["By market","/admin/orders/payments"],
   ["Cached input","/admin/studio/models"],
   ["Cadence","/admin/reports/finance"],

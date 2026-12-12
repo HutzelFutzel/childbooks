@@ -246,6 +246,9 @@ export const DEFAULT_TEXT_PARAMS: Partial<Record<TextActionId, TextCallParams>> 
   logAnalysis: { reasoning: "medium" },
   // Faithful, deterministic and short: no reasoning, temperature 0, a hard ceiling.
   marketingTranslate: { reasoning: "none", temperature: 0, maxOutputTokens: 600, timeoutMs: 30_000 },
+  bookTranslate: { reasoning: "medium" },
+  bookStyle: { reasoning: "none", temperature: 0, maxOutputTokens: 120, timeoutMs: 15_000 },
+  bookBackTranslate: { reasoning: "none", temperature: 0 },
   guideInterpret: { reasoning: "low" },
   editIntent: { reasoning: "low" },
   localize: { reasoning: "low" },
@@ -509,6 +512,12 @@ export function createDefaultModelConfig(): ModelConfig {
       logAnalysis: { provider: "google", speed: "slow" },
       // A few sentences, translated once and cached: the fast slot is plenty.
       marketingTranslate: { provider: "google", speed: "fast" },
+      // A book's other languages: writing quality, so the quality slot.
+      bookTranslate: { provider: "google", speed: "slow" },
+      // Two facts about the parent's own story: the lite slot.
+      bookStyle: { provider: "google", speed: "ultrafast" },
+      // Plain, faithful lines on request: the fast slot.
+      bookBackTranslate: { provider: "google", speed: "fast" },
     },
     imageBindings: {
       anchorImage: defaultImageTiers(),

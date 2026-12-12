@@ -2281,6 +2281,94 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
       ),
     ],
   },
+
+  // core/pipeline/lineTranslate.ts → translateBookLines (one page, or the story before pages)
+  "bookTranslate/lines": {
+    system: [
+      blk(
+        "role",
+        "You are a literary translator of children's picture books. You write the {{targetLanguage}} words of a book whose {{leadLanguage}} words are finished. The family reads the languages side by side, line by line, so each of your lines stands next to its original.",
+      ),
+      blk(
+        "lines",
+        "Write each line of the original as one line in {{targetLanguage}}, keyed by its id. Never merge, split, drop or add a line, never move words from one line to another, and never put a line break inside a line. Each line says what its original says: the same people, things and actions, in the same order, because the pictures are already drawn (\"a cat\" never becomes \"a hat\" for a rhyme). Within that, write as a native {{targetLanguage}} picture-book author would: natural, warm and easy to read aloud, never word for word.",
+      ),
+      blk("style", "THE STYLE TO KEEP:\n{{styleCard}}"),
+      blk(
+        "rhyme",
+        "RHYME: the original rhymes, so the {{targetLanguage}} lines rhyme too: the same lines rhyme with each other, with the same beat. Reword freely to find a rhyme, but never change what a line shows or what happens on the page.\n{{rhymeRules}}",
+        "rhymes",
+      ),
+      blk(
+        "close",
+        "STAY CLOSE: the parent chose to stay close to the original in {{targetLanguage}} rather than rhyme. Keep the rhythm and the shape of each line, and prefer what the original says over a rhyme.",
+        "stayClose",
+      ),
+      blk("names", "NAMES in {{targetLanguage}}, used exactly like this every time:\n{{names}}", "hasNames"),
+      blk("ageGuidance", "{{ageGuidance}}"),
+      blk("sentences", "Keep sentences at or under {{maxSentenceWords}} words.", "hasSentenceLimit"),
+      blk("safety", "NEVER include: {{safetyList}}."),
+      blk("houseRules", RULES_BLOCK_TEXT + " Where a rule names a word, carry its meaning into {{targetLanguage}} the way this family would say it.", "hasRules"),
+      blk("output", "Return `lines`: one {id, text} for every line under TO WRITE, with the ids exactly as given, and nothing else: no notes, no commentary."),
+    ],
+    user: [
+      blk("context", "THE STORY AROUND THIS PAGE, in {{leadLanguage}}, for context only (do not write it):\n{{context}}\n", "hasContext"),
+      blk("kept", "Lines of this page already in {{targetLanguage}}; keep them as they are and match them:\n{{kept}}\n", "hasKept"),
+      blk("lines", "TO WRITE, the {{leadLanguage}} original as `id: text`, in reading order:\n{{lines}}"),
+      blk("repair", "\nA previous attempt was rejected: {{repairInstruction}} Write these lines again, fixing exactly that and keeping everything else.", "isRepair"),
+    ],
+  },
+
+  // core/pipeline/lineTranslate.ts → nameTranslations (before any page is translated, so every page uses the same names)
+  "bookTranslate/names": {
+    system: [
+      blk(
+        "role",
+        "You decide what the people, places and things of a children's picture book are called in {{targetLanguage}}, before its pages are translated.",
+      ),
+      blk(
+        "rules",
+        "Translate a name only when it is made of ordinary words (\"Little Owl\", \"the Red House\", \"Grandpa\", \"the lamp\"): say it as a {{targetLanguage}} picture book would. Keep every proper name exactly as written (\"Mia\", \"Brummbart\", \"Oslo\"). Never give two entries the same name.",
+      ),
+      blk("output", "Return `names`: one {id, name} for every entry whose {{targetLanguage}} name differs; leave out the ones that stay the same."),
+    ],
+    user: [
+      blk("entries", "The book is in {{leadLanguage}}. Its entries, as `id: name [kind]`:\n{{entries}}"),
+      blk("story", "\nThe story, for context:\n{{story}}"),
+    ],
+  },
+
+  // core/pipeline/lineTranslate.ts → readStoryStyle (the parent's own words only, when code cannot tell)
+  "bookStyle/read": {
+    system: [
+      blk(
+        "role",
+        "You read a children's picture book that a parent wrote themselves and say two things about it, so it can be translated in the same style.",
+      ),
+      blk(
+        "rules",
+        "`rhymes`: true when most line ends rhyme with a neighboring line or with every other line, false otherwise. `tone`: the tone in at most six English words (\"gentle and sleepy\", \"silly and loud\").",
+      ),
+      blk("output", "Return `rhymes` and `tone` only."),
+    ],
+    user: [blk("story", "Language: {{language}}.\n\n{{story}}")],
+  },
+
+  // core/pipeline/lineTranslate.ts → backTranslateLines ("What it says", on request)
+  "bookBackTranslate/lines": {
+    system: [
+      blk(
+        "role",
+        "You tell a parent what each line of their child's picture book says, in {{readerLanguage}}, so they can check a language they do not read.",
+      ),
+      blk(
+        "rules",
+        "Translate each line faithfully and plainly, keyed by its id: what it says, not how beautifully. Keep every name as written. Never merge or split lines.",
+      ),
+      blk("output", "Return `lines`: one {id, text} for every line."),
+    ],
+    user: [blk("lines", "The lines, in {{sourceLanguage}}, as `id: text`:\n{{lines}}")],
+  },
 };
 
 /** Shared, reusable sub-prompts referenced via `{{> id}}`. (None ship by default;
@@ -3807,6 +3895,86 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
           ),
         ],
         sampleFlags: { hasQuestion: true },
+      },
+    ],
+  },
+  {
+    actionId: "bookTranslate",
+    label: "Book translation (other languages)",
+    description:
+      "Writes a book's other languages from its lead, line by line (one text per line id), page by page, all languages at once. Keeps the style card (verse, rhyme, refrains, sound words, voice, tone) and never changes what a page shows.",
+    kind: "text",
+    templates: [
+      {
+        key: "bookTranslate/lines",
+        label: "Translate a page's lines",
+        description: "One page's lines (or the story's, before pages exist) in, the same ids in the target language out.",
+        variables: [
+          V("leadLanguage", "The book's lead language.", "German"),
+          V("targetLanguage", "The language being written.", "English"),
+          V("styleCard", "The style card read from the lead, one fact per line.", "Form: verse, one line of the poem per line.\nRhyme: it rhymes in couplets (AABB).\nReader's age: 4–5 years."),
+          V("rhymeRules", "How the target language rhymes, from its language pack.", "Rhymes are judged by sound: the last stressed vowel and everything after it."),
+          V("names", "What each person, place and thing is called in the target language.", "- Mia (stays Mia)\n- der kleine Bär → Little Bear"),
+          V("ageGuidance", "The age band's guidance.", AGE_SAMPLE),
+          V("maxSentenceWords", "Sentence-length ceiling for the band.", "14"),
+          V("safetyList", "Comma-joined 'avoid' list.", SAFETY_SAMPLE),
+          V("houseRules", "The parent's house rules for this book, fenced as data.", HOUSE_RULES_SAMPLE),
+          V("context", "The lead's words of the pages before and after, for context.", "Mia lief zum Fluss."),
+          V("kept", "Lines of this page already in the target language that stay.", "l2: The river sang."),
+          V("lines", "The lines to write, as `id: text`.", "l3: Der Bär winkte.\nl4: Mia lachte laut."),
+          V("repairInstruction", "Why the previous attempt was rejected.", "line l4 is missing"),
+        ],
+        sampleFlags: { rhymes: true, stayClose: false, hasNames: true, hasSentenceLimit: true, hasRules: true, hasContext: true, hasKept: false, isRepair: false },
+      },
+      {
+        key: "bookTranslate/names",
+        label: "Names in a new language",
+        description: "Decides once, before the pages are translated, what each person, place and thing made of ordinary words is called in the new language.",
+        variables: [
+          V("leadLanguage", "The book's lead language.", "German"),
+          V("targetLanguage", "The new language.", "English"),
+          V("entries", "The book's people, places and things, as `id: name [kind]`.", "a1: der kleine Bär [character]\na2: das rote Haus [location]"),
+          V("story", "The lead's story, for context.", "Der kleine Bär wohnt im roten Haus."),
+        ],
+        sampleFlags: {},
+      },
+    ],
+  },
+  {
+    actionId: "bookStyle",
+    label: "Style read (own words, for translation)",
+    description:
+      "Only for a story the parent wrote themselves, and only when code cannot tell: does it rhyme, and what is its tone. Read once and kept until the words change.",
+    kind: "text",
+    templates: [
+      {
+        key: "bookStyle/read",
+        label: "Read the style",
+        description: "Whether the story rhymes, and its tone in a few words.",
+        variables: [
+          V("language", "The story's language.", "French"),
+          V("story", "The parent's story.", "Il était une fois…"),
+        ],
+        sampleFlags: {},
+      },
+    ],
+  },
+  {
+    actionId: "bookBackTranslate",
+    label: "What it says (back-translation)",
+    description: "On request only: what each line of a language the parent may not read says, in the parent's own language. Kept until the line changes.",
+    kind: "text",
+    templates: [
+      {
+        key: "bookBackTranslate/lines",
+        label: "Say what the lines say",
+        description: "Lines in a book language in, plain lines in the parent's language out, by id.",
+        variables: [
+          V("sourceLanguage", "The language of the lines.", "French"),
+          V("readerLanguage", "The parent's studio language.", "German"),
+          V("lines", "The lines, as `id: text`.", "l1: Le petit ours dort."),
+        ],
+        sampleFlags: {},
       },
     ],
   },

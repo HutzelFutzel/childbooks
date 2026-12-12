@@ -23,6 +23,8 @@ A page's words are **lines** (`spread.lines`): a verse line or a prose paragraph
 8. **Clearing:** clearing a non-lead line's words on a page takes it off that page (`hiddenLines`) and keeps its words; clearing a lead line removes the line in every language. Never put a line in `hiddenLines` back.
 9. **Names:** the lead's names are the anchors' own; other languages in `config.languages.names[lang]`. A name the parent gave a person is never translated.
 10. **No `locale.startsWith(...)`** to treat one language differently: read the language pack (`add-book-language` skill).
+11. **Translation writes lines by id, never text by position.** Write other languages through `translateBookLines` (`core/pipeline/lineTranslate.ts`) and apply with `withBookTranslation`; a write you make yourself with `by: "translation"` carries `from` (what the lead said), so it is dropped if the lead moved on. Never send line ids to a model: key the lines (`L1`, `L2`…) and map back.
+12. **Book a call per language:** a step that runs for one language is named `step@lang` (`bookTranslate@de-DE`), so the admin sees cost per language; billing reads the step before the `@`.
 
 ## Files
 
@@ -36,6 +38,8 @@ A page's words are **lines** (`spread.lines`): a verse line or a prose paragraph
 | Add, remove, lead, write line texts | `core/book/languageEdits.ts` |
 | Two devices | `core/book/lineMerge.ts` (called from `guide/merge.ts`) |
 | What must always hold | `core/book/lineProblems.ts` |
+| The style card (verse, rhyme, refrains, sound words, voice, tone) | `core/book/styleCard.ts` |
+| Translation, its checks, "what it says" | `core/pipeline/lineTranslate.ts`, prompts in `core/prompts/bookLanguages.ts`, routes `/ai/book-translate` and `/ai/book-back-translate` in `functions/src/ai.ts`, client `bookTranslateRemote` and `bookBackTranslateRemote` |
 
 ## Prove it
 

@@ -15,6 +15,11 @@ export const NON_BILLABLE_GENERATION_STEPS = new Set([
   "storyRevision",
   // The writer's thinking line translated for the reader (`pipeline/storyThought.ts`): ours.
   "storyThought",
+  // A translated language's checks (`pipeline/lineTranslate.ts`): the repair of a page that
+  // missed a check, the verse editor on its rhymes, and the style read of own words. Ours.
+  "bookRepair",
+  "bookVerse",
+  "bookStyle",
   "gridCheck",
   "imageRepair",
   "dedupe",
@@ -48,6 +53,18 @@ export interface BillableUsageEvent {
  * Split provider calls into requested work and internal retries/repairs.
  * Only the first image call in one step invocation is customer-billable.
  */
+/** A step without its language ("bookTranslate@de-DE" → "bookTranslate"). */
+export function stepBase(step: string): string {
+  const at = step.indexOf("@");
+  return at < 0 ? step : step.slice(0, at);
+}
+
+/** The language a step was booked for, if any ("bookTranslate@de-DE" → "de-DE"). */
+export function stepLanguage(step: string): string | null {
+  const at = step.indexOf("@");
+  return at < 0 ? null : step.slice(at + 1) || null;
+}
+
 export function splitBillableUsage<T extends BillableUsageEvent>(
   events: readonly T[],
 ): { billable: T[]; unbilled: T[] } {
@@ -57,7 +74,8 @@ export function splitBillableUsage<T extends BillableUsageEvent>(
 
   for (const event of events) {
     const step = event.step ?? "";
-    if (NON_BILLABLE_GENERATION_STEPS.has(step)) {
+    // A step booked per language ("bookVerse@fr-FR") is billed as its step.
+    if (NON_BILLABLE_GENERATION_STEPS.has(stepBase(step))) {
       unbilled.push(event);
       continue;
     }

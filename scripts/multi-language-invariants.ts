@@ -20,6 +20,13 @@ import { runsOf, shownText } from "../books-frontend/src/core/book/lineBindings"
 import { bookLanguagesOf, nameIn, otherLanguagesOf } from "../books-frontend/src/core/book/bookLanguages";
 import { isLineCurrent, relineText, SOFT_BREAK, splitLines } from "../books-frontend/src/core/book/storyLines";
 import { mergeBooks } from "../books-frontend/src/core/guide/merge";
+import { withBookTranslation } from "../books-frontend/src/core/book/languageEdits";
+import { withSpreads } from "../books-frontend/src/core/book/pageEdits";
+import { readStyleCard, refrainsOf, soundWordsOf, styleSignature } from "../books-frontend/src/core/book/styleCard";
+import { backTranslateLines, mentions, translateBookLines, type TranslateModel } from "../books-frontend/src/core/pipeline/lineTranslate";
+import { googleTextProvider } from "../books-frontend/src/core/providers/google";
+import { splitBillableUsage } from "../books-frontend/src/core/billing/usageBilling";
+import { costByLanguage } from "../books-frontend/src/core/analytics/storyPipeline";
 
 const failures: string[] = [];
 let cases = 0;
@@ -394,6 +401,218 @@ const both = translated(added);
   check(out[0]!.text["en-US"] === "Lotta looked up high." && out[1]!.text["en-US"] === "She waved hello.", "A merge lost one device's line.");
   const clash = withLineTexts(both, [{ pageId: "p1", lineId: lines[0]!.id, lang: "en-US", text: "Lotta looked away.", by: "reader" }]);
   check(mergeBooks(both, mine, clash).conflicts.length > 0, "The same line edited differently on two devices did not conflict.");
+}
+
+
+// ── Translation (step 2): line by line, by id, checked per language ────────
+{
+  type Req = { schemaName?: string; messages: { role: string; content: string }[] };
+  const provider = googleTextProvider as unknown as { generateStructured: (creds: unknown, req: Req) => Promise<unknown> };
+  const original = provider.generateStructured;
+  const calls: { name: string; system: string; user: string }[] = [];
+  let lineAnswer: (key: string, text: string, user: string) => string | null = (_k, text) => EN[text] ?? `[x] ${text}`;
+  let verseChanges: { before: string; after: string; reason: string }[] = [];
+  provider.generateStructured = async (_creds, req) => {
+    const system = req.messages.find((m) => m.role === "system")?.content ?? "";
+    const user = req.messages.find((m) => m.role === "user")?.content ?? "";
+    calls.push({ name: req.schemaName ?? "", system, user });
+    if (req.schemaName === "book_translate" || req.schemaName === "book_back_translate") {
+      const rows = [...user.matchAll(/^(L\d+): (.*)$/gmu)].map((m) => ({ key: m[1]!, text: m[2]! }));
+      return {
+        lines: rows
+          .map((row) => ({ id: row.key, text: req.schemaName === "book_back_translate" ? `(says) ${row.text}` : lineAnswer(row.key, row.text, user) }))
+          .filter((row): row is { id: string; text: string } => row.text !== null),
+      };
+    }
+    if (req.schemaName === "book_names") {
+      const rows = [...user.matchAll(/^(N\d+): (.*) \[/gmu)].map((m) => ({ id: m[1]!, name: m[2]! }));
+      return { names: rows.map((row) => ({ id: row.id, name: row.name === "der kleine Bär" ? "Little Bear" : row.name })) };
+    }
+    if (req.schemaName === "book_style") return { rhymes: true, tone: "gentle and sleepy at bedtime always" };
+    if (req.schemaName === "story_verse") return { changes: verseChanges };
+    throw new Error(`unexpected call ${req.schemaName}`);
+  };
+  const model: TranslateModel = { provider: "google", model: "fake", creds: { apiKey: "x" } };
+  const steps: string[] = [];
+  const run = <T,>(step: string, fn: () => Promise<T>) => {
+    steps.push(step);
+    return fn();
+  };
+  const translate = (project: Project, extra: Partial<Parameters<typeof translateBookLines>[0]> = {}) =>
+    translateBookLines({ project, translator: model, verse: model, style: model, run, ...extra });
+
+  try {
+    // A whole book: every line written by id, one call per page, nothing on screen moves.
+    const result = await translate(added);
+    const pageCalls = calls.filter((c) => c.name === "book_translate").length;
+    check(pageCalls === 2, `Each page with words should be one call; got ${pageCalls}.`);
+    check(calls.every((c) => !/^L\d+: Lotta/mu.test(c.system)), "A line to translate leaked into the system prompt.");
+    check(result.writes.length === 6 && result.writes.every((w) => w.by === "translation" && w.lang === "en-US"), `Expected six English writes, got ${result.writes.length}.`);
+    check(steps.filter((st) => st === "bookTranslate@en-US").length === 2, `Steps are not booked per language: ${steps.join(", ")}`);
+    const done = withBookTranslation(added, result);
+    clean(done, "After translating");
+    const p1 = spreadOf(done, "p1").lines!;
+    check(p1[0]!.text["en-US"] === EN[p1[0]!.text["de-DE"]!] && isLineCurrent(p1[0]!, "en-US", "de-DE"), "A translated line is wrong or not current.");
+    check(result.checks.length === 1 && result.checks[0]!.failed.length === 0, "The language's check is missing or names a failure.");
+
+    // Nothing out of date: no call at all.
+    calls.length = 0;
+    const again = await translate(done);
+    check(again.writes.length === 0 && calls.filter((c) => c.name === "book_translate").length === 0, "An up-to-date book was translated again.");
+
+    // The lead changes on one line: only that line is written; the page's other lines are given as kept.
+    const lead0 = spreadOf(done, "p1").lines![0]!;
+    const changed = withLineTexts(done, [{ pageId: "p1", lineId: lead0.id, lang: "de-DE", text: "Lotta sah zum Mond.", by: "reader" }]);
+    calls.length = 0;
+    lineAnswer = (_k, text) => (text === "Lotta sah zum Mond." ? "Lotta looked at the moon." : EN[text] ?? `[x] ${text}`);
+    const one = await translate(changed);
+    const oneCall = calls.find((c) => c.name === "book_translate");
+    check(one.writes.length === 1 && one.writes[0]!.lineId === lead0.id, `Only the changed line should be written; got ${one.writes.length}.`);
+    check(Boolean(oneCall && /She waved at it\./u.test(oneCall.user) && !/^L2:/mu.test(oneCall.user)), "The page's other lines were not given as kept, or were written again.");
+    const oneDone = withBookTranslation(changed, one);
+    clean(oneDone, "After translating one changed line");
+    check(spreadOf(oneDone, "p1").lines![0]!.text["en-US"] === "Lotta looked at the moon.", "The changed line's translation was not applied.");
+
+    // A write the lead has moved past is dropped, never marked current.
+    const moved = withLineTexts(changed, [{ pageId: "p1", lineId: lead0.id, lang: "de-DE", text: "Lotta sah zur Sonne.", by: "reader" }]);
+    const stale = withBookTranslation(moved, one);
+    const staleLine = spreadOf(stale, "p1").lines![0]!;
+    check(!isLineCurrent(staleLine, "en-US", "de-DE") && staleLine.text["en-US"] !== "Lotta looked at the moon.", "A translation of words the lead no longer says was applied.");
+    clean(stale, "After a stale translation");
+
+    // A hand fix stays until the lead changes, unless asked (force).
+    const verseLine = spreadOf(oneDone, "p2").lines![0]!;
+    const hand = withLineTexts(oneDone, [{ pageId: "p2", lineId: verseLine.id, lang: "en-US", text: "The moon is big and round,", by: "reader" }]);
+    const handRun = await translate(hand);
+    check(handRun.writes.length === 0, "A hand fix was translated over.");
+    const forced = await translate(hand, { force: true, pageIds: ["p2"] });
+    check(forced.writes.length === 4 && forced.writes.every((w) => w.pageId === "p2"), `Force on one page should rewrite its four lines; got ${forced.writes.length}.`);
+
+    // A line the model leaves out is asked for again, on the repair step.
+    steps.length = 0;
+    let firstTry = true;
+    lineAnswer = (key, text, user) => {
+      if (key === "L2" && firstTry && !/previous attempt/u.test(user)) {
+        firstTry = false;
+        return null;
+      }
+      return EN[text] ?? `[x] ${text}`;
+    };
+    const repaired = await translate(added, { pageIds: ["p1"] });
+    check(steps.includes("bookRepair@en-US") && repaired.writes.length === 2, `A missing line was not repaired: ${steps.join(", ")}; ${repaired.writes.length} writes.`);
+    lineAnswer = (_k, text) => EN[text] ?? `[x] ${text}`;
+
+    // Names: decided once per language before the pages; every page must still name them.
+    const bearText = "Der kleine Bär sah hinauf.\n\nSie winkte ihm zu.";
+    let bear = setPageWords(added, "p1", bearText);
+    bear = withSpreads(bear, (spreads) => spreads.map((sp) => (sp.id === "p1" ? { ...sp, anchorIds: ["a1"] } : sp)));
+    bear = { ...bear, anchors: [{ id: "a1", name: "der kleine Bär", type: "character" } as never, { id: "a2", name: "Lotta", type: "character", castId: "c1" } as never] };
+    calls.length = 0;
+    steps.length = 0;
+    let named = 0;
+    lineAnswer = (_k, text, user) => {
+      if (text === "Der kleine Bär sah hinauf.") {
+        named += 1;
+        return /Little Bear/u.test(user) && /previous attempt/u.test(user) ? "Little Bear looked up." : "It looked up.";
+      }
+      return EN[text] ?? `[x] ${text}`;
+    };
+    const bearRun = await translate(bear, { pageIds: ["p1"] });
+    const namesCall = calls.find((c) => c.name === "book_names");
+    check(Boolean(namesCall) && !/Lotta/u.test(namesCall!.user.split("The story")[0]!), "Names were not asked for, or a cast member's name was offered for translation.");
+    check(steps.indexOf("bookNames@en-US") < steps.indexOf("bookTranslate@en-US"), "Names were not decided before the pages.");
+    check(bearRun.names["en-US"]?.a1 === "Little Bear" && !bearRun.names["en-US"]?.a2, "The bear's English name is missing, or Lotta's was translated.");
+    check(named === 2 && bearRun.checks[0]!.unnamed.length === 0, `A page that dropped a name was not repaired (calls ${named}, unnamed ${JSON.stringify(bearRun.checks[0]!.unnamed)}).`);
+    const bearDone = withBookTranslation(bear, bearRun);
+    check(nameIn(bearDone.config, { id: "a1", name: "der kleine Bär" }, "en-US") === "Little Bear", "The new name was not stored for the language.");
+    const kept = withBookTranslation(
+      { ...bearDone, config: { ...bearDone.config, languages: { ...bearDone.config.languages!, names: { "en-US": { a1: "Teddy" } } } } },
+      bearRun,
+    );
+    check(kept.config.languages!.names!["en-US"]!.a1 === "Teddy", "A name the parent chose was overwritten by a translation.");
+    clean(bearDone, "After translating with names");
+    check(mentions("Die Bären schliefen.", "der kleine Bär") && !mentions("Der Hund schlief.", "Bär"), "Name matching is wrong.");
+    lineAnswer = (_k, text) => EN[text] ?? `[x] ${text}`;
+
+    // Two other languages at the same time: each its own calls, its own check.
+    const three = ok(withLanguageAdded(added, "fr-FR"), "add French").project;
+    calls.length = 0;
+    steps.length = 0;
+    const both2 = await translate(three);
+    check(both2.checks.map((c) => c.lang).sort().join() === "en-US,fr-FR", "Not every language was checked.");
+    check(steps.includes("bookTranslate@fr-FR") && steps.includes("bookTranslate@en-US"), "A language was not written.");
+    clean(withBookTranslation(three, both2), "After translating into two languages");
+
+    // Verse: an English lead that rhymes, German that misses one pair → the verse editor fixes only that pair.
+    const VERSE_EN = "The moon shines on the roof,\nthe owl is still awake.\nThe night is soft and deep,\nthe child is fast asleep.\n\nThe light is small and fine,\nit shines so brightly in.\nA tree stands in the wind,\nit hears the bird so quick.";
+    const DE: Record<string, string> = {
+      "The moon shines on the roof,": "Der Mond scheint auf das Dach,",
+      "the owl is still awake.": "die Eule ist noch wach.",
+      "The night is soft and deep,": "Die Nacht ist weich und tief,",
+      "the child is fast asleep.": "das Kind ist eingeschlummert.",
+      "The light is small and fine,": "Das Licht ist klein und fein,",
+      "it shines so brightly in.": "es scheint so hell herein.",
+      "A tree stands in the wind,": "Ein Baum steht hoch im Wind,",
+      "it hears the bird so quick.": "er hört den Vogel geschwind.",
+    };
+    let en = book("en-US");
+    en = setPageWords(en, "p1", VERSE_EN);
+    en = setPageWords(en, "p2", "");
+    en = ok(withLanguageAdded(en, "de-DE"), "add German").project;
+    lineAnswer = (_k, text) => DE[text] ?? `[x] ${text}`;
+    verseChanges = [{ before: "das Kind ist eingeschlummert.", after: "das Kind schon lange schlief.", reason: "rhyme" }];
+    calls.length = 0;
+    steps.length = 0;
+    const verseRun = await translate(en);
+    const verseCheck = verseRun.checks[0]!;
+    check(steps.includes("bookVerse@de-DE") && verseCheck.rhymes === "fixed" && verseCheck.rhymeFaults === 0, `The German rhyme was not fixed: ${JSON.stringify(verseCheck)} ${steps.join(", ")}`);
+    check(verseRun.writes.some((w) => w.text === "das Kind schon lange schlief."), "The verse fix did not reach its line.");
+    check(steps.includes("bookStyle") && verseRun.style?.tone === "gentle and sleepy at bedtime always", `Own words' tone was not read (or not cut to six words): ${verseRun.style?.tone}`);
+    const translateSystem = calls.find((c) => c.name === "book_translate")?.system ?? "";
+    check(/RHYME:/u.test(translateSystem) && /Form: verse/u.test(translateSystem), "The translator was not told to keep the verse and rhyme.");
+    const verseDone = withBookTranslation(en, verseRun);
+    clean(verseDone, "After translating verse");
+    check(verseDone.config.languages?.style?.of === verseRun.style?.of, "The style read was not stored.");
+    // Read once: the stored note matches the words, so no style call next time.
+    steps.length = 0;
+    await translate(verseDone, { force: true });
+    check(!steps.includes("bookStyle"), "The style of unchanged words was read again.");
+
+    // Stay close: no rhyme step, and the translator is told to stay close.
+    const close = { ...en, config: { ...en.config, languages: { ...en.config.languages!, rhyme: { "de-DE": "close" as const } } } };
+    calls.length = 0;
+    steps.length = 0;
+    const closeRun = await translate(close);
+    check(closeRun.checks[0]!.rhymes === "off" && !steps.includes("bookVerse@de-DE"), "Stay close still ran the rhyme step.");
+    check(/STAY CLOSE/u.test(calls.find((c) => c.name === "book_translate")?.system ?? ""), "The translator was not told to stay close.");
+    lineAnswer = (_k, text) => EN[text] ?? `[x] ${text}`;
+    verseChanges = [];
+
+    // What it says: by id, in the reader's language.
+    const lines = spreadOf(done, "p1").lines!;
+    const says = await backTranslateLines({ lines: lines.map((l) => ({ id: l.id, text: l.text["en-US"]! })), source: "en-US", readerLocale: "de", model, run });
+    check(says[lines[0]!.id] === `(says) ${lines[0]!.text["en-US"]}` && Object.keys(says).length === lines.length, "What it says did not come back by line id.");
+    check(steps.includes("bookBackTranslate@en-US"), "What it says is not booked per language.");
+  } finally {
+    provider.generateStructured = original;
+  }
+
+  // The style card, in code.
+  check(refrainsOf(["Hop, hop, little frog!", "He jumped.", "Hop, hop, little frog."]).length === 1, "A refrain was not found.");
+  check(soundWordsOf("The rain went drip drip drip and the wind went whooosh.").join() === "drip drip drip,whooosh", `Sound words: ${soundWordsOf("The rain went drip drip drip and the wind went whooosh.").join()}`);
+  check(styleSignature("A  b") === styleSignature("a b") && styleSignature("a b") !== styleSignature("a c"), "The style signature is not stable.");
+  const prose = readStyleCard(added.config, spreadOf(added, "p1").lines!);
+  check(prose.card.form === "prose" && !prose.card.rhymes, "Prose read as verse.");
+
+  // Costs: per-language steps are billed as their step; the admin sees them per language.
+  const split = splitBillableUsage([
+    { step: "bookTranslate@de-DE", modality: "text" },
+    { step: "bookVerse@de-DE", modality: "text" },
+    { step: "bookRepair@fr-FR", modality: "text" },
+  ] as never[]);
+  check(split.billable.length === 1 && split.unbilled.length === 2, "Per-language checks are billed to the parent.");
+  const byLang = costByLanguage([{ costUsd: { total: 0.03, billable: 0.02, unbilled: 0.01, byStep: { "bookTranslate@de-DE": 0.02, "bookVerse@de-DE": 0.01, bookStyle: 0.001 } } }]);
+  check(byLang.length === 2 && byLang.every((row) => row.lang === "de-DE"), "The admin's per-language costs are wrong.");
 }
 
 if (failures.length > 0) {

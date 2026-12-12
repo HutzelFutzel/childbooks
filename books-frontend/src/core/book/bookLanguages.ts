@@ -75,5 +75,6 @@ export function languagesSetting(
     ...(rhyme && Object.keys(rhyme).length > 0 ? { rhyme } : {}),
     // Names of a language taken off are kept, so adding it back is free.
     ...(previous?.names ? { names: previous.names } : {}),
+    ...(previous?.style ? { style: previous.style } : {}),
   };
 }

@@ -43,7 +43,7 @@ Binding is per span, not per paragraph, because a verse line is a row inside a p
 
 | Where | Before | With several languages (built in step 1) |
 |---|---|---|
-| Book | `config.contentLocale` | stays the **lead**; `config.languages = { others, layout?, rhyme?, names? }` (`core/book/bookLanguages.ts`) |
+| Book | `config.contentLocale` | stays the **lead**; `config.languages = { others, layout?, rhyme?, names?, style? }` (`core/book/bookLanguages.ts`); `style` is the read of the parent's own words (rhymes, tone) with the signature of the words it was read from (step 2) |
 | Story before the pages exist | `config.storyText` (lead) | `config.storyLines`: the same lines at story level, following `storyText`; once pages hold the words, they are the story |
 | Page plan | `spread.text` | `spread.lines`; `spread.text` stays as the lead's lines joined |
 | Text box span | plain span; the whole box mirrors `spread.text` | `source: { lineId, lang }` when bound; absent when free |
@@ -81,6 +81,18 @@ The chat addresses words the same way: "page 4 in English" resolves to that page
 4. **Checks in each language, in parallel:** the rhyme check and the verse editor on flagged lines (that language's pack), the age check, and a picture check: every character and object of the page is in every language's text.
 
 Two or three languages take about as long as one. The creative steps (idea, writing, critique) never run per language.
+
+**As built (step 2)** — `core/pipeline/lineTranslate.ts` → `translateBookLines`, route `/ai/book-translate`, applied with `withBookTranslation` (`core/book/languageEdits.ts`):
+
+- **Style card** (`core/book/styleCard.ts`): verse or prose and the rhyme scheme from the language's own verse check, the metre, devices and storyteller from the brief (our drafts), refrains (lines that come back word for word) and sound words ("drip drip", "whooosh") from code. For the parent's own words, when the verse check cannot tell whether it rhymes, or the tone is unknown, one short call (`bookStyle`, optional) answers; the answer is stored in `config.languages.style` with the signature of the lead's words and read again only after they change.
+- **Names first:** per language, one call decides what the people, places and things made of ordinary words are called ("der kleine Bär" → "Little Bear"), before any page, so every page says them the same way. Never a cast member's name or a name the parent chose (`nameEdited`); a name the book already has for that language wins.
+- **One call per page per language**, all pages (four at a time) and all languages at once. Each line is sent under a short key (`L1`, `L2`…) and comes back as one text per key; ids are never shown to the model. Only lines that are out of date (`isLineCurrent`) are written, the page's other lines go along as "keep these"; a hand fix is rewritten only when the lead changed under it, or with `force`. The neighboring pages' lead words go along as context.
+- **Checks per page:** every line came back, nothing was left in the original language, everyone the lead names on the page is named in the language (`mentions`, generous on purpose: it looks for a name gone missing), and prose sentences stay under the age group's ceiling where the lead does. A page that misses gets one repair call with the exact problems, kept only when it is no worse.
+- **Rhymes per language**, on the whole language (a stanza can cross a page): the language pack's verse check finds pairs that do not rhyme; the verse editor (`storyVerse`'s model and prompt, in that language) rewrites only those pairs, and only lines written in this run may change. "Stay close" (`config.languages.rhyme[lang] = "close"`) skips it and tells the translator to prefer meaning over rhyme.
+- **Each language's check** comes back with the result (`LanguageCheck`: lines written, rhymes ok/fixed/open/off/none, unnamed per page, long sentences, pages that failed): the source of "the checks in plain words" (step 4).
+- **Writes are safe to apply late:** each carries what the lead said when it was written (`LineTextWrite.from`); a write the lead has since moved past is dropped, never marked up to date.
+- **"What it says"** (`backTranslateLines`, route `/ai/book-back-translate`, action `bookBackTranslate`): lines of one language in the studio language, by line id, on request only. The studio keeps them until the line changes (step 4).
+- **Cost:** actions `bookTranslate`, `bookStyle`, `bookBackTranslate` (admin: Models; prompts `bookTranslate/lines`, `bookTranslate/names`, `bookStyle/read`, `bookBackTranslate/lines`). Each call is booked under its step and language: `bookNames@fr-FR`, `bookTranslate@fr-FR`, `bookRepair@fr-FR`, `bookVerse@fr-FR`, `bookBackTranslate@fr-FR`, and `bookStyle` for the book. Repairs, the verse editor and the style read are our quality work and never billed. Admin → Analysis → Story pipeline, action "Book translation", shows "By language". The actions ship free in Sparks; price them once the costs are known.
 
 ## Who wins: which languages a change touches
 
@@ -224,7 +236,8 @@ Every change is possible both ways. The chat's skills follow `.claude/skills/gui
 
 1. ✅ **Data and safety:** `config.languages`, `config.storyLines`, `spread.lines`, bound spans (`source`), the gate per binding, names per language, soft breaks, `hiddenLines`, adding, removing and making a language the lead as data (`languageEdits.ts`), line-level merge, the invariant check (`yarn check:multi-language`, CI), the `multi-language-books` repo skill. Books in one language unchanged.
    - Left for the steps that build on it: the page editor must keep `source` on spans while the reader types (step 4; a page whose box loses its sources is bound again only when its words still match the lead); adding or removing a language as one Undo step (the change log's whole-book snapshot, step 4); a page with two unbound story boxes is not bound automatically (step 5 seeds bound boxes); covers (step 5).
-2. **Translation:** the style card, rhyme detection for own words, line-by-line translation keyed by line id, all languages in parallel, the checks per language, back-translation on request, cost labels and the admin view.
+2. ✅ **Translation:** the style card, rhyme detection for own words, line-by-line translation keyed by line id, all languages in parallel, the checks per language, back-translation on request, cost labels and the admin view (`yarn check:multi-language` runs it against a fake model).
+   - Left for the steps that build on it: calling it when a language is added, the lead changes or pages are rewritten (steps 3 and 4: the studio calls `bookTranslateRemote` and applies the result with `withBookTranslation`); keeping "what it says" until a line changes and showing the checks (step 4); the title and subtitle as lines (step 5). The old one-language translation (`setBookLanguage`, `/ai/story-translate`) is unchanged.
 3. **Scope of changes:** the editor and box edit rules, the chat's language-aware edits, hand fixes, renames.
 4. **The editor and the chat skills:** the chips (add, remove, make lead, rhyme mode), the checks in plain words, "what it says", the first-time explanation; the new and changed guide skills; the guided-mode row and the remembered pair.
 5. **Pages:** the page plan's word budget, the four layouts and their limits, the softer tone, font coverage, adding a language to a drawn book, overflow fixes, the cover and spine, `lang` in print, PDF and print, the preview switch and library badges.

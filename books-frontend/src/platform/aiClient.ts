@@ -13,6 +13,8 @@ import { useAuthStore } from "../state/authStore";
 import { useSparksUiStore } from "../state/sparksUiStore";
 import type { Anchor, GuideEntry, Project, ScreenplayDoc, StoryBrief, StoryPremise } from "../core/types";
 import { slimProjectForRender } from "../core/book/slimProject";
+import type { BookLanguageId } from "../core/config/bookLanguages";
+import type { BookTranslation } from "../core/pipeline/lineTranslate";
 import { bindProjectLikenessPhotos } from "./likeness";
 import type { AnchorRender, AnchorRunOptions } from "../core/pipeline/anchorRun";
 import type { PolishReason } from "../core/pipeline/storyDraft";
@@ -424,6 +426,39 @@ export function storyTranslateRemote(
     { project: slimProjectForRender(project, {}), sourceLocale, targetLocale },
     signal,
   );
+}
+
+/**
+ * Write a book's other languages from its lead, line by line (all of them, or
+ * `targets`; every page, or `pageIds`). Apply the result with
+ * `withBookTranslation` (core/book/languageEdits.ts).
+ */
+export function bookTranslateRemote(
+  project: Project,
+  options: { targets?: BookLanguageId[]; pageIds?: string[]; force?: boolean } = {},
+  signal?: AbortSignal,
+): Promise<BookTranslation> {
+  return postAi<BookTranslation>(
+    "/ai/book-translate",
+    { project: slimProjectForRender(project, { keepScreenplay: true }), ...options },
+    signal,
+  );
+}
+
+/** "What it says": lines of one book language in the parent's studio language, by line id. */
+export async function bookBackTranslateRemote(
+  project: Project,
+  lang: BookLanguageId,
+  readerLocale: string,
+  lineIds?: string[],
+  signal?: AbortSignal,
+): Promise<Record<string, string>> {
+  const body = await postAi<{ lines: Record<string, string> }>(
+    "/ai/book-back-translate",
+    { project: slimProjectForRender(project, { keepScreenplay: true }), lang, readerLocale, ...(lineIds ? { lineIds } : {}) },
+    signal,
+  );
+  return body.lines ?? {};
 }
 
 /** Advisory: does the author's own story suit the age band they picked? */

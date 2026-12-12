@@ -11,12 +11,12 @@
  * Pure.
  */
 import type { BookLanguageId } from "../config/bookLanguages";
-import type { Project, ScreenplayDoc, StoryLine } from "../types";
+import type { Project, ScreenplayDoc, StoryLine, StoryStyleNote } from "../types";
 import { getCursor } from "../versioning";
 import { bookLanguagesOf, languagesSetting, leadLanguageOf, MAX_BOOK_LANGUAGES, otherLanguagesOf } from "./bookLanguages";
 import { withSpreads } from "./pageEdits";
 import { reconcilePageWords } from "./pageWordsGate";
-import { joinLines, plainLine, relineText, withLineText } from "./storyLines";
+import { joinLines, plainLine, relineText, sameLine, withLineText } from "./storyLines";
 
 export type LanguageEdit =
   | { ok: true; project: Project }
@@ -145,6 +145,12 @@ export interface LineTextWrite {
   lang: BookLanguageId;
   text: string;
   by: "reader" | "translation";
+  /**
+   * What the lead said when this text was written (a translation). The write
+   * is skipped when the lead has changed since: the line would read as up to
+   * date while saying something the lead no longer says.
+   */
+  from?: string;
 }
 
 /**
@@ -161,7 +167,7 @@ export function withLineTexts(project: Project, writes: readonly LineTextWrite[]
     if (mine.length === 0) return lines;
     return lines.map((line) =>
       mine
-        .filter((write) => write.lineId === line.id)
+        .filter((write) => write.lineId === line.id && (write.from === undefined || sameLine(write.from, line.text[lead])))
         .reduce((current, write) => withLineText(current, write.lang, write.text, lead, write.by), line),
     );
   };
@@ -179,4 +185,40 @@ export function withLineTexts(project: Project, writes: readonly LineTextWrite[]
     );
   }
   return next === project ? project : written(project, next);
+}
+
+/** What a translation run returns, as `withBookTranslation` applies it (`pipeline/lineTranslate.ts`). */
+export interface TranslationToApply {
+  writes: readonly LineTextWrite[];
+  names?: Partial<Record<BookLanguageId, Record<string, string>>>;
+  style?: StoryStyleNote;
+}
+
+/**
+ * The book with a translation applied: the line writes (each dropped when the
+ * lead has changed since it was written, or the language is gone), the new
+ * names for the languages the book still has (a name the book already has for
+ * that language wins: the parent may have chosen it meanwhile), and the style
+ * note of own words.
+ */
+export function withBookTranslation(project: Project, result: TranslationToApply): Project {
+  const writes = result.writes.filter((write) => write.by === "translation");
+  let next = withLineTexts(project, writes);
+  const languages = next.config.languages;
+  if (!languages) return next;
+  const others = otherLanguagesOf(next.config);
+  let names = languages.names;
+  for (const [lang, fresh] of Object.entries(result.names ?? {}) as [BookLanguageId, Record<string, string>][]) {
+    if (!others.includes(lang)) continue;
+    const known = names?.[lang] ?? {};
+    const added = Object.fromEntries(Object.entries(fresh).filter(([id, name]) => !known[id] && name.trim()));
+    if (Object.keys(added).length > 0) names = { ...names, [lang]: { ...known, ...added } };
+  }
+  const style = result.style ?? languages.style;
+  if (names === languages.names && style === languages.style) return next;
+  next = {
+    ...next,
+    config: { ...next.config, languages: { ...languages, ...(names ? { names } : {}), ...(style ? { style } : {}) } },
+  };
+  return written(project, next);
 }

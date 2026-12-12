@@ -374,3 +374,47 @@ export function measuredPrice(
     marginUsd: Math.round((suggestedSparks * config.sparkValueUsd - averageCost) * 10000) / 10000,
   };
 }
+
+/** The translation steps, as the admin reads them. */
+export const TRANSLATION_STEP_LABELS: Readonly<Record<string, string>> = {
+  bookTranslate: "Translation",
+  bookRepair: "Page repair",
+  bookVerse: "Rhymes",
+  bookNames: "Names",
+  bookBackTranslate: "What it says",
+};
+
+export interface LanguageStepCost {
+  lang: string;
+  step: string;
+  /** Runs this step ran in for this language. */
+  runs: number;
+  totalUsd: number;
+  avgUsd: number;
+}
+
+/**
+ * What each step costs per language, from steps booked per language
+ * ("bookTranslate@de-DE"). Steps of the book as a whole (the style read) have
+ * no language and are left out.
+ */
+export function costByLanguage(rows: readonly Pick<PipelineRunRow, "costUsd">[]): LanguageStepCost[] {
+  const acc = new Map<string, { lang: string; step: string; runs: number; total: number }>();
+  for (const row of rows) {
+    for (const [label, usd] of Object.entries(row.costUsd.byStep ?? {})) {
+      const at = label.indexOf("@");
+      if (at < 0) continue;
+      const step = label.slice(0, at);
+      const lang = label.slice(at + 1);
+      if (!lang) continue;
+      const key = `${lang}|${step}`;
+      const known = acc.get(key) ?? { lang, step, runs: 0, total: 0 };
+      known.runs += 1;
+      known.total += usd;
+      acc.set(key, known);
+    }
+  }
+  return [...acc.values()]
+    .map((entry) => ({ lang: entry.lang, step: entry.step, runs: entry.runs, totalUsd: entry.total, avgUsd: entry.runs > 0 ? entry.total / entry.runs : 0 }))
+    .sort((a, b) => a.lang.localeCompare(b.lang) || a.step.localeCompare(b.step));
+}

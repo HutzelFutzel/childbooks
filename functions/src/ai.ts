@@ -78,6 +78,9 @@ import { asPremise, generateStoryPremises, pickPremise, PREMISE_CARDS, PREMISES_
 import { isShortBook, lightPolishParams } from "../../books-frontend/src/core/pipeline/storyPace";
 import { thoughtNeedsTranslation, translateThought } from "../../books-frontend/src/core/pipeline/storyThought";
 import { translateStory } from "../../books-frontend/src/core/pipeline/storyTranslate";
+import { backTranslateLines, translateBookLines, translateUnitsOf, type StepRunner, type TranslateModel } from "../../books-frontend/src/core/pipeline/lineTranslate";
+import { bookLanguagesOf, hasBookLanguage, otherLanguagesOf } from "../../books-frontend/src/core/book/bookLanguages";
+import { stepBase } from "../../books-frontend/src/core/billing/usageBilling";
 import { checkStoryFit } from "../../books-frontend/src/core/pipeline/storyFit";
 import {
   briefBlockers,
@@ -382,6 +385,10 @@ function syncActionFor(path: string, body: { spreadId?: unknown } | undefined): 
       return "storyDraft";
     case "/story-fit":
       return "storyCheck";
+    case "/book-translate":
+      return "bookTranslate";
+    case "/book-back-translate":
+      return "bookBackTranslate";
     case "/analyze":
       return "storyAnalysis";
     case "/extract-art-style":
@@ -610,7 +617,8 @@ type StoryStepAction =
   | "storyLineEdit"
   | "storyVerse"
   | "storyThought"
-  | "storyAnalysis";
+  | "storyAnalysis"
+  | "bookStyle";
 
 /**
  * The model for an optional step around a fresh draft (the review, the line
@@ -930,6 +938,141 @@ export function registerAiRoutes(app: Express): void {
         models: { text: model },
       });
       res.json(value);
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  // A book's other languages, line by line from its lead (core/pipeline/lineTranslate.ts).
+  // Each call is booked under its step and language ("bookTranslate@de-DE"), so the
+  // admin's story pipeline view shows what each language and each check costs.
+  app.post("/ai/book-translate", json, async (req: AuthedRequest, res: Response) => {
+    try {
+      const { project, targets, pageIds, force } = req.body as {
+        project: Project;
+        targets?: unknown;
+        pageIds?: unknown;
+        force?: unknown;
+      };
+      if (!project?.config) {
+        res.status(400).json({ error: { message: "There's no book to translate." } });
+        return;
+      }
+      if (otherLanguagesOf(project.config).length === 0) {
+        res.status(400).json({ error: { message: "This book is in one language." } });
+        return;
+      }
+      if (translateUnitsOf(project).length === 0) {
+        res.status(400).json({ error: { message: "There's no story to translate yet." } });
+        return;
+      }
+      const wanted = Array.isArray(targets) ? targets.filter((lang): lang is string => typeof lang === "string" && isBookLanguageId(lang)) : undefined;
+      const pages = Array.isArray(pageIds) ? pageIds.filter((id): id is string => typeof id === "string").slice(0, 200) : undefined;
+      const languages = bookLanguagesOf(project.config);
+      const [model, prompts, accountRules, verse, style, pronouncers] = await Promise.all([
+        resolveText("bookTranslate"),
+        loadPromptContext(),
+        readWritingRules(req.uid),
+        optionalStoryStepModel("storyVerse"),
+        optionalStoryStepModel("bookStyle"),
+        Promise.all(languages.map((lang) => pronouncerFor(lang))),
+      ]);
+      const pronounceFor = (lang: string) => pronouncers[languages.indexOf(lang as (typeof languages)[number])] ?? null;
+      const selection = (m: ModelSelection): TranslateModel => ({ provider: m.provider, model: m.id, creds: { apiKey: apiKeyFor(m.provider) } });
+      const paramsOf = (step: string) => {
+        const base = stepBase(step);
+        return base === "bookVerse" ? verse?.params : base === "bookStyle" ? style?.params : model.params;
+      };
+      const run: StepRunner = (step, fn) => withStep(step, () => withTextParams(paramsOf(step), fn));
+      const startedAt = Date.now();
+      const { value, events, stats } = await withUsage(
+        () =>
+          translateBookLines({
+            project: { ...project, config: { ...project.config, storyBrief: withAccountRules(project.config.storyBrief, accountRules) } },
+            ...(wanted ? { targets: wanted as never } : {}),
+            ...(pages ? { pageIds: pages } : {}),
+            force: force === true,
+            translator: selection(model),
+            verse: verse ? selection(verse) : null,
+            style: style ? selection(style) : null,
+            pronounceFor,
+            prompts,
+            signal: requestDeadline(),
+            run,
+          }),
+        model.params,
+      );
+      await meterAndSettle({
+        uid: req.uid!,
+        action: "bookTranslate",
+        events,
+        stats,
+        projectId: project.id,
+        project,
+        kind: "fresh",
+        source: "sync",
+        startedAt,
+        models: { text: model },
+      });
+      res.json(value);
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  // "What it says": lines of one book language, in the parent's studio language, on request.
+  app.post("/ai/book-back-translate", json, async (req: AuthedRequest, res: Response) => {
+    try {
+      const { project, lang, readerLocale, lineIds } = req.body as {
+        project: Project;
+        lang?: unknown;
+        readerLocale?: unknown;
+        lineIds?: unknown;
+      };
+      if (!project?.config || typeof lang !== "string" || !hasBookLanguage(project.config, lang)) {
+        res.status(400).json({ error: { message: "That language isn't in this book." } });
+        return;
+      }
+      const reader = typeof readerLocale === "string" && /^[a-z]{2,3}(-[A-Za-z]{2,4})?$/u.test(readerLocale) ? readerLocale : "en";
+      const only = Array.isArray(lineIds) ? new Set(lineIds.filter((id): id is string => typeof id === "string")) : null;
+      const lines = translateUnitsOf(project)
+        .flatMap((unit) => unit.lines)
+        .filter((line) => !only || only.has(line.id))
+        .map((line) => ({ id: line.id, text: line.text[lang] ?? "" }))
+        .filter((line) => line.text.trim())
+        .slice(0, 400);
+      if (lines.length === 0) {
+        res.json({ lines: {} });
+        return;
+      }
+      const [model, prompts] = await Promise.all([resolveText("bookBackTranslate"), loadPromptContext()]);
+      const startedAt = Date.now();
+      const { value, events, stats } = await withUsage(
+        () =>
+          backTranslateLines({
+            lines,
+            source: lang,
+            readerLocale: reader,
+            model: { provider: model.provider, model: model.id, creds: { apiKey: apiKeyFor(model.provider) } },
+            prompts,
+            signal: requestDeadline(),
+            run: (step, fn) => withStep(step, fn),
+          }),
+        model.params,
+      );
+      await meterAndSettle({
+        uid: req.uid!,
+        action: "bookBackTranslate",
+        events,
+        stats,
+        projectId: project.id,
+        project,
+        kind: "fresh",
+        source: "sync",
+        startedAt,
+        models: { text: model },
+      });
+      res.json({ lines: value });
     } catch (err) {
       sendError(res, err);
     }
