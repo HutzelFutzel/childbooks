@@ -12,7 +12,7 @@ This is the design every phase builds against. Decisions are marked ✔ where th
 - ✔ **Rhyming books ask once per added language**: rhyme in that language too, or stay close to the words. Prose books never see the question. Whether a book rhymes is known: from the brief for our drafts, from the verse check (plus a cheap model call when unclear) for the parent's own words.
 - ✔ **Guided mode** shows a "Languages" row on the brief review card; the chat asks out loud only on a signal (several browser languages, the parent mentions it, the last book had several).
 - ✔ **The first language of a new book:** the language of the parent's last book, then the app language they chose, then the detected country (ahead of the shipping country, which is where a gift goes, not where the family lives), then the browser, then US English.
-- ✔ **Pricing stays open.** Every translation step is booked under its own label so its cost can be watched first.
+- ✔ **Pricing stays open.** Every translation step is booked under its own label (translation, style check, verse repair, back-translation, scope check, per language), and the admin story pipeline view shows what each added language cost per book, so a price can be set from real numbers.
 - ✔ **The lead language prints in the full text color; the others in a softer tone of it** (see "Telling the languages apart").
 
 ## The rule that makes it safe: words and boxes are separate, and every line is bound
@@ -99,6 +99,94 @@ The scope is decided per page, from what actually changed, so a one-word fix sta
 - Each language is editable in place; the scope rules above apply.
 - A paragraph being rewritten shows "updating" on the languages that follow and fills in when done.
 - A filter: all languages, or one.
+- **"What it says"**, per language the parent may not read: a back-translation into the parent's own language (the studio's language), line by line, under the line, in a third, quieter style. Made only on request (one tap per language, then kept until the line changes), so it costs nothing unless used.
+- **The checks in plain words**, per language, at the top of the editor: "Rhymes on every page · Everyone in the pictures is named · Fits the age group", or what is not yet ("Page 6 no longer rhymes in French, fixing it"). A parent who cannot read a language can still see that it was checked.
+
+## Names in every language
+
+- Every person, place and thing has one name per language (`storyLanguages[lang].names`, by anchor id, as today). Every line in that language uses it, and the picture check matches by it.
+- **The child's own names (and every name the parent gave a person) are never translated.** Names that are words ("Bear", "Little Owl", "the Red House") are translated once, when the language is added, and the parent sees and can change each in the cast card: "Bär (Deutsch) · Bear (English) · Ours (Français)".
+- Renaming in one language changes that language only (a name is the parent's choice, not a mistake to carry over); renaming in the lead asks once whether the other languages follow ("Rename the bear in English and French too?"), because a nickname may be meant for one language.
+
+## Cover, spine and the other printed words
+
+- **Cover:** title and subtitle are lines like any other (`title`, `subtitle`), one per language, bound to the cover's boxes. The cover layout shows all languages (the lead large, the others below in the softer tone) or the lead only, the parent's choice.
+- **Spine:** the lead title; "Lead title · Second title" when both fit the spine's width at its minimum size, checked by the print check.
+- **Dedication, back-cover text and the parent's own extra text:** free text by default (never translated). The parent can turn one into lines ("in all languages"), which binds it like story text.
+- **The library and every list show the lead title.** The book's languages show as a small "DE · EN" under it.
+
+## Adding a language to a book that already has pictures
+
+- The art never changes. The new language's lines are placed on every page by the book's layout, into the existing boxes where the arrangement is the layout's, and as a new box under the last one where the parent arranged the page themselves.
+- **Pages that no longer fit** are listed at once, with the fix for each: "Page 7 is too full: make the text a little smaller · move the English to the facing page · split the page". The text is never shrunk below the age group's reading size without the parent choosing it, and nothing is clipped.
+- The same applies to a rewrite that makes a line longer: the page that overflows is named in the chat's reply.
+
+## Undo and other devices
+
+- **One action, one Undo step:** adding a language, removing one, making another the lead, the automatic rewrites after an edit (the edit and the other languages' new lines are one step), accepting or changing a name.
+- **Two tabs or devices:** the book's saves already detect a write from an older version. Line edits merge by line and language: two people editing different lines (or the same line in different languages) both keep their edits; the same line and language edited on both sides is the existing conflict, shown as today.
+- Undo restores bindings with the words, so an undone line edit can never leave a box pointing at a line that is gone.
+
+## A finished book in several languages
+
+- The library card carries "DE · EN · FR"; the preview (flipbook) has a switch: all languages, or one, so the parent can read the book as each reader will.
+- The book's languages are suggested again: a family whose last book was German and English gets that pair offered on the next brief (the same row, already filled, one tap to remove), in line with the first-language rule.
+
+## When a layout cannot hold the text
+
+- Each layout has limits: facing pages holds two languages; sentence by sentence needs short sentences (up to about age 7); three languages paragraph by paragraph need short pages. When the chosen layout cannot hold the book's text at its reading size, the studio suggests the layout that can ("Three languages fit better as main + subtitle"), never fails or squeezes.
+- **Verse with "close translation":** the lead's line breaks are kept in the other languages only where a line exists in both; a close translation that runs two verse lines together is one line in that language, bound to both line ids (shown once), so the alignment still holds.
+
+## Showing it the first time
+
+- The first time a parent adds a second language (to any book), the guide explains it once in the chat, in three short lines: which language leads, that changes flow from it to the others, and that the softer text is the other language. A link "Show me" travels to the first page that shows both. Never shown again.
+
+## Experience and motion
+
+The feature follows the studio's existing rules, without exceptions:
+
+- **Components and type:** `.claude/skills/ui-components/SKILL.md` (shared buttons, type scale, radii, touch targets). The language chips are the studio's chips; the picker is the studio's sheet.
+- **Motion:** `docs/MOTION.md`. Its vocabulary is closed, and this feature fits it without a new kind:
+  - adding or removing a language, a rewrite in the other languages after an edit, and a rhyme-mode change are `words` on `pageWords`: the new lines write in (or the removed ones strike and lift), page by page as they arrive, one timeline with the edit that caused them (one sweep, one settle);
+  - making another language the lead, choosing a layout and moving a line between boxes are `reflow` on `pageText`: the lines slide to their new places;
+  - "updating" on a line is work in progress (the violet pill), and stops when the line is done.
+  **One gap:** before the pages exist, the words live in the story editor, and `words` has no `story` part today (only `review` does). Playing a language's lines writing into the story editor needs `story` added to `words` in `core/guide/agent/motion.ts` and `docs/MOTION.md`, with design review, in step 4. Anything else that does not fit goes the same way, never around it. Built with GSAP (`ui/lib/gsap`, `useGSAP`, tokens from `ui/guide/motion.ts`), reduced motion respected (a crossfade and a still ring).
+- **Intuitive means:**
+  - everything can be done in the editor **and** in the chat, with the same result and the same Undo (see "The chat's skills");
+  - every language action is at most two taps from where the parent is (the chips row is always visible when the book has languages);
+  - the parent always sees what is happening and where: which lines are updating, which page overflows, which language was checked;
+  - nothing changes that the parent did not cause, except the other languages following an edit, which is always named in the reply;
+  - nothing asks a question the book already answers (the rhyme question only for rhyming books, the layout question only when the chosen one cannot hold the text).
+- **Language on the page:** every bound paragraph carries its language (`lang` attribute in the editor, the preview and the print HTML), so hyphenation, quotation marks and screen readers follow the right language.
+- **Copy:** American English in the studio's English, as everywhere; language names in their own language in the picker, in the reader's language elsewhere.
+
+## The chat's skills (and the editor's equal)
+
+Every change is possible both ways. The chat's skills follow `.claude/skills/guide-agent-skills/SKILL.md` (definition, motion, receipt, copy, tests).
+
+**New skills:**
+
+| Skill | Example | Motion | In the editor |
+|---|---|---|---|
+| `addLanguage` | "add English", "make it German and English" | `words` · `pageWords` | "+ Add" chip |
+| `removeLanguage` | "drop the French" | `words` · `pageWords` | × on a chip |
+| `setLeadLanguage` | "make English the main language" | `reflow` · `pageText` | chip menu: "Make lead" |
+| `setLanguageLayout` | "put the languages line by line" | `reflow` · `pageText` | layout picker |
+| `setRhymeMode` | "translate the French closely instead" | `words` · `pageWords` | chip menu: "Rhyme / Close" |
+| `explainLanguage` | "what does the Turkish say?" | `none` (shows the back-translation; the book does not change) | "What it says" |
+| `moveLine` | "put the English of page 3 in the bubble" | `reflow` · `pageText` | drag a line between boxes |
+
+**Changed skills:** each skill that changes words takes an optional language, and without one follows the scope rules ("Who wins"):
+
+- `editPageWords`, `reviseStory`, `draftStory`, `checkStory`: language-aware edits; the reply names every language touched ("Changed the ending in German; updated English and French on pages 11–12"); `checkStory` reports per language.
+- `setTitle`, `setSubtitle`, `editCoverWords`: per language.
+- `renamePerson`: per language, with the follow question for the lead.
+- `setBookLanguage`: today it moves the whole book to another language; with several languages it asks whether the parent means switching the lead or adding one, unless the words say it.
+- `setTextColor`, `setTextFont`, `setTextSize`, `setTextEmphasis`: "the English" targets that language's lines on the pages named; fonts offered only where they cover every language's letters.
+- `checkPrint`: every language fits, every font covers its letters, the spine.
+- `goToPage`, `listChanges`: understand languages ("show me the French on page 4", "what changed in English").
+
+**Repo skills for the agents that build it:** `guide-agent-skills` gains the rule that every skill writing words takes a language and follows the scope rules. A new `multi-language-books` skill (written with step 1, when its files exist) holds the rules for code: words are lines, boxes show bound lines, never match by position, the gate and the check per binding, where each piece lives, and the check to run. `add-book-language` points to it.
 
 ## Adding and removing languages
 
@@ -112,7 +200,7 @@ The scope is decided per page, from what actually changed, so a one-word fix sta
 
 - **The page plan knows the languages.** It budgets words per page across all of them (two languages need about half the words per language, or more pages), and the layout decides where each language's box goes.
 - **A layout is only a starting arrangement**: it creates boxes and puts bound lines into them. Paragraph by paragraph: one box per language. Line by line: one box, the languages alternating line by line. Facing pages: the lead on the left page, the second language on the right (two languages). Main + subtitle: the lead large, the others smaller below it. After that the parent can rearrange anything (move a line to another box, add a box, split one), and the bindings keep every word correct.
-- **Fonts:** every font in a book must cover all its languages' letters (Turkish, Polish); the font picker filters by coverage.
+- **Fonts:** every font in a book must cover all its languages' letters (Turkish ı ş ğ, Polish ą ł ż, French œ). Each font in the catalog lists the scripts it covers; adding a language checks the book's fonts first and offers the nearest covering font for any that do not ("Your title font has no ł; switch to a similar one?"), the font picker only offers covering fonts, and the print check fails a font that would be swapped silently.
 - **Word targets:** the lead's target in a multi-language book drops (Phase 4 of the plan), so the page holds every language at the band's reading size.
 
 ## Telling the languages apart
@@ -124,9 +212,9 @@ The scope is decided per page, from what actually changed, so a one-word fix sta
 
 ## Build order
 
-1. **Data and safety:** `config.languages`, `spread.lines`, bound paragraphs (`source`), the gate per binding, lines in `storyLanguages`, soft breaks, `hiddenLines`, the invariant check. Existing books unchanged.
-2. **Translation:** the style card, rhyme detection for own words, line-by-line translation keyed by line id, all languages in parallel, the checks per language, cost labels.
-3. **Scope of changes:** the editor and box edit rules, the chat's language-aware edits, hand fixes.
-4. **The editor and the language chips**, add, remove and make lead, in the editor and in the chat; the guided-mode row on the brief review.
-5. **Pages:** the page plan's word budget, the four layouts, the softer tone, font coverage, PDF and print.
+1. **Data and safety:** `config.languages`, `spread.lines`, bound paragraphs (`source`), the gate per binding, lines in `storyLanguages`, names per language, soft breaks, `hiddenLines`, line-level merge and Undo, the invariant check, the `multi-language-books` repo skill. Existing books unchanged.
+2. **Translation:** the style card, rhyme detection for own words, line-by-line translation keyed by line id, all languages in parallel, the checks per language, back-translation on request, cost labels and the admin view.
+3. **Scope of changes:** the editor and box edit rules, the chat's language-aware edits, hand fixes, renames.
+4. **The editor and the chat skills:** the chips (add, remove, make lead, rhyme mode), the checks in plain words, "what it says", the first-time explanation; the new and changed guide skills; the guided-mode row and the remembered pair.
+5. **Pages:** the page plan's word budget, the four layouts and their limits, the softer tone, font coverage, adding a language to a drawn book, overflow fixes, the cover and spine, `lang` in print, PDF and print, the preview switch and library badges.
 6. **The first language of a new book** (the order above).
