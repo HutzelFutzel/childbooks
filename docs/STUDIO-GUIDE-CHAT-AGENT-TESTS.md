@@ -1774,6 +1774,21 @@ Then, on any of these:
 | "move pages 3 and 4 to the end" | Asks "Which page should I move?" with a button per page. Tap one, or type "3": that page moves. |
 | "remove pages 2 and 3" | Asks which, with a button per page; typing "2" removes page 2. |
 
+## 17. A book in several languages
+
+A book in German (lead) and English, with pages drawn. See `docs/MULTI_LANGUAGE.md`.
+
+| Type / do | Expect |
+| --- | --- |
+| "on page 3, in the English, change dog to puppy" | Only the English line changes; the German stays. The receipt reads "Changed the English words on page 3". No "Updated …" toast follows. |
+| "on page 3, in English: The moon is big." (page 3 has two lines) | Refused: page 3 has 2 lines in English; asks for the words to replace. Nothing changes. |
+| "on page 4 change Mond to Sonne" | The German changes; about three seconds later a toast "Updated English on page 4." with Undo. |
+| "make the English a bit funnier" | "I'm changing the English only…", then "Done. I changed the English on pages …". The German is unchanged; Undo takes the English back. |
+| "make the French simpler" | "This book isn't in French." Nothing changes. |
+| In the editor, fix a typo in the German | No toast; the English stays current (no "out of date"). |
+| In the editor, rewrite an English line so something else happens | After a pause, the German is rewritten from the English; the toast names German; Undo takes both back. |
+| Rename a person in the chat | The name changes in every language; no follow-up toast. |
+
 ## When something fails
 
 Note the test number, the exact message typed, and the reply. Then look up the

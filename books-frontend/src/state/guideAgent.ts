@@ -69,7 +69,9 @@ import {
   InsufficientSparksError,
   storyFitRemote,
   storyTranslateRemote,
+  bookReviseLanguageRemote,
 } from "../platform/aiClient";
+import { withLineTexts } from "../core/book/languageEdits";
 import {
   queueStoryChangeAfterDraft,
   startStoryRevision,
@@ -81,7 +83,7 @@ import { fontsForBookLanguage } from "../ui/typography/fonts";
 import { useAppConfigStore } from "./appConfigStore";
 import { useAuthStore } from "./authStore";
 import { useJobsStore } from "./jobsStore";
-import { useProjectsStore } from "./projectsStore";
+import { quietWrites, useProjectsStore } from "./projectsStore";
 
 /** What the composer well shows because the reader asked for it. */
 export type AgentWell =
@@ -380,6 +382,47 @@ async function runEffect(effect: CommandEffect, turn: AgentTurn, mark: StoryMark
       turn.view = "story";
       return;
     }
+    case "reviseLanguage": {
+      const project = live();
+      if (!project) return;
+      const name = getBookLanguage(effect.lang).englishName.replace(/\s*\(.*\)\s*$/, "");
+      turn.beats = turn.beats.filter((b) => b.key !== "languageRevising");
+      try {
+        const writes = await bookReviseLanguageRemote(project, effect.lang, effect.instruction);
+        const before = live();
+        if (!before || writes.length === 0) {
+          turn.beats.push(beat(writes.length === 0 ? "alreadyThat" : "languageReviseFailed", { language: name }, { priority: "answer" }));
+          return;
+        }
+        // Quiet: the reader asked for this language only, so the others are not brought along.
+        await quietWrites(() => useProjectsStore.getState().patchCurrent((book) => withLineTexts(book, writes)));
+        const after = live();
+        if (!after || after === before) {
+          turn.beats.push(beat("languageReviseFailed", { language: name }, { priority: "answer" }));
+          return;
+        }
+        const entry = useBookHistory.getState().recordPlan({
+          projectId: after.id,
+          source: "chat",
+          label: `Changed the ${name}`,
+          before,
+          after,
+        });
+        turn.changeId = entry?.id ?? null;
+        const pages = [...new Set(writes.flatMap((write) => (write.pageId ? [write.pageId] : [])))];
+        const numbers = pages.flatMap((id) => {
+          const n = interiorUnitIds(after).indexOf(id);
+          return n >= 0 ? [n + 1] : [];
+        });
+        const what = numbers.length > 0 ? describePageNumbers(numbers) : "the story";
+        turn.beats.push(beat("languageRevised", { language: name, what }, { priority: "answer", receipt: `Changed the ${name}` }));
+        turn.wrote = true;
+      } catch {
+        turn.beats.push(beat("languageReviseFailed", { language: name }, { priority: "answer" }));
+      }
+      turn.view = "pages";
+      return;
+    }
     case "draftStory": {
       const { useChatStudio } = await import("./chatStudio");
       const project = live();
@@ -515,6 +558,7 @@ const EFFECT_SKILL: Partial<Record<CommandEffect["kind"], GuideCommandId>> = {
   author: "setAuthor",
   coverText: "editCoverWords",
   coverWords: "confirmCoverWords",
+  reviseLanguage: "reviseStory",
   picture: "restorePicture",
   deletePhoto: "deletePhoto",
 };
@@ -682,7 +726,12 @@ export async function executeAgentCalls(
     // The plan already left out what the draw lock refuses; the guard catches a job that started since.
     // The write itself is synchronous; only saving it waits. The play is queued before the wait, so
     // the book is not left covered (or showing the change) while it saves.
-    const saved = useProjectsStore.getState().patchCurrent(guardedMutator((latest) => {
+    // A change the reader aimed at one other language only ("in the German, …") is not brought into
+    // the book's other languages: the follow-up runner does not see it (docs/MULTI_LANGUAGE.md).
+    const languageOnly = plan.steps.every((step) => step.result.kind !== "write" || step.result.languageOnly === true);
+    const patch = (mutate: Parameters<ReturnType<typeof useProjectsStore.getState>["patchCurrent"]>[0]) =>
+      languageOnly ? quietWrites(() => useProjectsStore.getState().patchCurrent(mutate)) : useProjectsStore.getState().patchCurrent(mutate);
+    const saved = patch(guardedMutator((latest) => {
       const writeCtx = { ...ctx, now: Date.now() };
       let next = latest;
       const labels: string[] = [];

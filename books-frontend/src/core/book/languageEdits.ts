@@ -13,10 +13,12 @@
 import type { BookLanguageId } from "../config/bookLanguages";
 import type { Project, ScreenplayDoc, StoryLine, StoryStyleNote } from "../types";
 import { getCursor } from "../versioning";
-import { bookLanguagesOf, languagesSetting, leadLanguageOf, MAX_BOOK_LANGUAGES, otherLanguagesOf } from "./bookLanguages";
+import { bookLanguagesOf, languagesSetting, leadLanguageOf, MAX_BOOK_LANGUAGES, nameIn, otherLanguagesOf } from "./bookLanguages";
+import { renameInText } from "../guide/nameText";
 import { withSpreads } from "./pageEdits";
 import { reconcilePageWords } from "./pageWordsGate";
-import { joinLines, plainLine, relineText, sameLine, withLineText } from "./storyLines";
+import { joinLines, plainLine, relineText, sameLine, splitLines, withLineText } from "./storyLines";
+import { restampLines, type FollowRestamp } from "./languageScope";
 
 export type LanguageEdit =
   | { ok: true; project: Project }
@@ -151,6 +153,8 @@ export interface LineTextWrite {
    * date while saying something the lead no longer says.
    */
   from?: string;
+  /** The language `from` is in, when the text was written from another language than the lead. */
+  fromLang?: BookLanguageId;
 }
 
 /**
@@ -167,7 +171,10 @@ export function withLineTexts(project: Project, writes: readonly LineTextWrite[]
     if (mine.length === 0) return lines;
     return lines.map((line) =>
       mine
-        .filter((write) => write.lineId === line.id && (write.from === undefined || sameLine(write.from, line.text[lead])))
+        .filter(
+          (write) =>
+            write.lineId === line.id && (write.from === undefined || sameLine(write.from, line.text[write.fromLang ?? lead])),
+        )
         .reduce((current, write) => withLineText(current, write.lang, write.text, lead, write.by), line),
     );
   };
@@ -189,6 +196,8 @@ export function withLineTexts(project: Project, writes: readonly LineTextWrite[]
 
 /** What a translation run returns, as `withBookTranslation` applies it (`pipeline/lineTranslate.ts`). */
 export interface TranslationToApply {
+  /** The language it was written from, when not the lead. */
+  source?: BookLanguageId;
   writes: readonly LineTextWrite[];
   names?: Partial<Record<BookLanguageId, Record<string, string>>>;
   style?: StoryStyleNote;
@@ -204,6 +213,21 @@ export interface TranslationToApply {
 export function withBookTranslation(project: Project, result: TranslationToApply): Project {
   const writes = result.writes.filter((write) => write.by === "translation");
   let next = withLineTexts(project, writes);
+  // Written from another language: that language's lines now agree with the new lead.
+  const source = result.source;
+  if (source && source !== leadLanguageOf(project.config)) {
+    const ids = new Set(writes.map((write) => write.lineId));
+    const lead = leadLanguageOf(next.config);
+    const follow = (lines: StoryLine[]) =>
+      lines.map((line) =>
+        ids.has(line.id) && line.made?.[source]
+          ? { ...line, made: { ...line.made, [source]: { ...line.made[source]!, from: line.text[lead] ?? "" } } }
+          : line,
+      );
+    next = withSpreads(next, (spreads) => spreads.map((spread) => (spread.lines ? { ...spread, lines: follow(spread.lines) } : spread)));
+    if (next.config.storyLines) next = { ...next, config: { ...next.config, storyLines: follow(next.config.storyLines) } };
+    next = written(project, next);
+  }
   const languages = next.config.languages;
   if (!languages) return next;
   const others = otherLanguagesOf(next.config);
@@ -221,4 +245,138 @@ export function withBookTranslation(project: Project, result: TranslationToApply
     config: { ...next.config, languages: { ...languages, ...(names ? { names } : {}), ...(style ? { style } : {}) } },
   };
   return written(project, next);
+}
+
+/**
+ * The book with lead edits that change nothing a translation says (a typo, a
+ * rename carried across): the other languages made from what the lead said
+ * before stay up to date (`book/languageScope.ts` → `restampLines`).
+ */
+export function withLinesRestamped(project: Project, restamps: readonly FollowRestamp[]): Project {
+  if (restamps.length === 0) return project;
+  const lead = leadLanguageOf(project.config);
+  const was = (pageId: string | null) =>
+    Object.assign({}, ...restamps.filter((restamp) => restamp.pageId === pageId).map((restamp) => restamp.was)) as Record<string, string>;
+  let next = project;
+  const story = was(null);
+  if (project.config.storyLines && Object.keys(story).length > 0) {
+    next = { ...next, config: { ...next.config, storyLines: restampLines(project.config.storyLines, story, lead) } };
+  }
+  if (restamps.some((restamp) => restamp.pageId !== null)) {
+    next = withSpreads(next, (spreads) =>
+      spreads.map((spread) => {
+        const mine = was(spread.id);
+        return spread.lines && Object.keys(mine).length > 0 ? { ...spread, lines: restampLines(spread.lines, mine, lead) } : spread;
+      }),
+    );
+  }
+  return next === project ? project : written(project, next);
+}
+
+/**
+ * Every line in every language with a name swapped (`swap`), as a rename of a
+ * person does: a name the parent gave is never translated, so it reads the
+ * same in every language. What the other languages were made from is swapped
+ * too, so a line that was up to date stays up to date. Not through the gate:
+ * the rename's caller writes the book, and the store's write runs it.
+ */
+export function withLinesRenamed(project: Project, swap: (text: string) => string): Project {
+  const rename = (lines: StoryLine[]): StoryLine[] =>
+    lines.map((line) => {
+      const text = Object.fromEntries(Object.entries(line.text).map(([lang, words]) => [lang, words === undefined ? words : swap(words)]));
+      const made = line.made
+        ? Object.fromEntries(Object.entries(line.made).map(([lang, mark]) => [lang, mark ? { ...mark, from: swap(mark.from) } : mark]))
+        : undefined;
+      return { ...line, text, ...(made ? { made } : {}) } as StoryLine;
+    });
+  let next = project;
+  if (project.config.storyLines) next = { ...next, config: { ...next.config, storyLines: rename(project.config.storyLines) } };
+  if (docOf(project)?.spreads.some((spread) => spread.lines)) {
+    next = withSpreads(next, (spreads) => spreads.map((spread) => (spread.lines ? { ...spread, lines: rename(spread.lines) } : spread)));
+  }
+  return next;
+}
+
+/**
+ * The book with a person, place or thing called something else in one
+ * language other than the lead: the name is stored for that language and
+ * every line in it says the new name (the parent's choice, kept as a hand
+ * fix). The lead's names are the anchors' own (`guide/rename.ts`).
+ */
+export function withNameIn(project: Project, anchorId: string, lang: BookLanguageId, name: string): LanguageEdit {
+  const lead = leadLanguageOf(project.config);
+  if (lang === lead) return { ok: false, reason: "lead" };
+  if (!otherLanguagesOf(project.config).includes(lang)) return { ok: false, reason: "missing" };
+  const anchor = project.anchors?.find((candidate) => candidate.id === anchorId);
+  const to = name.trim().slice(0, 80);
+  if (!anchor || !to) return { ok: false, reason: "missing" };
+  const from = nameIn(project.config, anchor, lang);
+  if (from === to) return { ok: false, reason: "already" };
+  const languages = project.config.languages!;
+  let next: Project = {
+    ...project,
+    config: {
+      ...project.config,
+      languages: { ...languages, names: { ...languages.names, [lang]: { ...(languages.names?.[lang] ?? {}), [anchorId]: to } } },
+    },
+  };
+  const writes: LineTextWrite[] = [];
+  const collect = (lines: readonly StoryLine[] | undefined, pageId: string | null) => {
+    for (const line of lines ?? []) {
+      const before = line.text[lang];
+      if (!before) continue;
+      const after = renameInText(before, from, to);
+      if (after !== before) writes.push({ pageId, lineId: line.id, lang, text: after, by: "reader" });
+    }
+  };
+  collect(next.config.storyLines, null);
+  for (const spread of docOf(next)?.spreads ?? []) collect(spread.lines, spread.id);
+  next = writes.length > 0 ? withLineTexts(next, writes) : written(project, next);
+  return { ok: true, project: next };
+}
+
+export type PageWordsInLanguage =
+  | { ok: true; writes: LineTextWrite[] }
+  | { ok: false; reason: "noLines" | "notFound" | "lineCount" | "same"; lines?: number };
+
+/**
+ * New words for one language of one page, as the reader asked in the chat, as
+ * line writes by the reader (so they hold as hand fixes). With `from`, only
+ * that word or phrase is replaced, in the first line that has it. Without, the
+ * new words must have one piece per line of the page, so each lands on the
+ * line it belongs to; a page of one line takes them whole. Never guesses which
+ * line a piece is for.
+ */
+export function pageWordsInLanguage(
+  project: Project,
+  pageId: string,
+  lang: BookLanguageId,
+  words: string,
+  from?: string,
+): PageWordsInLanguage {
+  const lines = docOf(project)?.spreads.find((spread) => spread.id === pageId)?.lines ?? [];
+  const lead = leadLanguageOf(project.config);
+  if (lines.length === 0) return { ok: false, reason: "noLines" };
+  const write = (line: StoryLine, text: string): LineTextWrite => ({
+    pageId,
+    lineId: line.id,
+    lang,
+    text,
+    by: "reader",
+    // The lead it was written against: a write that lands after the lead changed is dropped.
+    from: line.text[lead] ?? "",
+  });
+  if (from && from.trim()) {
+    const needle = from.trim().toLowerCase();
+    const line = lines.find((candidate) => plainLine(candidate.text[lang]).toLowerCase().includes(needle));
+    if (!line) return { ok: false, reason: "notFound" };
+    const text = plainLine(line.text[lang]);
+    const at = text.toLowerCase().indexOf(needle);
+    const next = `${text.slice(0, at)}${words}${text.slice(at + needle.length)}`;
+    return sameLine(next, text) ? { ok: false, reason: "same" } : { ok: true, writes: [write(line, next)] };
+  }
+  const pieces = lines.length === 1 ? [{ text: words.trim() }] : splitLines(words);
+  if (pieces.length !== lines.length) return { ok: false, reason: "lineCount", lines: lines.length };
+  const writes = lines.flatMap((line, i) => (sameLine(pieces[i]!.text, line.text[lang]) ? [] : [write(line, pieces[i]!.text)]));
+  return writes.length === 0 ? { ok: false, reason: "same" } : { ok: true, writes };
 }

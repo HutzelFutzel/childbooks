@@ -150,7 +150,7 @@ import { markExcerpt, selectionForMark, type StoryMark } from "../core/story/sto
 import { takeMark } from "./storyMark";
 import { endStoryStream, ideaStoryStream, useStoryStream, polishStoryStream, settleStoryStream, startStoryStream, stepStoryStream, summaryStoryStream, thinkStoryStream, updateStoryStream } from "./storyStream";
 import { prefetchPremise, takePrefetchedPremise } from "./premisePrefetch";
-import { bindCastLikenesses, useProjectsStore, whenProjectStored, withStoryAnalysis } from "./projectsStore";
+import { bindCastLikenesses, quietWrites, useProjectsStore, whenProjectStored, withStoryAnalysis } from "./projectsStore";
 import {
   beginEagerStoryRevision,
   cancelEagerStoryRevision,
@@ -3122,10 +3122,12 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
     if (legacy) {
       const { audience, artStyles, storyCraft } = useAppConfigStore.getState();
       const context = guidePatchContext({ audience, artStyles, storyCraft });
-      await patchBook((b) => {
-        const restored = target.restore ? applyRestore(b, target.restore) : b;
-        return target.before ? applyGuidePatch(restored, target.before, context).project : restored;
-      });
+      await quietWrites(() =>
+        patchBook((b) => {
+          const restored = target.restore ? applyRestore(b, target.restore) : b;
+          return target.before ? applyGuidePatch(restored, target.before, context).project : restored;
+        }),
+      );
       // Everything that was about the rewound turn goes with it: the card that
       // was on screen, the picture it was aimed at, a clarification or redraw
       // waiting on an answer. The cards are then drawn again from the book.

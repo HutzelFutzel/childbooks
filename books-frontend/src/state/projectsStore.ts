@@ -1851,17 +1851,54 @@ function mutateProject(
   mutator: (p: Project) => Project,
 ): Promise<void> {
   let found = false;
+  let pair: [Project, Project] | null = null;
   set((state) => {
     const target = state.projects.find((p) => p.id === id);
     if (!target) return {};
     found = true;
     const updated = applyWrite(target, mutator);
+    pair = [target, updated];
     return {
       projects: state.projects.map((p) => (p.id === id ? updated : p)),
     };
   });
   if (!found) return Promise.resolve();
+  if (pair) for (const observe of writeObservers) observe(pair[0], pair[1], { quiet: quietDepth > 0 });
   return schedulePersist(get, set, id);
 }
 
+type WriteObserver = (before: Project, after: Project, meta: { quiet: boolean }) => void;
+const writeObservers = new Set<WriteObserver>();
+let quietDepth = 0;
+
+/**
+ * Writes that put the book back or carry out a follow-up (Undo, a restore, the
+ * other languages following an edit): observers see them as `quiet`, so a
+ * follow-up never answers its own write or an Undo. The write happens
+ * synchronously when `write` is called (only saving is awaited), which is the
+ * part marked.
+ */
+export function quietWrites<T>(write: () => T): T {
+  quietDepth += 1;
+  try {
+    return write();
+  } finally {
+    quietDepth -= 1;
+  }
+}
+
+/**
+ * Be told of every write made on this device, with the book before and after
+ * it (never a copy synced from another device: that device follows up on its
+ * own writes). Called right after the write, synchronously. Returns the
+ * function that stops it.
+ */
+export function observeLocalWrites(observer: WriteObserver): () => void {
+  writeObservers.add(observer);
+  return () => writeObservers.delete(observer);
+}
+
 installSaveListeners();
+// The other languages of a book follow what the parent changes (`state/languageFollow.ts`).
+// Loaded on its own: it reads this store, so a static import would be a cycle.
+if (typeof window !== "undefined") void import("./languageFollow");

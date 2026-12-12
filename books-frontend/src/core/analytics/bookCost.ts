@@ -116,6 +116,7 @@ const ACTION_TO_COMPONENT: Record<string, BookCostComponentId> = {
   bookTranslate: "story",
   bookStyle: "story",
   bookBackTranslate: "story",
+  bookScope: "story",
   extractArtStyle: "artReading",
   extractArtLook: "artReading",
   localize: "artReading",

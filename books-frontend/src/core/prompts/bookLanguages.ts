@@ -93,3 +93,26 @@ export function buildBackTranslatePrompt(
     flags: {},
   });
 }
+
+export function buildScopeAskPrompt(input: { lang: BookLanguageId; before: string; after: string }, ctx?: PromptContext | null): Prompt {
+  return renderTextPrompt(resolvePromptsConfig(ctx), "bookScope/ask", {
+    vars: { language: getBookLanguage(input.lang).englishName, before: input.before, after: input.after },
+    flags: {},
+  });
+}
+
+export function buildLanguageRevisePrompt(
+  input: { config: Pick<BookConfig, "ageRangeId">; lang: BookLanguageId; instruction: string; lines: string },
+  ctx?: PromptContext | null,
+): Prompt {
+  const craft = resolveStoryCraftFor(input.config.ageRangeId, ctx);
+  return renderTextPrompt(resolvePromptsConfig(ctx), "bookRevise/lines", {
+    vars: {
+      language: getBookLanguage(input.lang).englishName,
+      instruction: input.instruction,
+      lines: input.lines,
+      safetyList: craft.safety.avoid.join("; "),
+    },
+    flags: {},
+  });
+}

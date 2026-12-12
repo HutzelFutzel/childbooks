@@ -28,6 +28,8 @@ import type { ProviderCredentials } from "../providers/types";
 import type { PromptContext } from "../prompts/context";
 import {
   buildBackTranslatePrompt,
+  buildLanguageRevisePrompt,
+  buildScopeAskPrompt,
   buildLinesTranslatePrompt,
   buildNamesTranslatePrompt,
   buildStyleReadPrompt,
@@ -38,7 +40,7 @@ import { checkVerse, type Pronouncer } from "../story/verse";
 import { baseLanguage } from "../languages";
 import type { Anchor, BookConfig, Project, ScreenplayDoc, StoryLine, StoryStyleNote } from "../types";
 import { getCursor } from "../versioning";
-import { leadLanguageOf, nameIn, otherLanguagesOf } from "../book/bookLanguages";
+import { bookLanguagesOf, leadLanguageOf, nameIn } from "../book/bookLanguages";
 import type { LineTextWrite } from "../book/languageEdits";
 import { readStyleCard, styleCardLines, withStyleNote, type StyleCard } from "../book/styleCard";
 import { SOFT_BREAK, isLineCurrent, joinLines, plainLine } from "../book/storyLines";
@@ -80,9 +82,13 @@ export interface LanguageCheck {
   longSentences: number;
   /** Pages that could not be written (the call failed); they stay as they were. */
   failed: (string | null)[];
+  /** The parent's hand fixes this run wrote over (the line changed under them, or `force`). */
+  replaced: { pageId: string | null; lineId: string }[];
 }
 
 export interface BookTranslation {
+  /** The language the run wrote from (absent: the lead). */
+  source?: BookLanguageId;
   writes: LineTextWrite[];
   /** New names per language, by anchor id: merge into `config.languages.names`. */
   names: Partial<Record<BookLanguageId, Record<string, string>>>;
@@ -99,6 +105,15 @@ export interface TranslateBookInput {
   pageIds?: readonly string[];
   /** Write every line again, up-to-date ones and hand fixes included. */
   force?: boolean;
+  /**
+   * The language to write from; the lead when absent. Another language is the
+   * source when the parent changed what happens in it (`book/languageScope.ts`):
+   * every other language, the lead included, is written from it, and only
+   * `lineIds` are written.
+   */
+  source?: BookLanguageId;
+  /** Only these lines (ids), whether up to date or not. */
+  lineIds?: readonly string[];
   translator: TranslateModel;
   /** The verse editor's model; null when it is switched off. */
   verse?: TranslateModel | null;
@@ -179,15 +194,16 @@ export function unnamedOnPage(
   lang: BookLanguageId,
   names: Record<string, string> | undefined,
   texts: ReadonlyMap<string, string>,
+  source: BookLanguageId = leadLanguageOf(config),
 ): string[] {
   const lead = leadLanguageOf(config);
-  const leadText = unitText(unit.lines, lead);
+  const sourceText = unitText(unit.lines, source);
   const target = unitText(unit.lines, lang, texts);
   const shown = unit.anchorIds ? anchors.filter((anchor) => unit.anchorIds!.includes(anchor.id)) : anchors;
   const out: string[] = [];
   for (const anchor of shown) {
-    if (!mentions(leadText, anchor.name)) continue;
-    const said = names?.[anchor.id] ?? nameIn(config, anchor, lang);
+    if (!mentions(sourceText, nameIn(config, anchor, source))) continue;
+    const said = lang === lead ? anchor.name : names?.[anchor.id] ?? nameIn(config, anchor, lang);
     if (!mentions(target, said)) out.push(said);
   }
   return out;
@@ -388,12 +404,18 @@ export async function translateBookLines(input: TranslateBookInput): Promise<Boo
   const run = input.run ?? direct;
   const config = project.config;
   const lead = leadLanguageOf(config);
-  const others = otherLanguagesOf(config);
-  const targets = (input.targets ?? others).filter((lang) => others.includes(lang));
+  const all = bookLanguagesOf(config);
+  const source = input.source && all.includes(input.source) ? input.source : lead;
+  const fromLead = source === lead;
+  // From another language, only named lines are written: what the parent changed.
+  if (!fromLead && !input.lineIds?.length) return { source, writes: [], names: {}, checks: [] };
+  const writable = all.filter((lang) => lang !== source);
+  const targets = (input.targets ?? writable).filter((lang) => writable.includes(lang));
+  const only = input.lineIds ? new Set(input.lineIds) : null;
   const anchors = project.anchors ?? [];
   const allUnits = translateUnitsOf(project);
   const units = input.pageIds ? allUnits.filter((unit) => unit.pageId !== null && input.pageIds!.includes(unit.pageId)) : allUnits;
-  const empty: BookTranslation = { writes: [], names: {}, checks: [] };
+  const empty: BookTranslation = { ...(fromLead ? {} : { source }), writes: [], names: {}, checks: [] };
   if (targets.length === 0 || units.length === 0) return empty;
 
   const bookLines = allUnits.flatMap((unit) => unit.lines);
@@ -404,35 +426,40 @@ export async function translateBookLines(input: TranslateBookInput): Promise<Boo
   const isVerse = card.form === "verse";
 
   const writeLanguage = async (lang: BookLanguageId) => {
-    const rhymeMode = config.languages?.rhyme?.[lang] ?? "rhyme";
+    const rhymeMode = lang === lead ? "rhyme" : config.languages?.rhyme?.[lang] ?? "rhyme";
     const rhymes = card.rhymes && rhymeMode === "rhyme";
-    const newNames = await nameTranslations({ config, anchors, lang, story: leadStory, model: translator, prompts, signal, run });
+    const newNames =
+      lang === lead ? {} : await nameTranslations({ config, anchors, lang, story: leadStory, model: translator, prompts, signal, run });
     const names: Record<string, string> = { ...(config.languages?.names?.[lang] ?? {}), ...newNames };
+    const sourceStory = fromLead ? leadStory : unitText(bookLines, source);
     const nameLines = anchors
-      .filter((anchor) => mentions(leadStory, anchor.name))
+      .filter((anchor) => mentions(sourceStory, nameIn(config, anchor, source)))
       .map((anchor) => {
-        const said = names[anchor.id] ?? anchor.name;
-        return said === anchor.name ? `- ${anchor.name} (stays ${anchor.name})` : `- ${anchor.name} → ${said}`;
+        const from = nameIn(config, anchor, source);
+        const said = lang === lead ? anchor.name : names[anchor.id] ?? anchor.name;
+        return said === from ? `- ${from} (stays ${from})` : `- ${from} → ${said}`;
       })
       .join("\n");
     const styleText = styleCardLines(card);
 
     const writeUnit = async (unit: TranslateUnit): Promise<UnitResult | null> => {
-      const need = unit.lines.filter((line) => flatLine(line.text[lead]) && (force || !isLineCurrent(line, lang, lead)));
+      const need = unit.lines.filter(
+        (line) => flatLine(line.text[source]) && (only ? only.has(line.id) : force || !isLineCurrent(line, lang, lead)),
+      );
       if (need.length === 0) return null;
       const needIds = new Set(need.map((line) => line.id));
       const kept = unit.lines.filter((line) => !needIds.has(line.id) && flatLine(line.text[lang]));
       const at = allUnits.indexOf(unit);
-      const before = at > 0 ? unitText(allUnits[at - 1]!.lines, lead).slice(-CONTEXT_CHARS) : "";
-      const after = at >= 0 && at + 1 < allUnits.length ? unitText(allUnits[at + 1]!.lines, lead).slice(0, CONTEXT_CHARS) : "";
+      const before = at > 0 ? unitText(allUnits[at - 1]!.lines, source).slice(-CONTEXT_CHARS) : "";
+      const after = at >= 0 && at + 1 < allUnits.length ? unitText(allUnits[at + 1]!.lines, source).slice(0, CONTEXT_CHARS) : "";
       const context = [before && `(before)\n${before}`, after && `(after)\n${after}`].filter(Boolean).join("\n");
-      const { text: lines, idOf } = keyed(need, (line) => flatLine(line.text[lead]));
+      const { text: lines, idOf } = keyed(need, (line) => flatLine(line.text[source]));
       const keptText = kept.map((line) => `- ${flatLine(line.text[lang])}`).join("\n");
       const prompt = (repairInstruction?: string) =>
         buildLinesTranslatePrompt(
           {
             config,
-            lead,
+            lead: source,
             target: lang,
             styleCard: styleText,
             rhymes: isVerse && rhymes,
@@ -445,15 +472,15 @@ export async function translateBookLines(input: TranslateBookInput): Promise<Boo
           },
           prompts,
         );
-      const leadLong = longSentenceCount(unitText(unit.lines, lead), limit);
+      const leadLong = longSentenceCount(unitText(unit.lines, source), limit);
       const judge = (texts: Map<string, string>) => {
         const unnamed = unitPictureCheck(unit, texts);
         const long = isVerse ? 0 : Math.max(0, longSentenceCount(unitText(unit.lines, lang, texts), limit) - leadLong);
-        const problems = unitProblems(need, texts, lead, lang, unnamed, long, limit);
+        const problems = unitProblems(need, texts, source, lang, unnamed, long, limit);
         return { unnamed, long, problems };
       };
       const unitPictureCheck = (unitArg: TranslateUnit, texts: Map<string, string>) =>
-        unnamedOnPage(config, anchors, unitArg, lang, names, texts);
+        unnamedOnPage(config, anchors, unitArg, lang, names, texts, source);
 
       const first = await run(`bookTranslate@${lang}`, () => callLines(translator, prompt(), "book_translate", idOf, signal));
       let texts = first;
@@ -554,7 +581,7 @@ export async function translateBookLines(input: TranslateBookInput): Promise<Boo
     const unnamed = results
       .map((result) => {
         const texts = new Map([...result.texts].map(([id]) => [id, written.get(id)!] as const));
-        return { pageId: result.unit.pageId, names: unnamedOnPage(config, anchors, result.unit, lang, names, texts) };
+        return { pageId: result.unit.pageId, names: unnamedOnPage(config, anchors, result.unit, lang, names, texts, source) };
       })
       .filter((entry) => entry.names.length > 0);
     const writes: LineTextWrite[] = results.flatMap((result) =>
@@ -566,8 +593,14 @@ export async function translateBookLines(input: TranslateBookInput): Promise<Boo
           lang,
           text: written.get(line.id)!,
           by: "translation" as const,
-          from: line.text[lead] ?? "",
+          from: line.text[source] ?? "",
+          ...(fromLead ? {} : { fromLang: source }),
         })),
+    );
+    const replaced = results.flatMap((result) =>
+      result.unit.lines
+        .filter((line) => written.has(line.id) && result.texts.has(line.id) && line.made?.[lang]?.hand)
+        .map((line) => ({ pageId: result.unit.pageId, lineId: line.id })),
     );
     const check: LanguageCheck = {
       lang,
@@ -577,6 +610,7 @@ export async function translateBookLines(input: TranslateBookInput): Promise<Boo
       unnamed,
       longSentences: results.reduce((sum, result) => sum + result.longSentences, 0),
       failed,
+      replaced,
     };
     return { writes, names: newNames, check };
   };
@@ -586,8 +620,11 @@ export async function translateBookLines(input: TranslateBookInput): Promise<Boo
   targets.forEach((lang, i) => {
     if (Object.keys(perLanguage[i]!.names).length > 0) names[lang] = perLanguage[i]!.names;
   });
+  // The lead's words land first, so the other languages record what it says now.
+  const writes = perLanguage.flatMap((entry) => entry.writes).sort((a, b) => Number(b.lang === lead) - Number(a.lang === lead));
   return {
-    writes: perLanguage.flatMap((entry) => entry.writes),
+    ...(fromLead ? {} : { source }),
+    writes,
     names,
     ...(note ? { style: note } : {}),
     checks: perLanguage.map((entry) => entry.check),
@@ -627,4 +664,88 @@ export async function backTranslateLines(input: {
   const prompt = buildBackTranslatePrompt({ source, readerLanguage: readerLanguageName(readerLocale), lines: text }, prompts);
   const out = await run(`bookBackTranslate@${source}`, () => callLines(model, prompt, "book_back_translate", idOf, signal));
   return Object.fromEntries(out);
+}
+
+const scopeSchema = z.object({ changesWhatHappens: z.boolean() });
+
+/**
+ * Does an edit in one language change what happens or what is shown, so the
+ * other languages must follow (`book/languageScope.ts`, a "meaning" change)?
+ * Null when the call fails: the caller decides (it carries the edit along).
+ */
+export async function askChangeScope(input: {
+  lang: BookLanguageId;
+  before: string;
+  after: string;
+  model: TranslateModel;
+  prompts?: PromptContext;
+  signal?: AbortSignal;
+  run?: StepRunner;
+}): Promise<boolean | null> {
+  const { lang, before, after, model, prompts, signal } = input;
+  const run = input.run ?? direct;
+  const prompt = buildScopeAskPrompt({ lang, before: before.slice(0, 2000), after: after.slice(0, 2000) }, prompts);
+  try {
+    const result = await run(`bookScope@${lang}`, () =>
+      withRetry(
+        () =>
+          getTextProvider(model.provider).generateStructured<z.infer<typeof scopeSchema>>(model.creds, {
+            model: model.model,
+            schema: scopeSchema,
+            schemaName: "book_scope",
+            temperature: 0,
+            messages: [
+              { role: "system", content: prompt.system },
+              { role: "user", content: prompt.user },
+            ],
+            signal,
+          }),
+        { retries: 1, signal },
+      ),
+    );
+    return Boolean(result.changesWhatHappens);
+  } catch (err) {
+    if (signal?.aborted) throw err;
+    return null;
+  }
+}
+
+/**
+ * A chat request that names one language ("in the English, call her
+ * Grandma"): only that language's lines change, by id. The changes are the
+ * parent's own (written as hand fixes), so a later translation keeps them
+ * until the lead changes under them.
+ */
+export async function reviseLanguageLines(input: {
+  project: Project;
+  lang: BookLanguageId;
+  instruction: string;
+  model: TranslateModel;
+  prompts?: PromptContext;
+  signal?: AbortSignal;
+  run?: StepRunner;
+}): Promise<LineTextWrite[]> {
+  const { project, lang, instruction, model, prompts, signal } = input;
+  const run = input.run ?? direct;
+  const units = translateUnitsOf(project);
+  const lines = units.flatMap((unit) => unit.lines.filter((line) => flatLine(line.text[lang])).map((line) => ({ unit, line })));
+  if (lines.length === 0) return [];
+  const { text, idOf } = keyed(
+    lines.map((entry) => entry.line),
+    (line) => flatLine(line.text[lang]),
+  );
+  const prompt = buildLanguageRevisePrompt({ config: project.config, lang, instruction: instruction.slice(0, 1500), lines: text }, prompts);
+  const changed = await run(`bookRevise@${lang}`, () => callLines(model, prompt, "book_revise", idOf, signal));
+  return lines
+    .filter(({ line }) => changed.has(line.id) && changed.get(line.id) !== flatLine(line.text[lang]))
+    .map(({ unit, line }) => ({
+      pageId: unit.pageId,
+      lineId: line.id,
+      lang,
+      text: changed.get(line.id)!,
+      by: "reader" as const,
+      // Dropped if the parent changed the line meanwhile.
+      from: line.text[lang] ?? "",
+      fromLang: lang,
+    }));
 }

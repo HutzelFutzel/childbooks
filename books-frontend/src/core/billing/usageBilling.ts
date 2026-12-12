@@ -20,6 +20,8 @@ export const NON_BILLABLE_GENERATION_STEPS = new Set([
   "bookRepair",
   "bookVerse",
   "bookStyle",
+  // Whether an edit in one language reaches the others: our check, not the parent's request.
+  "bookScope",
   "gridCheck",
   "imageRepair",
   "dedupe",

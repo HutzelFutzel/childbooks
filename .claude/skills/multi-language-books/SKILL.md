@@ -25,6 +25,9 @@ A page's words are **lines** (`spread.lines`): a verse line or a prose paragraph
 10. **No `locale.startsWith(...)`** to treat one language differently: read the language pack (`add-book-language` skill).
 11. **Translation writes lines by id, never text by position.** Write other languages through `translateBookLines` (`core/pipeline/lineTranslate.ts`) and apply with `withBookTranslation`; a write you make yourself with `by: "translation"` carries `from` (what the lead said), so it is dropped if the lead moved on. Never send line ids to a model: key the lines (`L1`, `L2`…) and map back.
 12. **Book a call per language:** a step that runs for one language is named `step@lang` (`bookTranslate@de-DE`), so the admin sees cost per language; billing reads the step before the `@`.
+13. **Do not bring the other languages along yourself.** After a write, the studio's runner (`state/languageFollow.ts`) plans the follow-up from the book before and after (`planLanguageFollow` in `core/book/languageScope.ts`): it restamps, asks or rewrites. Code that edits words just writes the language it means to change. A write the runner must not follow (Undo, Redo, a restore, a change the reader aimed at one language, the runner's own writes) goes through `quietWrites` from `state/projectsStore.ts`.
+14. **A reader's edit in another language is a hand fix:** write it with `by: "reader"` and `from` (the lead it was written against). Never write one with `by: "translation"`; it would be overwritten by the next follow-up.
+15. **A chat skill that changes words takes an optional `language`** (`namedBookLanguage` in `core/guide/agent/commands/languageArg.ts`). A named other language is changed alone (a `write` with `languageOnly: true`, or an effect that applies quietly); the lead, named or not, is changed as before and the runner follows.
 
 ## Files
 
@@ -39,6 +42,8 @@ A page's words are **lines** (`spread.lines`): a verse line or a prose paragraph
 | Two devices | `core/book/lineMerge.ts` (called from `guide/merge.ts`) |
 | What must always hold | `core/book/lineProblems.ts` |
 | The style card (verse, rhyme, refrains, sound words, voice, tone) | `core/book/styleCard.ts` |
+| Which languages an edit reaches: classify, plan, follow | `core/book/languageScope.ts` (pure), `core/book/languageFollowUp.ts` (runs a plan with injected calls), `state/languageFollow.ts` (the studio's runner), `observeLocalWrites` and `quietWrites` in `state/projectsStore.ts` |
+| One language from the chat | `core/guide/agent/commands/languageArg.ts`, `pageWordsInLanguage` in `languageEdits.ts`, `reviseLanguageLines` and `askChangeScope` in `lineTranslate.ts`, routes `/ai/book-revise-language` and `/ai/book-scope` |
 | Translation, its checks, "what it says" | `core/pipeline/lineTranslate.ts`, prompts in `core/prompts/bookLanguages.ts`, routes `/ai/book-translate` and `/ai/book-back-translate` in `functions/src/ai.ts`, client `bookTranslateRemote` and `bookBackTranslateRemote` |
 
 ## Prove it

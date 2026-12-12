@@ -78,7 +78,7 @@ import { asPremise, generateStoryPremises, pickPremise, PREMISE_CARDS, PREMISES_
 import { isShortBook, lightPolishParams } from "../../books-frontend/src/core/pipeline/storyPace";
 import { thoughtNeedsTranslation, translateThought } from "../../books-frontend/src/core/pipeline/storyThought";
 import { translateStory } from "../../books-frontend/src/core/pipeline/storyTranslate";
-import { backTranslateLines, translateBookLines, translateUnitsOf, type StepRunner, type TranslateModel } from "../../books-frontend/src/core/pipeline/lineTranslate";
+import { askChangeScope, backTranslateLines, reviseLanguageLines, translateBookLines, translateUnitsOf, type StepRunner, type TranslateModel } from "../../books-frontend/src/core/pipeline/lineTranslate";
 import { bookLanguagesOf, hasBookLanguage, otherLanguagesOf } from "../../books-frontend/src/core/book/bookLanguages";
 import { stepBase } from "../../books-frontend/src/core/billing/usageBilling";
 import { checkStoryFit } from "../../books-frontend/src/core/pipeline/storyFit";
@@ -389,6 +389,10 @@ function syncActionFor(path: string, body: { spreadId?: unknown } | undefined): 
       return "bookTranslate";
     case "/book-back-translate":
       return "bookBackTranslate";
+    case "/book-scope":
+      return "bookScope";
+    case "/book-revise-language":
+      return "storyEdit";
     case "/analyze":
       return "storyAnalysis";
     case "/extract-art-style":
@@ -618,7 +622,8 @@ type StoryStepAction =
   | "storyVerse"
   | "storyThought"
   | "storyAnalysis"
-  | "bookStyle";
+  | "bookStyle"
+  | "bookScope";
 
 /**
  * The model for an optional step around a fresh draft (the review, the line
@@ -948,11 +953,13 @@ export function registerAiRoutes(app: Express): void {
   // admin's story pipeline view shows what each language and each check costs.
   app.post("/ai/book-translate", json, async (req: AuthedRequest, res: Response) => {
     try {
-      const { project, targets, pageIds, force } = req.body as {
+      const { project, targets, pageIds, force, source, lineIds } = req.body as {
         project: Project;
         targets?: unknown;
         pageIds?: unknown;
         force?: unknown;
+        source?: unknown;
+        lineIds?: unknown;
       };
       if (!project?.config) {
         res.status(400).json({ error: { message: "There's no book to translate." } });
@@ -968,6 +975,8 @@ export function registerAiRoutes(app: Express): void {
       }
       const wanted = Array.isArray(targets) ? targets.filter((lang): lang is string => typeof lang === "string" && isBookLanguageId(lang)) : undefined;
       const pages = Array.isArray(pageIds) ? pageIds.filter((id): id is string => typeof id === "string").slice(0, 200) : undefined;
+      const lines = Array.isArray(lineIds) ? lineIds.filter((id): id is string => typeof id === "string").slice(0, 2000) : undefined;
+      const from = typeof source === "string" && hasBookLanguage(project.config, source) ? source : undefined;
       const languages = bookLanguagesOf(project.config);
       const [model, prompts, accountRules, verse, style, pronouncers] = await Promise.all([
         resolveText("bookTranslate"),
@@ -991,6 +1000,8 @@ export function registerAiRoutes(app: Express): void {
             project: { ...project, config: { ...project.config, storyBrief: withAccountRules(project.config.storyBrief, accountRules) } },
             ...(wanted ? { targets: wanted as never } : {}),
             ...(pages ? { pageIds: pages } : {}),
+            ...(lines ? { lineIds: lines } : {}),
+            ...(from ? { source: from } : {}),
             force: force === true,
             translator: selection(model),
             verse: verse ? selection(verse) : null,
@@ -1015,6 +1026,98 @@ export function registerAiRoutes(app: Express): void {
         models: { text: model },
       });
       res.json(value);
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  // An edit in one language of a book in several: does it change what happens, so the others follow?
+  // Answers null when the step is switched off or fails; the studio then carries the edit along.
+  app.post("/ai/book-scope", json, async (req: AuthedRequest, res: Response) => {
+    try {
+      const { project, lang, before, after } = req.body as { project: Project; lang?: unknown; before?: unknown; after?: unknown };
+      if (!project?.config || typeof lang !== "string" || !hasBookLanguage(project.config, lang) || typeof before !== "string" || typeof after !== "string") {
+        res.status(400).json({ error: { message: "That edit can't be read." } });
+        return;
+      }
+      const model = await optionalStoryStepModel("bookScope");
+      if (!model) {
+        res.json({ changesWhatHappens: null });
+        return;
+      }
+      const prompts = await loadPromptContext();
+      const startedAt = Date.now();
+      const { value, events, stats } = await withUsage(
+        () =>
+          askChangeScope({
+            lang,
+            before,
+            after,
+            model: { provider: model.provider, model: model.id, creds: { apiKey: apiKeyFor(model.provider) } },
+            prompts,
+            signal: requestDeadline(),
+            run: (step, fn) => withStep(step, fn),
+          }),
+        model.params,
+      );
+      await meterAndSettle({
+        uid: req.uid!,
+        action: "bookScope",
+        events,
+        stats,
+        projectId: project.id,
+        project,
+        kind: "fresh",
+        source: "sync",
+        startedAt,
+        models: { text: model },
+      });
+      res.json({ changesWhatHappens: value });
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  // A chat request that names one language: only that language's lines change (on the story refinement model).
+  app.post("/ai/book-revise-language", json, async (req: AuthedRequest, res: Response) => {
+    try {
+      const { project, lang, instruction } = req.body as { project: Project; lang?: unknown; instruction?: unknown };
+      if (!project?.config || typeof lang !== "string" || !hasBookLanguage(project.config, lang)) {
+        res.status(400).json({ error: { message: "That language isn't in this book." } });
+        return;
+      }
+      if (typeof instruction !== "string" || !instruction.trim()) {
+        res.status(400).json({ error: { message: "Say what should change." } });
+        return;
+      }
+      const [model, prompts] = await Promise.all([resolveText("storyEdit"), loadPromptContext()]);
+      const startedAt = Date.now();
+      const { value, events, stats } = await withUsage(
+        () =>
+          reviseLanguageLines({
+            project,
+            lang,
+            instruction,
+            model: { provider: model.provider, model: model.id, creds: { apiKey: apiKeyFor(model.provider) } },
+            prompts,
+            signal: requestDeadline(),
+            run: (step, fn) => withStep(step, fn),
+          }),
+        model.params,
+      );
+      await meterAndSettle({
+        uid: req.uid!,
+        action: "storyEdit",
+        events,
+        stats,
+        projectId: project.id,
+        project,
+        kind: "fresh",
+        source: "sync",
+        startedAt,
+        models: { text: model },
+      });
+      res.json({ writes: value });
     } catch (err) {
       sendError(res, err);
     }

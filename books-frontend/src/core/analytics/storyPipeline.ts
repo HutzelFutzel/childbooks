@@ -382,6 +382,8 @@ export const TRANSLATION_STEP_LABELS: Readonly<Record<string, string>> = {
   bookVerse: "Rhymes",
   bookNames: "Names",
   bookBackTranslate: "What it says",
+  bookScope: "Edit scope",
+  bookRevise: "One language changed",
 };
 
 export interface LanguageStepCost {

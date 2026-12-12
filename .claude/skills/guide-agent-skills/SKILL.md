@@ -48,8 +48,8 @@ Also set `undoable: true` for every write the change log can take back, `impact`
 
 A book can be in up to three languages (`docs/MULTI_LANGUAGE.md`). A skill that changes a book's words (story, page words, title, subtitle, names):
 
-- takes an optional language argument ("in the English, call her Grandma"); with one, it changes that language only;
-- without one, follows the scope rules in `docs/MULTI_LANGUAGE.md` ("Who wins"): the lead is changed, and only the pages whose lead words really changed are rewritten in the other languages;
+- takes an optional `language` argument ("in the English, call her Grandma"), resolved with `namedBookLanguage` (`commands/languageArg.ts`); with one, it changes that language only: return the `write` with `languageOnly: true` (or apply an effect inside `quietWrites`) so the other languages are not brought along;
+- without one, follows the scope rules in `docs/MULTI_LANGUAGE.md` ("Who wins"): change the lead only; the studio's follow-up runner (`state/languageFollow.ts`) rewrites the pages whose lead words really changed in the other languages. Never translate in the skill;
 - writes through `core/book/languageEdits.ts` and the page-words gate, never into spans directly (`.claude/skills/multi-language-books/SKILL.md`);
 - names every language it touched in its receipt ("Changed the ending in German; updated English and French on pages 11–12").
 

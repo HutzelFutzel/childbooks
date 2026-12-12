@@ -15,6 +15,7 @@ import type { Anchor, GuideEntry, Project, ScreenplayDoc, StoryBrief, StoryPremi
 import { slimProjectForRender } from "../core/book/slimProject";
 import type { BookLanguageId } from "../core/config/bookLanguages";
 import type { BookTranslation } from "../core/pipeline/lineTranslate";
+import type { LineTextWrite } from "../core/book/languageEdits";
 import { bindProjectLikenessPhotos } from "./likeness";
 import type { AnchorRender, AnchorRunOptions } from "../core/pipeline/anchorRun";
 import type { PolishReason } from "../core/pipeline/storyDraft";
@@ -435,7 +436,7 @@ export function storyTranslateRemote(
  */
 export function bookTranslateRemote(
   project: Project,
-  options: { targets?: BookLanguageId[]; pageIds?: string[]; force?: boolean } = {},
+  options: { targets?: BookLanguageId[]; pageIds?: string[]; force?: boolean; source?: BookLanguageId; lineIds?: string[] } = {},
   signal?: AbortSignal,
 ): Promise<BookTranslation> {
   return postAi<BookTranslation>(
@@ -443,6 +444,37 @@ export function bookTranslateRemote(
     { project: slimProjectForRender(project, { keepScreenplay: true }), ...options },
     signal,
   );
+}
+
+/** Does an edit in one language change what happens? Null when the step is off or failed. */
+export async function bookScopeRemote(
+  project: Project,
+  lang: BookLanguageId,
+  before: string,
+  after: string,
+  signal?: AbortSignal,
+): Promise<boolean | null> {
+  const body = await postAi<{ changesWhatHappens: boolean | null }>(
+    "/ai/book-scope",
+    { project: slimProjectForRender(project, {}), lang, before, after },
+    signal,
+  );
+  return typeof body.changesWhatHappens === "boolean" ? body.changesWhatHappens : null;
+}
+
+/** A request that names one language: the changed lines, to write with `withLineTexts`. */
+export async function bookReviseLanguageRemote(
+  project: Project,
+  lang: BookLanguageId,
+  instruction: string,
+  signal?: AbortSignal,
+): Promise<LineTextWrite[]> {
+  const body = await postAi<{ writes: LineTextWrite[] }>(
+    "/ai/book-revise-language",
+    { project: slimProjectForRender(project, { keepScreenplay: true }), lang, instruction },
+    signal,
+  );
+  return body.writes ?? [];
 }
 
 /** "What it says": lines of one book language in the parent's studio language, by line id. */

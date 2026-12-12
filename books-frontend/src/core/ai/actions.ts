@@ -36,6 +36,7 @@ export type TextActionId =
   | "logAnalysis" // analyzeDiagnosticLogs — root-cause analysis over filtered diagnostic logs
   | "bookTranslate" // translateBookLines — a book's other languages, line by line, from its lead
   | "bookStyle" // readStoryStyle — does a parent's own story rhyme, and its tone (for translating it)
+  | "bookScope" // askChangeScope — does an edit in one language change what happens, so the others follow
   | "bookBackTranslate" // backTranslateLines — "What it says": a language the parent may not read, in theirs
   | "marketingTranslate"; // translateCustomerStory — a customer quote into a site language (landing page)
 
@@ -82,6 +83,7 @@ export const TEXT_ACTIONS: ActionInfo<TextActionId>[] = [
   { id: "logAnalysis", label: "Log & incident analysis (Admin)", modality: "text", help: "Reads a filtered slice of frontend/backend diagnostic logs and user session context to explain root causes, suspected files, user impact, and recommended fixes." },
   { id: "bookTranslate", label: "Book translation (other languages)", modality: "text", help: "Writes a book's other languages (up to two) from its lead language: line by line, page by page once the pages exist, every language at the same time, so two or three languages take about as long as one. Keeps the style (verse, rhyme, refrains, sound words, voice, tone) and never changes what a page shows. Each language is then checked in parallel: its rhymes (the verse editor fixes flagged lines on the Verse editor's model), the age group's sentence length, and that everyone in the pictures is named. Writing quality matters: a strong model, medium reasoning." },
   { id: "bookStyle", label: "Style read (own words, for translation)", modality: "text", help: "Only for a story the parent wrote themselves, before it is translated: code reads the verse, refrains and sound words; this short call says whether it rhymes when the language's own check cannot tell, and its tone. Read once and kept until the words change. A lite model with no reasoning. Optional: switched off, an undecided story is translated as not rhyming and with no tone given." },
+  { id: "bookScope", label: "Edit scope (several languages)", modality: "text", help: "Books in several languages only. When a parent swaps a word or two on a page (no name or number), this answers one question in about a second: does it change what happens or what is shown? Yes: the page is rewritten in the other languages. No: the edit stays in that language. Spelling fixes and bigger changes are decided by code and never ask. A lite model with no reasoning. Optional: switched off, every such edit is carried to the other languages." },
   { id: "bookBackTranslate", label: "What it says (back-translation)", modality: "text", help: "On request only, one tap per language: what each line of a book language the parent may not read says, in the parent's own language, under the line. Kept until the line changes, so it costs nothing unless used. A fast model with no reasoning." },
   { id: "marketingTranslate", label: "Customer-story translation (landing page)", modality: "text", help: "Translates a customer's quote and detail line from the language it was written in into each site language, once per story and language (the result is cached in Firestore). Short texts, run in the background: a fast, inexpensive model with no reasoning is right. The original wording is always shown next to the translation." },
 ];
@@ -99,7 +101,7 @@ export const ALL_TEXT_ACTION_IDS = TEXT_ACTIONS.map((a) => a.id);
  * Steps an admin may switch off: quality passes the pipeline works without.
  * Every other text action is the work itself and always runs.
  */
-export const OPTIONAL_TEXT_ACTIONS: readonly TextActionId[] = ["storyPremise", "storyCritique", "storyReview", "storyLineEdit", "storyVerse", "storyThought", "bookStyle"];
+export const OPTIONAL_TEXT_ACTIONS: readonly TextActionId[] = ["storyPremise", "storyCritique", "storyReview", "storyLineEdit", "storyVerse", "storyThought", "bookStyle", "bookScope"];
 export const ALL_IMAGE_ACTION_IDS = IMAGE_ACTIONS.map((a) => a.id);
 
 /**

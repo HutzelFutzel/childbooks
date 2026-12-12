@@ -4,6 +4,7 @@ import { journeyEntry } from "../../journey";
 import { storyHandedOver } from "../../ownWords";
 import type { CommandDef } from "../types";
 import { arg, askFor, beat } from "./shared";
+import { namedBookLanguage } from "./languageArg";
 import {
   personMissingOffer,
   unreadStoryOffer,
@@ -90,9 +91,16 @@ export const STORY_COMMANDS: CommandDef[] = [
         hint: 'only when a passage is marked and the reader plainly asks about the whole story or other parts of it',
         options: ["yes"],
       },
+      {
+        name: "language",
+        kind: "language",
+        required: false,
+        hint: "only when the reader names which of the book's languages to change ('make the German funnier'); leave empty otherwise",
+      },
     ],
     examples: [
       "Make the story shorter",
+      "Make the French a bit simpler",
       "Add a scene at the beach",
       "Make the ending happier",
       "Take the dog out of the story",
@@ -111,6 +119,18 @@ export const STORY_COMMANDS: CommandDef[] = [
       if (!instruction) return askFor("instruction", "askWhatChange");
       if (project.config.storyText.trim().length < 20) {
         return { kind: "blocked", remedy: { requirement: "hasStory", what: "a story to change.", view: "story" } };
+      }
+      // A named other language is reworked alone; the lead (named or not) is the story, and the
+      // other languages follow it on the pages that changed (docs/MULTI_LANGUAGE.md, "Who wins").
+      const named = namedBookLanguage(project, arg(args, "language"));
+      if (named.kind === "notInBook") return { kind: "invalid", reason: `This book isn't in ${named.said}.`, say: true };
+      if (named.kind === "other") {
+        if (marked) return { kind: "invalid", reason: `A marked passage is in the story's own language, not ${named.name}.`, say: true };
+        return {
+          kind: "effect",
+          effect: { kind: "reviseLanguage", lang: named.lang, instruction },
+          beat: beat("languageRevising", { language: named.name }),
+        };
       }
       // A marked passage is the scope. A request about the rest of the story
       // never quietly widens it: say so, and leave the choice to the reader.

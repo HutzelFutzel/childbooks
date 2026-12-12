@@ -1,0 +1,116 @@
+/**
+ * The other languages of a book follow what the parent changes
+ * (docs/MULTI_LANGUAGE.md, "Who wins"), whoever made the change: the page
+ * editor, the story editor, or the chat.
+ *
+ * Every write made on this device is planned (`core/book/languageScope.ts`):
+ * a typo in the lead keeps the others up to date at once; everything else
+ * waits until the parent pauses, then the lite model is asked about edits
+ * that may only reword, and the pages whose story changed are rewritten in
+ * every other language, from the language that was edited, in parallel.
+ * The result is one Undo step, and the parent is told what changed.
+ *
+ * Undo, restores and this file's own writes are `quietWrites`: nothing
+ * follows from them. A copy synced from another device is not a write here.
+ */
+import { create } from "zustand";
+import { hasFollowUp, planLanguageFollow, type FollowPlan } from "../core/book/languageScope";
+import { describeFollowUp, mergeFollowPlans, runFollowUp } from "../core/book/languageFollowUp";
+import { withLinesRestamped } from "../core/book/languageEdits";
+import { STORY_SETTLE_MS } from "../core/guide/storyChange";
+import type { Project } from "../core/types";
+import { bookScopeRemote, bookTranslateRemote } from "../platform/aiClient";
+import { notify } from "../ui/lib/notify";
+import { useBookHistory } from "./bookHistory";
+import { observeLocalWrites, quietWrites, useProjectsStore } from "./projectsStore";
+
+interface FollowState {
+  /** Per book, the pages (null: the story) whose other languages are being written now. */
+  updating: Record<string, (string | null)[]>;
+}
+
+/** What the editor shows as "updating" on the languages that follow (step 4 reads it). */
+export const useLanguageFollow = create<FollowState>(() => ({ updating: {} }));
+
+const pending = new Map<string, FollowPlan>();
+const timers = new Map<string, ReturnType<typeof setTimeout>>();
+const running = new Set<string>();
+
+function schedule(projectId: string, delay = STORY_SETTLE_MS): void {
+  clearTimeout(timers.get(projectId));
+  timers.set(
+    projectId,
+    setTimeout(() => void flush(projectId), delay),
+  );
+}
+
+function setUpdating(projectId: string, pages: (string | null)[]): void {
+  useLanguageFollow.setState((state) => {
+    const updating = { ...state.updating };
+    if (pages.length > 0) updating[projectId] = pages;
+    else delete updating[projectId];
+    return { updating };
+  });
+}
+
+async function flush(projectId: string): Promise<void> {
+  timers.delete(projectId);
+  // One follow-up at a time per book; what was planned meanwhile runs after it.
+  if (running.has(projectId)) return schedule(projectId);
+  const plan = pending.get(projectId);
+  pending.delete(projectId);
+  const store = useProjectsStore.getState();
+  const project = store.current();
+  if (!plan || !project || project.id !== projectId) return;
+  if (plan.questions.length === 0 && plan.rewrites.length === 0) return;
+  running.add(projectId);
+  setUpdating(projectId, [...new Set([...plan.rewrites, ...plan.questions].map((item) => item.pageId))]);
+  try {
+    const { apply, report } = await runFollowUp(project, plan, {
+      ask: (book, question) => bookScopeRemote(book, question.lang, question.before, question.after).catch(() => null),
+      translate: (book, options) => bookTranslateRemote(book, options),
+    });
+    const before = useProjectsStore.getState().current();
+    if (!before || before.id !== projectId) return;
+    await quietWrites(() => useProjectsStore.getState().patchCurrent(apply));
+    const after = useProjectsStore.getState().current();
+    if (!after || after === before) {
+      const said = describeFollowUp(project, { ...report, updated: [] });
+      if (said) notify.info(said);
+      return;
+    }
+    const entry = useBookHistory.getState().recordPlan({ projectId, source: "editor", label: "Other languages updated", before, after });
+    const said = describeFollowUp(after, report);
+    if (!said) return;
+    if (entry) {
+      notify.undoable(said, () => {
+        void quietWrites(() => useBookHistory.getState().undoEntry(projectId, entry.id));
+      });
+    } else notify.info(said);
+  } catch (err) {
+    notify.error(err, "The other languages couldn't be updated.");
+  } finally {
+    running.delete(projectId);
+    setUpdating(projectId, []);
+  }
+}
+
+function onWrite(before: Project, after: Project, meta: { quiet: boolean }): void {
+  if (meta.quiet || before.id !== after.id) return;
+  const plan = planLanguageFollow(before, after);
+  if (!hasFollowUp(plan)) return;
+  // A typo in the lead: the other languages stay up to date, at once and quietly.
+  if (plan.restamps.length > 0) {
+    const restamps = plan.restamps;
+    queueMicrotask(() => {
+      const live = useProjectsStore.getState().current();
+      if (live?.id === after.id) void quietWrites(() => useProjectsStore.getState().patchCurrent((book) => withLinesRestamped(book, restamps)));
+    });
+  }
+  if (plan.questions.length === 0 && plan.rewrites.length === 0) return;
+  const known = pending.get(after.id);
+  pending.set(after.id, known ? mergeFollowPlans(known, { ...plan, restamps: [] }) : { ...plan, restamps: [] });
+  schedule(after.id);
+}
+
+observeLocalWrites(onWrite);

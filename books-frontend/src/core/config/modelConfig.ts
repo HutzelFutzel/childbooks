@@ -249,6 +249,7 @@ export const DEFAULT_TEXT_PARAMS: Partial<Record<TextActionId, TextCallParams>> 
   bookTranslate: { reasoning: "medium" },
   bookStyle: { reasoning: "none", temperature: 0, maxOutputTokens: 120, timeoutMs: 15_000 },
   bookBackTranslate: { reasoning: "none", temperature: 0 },
+  bookScope: { reasoning: "none", temperature: 0, maxOutputTokens: 64, timeoutMs: 8_000 },
   guideInterpret: { reasoning: "low" },
   editIntent: { reasoning: "low" },
   localize: { reasoning: "low" },
@@ -518,6 +519,8 @@ export function createDefaultModelConfig(): ModelConfig {
       bookStyle: { provider: "google", speed: "ultrafast" },
       // Plain, faithful lines on request: the fast slot.
       bookBackTranslate: { provider: "google", speed: "fast" },
+      // One yes or no about an edit, while the parent works: the lite slot.
+      bookScope: { provider: "google", speed: "ultrafast" },
     },
     imageBindings: {
       anchorImage: defaultImageTiers(),

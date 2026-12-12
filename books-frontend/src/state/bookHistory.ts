@@ -36,7 +36,7 @@ import {
 } from "../core/book/changeLog";
 import type { BookDesign, Project } from "../core/types";
 import { getCursor } from "../core/versioning";
-import { useProjectsStore } from "./projectsStore";
+import { useProjectsStore, quietWrites } from "./projectsStore";
 
 const STORAGE_PREFIX = "childbooks.changeLog.v1.";
 
@@ -144,13 +144,16 @@ export const useBookHistory = create<HistoryState>((set, get) => {
     const store = useProjectsStore.getState();
     if (store.current()?.id !== projectId) return null;
     const holder = { conflicts: [] as DesignOp[], applied: 0 };
-    await store.patchCurrent((project) => {
-      if (project.id !== projectId) return project;
-      const result = applyEntry(project, entry, direction, { force });
-      holder.conflicts = result.conflicts;
-      holder.applied = result.applied;
-      return result.project;
-    });
+    // Undo and redo put words back: nothing follows from them (`state/languageFollow.ts`).
+    await quietWrites(() =>
+      store.patchCurrent((project) => {
+        if (project.id !== projectId) return project;
+        const result = applyEntry(project, entry, direction, { force });
+        holder.conflicts = result.conflicts;
+        holder.applied = result.applied;
+        return result.project;
+      }),
+    );
     return holder;
   }
 
@@ -203,7 +206,10 @@ export const useBookHistory = create<HistoryState>((set, get) => {
       const unchangedElsewhere =
         planOps !== null &&
         sameValue(before.illustrations, after.illustrations) &&
-        sameValue(before.anchors, after.anchors);
+        sameValue(before.anchors, after.anchors) &&
+        // The lines before the pages exist, and the names per language, are not in the plan's diff.
+        sameValue(before.config.storyLines, after.config.storyLines) &&
+        sameValue(before.config.languages, after.config.languages);
       if (!planOps || !unchangedElsewhere) return get().recordStructural({ projectId, source, label, before, after });
       const ops = [...planOps, ...diffDesign(before.design, after.design)];
       if (ops.length === 0) return null;

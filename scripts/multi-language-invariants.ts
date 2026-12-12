@@ -27,6 +27,13 @@ import { backTranslateLines, mentions, translateBookLines, type TranslateModel }
 import { googleTextProvider } from "../books-frontend/src/core/providers/google";
 import { splitBillableUsage } from "../books-frontend/src/core/billing/usageBilling";
 import { costByLanguage } from "../books-frontend/src/core/analytics/storyPipeline";
+import { classifyLineChange, hasFollowUp, planLanguageFollow } from "../books-frontend/src/core/book/languageScope";
+import { describeFollowUp, mergeFollowPlans, runFollowUp, type FollowDeps } from "../books-frontend/src/core/book/languageFollowUp";
+import { pageWordsInLanguage, withLinesRestamped } from "../books-frontend/src/core/book/languageEdits";
+import { askChangeScope, reviseLanguageLines } from "../books-frontend/src/core/pipeline/lineTranslate";
+import { namedBookLanguage } from "../books-frontend/src/core/guide/agent/commands/languageArg";
+import { renamePersonEverywhere } from "../books-frontend/src/core/guide/rename";
+import { createDefaultStoryBrief, newCastMember } from "../books-frontend/src/core/story/brief";
 
 const failures: string[] = [];
 let cases = 0;
@@ -613,6 +620,185 @@ const both = translated(added);
   check(split.billable.length === 1 && split.unbilled.length === 2, "Per-language checks are billed to the parent.");
   const byLang = costByLanguage([{ costUsd: { total: 0.03, billable: 0.02, unbilled: 0.01, byStep: { "bookTranslate@de-DE": 0.02, "bookVerse@de-DE": 0.01, bookStyle: 0.001 } } }]);
   check(byLang.length === 2 && byLang.every((row) => row.lang === "de-DE"), "The admin's per-language costs are wrong.");
+}
+
+// ── Scope (step 3): who follows an edit, and how far ──────────────────────
+{
+  // How much a line changed, by code alone.
+  check(classifyLineChange("der Himmel ist weit.", "der Himmal ist weit.") === "minor", "A typo was not minor.");
+  check(classifyLineChange("Sie winkte ihm zu.", "Sie winkte ihm zu!") === "minor", "Punctuation was not minor.");
+  check(classifyLineChange("Der Mond war rund.", "Der Mond war groß.") === "meaning", "One word swapped was not a question of meaning.");
+  check(classifyLineChange("Lotta winkte.", "Mia winkte.", ["Lotta", "Mia"]) === "story", "A name changed was not a story change.");
+  check(classifyLineChange("Sie sah 3 Sterne.", "Sie sah 5 Sterne.") === "story", "A number changed was not a story change.");
+  check(
+    classifyLineChange("Lotta sah hinauf. Der Mond war rund.", "Lotta rannte schnell nach Hause und versteckte sich.") === "story",
+    "A rewritten line was not a story change.",
+  );
+
+  const base = translated(added);
+  const p1 = () => spreadOf(base, "p1").lines!;
+  const p2 = () => spreadOf(base, "p2").lines!;
+  const lead = (project: Project, pageId: string, lineId: string, text: string) =>
+    withLineTexts(project, [{ pageId, lineId, lang: "de-DE", text, by: "reader" }]);
+  const english = (project: Project, pageId: string, lineId: string, text: string) =>
+    withLineTexts(project, [{ pageId, lineId, lang: "en-US", text, by: "reader", from: spreadOf(project, pageId).lines!.find((l) => l.id === lineId)!.text["de-DE"] }]);
+
+  // A typo in the lead: the other languages stay current, no call.
+  const typo = lead(base, "p2", p2()[1]!.id, "der Himmal ist weit.");
+  const typoPlan = planLanguageFollow(base, typo);
+  check(typoPlan.restamps.length === 1 && typoPlan.questions.length === 0 && typoPlan.rewrites.length === 0, `A lead typo should only restamp: ${JSON.stringify(typoPlan)}`);
+  const restamped = withLinesRestamped(typo, typoPlan.restamps);
+  check(isLineCurrent(spreadOf(restamped, "p2").lines![1]!, "en-US", "de-DE"), "After a lead typo the English line is out of date.");
+  clean(restamped, "After a lead typo");
+
+  // What happens changes in the lead: that page's line is rewritten in the others.
+  const story = lead(base, "p1", p1()[0]!.id, "Lotta rannte schnell nach Hause und versteckte sich.");
+  const storyPlan = planLanguageFollow(base, story);
+  check(
+    storyPlan.rewrites.length === 1 && storyPlan.rewrites[0]!.source === "de-DE" && storyPlan.rewrites[0]!.pageId === "p1" && storyPlan.rewrites[0]!.lineIds.join() === p1()[0]!.id,
+    `A lead story change should rewrite its line: ${JSON.stringify(storyPlan)}`,
+  );
+
+  // One word in the lead: asked, not guessed.
+  const meaning = lead(base, "p1", p1()[0]!.id, "Lotta sah hinauf. Der Mond war groß.");
+  const meaningPlan = planLanguageFollow(base, meaning);
+  check(meaningPlan.questions.length === 1 && meaningPlan.questions[0]!.lang === "de-DE" && meaningPlan.rewrites.length === 0, `A one-word lead change should ask: ${JSON.stringify(meaningPlan)}`);
+
+  // A hand fix in English: one word asks; a new event is written from English into the lead.
+  const handWord = english(base, "p1", p1()[0]!.id, "Lotta looked up. The moon was big.");
+  const handWordPlan = planLanguageFollow(base, handWord);
+  check(handWordPlan.questions.length === 1 && handWordPlan.questions[0]!.lang === "en-US", `A one-word hand fix should ask: ${JSON.stringify(handWordPlan)}`);
+  check(spreadOf(handWord, "p1").lines![0]!.made?.["en-US"]?.hand === true, "A hand fix is not marked as one.");
+  const handStory = english(base, "p1", p1()[0]!.id, "Lotta ran home and hid under her bed.");
+  const handStoryPlan = planLanguageFollow(base, handStory);
+  check(handStoryPlan.rewrites.length === 1 && handStoryPlan.rewrites[0]!.source === "en-US", `A hand story change should be written from English: ${JSON.stringify(handStoryPlan)}`);
+
+  // A rename that changed every language in one write follows nothing.
+  const lotta = { ...newCastMember(), name: "Lotta" };
+  const withCast: Project = { ...base, config: { ...base.config, storyBrief: { ...createDefaultStoryBrief("guided"), cast: [lotta] } } };
+  const renaming = renamePersonEverywhere(withCast, lotta.id, "Mia");
+  if ("refused" in renaming) throw new Error(`rename refused: ${renaming.refused}`);
+  const renamed = renaming.project;
+  check(spreadOf(renamed, "p1").lines![0]!.text["en-US"]!.startsWith("Mia"), "A rename did not reach the English lines.");
+  const renamePlan = planLanguageFollow(withCast, renamed);
+  check(renamePlan.questions.length === 0 && renamePlan.rewrites.length === 0, `A rename everywhere asked or rewrote: ${JSON.stringify(renamePlan)}`);
+  check(spreadOf(renamed, "p1").lines!.every((l) => isLineCurrent(l, "en-US", "de-DE")), "A rename everywhere left a line out of date.");
+  clean(renamed, "After a rename everywhere");
+
+  // A book in one language plans nothing.
+  const single = book();
+  check(!hasFollowUp(planLanguageFollow(single, setPageWords(single, "p1", "Ganz anders."))), "A book in one language planned a follow-up.");
+
+  // Two plans as one: a rewrite covers a question on the same page and language.
+  const merged = mergeFollowPlans(meaningPlan, storyPlan);
+  check(merged.questions.length === 0 && merged.rewrites.length === 1, `A rewrite did not cover the question: ${JSON.stringify(merged)}`);
+  const twice = mergeFollowPlans(meaningPlan, planLanguageFollow(meaning, lead(meaning, "p1", p1()[0]!.id, "Lotta sah hinauf. Der Mond war klein.")));
+  check(twice.questions.length === 1 && twice.questions[0]!.before === meaningPlan.questions[0]!.before, "Two questions on one line did not keep the first before.");
+
+  // The chat, in one language: a word swapped in English lands on its line, by the reader.
+  const swap = pageWordsInLanguage(base, "p1", "en-US", "big", "round");
+  check(swap.ok && swap.writes.length === 1 && swap.writes[0]!.text === "Lotta looked up. The moon was big.", `The English word swap is wrong: ${JSON.stringify(swap)}`);
+  if (swap.ok) {
+    const swapped = withLineTexts(base, swap.writes);
+    check(spreadOf(swapped, "p1").lines![0]!.text["de-DE"] === p1()[0]!.text["de-DE"], "An English word swap changed the German.");
+    check(boxText(pageOf(swapped, "p1")).includes("The moon was big."), "An English word swap is not on the page.");
+    clean(swapped, "After an English word swap");
+  }
+  const whole = pageWordsInLanguage(base, "p2", "en-US", "One line for four.");
+  check(!whole.ok && whole.reason === "lineCount" && whole.lines === 4, "New words that do not fit the page's lines were not refused.");
+  check(!pageWordsInLanguage(base, "p1", "en-US", "x", "elephant").ok, "A word not on the page was replaced.");
+  check(namedBookLanguage(base, "English").kind === "other" && namedBookLanguage(base, "the English").kind === "other", "English was not found by name.");
+  check(namedBookLanguage(base, "Deutsch").kind === "lead" && namedBookLanguage(base, "de").kind === "lead", "The lead was not found by name.");
+  check(namedBookLanguage(base, "French").kind === "notInBook" && namedBookLanguage(base, "").kind === "unnamed", "A language the book is not in was accepted.");
+
+  // The follow-up, with a fake model.
+  type Req = { schemaName?: string; messages: { role: string; content: string }[] };
+  const provider = googleTextProvider as unknown as { generateStructured: (creds: unknown, req: Req) => Promise<unknown> };
+  const original = provider.generateStructured;
+  const DE: Record<string, string> = { "Lotta ran home and hid under her bed.": "Lotta rannte nach Hause und versteckte sich unter dem Bett." };
+  const asked: string[] = [];
+  let scopeAnswer: unknown = { changesWhatHappens: true };
+  provider.generateStructured = async (_creds, req) => {
+    const user = req.messages.find((m) => m.role === "user")?.content ?? "";
+    asked.push(req.schemaName ?? "");
+    if (req.schemaName === "book_translate" || req.schemaName === "book_revise") {
+      const rows = [...user.matchAll(/^(L\d+): (.*)$/gmu)].map((m) => ({ key: m[1]!, text: m[2]! }));
+      return {
+        lines: rows.map((row) => ({
+          id: row.key,
+          text: req.schemaName === "book_revise" ? `${row.text} Hooray!` : DE[row.text] ?? (row.text === "Lotta rannte schnell nach Hause und versteckte sich." ? "Lotta ran home fast and hid." : `[x] ${row.text}`),
+        })),
+      };
+    }
+    if (req.schemaName === "book_scope") {
+      if (scopeAnswer instanceof Error) throw scopeAnswer;
+      return scopeAnswer;
+    }
+    if (req.schemaName === "book_style") return { rhymes: false, tone: "calm" };
+    if (req.schemaName === "story_verse") return { changes: [] };
+    if (req.schemaName === "book_names") return { names: [] };
+    throw new Error(`unexpected call ${req.schemaName}`);
+  };
+  const model: TranslateModel = { provider: "google", model: "fake", creds: { apiKey: "x" } };
+  const steps: string[] = [];
+  const run = <T,>(step: string, fn: () => Promise<T>) => {
+    steps.push(step);
+    return fn();
+  };
+  const deps: FollowDeps = {
+    ask: (_project, q) => askChangeScope({ lang: q.lang, before: q.before, after: q.after, model, run }),
+    translate: (project, options) => translateBookLines({ project, translator: model, verse: model, style: model, run, ...options }),
+  };
+  try {
+    // "Does it change what happens?" No: the English stays and reads as current.
+    scopeAnswer = { changesWhatHappens: false };
+    const no = await runFollowUp(meaning, meaningPlan, deps);
+    check(no.report.keptLocal === 1 && no.report.updated.length === 0, `A "no" should keep the edit local: ${JSON.stringify(no.report)}`);
+    const kept = no.apply(meaning);
+    check(isLineCurrent(spreadOf(kept, "p1").lines![0]!, "en-US", "de-DE"), "A kept lead edit left the English out of date.");
+    check(steps.includes("bookScope@de-DE"), "The scope question is not booked per language.");
+
+    // Yes: the English is written again from the new lead.
+    scopeAnswer = { changesWhatHappens: true };
+    const yes = await runFollowUp(meaning, meaningPlan, deps);
+    check(yes.report.updated.some((u) => u.lang === "en-US" && u.pageIds.includes("p1")), `A "yes" did not update English: ${JSON.stringify(yes.report)}`);
+    const followed = yes.apply(meaning);
+    check(isLineCurrent(spreadOf(followed, "p1").lines![0]!, "en-US", "de-DE"), "After a follow-up the English is out of date.");
+    clean(followed, "After a lead follow-up");
+    check(/English/u.test(describeFollowUp(followed, yes.report) ?? ""), "The follow-up message does not name English.");
+
+    // Can't tell: carried along.
+    scopeAnswer = new Error("down");
+    const unsure = await runFollowUp(meaning, meaningPlan, deps);
+    check(unsure.report.updated.length === 1, "An unanswered scope question was not carried along.");
+
+    // A hand story change in English is written into the lead, and the English stays as typed.
+    const fromEnglish = await runFollowUp(handStory, handStoryPlan, deps);
+    const intoLead = fromEnglish.apply(handStory);
+    const line = spreadOf(intoLead, "p1").lines![0]!;
+    check(line.text["de-DE"] === DE["Lotta ran home and hid under her bed."], `The lead was not written from English: ${line.text["de-DE"]}`);
+    check(line.text["en-US"] === "Lotta ran home and hid under her bed." && isLineCurrent(line, "en-US", "de-DE"), "The English source is changed or out of date.");
+    check(fromEnglish.report.updated.some((u) => u.lang === "de-DE"), "Writing the lead is not reported.");
+    clean(intoLead, "After writing the lead from English");
+
+    // A hand fix written over by a lead story change is reported.
+    const handThenLead = lead(handWord, "p1", p1()[0]!.id, "Lotta rannte schnell nach Hause und versteckte sich.");
+    const over = await runFollowUp(handThenLead, planLanguageFollow(handWord, handThenLead), deps);
+    check(over.report.replaced.some((r) => r.lang === "en-US" && r.pageId === "p1"), `A replaced hand fix was not reported: ${JSON.stringify(over.report)}`);
+    check(/hand|changed yourself|your own/iu.test(describeFollowUp(over.apply(handThenLead), over.report) ?? ""), "The message does not mention the replaced hand fix.");
+
+    // One language reworked from the chat: only English, by the reader.
+    const revised = await reviseLanguageLines({ project: base, lang: "en-US", instruction: "more cheerful", model, run });
+    check(revised.length === 6 && revised.every((w) => w.lang === "en-US" && w.by === "reader"), `The English rework is wrong: ${revised.length}`);
+    const reworked = withLineTexts(base, revised);
+    check(spreadOf(reworked, "p1").lines!.every((l) => l.text["en-US"]!.endsWith("Hooray!") && l.text["de-DE"] === p1().find((o) => o.id === l.id)!.text["de-DE"]), "The rework changed the German or missed English.");
+    clean(reworked, "After an English rework");
+    check(steps.includes("bookRevise@en-US"), "The rework is not booked per language.");
+  } finally {
+    provider.generateStructured = original;
+  }
+  const scopeSplit = splitBillableUsage([{ step: "bookScope@de-DE", modality: "text" }] as never[]);
+  check(scopeSplit.unbilled.length === 1, "The scope question is billed.");
 }
 
 if (failures.length > 0) {

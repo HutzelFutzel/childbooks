@@ -2354,6 +2354,42 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
     user: [blk("story", "Language: {{language}}.\n\n{{story}}")],
   },
 
+  // core/pipeline/lineTranslate.ts → askChangeScope (an edit in one language: do the others follow?)
+  "bookScope/ask": {
+    system: [
+      blk(
+        "role",
+        "A parent edited a few words on one page of their child's picture book, which is printed in several languages. You decide one thing: does the edit change what happens on the page or what the picture shows, so the other languages must change too?",
+      ),
+      blk(
+        "rules",
+        "Answer true when a person, animal, thing, place, action, number, color, feeling or order of events is different (\"dog\" → \"cat\", \"ran\" → \"hid\", \"two\" → \"three\"). Answer false when it says the same thing in other words: a synonym, a nicer word, a different rhythm or rhyme, a change of tone that keeps every fact (\"big\" → \"huge\", \"said\" → \"whispered\" when nothing else changes).",
+      ),
+      blk("output", "Return `changesWhatHappens` only."),
+    ],
+    user: [blk("edit", "Language: {{language}}.\nBefore:\n{{before}}\n\nAfter:\n{{after}}")],
+  },
+
+  // core/pipeline/lineTranslate.ts → reviseLanguageLines (a chat request that names one language)
+  "bookRevise/lines": {
+    system: [
+      blk(
+        "role",
+        "You change the {{language}} words of a children's picture book that is printed in several languages, as the parent asks, in that language only. The other languages and the pictures stay as they are.",
+      ),
+      blk(
+        "rules",
+        "Change only the lines the request is about, as little as it needs, in the book's voice and for its reader's age. Never merge, split, add or drop a line, never put a line break inside a line, and never change what a page shows or what happens unless the request asks for exactly that.",
+      ),
+      blk("safety", "NEVER include: {{safetyList}}."),
+      blk("output", "Return `lines`: one {id, text} for every line you changed, with its id exactly as given, and nothing for the lines that stay. An empty list when nothing needs to change."),
+    ],
+    user: [
+      blk("request", "The parent's request: {{instruction}}"),
+      blk("lines", "\nThe {{language}} lines, as `id: text`, in reading order:\n{{lines}}"),
+    ],
+  },
+
   // core/pipeline/lineTranslate.ts → backTranslateLines ("What it says", on request)
   "bookBackTranslate/lines": {
     system: [
@@ -3954,6 +3990,37 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
         variables: [
           V("language", "The story's language.", "French"),
           V("story", "The parent's story.", "Il était une fois…"),
+        ],
+        sampleFlags: {},
+      },
+    ],
+  },
+  {
+    actionId: "bookScope",
+    label: "Edit scope (several languages)",
+    description: "After a parent swaps a word or two on a page of a book in several languages: does it change what happens or what is shown, so the other languages must follow?",
+    kind: "text",
+    templates: [
+      {
+        key: "bookScope/ask",
+        label: "Does the edit change what happens?",
+        description: "Before and after of the edited lines in; true or false out.",
+        variables: [
+          V("language", "The language that was edited.", "German"),
+          V("before", "The lines before the edit.", "Der Hund lief nach Hause."),
+          V("after", "The lines after the edit.", "Die Katze lief nach Hause."),
+        ],
+        sampleFlags: {},
+      },
+      {
+        key: "bookRevise/lines",
+        label: "Change one language's words",
+        description: "A chat request that names one language (\"in the English, call her Grandma\"): only that language's lines change. Runs on the Story refinement model.",
+        variables: [
+          V("language", "The language to change.", "English"),
+          V("instruction", "The parent's request.", "Call her Grandma instead of Granny"),
+          V("lines", "That language's lines, as `id: text`.", "L1: Granny waved.\nL2: Mia waved back."),
+          V("safetyList", "Comma-joined 'avoid' list.", SAFETY_SAMPLE),
         ],
         sampleFlags: {},
       },

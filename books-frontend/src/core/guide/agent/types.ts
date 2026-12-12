@@ -164,6 +164,8 @@ export type CommandEffect =
   | { kind: "storyDone" }
   /** `scoped`: the reader marked a passage, so the change may only touch that. */
   | { kind: "reviseStory"; instruction: string; scoped?: boolean }
+  /** Rework one of the book's other languages only, as the reader asked; the lead and the rest stay. */
+  | { kind: "reviseLanguage"; lang: import("../../config/bookLanguages").BookLanguageId; instruction: string }
   | { kind: "draftStory" }
   /** Put the written story, its title and its cover words into another language, keeping everything else. */
   | { kind: "translateStory"; locale: string }
@@ -200,7 +202,18 @@ export interface AskOption {
 
 export type CommandResult =
   /** A pure change to the book. `then` runs after it is saved. */
-  | { kind: "write"; project: Project; beat: Beat; then?: CommandEffect; view?: BookViewId }
+  | {
+      kind: "write";
+      project: Project;
+      beat: Beat;
+      then?: CommandEffect;
+      view?: BookViewId;
+      /**
+       * The reader named one of the book's other languages: only that language changes, and the
+       * others are not brought along (docs/MULTI_LANGUAGE.md, "Who wins").
+       */
+      languageOnly?: true;
+    }
   | { kind: "effect"; effect: CommandEffect; beat?: Beat }
   /** Something is missing from the request itself; ask for it. */
   | { kind: "ask"; arg: string; beat: Beat; options: AskOption[] }

@@ -18,6 +18,10 @@ import { applyBookTitle, applyCoverLine } from "../../../book/coverEdits";
 import { setPageWords, spreadOf } from "../../../book/pagePlan";
 import { ensureStoryBoxFor } from "../../../book/storyBoxEnsurer";
 import { storyBoxOf } from "../../../book/storyBox";
+import { pageWordsInLanguage, withLineTexts } from "../../../book/languageEdits";
+import { isMultiLanguage, leadLanguageOf } from "../../../book/bookLanguages";
+import { joinLines } from "../../../book/storyLines";
+import { namedBookLanguage } from "./languageArg";
 import { coverLinesOf } from "../../../book/coverLines";
 import { authoringOf, withAuthoring } from "../../projectState";
 import { COVER_FRONT_ID, type Project } from "../../../types";
@@ -522,8 +526,18 @@ export const ELEMENT_COMMANDS: CommandDef[] = [
     args: [
       { name: "words", kind: "text", required: true, hint: "the new words, exactly as the reader wrote them" },
       { name: "from", kind: "text", required: false, hint: "only when they replace one word or phrase: the words on the page to replace; leave empty to replace all the page's words" },
+      {
+        name: "language",
+        kind: "language",
+        required: false,
+        hint: "only when the reader names which of the book's languages to change ('in the German, …'); leave empty otherwise",
+      },
     ],
-    examples: ["Change the text on page 4 to “Aren ran home as fast as she could.”", "On page 7 change dog to cat"],
+    examples: [
+      "Change the text on page 4 to “Aren ran home as fast as she could.”",
+      "On page 7 change dog to cat",
+      "On page 3, in the German, change Hund to Dackel",
+    ],
     help: "Changes the printed words on one page. Name the page. The Story tab keeps its own wording and the picture isn't redrawn, so the words and the picture can drift apart; Undo takes it back.",
     requires: ["pagesStarted"],
     undoable: true,
@@ -539,6 +553,51 @@ export const ELEMENT_COMMANDS: CommandDef[] = [
       const page = design.pages[pageId];
       const box = storyBoxOf(page);
       const label = pageWord(project, pageId);
+      const named = namedBookLanguage(project, arg(args, "language"));
+      if (named.kind === "notInBook") return { kind: "invalid", reason: `This book isn't in ${named.said}.`, say: true };
+      const lines = spreadOf(project, pageId)?.lines;
+      if (isMultiLanguage(project.config) && lines?.length) {
+        // A book in several languages: the words are lines. A named other language is changed alone
+        // (a hand fix the others never overwrite); the lead, named or not, is followed by the others.
+        const lead = leadLanguageOf(project.config);
+        const lang = named.kind === "other" ? named.lang : lead;
+        const from = arg(args, "from");
+        if (lang === lead) {
+          const current = joinLines(lines, lead);
+          let next = words;
+          if (from) {
+            const at = current.toLowerCase().indexOf(from.toLowerCase());
+            if (at < 0) return { kind: "invalid", reason: `I can't find “${from}” on ${label}.`, say: true };
+            next = `${current.slice(0, at)}${words}${current.slice(at + from.length)}`.slice(0, WORDS_MAX);
+          }
+          if (next.trim() === current.trim()) return { kind: "noop", beat: beat("alreadyThat") };
+          return {
+            kind: "write",
+            project: setPageWords(project, pageId, next),
+            beat: beat("done", undefined, { receipt: named.kind === "lead" ? `Changed the ${named.name} words on ${label}` : `Changed the words on ${label}` }),
+            view: "pages",
+          };
+        }
+        const change = pageWordsInLanguage(project, pageId, lang, words, from || undefined);
+        if (!change.ok) {
+          if (change.reason === "same") return { kind: "noop", beat: beat("alreadyThat") };
+          const name = named.kind === "other" ? named.name : "";
+          const reason =
+            change.reason === "notFound"
+              ? `I can't find “${from}” in the ${name} on ${label}.`
+              : change.reason === "lineCount"
+                ? `${label[0]!.toUpperCase()}${label.slice(1)} has ${change.lines} lines in ${name}. Tell me the words to replace, or change them in the page editor.`
+                : `${label[0]!.toUpperCase()}${label.slice(1)} has no ${name} words yet.`;
+          return { kind: "invalid", reason, say: true };
+        }
+        return {
+          kind: "write",
+          project: withLineTexts(project, change.writes),
+          beat: beat("done", undefined, { receipt: `Changed the ${named.kind === "other" ? named.name : ""} words on ${label}` }),
+          view: "pages",
+          languageOnly: true,
+        };
+      }
       if (box === "several") return { kind: "invalid", reason: `${label[0]!.toUpperCase()}${label.slice(1)} has more than one text box. Edit it in the page editor.`, say: true };
       // The page's words are what is shown on it; a page with no text box yet has the plan's words.
       const current = box === "none" ? (spreadOf(project, pageId)?.text ?? "") : textFromParagraphs(box.paragraphs);
