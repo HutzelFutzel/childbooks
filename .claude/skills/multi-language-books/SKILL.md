@@ -1,0 +1,44 @@
+---
+name: multi-language-books
+description: Rules for code that touches a book's words when a book can be in up to three languages - story lines (spread.lines, config.storyLines), bound spans (TextSpan.source), the page-words gate, adding/removing/leading languages, names per language, merging two devices. Use whenever reading or writing spread.text, config.storyText, a text box's paragraphs or spans, storyBoxOf, the page-words gate, the book merge, or anything that shows, edits, translates or prints a book's words; and before building any part of docs/MULTI_LANGUAGE.md.
+---
+
+# Books in several languages
+
+A book has one **lead** language (`config.contentLocale`) and up to two others (`config.languages.others`). The design is `docs/MULTI_LANGUAGE.md`; read it before building any part of the feature. This skill is the set of rules code must follow so that the words in every language stay where they belong, whatever the reader does.
+
+## The model in one paragraph
+
+A page's words are **lines** (`spread.lines`): a verse line or a prose paragraph, with one id shared by every language and a text per language. The page's boxes **show** lines through **bound spans**: `TextSpan.source = { lineId, lang }`. Spans in a row with the same source are one shown piece (a run). Spans without a source are the reader's own text. `spread.text` is always the lead's lines joined, so everything that reads it keeps working. Before the pages hold the words, the story has the same lines in `config.storyLines`, following `config.storyText`.
+
+## Rules
+
+1. **Never match words to a language or a line by position**, order, box, or "the second paragraph". Find words by their binding (`runsOf`, `shownText`, `shownSources` in `core/book/lineBindings.ts`) and lines by id.
+2. **Never write a bound span's text directly.** Change a line's words with `withLineTexts` (translation, editor, chat) or let the gate copy a box edit into the line. Rewording a box that has runs with `rewordParagraphs` would copy `source` onto the wrong words.
+3. **Every write goes through the page-words gate** (`reconcilePageWords`, run by `projectsStore.mutateProject`). Pure helpers that return a book for a caller to read (as `setPageWords` and `core/book/languageEdits.ts` do) call it themselves. Do not add a second place that keeps page and plan in step.
+4. **Languages come from `core/book/bookLanguages.ts`** (`leadLanguageOf`, `otherLanguagesOf`, `bookLanguagesOf`, `nameIn`), never from `config.languages` read raw.
+5. **Adding, removing, and changing the lead** go through `withLanguageAdded`, `withLanguageRemoved`, `withLeadLanguage`. Removing keeps the language's words in the lines and its names in the setting; changing the lead moves no words and is refused while a line has no words in the new lead.
+6. **Keep `source` on spans** in anything that rebuilds spans: the text editor, style changes, auto-fit, import, copy and paste. A run that loses its source becomes the reader's own text, and the line is shown again beside it.
+7. **A soft break is not a line.** Enter inside a run splits it into two runs of the same line (`SOFT_BREAK` inside the line's text). Never create a new line from a reader's line break in a language other than the lead.
+8. **Clearing:** clearing a non-lead line's words on a page takes it off that page (`hiddenLines`) and keeps its words; clearing a lead line removes the line in every language. Never put a line in `hiddenLines` back.
+9. **Names:** the lead's names are the anchors' own; other languages in `config.languages.names[lang]`. A name the parent gave a person is never translated.
+10. **No `locale.startsWith(...)`** to treat one language differently: read the language pack (`add-book-language` skill).
+
+## Files
+
+| What | Where |
+| --- | --- |
+| Types | `core/types.ts` (`BookLanguages`, `StoryLine`, `ScreenplaySpread.lines`, `BookConfig.storyLines`), `core/design.ts` (`TextSpan.source`, `LineSource`, `PageDesign.hiddenLines`) |
+| The book's languages, names | `core/book/bookLanguages.ts` |
+| Lines: split, join, match again, current or not | `core/book/storyLines.ts` |
+| Runs: read, rewrite, remove, place missing lines, bind a plain box | `core/book/lineBindings.ts` |
+| The gate for lined pages and the story's lines | `core/book/linedPageGate.ts` (called from `pageWordsGate.ts`) |
+| Add, remove, lead, write line texts | `core/book/languageEdits.ts` |
+| Two devices | `core/book/lineMerge.ts` (called from `guide/merge.ts`) |
+| What must always hold | `core/book/lineProblems.ts` |
+
+## Prove it
+
+- Add a scenario to `scripts/multi-language-invariants.ts` for every new way words can change (a new editor action, a chat skill, a layout), and end it with `clean(project, …)`, which runs `lineProblems`.
+- Run `yarn check:multi-language`, then `yarn check:guide`, `yarn check:pages` and `yarn check:save`, which cover the gate's other callers.
+- A chat skill that writes words also follows `guide-agent-skills` (it takes an optional language and follows the scope rules in `docs/MULTI_LANGUAGE.md`, "Who wins").

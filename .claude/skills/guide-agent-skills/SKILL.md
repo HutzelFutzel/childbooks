@@ -44,6 +44,15 @@ Copy a neighbor of the same area and change it. Required:
 
 Also set `undoable: true` for every write the change log can take back, `impact` and `alwaysConfirm` for anything that removes something, `paid` for anything that spends Sparks, `structural` when pages are added, removed, moved or copied, and `aimsAtPages` when it acts on pages the reader names.
 
+## Skills that change words
+
+A book can be in up to three languages (`docs/MULTI_LANGUAGE.md`). A skill that changes a book's words (story, page words, title, subtitle, names):
+
+- takes an optional language argument ("in the English, call her Grandma"); with one, it changes that language only;
+- without one, follows the scope rules in `docs/MULTI_LANGUAGE.md` ("Who wins"): the lead is changed, and only the pages whose lead words really changed are rewritten in the other languages;
+- writes through `core/book/languageEdits.ts` and the page-words gate, never into spans directly (`.claude/skills/multi-language-books/SKILL.md`);
+- names every language it touched in its receipt ("Changed the ending in German; updated English and French on pages 11–12").
+
 ## Choosing the motion
 
 Pick the kind that describes **what the reader sees happen**, and the part where it happens. The full table and the allowed pairs are in `motion.ts` (`MOTION_PARTS`, `MOTION_DESCRIPTIONS`).

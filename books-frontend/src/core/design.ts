@@ -3,6 +3,7 @@
  * background patterns and cover designs. All geometry is normalized to the
  * page (0..1) so it renders crisply at any zoom and exports cleanly.
  */
+import type { BookLanguageId } from "./config/bookLanguages";
 
 /** Any CSS color string, including rgba() with alpha. */
 export type ColorValue = string;
@@ -45,6 +46,18 @@ export interface TextSpan {
   fontFamily?: string;
   /** Size multiplier relative to the box base size. */
   sizeMul?: number;
+  /**
+   * The story line and language this span shows (`core/book/lineBindings.ts`).
+   * Consecutive spans with the same source are one shown piece of that line;
+   * spans without one are the reader's own text, never touched by the story.
+   */
+  source?: LineSource;
+}
+
+/** Which line of a page, in which language, a span shows. */
+export interface LineSource {
+  lineId: string;
+  lang: BookLanguageId;
 }
 
 /**
@@ -418,6 +431,8 @@ export interface PageBackground {
 export interface PageDesign {
   background?: PageBackground;
   textBoxes: TextBox[];
+  /** Lines (in a language) the reader took off this page on purpose: not shown, and not put back. */
+  hiddenLines?: LineSource[];
   /** Decorative shapes / speech bubbles, rendered interleaved with text by z. */
   shapes?: ShapeElement[];
   /** Placed images: uploaded assets + a repositioned generated illustration. */

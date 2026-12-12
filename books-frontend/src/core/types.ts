@@ -658,6 +658,18 @@ export interface BookConfig {
    * content. Optional only for backwards compatibility with older projects.
    */
   contentLocale?: BookLanguageId;
+  /**
+   * The book's other languages, when it is in more than one
+   * (`docs/MULTI_LANGUAGE.md`). `contentLocale` stays the lead: the language
+   * the book is written in and the others follow. Absent: one language.
+   */
+  languages?: BookLanguages;
+  /**
+   * The story as lines in every language of the book, before the pages hold
+   * the words (`core/book/storyLines.ts`). The lead's lines always say
+   * `storyText`. Absent on a book in one language.
+   */
+  storyLines?: StoryLine[];
   textModel: ModelSelection | null;
   /**
    * Primary image model, used for page/cover illustrations (where editing
@@ -1149,11 +1161,56 @@ export interface PictureShot {
   angle: ShotAngle;
 }
 
+/** How the book's languages are laid out on a page, as a starting arrangement the reader can change. */
+export type LanguageLayoutId = "paragraphs" | "sentences" | "facing" | "main-subtitle";
+
+/** Whether a language of a rhyming book rhymes too, or stays close to the lead's words. */
+export type LanguageRhymeMode = "rhyme" | "close";
+
+/** The languages a book holds besides its lead (`BookConfig.contentLocale`). */
+export interface BookLanguages {
+  /** In the order they are shown, never the lead, at most two. */
+  others: BookLanguageId[];
+  layout?: LanguageLayoutId;
+  rhyme?: Partial<Record<BookLanguageId, LanguageRhymeMode>>;
+  /**
+   * What each person, place or thing (by anchor id) is called in a language
+   * other than the lead, where it differs ("Bär", "Bear"). The lead's names
+   * are the anchors' own. A name the parent gave a person is never translated.
+   * Kept for a language that is taken off, so adding it back is free.
+   */
+  names?: Partial<Record<BookLanguageId, Record<string, string>>>;
+}
+
+/**
+ * One line of the story in every language of the book: a verse line, or a
+ * paragraph of prose. Languages are aligned on lines; the id is shared by all
+ * of them and never reused. A language with no text yet is still being written.
+ */
+export interface StoryLine {
+  id: string;
+  text: Partial<Record<BookLanguageId, string>>;
+  /**
+   * Per language other than the lead: the lead text this language's text was
+   * made from (a different lead text now means it is out of date), and whether
+   * the reader fixed it by hand (kept until the lead changes for real).
+   */
+  made?: Partial<Record<BookLanguageId, { from: string; hand?: boolean }>>;
+  /** What follows this line in the joined text: a line break (verse) or a blank line (a new paragraph). Default: a blank line. */
+  sep?: "line" | "paragraph";
+}
+
 export interface ScreenplaySpread {
   id: string;
   kind: SpreadKind;
-  /** Narrative text shown on this page/spread. */
+  /** Narrative text shown on this page/spread. With `lines`, always the lead's lines joined. */
   text: string;
+  /**
+   * The page's words as lines in every language of the book
+   * (`core/book/storyLines.ts`); the page's boxes show them through bound
+   * spans (`TextSpan.source`). Absent on a page that was never bound.
+   */
+  lines?: StoryLine[];
   /** Description of the illustration for image generation. */
   illustration: string;
   /** Layout decision + where the text sits relative to the art. */

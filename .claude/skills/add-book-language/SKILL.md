@@ -41,4 +41,5 @@ Copy the closest existing pack (Romance â†’ `es.ts`/`it.ts`/`pt.ts`; Germanic â†
 
 - Never branch on a locale string (`locale.startsWith("de")`) in story code. Add a field to the pack and read it. A branch is a language the next one silently misses.
 - Prompts stay in English (the models follow English instructions best); only what is about the language itself (`verse.rules`, examples) is language-specific, and every prompt already carries the book language's `promptInstruction`.
+- A book can hold up to three of these languages at once. How their words are kept apart and in step on the pages is `.claude/skills/multi-language-books/SKILL.md`; a new language needs nothing there beyond its pack, its common-word list and its fonts covering its letters.
 - The Studio's UI language is separate. Adding a UI locale is `messages/<locale>.json` and `node scripts/check-locales.mjs`, not this skill. The chat's own parsing of what a parent types (`core/guide/mentions.ts`, `core/story/editCrafts.ts`) follows the UI languages.

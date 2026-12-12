@@ -57,6 +57,7 @@
     "check:story-analysis": "node scripts/check-story-analysis.mjs",
     "check:story-pace": "node scripts/check-story-pace.mjs",
     "check:languages": "node scripts/check-languages.mjs",
+    "check:multi-language": "node scripts/check-multi-language.mjs",
     "check:character-scale": "node scripts/check-character-scale.mjs",
     "check:guide": "node scripts/check-guide.mjs",
     "check:motion": "node scripts/check-motion.mjs",

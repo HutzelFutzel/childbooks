@@ -10,6 +10,7 @@ This repository keeps its working rules as skills in `.claude/skills/<name>/SKIL
 | [ui-components](.claude/skills/ui-components/SKILL.md) | Creating or changing any interface in `books-frontend`. |
 | [guide-agent-skills](.claude/skills/guide-agent-skills/SKILL.md) | Adding or changing a skill of the Chat studio's guide. |
 | [add-book-language](.claude/skills/add-book-language/SKILL.md) | Adding a book (content) language or region; changing a language's rhyme, syllable, phrase or example rules in `core/languages`; any story code that would treat one language differently from another. |
+| [multi-language-books](.claude/skills/multi-language-books/SKILL.md) | Reading or writing a book's words (`spread.text`, `config.storyText`, text box spans, `storyBoxOf`, the page-words gate, the book merge); anything that shows, edits, translates or prints them; building any part of `docs/MULTI_LANGUAGE.md`. |
 | `gsap-*` | Writing animation with GSAP. |
 
-More background: `docs/INVOICES.md`, `docs/LEGAL_TEXTS.md`.
+More background: `docs/INVOICES.md`, `docs/LEGAL_TEXTS.md`, `docs/MULTI_LANGUAGE.md`.

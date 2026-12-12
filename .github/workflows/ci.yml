@@ -130,6 +130,10 @@ jobs:
       - name: Check language packs
         run: yarn check:languages
 
+      # Books in several languages: every line bound, shown once, merged by line (docs/MULTI_LANGUAGE.md).
+      - name: Check multi-language books
+        run: yarn check:multi-language
+
       # The studio's motion stays one language (docs/MOTION.md): no bouncy curves,
       # hand-written eases or durations, endless loops or animated filters beyond
       # the recorded baseline, which only ever goes down.

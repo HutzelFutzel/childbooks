@@ -16,6 +16,7 @@
  */
 import type { Project } from "../types";
 import { authoringOf, withAuthoring } from "./projectState";
+import { settleLineConflicts } from "../book/lineMerge";
 
 export interface BookMerge {
   project: Project;
@@ -77,7 +78,10 @@ function isObject(value: unknown): value is Loose {
 export function mergeBooks(base: Project, mine: Project, theirs: Project): BookMerge {
   const conflicts: string[] = [];
   const merged = mergeLevel("", base as unknown as Loose, mine as unknown as Loose, theirs as unknown as Loose, conflicts);
-  return { project: { ...(merged as unknown as Project), rev: theirs.rev }, conflicts };
+  const project = { ...(merged as unknown as Project), rev: theirs.rev };
+  // A book in several languages: edits to different lines, or different languages of a line, both stay.
+  if (conflicts.length === 0) return { project, conflicts };
+  return settleLineConflicts(base, mine, theirs, project, conflicts);
 }
 
 function getPath(project: Project, path: string): unknown {

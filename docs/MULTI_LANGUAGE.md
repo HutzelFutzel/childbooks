@@ -29,37 +29,47 @@ spread.lines = [
 spread.text = lead lines joined   // kept, so everything that reads it today still works
 ```
 
-- A **line** is the unit the languages are aligned on: a verse line in a rhyming book, a sentence in prose. Its id is shared by all languages.
+- A **line** is the unit the languages are aligned on: a verse line in a rhyming book, a paragraph in prose (`sep` says whether a line break or a blank line follows it). Its id is shared by all languages and never reused. The sentence-by-sentence layout splits lines into sentences in every language when it is chosen (step 5).
 - The translator returns one text per line id (structured output keyed by id), so alignment comes from the translation itself, not from guessing afterwards.
-- Each line's other-language text also remembers the lead text it was made from (`from`) and whether the parent fixed it by hand (`hand`).
+- Each line's other-language text also remembers the lead text it was made from (`made[lang].from`; a different lead text now means it is out of date) and whether the parent fixed it by hand (`made[lang].hand`).
+- When the lead's text changes from outside (the assistant, the plan), its lines are matched again by their words (`relineText`): a line that stayed or was only edited keeps its id, and with it its other languages.
 
-**The boxes (presentation):** each paragraph of a text box is either
+**The boxes (presentation):** each **span** of a text box is either
 
-- **bound**: `source: { lineId, lang }`: it shows that line in that language, and editing it edits exactly that line in that language; or
-- **free**: the parent's own extra text ("For Lotta, with love"), never touched by translation or the story.
+- **bound**: `source: { lineId, lang }`: it shows that line in that language, and editing it edits exactly that line in that language. Spans in a row with the same source are one shown piece (a run); or
+- **free**: the parent's own text ("For Lotta, with love"), and the line breaks between runs, never touched by translation or the story.
 
-A box can hold any mix of bound paragraphs from any languages, and any number of boxes on a page can hold bound paragraphs. Splitting, merging or moving boxes, and dragging a line from one box to another, keeps every binding.
+Binding is per span, not per paragraph, because a verse line is a row inside a paragraph (a "\n" in its text), and so that languages can alternate row by row in one paragraph. A box can hold any mix of runs from any languages beside free text, and any number of boxes on a page can hold runs. Splitting, merging or moving boxes, and dragging a line from one box to another, keeps every binding.
 
-| Where | Today | With several languages |
+| Where | Before | With several languages (built in step 1) |
 |---|---|---|
-| Book | `config.contentLocale` | stays the **lead**; `config.languages = { others: BookLanguageId[], layout, rhyme: Record<lang, "rhyme" \| "close"> }` |
-| Story before the pages exist | `config.storyText` (lead) | the same lines, at story level: the lead split into lines with ids, each other language in `storyLanguages[lang]` keyed by those ids; the page plan hands the lines on to the pages |
-| Page plan | `spread.text` | `spread.lines` (above); `spread.text` stays as the lead lines joined |
-| Text box paragraph | plain paragraph, the whole box mirrors `spread.text` | `source: { lineId, lang }` when bound; absent when free |
-| Cover | title and subtitle boxes | title and subtitle as lines (`title`, `subtitle`), bound the same way |
+| Book | `config.contentLocale` | stays the **lead**; `config.languages = { others, layout?, rhyme?, names? }` (`core/book/bookLanguages.ts`) |
+| Story before the pages exist | `config.storyText` (lead) | `config.storyLines`: the same lines at story level, following `storyText`; once pages hold the words, they are the story |
+| Page plan | `spread.text` | `spread.lines`; `spread.text` stays as the lead's lines joined |
+| Text box span | plain span; the whole box mirrors `spread.text` | `source: { lineId, lang }` when bound; absent when free |
+| Names | `anchor.name` | the lead's stay on the anchor; other languages in `config.languages.names[lang][anchorId]`, read with `nameIn` |
+| Cover | title and subtitle boxes | title and subtitle as lines, bound the same way (step 5) |
 
-**The page-words gate** (`core/book/pageWordsGate.ts`) works per binding instead of per box: for each bound paragraph, the paragraph and `spread.lines[lineId].text[lang]` must say the same thing; whichever changed is copied to the other, as today. Free paragraphs are left alone. A page with one story box and no bindings (every book today) is read as one box bound to all the lead's lines, so nothing changes for existing books until a second language is added; adding one binds the paragraphs.
+**The page-words gate** (`core/book/pageWordsGate.ts`, lined pages in `linedPageGate.ts`) works per binding instead of per box: for each shown line in each language, the runs and `spread.lines[…].text[lang]` must say the same thing; whichever changed is copied to the other, and when both changed the page wins, as for any page. Free text is left alone. A page that was never bound (every book in one language) goes through the old path unchanged; adding a language binds its story box row by row without changing how it looks.
 
-**Line breaks:** Enter inside a bound paragraph is a soft break inside the same line (where the line wraps), never a new line of the story, so one language's typing can never shift another's alignment. A new line of the story comes from editing the lead (the page is re-split and the other languages follow for that page) or from an explicit "Split line here", which splits it in every language.
+**Line breaks:** Enter inside a bound run splits it into two runs of the same line: a soft break (`SOFT_BREAK`) inside that line, never a new line of the story, so one language's typing can never shift another's alignment. A new line of the story comes from editing the lead (the page is matched again and the other languages follow for that page) or from an explicit "Split line here", which splits it in every language.
 
-**What every page must hold (a CI check, like `check:languages`):**
+**Clearing words on the page:** clearing a line's words in a language other than the lead takes that line off this page (`hiddenLines`) and keeps its words; clearing a lead line removes the line in every language.
 
-- every line of the page, in every language of the book, is shown exactly once on the page, unless the parent hid it on purpose (`page.hiddenLines`);
-- every bound paragraph points at a line and a language the page and the book have;
-- every bound paragraph's words equal its line's text in that language after the gate;
-- removing a language removes exactly its bound paragraphs (and a box left empty by that) and keeps its words in `storyLanguages`, so adding it back is free;
-- changing the lead never moves words between languages;
-- a layout change rearranges only boxes the layout placed; a page the parent arranged keeps its arrangement and is offered "Lay out again".
+**What every page must hold** (`core/book/lineProblems.ts`, run by `yarn check:multi-language` in CI on every scenario):
+
+- every line of the page, in every language of the book, is shown (once, or in pieces split by the reader), unless the parent took it off on purpose (`page.hiddenLines`);
+- every run points at a line and a language the page and the book have;
+- every run's words equal its line's text in that language after the gate;
+- every line has words in the lead; no line id repeats in the book;
+- the plan's text and the story's text are the lead's lines;
+- removing a language removes exactly its runs (and a box left empty by that) and keeps its words in the lines and its names in the setting, so adding it back is free and instant;
+- changing the lead never moves words between languages (refused while any line has no words in the new lead yet);
+- a layout change rearranges only boxes the layout placed; a page the parent arranged keeps its arrangement and is offered "Lay out again" (step 5).
+
+**Two devices** (`core/book/lineMerge.ts`, from `guide/merge.ts`): when the only differences between two devices are the words of lines, each line in each language is merged on its own, and the pages show the merged lines. The same line in the same language changed differently on both is still a conflict for the reader.
+
+**Where new words are placed** when a line gets words that are not on the page yet (`withMissingLinesShown`): the arrangement already on the page is followed. Rows alternating languages stay alternating; a language grouped stanza by stanza (or paragraph by paragraph) stays grouped; a language in a box of its own stays in it. Failing all that, next to the same line in another language.
 
 The chat addresses words the same way: "page 4 in English" resolves to that page's English lines, wherever they are shown.
 
@@ -104,7 +114,7 @@ The scope is decided per page, from what actually changed, so a one-word fix sta
 
 ## Names in every language
 
-- Every person, place and thing has one name per language (`storyLanguages[lang].names`, by anchor id, as today). Every line in that language uses it, and the picture check matches by it.
+- Every person, place and thing has one name per language (the lead's on the anchor, the others in `config.languages.names[lang]`, by anchor id, read with `nameIn`). Every line in that language uses it, and the picture check matches by it.
 - **The child's own names (and every name the parent gave a person) are never translated.** Names that are words ("Bear", "Little Owl", "the Red House") are translated once, when the language is added, and the parent sees and can change each in the cast card: "Bär (Deutsch) · Bear (English) · Ours (Français)".
 - Renaming in one language changes that language only (a name is the parent's choice, not a mistake to carry over); renaming in the lead asks once whether the other languages follow ("Rename the bear in English and French too?"), because a nickname may be meant for one language.
 
@@ -212,7 +222,8 @@ Every change is possible both ways. The chat's skills follow `.claude/skills/gui
 
 ## Build order
 
-1. **Data and safety:** `config.languages`, `spread.lines`, bound paragraphs (`source`), the gate per binding, lines in `storyLanguages`, names per language, soft breaks, `hiddenLines`, line-level merge and Undo, the invariant check, the `multi-language-books` repo skill. Existing books unchanged.
+1. ✅ **Data and safety:** `config.languages`, `config.storyLines`, `spread.lines`, bound spans (`source`), the gate per binding, names per language, soft breaks, `hiddenLines`, adding, removing and making a language the lead as data (`languageEdits.ts`), line-level merge, the invariant check (`yarn check:multi-language`, CI), the `multi-language-books` repo skill. Books in one language unchanged.
+   - Left for the steps that build on it: the page editor must keep `source` on spans while the reader types (step 4; a page whose box loses its sources is bound again only when its words still match the lead); adding or removing a language as one Undo step (the change log's whole-book snapshot, step 4); a page with two unbound story boxes is not bound automatically (step 5 seeds bound boxes); covers (step 5).
 2. **Translation:** the style card, rhyme detection for own words, line-by-line translation keyed by line id, all languages in parallel, the checks per language, back-translation on request, cost labels and the admin view.
 3. **Scope of changes:** the editor and box edit rules, the chat's language-aware edits, hand fixes, renames.
 4. **The editor and the chat skills:** the chips (add, remove, make lead, rhyme mode), the checks in plain words, "what it says", the first-time explanation; the new and changed guide skills; the guided-mode row and the remembered pair.

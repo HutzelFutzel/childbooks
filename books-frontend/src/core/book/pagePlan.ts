@@ -20,6 +20,8 @@ import { withoutStyleAsides } from "./styleRequest";
 import { insertSpreadProject, removeSpreadProject, withSpreads } from "./pageEdits";
 import { withCastListing } from "./pageCast";
 import { storyBoxOf } from "./storyBox";
+// Used only inside a call, so the two modules may import each other.
+import { reconcilePageWords } from "./pageWordsGate";
 import { canonWords, rewordParagraphs, wordsOfParagraphs } from "./pageWords";
 
 /** Longest page description kept: the picture prompt has room for one scene, not a chapter. */
@@ -146,6 +148,8 @@ export function spreadWithWords(spread: ScreenplaySpread, text: string): Screenp
 export function setPageWords(project: Project, id: string, words: string): Project {
   const text = cleanWords(words);
   let next = patchSpread(project, id, (spread) => spreadWithWords(spread, text));
+  // A page whose words are lines: the gate matches the new words to its lines and shows them.
+  if (docOf(next)?.spreads.find((spread) => spread.id === id)?.lines) return reconcilePageWords(project, next);
   const design = next.design;
   const page = design?.pages[id];
   const box = storyBoxOf(page);

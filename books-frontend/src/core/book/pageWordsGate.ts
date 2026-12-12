@@ -21,6 +21,7 @@ import { withSpreads } from "./pageEdits";
 import { cleanWords, spreadWithWords } from "./pagePlan";
 import { canonWords, rewordParagraphs, wordsOfParagraphs } from "./pageWords";
 import { storyBoxOf } from "./storyBox";
+import { reconcileLinedPage, reconcileStoryLines } from "./linedPageGate";
 
 function docOf(project: Project | null | undefined): ScreenplayDoc | null {
   return project?.screenplay ? getCursor(project.screenplay).content : null;
@@ -38,7 +39,13 @@ export function pageWordsOf(project: Project, pageId: string): string {
  * Make the plan and the story boxes agree, given the book as it was (null when there is no earlier
  * book to compare with: then the box wins wherever they differ).
  */
-export function reconcilePageWords(before: Project | null, after: Project): Project {
+export function reconcilePageWords(before: Project | null, written: Project): Project {
+  const after = withStoryLinesReconciled(written);
+  return reconcileSinglePages(before, reconcileLinedPages(before, after));
+}
+
+/** The pages in one language: one story box mirrors `spread.text`. */
+function reconcileSinglePages(before: Project | null, after: Project): Project {
   const doc = docOf(after);
   const design = after.design;
   if (!doc || !design) return after;
@@ -52,6 +59,8 @@ export function reconcilePageWords(before: Project | null, after: Project): Proj
   const boxFixes = new Map<string, { boxId: string; paragraphs: ReturnType<typeof rewordParagraphs> }>();
 
   for (const spread of doc.spreads) {
+    // A page whose words are lines has its own pass (`linedPageGate.ts`).
+    if (spread.lines) continue;
     const page: PageDesign | undefined = design.pages[spread.id];
     const box = storyBoxOf(page);
     if (box === "none" || box === "several") continue;
@@ -99,6 +108,45 @@ export function reconcilePageWords(before: Project | null, after: Project): Proj
       };
     }
     next = { ...next, design: { ...next.design, pages } };
+  }
+  return next;
+}
+
+function withStoryLinesReconciled(project: Project): Project {
+  const config = reconcileStoryLines(project.config);
+  return config === project.config ? project : { ...project, config };
+}
+
+/**
+ * Every page whose words are lines, reconciled line by line. Returns the same
+ * book when none had to change; otherwise the book with those pages fixed (the
+ * pages in one language are then reconciled on that book by the caller's pass).
+ */
+function reconcileLinedPages(before: Project | null, after: Project): Project {
+  const doc = docOf(after);
+  if (!doc || !doc.spreads.some((spread) => spread.lines)) return after;
+  const design = after.design;
+  const earlierDoc = docOf(before);
+  const earlierDesign = before?.design;
+  if (before && doc === earlierDoc && design === earlierDesign && before.config === after.config) return after;
+  const earlier = new Map<string, ScreenplaySpread>((earlierDoc?.spreads ?? []).map((spread) => [spread.id, spread]));
+  const spreadFixes = new Map<string, ScreenplaySpread>();
+  const pageFixes = new Map<string, PageDesign>();
+  for (const spread of doc.spreads) {
+    if (!spread.lines) continue;
+    const page = design?.pages[spread.id];
+    const was = earlier.get(spread.id);
+    const wasPage = earlierDesign?.pages[spread.id];
+    if (before && was === spread && wasPage === page && before.config === after.config) continue;
+    const fixed = reconcileLinedPage(after.config, was ? { spread: was, page: wasPage } : null, { spread, page });
+    if (fixed.spread !== spread) spreadFixes.set(spread.id, fixed.spread);
+    if (fixed.page && fixed.page !== page) pageFixes.set(spread.id, fixed.page);
+  }
+  if (spreadFixes.size === 0 && pageFixes.size === 0) return after;
+  let next = after;
+  if (spreadFixes.size > 0) next = withSpreads(next, (spreads) => spreads.map((spread) => spreadFixes.get(spread.id) ?? spread));
+  if (pageFixes.size > 0 && next.design) {
+    next = { ...next, design: { ...next.design, pages: { ...next.design.pages, ...Object.fromEntries(pageFixes) } } };
   }
   return next;
 }
