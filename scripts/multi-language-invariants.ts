@@ -34,6 +34,12 @@ import { askChangeScope, reviseLanguageLines } from "../books-frontend/src/core/
 import { namedBookLanguage } from "../books-frontend/src/core/guide/agent/commands/languageArg";
 import { renamePersonEverywhere } from "../books-frontend/src/core/guide/rename";
 import { createDefaultStoryBrief, newCastMember } from "../books-frontend/src/core/story/brief";
+import { languageStatus, plainChecks } from "../books-frontend/src/core/book/languageChecks";
+import { languagesSetting, rememberedOthers } from "../books-frontend/src/core/book/bookLanguages";
+import { languageSignature } from "../books-frontend/src/core/book/languageEdits";
+import { applyStructural, takeStructural } from "../books-frontend/src/core/book/changeLog";
+import { JSDOM } from "jsdom";
+import { editorToParagraphs, paragraphsToHtml } from "../books-frontend/src/ui/design/richText";
 
 const failures: string[] = [];
 let cases = 0;
@@ -799,6 +805,77 @@ const both = translated(added);
   }
   const scopeSplit = splitBillableUsage([{ step: "bookScope@de-DE", modality: "text" }] as never[]);
   check(scopeSplit.unbilled.length === 1, "The scope question is billed.");
+}
+
+// ── The editor (step 4): checks in plain words, Undo with words, typing keeps bindings ──
+{
+  const base = translated(added);
+  // Every line written, current, nobody missing.
+  const fine = languageStatus(base, "en-US");
+  check(fine.missing.length === 0 && fine.behind.length === 0 && fine.handFixes === 0, `A written language reads as unfinished: ${JSON.stringify(fine)}`);
+  check(plainChecks(base, fine).parts.some((p) => p.key === "allWritten"), "Every line written is not said.");
+  check(plainChecks(base, fine, true).parts[0]!.key === "writing", "A language being written is not said.");
+  // A fresh language: missing on its pages.
+  const fresh = languageStatus(added, "en-US");
+  check(fresh.missing.length === 2 && plainChecks(added, fresh).parts[0]!.key === "missing" && !plainChecks(added, fresh).ok, "A language not written yet is not named as missing.");
+  // The lead moved on: behind on that page only.
+  const leadLine = spreadOf(base, "p2").lines![0]!;
+  const moved = withLineTexts(base, [{ pageId: "p2", lineId: leadLine.id, lang: "de-DE", text: "Der Mond ist groß,", by: "reader" }]);
+  const behind = languageStatus(moved, "en-US");
+  check(behind.behind.length === 1 && behind.behind[0] === "p2", `A page behind the lead is not named: ${JSON.stringify(behind.behind)}`);
+  // A hand fix is counted.
+  const hand = withLineTexts(base, [{ pageId: "p2", lineId: leadLine.id, lang: "en-US", text: "The moon is so round,", by: "reader", from: leadLine.text["de-DE"] }]);
+  check(languageStatus(hand, "en-US").handFixes === 1, "A hand fix is not counted.");
+
+  // The rhyme verdict is kept with the book while the words are the ones checked.
+  const checked = withBookTranslation(base, { writes: [], checks: [{ lang: "en-US", rhymes: "fixed", rhymeFaults: 0, failed: [] }] });
+  check(checked.config.languages?.checked?.["en-US"]?.of === languageSignature(base, "en-US"), "The rhyme verdict is not stored with its words.");
+  check(languageStatus(checked, "en-US").rhymes === "fixed", "A stored rhyme verdict is not read back.");
+  const changedEnglish = withLineTexts(checked, [{ pageId: "p2", lineId: leadLine.id, lang: "en-US", text: "The moon is huge,", by: "reader", from: leadLine.text["de-DE"] }]);
+  check(languageStatus(changedEnglish, "en-US").rhymes === "unknown", "A rhyme verdict outlived the words it was about.");
+  const failedRun = withBookTranslation(base, { writes: [], checks: [{ lang: "en-US", rhymes: "ok", rhymeFaults: 0, failed: ["p1"] }] });
+  check(!failedRun.config.languages?.checked?.["en-US"], "A run that failed on a page stored a verdict.");
+  check(Boolean(languagesSetting("de-DE", ["en-US"], checked.config.languages)?.checked?.["en-US"]) && !languagesSetting("de-DE", ["fr-FR"], checked.config.languages)?.checked?.["en-US"], "Checks of a language taken off are kept.");
+
+  // Undo of a whole-book change puts the languages and the story's lines back.
+  const before = book();
+  const after = ok(withLanguageAdded(before, "en-US"), "add for undo").project;
+  const undone = applyStructural(after, takeStructural(before, false, true));
+  check(!undone.config.languages && JSON.stringify(undone.config.storyLines) === JSON.stringify(before.config.storyLines), "Undo did not put the book's languages back.");
+  const kept = applyStructural(after, takeStructural(before));
+  check(Boolean(kept.config.languages), "A structural Undo without words changed the languages.");
+
+  // A new book starts with the last book's languages in the same main language.
+  check(
+    rememberedOthers([{ updatedAt: 1, config: { contentLocale: "de-DE", languages: { others: ["fr-FR"] } } }, { updatedAt: 2, config: added.config }], "de-DE").join() === "en-US",
+    "The last book's languages are not remembered.",
+  );
+  check(rememberedOthers([{ updatedAt: 2, config: added.config }], "fr-FR").length === 0, "Languages were remembered across main languages.");
+
+  // Typing in a box keeps each run bound to its line and language.
+  const dom = new JSDOM("<!doctype html><div id=root></div>");
+  const g = globalThis as unknown as Record<string, unknown>;
+  const saved = { Node: g.Node, document: g.document };
+  g.Node = dom.window.Node;
+  g.document = dom.window.document;
+  try {
+    const page = pageOf(base, "p1");
+    const paragraphs = page.textBoxes.flatMap((box) => box.paragraphs);
+    const root = dom.window.document.getElementById("root")!;
+    root.innerHTML = paragraphsToHtml(paragraphs);
+    // The parent types a word into the English run.
+    const english = root.querySelector('[data-lang="en-US"]');
+    check(Boolean(english), "A bound run is not marked in the editor.");
+    if (english?.firstChild) english.firstChild.textContent = `${english.firstChild.textContent} Wow.`;
+    const back = editorToParagraphs(root as unknown as HTMLElement);
+    const runs = back.flatMap((p) => p.spans).filter((span) => span.source);
+    const before = paragraphs.flatMap((p) => p.spans).filter((span) => span.source);
+    check(runs.length === before.length && runs.every((span, i) => span.source!.lineId === before[i]!.source!.lineId && span.source!.lang === before[i]!.source!.lang), "Typing lost a run's binding.");
+    check(runs.some((span) => span.source!.lang === "en-US" && span.text.endsWith("Wow.")), "The typed word is not in its run.");
+  } finally {
+    g.Node = saved.Node;
+    g.document = saved.document;
+  }
 }
 
 if (failures.length > 0) {

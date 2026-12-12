@@ -21,7 +21,7 @@ try {
     platform: "node",
     format: "esm",
     target: "node20",
-    external: ["zod"],
+    external: ["zod", "jsdom"],
     logLevel: "warning",
   });
   await import(pathToFileURL(outFile).href);

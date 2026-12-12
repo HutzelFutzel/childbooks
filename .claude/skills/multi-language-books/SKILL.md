@@ -28,6 +28,8 @@ A page's words are **lines** (`spread.lines`): a verse line or a prose paragraph
 13. **Do not bring the other languages along yourself.** After a write, the studio's runner (`state/languageFollow.ts`) plans the follow-up from the book before and after (`planLanguageFollow` in `core/book/languageScope.ts`): it restamps, asks or rewrites. Code that edits words just writes the language it means to change. A write the runner must not follow (Undo, Redo, a restore, a change the reader aimed at one language, the runner's own writes) goes through `quietWrites` from `state/projectsStore.ts`.
 14. **A reader's edit in another language is a hand fix:** write it with `by: "reader"` and `from` (the lead it was written against). Never write one with `by: "translation"`; it would be overwritten by the next follow-up.
 15. **A chat skill that changes words takes an optional `language`** (`namedBookLanguage` in `core/guide/agent/commands/languageArg.ts`). A named other language is changed alone (a `write` with `languageOnly: true`, or an effect that applies quietly); the lead, named or not, is changed as before and the runner follows.
+16. **Language actions go through `state/bookLanguageActions.ts`** (add, remove, make lead, rhyme mode, write again, what it says), never a hand-made `withLanguageAdded` write in a component or a skill: that is what keeps the chips and the chat the same, and each one a single Undo step.
+17. **Rich text keeps bindings:** anything that turns spans into HTML and back (`ui/design/richText.ts`) carries `data-line` and `data-lang` on a bound run and reads them back.
 
 ## Files
 
@@ -43,6 +45,8 @@ A page's words are **lines** (`spread.lines`): a verse line or a prose paragraph
 | What must always hold | `core/book/lineProblems.ts` |
 | The style card (verse, rhyme, refrains, sound words, voice, tone) | `core/book/styleCard.ts` |
 | Which languages an edit reaches: classify, plan, follow | `core/book/languageScope.ts` (pure), `core/book/languageFollowUp.ts` (runs a plan with injected calls), `state/languageFollow.ts` (the studio's runner), `observeLocalWrites` and `quietWrites` in `state/projectsStore.ts` |
+| Language actions (shared by the chips and the chat), the view, the checks | `state/bookLanguageActions.ts`, `state/languageView.ts`, `core/book/languageChecks.ts` |
+| The editor: chips, lines, filter, checks | `ui/guide/book/languages/` (in `StoryView.tsx` and `StoryBriefWell.tsx`) |
 | One language from the chat | `core/guide/agent/commands/languageArg.ts`, `pageWordsInLanguage` in `languageEdits.ts`, `reviseLanguageLines` and `askChangeScope` in `lineTranslate.ts`, routes `/ai/book-revise-language` and `/ai/book-scope` |
 | Translation, its checks, "what it says" | `core/pipeline/lineTranslate.ts`, prompts in `core/prompts/bookLanguages.ts`, routes `/ai/book-translate` and `/ai/book-back-translate` in `functions/src/ai.ts`, client `bookTranslateRemote` and `bookBackTranslateRemote` |
 

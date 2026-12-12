@@ -442,7 +442,7 @@ function GroupRow({
 }
 
 /** On a phone: the same panel, as a sheet from the bottom of the screen. */
-function LanguageSheet({
+export function LanguageSheet({
   trigger,
   children,
 }: {

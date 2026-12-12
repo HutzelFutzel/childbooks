@@ -62,7 +62,7 @@ type AutoTextareaProps = React.TextareaHTMLAttributes<HTMLTextAreaElement> & {
 };
 
 /** A textarea that is exactly as tall as its words, so the page scrolls, not the field. */
-function AutoTextarea({ ref, minRows = 2, className, style, value, ...props }: AutoTextareaProps) {
+export function AutoTextarea({ ref, minRows = 2, className, style, value, ...props }: AutoTextareaProps) {
   const inner = useRef<HTMLTextAreaElement | null>(null);
   const fit = () => {
     const el = inner.current;

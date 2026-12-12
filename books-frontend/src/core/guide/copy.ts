@@ -113,6 +113,8 @@ export const GUIDE_LINE_KEYS = [
   "languageRevising",
   "languageRevised",
   "languageReviseFailed",
+  "languagesFollowed",
+  "languagesExplained",
   "revisionReady",
   "revisionKept",
   "revisionDiscarded",
@@ -371,6 +373,9 @@ export const DEFAULT_GUIDE_COPY: Record<GuideCopyKey, string> = {
   languageRevising: "I'm changing the {language} only. The other languages stay as they are.",
   languageRevised: "Done. I changed the {language} on {what}; the other languages are as they were.",
   languageReviseFailed: "I couldn't change the {language}, and the book is untouched. Try asking a different way.",
+  languagesFollowed: "I updated the other languages to match.",
+  languagesExplained:
+    "Your book is in {language} and {what} now. {language} leads: what you change there carries over to the others. On the pages, the softer words are the other languages.",
   revisionReady: "The changes are marked in the story. Keep the ones you like and drop the rest.",
   revisionKept: "Done. The story has the changes you kept.",
   revisionDiscarded: "Okay, the story stays as it was.",
@@ -587,6 +592,10 @@ export const GUIDE_COPY_HELP: Partial<Record<GuideCopyKey, string>> = {
     "Said when the parent asked to rework one of the book's other languages ('make the German funnier'). {language} is its name. Only that language changes, straight away (no keep-or-drop).",
   languageRevised: "Said when one other language was reworked. {language} is its name, {what} the pages that changed ('pages 3 and 5').",
   languageReviseFailed: "Said when reworking one other language failed. Nothing changed.",
+  languagesExplained:
+    "Said once ever, the first time the parent adds a second language to any book. {language} is the main language, {what} the others. Three short sentences: which leads, that changes flow from it, that the softer words are the other languages.",
+  languagesFollowed:
+    "Said by itself after the parent edited the words and the book's other languages were rewritten to match. The app gives the exact pages and languages; this is the fallback.",
   revisionFailed: "Said when preparing a change to the story failed, so the parent is not left waiting. The story is untouched.",
   revisionOutside: "Said when a request about a marked passage needed text outside it. Nothing changed.",
   markedScope: "Said when the parent has a passage marked but asks about the whole story. Nothing changes; the mark stays until they clear it.",

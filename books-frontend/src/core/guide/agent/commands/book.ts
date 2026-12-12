@@ -1,5 +1,6 @@
 /** Skills for the book as an object: how it is written, its cover words, language and binding. */
 import { getBookLanguage, isBookLanguageId } from "../../../config/bookLanguages";
+import { bookLanguagesOf, isMultiLanguage } from "../../../book/bookLanguages";
 import type { HardcoverDecision, Project } from "../../../types";
 import { coverCardLines, coverWordsSettled } from "../../coverWords";
 import { journeyEntry, storyBegun } from "../../journey";
@@ -163,7 +164,8 @@ export const BOOK_COMMANDS: CommandDef[] = [
     impact: (project, args, ctx) => {
       const wanted = arg(args, "language");
       const match = isBookLanguageId(wanted) ? ({ kind: "one", value: { id: wanted } } as const) : resolveOption(wanted, ctx.languages);
-      const changes = match.kind === "one" && match.value.id !== project.config.contentLocale;
+      // A book in several languages adds or switches the lead instead; nothing is replaced.
+      const changes = match.kind === "one" && match.value.id !== project.config.contentLocale && !isMultiLanguage(project.config);
       // A language the book was already written in comes back from where it was kept: nothing is lost or paid for.
       const kept = match.kind === "one" && hasCurrentVersion(project, match.value.id);
       return changes && !kept && project.config.storyText.trim()
@@ -182,6 +184,12 @@ export const BOOK_COMMANDS: CommandDef[] = [
       if (!isBookLanguageId(id)) return { kind: "invalid", reason: `"${wanted}" is not a book language.`, say: true };
       const name = getBookLanguage(id).endonym;
       if (project.config.contentLocale === id) return { kind: "noop", beat: beat("alreadyThat") };
+      // A book in several languages is never moved whole into another: a language it has becomes the
+      // main one, and a new one is added (docs/MULTI_LANGUAGE.md, "The chat's skills").
+      if (isMultiLanguage(project.config)) {
+        const action = bookLanguagesOf(project.config).includes(id) ? ("lead" as const) : ("add" as const);
+        return { kind: "effect", effect: { kind: "bookLanguages", action, lang: id } };
+      }
       if (storyBegun(project)) {
         // The story exists: it is carried into the new language, never written again.
         if (ctx.languages.length > 0 && !ctx.languages.some((language) => language.id === id)) {

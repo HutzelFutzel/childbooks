@@ -6,6 +6,7 @@
  * anything in the parent's own words is typed in the chat composer below, which
  * is the one place to type. The card never has an input of its own.
  */
+import { LanguageChips } from "../book/languages/LanguageChips";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, Check, ChevronDown, Lightbulb, Moon, RefreshCw, X } from "lucide-react";
 import { resolveStoryCraft } from "../../../core/config/storyCraft";
@@ -99,6 +100,7 @@ export function StoryBriefWell({
     }
   };
 
+  const tl = useGuideT("languages");
   const tap = useChatStudio((s) => s.tap);
   const write = () => void tap(label("writeStory"), startStory);
   const start = useRef(write);
@@ -182,6 +184,12 @@ export function StoryBriefWell({
           })}
         </div>
       )}
+
+      {/* The book's languages, before the story is written: the same chips as the editor. */}
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-xs font-semibold text-ink-700">{tl("row")}</span>
+        <LanguageChips project={project} locked={false} withLead />
+      </div>
 
       {open && (
         <DetailOptions

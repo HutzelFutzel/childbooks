@@ -1788,6 +1788,15 @@ A book in German (lead) and English, with pages drawn. See `docs/MULTI_LANGUAGE.
 | In the editor, fix a typo in the German | No toast; the English stays current (no "out of date"). |
 | In the editor, rewrite an English line so something else happens | After a pause, the German is rewritten from the English; the toast names German; Undo takes both back. |
 | Rename a person in the chat | The name changes in every language; no follow-up toast. |
+| "add French" | French is added: its chip appears, writes in with the violet pill, and the lines fill in. The first time ever, the guide explains which language leads. One Undo takes back the language and its words. |
+| "add French" (a rhyming story) | Asks nothing more; the chip menu offers "Stay close to the words". "translate the French closely instead" rewrites the French without rhyme. |
+| "drop the French" | French is taken off; adding it back is instant and writes only what changed since. |
+| "make English the main language" | English gets the star; nothing is translated again. Refused, with the reason, while English is missing on a page. |
+| "what does the English say?" | Under each English line in the Story tab, what it says in the studio's language. The book does not change. |
+| "write the book in Turkish" (a book in German and English) | Turkish is added as a third language; the book is not moved whole. |
+| "in the English, call Oma Grandma" | Only the English lines and the English name change. |
+| "rename Bär to Bärchen" (English has its own name for him) | German changes; the reply says English still calls him Little Bear and how to change it there. |
+| A new book after a German and English one | The brief card's Languages row already shows Deutsch and English; × removes English. |
 
 ## When something fails
 

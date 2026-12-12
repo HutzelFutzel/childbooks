@@ -335,6 +335,18 @@ export interface StructuralSnapshot {
    * never rewrites a title.
    */
   cover?: { title: string; subtitle?: string; author?: string };
+  /**
+   * The book's languages and the story's words before the pages hold them (docs/MULTI_LANGUAGE.md). Kept only
+   * by a change to them (a language added, removed or made the lead, lines rewritten), so taking back any
+   * other change never rewrites the story.
+   */
+  words?: Pick<Project["config"], "contentLocale" | "languages" | "storyLines" | "storyText">;
+}
+
+/** The config fields `StructuralSnapshot.words` holds. */
+export function wordsOf(project: Project): NonNullable<StructuralSnapshot["words"]> {
+  const { contentLocale, languages, storyLines, storyText } = project.config;
+  return { contentLocale, languages, storyLines, storyText };
 }
 
 export type ChangeSource = "chat" | "editor";
@@ -404,9 +416,10 @@ export function entriesNewerThan(log: ChangeLog, id: string): ChangeEntry[] {
 
 // --- Restoring a whole project slice -------------------------------------------------
 
-export function takeStructural(project: Project, withCover = false): StructuralSnapshot {
+export function takeStructural(project: Project, withCover = false, withWords = false): StructuralSnapshot {
   const chosen = authoringOf(project).cover;
   return {
+    ...(withWords ? { words: clone(wordsOf(project)) } : {}),
     design: project.design ? clone(project.design) : undefined,
     screenplay: project.screenplay ? clone(project.screenplay) : undefined,
     illustrations: project.illustrations ? clone(project.illustrations) : undefined,
@@ -425,6 +438,7 @@ export function takeStructural(project: Project, withCover = false): StructuralS
 export function applyStructural(project: Project, snapshot: StructuralSnapshot): Project {
   const restored: Project = {
     ...project,
+    ...(snapshot.words ? { config: withWordsOf(project.config, snapshot.words) } : {}),
     design: snapshot.design,
     screenplay: snapshot.screenplay,
     illustrations: snapshot.illustrations,
@@ -471,4 +485,14 @@ export function applyEntry(
     applied: planned.applied + result.applied,
     conflicts: [...planned.conflicts, ...result.conflicts],
   };
+}
+
+function withWordsOf(config: Project["config"], words: NonNullable<StructuralSnapshot["words"]>): Project["config"] {
+  const next = { ...config, storyText: words.storyText };
+  // Absent fields are put back absent, not left as they are now.
+  for (const key of ["contentLocale", "languages", "storyLines"] as const) {
+    if (words[key] === undefined) delete next[key];
+    else (next as Record<string, unknown>)[key] = clone(words[key]);
+  }
+  return next;
 }

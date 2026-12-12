@@ -29,6 +29,10 @@ import { TitleFields } from "./TitleFields";
 import { storyTextHash } from "../../../core/story/revision";
 import { useStoryMark } from "../../../state/storyMark";
 import { StoryEditor } from "./story/StoryEditor";
+import { isMultiLanguage, leadLanguageOf } from "../../../core/book/bookLanguages";
+import { LanguageChips } from "./languages/LanguageChips";
+import { LanguageChecks, LanguageFilter, LanguageLines } from "./languages/LanguageLines";
+import { useLanguageView } from "../../../state/languageView";
 
 /** Revisions the guide already announced as ready, so a tab switch does not say it twice. */
 const announced = new Set<string>();
@@ -121,6 +125,13 @@ export function StoryView({ project, locked, drawOffered = false }: { project: P
         }
       : undefined;
 
+  // A book in several languages: the lines in every language (or the one chosen), unless the main
+  // language alone is shown, or the story is being written or reviewed (that happens in the main language).
+  const several = isMultiLanguage(project.config);
+  const show = useLanguageView((s) => s.show[project.id] ?? "all");
+  const linesView =
+    several && show !== leadLanguageOf(project.config) && !writing && !reviewReady && !revisionBusy && storyText.trim().length > 0;
+
   return (
     <div className="flex h-full min-h-0 overflow-hidden px-4 py-5 sm:px-6">
       <div
@@ -136,7 +147,20 @@ export function StoryView({ project, locked, drawOffered = false }: { project: P
         className="mx-auto flex h-full min-h-0 w-full max-w-6xl flex-col overflow-hidden rounded-3xl bg-paper-50 shadow-lifted ring-1 ring-ink-900/5"
       >
         <TitleFields project={project} locked={locked} busy={writing} />
-        {locked ? (
+        {(storyText.trim() || several) && (
+          <div className="space-y-2.5 border-b border-ink-900/[0.06] px-5 pb-3 sm:px-8">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <LanguageChips project={project} locked={locked} />
+              {several && <LanguageFilter project={project} />}
+            </div>
+            {several && <LanguageChecks project={project} />}
+          </div>
+        )}
+        {linesView ? (
+          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-6 sm:px-8">
+            <LanguageLines project={project} readOnly={false} />
+          </div>
+        ) : locked ? (
           <StoryboardView project={project} drawOffered={drawOffered} />
         ) : (
           <StoryEditor

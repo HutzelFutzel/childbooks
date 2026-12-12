@@ -6,7 +6,7 @@
  * stored wrong (a duplicate, the lead twice, a language that no longer exists,
  * one too many) is read the same, cleaned way everywhere.
  */
-import { DEFAULT_BOOK_LANGUAGE_ID, isBookLanguageId, type BookLanguageId } from "../config/bookLanguages";
+import { DEFAULT_BOOK_LANGUAGE_ID, getBookLanguage, isBookLanguageId, type BookLanguageId } from "../config/bookLanguages";
 import type { BookConfig, BookLanguages } from "../types";
 
 /** The most languages one book holds, the lead included. */
@@ -76,5 +76,35 @@ export function languagesSetting(
     // Names of a language taken off are kept, so adding it back is free.
     ...(previous?.names ? { names: previous.names } : {}),
     ...(previous?.style ? { style: previous.style } : {}),
+    ...(previous?.checked ? { checked: pickLanguages(previous.checked, kept) } : {}),
   };
+}
+
+function pickLanguages<T>(record: Partial<Record<BookLanguageId, T>>, keep: readonly BookLanguageId[]): Partial<Record<BookLanguageId, T>> {
+  return Object.fromEntries(Object.entries(record).filter(([lang]) => (keep as string[]).includes(lang))) as Partial<Record<BookLanguageId, T>>;
+}
+
+/** A language's name in the studio's English, without its region when the book has no other of its kind: "French", "English". */
+export function languageName(lang: BookLanguageId): string {
+  return getBookLanguage(lang).englishName.replace(/\s*\(.*\)\s*$/, "");
+}
+
+/** The small tag the editor shows beside a language's words: "DE", "EN", "FR". Never a flag. */
+export function languageTag(lang: BookLanguageId): string {
+  return lang.split("-")[0]!.toUpperCase();
+}
+
+/**
+ * The other languages a new book starts with: those of the parent's most recent book with the same main
+ * language (docs/MULTI_LANGUAGE.md, "A finished book in several languages"). A family whose last book
+ * was German and English gets that pair again, one tap to remove.
+ */
+export function rememberedOthers(
+  books: readonly { updatedAt: number; config: LanguageConfig }[],
+  lead: BookLanguageId,
+): BookLanguageId[] {
+  const last = [...books]
+    .filter((book) => leadLanguageOf(book.config) === lead)
+    .sort((a, b) => b.updatedAt - a.updatedAt)[0];
+  return last ? otherLanguagesOf(last.config) : [];
 }

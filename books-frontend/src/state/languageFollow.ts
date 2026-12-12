@@ -22,6 +22,8 @@ import type { Project } from "../core/types";
 import { bookScopeRemote, bookTranslateRemote } from "../platform/aiClient";
 import { notify } from "../ui/lib/notify";
 import { useBookHistory } from "./bookHistory";
+import { useEditStage } from "./editStage";
+import { editEventFor } from "../core/guide/edit/events";
 import { observeLocalWrites, quietWrites, useProjectsStore } from "./projectsStore";
 
 interface FollowState {
@@ -72,8 +74,14 @@ async function flush(projectId: string): Promise<void> {
     });
     const before = useProjectsStore.getState().current();
     if (!before || before.id !== projectId) return;
+    // The other languages write in on their pages, as a change the reader caused (docs/MOTION.md: words · pageWords).
+    useEditStage.getState().capture();
     await quietWrites(() => useProjectsStore.getState().patchCurrent(apply));
     const after = useProjectsStore.getState().current();
+    const edit = after && after !== before
+      ? editEventFor({ id: `${Date.now()}:languages`, motion: { kind: "words", part: after.design ? "pageWords" : "story" }, source: { skill: "reviseStory" }, before, after, label: "Other languages updated" })
+      : null;
+    useEditStage.getState().play(edit ? [edit] : []);
     if (!after || after === before) {
       const said = describeFollowUp(project, { ...report, updated: [] });
       if (said) notify.info(said);
@@ -82,6 +90,10 @@ async function flush(projectId: string): Promise<void> {
     const entry = useBookHistory.getState().recordPlan({ projectId, source: "editor", label: "Other languages updated", before, after });
     const said = describeFollowUp(after, report);
     if (!said) return;
+    // Said in the chat, where the parent sees what the book did; the toast holds the Undo.
+    void import("./chatStudio").then(({ useChatStudio }) =>
+      useChatStudio.getState().say([{ key: "languagesFollowed", priority: "result", text: said }], { unprompted: true, marks: ["languagesFollowed"] }),
+    );
     if (entry) {
       notify.undoable(said, () => {
         void quietWrites(() => useBookHistory.getState().undoEntry(projectId, entry.id));

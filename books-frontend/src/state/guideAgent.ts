@@ -382,6 +382,33 @@ async function runEffect(effect: CommandEffect, turn: AgentTurn, mark: StoryMark
       turn.view = "story";
       return;
     }
+    case "bookLanguages": {
+      const { useBookLanguages } = await import("./bookLanguageActions");
+      const actions = useBookLanguages.getState();
+      const project = live();
+      const result =
+        effect.action === "add"
+          ? await actions.addLanguage(effect.lang, effect.mode ? { rhyme: effect.mode } : {})
+          : effect.action === "remove"
+            ? await actions.removeLanguage(effect.lang)
+            : effect.action === "lead"
+              ? await actions.makeLead(effect.lang)
+              : effect.action === "rhyme"
+                ? await actions.setRhymeMode(effect.lang, effect.mode ?? "rhyme")
+                : await (async () => {
+                    const { useLanguageView } = await import("./languageView");
+                    const { chatLocaleOf } = await import("./chatStudio");
+                    if (project) useLanguageView.getState().setExplained(project.id, effect.lang, true);
+                    return actions.explain(effect.lang, project ? chatLocaleOf(project) : "en-US");
+                  })();
+      if (result.ok && result.changeId) {
+        turn.changeId = result.changeId;
+        turn.wrote = true;
+      }
+      turn.beats.push(beat("done", undefined, { priority: "answer", text: result.message, ...(result.ok ? { receipt: result.message } : {}) }));
+      turn.view = "story";
+      return;
+    }
     case "reviseLanguage": {
       const project = live();
       if (!project) return;
@@ -559,6 +586,7 @@ const EFFECT_SKILL: Partial<Record<CommandEffect["kind"], GuideCommandId>> = {
   coverText: "editCoverWords",
   coverWords: "confirmCoverWords",
   reviseLanguage: "reviseStory",
+  bookLanguages: "addLanguage",
   picture: "restorePicture",
   deletePhoto: "deletePhoto",
 };

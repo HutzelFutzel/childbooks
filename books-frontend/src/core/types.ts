@@ -1187,6 +1187,19 @@ export interface BookLanguages {
    * it is read again only after the words changed.
    */
   style?: StoryStyleNote;
+  /**
+   * What the last translation run found in each language that code alone cannot tell on screen (whether
+   * it rhymes: the server's verse check knows how words sound). `of` is the signature of that language's
+   * whole text when it was checked: once its words change, the verdict no longer applies.
+   */
+  checked?: Partial<Record<BookLanguageId, LanguageChecked>>;
+}
+
+export interface LanguageChecked {
+  of: string;
+  /** none: prose, or the lead does not rhyme; off: the parent chose to stay close. */
+  rhymes: "ok" | "fixed" | "open" | "off" | "none";
+  rhymeFaults: number;
 }
 
 export interface StoryStyleNote {

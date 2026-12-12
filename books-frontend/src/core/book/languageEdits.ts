@@ -11,7 +11,7 @@
  * Pure.
  */
 import type { BookLanguageId } from "../config/bookLanguages";
-import type { Project, ScreenplayDoc, StoryLine, StoryStyleNote } from "../types";
+import type { LanguageChecked, Project, ScreenplayDoc, StoryLine, StoryStyleNote } from "../types";
 import { getCursor } from "../versioning";
 import { bookLanguagesOf, languagesSetting, leadLanguageOf, MAX_BOOK_LANGUAGES, nameIn, otherLanguagesOf } from "./bookLanguages";
 import { renameInText } from "../guide/nameText";
@@ -19,6 +19,7 @@ import { withSpreads } from "./pageEdits";
 import { reconcilePageWords } from "./pageWordsGate";
 import { joinLines, plainLine, relineText, sameLine, splitLines, withLineText } from "./storyLines";
 import { restampLines, type FollowRestamp } from "./languageScope";
+import { styleSignature } from "./styleCard";
 
 export type LanguageEdit =
   | { ok: true; project: Project }
@@ -201,6 +202,20 @@ export interface TranslationToApply {
   writes: readonly LineTextWrite[];
   names?: Partial<Record<BookLanguageId, Record<string, string>>>;
   style?: StoryStyleNote;
+  /** Each language's check from the run; a language whose pages all came back keeps its rhyme verdict. */
+  checks?: readonly { lang: BookLanguageId; rhymes: LanguageChecked["rhymes"]; rhymeFaults: number; failed: readonly unknown[] }[];
+}
+
+/** All the words of one language, the book's lines in order (the pages', else the story's). */
+export function languageWordsOf(project: Project, lang: BookLanguageId): string {
+  const spreads = (docOf(project)?.spreads ?? []).filter((spread) => spread.lines && spread.lines.length > 0);
+  const lines = spreads.length > 0 ? spreads.flatMap((spread) => spread.lines!) : (project.config.storyLines ?? []);
+  return joinLines(lines, lang);
+}
+
+/** The signature `LanguageChecked.of` holds: a verdict applies while this matches. */
+export function languageSignature(project: Project, lang: BookLanguageId): string {
+  return styleSignature(languageWordsOf(project, lang));
 }
 
 /**
@@ -239,10 +254,18 @@ export function withBookTranslation(project: Project, result: TranslationToApply
     if (Object.keys(added).length > 0) names = { ...names, [lang]: { ...known, ...added } };
   }
   const style = result.style ?? languages.style;
-  if (names === languages.names && style === languages.style) return next;
+  let checked = languages.checked;
+  for (const check of result.checks ?? []) {
+    if (!others.includes(check.lang) || check.failed.length > 0) continue;
+    checked = { ...checked, [check.lang]: { of: languageSignature(next, check.lang), rhymes: check.rhymes, rhymeFaults: check.rhymeFaults } };
+  }
+  if (names === languages.names && style === languages.style && checked === languages.checked) return next;
   next = {
     ...next,
-    config: { ...next.config, languages: { ...languages, ...(names ? { names } : {}), ...(style ? { style } : {}) } },
+    config: {
+      ...next.config,
+      languages: { ...languages, ...(names ? { names } : {}), ...(style ? { style } : {}), ...(checked ? { checked } : {}) },
+    },
   };
   return written(project, next);
 }

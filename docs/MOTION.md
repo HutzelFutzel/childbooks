@@ -68,6 +68,8 @@ Whichever tool, the values come from `ui/guide/motion.ts`: `GSAP_EASE` and `EASE
 4. `EditStage` takes the play off the queue, brings the part into view if it is not there (and then shows only the settle, since the copy was of another place), and plays sweep, change and settle.
 5. The reply keeps the events as its receipt.
 
+**A book's other languages following an edit** (`state/languageFollow.ts`, `docs/MULTI_LANGUAGE.md`) plays as `words`: on `pageWords` once the pages exist, on `story` (the story editor, `*:story`) before. It is caused by the parent's edit, so it plays like one, and the chat says which languages and pages changed. `words · story` was added for it: the new lines write in over the story card with the violet wash.
+
 Edits made on the canvas in Edit mode are direct manipulation and show themselves; the choreographer plays the book pane.
 
 ## Who owns what

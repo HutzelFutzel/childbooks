@@ -164,6 +164,13 @@ export type CommandEffect =
   | { kind: "storyDone" }
   /** `scoped`: the reader marked a passage, so the change may only touch that. */
   | { kind: "reviseStory"; instruction: string; scoped?: boolean }
+  /** Add, remove, make lead, rhyme or explain one of the book's languages (`state/bookLanguageActions.ts`). */
+  | {
+      kind: "bookLanguages";
+      action: "add" | "remove" | "lead" | "rhyme" | "explain";
+      lang: import("../../config/bookLanguages").BookLanguageId;
+      mode?: "rhyme" | "close";
+    }
   /** Rework one of the book's other languages only, as the reader asked; the lead and the rest stay. */
   | { kind: "reviseLanguage"; lang: import("../../config/bookLanguages").BookLanguageId; instruction: string }
   | { kind: "draftStory" }
