@@ -22,6 +22,7 @@ import { cleanWords, spreadWithWords } from "./pagePlan";
 import { canonWords, rewordParagraphs, wordsOfParagraphs } from "./pageWords";
 import { storyBoxOf } from "./storyBox";
 import { reconcileLinedPage, reconcileStoryLines } from "./linedPageGate";
+import { withSpreadsLined } from "./spreadLines";
 
 function docOf(project: Project | null | undefined): ScreenplayDoc | null {
   return project?.screenplay ? getCursor(project.screenplay).content : null;
@@ -114,7 +115,13 @@ function reconcileSinglePages(before: Project | null, after: Project): Project {
 
 function withStoryLinesReconciled(project: Project): Project {
   const config = reconcileStoryLines(project.config);
-  return config === project.config ? project : { ...project, config };
+  const reconciled = config === project.config ? project : { ...project, config };
+  // A book in several languages has lines on every page with words, also on a page plan
+  // that arrived after the languages did (it is written from the lead's story alone).
+  const doc = docOf(reconciled);
+  if (!doc) return reconciled;
+  const lined = withSpreadsLined(reconciled.config, doc.spreads);
+  return lined === doc.spreads ? reconciled : withSpreads(reconciled, () => [...lined]);
 }
 
 /**

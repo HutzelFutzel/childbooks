@@ -50,6 +50,7 @@ import { DESIGN_COMMANDS } from "../books-frontend/src/core/guide/agent/commands
 import { BOOK_COMMANDS } from "../books-frontend/src/core/guide/agent/commands/book";
 import type { CommandContext } from "../books-frontend/src/core/guide/agent/types";
 import { COVER_FRONT_ID } from "../books-frontend/src/core/types";
+import { withSpreadsLined } from "../books-frontend/src/core/book/spreadLines";
 import { JSDOM } from "jsdom";
 import { editorToParagraphs, paragraphsToHtml } from "../books-frontend/src/ui/design/richText";
 
@@ -1057,6 +1058,38 @@ const both = translated(added);
       check(boxesWith(pageOf(returned, "p1")).join("|") === "de-DE,en-US", `English did not move back with the lead: ${boxesWith(pageOf(returned, "p1")).join("|")}`);
     }
   }
+}
+
+// ── A page plan that arrives after the languages (written from the lead's story alone) ─
+{
+  // The story in German and English before there are pages, as the guided flow leaves it.
+  const story = ok(withLanguageAdded({ ...book(), screenplay: undefined, design: undefined } as Project, "en-US"), "add English before pages").project;
+  const lead = "de-DE" as const;
+  const storyWrites = (story.config.storyLines ?? []).map((line) => ({ pageId: null, lineId: line.id, lang: "en-US" as const, text: line.text[lead]!.split("\n").map((row) => EN[row] ?? row).join("\n"), by: "translation" as const }));
+  const written = withLineTexts(story, storyWrites);
+  check((written.config.storyLines ?? []).every((line) => Boolean(line.text["en-US"])), "The story's English was not written.");
+
+  // The plan cuts the first paragraph across two pages and keeps the rest whole.
+  const spreads: ScreenplaySpread[] = [
+    { id: "q1", kind: "single", text: "Lotta sah hinauf.", illustration: "", layoutNote: "", anchorIds: [] },
+    { id: "q2", kind: "single", text: "Der Mond war rund.\n\nSie winkte ihm zu.", illustration: "", layoutNote: "", anchorIds: [] },
+  ];
+  const planned: Project = {
+    ...written,
+    screenplay: createVersionTree({ notes: "", spreads }, { id: "n9" }),
+    design: { defaultFontFamily: "Nunito", defaultFontSizePct: 0.04, pages: { q1: { textBoxes: [storyBox("c1", "Lotta sah hinauf.")] }, q2: { textBoxes: [storyBox("c2", "Der Mond war rund.\n\nSie winkte ihm zu.")] } } } as unknown as BookDesign,
+  };
+  const opened = reconcilePageWords(written, planned);
+  clean(opened, "Plan after the languages");
+  const q1 = spreadOf(opened, "q1").lines ?? [];
+  const q2 = spreadOf(opened, "q2").lines ?? [];
+  check(q1.length === 1 && q2.length === 2, `The new pages have no lines: ${q1.length}, ${q2.length}`);
+  check(q1[0]?.text["en-US"] === "Lotta looked up." && q2[0]?.text["en-US"] === "The moon was round.", `A paragraph cut across pages did not carry its English sentences: ${q1[0]?.text["en-US"]} | ${q2[0]?.text["en-US"]}`);
+  check(q2[1]?.text["en-US"] === "She waved at it.", "A whole paragraph did not carry its English.");
+  check(q1.concat(q2).every((line) => isLineCurrent(line, "en-US", lead)), "Carried English reads as out of date.");
+  check(shownText(pageOf(opened, "q2"), { lineId: q2[0]!.id, lang: "en-US" }) === "The moon was round.", "The English is not shown on the new page.");
+  // A one-language plan is left alone.
+  check(withSpreadsLined(book().config, spreads) === spreads, "A one-language plan got lines.");
 }
 
 if (failures.length > 0) {

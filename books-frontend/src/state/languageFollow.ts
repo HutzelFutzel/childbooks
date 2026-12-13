@@ -20,6 +20,10 @@ import { describeFollowUp, mergeFollowPlans, runFollowUp } from "../core/book/la
 import { withLinesRestamped } from "../core/book/languageEdits";
 import { STORY_SETTLE_MS } from "../core/guide/storyChange";
 import type { Project } from "../core/types";
+import type { BookLanguageId } from "../core/config/bookLanguages";
+import { isMultiLanguage, languageName, leadLanguageOf, otherLanguagesOf } from "../core/book/bookLanguages";
+import { plainLine } from "../core/book/storyLines";
+import { getCursor } from "../core/versioning";
 import { bookScopeRemote, bookTranslateRemote } from "../platform/aiClient";
 import { notify } from "../ui/lib/notify";
 import { useBookHistory } from "./bookHistory";
@@ -112,8 +116,40 @@ async function flush(projectId: string): Promise<void> {
   }
 }
 
+/** The book's other languages that have no words yet on a line of its pages. */
+function missingOnPages(project: Project): BookLanguageId[] {
+  const doc = project.screenplay ? getCursor(project.screenplay).content : null;
+  const lines = (doc?.spreads ?? []).flatMap((spread) => spread.lines ?? []);
+  const lead = leadLanguageOf(project.config);
+  return otherLanguagesOf(project.config).filter((lang) => lines.some((line) => plainLine(line.text[lead]) && !plainLine(line.text[lang])));
+}
+
+const pagesLined = (project: Project) =>
+  Boolean(project.screenplay && getCursor(project.screenplay).content.spreads.some((spread) => spread.lines && spread.lines.length > 0));
+
+/**
+ * The pages just arrived (the plan ran, written from the lead's story): the
+ * other languages come along from the story where it said the same, and
+ * whatever the plan cut differently, or the story never had, is written now.
+ */
+function writeMissingOnNewPages(before: Project, after: Project): void {
+  if (!isMultiLanguage(after.config) || pagesLined(before) || !pagesLined(after)) return;
+  const langs = missingOnPages(after);
+  if (langs.length === 0) return;
+  void import("./bookLanguageActions").then(async ({ useBookLanguages }) => {
+    for (const lang of langs) {
+      const live = useProjectsStore.getState().current();
+      if (live?.id !== after.id) return;
+      const wrote = await useBookLanguages.getState().writeLanguage(lang);
+      if (!wrote.ok) notify.info(`The ${languageName(lang)} pages aren't written yet: ${wrote.message} Use "Write again" in the Story tab.`);
+    }
+  });
+}
+
 function onWrite(before: Project, after: Project, meta: { quiet: boolean }): void {
-  if (meta.quiet || before.id !== after.id) return;
+  if (before.id !== after.id) return;
+  writeMissingOnNewPages(before, after);
+  if (meta.quiet) return;
   const plan = planLanguageFollow(before, after);
   if (!hasFollowUp(plan)) return;
   // A typo in the lead: the other languages stay up to date, at once and quietly.

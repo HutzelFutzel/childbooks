@@ -17,6 +17,7 @@ import { bookLanguagesOf, languagesSetting, leadLanguageOf, MAX_BOOK_LANGUAGES, 
 import { renameInText } from "../guide/nameText";
 import { withSpreads } from "./pageEdits";
 import { reconcilePageWords } from "./pageWordsGate";
+import { linesForPageText } from "./spreadLines";
 import { joinLines, plainLine, relineText, sameLine, splitLines, withLineText } from "./storyLines";
 import { restampLines, type FollowRestamp } from "./languageScope";
 import { styleSignature } from "./styleCard";
@@ -34,20 +35,6 @@ function docOf(project: Project): ScreenplayDoc | null {
 /** Through the gate, as every write to the book is. */
 function written(before: Project, after: Project): Project {
   return reconcilePageWords(before, after);
-}
-
-/**
- * Lines for a text, borrowing every other language's words from lines that
- * say the same in the lead (the story's lines, when the page plan made the
- * pages from them). Fresh ids, so a line repeated on two pages is two lines.
- */
-function linesFor(text: string, lead: BookLanguageId, known: readonly StoryLine[]): StoryLine[] {
-  const byLead = new Map(known.map((line) => [plainLine(line.text[lead]), line]));
-  return relineText([], text, lead).map((line) => {
-    const same = byLead.get(plainLine(line.text[lead]));
-    if (!same) return line;
-    return { ...line, text: { ...same.text, [lead]: line.text[lead] }, ...(same.made ? { made: same.made } : {}) };
-  });
 }
 
 /**
@@ -72,7 +59,7 @@ export function withLanguageAdded(project: Project, lang: BookLanguageId): Langu
   };
   if (docOf(next)?.spreads.some((spread) => !spread.lines && spread.text.trim())) {
     next = withSpreads(next, (spreads) =>
-      spreads.map((spread) => (spread.lines || !spread.text.trim() ? spread : { ...spread, lines: linesFor(spread.text, lead, storyLines) })),
+      spreads.map((spread) => (spread.lines || !spread.text.trim() ? spread : { ...spread, lines: linesForPageText(spread.text, next.config, storyLines) })),
     );
   }
   return { ok: true, project: written(project, next) };
