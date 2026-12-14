@@ -224,6 +224,10 @@ export function StoryPolishPage({
   }, [scrollerRef]);
   const label = t(reason ? `polish_${reason}` : "headPolishingMeta");
   return (
+    // The reading band sweeps the editor's full width, not only the text column; clipped (not
+    // hidden) so the status above and the steps below stay sticky in the scroller.
+    <div className="relative overflow-clip">
+      <span aria-hidden className="story-polish-sweep pointer-events-none absolute inset-x-0 top-0 h-40" />
     <div className={PAGE_COLUMN}>
       {/* Sits in the page's top margin, so the words stay exactly where they were; stays in view on scroll. */}
       <div className="sticky top-8 z-10 h-0">
@@ -241,7 +245,7 @@ export function StoryPolishPage({
         aria-hidden
         initial={{ opacity: 1 }}
         animate={{ opacity: 0.36, transition: moveSlow }}
-        className="relative overflow-hidden"
+        className="relative"
       >
         <div
           lang={language.id}
@@ -251,10 +255,10 @@ export function StoryPolishPage({
         >
           {previous}
         </div>
-        <span className="story-polish-sweep pointer-events-none absolute inset-x-0 top-0 h-40" />
       </motion.div>
       {/* After the draft, so its words stay where they were; held in view at the bottom while the draft is long. */}
       {steps.length > 1 && <PolishSteps steps={steps} />}
+    </div>
     </div>
   );
 }
