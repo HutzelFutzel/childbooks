@@ -66,8 +66,13 @@ export function languagesSetting(
   const kept = cleanOthers(lead, others);
   // One language again: only the names kept for a language taken off remain.
   if (kept.length === 0) {
-    if (!previous?.names && !previous?.coverLines) return undefined;
-    return { others: [], ...(previous.names ? { names: previous.names } : {}), ...(previous.coverLines ? { coverLines: previous.coverLines } : {}) };
+    if (!previous?.names && !previous?.coverLines && !previous?.colors) return undefined;
+    return {
+      others: [],
+      ...(previous.names ? { names: previous.names } : {}),
+      ...(previous.coverLines ? { coverLines: previous.coverLines } : {}),
+      ...(previous.colors ? { colors: previous.colors } : {}),
+    };
   }
   const rhyme = Object.fromEntries(
     Object.entries(previous?.rhyme ?? {}).filter(([lang]) => (kept as string[]).includes(lang)),
@@ -82,6 +87,8 @@ export function languagesSetting(
     ...(previous?.checked ? { checked: pickLanguages(previous.checked, kept) } : {}),
     ...(previous?.coverLines ? { coverLines: previous.coverLines } : {}),
     ...(previous?.cover ? { cover: previous.cover } : {}),
+    // A language's chosen color is kept when it is taken off, so adding it back keeps it.
+    ...(previous?.colors ? { colors: previous.colors } : {}),
   };
 }
 

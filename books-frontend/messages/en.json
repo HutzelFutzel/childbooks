@@ -2066,7 +2066,40 @@
       "fontGap": "{font} has no letters for {languages}",
       "switchTo": "Switch to {font}",
       "theCover": "the cover",
-      "coverHeading": "The cover"
+      "coverHeading": "The cover",
+      "mainHint": "The main language leads. Its words print in this color.",
+      "color": "Color",
+      "colorFor": "Color of {language}",
+      "colorUsual": "Usual color",
+      "colorAny": "Any color",
+      "colorFaint": "Light colors read faintly on a pale page.",
+      "swatch": {
+        "charcoal": "Charcoal",
+        "navy": "Navy",
+        "blue": "Blue",
+        "teal": "Teal",
+        "green": "Green",
+        "plum": "Plum",
+        "rust": "Rust",
+        "brown": "Brown",
+        "gold": "Gold"
+      },
+      "pitch": {
+        "title": "Make it a book in two or three languages",
+        "sampleTagMain": "EN",
+        "sampleTag2": "DE",
+        "sampleTag3": "FR",
+        "sample1": "The little fox hid in the snow,",
+        "sample2": "Der kleine Fuchs im Schnee versteckt,",
+        "sample3": "Le petit renard sous la neige,",
+        "upToThree": "Up to three languages on every page",
+        "upToThreeBody": "Great for families with more than one language, or a child learning a new one. The main language leads, the others print beside it in their own color.",
+        "notWordForWord": "Written anew, not translated word for word",
+        "notWordForWordBody": "Each language gets its own rhymes and rhythm. The tone, the jokes and every name stay, so it reads aloud as well as the original.",
+        "inStep": "Always in step",
+        "inStepBody": "Change the story once and the other languages follow, page by page. The pictures stay the same."
+      },
+      "writingOnPage": "Writing {languages}…"
     }
   },
   "auth": {

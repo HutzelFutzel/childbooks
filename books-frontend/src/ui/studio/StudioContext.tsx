@@ -92,7 +92,7 @@ import { useStudioPanelStore } from "./studioPanelStore";
 import { labelForOps, diffDesign } from "../../core/book/changeLog";
 import { canRedoSelector, canUndoSelector, useBookHistory } from "../../state/bookHistory";
 import { BookLeadLanguage } from "../design/bookLeadLanguage";
-import { isMultiLanguage, leadLanguageOf } from "../../core/book/bookLanguages";
+import { isMultiLanguage, leadLanguageOf, otherLanguagesOf } from "../../core/book/bookLanguages";
 import { useChatStudio } from "../../state/chatStudio";
 import {
   patchStorySnapshot,
@@ -2494,7 +2494,9 @@ export function StudioProvider({
 
   return (
     <Ctx.Provider value={value}>
-      <BookLeadLanguage lead={leadLanguageOf(project.config)}>{children}</BookLeadLanguage>
+      <BookLeadLanguage lead={leadLanguageOf(project.config)} others={otherLanguagesOf(project.config)} colors={project.config.languages?.colors}>
+        {children}
+      </BookLeadLanguage>
     </Ctx.Provider>
   );
 }

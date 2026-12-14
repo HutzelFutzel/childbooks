@@ -55,7 +55,8 @@ A page's words are **lines** (`spread.lines`): a verse line or a prose paragraph
 | One language from the chat | `core/guide/agent/commands/languageArg.ts`, `pageWordsInLanguage` in `languageEdits.ts`, `reviseLanguageLines` and `askChangeScope` in `lineTranslate.ts`, routes `/ai/book-revise-language` and `/ai/book-scope` |
 | Layouts, limits, word budget, moving a language | `core/book/languageLayout.ts`, the picker and page notes in `ui/guide/book/languages/LanguagePages.tsx` |
 | Too-full pages and the reading floor | `core/book/pageOverflow.ts` (measure registered in `ui/design/designInit.ts`) |
-| The softer tone | `core/book/languageTone.ts` (used by `ui/design/konva/textLayout.ts` and `ui/design/TextBoxView.tsx`) |
+| The softer tone | `core/book/languageTone.ts` (used by `ui/design/konva/textLayout.ts` and `ui/design/TextBoxView.tsx`); pass the book's `LanguageInks` (`useBookInks()`), not only the lead, so the third language and chosen colors show |
+| Colors per language | `core/book/languageColors.ts` (`config.languages.colors`), set by `useBookLanguages().setLanguageColor` and the chat's `setTextColor` with a language, book-wide |
 | Fonts per language | `core/config/fontCoverage.ts`, `core/book/bookFonts.ts`, `fontsForBookLanguages` in `ui/typography/fonts.ts` |
 | Cover lines, the cover's languages box, the spine | `core/book/coverLanguages.ts` (called from `coverWordsGate.ts`), `spineTitleOf` in `ui/design/ServerRenderStage.tsx` |
 | Print checks for languages | `preflightLanguages` in `core/print/preflight.ts` |

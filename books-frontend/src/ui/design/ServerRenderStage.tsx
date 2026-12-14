@@ -22,8 +22,9 @@
  */
 import { BookLeadLanguage } from "./bookLeadLanguage";
 import { spineTitleOf } from "../../core/book/coverLanguages";
-import { leadLanguageOf } from "../../core/book/bookLanguages";
+import { leadLanguageOf, otherLanguagesOf } from "../../core/book/bookLanguages";
 import type { BookLanguageId } from "../../core/config/bookLanguages";
+import type { BookLanguages } from "../../core/types";
 import { useEffect, useRef, useState } from "react";
 import { EXPORT_DPI } from "../../core/config/options";
 import { coverLinesOf } from "../../core/book/coverLines";
@@ -93,8 +94,10 @@ interface RenderState {
   backCoverLogoAspect: number | null;
   /** Admin-configured fixed edge (cm) for the backcover logo. */
   backCoverLogoSizeCm: number | null;
-  /** The book's lead language: other languages print in the softer tone. */
+  /** The book's lead language: other languages print in their own tone. */
   lead: BookLanguageId;
+  others: BookLanguageId[];
+  languageColors?: BookLanguages["colors"];
   spine?: {
     widthPx: number;
     heightPx: number;
@@ -193,7 +196,7 @@ export function ServerRenderStage() {
 
   return (
     <div ref={stageRef} data-render-stage>
-      <BookLeadLanguage lead={state.lead}>
+      <BookLeadLanguage lead={state.lead} others={state.others} colors={state.languageColors}>
       <PrintBook
         targets={state.targets}
         design={state.design}
@@ -451,6 +454,8 @@ async function prepare(): Promise<RenderState> {
     backCoverLogoSizeCm: payload.backCoverLogoSizeCm,
     spine: spineRequest,
     lead: leadLanguageOf(project.config),
+    others: otherLanguagesOf(project.config),
+    ...(project.config.languages?.colors ? { languageColors: project.config.languages.colors } : {}),
   };
 }
 

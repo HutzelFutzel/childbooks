@@ -26,6 +26,7 @@ import type { Beat, CommandArgs, CommandContext, CommandDef, CommandEffect, Comm
 import type { BookLanguageId } from "../../../config/bookLanguages";
 import { isMultiLanguage, languageName, leadLanguageOf } from "../../../book/bookLanguages";
 import { COVER_LANGUAGES_BOX } from "../../../book/coverLanguages";
+import { fadesOnPaper, withLanguageColor } from "../../../book/languageColors";
 import { namedBookLanguage } from "./languageArg";
 import { arg, askFor, beat } from "./shared";
 import { illustrationUnits } from "../../../book/units";
@@ -469,7 +470,7 @@ export const DESIGN_COMMANDS: CommandDef[] = [
       scopeArg,
       languageArg,
     ],
-    examples: ["Make the text dark blue", "White text on this page", "Change the title color to #aa3300", "Make the German text dark green"],
+    examples: ["Make the text dark blue", "White text on this page", "Change the title color to #aa3300", "Make the German text dark green", "Make the German text yellow", "Give the French its own color"],
     help: "Changes the color of the printed words. Name a color or give a hex code. It changes the whole book unless you say this page. On a book in more than one language, naming a language changes only its words.",
     requires: ["pagesStarted"],
     undoable: true,
@@ -484,6 +485,23 @@ export const DESIGN_COMMANDS: CommandDef[] = [
             : "Which color should the text be?",
           say: true,
         };
+      }
+      // One language's story words across the whole book: its book-wide color, so pages drawn later take it too.
+      const named = styleLanguage(project, args);
+      if (named && !("reason" in named) && partOf(args) === "story" && scopeOf(args) === "book") {
+        const recolored = withLanguageColor(project, named.lang, color);
+        // The language's color replaces a color set on its words earlier, so they all change together.
+        const cleared = withLanguageSpans(recolored, "story", "book", named.lang, ctx, (span) => {
+          const { color: _hand, ...rest } = span;
+          return rest;
+        });
+        const out = "project" in cleared ? cleared.project : recolored;
+        const next = out;
+        if (same(next.design, project.design) && same(next.config, project.config)) {
+          return { kind: "noop", beat: beat("alreadyThat") };
+        }
+        const faint = fadesOnPaper(color) ? " (light, so it reads faintly on a pale page)" : "";
+        return { kind: "write", project: next, beat: doneBeat("story", `${named.name} ${wanted || color}${faint}`), view: "pages" };
       }
       const inOne = languageRestyle(project, args, ctx, (span) => ({ ...span, color }), (name) => `${name} ${wanted || color}`);
       if (inOne) return inOne;

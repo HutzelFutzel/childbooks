@@ -22,7 +22,7 @@ import { pageWordsInLanguage, withLineTexts } from "../../../book/languageEdits"
 import { isMultiLanguage, leadLanguageOf } from "../../../book/bookLanguages";
 import { joinLines } from "../../../book/storyLines";
 import { coverLanguageArg, namedBookLanguage, otherLanguageCoverLine } from "./languageArg";
-import { coverLinesOf } from "../../../book/coverLines";
+import { artCarriesLettering, coverLinesOf, frontCoverArt } from "../../../book/coverLines";
 import { authoringOf, withAuthoring } from "../../projectState";
 import { COVER_FRONT_ID, type Project } from "../../../types";
 import { isBubble, newShapeId, shapeStyleDefaults } from "../../../../ui/design/shapes";
@@ -466,7 +466,7 @@ export const ELEMENT_COMMANDS: CommandDef[] = [
       { name: "remove", kind: "choice", required: false, hint: "yes only when they want the subtitle or author taken off the cover", options: ["yes"] },
       coverLanguageArg,
     ],
-    examples: ["Change the title to Moonlight Adventures", "Remove the subtitle", "Put Grandma Lou as the author", "The English title on the cover should be Moon Night"],
+    examples: ["Change the title to Moonlight Adventures", "Remove the subtitle", "Put Grandma Lou as the author", "Add David as author", "The English title on the cover should be Moon Night"],
     help: "Changes the title, subtitle or author on the front cover of a finished book. If those words are painted into the cover picture, the cover is redrawn with the new ones (you see the price first unless it's small). Undo restores the old words.",
     requires: ["pagesStarted"],
     undoable: true,
@@ -489,7 +489,8 @@ export const ELEMENT_COMMANDS: CommandDef[] = [
       const box = project.design?.pages[COVER_FRONT_ID]?.textBoxes.find((candidate) => candidate.role === `book-${part}`);
       let out = part === "title" ? applyBookTitle(project, next) : applyCoverLine(project, part, next);
       if (part === "title") out = withAuthoring(out, { cover: { ...authoringOf(out).cover, titleEdited: true } });
-      const painted = box?.hidden === true;
+      // Painted in: its box is hidden, or the cover has no box for it and its picture carries the words.
+      const painted = box?.hidden === true || (!box && artCarriesLettering(frontCoverArt(project)));
       const missing = !box && next !== "";
       const note = painted
         ? " The old words are painted into the cover picture, so it keeps them until you redraw the cover."

@@ -48,6 +48,7 @@ import { storyTextHash } from "../books-frontend/src/core/story/revision";
 import { GUIDE_COMMAND_IDS } from "../books-frontend/src/core/guide/agent/ids";
 import { defaultChatLocale, nextChatLocale } from "../books-frontend/src/core/guide/agent/language";
 import { confirmStillValid, planTurn } from "../books-frontend/src/core/guide/agent/plan";
+import { rerouteCoverWords } from "../books-frontend/src/core/guide/agent/reroute";
 import { presentBeats } from "../books-frontend/src/core/guide/agent/present";
 import { commandCoverageProblems, commandPromptLines, GUIDE_COMMANDS } from "../books-frontend/src/core/guide/agent/registry";
 import { motionProblems } from "../books-frontend/src/core/guide/agent/motion";
@@ -306,6 +307,14 @@ for (const path of guideAgentSettingPaths()) {
   const rewrite = planTurn({ project: drawn, calls: [call("reviseStory", { instruction: "make it funnier" })], ctx, config: defaults });
   check(rewrite.beats.some((b) => b.key === "storyLockedBlocked"), "A story rewrite on a drawn book did not say to name a page.");
   check(rewrite.blocked[0]?.remedy.skill === "reviseStory", "A blocked request does not record which skill was asked for.");
+  // "Add David as author" on a drawn book: the cover's words change (editCoverWords), not the locked setting.
+  const author = rerouteCoverWords(drawn, call("setAuthor", { author: "David" }));
+  check(author.id === "editCoverWords" && author.args.part === "author" && author.args.words === "David", "An author set after drawing was not run as a cover edit.");
+  const noSubtitle = rerouteCoverWords(drawn, call("setSubtitle", { subtitle: "" }));
+  check(noSubtitle.id === "editCoverWords" && noSubtitle.args.remove === "yes", "Clearing the subtitle after drawing did not take it off the cover.");
+  check(rerouteCoverWords(twins, call("setAuthor", { author: "David" })).id === "setAuthor", "An author set before drawing left its own skill.");
+  const authorPlan = planTurn({ project: drawn, calls: [call("setAuthor", { author: "David" })], ctx, config: defaults });
+  check(!authorPlan.beats.some((b) => b.key === "lockedBlocked"), "An author set after drawing was refused as locked.");
 }
 
 {

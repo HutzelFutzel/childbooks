@@ -10,6 +10,7 @@
  */
 import { castOf, resolvePerson } from "./resolve";
 import type { Project } from "../../types";
+import { pagesLocked } from "../projectState";
 import type { CommandCall } from "./types";
 
 const WORD = "[\\p{L}][\\p{L}'’.-]*";
@@ -76,4 +77,30 @@ export function rerouteRename(project: Project, call: CommandCall): CommandCall 
   const request = renameRequest(project, call.args.instruction ?? "") ?? renameRequest(project, call.evidence ?? "");
   if (!request) return call;
   return { ...call, id: "renamePerson", args: { person: request.person, newName: request.newName } };
+}
+
+/**
+ * "Add David as author" once the pages are drawn. Before that, setting the
+ * title, subtitle or author is a book setting (`setTitle`, `setSubtitle`,
+ * `setAuthor`), and those are locked once drawing starts. After it, the same
+ * request is a change to the finished cover's words, which `editCoverWords`
+ * makes (and redraws the cover when the words are painted into it). So a model
+ * that files it under the setting is not refused: it runs as the cover edit.
+ */
+export function rerouteCoverWords(project: Project, call: CommandCall): CommandCall {
+  if (!pagesLocked(project)) return call;
+  const part = call.id === "setAuthor" ? "author" : call.id === "setSubtitle" ? "subtitle" : call.id === "setTitle" ? "title" : null;
+  if (!part) return call;
+  const words = (call.args[part] ?? "").trim();
+  if (part === "title" && !words) return call;
+  const language = call.args.language?.trim();
+  return {
+    ...call,
+    id: "editCoverWords",
+    args: {
+      part,
+      ...(words ? { words } : { remove: "yes" }),
+      ...(language && part !== "author" ? { language } : {}),
+    },
+  };
 }

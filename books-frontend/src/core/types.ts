@@ -1202,6 +1202,13 @@ export interface BookLanguages {
   coverLines?: StoryLine[];
   /** Whether the front cover shows every language's title (the lead large, the others below) or the lead's only. Default: all. */
   cover?: "all" | "lead";
+  /**
+   * A color the parent chose for a language's words ("make the German text
+   * yellow"), as `#rrggbb`, on every page and the cover. A language with none
+   * prints in its default tone (`core/book/languageTone.ts`). Kept for a
+   * language taken off, so adding it back keeps its color.
+   */
+  colors?: Partial<Record<BookLanguageId, string>>;
 }
 
 export interface LanguageChecked {

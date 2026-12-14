@@ -2077,7 +2077,40 @@
       "fontGap": "{font} hat keine Buchstaben für {languages}",
       "switchTo": "Zu {font} wechseln",
       "theCover": "dem Cover",
-      "coverHeading": "Das Cover"
+      "coverHeading": "Das Cover",
+      "mainHint": "Die Hauptsprache führt. Ihre Wörter erscheinen in dieser Farbe.",
+      "color": "Farbe",
+      "colorFor": "Farbe für {language}",
+      "colorUsual": "Übliche Farbe",
+      "colorAny": "Eigene Farbe",
+      "colorFaint": "Helle Farben sind auf hellem Papier schwer zu lesen.",
+      "swatch": {
+        "charcoal": "Anthrazit",
+        "navy": "Marineblau",
+        "blue": "Blau",
+        "teal": "Petrol",
+        "green": "Grün",
+        "plum": "Pflaume",
+        "rust": "Rost",
+        "brown": "Braun",
+        "gold": "Gold"
+      },
+      "pitch": {
+        "title": "Ein Buch in zwei oder drei Sprachen",
+        "sampleTagMain": "DE",
+        "sampleTag2": "EN",
+        "sampleTag3": "FR",
+        "sample1": "Der kleine Fuchs im Schnee versteckt,",
+        "sample2": "The little fox hid in the snow,",
+        "sample3": "Le petit renard sous la neige,",
+        "upToThree": "Bis zu drei Sprachen auf jeder Seite",
+        "upToThreeBody": "Ideal für mehrsprachige Familien oder Kinder, die eine neue Sprache lernen. Die Hauptsprache führt, die anderen stehen daneben in ihrer eigenen Farbe.",
+        "notWordForWord": "Neu geschrieben, nicht Wort für Wort übersetzt",
+        "notWordForWordBody": "Jede Sprache bekommt eigene Reime und ihren eigenen Rhythmus. Ton, Witz und alle Namen bleiben, damit sie sich so gut vorlesen lässt wie das Original.",
+        "inStep": "Immer im Gleichschritt",
+        "inStepBody": "Ändere die Geschichte einmal, und die anderen Sprachen folgen Seite für Seite. Die Bilder bleiben gleich."
+      },
+      "writingOnPage": "Wird geschrieben: {languages}…"
     }
   },
   "auth": {

@@ -27,6 +27,7 @@ import { useEditStage } from "./editStage";
 import { editEventFor } from "../core/guide/edit/events";
 import { quietWrites, useProjectsStore } from "./projectsStore";
 import { withCoverLanguages } from "../core/book/coverLanguages";
+import { fadesOnPaper, withLanguageColor, withoutLanguageHandColors } from "../core/book/languageColors";
 
 export type LanguageActionResult =
   | { ok: true; message: string; changeId: string | null }
@@ -63,6 +64,8 @@ interface BookLanguagesState {
   switchFont: (from: string, to: string) => Promise<LanguageActionResult>;
   /** The front cover shows all the book's languages, or the main one only. */
   setCoverLanguages: (cover: "all" | "lead") => Promise<LanguageActionResult>;
+  /** One language's words in their own color on every page (null: back to its default tone). */
+  setLanguageColor: (lang: BookLanguageId, color: string | null) => Promise<LanguageActionResult>;
   /** A too-full page's words a little smaller, never below the reading size (`pageOverflow.ts`). */
   smallerWords: (pageId: string, toPct: number) => Promise<LanguageActionResult>;
 }
@@ -109,7 +112,7 @@ export const LAYOUT_NAMES: Record<LanguageLayoutId, string> = {
 };
 
 /** Rearrange the pages (reflow on their text, docs/MOTION.md) as one quiet write and one Undo step. */
-async function rearrange(label: string, change: (book: Project) => Project | null, motion: "reflow" | null = "reflow"): Promise<{ ok: true; changeId: string | null } | { ok: false; message: string }> {
+async function rearrange(label: string, change: (book: Project) => Project | null, motion: "reflow" | "property" | null = "reflow"): Promise<{ ok: true; changeId: string | null } | { ok: false; message: string }> {
   const before = live();
   if (!before) return { ok: false, message: "Open a book first." };
   useEditStage.getState().capture();
@@ -117,7 +120,7 @@ async function rearrange(label: string, change: (book: Project) => Project | nul
   const after = live();
   const changed = Boolean(after && after !== before);
   const edit = changed && motion
-    ? editEventFor({ id: `${Date.now()}:layout`, motion: { kind: "reflow", part: "pageText" }, source: { skill: "setLanguageLayout" }, before, after: after!, label })
+    ? editEventFor({ id: `${Date.now()}:layout`, motion: { kind: motion, part: "pageText" }, source: { skill: motion === "property" ? "setTextColor" : "setLanguageLayout" }, before, after: after!, label })
     : null;
   useEditStage.getState().play(edit ? [edit] : []);
   if (!changed) return { ok: true, changeId: null };
@@ -320,6 +323,27 @@ export const useBookLanguages = create<BookLanguagesState>((set, get) => ({
     return {
       ok: true,
       message: cover === "all" ? "The cover shows the title in every language." : "The cover shows the title in the main language only.",
+      changeId: done.changeId,
+    };
+  },
+
+  setLanguageColor: async (lang, color) => {
+    const name = languageName(lang);
+    const done = await rearrange(
+      color ? `${name} in its own color` : `${name} in its usual color`,
+      (latest) => {
+        const recolored = withLanguageColor(latest, lang, color);
+        return recolored === latest ? null : withoutLanguageHandColors(recolored, lang);
+      },
+      "property",
+    );
+    if (!done.ok) return done;
+    if (!done.changeId) return { ok: true, message: `${name} already has that color.`, changeId: null };
+    return {
+      ok: true,
+      message: color
+        ? `${name} prints in its new color on every page${fadesOnPaper(color) ? ". It is light, so it reads faintly on a pale page" : ""}.`
+        : `${name} is back in its usual color.`,
       changeId: done.changeId,
     };
   },

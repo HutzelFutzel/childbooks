@@ -264,6 +264,9 @@ Every change is possible both ways. The chat's skills follow `.claude/skills/gui
 - The tone follows the language of each bound paragraph, not the box, so alternating lines in one box get alternating tones. A paragraph the parent styles by hand keeps their style.
 - The lead prints in the box's text color (black, or the color measured from the art under it).
 - The others print in a **softer tone of that same color**: mixed toward the background so it reads as gray on a light page and as a lighter tone on a dark one, never below a readable contrast (4.5:1 against what is behind it). Optionally italic.
+- A **third language** gets its own tone, so no two languages share an ink: the box's color leaned toward rust on a light page (gold on a dark one), as far as the same contrast floor allows (`warmInk`).
+- **Colors per language.** The parent can choose a color for any language, the lead included: in the chips' menu (swatches, the usual color, any color) or in the chat ("make the German text yellow"). It is stored book-wide in `config.languages.colors` (`core/book/languageColors.ts`) and read by `languageInk` on every page and the cover, so pages laid out later take it too. Choosing it takes the colors set by hand off that language's words, so they change together. A light color is allowed but the parent is told it reads faintly. One Undo step; the page plays a `property` change and the chip's dot eases to the new ink (docs/MOTION.md).
+- While a language is being written, the Book tab shows it on the pages: a violet wash with a steady sweep over each page's words and a pill naming the language, and one coral ring when it lands (`LanguageWriting.tsx`); Edit shows the same as a pill in its bar.
 - The order and tone are the same on every page of the book. No flags (a language is not a country); the small tag appears in the editor only, not in print.
 
 ## Build order

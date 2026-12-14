@@ -613,7 +613,8 @@ export function relayoutPageDesign(
       : hugTextInRect(styled, slot.pageRect, page.aspect, page.textWidth);
   });
 
-  let z = textBoxes.reduce((max, b) => Math.max(max, b.z), 0);
+  // A new box goes above everything on the page, pictures included, so its words can be clicked.
+  let z = [...textBoxes, ...(pageDesign.shapes ?? []), ...(pageDesign.images ?? [])].reduce((max, b) => (Number.isFinite(b.z) ? Math.max(max, b.z) : max), 0);
   for (const slot of slots.values()) {
     if (seen.has(slot.id)) continue;
     const text = textForSlot(slot, page);

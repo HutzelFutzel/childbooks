@@ -17,7 +17,7 @@ import { setPageWords } from "../books-frontend/src/core/book/pagePlan";
 import { withLanguageAdded, withLanguageRemoved, withLeadLanguage, withLineTexts } from "../books-frontend/src/core/book/languageEdits";
 import { lineProblems } from "../books-frontend/src/core/book/lineProblems";
 import { runsOf, shownText } from "../books-frontend/src/core/book/lineBindings";
-import { bookLanguagesOf, nameIn, otherLanguagesOf } from "../books-frontend/src/core/book/bookLanguages";
+import { bookLanguagesOf, leadLanguageOf, nameIn, otherLanguagesOf } from "../books-frontend/src/core/book/bookLanguages";
 import { isLineCurrent, relineText, SOFT_BREAK, splitLines } from "../books-frontend/src/core/book/storyLines";
 import { mergeBooks } from "../books-frontend/src/core/guide/merge";
 import { withBookTranslation } from "../books-frontend/src/core/book/languageEdits";
@@ -40,7 +40,8 @@ import { languageSignature } from "../books-frontend/src/core/book/languageEdits
 import { applyStructural, takeStructural } from "../books-frontend/src/core/book/changeLog";
 import { withLanguageLayout } from "../books-frontend/src/core/book/languageEdits";
 import { layoutLimit, layoutThatFits, wordsPerPageFor } from "../books-frontend/src/core/book/languageLayout";
-import { spanInk } from "../books-frontend/src/core/book/languageTone";
+import { spanInk, spanTakesOwnInk, type LanguageInks } from "../books-frontend/src/core/book/languageTone";
+import { fadesOnPaper, withLanguageColor, withoutLanguageHandColors } from "../books-frontend/src/core/book/languageColors";
 import { contrastRatio, hexLuminance } from "../books-frontend/src/core/book/regionAnalysis";
 import { COVER_WORDS, coverLineIn } from "../books-frontend/src/core/book/coverLanguages";
 import { COVER_LANGUAGES_BOX, coverLinesFromBox, withCoverLanguages, withCoverLanguagesShown, withCoverLine } from "../books-frontend/src/core/book/coverLanguages";
@@ -982,6 +983,43 @@ const both = translated(added);
   check(contrastRatio(lum(plate), lum("#f4e6c8")) >= 4.5, "The softer tone falls below 4.5:1 on its plate.");
   check(spanInk({ source: { lineId: "x", lang: "de-DE" } }, { color: "#111111" }, "de-DE") === "#111111", "The lead got the softer tone.");
   check(spanInk({ color: "#ff0000", source: { lineId: "x", lang: "en-US" } }, { color: "#111111" }, "de-DE") === "#ff0000", "A hand color was replaced.");
+
+  // Three languages, three inks: the third is not the second's gray, and both stay readable.
+  const three = { lead: "de-DE", others: ["en-US", "fr-FR"] } as const;
+  const inkOf = (lang: "de-DE" | "en-US" | "fr-FR", box: { color: string; fill?: string }, inks: LanguageInks = three) =>
+    spanInk({ source: { lineId: "x", lang } }, box, inks);
+  for (const box of [{ color: "#111111" }, { color: "#ffffff" }, { color: "#222222", fill: "#f4e6c8" }, { color: "#3b2a1a" }]) {
+    const inks = new Set([inkOf("de-DE", box), inkOf("en-US", box), inkOf("fr-FR", box)]);
+    check(inks.size === 3, `Three languages share an ink on ${JSON.stringify(box)}: ${[...inks].join(", ")}`);
+    const behind = lum(box.fill ?? (lum(box.color) < 0.4 ? "#ffffff" : "#000000"));
+    const floor = box.fill ? 4.5 : 7;
+    check(contrastRatio(lum(inkOf("fr-FR", box)), behind) >= floor - 0.01, `The third language's ink is not readable on ${JSON.stringify(box)}: ${inkOf("fr-FR", box)}`);
+  }
+  // A color the parent chose wins over the default, for any language; a hand color still wins over it.
+  const chosen: LanguageInks = { ...three, colors: { "en-US": "#2563eb", "de-DE": "#0f766e" } };
+  check(inkOf("en-US", { color: "#111111" }, chosen) === "#2563eb", "A chosen language color was not used.");
+  check(inkOf("de-DE", { color: "#111111" }, chosen) === "#0f766e", "A chosen color for the lead was not used.");
+  check(spanTakesOwnInk({ source: { lineId: "x", lang: "de-DE" } }, chosen), "A lead with its own color is printed in the box's color.");
+  check(!spanTakesOwnInk({ source: { lineId: "x", lang: "de-DE" } }, three), "The lead with no chosen color takes its own ink.");
+  check(spanInk({ color: "#ff0000", source: { lineId: "x", lang: "en-US" } }, { color: "#111111" }, chosen) === "#ff0000", "A language color replaced a hand color.");
+
+  // Setting and clearing a language's color, book-wide.
+  const yellow = withLanguageColor(both, "en-US", "#FD0");
+  check(yellow.config.languages?.colors?.["en-US"] === "#ffdd00", `"#FD0" was not stored as #ffdd00: ${JSON.stringify(yellow.config.languages?.colors)}`);
+  check(fadesOnPaper("#ffdd00") && !fadesOnPaper("#1e3a8a"), "Yellow is not flagged as faint, or navy is.");
+  check(withLanguageColor(yellow, "en-US", "#ffdd00") === yellow, "Setting the same color changed the book.");
+  check(withLanguageColor(both, "en-US", "not a color") === both, "A bad color was stored.");
+  check(withLanguageColor(both, "fr-FR", "#2563eb") === both, "A color was stored for a language the book is not in.");
+  const uncolored = withLanguageColor(yellow, "en-US", null);
+  check(uncolored.config.languages !== undefined && !("colors" in uncolored.config.languages), "Clearing the only color left an empty colors object.");
+  check(languagesSetting(leadLanguageOf(yellow.config), otherLanguagesOf(yellow.config), yellow.config.languages)?.colors?.["en-US"] === "#ffdd00", "Rewriting the languages setting dropped the chosen colors.");
+  const handColored = withPage(yellow, "p1", {
+    ...pageOf(yellow, "p1"),
+    textBoxes: pageOf(yellow, "p1").textBoxes.map((b) => ({ ...b, paragraphs: b.paragraphs.map((p) => ({ ...p, spans: p.spans.map((sp) => (sp.source?.lang === "en-US" ? { ...sp, color: "#ff0000" } : sp)) })) })),
+  });
+  const cleared = withoutLanguageHandColors(handColored, "en-US");
+  check(pageOf(cleared, "p1").textBoxes.every((b) => b.paragraphs.every((p) => p.spans.every((sp) => sp.source?.lang !== "en-US" || sp.color === undefined))), "A language's hand colors were not taken off.");
+  check(withoutLanguageHandColors(cleared, "en-US") === cleared, "Taking off hand colors that are not there changed the book.");
 }
 
 // ── Pages (step 5): the cover, one language's look, fonts, moving a language ─
@@ -1024,8 +1062,13 @@ const both = translated(added);
   check(blue.kind === "write", `Coloring the English was refused: ${blue.kind === "invalid" ? blue.reason : blue.kind}`);
   if (blue.kind === "write") {
     const spans = blue.project.design!.pages.p1!.textBoxes.flatMap((b) => b.paragraphs.flatMap((p) => p.spans)).filter((span) => span.source);
-    check(spans.filter((span) => span.source!.lang === "en-US").every((span) => span.color === "#1d3a8a"), "Not every English word turned blue.");
-    check(spans.filter((span) => span.source!.lang === "de-DE").every((span) => span.color !== "#1d3a8a"), "German words turned blue too.");
+    // Book-wide, the color is the language's own (pages drawn later take it too), read through its ink.
+    const cfg = blue.project.config;
+    const inks: LanguageInks = { lead: leadLanguageOf(cfg), others: otherLanguagesOf(cfg), colors: cfg.languages?.colors };
+    const box = blue.project.design!.pages.p1!.textBoxes[0]!;
+    check(cfg.languages?.colors?.["en-US"] === "#1d3a8a", "Coloring the English did not store its color.");
+    check(spans.filter((span) => span.source!.lang === "en-US").every((span) => spanInk(span, box, inks) === "#1d3a8a"), "Not every English word turned blue.");
+    check(spans.filter((span) => span.source!.lang === "de-DE").every((span) => spanInk(span, box, inks) !== "#1d3a8a"), "German words turned blue too.");
     clean(blue.project, "English colored");
   }
   const size = DESIGN_COMMANDS.find((cmd) => cmd.id === "setTextSize")!;

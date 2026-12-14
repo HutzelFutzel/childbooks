@@ -1,6 +1,6 @@
 import type { TextBox } from "../../../core/types";
 import type { BookLanguageId } from "../../../core/config/bookLanguages";
-import { spanInk } from "../../../core/book/languageTone";
+import { spanInk, type LanguageInks } from "../../../core/book/languageTone";
 import { fontStack } from "../../typography/fonts";
 
 /** A single word/space run, positioned in the box's local pixel space. */
@@ -54,8 +54,8 @@ export function layoutTextBox(
   box: TextBox,
   baseSize: number,
   inner: { x: number; y: number; w: number; h: number },
-  /** The book's lead language: another language's bound words take the softer tone (`spanInk`). */
-  lead?: BookLanguageId,
+  /** The book's languages and their colors: bound words take their language's color (`spanInk`). */
+  inks?: LanguageInks | BookLanguageId,
 ): PositionedWord[] {
   const c = ctx();
   const lines: { toks: Tok[]; height: number; lastOfParagraph: boolean }[] = [];
@@ -131,7 +131,7 @@ export function layoutTextBox(
           fontStyle: style,
           underline: !!span.underline,
           strike: !!span.strike,
-          fill: spanInk(span, box, lead),
+          fill: spanInk(span, box, inks),
           width,
           lineHeight: 0,
           space,
