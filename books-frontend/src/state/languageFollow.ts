@@ -141,7 +141,14 @@ function writeMissingOnNewPages(before: Project, after: Project): void {
       const live = useProjectsStore.getState().current();
       if (live?.id !== after.id) return;
       const wrote = await useBookLanguages.getState().writeLanguage(lang);
-      if (!wrote.ok) notify.info(`The ${languageName(lang)} pages aren't written yet: ${wrote.message} Use "Write again" in the Story tab.`);
+      if (!wrote.ok) {
+        const name = languageName(lang);
+        notify.info(
+          wrote.notWritten
+            ? `The ${name} pages aren't written yet. Try again with "Write it again" in the ${name} menu on the Story tab.`
+            : `The ${name} pages aren't written yet: ${wrote.message} Use "Write it again" in the Story tab.`,
+        );
+      }
     }
   });
 }

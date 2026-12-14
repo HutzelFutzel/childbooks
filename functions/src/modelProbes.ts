@@ -23,6 +23,7 @@ import { FieldPath, FieldValue, getFirestore } from "firebase-admin/firestore";
 import { ensureAdmin } from "./storage";
 import { serverConfig } from "./config";
 import { recordUsage, withUsage, type UsageEvent } from "./usage";
+import { withExactModels } from "./modelFallback";
 import { buildHoleMask } from "./imaging";
 import { getGenerationTuningConfig, getModelConfig } from "./appConfig";
 import type { ModelConfig } from "../../books-frontend/src/core/config/modelConfig";
@@ -109,8 +110,9 @@ function probeDeps(events: UsageEvent[]): ProbeDeps {
     },
     // The production request path: `meteredFetch` prepares the body for the model
     // and retries once after a learned refusal; the scope's stats say whether it had to.
+    // A gone model must fail its check, so no stand-in model answers for it here.
     scoped: async (params, fn) => {
-      const { value, events: scoped, stats } = await withUsage(fn, params);
+      const { value, events: scoped, stats } = await withExactModels(() => withUsage(fn, params));
       events.push(...scoped);
       return { value, failedAttempts: (stats.failed ?? []).map((f) => `${f.status ?? ""} ${f.error}`.trim()) };
     },

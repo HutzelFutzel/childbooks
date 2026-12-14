@@ -11,7 +11,7 @@
  */
 "use client";
 
-import { bookLanguagesOf } from "../core/book/bookLanguages";
+import { bookLanguagesOf, languageName } from "../core/book/bookLanguages";
 import { resolveAudienceProfile } from "../core/config/audience";
 import { dimensionDef } from "../core/config/audienceCatalog";
 import { storyTextHash } from "../core/story/revision";
@@ -408,7 +408,12 @@ async function runEffect(effect: CommandEffect, turn: AgentTurn, mark: StoryMark
         turn.changeId = result.changeId;
         turn.wrote = true;
       }
-      turn.beats.push(beat("done", undefined, { priority: "answer", text: result.message, ...(result.ok ? { receipt: result.message } : {}) }));
+      // The language's words could not be written (every call failed): say so plainly, and how to try again.
+      if (result.notWritten) {
+        turn.beats.push(beat("languageWriteFailed", { language: languageName(result.notWritten) }, { priority: "answer" }));
+      } else {
+        turn.beats.push(beat("done", undefined, { priority: "answer", text: result.message, ...(result.ok ? { receipt: result.message } : {}) }));
+      }
       turn.view = "story";
       return;
     }

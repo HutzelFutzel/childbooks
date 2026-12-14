@@ -19,7 +19,7 @@ import { languageLayoutOf, withLanguageMoved, type LanguagePlace } from "../core
 import { withPageWordsSmaller } from "../core/book/pageOverflow";
 import { fontGaps, withFontSwapped } from "../core/book/bookFonts";
 import { pageNumbersOf } from "../core/book/languageChecks";
-import { translateUnitsOf, flatLine } from "../core/pipeline/lineTranslate";
+import { languagesNotWritten, translateUnitsOf, flatLine } from "../core/pipeline/lineTranslate";
 import type { LanguageLayoutId, LanguageRhymeMode, Project } from "../core/types";
 import { bookBackTranslateRemote, bookTranslateRemote } from "../platform/aiClient";
 import { useBookHistory } from "./bookHistory";
@@ -29,9 +29,15 @@ import { quietWrites, useProjectsStore } from "./projectsStore";
 import { withCoverLanguages } from "../core/book/coverLanguages";
 import { fadesOnPaper, withLanguageColor, withoutLanguageHandColors } from "../core/book/languageColors";
 
+/**
+ * `notWritten`: a language whose words this action set out to write and could
+ * not (every call failed, nothing changed). The caller says so plainly and
+ * points to "Write it again" in the language's menu; the action itself (adding
+ * the language, its rhyme) may still have happened.
+ */
 export type LanguageActionResult =
-  | { ok: true; message: string; changeId: string | null }
-  | { ok: false; message: string };
+  | { ok: true; message: string; changeId: string | null; notWritten?: BookLanguageId }
+  | { ok: false; message: string; notWritten?: BookLanguageId };
 
 interface Says {
   /** What the line said in its language when this was made: kept until it changes. */
@@ -99,6 +105,12 @@ const REFUSED: Record<Extract<LanguageEdit, { ok: false }>["reason"], (name: str
   missing: (name) => `The book isn't in ${name}.`,
   lead: (name) => `${name} is the main language. Make another one the main language first.`,
   unwritten: (name) => `${name} isn't written on every page yet. Once it is, it can be the main language.`,
+};
+
+/** Nothing got written in `lang`: the plain words, with the way to try again (the studio shows its own copy, `guide.languages.writeFailed`). */
+const notWrittenIn = (lang: BookLanguageId): { ok: false; message: string; notWritten: BookLanguageId } => {
+  const name = languageName(lang);
+  return { ok: false, message: `writing ${name} didn't work this time. Try again with "Write it again" in the ${name} menu.`, notWritten: lang };
 };
 
 const toggle = (list: readonly BookLanguageId[] | undefined, lang: BookLanguageId, on: boolean) =>
@@ -187,7 +199,7 @@ export const useBookLanguages = create<BookLanguagesState>((set, get) => ({
     const fontNote = gap ? ` ${gap.family} has no letters for ${name}: the Story tab offers a similar font that does.` : "";
     return wrote.ok
       ? { ok: true, message: `Added ${name}. ${wrote.message}${fontNote}`, changeId: changed.changeId }
-      : { ok: true, message: `Added ${name}, but ${wrote.message}${fontNote}`, changeId: changed.changeId };
+      : { ok: true, message: `Added ${name}, but ${wrote.message}${fontNote}`, changeId: changed.changeId, ...(wrote.notWritten ? { notWritten: wrote.notWritten } : {}) };
   },
 
   removeLanguage: async (lang) => {
@@ -225,7 +237,9 @@ export const useBookLanguages = create<BookLanguagesState>((set, get) => ({
     // The whole language is written again the new way; hand fixes are kept unless the lead moved under them.
     const wrote = await get().writeLanguage(lang, { force: true, changeId: changed.changeId });
     const how = mode === "rhyme" ? `${name} rhymes now.` : `${name} stays close to the words now.`;
-    return wrote.ok ? { ok: true, message: how, changeId: changed.changeId } : { ok: false, message: `${how.replace(" now.", "")}, but ${wrote.message}` };
+    return wrote.ok
+      ? { ok: true, message: how, changeId: changed.changeId }
+      : { ok: false, message: `${how.replace(" now.", "")}, but ${wrote.message}`, ...(wrote.notWritten ? { notWritten: wrote.notWritten } : {}) };
   },
 
   writeLanguage: async (lang, options = {}) => {
@@ -238,6 +252,8 @@ export const useBookLanguages = create<BookLanguagesState>((set, get) => ({
     set((state) => ({ writing: { ...state.writing, [id]: toggle(state.writing[id], lang, true) } }));
     try {
       const result = await bookTranslateRemote(book, { targets: [lang], ...(options.force ? { force: true } : {}) });
+      // Every call failed and nothing was written (the server records the run as failed): say so, and how to try again.
+      if (result.outcome === "failed" || languagesNotWritten(result).includes(lang)) return notWrittenIn(lang);
       const before = live();
       if (!before || before.id !== id) return { ok: false, message: "the book changed before the words were ready." };
       // The language writes in where it shows: the pages once they exist, else the story (docs/MOTION.md).
@@ -258,7 +274,7 @@ export const useBookLanguages = create<BookLanguagesState>((set, get) => ({
       if (failed.length > 0) return { ok: false, message: `some pages couldn't be written in ${name}. Try again in a moment.` };
       return { ok: true, message: `${name} is written.`, changeId: options.changeId ?? null };
     } catch {
-      return { ok: false, message: `the ${name} couldn't be written just now. Try again in a moment.` };
+      return notWrittenIn(lang);
     } finally {
       set((state) => ({ writing: { ...state.writing, [id]: toggle(state.writing[id], lang, false) } }));
     }

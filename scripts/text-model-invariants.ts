@@ -49,6 +49,15 @@ import {
 import { ALL_IMAGE_ACTION_IDS, ALL_TEXT_ACTION_IDS } from "../books-frontend/src/core/ai/actions";
 import { openaiImageProvider, openaiTextProvider } from "../books-frontend/src/core/providers/openai";
 import { ProviderError } from "../books-frontend/src/core/errors";
+import {
+  fallbackTextSlot,
+  isModelGoneResponse,
+  requestModelOf,
+  textSlotsNaming,
+  withRequestModel,
+} from "../books-frontend/src/core/providers/modelGone";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 
 const failures: string[] = [];
 let cases = 0;
@@ -374,6 +383,79 @@ const hasTemperature = (model: string, params: TextCallParams) => "temperature" 
     text.generateText = saved.t;
     image.generateImage = saved.i;
   }
+}
+
+// --- A configured model the provider no longer serves: noticed, stood in for, never a model in code ----
+{
+  const googleGone = JSON.stringify({
+    error: {
+      code: 404,
+      message: "models/old-text-model is not found for API version v1beta, or is not supported for generateContent. Call ListModels to see the list of available models and their supported methods.",
+      status: "NOT_FOUND",
+    },
+  });
+  const openaiGone = JSON.stringify({
+    error: { message: "The model `old-text-model` does not exist or you do not have access to it.", type: "invalid_request_error", code: "model_not_found" },
+  });
+  check(isModelGoneResponse(404, googleGone), "Gemini's 404 NOT_FOUND for a model was not read as a gone model.");
+  check(isModelGoneResponse(404, openaiGone), "OpenAI's model_not_found was not read as a gone model.");
+  check(isModelGoneResponse(400, JSON.stringify({ error: { message: "The model old-text-model has been deprecated." } })), "A 400 saying the model was deprecated was not read as gone.");
+  check(isModelGoneResponse(410, ""), "A 410 with no body was not read as gone.");
+  check(
+    !isModelGoneResponse(400, JSON.stringify({ error: { message: "Unsupported parameter: 'reasoning_effort' is not supported with this model." } })),
+    "A refused setting was taken for a gone model (textParams.ts handles that).",
+  );
+  check(!isModelGoneResponse(429, JSON.stringify({ error: { message: "Resource has been exhausted (e.g. check quota).", status: "RESOURCE_EXHAUSTED" } })), "A throttle was taken for a gone model.");
+  check(!isModelGoneResponse(500, googleGone.replace("404", "500").replace("NOT_FOUND", "INTERNAL")), "A server error was taken for a gone model.");
+
+  // The request names the model: Gemini in the URL, OpenAI in the body; the stand-in replaces it there only.
+  const gUrl = "https://generativelanguage.googleapis.com/v1beta/models/old-text-model:streamGenerateContent?alt=sse";
+  const gBody = JSON.stringify({ contents: [] });
+  check(requestModelOf("google", gUrl, gBody) === "old-text-model", "The Gemini request's model was not read from its URL.");
+  const gMoved = withRequestModel("google", gUrl, gBody, "fast-text-model");
+  check(
+    gMoved?.url === "https://generativelanguage.googleapis.com/v1beta/models/fast-text-model:streamGenerateContent?alt=sse" && gMoved.body === gBody,
+    `The Gemini stand-in did not replace only the model in the URL: ${gMoved?.url}`,
+  );
+  const oBody = JSON.stringify({ model: "old-text-model", messages: [{ role: "user", content: "hi" }] });
+  check(requestModelOf("openai", CHAT, oBody) === "old-text-model", "The OpenAI request's model was not read from its body.");
+  const oMoved = withRequestModel("openai", CHAT, oBody, "fast-text-model");
+  check(
+    Boolean(oMoved) && oMoved!.url === CHAT && JSON.parse(oMoved!.body).model === "fast-text-model" && JSON.parse(oMoved!.body).messages.length === 1,
+    "The OpenAI stand-in did not replace only the body's model.",
+  );
+
+  // The stand-in is another slot the admin configured for the same provider: the nearest speed first.
+  const cfg = createDefaultModelConfig();
+  cfg.slots.text.google = { ultrafast: "lite-text-model", fast: "fast-text-model", slow: "old-text-model" };
+  const slowGone = fallbackTextSlot(cfg, "google", "old-text-model");
+  check(slowGone?.id === "fast-text-model" && slowGone.speed === "fast", `The slow slot's stand-in should be the fast slot: ${JSON.stringify(slowGone)}`);
+  check(textSlotsNaming(cfg, "google", "OLD-text-model").join() === "slow", "The slots naming the gone model were not found (case-insensitively).");
+  const skipFast = fallbackTextSlot(cfg, "google", "old-text-model", (id) => id === "fast-text-model");
+  check(skipFast?.id === "lite-text-model", "A stand-in already known to be gone was offered again.");
+  cfg.slots.text.google = { ultrafast: "lite-text-model", fast: "old-text-model", slow: "strong-text-model" };
+  check(fallbackTextSlot(cfg, "google", "old-text-model")?.id === "strong-text-model", "Between equally near slots, the stronger did not stand in.");
+  cfg.slots.text.google = { ultrafast: "old-text-model", fast: "old-text-model", slow: "old-text-model" };
+  check(fallbackTextSlot(cfg, "google", "old-text-model") === null, "A stand-in was invented when every slot names the gone model.");
+  cfg.slots.text.google = { ultrafast: "", fast: "", slow: "old-text-model" };
+  check(fallbackTextSlot(cfg, "google", "old-text-model") === null, "An empty slot was offered as a stand-in.");
+  // Never across providers: the request is shaped (and keyed) for its own provider's API.
+  cfg.slots.text.openai = { ultrafast: "o-lite", fast: "o-fast", slow: "o-slow" };
+  check(fallbackTextSlot(cfg, "google", "old-text-model") === null, "A stand-in came from another provider.");
+
+  // Wiring: every backend provider call goes through meteredFetch, which stands in and alerts;
+  // a model check must see a gone model fail, so it runs on the exact model.
+  // The bundle runs from a cache folder: find the repo from the working directory.
+  let root = process.cwd();
+  while (!existsSync(join(root, "functions/src/usage.ts")) && dirname(root) !== root) root = dirname(root);
+  const source = (file: string) => readFileSync(join(root, file), "utf8");
+  const usage = source("functions/src/usage.ts");
+  const fallback = source("functions/src/modelFallback.ts");
+  const probes = source("functions/src/modelProbes.ts");
+  check(/isModelGoneResponse\(/.test(usage) && /noteModelGone\(/.test(usage) && /withRequestModel\(/.test(usage), "meteredFetch no longer notices a gone model and stands in for it.");
+  check(/modelFallbackAllowed\(\)/.test(usage) && /withExactModels\(/.test(probes), "Model checks could pass on a stand-in model.");
+  check(/raiseAlert\(/.test(fallback) && /Models & rates/.test(fallback), "A gone model no longer raises an admin alert that says where to fix it.");
+  check(!/fallbackId\(|FALLBACK_MODELS|DEFAULT_TEXT_SLOTS/.test(fallback), "The stand-in must be a model the admin configured, not one written in code.");
 }
 
 if (failures.length) {

@@ -78,7 +78,17 @@ import { asPremise, generateStoryPremises, pickPremise, PREMISE_CARDS, PREMISES_
 import { isShortBook, lightPolishParams } from "../../books-frontend/src/core/pipeline/storyPace";
 import { thoughtNeedsTranslation, translateThought } from "../../books-frontend/src/core/pipeline/storyThought";
 import { translateStory } from "../../books-frontend/src/core/pipeline/storyTranslate";
-import { askChangeScope, backTranslateLines, reviseLanguageLines, translateBookLines, translateUnitsOf, type StepRunner, type TranslateModel } from "../../books-frontend/src/core/pipeline/lineTranslate";
+import {
+  askChangeScope,
+  backTranslateLines,
+  languagesNotWritten,
+  reviseLanguageLines,
+  translateBookLines,
+  translateUnitsOf,
+  translationFailed,
+  type StepRunner,
+  type TranslateModel,
+} from "../../books-frontend/src/core/pipeline/lineTranslate";
 import { bookLanguagesOf, hasBookLanguage, otherLanguagesOf } from "../../books-frontend/src/core/book/bookLanguages";
 import { stepBase } from "../../books-frontend/src/core/billing/usageBilling";
 import { checkStoryFit } from "../../books-frontend/src/core/pipeline/storyFit";
@@ -1013,6 +1023,9 @@ export function registerAiRoutes(app: Express): void {
           }),
         model.params,
       );
+      // Every call failed and no language got written: the run failed, and says so
+      // (in its record, with the failed calls, and to the studio, which offers "Write it again").
+      const failed = translationFailed(value);
       await meterAndSettle({
         uid: req.uid!,
         action: "bookTranslate",
@@ -1024,8 +1037,15 @@ export function registerAiRoutes(app: Express): void {
         source: "sync",
         startedAt,
         models: { text: model },
+        ...(failed
+          ? {
+              outcome: "failed" as const,
+              errorCode: "nothing_written",
+              errorMessage: `Nothing was written in ${languagesNotWritten(value).join(", ")}: ${stats.failures} of ${stats.calls} provider call(s) failed.`,
+            }
+          : {}),
       });
-      res.json(value);
+      res.json(failed ? { ...value, outcome: "failed" } : value);
     } catch (err) {
       sendError(res, err);
     }

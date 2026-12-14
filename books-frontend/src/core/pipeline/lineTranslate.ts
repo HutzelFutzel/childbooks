@@ -96,6 +96,24 @@ export interface BookTranslation {
   /** The style read of own words, to store in `config.languages.style`. */
   style?: StoryStyleNote;
   checks: LanguageCheck[];
+  /**
+   * Set by the server when the run wrote no language at all because its calls
+   * failed (see {@link translationFailed}); the run is recorded as failed.
+   */
+  outcome?: "failed";
+}
+
+/**
+ * The languages this run was asked to write and wrote nothing in, because the
+ * calls for them failed (not because everything was already up to date).
+ */
+export function languagesNotWritten(result: Pick<BookTranslation, "checks">): BookLanguageId[] {
+  return result.checks.filter((check) => check.written === 0 && check.failed.length > 0).map((check) => check.lang);
+}
+
+/** No language got written and calls failed: the run failed, whatever it returned. */
+export function translationFailed(result: Pick<BookTranslation, "checks" | "writes">): boolean {
+  return result.writes.length === 0 && result.checks.length > 0 && languagesNotWritten(result).length === result.checks.length;
 }
 
 export interface TranslateBookInput {

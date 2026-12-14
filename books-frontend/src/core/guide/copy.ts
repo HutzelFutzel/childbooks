@@ -113,6 +113,7 @@ export const GUIDE_LINE_KEYS = [
   "languageRevising",
   "languageRevised",
   "languageReviseFailed",
+  "languageWriteFailed",
   "languagesFollowed",
   "languagesExplained",
   "revisionReady",
@@ -373,6 +374,8 @@ export const DEFAULT_GUIDE_COPY: Record<GuideCopyKey, string> = {
   languageRevising: "I'm changing the {language} only. The other languages stay as they are.",
   languageRevised: "Done. I changed the {language} on {what}; the other languages are as they were.",
   languageReviseFailed: "I couldn't change the {language}, and the book is untouched. Try asking a different way.",
+  languageWriteFailed:
+    "Writing the {language} didn't work this time, so its words aren't in the book yet. You can try again: choose “Write it again” in the {language} menu on the Story tab.",
   languagesFollowed: "I updated the other languages to match.",
   languagesExplained:
     "Your book is in {language} and {what} now. {language} leads: what you change there carries over to the others. On the pages, the softer words are the other languages.",
@@ -592,6 +595,8 @@ export const GUIDE_COPY_HELP: Partial<Record<GuideCopyKey, string>> = {
     "Said when the parent asked to rework one of the book's other languages ('make the German funnier'). {language} is its name. Only that language changes, straight away (no keep-or-drop).",
   languageRevised: "Said when one other language was reworked. {language} is its name, {what} the pages that changed ('pages 3 and 5').",
   languageReviseFailed: "Said when reworking one other language failed. Nothing changed.",
+  languageWriteFailed:
+    "Said when writing one of the book's languages (after adding it, or switching its rhyme) did not work: every attempt failed and no words were written. {language} is its name. The language itself stays in the book; say plainly that it can be tried again with “Write it again” in that language's menu.",
   languagesExplained:
     "Said once ever, the first time the parent adds a second language to any book. {language} is the main language, {what} the others. Three short sentences: which leads, that changes flow from it, that the softer words are the other languages.",
   languagesFollowed:
