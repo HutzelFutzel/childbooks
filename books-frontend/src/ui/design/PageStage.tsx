@@ -2071,6 +2071,7 @@ export function PageStage({
           italic={spanAll((s) => Boolean(s.italic))}
           underline={spanAll((s) => Boolean(s.underline))}
           color={selectedTextBox.color}
+          languageBox={selectedTextBox}
           onToggle={toggleBoxStyle}
           onColor={setBoxColor}
           chrome={boxChrome}
@@ -2444,6 +2445,7 @@ function InlineTextEditor({
           italic={marks.italic}
           underline={marks.underline}
           color={box.color}
+          languageBox={box}
           onToggle={(key) => {
             applyInlineCommand(key);
             ref.current?.focus();

@@ -13,7 +13,7 @@
  */
 import { useMemo } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { BookText, Check, ChevronDown, Columns2, LayoutList, Rows3, Type } from "lucide-react";
+import { AlertTriangle, BookText, Check, ChevronDown, Columns2, Info, LayoutList, Rows3, Type } from "lucide-react";
 import { useLocale } from "next-intl";
 import { bookLanguagesOf, isMultiLanguage } from "../../../../core/book/bookLanguages";
 import { fontGaps } from "../../../../core/book/bookFonts";
@@ -39,6 +39,7 @@ import { useStudio } from "../../../studio/StudioContext";
 import { useGuideT } from "../../intl";
 import { exitFast, moveBase } from "../../motion";
 import { LanguageSheet } from "../StoryLanguageMenu";
+import { ChipShell } from "./LanguageChips";
 
 const ICONS: Record<LanguageLayoutId, typeof Rows3> = {
   paragraphs: LayoutList,
@@ -60,6 +61,22 @@ function useFacts(project: Project): LayoutFacts {
   return useMemo(() => layoutFactsOf(project, resolveAudienceProfile(project.config.ageRangeId).maxMonths), [project]);
 }
 
+/**
+ * One thing the pages need, laid out like the language checks above it: a 16px icon
+ * column, then the words and their buttons on a row as tall as the buttons.
+ */
+const ROW = "flex items-start gap-2 text-xs";
+const ROW_BODY = "flex min-h-8 min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1";
+
+function RowIcon({ tone }: { tone: "warn" | "info" }) {
+  const Icon = tone === "warn" ? AlertTriangle : Info;
+  return (
+    <span aria-hidden className="grid h-8 w-4 shrink-0 place-items-center">
+      <Icon className={cn("size-3.5", tone === "warn" ? "text-danger-600" : "text-ink-400")} />
+    </span>
+  );
+}
+
 /** The layout picker: the four arrangements, each with what it is for, and why one cannot hold this book. */
 export function LanguageLayoutPicker({ project }: { project: Project }) {
   const t = useGuideT("languages");
@@ -71,18 +88,14 @@ export function LanguageLayoutPicker({ project }: { project: Project }) {
   const Icon = ICONS[current];
 
   const trigger = (open: boolean) => (
-    <span
-      className={cn(
-        "inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium text-ink-700 ring-1 ring-ink-200 transition pointer-coarse:h-11",
-        "group-hover:bg-ink-50 group-hover:ring-ink-300 group-focus-visible:ring-2 group-focus-visible:ring-ink-400",
-        open && "bg-ink-50 ring-ink-300",
-      )}
-    >
+    <ChipShell open={open}>
       <Icon className="size-3.5" aria-hidden />
-      <span className="sr-only sm:not-sr-only">{t("layout")}: </span>
-      {t(`layouts.${current}`)}
-      <ChevronDown className="size-3 text-ink-400" aria-hidden />
-    </span>
+      <span>
+        <span className="sr-only sm:not-sr-only">{t("layout")}: </span>
+        {t(`layouts.${current}`)}
+      </span>
+      <ChevronDown className={cn("size-3 text-ink-400 transition-transform", open && "rotate-180")} aria-hidden />
+    </ChipShell>
   );
 
   const body = (close: () => void) => (
@@ -189,14 +202,17 @@ export function LanguagePages({ project }: { project: Project }) {
   const list = (numbers: number[]) => new Intl.ListFormat(locale, { type: "conjunction" }).format(numbers.map(String));
 
   return (
-    <ul className="space-y-1.5" aria-live="polite" aria-label={t("pagesTitle")}>
+    <ul className="space-y-1.5 empty:hidden" aria-live="polite" aria-label={t("pagesTitle")}>
       <AnimatePresence initial={false}>
         {better && (
-          <motion.li key="better" layout initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0, transition: moveBase }} exit={{ opacity: 0, transition: exitFast }} className="flex flex-wrap items-center gap-2 text-xs text-ink-600">
-            <span>{t("fitsBetter", { layout: t(`layouts.${better}`) })}</span>
-            <Button size="xs" variant="secondary" onClick={() => void actions.setLayout(better).then((result) => report(result, project.id))}>
-              {t("useIt")}
-            </Button>
+          <motion.li key="better" layout initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0, transition: moveBase }} exit={{ opacity: 0, transition: exitFast }} className={ROW}>
+            <RowIcon tone="info" />
+            <span className={ROW_BODY}>
+              <span className="text-ink-600">{t("fitsBetter", { layout: t(`layouts.${better}`) })}</span>
+              <Button size="xs" variant="secondary" onClick={() => void actions.setLayout(better).then((result) => report(result, project.id))}>
+                {t("useIt")}
+              </Button>
+            </span>
           </motion.li>
         )}
         {gaps.map((gap) => (
@@ -206,14 +222,17 @@ export function LanguagePages({ project }: { project: Project }) {
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0, transition: moveBase }}
             exit={{ opacity: 0, transition: exitFast }}
-            className="flex flex-wrap items-center gap-2 rounded-xl bg-danger-50 px-3 py-2 text-xs text-danger-700"
+            className={ROW}
           >
-            <span className="font-medium">
-              {t("fontGap", { font: gap.family, languages: new Intl.ListFormat(locale, { type: "conjunction" }).format(gap.langs.map((lang) => getBookLanguage(lang).endonym)) })}
+            <RowIcon tone="warn" />
+            <span className={ROW_BODY}>
+              <span className="font-medium text-danger-700">
+                {t("fontGap", { font: gap.family, languages: new Intl.ListFormat(locale, { type: "conjunction" }).format(gap.langs.map((lang) => getBookLanguage(lang).endonym)) })}
+              </span>
+              <Button size="xs" variant="secondary" onClick={() => void actions.switchFont(gap.family, gap.nearest).then((result) => report(result, project.id))}>
+                {t("switchTo", { font: gap.nearest })}
+              </Button>
             </span>
-            <Button size="xs" variant="secondary" onClick={() => void actions.switchFont(gap.family, gap.nearest).then((result) => report(result, project.id))}>
-              {t("switchTo", { font: gap.nearest })}
-            </Button>
           </motion.li>
         ))}
         {overflow.map((page) => (
@@ -223,30 +242,36 @@ export function LanguagePages({ project }: { project: Project }) {
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0, transition: moveBase }}
             exit={{ opacity: 0, transition: exitFast }}
-            className="flex flex-wrap items-center gap-2 rounded-xl bg-danger-50 px-3 py-2 text-xs text-danger-700"
+            className={ROW}
           >
-            <span className="font-medium" title={t("tooFullHint")}>
-              {t("tooFull", { page: page.number })}
+            <RowIcon tone="warn" />
+            <span className={ROW_BODY}>
+              <span className="font-medium text-danger-700" title={t("tooFullHint")}>
+                {t("tooFull", { page: page.number })}
+              </span>
+              {page.fixes.map((fix) =>
+                fix.kind === "smaller" ? (
+                  <Button key="smaller" size="xs" variant="secondary" onClick={() => void actions.smallerWords(page.pageId, fix.toPct).then((result) => report(result, project.id))}>
+                    {t("smaller")}
+                  </Button>
+                ) : (
+                  <Button key={fix.layout} size="xs" variant="secondary" onClick={() => void actions.setLayout(fix.layout).then((result) => report(result, project.id))}>
+                    {t("tryLayout", { layout: t(`layouts.${fix.layout}`) })}
+                  </Button>
+                ),
+              )}
             </span>
-            {page.fixes.map((fix) =>
-              fix.kind === "smaller" ? (
-                <Button key="smaller" size="xs" variant="secondary" onClick={() => void actions.smallerWords(page.pageId, fix.toPct).then((result) => report(result, project.id))}>
-                  {t("smaller")}
-                </Button>
-              ) : (
-                <Button key={fix.layout} size="xs" variant="secondary" onClick={() => void actions.setLayout(fix.layout).then((result) => report(result, project.id))}>
-                  {t("tryLayout", { layout: t(`layouts.${fix.layout}`) })}
-                </Button>
-              ),
-            )}
           </motion.li>
         ))}
         {arranged.numbers.length > 0 && (
-          <motion.li key="arranged" layout initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0, transition: moveBase }} exit={{ opacity: 0, transition: exitFast }} className="flex flex-wrap items-center gap-2 text-xs text-ink-500">
-            <span>{t("arranged", { count: arranged.numbers.length, list: list(arranged.numbers) })}</span>
-            <Button size="xs" variant="ghost" onClick={() => void actions.layOutAgain(arranged.ids).then((result) => report(result, project.id))}>
-              {t("layOutAgain")}
-            </Button>
+          <motion.li key="arranged" layout initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0, transition: moveBase }} exit={{ opacity: 0, transition: exitFast }} className={ROW}>
+            <RowIcon tone="info" />
+            <span className={ROW_BODY}>
+              <span className="text-ink-500">{t("arranged", { count: arranged.numbers.length, list: list(arranged.numbers) })}</span>
+              <Button size="xs" variant="ghost" onClick={() => void actions.layOutAgain(arranged.ids).then((result) => report(result, project.id))}>
+                {t("layOutAgain")}
+              </Button>
+            </span>
           </motion.li>
         )}
       </AnimatePresence>

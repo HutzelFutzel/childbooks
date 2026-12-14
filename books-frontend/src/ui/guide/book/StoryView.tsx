@@ -34,6 +34,7 @@ import { LanguageChips } from "./languages/LanguageChips";
 import { LanguageChecks, LanguageFilter, LanguageLines } from "./languages/LanguageLines";
 import { LanguageLayoutPicker, LanguagePages } from "./languages/LanguagePages";
 import { useLanguageView } from "../../../state/languageView";
+import { barDivider } from "../../layout/chrome";
 
 /** Revisions the guide already announced as ready, so a tab switch does not say it twice. */
 const announced = new Set<string>();
@@ -130,6 +131,7 @@ export function StoryView({ project, locked, drawOffered = false }: { project: P
   // language alone is shown, or the story is being written or reviewed (that happens in the main language).
   const several = isMultiLanguage(project.config);
   const show = useLanguageView((s) => s.show[project.id] ?? "all");
+  const languageRow = Boolean(storyText.trim()) || several;
   const linesView =
     several && show !== leadLanguageOf(project.config) && !writing && !reviewReady && !revisionBusy && storyText.trim().length > 0;
 
@@ -147,22 +149,30 @@ export function StoryView({ project, locked, drawOffered = false }: { project: P
         }}
         className="mx-auto flex h-full min-h-0 w-full max-w-6xl flex-col overflow-hidden rounded-3xl bg-paper-50 shadow-lifted ring-1 ring-ink-900/5"
       >
-        <TitleFields project={project} locked={locked} busy={writing} />
-        {(storyText.trim() || several) && (
-          <div className="space-y-2.5 border-b border-ink-900/[0.06] px-5 pb-3 sm:px-8">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <LanguageChips project={project} />
-                {several && project.design && <LanguageLayoutPicker project={project} />}
-              </div>
-              {several && <LanguageFilter project={project} />}
+        <TitleFields project={project} locked={locked} busy={writing} divider={!languageRow} />
+        {languageRow && (
+          <div className="flex flex-col gap-2 border-b border-ink-100 px-5 pt-3 pb-3 sm:px-8">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <LanguageChips project={project} />
+              {several && (
+                <div className="ml-auto flex items-center gap-2">
+                  {project.design && <LanguageLayoutPicker project={project} />}
+                  {project.design && <span aria-hidden className={barDivider} />}
+                  <LanguageFilter project={project} />
+                </div>
+              )}
             </div>
-            {several && <LanguageChecks project={project} />}
-            {several && project.design && <LanguagePages project={project} />}
+            {several && (
+              // Gaps, not margins: a list with nothing to say takes no room.
+              <div className="hidden flex-col gap-1.5 has-[>:not(:empty)]:flex">
+                <LanguageChecks project={project} />
+                {project.design && <LanguagePages project={project} />}
+              </div>
+            )}
           </div>
         )}
         {linesView ? (
-          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-6 sm:px-8">
+          <div className="min-h-0 flex-1 overflow-y-auto">
             <LanguageLines project={project} readOnly={false} />
           </div>
         ) : locked ? (

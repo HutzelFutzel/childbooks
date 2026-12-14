@@ -66,6 +66,7 @@ import {
 } from "../design/designInit";
 import { getPreset } from "../design/presets";
 import { applyMeasuredInk } from "../design/autoInk";
+import { bookInkOf, inkKey } from "../../core/book/bookInk";
 import {
   applyLastCustomText,
   customTextScope,
@@ -852,6 +853,16 @@ export function StudioProvider({
 
   // Each new picture re-inks the story text laid over it, from the contrast
   // measured when it was rendered — unless the reader chose the color.
+  // The book settles on one ink for all of them (`core/book/bookInk.ts`), so the pages and every
+  // language's tone match from page to page; a page drawn later can change it, and then all re-ink.
+  const bookInk = useMemo(() => {
+    const readings = pages.flatMap((p) => {
+      const art = p.isCover ? undefined : project.illustrations?.[p.id];
+      const ink = art ? getCursor(art).content.textInk : undefined;
+      return ink ? Object.values(ink) : [];
+    });
+    return bookInkOf(readings);
+  }, [pages, project.illustrations]);
   useEffect(() => {
     if (!design) return;
     const pending = pages.filter((p) => {
@@ -859,7 +870,7 @@ export function StudioProvider({
       const art = project.illustrations?.[p.id];
       if (!stored || !art || p.isCover) return false;
       const content = getCursor(art).content;
-      return Boolean(content.textInk) && content.blobId !== stored.inkFor;
+      return Boolean(content.textInk && content.blobId) && inkKey(content.blobId!, bookInk) !== stored.inkFor;
     });
     if (pending.length === 0) return;
     void useProjectsStore.getState().patchCurrent((live) => {
@@ -871,7 +882,7 @@ export function StudioProvider({
         const tree = live.illustrations?.[page.id];
         if (!stored || !tree) continue;
         const slotPresets = Object.fromEntries(page.plan.slots.map((s) => [s.id, s.presetId]));
-        const next = applyMeasuredInk(stored, getCursor(tree).content, slotPresets);
+        const next = applyMeasuredInk(stored, getCursor(tree).content, slotPresets, bookInk);
         if (next !== stored) {
           nextPages[page.id] = next;
           changed = true;
@@ -879,7 +890,7 @@ export function StudioProvider({
       }
       return changed ? { ...live, design: { ...live.design, pages: nextPages } } : live;
     });
-  }, [design, pages, project.id, project.illustrations]);
+  }, [design, pages, project.id, project.illustrations, bookInk]);
 
   // Guarded checkout: a blocked request explains what's still missing instead
   // of opening.

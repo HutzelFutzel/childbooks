@@ -200,6 +200,13 @@ export interface InkChoice {
    * shadow (≥ 3:1 but under the target), or a translucent plate (< 3:1).
    */
   treatment: InkTreatment;
+  /**
+   * The same reading for the book's two neutral inks (dark and white), so the
+   * whole book can settle on one ink (`core/book/bookInk.ts`). Older readings
+   * do not have them.
+   */
+  darkContrast?: number;
+  lightContrast?: number;
 }
 
 function percentileContrast(lum: Float32Array, inkLum: number): number {
@@ -281,10 +288,13 @@ export function chooseInk(
   const pick =
     tinted.length > 0 ? highest(tinted) : neutral.length > 0 ? highest(neutral) : highest(scored);
   const contrast = Math.round(pick.contrast * 100) / 100;
+  const round = (v: number) => Math.round(v * 100) / 100;
   return {
     color: pick.color,
     tone: pick.tone,
     contrast,
+    darkContrast: round(scored[2]!.contrast),
+    lightContrast: round(scored[3]!.contrast),
     treatment: contrast >= target ? "none" : contrast >= LARGE_CONTRAST ? "shadow" : "scrim",
   };
 }

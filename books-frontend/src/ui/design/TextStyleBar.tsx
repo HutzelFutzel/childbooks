@@ -48,6 +48,7 @@ import {
 import { getBookLanguage } from "../../core/config/bookLanguages";
 import { cn } from "../lib/cn";
 import { ColorField } from "./ColorPicker";
+import { LanguageInkFields, useBoxLanguages } from "./LanguageInkFields";
 import { ShadowFlyout } from "./ShadowFlyout";
 import { effectiveFontSizePct } from "./textFit";
 import type { FloatingBarPlacement } from "./floatingBarPlacement";
@@ -98,6 +99,7 @@ export function TextStyleBar({
   onToggle,
   onColor,
   chrome,
+  languageBox,
 }: {
   placement: FloatingBarPlacement;
   bold: boolean;
@@ -107,7 +109,10 @@ export function TextStyleBar({
   onToggle: (key: TextStyleKey) => void;
   onColor: (c: string) => void;
   chrome?: TextBoxToolbarChrome;
+  /** The box being styled: when it holds several of the book's languages, each gets its own color. */
+  languageBox?: Pick<TextBox, "paragraphs" | "color" | "fill">;
 }) {
+  const perLanguage = useBoxLanguages(languageBox).length > 1;
   return (
     <FloatingBarPortal
       placement={placement}
@@ -150,14 +155,18 @@ export function TextStyleBar({
 
         <span className="mx-0.5 h-5 w-px shrink-0 bg-ink-200" />
 
-        <ColorField
-          value={color ?? "#1f2937"}
-          onChange={onColor}
-          allowAlpha
-          compact
-          look="glyph"
-          label="Text"
-        />
+        {perLanguage && languageBox ? (
+          <LanguageInkFields box={languageBox} />
+        ) : (
+          <ColorField
+            value={color ?? "#1f2937"}
+            onChange={onColor}
+            allowAlpha
+            compact
+            look="glyph"
+            label="Text"
+          />
+        )}
 
         {chrome && (
           <>

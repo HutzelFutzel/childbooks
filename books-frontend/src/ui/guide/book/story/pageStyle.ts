@@ -10,6 +10,13 @@ import type { ChangeKind } from "./reviewModel";
 export const PAGE_TEXT =
   "block w-full whitespace-pre-wrap break-words font-serif text-[17px] leading-[1.85] text-ink-900 sm:text-[18px]";
 
+/**
+ * A book's other languages under the main one (`languages/LanguageLines.tsx`): a step
+ * smaller and softer at every width. Merged over `PAGE_TEXT`, so it repeats the leading
+ * (a font size set after it would drop it) and the `sm:` size.
+ */
+export const PAGE_TEXT_SOFT = "text-base leading-[1.85] text-ink-500 sm:text-base";
+
 export const pageFont: CSSProperties = { fontFamily: fontStack("Lora"), hyphens: "auto" };
 
 /** The page column: a comfortable reading measure. */

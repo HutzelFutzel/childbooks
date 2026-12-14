@@ -23,7 +23,18 @@ import { mergeBooks } from "../books-frontend/src/core/guide/merge";
 import { withBookTranslation } from "../books-frontend/src/core/book/languageEdits";
 import { withSpreads } from "../books-frontend/src/core/book/pageEdits";
 import { readStyleCard, refrainsOf, soundWordsOf, styleSignature } from "../books-frontend/src/core/book/styleCard";
-import { backTranslateLines, mentions, translateBookLines, type TranslateModel } from "../books-frontend/src/core/pipeline/lineTranslate";
+import {
+  backTranslateLines,
+  languagesNotWritten,
+  mentions,
+  translateBookLines,
+  translationFailed,
+  type TranslateModel,
+} from "../books-frontend/src/core/pipeline/lineTranslate";
+import { ProviderError } from "../books-frontend/src/core/errors";
+import { DEFAULT_GUIDE_COPY } from "../books-frontend/src/core/guide/copy";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { googleTextProvider } from "../books-frontend/src/core/providers/google";
 import { splitBillableUsage } from "../books-frontend/src/core/billing/usageBilling";
 import { costByLanguage } from "../books-frontend/src/core/analytics/storyPipeline";
@@ -441,10 +452,15 @@ const both = translated(added);
   const calls: { name: string; system: string; user: string }[] = [];
   let lineAnswer: (key: string, text: string, user: string) => string | null = (_k, text) => EN[text] ?? `[x] ${text}`;
   let verseChanges: { before: string; after: string; reason: string }[] = [];
+  // The translator's model is gone (a 404 on every call): nothing can be written.
+  let translatorDown = false;
   provider.generateStructured = async (_creds, req) => {
     const system = req.messages.find((m) => m.role === "system")?.content ?? "";
     const user = req.messages.find((m) => m.role === "user")?.content ?? "";
     calls.push({ name: req.schemaName ?? "", system, user });
+    if (translatorDown && (req.schemaName === "book_translate" || req.schemaName === "book_names")) {
+      throw new ProviderError("model not found", { kind: "not_found", provider: "google", status: 404 });
+    }
     if (req.schemaName === "book_translate" || req.schemaName === "book_back_translate") {
       const rows = [...user.matchAll(/^(L\d+): (.*)$/gmu)].map((m) => ({ key: m[1]!, text: m[2]! }));
       return {
@@ -485,11 +501,21 @@ const both = translated(added);
     const p1 = spreadOf(done, "p1").lines!;
     check(p1[0]!.text["en-US"] === EN[p1[0]!.text["de-DE"]!] && isLineCurrent(p1[0]!, "en-US", "de-DE"), "A translated line is wrong or not current.");
     check(result.checks.length === 1 && result.checks[0]!.failed.length === 0, "The language's check is missing or names a failure.");
+    check(!translationFailed(result) && languagesNotWritten(result).length === 0, "A run that wrote its language reads as failed.");
+
+    // Every call fails: no language written, and the run says it failed (the server records it so,
+    // and the studio says plainly that writing the language did not work, with "Write it again").
+    translatorDown = true;
+    const down = await translate(added);
+    translatorDown = false;
+    check(down.writes.length === 0 && down.checks[0]!.written === 0 && down.checks[0]!.failed.length > 0, "A run whose every call failed did not name its failed pages.");
+    check(translationFailed(down) && languagesNotWritten(down).join() === "en-US", "A run that wrote nothing because its calls failed does not read as failed.");
 
     // Nothing out of date: no call at all.
     calls.length = 0;
     const again = await translate(done);
     check(again.writes.length === 0 && calls.filter((c) => c.name === "book_translate").length === 0, "An up-to-date book was translated again.");
+    check(!translationFailed(again), "An up-to-date book (nothing to write) reads as a failed run.");
 
     // The lead changes on one line: only that line is written; the page's other lines are given as kept.
     const lead0 = spreadOf(done, "p1").lines![0]!;
@@ -1133,6 +1159,30 @@ const both = translated(added);
   check(shownText(pageOf(opened, "q2"), { lineId: q2[0]!.id, lang: "en-US" }) === "The moon was round.", "The English is not shown on the new page.");
   // A one-language plan is left alone.
   check(withSpreadsLined(book().config, spreads) === spreads, "A one-language plan got lines.");
+}
+
+// ── A translation run that wrote nothing is a failed run, and the parent is told ──
+{
+  let root = process.cwd();
+  while (!existsSync(join(root, "functions/src/ai.ts")) && dirname(root) !== root) root = dirname(root);
+  const source = (file: string) => readFileSync(join(root, file), "utf8");
+  const route = source("functions/src/ai.ts");
+  const at = route.indexOf('app.post("/ai/book-translate"');
+  const body = route.slice(at, route.indexOf("app.post(", at + 10));
+  check(/translationFailed\(value\)/.test(body) && /outcome: "failed"/.test(body), "The book-translate route no longer records a run that wrote nothing as failed.");
+  const actions = source("books-frontend/src/state/bookLanguageActions.ts");
+  check(/languagesNotWritten\(result\)/.test(actions) && /notWritten: lang/.test(actions), "writeLanguage no longer reports a language it could not write.");
+  const chips = source("books-frontend/src/ui/guide/book/languages/LanguageChips.tsx");
+  check(/t\("writeFailed"/.test(chips), "The language chips no longer say plainly that writing a language did not work.");
+  for (const locale of ["en", "de"]) {
+    const messages = JSON.parse(source(`books-frontend/messages/${locale}.json`)) as { guide?: { languages?: Record<string, string> } };
+    const line = messages.guide?.languages?.writeFailed ?? "";
+    const again = messages.guide?.languages?.writeAgain ?? "";
+    check(line.includes("{language}") && Boolean(again) && line.includes(again), `${locale}.json: guide.languages.writeFailed must name the language and point to "${again}".`);
+  }
+  check(/\{language\}/.test(DEFAULT_GUIDE_COPY.languageWriteFailed) && /Write it again/.test(DEFAULT_GUIDE_COPY.languageWriteFailed), "The guide's languageWriteFailed line must name the language and point to “Write it again”.");
+  const agent = source("books-frontend/src/state/guideAgent.ts");
+  check(/beat\("languageWriteFailed"/.test(agent), "The chat no longer says when a language could not be written.");
 }
 
 if (failures.length > 0) {

@@ -35,7 +35,7 @@ import { useGuideT } from "../../intl";
 import { exitFast, moveBase, workingBeat } from "../../motion";
 import { LanguageSheet } from "../StoryLanguageMenu";
 import { useLanguageView } from "../../../../state/languageView";
-import { InkDot, InkSwatches, useChipInks } from "./LanguageInk";
+import { InkDot, useChipInks } from "./LanguageInk";
 import { LanguagesPitch } from "./LanguagesPitch";
 
 /** Whether the book's main language rhymes: only then is "rhyme or stay close" a question. */
@@ -44,8 +44,15 @@ export function bookRhymes(project: Project): boolean {
   return readStyleCard(project.config, lines).card.rhymes;
 }
 
-/** Say how an action went: a refusal as a note, a removal with its Undo. */
-function report(result: LanguageActionResult, projectId: string, undoLabel?: string): void {
+/**
+ * Say how an action went: a refusal as a note, a removal with its Undo, and a
+ * language whose words could not be written with how to try again (`notWritten`).
+ */
+function report(result: LanguageActionResult, projectId: string, undoLabel?: string, notWritten?: (language: string) => string): void {
+  if (result.notWritten && notWritten) {
+    notify.info(notWritten(getBookLanguage(result.notWritten).endonym));
+    return;
+  }
   if (!result.ok) {
     notify.info(result.message);
     return;
@@ -56,7 +63,16 @@ function report(result: LanguageActionResult, projectId: string, undoLabel?: str
   }
 }
 
-export function LanguageChips({ project, withLead = false }: { project: Project; withLead?: boolean }) {
+export function LanguageChips({
+  project,
+  withLead = false,
+  tone = "plain",
+}: {
+  project: Project;
+  withLead?: boolean;
+  /** `card` on a white well in the chat (the story brief), `plain` on the story's paper. */
+  tone?: ChipTone;
+}) {
   const t = useGuideT("languages");
   const lead = leadLanguageOf(project.config);
   const others = otherLanguagesOf(project.config);
@@ -83,11 +99,12 @@ export function LanguageChips({ project, withLead = false }: { project: Project;
             {several ? (
               <LeadChip project={project} ink={chipInks.ink(lead)} />
             ) : (
-              <span
-                aria-label={t("mainStar", { language: getBookLanguage(lead).endonym })}
-                className="inline-flex h-7 items-center gap-1 rounded-full bg-ink-900 px-2.5 text-xs font-medium text-white pointer-coarse:h-11"
-              >
-                {getBookLanguage(lead).endonym}
+              // One language: a quiet chip with the star, not the dark one that stands out among several.
+              <span aria-label={t("mainStar", { language: getBookLanguage(lead).endonym })} className="inline-flex">
+                <ChipShell open={false} tone={tone} interactive={false}>
+                  <span>{getBookLanguage(lead).endonym}</span>
+                  <Star className="size-3 fill-current text-ink-400" aria-hidden />
+                </ChipShell>
               </span>
             )}
           </motion.span>
@@ -100,12 +117,12 @@ export function LanguageChips({ project, withLead = false }: { project: Project;
             animate={{ opacity: 1, y: 0, transition: moveBase }}
             exit={{ opacity: 0, transition: exitFast }}
           >
-            <OtherChip project={project} lang={lang} writing={writing?.includes(lang) ?? false} ink={chipInks.ink(lang)} />
+            <OtherChip project={project} lang={lang} writing={writing?.includes(lang) ?? false} ink={chipInks.ink(lang)} tone={tone} />
           </motion.span>
         ))}
         {canAdd && (
           <motion.span key="add" layout initial={{ opacity: 0 }} animate={{ opacity: 1, transition: moveBase }} exit={{ opacity: 0, transition: exitFast }}>
-            <AddChip project={project} label={several ? t("addShort") : t("add")} />
+            <AddChip project={project} label={several ? t("addShort") : t("add")} tone={tone} />
           </motion.span>
         )}
       </AnimatePresence>
@@ -113,13 +130,37 @@ export function LanguageChips({ project, withLead = false }: { project: Project;
   );
 }
 
-function ChipShell({ open, children, working }: { open: boolean; children: React.ReactNode; working?: boolean }) {
+export type ChipTone = "plain" | "card";
+
+/**
+ * The shell of every language chip and of the layout picker beside them: h-8 (44px on touch),
+ * text-xs. Put it inside a `group` trigger; it answers the trigger's hover, focus and open state.
+ */
+export function ChipShell({
+  open,
+  children,
+  working,
+  tone = "plain",
+  interactive = true,
+}: {
+  open: boolean;
+  children: React.ReactNode;
+  working?: boolean;
+  tone?: ChipTone;
+  /** False for a chip that only says something (the one language of a book). */
+  interactive?: boolean;
+}) {
   return (
     <span
       className={cn(
-        "inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-xs font-medium ring-1 transition pointer-coarse:h-11",
-        working ? "bg-magic-50 text-magic-700 ring-magic-200" : "text-ink-700 ring-ink-200 group-hover:bg-ink-50 group-hover:ring-ink-300",
-        "group-focus-visible:ring-2 group-focus-visible:ring-ink-400",
+        "inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium ring-1 transition pointer-coarse:h-11",
+        working
+          ? "bg-magic-50 text-magic-700 ring-magic-200"
+          : tone === "card"
+            ? "bg-white text-ink-700 shadow-2xs ring-ink-900/12"
+            : "text-ink-700 ring-ink-200",
+        interactive && !working && "group-hover:bg-ink-50 group-hover:ring-ink-300",
+        interactive && "group-focus-visible:ring-2 group-focus-visible:ring-ink-400",
         open && "bg-ink-50 ring-ink-300",
       )}
     >
@@ -132,60 +173,32 @@ function Menu({ trigger, children }: { trigger: (open: boolean) => React.ReactNo
   const narrow = useMediaQuery("(max-width: 639px)");
   if (narrow) return <LanguageSheet trigger={trigger}>{children}</LanguageSheet>;
   return (
-    <Popover align="start" panelClassName="w-[19rem] overflow-hidden p-0" trigger={trigger}>
+    <Popover align="start" panelClassName="w-[20rem] overflow-hidden p-0" trigger={trigger}>
       {children}
     </Popover>
   );
 }
 
-/** Change a language's color and say so; the change has its own Undo. */
-function pickColor(project: Project, lang: BookLanguageId, color: string | null): void {
-  void useBookLanguages.getState().setLanguageColor(lang, color).then((result) => {
-    if (!result.ok) notify.info(result.message);
-  });
-}
-
 function LeadChip({ project, ink }: { project: Project; ink: string }) {
   const t = useGuideT("languages");
-  const lead = leadLanguageOf(project.config);
-  const name = getBookLanguage(lead).endonym;
+  const name = getBookLanguage(leadLanguageOf(project.config)).endonym;
+  // The colors are chosen on the pages (the text toolbar), where the words are seen; the dot shows the main language's.
   return (
-    <Menu
-      trigger={(open) => (
-        <span aria-label={t("mainStar", { language: name })} className="group inline-flex">
-          <span
-            className={cn(
-              "inline-flex h-7 items-center gap-1.5 rounded-full bg-ink-900 px-2.5 text-xs font-medium text-white ring-ink-400 transition pointer-coarse:h-11",
-              "group-hover:bg-ink-800 group-focus-visible:ring-2",
-              open && "bg-ink-800",
-            )}
-          >
-            <InkDot color={ink} className="ring-1 ring-white/60 rounded-full" />
-            {name}
-            <Star className="size-3 fill-current" aria-hidden />
-          </span>
-        </span>
-      )}
+    <span
+      aria-label={t("mainStar", { language: name })}
+      className="inline-flex h-8 items-center gap-1.5 rounded-full bg-ink-900 pl-1.5 pr-2.5 text-xs font-medium text-white pointer-coarse:h-11"
     >
-      {(close) => (
-        <div className="p-1.5" role="menu" aria-label={t("menuFor", { language: name })}>
-          <p className="px-3 pt-2 text-xs text-ink-500">{t("mainHint")}</p>
-          <InkSwatches
-            project={project}
-            lang={lead}
-            name={name}
-            onPick={(color) => {
-              close();
-              pickColor(project, lead, color);
-            }}
-          />
-        </div>
-      )}
-    </Menu>
+      {/* On a white well, so a dark ink still shows on the dark chip. */}
+      <span className="grid size-4 shrink-0 place-items-center rounded-full bg-white">
+        <InkDot color={ink} className="size-2" />
+      </span>
+      {name}
+      <Star className="size-3 fill-current" aria-hidden />
+    </span>
   );
 }
 
-function OtherChip({ project, lang, writing, ink }: { project: Project; lang: BookLanguageId; writing: boolean; ink: string }) {
+function OtherChip({ project, lang, writing, ink, tone }: { project: Project; lang: BookLanguageId; writing: boolean; ink: string; tone: ChipTone }) {
   const t = useGuideT("languages");
   const locale = useLocale();
   const name = getBookLanguage(lang).endonym;
@@ -195,12 +208,12 @@ function OtherChip({ project, lang, writing, ink }: { project: Project; lang: Bo
   const rhymes = useMemo(() => bookRhymes(project), [project]);
   const mode: LanguageRhymeMode = project.config.languages?.rhyme?.[lang] ?? "rhyme";
 
-  const item = "flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm text-ink-700 hover:bg-ink-50 focus-visible:bg-ink-50 focus-visible:outline-2 focus-visible:outline-ink-400";
+  const item = "flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm text-ink-700 hover:bg-ink-50 focus-visible:bg-ink-50 focus-visible:outline-2 focus-visible:outline-ink-400 pointer-coarse:min-h-11";
   return (
     <Menu
       trigger={(open) => (
         <span aria-label={t("menuFor", { language: name })} className="group inline-flex">
-          <ChipShell open={open} working={writing}>
+          <ChipShell open={open} working={writing} tone={tone}>
             {writing ? (
               <>
                 <motion.span aria-hidden className="size-1.5 rounded-full bg-magic-500" animate={{ opacity: [0.4, 1, 0.4] }} transition={workingBeat} />
@@ -241,7 +254,9 @@ function OtherChip({ project, lang, writing, ink }: { project: Project; lang: Bo
               className={item}
               onClick={() => {
                 close();
-                void actions.setRhymeMode(lang, mode === "rhyme" ? "close" : "rhyme").then((result) => report(result, project.id));
+                void actions
+                  .setRhymeMode(lang, mode === "rhyme" ? "close" : "rhyme")
+                  .then((result) => report(result, project.id, undefined, (language) => t("writeFailed", { language })));
               }}
             >
               <RefreshCw className="size-4 text-ink-400" aria-hidden />
@@ -273,23 +288,13 @@ function OtherChip({ project, lang, writing, ink }: { project: Project; lang: Bo
             className={item}
             onClick={() => {
               close();
-              void actions.writeLanguage(lang).then((result) => report(result, project.id));
+              void actions.writeLanguage(lang).then((result) => report(result, project.id, undefined, (language) => t("writeFailed", { language })));
             }}
           >
             <RefreshCw className="size-4 text-ink-400" aria-hidden />
             {t("writeAgain")}
           </button>
-          <div className="my-1 h-px bg-ink-100" />
-          <InkSwatches
-            project={project}
-            lang={lang}
-            name={name}
-            onPick={(color) => {
-              close();
-              pickColor(project, lang, color);
-            }}
-          />
-          <div className="my-1 h-px bg-ink-100" />
+          <div className="mx-3 my-1 h-px bg-ink-100" />
           <button
             type="button"
             role="menuitem"
@@ -311,12 +316,12 @@ function OtherChip({ project, lang, writing, ink }: { project: Project; lang: Bo
   );
 }
 
-function AddChip({ project, label }: { project: Project; label: string }) {
+function AddChip({ project, label, tone }: { project: Project; label: string; tone: ChipTone }) {
   return (
     <Menu
       trigger={(open) => (
         <span aria-label={label} className="group inline-flex">
-          <ChipShell open={open}>
+          <ChipShell open={open} tone={tone}>
             <Plus className="size-3.5 text-ink-500" aria-hidden />
             <span>{label}</span>
           </ChipShell>
@@ -344,12 +349,15 @@ function AddPanel({ project, onDone }: { project: Project; onDone: () => void })
 
   const add = (lang: BookLanguageId, rhyme?: LanguageRhymeMode) => {
     onDone();
-    void useBookLanguages.getState().addLanguage(lang, rhyme ? { rhyme } : {}).then((result) => report(result, project.id));
+    void useBookLanguages
+      .getState()
+      .addLanguage(lang, rhyme ? { rhyme } : {})
+      .then((result) => report(result, project.id, undefined, (language) => t("writeFailed", { language })));
   };
 
   if (asking) {
     const name = getBookLanguage(asking).endonym;
-    const option = "flex w-full flex-col gap-0.5 rounded-2xl px-3 py-2.5 text-left ring-1 ring-ink-200 hover:bg-ink-50 hover:ring-ink-300 focus-visible:outline-2 focus-visible:outline-ink-400";
+    const option = "flex w-full flex-col gap-0.5 rounded-2xl px-3 py-2.5 text-left ring-1 ring-ink-200 hover:bg-ink-50 hover:ring-ink-300 focus-visible:outline-2 focus-visible:outline-ink-400 pointer-coarse:min-h-11";
     return (
       <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0, transition: moveBase }} className="space-y-2 p-3">
         <p className="text-sm font-medium text-ink-900">{t("rhymeQuestion", { language: name })}</p>
@@ -366,22 +374,25 @@ function AddPanel({ project, onDone }: { project: Project; onDone: () => void })
   }
 
   return (
-    <div className={cn("flex flex-col", first ? "max-h-[36rem]" : "max-h-[26rem]")}>
-      <div className={cn("space-y-2 p-3 pb-2", first && "overflow-y-auto")}>
+    // One scroller for the whole panel; only the search stays in view while the list moves under it.
+    <div className={cn("overflow-y-auto overscroll-contain", first ? "max-h-[min(36rem,calc(100dvh-7rem))]" : "max-h-[min(26rem,calc(100dvh-7rem))]")}>
+      <div className="space-y-2 px-3 pt-3">
         <p className="text-sm font-medium text-ink-900">{first ? t("pitch.title") : t("addTitle")}</p>
         {first ? <LanguagesPitch /> : <p className="text-xs text-ink-500">{t("addHint")}</p>}
-        <label className="flex h-9 items-center gap-2 rounded-xl px-2.5 ring-1 ring-ink-200 focus-within:ring-2 focus-within:ring-ink-400">
-          <Search className="size-3.5 text-ink-400" aria-hidden />
+      </div>
+      <div className="sticky top-0 z-10 bg-white px-3 pb-2 pt-2">
+        <label className="flex h-9 items-center gap-2 rounded-xl px-2.5 ring-1 ring-ink-200 focus-within:ring-2 focus-within:ring-ink-400 pointer-coarse:h-11">
+          <Search className="size-3.5 shrink-0 text-ink-400" aria-hidden />
           <input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder={t("search")}
             aria-label={t("search")}
-            className="w-full bg-transparent text-sm text-ink-900 placeholder:text-ink-400 focus:outline-none"
+            className="w-full bg-transparent text-base text-ink-900 placeholder:text-ink-400 focus:outline-none sm:text-sm"
           />
         </label>
       </div>
-      <ul className="overflow-y-auto px-1.5 pb-1.5" role="listbox" aria-label={t("addTitle")}>
+      <ul className="px-1.5 pb-1.5" role="listbox" aria-label={t("addTitle")}>
         {choices.map((language) => (
           <li key={language.id}>
             <button
@@ -390,7 +401,7 @@ function AddPanel({ project, onDone }: { project: Project; onDone: () => void })
               aria-selected={false}
               data-row
               onClick={() => (rhymes ? setAsking(language.id) : add(language.id))}
-              className="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left text-sm text-ink-800 hover:bg-ink-50 focus-visible:bg-ink-50 focus-visible:outline-2 focus-visible:outline-ink-400"
+              className="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left text-sm text-ink-800 hover:bg-ink-50 focus-visible:bg-ink-50 focus-visible:outline-2 focus-visible:outline-ink-400 pointer-coarse:min-h-11"
             >
               <span>{language.endonym}</span>
               <span className="text-xs text-ink-400">{language.regionShort}</span>
@@ -403,7 +414,15 @@ function AddPanel({ project, onDone }: { project: Project; onDone: () => void })
   );
 }
 
-/** The marker that a language is up to date, for the checks. */
+/**
+ * The marker that a language is up to date, for the checks: a 16px column, so the
+ * text after it starts in the same place whether it is the check or the dot. The
+ * dot is the amber warning tone (accent), never coral (coral means "landed").
+ */
 export function CheckMark({ ok }: { ok: boolean }) {
-  return ok ? <Check className="size-3.5 shrink-0 text-success-600" aria-hidden /> : <span aria-hidden className="mt-1 size-1.5 shrink-0 rounded-full bg-accent-500" />;
+  return (
+    <span aria-hidden className="grid h-4 w-4 shrink-0 place-items-center">
+      {ok ? <Check className="size-3.5 text-success-600" /> : <span className="size-1.5 rounded-full bg-accent-500" />}
+    </span>
+  );
 }

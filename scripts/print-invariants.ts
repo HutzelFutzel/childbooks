@@ -164,6 +164,7 @@ import { normalizeImageMasksConfig } from "../books-frontend/src/core/config/ima
 import { buildIllustrationPrompt } from "../books-frontend/src/core/pipeline/illustration";
 import { holdCalmArea } from "../books-frontend/src/core/pipeline/illustrationRun";
 import { applyMeasuredInk } from "../books-frontend/src/ui/design/autoInk";
+import { bookInkOf, bookInkTreatment, contrastFor, inkKey } from "../books-frontend/src/core/book/bookInk";
 import { getPreset } from "../books-frontend/src/ui/design/presets";
 
 const failures: string[] = [];
@@ -2143,6 +2144,26 @@ async function pageOperators(bytes: Uint8Array): Promise<string> {
     "an automatic ink never writes undefined into the design",
     !JSON.stringify(plated).includes("undefined") && Object.values(plated.textBoxes[0]).every((v) => v !== undefined),
   );
+
+  // One ink for the whole book: the pages agree, plates follow one rule.
+  const reading = (dark: number, light: number) => ({ color: "#123456", tone: (dark >= light ? "dark" : "light") as "dark" | "light", contrast: Math.max(dark, light), treatment: "none" as const, darkContrast: dark, lightContrast: light });
+  const mostlyLight = bookInkOf([reading(1.5, 9), reading(2, 8), reading(5, 4), reading(1.2, 3.5)]);
+  check("the book takes the ink that reads on most pages", mostlyLight?.tone === "light" && mostlyLight.ink === "#ffffff", JSON.stringify(mostlyLight));
+  check("a tie goes to dark ink", bookInkOf([reading(6, 1.5), reading(1.5, 6)])?.tone === "dark");
+  check("no readings, no book ink", bookInkOf([]) === null);
+  const few = bookInkOf([reading(9, 1.2), reading(8, 1.3), reading(7, 1.4), reading(2, 6)])!;
+  check("a lone page that the ink cannot carry gets a plate", !few.plateAll && bookInkTreatment(reading(2, 6), few) === "plate");
+  check("a page that only just reads gets a halo", bookInkTreatment(reading(3.5, 2), few) === "halo" && bookInkTreatment(reading(9, 1), few) === "none");
+  const many = bookInkOf([reading(9, 1.2), reading(2, 6), reading(2.5, 7), reading(8, 1)])!;
+  check("plates on more than a third of the pages go on every page", many.plateAll && bookInkTreatment(reading(9, 1), many) === "plate");
+  check("an older reading counts only for its own tone", contrastFor({ color: "#fff", tone: "light", contrast: 8, treatment: "none" }, "dark") === null);
+  const darkBook = bookInkOf([reading(9, 1), reading(8, 1), reading(2, 6)])!;
+  const toned = applyMeasuredInk(page, { blobId: "b5", textInk: { s1: lightInk } }, { s1: "plain" }, darkBook);
+  check("a page inks in the book's ink, not its own reading", toned.textBoxes[0].color === DARK_INK && toned.inkFor === inkKey("b5", darkBook));
+  check("a new book ink inks the page again", applyMeasuredInk(toned, { blobId: "b5", textInk: { s1: lightInk } }, { s1: "plain" }, { ...darkBook, key: "light" }) !== toned);
+  const lightBook = bookInkOf([reading(1, 9), reading(1, 8), reading(6, 2)])!;
+  const darkPlate = applyMeasuredInk(page, { blobId: "b6", textInk: { s1: reading(6, 2) } }, { s1: "plain" }, lightBook);
+  check("a white-ink book's plate keeps white words", darkPlate.textBoxes[0].presetId === "solid" && darkPlate.textBoxes[0].color === "#ffffff");
 }
 
 // ---- Hardcover (casewrap) cover geometry ------------------------------------

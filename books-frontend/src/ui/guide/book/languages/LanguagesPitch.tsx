@@ -54,7 +54,7 @@ export function LanguagesPitch() {
   ];
 
   return (
-    <div ref={root} className="space-y-3">
+    <div ref={root} className="space-y-4">
       <div data-sample-page aria-hidden className="space-y-1.5 rounded-2xl bg-paper-100 px-3.5 py-3 ring-1 ring-ink-100">
         {lines.map((line, i) => (
           <div key={line.tag} className="flex items-baseline gap-2">
@@ -67,11 +67,11 @@ export function LanguagesPitch() {
           </div>
         ))}
       </div>
-      <ul className="space-y-2">
+      <ul className="space-y-2.5">
         {points.map(({ icon: Icon, title, body }) => (
           <li key={title} data-pitch-point className="flex gap-2.5">
-            <span className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-full bg-ink-50 text-ink-600">
-              <Icon className="size-3.5" aria-hidden />
+            <span className="grid size-5 shrink-0 place-items-center rounded-full bg-ink-50 text-ink-600">
+              <Icon className="size-3" aria-hidden />
             </span>
             <span className="min-w-0">
               <span className="block text-sm font-medium text-ink-900">{title}</span>

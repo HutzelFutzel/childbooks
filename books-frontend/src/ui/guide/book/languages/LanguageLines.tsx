@@ -31,12 +31,12 @@ import { useBookHistory } from "../../../../state/bookHistory";
 import { saysFor, useBookLanguages } from "../../../../state/bookLanguageActions";
 import { useLanguageFollow } from "../../../../state/languageFollow";
 import { useProjectsStore } from "../../../../state/projectsStore";
-import { segmentItem, segmentThumb, segmentTrack } from "../../../layout/chrome";
+import { segmentItemCompact, segmentThumb, segmentTrack } from "../../../layout/chrome";
 import { cn } from "../../../lib/cn";
 import { useGuideT } from "../../intl";
 import { moveBase, workingBeat } from "../../motion";
 import { AutoTextarea } from "../story/StoryEditPage";
-import { PAGE_COLUMN } from "../story/pageStyle";
+import { PAGE_COLUMN, PAGE_TEXT_SOFT } from "../story/pageStyle";
 import { CheckMark } from "./LanguageChips";
 import { useLanguageView } from "../../../../state/languageView";
 
@@ -63,10 +63,13 @@ export function LanguageFilter({ project }: { project: Project }) {
             role="radio"
             aria-checked={active}
             onClick={() => setShow(project.id, option)}
-            className={cn(segmentItem, active ? "text-ink-900" : "text-ink-500 hover:text-ink-800")}
+            aria-label={option === "all" ? t("showAll") : getBookLanguage(option).endonym}
+            className={cn(segmentItemCompact, active ? "text-ink-900" : "text-ink-500 hover:text-ink-800")}
           >
             {active && <motion.span layoutId={`language-filter-${project.id}`} className={segmentThumb} transition={moveBase} />}
-            <span className="relative">{option === "all" ? t("showAll") : getBookLanguage(option).endonym}</span>
+            {/* Short on a phone (All · DE · EN), so the filter fits beside the chips. */}
+            <span aria-hidden className="relative sm:hidden">{option === "all" ? t("showAllShort") : languageTag(option)}</span>
+            <span aria-hidden className="relative hidden sm:inline">{option === "all" ? t("showAll") : getBookLanguage(option).endonym}</span>
           </button>
         );
       })}
@@ -212,11 +215,11 @@ function LineRow({
   };
 
   return (
-    <div className={cn("group/line flex items-start gap-2.5", !lead && "pl-1")}>
+    <div className="group/line -mx-1 flex items-start gap-2.5 rounded-md px-1 transition-colors focus-within:bg-white/70">
       <span
         title={hand ? t("handFix") : language.endonym}
         className={cn(
-          "mt-1 inline-flex h-5 min-w-7 shrink-0 items-center justify-center rounded-md px-1 font-display text-xs font-medium",
+          "mt-1.5 inline-flex h-5 min-w-7 shrink-0 items-center justify-center rounded-md px-1 font-display text-xs font-medium",
           lead ? "bg-ink-900/[0.06] text-ink-700" : "bg-ink-900/[0.04] text-ink-400",
           hand && "ring-1 ring-inset ring-ink-300",
         )}
@@ -231,7 +234,7 @@ function LineRow({
           dir={language.direction}
           minRows={1}
           aria-label={t("editLine", { language: language.endonym, n: index + 1 })}
-          className={cn(lead ? "text-ink-900" : "text-[0.92em] text-ink-500")}
+          className={lead ? "text-ink-900" : PAGE_TEXT_SOFT}
           onChange={(event) => {
             if (readOnly) return;
             const text = event.target.value;

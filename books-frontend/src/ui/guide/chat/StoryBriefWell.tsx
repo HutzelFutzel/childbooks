@@ -186,9 +186,9 @@ export function StoryBriefWell({
       )}
 
       {/* The book's languages, before the story is written: the same chips as the editor. */}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="grid grid-cols-[auto_1fr] items-center gap-x-2">
         <span className="text-xs font-semibold text-ink-700">{tl("row")}</span>
-        <LanguageChips project={project} withLead />
+        <LanguageChips project={project} withLead tone="card" />
       </div>
 
       {open && (
