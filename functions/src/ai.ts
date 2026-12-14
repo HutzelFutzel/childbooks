@@ -145,6 +145,7 @@ import {
   getAudienceConfig,
   getGuideConfig,
   getLayoutsConfig,
+  getTypographyConfig,
   getGenerationTuningConfig,
   getModelConfig,
   loadModelCapabilities,
@@ -1524,7 +1525,12 @@ export function registerAiRoutes(app: Express): void {
         edit?: string;
         previous?: ScreenplayDoc;
       };
-      const [model, prompts] = await Promise.all([resolveText("screenplay"), loadPromptContext()]);
+      const [model, prompts, typography, layouts] = await Promise.all([
+        resolveText("screenplay"),
+        loadPromptContext(),
+        getTypographyConfig(),
+        getLayoutsConfig(),
+      ]);
       const startedAt = Date.now();
       const { value, events, stats } = await withUsage(() =>
         generateScreenplay({
@@ -1537,6 +1543,7 @@ export function registerAiRoutes(app: Express): void {
           prompts,
           signal: requestDeadline(),
           findTies: true,
+          pageRoom: { typography, layouts },
         }),
         model.params,
       );

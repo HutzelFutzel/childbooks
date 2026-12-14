@@ -11,6 +11,9 @@
  * the model only writes the pictures for them.
  */
 import { wordsPerPageFor } from "../book/languageLayout";
+import { crowdedPages, pageTextRoom } from "../book/pageRoom";
+import type { TypographyConfig } from "../config/typography";
+import type { LayoutsConfig } from "../config/layouts";
 import { bookLanguagesOf } from "../book/bookLanguages";
 import { z } from "zod";
 import { GRAPHICS_DENSITY, SPREAD_USAGE, TEXT_HANDLING, TEXT_PLACEMENT } from "../config/options";
@@ -237,6 +240,12 @@ export interface GenerateScreenplayInput {
    * (stanzas, a sentence over a line break) is read.
    */
   findTies?: boolean;
+  /**
+   * The admin's type sizes and text widths, so the plan knows how much a
+   * page's text box holds (`pageTextRoom`). Without them the shipped defaults
+   * are assumed.
+   */
+  pageRoom?: { typography?: TypographyConfig | null; layouts?: LayoutsConfig | null };
 }
 
 const tiesSchema = z.object({
@@ -645,6 +654,10 @@ export async function generateScreenplay(
     config.pageTarget?.wordsPerPage || Math.round(profile.density.targetWordsPerPage * language.wordCountFactor) || 40,
     bookLanguagesOf(config).length,
   );
+  // How much one page's text box holds, and how many languages share it.
+  const languageCount = bookLanguagesOf(config).length;
+  const room = pageTextRoom(config, input.pageRoom);
+
   /**
    * How many texts the pages are cut into. A double-page spread is one text on
    * two printed pages, so a target of N printed pages is fewer than N texts.
@@ -741,21 +754,29 @@ export async function generateScreenplay(
   }
 
   // A page turn still goes through lines that belong together although fewer
-  // would do: the pages are cut here, where it costs least, and the model only
-  // writes the pictures for them. The pages are as many as the plan has, or as
-  // the book's page target asks.
-  if (!recutDone && hasCutProblem(current.check)) {
+  // would do, or a page carries more words than its text box holds (in every
+  // language the book has) while an even cut would not: the pages are cut
+  // here, where it costs least, and the model only writes the pictures for
+  // them. The pages are as many as the plan has, or as the book's page target asks.
+  const crowded = (texts: readonly string[]) => crowdedPages(texts, languageCount, room).length;
+  const crowdOf = (doc: ScreenplayDoc) => crowded(doc.spreads.map((s) => (s.wordless ? "" : (s.text ?? ""))));
+  const crowdedNow = crowdOf(current.doc);
+  if (!recutDone && (hasCutProblem(current.check) || crowdedNow > 0)) {
     const texts = current.doc.spreads.filter((s) => !s.wordless && (s.text ?? "").trim()).length;
     const recut = splitStoryIntoPages(story, { wordsPerPage, pages: piecesFor(current.doc) ?? (texts || undefined), ties, turns, locale });
     const kept = keptBy(recut);
-    if (recut.length > 0 && mayStart(RECUT_MAY_START_MS, cutMs(recut, kept))) {
+    // Crowding alone is only worth a call when the even cut holds more of the pages.
+    const worth = hasCutProblem(current.check) || crowded(recut) < crowdedNow;
+    if (worth && recut.length > 0 && mayStart(RECUT_MAY_START_MS, cutMs(recut, kept))) {
       try {
         const cutPlan = read(await planCut(recut, kept, inBudget()));
-        // A re-cut that costs the plan anything else is not taken.
-        if (!hasTextProblem(cutPlan.check) && cutPlan.check.score <= current.check.score) current = cutPlan;
+        // A re-cut that costs the plan anything else is not taken, unless it
+        // makes words fit that would otherwise run out of their box.
+        const fitsMore = crowdOf(cutPlan.doc) < crowdedNow;
+        if (!hasTextProblem(cutPlan.check) && (fitsMore || cutPlan.check.score <= current.check.score)) current = cutPlan;
         else
           console.warn(
-            `[screenplay] the re-cut for page turns made the plan worse (${cutPlan.check.problems.map((p) => p.code).join(", ")}); kept the first plan`,
+            `[screenplay] the re-cut for page turns or crowded pages made the plan worse (${cutPlan.check.problems.map((p) => p.code).join(", ")}); kept the first plan`,
           );
       } catch (err) {
         if (signal?.aborted) throw err;

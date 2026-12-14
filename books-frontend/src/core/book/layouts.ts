@@ -370,8 +370,18 @@ export const BOOK_LAYOUTS: Record<string, BookLayout> = {
   [SPLIT_STACK.id]: SPLIT_STACK,
 };
 
-/** The default layout; also the fallback for legacy / unknown layout ids. */
+/**
+ * The fallback for legacy / unknown layout ids. Books made before new books
+ * started on {@link NEW_BOOK_LAYOUT_ID} were seeded and drawn with it, so it
+ * stays what an unknown id resolves to.
+ */
 export const DEFAULT_BOOK_LAYOUT_ID = OUTER_TEXT.id;
+
+/**
+ * The layout a new book starts with: the picture above, the words in a strip
+ * along the bottom. The parent can pick another in the book setup.
+ */
+export const NEW_BOOK_LAYOUT_ID = SPLIT_STACK.id;
 
 /** Layout ids available to everyone; premium ones need a plan entitlement. */
 export const BASE_LAYOUT_IDS: string[] = Object.values(BOOK_LAYOUTS)

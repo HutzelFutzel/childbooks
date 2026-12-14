@@ -24,7 +24,7 @@ import {
 } from "./config/bookLanguages";
 import type { VersionTree } from "./versioning";
 import type { BookDesign, PageDesign } from "./design";
-import { DEFAULT_BOOK_LAYOUT_ID, type CompositionMode } from "./book/layouts";
+import { NEW_BOOK_LAYOUT_ID, type CompositionMode } from "./book/layouts";
 
 export type { ProviderId, Modality, ModelTier } from "./config/options";
 export type { ImageTier } from "./config/modelConfig";
@@ -788,13 +788,13 @@ export function createDefaultConfig(initialLocale?: BookLanguageId): BookConfig 
     // Default to the square hardcover product (see BOOK_PRODUCTS / Lulu catalog).
     productSku: "0850X0850FCPRECW080CW444GXX",
     bookSize: "square",
-    // Default overlay layout: words on the picture along the outer edge. The
-    // reader can pick a split layout in Design setup.
+    // The picture above, the words in a strip below it. The reader can pick
+    // another layout in the book setup.
     graphicsDensity: "one-per-page",
     spreadUsage: "single",
     textHandling: "creative",
     textPlacement: "separate",
-    layoutId: DEFAULT_BOOK_LAYOUT_ID,
+    layoutId: NEW_BOOK_LAYOUT_ID,
   };
 }
 

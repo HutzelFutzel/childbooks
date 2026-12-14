@@ -361,6 +361,9 @@ export function getArtStylesConfig(): Promise<ArtStylesConfig> {
 export function getLayoutsConfig(): Promise<LayoutsConfig> {
   return readDoc(LAYOUTS_DOC, normalizeLayoutsConfig);
 }
+export function getTypographyConfig(): Promise<TypographyConfig> {
+  return readDoc(TYPOGRAPHY_DOC, normalizeTypographyConfig);
+}
 let generationTuningProjectionEnsured = false;
 
 export async function getGenerationTuningConfig(): Promise<GenerationTuningConfig> {
