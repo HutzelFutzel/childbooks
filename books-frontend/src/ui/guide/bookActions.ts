@@ -37,9 +37,7 @@ import { cleanName, renamePersonEverywhere, type RenameRefusal } from "../../cor
 import { foldName } from "../../core/guide/agent/resolve";
 import { bookSizeFromAspect } from "../../core/config/options";
 import type { CompositionMode } from "../../core/book/layouts";
-import { withTextSize } from "../../core/book/textSize";
-import type { FitOption } from "../../core/guide/bookFit";
-import { stamp } from "../../core/guide/planBasis";
+import { withFitOption, type FitOption } from "../../core/guide/bookFit";
 
 /** Every direct edit goes through the draw lock: nothing a picture being drawn depends on changes under it. */
 function patch(mutator: (project: Project) => Project): Promise<void> {
@@ -128,15 +126,7 @@ export function decideHardcover(decision: HardcoverDecision): Promise<void> {
  * second question follows, and the pages are planned for it.
  */
 export function chooseFitOption(option: FitOption): Promise<void> {
-  return patch((p) => {
-    const pt = option.textFit === "smaller" ? option.pt : undefined;
-    const sized = withTextSize(p, pt, useAppConfigStore.getState().typography);
-    return withAuthoring(sized, {
-      hardcover: option.hardcover,
-      textFit: option.textFit,
-      fitPages: option.fitPages ? { pages: option.fitPages, for: stamp(p.config.storyText) } : undefined,
-    });
-  });
+  return patch((p) => withFitOption(p, option, useAppConfigStore.getState().typography));
 }
 
 /** One format command shared by every Chat and book-pane surface. */

@@ -33,7 +33,7 @@ import {
 import { peopleNeedingStatedAge } from "./agent/requirements";
 import { ownAudienceQuestion, readingAgeOf, readingAgeSource, suggestedAudience, turningFields } from "./readingAge";
 import type { HardcoverCheck } from "./hardcover";
-import type { BookFit, FitOption } from "./bookFit";
+import { fitAsksParent, type BookFit, type FitOption } from "./bookFit";
 import { ownWordsStatus, storyHandedOver } from "./ownWords";
 import {
   hasAnyPortrait,
@@ -611,7 +611,8 @@ export function deriveJourney(
     const bookReady =
       planReady && portraitsReady && !needsCastFix && !signals.storyRevising && (!hc || hc.printable || hc.case === "short");
     // "Ready" is only said when it is true: never while the pages question is open.
-    const fitAsk = formatReady && layoutReady ? signals.fit?.ask ?? null : null;
+    // A question with one answer is not asked: the guide takes it (`autoFitOption`).
+    const fitAsk = formatReady && layoutReady && fitAsksParent(signals.fit ?? null) ? signals.fit!.ask : null;
     const pagesChoice: WellItem | null = fitAsk
       ? {
           kind: "pagesChoice",

@@ -949,12 +949,21 @@ for (const { name, project } of GUIDE_BOOK_STATES) {
       fail(`A short story should ask "spread it or keep it short?" on its own (got ${asked?.kind}).`);
     }
     // Words that need more room: the same card, and Draw the book is not offered until it is answered.
-    const roomFit = { ...shortFit, fits: false, ask: { reason: "room" as const, pagesAtReading: 28, options: [option("hardcover", 28)] } };
+    const roomFit = {
+      ...shortFit,
+      fits: false,
+      ask: { reason: "room" as const, pagesAtReading: 28, options: [{ ...option("keep", 20), id: "smaller" as const, pt: 17 }, { ...option("hardcover", 28), id: "pages" as const }] },
+    };
     const roomy = journeyOf(setupChosen, { planReady: true, hardcover: short, fit: roomFit });
     cases += 1;
     if (roomy.well?.kind !== "pagesChoice" || roomy.open.some((item) => item.kind === "drawBook")) {
       fail(`Words that need more room must be asked about before Draw the book is offered (got ${roomy.well?.kind}).`);
     }
+    // One book only: nothing to ask (the guide takes it and says so), and Draw the book waits for the plan it makes.
+    const onlyFit = { ...roomFit, ask: { ...roomFit.ask, options: [roomFit.ask.options[1]!] } };
+    const only = journeyOf(setupChosen, { planReady: false, hardcover: short, fit: onlyFit });
+    cases += 1;
+    if (only.open.some((item) => item.kind === "pagesChoice")) fail("A pages question with one answer was asked.");
     // A change to the story is being written or reviewed: the book's size and drawing are not offered.
     for (const decision of [undefined, "keep", "thin"] as const) {
       const book = decision ? withAuthoring(setupChosen, { hardcover: decision }) : setupChosen;

@@ -199,7 +199,8 @@ Use a book with a written story for this section.
 - [ ] **2.7 Words that do not fit.** On a story in English and French for
       4-year-olds whose pages are each one long paragraph (as "One Bell, Many
       Wishes"), the guide asks **More room for the words** right after the book
-      setup, with books to pick from (pages, cover, text size), and the pages
+      setup, with two plain choices (big text, or a shorter book) and no page
+      counts or sizes, and the pages
       are not planned until it is answered. The Story tab shows the same choice
       in one line, not a red list per page, and the Create card does not appear.
       Type `Add more pages`.

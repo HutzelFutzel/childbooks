@@ -33,7 +33,7 @@ import type { Anchor, Project } from "../core/types";
 import { analyzeStoryRemote, guideExtractCastRemote, reportGuideEventRemote } from "../platform/aiClient";
 import { createScreenplayJob } from "../platform/jobs";
 import { textFitCheck, textSizeFor } from "../core/guide/textFit";
-import { bookFit, wordsNeedPages, type BookFit } from "../core/guide/bookFit";
+import { autoFitLine, autoFitOption, bookFit, fitAsksParent, withFitOption, wordsNeedPages, type BookFit } from "../core/guide/bookFit";
 import { overflowingPages } from "../core/book/pageOverflow";
 import { withTextSize } from "../core/book/textSize";
 import { hasPagePicture } from "../core/book/textBand";
@@ -318,7 +318,7 @@ export function bookFitFor(project: Project): BookFit | null {
 
 /** A question about the book's pages is open: the page plan waits for the answer. */
 export function fitQuestionOpen(project: Project): boolean {
-  return Boolean(bookFitFor(project)?.ask);
+  return fitAsksParent(bookFitFor(project));
 }
 
 /** Keep a chosen smaller size right for the words as they are now (a story edited after the answer). */
@@ -428,6 +428,13 @@ export async function ensurePlan(
   // Own words: the notes for the pictures are asked first; a plan made before
   // them is planned again as soon as a note is given.
   if (pictureNotesOpen(project)) return;
+  // Only one book gives the words the room they need: take it and say so, instead of asking.
+  const only = autoFitOption(bookFitFor(project));
+  if (only) {
+    await useProjectsStore.getState().patchCurrent((p) => (p.id === projectId ? withFitOption(p, only, useAppConfigStore.getState().typography) : p));
+    useChatStudio.getState().say([autoFitLine(only)], { unprompted: true });
+    project = live(projectId) ?? project;
+  }
   // A question about the book's pages (more room for the words, or a hardcover): the parent answers first.
   if (fitQuestionOpen(project)) return;
   if (!hasPagePicture(project)) {

@@ -63,8 +63,8 @@ export const GUIDE_LINE_KEYS = [
   "hardcoverSpread",
   "hardcoverShort",
   "fitRoom",
-  "fitRoomPages",
-  "fitRoomSentences",
+  "fitAutoPages",
+  "fitAutoSmaller",
   "ownWordsOpen",
   "askStoryDone",
   "storyHandedOver",
@@ -319,13 +319,13 @@ export const DEFAULT_GUIDE_COPY: Record<GuideCopyKey, string> = {
   askLookAlike: "Are {names} identical twins? Identical twins are drawn with the same face.",
   hardcoverSpread: "I'll spread it over {count} pages, so a hardcover is possible.",
   fitRoom:
-    "Your story needs more room than {count} pages give it: at the usual text size, the words fill {n} pages. Which book would you like?",
-  fitRoomPages:
-    "Your story needs more room than {count} pages give it: at the usual text size, the words fill {n} pages. Smaller text would be too small to read well, so here's how many pages it takes:",
-  fitRoomSentences:
-    "A few sentences are too long for one page at the usual text size, so more pages won't help. Slightly smaller text, still easy to read, fits them:",
+    "Your story has a lot of words. Should the text stay big and easy to read, or the book a little shorter?",
+  fitAutoPages:
+    "Your story has a lot of words, so I'm giving it a few more pages. That way every word fits at an easy-to-read size.",
+  fitAutoSmaller:
+    "A few sentences are long, so I'm setting the text a little smaller. It's still easy to read, and every word fits.",
   hardcoverShort:
-    "The story fills {count} pages, and a hardcover needs at least {min}. Should I spread it over {min} pages for a hardcover, or keep {count} pages as a softcover?",
+    "Would you like a hardcover? Your story is on the short side, so I'd spread it over a few more pages, with a little less text on each. Or it stays a softcover, just as it is.",
   ownWordsOpen: "Write or paste your story on the page. Take your time, and tap My story is ready when it's done.",
   askStoryDone: "Tap My story is ready when it's done, and I'll take it from there.",
   storyHandedOver: "Thanks! I'm reading it now.",
@@ -748,13 +748,13 @@ export const GUIDE_COPY_HELP: Partial<Record<GuideCopyKey, string>> = {
     "Said instead of the line above when the page's saved picture file is gone, so no change could be made to it. {n} is the page. The button then draws the page again from scratch.",
   printReady: "Said right before the order button, after every page is drawn.",
   fitRoom:
-    "Said right before the pages-and-text-size card when the words do not fit the book's pages at the usual text size. {count} is the pages the book has, {n} the pages the words fill at the usual size. The card under it shows whole books to pick from (pages, cover, text size). Never say 'too full'.",
-  fitRoomPages:
-    "Said instead of the line above when smaller text would be too small for the age group: the card under it only offers more pages.",
-  fitRoomSentences:
-    "Said instead of the lines above when single sentences are too long for one page at the usual size, so only smaller text helps.",
+    "Said right before the card with two books when the story's words need more room than the book has: the usual text with a few more pages, or slightly smaller text with fewer. Never give page counts, point sizes or 'too full': the parent chose none of them.",
+  fitAutoPages:
+    "Said when only more pages give the words room (smaller text would be too small for the age), so the guide added them without asking. No page counts.",
+  fitAutoSmaller:
+    "Said when only slightly smaller text fits (some sentences are too long for a page at the usual size), so the guide set it without asking. No point sizes.",
   hardcoverShort:
-    "Said right before the hardcover-or-softcover choice when a story is too short for a hardcover. {count} is the story's pages, {min} the hardcover minimum. Keep it a question: the two buttons sit directly under it.",
+    "Said right before the hardcover-or-softcover card when the story is short of a hardcover. No page counts. Keep it a question: the two choices sit directly under it.",
   portraitsNeedSparks:
     "Said with the portrait button when choosing a style or look didn't start the portraits because the balance is too low. {names} are the people. Never state a price.",
   portraitsPriceChanged:

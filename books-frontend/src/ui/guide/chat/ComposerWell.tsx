@@ -77,6 +77,7 @@ import { useStylePreviewUrls, useStyleStrip } from "../../hooks/useStylePreviews
 import { wellIn } from "../motion";
 import { lookDecided } from "../../../core/guide/portrait";
 import type { BookViewId, WellItem } from "../../../core/guide/journey";
+import { fitOptionText } from "../fitOptionText";
 import { cardId } from "../../../core/guide/cardDeck";
 import type { ChatWell } from "../useChatJourney";
 import type { GuideTarget } from "../../../core/guide/target";
@@ -1050,9 +1051,8 @@ function PictureNotesWell({ onDefault }: { onDefault: (run: (() => void) | null)
 }
 
 /**
- * Pages and text size, as whole books to pick from (`bookFit`): each tile
- * says its pages, cover and text size, and how many more pages there are to
- * draw. Enter takes none of them: each changes the book.
+ * Pages and text size, as plain choices (`bookFit`): what the parent cares
+ * about, never page counts or point sizes. Enter takes neither: each changes the book.
  */
 function PagesChoice({
   well,
@@ -1062,21 +1062,13 @@ function PagesChoice({
   onChoose: (text: string, apply: () => Promise<unknown>) => void;
 }) {
   const t = useGuideT("chrome");
-  const pt = (value: number) => String(Math.round(value * 2) / 2);
+  // The usual text first: it is what the age group reads best.
+  const options = [...well.options].sort((a, b) => b.pt - a.pt || b.pages - a.pages);
   return (
-    <WellTileGroup className={`grid w-full grid-cols-1 gap-2 ${well.options.length > 1 ? "sm:grid-cols-2" : ""}`}>
-      {well.options.map((option) => {
-        const title = t("fitTitle", { pages: option.pages, cover: t(option.cover === "hardcover" ? "fitHardcover" : "fitSoftcover") });
-        const text = option.pt < well.readingPt - 0.01 ? t("fitTextSmaller", { pt: pt(option.pt) }) : t("fitTextUsual", { pt: pt(option.pt) });
-        const pages = option.addedPages > 0 ? t("fitAddedPages", { count: option.addedPages }) : t("fitSamePages");
-        return (
-          <WellTile
-            key={option.id}
-            title={title}
-            hint={`${text} · ${pages}`}
-            onClick={() => onChoose(title, () => chooseFitOption(option))}
-          />
-        );
+    <WellTileGroup className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2">
+      {options.map((option) => {
+        const { title, hint } = fitOptionText(option, t);
+        return <WellTile key={option.id} title={title} hint={hint} onClick={() => onChoose(title, () => chooseFitOption(option))} />;
       })}
     </WellTileGroup>
   );
