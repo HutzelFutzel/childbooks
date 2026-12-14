@@ -386,7 +386,7 @@ function ChatShell({
         : followingPages
           ? pagesLabel(looking)
           : null;
-  const ideaPlaceholder = useIdeaPlaceholder(project, view);
+  const ideaPlaceholder = useIdeaPlaceholder(project, view, session.messages);
   // On the Story tab the composer says where its words go: the story. The
   // manuscript is where it is read and typed; changes are asked for here.
   const storyContext =

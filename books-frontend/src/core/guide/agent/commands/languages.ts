@@ -3,6 +3,7 @@
  * skills"): the same actions as the editor's chips (`state/bookLanguageActions.ts`),
  * with the same Undo. Each returns an effect; the reply is what the action did.
  */
+import { whenCanAddLanguage, whenMultiLanguage } from "./relevance";
 import { getBookLanguage, isBookLanguageId, type BookLanguageId } from "../../../config/bookLanguages";
 import { bookLanguagesOf, isMultiLanguage, leadLanguageOf, MAX_BOOK_LANGUAGES, otherLanguagesOf } from "../../../book/bookLanguages";
 import type { LanguageLayoutId, Project } from "../../../types";
@@ -52,7 +53,8 @@ export const LANGUAGE_COMMANDS: CommandDef[] = [
     id: "addLanguage",
     area: "book",
     motion: { kind: "words", part: "pageWords" },
-    suggest: false, // the "+ Add" chip is always there
+    // The "+ Add" chip is always there, but few know the chat can do it: "Add a Spanish version".
+    suggest: [{ id: "addLanguageVersion", views: ["story", "pages"], duringDrawing: true, relevant: whenCanAddLanguage }],
     summary:
       "Add another language to the book, so the story is told in it too, page by page ('add English', 'make it German and English', 'also in French'). The book's own language stays the main one. Not for switching the book to another language: that is setBookLanguage. One call per language.",
     args: [
@@ -136,7 +138,7 @@ export const LANGUAGE_COMMANDS: CommandDef[] = [
     id: "explainLanguage",
     area: "conversation",
     motion: { kind: "none", why: "Shows what a language says, in the reader's own language, under its lines; the book itself does not change." },
-    suggest: false,
+    suggest: [{ id: "whatLanguageSays", views: ["story", "pages"], instant: true, duringDrawing: true, relevant: whenMultiLanguage }],
     summary: "Say what one of the book's languages says, in the reader's own language ('what does the Turkish say?', 'what does the English mean on page 3?'). Changes nothing.",
     args: [LANGUAGE_ARG],
     examples: ["What does the Turkish say?", "What does the French mean?"],
@@ -154,7 +156,7 @@ export const LANGUAGE_COMMANDS: CommandDef[] = [
     area: "design",
     motion: { kind: "reflow", part: "pageText" },
     aimsAtPages: true,
-    suggest: false,
+    suggest: [{ id: "languagesSideBySide", views: ["pages"], duringDrawing: true, relevant: whenMultiLanguage }],
     summary:
       "Choose where the book's languages go on the pages: 'paragraphs' (each paragraph, then its translation; the default), 'sentences' (sentence by sentence, alternating), 'facing' (side by side, two languages), 'main-subtitle' (the main language large, the others smaller below). With pages named and no layout ('lay out page 4 again'), lays those pages out again with the book's layout. Pages the reader arranged themselves keep their arrangement unless named.",
     args: [

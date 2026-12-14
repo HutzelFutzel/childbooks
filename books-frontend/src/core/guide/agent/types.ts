@@ -9,6 +9,7 @@
  * skills, lets the server re-check a paid one, and lets the invariants run
  * every skill offline.
  */
+import type { BookLanguageId } from "../../config/bookLanguages";
 import type { GuideCopyVars, GuideLabelKey, GuideLineKey } from "../copy";
 import type { BookViewId } from "../journey";
 import type { GuideMessage, StoryFitCard } from "../session";
@@ -313,6 +314,12 @@ export type GuideIdeaGroup = (typeof GUIDE_IDEA_GROUPS)[number];
  * skill is on and its requirements are met, so a suggestion never leads to
  * "that needs something first".
  */
+/** What a suggestion's text is about: a person by name, or one of the book's languages (shown in the reader's language). */
+export interface IdeaVars {
+  name?: string;
+  language?: BookLanguageId;
+}
+
 export interface CommandIdea {
   id: string;
   /** Where the menu files it. Defaults from the skill's area. */
@@ -332,7 +339,7 @@ export interface CommandIdea {
    */
   beforeBook?: boolean;
   /** Null hides the idea; an object shows it with these vars. Default: always. */
-  relevant?: (project: Project) => { name?: string } | null;
+  relevant?: (project: Project) => IdeaVars | null;
   /**
    * The idea is worth suggesting first right now. Returns what the suggestion
    * is about (such as the text it would read), or null. Setting it aside is

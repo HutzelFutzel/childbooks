@@ -733,6 +733,8 @@ for (const path of guideAgentSettingPaths()) {
 
 /** What the finished pages offer: how the words look, nothing about the story or the people. */
 const FINISHED = ["largerText", "smallerText", "centerText", "textColor", "changeFont", "moveText", "pageColor", "changePicture", "addPage", "addBubble"];
+/** A drawn book can still take a language, show what one says, and lay out or color its languages. */
+const LANGUAGE_IDEAS = ["addLanguageVersion", "whatLanguageSays", "languagesSideBySide", "languageTextColor"];
 
 {
   const ideas = suggestionsFor(twins, defaults, { guest: false });
@@ -746,7 +748,7 @@ const FINISHED = ["largerText", "smallerText", "centerText", "textColor", "chang
   }
   const locked = withAuthoring(twins, { lockedAt: 1 });
   check(
-    suggestionsFor(locked, defaults, { guest: false }).every((i) => ["showCover", "whatHappensNext", ...FINISHED].includes(i.id)),
+    suggestionsFor(locked, defaults, { guest: false }).every((i) => ["showCover", "whatHappensNext", ...FINISHED, ...LANGUAGE_IDEAS].includes(i.id)),
     "Suggestions for a change show after the pages started.",
   );
   check(
@@ -1067,7 +1069,7 @@ const FINISHED = ["largerText", "smallerText", "centerText", "textColor", "chang
   check(!lead(drawing, "story").some((i) => i.next), "An offer was shown after the pages started.");
   check(lead(drawing, "story").length > 0, "Nothing is suggested while the pages draw.");
   check(
-    lead(drawing, "story").every((i) => ["showCover", "whatHappensNext"].includes(i.id)),
+    lead(drawing, "story").every((i) => ["showCover", "whatHappensNext", ...LANGUAGE_IDEAS].includes(i.id)),
     "Something that no longer applies is suggested while the pages draw.",
   );
   const tried = lead(long, "story", { used: { shorterStory: 3 } }).filter((i) => !i.next).map((i) => i.id);
@@ -1076,6 +1078,20 @@ const FINISHED = ["largerText", "smallerText", "centerText", "textColor", "chang
     lead(long, "story", { used: {} }).map((i) => i.id).join() === lead(long, "story").map((i) => i.id).join(),
     "No history changed the chips' order.",
   );
+
+  // The chips turn with the conversation: the next step stays first, the others come round in turn.
+  const twoChips = { ...defaults, ideas: { ...defaults.ideas, max: 2 } };
+  const allStory = suggestionsFor(long, { ...defaults, ideas: { ...defaults.ideas, max: 99 } }, { guest: false, view: "story" }).filter((i) => !i.next);
+  const turnAt = (seed: number) => suggestionsFor(long, twoChips, { guest: false, view: "story", seed }).map((i) => i.id).join();
+  check(turnAt(0) !== turnAt(1) || allStory.length <= 2, "The chips do not turn as the conversation goes on.");
+  const seen = new Set(Array.from({ length: allStory.length }, (_, n) => suggestionsFor(long, twoChips, { guest: false, view: "story", seed: n }).filter((i) => !i.next).map((i) => i.id)).flat());
+  check(allStory.every((i) => seen.has(i.id)), "A suggestion never comes round as the chips turn.");
+  const nextFirst = suggestionsFor(long, twoChips, { guest: false, view: "story", seed: 3 });
+  check(!nextFirst.some((i) => i.next) || nextFirst[0]!.next === true, "The book's next step lost its first place to the turn.");
+
+  // Language ideas: a one-language book is offered a likely second language; a book in several, what to do with them.
+  const offered = suggestionsFor(long, { ...defaults, ideas: { ...defaults.ideas, max: 99 } }, { guest: false, view: "story" }).find((i) => i.id === "addLanguageVersion");
+  check(Boolean(offered?.vars?.language) && offered!.vars!.language !== long.config.locale, `Adding a language is not suggested with a language: ${JSON.stringify(offered)}`);
 
   // The menu lists the open tab's ideas first, then the other tabs'.
   const menu = ideaMenuFor(long, defaults, { guest: false, view: "story" });
@@ -1096,7 +1112,7 @@ const FINISHED = ["largerText", "smallerText", "centerText", "textColor", "chang
     "A story idea is listed as this tab's on the Characters tab.",
   );
   check(
-    ideaMenuFor(drawing, defaults, { guest: false, view: "story" }).every((g) => g.ideas.every((i) => ["showCover", "whatHappensNext", ...FINISHED].includes(i.id))),
+    ideaMenuFor(drawing, defaults, { guest: false, view: "story" }).every((g) => g.ideas.every((i) => ["showCover", "whatHappensNext", ...FINISHED, ...LANGUAGE_IDEAS].includes(i.id))),
     "The menu offers a change after the pages started.",
   );
   check(ideaMenuFor(long, { ...defaults, ideas: { ...defaults.ideas, enabled: false } }, { guest: false }).length === 0, "The menu ignores the admin's switch for ideas.");

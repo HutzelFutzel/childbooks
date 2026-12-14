@@ -9,6 +9,7 @@
  * is a step with a floor and a ceiling, a color is a name or a hex code the app
  * knows, a font is one the book's language offers.
  */
+import { whenMultiLanguage } from "./relevance";
 import {
   sharedTextStyleOf,
   withSharedTextStyle,
@@ -461,7 +462,10 @@ export const DESIGN_COMMANDS: CommandDef[] = [
     id: "setTextColor",
     area: "design",
     motion: { kind: "property", part: "pageText" },
-    suggest: [{ id: "textColor", views: ["pages"], duringDrawing: true }],
+    suggest: [
+      { id: "textColor", views: ["pages"], duringDrawing: true },
+      { id: "languageTextColor", views: ["pages"], duringDrawing: true, relevant: whenMultiLanguage },
+    ],
     summary:
       "Change the color of the printed words on the finished pages: a color name or a hex code. The story text by default; the title, subtitle or author on the cover when named. The whole book unless they say this page.",
     args: [

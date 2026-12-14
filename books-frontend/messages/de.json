@@ -1743,7 +1743,11 @@
       "groupBook": "Das Buch",
       "groupHelp": "Fragen",
       "nextSuggested": "Vorgeschlagener nächster Schritt",
-      "dismissNext": "Jetzt nicht"
+      "dismissNext": "Jetzt nicht",
+      "addLanguageVersion": "Füge eine Version auf {language} hinzu",
+      "whatLanguageSays": "Was steht auf {language}?",
+      "languagesSideBySide": "Stell die Sprachen nebeneinander",
+      "languageTextColor": "Mach den Text auf {language} blau"
     },
     "examples": {
       "names": {

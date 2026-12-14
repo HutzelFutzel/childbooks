@@ -21,6 +21,7 @@ import { pagesLocked } from "../../../core/guide/projectState";
 import { useIdeaUse } from "../../../state/ideaUse";
 import { Popover } from "../../components/Popover";
 import { useGuideT } from "../intl";
+import { useIdeaText } from "./ideaText";
 
 const GROUP_KEYS = {
   check: "groupCheck",
@@ -48,6 +49,7 @@ export function IdeaMenu({
   onRun: (idea: GuideIdea, text: string) => void;
 }) {
   const t = useGuideT("ideas");
+  const ideaText = useIdeaText();
   const config = useAppConfigStore((s) => s.guide.agent);
   const guest = useAuthStore((s) => s.accessLevel === "guest");
   const tExamples = useGuideT("examples");
@@ -122,7 +124,7 @@ export function IdeaMenu({
               <h3 className="px-4 pt-2 pb-1 text-xs font-semibold text-ink-400">{t(GROUP_KEYS[group])}</h3>
               <ul>
                 {ideas.map((idea) => {
-                  const text = t(idea.id, { name: idea.vars?.name ?? "" });
+                  const text = ideaText(idea);
                   const fills = text.endsWith("…");
                   return (
                     <li key={idea.id}>
