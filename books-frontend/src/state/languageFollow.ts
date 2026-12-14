@@ -32,8 +32,17 @@ import { editEventFor } from "../core/guide/edit/events";
 import { observeLocalWrites, quietWrites, useProjectsStore } from "./projectsStore";
 
 interface FollowState {
-  /** Per book, the pages (null: the story) whose other languages are being written now. */
-  updating: Record<string, (string | null)[]>;
+  /**
+   * Per book, the lines whose other languages are being written now, keyed by
+   * `followLineKey`, with the language the change was made in (that one is not
+   * being written). Only the lines that changed: the rest of the page stays as it is.
+   */
+  updating: Record<string, Record<string, BookLanguageId>>;
+}
+
+/** The key of a line in `updating`. */
+export function followLineKey(pageId: string | null, lineId: string): string {
+  return `${pageId ?? ""}:${lineId}`;
 }
 
 /** What the editor shows as "updating" on the languages that follow (step 4 reads it). */
@@ -51,13 +60,21 @@ function schedule(projectId: string, delay = STORY_SETTLE_MS): void {
   );
 }
 
-function setUpdating(projectId: string, pages: (string | null)[]): void {
+function setUpdating(projectId: string, lines: Record<string, BookLanguageId>): void {
   useLanguageFollow.setState((state) => {
     const updating = { ...state.updating };
-    if (pages.length > 0) updating[projectId] = pages;
+    if (Object.keys(lines).length > 0) updating[projectId] = lines;
     else delete updating[projectId];
     return { updating };
   });
+}
+
+/** The lines a plan writes again, with the language each change was made in. */
+function linesOf(plan: FollowPlan): Record<string, BookLanguageId> {
+  const out: Record<string, BookLanguageId> = {};
+  for (const rewrite of plan.rewrites) for (const id of rewrite.lineIds) out[followLineKey(rewrite.pageId, id)] = rewrite.source;
+  for (const question of plan.questions) for (const id of question.lineIds) out[followLineKey(question.pageId, id)] = question.lang;
+  return out;
 }
 
 async function flush(projectId: string): Promise<void> {
@@ -71,7 +88,7 @@ async function flush(projectId: string): Promise<void> {
   if (!plan || !project || project.id !== projectId) return;
   if (plan.questions.length === 0 && plan.rewrites.length === 0) return;
   running.add(projectId);
-  setUpdating(projectId, [...new Set([...plan.rewrites, ...plan.questions].map((item) => item.pageId))]);
+  setUpdating(projectId, linesOf(plan));
   try {
     const { apply, report } = await runFollowUp(project, plan, {
       ask: (book, question) => bookScopeRemote(book, question.lang, question.before, question.after).catch(() => null),
@@ -112,7 +129,7 @@ async function flush(projectId: string): Promise<void> {
     notify.error(err, "The other languages couldn't be updated.");
   } finally {
     running.delete(projectId);
-    setUpdating(projectId, []);
+    setUpdating(projectId, {});
   }
 }
 

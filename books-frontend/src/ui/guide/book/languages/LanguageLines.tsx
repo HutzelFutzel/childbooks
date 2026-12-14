@@ -29,7 +29,7 @@ import { translateUnitsOf, type TranslateUnit } from "../../../../core/pipeline/
 import type { Project, StoryLine } from "../../../../core/types";
 import { useBookHistory } from "../../../../state/bookHistory";
 import { saysFor, useBookLanguages } from "../../../../state/bookLanguageActions";
-import { useLanguageFollow } from "../../../../state/languageFollow";
+import { followLineKey, useLanguageFollow } from "../../../../state/languageFollow";
 import { useProjectsStore } from "../../../../state/projectsStore";
 import { segmentItemCompact, segmentThumb, segmentTrack } from "../../../layout/chrome";
 import { cn } from "../../../lib/cn";
@@ -173,9 +173,11 @@ function LineRow({
   const book = line.text[lang];
   const [draft, setDraft] = useState<string | null>(null);
   const timer = useRef<number | undefined>(undefined);
-  const updatingPages = useLanguageFollow((s) => s.updating[project.id]);
+  // Only the lines that changed are written again, and not in the language the change was made in.
+  const followFrom = useLanguageFollow((s) => s.updating[project.id]?.[followLineKey(unit.pageId, line.id)]);
   const writing = useBookLanguages((s) => s.writing[project.id]?.includes(lang) ?? false);
-  const updating = !lead && (writing || (updatingPages?.includes(unit.pageId) ?? false));
+  // A change made in another language rewrites the main one's line too.
+  const updating = (!lead && writing) || (followFrom !== undefined && followFrom !== lang);
   const explained = useLanguageView((s) => s.explained[project.id]?.includes(lang) ?? false);
   const says = useBookLanguages((s) => (explained ? saysFor(s, project.id, lang, line.id, book) : null));
   const hand = !lead && line.made?.[lang]?.hand === true;

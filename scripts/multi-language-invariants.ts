@@ -715,6 +715,7 @@ const both = translated(added);
   const meaning = lead(base, "p1", p1()[0]!.id, "Lotta sah hinauf. Der Mond war groß.");
   const meaningPlan = planLanguageFollow(base, meaning);
   check(meaningPlan.questions.length === 1 && meaningPlan.questions[0]!.lang === "de-DE" && meaningPlan.rewrites.length === 0, `A one-word lead change should ask: ${JSON.stringify(meaningPlan)}`);
+  check(meaningPlan.questions[0]!.lineIds.join() === p1()[0]!.id, `A one-word change asks about its own line only, not the page's others: ${JSON.stringify(meaningPlan.questions[0]?.lineIds)}`);
 
   // A hand fix in English: one word asks; a new event is written from English into the lead.
   const handWord = english(base, "p1", p1()[0]!.id, "Lotta looked up. The moon was big.");
