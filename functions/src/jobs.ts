@@ -1885,7 +1885,7 @@ async function renderTask(
         signal,
         review: true,
         findTies: true,
-        pageRoom: { typography, layouts },
+        pageRoom: { typography, layouts, fontFamily: project.design?.defaultFontFamily },
       }),
       model.params,
     );

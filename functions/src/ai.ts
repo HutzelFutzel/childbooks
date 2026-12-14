@@ -1543,7 +1543,7 @@ export function registerAiRoutes(app: Express): void {
           prompts,
           signal: requestDeadline(),
           findTies: true,
-          pageRoom: { typography, layouts },
+          pageRoom: { typography, layouts, fontFamily: project.design?.defaultFontFamily },
         }),
         model.params,
       );

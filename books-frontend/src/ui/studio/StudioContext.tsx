@@ -52,6 +52,7 @@ import {
   defaultDesign,
   bodySizePct,
   defaultIllustrationFocus,
+  autoHeightRect,
   fitBookBodyText,
   LEGACY_DEFAULT_FONTS,
   migrateDesignToCurrentVersion,
@@ -1256,8 +1257,9 @@ export function StudioProvider({
             ) {
               const contentH = fitBoxHeightPct(next, aspect);
               const h = Math.max(contentH, next.minHeightPct ?? 0);
-              const y = Math.max(0, Math.min(1 - h, next.rect.y));
-              next = { ...next, rect: { ...next.rect, h, y } };
+              // A box the reader moved grows where they put it; a story box in its slot stays in the slot.
+              const page = "rect" in patch ? undefined : pages.find((p) => p.id === pageId);
+              next = { ...next, rect: autoHeightRect(next, h, page) };
             }
             return next;
           }),
@@ -1359,11 +1361,7 @@ export function StudioProvider({
               const h = Math.max(fitBoxHeightPct(next, aspect), next.minHeightPct ?? 0);
               next = {
                 ...next,
-                rect: {
-                  ...next.rect,
-                  h,
-                  y: Math.max(0, Math.min(1 - h, next.rect.y)),
-                },
+                rect: autoHeightRect(next, h, pages.find((candidate) => candidate.id === targetPageId)),
               };
             }
             return next;

@@ -19,6 +19,7 @@ import assert from "node:assert/strict";
 import type { LayoutPlan, ResolvedSlot } from "../books-frontend/src/core/book/layouts";
 import { textFromParagraphs, wordParagraphs, createDefaultDesign } from "../books-frontend/src/core/design";
 import {
+  autoHeightRect,
   bodySizePct,
   fitBookBodyText,
   seedPageDesign,
@@ -185,5 +186,32 @@ assert.ok(
   added.textBoxes.every((b) => b.fontSizePct === applied),
   "A new page did not start at the book's fitted size.",
 );
+
+// --- A story box grows inside its slot, never over the picture --------------
+
+{
+  const page = pageOf("g", SHORT);
+  const seeded = seedPageDesign(fitted, page).textBoxes.find((b) => b.role === "story-body")!;
+  const slot = page.plan.slots[0]!.pageRect;
+  const grown = autoHeightRect(seeded, slot.h * 2, page);
+  assert.ok(grown.y >= slot.y - 1e-9 && grown.y + grown.h <= slot.y + slot.h + 1e-9, "A story box grew out of its slot, over the picture.");
+  const placed = autoHeightRect({ ...seeded, placedByReader: true }, slot.h * 2, page);
+  assert.ok(placed.h > slot.h, "A box the reader placed was held to the layout slot.");
+
+  // A box that already grew over the picture goes back into its slot.
+  const escaped: BookDesign = {
+    ...fitted,
+    pages: {
+      ...fitted.pages,
+      a: {
+        ...fitted.pages.a!,
+        textBoxes: fitted.pages.a!.textBoxes.map((b) => (b.role === "story-body" ? { ...b, rect: { ...b.rect, y: 0.2, h: 0.72 } } : b)),
+      },
+    },
+  };
+  const back = fitBookBodyText(escaped, pages);
+  const box = back.pages.a!.textBoxes.find((b) => b.role === "story-body")!;
+  assert.ok(box.rect.y >= 0.62 - 1e-9 && box.rect.y + box.rect.h <= 0.92 + 1e-9, "A story box over the picture was left there.");
+}
 
 console.log("Body text fit invariants hold.");

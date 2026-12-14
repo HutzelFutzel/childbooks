@@ -68,8 +68,9 @@ export function TextBoxView({
     inset: 0,
     display: "flex",
     flexDirection: "column",
+    // "safe": words that do not fit start at the top, so the clip cuts the end, never the first line.
     justifyContent:
-      box.vAlign === "top" ? "flex-start" : box.vAlign === "bottom" ? "flex-end" : "center",
+      box.vAlign === "top" ? "flex-start" : box.vAlign === "bottom" ? "safe flex-end" : "safe center",
     // Justified paragraphs stretch to the box's full width anyway (each <p>
     // below is explicitly width: 100%), but "stretch" here keeps the wrapper's
     // own alignment intent honest for anyone reading/extending this later.

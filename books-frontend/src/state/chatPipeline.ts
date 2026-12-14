@@ -32,6 +32,8 @@ import { readManuscript, withoutHeading } from "../core/story/manuscriptShape";
 import type { Anchor, Project } from "../core/types";
 import { analyzeStoryRemote, guideExtractCastRemote, reportGuideEventRemote } from "../platform/aiClient";
 import { createScreenplayJob } from "../platform/jobs";
+import { pageTextRoom, pagesForWords } from "../core/book/pageRoom";
+import { hasPagePicture } from "../core/book/textBand";
 import { useAppConfigStore } from "./appConfigStore";
 import { useChatStudio } from "./chatStudio";
 import { useJobsStore } from "./jobsStore";
@@ -244,7 +246,19 @@ export function hardcoverFor(project: Project): HardcoverCheck | null {
   if (!project.config.storyText.trim()) return null;
   const profile = resolveAudienceProfile(project.config.ageRangeId, useAppConfigStore.getState().audience);
   const density = plannedDensity(project.config, Boolean(project.screenplay), profile.density);
-  return hardcoverCheck(project.config, density, authoringOf(project).hardcover);
+  return hardcoverCheck(project.config, density, authoringOf(project).hardcover, wordsNeedPages(project));
+}
+
+/**
+ * Pages the story's words need to fit their text boxes in every language.
+ * Only before a page is drawn: a drawn book keeps the pages it was planned
+ * with, since its pictures are made for them.
+ */
+function wordsNeedPages(project: Project): number {
+  if (hasPagePicture(project)) return 0;
+  const { typography, layouts } = useAppConfigStore.getState();
+  const room = pageTextRoom(project.config, { typography, layouts, fontFamily: project.design?.defaultFontFamily });
+  return pagesForWords(project.config.storyText, room);
 }
 
 /** Whether the visible screenplay matches the currently reviewed book setup. */

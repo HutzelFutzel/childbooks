@@ -3,13 +3,14 @@
  * is drawn or laid out (the page plan runs on the server, without a canvas or
  * the book's fonts). The editor measures for real afterwards and fits the
  * size book-wide (`fitBookBodyText`); this is what lets the plan avoid a page
- * that could never fit in the first place: three paragraphs in a narrow
- * column, in two languages.
+ * that could never fit in the first place, and the book have enough pages for
+ * its words in every language.
  *
- * The estimate is a line count: each paragraph of each language starts a new
- * line, and a line holds about as many characters as the box is wide in
- * average glyphs. It is deliberately a little cautious, since a page that
- * holds a few words fewer costs nothing and one that overflows costs a page.
+ * The estimate wraps each paragraph of each language word by word into lines
+ * as wide as the box, at the smallest size the book reads at, with the book
+ * font's real average glyph width (`glyphWidths.ts`, read from the font files).
+ * A language that has no translation yet is counted at its usual length
+ * against the lead language (`textLengthFactor`).
  */
 import type { BookConfig } from "../types";
 import { textBandForLanguages } from "./textBand";
@@ -20,6 +21,9 @@ import { defaultBodyFontSeedPt, type TypographyConfig } from "../config/typograp
 import { resolveTextWidth, type LayoutsConfig } from "../config/layouts";
 import type { BookSize } from "../config/options";
 import type { ReadingModeId } from "../config/readingModes";
+import { getBookLanguage } from "../config/bookLanguages";
+import { leadLanguageOf, otherLanguagesOf } from "./bookLanguages";
+import { GLYPH_WIDTH_EM } from "./glyphWidths";
 import { READING_SHARE } from "./pageOverflow";
 
 /** What the estimate reads from a book's config. */
@@ -37,24 +41,40 @@ export interface PageRoomConfig {
 }
 
 export interface PageRoom {
-  /** Characters a line of the story box holds. */
+  /** Characters a line of the story box holds, in the book font. */
   lineChars: number;
   /** Lines the story box holds. */
   lines: number;
+  /**
+   * The book's other languages, each as how long its text runs against the
+   * lead's (1.22: a fifth longer). Empty for a book in one language.
+   */
+  others: number[];
 }
 
-/** Average glyph width of a children's book face, in ems. */
-const GLYPH_EM = 0.52;
-/** Share of a line that words fill once they wrap at word boundaries. */
-const WRAP_FILL = 0.86;
+/** The book font when the plan does not know it yet: every new book starts in it. */
+const DEFAULT_BODY_FAMILY = "Itim";
+/** A font the table does not know: about the widest children's book face. */
+const UNKNOWN_GLYPH_EM = 0.5;
+/** A little room for the measurement to be off (kerning, a wide word, a heavier font picked later). */
+const SAFETY = 1.05;
 /** Line height of the story preset. */
 const LINE_HEIGHT = 1.25;
 /** Padding of the story preset, as a share of the box's shorter side. */
 const PADDING = 0.04;
 /** Box width as a share of its slot when the admin set none. */
 const FALLBACK_TEXT_WIDTH = 0.8;
-/** Translations run a little longer than the lead (Turkish, German, French…). */
-const OTHER_LANGUAGE_LENGTH = 1.12;
+
+/** Average glyph width of a font family, in ems. */
+export function glyphWidthEm(family?: string | null): number {
+  return GLYPH_WIDTH_EM[family || DEFAULT_BODY_FAMILY] ?? UNKNOWN_GLYPH_EM;
+}
+
+/** How long each of the book's other languages runs against its lead. */
+export function otherLanguageLengths(config: Pick<PageRoomConfig, "contentLocale" | "languages">): number[] {
+  const lead = getBookLanguage(leadLanguageOf(config)).textLengthFactor || 1;
+  return otherLanguagesOf(config).map((id) => (getBookLanguage(id).textLengthFactor || 1) / lead);
+}
 
 /**
  * The room in a story page's text box at the smallest size the book reads at
@@ -63,7 +83,12 @@ const OTHER_LANGUAGE_LENGTH = 1.12;
  */
 export function pageTextRoom(
   config: PageRoomConfig,
-  opts?: { typography?: TypographyConfig | null; layouts?: LayoutsConfig | null },
+  opts?: {
+    typography?: TypographyConfig | null;
+    layouts?: LayoutsConfig | null;
+    /** The book's story font, once it has one; the default book font before. */
+    fontFamily?: string | null;
+  },
 ): PageRoom | null {
   const product = bookProductForConfig(config);
   const trim = product.trim;
@@ -95,29 +120,132 @@ export function pageTextRoom(
     }) * READING_SHARE;
   const widthPt = Math.max(0, (widthIn - pad * 2) * 72);
   const heightPt = Math.max(0, (heightIn - pad * 2) * 72);
-  const lineChars = Math.max(1, Math.floor((widthPt / (pt * GLYPH_EM)) * WRAP_FILL));
+  const lineChars = Math.max(1, Math.floor(widthPt / (pt * glyphWidthEm(opts?.fontFamily) * SAFETY)));
   // Half a line of room for ink above and below, as the fit keeps.
   const lines = Math.max(1, Math.floor(heightPt / (pt * LINE_HEIGHT) - 0.5));
-  return { lineChars, lines };
+  return { lineChars, lines, others: otherLanguageLengths(config) };
 }
 
-/** Lines a page's lead text takes in a box of `room`, with each of `languages` beside it. */
-export function pageTextLines(text: string, languages: number, room: PageRoom): number {
-  const paragraphs = text
-    .split(/\n+/)
-    .map((p) => p.trim())
-    .filter(Boolean);
-  const per = (length: number) => Math.max(1, Math.ceil(length / room.lineChars));
+/** Lines one paragraph takes, wrapped word by word; `stretch` lengthens every word (a translation). */
+function wrappedLines(paragraph: string, lineChars: number, stretch = 1): number {
+  const words = paragraph.split(/\s+/).filter(Boolean);
+  if (words.length === 0) return 0;
   let lines = 0;
-  for (const paragraph of paragraphs) {
-    lines += per(paragraph.length);
-    for (let i = 1; i < languages; i++) lines += per(paragraph.length * OTHER_LANGUAGE_LENGTH);
+  let used = 0;
+  for (const word of words) {
+    const length = word.length * stretch;
+    if (used > 0 && used + 1 + length <= lineChars) {
+      used += 1 + length;
+      continue;
+    }
+    // A new line; a word longer than a line breaks over as many as it needs.
+    const span = Math.max(1, Math.ceil(length / lineChars));
+    lines += span;
+    used = length - (span - 1) * lineChars;
   }
   return lines;
 }
 
+function paragraphsOf(text: string): string[] {
+  return text
+    .split(/\n+/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+}
+
+/**
+ * Lines a page's text takes in a box of `room`, in every language the book
+ * has. `translations` are the other languages' words for the page when they
+ * exist, in the order of `room.others`; a language without them is counted at
+ * its usual length.
+ */
+export function pageTextLines(text: string, room: PageRoom, translations?: readonly (string | null | undefined)[]): number {
+  const lead = paragraphsOf(text);
+  let lines = 0;
+  for (const paragraph of lead) lines += wrappedLines(paragraph, room.lineChars);
+  room.others.forEach((stretch, i) => {
+    const own = translations?.[i]?.trim();
+    if (own) for (const paragraph of paragraphsOf(own)) lines += wrappedLines(paragraph, room.lineChars);
+    else for (const paragraph of lead) lines += wrappedLines(paragraph, room.lineChars, stretch);
+  });
+  return lines;
+}
+
 /** The pages (0-based) whose text would not fit their box. */
-export function crowdedPages(texts: readonly string[], languages: number, room: PageRoom | null): number[] {
+export function crowdedPages(texts: readonly string[], room: PageRoom | null): number[] {
   if (!room) return [];
-  return texts.flatMap((text, i) => (pageTextLines(text, languages, room) > room.lines ? [i] : []));
+  return texts.flatMap((text, i) => (pageTextLines(text, room) > room.lines ? [i] : []));
+}
+
+/**
+ * The story's paragraphs (the units a page plan cuts between) cut into
+ * `pieces` pages, so that the fullest page is as empty as it can be. Each page
+ * keeps whole paragraphs, in order. Null when there are fewer paragraphs than
+ * pages.
+ */
+export function fitCut(paragraphs: readonly string[], pieces: number, room: PageRoom): string[] | null {
+  const n = paragraphs.length;
+  if (pieces < 1 || n < pieces) return null;
+  const cost = paragraphs.map((p) => pageTextLines(p, room));
+  const prefix = [0];
+  for (const c of cost) prefix.push(prefix[prefix.length - 1]! + c);
+  const span = (a: number, b: number) => prefix[b]! - prefix[a]!;
+  // worst[k][i]: the fullest page of the best cut of the first i paragraphs into k pages.
+  const worst: number[][] = Array.from({ length: pieces + 1 }, () => new Array<number>(n + 1).fill(Infinity));
+  const back: number[][] = Array.from({ length: pieces + 1 }, () => new Array<number>(n + 1).fill(0));
+  worst[0]![0] = 0;
+  for (let k = 1; k <= pieces; k++) {
+    for (let i = k; i <= n - (pieces - k); i++) {
+      for (let j = k - 1; j < i; j++) {
+        const prev = worst[k - 1]![j]!;
+        if (prev === Infinity) continue;
+        const w = Math.max(prev, span(j, i));
+        // Ties go to the cut whose last page holds less, which spreads the words more evenly.
+        if (w < worst[k]![i]! || (w === worst[k]![i]! && span(j, i) < span(back[k]![i]!, i))) {
+          worst[k]![i] = w;
+          back[k]![i] = j;
+        }
+      }
+    }
+  }
+  const cuts: string[] = [];
+  let i = n;
+  for (let k = pieces; k >= 1; k--) {
+    const j = back[k]![i]!;
+    cuts.unshift(paragraphs.slice(j, i).join("\n\n"));
+    i = j;
+  }
+  return cuts;
+}
+
+/** The story's paragraphs: what a page plan cuts between. */
+export function storyParagraphs(storyText: string): string[] {
+  return storyText
+    .split(/\n\s*\n/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+}
+
+/** Lines on the fullest page of the best cut of `paragraphs` into `pieces` pages. */
+export function fullestPage(paragraphs: readonly string[], pieces: number, room: PageRoom): number {
+  const cut = fitCut(paragraphs, Math.min(pieces, paragraphs.length), room) ?? [];
+  return cut.reduce((max, text) => Math.max(max, pageTextLines(text, room)), 0);
+}
+
+/**
+ * The fewest pages that hold the story's words in their boxes, in every
+ * language, when the pages are cut as evenly as the paragraphs allow. A
+ * paragraph too long for a page on its own still takes one page: the editor's
+ * fit makes the text smaller there. 0 when there is nothing to hold.
+ */
+export function pagesForWords(storyText: string, room: PageRoom | null): number {
+  if (!room) return 0;
+  const paragraphs = storyParagraphs(storyText);
+  if (paragraphs.length === 0) return 0;
+  const total = paragraphs.reduce((sum, p) => sum + pageTextLines(p, room), 0);
+  // No cut does better than every page full: start there and add pages until one holds.
+  for (let pieces = Math.max(1, Math.ceil(total / room.lines)); pieces < paragraphs.length; pieces++) {
+    if (fullestPage(paragraphs, pieces, room) <= room.lines) return pieces;
+  }
+  return paragraphs.length;
 }

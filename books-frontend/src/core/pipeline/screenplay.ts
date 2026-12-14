@@ -11,7 +11,7 @@
  * the model only writes the pictures for them.
  */
 import { wordsPerPageFor } from "../book/languageLayout";
-import { crowdedPages, pageTextRoom } from "../book/pageRoom";
+import { crowdedPages, fitCut, pageTextRoom, storyParagraphs } from "../book/pageRoom";
 import type { TypographyConfig } from "../config/typography";
 import type { LayoutsConfig } from "../config/layouts";
 import { bookLanguagesOf } from "../book/bookLanguages";
@@ -245,7 +245,7 @@ export interface GenerateScreenplayInput {
    * page's text box holds (`pageTextRoom`). Without them the shipped defaults
    * are assumed.
    */
-  pageRoom?: { typography?: TypographyConfig | null; layouts?: LayoutsConfig | null };
+  pageRoom?: { typography?: TypographyConfig | null; layouts?: LayoutsConfig | null; fontFamily?: string | null };
 }
 
 const tiesSchema = z.object({
@@ -654,8 +654,7 @@ export async function generateScreenplay(
     config.pageTarget?.wordsPerPage || Math.round(profile.density.targetWordsPerPage * language.wordCountFactor) || 40,
     bookLanguagesOf(config).length,
   );
-  // How much one page's text box holds, and how many languages share it.
-  const languageCount = bookLanguagesOf(config).length;
+  // How much one page's text box holds, in every language the book has.
   const room = pageTextRoom(config, input.pageRoom);
 
   /**
@@ -758,12 +757,18 @@ export async function generateScreenplay(
   // language the book has) while an even cut would not: the pages are cut
   // here, where it costs least, and the model only writes the pictures for
   // them. The pages are as many as the plan has, or as the book's page target asks.
-  const crowded = (texts: readonly string[]) => crowdedPages(texts, languageCount, room).length;
+  const crowded = (texts: readonly string[]) => crowdedPages(texts, room).length;
   const crowdOf = (doc: ScreenplayDoc) => crowded(doc.spreads.map((s) => (s.wordless ? "" : (s.text ?? ""))));
   const crowdedNow = crowdOf(current.doc);
   if (!recutDone && (hasCutProblem(current.check) || crowdedNow > 0)) {
     const texts = current.doc.spreads.filter((s) => !s.wordless && (s.text ?? "").trim()).length;
-    const recut = splitStoryIntoPages(story, { wordsPerPage, pages: piecesFor(current.doc) ?? (texts || undefined), ties, turns, locale });
+    const pieces = piecesFor(current.doc) ?? (texts || undefined);
+    const even = splitStoryIntoPages(story, { wordsPerPage, pages: pieces, ties, turns, locale });
+    // The even cut balances words; when pages still crowd, the cut that balances
+    // the lines each page takes in its box (every language counted) holds more.
+    // It keeps whole paragraphs, so a page turn between them is never lost.
+    const byLines = room && pieces && crowded(even) > 0 ? fitCut(storyParagraphs(story), pieces, room) : null;
+    const recut = byLines && crowded(byLines) < crowded(even) && !hasCutProblem(current.check) ? byLines : even;
     const kept = keptBy(recut);
     // Crowding alone is only worth a call when the even cut holds more of the pages.
     const worth = hasCutProblem(current.check) || crowded(recut) < crowdedNow;

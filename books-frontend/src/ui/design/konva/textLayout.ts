@@ -146,8 +146,10 @@ export function layoutTextBox(
   }
 
   const totalHeight = lines.reduce((s, l) => s + l.height, 0);
+  // Words that do not fit start at the top: the first line is read, and the
+  // overflow is cut at the end, never above the first words.
   const startY =
-    box.vAlign === "top"
+    box.vAlign === "top" || totalHeight > inner.h
       ? inner.y
       : box.vAlign === "bottom"
         ? inner.y + (inner.h - totalHeight)

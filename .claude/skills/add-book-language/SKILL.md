@@ -15,6 +15,7 @@ The failure this prevents: a language that is offered in the picker but written 
 
 1. Add the id to `BOOK_LANGUAGE_IDS` and a definition to `BOOK_LANGUAGES`: names, `promptInstruction` (written so a model writes natural, regional prose), `storyGreeting`, `samplePhrase` with the language's diacritics, `requiredGlyphs`, `fontProfile` (`extended-latin` when it needs letters beyond Western Latin, as Polish and Turkish do), and `defaultEnabled: false` until the pack is reviewed.
 2. `wordCountFactor`: how many words this language needs for what English says in 100 (German 0.88, French 1.15). The age bands' word ranges and targets are English numbers scaled by it. Estimate from a parallel text of children's prose, and say in a comment that it is an estimate.
+   `textLengthFactor`: how long the same story runs in print against English, in characters (German 1.22). The page plan counts a page's room for this language with it before the translation exists; too low and two-language pages overflow their box.
 3. Run `yarn check:book-fonts`: every font offered for the language must cover `requiredGlyphs`.
 
 ## 2. The pack (`core/languages/<code>.ts`)

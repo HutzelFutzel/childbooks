@@ -10,6 +10,8 @@
  */
 import { hasPagePicture } from "../books-frontend/src/core/book/textBand";
 import { planPageLayout } from "../books-frontend/src/core/book/pageLayout";
+import { crowdedPages, fitCut, pagesForWords, pageTextLines, pageTextRoom, storyParagraphs } from "../books-frontend/src/core/book/pageRoom";
+import { hardcoverCheck } from "../books-frontend/src/core/guide/hardcover";
 import { createVersionTree } from "../books-frontend/src/core/versioning";
 import type { BookDesign, PageDesign, TextBox, TextParagraph } from "../books-frontend/src/core/design";
 import { paragraphsFromText, textFromParagraphs } from "../books-frontend/src/core/design";
@@ -1210,6 +1212,70 @@ const both = translated(added);
   check(tallPlan.artRect.h < standardPlan.artRect.h && tallPlan.textBand === "tall", "The picture above the taller strip is not drawn shorter.");
   const outer = planPageLayout({ ...two, config: { ...two.config, layoutId: "outer-text" } }, { side: "right", textLength: 40 });
   check(!outer.textBand, "A layout without a taller strip changed with the band.");
+}
+
+// ── Page room: the plan knows how much a page holds, in every language ──
+{
+  // "Squeak Underfoot": a 3-year-old's square book in English and German, the strip below the picture.
+  const SQUEAK = [
+    "Three-year-old Zoe knew the squeaky spot in the hallway. It was the floorboard beside the star sticker.",
+    "Every morning, Zoe gave it a press. “Squeak!” sang the board.",
+    "She pressed the board with one foot, then the other. “Squeak, squeak!”",
+    "Zoe grinned. She liked to hear the little song before breakfast.",
+    "One morning, a new pair of slippers waited by Zoe’s bed. They had fuzzy toes and soft, thick soles.",
+    "Zoe slid her feet inside. Swish, swish, she shuffled down the hallway.",
+    "The slippers kept her toes snug. Zoe’s toes wriggled under the fuzz.",
+    "At the star sticker, she stopped. “Good morning, squeak!” she said, and put out one foot.",
+    "She stepped on the star-sticker board. Thump.",
+    "Zoe lifted her foot and looked underneath. “Squeak, are you there?”",
+    "She stomped once. She stomped twice. Thump, thump.",
+    "The star sticker trembled, but the board stayed quiet. Zoe put her hands on her hips.",
+    "Zoe bent close to listen. Ffffft. That was just her breath.",
+    "“I’ll try a hop,” she said. Hop, hop, THUMP!",
+    "Her fuzzy toes bounced, but the board didn’t squeak. Zoe sat down beside it.",
+    "“Squeak, are you there?” She tapped the board with one slippered foot.",
+  ].join("\n\n");
+  const squareConfig = {
+    ...createDefaultConfig(),
+    productSku: "0850X0850FCPRECW080CW444GXX",
+    bookSize: "square" as const,
+    layoutId: "split-stack",
+    compositionMode: "inset-art" as const,
+    ageRangeId: "3y",
+    contentLocale: "en-US" as const,
+    pageTarget: { pages: 16 },
+  };
+  const two = { ...squareConfig, languages: { others: ["de-DE" as const] }, textBand: "tall" as const };
+  const one = pageTextRoom(squareConfig)!;
+  const room = pageTextRoom(two)!;
+  // Itim at the reading size: a line of the box holds about 55 characters (the editor showed 55–57).
+  check(room.lineChars >= 48 && room.lineChars <= 60, `The room's line is ${room.lineChars} characters; the editor fits about 55.`);
+  check(room.others.length === 1 && room.others[0]! > 1.1, "German is not counted as running longer than English.");
+  check(one.others.length === 0, "A book in one language counted another.");
+  // The page that overflowed: four paragraphs in two languages need about thirteen lines in a box of six or seven.
+  const overflowing =
+    "That was just her breath.\n\n“I’ll try a hop,” she said. Hop, hop, THUMP!\n\nHer fuzzy toes bounced, but the board didn’t squeak. Zoe sat down beside it.\n\n“Squeak, are you there?” She tapped the board with one slippered foot.";
+  check(crowdedPages([overflowing], room).length === 1, "The page that overflowed in two languages is not found crowded.");
+  check(pageTextLines(overflowing, room) >= pageTextLines(overflowing, one) * 1.8, "A second language did not about double a page's lines.");
+  const german =
+    "Das war nur ihr Atem.\n„Ich probiere einen Hüpfer“, sagte sie. Hüpf, hüpf, BUMS!\nIhre flauschigen Zehenspitzen federten, aber die Diele quietschte nicht. Zoe setzte sich daneben.\n„Quietsch, bist du da?“ Sie tippte mit einem Fuß im Hausschuh auf die Diele.";
+  const counted = pageTextLines(overflowing, room, [german]);
+  check(counted >= 12 && counted <= 15, `The real German counted ${counted} lines; the editor showed about thirteen.`);
+  // The even cut by lines: no page fuller than it has to be.
+  const paragraphs = storyParagraphs(SQUEAK);
+  const cut = fitCut(paragraphs, 8, room)!;
+  check(cut.length === 8 && cut.join("\n\n") === paragraphs.join("\n\n"), "The cut by lines lost or reordered words.");
+  const fullest = Math.max(...cut.map((text) => pageTextLines(text, room)));
+  check(fullest <= Math.max(...paragraphs.map((p) => pageTextLines(p, room))) * 2, "The cut by lines left a page far fuller than the rest.");
+  // The page count: two languages need more pages than the words per page alone say.
+  const needTwo = pagesForWords(SQUEAK, room);
+  const needOne = pagesForWords(SQUEAK, one);
+  check(needTwo > needOne, `Two languages need ${needTwo} pages, no more than one language's ${needOne}.`);
+  check(crowdedPages(fitCut(paragraphs, needTwo, room) ?? [], room).length === 0, "The page count the words need still crowds a page.");
+  const density = { targetWordsPerPage: 24 };
+  const words = hardcoverCheck({ ...two, storyText: SQUEAK }, density);
+  const fitted = hardcoverCheck({ ...two, storyText: SQUEAK }, density, undefined, needTwo);
+  check(fitted.naturalPages >= needTwo && fitted.naturalPages > words.naturalPages, "The page target did not grow to hold two languages.");
 }
 
 if (failures.length > 0) {

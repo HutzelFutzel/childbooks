@@ -324,6 +324,31 @@ function hugTextInRect(
 }
 
 /**
+ * Where an auto-height box sits once it is `h` tall. A story box in its
+ * layout slot grows inside the slot and never past it: the slot is the room
+ * the page left for the words, and above it is the picture. Words that need
+ * more stay in the slot, where the editor shows them as overflowing, instead of
+ * the box creeping over the art. Any other box (or one the reader placed
+ * themselves) grows where it stands.
+ */
+export function autoHeightRect(box: TextBox, h: number, page: Pick<DesignPage, "plan"> | undefined): NormRect {
+  const slot =
+    box.role === "story-body" && !box.placedByReader && box.slotId
+      ? page?.plan.slots.find((s) => s.id === box.slotId)
+      : undefined;
+  if (!slot) return { ...box.rect, h, y: Math.max(0, Math.min(1 - h, box.rect.y)) };
+  const area = slot.pageRect;
+  const height = Math.min(h, area.h);
+  const y =
+    box.vAlign === "top"
+      ? area.y
+      : box.vAlign === "bottom"
+        ? area.y + area.h - height
+        : area.y + (area.h - height) / 2;
+  return { ...box.rect, h: height, y };
+}
+
+/**
  * The illustration element for a plan that places art beside the text.
  *
  * Full-bleed pages need none: the page surface draws the illustration behind
@@ -950,7 +975,8 @@ export function fitBookBodyText(
 
   const seedPct = design.bodyFit?.seedPct ?? design.defaultFontSizePct;
   const sig = bodyFitSignature(targets, seedPct);
-  if (design.bodyFit?.sig === sig) return design;
+  // A story box that grew out of its slot (over the picture) is put back even when nothing else changed.
+  if (design.bodyFit?.sig === sig && !targets.some(outOfSlot)) return design;
 
   const current = design.bodyFit?.appliedPct ?? design.defaultFontSizePct;
   if (targets.some((t) => Math.abs(t.box.fontSizePct - current) > 1e-6)) return design;
@@ -995,6 +1021,14 @@ export function fitBookBodyText(
   }
 
   return { ...design, pages: nextPages, bodyFit: { seedPct, appliedPct: applied, sig } };
+}
+
+/** A story box the layout placed that reaches past its slot. */
+function outOfSlot(t: BodyTarget): boolean {
+  if (!t.slot || t.box.placedByReader || t.box.hidden) return false;
+  const e = 1e-4;
+  const area = t.slot.pageRect;
+  return t.box.rect.y < area.y - e || t.box.rect.y + t.box.rect.h > area.y + area.h + e;
 }
 
 function insideRect(rect: NormRect, area: NormRect): boolean {

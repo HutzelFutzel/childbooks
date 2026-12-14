@@ -84,11 +84,19 @@ export function hardcoverCheck(
   config: Pick<BookConfig, "storyText" | "productSku" | "bookSize">,
   density: Pick<AudienceDensity, "targetWordsPerPage">,
   decision?: HardcoverDecision,
+  /**
+   * Pages the words need to fit their text boxes, in every language the book
+   * has (`pagesForWords`). A book in two languages carries both on each page,
+   * so it can need more pages than its words per page alone say: the story
+   * then wants that many, and nothing is asked about a shorter book that could
+   * not hold its words.
+   */
+  wordsNeedPages = 0,
 ): HardcoverCheck {
   const words = wordCount(config.storyText);
   const wpp = Math.max(1, density.targetWordsPerPage || 1);
   const moments = Math.max(1, storyMoments(config.storyText));
-  const naturalPages = Math.max(1, Math.ceil(words / wpp));
+  const naturalPages = Math.max(1, Math.ceil(words / wpp), Math.ceil(wordsNeedPages));
   const { hardcover, softcover } = shapeProducts(config);
   const soft = softcover ? roundPages(softcover, naturalPages) : undefined;
 
