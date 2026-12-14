@@ -30,6 +30,7 @@ import type { GuideLineCandidate } from "../../core/guide/speech";
 import type { ChatJourney } from "./useChatJourney";
 
 export function useChatDrivers(project: Project, journey: ChatJourney): void {
+  usePlanAnnouncement(project, journey);
   const loaded = useChatStudio((s) => s.loaded);
   const say = useChatStudio((s) => s.say);
   const said = useChatStudio((s) => s.said);
@@ -231,6 +232,38 @@ export function useChatDrivers(project: Project, journey: ChatJourney): void {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded, floor, projectId, portraitKey, activeIdsKey, failedIdsKey, journey.phase, hcCase, hcPages, say, said]);
 }
+
+/**
+ * The plan ran in the background (the reader had something else open, so no
+ * working card was on screen to end): say once that it is done. A plan the
+ * reader waited on ends with its card, and the draw card names the pages itself.
+ */
+function usePlanAnnouncement(project: Project, journey: ChatJourney): void {
+  const loaded = useChatStudio((s) => s.loaded);
+  const say = useChatStudio((s) => s.say);
+  const said = useChatStudio((s) => s.said);
+  const running = journey.planRunning;
+  const waited = !journey.chatWell && journey.waiting === "planning";
+  const unseen = useRef(false);
+  const planId = project.screenplay?.cursorId ?? "";
+  const pages = journey.hardcover?.pages ?? 0;
+  const nextWell = journey.well?.kind ?? null;
+  useEffect(() => {
+    if (running) {
+      unseen.current = !waited;
+      return;
+    }
+    if (!unseen.current || !loaded || !planId) return;
+    unseen.current = false;
+    if (pages <= 0 || (nextWell && PLAN_SAYS_ITSELF.has(nextWell))) return;
+    const mark = `plan:${planId}`;
+    if (said(mark)) return;
+    say([{ key: "pagesPlanned", priority: "result", vars: { count: pages } }], { marks: [mark], unprompted: true });
+  }, [running, waited, loaded, planId, pages, nextWell, say, said]);
+}
+
+/** Cards that follow a finished plan and already say how many pages it has. */
+const PLAN_SAYS_ITSELF: ReadonlySet<string> = new Set(["drawBook", "hardcoverChoice", "account"]);
 
 /** More than this many, and "everyone" reads better than a list of names. */
 const NAMED_AT_MOST = 3;

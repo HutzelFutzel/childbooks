@@ -18,7 +18,7 @@ import { createDefaultGuideFactPolicies } from "../books-frontend/src/core/guide
 import { decideOpeningText, quickOpeningKind } from "../books-frontend/src/core/guide/manuscript";
 import en from "../books-frontend/messages/en.json";
 import de from "../books-frontend/messages/de.json";
-import { cardPlaceholderKind, composerForChoice, ENTER_NEVER_ACCEPTS, guideActivity } from "../books-frontend/src/core/guide/activity";
+import { activityInThread, cardPlaceholderKind, composerForChoice, ENTER_NEVER_ACCEPTS, guideActivity } from "../books-frontend/src/core/guide/activity";
 import { availableViews, bookViewOf, BOOK_CHOICE_KINDS, deriveJourney, type Journey } from "../books-frontend/src/core/guide/journey";
 import { guideLayout, GUIDE_MOBILE_MAX, GUIDE_CHAT_COLUMN_PX, GUIDE_FOCUS_MIN_PANE } from "../books-frontend/src/core/guide/layout";
 import { hardcoverCheck, plannedDensity, roundPages, shapeProducts } from "../books-frontend/src/core/guide/hardcover";
@@ -376,6 +376,25 @@ for (const { name, project } of GUIDE_BOOK_STATES) {
   cases += 1;
   if (guideActivity({ revisionRunning: true, sending: true })?.id !== "understanding") {
     fail("A message in flight is understood before a background revision is reported.");
+  }
+  // Planning the pages is a card in the thread only while the reader waits on it.
+  cases += 1;
+  const planning = guideActivity({ planRunning: true });
+  if (activityInThread(planning, null)) {
+    fail("Planning while something else is open for the reader should be the compact row, not a card.");
+  }
+  if (!activityInThread(planning, "planning")) {
+    fail("Planning with nothing left for the reader to do should show the working card.");
+  }
+  if (!activityInThread(guideActivity({ waiting: "planning" }), "planning")) {
+    fail("The gap before the plan starts, with nothing open, should show the working card.");
+  }
+  cases += 1;
+  if (activityInThread(guideActivity({ planRunning: true, portraitsRunning: true }), "planning")) {
+    fail("Drawing the people outranks planning and stays in the background.");
+  }
+  if (!activityInThread(guideActivity({ storyRunning: true }), null)) {
+    fail("Writing the story is waited on and shows as the working card.");
   }
   cases += 1;
   const reading = guideActivity({ extractionRunning: true });

@@ -85,6 +85,33 @@ export function guideActivity(input: ActivityInput): GuideActivity | null {
 }
 
 /**
+ * Whether this work shows in the thread as the guide's working card, where the
+ * answer will appear. Everything else keeps the compact row above the field.
+ *
+ * Drawing always runs in the background. Planning the pages is the reader's wait
+ * only once nothing else is open for them (`waitingOn` is "planning", from
+ * `Journey.waiting`): while a question, a choice or anything else is there to do,
+ * a card in the thread would only say "stop and wait" when they need not.
+ */
+export function activityInThread(
+  activity: GuideActivity | null,
+  waitingOn: "reading" | "planning" | null,
+): boolean {
+  if (!activity) return false;
+  switch (activity.id) {
+    case "understanding":
+    case "drawingPages":
+    case "drawingPeople":
+    case "preparingBook":
+      return false;
+    case "planningPages":
+      return waitingOn === "planning";
+    default:
+      return true;
+  }
+}
+
+/**
  * Cards that hold the reader's next words themselves: a field of their own, or
  * an answer the next message would otherwise overwrite. The message field waits
  * while one is open. Every other card, including the ones that spend Sparks,

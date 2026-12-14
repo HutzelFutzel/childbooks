@@ -67,6 +67,7 @@ export const GUIDE_LINE_KEYS = [
   "storyHandedOver",
   "pagesStarted",
   "pagesDone",
+  "pagesPlanned",
   "welcomeBack",
   "whichName",
   "castFix",
@@ -320,6 +321,7 @@ export const DEFAULT_GUIDE_COPY: Record<GuideCopyKey, string> = {
   askStoryDone: "Tap My story is ready when it's done, and I'll take it from there.",
   storyHandedOver: "Thanks! I'm reading it now.",
   pagesStarted: "I'm drawing your book now. It usually takes {what}. I'll email you when it's done.",
+  pagesPlanned: "The pages are planned: {count} pages.",
   pagesDone: "Every page is drawn. Flip through it: if a picture looks wrong, click it and tell me what's wrong.",
   welcomeBack: "Welcome back.",
   whichName: "Which one should change?",
@@ -556,6 +558,7 @@ export const GUIDE_COPY_HELP: Partial<Record<GuideCopyKey, string>> = {
   storyIsReady: "The button that hands an own-words story over. It waits in the conversation until the parent stops writing.",
   keepPictureNotes: "The button under the optional note for the pictures, after the guide read a story the reader wrote.",
   drawBook: "The Continue button after the story.",
+  pagesPlanned: "Said once when the page plan finishes while the reader was doing something else (the planning card was not on screen).",
   askPersonDetail:
     "Optional follow-up after a person is added, asking who they are. How they look is the character card, not this question.",
   confirmAsk: "Said above a confirmation card. The card itself lists exactly what changes, in trusted text.",

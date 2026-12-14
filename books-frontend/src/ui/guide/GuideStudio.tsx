@@ -27,7 +27,7 @@ import { describePages, interiorUnitIds, pagesNamedIn } from "../../core/book/pa
 import { COVER_BACK_ID, COVER_FRONT_ID } from "../../core/types";
 import { AnimatePresence, LayoutGroup, motion } from "framer-motion";
 import { ArrowRight, Loader2, MessageCircle, MessagesSquare, PenLine, Wand2, X } from "lucide-react";
-import { cardPlaceholderKind, ENTER_NEVER_ACCEPTS, guideActivity, type GuideActivity } from "../../core/guide/activity";
+import { activityInThread, cardPlaceholderKind, ENTER_NEVER_ACCEPTS, guideActivity, type GuideActivity } from "../../core/guide/activity";
 import { currentPortrait } from "../../core/guide/portrait";
 import { authoringOf } from "../../core/guide/projectState";
 import type { BookViewId } from "../../core/guide/journey";
@@ -458,13 +458,15 @@ function ChatShell({
     total: requiredAnchors.length,
   };
   const drawPhase = authoringOf(project).drawBook?.phase ?? null;
+  // What the reader waits on once nothing is left for them to answer.
+  const waitingOn = journey.chatWell ? null : journey.waiting;
   const activity = guideActivity({
     sending,
     extractionRunning,
     analysisRunning,
     planRunning: journey.planRunning,
     planSince,
-    waiting: journey.chatWell ? null : journey.waiting,
+    waiting: waitingOn,
     storyRunning: journey.storyStatus === "running",
     storyVerse: wantsVerse(briefOf(project.config)),
     revisionRunning,
@@ -479,17 +481,10 @@ function ChatShell({
     pages: journey.pages,
   });
 
-  // Work the parent waits on shows in the thread; drawing runs in the
-  // background and keeps its compact row above the field. A message in flight
-  // is the typing indicator, not a card.
-  const foregroundActivity =
-    activity &&
-    activity.id !== "understanding" &&
-    activity.id !== "drawingPages" &&
-    activity.id !== "drawingPeople" &&
-    activity.id !== "preparingBook"
-      ? activity
-      : null;
+  // Work the parent waits on shows in the thread; drawing, and planning while
+  // something else is open, run in the background and keep the compact row
+  // above the field. A message in flight is the typing indicator, not a card.
+  const foregroundActivity = activityInThread(activity, waitingOn) ? activity : null;
 
   // What the guide is doing, for the character on the journey strip: an error
   // outranks everything, a new chapter gets a cheer, work shows as work, and a
@@ -596,7 +591,12 @@ function ChatShell({
 
   const composer = (
     <div className="flex flex-col gap-2">
-      <ActivityStatus activity={activity} activePortraitNames={activePortraitNames} project={project} />
+      <ActivityStatus
+        activity={activity}
+        inThread={foregroundActivity !== null}
+        activePortraitNames={activePortraitNames}
+        project={project}
+      />
       {/* Questions the guide holds back while the reader is busy elsewhere: kept, and a tap away. */}
       {!opening && <HeldQuestions count={talk.waiting} onShow={talk.summon} />}
       {/* Once the pages exist, what can be typed stays in view whatever else is
@@ -1408,10 +1408,13 @@ const SLOW_ACTIVITY_MS = 15_000;
 
 function ActivityStatus({
   activity,
+  inThread,
   activePortraitNames = [],
   project,
 }: {
   activity: GuideActivity | null;
+  /** The activity shows as the working card in the thread, so this row stays out of its way. */
+  inThread: boolean;
   activePortraitNames?: readonly string[];
   project: Project;
 }) {
@@ -1439,13 +1442,15 @@ function ActivityStatus({
 
   if (!effectiveActivity && !busy.busy) return null;
 
-  // Background drawing (portraits, book preparation, pages, or single-unit redraws):
-  // the reader does NOT need to wait and can freely chat, flip pages, or edit text.
+  // Background work (portraits, book preparation, pages, single-unit redraws, or
+  // planning while something else is open): the reader does NOT need to wait and
+  // can freely chat, flip pages, or edit text.
   const isBackgroundDrawing =
     !effectiveActivity ||
     effectiveActivity.id === "drawingPages" ||
     effectiveActivity.id === "drawingPeople" ||
-    effectiveActivity.id === "preparingBook";
+    effectiveActivity.id === "preparingBook" ||
+    (effectiveActivity.id === "planningPages" && !inThread);
 
   if (isBackgroundDrawing) {
     const text = effectiveActivity
@@ -1461,6 +1466,8 @@ function ActivityStatus({
         ? t("drawingPeopleHint")
         : effectiveActivity?.id === "preparingBook"
           ? t("preparingBookHint")
+          : effectiveActivity?.id === "planningPages"
+            ? t("planningPagesHint")
           : effectiveActivity?.id === "drawingPages"
             ? remaining
               ? t("drawingPagesRemaining", { time: remaining })
