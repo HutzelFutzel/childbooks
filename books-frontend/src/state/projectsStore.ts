@@ -1,3 +1,4 @@
+import { textBandForLanguages } from "../core/book/textBand";
 import { languagesSetting, rememberedOthers } from "../core/book/bookLanguages";
 import { create } from "zustand";
 import type {
@@ -559,7 +560,10 @@ export const useProjectsStore = create<ProjectsState>((set, get) => ({
     };
     // The languages of the parent's last book in this language come along, one tap to remove.
     const others = rememberedOthers(get().projects.filter((p) => p.id !== get().draftId), project.config.contentLocale ?? defaultLocale);
-    if (others.length > 0) project.config = { ...project.config, languages: languagesSetting(defaultLocale, others) };
+    if (others.length > 0) {
+      const languages = languagesSetting(defaultLocale, others);
+      project.config = { ...project.config, languages, textBand: textBandForLanguages({ ...project.config, languages }) };
+    }
     // Nothing is stored yet: clicking "New book" and leaving again must not leave
     // an empty book in the library. The book is written (and registered with the
     // backend) on its first save that carries information; see `persistLatest`.

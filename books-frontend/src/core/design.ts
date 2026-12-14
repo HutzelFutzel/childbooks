@@ -462,6 +462,8 @@ export interface PageDesign {
    */
   layoutId?: string;
   compositionMode?: "full-bleed" | "inset-art";
+  /** Set when the page was laid out with its layout's roomier `tall` text band. */
+  textBand?: "tall";
   /**
    * Front cover only: the artwork blob the cover's text layer was last matched
    * to ("" before any artwork). The layer hides when the art carries the words

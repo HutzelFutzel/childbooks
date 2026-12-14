@@ -11,9 +11,11 @@
  * average glyphs. It is deliberately a little cautious, since a page that
  * holds a few words fewer costs nothing and one that overflows costs a page.
  */
+import type { BookConfig } from "../types";
+import { textBandForLanguages } from "./textBand";
 import { bookProductForConfig } from "../book";
 import { computePageGuides, resolveFormatCapabilities } from "./format";
-import { getBookLayout } from "./layouts";
+import { getBookLayout, type TextBand } from "./layouts";
 import { defaultBodyFontSeedPt, type TypographyConfig } from "../config/typography";
 import { resolveTextWidth, type LayoutsConfig } from "../config/layouts";
 import type { BookSize } from "../config/options";
@@ -29,6 +31,9 @@ export interface PageRoomConfig {
   ageRangeId: string;
   readingModeId?: ReadingModeId | null;
   pageTarget?: { pages?: number } | null;
+  contentLocale?: BookConfig["contentLocale"];
+  languages?: BookConfig["languages"];
+  textBand?: TextBand;
 }
 
 export interface PageRoom {
@@ -72,6 +77,8 @@ export function pageTextRoom(
     trim,
     isCover: false,
     mode: (config.compositionMode as "full-bleed" | "inset-art" | undefined) ?? layout.defaultMode,
+    // A plan comes before the pictures, so the band is the one the languages ask for unless it is settled.
+    textBand: config.textBand ?? textBandForLanguages(config),
   });
   const slot = plan.slots.find((s) => s.role === "text" && s.source === "spread-text");
   if (!slot) return null;

@@ -178,6 +178,9 @@ The scope is decided per page, from what actually changed, so a one-word fix sta
 
 ## When a layout cannot hold the text
 
+- **A taller strip for two or three languages.** "Picture above the words" gives a book in two or three languages the lower third of the page instead of the lower quarter (`config.textBand: "tall"`, `LayoutSpec.tallSlots`), and the picture above it is drawn at the wider, shorter shape that is left. The band follows the languages only while no page has a picture (`withTextBand` in `core/book/textBand.ts`, applied when a language is added or taken off); once a page is drawn it stays, so no picture changes shape, and a language added later is fitted by the text size and the overflow fixes. Books made before it read as `standard`.
+- **The page plan cuts to the box.** The screenplay counts the lines each page needs in every language against the box's room (`core/book/pageRoom.ts`); a page past it is re-cut evenly before any picture is drawn.
+
 - Each layout has limits: facing pages holds two languages; sentence by sentence needs short sentences (up to about age 7); three languages paragraph by paragraph need short pages. When the chosen layout cannot hold the book's text at its reading size, the studio suggests the layout that can ("Three languages fit better as main + subtitle"), never fails or squeezes.
 - **Verse with "close translation":** the lead's line breaks are kept in the other languages only where a line exists in both; a close translation that runs two verse lines together is one line in that language, bound to both line ids (shown once), so the alignment still holds.
 

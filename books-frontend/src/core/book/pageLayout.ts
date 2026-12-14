@@ -104,6 +104,7 @@ export function planPageLayout(project: Project, input: PageLayoutInput): Layout
     isCover: input.isCover ?? false,
     mode,
     textLength: input.textLength,
+    textBand: project.config.textBand,
   });
   const planned = applySlotTreatmentOverrides(plan, input.layoutsConfig);
   return { ...(input.wordless && !input.isCover ? withoutText(planned) : planned), safe };

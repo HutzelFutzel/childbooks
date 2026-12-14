@@ -8,6 +8,9 @@
  *
  *   yarn check:multi-language
  */
+import { hasPagePicture } from "../books-frontend/src/core/book/textBand";
+import { planPageLayout } from "../books-frontend/src/core/book/pageLayout";
+import { createVersionTree } from "../books-frontend/src/core/versioning";
 import type { BookDesign, PageDesign, TextBox, TextParagraph } from "../books-frontend/src/core/design";
 import { paragraphsFromText, textFromParagraphs } from "../books-frontend/src/core/design";
 import { createDefaultConfig, type Project, type ScreenplayDoc, type ScreenplaySpread } from "../books-frontend/src/core/types";
@@ -1184,6 +1187,29 @@ const both = translated(added);
   check(/\{language\}/.test(DEFAULT_GUIDE_COPY.languageWriteFailed) && /Write it again/.test(DEFAULT_GUIDE_COPY.languageWriteFailed), "The guide's languageWriteFailed line must name the language and point to “Write it again”.");
   const agent = source("books-frontend/src/state/guideAgent.ts");
   check(/beat\("languageWriteFailed"/.test(agent), "The chat no longer says when a language could not be written.");
+}
+
+// ── Text band: a second language gets the taller strip, until a page is drawn ──
+{
+  const stacked = (project: Project): Project => ({ ...project, config: { ...project.config, layoutId: "split-stack" } });
+  const fresh = stacked(book());
+  const two = ok(withLanguageAdded(fresh, "en-US"), "add English to a stacked book").project;
+  check(two.config.textBand === "tall", "A second language on an undrawn book does not get the taller strip.");
+  const back = ok(withLanguageRemoved(two, "en-US"), "take English off").project;
+  check(back.config.textBand === "standard", "Taking the second language off an undrawn book keeps the taller strip.");
+  const drawn: Project = { ...fresh, illustrations: { p1: createVersionTree({ blobId: "blob-1" } as never) } };
+  check(hasPagePicture(drawn), "A page with a picture does not count as drawn.");
+  const drawnTwo = ok(withLanguageAdded(drawn, "en-US"), "add English to a drawn book").project;
+  check((drawnTwo.config.textBand ?? "standard") === "standard", "Adding a language to a drawn book changed the shape of its pictures.");
+  const coverOnly: Project = { ...fresh, illustrations: { "cover-front": createVersionTree({ blobId: "blob-2" } as never) } };
+  check(!hasPagePicture(coverOnly), "A drawn cover alone froze the strip of the pages.");
+  const standardPlan = planPageLayout(back, { side: "right", textLength: 40 });
+  const tallPlan = planPageLayout(two, { side: "right", textLength: 40 });
+  const textOf = (plan: typeof tallPlan) => plan.slots.find((slot) => slot.role === "text")!.pageRect;
+  check(textOf(tallPlan).h > textOf(standardPlan).h * 1.2, "The taller strip is not taller.");
+  check(tallPlan.artRect.h < standardPlan.artRect.h && tallPlan.textBand === "tall", "The picture above the taller strip is not drawn shorter.");
+  const outer = planPageLayout({ ...two, config: { ...two.config, layoutId: "outer-text" } }, { side: "right", textLength: 40 });
+  check(!outer.textBand, "A layout without a taller strip changed with the band.");
 }
 
 if (failures.length > 0) {

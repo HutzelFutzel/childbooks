@@ -10,6 +10,7 @@
  *
  * Pure.
  */
+import { withTextBand } from "./textBand";
 import type { BookLanguageId } from "../config/bookLanguages";
 import type { LanguageChecked, LanguageLayoutId, Project, ScreenplayDoc, StoryLine, StoryStyleNote } from "../types";
 import { getCursor } from "../versioning";
@@ -62,7 +63,8 @@ export function withLanguageAdded(project: Project, lang: BookLanguageId): Langu
       spreads.map((spread) => (spread.lines || !spread.text.trim() ? spread : { ...spread, lines: linesForPageText(spread.text, next.config, storyLines) })),
     );
   }
-  return { ok: true, project: written(project, next) };
+  // While no page is drawn, the strip for the words grows with the second language.
+  return { ok: true, project: written(project, withTextBand(next)) };
 }
 
 /**
@@ -79,7 +81,7 @@ export function withLanguageRemoved(project: Project, lang: BookLanguageId): Lan
     ...project,
     config: { ...project.config, languages: languagesSetting(lead, others.filter((other) => other !== lang), project.config.languages) },
   };
-  return { ok: true, project: written(project, next) };
+  return { ok: true, project: written(project, withTextBand(next)) };
 }
 
 /**

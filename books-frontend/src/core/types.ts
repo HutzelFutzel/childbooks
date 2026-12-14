@@ -24,7 +24,7 @@ import {
 } from "./config/bookLanguages";
 import type { VersionTree } from "./versioning";
 import type { BookDesign, PageDesign } from "./design";
-import { NEW_BOOK_LAYOUT_ID, type CompositionMode } from "./book/layouts";
+import { NEW_BOOK_LAYOUT_ID, type CompositionMode, type TextBand } from "./book/layouts";
 
 export type { ProviderId, Modality, ModelTier } from "./config/options";
 export type { ImageTier } from "./config/modelConfig";
@@ -728,6 +728,13 @@ export interface BookConfig {
    * older projects keep the full-bleed behaviour they were made with.
    */
   compositionMode?: CompositionMode;
+  /**
+   * How much of the page the words get where the layout offers a choice
+   * ("Picture above the words"): `tall` for a book in two or three languages.
+   * Follows the languages while no page has a picture, then stays, so a drawn
+   * picture keeps its shape. Absent means `standard` (books made before it).
+   */
+  textBand?: TextBand;
   /**
    * Whether the reader has reached the Pages step. Set on arrival, because the
    * physical setup (size, layout) now ships with working defaults and no longer

@@ -549,6 +549,7 @@ export function seedPageDesign(design: BookDesign, page: DesignPage): PageDesign
     ...(page.id === COVER_FRONT_ID ? { letteringFor: page.blobId ?? "" } : {}),
     layoutId: page.plan.layoutId,
     compositionMode: page.plan.mode,
+    ...(page.plan.textBand ? { textBand: page.plan.textBand } : {}),
     ...(art ? { images: [art] } : {}),
     ...((page.plan.background ?? design.defaultPageBackground)
       ? { background: page.plan.background ?? { ...design.defaultPageBackground } }
@@ -662,6 +663,8 @@ export function relayoutPageDesign(
     layoutId: page.plan.layoutId,
     compositionMode: page.plan.mode,
   };
+  if (page.plan.textBand) next.textBand = page.plan.textBand;
+  else delete next.textBand;
   if (nextImages.length > 0) next.images = nextImages;
   else delete next.images;
   if (mark && languageArea && ownTextBoxes !== pageDesign.textBoxes) {
@@ -1051,7 +1054,11 @@ export function pagesNeedingRelayout(design: BookDesign, pages: DesignPage[]): D
     // them as already matching rather than re-flowing them unasked.
     const storedId = stored.layoutId ?? page.plan.layoutId;
     const storedMode = stored.compositionMode ?? page.plan.mode;
-    return storedId !== page.plan.layoutId || storedMode !== page.plan.mode;
+    return (
+      storedId !== page.plan.layoutId ||
+      storedMode !== page.plan.mode ||
+      (stored.textBand ?? "standard") !== (page.plan.textBand ?? "standard")
+    );
   });
 }
 

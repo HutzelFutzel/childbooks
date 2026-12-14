@@ -166,6 +166,7 @@ export function PageLayoutChoice({
                     layout={option.layout}
                     product={product}
                     mode={option.defaultMode}
+                    textBand={project.config.textBand}
                     className="size-full rounded-none p-3"
                   />
                 )
