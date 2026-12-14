@@ -241,6 +241,22 @@ export function normalizeStudioAuthoringState(input: unknown): StudioAuthoringSt
         }
       : undefined;
 
+  const freezeQuote = raw.pagesFreeze?.quote;
+  const pagesFreeze =
+    raw.pagesFreeze &&
+    typeof raw.pagesFreeze === "object" &&
+    time(raw.pagesFreeze.until) &&
+    freezeQuote &&
+    typeof freezeQuote === "object" &&
+    typeof freezeQuote.id === "string" &&
+    Array.isArray(freezeQuote.units) &&
+    freezeQuote.units.length > 0 &&
+    freezeQuote.byKey &&
+    typeof freezeQuote.byKey === "object" &&
+    typeof freezeQuote.maximumSparks === "number"
+      ? { until: raw.pagesFreeze.until, quote: freezeQuote }
+      : undefined;
+
   const portraits =
     raw.portraits && typeof raw.portraits === "object" && !Array.isArray(raw.portraits)
       ? Object.fromEntries(
@@ -300,6 +316,7 @@ export function normalizeStudioAuthoringState(input: unknown): StudioAuthoringSt
     drawBook,
     lockedAt: time(raw.lockedAt),
     pendingAction,
+    pagesFreeze,
     seenAt: time(raw.seenAt),
     replaced: Array.isArray(raw.replaced)
       ? raw.replaced

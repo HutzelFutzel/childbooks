@@ -125,6 +125,7 @@ export function wellIntro(
     case "bookUpdate":
       return [{ key: "askBookUpdate", priority: "question" }];
     case "bookFinish":
+      if (well.pagesLater) return [{ key: "askPagesLater", priority: "question" }];
       return [{ key: well.settled ? "bookUnfinished" : "askBookFinish", priority: "blocking" }];
     case "bookPrepFix":
       return [{ key: "askBookPrepFix", priority: "blocking" }];

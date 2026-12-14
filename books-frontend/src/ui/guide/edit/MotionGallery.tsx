@@ -7,6 +7,10 @@
  * looks wrong in the studio. A new skill appears under its kind by itself.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { GenerationQuote } from "../../../core/billing/generationQuote";
+import type { SparkPack } from "../../../core/config/sparks";
+import { SparkPackPicker } from "../chat/SparkPackPicker";
+import { CoversFirstOption, FrozenPagesNote } from "../chat/CoversFirst";
 import { GuideIntl } from "../intl";
 import { WorkingCard } from "../chat/WorkingCard";
 import { StoryPolishPage, StoryStreamPage } from "../book/story/StoryStreamPage";
@@ -179,6 +183,7 @@ export function MotionGallery() {
       </header>
       <StudioPath reduced={reduced} />
       <WaitRow />
+      <ShortRow />
       <ThinkingRow round={round} />
       <PolishRow round={round} />
       <div className="mx-auto grid max-w-6xl gap-5 sm:grid-cols-2 lg:grid-cols-3">
@@ -277,6 +282,51 @@ function ThinkingRow({ round }: { round: number }) {
  * nine in ten recent waits. The usual time is a stand-in for the recent waits
  * the studio reads.
  */
+/** Short of Sparks for the book: have / needs / missing, the packs, and "Start with the cover". */
+function ShortRow() {
+  const [now] = useState(() => Date.now());
+  const packs: SparkPack[] = [
+    { id: "small", label: "Small", sparks: 100, bonusSparks: 0, prices: { EUR: 2.99 }, active: true, sortOrder: 0 },
+    { id: "medium", label: "Medium", sparks: 300, bonusSparks: 30, prices: { EUR: 7.99 }, active: true, sortOrder: 1 },
+    { id: "large", label: "Large", sparks: 800, bonusSparks: 120, prices: { EUR: 17.99 }, active: true, sortOrder: 2 },
+  ];
+  const quote: GenerationQuote = {
+    id: "sample",
+    projectId: "sample",
+    purpose: "book",
+    tier: "standard" as GenerationQuote["tier"],
+    configRevision: "r",
+    units: [
+      { id: "leo", action: "anchorImage", kind: "fresh" },
+      { id: "cover-front", action: "coverIllustration", kind: "fresh" },
+      { id: "cover-back", action: "coverIllustration", kind: "fresh" },
+      ...Array.from({ length: 24 }, (_, i) => ({ id: `s${i}`, action: "pageIllustration" as const, kind: "fresh" as const })),
+    ],
+    byKey: { anchorImage: 25, coverIllustration: 35, pageIllustration: 16 },
+    maximumSparks: 25 + 70 + 24 * 16,
+    balanceBefore: 405,
+    balanceAfter: 405 - 479,
+    issuedAt: now,
+    expiresAt: now + 30 * 60_000,
+  };
+  return (
+    <section className="mx-auto mb-5 max-w-6xl rounded-2xl bg-white p-4 shadow-soft ring-1 ring-ink-900/5">
+      <h2 className="font-display text-lg font-semibold">Short of Sparks</h2>
+      <GuideIntl>
+        <div className="mt-4 grid gap-5 sm:grid-cols-2">
+          <div className="flex flex-col gap-3 rounded-2xl bg-canvas p-3">
+            <SparkPackPicker packs={packs} currency="EUR" needed={quote.maximumSparks - 405} balance={405} cost={quote.maximumSparks} perPicture={16} busy={false} onBuy={() => {}} />
+            <CoversFirstOption quote={quote} balance={405} starting={false} onStart={() => {}} />
+          </div>
+          <div className="rounded-2xl bg-canvas p-3">
+            <FrozenPagesNote pages={24} sparks={384} until={now + 12 * 60 * 60_000} />
+          </div>
+        </div>
+      </GuideIntl>
+    </section>
+  );
+}
+
 function WaitRow() {
   const [now] = useState(() => Date.now());
   const estimate = { typicalMs: 150_000, upperMs: 210_000 };

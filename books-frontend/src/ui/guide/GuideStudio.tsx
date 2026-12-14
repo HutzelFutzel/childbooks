@@ -24,7 +24,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { bookProductForConfig } from "../../core/book";
 import { bindingNoun } from "../../core/fulfillment/lulu/products";
 import { describePages, interiorUnitIds, pagesNamedIn } from "../../core/book/pageRefs";
-import { COVER_BACK_ID, COVER_FRONT_ID } from "../../core/types";
+import { COVER_BACK_ID, COVER_FRONT_ID, SPINE_ID } from "../../core/types";
 import { AnimatePresence, LayoutGroup, motion } from "framer-motion";
 import { ArrowRight, Loader2, MessageCircle, MessagesSquare, PenLine, Wand2, X } from "lucide-react";
 import { activityInThread, cardPlaceholderKind, ENTER_NEVER_ACCEPTS, guideActivity, type GuideActivity } from "../../core/guide/activity";
@@ -458,6 +458,10 @@ function ChatShell({
     total: requiredAnchors.length,
   };
   const drawPhase = authoringOf(project).drawBook?.phase ?? null;
+  // After "Start with the cover" the pages wait on purpose: count only what is
+  // being drawn, and nothing at all once it is done.
+  const pagesLater = Boolean(authoringOf(project).pagesFreeze);
+  const coversDrawing = [COVER_FRONT_ID, COVER_BACK_ID, SPINE_ID].filter((id) => journey.activeUnitIds.has(id)).length;
   // What the reader waits on once nothing is left for them to answer.
   const waitingOn = journey.chatWell ? null : journey.waiting;
   const activity = guideActivity({
@@ -477,8 +481,8 @@ function ChatShell({
     preparation: preparationProgress,
     portraitsRunning: portraitActive,
     portraits: portraitProgress,
-    pagesRunning: journey.phase === "pages" && journey.pages.done < journey.pages.total,
-    pages: journey.pages,
+    pagesRunning: journey.phase === "pages" && journey.pages.done < journey.pages.total && (!pagesLater || coversDrawing > 0),
+    pages: pagesLater ? { done: journey.pages.done, total: journey.pages.done + coversDrawing } : journey.pages,
   });
 
   // Work the parent waits on shows in the thread; drawing, and planning while

@@ -425,7 +425,16 @@ interface ChatStudioState {
   focusComposer: () => Promise<void>;
   chooseTargetPerson: (person: TargetPerson) => Promise<void>;
   clearRedraw: () => void;
-  ensureQuote: (key: string, purpose: GenerationQuote["purpose"], units: GenerationQuoteUnit[]) => Promise<void>;
+  /**
+   * The estimate behind a paid button. `preset` is a price the reader already
+   * holds (the pages of a frozen book): used as it is while it lasts.
+   */
+  ensureQuote: (
+    key: string,
+    purpose: GenerationQuote["purpose"],
+    units: GenerationQuoteUnit[],
+    preset?: GenerationQuote | null,
+  ) => Promise<void>;
   /** Tap a paid button: start exactly the quoted batch, once. */
   confirm: (key: string, start: (quote: GenerationQuote) => Promise<boolean | void>) => Promise<void>;
   setChatLocale: (locale: string) => Promise<void>;
@@ -2114,11 +2123,15 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
 
     clearRedraw: () => set({ redraw: null }),
 
-    ensureQuote: async (key, purpose, units) => {
+    ensureQuote: async (key, purpose, units, preset) => {
       const existing = get().quotes[key];
       if (existing && existing.status !== "error") {
         if (existing.status === "loading") return;
         if (existing.quote.expiresAt > Date.now() + 60_000) return;
+      }
+      if (preset && preset.expiresAt > Date.now() + 60_000) {
+        set((state) => ({ quotes: { ...state.quotes, [key]: { key, status: "ready", quote: preset } } }));
+        return;
       }
       const project = live();
       if (!project || units.length === 0) {

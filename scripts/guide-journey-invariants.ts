@@ -1160,6 +1160,31 @@ for (const { name, project } of GUIDE_BOOK_STATES) {
     if (finished.well?.kind !== "bookFinish" || finished.well.missing < 1 || !finished.well.settled) {
       fail("A finished book job with undrawn pictures should say so (the well then offers the retry; nothing missing was charged).");
     }
+    // "Start with the cover": the pages were left for later on purpose, not a failure.
+    const coversOnly = withAuthoring(over, {
+      pagesFreeze: {
+        until: Date.now() + 60_000,
+        quote: {
+          id: "quote",
+          projectId: over.id,
+          purpose: "book",
+          tier: "standard" as never,
+          configRevision: "r",
+          units: [{ id: "s1", action: "pageIllustration", kind: "fresh" }],
+          byKey: { pageIllustration: 10 },
+          maximumSparks: 10,
+          balanceBefore: 0,
+          balanceAfter: -10,
+          issuedAt: 0,
+          expiresAt: Date.now() + 60_000,
+        },
+      },
+    });
+    const later = journeyOf(coversOnly, { drawPhase: "done" });
+    cases += 1;
+    if (later.well?.kind !== "bookFinish" || !later.well.pagesLater || later.well.settled) {
+      fail("After starting with the cover, the pages card asks for the pages instead of reporting a failure.");
+    }
     const refusedRun = withAuthoring(serverRun, {
       drawBook: { quoteId: "quote", startedAt: 1, phase: "done", jobId: "book-quote", error: "Not enough Sparks." },
     });

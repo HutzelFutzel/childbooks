@@ -17,7 +17,7 @@
 import { gainedCast } from "../core/book/pageCast";
 import { changesTheScene } from "../core/pipeline/editScope";
 import type { GenerationQuote, GenerationQuoteUnit } from "../core/billing/generationQuote";
-import { quoteIsCurrent } from "../core/billing/generationQuote";
+import { coversFirstSplit, quoteIsCurrent } from "../core/billing/generationQuote";
 import {
   COVER_BACK_ID,
   COVER_FRONT_ID,
@@ -54,7 +54,7 @@ import {
 import type { BookTask } from "../core/jobs/types";
 import { effectiveAnchorIds } from "../core/book/anchorRefs";
 import { spreadsById } from "../core/book/units";
-import { requestGenerationQuoteRemote } from "../platform/aiClient";
+import { freezeGenerationQuoteRemote, requestGenerationQuoteRemote } from "../platform/aiClient";
 import { getResolvedModels } from "./ai";
 import { useProjectsStore } from "./projectsStore";
 import { useAppConfigStore } from "./appConfigStore";
@@ -260,9 +260,12 @@ function withChosenBookFrame(project: Project, masks: ImageMasksConfig): Project
   return { ...project, design: next };
 }
 
-/** The book job's id for a quote: a reload or double tap lands on the same job. */
-export function bookJobId(quoteId: string): string {
-  return `book-${quoteId}`;
+/**
+ * The book job's id for a quote: a reload or double tap lands on the same job.
+ * The pages of a frozen quote are their own job, after the covers' one.
+ */
+export function bookJobId(quote: Pick<GenerationQuote, "id" | "frozenUntil">): string {
+  return quote.frozenUntil ? `book-${quote.id}-pages` : `book-${quote.id}`;
 }
 
 /**
@@ -312,7 +315,7 @@ export async function startDrawBook(quote: GenerationQuote): Promise<boolean> {
     // were, or the story, cast and shape would stay locked behind a book that never
     // started. The well offers Draw the book again with a fresh price.
     if (!wasLocked) {
-      const jobId = bookJobId(quote.id);
+      const jobId = bookJobId(quote);
       await store
         .patchCurrent((live) => {
           const run = authoringOf(live).drawBook;
@@ -341,9 +344,31 @@ export async function startBookUpdate(
   const before = store.current();
   if (!before || before.id !== quote.projectId) return false;
   await store.patchCurrent((live) =>
-    withAuthoring(withPortraitAnchorReferences(live), { drawBook: bookRun(quote) }),
+    withAuthoring(withPortraitAnchorReferences(live), {
+      drawBook: bookRun(quote),
+      // The frozen pages are starting: the freeze has done its job.
+      ...(quote.frozenUntil ? { pagesFreeze: undefined } : {}),
+    }),
   );
   await launchBookJob(quote);
+  return true;
+}
+
+/**
+ * "Start with the cover": freeze the book's price, then draw the sheets and the
+ * covers from it now. The pages' part is kept on the book, so the pages card
+ * offers them at the frozen price until the freeze ends, on any device.
+ */
+export async function startCoversFirst(quote: GenerationQuote): Promise<boolean> {
+  const split = coversFirstSplit(quote);
+  if (!split) return false;
+  const { frozenUntil } = await freezeGenerationQuoteRemote(quote.id);
+  const pages: GenerationQuote = { ...split.pages, expiresAt: frozenUntil, frozenUntil };
+  const started = await startDrawBook({ ...split.covers, expiresAt: Math.max(split.covers.expiresAt, frozenUntil) });
+  if (!started) return false;
+  await useProjectsStore
+    .getState()
+    .patchCurrent((live) => (live.id === quote.projectId ? withAuthoring(live, { pagesFreeze: { until: frozenUntil, quote: pages } }) : live));
   return true;
 }
 
@@ -352,7 +377,7 @@ function bookRun(quote: GenerationQuote): NonNullable<ReturnType<typeof authorin
     quoteId: quote.id,
     startedAt: Date.now(),
     phase: quote.units.some((unit) => unit.action === "anchorImage") ? "cast" : "pages",
-    jobId: bookJobId(quote.id),
+    jobId: bookJobId(quote),
   };
 }
 
@@ -362,13 +387,13 @@ async function launchBookJob(quote: GenerationQuote): Promise<void> {
   try {
     await createBookJob(project, getResolvedModels(quote.tier), bookTasksFor(quote), quote.tier, {
       quoteId: quote.id,
-      idempotencyKey: bookJobId(quote.id),
+      idempotencyKey: bookJobId(quote),
       notify: true,
     });
   } catch (err) {
     // The run was already recorded; without a job it would wait for one forever.
     // End it with the reason, so the well offers a fresh price right away.
-    const jobId = bookJobId(quote.id);
+    const jobId = bookJobId(quote);
     await useProjectsStore
       .getState()
       .patchCurrent((live) => {

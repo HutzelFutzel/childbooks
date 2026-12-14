@@ -19,7 +19,7 @@
  */
 import { useAppConfigStore } from "../../../state/appConfigStore";
 import { useMemo, useRef, useState, type ReactNode } from "react";
-import { Loader2, Sparkles } from "lucide-react";
+import { Check, Loader2, Sparkles } from "lucide-react";
 import { packTotalSparks, type SparkPack } from "../../../core/config/sparks";
 import { formatMoney } from "../../../core/i18n/format";
 import { Flip, gsap, prefersReducedMotion, useGSAP } from "../../lib/gsap";
@@ -82,11 +82,14 @@ export function SparkPackPicker({
   const buyLabel = legalT(inAppPayment ? "checkout.legal.continueToPayment" : "checkout.legal.buyNow");
   const shown = useMemo(() => packsToOffer(packs, needed), [packs, needed]);
   const covers = (pack: SparkPack) => packTotalSparks(pack) >= needed;
+  // For a step at hand, the smallest pack that covers it: the fair pick, and the
+  // one that makes "Covers the 84" true with the least money. Without one, the middle.
   const recommended = useMemo(() => {
+    if (cost !== undefined && needed > 0) return shown.find(covers) ?? null;
     const middle = shown[Math.floor((shown.length - 1) / 2)];
     return middle && covers(middle) ? middle : shown.find(covers) ?? null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shown, needed]);
+  }, [shown, needed, cost]);
   const [chosenId, setChosenId] = useState<string | null>(null);
   const chosen = shown.find((p) => p.id === chosenId && covers(p)) ?? recommended;
 
@@ -136,17 +139,15 @@ export function SparkPackPicker({
   };
 
   if (shown.length === 0) return null;
+  // "Covers it" only says something when some pack on show does not.
+  const markCovering = cost !== undefined && needed > 0 && shown.some((pack) => !covers(pack));
   const chosenTotal = chosen ? packTotalSparks(chosen) : 0;
   const left = cost !== undefined ? balance + chosenTotal - cost : balance + chosenTotal;
   const pictures = perPicture && perPicture > 0 && chosen ? Math.floor(Math.max(0, left) / perPicture) : null;
 
   return (
     <div ref={rootRef} className="flex w-full flex-col gap-3">
-      {cost !== undefined && (
-        <p className="text-xs text-ink-500">
-          {t.rich("packHave", { balance, cost, b: (chunks) => <b className="font-semibold text-ink-900">{chunks}</b> })}
-        </p>
-      )}
+      {cost !== undefined && <BalanceRow balance={balance} cost={cost} />}
       <div
         role="group"
         aria-label={t("packsLabel")}
@@ -207,6 +208,12 @@ export function SparkPackPicker({
               <span className="min-h-4 text-xs leading-4 text-ink-500">
                 {!enough ? t("packTooSmall") : save > 0 ? t("packSave", { percent: save }) : null}
               </span>
+              {markCovering && enough && (
+                <span className="inline-flex items-center gap-1 text-xs font-semibold text-brand-700">
+                  <Check className="size-3" aria-hidden />
+                  {t("packCoversIt")}
+                </span>
+              )}
             </button>
           );
         })}
@@ -226,13 +233,61 @@ export function SparkPackPicker({
       <p className="-mt-1 text-center text-xs text-ink-500">
         {pictures !== null && (
           <>
-            {cost !== undefined ? t("packThenMore", { count: pictures }) : t("packAbout", { count: pictures })}{" "}
+            {cost !== undefined && needed > 0
+              ? t("packCoversMissing", { missing: needed, count: pictures })
+              : cost !== undefined
+                ? t("packThenMore", { count: pictures })
+                : t("packAbout", { count: pictures })}{" "}
           </>
         )}
         {t("packCheckout")}
       </p>
       {euRules && !inAppPayment && <BindingOrderNote button={buyLabel} />}
       {footer}
+    </div>
+  );
+}
+
+/**
+ * What the reader has, what the step costs and what is missing, as three
+ * numbers the size of the pack prices, with a bar filled up to the balance.
+ * "Missing" is the number the packs below solve, so it carries the accent.
+ */
+function BalanceRow({ balance, cost }: { balance: number; cost: number }) {
+  const t = useGuideT("chrome");
+  const missing = Math.max(0, cost - balance);
+  const filled = cost > 0 ? Math.max(0, Math.min(100, (balance / cost) * 100)) : 100;
+  const cells: { label: string; value: number; accent?: boolean }[] = [
+    { label: t("packYouHave"), value: Math.max(0, balance) },
+    { label: t("packThisNeeds"), value: cost },
+    ...(missing > 0 ? [{ label: t("packMissing"), value: missing, accent: true }] : []),
+  ];
+  return (
+    <div className="flex flex-col gap-2 rounded-2xl bg-ink-900/[0.03] px-3.5 py-3 ring-1 ring-ink-900/6">
+      <dl className={cn("grid gap-2", cells.length === 3 ? "grid-cols-3" : "grid-cols-2")}>
+        {cells.map((cell) => (
+          <div key={cell.label} className="flex min-w-0 flex-col gap-0.5">
+            <dt className={cn("truncate text-xs font-medium", cell.accent ? "text-brand-700" : "text-ink-500")}>
+              {cell.label}
+            </dt>
+            <dd
+              className={cn(
+                "flex items-center gap-1 font-display text-xl leading-none font-semibold tabular-nums",
+                cell.accent ? "text-brand-700" : "text-ink-900",
+              )}
+            >
+              <Sparkles className={cn("size-3.5 shrink-0", cell.accent ? "text-brand-600" : "text-ink-400")} aria-hidden />
+              {cell.value.toLocaleString()}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <span
+        aria-hidden
+        className="relative block h-1.5 overflow-hidden rounded-full bg-[repeating-linear-gradient(135deg,var(--color-brand-200)_0_4px,var(--color-brand-100)_4px_8px)]"
+      >
+        <span className="absolute inset-y-0 left-0 rounded-full bg-ink-700" style={{ width: `${filled}%` }} />
+      </span>
     </div>
   );
 }

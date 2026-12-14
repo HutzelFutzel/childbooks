@@ -139,7 +139,14 @@ export type WellItem =
    * nothing was drawn): a run must never end with pictures missing and no
    * button, and only what comes out is ever charged.
    */
-  | { kind: "bookFinish"; missing: number; error?: string; settled?: boolean }
+  | {
+      kind: "bookFinish";
+      missing: number;
+      error?: string;
+      settled?: boolean;
+      /** The reader started with the cover: the pages were left for later on purpose. */
+      pagesLater?: boolean;
+    }
   | { kind: "bookPrepFix"; unitIds: string[]; names: string[]; error: string }
   | { kind: "pageFix"; unitId: string; page: number; error: string }
   | ({ kind: "printFix" } & PrintIssue)
@@ -655,7 +662,11 @@ export function deriveJourney(
       well = {
         kind: "bookFinish",
         missing: failedAnchors.length + undrawn.length,
-        ...(runError ? { error: runError } : { settled: true }),
+        ...(runError
+          ? { error: runError }
+          : authoringOf(project).pagesFreeze && failedAnchors.length === 0
+            ? { pagesLater: true }
+            : { settled: true }),
       };
     } else if (!serverDrawing && signals.drawPhase === "cast" && failedAnchors.length > 0) {
       well = {

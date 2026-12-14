@@ -1230,6 +1230,7 @@ export const ADMIN_SEARCH_INDEX: readonly (readonly [string, string])[] = [
   ["Price / book","/admin/products/print-books"],
   ["Price by page count","/admin/products/print-books"],
   ["Price estimation","/admin/products/sparks"],
+  ["Price freeze","/admin/products/sparks"],
   ["Price from a target margin","/admin/products/print-books"],
   ["Price per image (USD)","/admin/studio/models"],
   ["Price set","/admin/products/print-books"],

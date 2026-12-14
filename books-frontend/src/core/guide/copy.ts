@@ -68,6 +68,8 @@ export const GUIDE_LINE_KEYS = [
   "pagesStarted",
   "pagesDone",
   "pagesPlanned",
+  "coversStarted",
+  "askPagesLater",
   "welcomeBack",
   "whichName",
   "castFix",
@@ -322,6 +324,9 @@ export const DEFAULT_GUIDE_COPY: Record<GuideCopyKey, string> = {
   storyHandedOver: "Thanks! I'm reading it now.",
   pagesStarted: "I'm drawing your book now. It usually takes {what}. I'll email you when it's done.",
   pagesPlanned: "The pages are planned: {count} pages.",
+  askPagesLater: "Your cover is ready. The pages are next, whenever you are.",
+  coversStarted:
+    "I'm drawing the cover now. The {count} pages keep their price of {sparks} Sparks until {what}: draw them whenever you're ready.",
   pagesDone: "Every page is drawn. Flip through it: if a picture looks wrong, click it and tell me what's wrong.",
   welcomeBack: "Welcome back.",
   whichName: "Which one should change?",
@@ -558,6 +563,8 @@ export const GUIDE_COPY_HELP: Partial<Record<GuideCopyKey, string>> = {
   storyIsReady: "The button that hands an own-words story over. It waits in the conversation until the parent stops writing.",
   keepPictureNotes: "The button under the optional note for the pictures, after the guide read a story the reader wrote.",
   drawBook: "The Continue button after the story.",
+  askPagesLater: "Said with the pages card after the reader started with the cover: the pages were left for later on purpose.",
+  coversStarted: "Said when the reader taps Start with the cover: {count} pages, their frozen {sparks} Sparks, and {what}, when the freeze ends.",
   pagesPlanned: "Said once when the page plan finishes while the reader was doing something else (the planning card was not on screen).",
   askPersonDetail:
     "Optional follow-up after a person is added, asking who they are. How they look is the character card, not this question.",

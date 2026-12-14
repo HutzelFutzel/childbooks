@@ -15,6 +15,7 @@ import type {
   TextPlacement,
 } from "./config/options";
 import type { ImageTier } from "./config/modelConfig";
+import type { GenerationQuote } from "./billing/generationQuote";
 import type { ReadingModeId } from "./config/ageWritingCatalog";
 import type { StoryMode } from "./config/storyCraftCatalog";
 import {
@@ -528,6 +529,12 @@ export interface StudioAuthoringState {
   };
   /** When the pages started. Locks the look, cast, story, cover text, shape and count. */
   lockedAt?: number;
+  /**
+   * "Start with the cover": the pages' part of the book quote, frozen until
+   * `until` (the server holds the same end on the stored quote). Cleared when
+   * the pages start.
+   */
+  pagesFreeze?: { until: number; quote: GenerationQuote };
   /**
    * A paid action waiting on an account or a Sparks top-up. `confirmed` means
    * the reader already tapped it: an unexpired quote continues on return.

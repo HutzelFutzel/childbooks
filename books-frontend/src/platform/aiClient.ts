@@ -763,6 +763,14 @@ export function requestGenerationQuoteRemote(args: {
   return postAi<GenerationQuote>("/ai/generation-quote", args);
 }
 
+/**
+ * Freeze a book quote so its covers can be drawn now and its pages later at the
+ * same price. Returns when the freeze ends; asking again returns the same end.
+ */
+export function freezeGenerationQuoteRemote(quoteId: string): Promise<{ frozenUntil: number }> {
+  return postAi<{ frozenUntil: number }>("/ai/generation-quote/freeze", { quoteId });
+}
+
 /** The next thing the guide says, after a turn is saved. The caller checks the asks. */
 export function guideAskNextRemote(args: {
   projectId: string;

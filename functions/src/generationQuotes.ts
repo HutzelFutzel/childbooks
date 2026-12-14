@@ -14,8 +14,9 @@ import { estimateForUser, getBalance, printPrepDue, printPrepShare, referenceGro
 import { readStoredProject } from "./projectStore";
 import { isPrintPrepAction, withPrintPrepKey } from "../../books-frontend/src/core/billing/printPrepCharge";
 import { resolveImageModels } from "./modelResolve";
-import { getGenerationTuningConfig } from "./appConfig";
+import { getGenerationTuningConfig, getSparksConfig } from "./appConfig";
 import { normalizeImageTier, type ImageTier } from "../../books-frontend/src/core/config/modelConfig";
+import { priceFreezeHoursOf } from "../../books-frontend/src/core/config/sparks";
 import { generationTuningFor } from "../../books-frontend/src/core/config/generationTuning";
 import { isImageAction, type ImageActionId } from "../../books-frontend/src/core/ai/actions";
 import {
@@ -152,6 +153,54 @@ export function registerGenerationQuoteRoutes(app: Express): void {
       }
     },
   );
+
+  // "Start with the cover": the reader draws part of a book quote now and the
+  // rest later. Freezes the whole quote for the admin's freeze length, once.
+  app.post(
+    "/ai/generation-quote/freeze",
+    express.json({ limit: "8kb" }),
+    async (req: AuthedRequest, res: Response) => {
+      try {
+        const quoteId = (req.body as Record<string, unknown> | undefined)?.quoteId;
+        if (typeof quoteId !== "string") {
+          res.status(400).json({ error: { message: "The price freeze request is invalid." } });
+          return;
+        }
+        const hours = priceFreezeHoursOf(await getSparksConfig());
+        const frozenUntil = await freezeQuote(req.uid!, quoteId, hours * 60 * 60_000);
+        if (frozenUntil === null) {
+          res.status(409).json({ error: { message: "This price can't be frozen any more. Please check the new one." } });
+          return;
+        }
+        res.json({ frozenUntil });
+      } catch (err) {
+        res.status(500).json({ error: { message: (err as Error)?.message ?? "The price could not be frozen." } });
+      }
+    },
+  );
+}
+
+/**
+ * Freeze a book quote so its units can be drawn in parts: the covers now, the
+ * pages within `holdMs`. Only an unused, unexpired book quote can be frozen, and
+ * only once: asking again returns the same end, so the freeze never stretches.
+ * Returns the end, or null when the quote can't be frozen.
+ */
+export async function freezeQuote(uid: string, quoteId: string, holdMs: number): Promise<number | null> {
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(quoteId)) return null;
+  ensureAdmin();
+  const ref = quoteRef(uid, quoteId);
+  return getFirestore().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) return null;
+    const quote = snap.data() as GenerationQuote;
+    if (quote.purpose !== "book") return null;
+    if (typeof quote.frozenUntil === "number") return quote.frozenUntil;
+    if (quote.expiresAt <= Date.now() || Object.keys(quote.consumed ?? {}).length > 0) return null;
+    const frozenUntil = Date.now() + holdMs;
+    tx.update(ref, { frozenUntil, expiresAt: Math.max(quote.expiresAt, frozenUntil) });
+    return frozenUntil;
+  });
 }
 
 /** How long a quote stays good once the reader leaves to buy the Sparks for it. */
@@ -170,7 +219,10 @@ export async function holdQuoteForCheckout(uid: string, quoteId: string): Promis
     const snap = await tx.get(ref);
     if (!snap.exists) return null;
     const quote = snap.data() as GenerationQuote;
-    if (quote.expiresAt <= Date.now() || Object.keys(quote.consumed ?? {}).length > 0) return null;
+    // A frozen quote is drawn in parts: buying the Sparks for its pages after the
+    // covers is exactly what the freeze is for.
+    const used = Object.keys(quote.consumed ?? {}).length > 0;
+    if (quote.expiresAt <= Date.now() || (used && typeof quote.frozenUntil !== "number")) return null;
     const expiresAt = Math.max(quote.expiresAt, Date.now() + CHECKOUT_QUOTE_HOLD_MS);
     tx.update(ref, { expiresAt });
     return expiresAt;
