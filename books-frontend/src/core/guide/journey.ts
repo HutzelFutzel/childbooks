@@ -33,7 +33,7 @@ import {
 import { peopleNeedingStatedAge } from "./agent/requirements";
 import { ownAudienceQuestion, readingAgeOf, readingAgeSource, suggestedAudience, turningFields } from "./readingAge";
 import type { HardcoverCheck } from "./hardcover";
-import type { TextFitCheck } from "./textFit";
+import type { BookFit, FitOption } from "./bookFit";
 import { ownWordsStatus, storyHandedOver } from "./ownWords";
 import {
   hasAnyPortrait,
@@ -129,19 +129,19 @@ export type WellItem =
   | { kind: "coverWords"; own?: boolean; fromStory?: boolean }
   /** Own words, once, optional: what the pictures should know that the text doesn't say. */
   | { kind: "pictureNotes" }
-  /** Too short for a hardcover: spread it over `min` pages, or keep `pages` as a softcover. Asked alone, before Draw the book. */
-  | { kind: "hardcoverChoice"; pages: number; min: number }
   /**
-   * The words do not fit `pages` at the reading size: smaller text (`smaller`,
-   * when a readable size saves pages), or `pagesAtReading` pages. Asked once the
-   * shape and layout are settled, before the pages are planned.
+   * Pages and text size, as whole books to choose from (`bookFit`): the words
+   * need more room than the book's `pages` give them (`room`), or the story is
+   * short of a hardcover (`hardcover`). Asked once the shape and layout are
+   * settled; the pages are planned for the answer.
    */
   | {
-      kind: "textFitChoice";
+      kind: "pagesChoice";
+      reason: "room" | "hardcover";
       pages: number;
-      pagesAtReading: number;
+      pagesAtReading: number | null;
       readingPt: number;
-      smaller: { pt: number; pages: number } | null;
+      options: FitOption[];
     }
   | { kind: "drawBook"; pages: number }
   | { kind: "bookUpdate"; names: string[] }
@@ -199,8 +199,8 @@ export interface JourneySignals {
   /** Guests need a durable account before Draw the book. */
   guest?: boolean;
   hardcover?: HardcoverCheck | null;
-  /** Whether the words fit their pages at the reading size; null once a page is drawn. */
-  textFit?: TextFitCheck | null;
+  /** The one verdict on whether the words fit the book's pages (`bookFit`). */
+  fit?: BookFit | null;
   /** First blocking print problem, when the book would otherwise be orderable. */
   printIssue?: PrintIssue | null;
   /** Draw the book is in this phase. Cast and pages point the pane there. */
@@ -610,14 +610,21 @@ export function deriveJourney(
     const hc = signals.hardcover;
     const bookReady =
       planReady && portraitsReady && !needsCastFix && !signals.storyRevising && (!hc || hc.printable || hc.case === "short");
-    // The question stands alone: its two answers sit directly under it, and the
-    // book's summary only follows once it is answered.
-    const hardcoverOpen = bookReady && hc?.case === "short" && !authoringOf(project).hardcover;
-    const drawBook: WellItem | null = !bookReady
+    // "Ready" is only said when it is true: never while the pages question is open.
+    const fitAsk = formatReady && layoutReady ? signals.fit?.ask ?? null : null;
+    const pagesChoice: WellItem | null = fitAsk
+      ? {
+          kind: "pagesChoice",
+          reason: fitAsk.reason,
+          pages: signals.fit!.pages,
+          pagesAtReading: fitAsk.pagesAtReading,
+          readingPt: signals.fit!.readingPt,
+          options: fitAsk.options,
+        }
+      : null;
+    const drawBook: WellItem | null = !bookReady || pagesChoice
       ? null
-      : hardcoverOpen
-        ? { kind: "hardcoverChoice", pages: hc!.softcoverPages ?? hc!.pages, min: hc!.hardcoverMin ?? hc!.pages }
-        : signals.guest
+      : signals.guest
           ? { kind: "account", for: "drawBook" }
           : { kind: "drawBook", pages: hc?.pages ?? 0 };
     // Own words: who the pages are for. Asked up front, and again only when a stated age disagrees.
@@ -628,16 +635,6 @@ export function deriveJourney(
     const bookChoices: (WellItem | null)[] = [
       !formatReady ? { kind: "formatChoice" } : null,
       !layoutReady ? { kind: "layoutChoice" } : null,
-      // The shape and layout decide how much a page holds, so this follows them.
-      formatReady && layoutReady && signals.textFit && !signals.textFit.fits && !authoringOf(project).textFit
-        ? {
-            kind: "textFitChoice",
-            pages: signals.textFit.pages,
-            pagesAtReading: signals.textFit.pagesAtReading,
-            readingPt: signals.textFit.readingPt,
-            smaller: signals.textFit.smaller,
-          }
-        : null,
       !coverReady
         ? {
             kind: "coverWords",
@@ -662,6 +659,8 @@ export function deriveJourney(
     // its people, so they keep their place.
     queue = [
       needsCastFix ? { kind: "castFix" as const, names: own!.unresolved } : null,
+      // Right after the shape and layout it follows from: the pages are planned for the answer.
+      pagesChoice,
       ...(entry === "own" ? [...bookChoices, ...castChoices] : [...castChoices, ...bookChoices]),
       drawBook,
     ].filter((item): item is WellItem => item !== null);

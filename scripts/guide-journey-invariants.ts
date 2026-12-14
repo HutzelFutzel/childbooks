@@ -298,7 +298,7 @@ for (const { name, project } of GUIDE_BOOK_STATES) {
   const busy = guideActivity({ sending: true, extractionRunning: true });
   if (busy?.id !== "understanding") fail("A message in flight should say it is being understood.");
   // The message field stays beside every card that spends Sparks, and Enter never accepts one.
-  for (const kind of ["portraits", "drawBook", "order", "redraw", "bookUpdate", "bookFinish", "bookPrepFix", "formatChoice", "layoutChoice", "hardcoverChoice", "pageFix", "printFix", "account"]) {
+  for (const kind of ["portraits", "drawBook", "order", "redraw", "bookUpdate", "bookFinish", "bookPrepFix", "formatChoice", "layoutChoice", "pagesChoice", "pageFix", "printFix", "account"]) {
     cases += 1;
     if (!composerForChoice({ entry: "guided", wellKind: kind })) fail(`The message field is hidden beside the "${kind}" card.`);
     cases += 1;
@@ -924,22 +924,48 @@ for (const { name, project } of GUIDE_BOOK_STATES) {
       softcoverPages: 20,
       printable: true,
     };
-    const asked = journeyOf(setupChosen, { planReady: true, hardcover: short }).well;
+    const option = (id: "hardcover" | "keep", pages: number) => ({
+      id,
+      pages,
+      cover: (pages >= 24 ? "hardcover" : "softcover") as "hardcover" | "softcover",
+      pt: 20,
+      addedPages: Math.max(0, pages - 20),
+      fits: true,
+      hardcover: (id === "hardcover" ? "thin" : "keep") as "thin" | "keep",
+    });
+    const shortFit = {
+      stage: "estimate" as const,
+      fits: true,
+      fullPages: [],
+      pages: 20,
+      readingPt: 20,
+      pt: 20,
+      ask: { reason: "hardcover" as const, pagesAtReading: 18, options: [option("hardcover", 24), option("keep", 20)] },
+    };
+    const settled = { ...shortFit, ask: null };
+    const asked = journeyOf(setupChosen, { planReady: true, hardcover: short, fit: shortFit }).well;
     cases += 1;
-    if (asked?.kind !== "hardcoverChoice" || asked.min !== 24 || asked.pages !== 20) {
+    if (asked?.kind !== "pagesChoice" || asked.reason !== "hardcover" || asked.options[0]?.pages !== 24 || asked.options[1]?.pages !== 20) {
       fail(`A short story should ask "spread it or keep it short?" on its own (got ${asked?.kind}).`);
+    }
+    // Words that need more room: the same card, and Draw the book is not offered until it is answered.
+    const roomFit = { ...shortFit, fits: false, ask: { reason: "room" as const, pagesAtReading: 28, options: [option("hardcover", 28)] } };
+    const roomy = journeyOf(setupChosen, { planReady: true, hardcover: short, fit: roomFit });
+    cases += 1;
+    if (roomy.well?.kind !== "pagesChoice" || roomy.open.some((item) => item.kind === "drawBook")) {
+      fail(`Words that need more room must be asked about before Draw the book is offered (got ${roomy.well?.kind}).`);
     }
     // A change to the story is being written or reviewed: the book's size and drawing are not offered.
     for (const decision of [undefined, "keep", "thin"] as const) {
       const book = decision ? withAuthoring(setupChosen, { hardcover: decision }) : setupChosen;
-      const revising = journeyOf(book, { planReady: true, hardcover: short, storyRevising: true });
+      const revising = journeyOf(book, { planReady: true, hardcover: short, fit: decision ? settled : shortFit, storyRevising: true });
       cases += 1;
-      if (revising.well?.kind === "hardcoverChoice" || revising.well?.kind === "drawBook") {
+      if (revising.well?.kind === "drawBook") {
         fail(`While the story is being reworked the book must not offer ${revising.well.kind}.`);
       }
     }
     for (const decision of ["thin", "keep"] as const) {
-      const decided = journeyOf(withAuthoring(setupChosen, { hardcover: decision }), { planReady: true, hardcover: short });
+      const decided = journeyOf(withAuthoring(setupChosen, { hardcover: decision }), { planReady: true, hardcover: short, fit: settled });
       cases += 1;
       if (decided.well?.kind !== "drawBook") {
         fail(`After "${decision}" the hardcover question should give way to Draw the book (got ${decided.well?.kind}).`);

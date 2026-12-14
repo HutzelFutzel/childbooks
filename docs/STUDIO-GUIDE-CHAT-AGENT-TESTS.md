@@ -196,12 +196,16 @@ Use a book with a written story for this section.
 - [ ] **2.6 Hardcover decision.** On a short story where the hardcover offer
       appears, type `Spread it out so it can be a hardcover`.
       *Expected:* the same result as tapping the spread option.
-- [ ] **2.7 Words that do not fit.** On a story in English and German for
-      3-year-olds that runs past its pages at the reading size, the guide asks
-      **Smaller text or more pages?** once the shape and layout are settled, and
-      the pages are not planned until it is answered. Type `Add more pages`.
-      *Expected:* the same result as tapping More pages: the book gets the pages
-      its hint named, and the pages are planned for them.
+- [ ] **2.7 Words that do not fit.** On a story in English and French for
+      4-year-olds whose pages are each one long paragraph (as "One Bell, Many
+      Wishes"), the guide asks **More room for the words** right after the book
+      setup, with books to pick from (pages, cover, text size), and the pages
+      are not planned until it is answered. The Story tab shows the same choice
+      in one line, not a red list per page, and the Create card does not appear.
+      Type `Add more pages`.
+      *Expected:* the same result as tapping the more-pages book: no second
+      question about the hardcover, the pages are planned for it, and the Story
+      tab's line goes away.
 
 ---
 

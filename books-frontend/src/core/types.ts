@@ -493,6 +493,12 @@ export interface StudioAuthoringState {
   /** The parent's answer when the words did not fit their pages at the reading size. */
   textFit?: TextFitDecision;
   /**
+   * The pages the parent chose for the story's words, and a stamp of the words
+   * they chose them for: the book keeps at least that many while the words
+   * are the same (`chosenPages`).
+   */
+  fitPages?: { pages: number; for: string };
+  /**
    * The cover's words as the reader chose them. An empty subtitle or author
    * means "none". Typing never redraws a picture; the words are painted into
    * the cover when the book is drawn.

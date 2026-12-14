@@ -20,6 +20,7 @@ import { agentWellTopic } from "../../state/guideAgent";
 import { chatLocaleOf, useChatStudio } from "../../state/chatStudio";
 import { castAgesAskLine } from "../../core/guide/agent/requirements";
 import { readingAgeAskLine } from "../../core/guide/readingAge";
+import { pagesChoiceLine } from "../../core/guide/bookFit";
 import { IN_PLACE_EDIT_FAILED } from "../../core/pipeline/inPlaceMessage";
 import { PICTURE_FILE_MISSING } from "../../core/pipeline/pictureFileMessage";
 import type { ChatJourney, ChatWell } from "./useChatJourney";
@@ -111,13 +112,8 @@ export function wellIntro(
       return [{ key: "whichName", priority: "question" }];
     case "redraw":
       return [{ key: "redrawReady", priority: "question" }];
-    case "hardcoverChoice":
-      return [{ key: "hardcoverShort", priority: "question", vars: { min: well.min, count: well.pages } }];
-    case "textFitChoice": {
-      const vars = { count: well.pages, need: well.pagesAtReading, smallerPages: well.smaller?.pages ?? well.pages };
-      const key = !well.smaller ? "textFitPagesOnly" : well.smaller.pages > well.pages ? "textFitAskTight" : "textFitAsk";
-      return [{ key, priority: "question", vars }];
-    }
+    case "pagesChoice":
+      return [pagesChoiceLine(well)];
     case "drawBook":
       return [{ key: "askDrawBook", priority: "question" }];
     case "drawingAssign":

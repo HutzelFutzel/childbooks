@@ -30,6 +30,14 @@ const LOOK_SOURCES: readonly LookSource[] = ["photo", "drawing", "describe", "in
 const HARDCOVER: readonly HardcoverDecision[] = ["spread", "keep", "thin"];
 const TEXT_FIT: readonly TextFitDecision[] = ["smaller", "pages"];
 
+function fitPagesOf(value: unknown): { pages: number; for: string } | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const { pages, for: forStamp } = value as { pages?: unknown; for?: unknown };
+  return typeof pages === "number" && Number.isFinite(pages) && pages > 0 && typeof forStamp === "string" && forStamp
+    ? { pages: Math.round(pages), for: forStamp.slice(0, 40) }
+    : undefined;
+}
+
 function strings(value: unknown): string[] | undefined {
   if (!Array.isArray(value)) return undefined;
   const out = [...new Set(value.filter((item): item is string => typeof item === "string" && item.length > 0))];
@@ -314,6 +322,7 @@ export function normalizeStudioAuthoringState(input: unknown): StudioAuthoringSt
     storyRun,
     hardcover: HARDCOVER.includes(raw.hardcover as HardcoverDecision) ? raw.hardcover : undefined,
     textFit: TEXT_FIT.includes(raw.textFit as TextFitDecision) ? raw.textFit : undefined,
+    fitPages: fitPagesOf(raw.fitPages),
     cover: cover && Object.keys(cover).length > 0 ? cover : undefined,
     extraction,
     drawBook,

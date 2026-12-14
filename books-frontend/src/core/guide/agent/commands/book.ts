@@ -250,8 +250,10 @@ export const BOOK_COMMANDS: CommandDef[] = [
       const decision = arg(args, "decision") as TextFitDecision;
       if (!["smaller", "pages"].includes(decision)) return { kind: "invalid", reason: "decision must be smaller or pages" };
       if (authoringOf(project).textFit === decision) return { kind: "noop", beat: beat("alreadyThat") };
-      // The size itself follows when the pages are planned (`syncTextSize`).
-      return { kind: "write", project: withAuthoring(project, { textFit: decision }), beat: beat("done") };
+      // The size itself follows when the pages are planned (`syncTextSize`). Like the card, one answer
+      // settles the book's pages: no hardcover question follows it.
+      const hardcover = authoringOf(project).hardcover ?? "keep";
+      return { kind: "write", project: withAuthoring(project, { textFit: decision, hardcover }), beat: beat("done") };
     },
   },
   {

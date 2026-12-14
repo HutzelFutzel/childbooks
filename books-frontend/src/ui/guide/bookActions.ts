@@ -20,7 +20,6 @@ import type {
   ArtStyleSelection,
   HardcoverDecision,
   Project,
-  TextFitDecision,
   SourceArtRef,
   StoryCastMember,
 } from "../../core/types";
@@ -38,9 +37,9 @@ import { cleanName, renamePersonEverywhere, type RenameRefusal } from "../../cor
 import { foldName } from "../../core/guide/agent/resolve";
 import { bookSizeFromAspect } from "../../core/config/options";
 import type { CompositionMode } from "../../core/book/layouts";
-import { textSizeFor } from "../../core/guide/textFit";
 import { withTextSize } from "../../core/book/textSize";
-import { textFitFor } from "../../state/chatPipeline";
+import type { FitOption } from "../../core/guide/bookFit";
+import { stamp } from "../../core/guide/planBasis";
 
 /** Every direct edit goes through the draw lock: nothing a picture being drawn depends on changes under it. */
 function patch(mutator: (project: Project) => Project): Promise<void> {
@@ -124,14 +123,19 @@ export function decideHardcover(decision: HardcoverDecision): Promise<void> {
 }
 
 /**
- * The words did not fit their pages at the reading size: smaller text (the
- * largest size the age group still reads well at which they fit), or more
- * pages at the reading size. Either way the pages are planned again for it.
+ * The parent chose one of the books the pages-and-text-size question offered
+ * (`bookFit`): its pages, cover and text size are recorded together, so no
+ * second question follows, and the pages are planned for it.
  */
-export function decideTextFit(decision: TextFitDecision): Promise<void> {
+export function chooseFitOption(option: FitOption): Promise<void> {
   return patch((p) => {
-    const pt = textSizeFor(textFitFor(p), decision);
-    return withAuthoring(withTextSize(p, pt, useAppConfigStore.getState().typography), { textFit: decision });
+    const pt = option.textFit === "smaller" ? option.pt : undefined;
+    const sized = withTextSize(p, pt, useAppConfigStore.getState().typography);
+    return withAuthoring(sized, {
+      hardcover: option.hardcover,
+      textFit: option.textFit,
+      fitPages: option.fitPages ? { pages: option.fitPages, for: stamp(p.config.storyText) } : undefined,
+    });
   });
 }
 

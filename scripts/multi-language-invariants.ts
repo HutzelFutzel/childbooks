@@ -13,6 +13,9 @@ import { planPageLayout } from "../books-frontend/src/core/book/pageLayout";
 import { crowdedPages, fitCut, pagesForWords, pageTextLines, pageTextRoom, storyParagraphs } from "../books-frontend/src/core/book/pageRoom";
 import { hardcoverCheck } from "../books-frontend/src/core/guide/hardcover";
 import { textFitCheck, textSizeFor } from "../books-frontend/src/core/guide/textFit";
+import { bookFit } from "../books-frontend/src/core/guide/bookFit";
+import { withAuthoring } from "../books-frontend/src/core/guide/projectState";
+import { stamp } from "../books-frontend/src/core/guide/planBasis";
 import { withTextSize } from "../books-frontend/src/core/book/textSize";
 import { smallestReadablePt } from "../books-frontend/src/core/book/pageRoom";
 import { createDefaultDesign } from "../books-frontend/src/core/design";
@@ -1269,29 +1272,27 @@ const both = translated(added);
   check(counted >= 12 && counted <= 15, `The real German counted ${counted} lines; the editor showed about thirteen.`);
   // The even cut by lines: no page fuller than it has to be.
   const paragraphs = storyParagraphs(SQUEAK);
-  const cut = fitCut(paragraphs, 8, room)!;
-  check(cut.length === 8 && cut.join("\n\n") === paragraphs.join("\n\n"), "The cut by lines lost or reordered words.");
+  const cut = fitCut(SQUEAK, 8, room)!;
+  const words = (text: string) => text.split(/\s+/).filter(Boolean).join(" ");
+  check(cut.length === 8 && words(cut.join(" ")) === words(SQUEAK), "The cut by lines lost or reordered words.");
   const fullest = Math.max(...cut.map((text) => pageTextLines(text, room)));
   check(fullest <= Math.max(...paragraphs.map((p) => pageTextLines(p, room))) * 2, "The cut by lines left a page far fuller than the rest.");
   // The page count: two languages need more pages than the words per page alone say.
   const needTwo = pagesForWords(SQUEAK, room);
   const needOne = pagesForWords(SQUEAK, one);
   check(needTwo > needOne, `Two languages need ${needTwo} pages, no more than one language's ${needOne}.`);
-  // Only a paragraph too long for a page on its own may still crowd one (the fit makes its text smaller).
-  const atNeed = fitCut(paragraphs, needTwo, room) ?? [];
-  check(
-    crowdedPages(atNeed, room).every((i) => storyParagraphs(atNeed[i]!).length === 1),
-    "The page count the words need still puts two paragraphs on a page that cannot hold them.",
-  );
+  // The pages the words need hold them all: a paragraph too long for one page is cut between its sentences.
+  check(Number.isFinite(needTwo), "Every sentence of this story fits a page, yet no number of pages was found to hold it.");
+  check(crowdedPages(fitCut(SQUEAK, needTwo, room) ?? [], room).length === 0, "The page count the words need still crowds a page.");
   const density = { targetWordsPerPage: 24 };
-  const words = hardcoverCheck({ ...two, storyText: SQUEAK }, density);
+  const byWords = hardcoverCheck({ ...two, storyText: SQUEAK }, density);
   const fitted = hardcoverCheck({ ...two, storyText: SQUEAK }, density, undefined, needTwo);
-  check(fitted.naturalPages >= needTwo && fitted.naturalPages > words.naturalPages, "The page target did not grow to hold two languages.");
+  check(fitted.naturalPages >= needTwo && fitted.naturalPages > byWords.naturalPages, "The page target did not grow to hold two languages.");
 
   // The parent decides: smaller text that still reads well, or more pages.
   const squeakBook = { ...two, storyText: SQUEAK };
-  const fit = textFitCheck(squeakBook, words.pages)!;
-  check(!fit.fits && fit.pagesAtReading > words.pages, "Words that need more pages than the book has were found to fit.");
+  const fit = textFitCheck(squeakBook, byWords.pages)!;
+  check(!fit.fits && fit.pagesAtReading > byWords.pages, "Words that need more pages than the book has were found to fit.");
   const lowest = smallestReadablePt(two);
   check(
     fit.smaller
@@ -1306,8 +1307,8 @@ const both = translated(added);
   const full = textFitCheck({ ...two, storyText: fullStory }, 16)!;
   check(!full.fits && full.pagesAtReading >= 24, `The whole story needs ${full.pagesAtReading} pages at the reading size; it overflowed 16.`);
   check(!full.smaller || (full.smaller.pt >= lowest && full.smaller.pages > 16), "Smaller text was offered as fitting 16 pages at a size too small to read well.");
-  if (fit.smaller && fit.smaller.pages <= words.pages) {
-    check(pagesForWords(SQUEAK, pageTextRoom(two, { pt: fit.smaller.pt + 0.5 })) > words.pages || fit.smaller.pt + 0.5 >= fit.readingPt, "The smaller size offered is not the largest that fits.");
+  if (fit.smaller && fit.smaller.pages <= byWords.pages) {
+    check(pagesForWords(SQUEAK, pageTextRoom(two, { pt: fit.smaller.pt + 0.5 })) > byWords.pages || fit.smaller.pt + 0.5 >= fit.readingPt, "The smaller size offered is not the largest that fits.");
   }
   check(textSizeFor(fit, "smaller") === fit.smaller?.pt && textSizeFor(fit, "pages") === undefined, "The answer does not set the text size it named.");
   const shortFit = textFitCheck({ ...two, storyText: paragraphs.slice(0, 2).join("\n\n") }, 4)!;
@@ -1319,6 +1320,62 @@ const both = translated(added);
   check(!("textSizePt" in unsized.config), "Going back to the reading size left the text size key behind.");
   const designed = withTextSize({ ...sized, design: createDefaultDesign("Itim", 0.03) } as Project, 16.5);
   check(Math.abs(designed.design!.defaultFontSizePct - 16.5 / (8.5 * 72)) < 1e-6 && designed.design!.bodyFit?.seedPct === designed.design!.defaultFontSizePct, "The chosen text size does not reach the book's design.");
+}
+
+// ── One verdict on fit: the chat, the Create card and the Story tab read it ──
+{
+  const density = { targetWordsPerPage: 24 };
+  const bilingual = {
+    ...createDefaultConfig(),
+    productSku: "0850X0850FCPRECW080CW444GXX",
+    bookSize: "square" as const,
+    layoutId: "split-stack",
+    compositionMode: "inset-art" as const,
+    ageRangeId: "4-5",
+    contentLocale: "en-US" as const,
+    languages: { others: ["fr-FR" as const] },
+    textBand: "tall" as const,
+  };
+  // "One Bell, Many Wishes": every page one long paragraph. Each overflowed alone, and the old count
+  // took a paragraph for one page, so it said "fits" while 8 of 14 pages ran over.
+  const long =
+    "Mia and Noah were twins, and both were four. At school, Mia liked the bell on the teacher’s desk. Noah liked choosing games. The bell was not allowed to choose games.";
+  const story = Array.from({ length: 14 }, () => long).join("\n\n");
+  const fresh = { ...book(), config: { ...bilingual, storyText: story } } as Project;
+  const plain = hardcoverCheck(fresh.config, density, "keep").pages;
+  const verdict = bookFit(fresh, { density, drawn: false, measured: null })!;
+  check(!verdict.fits && verdict.ask?.reason === "room", "Pages of one long paragraph each, in two languages, were found to fit.");
+  check(Boolean(verdict.ask?.options.length) && verdict.ask!.options.every((o) => o.pages > plain || o.pt < verdict.readingPt), "An option offered the same book that does not fit.");
+  check(verdict.ask!.options.every((o, i, all) => i === 0 || all[i - 1]!.pages <= o.pages), "The options are not the fewest pages first.");
+  // Choosing any option settles it: the same verdict then says the words fit, and asks nothing.
+  for (const option of verdict.ask!.options) {
+    const chosen = withAuthoring(withTextSize(fresh, option.textFit === "smaller" ? option.pt : undefined), {
+      hardcover: option.hardcover,
+      textFit: option.textFit,
+      fitPages: option.fitPages ? { pages: option.fitPages, for: stamp(fresh.config.storyText) } : undefined,
+    });
+    const after = bookFit(chosen, { density, drawn: false, measured: null })!;
+    check(after.fits && !after.ask, `Choosing "${option.id}" (${option.pages} pages, ${option.pt} pt) did not settle the question.`);
+  }
+  // The real pages win once measured: words the estimate fits but the boxes do not are asked about, with more pages.
+  const short = { ...fresh, config: { ...fresh.config, storyText: "Mia rang the bell.\n\nNoah laughed." } } as Project;
+  const estimated = bookFit(short, { density, drawn: false, measured: null })!;
+  check(estimated.fits, "Two short lines were found not to fit.");
+  const overflow = [{ pageId: "p1", number: 1, boxIds: ["b"], fixes: [] }];
+  const measured = bookFit(short, { density, drawn: false, measured: overflow })!;
+  check(
+    measured.stage === "measured" && !measured.fits && (measured.ask?.options ?? []).some((o) => o.pages > estimated.pages),
+    "A page the real layout overflows was called fitting, or offered no more room.",
+  );
+  // Drawn pages cannot move: nothing is asked about the book, the full pages are named.
+  const drawn = bookFit(fresh, { density, drawn: true, measured: overflow })!;
+  check(drawn.stage === "drawn" && !drawn.ask && !drawn.fits && drawn.fullPages[0] === 1, "A drawn book was asked about its pages.");
+  // A short story that fits: the hardcover question is the same card, until it is answered.
+  const shortStory = { ...short, config: { ...short.config, languages: undefined, textBand: undefined } } as Project;
+  const hard = bookFit(shortStory, { density, drawn: false, measured: null })!;
+  check(hard.fits && hard.ask?.reason === "hardcover" && hard.ask.options.length === 2, "A short story was not asked spread-or-keep on the same card.");
+  const kept = bookFit(withAuthoring(shortStory, { hardcover: "keep" }), { density, drawn: false, measured: null })!;
+  check(!kept.ask, "The hardcover question stayed after it was answered.");
 }
 
 if (failures.length > 0) {

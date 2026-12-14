@@ -11,7 +11,7 @@
  * the model only writes the pictures for them.
  */
 import { wordsPerPageFor } from "../book/languageLayout";
-import { crowdedPages, fitCut, pageTextRoom, storyParagraphs } from "../book/pageRoom";
+import { crowdedPages, fitCut, pageTextRoom } from "../book/pageRoom";
 import type { TypographyConfig } from "../config/typography";
 import type { LayoutsConfig } from "../config/layouts";
 import { bookLanguagesOf } from "../book/bookLanguages";
@@ -766,8 +766,8 @@ export async function generateScreenplay(
     const even = splitStoryIntoPages(story, { wordsPerPage, pages: pieces, ties, turns, locale });
     // The even cut balances words; when pages still crowd, the cut that balances
     // the lines each page takes in its box (every language counted) holds more.
-    // It keeps whole paragraphs, so a page turn between them is never lost.
-    const byLines = room && pieces && crowded(even) > 0 ? fitCut(storyParagraphs(story), pieces, room) : null;
+    // It keeps paragraphs whole where they fit a page, and sentences always.
+    const byLines = room && pieces && crowded(even) > 0 ? fitCut(story, pieces, room) : null;
     const recut = byLines && crowded(byLines) < crowded(even) && !hasCutProblem(current.check) ? byLines : even;
     const kept = keptBy(recut);
     // Crowding alone is only worth a call when the even cut holds more of the pages.

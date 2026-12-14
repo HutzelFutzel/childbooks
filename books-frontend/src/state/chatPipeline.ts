@@ -32,8 +32,9 @@ import { readManuscript, withoutHeading } from "../core/story/manuscriptShape";
 import type { Anchor, Project } from "../core/types";
 import { analyzeStoryRemote, guideExtractCastRemote, reportGuideEventRemote } from "../platform/aiClient";
 import { createScreenplayJob } from "../platform/jobs";
-import { pageTextRoom, pagesForWords } from "../core/book/pageRoom";
-import { textFitCheck, textSizeFor, type TextFitCheck } from "../core/guide/textFit";
+import { textFitCheck, textSizeFor } from "../core/guide/textFit";
+import { bookFit, wordsNeedPages, type BookFit } from "../core/guide/bookFit";
+import { overflowingPages } from "../core/book/pageOverflow";
 import { withTextSize } from "../core/book/textSize";
 import { hasPagePicture } from "../core/book/textBand";
 import { useAppConfigStore } from "./appConfigStore";
@@ -246,7 +247,9 @@ export async function advanceStoryPipeline(
 
 export function hardcoverFor(project: Project): HardcoverCheck | null {
   if (!project.config.storyText.trim()) return null;
-  return hardcoverCheck(project.config, densityFor(project), authoringOf(project).hardcover, wordsNeedPages(project));
+  // A drawn book keeps the pages it was planned with: its pictures are made for them.
+  const need = hasPagePicture(project) ? 0 : wordsNeedPages(project, roomOptions(project));
+  return hardcoverCheck(project.config, densityFor(project), authoringOf(project).hardcover, need);
 }
 
 function densityFor(project: Project) {
@@ -259,32 +262,13 @@ function roomOptions(project: Project) {
   return { typography, layouts, fontFamily: project.design?.defaultFontFamily };
 }
 
-/**
- * Pages the story's words need at the size the parent chose: once they
- * answered the text-fit question, the book gets the pages its words need at
- * that size (the reading size for "more pages"). Before an answer, and once a
- * page is drawn (its pictures are made for the pages it has), the words alone
- * decide.
- */
-function wordsNeedPages(project: Project): number {
-  if (!authoringOf(project).textFit || hasPagePicture(project)) return 0;
-  return pagesForWords(project.config.storyText, pageTextRoom(project.config, roomOptions(project)));
-}
-
-let fitMemo: { key: string; value: TextFitCheck | null } | null = null;
-
-/**
- * Whether the story's words fit the pages the book has, and what the parent
- * can do when they do not (`textFitCheck`). Null once a page is drawn.
- */
-export function textFitFor(project: Project): TextFitCheck | null {
+/** What the estimate depends on, so a verdict is not worked out again for nothing. */
+function fitKey(project: Project): string {
   const config = project.config;
-  if (!config.storyText.trim() || hasPagePicture(project)) return null;
-  const pages = hardcoverCheck(config, densityFor(project), authoringOf(project).hardcover).pages;
   const opts = roomOptions(project);
-  const key = JSON.stringify([
+  const authoring = authoringOf(project);
+  return JSON.stringify([
     config.storyText,
-    pages,
     config.productSku,
     config.bookSize,
     config.layoutId,
@@ -294,26 +278,55 @@ export function textFitFor(project: Project): TextFitCheck | null {
     config.contentLocale,
     config.languages?.others,
     config.textBand,
+    config.textSizePt,
+    config.pageTarget?.wordsPerPage,
+    authoring.hardcover,
+    authoring.textFit,
+    authoring.fitPages,
+    Boolean(project.screenplay),
     opts.fontFamily,
     opts.typography,
     opts.layouts,
   ]);
-  if (fitMemo?.key !== key) fitMemo = { key, value: textFitCheck(config, pages, opts) };
-  return fitMemo.value;
 }
 
-/** The words do not fit at the reading size and the parent has not said what to do. The page plan waits. */
-export function textFitOpen(project: Project): boolean {
-  if (authoringOf(project).textFit) return false;
-  const check = textFitFor(project);
-  return Boolean(check && !check.fits);
+let fitMemo: { key: string; design: unknown; screenplay: unknown; measured: boolean; value: BookFit | null } | null = null;
+
+/**
+ * The one verdict on whether the book's words fit its pages (`bookFit`): the
+ * chat, the Create card and the Story tab all read this. Measured on the real
+ * pages once the plan is current and no new one is being made; estimated from
+ * the words before.
+ */
+export function bookFitFor(project: Project): BookFit | null {
+  const drawn = hasPagePicture(project);
+  const measuredNow = drawn || (Boolean(project.design) && planIsCurrent(project) && !planRunning(project));
+  const key = fitKey(project);
+  if (
+    fitMemo &&
+    fitMemo.key === key &&
+    fitMemo.measured === measuredNow &&
+    (!measuredNow || (fitMemo.design === project.design && fitMemo.screenplay === project.screenplay))
+  ) {
+    return fitMemo.value;
+  }
+  const measured = measuredNow ? overflowingPages(project) : null;
+  const value = bookFit(project, { density: densityFor(project), room: roomOptions(project), drawn, measured });
+  fitMemo = { key, design: project.design, screenplay: project.screenplay, measured: measuredNow, value };
+  return value;
 }
 
-/** Keep the chosen text size right for the words as they are now (a story edited after the answer). */
+/** A question about the book's pages is open: the page plan waits for the answer. */
+export function fitQuestionOpen(project: Project): boolean {
+  return Boolean(bookFitFor(project)?.ask);
+}
+
+/** Keep a chosen smaller size right for the words as they are now (a story edited after the answer). */
 async function syncTextSize(project: Project): Promise<void> {
   const decision = authoringOf(project).textFit;
-  if (!decision) return;
-  const pt = textSizeFor(textFitFor(project), decision);
+  if (decision !== "smaller" && project.config.textSizePt === undefined) return;
+  const plain = hardcoverCheck(project.config, densityFor(project), "keep").pages;
+  const pt = decision === "smaller" ? textSizeFor(textFitCheck(project.config, plain, roomOptions(project)), decision) : undefined;
   if (pt === project.config.textSizePt) return;
   await useProjectsStore.getState().patchCurrent((p) => (p.id === project.id ? withTextSize(p, pt, useAppConfigStore.getState().typography) : p));
 }
@@ -415,8 +428,8 @@ export async function ensurePlan(
   // Own words: the notes for the pictures are asked first; a plan made before
   // them is planned again as soon as a note is given.
   if (pictureNotesOpen(project)) return;
-  // Words that do not fit their pages: the parent chooses smaller text or more pages first.
-  if (textFitOpen(project)) return;
+  // A question about the book's pages (more room for the words, or a hardcover): the parent answers first.
+  if (fitQuestionOpen(project)) return;
   if (!hasPagePicture(project)) {
     await syncTextSize(project);
     project = live(projectId) ?? project;

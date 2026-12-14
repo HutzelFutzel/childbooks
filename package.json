@@ -52,6 +52,7 @@
     "probe:shipping": "node scripts/compare-shipping-endpoints.mjs",
     "check:custom-styles": "node scripts/check-custom-styles.mjs",
     "check:body-fit": "node scripts/check-body-fit.mjs",
+    "check:fit-estimate": "node scripts/check-fit-estimate.mjs",
     "check:blob-variants": "node scripts/check-blob-variants.mjs",
     "check:fulfillment": "node scripts/check-fulfillment.mjs",
     "check:story-analysis": "node scripts/check-story-analysis.mjs",

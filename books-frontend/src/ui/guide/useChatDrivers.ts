@@ -265,7 +265,7 @@ function usePlanAnnouncement(project: Project, journey: ChatJourney): void {
 }
 
 /** Cards that follow a finished plan and already say how many pages it has. */
-const PLAN_SAYS_ITSELF: ReadonlySet<string> = new Set(["drawBook", "hardcoverChoice", "account"]);
+const PLAN_SAYS_ITSELF: ReadonlySet<string> = new Set(["drawBook", "account"]);
 
 /** More than this many, and "everyone" reads better than a list of names. */
 const NAMED_AT_MOST = 3;

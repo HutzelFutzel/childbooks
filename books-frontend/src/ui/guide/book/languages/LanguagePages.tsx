@@ -28,6 +28,7 @@ import { resolveAudienceProfile } from "../../../../core/config/audience";
 import type { LanguageLayoutId, Project } from "../../../../core/types";
 import { getCursor } from "../../../../core/versioning";
 import { useBookLanguages, type LanguageActionResult } from "../../../../state/bookLanguageActions";
+import { bookFitFor } from "../../../../state/chatPipeline";
 import { useBookHistory } from "../../../../state/bookHistory";
 import { quietWrites } from "../../../../state/projectsStore";
 import { Button } from "../../../components/Button";
@@ -195,8 +196,11 @@ export function LanguagePages({ project }: { project: Project }) {
       }),
     [project, languagePolicy],
   );
+  // Before a page is drawn, the book's pages and text size answer for room (one line above, `BookFitNotice`):
+  // the page-by-page fixes and layout tips only come once the pages cannot move, or when nothing else is offered.
+  const bookWide = Boolean(bookFitFor(project)?.ask);
   const limit = layoutLimit(current, facts);
-  const better = limit ? layoutThatFits(facts, current) : null;
+  const better = limit && !bookWide ? layoutThatFits(facts, current) : null;
   const actions = useBookLanguages.getState();
   if (!isMultiLanguage(project.config) || !project.design) return null;
   const list = (numbers: number[]) => new Intl.ListFormat(locale, { type: "conjunction" }).format(numbers.map(String));
@@ -235,7 +239,7 @@ export function LanguagePages({ project }: { project: Project }) {
             </span>
           </motion.li>
         ))}
-        {overflow.map((page) => (
+        {(bookWide ? [] : overflow).map((page) => (
           <motion.li
             key={page.pageId}
             layout

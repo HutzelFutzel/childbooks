@@ -200,20 +200,63 @@ export function crowdedPages(texts: readonly string[], room: PageRoom | null): n
   return texts.flatMap((text, i) => (pageTextLines(text, room) > room.lines ? [i] : []));
 }
 
+/** One piece the page plan can cut before: a paragraph, or a sentence of one too long for a page. */
+export interface StoryUnit {
+  text: string;
+  /** What comes between it and the piece before: a paragraph break, a line break (verse) or a space. */
+  sep: "\n\n" | "\n" | " ";
+}
+
+/** The story's paragraphs. */
+export function storyParagraphs(storyText: string): string[] {
+  return storyText
+    .split(/\n\s*\n/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+}
+
+/** A paragraph's sentences: after . ! ? … and any closing quote, before the next word. */
+export function sentencesOf(paragraph: string): string[] {
+  return paragraph
+    .split(/(?<=[.!?…][”"»“’)\]]*)\s+(?=\S)/u)
+    .map((part) => part.trim())
+    .filter(Boolean);
+}
+
 /**
- * The story's paragraphs (the units a page plan cuts between) cut into
- * `pieces` pages, so that the fullest page is as empty as it can be. Each page
- * keeps whole paragraphs, in order. Null when there are fewer paragraphs than
- * pages.
+ * What the page plan cuts between: whole paragraphs, and the sentences of a
+ * paragraph that does not fit one page on its own (the plan splits those
+ * between sentences, never inside one).
  */
-export function fitCut(paragraphs: readonly string[], pieces: number, room: PageRoom): string[] | null {
-  const n = paragraphs.length;
+export function storyUnits(storyText: string, room: PageRoom): StoryUnit[] {
+  return storyParagraphs(storyText).flatMap((paragraph): StoryUnit[] => {
+    if (pageTextLines(paragraph, room) <= room.lines) return [{ text: paragraph, sep: "\n\n" }];
+    // Verse splits between its lines, prose between its sentences.
+    const verse = paragraph.includes("\n");
+    const parts = verse ? paragraph.split("\n").map((line) => line.trim()).filter(Boolean) : sentencesOf(paragraph);
+    return parts.map((text, i) => ({ text, sep: i === 0 ? "\n\n" : verse ? "\n" : " " }));
+  });
+}
+
+function joinUnits(units: readonly StoryUnit[]): string {
+  return units.map((unit, i) => (i === 0 ? unit.text : `${unit.sep}${unit.text}`)).join("");
+}
+
+/**
+ * The story cut into `pieces` pages so that the fullest page is as empty as
+ * it can be, keeping whole paragraphs where they fit a page and whole
+ * sentences always, in order. Null when there are fewer pieces to cut
+ * between than pages.
+ */
+export function fitCut(storyText: string, pieces: number, room: PageRoom): string[] | null {
+  const units = storyUnits(storyText, room);
+  const n = units.length;
   if (pieces < 1 || n < pieces) return null;
-  const cost = paragraphs.map((p) => pageTextLines(p, room));
+  const cost = units.map((unit) => pageTextLines(unit.text, room));
   const prefix = [0];
   for (const c of cost) prefix.push(prefix[prefix.length - 1]! + c);
   const span = (a: number, b: number) => prefix[b]! - prefix[a]!;
-  // worst[k][i]: the fullest page of the best cut of the first i paragraphs into k pages.
+  // worst[k][i]: the fullest page of the best cut of the first i units into k pages.
   const worst: number[][] = Array.from({ length: pieces + 1 }, () => new Array<number>(n + 1).fill(Infinity));
   const back: number[][] = Array.from({ length: pieces + 1 }, () => new Array<number>(n + 1).fill(0));
   worst[0]![0] = 0;
@@ -235,42 +278,29 @@ export function fitCut(paragraphs: readonly string[], pieces: number, room: Page
   let i = n;
   for (let k = pieces; k >= 1; k--) {
     const j = back[k]![i]!;
-    cuts.unshift(paragraphs.slice(j, i).join("\n\n"));
+    cuts.unshift(joinUnits(units.slice(j, i)));
     i = j;
   }
   return cuts;
 }
 
-/** The story's paragraphs: what a page plan cuts between. */
-export function storyParagraphs(storyText: string): string[] {
-  return storyText
-    .split(/\n\s*\n/)
-    .map((p) => p.trim())
-    .filter(Boolean);
-}
-
-/** Lines on the fullest page of the best cut of `paragraphs` into `pieces` pages. */
-export function fullestPage(paragraphs: readonly string[], pieces: number, room: PageRoom): number {
-  const cut = fitCut(paragraphs, Math.min(pieces, paragraphs.length), room) ?? [];
-  return cut.reduce((max, text) => Math.max(max, pageTextLines(text, room)), 0);
-}
-
 /**
  * The fewest pages that hold the story's words in their boxes, in every
- * language, when the pages are cut as evenly as the paragraphs allow. A
- * paragraph too long for a page on its own still takes one page: the editor's
- * fit makes the text smaller there. 0 when there is nothing to hold.
+ * language: whole paragraphs where they fit, a paragraph too long for one
+ * page split between its sentences. Infinity when a single sentence does not
+ * fit a page at this size: no number of pages holds it. 0 when there is
+ * nothing to hold.
  */
 export function pagesForWords(storyText: string, room: PageRoom | null): number {
   if (!room) return 0;
-  const paragraphs = storyParagraphs(storyText);
-  if (paragraphs.length === 0) return 0;
-  // Filling each page with as many whole paragraphs as fit is the fewest pages
-  // any cut in order can do it in.
+  const units = storyUnits(storyText, room);
+  if (units.length === 0) return 0;
+  // Filling each page with as many pieces as fit, in order, is the fewest pages any cut can do it in.
   let pages = 0;
   let used = room.lines;
-  for (const paragraph of paragraphs) {
-    const lines = pageTextLines(paragraph, room);
+  for (const unit of units) {
+    const lines = pageTextLines(unit.text, room);
+    if (lines > room.lines) return Infinity;
     if (used + lines > room.lines) {
       pages++;
       used = lines;
