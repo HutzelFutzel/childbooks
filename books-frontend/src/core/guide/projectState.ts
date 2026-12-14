@@ -14,6 +14,7 @@ import type {
   ArtStyleSelection,
   GuideEntry,
   HardcoverDecision,
+  TextFitDecision,
   LookSource,
   PendingLook,
   Project,
@@ -27,6 +28,7 @@ import { normalizeChangeLog } from "./changeLog";
 const ENTRIES: readonly GuideEntry[] = ["guided", "own"];
 const LOOK_SOURCES: readonly LookSource[] = ["photo", "drawing", "describe", "invent"];
 const HARDCOVER: readonly HardcoverDecision[] = ["spread", "keep", "thin"];
+const TEXT_FIT: readonly TextFitDecision[] = ["smaller", "pages"];
 
 function strings(value: unknown): string[] | undefined {
   if (!Array.isArray(value)) return undefined;
@@ -311,6 +313,7 @@ export function normalizeStudioAuthoringState(input: unknown): StudioAuthoringSt
     languageSaid: raw.languageSaid === true ? true : undefined,
     storyRun,
     hardcover: HARDCOVER.includes(raw.hardcover as HardcoverDecision) ? raw.hardcover : undefined,
+    textFit: TEXT_FIT.includes(raw.textFit as TextFitDecision) ? raw.textFit : undefined,
     cover: cover && Object.keys(cover).length > 0 ? cover : undefined,
     extraction,
     drawBook,

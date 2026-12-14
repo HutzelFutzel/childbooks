@@ -1,7 +1,7 @@
 /** Skills for the book as an object: how it is written, its cover words, language and binding. */
 import { getBookLanguage, isBookLanguageId } from "../../../config/bookLanguages";
 import { bookLanguagesOf, isMultiLanguage } from "../../../book/bookLanguages";
-import type { HardcoverDecision, Project } from "../../../types";
+import type { HardcoverDecision, Project, TextFitDecision } from "../../../types";
 import { coverCardLines, coverWordsSettled } from "../../coverWords";
 import { journeyEntry, storyBegun } from "../../journey";
 import { authoringOf, withAuthoring } from "../../projectState";
@@ -233,6 +233,25 @@ export const BOOK_COMMANDS: CommandDef[] = [
       }
       if (authoringOf(project).hardcover === decision) return { kind: "noop", beat: beat("alreadyThat") };
       return { kind: "write", project: withAuthoring(project, { hardcover: decision }), beat: beat("done") };
+    },
+  },
+  {
+    id: "decideTextFit",
+    area: "book",
+    motion: { kind: "choice", part: "setup" },
+    suggest: false, // the text-fit card asks it when the words do not fit
+    summary:
+      "Answer the question the guide asks when the story's words do not fit the book's pages at the reading size: 'smaller' text that still reads well, or more 'pages'. Not for making the text bigger or smaller once the book is drawn (that is the text style).",
+    args: [{ name: "decision", kind: "choice", required: true, hint: "smaller or pages", options: ["smaller", "pages"] }],
+    examples: ["Make the text a little smaller", "Add more pages, keep the big text"],
+    help: "When the words don't fit the pages at the usual size, you can make the text a little smaller or give the book more pages.",
+    requires: ["notLocked", "hasStory"],
+    run: (project, args) => {
+      const decision = arg(args, "decision") as TextFitDecision;
+      if (!["smaller", "pages"].includes(decision)) return { kind: "invalid", reason: "decision must be smaller or pages" };
+      if (authoringOf(project).textFit === decision) return { kind: "noop", beat: beat("alreadyThat") };
+      // The size itself follows when the pages are planned (`syncTextSize`).
+      return { kind: "write", project: withAuthoring(project, { textFit: decision }), beat: beat("done") };
     },
   },
   {

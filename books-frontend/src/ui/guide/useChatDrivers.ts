@@ -139,6 +139,7 @@ export function useChatDrivers(project: Project, journey: ChatJourney): void {
   // Layout and hardcover can change pagination. Physical trim cannot (and
   // choosing it must stay non-generative).
   const hardcover = authoringOf(project).hardcover;
+  const textFit = authoringOf(project).textFit;
   const bookSetup = authoringOf(project).bookSetup;
   const analysisAt = project.analysis?.generatedAt;
   const planNotesAt = authoringOf(project).planNotesAt;
@@ -162,6 +163,7 @@ export function useChatDrivers(project: Project, journey: ChatJourney): void {
     locked,
     projectId,
     hardcover,
+    textFit,
     analysisAt,
     planNotesAt,
     notesOpen,

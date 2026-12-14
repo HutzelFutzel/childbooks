@@ -196,6 +196,12 @@ Use a book with a written story for this section.
 - [ ] **2.6 Hardcover decision.** On a short story where the hardcover offer
       appears, type `Spread it out so it can be a hardcover`.
       *Expected:* the same result as tapping the spread option.
+- [ ] **2.7 Words that do not fit.** On a story in English and German for
+      3-year-olds that runs past its pages at the reading size, the guide asks
+      **Smaller text or more pages?** once the shape and layout are settled, and
+      the pages are not planned until it is answered. Type `Add more pages`.
+      *Expected:* the same result as tapping More pages: the book gets the pages
+      its hint named, and the pages are planned for them.
 
 ---
 

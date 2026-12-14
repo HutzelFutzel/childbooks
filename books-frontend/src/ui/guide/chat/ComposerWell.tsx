@@ -57,6 +57,7 @@ import {
   chooseStyle,
   confirmCastMembers,
   decideHardcover,
+  decideTextFit,
   decideTwinsLook,
   keepOldLook,
   keepStagedDrawingForStyleOnly,
@@ -76,7 +77,7 @@ import { useBlobUrl } from "../../hooks/useBlobUrl";
 import { useStylePreviewUrls, useStyleStrip } from "../../hooks/useStylePreviews";
 import { wellIn } from "../motion";
 import { lookDecided } from "../../../core/guide/portrait";
-import type { BookViewId } from "../../../core/guide/journey";
+import type { BookViewId, WellItem } from "../../../core/guide/journey";
 import { cardId } from "../../../core/guide/cardDeck";
 import type { ChatWell } from "../useChatJourney";
 import type { GuideTarget } from "../../../core/guide/target";
@@ -504,6 +505,8 @@ function TaskHeader({
             ? t("taskPictureNotes")
           : well.kind === "hardcoverChoice"
             ? t("taskHardcover")
+          : well.kind === "textFitChoice"
+            ? t("taskTextFit")
           : well.kind === "lookAlike"
             ? t("taskLookAlike")
           : well.kind === "audienceConfirm"
@@ -529,6 +532,7 @@ function TaskHeader({
           well.kind === "formatChoice" ||
           well.kind === "layoutChoice" ||
           well.kind === "hardcoverChoice" ||
+          well.kind === "textFitChoice" ||
           well.kind === "lookAlike" ||
           well.kind === "audienceConfirm" ||
           well.kind === "castAges"
@@ -748,6 +752,8 @@ function WellBody({
       return <CastAgesWell people={well.people} />;
     case "hardcoverChoice":
       return <HardcoverChoice pages={well.pages} min={well.min} onChoose={choose} onDefault={onDefault} />;
+    case "textFitChoice":
+      return <TextFitChoice well={well} onChoose={choose} />;
     case "lookAlike":
       return (
         <div className="flex flex-wrap gap-2">
@@ -1076,6 +1082,47 @@ function HardcoverChoice({
   ];
   return (
     <WellTileGroup className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2">
+      {options.map((option) => (
+        <WellTile key={option.id} title={option.title} hint={option.hint} onClick={option.run} />
+      ))}
+    </WellTileGroup>
+  );
+}
+
+/**
+ * The words do not fit their pages at the reading size: smaller text that
+ * still reads well, or more pages. Enter takes neither: both change the book.
+ */
+function TextFitChoice({
+  well,
+  onChoose,
+}: {
+  well: Extract<WellItem, { kind: "textFitChoice" }>;
+  onChoose: (text: string, apply: () => Promise<unknown>) => void;
+}) {
+  const t = useGuideT("chrome");
+  const label = useGuideLabel();
+  const pt = (value: number) => String(Math.round(value * 2) / 2);
+  const options = [
+    ...(well.smaller
+      ? [
+          {
+            id: "smaller",
+            title: label("smallerText"),
+            hint: t("textFitSmallerHint", { pt: pt(well.smaller.pt), from: pt(well.readingPt), pages: well.smaller.pages }),
+            run: () => onChoose(label("smallerText"), () => decideTextFit("smaller")),
+          },
+        ]
+      : []),
+    {
+      id: "pages",
+      title: label("morePages"),
+      hint: t("textFitPagesHint", { pages: well.pagesAtReading, pt: pt(well.readingPt) }),
+      run: () => onChoose(label("morePages"), () => decideTextFit("pages")),
+    },
+  ];
+  return (
+    <WellTileGroup className={`grid w-full grid-cols-1 gap-2 ${options.length > 1 ? "sm:grid-cols-2" : ""}`}>
       {options.map((option) => (
         <WellTile key={option.id} title={option.title} hint={option.hint} onClick={option.run} />
       ))}

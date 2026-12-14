@@ -62,6 +62,9 @@ export const GUIDE_LINE_KEYS = [
   "askLookAlike",
   "hardcoverSpread",
   "hardcoverShort",
+  "textFitAsk",
+  "textFitAskTight",
+  "textFitPagesOnly",
   "ownWordsOpen",
   "askStoryDone",
   "storyHandedOver",
@@ -243,6 +246,8 @@ export const GUIDE_LABEL_KEYS = [
   "skip",
   "spreadIt",
   "keepShort",
+  "smallerText",
+  "morePages",
   "tryAgain",
   "deletePhoto",
   "useMyStory",
@@ -317,6 +322,12 @@ export const DEFAULT_GUIDE_COPY: Record<GuideCopyKey, string> = {
   relationSet: "Got it—{what}",
   askLookAlike: "Are {names} identical twins? Identical twins are drawn with the same face.",
   hardcoverSpread: "I'll spread it over {count} pages, so a hardcover is possible.",
+  textFitAsk:
+    "At the usual reading size, the words need {need} pages, and the book has {count}. Should I make the text a little smaller, or give the book more pages?",
+  textFitAskTight:
+    "At the usual reading size, the words need {need} pages, and the book has {count}. With text a little smaller, still easy to read, they need {smallerPages}. Which would you like?",
+  textFitPagesOnly:
+    "At the usual reading size, the words need {need} pages, and the book has {count}. Smaller text would get too small to read well, so the book needs more pages.",
   hardcoverShort:
     "The story fills {count} pages, and a hardcover needs at least {min}. Should I spread it over {min} pages for a hardcover, or keep {count} pages as a softcover?",
   ownWordsOpen: "Write or paste your story on the page. Take your time, and tap My story is ready when it's done.",
@@ -522,6 +533,8 @@ export const DEFAULT_GUIDE_COPY: Record<GuideCopyKey, string> = {
   skip: "Skip",
   spreadIt: "Spread it",
   keepShort: "Keep it short",
+  smallerText: "Smaller text",
+  morePages: "More pages",
   tryAgain: "Try again",
   deletePhoto: "Delete now",
   useMyStory: "Use my story",
@@ -742,6 +755,12 @@ export const GUIDE_COPY_HELP: Partial<Record<GuideCopyKey, string>> = {
   pageFileMissing:
     "Said instead of the line above when the page's saved picture file is gone, so no change could be made to it. {n} is the page. The button then draws the page again from scratch.",
   printReady: "Said right before the order button, after every page is drawn.",
+  textFitAsk:
+    "Said right before the smaller-text-or-more-pages choice, when the words do not fit the book's pages at the reading size and smaller text that still reads well would fit them. {need} is the pages the words need at the reading size, {count} the pages the book has. Keep it a question: the two buttons sit directly under it.",
+  textFitAskTight:
+    "Said instead of the line above when even the smallest text that reads well still needs more pages than the book has. {smallerPages} is the pages it needs.",
+  textFitPagesOnly:
+    "Said instead of the lines above when smaller text would not save a page without getting too small for the age group. One button, More pages, sits under it.",
   hardcoverShort:
     "Said right before the hardcover-or-softcover choice when a story is too short for a hardcover. {count} is the story's pages, {min} the hardcover minimum. Keep it a question: the two buttons sit directly under it.",
   portraitsNeedSparks:

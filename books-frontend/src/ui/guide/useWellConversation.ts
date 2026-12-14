@@ -113,6 +113,11 @@ export function wellIntro(
       return [{ key: "redrawReady", priority: "question" }];
     case "hardcoverChoice":
       return [{ key: "hardcoverShort", priority: "question", vars: { min: well.min, count: well.pages } }];
+    case "textFitChoice": {
+      const vars = { count: well.pages, need: well.pagesAtReading, smallerPages: well.smaller?.pages ?? well.pages };
+      const key = !well.smaller ? "textFitPagesOnly" : well.smaller.pages > well.pages ? "textFitAskTight" : "textFitAsk";
+      return [{ key, priority: "question", vars }];
+    }
     case "drawBook":
       return [{ key: "askDrawBook", priority: "question" }];
     case "drawingAssign":

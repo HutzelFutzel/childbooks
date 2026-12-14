@@ -343,6 +343,8 @@ export type GuideEntry = "guided" | "own";
 
 /** The reader's answer to the hardcover check. Absent means no decision was needed or asked. */
 export type HardcoverDecision = "spread" | "keep" | "thin";
+/** When the words do not fit their pages at the reading size: smaller text, or more pages. */
+export type TextFitDecision = "smaller" | "pages";
 
 /**
  * Chat studio authoring state. Everything here is optional and additive: a book
@@ -488,6 +490,8 @@ export interface StudioAuthoringState {
     targetLocale?: string;
   };
   hardcover?: HardcoverDecision;
+  /** The parent's answer when the words did not fit their pages at the reading size. */
+  textFit?: TextFitDecision;
   /**
    * The cover's words as the reader chose them. An empty subtitle or author
    * means "none". Typing never redraws a picture; the words are painted into
@@ -735,6 +739,12 @@ export interface BookConfig {
    * picture keeps its shape. Absent means `standard` (books made before it).
    */
   textBand?: TextBand;
+  /**
+   * The story text size (points) the parent chose so the words fit the pages
+   * they have, below the age group's size but within what it reads well.
+   * Absent: the age group's size (`readingSizePt`).
+   */
+  textSizePt?: number;
   /**
    * Whether the reader has reached the Pages step. Set on arrival, because the
    * physical setup (size, layout) now ships with working defaults and no longer

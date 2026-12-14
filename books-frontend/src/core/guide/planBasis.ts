@@ -61,7 +61,9 @@ export function storyPlanBasis(project: Project, check: HardcoverCheck): string 
  * page, or on pages they should not be on.
  */
 export function planBasis(project: Project, check: HardcoverCheck): string {
-  return `${storyPlanBasis(project, check)}|a${anchorStamp(project)}`;
+  // A text size the parent chose changes how much each page holds, so the pages are cut again.
+  const size = project.config.textSizePt ? `|t${project.config.textSizePt}` : "";
+  return `${storyPlanBasis(project, check)}|a${anchorStamp(project)}${size}`;
 }
 
 /** A plan made under an older basis is the same plan: adopt it as is. */

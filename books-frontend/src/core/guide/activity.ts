@@ -132,6 +132,7 @@ export const ENTER_NEVER_ACCEPTS: ReadonlySet<string> = new Set([
   "formatChoice",
   "layoutChoice",
   "hardcoverChoice",
+  "textFitChoice",
   "drawBook",
   "bookUpdate",
   "bookFinish",

@@ -24,6 +24,7 @@ export const GUIDE_COMMAND_IDS = [
   "setLanguageLayout",
   "moveLine",
   "decideHardcover",
+  "decideTextFit",
   "changeBookSetup",
   // Story
   "draftStory",

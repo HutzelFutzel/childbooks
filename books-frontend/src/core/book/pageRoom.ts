@@ -17,7 +17,7 @@ import { textBandForLanguages } from "./textBand";
 import { bookProductForConfig } from "../book";
 import { computePageGuides, resolveFormatCapabilities } from "./format";
 import { getBookLayout, type TextBand } from "./layouts";
-import { defaultBodyFontSeedPt, type TypographyConfig } from "../config/typography";
+import { defaultBodyFontSeedPt, recommendFontSize, type TypographyConfig } from "../config/typography";
 import { resolveTextWidth, type LayoutsConfig } from "../config/layouts";
 import type { BookSize } from "../config/options";
 import type { ReadingModeId } from "../config/readingModes";
@@ -38,6 +38,7 @@ export interface PageRoomConfig {
   contentLocale?: BookConfig["contentLocale"];
   languages?: BookConfig["languages"];
   textBand?: TextBand;
+  textSizePt?: number;
 }
 
 export interface PageRoom {
@@ -65,6 +66,32 @@ const PADDING = 0.04;
 /** Box width as a share of its slot when the admin set none. */
 const FALLBACK_TEXT_WIDTH = 0.8;
 
+/** The size the book's story text is set at for its age group (points). */
+export function readingSizePt(config: Pick<PageRoomConfig, "ageRangeId" | "readingModeId" | "productSku" | "bookSize">, typography?: TypographyConfig | null): number {
+  return defaultBodyFontSeedPt({
+    ageRangeId: config.ageRangeId,
+    readingModeId: config.readingModeId ?? null,
+    trim: bookProductForConfig(config).trim,
+    config: typography ?? null,
+  });
+}
+
+/**
+ * The smallest size this age group still reads well (points): the bottom of
+ * its recommended range, or the size the book's fit already allows when that
+ * is lower.
+ */
+export function smallestReadablePt(config: Pick<PageRoomConfig, "ageRangeId" | "readingModeId" | "productSku" | "bookSize">, typography?: TypographyConfig | null): number {
+  const reading = readingSizePt(config, typography);
+  const { minPt } = recommendFontSize({
+    ageRangeId: config.ageRangeId,
+    readingModeId: config.readingModeId ?? null,
+    trim: bookProductForConfig(config).trim,
+    config: typography ?? null,
+  });
+  return Math.round(Math.min(minPt, reading * READING_SHARE) * 2) / 2;
+}
+
 /** Average glyph width of a font family, in ems. */
 export function glyphWidthEm(family?: string | null): number {
   return GLYPH_WIDTH_EM[family || DEFAULT_BODY_FAMILY] ?? UNKNOWN_GLYPH_EM;
@@ -77,9 +104,9 @@ export function otherLanguageLengths(config: Pick<PageRoomConfig, "contentLocale
 }
 
 /**
- * The room in a story page's text box at the smallest size the book reads at
- * (the age group's size, shrunk at most to the reading share). Null when the
- * layout has no story slot.
+ * The room in a story page's text box at the book's reading size: the size
+ * the parent chose to fit the words (`config.textSizePt`), else the age
+ * group's size, or at `opts.pt`. Null when the layout has no story slot.
  */
 export function pageTextRoom(
   config: PageRoomConfig,
@@ -88,6 +115,8 @@ export function pageTextRoom(
     layouts?: LayoutsConfig | null;
     /** The book's story font, once it has one; the default book font before. */
     fontFamily?: string | null;
+    /** Measure at this size (points) instead of the book's. */
+    pt?: number;
   },
 ): PageRoom | null {
   const product = bookProductForConfig(config);
@@ -111,13 +140,7 @@ export function pageTextRoom(
   const widthIn = slot.pageRect.w * trim.widthIn * share;
   const heightIn = slot.pageRect.h * trim.heightIn;
   const pad = PADDING * Math.min(widthIn, heightIn);
-  const pt =
-    defaultBodyFontSeedPt({
-      ageRangeId: config.ageRangeId,
-      readingModeId: config.readingModeId ?? null,
-      trim,
-      config: opts?.typography ?? null,
-    }) * READING_SHARE;
+  const pt = opts?.pt ?? config.textSizePt ?? readingSizePt(config, opts?.typography);
   const widthPt = Math.max(0, (widthIn - pad * 2) * 72);
   const heightPt = Math.max(0, (heightIn - pad * 2) * 72);
   const lineChars = Math.max(1, Math.floor(widthPt / (pt * glyphWidthEm(opts?.fontFamily) * SAFETY)));
@@ -242,10 +265,16 @@ export function pagesForWords(storyText: string, room: PageRoom | null): number 
   if (!room) return 0;
   const paragraphs = storyParagraphs(storyText);
   if (paragraphs.length === 0) return 0;
-  const total = paragraphs.reduce((sum, p) => sum + pageTextLines(p, room), 0);
-  // No cut does better than every page full: start there and add pages until one holds.
-  for (let pieces = Math.max(1, Math.ceil(total / room.lines)); pieces < paragraphs.length; pieces++) {
-    if (fullestPage(paragraphs, pieces, room) <= room.lines) return pieces;
+  // Filling each page with as many whole paragraphs as fit is the fewest pages
+  // any cut in order can do it in.
+  let pages = 0;
+  let used = room.lines;
+  for (const paragraph of paragraphs) {
+    const lines = pageTextLines(paragraph, room);
+    if (used + lines > room.lines) {
+      pages++;
+      used = lines;
+    } else used += lines;
   }
-  return paragraphs.length;
+  return pages;
 }

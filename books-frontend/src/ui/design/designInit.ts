@@ -224,12 +224,15 @@ export function defaultDesign(
     languages,
   );
   const trim = bookProductForConfig(project.config).trim;
-  const seedPt = defaultBodyFontSeedPt({
-    ageRangeId: project.config.ageRangeId,
-    readingModeId: project.config.readingModeId,
-    trim,
-    config: typography,
-  });
+  // The size the parent chose so the words fit their pages, else the age group's.
+  const seedPt =
+    project.config.textSizePt ??
+    defaultBodyFontSeedPt({
+      ageRangeId: project.config.ageRangeId,
+      readingModeId: project.config.readingModeId,
+      trim,
+      config: typography,
+    });
   // Design geometry is normalized to page height, but the initial reading size
   // is physical: the same point size must survive every offered trim.
   const sizePct = seedPt / (trim.heightIn * 72);

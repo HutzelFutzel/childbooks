@@ -33,6 +33,7 @@ import {
 import { peopleNeedingStatedAge } from "./agent/requirements";
 import { ownAudienceQuestion, readingAgeOf, readingAgeSource, suggestedAudience, turningFields } from "./readingAge";
 import type { HardcoverCheck } from "./hardcover";
+import type { TextFitCheck } from "./textFit";
 import { ownWordsStatus, storyHandedOver } from "./ownWords";
 import {
   hasAnyPortrait,
@@ -130,6 +131,18 @@ export type WellItem =
   | { kind: "pictureNotes" }
   /** Too short for a hardcover: spread it over `min` pages, or keep `pages` as a softcover. Asked alone, before Draw the book. */
   | { kind: "hardcoverChoice"; pages: number; min: number }
+  /**
+   * The words do not fit `pages` at the reading size: smaller text (`smaller`,
+   * when a readable size saves pages), or `pagesAtReading` pages. Asked once the
+   * shape and layout are settled, before the pages are planned.
+   */
+  | {
+      kind: "textFitChoice";
+      pages: number;
+      pagesAtReading: number;
+      readingPt: number;
+      smaller: { pt: number; pages: number } | null;
+    }
   | { kind: "drawBook"; pages: number }
   | { kind: "bookUpdate"; names: string[] }
   /**
@@ -186,6 +199,8 @@ export interface JourneySignals {
   /** Guests need a durable account before Draw the book. */
   guest?: boolean;
   hardcover?: HardcoverCheck | null;
+  /** Whether the words fit their pages at the reading size; null once a page is drawn. */
+  textFit?: TextFitCheck | null;
   /** First blocking print problem, when the book would otherwise be orderable. */
   printIssue?: PrintIssue | null;
   /** Draw the book is in this phase. Cast and pages point the pane there. */
@@ -613,6 +628,16 @@ export function deriveJourney(
     const bookChoices: (WellItem | null)[] = [
       !formatReady ? { kind: "formatChoice" } : null,
       !layoutReady ? { kind: "layoutChoice" } : null,
+      // The shape and layout decide how much a page holds, so this follows them.
+      formatReady && layoutReady && signals.textFit && !signals.textFit.fits && !authoringOf(project).textFit
+        ? {
+            kind: "textFitChoice",
+            pages: signals.textFit.pages,
+            pagesAtReading: signals.textFit.pagesAtReading,
+            readingPt: signals.textFit.readingPt,
+            smaller: signals.textFit.smaller,
+          }
+        : null,
       !coverReady
         ? {
             kind: "coverWords",

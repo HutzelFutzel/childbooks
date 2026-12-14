@@ -20,6 +20,7 @@ import type {
   ArtStyleSelection,
   HardcoverDecision,
   Project,
+  TextFitDecision,
   SourceArtRef,
   StoryCastMember,
 } from "../../core/types";
@@ -37,6 +38,9 @@ import { cleanName, renamePersonEverywhere, type RenameRefusal } from "../../cor
 import { foldName } from "../../core/guide/agent/resolve";
 import { bookSizeFromAspect } from "../../core/config/options";
 import type { CompositionMode } from "../../core/book/layouts";
+import { textSizeFor } from "../../core/guide/textFit";
+import { withTextSize } from "../../core/book/textSize";
+import { textFitFor } from "../../state/chatPipeline";
 
 /** Every direct edit goes through the draw lock: nothing a picture being drawn depends on changes under it. */
 function patch(mutator: (project: Project) => Project): Promise<void> {
@@ -117,6 +121,18 @@ export function decideTwinsLook(ids: readonly string[], lookAlike: "identical" |
 
 export function decideHardcover(decision: HardcoverDecision): Promise<void> {
   return patch((p) => withAuthoring(p, { hardcover: decision }));
+}
+
+/**
+ * The words did not fit their pages at the reading size: smaller text (the
+ * largest size the age group still reads well at which they fit), or more
+ * pages at the reading size. Either way the pages are planned again for it.
+ */
+export function decideTextFit(decision: TextFitDecision): Promise<void> {
+  return patch((p) => {
+    const pt = textSizeFor(textFitFor(p), decision);
+    return withAuthoring(withTextSize(p, pt, useAppConfigStore.getState().typography), { textFit: decision });
+  });
 }
 
 /** One format command shared by every Chat and book-pane surface. */

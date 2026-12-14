@@ -12,6 +12,10 @@ import { hasPagePicture } from "../books-frontend/src/core/book/textBand";
 import { planPageLayout } from "../books-frontend/src/core/book/pageLayout";
 import { crowdedPages, fitCut, pagesForWords, pageTextLines, pageTextRoom, storyParagraphs } from "../books-frontend/src/core/book/pageRoom";
 import { hardcoverCheck } from "../books-frontend/src/core/guide/hardcover";
+import { textFitCheck, textSizeFor } from "../books-frontend/src/core/guide/textFit";
+import { withTextSize } from "../books-frontend/src/core/book/textSize";
+import { smallestReadablePt } from "../books-frontend/src/core/book/pageRoom";
+import { createDefaultDesign } from "../books-frontend/src/core/design";
 import { createVersionTree } from "../books-frontend/src/core/versioning";
 import type { BookDesign, PageDesign, TextBox, TextParagraph } from "../books-frontend/src/core/design";
 import { paragraphsFromText, textFromParagraphs } from "../books-frontend/src/core/design";
@@ -1248,8 +1252,10 @@ const both = translated(added);
   const two = { ...squareConfig, languages: { others: ["de-DE" as const] }, textBand: "tall" as const };
   const one = pageTextRoom(squareConfig)!;
   const room = pageTextRoom(two)!;
-  // Itim at the reading size: a line of the box holds about 55 characters (the editor showed 55–57).
-  check(room.lineChars >= 48 && room.lineChars <= 60, `The room's line is ${room.lineChars} characters; the editor fits about 55.`);
+  // Itim at 17 pt, the size the editor fitted this book to: a line holds about 55 characters (it showed 55–57).
+  const at17 = pageTextRoom(two, { pt: 17 })!;
+  check(at17.lineChars >= 48 && at17.lineChars <= 60, `The room's line at 17 pt is ${at17.lineChars} characters; the editor fits about 55.`);
+  check(room.lineChars < at17.lineChars, "The reading size, larger than 17 pt, holds as much on a line.");
   check(room.others.length === 1 && room.others[0]! > 1.1, "German is not counted as running longer than English.");
   check(one.others.length === 0, "A book in one language counted another.");
   // The page that overflowed: four paragraphs in two languages need about thirteen lines in a box of six or seven.
@@ -1271,11 +1277,48 @@ const both = translated(added);
   const needTwo = pagesForWords(SQUEAK, room);
   const needOne = pagesForWords(SQUEAK, one);
   check(needTwo > needOne, `Two languages need ${needTwo} pages, no more than one language's ${needOne}.`);
-  check(crowdedPages(fitCut(paragraphs, needTwo, room) ?? [], room).length === 0, "The page count the words need still crowds a page.");
+  // Only a paragraph too long for a page on its own may still crowd one (the fit makes its text smaller).
+  const atNeed = fitCut(paragraphs, needTwo, room) ?? [];
+  check(
+    crowdedPages(atNeed, room).every((i) => storyParagraphs(atNeed[i]!).length === 1),
+    "The page count the words need still puts two paragraphs on a page that cannot hold them.",
+  );
   const density = { targetWordsPerPage: 24 };
   const words = hardcoverCheck({ ...two, storyText: SQUEAK }, density);
   const fitted = hardcoverCheck({ ...two, storyText: SQUEAK }, density, undefined, needTwo);
   check(fitted.naturalPages >= needTwo && fitted.naturalPages > words.naturalPages, "The page target did not grow to hold two languages.");
+
+  // The parent decides: smaller text that still reads well, or more pages.
+  const squeakBook = { ...two, storyText: SQUEAK };
+  const fit = textFitCheck(squeakBook, words.pages)!;
+  check(!fit.fits && fit.pagesAtReading > words.pages, "Words that need more pages than the book has were found to fit.");
+  const lowest = smallestReadablePt(two);
+  check(
+    fit.smaller
+      ? fit.smaller.pt < fit.readingPt && fit.smaller.pt >= lowest && fit.smaller.pages < fit.pagesAtReading
+      : pagesForWords(SQUEAK, pageTextRoom(two, { pt: lowest })) >= fit.pagesAtReading,
+    "Smaller text was offered below a readable size or without saving a page, or left out where it saves one.",
+  );
+  // The whole story of this book: 16 pages fit only at 15 pt, below what 3-year-olds read well.
+  let repo = process.cwd();
+  while (!existsSync(join(repo, "scripts/fixtures")) && dirname(repo) !== repo) repo = dirname(repo);
+  const fullStory = readFileSync(join(repo, "scripts/fixtures/squeak-underfoot.txt"), "utf8");
+  const full = textFitCheck({ ...two, storyText: fullStory }, 16)!;
+  check(!full.fits && full.pagesAtReading >= 24, `The whole story needs ${full.pagesAtReading} pages at the reading size; it overflowed 16.`);
+  check(!full.smaller || (full.smaller.pt >= lowest && full.smaller.pages > 16), "Smaller text was offered as fitting 16 pages at a size too small to read well.");
+  if (fit.smaller && fit.smaller.pages <= words.pages) {
+    check(pagesForWords(SQUEAK, pageTextRoom(two, { pt: fit.smaller.pt + 0.5 })) > words.pages || fit.smaller.pt + 0.5 >= fit.readingPt, "The smaller size offered is not the largest that fits.");
+  }
+  check(textSizeFor(fit, "smaller") === fit.smaller?.pt && textSizeFor(fit, "pages") === undefined, "The answer does not set the text size it named.");
+  const shortFit = textFitCheck({ ...two, storyText: paragraphs.slice(0, 2).join("\n\n") }, 4)!;
+  check(shortFit.fits && !shortFit.smaller, "Words that fit their pages were asked about.");
+  // The chosen size reaches the plan's room and the design, and goes away without an undefined value.
+  const sized = withTextSize({ ...book(), config: { ...squeakBook } } as Project, 16.5);
+  check(sized.config.textSizePt === 16.5 && pageTextRoom(sized.config)!.lineChars > room.lineChars, "The chosen text size does not reach the page plan's room.");
+  const unsized = withTextSize(sized, undefined);
+  check(!("textSizePt" in unsized.config), "Going back to the reading size left the text size key behind.");
+  const designed = withTextSize({ ...sized, design: createDefaultDesign("Itim", 0.03) } as Project, 16.5);
+  check(Math.abs(designed.design!.defaultFontSizePct - 16.5 / (8.5 * 72)) < 1e-6 && designed.design!.bodyFit?.seedPct === designed.design!.defaultFontSizePct, "The chosen text size does not reach the book's design.");
 }
 
 if (failures.length > 0) {

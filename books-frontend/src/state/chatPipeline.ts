@@ -33,6 +33,8 @@ import type { Anchor, Project } from "../core/types";
 import { analyzeStoryRemote, guideExtractCastRemote, reportGuideEventRemote } from "../platform/aiClient";
 import { createScreenplayJob } from "../platform/jobs";
 import { pageTextRoom, pagesForWords } from "../core/book/pageRoom";
+import { textFitCheck, textSizeFor, type TextFitCheck } from "../core/guide/textFit";
+import { withTextSize } from "../core/book/textSize";
 import { hasPagePicture } from "../core/book/textBand";
 import { useAppConfigStore } from "./appConfigStore";
 import { useChatStudio } from "./chatStudio";
@@ -244,21 +246,76 @@ export async function advanceStoryPipeline(
 
 export function hardcoverFor(project: Project): HardcoverCheck | null {
   if (!project.config.storyText.trim()) return null;
+  return hardcoverCheck(project.config, densityFor(project), authoringOf(project).hardcover, wordsNeedPages(project));
+}
+
+function densityFor(project: Project) {
   const profile = resolveAudienceProfile(project.config.ageRangeId, useAppConfigStore.getState().audience);
-  const density = plannedDensity(project.config, Boolean(project.screenplay), profile.density);
-  return hardcoverCheck(project.config, density, authoringOf(project).hardcover, wordsNeedPages(project));
+  return plannedDensity(project.config, Boolean(project.screenplay), profile.density);
+}
+
+function roomOptions(project: Project) {
+  const { typography, layouts } = useAppConfigStore.getState();
+  return { typography, layouts, fontFamily: project.design?.defaultFontFamily };
 }
 
 /**
- * Pages the story's words need to fit their text boxes in every language.
- * Only before a page is drawn: a drawn book keeps the pages it was planned
- * with, since its pictures are made for them.
+ * Pages the story's words need at the size the parent chose: once they
+ * answered the text-fit question, the book gets the pages its words need at
+ * that size (the reading size for "more pages"). Before an answer, and once a
+ * page is drawn (its pictures are made for the pages it has), the words alone
+ * decide.
  */
 function wordsNeedPages(project: Project): number {
-  if (hasPagePicture(project)) return 0;
-  const { typography, layouts } = useAppConfigStore.getState();
-  const room = pageTextRoom(project.config, { typography, layouts, fontFamily: project.design?.defaultFontFamily });
-  return pagesForWords(project.config.storyText, room);
+  if (!authoringOf(project).textFit || hasPagePicture(project)) return 0;
+  return pagesForWords(project.config.storyText, pageTextRoom(project.config, roomOptions(project)));
+}
+
+let fitMemo: { key: string; value: TextFitCheck | null } | null = null;
+
+/**
+ * Whether the story's words fit the pages the book has, and what the parent
+ * can do when they do not (`textFitCheck`). Null once a page is drawn.
+ */
+export function textFitFor(project: Project): TextFitCheck | null {
+  const config = project.config;
+  if (!config.storyText.trim() || hasPagePicture(project)) return null;
+  const pages = hardcoverCheck(config, densityFor(project), authoringOf(project).hardcover).pages;
+  const opts = roomOptions(project);
+  const key = JSON.stringify([
+    config.storyText,
+    pages,
+    config.productSku,
+    config.bookSize,
+    config.layoutId,
+    config.compositionMode,
+    config.ageRangeId,
+    config.readingModeId,
+    config.contentLocale,
+    config.languages?.others,
+    config.textBand,
+    opts.fontFamily,
+    opts.typography,
+    opts.layouts,
+  ]);
+  if (fitMemo?.key !== key) fitMemo = { key, value: textFitCheck(config, pages, opts) };
+  return fitMemo.value;
+}
+
+/** The words do not fit at the reading size and the parent has not said what to do. The page plan waits. */
+export function textFitOpen(project: Project): boolean {
+  if (authoringOf(project).textFit) return false;
+  const check = textFitFor(project);
+  return Boolean(check && !check.fits);
+}
+
+/** Keep the chosen text size right for the words as they are now (a story edited after the answer). */
+async function syncTextSize(project: Project): Promise<void> {
+  const decision = authoringOf(project).textFit;
+  if (!decision) return;
+  const pt = textSizeFor(textFitFor(project), decision);
+  if (pt === project.config.textSizePt) return;
+  await useProjectsStore.getState().patchCurrent((p) => (p.id === project.id ? withTextSize(p, pt, useAppConfigStore.getState().typography) : p));
 }
 
 /** Whether the visible screenplay matches the currently reviewed book setup. */
@@ -331,7 +388,7 @@ export async function ensurePlan(
   projectId: string,
   options: { retry?: boolean } = {},
 ): Promise<void> {
-  const project = live(projectId);
+  let project = live(projectId);
   if (!project || !storyOpen(project) || !project.analysis || needsAnalysis(project)) return;
   // A reading under way changes who is in the book: the run that started it plans
   // once it lands (or puts what it found on the pages), never a call in between.
@@ -358,6 +415,12 @@ export async function ensurePlan(
   // Own words: the notes for the pictures are asked first; a plan made before
   // them is planned again as soon as a note is given.
   if (pictureNotesOpen(project)) return;
+  // Words that do not fit their pages: the parent chooses smaller text or more pages first.
+  if (textFitOpen(project)) return;
+  if (!hasPagePicture(project)) {
+    await syncTextSize(project);
+    project = live(projectId) ?? project;
+  }
   const check = hardcoverFor(project);
   if (!check) return;
   await readForUnlisted(project, check);
