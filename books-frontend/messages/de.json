@@ -1448,16 +1448,11 @@
       "orderMore": "Weitere Exemplare bestellen",
       "orderAnyway": "Trotzdem bestellen",
       "membersOnlySize": "Bestellen nur mit Mitgliedschaft",
-      "fitNotice": "Deine Geschichte hat viele Worte. Wie sollen sie Platz finden?",
-      "fitRoomyTitle": "Große, gut lesbare Schrift",
-      "fitRoomyHint": "Ein paar Seiten mehr",
-      "fitRoomyHardHint": "Ein paar Seiten mehr, als Hardcover",
-      "fitCompactTitle": "Ein kürzeres Buch",
-      "fitCompactHint": "Schrift etwas kleiner, gut lesbar",
       "fitHardcoverTitle": "Hardcover",
-      "fitHardcoverHint": "Ein paar Seiten mehr, etwas weniger Text pro Seite",
+      "fitHardcoverHint": "Stabil, hält lange · mehr Platz auf jeder Seite",
       "fitSoftcoverTitle": "Softcover",
-      "fitSoftcoverHint": "So, wie die Geschichte ist"
+      "fitSoftcoverHint": "Leichter, günstiger",
+      "fitSoftcoverRoomHint": "Leichter, günstiger · ein paar Seiten mehr, damit jedes Wort Platz hat"
     },
     "storyEditor": {
       "headStory": "Geschichte",

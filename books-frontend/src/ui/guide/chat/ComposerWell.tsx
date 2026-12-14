@@ -1051,8 +1051,9 @@ function PictureNotesWell({ onDefault }: { onDefault: (run: (() => void) | null)
 }
 
 /**
- * Pages and text size, as plain choices (`bookFit`): what the parent cares
- * about, never page counts or point sizes. Enter takes neither: each changes the book.
+ * Hardcover or softcover (`bookFit`): the one question about the book's pages,
+ * which also settles the room the words need. Each tile says why it matters,
+ * never page counts or point sizes. Enter takes neither: each changes the book.
  */
 function PagesChoice({
   well,
@@ -1062,8 +1063,8 @@ function PagesChoice({
   onChoose: (text: string, apply: () => Promise<unknown>) => void;
 }) {
   const t = useGuideT("chrome");
-  // The usual text first: it is what the age group reads best.
-  const options = [...well.options].sort((a, b) => b.pt - a.pt || b.pages - a.pages);
+  // Hardcover first: the choice the question explains.
+  const options = [...well.options].sort((a, b) => Number(b.id === "hardcover") - Number(a.id === "hardcover"));
   return (
     <WellTileGroup className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2">
       {options.map((option) => {

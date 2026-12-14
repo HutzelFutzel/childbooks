@@ -1448,16 +1448,11 @@
       "orderMore": "Order more copies",
       "orderAnyway": "Order anyway",
       "membersOnlySize": "Ordering needs a membership",
-      "fitNotice": "Your story has a lot of words. How should it fit?",
-      "fitRoomyTitle": "Big, easy-to-read text",
-      "fitRoomyHint": "A few more pages",
-      "fitRoomyHardHint": "A few more pages, as a hardcover",
-      "fitCompactTitle": "A shorter book",
-      "fitCompactHint": "Text a little smaller, still easy to read",
       "fitHardcoverTitle": "Hardcover",
-      "fitHardcoverHint": "A few more pages, a little less text on each",
+      "fitHardcoverHint": "Sturdy, made to last · more room on every page",
       "fitSoftcoverTitle": "Softcover",
-      "fitSoftcoverHint": "Just as the story is"
+      "fitSoftcoverHint": "Lighter, costs less",
+      "fitSoftcoverRoomHint": "Lighter, costs less · a few more pages so every word fits"
     },
     "storyEditor": {
       "headStory": "Story",

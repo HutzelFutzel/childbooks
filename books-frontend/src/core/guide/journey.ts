@@ -33,7 +33,7 @@ import {
 import { peopleNeedingStatedAge } from "./agent/requirements";
 import { ownAudienceQuestion, readingAgeOf, readingAgeSource, suggestedAudience, turningFields } from "./readingAge";
 import type { HardcoverCheck } from "./hardcover";
-import { fitAsksParent, type BookFit, type FitOption } from "./bookFit";
+import { fitAsksParent, fitOptionChanges, type BookFit, type FitOption } from "./bookFit";
 import { ownWordsStatus, storyHandedOver } from "./ownWords";
 import {
   hasAnyPortrait,
@@ -623,7 +623,11 @@ export function deriveJourney(
           options: fitAsk.options,
         }
       : null;
-    const drawBook: WellItem | null = !bookReady || pagesChoice
+    // Nor while the guide is giving the words the room they need (it plans again, then the book is ready).
+    const roomPending = Boolean(
+      signals.fit?.ask?.reason === "room" && signals.fit.ask.options[0] && fitOptionChanges(project, signals.fit.ask.options[0]),
+    );
+    const drawBook: WellItem | null = !bookReady || pagesChoice || roomPending
       ? null
       : signals.guest
           ? { kind: "account", for: "drawBook" }

@@ -948,22 +948,18 @@ for (const { name, project } of GUIDE_BOOK_STATES) {
     if (asked?.kind !== "pagesChoice" || asked.reason !== "hardcover" || asked.options[0]?.pages !== 24 || asked.options[1]?.pages !== 20) {
       fail(`A short story should ask "spread it or keep it short?" on its own (got ${asked?.kind}).`);
     }
-    // Words that need more room: the same card, and Draw the book is not offered until it is answered.
+    // Words that need more room with the cover settled: nothing is asked (the guide adds pages and plans
+    // again), and Draw the book waits for it.
     const roomFit = {
       ...shortFit,
       fits: false,
-      ask: { reason: "room" as const, pagesAtReading: 28, options: [{ ...option("keep", 20), id: "smaller" as const, pt: 17 }, { ...option("hardcover", 28), id: "pages" as const }] },
+      ask: { reason: "room" as const, pagesAtReading: 28, options: [{ ...option("hardcover", 28), id: "pages" as const, textFit: "pages" as const, fitPages: 28 }] },
     };
-    const roomy = journeyOf(setupChosen, { planReady: true, hardcover: short, fit: roomFit });
+    const roomy = journeyOf(withAuthoring(setupChosen, { hardcover: "keep" }), { planReady: true, hardcover: short, fit: roomFit });
     cases += 1;
-    if (roomy.well?.kind !== "pagesChoice" || roomy.open.some((item) => item.kind === "drawBook")) {
-      fail(`Words that need more room must be asked about before Draw the book is offered (got ${roomy.well?.kind}).`);
+    if (roomy.open.some((item) => item.kind === "pagesChoice" || item.kind === "drawBook")) {
+      fail(`Words that need more room must neither ask nor offer Draw the book while the guide gives them room (got ${roomy.well?.kind}).`);
     }
-    // One book only: nothing to ask (the guide takes it and says so), and Draw the book waits for the plan it makes.
-    const onlyFit = { ...roomFit, ask: { ...roomFit.ask, options: [roomFit.ask.options[1]!] } };
-    const only = journeyOf(setupChosen, { planReady: false, hardcover: short, fit: onlyFit });
-    cases += 1;
-    if (only.open.some((item) => item.kind === "pagesChoice")) fail("A pages question with one answer was asked.");
     // A change to the story is being written or reviewed: the book's size and drawing are not offered.
     for (const decision of [undefined, "keep", "thin"] as const) {
       const book = decision ? withAuthoring(setupChosen, { hardcover: decision }) : setupChosen;

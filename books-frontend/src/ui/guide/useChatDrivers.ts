@@ -16,7 +16,8 @@ import { briefOf, namedCast } from "../../core/story/brief";
 import type { Project } from "../../core/types";
 import { ownWordsStatus, withAnalysisCharacters } from "../../core/guide/ownWords";
 import { continueDrawBook } from "../../state/chatGeneration";
-import { advanceStoryPipeline, ensurePlan, needsAnalysis, needsExtraction } from "../../state/chatPipeline";
+import { advanceStoryPipeline, bookFitFor, ensurePlan, needsAnalysis, needsExtraction } from "../../state/chatPipeline";
+import { autoFitOption, fitOptionChanges } from "../../core/guide/bookFit";
 import { withCastCharacters } from "../../core/guide/castCharacters";
 import { joinGuideNames } from "../../core/guide/copy";
 import { pagesStarted, pictureNotesOpen } from "../../core/guide/journey";
@@ -140,6 +141,10 @@ export function useChatDrivers(project: Project, journey: ChatJourney): void {
   // choosing it must stay non-generative).
   const hardcover = authoringOf(project).hardcover;
   const textFit = authoringOf(project).textFit;
+  // Words that no longer fit (a translation that landed after the plan, a story edit): the guide takes
+  // the one way they fit and plans again, without waiting for another change.
+  const autoFit = autoFitOption(bookFitFor(project));
+  const autoFitKey = autoFit && fitOptionChanges(project, autoFit) ? `${autoFit.id}:${autoFit.pages}:${autoFit.pt}` : "";
   const bookSetup = authoringOf(project).bookSetup;
   const analysisAt = project.analysis?.generatedAt;
   const planNotesAt = authoringOf(project).planNotesAt;
@@ -164,6 +169,7 @@ export function useChatDrivers(project: Project, journey: ChatJourney): void {
     projectId,
     hardcover,
     textFit,
+    autoFitKey,
     analysisAt,
     planNotesAt,
     notesOpen,

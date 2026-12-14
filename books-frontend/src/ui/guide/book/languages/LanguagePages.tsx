@@ -196,8 +196,8 @@ export function LanguagePages({ project }: { project: Project }) {
       }),
     [project, languagePolicy],
   );
-  // Before a page is drawn, the book's pages and text size answer for room (one line above, `BookFitNotice`):
-  // the page-by-page fixes and layout tips only come once the pages cannot move, or when nothing else is offered.
+  // Before a page is drawn, words that need more room get it book-wide (the cover question, or the guide
+  // adding pages: `bookFit`), so no page-by-page fix is shown meanwhile. They come once the pages cannot move.
   const bookWide = Boolean(bookFitFor(project)?.ask);
   const limit = layoutLimit(current, facts);
   const better = limit && !bookWide ? layoutThatFits(facts, current) : null;

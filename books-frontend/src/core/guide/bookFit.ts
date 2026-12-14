@@ -126,40 +126,46 @@ export function bookFit(project: Project, input: BookFitInput): BookFit | null {
     addedPages: Math.max(0, option.pages - pages),
   });
 
-  if (!fits) {
-    const check = textFitCheck(config, plain.pages, input.room);
-    let atReading: number | null = check && Number.isFinite(check.pagesAtReading) ? check.pagesAtReading : null;
-    // The real pages overflow although the estimate fits them: each full page needs about one more.
-    if (input.measured && atReading !== null && atReading <= pages) atReading = pages + fullPages.length;
-    const options: FitOption[] = [];
-    if (atReading !== null) {
-      const roomy = hardcoverCheck(config, input.density, "keep", atReading).pages;
-      options.push(book({ id: "pages", pages: roomy, pt: readingPt, fits: true, hardcover: "keep", textFit: "pages", fitPages: atReading }));
-    }
-    if (check?.smaller) {
-      const smallerPages = hardcoverCheck(config, input.density, "keep", check.smaller.pages).pages;
-      if (!options.some((option) => option.pages === smallerPages)) {
-        options.push(book({ id: "smaller", pages: smallerPages, pt: check.smaller.pt, fits: true, hardcover: "keep", textFit: "smaller" }));
-      }
-    }
-    // At most two books: the usual text with the pages it needs, or smaller text with fewer.
-    // With only one of them there is nothing to ask: the guide takes it and says so (`autoFitOption`).
-    options.sort((a, b) => a.pages - b.pages || b.pt - a.pt);
-    return { ...base, ask: options.length > 0 ? { reason: "room", pagesAtReading: atReading, options } : null };
-  }
+  // Pages the words need at the usual text size (null: a sentence is too long for any page at that size).
+  const check = textFitCheck(config, plain.pages, input.room);
+  let atReading: number | null = check ? (Number.isFinite(check.pagesAtReading) ? check.pagesAtReading : null) : plain.pages;
+  // The real pages overflow although the estimate fits them: each full page needs about one more.
+  if (input.measured && !fits && atReading !== null && atReading <= pages) atReading = pages + fullPages.length;
+  const roomy = atReading !== null && atReading > plain.pages ? atReading : undefined;
 
-  if (current.case === "short" && !authoring.hardcover && hardMin !== undefined) {
+  // One question, about the cover, and only while both covers are possible: a hardcover needs more
+  // pages than the story fills, and those pages give the words all the room they need, so its answer
+  // also settles the room. A softcover gets the pages its words need at the usual size.
+  const softPages = hardcoverCheck(config, input.density, "keep", roomy ?? 0).pages;
+  if (!authoring.hardcover && hardMin !== undefined && atReading !== null && softPages < hardMin) {
     return {
       ...base,
       ask: {
         reason: "hardcover",
-        pagesAtReading: need,
+        pagesAtReading: atReading,
         options: [
-          book({ id: "hardcover", pages: hardMin, pt, fits: true, hardcover: "thin" }),
-          book({ id: "keep", pages: current.softcoverPages ?? pages, pt, fits: true, hardcover: "keep" }),
+          book({ id: "hardcover", pages: hardMin, pt: readingPt, fits: true, hardcover: "thin", textFit: "pages", ...(roomy ? { fitPages: roomy } : {}) }),
+          book({ id: "keep", pages: softPages, pt: readingPt, fits: true, hardcover: "keep", textFit: "pages", ...(roomy ? { fitPages: roomy } : {}) }),
         ],
       },
     };
+  }
+
+  if (!fits) {
+    // Nothing to ask: the cover is settled or there is no choice of cover. The one way the words fit is
+    // taken by the guide, which says so (`autoFitOption`): the usual text with the pages it needs, or,
+    // when a sentence is too long for any page at the usual size, text a little smaller.
+    const decided = authoring.hardcover ?? "keep";
+    if (atReading !== null) {
+      const more = hardcoverCheck(config, input.density, decided, atReading).pages;
+      const option = book({ id: "pages", pages: more, pt: readingPt, fits: true, hardcover: decided, textFit: "pages", fitPages: atReading });
+      return { ...base, ask: { reason: "room", pagesAtReading: atReading, options: [option] } };
+    }
+    if (check?.smaller) {
+      const smallerPages = hardcoverCheck(config, input.density, decided, check.smaller.pages).pages;
+      const option = book({ id: "smaller", pages: smallerPages, pt: check.smaller.pt, fits: true, hardcover: decided, textFit: "smaller" });
+      return { ...base, ask: { reason: "room", pagesAtReading: null, options: [option] } };
+    }
   }
   return { ...base, ask: null };
 }
@@ -171,12 +177,24 @@ export function bookFit(project: Project, input: BookFitInput): BookFit | null {
  * question with one answer only bothers the parent; the guide says what it did.
  */
 export function autoFitOption(fit: BookFit | null): FitOption | null {
-  return fit?.ask?.reason === "room" && fit.ask.options.length === 1 ? fit.ask.options[0]! : null;
+  return fit?.ask?.reason === "room" ? fit.ask.options[0] ?? null : null;
 }
 
-/** Whether the pages-and-text-size card has a real choice to show. */
+/** Whether the parent is asked (the hardcover-or-softcover card); a room problem is settled without asking. */
 export function fitAsksParent(fit: BookFit | null): boolean {
-  return Boolean(fit?.ask && fit.ask.options.length > 1);
+  return fit?.ask?.reason === "hardcover";
+}
+
+/** Whether taking `option` would change the book (so the guide never takes the same answer twice). */
+export function fitOptionChanges(project: Project, option: FitOption): boolean {
+  const authoring = authoringOf(project);
+  const pt = option.textFit === "smaller" ? option.pt : undefined;
+  return (
+    authoring.hardcover !== option.hardcover ||
+    authoring.textFit !== option.textFit ||
+    project.config.textSizePt !== pt ||
+    (option.fitPages ?? 0) > chosenPages(project)
+  );
 }
 
 /** The book with an option taken: pages, cover and text size together, so no second question follows. */
@@ -190,8 +208,8 @@ export function withFitOption(project: Project, option: FitOption, typography?: 
 }
 
 /** The guide's line before the card. No page counts or sizes: the parent chose neither. */
-export function pagesChoiceLine(well: { reason: "room" | "hardcover" }): GuideLineCandidate {
-  return { key: well.reason === "hardcover" ? "hardcoverShort" : "fitRoom", priority: "question" };
+export function pagesChoiceLine(_well: { reason: "room" | "hardcover" }): GuideLineCandidate {
+  return { key: "hardcoverShort", priority: "question" };
 }
 
 /** What the guide says when it took the only book that fits (`autoFitOption`). */

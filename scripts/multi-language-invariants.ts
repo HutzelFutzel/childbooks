@@ -13,7 +13,7 @@ import { planPageLayout } from "../books-frontend/src/core/book/pageLayout";
 import { crowdedPages, fitCut, pagesForWords, pageTextLines, pageTextRoom, storyParagraphs } from "../books-frontend/src/core/book/pageRoom";
 import { hardcoverCheck } from "../books-frontend/src/core/guide/hardcover";
 import { textFitCheck, textSizeFor } from "../books-frontend/src/core/guide/textFit";
-import { bookFit } from "../books-frontend/src/core/guide/bookFit";
+import { bookFit, fitOptionChanges, withFitOption } from "../books-frontend/src/core/guide/bookFit";
 import { withAuthoring } from "../books-frontend/src/core/guide/projectState";
 import { stamp } from "../books-frontend/src/core/guide/planBasis";
 import { withTextSize } from "../books-frontend/src/core/book/textSize";
@@ -1344,9 +1344,10 @@ const both = translated(added);
   const fresh = { ...book(), config: { ...bilingual, storyText: story } } as Project;
   const plain = hardcoverCheck(fresh.config, density, "keep").pages;
   const verdict = bookFit(fresh, { density, drawn: false, measured: null })!;
-  check(!verdict.fits && verdict.ask?.reason === "room", "Pages of one long paragraph each, in two languages, were found to fit.");
+  check(!verdict.fits && Boolean(verdict.ask), "Pages of one long paragraph each, in two languages, were found to fit.");
+  // One question at most: the cover, while both are possible. Its answer also settles the room.
+  check(verdict.ask!.reason === "hardcover" ? verdict.ask!.options.length === 2 : verdict.ask!.options.length === 1, "More than the cover was asked about.");
   check(Boolean(verdict.ask?.options.length) && verdict.ask!.options.every((o) => o.pages > plain || o.pt < verdict.readingPt), "An option offered the same book that does not fit.");
-  check(verdict.ask!.options.every((o, i, all) => i === 0 || all[i - 1]!.pages <= o.pages), "The options are not the fewest pages first.");
   // Choosing any option settles it: the same verdict then says the words fit, and asks nothing.
   for (const option of verdict.ask!.options) {
     const chosen = withAuthoring(withTextSize(fresh, option.textFit === "smaller" ? option.pt : undefined), {
@@ -1367,6 +1368,25 @@ const both = translated(added);
     measured.stage === "measured" && !measured.fits && (measured.ask?.options ?? []).some((o) => o.pages > estimated.pages),
     "A page the real layout overflows was called fitting, or offered no more room.",
   );
+  // A translation that landed after the plan and overflows a page, with the cover settled: nothing is asked,
+  // the guide takes more pages (and taking it once is enough: it never takes the same answer twice).
+  const settledCover = withAuthoring(short, { hardcover: "keep" });
+  const late = bookFit(settledCover, { density, drawn: false, measured: overflow })!;
+  const lateOption = late.ask?.options[0];
+  check(late.ask?.reason === "room" && late.ask.options.length === 1 && Boolean(lateOption && lateOption.pages > late.pages), "A page that overflowed after the plan was not given more pages.");
+  check(Boolean(lateOption) && fitOptionChanges(settledCover, lateOption!), "Taking more pages for an overflowing page would change nothing.");
+  const taken = withFitOption(settledCover, lateOption!);
+  check(!fitOptionChanges(taken, lateOption!), "The guide would take the same answer twice.");
+  // The estimate counts a translation as long as it really is, once most lines have it.
+  const turkish = {
+    ...bilingual,
+    languages: { others: ["tr-TR" as const] },
+    storyLines: [
+      { id: "a", text: { "en-US": "Momo the mole had a marble.", "tr-TR": "Köstebek Momo'nun mavi gökyüzü damlası gibi yuvarlak bir bilyesi vardı." } },
+      { id: "b", text: { "en-US": "It rolled away.", "tr-TR": "Bilye yuvarlanarak uzaklara, köklerin altına kadar gitti." } },
+    ],
+  };
+  check(pageTextRoom(turkish)!.others[0]! > 2, "A Turkish translation much longer than usual was counted at the usual length.");
   // Drawn pages cannot move: nothing is asked about the book, the full pages are named.
   const drawn = bookFit(fresh, { density, drawn: true, measured: overflow })!;
   check(drawn.stage === "drawn" && !drawn.ask && !drawn.fits && drawn.fullPages[0] === 1, "A drawn book was asked about its pages.");

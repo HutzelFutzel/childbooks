@@ -39,6 +39,7 @@ export interface PageRoomConfig {
   languages?: BookConfig["languages"];
   textBand?: TextBand;
   textSizePt?: number;
+  storyLines?: BookConfig["storyLines"];
 }
 
 export interface PageRoom {
@@ -97,10 +98,32 @@ export function glyphWidthEm(family?: string | null): number {
   return GLYPH_WIDTH_EM[family || DEFAULT_BODY_FAMILY] ?? UNKNOWN_GLYPH_EM;
 }
 
-/** How long each of the book's other languages runs against its lead. */
-export function otherLanguageLengths(config: Pick<PageRoomConfig, "contentLocale" | "languages">): number[] {
-  const lead = getBookLanguage(leadLanguageOf(config)).textLengthFactor || 1;
-  return otherLanguagesOf(config).map((id) => (getBookLanguage(id).textLengthFactor || 1) / lead);
+/**
+ * How long each of the book's other languages runs against its lead: its usual
+ * length, or, once most lines are translated, how long the translation really
+ * runs, when that is longer (a translation that landed after the plan is
+ * counted as it is).
+ */
+export function otherLanguageLengths(config: Pick<PageRoomConfig, "contentLocale" | "languages" | "storyLines">): number[] {
+  const leadId = leadLanguageOf(config);
+  const lead = getBookLanguage(leadId).textLengthFactor || 1;
+  const lines = config.storyLines ?? [];
+  return otherLanguagesOf(config).map((id) => {
+    const usual = (getBookLanguage(id).textLengthFactor || 1) / lead;
+    let leadChars = 0;
+    let ownChars = 0;
+    let both = 0;
+    for (const line of lines) {
+      const a = line.text[leadId]?.trim();
+      const b = line.text[id]?.trim();
+      if (!a || !b) continue;
+      both++;
+      leadChars += a.length;
+      ownChars += b.length;
+    }
+    const real = both >= Math.max(1, lines.length * 0.6) && leadChars > 0 ? ownChars / leadChars : 0;
+    return Math.max(usual, real);
+  });
 }
 
 /**

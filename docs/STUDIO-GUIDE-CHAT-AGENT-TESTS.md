@@ -198,15 +198,13 @@ Use a book with a written story for this section.
       *Expected:* the same result as tapping the spread option.
 - [ ] **2.7 Words that do not fit.** On a story in English and French for
       4-year-olds whose pages are each one long paragraph (as "One Bell, Many
-      Wishes"), the guide asks **More room for the words** right after the book
-      setup, with two plain choices (big text, or a shorter book) and no page
-      counts or sizes, and the pages
-      are not planned until it is answered. The Story tab shows the same choice
-      in one line, not a red list per page, and the Create card does not appear.
-      Type `Add more pages`.
-      *Expected:* the same result as tapping the more-pages book: no second
-      question about the hardcover, the pages are planned for it, and the Story
-      tab's line goes away.
+      Wishes"), the guide asks only **Hardcover or softcover?**, saying why it
+      matters, right after the book setup; no page counts, no question about
+      text size. Tap Softcover.
+      *Expected:* no second question; the pages are planned with room for every
+      word, and no page shows "the words run past their space". Add Turkish
+      afterwards: the guide says it is giving the book a few more pages and
+      plans again, and still no page overflows.
 
 ---
 

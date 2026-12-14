@@ -26,7 +26,6 @@ import { journeyEntry } from "../../../core/guide/journey";
 import { storyHandedOver } from "../../../core/guide/ownWords";
 import { StoryboardView } from "./StoryboardView";
 import { TitleFields } from "./TitleFields";
-import { BookFitNotice } from "./BookFitNotice";
 import { storyTextHash } from "../../../core/story/revision";
 import { useStoryMark } from "../../../state/storyMark";
 import { StoryEditor } from "./story/StoryEditor";
@@ -151,7 +150,6 @@ export function StoryView({ project, locked, drawOffered = false }: { project: P
         className="mx-auto flex h-full min-h-0 w-full max-w-6xl flex-col overflow-hidden rounded-3xl bg-paper-50 shadow-lifted ring-1 ring-ink-900/5"
       >
         <TitleFields project={project} locked={locked} busy={writing} divider={!languageRow} />
-        {!locked && <BookFitNotice project={project} />}
         {languageRow && (
           <div className="flex flex-col gap-2 border-b border-ink-100 px-5 pt-3 pb-3 sm:px-8">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">

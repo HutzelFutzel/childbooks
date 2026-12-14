@@ -1,21 +1,13 @@
 /**
- * What a pages-and-text-size choice says to the parent: what they care about
- * (easy-to-read text, a shorter book, a hardcover), never page counts or point
- * sizes they did not choose. Shared by the chat's card and the Story tab's line.
+ * What a cover choice says to the parent: why it matters (a hardcover lasts
+ * and gives the words more room; a softcover is lighter and costs less), never
+ * page counts or point sizes they did not choose.
  */
 import type { FitOption } from "../../core/guide/bookFit";
 
 type T = (key: string) => string;
 
 export function fitOptionText(option: FitOption, t: T): { title: string; hint: string } {
-  switch (option.id) {
-    case "pages":
-      return { title: t("fitRoomyTitle"), hint: t(option.cover === "hardcover" ? "fitRoomyHardHint" : "fitRoomyHint") };
-    case "smaller":
-      return { title: t("fitCompactTitle"), hint: t("fitCompactHint") };
-    case "hardcover":
-      return { title: t("fitHardcoverTitle"), hint: t("fitHardcoverHint") };
-    case "keep":
-      return { title: t("fitSoftcoverTitle"), hint: t("fitSoftcoverHint") };
-  }
+  if (option.id === "hardcover") return { title: t("fitHardcoverTitle"), hint: t("fitHardcoverHint") };
+  return { title: t("fitSoftcoverTitle"), hint: t(option.fitPages ? "fitSoftcoverRoomHint" : "fitSoftcoverHint") };
 }

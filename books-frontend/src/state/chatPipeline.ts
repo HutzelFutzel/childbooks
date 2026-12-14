@@ -33,7 +33,7 @@ import type { Anchor, Project } from "../core/types";
 import { analyzeStoryRemote, guideExtractCastRemote, reportGuideEventRemote } from "../platform/aiClient";
 import { createScreenplayJob } from "../platform/jobs";
 import { textFitCheck, textSizeFor } from "../core/guide/textFit";
-import { autoFitLine, autoFitOption, bookFit, fitAsksParent, withFitOption, wordsNeedPages, type BookFit } from "../core/guide/bookFit";
+import { autoFitLine, autoFitOption, bookFit, fitAsksParent, fitOptionChanges, withFitOption, wordsNeedPages, type BookFit } from "../core/guide/bookFit";
 import { overflowingPages } from "../core/book/pageOverflow";
 import { withTextSize } from "../core/book/textSize";
 import { hasPagePicture } from "../core/book/textBand";
@@ -269,6 +269,7 @@ function fitKey(project: Project): string {
   const authoring = authoringOf(project);
   return JSON.stringify([
     config.storyText,
+    stamp(JSON.stringify(config.storyLines ?? [])),
     config.productSku,
     config.bookSize,
     config.layoutId,
@@ -300,7 +301,9 @@ let fitMemo: { key: string; design: unknown; screenplay: unknown; measured: bool
  */
 export function bookFitFor(project: Project): BookFit | null {
   const drawn = hasPagePicture(project);
-  const measuredNow = drawn || (Boolean(project.design) && planIsCurrent(project) && !planRunning(project));
+  // The real pages count as soon as they exist and no new plan is being made: words that arrive after the
+  // plan (a translation) are measured as they are, never left to the estimate.
+  const measuredNow = drawn || (Boolean(project.design && project.screenplay) && !planRunning(project));
   const key = fitKey(project);
   if (
     fitMemo &&
@@ -430,7 +433,7 @@ export async function ensurePlan(
   if (pictureNotesOpen(project)) return;
   // Only one book gives the words the room they need: take it and say so, instead of asking.
   const only = autoFitOption(bookFitFor(project));
-  if (only) {
+  if (only && fitOptionChanges(project, only)) {
     await useProjectsStore.getState().patchCurrent((p) => (p.id === projectId ? withFitOption(p, only, useAppConfigStore.getState().typography) : p));
     useChatStudio.getState().say([autoFitLine(only)], { unprompted: true });
     project = live(projectId) ?? project;
