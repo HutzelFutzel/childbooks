@@ -34,7 +34,8 @@ import { analyzeStoryRemote, guideExtractCastRemote, reportGuideEventRemote } fr
 import { createScreenplayJob } from "../platform/jobs";
 import { textFitCheck, textSizeFor } from "../core/guide/textFit";
 import { autoFitLine, autoFitOption, bookFit, fitAsksParent, fitOptionChanges, withFitOption, wordsNeedPages, type BookFit } from "../core/guide/bookFit";
-import { overflowingPages } from "../core/book/pageOverflow";
+import { overflowingPages, shrinkOverflowingPages } from "../core/book/pageOverflow";
+import { describePages } from "../core/book/pageRefs";
 import { withTextSize } from "../core/book/textSize";
 import { hasPagePicture } from "../core/book/textBand";
 import { useAppConfigStore } from "./appConfigStore";
@@ -434,8 +435,11 @@ export async function ensurePlan(
   // Only one book gives the words the room they need: take it and say so, instead of asking.
   const only = autoFitOption(bookFitFor(project));
   if (only && fitOptionChanges(project, only)) {
+    // Pages were added once already: this is a later check (the real pages, a
+    // longer translation) asking for more, said so instead of the same line again.
+    const again = Boolean(authoringOf(project).fitPages) && only.textFit !== "smaller";
     await useProjectsStore.getState().patchCurrent((p) => (p.id === projectId ? withFitOption(p, only, useAppConfigStore.getState().typography) : p));
-    useChatStudio.getState().say([autoFitLine(only)], { unprompted: true });
+    useChatStudio.getState().say([again ? { key: "fitAutoMorePages", priority: "result" } : autoFitLine(only)], { unprompted: true });
     project = live(projectId) ?? project;
   }
   // A question about the book's pages (more room for the words, or a hardcover): the parent answers first.
@@ -491,4 +495,32 @@ export async function ensurePlan(
   const key = `${current.analysis!.generatedAt}-${basis.replace(/[^a-zA-Z0-9]/g, "")}`;
   const jobId = await createScreenplayJob(current, { key });
   await useProjectsStore.getState().patchCurrent((p) => withAuthoring(p, { planBasis: basis, planRequestedFor: jobId }));
+}
+
+/**
+ * Drawn pages cannot move, so words that run past their space are fixed on
+ * their page: set to the largest size that fits, never below the reading floor
+ * (`shrinkOverflowingPages`). The guide says which pages it changed; a page that
+ * does not fit even at the floor stays in the Story tab's list for the parent.
+ */
+export async function shrinkDrawnPages(projectId: string): Promise<void> {
+  const project = live(projectId);
+  if (!project?.design || !authoringOf(project).lockedAt) return;
+  const phase = authoringOf(project).drawBook?.phase;
+  if (phase && phase !== "done") return;
+  const result = shrinkOverflowingPages(project);
+  if (!result || (result.shrunk.length === 0 && result.stillOver.length === 0)) return;
+  const pages = result.project.design!.pages;
+  await useProjectsStore.getState().patchCurrent((p) =>
+    p.id !== projectId || !p.design ? p : { ...p, design: { ...p.design, pages: { ...p.design.pages, ...pick(pages, [...result.shrunk, ...result.stillOver]) } } },
+  );
+  if (result.shrunk.length > 0) {
+    useChatStudio
+      .getState()
+      .say([{ key: "fitPagesShrunk", priority: "result", vars: { what: describePages(project, result.shrunk) } }], { unprompted: true });
+  }
+}
+
+function pick<T>(from: Record<string, T>, ids: readonly string[]): Record<string, T> {
+  return Object.fromEntries(ids.flatMap((id) => (from[id] ? [[id, from[id]!]] : [])));
 }

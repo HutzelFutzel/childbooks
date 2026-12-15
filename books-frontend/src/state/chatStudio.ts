@@ -273,6 +273,8 @@ interface ChatStudioState {
    * for attention at once.
    */
   storyFocus: StoryFocus | null;
+  /** When `storyFocus` last changed: an answer in the chat after it means the reader is with the guide again. */
+  storyFocusAt: number;
   /** Bumped to move the cursor to the composer (the story's hint row does). */
   composerFocus: number;
   pendingTarget: PendingTarget | null;
@@ -1312,6 +1314,7 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
     cardDeck: EMPTY_DECK,
     focus: false,
     storyFocus: null,
+    storyFocusAt: 0,
     composerFocus: 0,
     pendingTarget: null,
     redraw: null,
@@ -1525,6 +1528,7 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
         cardDeck: EMPTY_DECK,
         focus: false,
         storyFocus: null,
+        storyFocusAt: 0,
         pendingTarget: null,
         redraw: null,
         quotes: {},
@@ -1600,6 +1604,7 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
         looking: [],
         cardDeck: EMPTY_DECK,
         storyFocus: null,
+        storyFocusAt: 0,
         pendingTarget: null,
         redraw: null,
         quotes: {},
@@ -2101,7 +2106,7 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
     setFocus: (focus) => set({ focus }),
 
     setStoryFocus: (storyFocus) => {
-      if (get().storyFocus !== storyFocus) set({ storyFocus });
+      if (get().storyFocus !== storyFocus) set({ storyFocus, storyFocusAt: Date.now() });
     },
 
     focusComposer: async () => {

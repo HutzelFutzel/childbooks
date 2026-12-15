@@ -64,6 +64,8 @@ export const GUIDE_LINE_KEYS = [
   "hardcoverShort",
   "fitAutoPages",
   "fitAutoSmaller",
+  "fitAutoMorePages",
+  "fitPagesShrunk",
   "ownWordsOpen",
   "askStoryDone",
   "storyHandedOver",
@@ -321,6 +323,10 @@ export const DEFAULT_GUIDE_COPY: Record<GuideCopyKey, string> = {
     "Your story has a lot of words, so I'm giving it a few more pages. That way every word fits at an easy-to-read size.",
   fitAutoSmaller:
     "A few sentences are long, so I'm setting the text a little smaller. It's still easy to read, and every word fits.",
+  fitAutoMorePages:
+    "Some pages turned out fuller than I planned, so I'm adding a page or two. You can keep going while I plan them again.",
+  fitPagesShrunk:
+    "The words on {what} were a little too long for their space, so I set them a touch smaller. Every word fits now.",
   hardcoverShort:
     "Should your book be a hardcover or a softcover? A hardcover is sturdy and made to last through years of bedtime reading. It needs a few more pages, so your story gets more room, with big, easy-to-read text on every page. A softcover is lighter and costs less.",
   ownWordsOpen: "Write or paste your story on the page. Take your time, and tap My story is ready when it's done.",
@@ -746,6 +752,10 @@ export const GUIDE_COPY_HELP: Partial<Record<GuideCopyKey, string>> = {
   printReady: "Said right before the order button, after every page is drawn.",
   fitAutoPages:
     "Said when the words need more room and the cover is settled (or there is no choice of cover), so the guide added pages without asking. No page counts.",
+  fitAutoMorePages:
+    "Said instead of fitAutoPages when the guide already added pages once for this story and a later check (the real pages, a translation that came in longer) needs more. The pages are planned again in the background. No page counts.",
+  fitPagesShrunk:
+    "Said after drawing, when the words on some pages ran past their space and the guide set those pages' text a little smaller by itself. {what} names the pages (\"page 3\", \"pages 3 and 7\"). No point sizes.",
   fitAutoSmaller:
     "Said when only slightly smaller text fits (some sentences are too long for a page at the usual size), so the guide set it without asking. No point sizes.",
   hardcoverShort:

@@ -133,3 +133,64 @@ export function withPageWordsSmaller(page: PageDesign, toPct: number): PageDesig
     textBoxes: page.textBoxes.map((box) => (ids.has(box.id) ? { ...box, fontSizePct: box.fontSizePct * ratio } : box)),
   };
 }
+
+/** The pages the guide set smaller by itself, and the ones still too full at the reading floor. */
+export interface ShrinkResult {
+  project: Project;
+  /** Pages whose words were set smaller and now fit. */
+  shrunk: string[];
+  /** Pages still too full even at the reading floor (set to the floor; the parent sees a row). */
+  stillOver: string[];
+}
+
+/**
+ * After the pages are drawn they cannot move, so a page whose words run past
+ * their space is fixed on the page: its words are set to the largest size that
+ * fits, never below the reading floor (`readingFloorPct`). Pages that do not fit
+ * even at the floor are set to it and named, so the parent sees what is left.
+ * Null without a measure (a script, the server).
+ */
+export function shrinkOverflowingPages(project: Project, aspectOf?: (pageId: string) => number | undefined): ShrinkResult | null {
+  if (!measure) return null;
+  if (!aspectOf) {
+    const known = aspects?.(project);
+    if (!known) return null;
+    aspectOf = (pageId) => known.get(pageId);
+  }
+  const design = project.design;
+  const doc = docOf(project);
+  if (!design || !doc) return { project, shrunk: [], stillOver: [] };
+  const floor = readingFloorPct(design.bodyFit?.seedPct ?? design.defaultFontSizePct);
+  const pages = { ...design.pages };
+  const shrunk: string[] = [];
+  const stillOver: string[] = [];
+  for (const spread of doc.spreads) {
+    const page = pages[spread.id];
+    const aspect = aspectOf(spread.id);
+    if (!page || !aspect || !spread.text.trim()) continue;
+    const fits = (candidate: PageDesign) => wordBoxes(candidate).every((box) => !measure!(box, aspect));
+    if (fits(page)) continue;
+    const size = Math.max(...wordBoxes(page).map((box) => box.fontSizePct));
+    if (!(size > floor + 1e-9)) continue;
+    // Largest size that fits: small steps down from where it is, so the page stays as close to the book as it can.
+    let chosen: PageDesign | null = null;
+    for (let pct = size * 0.97; pct > floor; pct *= 0.97) {
+      const candidate = withPageWordsSmaller(page, pct);
+      if (fits(candidate)) {
+        chosen = candidate;
+        break;
+      }
+    }
+    if (chosen) {
+      pages[spread.id] = chosen;
+      shrunk.push(spread.id);
+    } else {
+      const atFloor = withPageWordsSmaller(page, floor);
+      pages[spread.id] = atFloor;
+      if (fits(atFloor)) shrunk.push(spread.id);
+      else stillOver.push(spread.id);
+    }
+  }
+  if (shrunk.length === 0 && stillOver.length === 0) return { project, shrunk, stillOver };
+  return { project: { ...project, design: { ...design, pages } }, shrunk, stillOver };
+}

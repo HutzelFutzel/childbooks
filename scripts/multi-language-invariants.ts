@@ -20,6 +20,7 @@ import { withTextSize } from "../books-frontend/src/core/book/textSize";
 import { smallestReadablePt } from "../books-frontend/src/core/book/pageRoom";
 import { createDefaultDesign } from "../books-frontend/src/core/design";
 import { createVersionTree } from "../books-frontend/src/core/versioning";
+import { registerOverflowMeasure, shrinkOverflowingPages } from "../books-frontend/src/core/book/pageOverflow";
 import type { BookDesign, PageDesign, TextBox, TextParagraph } from "../books-frontend/src/core/design";
 import { paragraphsFromText, textFromParagraphs } from "../books-frontend/src/core/design";
 import { createDefaultConfig, type Project, type ScreenplayDoc, type ScreenplaySpread } from "../books-frontend/src/core/types";
@@ -1396,6 +1397,47 @@ const both = translated(added);
   check(hard.fits && hard.ask?.reason === "hardcover" && hard.ask.options.length === 2, "A short story was not asked spread-or-keep on the same card.");
   const kept = bookFit(withAuthoring(shortStory, { hardcover: "keep" }), { density, drawn: false, measured: null })!;
   check(!kept.ask, "The hardcover question stayed after it was answered.");
+}
+
+// ── Drawn pages whose words run past their space are set smaller by themselves, never below the floor ──
+{
+  // A stand-in measure: a box overflows above a size that depends on how much it says.
+  const limit = (box: TextBox) => (box.paragraphs.map((p) => p.spans.map((x) => x.text).join("")).join(" ").length > 30 ? 0.033 : 0.05);
+  registerOverflowMeasure((box) => box.fontSizePct > limit(box) + 1e-9, () => new Map([["s1", 1], ["s2", 1], ["s3", 1]]));
+  const box = (id: string, text: string, pct: number): TextBox => ({ ...storyBox(id, text), fontSizePct: pct });
+  const spreads: ScreenplaySpread[] = [
+    { id: "s1", kind: "single", text: "Short.", illustration: "", layoutNote: "", anchorIds: [] },
+    { id: "s2", kind: "single", text: "A page that says a little too much for its box.", illustration: "", layoutNote: "", anchorIds: [] },
+    { id: "s3", kind: "single", text: "A page that says far too much for any readable size.", illustration: "", layoutNote: "", anchorIds: [] },
+  ];
+  const drawn: Project = {
+    ...book(),
+    screenplay: createVersionTree({ notes: "", spreads }, { id: "sh" }),
+    design: {
+      defaultFontFamily: "Nunito",
+      defaultFontSizePct: 0.036,
+      bodyFit: { seedPct: 0.036, appliedPct: 0.036, sig: "" },
+      pages: {
+        s1: { textBoxes: [box("b1", "Short.", 0.036)] },
+        s2: { textBoxes: [box("b2", "A page that says a little too much for its box.", 0.036)] },
+        s3: { textBoxes: [box("b3", "A page that says far too much for any readable size.", 0.036)] },
+      },
+    } as unknown as BookDesign,
+  };
+  // s3 cannot fit at the floor (0.036 × 0.85 = 0.0306 < 0.033 would fit): make its box need less than the floor.
+  const tight = { ...drawn, design: { ...drawn.design!, pages: { ...drawn.design!.pages, s3: { textBoxes: [{ ...box("b3", "A page that says far too much for any readable size.", 0.036), id: "b3" }] } } } };
+  registerOverflowMeasure(
+    (b) => b.fontSizePct > (b.id === "b3" ? 0.02 : limit(b)) + 1e-9,
+    () => new Map([["s1", 1], ["s2", 1], ["s3", 1]]),
+  );
+  const result = shrinkOverflowingPages(tight)!;
+  const size = (p: Project, id: string) => p.design!.pages[id]!.textBoxes[0]!.fontSizePct;
+  check(result.shrunk.join() === "s2", `The page that fits a little smaller was not set smaller: ${result.shrunk.join()}`);
+  check(size(result.project, "s1") === 0.036, "A page that fits was changed.");
+  check(size(result.project, "s2") <= 0.033 && size(result.project, "s2") > 0.033 * 0.96, `The page was set smaller than it needs: ${size(result.project, "s2")}`);
+  check(result.stillOver.join() === "s3" && Math.abs(size(result.project, "s3") - 0.036 * 0.85) < 1e-9, "A page that cannot fit went below the reading floor or was not named.");
+  const again = shrinkOverflowingPages(result.project)!;
+  check(again.shrunk.length === 0 && again.stillOver.length === 0, "Shrinking the pages again changes them again.");
 }
 
 if (failures.length > 0) {

@@ -139,9 +139,11 @@ export function StoryView({ project, locked, drawOffered = false }: { project: P
     <div className="flex h-full min-h-0 overflow-hidden px-4 py-5 sm:px-6">
       <div
         data-edit="*:story"
-        onFocus={() => {
+        onFocus={(event) => {
           window.clearTimeout(leaveTimer.current);
-          setTyping(true);
+          // Writing is a field with a caret. A language chip or the layout menu is
+          // a tap, not writing: it must not hold the guide's questions back.
+          setTyping(isWritingField(event.target));
         }}
         onBlur={(event) => {
           if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
@@ -194,4 +196,16 @@ export function StoryView({ project, locked, drawOffered = false }: { project: P
       </div>
     </div>
   );
+}
+
+/** A place the reader types into: a text field or an editable block. */
+function isWritingField(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target.isContentEditable) return true;
+  if (target instanceof HTMLTextAreaElement) return !target.readOnly && !target.disabled;
+  if (target instanceof HTMLInputElement) {
+    const kind = target.type;
+    return !target.readOnly && !target.disabled && (kind === "text" || kind === "search" || kind === "");
+  }
+  return false;
 }

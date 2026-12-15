@@ -16,7 +16,7 @@ import { briefOf, namedCast } from "../../core/story/brief";
 import type { Project } from "../../core/types";
 import { ownWordsStatus, withAnalysisCharacters } from "../../core/guide/ownWords";
 import { continueDrawBook } from "../../state/chatGeneration";
-import { advanceStoryPipeline, bookFitFor, ensurePlan, needsAnalysis, needsExtraction } from "../../state/chatPipeline";
+import { advanceStoryPipeline, bookFitFor, ensurePlan, needsAnalysis, needsExtraction, shrinkDrawnPages } from "../../state/chatPipeline";
 import { autoFitOption, fitOptionChanges } from "../../core/guide/bookFit";
 import { withCastCharacters } from "../../core/guide/castCharacters";
 import { joinGuideNames } from "../../core/guide/copy";
@@ -178,6 +178,20 @@ export function useChatDrivers(project: Project, journey: ChatJourney): void {
     bookSetup?.layoutConfirmedAt,
     journey.planRunning,
   ]);
+
+  // Drawn pages whose words run past their space are set a little smaller by
+  // themselves (never below the reading size). Looked at once the words settle.
+  const design = project.design;
+  const drawn = loaded && Boolean(authoringOf(project).lockedAt) && (!authoringOf(project).drawBook?.phase || authoringOf(project).drawBook?.phase === "done");
+  useEffect(() => {
+    if (!drawn || !design) return;
+    const timer = setTimeout(() => {
+      void shrinkDrawnPages(projectId).catch((error: unknown) => {
+        clientLog.error({ domain: "studio", event: "guide.shrink_pages_failed", message: describeError(error), error });
+      });
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [drawn, design, projectId]);
 
   // Follow Draw the book: the pane moves with the job, and the run ends with it.
   const drawPhase = authoringOf(project).drawBook?.phase;

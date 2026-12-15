@@ -251,7 +251,12 @@ export function useWellConversation(
     (chosenView && journey.views.includes(chosenView) ? chosenView : journey.suggestedView) ?? journey.views[0] ?? null;
   // Where the reader is: questions on that subject come first, and while they
   // are busy, the others wait instead of interrupting (`questionFocus.ts`).
-  const focus = readerFocus({ view, storyFocus, drafting: reader.drafting, person: personPicked });
+  // Answering in the chat after going into the story means the reader is with the guide
+  // again: the next question of a run (the next person's look) is not held back.
+  const storyFocusAt = useChatStudio((s) => s.storyFocusAt);
+  const backInChat =
+    storyFocus === "editing" && messages.some((message) => message.role === "reader" && message.at > storyFocusAt);
+  const focus = readerFocus({ view, storyFocus: backInChat ? null : storyFocus, drafting: reader.drafting, person: personPicked });
   const [summoned, setSummoned] = useState(false);
   const pool = opening ? [] : orderForFocus(journey.pool, focus, ATTENTION_WELLS);
   // Questions the reader put off with "Later" (`stillPutOff` says when they come back).

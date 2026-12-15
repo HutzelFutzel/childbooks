@@ -156,7 +156,9 @@ export function chooseBookFormat(
             ? undefined
             : setup?.layoutConfirmedAt,
         },
-        planRequestedFor: undefined,
+        // The same shape again (a "Looks good") keeps the plan being made: dropping
+        // it would leave the old plan standing under the new plan's basis.
+        planRequestedFor: formatChanged ? undefined : authoringOf(p).planRequestedFor,
         planBasis:
           formatChanged && setup?.formatConfirmedAt
             ? undefined
@@ -185,7 +187,7 @@ export function chooseBookLayout(
           ...authoringOf(p).bookSetup,
           layoutConfirmedAt: Date.now(),
         },
-        planRequestedFor: undefined,
+        planRequestedFor: layoutChanged ? undefined : authoringOf(p).planRequestedFor,
         planBasis: layoutChanged
           ? authoringOf(p).planBasis ?? (p.screenplay ? "setup-changed" : undefined)
           : authoringOf(p).planBasis,

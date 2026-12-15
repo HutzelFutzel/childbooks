@@ -44,7 +44,7 @@ import {
   portraitsToDraw,
   styleRevert,
 } from "./portrait";
-import { twinGroups, twinsToAsk } from "../story/relations";
+import { twinGroups } from "../story/relations";
 import { composerForChoice } from "./activity";
 import { authoringOf } from "./projectState";
 import { briefStage, type GuideBriefConfig } from "./briefPolicy";
@@ -384,7 +384,6 @@ export function styleChoiceOpen(project: Project, journey: Pick<Journey, "locked
     !journey.locked &&
     journey.storyStatus === "ready" &&
     (journey.entry !== "own" || ownWordsStatus(project).read) &&
-    twinsToAsk(briefOf(project.config)).length === 0 &&
     looksToDecide(project).length === 0
   );
 }
@@ -504,11 +503,10 @@ export function deriveJourney(
   const missingPortraits = toDraw.filter((member) => portraitStatus(project, member.id) === "none");
   // Asked before the look: a drawing can become the whole book's style.
   const undecided = !locked && !needsCastFix && (entry === "guided" || own?.read) ? looksToDecide(project) : [];
-  const twins = !locked && !needsCastFix && (entry === "guided" || own?.read) ? twinsToAsk(briefOf(project.config)) : [];
-  const byId = new Map(cast.map((member) => [member.id, member.name.trim()]));
-  const lookAlikeWell: WellItem | null = twins[0]
-    ? { kind: "lookAlike", ids: twins[0].ids, names: twins[0].ids.map((id) => byId.get(id) ?? "") }
-    : null;
+  // Twins are not asked whether they look alike: each one is drawn as the story
+  // and their own look describe them, and a parent who says "identical" (or
+  // "fraternal") in the chat is heard (`relations` in the guide patch).
+  const lookAlikeWell: WellItem | null = null;
   // The next look is asked while earlier portraits draw: choosing it starts
   // that person's portrait too.
   // Nobody is drawn for a story that is still being worked around them: it decides who is on the pages.

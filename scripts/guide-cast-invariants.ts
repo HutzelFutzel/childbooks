@@ -265,7 +265,7 @@ function pagesOutOfDate(project: Project): string[] {
   check(!("refused" in editedRenamed) && pagesOutOfDate(editedRenamed.project).length === 1, "A rename hides that a page was already out of date.");
 }
 
-// --- The looks step asks about twins once ------------------------------------------------------------
+// --- Twins are never asked whether they look alike -------------------------------------------------
 
 {
   const story = "Myla and Shilo found a door in the garden wall.";
@@ -275,13 +275,10 @@ function pagesOutOfDate(project: Project): string[] {
     patchContext,
   ).project;
   const journey = deriveJourney(twins, policies);
-  check(journey.well?.kind === "lookAlike", "The looks step doesn't ask whether the twins look alike.");
-  check(!styleChoiceOpen(twins, journey), "The style picker shows before the twins question is answered.");
-  const answered = applyGuidePatch(twins, { relations: [{ names: ["Myla", "Shilo"], type: "twins", lookAlike: "different" }] }, patchContext).project;
-  check(twinsToAsk(answered.config.storyBrief!).length === 0, "Answering the twins question doesn't settle it.");
-  check(deriveJourney(answered, policies).well?.kind === "castLooks", "After the twins question, the looks aren't asked.");
-  const settled = withLooksDecided(answered, ["m", "s"]);
-  check(deriveJourney(settled, policies).well?.kind !== "lookAlike", "The twins question comes back.");
+  check(journey.well?.kind !== "lookAlike", "The looks step asks whether the twins look alike.");
+  // Said in the chat, it is still kept.
+  const answered = applyGuidePatch(twins, { relations: [{ names: ["Myla", "Shilo"], type: "twins", lookAlike: "identical" }] }, patchContext).project;
+  check(twinsToAsk(answered.config.storyBrief!).length === 0, "Saying the twins are identical isn't kept.");
 }
 
 // --- Skills --------------------------------------------------------------------------------------------

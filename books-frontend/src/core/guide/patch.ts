@@ -1347,7 +1347,7 @@ const WRITERS: { [K in GuideSlotId]?: SlotWriter } = {
               ...authoringOf(project).bookSetup,
               layoutConfirmedAt: Date.now(),
             },
-            planRequestedFor: undefined,
+            planRequestedFor: changed ? undefined : authoringOf(project).planRequestedFor,
             planBasis: changed
               ? authoringOf(project).planBasis ??
                 (project.screenplay ? "setup-changed" : undefined)
