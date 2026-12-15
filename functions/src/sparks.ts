@@ -55,6 +55,7 @@ import {
 } from "../../books-frontend/src/core/config/modelCosts";
 import type { CostSampleKind } from "../../books-frontend/src/core/config/imageCostStats";
 import { derivedUnitPrice, type UnitEstimate } from "../../books-frontend/src/core/billing/priceEstimation";
+import { splitRefund } from "../../books-frontend/src/core/billing/fairPrice";
 import {
   countBucket,
   estimateProfileForAction,
@@ -779,6 +780,102 @@ export async function adminAdjustSparks(
     meta: { source: "adjust", reason },
   });
   return balance;
+}
+
+/** What {@link refundSparks} returned, split the way the charge was paid. */
+export interface RefundResult {
+  refunded: boolean;
+  paid: number;
+  free: number;
+  paidUsd: number;
+}
+
+/**
+ * Give back Sparks a job was charged too much (the fair-price guarantee).
+ *
+ * Returned the way they were paid: the paid share as a paid lot at the revenue
+ * per Spark the spend recognized, the rest as a free lot. Idempotent on `ref`
+ * (one refund per job), so the two finalize paths and a retry can't pay twice.
+ * The ledger line carries the book and job so the wallet can say what it was for.
+ */
+export async function refundSparks(args: {
+  uid: string;
+  amount: number;
+  /** Ledger reason, e.g. "overcharge". */
+  reason: string;
+  /** The job (or run) the refund is for: the idempotency key. */
+  ref: string;
+  /** How the refunded spend was paid for (see `splitRefund`). */
+  mix: { paid: number; free: number; paidUsd: number };
+  projectId?: string;
+  jobId?: string;
+  /** The book's title at refund time, for the wallet line. */
+  title?: string;
+  /** Extra numbers kept on the ledger line (e.g. chargedSparks, fairSparks). */
+  detail?: Record<string, number>;
+}): Promise<RefundResult> {
+  const none: RefundResult = { refunded: false, paid: 0, free: 0, paidUsd: 0 };
+  const amount = Math.floor(args.amount);
+  if (!(amount > 0)) return none;
+  ensureAdmin();
+  const split = splitRefund(amount, args.mix);
+  const ledgerId = `refund_${args.reason}_${args.ref}`;
+  const userRef = db().doc(`users/${args.uid}`);
+  const ledgerRef = userRef.collection("sparksLedger").doc(ledgerId);
+  const applied = await db().runTransaction(async (tx) => {
+    if ((await tx.get(ledgerRef)).exists) return false;
+    const userSnap = await tx.get(userRef);
+    if (!userSnap.exists) return false;
+    const current = (userSnap.get("sparkBalance") as number) ?? 0;
+    const balanceAfter = current + amount;
+    const at = Date.now();
+    tx.set(userRef, { sparkBalance: balanceAfter }, { merge: true });
+    tx.set(ledgerRef, {
+      type: "refund",
+      amount,
+      balanceAfter,
+      reason: args.reason,
+      source: "refund",
+      ref: args.ref,
+      ...(args.projectId ? { projectId: args.projectId } : {}),
+      ...(args.jobId ? { jobId: args.jobId } : {}),
+      ...(args.title ? { title: args.title.slice(0, 200) } : {}),
+      ...(split.paid > 0 ? { paidSparks: split.paid } : {}),
+      ...(args.detail ?? {}),
+      at,
+    });
+    if (split.paid > 0) {
+      createLot(tx, args.uid, {
+        source: "refund",
+        amount: split.paid,
+        usdPerSpark: split.paidUsd / split.paid,
+        ref: `${ledgerId}_paid`,
+      });
+    }
+    if (split.free > 0) {
+      createLot(tx, args.uid, { source: "refund", amount: split.free, ref: `${ledgerId}_free` });
+    }
+    return true;
+  });
+  if (!applied) return none;
+  await recordFinanceEvent({
+    category: "sparks",
+    kind: "sparkSpendReversal",
+    amountUsd: 0,
+    uid: args.uid,
+    ...(args.projectId ? { projectId: args.projectId } : {}),
+    sparks: amount,
+    ref: ledgerId,
+    meta: {
+      reason: args.reason,
+      paidSparks: split.paid,
+      freeSparks: split.free,
+      paidUsd: split.paidUsd,
+      ...(args.jobId ? { jobId: args.jobId } : {}),
+      ...(args.detail ?? {}),
+    },
+  });
+  return { refunded: true, ...split };
 }
 
 /**

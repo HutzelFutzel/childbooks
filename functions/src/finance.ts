@@ -46,6 +46,7 @@ export type FinanceKind =
   | "providerCost" // − metered AI provider cost of one action (charged or free)
   | "sparkGrant" // 0, sparks +N (meta.source: starter/subscription/referral/gift/adjust)
   | "sparkSpend" // 0, sparks −N (meta.paidSparks/freeSparks/paidUsd)
+  | "sparkSpendReversal" // 0, sparks +N — part of a spend returned (meta.reason, paidSparks/freeSparks/paidUsd)
   // books
   | "printRevenue" // + a print order was paid for (gross)
   | "printCost" // − what the print provider charges us for a placed order

@@ -89,6 +89,7 @@ import {
   type ReferenceLimits,
 } from "../../books-frontend/src/core/billing/referencePlan";
 import { consumeQuote } from "./generationQuotes";
+import { checkJobPrice } from "./fairPrice";
 import { sendBookDrawnEmail } from "./email/triggers";
 import { normalizeImageTier, type ImageTier } from "../../books-frontend/src/core/config/modelConfig";
 import {
@@ -1233,11 +1234,15 @@ async function finalizeIfComplete(
 }
 
 /**
- * Tell the reader a book they walked away from is done. Claimed on the job doc
- * first, so the two finalize paths can't both send; the template's dedupe key
- * is the second lock.
+ * Everything that follows a job reaching done/error, from either finalize path.
+ *
+ * First the fair-price check (every job kind): what the reader was charged is
+ * held against what the work cost, and the excess above the tolerance goes
+ * back. Then the "your book is ready" email, claimed on the job doc so the two
+ * finalize paths can't both send; the template's dedupe key is the second lock.
  */
 async function afterJobFinished(ref: DocumentReference, uid: string): Promise<void> {
+  await checkJobPrice(uid, ref);
   try {
     const claimed = await db().runTransaction(async (tx) => {
       const snap = await tx.get(ref);

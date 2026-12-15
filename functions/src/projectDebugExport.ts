@@ -314,7 +314,7 @@ const COLLECTORS: Record<DebugSectionId, Collector> = {
 
   async jobs(ctx) {
     const base = `users/${ctx.uid}`;
-    const [jobs, renderJobs, storyRevisions, quotes, waste] = await Promise.all([
+    const [jobs, renderJobs, storyRevisions, quotes, waste, priceChecks] = await Promise.all([
       where(`${base}/jobs`, "projectId", ctx.projectId),
       where(`${base}/renderJobs`, "projectId", ctx.projectId),
       where(`${base}/storyRevisions`, "projectId", ctx.projectId),
@@ -327,6 +327,8 @@ const COLLECTORS: Record<DebugSectionId, Collector> = {
         .limit(SCAN)
         .get()
         .then(docs),
+      // The fair-price check of each finished job: charged vs. real cost, and any refund.
+      where("priceChecks", "projectId", ctx.projectId).then((r) => r.rows.filter((c) => c.uid === ctx.uid)),
     ]);
     // Tasks are where the errors are; fetch them for the newest 60 jobs.
     const recent = jobs.rows.slice(-60);
@@ -341,7 +343,8 @@ const COLLECTORS: Record<DebugSectionId, Collector> = {
     }
     const notes = [...capNote(jobs.rows.length, SCAN, "jobs")];
     if (jobs.rows.length > recent.length) notes.push(`Tasks fetched for the newest ${recent.length} of ${jobs.rows.length} jobs.`);
-    const total = jobs.rows.length + renderJobs.rows.length + storyRevisions.rows.length + quotes.rows.length + waste.length;
+    const total =
+      jobs.rows.length + renderJobs.rows.length + storyRevisions.rows.length + quotes.rows.length + waste.length + priceChecks.length;
     if (!total) return { status: "empty" };
     const failedTasks = Object.entries(tasks).flatMap(([jobId, ts]) =>
       ts.filter((t) => Boolean(t.error) || t.status === "failed").map((t) => ({ jobId, t })),
@@ -357,6 +360,20 @@ const COLLECTORS: Record<DebugSectionId, Collector> = {
       }),
       "",
       `Render jobs: ${renderJobs.rows.length} · story revisions: ${storyRevisions.rows.length} · generation quotes: ${quotes.rows.length} · waste carries: ${waste.length}`,
+      ...(priceChecks.length
+        ? [
+            "",
+            "**Fair-price checks** (charged vs. real cost at list price; refund = excess above the tolerance):",
+            "",
+            "| when | job/run | units | charged ✦ | fair ✦ | over | refund ✦ | note |",
+            "|---|---|---|---|---|---|---|---|",
+            ...priceChecks.map((c) => {
+              const over = typeof c.overchargePct === "number" ? `${c.overchargePct > 0 ? "+" : ""}${c.overchargePct}%` : "—";
+              const note = [c.skipped, Number(c.excluded) > 0 ? `${c.excluded} unit(s) without a known cost` : ""].filter(Boolean).join("; ");
+              return `| ${new Date(Number(c.at ?? 0)).toISOString()} | ${c.id} | ${c.units} | ${c.charged} | ${c.fair} | ${over} | ${c.refund}${c.refunded ? "" : Number(c.refund) > 0 ? " (not paid)" : ""} | ${note} |`;
+            }),
+          ]
+        : []),
       ...(failedTasks.length
         ? ["", `**Failed tasks (${failedTasks.length}):**`, ...failedTasks.slice(0, 40).map(({ jobId, t }) => `- job ${jobId}, task ${t._path.split("/").pop()}: ${String(t.error ?? t.status).replace(/\s+/g, " ").slice(0, 200)}`)]
         : []),
@@ -365,7 +382,7 @@ const COLLECTORS: Record<DebugSectionId, Collector> = {
       status: "ok",
       notes,
       summary,
-      data: clean({ jobs: jobs.rows, tasks, renderJobs: renderJobs.rows, storyRevisions: storyRevisions.rows, generationQuotes: quotes.rows, wasteCarry: waste }),
+      data: clean({ jobs: jobs.rows, tasks, renderJobs: renderJobs.rows, storyRevisions: storyRevisions.rows, generationQuotes: quotes.rows, wasteCarry: waste, priceChecks }),
     };
   },
 

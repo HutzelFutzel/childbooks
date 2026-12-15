@@ -90,6 +90,7 @@ import {
   patchCatalogPhoto,
   removeCatalogPhoto,
 } from "./appConfig";
+import { listPriceChecks } from "./fairPrice";
 import {
   deletePlan,
   getPlansConfig,
@@ -1949,6 +1950,17 @@ export function registerAdminRoutes(app: Express): void {
   app.put("/admin/config/sparks", json, async (req: Request, res: Response) => {
     try {
       res.json(await saveSparksConfig(req.body));
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  // The fair-price guarantee's record: every finished job's charge against its
+  // real cost, for the Sparks tab's guarantee card.
+  app.get("/admin/sparks/price-checks", async (req: Request, res: Response) => {
+    try {
+      const days = Number(req.query.days);
+      res.json({ checks: await listPriceChecks({ days: Number.isFinite(days) ? days : 30 }) });
     } catch (err) {
       handleError(res, err);
     }

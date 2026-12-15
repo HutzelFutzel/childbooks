@@ -128,6 +128,49 @@ export interface SparksConfig {
    * same stored estimate within this time, at that price or less.
    */
   priceFreezeHours: number;
+  /**
+   * The fair-price guarantee: a finished job charged clearly more than its real
+   * cost at list prices gets the difference back automatically.
+   */
+  overchargeRefund: OverchargeRefundConfig;
+}
+
+/**
+ * When a charge counts as overcharged and how much of the excess goes back.
+ *
+ * Prices are statistical: a quote is the window mean of what renders cost,
+ * retries included, so a job that needed no retries always looks a little
+ * "over". The tolerance is that buffer; only the part of a charge above
+ * `fair × (1 + tolerance)` is excess, and `refundShare` of it is returned.
+ */
+export interface OverchargeRefundConfig {
+  enabled: boolean;
+  /** x: how far above its fair price a job may be charged before it counts as overcharged, % (0–200). */
+  tolerancePct: number;
+  /** y: share of the excess above the tolerance that is returned, % (0–100). */
+  refundSharePct: number;
+}
+
+/** Defaults and bounds of {@link OverchargeRefundConfig}. */
+export const OVERCHARGE_REFUND = {
+  default: { enabled: true, tolerancePct: 25, refundSharePct: 100 },
+  tolerancePct: { min: 0, max: 200 },
+  refundSharePct: { min: 0, max: 100 },
+} as const;
+
+function clampPct(v: unknown, bounds: { min: number; max: number }, fallback: number): number {
+  return typeof v === "number" && Number.isFinite(v) ? Math.min(bounds.max, Math.max(bounds.min, v)) : fallback;
+}
+
+/** The guarantee an admin set, kept within bounds (on unless switched off). */
+export function overchargeRefundOf(config: { overchargeRefund?: Partial<OverchargeRefundConfig> | null }): OverchargeRefundConfig {
+  const raw = config.overchargeRefund ?? {};
+  const def = OVERCHARGE_REFUND.default;
+  return {
+    enabled: raw.enabled !== false,
+    tolerancePct: clampPct(raw.tolerancePct, OVERCHARGE_REFUND.tolerancePct, def.tolerancePct),
+    refundSharePct: clampPct(raw.refundSharePct, OVERCHARGE_REFUND.refundSharePct, def.refundSharePct),
+  };
 }
 
 /** Default and bounds of {@link SparksConfig.priceFreezeHours}. */
@@ -186,6 +229,7 @@ export function createDefaultSparksConfig(): SparksConfig {
     estimation: createDefaultEstimationConfig(),
     printPrep: { enabled: false, usdPerImage: 0.003 },
     priceFreezeHours: PRICE_FREEZE_HOURS.default,
+    overchargeRefund: { ...OVERCHARGE_REFUND.default },
   };
 }
 
@@ -279,6 +323,7 @@ export function normalizeSparksConfig(input: unknown): SparksConfig {
       usdPerImage: nonNegative(p.printPrep?.usdPerImage, def.printPrep.usdPerImage),
     },
     priceFreezeHours: priceFreezeHoursOf({ priceFreezeHours: p.priceFreezeHours as number }),
+    overchargeRefund: overchargeRefundOf(p),
   };
 }
 
@@ -470,4 +515,11 @@ export const sparksConfigSchema = z.object({
     })
     .optional(),
   priceFreezeHours: z.number().int().min(PRICE_FREEZE_HOURS.min).max(PRICE_FREEZE_HOURS.max).optional(),
+  overchargeRefund: z
+    .object({
+      enabled: z.boolean(),
+      tolerancePct: z.number().min(OVERCHARGE_REFUND.tolerancePct.min).max(OVERCHARGE_REFUND.tolerancePct.max),
+      refundSharePct: z.number().min(OVERCHARGE_REFUND.refundSharePct.min).max(OVERCHARGE_REFUND.refundSharePct.max),
+    })
+    .optional(),
 });

@@ -27,6 +27,7 @@ import { Grid, NumberField, Section, TabIntro, fmtMoney } from "./products/parts
 import { useReadOnly } from "../../components/ReadOnlyContext";
 import { AdminSaveBar } from "../AdminPageHeader";
 import { PriceEstimationSection } from "./sparks/PriceEstimationSection";
+import { FairPriceSection } from "./sparks/FairPriceSection";
 
 const MODES: { value: ActionPricingMode; label: string }[] = [
   { value: "free", label: "Free" },
@@ -213,6 +214,8 @@ export function SparksTab() {
       </Section>
 
       <PriceEstimationSection draft={draft} onChange={set} baseCurrency={baseCurrency} />
+
+      <FairPriceSection draft={draft} onChange={set} baseCurrency={baseCurrency} />
 
       <Section
         title="Print-resolution surcharge"

@@ -1,0 +1,206 @@
+/**
+ * Invariants for the fair-price guarantee: when a finished job counts as
+ * overcharged, how much goes back, and how a refund is split between paid and
+ * free Sparks.
+ *
+ * Pure arithmetic, run against the SHIPPED modules — no Firestore, no network.
+ * When one of these fails, a reader is either refunded money they were fairly
+ * charged, or kept money they were not.
+ */
+import assert from "node:assert/strict";
+import {
+  fairPriceCheck,
+  medianOf,
+  quantileOf,
+  refundFor,
+  splitRefund,
+  summarizePriceChecks,
+  unitsFromRuns,
+  type FairPriceRun,
+  type FairPriceUnit,
+  type PriceCheckRow,
+} from "../books-frontend/src/core/billing/fairPrice";
+import { normalizeSparksConfig, OVERCHARGE_REFUND, overchargeRefundOf } from "../books-frontend/src/core/config/sparks";
+
+let passed = 0;
+function check(condition: unknown, message: string): void {
+  assert.ok(condition, message);
+  passed += 1;
+}
+
+const RULE = { enabled: true, tolerancePct: 25, refundSharePct: 100 };
+const PEG = 0.02;
+const MARKUP = 2.8;
+
+function unit(partial: Partial<FairPriceUnit> & { charged: number; costUsd: number }): FairPriceUnit {
+  return {
+    key: partial.key ?? `u${Math.random()}`,
+    action: partial.action ?? "pageIllustration",
+    printPrep: 0,
+    multiplier: 1,
+    incomplete: false,
+    paid: 0,
+    free: partial.charged,
+    paidUsd: 0,
+    ...partial,
+  };
+}
+
+function run(input: { units: FairPriceUnit[]; rule?: typeof RULE }) {
+  return fairPriceCheck({ units: input.units, sparkValueUsd: PEG, markupMultiplier: MARKUP, rule: input.rule ?? RULE });
+}
+
+// ---- The book that started this: "Hush at the Fence" ----------------------------
+{
+  // 36 pages at 22 ✦ that cost $0.075 each, three more units at 20 ✦ that cost $0.10:
+  // 852 ✦ charged for $3.00 of renders, at markup 2.8 and a $0.02 Spark.
+  const units = [
+    ...Array.from({ length: 36 }, (_, i) => unit({ key: `p${i}`, charged: 22, costUsd: 0.075 })),
+    ...Array.from({ length: 3 }, (_, i) => unit({ key: `c${i}`, action: "coverIllustration", charged: 20, costUsd: 0.1 })),
+  ];
+  const r = run({ units });
+  check(r.charged === 852, "book #18: 852 Sparks were charged");
+  check(Math.abs(r.fair - 420) < 0.01, `book #18: its fair price is 420 Sparks (got ${r.fair})`);
+  check(Math.abs(r.allowed - 525) < 0.01, `book #18: 25% tolerance allows 525 Sparks (got ${r.allowed})`);
+  check(r.refund === 327, `book #18: 327 Sparks go back (got ${r.refund})`);
+  check(r.overchargePct !== null && Math.abs(r.overchargePct - 102.9) < 0.1, "book #18: it was charged about 103% over");
+  check(r.units === 39 && r.excluded === 0, "book #18: every unit was checked");
+  check(r.byAction.pageIllustration?.units === 36 && r.byAction.coverIllustration?.units === 3, "the check is broken down by action");
+}
+
+// ---- No cliff, and only the excess --------------------------------------------
+{
+  // fair 100 ✦ exactly: cost $0.7142857… → use a cost that lands on 100 at 140 ✦/$.
+  const fairCost = 100 / (MARKUP / PEG);
+  const at = (charged: number, rule = RULE) => run({ units: [unit({ charged, costUsd: fairCost })], rule }).refund;
+  check(at(125) === 0, "charged exactly at the tolerance line returns nothing");
+  check(at(126) === 1, "one Spark over the line returns one Spark");
+  check(at(124) === 0, "below the line returns nothing");
+  check(at(100) === 0 && at(60) === 0, "a fair or cheap charge returns nothing (and is never charged extra)");
+  let previous = 0;
+  let monotone = true;
+  for (let charged = 100; charged <= 400; charged += 1) {
+    const n = at(charged);
+    if (n < previous || n > charged) monotone = false;
+    previous = n;
+  }
+  check(monotone, "the refund grows with the charge and never exceeds it");
+  check(at(225, { ...RULE, refundSharePct: 50 }) === 50, "a 50% share returns half the excess");
+  check(at(126, { ...RULE, refundSharePct: 50 }) === 0, "half of one Spark rounds down to nothing");
+  check(at(110, { ...RULE, tolerancePct: 0 }) === 10, "with no tolerance every Spark over fair goes back");
+  const off = run({ units: [unit({ charged: 300, costUsd: fairCost })], rule: { ...RULE, enabled: false } });
+  check(off.refund === 0 && off.skipped === "disabled" && off.charged === 300, "switched off: nothing goes back, the numbers are still recorded");
+}
+
+// ---- What counts as charged and as fair -----------------------------------------
+{
+  const fairCost = 10 / (MARKUP / PEG); // fair 10 ✦ at list price
+  // A plan at half price charged 5 for a 10 ✦ render: that is fair, not "half overcharged".
+  const discounted = run({ units: [unit({ charged: 5, costUsd: fairCost, multiplier: 0.5 })] });
+  check(discounted.refund === 0 && Math.abs(discounted.fair - 5) < 0.01, "a discounted charge is held to the discounted fair price");
+  // The print-prep share pays a later upscale, not this render.
+  const prep = run({ units: [unit({ charged: 14, printPrep: 2, costUsd: fairCost })] });
+  check(prep.charged === 12, "the print-prep share is left out of what was charged");
+  check(prep.refund === 0, "a page carrying its print-prep share is not counted as overcharged");
+  // Unknown cost (an unpriced model) would refund too much: left out.
+  const unknown = run({ units: [unit({ charged: 50, costUsd: 0.001, incomplete: true })] });
+  check(unknown.refund === 0 && unknown.excluded === 1 && unknown.skipped === "costUnknown", "a unit whose cost is unknown is never refunded");
+  const zero = run({ units: [unit({ charged: 50, costUsd: 0 })] });
+  check(zero.refund === 0 && zero.skipped === "costUnknown", "a unit with no measured cost is never refunded");
+  const mixed = run({ units: [unit({ charged: 50, costUsd: 0.001, incomplete: true }), unit({ charged: 30, costUsd: fairCost })] });
+  check(mixed.units === 1 && mixed.excluded === 1 && mixed.charged === 30, "an unknown unit is left out, the rest is still checked");
+  const nothing = run({ units: [] });
+  check(nothing.refund === 0 && nothing.skipped === "nothingCharged" && nothing.overchargePct === null, "a job that charged nothing has nothing to compare");
+  // A correctly priced job: charged the mean, which carries ~10% retry overhead this job didn't need.
+  const typical = run({ units: Array.from({ length: 20 }, (_, i) => unit({ key: `t${i}`, charged: 11, costUsd: fairCost })) });
+  check(typical.refund === 0, "a correctly priced job that needed no retries is inside the tolerance");
+}
+
+// ---- Units from runs -------------------------------------------------------------
+{
+  const base = { costUsd: { total: 0 }, sparks: { charged: 0 } };
+  const runs: FairPriceRun[] = [
+    { ...base, runId: "a1", action: "pageIllustration", targetId: "s1", outcome: "failed", costUsd: { total: 0.05 } },
+    { ...base, runId: "a2", action: "pageIllustration", targetId: "s1", outcome: "ok", costUsd: { total: 0.08 }, sparks: { charged: 26, paid: 6, free: 20, paidUsd: 0.15, multiplier: 0.9 } },
+    { ...base, runId: "b1", action: "pageIllustration", targetId: "s2", outcome: "failed", costUsd: { total: 0.04 } },
+    { ...base, runId: "c1", action: "anchorImage", targetId: "m1", outcome: "ok", costUsd: { total: 0.06 }, sparks: { charged: 9 } },
+    { ...base, runId: "d1", action: "storyEdit", outcome: "ok", costUsd: { total: 0.01 }, sparks: { charged: 3 } },
+    { ...base, runId: "e1", action: "coverIllustration", targetId: "front", outcome: "ok", costUsd: { total: 0.07, unpriced: true }, sparks: { charged: 12, printPrep: 1 } },
+  ];
+  const units = unitsFromRuns(runs, (action) => action !== "storyEdit" && action !== "anchorImage");
+  const page = units.find((u) => u.key === "pageIllustration|s1");
+  check(units.length === 2, "only delivered, charged units of checked actions become units");
+  check(page !== undefined && Math.abs(page.costUsd - 0.13) < 1e-9, "a unit's cost includes its failed attempts");
+  check(page?.charged === 26 && page.multiplier === 0.9, "a unit keeps its charge and multiplier");
+  check(page?.paid === 6 && page.free === 20 && page.paidUsd === 0.15, "a unit keeps how it was paid");
+  check(!units.some((u) => u.key.startsWith("pageIllustration|s2")), "a unit that never delivered is not a unit");
+  const cover = units.find((u) => u.action === "coverIllustration");
+  check(cover?.incomplete === true && cover.printPrep === 1, "an unpriced model marks the unit's cost incomplete");
+}
+
+// ---- Splitting a refund the way the charge was paid ---------------------------------
+{
+  for (const [refund, mix] of [
+    [327, { paid: 300, free: 552, paidUsd: 8.97 }],
+    [10, { paid: 1, free: 2, paidUsd: 0.03 }],
+    [1, { paid: 1, free: 1, paidUsd: 0.03 }],
+    [7, { paid: 0, free: 40, paidUsd: 0 }],
+    [7, { paid: 40, free: 0, paidUsd: 1.2 }],
+    [5, { paid: 0, free: 0, paidUsd: 0 }],
+  ] as const) {
+    const split = splitRefund(refund, mix);
+    check(split.paid + split.free === refund, `a ${refund} ✦ refund is returned whole (${JSON.stringify(mix)})`);
+    check(split.paid <= (refund * mix.paid) / Math.max(1, mix.paid + mix.free) + 1e-9, "the paid share rounds toward free");
+    check(mix.paid === 0 ? split.paidUsd === 0 : split.paidUsd <= mix.paidUsd + 1e-9, "a refund never books back more revenue than was recognized");
+  }
+  check(splitRefund(7, { paid: 40, free: 0, paidUsd: 1.2 }).paid === 7, "an all-paid spend comes back all paid");
+  check(splitRefund(0, { paid: 1, free: 1, paidUsd: 1 }).paid === 0, "nothing to return returns nothing");
+}
+
+// ---- refundFor, the admin's what-if ------------------------------------------------
+{
+  check(refundFor(852, 420, RULE) === 327, "refundFor matches the job check");
+  check(refundFor(0, 0, RULE) === 0 && refundFor(10, 0, RULE) === 10, "a charge for work that cost nothing goes back whole");
+  check(refundFor(10, 100, RULE) === 0, "an undercharge returns nothing");
+}
+
+// ---- Config -----------------------------------------------------------------------
+{
+  const def = normalizeSparksConfig({}).overchargeRefund;
+  check(def.enabled && def.tolerancePct === 25 && def.refundSharePct === 100, "the guarantee defaults to on, 25%, 100%");
+  check(normalizeSparksConfig({ overchargeRefund: { enabled: false, tolerancePct: 10, refundSharePct: 50 } }).overchargeRefund.enabled === false, "an admin can switch it off");
+  const clamped = overchargeRefundOf({ overchargeRefund: { tolerancePct: 9999, refundSharePct: -5 } });
+  check(
+    clamped.tolerancePct === OVERCHARGE_REFUND.tolerancePct.max && clamped.refundSharePct === OVERCHARGE_REFUND.refundSharePct.min,
+    "the two values stay within bounds",
+  );
+}
+
+// ---- Admin summary -------------------------------------------------------------------
+{
+  const row = (charged: number, fair: number, extra: Partial<PriceCheckRow> = {}): PriceCheckRow => ({
+    id: `j${charged}-${fair}`,
+    at: 0,
+    scope: "job",
+    units: 1,
+    excluded: 0,
+    charged,
+    fair,
+    overchargePct: fair > 0 ? (charged / fair - 1) * 100 : null,
+    refund: 0,
+    refunded: false,
+    byAction: { pageIllustration: { units: 1, charged, fair } },
+    ...extra,
+  });
+  const rows = [row(852, 420, { refund: 327, refunded: true }), row(110, 100), row(120, 100), row(0, 0, { skipped: "nothingCharged" })];
+  const s = summarizePriceChecks(rows, RULE);
+  check(s.checks === 4 && s.compared === 3, "the summary counts compared jobs apart from empty ones");
+  check(s.refunds === 1 && s.refundedSparks === 327, "the summary counts what was returned");
+  check(s.whatIf.sparks === refundFor(852, 420, RULE) + refundFor(110, 100, RULE) + refundFor(120, 100, RULE), "the what-if is the sum of refundFor");
+  check(summarizePriceChecks(rows, { ...RULE, enabled: false }).whatIf.sparks === 0, "switched off, the what-if returns nothing");
+  check(s.byAction[0]?.action === "pageIllustration" && s.byAction[0].checks === 3, "the summary is broken down by action");
+  check(medianOf([3, 1, 2]) === 2 && medianOf([1, 2, 3, 4]) === 2.5 && medianOf([]) === 0, "median");
+  check(quantileOf([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 0.9) === 9 && quantileOf([], 0.9) === 0, "nearest-rank quantile");
+}
+
+console.log(`\n${passed} checks passed.`);

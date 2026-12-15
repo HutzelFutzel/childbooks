@@ -64,7 +64,7 @@ service cloud.firestore {
         && request.resource.data.status == 'pending'
         && !request.resource.data.keys().hasAny([
           'quotedByAction', 'quotedSparks', 'frozen', 'expanded',
-          'secondPass', 'notifiedAt', 'reapMark'
+          'secondPass', 'notifiedAt', 'reapMark', 'priceCheck'
         ]);
       // The reader may switch the "email me when it's done" choice.
       allow update: if signedInAs(uid)
@@ -278,6 +278,11 @@ service cloud.firestore {
       allow read, write: if false;
     }
     match /actionRuns/{doc} {
+      allow read, write: if false;
+    }
+    // The fair-price check of every finished job (charged vs. real cost), for
+    // the admin's guarantee card. Server-only, like the runs it is made from.
+    match /priceChecks/{doc} {
       allow read, write: if false;
     }
 

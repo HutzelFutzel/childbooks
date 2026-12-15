@@ -35,6 +35,7 @@ import {
 import { claimPrintPrepSlot, estimateForUser, settleActionCost } from "./sparks";
 import { recordPrintPrepCharge } from "./printPrepStats";
 import { ensureProjectMirror, recordProjectRun } from "./projects";
+import { checkRunPrice } from "./fairPrice";
 import { recordTaskLatency, recordWaitLatency } from "./latency";
 import { log } from "./logs";
 import {
@@ -483,6 +484,12 @@ export async function meterAndSettle(args: MeterAndSettleArgs): Promise<MeterAnd
       sparksSpent: settled.sparks,
       at,
     });
+
+    // A charged render outside a job is its own fair-price check; a job's
+    // renders are checked together when the job finishes.
+    if (!args.jobId && outcome === "ok" && settled.sparks > 0 && isImageAction(args.action)) {
+      await checkRunPrice(run);
+    }
 
     // The latency window is keyed by image action + tier, so text actions and
     // tier-less calls simply have nothing to append to.
