@@ -16,7 +16,7 @@ import { briefOf, namedCast } from "../../core/story/brief";
 import type { Project } from "../../core/types";
 import { ownWordsStatus, withAnalysisCharacters } from "../../core/guide/ownWords";
 import { continueDrawBook } from "../../state/chatGeneration";
-import { advanceStoryPipeline, bookFitFor, ensurePlan, needsAnalysis, needsExtraction, shrinkDrawnPages } from "../../state/chatPipeline";
+import { advanceStoryPipeline, bookFitFor, ensurePlan, needsAnalysis, needsExtraction, plannedPagesSettled, shrinkDrawnPages } from "../../state/chatPipeline";
 import { autoFitOption, fitOptionChanges } from "../../core/guide/bookFit";
 import { withCastCharacters } from "../../core/guide/castCharacters";
 import { joinGuideNames } from "../../core/guide/copy";
@@ -182,7 +182,11 @@ export function useChatDrivers(project: Project, journey: ChatJourney): void {
   // Drawn pages whose words run past their space are set a little smaller by
   // themselves (never below the reading size). Looked at once the words settle.
   const design = project.design;
-  const drawn = loaded && Boolean(authoringOf(project).lockedAt) && (!authoringOf(project).drawBook?.phase || authoringOf(project).drawBook?.phase === "done");
+  // Also planned pages that stay full after pages were added for them once: their words are set smaller.
+  const drawn =
+    loaded &&
+    (Boolean(authoringOf(project).lockedAt) || plannedPagesSettled(project)) &&
+    (!authoringOf(project).drawBook?.phase || authoringOf(project).drawBook?.phase === "done");
   useEffect(() => {
     if (!drawn || !design) return;
     const timer = setTimeout(() => {

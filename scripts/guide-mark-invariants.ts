@@ -313,6 +313,20 @@ function revise(args: Record<string, string>): CommandCall {
   check(session.messages[0]?.quote === "Arthur found a shell", "A reader line lost its quote.");
   check(session.messages[1]?.quote === undefined, "A guide line kept a quote.");
   check(session.messages[2]?.quote === undefined, "A malformed quote was kept.");
+
+  // A guide line stored many times in a row (the "One More Sound" runaway) is shown once.
+  const repeated = normalizeGuideSession({
+    messages: [
+      ...Array.from({ length: 5 }, (_, i) => ({ id: `s${i}`, role: "guide", text: "Adding a page or two.", at: 10 + i, keys: ["fitAutoMorePages"] })),
+      { id: "p1", role: "guide", text: "The portraits are ready.", at: 20, keys: ["portraitsReady"] },
+      { id: "r9", role: "reader", text: "ok", at: 21 },
+      { id: "s9", role: "guide", text: "Adding a page or two.", at: 22, keys: ["fitAutoMorePages"] },
+    ],
+  });
+  check(
+    repeated.messages.map((m) => m.id).join(",") === "s0,p1,r9,s9",
+    `Repeated guide lines were not shown once (${repeated.messages.map((m) => m.id).join(",")}).`,
+  );
 }
 
 notes.push("Marked passages: selections, stale marks, the editor's boundary, scoped skills, chips and quotes checked");

@@ -51,6 +51,8 @@ export interface FitOption {
   textFit?: TextFitDecision;
   /** The pages it was chosen for, kept so the book stays that long for these words. */
   fitPages?: number;
+  /** The pages come from measuring the planned pages, not from the estimate. */
+  measured?: true;
 }
 
 export interface BookFit {
@@ -79,14 +81,35 @@ export interface BookFitInput {
   room?: TextFitOptions;
   /** A page has a picture: the pages cannot move. */
   drawn: boolean;
-  /** The real measurement of the current plan's pages, when there is one (else null: estimate). */
+  /**
+   * The real measurement of the current plan's pages, when there is one (else null: estimate). Only
+   * a plan made for the book as it is now is measured: pages planned for another page count say
+   * nothing about the pages that will be planned.
+   */
   measured: readonly PageOverflow[] | null;
 }
 
 /** The pages the parent chose for the words, while the words are still the ones they chose them for. */
 export function chosenPages(project: Project): number {
   const fit = authoringOf(project).fitPages;
-  return fit && fit.for === stamp(project.config.storyText) ? fit.pages : 0;
+  if (!fit || fit.for !== stamp(project.config.storyText)) return 0;
+  // A count no story of these words could want (a runaway from an older build) is not a choice: ignored.
+  return fit.pages > maxFitPages(project.config.storyText) ? 0 : fit.pages;
+}
+
+/**
+ * The most pages a story can be given for room: two per sentence, and never
+ * fewer than 48. Words that need more than that are a bug, not a book.
+ */
+export function maxFitPages(storyText: string): number {
+  const sentences = storyText.split(/[.!?…]+(?=\s|$)/).filter((part) => part.trim()).length;
+  return Math.max(48, sentences * 2);
+}
+
+/** Pages were already added once because the planned pages measured full (`fitPages.measured`). */
+export function measuredRaiseTaken(project: Project): boolean {
+  const fit = authoringOf(project).fitPages;
+  return Boolean(fit?.measured && chosenPages(project) > 0);
 }
 
 /** Pages the words need at the book's own size, once the parent answered; 0 before (the words alone decide). */
@@ -130,7 +153,18 @@ export function bookFit(project: Project, input: BookFitInput): BookFit | null {
   const check = textFitCheck(config, plain.pages, input.room);
   let atReading: number | null = check ? (Number.isFinite(check.pagesAtReading) ? check.pagesAtReading : null) : plain.pages;
   // The real pages overflow although the estimate fits them: each full page needs about one more.
-  if (input.measured && !fits && atReading !== null && atReading <= pages) atReading = pages + fullPages.length;
+  // Once only: a plan that is still full after pages were added for it keeps its pages and has the
+  // words on its full pages set smaller (`shrinkOverflowingPages`), never another round of pages.
+  let fromMeasure = false;
+  let settled = false;
+  if (input.measured && !fits && atReading !== null && atReading <= pages) {
+    const raised = Math.min(pages + fullPages.length, maxFitPages(config.storyText));
+    if (measuredRaiseTaken(project) || raised <= pages) settled = true;
+    else {
+      atReading = raised;
+      fromMeasure = true;
+    }
+  }
   const roomy = atReading !== null && atReading > plain.pages ? atReading : undefined;
 
   // One question, about the cover, and only while both covers are possible: a hardcover needs more
@@ -151,14 +185,23 @@ export function bookFit(project: Project, input: BookFitInput): BookFit | null {
     };
   }
 
-  if (!fits) {
+  if (!fits && !settled) {
     // Nothing to ask: the cover is settled or there is no choice of cover. The one way the words fit is
     // taken by the guide, which says so (`autoFitOption`): the usual text with the pages it needs, or,
     // when a sentence is too long for any page at the usual size, text a little smaller.
     const decided = authoring.hardcover ?? "keep";
     if (atReading !== null) {
       const more = hardcoverCheck(config, input.density, decided, atReading).pages;
-      const option = book({ id: "pages", pages: more, pt: readingPt, fits: true, hardcover: decided, textFit: "pages", fitPages: atReading });
+      const option = book({
+        id: "pages",
+        pages: more,
+        pt: readingPt,
+        fits: true,
+        hardcover: decided,
+        textFit: "pages",
+        fitPages: atReading,
+        ...(fromMeasure ? { measured: true as const } : {}),
+      });
       return { ...base, ask: { reason: "room", pagesAtReading: atReading, options: [option] } };
     }
     if (check?.smaller) {
@@ -203,7 +246,9 @@ export function withFitOption(project: Project, option: FitOption, typography?: 
   return withAuthoring(sized, {
     hardcover: option.hardcover,
     textFit: option.textFit,
-    fitPages: option.fitPages ? { pages: option.fitPages, for: stamp(project.config.storyText) } : undefined,
+    fitPages: option.fitPages
+      ? { pages: option.fitPages, for: stamp(project.config.storyText), ...(option.measured || measuredRaiseTaken(project) ? { measured: true as const } : {}) }
+      : undefined,
   });
 }
 

@@ -495,9 +495,11 @@ export interface StudioAuthoringState {
   /**
    * The pages the parent chose for the story's words, and a stamp of the words
    * they chose them for: the book keeps at least that many while the words
-   * are the same (`chosenPages`).
+   * are the same (`chosenPages`). `measured`: the pages were added because
+   * the planned pages measured full; that happens once for these words, and a
+   * plan that is still full after it gets its words set smaller instead.
    */
-  fitPages?: { pages: number; for: string };
+  fitPages?: { pages: number; for: string; measured?: true };
   /**
    * The cover's words as the reader chose them. An empty subtitle or author
    * means "none". Typing never redraws a picture; the words are painted into

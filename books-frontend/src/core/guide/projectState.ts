@@ -30,11 +30,11 @@ const LOOK_SOURCES: readonly LookSource[] = ["photo", "drawing", "describe", "in
 const HARDCOVER: readonly HardcoverDecision[] = ["spread", "keep", "thin"];
 const TEXT_FIT: readonly TextFitDecision[] = ["smaller", "pages"];
 
-function fitPagesOf(value: unknown): { pages: number; for: string } | undefined {
+function fitPagesOf(value: unknown): { pages: number; for: string; measured?: true } | undefined {
   if (!value || typeof value !== "object") return undefined;
-  const { pages, for: forStamp } = value as { pages?: unknown; for?: unknown };
+  const { pages, for: forStamp, measured } = value as { pages?: unknown; for?: unknown; measured?: unknown };
   return typeof pages === "number" && Number.isFinite(pages) && pages > 0 && typeof forStamp === "string" && forStamp
-    ? { pages: Math.round(pages), for: forStamp.slice(0, 40) }
+    ? { pages: Math.round(pages), for: forStamp.slice(0, 40), ...(measured === true ? { measured: true as const } : {}) }
     : undefined;
 }
 

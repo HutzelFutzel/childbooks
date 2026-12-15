@@ -13,8 +13,8 @@ import { planPageLayout } from "../books-frontend/src/core/book/pageLayout";
 import { crowdedPages, fitCut, pagesForWords, pageTextLines, pageTextRoom, storyParagraphs } from "../books-frontend/src/core/book/pageRoom";
 import { hardcoverCheck } from "../books-frontend/src/core/guide/hardcover";
 import { textFitCheck, textSizeFor } from "../books-frontend/src/core/guide/textFit";
-import { bookFit, fitOptionChanges, withFitOption } from "../books-frontend/src/core/guide/bookFit";
-import { withAuthoring } from "../books-frontend/src/core/guide/projectState";
+import { autoFitOption, bookFit, chosenPages, fitOptionChanges, maxFitPages, withFitOption } from "../books-frontend/src/core/guide/bookFit";
+import { authoringOf, withAuthoring } from "../books-frontend/src/core/guide/projectState";
 import { stamp } from "../books-frontend/src/core/guide/planBasis";
 import { withTextSize } from "../books-frontend/src/core/book/textSize";
 import { smallestReadablePt } from "../books-frontend/src/core/book/pageRoom";
@@ -1378,6 +1378,22 @@ const both = translated(added);
   check(Boolean(lateOption) && fitOptionChanges(settledCover, lateOption!), "Taking more pages for an overflowing page would change nothing.");
   const taken = withFitOption(settledCover, lateOption!);
   check(!fitOptionChanges(taken, lateOption!), "The guide would take the same answer twice.");
+  // The runaway of "One More Sound": the same full page measured again after pages were added must never
+  // add pages again (that looped up to 800 pages). Pages are added for a measurement once; after that the
+  // full pages keep their pages and get their words set smaller.
+  check(Boolean(authoringOf(taken).fitPages?.measured), "Pages added for a measured page were not marked as measured.");
+  const again = bookFit(taken, { density, drawn: false, measured: overflow })!;
+  check(!again.ask, `A page still full after pages were added for it asked for more pages (${again.ask?.options[0]?.pages}).`);
+  let runaway = settledCover;
+  for (let round = 0; round < 50; round += 1) {
+    const option = autoFitOption(bookFit(runaway, { density, drawn: false, measured: overflow }));
+    if (!option || !fitOptionChanges(runaway, option)) break;
+    runaway = withFitOption(runaway, option);
+    check(round < 1, "Measuring the same full page again kept adding pages.");
+  }
+  // A stored runaway count is not a choice: the book goes back to the pages its words need.
+  const broken = withAuthoring(settledCover, { fitPages: { pages: 799, for: authoringOf(taken).fitPages!.for } });
+  check(chosenPages(broken) === 0 && maxFitPages(short.config.storyText) >= 48, "A runaway page count of 799 was kept.");
   // The estimate counts a translation as long as it really is, once most lines have it.
   const turkish = {
     ...bilingual,

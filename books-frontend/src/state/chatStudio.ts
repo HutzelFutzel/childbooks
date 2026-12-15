@@ -2000,6 +2000,12 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
       }
       const utterance = arbitrateGuideLines(candidates, wording());
       if (!utterance && !extra.receipt) return;
+      // News the guide gave already, with nothing said since, is not given again: the same line twice in a
+      // row tells the reader nothing new.
+      if (extra.unprompted && utterance && !extra.receipt) {
+        const last = get().session.messages.at(-1);
+        if (last?.role === "guide" && !last.receipt && sameLine(last.keys ?? [], utterance.keys, last.text, utterance.meaning)) return last.id;
+      }
       const well = extra.well ?? (utterance ? wellForKeys(utterance.keys) : undefined);
       const project = live();
       const locale = project ? chatLocaleOf(project) : "en-US";
@@ -3528,3 +3534,8 @@ export function messageText(message: GuideMessage, locale: string): string {
 }
 
 export type { GuideLineKey, GuideCopyVars };
+
+/** Whether a new guide line repeats the last one: the same line keys and the same words. */
+function sameLine(lastKeys: readonly string[], keys: readonly string[], lastText: string, text: string): boolean {
+  return keys.length > 0 && keys.every((key) => lastKeys.includes(key)) && lastText === text;
+}

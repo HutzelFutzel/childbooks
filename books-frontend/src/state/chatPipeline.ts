@@ -33,7 +33,7 @@ import type { Anchor, Project } from "../core/types";
 import { analyzeStoryRemote, guideExtractCastRemote, reportGuideEventRemote } from "../platform/aiClient";
 import { createScreenplayJob } from "../platform/jobs";
 import { textFitCheck, textSizeFor } from "../core/guide/textFit";
-import { autoFitLine, autoFitOption, bookFit, fitAsksParent, fitOptionChanges, withFitOption, wordsNeedPages, type BookFit } from "../core/guide/bookFit";
+import { autoFitLine, autoFitOption, bookFit, fitAsksParent, fitOptionChanges, measuredRaiseTaken, withFitOption, wordsNeedPages, type BookFit } from "../core/guide/bookFit";
 import { overflowingPages, shrinkOverflowingPages } from "../core/book/pageOverflow";
 import { describePages } from "../core/book/pageRefs";
 import { withTextSize } from "../core/book/textSize";
@@ -285,6 +285,7 @@ function fitKey(project: Project): string {
     authoring.hardcover,
     authoring.textFit,
     authoring.fitPages,
+    authoring.planBasis,
     Boolean(project.screenplay),
     opts.fontFamily,
     opts.typography,
@@ -304,7 +305,10 @@ export function bookFitFor(project: Project): BookFit | null {
   const drawn = hasPagePicture(project);
   // The real pages count as soon as they exist and no new plan is being made: words that arrive after the
   // plan (a translation) are measured as they are, never left to the estimate.
-  const measuredNow = drawn || (Boolean(project.design && project.screenplay) && !planRunning(project));
+  // Only pages planned for the book as it is now are measured: once pages were added for the words, the
+  // old plan's full pages say nothing about the new one, and measuring them again would add pages again
+  // and again (each patch a new verdict) before the new plan exists.
+  const measuredNow = drawn || (Boolean(project.design && project.screenplay) && !planRunning(project) && planMatchesBook(project));
   const key = fitKey(project);
   if (
     fitMemo &&
@@ -318,6 +322,11 @@ export function bookFitFor(project: Project): BookFit | null {
   const value = bookFit(project, { density: densityFor(project), room: roomOptions(project), drawn, measured });
   fitMemo = { key, design: project.design, screenplay: project.screenplay, measured: measuredNow, value };
   return value;
+}
+
+function planMatchesBook(project: Project): boolean {
+  const check = hardcoverFor(project);
+  return Boolean(check && planBasisMatches(project, check));
 }
 
 /** A question about the book's pages is open: the page plan waits for the answer. */
@@ -396,6 +405,9 @@ async function readForUnlisted(project: Project, check: HardcoverCheck): Promise
   }
 }
 
+/** The plan an automatic room fix was last taken for (`ensurePlan`): never twice for the same plan. */
+let autoFitTakenFor = "";
+
 /**
  * Start the page plan once the cast matches this draft, aiming at the page
  * count the hardcover check settled on. A later real change reruns it; the
@@ -434,7 +446,10 @@ export async function ensurePlan(
   if (pictureNotesOpen(project)) return;
   // Only one book gives the words the room they need: take it and say so, instead of asking.
   const only = autoFitOption(bookFitFor(project));
-  if (only && fitOptionChanges(project, only)) {
+  // At most once per plan on screen: whatever a verdict says next, the plan it asked for comes first.
+  const fitTurn = `${projectId}|${authoringOf(project).planBasis ?? ""}|${authoringOf(project).hardcover ?? ""}|${stamp(project.config.storyText)}`;
+  if (only && fitOptionChanges(project, only) && autoFitTakenFor !== fitTurn) {
+    autoFitTakenFor = fitTurn;
     // Pages were added once already: this is a later check (the real pages, a
     // longer translation) asking for more, said so instead of the same line again.
     const again = Boolean(authoringOf(project).fitPages) && only.textFit !== "smaller";
@@ -505,7 +520,7 @@ export async function ensurePlan(
  */
 export async function shrinkDrawnPages(projectId: string): Promise<void> {
   const project = live(projectId);
-  if (!project?.design || !authoringOf(project).lockedAt) return;
+  if (!project?.design || !(authoringOf(project).lockedAt || plannedPagesSettled(project))) return;
   const phase = authoringOf(project).drawBook?.phase;
   if (phase && phase !== "done") return;
   const result = shrinkOverflowingPages(project);
@@ -519,6 +534,14 @@ export async function shrinkDrawnPages(projectId: string): Promise<void> {
       .getState()
       .say([{ key: "fitPagesShrunk", priority: "result", vars: { what: describePages(project, result.shrunk) } }], { unprompted: true });
   }
+}
+
+/**
+ * The planned pages are final for these words although some are full: pages were already added once
+ * for them (`measuredRaiseTaken`), so the full pages get their words set smaller, like drawn pages.
+ */
+export function plannedPagesSettled(project: Project): boolean {
+  return measuredRaiseTaken(project) && Boolean(project.screenplay) && !planRunning(project) && planMatchesBook(project);
 }
 
 function pick<T>(from: Record<string, T>, ids: readonly string[]): Record<string, T> {
