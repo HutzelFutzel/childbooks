@@ -583,4 +583,14 @@ assert.deepEqual(mergeAliasNames("Bluey", ["Bluey"], ["the blue toy elephant"], 
   assert.equal(subjectsMayHaveChanged("", story), true);
 }
 
+// Ages are in the prompts for calibration and pictures; every step that writes
+// story text is told not to state them unless they matter to the story.
+{
+  const templates = createDefaultPromptsConfig().templates;
+  for (const key of ["storyDraft/guided", "storyDraft/coWrite", "storyEdit/revise", "storyEdit/rewrite", "storyLineEdit/draft"]) {
+    const ages = (templates[key]?.system ?? []).find((b) => b.id === "ages");
+    assert.ok(ages && /age/i.test(ages.text) && !ages.condition, `${key} must always carry the no-stated-ages rule.`);
+  }
+}
+
 console.log("Story analysis invariants passed.");

@@ -42,6 +42,12 @@ const SOURCE_FACTS_BLOCK =
  */
 const CRAFT_TEXT =
   "WORD CRAFT — the difference between a forgettable book and one a family asks for every night. Choose the exact verb and noun over adjectives and adverbs (\"tiptoed\", not \"walked quietly\"). Be specific: one odd, concrete detail from this child's world beats three general ones. Write for the ear: vary sentence length, end sentences on the strongest or funniest word, and let sound play (rhythm, alliteration, sound words) carry delight where it suits the age. Give the narrator a voice, and give each character a way of speaking that is theirs. Show feelings through what characters do and say rather than naming them. Never state a lesson or a moral; the story carries it. Land the last line as a callback, a reversal or a quiet button that makes the child want the book again. RICH, NOT HARD: richness comes from sound, precision and specificity, never from longer sentences or harder grammar than this age allows.";
+/**
+ * Ages are in the prompt so the story suits the child and the pictures get
+ * the characters right, not so the story says them.
+ */
+const AGES_TEXT =
+  "AGES are given so you write for who the characters are and so the pictures show them right; they are not story material. Never state anyone's age in the story text (\"both three\", \"four-year-old Mia\", \"now that she was five\") unless the age is part of what happens, such as a birthday, turning a year older or being old enough for something, or the parent asked for it in their own words. Show how old someone is through what they do and say instead.";
 const STOCK_TEXT =
   "These phrases make a book read like every other machine-written story. Use none of them, in any form: {{stockPhrases}}.";
 const PRIORITY_TEXT =
@@ -89,6 +95,7 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
       blk("sentences", "Keep sentences at or under {{maxSentenceWords}} words.", "hasSentenceLimit"),
       blk("protagonist", "{{protagonistGuidance}}"),
       blk("craft", CRAFT_TEXT),
+      blk("ages", AGES_TEXT),
       blk("examples", EXAMPLES_TEXT, "hasExamples"),
       blk("stockPhrases", STOCK_TEXT, "hasStockPhrases"),
       blk("verseCraft", VERSE_CRAFT_TEXT, "hasVerse"),
@@ -157,6 +164,7 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
       blk("sentences", "Keep sentences at or under {{maxSentenceWords}} words.", "hasSentenceLimit"),
       blk("protagonist", "{{protagonistGuidance}}"),
       blk("craft", CRAFT_TEXT),
+      blk("ages", AGES_TEXT),
       blk("examples", EXAMPLES_TEXT, "hasExamples"),
       blk("stockPhrases", STOCK_TEXT, "hasStockPhrases"),
       blk("verseCraft", VERSE_CRAFT_TEXT, "hasVerse"),
@@ -281,6 +289,7 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
       ),
       blk("houseRules", RULES_BLOCK_TEXT + " Every new or changed line keeps them.", "hasRules"),
       blk("craft", CRAFT_TEXT + " Apply this to the lines you write; never use it as a reason to touch lines the request does not cover."),
+      blk("ages", AGES_TEXT),
       blk("skillCraft", "HOW A MASTER MAKES THIS KIND OF CHANGE (apply it to every line the request covers):\n{{skillCraft}}", "hasSkillCraft"),
     ],
     user: [
@@ -304,6 +313,7 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
       blk("language", "{{languageInstruction}} Keep the manuscript in its current language."),
       blk("ageGuidance", "{{ageGuidance}}"),
       blk("craft", CRAFT_TEXT),
+      blk("ages", AGES_TEXT),
       blk("verseCraft", VERSE_CRAFT_TEXT),
       blk(
         "device",
@@ -526,6 +536,10 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
       blk(
         "find",
         "FIND the lines a great editor would mark: a general noun or a weak verb propped up by an adverb or adjectives; a feeling named instead of shown; a stock phrase or worn image; a sentence that trips or goes flat when read aloud; an ending line that lands softly; dialogue in which two characters sound alike; a line that explains what the picture or the story already shows. Avoid these as well: {{stockPhrases}}.",
+      ),
+      blk(
+        "ages",
+        "Also mark a line that states a character's age (\"both three\", \"four-year-old Mia\") when the age plays no part in what happens and the parent did not ask for it: cut the age and keep the line's rhythm.",
       ),
       blk(
         "fix",
