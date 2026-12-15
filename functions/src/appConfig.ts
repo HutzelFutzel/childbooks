@@ -81,6 +81,8 @@ import {
 import {
   appendCostSample,
   normalizeImageCostStats,
+  pruneCostSamples,
+  type CostPrune,
   type ImageCostStats,
 } from "../../books-frontend/src/core/config/imageCostStats";
 import type { GenerationEstimateProfile } from "../../books-frontend/src/core/config/generationEstimateProfile";
@@ -517,6 +519,26 @@ export async function recordImageCostSample(
     });
   });
   cache.delete(IMAGE_COST_STATS_DOC);
+}
+
+/**
+ * Remove samples from the cost window (admin): a group polluted by a bad
+ * render or an old price can otherwise lift its price until it ages out.
+ * Transactional, like the writer, so a render landing meanwhile is kept.
+ */
+export async function pruneImageCostStats(prune: CostPrune): Promise<{ removed: number }> {
+  ensureAdmin();
+  const db = getFirestore();
+  const ref = db.doc(IMAGE_COST_STATS_DOC);
+  const removed = await db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const current = normalizeImageCostStats(snap.exists ? snap.data() : undefined);
+    const result = pruneCostSamples(current, prune);
+    if (result.removed > 0) tx.set(ref, { ...result.stats, updatedAt: Date.now() }, { merge: false });
+    return result.removed;
+  });
+  cache.delete(IMAGE_COST_STATS_DOC);
+  return { removed };
 }
 
 // ---- Email (system + marketing) --------------------------------------------

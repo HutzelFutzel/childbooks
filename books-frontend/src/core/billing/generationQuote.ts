@@ -77,6 +77,8 @@ export interface QuoteKeyEstimate {
   exactSamples: number;
   /** Planned output size the unit was priced at, when known. */
   outputSize?: string;
+  /** That size had enough renders to price from; absent = every size pooled. */
+  sizeMatched?: boolean;
   /** Plan × campaign multiplier applied on top (absent = 1). */
   multiplier?: number;
 }

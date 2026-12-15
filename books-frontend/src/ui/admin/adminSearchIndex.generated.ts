@@ -277,6 +277,7 @@ export const ADMIN_SEARCH_INDEX: readonly (readonly [string, string])[] = [
   ["Canceled & refunded","/admin/orders/print-orders"],
   ["Canonical path","/admin/website/blog"],
   ["Canonical path","/admin/website/seo"],
+  ["Cap at","/admin/products/sparks"],
   ["Caption","/admin/studio/age-bands"],
   ["Caption","/admin/website/landing-pages"],
   ["Card design","/admin/marketing/surveys"],

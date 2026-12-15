@@ -592,6 +592,7 @@ const ROUTE_RULES: RouteRule[] = [
   { test: /^\/admin\/config\/shipping$/, gate: key("configuration.markets") },
   { test: /^\/admin\/config\/sparks$/, gate: key("configuration.sparks") },
   { test: /^\/admin\/sparks\/price-checks$/, gate: key("configuration.sparks", "read") },
+  { test: /^\/admin\/sparks\/cost-window\/prune$/, gate: key("configuration.sparks") },
   { test: /^\/admin\/config\/plans(\/|$)/, gate: key("configuration.memberships") },
 
   // Marketing → Growth.

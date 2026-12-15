@@ -38,6 +38,24 @@ import {
   newArrivalLines,
 } from "../books-frontend/src/core/billing/sparkArrivals";
 
+import {
+  appendCostSample,
+  createDefaultImageCostStats,
+  pruneCostSamples,
+  type ImageCostStats,
+} from "../books-frontend/src/core/config/imageCostStats";
+import {
+  completeGenerationEstimateProfile,
+  estimateProfileForAction,
+} from "../books-frontend/src/core/config/generationEstimateProfile";
+import { createDefaultGenerationTuningConfig, generationTuningFor } from "../books-frontend/src/core/config/generationTuning";
+import { applyStatistic, estimateUnitCost } from "../books-frontend/src/core/billing/priceEstimation";
+import { costGroupHealth, OUTLIER_FACTOR } from "../books-frontend/src/core/billing/priceBacktest";
+import { DEFAULT_ESTIMATION_RULE } from "../books-frontend/src/core/config/priceEstimation";
+import { createDefaultSparksConfig } from "../books-frontend/src/core/config/sparks";
+import { plannedRenderSize, withSizeKey } from "../books-frontend/src/core/billing/plannedRenderSize";
+import { keyCarriesPrintPrep, withPrintPrepKey } from "../books-frontend/src/core/billing/printPrepCharge";
+
 let passed = 0;
 function check(condition: unknown, message: string): void {
   assert.ok(condition, message);
@@ -305,6 +323,75 @@ function run(input: { units: FairPriceUnit[]; rule?: typeof RULE }) {
   check(arrivalAnnouncement({ amount: 1, label: "Welcome Sparks" }) === "1 Spark added: Welcome Sparks.", "the announcement reads as a sentence");
   const start = new Date(ledgerWindowStart(new Date(2026, 0, 15).getTime()));
   check(start.getFullYear() === 2025 && start.getMonth() === 11 && start.getDate() === 1, "the live wallet starts on the first day of last month, across a year");
+}
+
+// ---- The estimate: outliers capped, priced by planned size, window pruned -----
+{
+  const rule = { ...DEFAULT_ESTIMATION_RULE };
+  check(rule.statistic === "winsorizedMean" && rule.clipPercentile === 90, "new configs cap outliers at p90");
+  const typical = 0.08;
+  const oneDisaster = [...Array.from({ length: 49 }, () => typical), 0.8];
+  const mean = applyStatistic(oneDisaster, { ...rule, statistic: "mean" });
+  const capped = applyStatistic(oneDisaster, rule);
+  check(mean > typical * 1.15, "under the plain mean one runaway render lifts a 50-render window by 18%");
+  check(Math.abs(capped - typical) < 1e-12, "with outliers capped it lifts the price by nothing");
+  const retries = [...Array.from({ length: 40 }, () => 0.04), ...Array.from({ length: 10 }, () => 0.08)];
+  check(
+    Math.abs(applyStatistic(retries, rule) - applyStatistic(retries, { ...rule, statistic: "mean" })) < 1e-12,
+    "ordinary retries (a fifth of renders at twice the cost) stay in the price",
+  );
+  const small = [0.02, 0.04, 0.06, 0.04, 0.04];
+  check(applyStatistic(small, rule) <= applyStatistic(small, { ...rule, statistic: "mean" }), "capping never raises a price");
+
+  const tuning = generationTuningFor(createDefaultGenerationTuningConfig(), "pageIllustration");
+  const model = { provider: "openai" as const, id: "gpt-image-test" };
+  const quote = (outputSize?: string) =>
+    estimateProfileForAction({ action: "pageIllustration", tier: "premium", model, tuning, kind: "fresh", ...(outputSize ? { outputSize } : {}) });
+  const rendered = (size: string) => completeGenerationEstimateProfile(quote(), { outputSize: size, referenceCount: 2, billableImages: 1 });
+  const now = Date.UTC(2026, 11, 1);
+  const sparks = { ...createDefaultSparksConfig(), enabled: true };
+  let stats: ImageCostStats = createDefaultImageCostStats();
+  for (let i = 0; i < 10; i++) {
+    stats = appendCostSample(stats, "pageIllustration", "premium", 0.1, rendered("1536x1024"), { at: now - (20 - i) * 1000, project: `w${i}` });
+  }
+  for (let i = 0; i < 3; i++) {
+    stats = appendCostSample(stats, "pageIllustration", "premium", 0.04, rendered("1024x1024"), { at: now - (5 - i) * 1000, project: `s${i}` });
+  }
+  const price = (s: ImageCostStats, size?: string) =>
+    estimateUnitCost({ stats: s, sparks, action: "pageIllustration", tier: "premium", profile: quote(size), rateUsd: null, now });
+  const wide = price(stats, "1536x1024");
+  check(Math.abs(wide.usd - 0.1) < 1e-12 && wide.sizeMatched === true, "a size with enough renders is priced from its own renders");
+  const thin = price(stats, "1024x1024");
+  const pooled = price(stats);
+  check(thin.sizeMatched === undefined && Math.abs(thin.usd - pooled.usd) < 1e-12, "a thin size is priced like a quote without a size");
+  check(price(stats, "640x480").usd === pooled.usd, "a size never measured is priced from every size");
+  let more = stats;
+  for (let i = 0; i < 3; i++) {
+    more = appendCostSample(more, "pageIllustration", "premium", 0.04, rendered("1024x1024"), { at: now - (2 - i) * 100, project: `t${i}` });
+  }
+  const square = price(more, "1024x1024");
+  check(square.sizeMatched === true && Math.abs(square.usd - 0.04) < 1e-12, "once the size has enough renders, it pays its own cost");
+
+  const sized = withSizeKey("pageIllustration@r2", "1024x1536");
+  check(sized === "pageIllustration@r2~s1024x1536", "a sized quote key names its size");
+  check(withSizeKey("pageIllustration", undefined) === "pageIllustration", "an unplanned size leaves the key as it was");
+  check(keyCarriesPrintPrep(withPrintPrepKey(sized)), "the print-prep suffix still ends a sized key");
+  check(plannedRenderSize(null, "s1", "pageIllustration", model) === undefined, "no book, no planned size");
+  check(plannedRenderSize({} as never, "s1", "portrait", model) === undefined, "only pages and covers are planned");
+
+  let dirty = stats;
+  dirty = appendCostSample(dirty, "pageIllustration", "premium", 0.9, rendered("1536x1024"), { at: now - 500, project: "runaway" });
+  const group = costGroupHealth(dirty, sparks, now).find((g) => g.label.includes("2 refs"));
+  check(group !== undefined && group.outliers === 1, `a render above ${OUTLIER_FACTOR}× the median is flagged`);
+  check(group!.keys.length === 2, "a group names every raw key it stands for (both sizes)");
+  const before = JSON.stringify(dirty);
+  const outliers = pruneCostSamples(dirty, { keys: group!.keys, aboveUsd: group!.medianUsd * OUTLIER_FACTOR });
+  check(outliers.removed === 1 && JSON.stringify(dirty) === before, "dropping outliers removes only the runaway, and is pure");
+  const older = pruneCostSamples(dirty, { keys: group!.keys, before: now - 10_000 });
+  check(older.removed === 10, "dropping by date removes only renders measured before it");
+  const cleared = pruneCostSamples(dirty, { keys: group!.keys });
+  check(cleared.removed === 14 && Object.keys(cleared.stats.stats).length === 0, "clearing a group removes its keys");
+  check(pruneCostSamples(dirty, { keys: ["nope"] }).stats === dirty, "an unknown key changes nothing");
 }
 
 console.log(`\n${passed} checks passed.`);

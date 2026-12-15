@@ -54,7 +54,17 @@ export interface CostGroupHealth {
   enough: boolean;
   /** Newest sample time. */
   latestAt: number;
+  /** Raw cost-window keys this row stands for (what a prune targets). */
+  keys: string[];
+  /** Median and highest cost of the usable samples, USD. */
+  medianUsd: number;
+  maxUsd: number;
+  /** Usable samples above {@link OUTLIER_FACTOR} × the median. */
+  outliers: number;
 }
+
+/** A sample this many times the group's median is flagged as an outlier. */
+export const OUTLIER_FACTOR = 3;
 
 /** A sample with the reference group it was drawn in. */
 interface GroupedSample extends CostSample {
@@ -66,6 +76,7 @@ interface Setup {
   tier: string;
   label: string;
   samples: GroupedSample[];
+  keys: string[];
 }
 
 /**
@@ -94,7 +105,9 @@ function setups(stats: ImageCostStats, basis: CostBasis, byGroup = false): Setup
           ...(byGroup ? [referenceGroupLabel(group)] : []),
         ].join(" · "),
         samples: [],
+        keys: [],
       } satisfies Setup);
+    setup.keys.push(key);
     setup.samples.push(
       ...entry.samples.filter((sample) => sampleMatchesBasis(sample, basis)).map((sample) => ({ ...sample, group })),
     );
@@ -204,15 +217,21 @@ export function costGroupHealth(stats: ImageCostStats, sparks: SparksConfig, now
   return setups(stats, sparks.estimation.costBasis, true)
     .map((setup) => {
       const rule = estimationRuleFor(sparks.estimation, setup.action);
-      const usable = selectSamples(setup.samples, rule, now).length;
+      const usable = selectSamples(setup.samples, rule, now);
+      const sorted = usable.map((s) => s.usd).sort((a, b) => a - b);
+      const medianUsd = sorted.length ? applyStatistic(sorted, { ...rule, statistic: "median" }) : 0;
       return {
         action: setup.action,
         tier: setup.tier,
         label: setup.label,
         stored: setup.samples.length,
-        usable,
-        enough: usable >= rule.minSamples,
+        usable: usable.length,
+        enough: usable.length >= rule.minSamples,
         latestAt: setup.samples[setup.samples.length - 1]?.at ?? 0,
+        keys: setup.keys,
+        medianUsd,
+        maxUsd: sorted[sorted.length - 1] ?? 0,
+        outliers: medianUsd > 0 ? sorted.filter((v) => v > medianUsd * OUTLIER_FACTOR).length : 0,
       };
     })
     .sort((a, b) => a.action.localeCompare(b.action) || b.latestAt - a.latestAt);
