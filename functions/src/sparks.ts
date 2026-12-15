@@ -54,7 +54,7 @@ import {
   PUBLIC_IMAGE_ESTIMATE_USAGE,
 } from "../../books-frontend/src/core/config/modelCosts";
 import type { CostSampleKind } from "../../books-frontend/src/core/config/imageCostStats";
-import { derivedUnitPrice } from "../../books-frontend/src/core/billing/priceEstimation";
+import { derivedUnitPrice, type UnitEstimate } from "../../books-frontend/src/core/billing/priceEstimation";
 import {
   countBucket,
   estimateProfileForAction,
@@ -615,6 +615,12 @@ export interface SettleResult {
   /** USD of billable provider cost the price was derived from. */
   costUsd: number;
   breakdown: SpendBreakdown | null;
+  /**
+   * The plan × campaign price multiplier this charge was made under (1 =
+   * list price). Kept on the run so the fair-price check can hold a
+   * discounted charge to a discounted fair price.
+   */
+  multiplier: number;
 }
 
 /**
@@ -633,7 +639,7 @@ export async function settleActionCost(
 ): Promise<SettleResult> {
   try {
     const config = await getSparksConfig();
-    if (!config.enabled) return { sparks: 0, costUsd: 0, breakdown: null };
+    if (!config.enabled) return { sparks: 0, costUsd: 0, breakdown: null, multiplier: 1 };
     // Only what the user asked for reaches the wallet — repair passes are ours.
     // Split here rather than at the call sites so a direct caller can't skip it.
     const { billable } = splitBillable(events);
@@ -653,7 +659,7 @@ export async function settleActionCost(
         : priceForAction(config, action, costUsd, multiplier);
     if (price <= 0) {
       await reportUnpricedIfNeeded(uid, action, config, billable, costUsd, opts);
-      return { sparks: 0, costUsd, breakdown: null };
+      return { sparks: 0, costUsd, breakdown: null, multiplier };
     }
     const breakdown = await deductSparks(uid, price, action, {
       projectId: opts.projectId,
@@ -681,7 +687,7 @@ export async function settleActionCost(
           ...(opts.runId ? { runId: opts.runId } : {}),
         },
       });
-      return { sparks: 0, costUsd, breakdown: null };
+      return { sparks: 0, costUsd, breakdown: null, multiplier };
     }
     await recordFinanceEvent({
       category: "sparks",
@@ -700,7 +706,7 @@ export async function settleActionCost(
         ...(opts.runId ? { runId: opts.runId } : {}),
       },
     });
-    return { sparks: price, costUsd, breakdown };
+    return { sparks: price, costUsd, breakdown, multiplier };
   } catch (err) {
     // Never break generation — but a user who wasn't charged is a revenue leak,
     // so make it loud: error log + a waste marker the dashboard surfaces.
@@ -722,7 +728,7 @@ export async function settleActionCost(
         ...(opts.runId ? { runId: opts.runId } : {}),
       },
     });
-    return { sparks: 0, costUsd: 0, breakdown: null };
+    return { sparks: 0, costUsd: 0, breakdown: null, multiplier: 1 };
   }
 }
 
@@ -1018,10 +1024,43 @@ export async function estimateForUser(
   kind: CostSampleKind = "fresh",
   /** Reference images this render plans to send (`referencePlan`); absent prices from every count. */
   referenceCount?: number,
-  opts: { printPrep?: boolean } = {},
+  opts: EstimateOptions = {},
 ): Promise<number> {
+  return (await estimateDetailForUser(uid, action, tier, kind, referenceCount, opts)).sparks;
+}
+
+export interface EstimateOptions {
+  printPrep?: boolean;
+  /**
+   * The canvas this render will ask for, when the caller can plan it (a page's
+   * size follows its layout). Priced from renders of that size first, falling
+   * back to every size when too few were measured.
+   */
+  outputSize?: string;
+}
+
+/** A unit price and where it came from (absent for free/fixed actions). */
+export interface EstimateDetail {
+  sparks: number;
+  /** Render cost only: the print-prep share is priced on top and not included. */
+  estimate: (UnitEstimate & { outputSize?: string; multiplier: number }) | null;
+}
+
+/**
+ * {@link estimateForUser} with the estimate behind the number: its USD, the
+ * level of the fallback chain it came from and how many renders it stands on.
+ * Stored on quotes so a price can always be traced back to its data.
+ */
+export async function estimateDetailForUser(
+  uid: string,
+  action: string,
+  tier: ImageTier,
+  kind: CostSampleKind = "fresh",
+  referenceCount?: number,
+  opts: EstimateOptions = {},
+): Promise<EstimateDetail> {
   const config = await getSparksConfig();
-  if (!config.enabled) return 0;
+  if (!config.enabled) return { sparks: 0, estimate: null };
   const prepUsd = opts.printPrep && isPrintPrepAction(action) ? printPrepSurchargeUsd(config) : 0;
   // The campaign override is folded in here as well as at settlement, from the
   // same helper. If it only reached one of the two, the studio would quote a
@@ -1049,17 +1088,21 @@ export async function estimateForUser(
           : undefined,
       tuning,
       kind,
+      ...(opts.outputSize ? { outputSize: opts.outputSize } : {}),
       referenceCount:
         referenceCount === undefined
           ? undefined
           : Math.min(referenceCount, (await referenceLimitsForAction(action, tier)).maxReferenceImages),
     });
     const rateUsd = await nominalRateCostUsd(models.imageModel);
-    return derivedUnitPrice({ stats, sparks: config, action, tier, profile, rateUsd, extraUsd: prepUsd }, multiplier)
-      .sparks;
+    const priced = derivedUnitPrice({ stats, sparks: config, action, tier, profile, rateUsd, extraUsd: prepUsd }, multiplier);
+    return {
+      sparks: priced.sparks,
+      estimate: { ...priced.estimate, multiplier, ...(opts.outputSize ? { outputSize: opts.outputSize } : {}) },
+    };
   }
   const flat = estimateForAction(config, action, multiplier);
-  return flat > 0 && prepUsd > 0 ? flat + printPrepFixedSparks(config, multiplier) : flat;
+  return { sparks: flat > 0 && prepUsd > 0 ? flat + printPrepFixedSparks(config, multiplier) : flat, estimate: null };
 }
 
 // ---- Print-prep slot ledger ---------------------------------------------------------
@@ -1107,8 +1150,10 @@ export async function printPrepShare(
   kind: CostSampleKind,
   referenceCount: number | undefined,
   withPrep: number,
+  /** The canvas the price was planned for (see {@link EstimateOptions.outputSize}). */
+  outputSize?: string,
 ): Promise<number> {
-  const without = await estimateForUser(uid, action, tier, kind, referenceCount);
+  const without = await estimateForUser(uid, action, tier, kind, referenceCount, outputSize ? { outputSize } : {});
   return Math.max(0, withPrep - without);
 }
 

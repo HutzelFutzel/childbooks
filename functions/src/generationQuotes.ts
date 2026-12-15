@@ -10,7 +10,7 @@ import express, { type Express, type Response } from "express";
 import { getFirestore } from "firebase-admin/firestore";
 import type { AuthedRequest } from "./auth";
 import { ensureAdmin } from "./storage";
-import { estimateForUser, getBalance, printPrepDue, printPrepShare, referenceGroupFor } from "./sparks";
+import { estimateDetailForUser, getBalance, printPrepDue, printPrepShare, referenceGroupFor } from "./sparks";
 import { readStoredProject } from "./projectStore";
 import { isPrintPrepAction, withPrintPrepKey } from "../../books-frontend/src/core/billing/printPrepCharge";
 import { resolveImageModels } from "./modelResolve";
@@ -25,6 +25,7 @@ import {
   type GenerationQuote,
   type GenerationQuotePurpose,
   type GenerationQuoteUnit,
+  type QuoteKeyEstimate,
 } from "../../books-frontend/src/core/billing/generationQuote";
 
 const UNIT_RE = /^[a-zA-Z0-9_:.-]{1,160}$/;
@@ -99,20 +100,34 @@ export function registerGenerationQuoteRoutes(app: Express): void {
           Promise.all(
             keys.map(async (key) => {
               const unit = units.find((u) => unitKeys[u.id] === key)!;
-              const [sparks, models] = await Promise.all([
-                estimateForUser(uid, unit.action, tier, unit.kind, unit.refs, { printPrep: unit.prep }),
+              const [detail, models] = await Promise.all([
+                estimateDetailForUser(uid, unit.action, tier, unit.kind, unit.refs, { printPrep: unit.prep }),
                 resolveImageModels(unit.action, tier),
               ]);
+              const sparks = detail.sparks;
               const prep = unit.prep
                 ? await printPrepShare(uid, unit.action, tier, unit.kind, unit.refs, sparks)
                 : 0;
-              return { key, action: unit.action, sparks, prep, model: models.imageModel };
+              return { key, action: unit.action, sparks, prep, model: models.imageModel, estimate: detail.estimate };
             }),
           ),
         ]);
         const byKey = Object.fromEntries(priced.map((p) => [p.key, p.sparks]));
         const prepByKey = Object.fromEntries(priced.filter((p) => p.prep > 0).map((p) => [p.key, p.prep]));
         const maximumSparks = units.reduce((sum, u) => sum + (byKey[unitKeys[u.id]!] ?? 0), 0);
+        const estimates: Record<string, QuoteKeyEstimate> = {};
+        for (const p of priced) {
+          if (!p.estimate) continue;
+          const { usd, level, samples, exactSamples, outputSize, multiplier } = p.estimate;
+          estimates[p.key] = {
+            usd: Math.round(usd * 1e6) / 1e6,
+            level,
+            samples,
+            exactSamples,
+            ...(outputSize ? { outputSize } : {}),
+            ...(multiplier !== 1 ? { multiplier } : {}),
+          };
+        }
         const configRevision = createHash("sha256")
           .update(
             JSON.stringify(
@@ -144,7 +159,12 @@ export function registerGenerationQuoteRoutes(app: Express): void {
           expiresAt: issuedAt + GENERATION_QUOTE_TTL_MS,
         };
         ensureAdmin();
-        await quoteRef(uid, quote.id).set({ ...quote, consumed: {} });
+        // The estimate trail is kept for the debug export; the response carries prices only.
+        await quoteRef(uid, quote.id).set({
+          ...quote,
+          consumed: {},
+          ...(Object.keys(estimates).length > 0 ? { estimates } : {}),
+        });
         res.json(quote);
       } catch (err) {
         res.status(500).json({

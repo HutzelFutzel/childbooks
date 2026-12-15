@@ -131,6 +131,11 @@ export interface ActionRunDoc {
     byLotSource: Record<string, number>;
     /** The print-prep surcharge inside `charged` (0 when the slot was already paid for). */
     printPrep?: number;
+    /**
+     * Plan × campaign price multiplier the charge was made under (1 = list
+     * price). Absent on runs recorded before it was kept; read as 1.
+     */
+    multiplier?: number;
   };
   /** Spark value charged minus what the calls cost us. */
   marginUsd: number;
@@ -372,6 +377,7 @@ export async function meterAndSettle(args: MeterAndSettleArgs): Promise<MeterAnd
         paidUsd: breakdown?.paidUsd ?? 0,
         byLotSource: breakdown?.freeBySource ?? {},
         ...(args.printPrep ? { printPrep: settled.sparks > 0 ? printPrepSparks : 0 } : {}),
+        ...(settled.multiplier !== 1 ? { multiplier: settled.multiplier } : {}),
       },
       marginUsd: Math.round((chargedValueUsd - totals.totalUsd) * 10000) / 10000,
       durationMs,

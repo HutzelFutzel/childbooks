@@ -44,6 +44,13 @@ export interface GenerationQuote {
    * carry it. Settlement drops it when the slot turns out to be paid already.
    */
   prepByKey?: Record<string, number>;
+  /**
+   * Server-written record of where each `byKey` price came from (the provider
+   * cost assumed and which rung of the estimate chain gave it). Absent for flat
+   * prices. Kept on the stored quote for the debug export and the admin; the
+   * quote route's response leaves it out.
+   */
+  estimates?: Record<string, QuoteKeyEstimate>;
   maximumSparks: number;
   balanceBefore: number;
   balanceAfter: number;
@@ -56,6 +63,22 @@ export interface GenerationQuote {
   frozenUntil?: number;
   /** Server-written: which job consumed each unit. */
   consumed?: Record<string, string>;
+}
+
+/** Where one quoted price came from. */
+export interface QuoteKeyEstimate {
+  /** Provider cost of one unit the price assumed, USD (before markup). */
+  usd: number;
+  /** Rung of the estimate chain: exact, nearest, pooled, model, scaled, rate, fallback. */
+  level: string;
+  /** Samples behind that rung (0 for rate/fallback). */
+  samples: number;
+  /** Samples in the exact group. */
+  exactSamples: number;
+  /** Planned output size the unit was priced at, when known. */
+  outputSize?: string;
+  /** Plan × campaign multiplier applied on top (absent = 1). */
+  multiplier?: number;
 }
 
 /** How long a confirmed estimate stays valid, including a trip to buy Sparks or sign up. */
