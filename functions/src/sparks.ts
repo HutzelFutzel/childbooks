@@ -288,8 +288,10 @@ export async function grantSparks(args: GrantArgs): Promise<boolean> {
   const ledgerRef = userRef.collection("sparksLedger").doc(ledgerId);
 
   let granted = false;
+  let forfeited = 0;
   await db().runTransaction(async (tx) => {
     granted = false;
+    forfeited = 0;
     if (args.ref) {
       const existing = await tx.get(ledgerRef);
       if (existing.exists) return; // already granted for this ref
@@ -300,8 +302,21 @@ export async function grantSparks(args: GrantArgs): Promise<boolean> {
     let base = current;
     if (typeof args.rolloverCap === "number" && current > Math.max(0, args.rolloverCap)) {
       base = Math.max(0, args.rolloverCap);
+      forfeited = current - base;
       // Keep lots in sync with the forfeited balance (oldest sparks expire first).
-      consumeLots(tx, args.uid, lots, current - base);
+      consumeLots(tx, args.uid, lots, forfeited);
+      // Its own wallet line, before the grant: Sparks must never leave a
+      // balance without the reader being able to see where they went.
+      tx.set(userRef.collection("sparksLedger").doc(`${ledgerId}_carryover`), {
+        type: "expiry",
+        amount: -forfeited,
+        balanceAfter: base,
+        reason: "carry-over limit",
+        source: args.source,
+        rolloverCap: base,
+        ...(args.ref ? { ref: args.ref } : {}),
+        at: Date.now() - 1,
+      });
     }
     const balanceAfter = base + args.amount;
     const expiresAt =
@@ -327,6 +342,17 @@ export async function grantSparks(args: GrantArgs): Promise<boolean> {
     granted = true;
   });
 
+  if (granted && forfeited > 0) {
+    await recordFinanceEvent({
+      category: "sparks",
+      kind: "sparkSpend",
+      amountUsd: 0,
+      uid: args.uid,
+      sparks: -forfeited,
+      ref: `${ledgerId}_carryover`,
+      meta: { source: "expiry", reason: "carry-over limit" },
+    });
+  }
   if (granted) {
     await recordFinanceEvent({
       category: "sparks",
@@ -580,6 +606,8 @@ async function reportUnpricedIfNeeded(
 export interface SettleOptions {
   /** The project the action belongs to (stamped on ledger + finance events). */
   projectId?: string;
+  /** The generation job the action ran in (stamped on the ledger line). */
+  jobId?: string;
   /** The action run this settlement belongs to (see `actionRun.ts`). */
   runId?: string;
   /**
@@ -664,6 +692,7 @@ export async function settleActionCost(
     }
     const breakdown = await deductSparks(uid, price, action, {
       projectId: opts.projectId,
+      jobId: opts.jobId,
       runId: opts.runId,
       tier: opts.tier,
       model: primaryModel(billable),
@@ -1037,6 +1066,8 @@ function primaryModel(events: UsageEvent[]): string | undefined {
 /** Extra provenance stamped on a spend entry so refunds can be scoped by it. */
 interface SpendContext {
   projectId?: string;
+  /** The generation job the spend was for, so the wallet can group a book's renders. */
+  jobId?: string;
   runId?: string;
   tier?: ImageTier;
   model?: string;
@@ -1085,6 +1116,7 @@ async function deductSparks(
       balanceAfter,
       reason,
       ...(ctx.projectId ? { projectId: ctx.projectId } : {}),
+      ...(ctx.jobId ? { jobId: ctx.jobId } : {}),
       ...(ctx.runId ? { runId: ctx.runId } : {}),
       // See `SettleOptions.tier` — a campaign can refund by tier or model, and
       // only what the ledger stored is refundable.

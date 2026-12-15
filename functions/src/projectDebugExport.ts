@@ -27,6 +27,7 @@ import { getFirestore, FieldPath } from "firebase-admin/firestore";
 import { hasPermission } from "../../books-frontend/src/core/config/permissions";
 import { blobObjectName, BLOB_VARIANTS } from "../../books-frontend/src/core/storage/blobVariants";
 import { normalizeGuideSession } from "../../books-frontend/src/core/guide/session";
+import { ledgerBalanceGap } from "../../books-frontend/src/core/config/sparks";
 import {
   applyFieldTreatment,
   compactVersionTrees,
@@ -474,18 +475,37 @@ const COLLECTORS: Record<DebugSectionId, Collector> = {
   },
 
   async money(ctx) {
-    const [finance, ledger] = await Promise.all([
+    const [finance, ledger, wallet, profile] = await Promise.all([
       where("financeEvents", "uid", ctx.uid, 3000),
       where(`users/${ctx.uid}/sparksLedger`, "projectId", ctx.projectId),
+      // The whole wallet, to check every balance change left a line.
+      db().collection(`users/${ctx.uid}/sparksLedger`).select("amount").limit(WALLET_SCAN).get(),
+      db().doc(`users/${ctx.uid}`).get(),
     ]);
     const events = finance.rows.filter((e) => e.projectId === ctx.projectId);
     if (!events.length && !ledger.rows.length) return { status: "empty" };
     const net = ledger.rows.reduce((sum, l) => sum + (typeof l.amount === "number" ? l.amount : 0), 0);
+    const spent = -ledger.rows.filter((l) => l.type === "spend").reduce((sum, l) => sum + (Number(l.amount) || 0), 0);
+    const returned = ledger.rows.filter((l) => l.type === "refund").reduce((sum, l) => sum + (Number(l.amount) || 0), 0);
+    const balance = Number(profile.get("sparkBalance")) || 0;
+    const gap = ledgerBalanceGap(
+      wallet.docs.map((d) => ({ amount: Number(d.get("amount")) || 0, balanceAfter: 0, at: 0 })),
+      balance,
+    );
     return {
       status: "ok",
-      notes: capNote(finance.rows.length, 3000, "finance events for this user"),
-      summary: [`- Finance events: ${events.length}`, `- Sparks ledger entries: ${ledger.rows.length} (net ${net})`],
-      data: clean({ financeEvents: events, sparksLedger: ledger.rows }),
+      notes: [
+        ...capNote(finance.rows.length, 3000, "finance events for this user"),
+        ...capNote(wallet.size, WALLET_SCAN, "wallet lines (the balance check is incomplete)"),
+      ],
+      summary: [
+        `- Finance events: ${events.length}`,
+        `- Sparks ledger entries: ${ledger.rows.length} (net ${net}: spent ${spent}, returned ${returned})`,
+        gap === 0
+          ? `- Wallet check: balance ${balance} = the sum of all ${wallet.size} wallet lines`
+          : `- **Wallet check: balance ${balance}, wallet lines sum to ${balance - gap} (gap ${gap})** — a balance change without a wallet line`,
+      ],
+      data: clean({ financeEvents: events, sparksLedger: ledger.rows, walletCheck: { balance, lines: wallet.size, gap } }),
     };
   },
 
@@ -499,6 +519,9 @@ const COLLECTORS: Record<DebugSectionId, Collector> = {
     };
   },
 };
+
+/** Wallet lines read for the balance check. */
+const WALLET_SCAN = 20_000;
 
 /** queryLogs's own scan cap is 3000; ask for all it found, then filter by book here. */
 const MAX_LOG_LIMIT_SCAN = 1000;

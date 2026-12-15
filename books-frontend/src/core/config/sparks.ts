@@ -451,22 +451,94 @@ export interface SparksLedgerEntry {
   /** Optional external linkage for idempotency (invoiceId / paymentId / jobId). */
   ref?: string;
   at: number;
+  /** Where the Sparks came from or went to (the lot source: pack, starter, refund…). */
+  source?: string;
+  /** The book a spend or refund was for. */
+  projectId?: string;
+  /** The generation job a spend or refund was for. */
+  jobId?: string;
+  /** The book's title when the line was written (refunds carry it). */
+  title?: string;
 }
+
+const LEDGER_TYPES: readonly LedgerEntryType[] = ["grant", "spend", "refund", "purchase", "adjust", "expiry"];
 
 /** Coerce a stored ledger doc into a typed entry (tolerant of partial data). */
 export function normalizeLedgerEntry(id: string, raw: unknown): SparksLedgerEntry {
   const d = (raw ?? {}) as Record<string, unknown>;
-  const types: LedgerEntryType[] = ["grant", "spend", "refund", "purchase", "adjust", "expiry"];
-  const type = (typeof d.type === "string" && (types as string[]).includes(d.type) ? d.type : "adjust") as LedgerEntryType;
+  const type = (typeof d.type === "string" && (LEDGER_TYPES as readonly string[]).includes(d.type) ? d.type : "adjust") as LedgerEntryType;
+  const str = (v: unknown) => (typeof v === "string" && v ? v : undefined);
   return {
     id,
     type,
     amount: typeof d.amount === "number" ? d.amount : 0,
     balanceAfter: typeof d.balanceAfter === "number" ? d.balanceAfter : 0,
     reason: typeof d.reason === "string" ? d.reason : "",
-    ref: typeof d.ref === "string" ? d.ref : undefined,
+    ref: str(d.ref),
     at: typeof d.at === "number" ? d.at : 0,
+    ...(str(d.source) ? { source: str(d.source) } : {}),
+    ...(str(d.projectId) ? { projectId: str(d.projectId) } : {}),
+    ...(str(d.jobId) ? { jobId: str(d.jobId) } : {}),
+    ...(str(d.title) ? { title: str(d.title) } : {}),
   };
+}
+
+/**
+ * What one wallet line says, for every type and reason the backend writes.
+ * `title` names the book when the line knows it.
+ */
+export function ledgerLabel(entry: Pick<SparksLedgerEntry, "type" | "reason" | "title">): string {
+  const { type, reason } = entry;
+  const r = reason.toLowerCase();
+  switch (type) {
+    case "grant":
+      if (r.startsWith("subscription-bonus")) return "Membership bonus Sparks";
+      if (r.startsWith("subscription")) return "Membership Sparks";
+      if (r === "starter") return "Welcome Sparks";
+      if (r === "signup bonus") return "Signup bonus";
+      if (r === "verify bonus") return "Verification bonus";
+      if (r.startsWith("referral")) return "Referral reward";
+      if (r.startsWith("campaign")) return "Promotion Sparks";
+      return "Sparks granted";
+    case "purchase":
+      return r === "gift" ? "Gift redeemed" : "Top-up purchase";
+    case "refund":
+      if (r === "overcharge") {
+        return entry.title
+          ? `Returned: “${entry.title}” cost less than estimated`
+          : "Returned: cost less than estimated";
+      }
+      if (r.startsWith("campaign")) return "Promotion refund";
+      return "Refund";
+    case "spend":
+      return spendLabel(r);
+    case "expiry":
+      if (r === "carry-over limit") return "Unused membership Sparks over the carry-over limit";
+      if (r.includes("promotional")) return "Promotional Sparks expired";
+      return "Sparks expired";
+    case "adjust":
+    default:
+      if (r.includes("clawback")) return "Reward reversed";
+      return reason ? `Adjustment: ${reason}` : "Adjustment";
+  }
+}
+
+function spendLabel(r: string): string {
+  if (r.includes("anchor") || r.includes("portrait")) return "Character art";
+  if (r.includes("cover")) return "Cover art";
+  if (r.includes("page") || r.includes("illustration")) return "Page art";
+  if (r.includes("style")) return "Style art";
+  return "Generation";
+}
+
+/**
+ * How far the cached balance sits from what the ledger adds up to (0 = in
+ * step). Only meaningful over the WHOLE ledger; the admin user view uses it to
+ * flag a balance that moved without a wallet line.
+ */
+export function ledgerBalanceGap(entries: readonly Pick<SparksLedgerEntry, "amount" | "balanceAfter" | "at">[], balance: number): number {
+  const sum = entries.reduce((total, e) => total + (Number.isFinite(e.amount) ? e.amount : 0), 0);
+  return Math.round((balance - sum) * 100) / 100;
 }
 
 // ---- Validation (used by the backend before persisting) --------------------

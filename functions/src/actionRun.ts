@@ -320,6 +320,7 @@ export async function meterAndSettle(args: MeterAndSettleArgs): Promise<MeterAnd
 
     const settled = await settleActionCost(args.uid, args.action, args.events, {
       projectId: args.projectId,
+      jobId: args.jobId,
       runId,
       // Denormalized onto the ledger entry so a campaign can refund "everything
       // you spent on fast renders" with a query rather than a join through here.

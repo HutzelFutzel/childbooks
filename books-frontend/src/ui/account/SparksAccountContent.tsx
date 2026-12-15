@@ -47,6 +47,7 @@ export function SparksAccountContent() {
   const balance = useSparksStore((s) => s.balance);
   const loading = useSparksStore((s) => s.loading);
   const ledger = useSparksStore((s) => s.ledger);
+  const older = useSparksStore((s) => s.older);
   const accessLevel = useAuthStore((s) => s.accessLevel);
   const pageEstimate = usePageSparkEstimate();
 
@@ -73,7 +74,7 @@ export function SparksAccountContent() {
 
       <TopUp pageEstimate={pageEstimate} />
 
-      <Activity ledger={ledger} />
+      <Activity ledger={ledger} older={older} />
     </div>
   );
 }
@@ -485,7 +486,7 @@ function describe(line: ActivityLine): string {
       return n === 1 ? "Drew a character" : `Drew ${n} characters`;
     case "Generation":
       return n === 1 ? "Made a picture" : `Made ${n} pictures`;
-    case "Subscription Sparks":
+    case "Membership Sparks":
       return "Monthly membership Sparks";
     case "Welcome Sparks":
       return "Welcome gift";
@@ -532,7 +533,7 @@ function groupByDay(entries: SparksLedgerEntry[]): ActivityDay[] {
       day = { day: key, label: e.at > 0 ? dayLabel(e.at) : "Earlier", lines: [], net: 0 };
       days.push(day);
     }
-    const kind = labelFor(e.type, e.reason);
+    const kind = labelFor(e.type, e.reason, e.title);
     const sign = Math.sign(e.amount) || 1;
     const line = day.lines.find((l) => l.kind === kind && (Math.sign(l.total) || 1) === sign);
     if (line) {
@@ -548,10 +549,13 @@ function groupByDay(entries: SparksLedgerEntry[]): ActivityDay[] {
 
 const DAYS_SHOWN = 4;
 
-function Activity({ ledger }: { ledger: SparksLedgerEntry[] }) {
+function Activity({ ledger, older }: { ledger: SparksLedgerEntry[]; older: SparksLedgerEntry[] }) {
   const [more, setMore] = useState(false);
   const listRef = useRef<HTMLOListElement>(null);
-  const days = groupByDay(ledger.slice(0, 200));
+  const olderDone = useSparksStore((s) => s.olderDone);
+  const loadingOlder = useSparksStore((s) => s.loadingOlder);
+  const loadOlder = useSparksStore((s) => s.loadOlder);
+  const days = groupByDay([...ledger, ...older]);
   const shown = more ? days : days.slice(0, DAYS_SHOWN);
 
   // This month, at a glance.
@@ -629,6 +633,21 @@ function Activity({ ledger }: { ledger: SparksLedgerEntry[] }) {
             >
               {more ? "Show less" : `Show ${days.length - DAYS_SHOWN} earlier day${days.length - DAYS_SHOWN === 1 ? "" : "s"}`}
             </button>
+          )}
+          {(more || days.length <= DAYS_SHOWN) && !olderDone && (
+            <div className="mt-3">
+              <Button
+                variant="ghost"
+                size="sm"
+                loading={loadingOlder}
+                onClick={() => {
+                  setMore(true);
+                  void loadOlder();
+                }}
+              >
+                Show older history
+              </Button>
+            </div>
           )}
         </>
       )}

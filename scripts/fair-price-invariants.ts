@@ -20,7 +20,23 @@ import {
   type FairPriceUnit,
   type PriceCheckRow,
 } from "../books-frontend/src/core/billing/fairPrice";
-import { normalizeSparksConfig, OVERCHARGE_REFUND, overchargeRefundOf } from "../books-frontend/src/core/config/sparks";
+import {
+  ledgerBalanceGap,
+  ledgerLabel,
+  normalizeLedgerEntry,
+  normalizeSparksConfig,
+  OVERCHARGE_REFUND,
+  overchargeRefundOf,
+  type SparksLedgerEntry,
+} from "../books-frontend/src/core/config/sparks";
+import {
+  ARRIVAL_REPLAY_MS,
+  arrivalAnnouncement,
+  combineArrivals,
+  ledgerWindowStart,
+  mergeArrival,
+  newArrivalLines,
+} from "../books-frontend/src/core/billing/sparkArrivals";
 
 let passed = 0;
 function check(condition: unknown, message: string): void {
@@ -201,6 +217,94 @@ function run(input: { units: FairPriceUnit[]; rule?: typeof RULE }) {
   check(s.byAction[0]?.action === "pageIllustration" && s.byAction[0].checks === 3, "the summary is broken down by action");
   check(medianOf([3, 1, 2]) === 2 && medianOf([1, 2, 3, 4]) === 2.5 && medianOf([]) === 0, "median");
   check(quantileOf([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 0.9) === 9 && quantileOf([], 0.9) === 0, "nearest-rank quantile");
+}
+
+// ---- Every wallet line says what it was -----------------------------------------------
+{
+  // Every (type, reason) the backend writes today: sparks.ts, stripe.ts, gifts.ts,
+  // referrals/, campaigns/, the fair-price refund and the carry-over forfeit.
+  const written: [SparksLedgerEntry["type"], string][] = [
+    ["grant", "starter"],
+    ["grant", "signup bonus"],
+    ["grant", "verify bonus"],
+    ["grant", "subscription:plus"],
+    ["grant", "subscription-bonus:plus"],
+    ["grant", "referral:first-book"],
+    ["grant", "campaign:spring:r1"],
+    ["purchase", "pack:medium"],
+    ["purchase", "gift"],
+    ["refund", "overcharge"],
+    ["refund", "campaign:spring:r1"],
+    ["spend", "pageIllustration"],
+    ["spend", "coverIllustration"],
+    ["spend", "anchorImage"],
+    ["spend", "portrait"],
+    ["expiry", "promotional Sparks expired"],
+    ["expiry", "carry-over limit"],
+    ["adjust", "referral-clawback:first-book"],
+    ["adjust", "campaign clawback: spring"],
+    ["adjust", "Goodwill for a broken page"],
+  ];
+  for (const [type, reason] of written) {
+    const label = ledgerLabel({ type, reason });
+    check(label.length > 0 && label !== "Adjustment" && label !== reason, `a ${type} line for "${reason}" has its own words (${label})`);
+  }
+  check(
+    ledgerLabel({ type: "refund", reason: "overcharge", title: "Hush at the Fence" }).includes("Hush at the Fence"),
+    "a fair-price refund names its book",
+  );
+  const entry = normalizeLedgerEntry("x", { type: "refund", amount: 327, balanceAfter: 400, reason: "overcharge", projectId: "p1", jobId: "j1", title: "T", source: "refund", at: 5 });
+  check(entry.projectId === "p1" && entry.jobId === "j1" && entry.title === "T" && entry.source === "refund", "a wallet line keeps its book, job and source");
+  check(normalizeLedgerEntry("y", { type: "nonsense" }).type === "adjust", "an unknown line type reads as an adjustment");
+}
+
+// ---- The balance and the wallet agree -------------------------------------------------
+{
+  const lines = [
+    { amount: 40, balanceAfter: 40, at: 1 },
+    { amount: -22, balanceAfter: 18, at: 2 },
+    { amount: 327, balanceAfter: 345, at: 3 },
+  ];
+  check(ledgerBalanceGap(lines, 345) === 0, "a balance that every line explains has no gap");
+  check(ledgerBalanceGap(lines, 360) === 15, "a balance change without a line shows as a gap");
+  check(ledgerBalanceGap([], 0) === 0, "an empty wallet has no gap");
+}
+
+// ---- Sparks arriving ----------------------------------------------------------------------
+{
+  const now = 1_000_000_000_000;
+  const line = (id: string, amount: number, at: number, extra: Partial<SparksLedgerEntry> = {}): SparksLedgerEntry => ({
+    id,
+    type: amount > 0 ? "grant" : "spend",
+    amount,
+    balanceAfter: 0,
+    reason: amount > 0 ? "starter" : "pageIllustration",
+    at,
+    ...extra,
+  });
+  const entries = [
+    line("old", 40, now - 10_000),
+    line("spend", -22, now - 500),
+    line("new1", 100, now - 400, { type: "purchase", reason: "pack:small", balanceAfter: 118 }),
+    line("new2", 327, now - 300, { type: "refund", reason: "overcharge", balanceAfter: 445 }),
+    line("ancient", 50, now - ARRIVAL_REPLAY_MS - 1),
+  ];
+  const fresh = newArrivalLines(entries, now - 1_000, now, new Set());
+  check(fresh.map((e) => e.id).join() === "new1,new2", "only positive lines newer than the last seen one arrive, oldest first");
+  check(newArrivalLines(entries, 0, now, new Set()).every((e) => e.id !== "ancient"), "a line older than the replay window is not announced");
+  check(newArrivalLines(entries, now - 1_000, now, new Set(["new1"])).length === 1, "a line already announced is not announced again");
+  check(newArrivalLines(entries, now - 1_000, now, new Set()).every((e) => e.amount > 0), "a spend never plays as an arrival");
+  const merged = mergeArrival(fresh)!;
+  check(merged.amount === 427 && merged.ids.length === 2 && merged.id === "new2", "lines arriving together play as one");
+  check(merged.balanceBefore === 18, "the count starts from the balance before the first line");
+  check(merged.label === "Sparks added", "a mixed arrival says Sparks added");
+  check(mergeArrival([fresh[1]!])!.label.startsWith("Returned"), "a single arrival says what it was");
+  check(mergeArrival([]) === null, "nothing arrives from no lines");
+  const both = combineArrivals(mergeArrival([fresh[1]!])!, mergeArrival([fresh[0]!])!);
+  check(both.amount === 427 && both.balanceBefore === 18 && both.id === "new2", "two queued arrivals combine in time order");
+  check(arrivalAnnouncement({ amount: 1, label: "Welcome Sparks" }) === "1 Spark added: Welcome Sparks.", "the announcement reads as a sentence");
+  const start = new Date(ledgerWindowStart(new Date(2026, 0, 15).getTime()));
+  check(start.getFullYear() === 2025 && start.getMonth() === 11 && start.getDate() === 1, "the live wallet starts on the first day of last month, across a year");
 }
 
 console.log(`\n${passed} checks passed.`);
