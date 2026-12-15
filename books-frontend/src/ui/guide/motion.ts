@@ -31,6 +31,13 @@ export const EASE_EXIT: Bezier = [0.55, 0, 1, 0.45];
  */
 export const DURATION = { fast: 0.16, base: 0.28, slow: 0.5, travel: 0.6, settle: 1.4, beat: 1.1 } as const;
 
+/**
+ * Sparks arriving in the navbar (docs/MOTION.md, "Sparks arriving"): how long
+ * the "+N" chip is held before it goes into the balance, and how long the still
+ * version stays when motion is reduced. In seconds.
+ */
+export const ARRIVAL = { hold: 1.2, reducedHold: 2 } as const;
+
 /** Stagger between items of one group, in seconds. */
 export const STAGGER = { tight: 0.03, base: 0.06 } as const;
 

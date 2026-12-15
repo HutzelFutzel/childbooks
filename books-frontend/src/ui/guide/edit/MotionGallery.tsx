@@ -27,6 +27,10 @@ import { capture, playEdits } from "./stage";
 import { EditStage } from "./EditStage";
 import { useEditStage } from "../../../state/editStage";
 import { useProjectsStore } from "../../../state/projectsStore";
+import { useSparksStore } from "../../../state/sparksStore";
+import { DockSparks } from "../../layout/dock/DockSparks";
+import { dockTrack } from "../../layout/chrome";
+import { Button } from "../../components/Button";
 import type { Project } from "../../../core/types";
 
 const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
@@ -184,6 +188,7 @@ export function MotionGallery() {
       <StudioPath reduced={reduced} />
       <WaitRow />
       <ShortRow />
+      <SparksArrivingRow round={round} />
       <ThinkingRow round={round} />
       <PolishRow round={round} />
       <div className="mx-auto grid max-w-6xl gap-5 sm:grid-cols-2 lg:grid-cols-3">
@@ -283,6 +288,63 @@ function ThinkingRow({ round }: { round: number }) {
  * the studio reads.
  */
 /** Short of Sparks for the book: have / needs / missing, the packs, and "Start with the cover". */
+/**
+ * Sparks arriving in the navbar: the real pill, full (library) and quiet
+ * (inside a book), fed a fair-price refund through the wallet store the way a
+ * ledger line would. Replays with "Play all".
+ */
+function SparksArrivingRow({ round }: { round: number }) {
+  const fullRef = useRef<HTMLButtonElement>(null);
+  const quietRef = useRef<HTMLButtonElement>(null);
+  const play = useCallback(() => {
+    const before = useSparksStore.getState().balance || 118;
+    useSparksStore.setState({
+      loading: false,
+      // The balance can land before the ledger line; the pill starts from the line.
+      balance: before + 327,
+      arrivals: [
+        {
+          id: `gallery-${Date.now()}`,
+          ids: ["gallery"],
+          amount: 327,
+          label: "Returned: “Hush at the Fence” cost less than estimated",
+          balanceBefore: before,
+          at: Date.now(),
+          queuedAt: Date.now(),
+        },
+      ],
+    });
+  }, []);
+  useEffect(() => {
+    const t = setTimeout(play, 400);
+    return () => clearTimeout(t);
+  }, [round, play]);
+  return (
+    <section className="mx-auto mb-5 max-w-6xl rounded-2xl bg-white p-4 shadow-soft ring-1 ring-ink-900/5">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="font-display text-lg font-semibold">Sparks arriving</h2>
+        <Button variant="ghost" size="xs" onClick={play}>
+          Play
+        </Button>
+      </div>
+      <div className="mt-4 grid gap-5 sm:grid-cols-2" data-gallery-sparks>
+        <div className="flex items-center gap-3 rounded-2xl bg-canvas p-3">
+          <span className="text-xs text-ink-500">Library</span>
+          <span className={dockTrack}>
+            <DockSparks quiet={false} open={false} low={false} triggerProps={{ ref: fullRef }} />
+          </span>
+        </div>
+        <div className="flex items-center gap-3 rounded-2xl bg-canvas p-3">
+          <span className="text-xs text-ink-500">Inside a book</span>
+          <span className={dockTrack}>
+            <DockSparks quiet open={false} low={false} triggerProps={{ ref: quietRef }} />
+          </span>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function ShortRow() {
   const [now] = useState(() => Date.now());
   const packs: SparkPack[] = [

@@ -32,6 +32,9 @@ import {
   type SparkArrival,
 } from "../core/billing/sparkArrivals";
 
+/** An arrival waiting for the navbar, with when it was queued (client time). */
+export type QueuedArrival = SparkArrival & { queuedAt: number };
+
 const OLDER_PAGE = 100;
 /** On a device's first visit, lines this recent are still announced. */
 const FIRST_VISIT_GRACE_MS = 60_000;
@@ -47,9 +50,7 @@ interface SparksState {
   loadingOlder: boolean;
   loading: boolean;
   /** Sparks that came in and haven't been shown yet, oldest first. */
-  arrivals: SparkArrival[];
-  /** The last arrival shown, for the Sparks menu. */
-  lastArrival: SparkArrival | null;
+  arrivals: QueuedArrival[];
   unsubBalance: Unsubscribe | null;
   unsubLedger: Unsubscribe | null;
   watch: () => void;
@@ -100,8 +101,8 @@ export const useSparksStore = create<SparksState>((set, get) => {
       // Still waiting its turn: fold into the one before rather than play twice.
       const queue = [...s.arrivals];
       const tail = queue.length > 1 ? queue[queue.length - 1] : undefined;
-      if (tail) queue[queue.length - 1] = combineArrivals(tail, arrival);
-      else queue.push(arrival);
+      if (tail) queue[queue.length - 1] = { ...combineArrivals(tail, arrival), queuedAt: tail.queuedAt };
+      else queue.push({ ...arrival, queuedAt: Date.now() });
       return { arrivals: queue };
     });
   };
@@ -138,7 +139,6 @@ export const useSparksStore = create<SparksState>((set, get) => {
     loadingOlder: false,
     loading: false,
     arrivals: [],
-    lastArrival: null,
     unsubBalance: null,
     unsubLedger: null,
 
@@ -171,7 +171,6 @@ export const useSparksStore = create<SparksState>((set, get) => {
         loadingOlder: false,
         loading: false,
         arrivals: [],
-        lastArrival: null,
         unsubBalance: null,
         unsubLedger: null,
       });
@@ -199,13 +198,7 @@ export const useSparksStore = create<SparksState>((set, get) => {
     },
 
     arrivalShown(id) {
-      set((s) => {
-        const shown = s.arrivals.find((a) => a.id === id);
-        return {
-          arrivals: s.arrivals.filter((a) => a.id !== id),
-          lastArrival: shown ?? s.lastArrival,
-        };
-      });
+      set((s) => ({ arrivals: s.arrivals.filter((a) => a.id !== id) }));
     },
   };
 });

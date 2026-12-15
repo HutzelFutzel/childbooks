@@ -13,7 +13,7 @@ Parents are making a book for their child. The studio should feel like a calm, w
 There are exactly two kinds of motion in the studio.
 
 1. **The edit choreography.** Every change asked for in the chat plays the same five moments: *read* (a violet pill where the answer will be), *travel* (the book glides to the part, only if it is out of view), *change* (a violet sweep, then the motion of its kind), *settle* (a coral ring held about 1.4s), *receipt* (a chip in the reply that points back and undoes). The kinds of change are the 13 in `books-frontend/src/core/guide/agent/motion.ts`. Nothing else plays when the book changes.
-2. **Presence.** Panels, wells, cards and toasts appear and leave with the transitions in `books-frontend/src/ui/guide/motion.ts`: a rise of about 8px and a fade, or a size change.
+2. **Presence.** Panels, wells, cards and toasts appear and leave with the transitions in `books-frontend/src/ui/guide/motion.ts`: a rise of about 8px and a fade, or a size change. Sparks arriving in the navbar is presence too, with the settle ring (see below).
 
 The only exception is **the guide's acting**: the character breathing, thinking, painting a picture in its frame, cheering when it lands. That is character animation with its own timing, and it stays inside the character and its frame.
 
@@ -71,6 +71,17 @@ Whichever tool, the values come from `ui/guide/motion.ts`: `GSAP_EASE` and `EASE
 **A book's other languages following an edit** (`state/languageFollow.ts`, `docs/MULTI_LANGUAGE.md`) plays as `words`: on `pageWords` once the pages exist, on `story` (the story editor, `*:story`) before. It is caused by the parent's edit, so it plays like one, and the chat says which languages and pages changed. `words · story` was added for it: the new lines write in over the story card with the violet wash.
 
 Edits made on the canvas in Edit mode are direct manipulation and show themselves; the choreographer plays the book pane.
+
+## Sparks arriving
+
+The one moment outside the book: Sparks coming into the wallet, whatever brought them (a top-up, a gift, a grant, a membership month, a fair-price refund, an adjustment). It is presence with the edit's settle, played in the navbar's Sparks pill (`ui/layout/dock/DockSparks.tsx`):
+
+1. A `+N` chip rises in beside the balance (about 8px, `DURATION.base`, `GSAP_EASE`). Inside a book, where the pill is only ✦, the pill opens for it.
+2. It is held `ARRIVAL.hold` (1.2s).
+3. It goes into the balance (`DURATION.slow`, `GSAP_EASE_TRAVEL`) while the number counts up from where it was; inside a book the pill folds instead.
+4. The coral settle ring closes it around ✦ (`DURATION.settle`, then `DURATION.base` out).
+
+What plays is decided by the wallet's ledger, not the balance (`core/billing/sparkArrivals.ts`): every new line with a positive amount, lines landing within 800ms as one, and Sparks that came in while the reader was away once on their next visit (up to seven days back). A balance that went down shows no motion; a number that grows only counts (`AnimatedNumber`, no pop). A click on the pill finishes the sequence. With reduced motion the chip and ring are shown still for `ARRIVAL.reducedHold` (2s) with 150ms crossfades, and a polite status line says what came in ("327 Sparks added: Returned: … cost less than estimated").
 
 ## Who owns what
 
