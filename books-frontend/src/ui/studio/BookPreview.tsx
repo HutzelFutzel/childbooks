@@ -9,7 +9,7 @@
  *   - `BookReader` is the full-screen reading mode.
  *   - `PreviewSpread` is a whole spread flat, for places that show one at a time.
  */
-import { memo, useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { motion, useReducedMotion } from "framer-motion";
 import { BookOpen, ChevronLeft, ChevronRight, X } from "lucide-react";
@@ -21,8 +21,11 @@ import { useBlobUrl } from "../hooks/useBlobUrl";
 import { defaultIllustrationFocus, type DesignPage } from "../design/designInit";
 import { Endpaper, FlipBook, type BookSide, type FlipBookHandle, type FlipBookProps, type TurnStyle } from "../book/FlipBook";
 import { cn } from "../lib/cn";
-import { useStudio } from "./StudioContext";
-import { usePreviewSource } from "./previewSource";
+import { useStudio, useStudioOptional } from "./StudioContext";
+import { PreviewSourceProvider, usePreviewSource, type PreviewSource } from "./previewSource";
+import { bookLanguagesOf, languageName, languageTag } from "../../core/book/bookLanguages";
+import { withoutRuns } from "../../core/book/lineBindings";
+import type { BookLanguageId } from "../../core/config/bookLanguages";
 import {
   COVER_META,
   coverSideOf,
@@ -302,6 +305,19 @@ export function BookReader({
 
   usePrefetchAround(displays, at, 2);
 
+  // A book in more than one language reads in all of them, or in one alone.
+  const project = useStudioOptional()?.project;
+  const languages = project ? bookLanguagesOf(project.config) : [];
+  const [reading, setReading] = useState<BookLanguageId | "all">("all");
+  const source = usePreviewSource();
+  const shownSource = useMemo<PreviewSource>(
+    () =>
+      reading === "all"
+        ? source
+        : { ...source, pageDesign: (pageId) => withoutRuns(source.pageDesign(pageId), (from) => from.lang !== reading) },
+    [reading, source],
+  );
+
   const disp = displays[at];
   // The printer's blank pages sit after the story and before the back cover.
   const blankInfo = useBlankPagePlan();
@@ -346,6 +362,26 @@ export function BookReader({
           {disp?.label}
         </span>
         <div className="flex shrink-0 items-center gap-1">
+        {languages.length > 1 && (
+          <div role="radiogroup" aria-label="Language" className="flex items-center rounded-lg bg-white/10 p-0.5 text-xs font-medium">
+            {(["all", ...languages] as const).map((value) => (
+              <button
+                key={value}
+                type="button"
+                role="radio"
+                aria-checked={reading === value}
+                aria-label={value === "all" ? "All languages" : languageName(value)}
+                onClick={() => setReading(value)}
+                className={cn(
+                  "min-h-11 rounded-md px-2.5 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white sm:min-h-0 sm:py-1",
+                  reading === value ? "bg-white text-ink-900" : "text-white/70 hover:text-white",
+                )}
+              >
+                {value === "all" ? "All" : languageTag(value)}
+              </button>
+            ))}
+          </div>
+        )}
         <div role="radiogroup" aria-label="Pages" className="hidden items-center rounded-lg bg-white/10 p-0.5 text-xs font-medium sm:flex">
           {(
             [
@@ -381,16 +417,18 @@ export function BookReader({
       </div>
 
       <div className="relative flex min-h-0 flex-1 items-center justify-center px-2 sm:px-16">
-        <BookFlipView
-          ref={bookRef}
-          displays={displays}
-          index={at}
-          onIndex={go}
-          tone="dark"
-          inset={20}
-          turnStyle={turnStyle}
-          label="Book"
-        />
+        <PreviewSourceProvider value={shownSource}>
+          <BookFlipView
+            ref={bookRef}
+            displays={displays}
+            index={at}
+            onIndex={go}
+            tone="dark"
+            inset={20}
+            turnStyle={turnStyle}
+            label="Book"
+          />
+        </PreviewSourceProvider>
         <ReaderArrow side="left" disabled={at === 0} onClick={() => step(-1)} />
         <ReaderArrow side="right" disabled={at >= count - 1} onClick={() => step(1)} />
       </div>

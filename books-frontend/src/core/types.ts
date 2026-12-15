@@ -15,6 +15,7 @@ import type {
   TextPlacement,
 } from "./config/options";
 import type { ImageTier } from "./config/modelConfig";
+import type { GenerationQuote } from "./billing/generationQuote";
 import type { ReadingModeId } from "./config/ageWritingCatalog";
 import type { StoryMode } from "./config/storyCraftCatalog";
 import {
@@ -23,7 +24,7 @@ import {
 } from "./config/bookLanguages";
 import type { VersionTree } from "./versioning";
 import type { BookDesign, PageDesign } from "./design";
-import { DEFAULT_BOOK_LAYOUT_ID, type CompositionMode } from "./book/layouts";
+import { NEW_BOOK_LAYOUT_ID, type CompositionMode, type TextBand } from "./book/layouts";
 
 export type { ProviderId, Modality, ModelTier } from "./config/options";
 export type { ImageTier } from "./config/modelConfig";
@@ -342,6 +343,8 @@ export type GuideEntry = "guided" | "own";
 
 /** The reader's answer to the hardcover check. Absent means no decision was needed or asked. */
 export type HardcoverDecision = "spread" | "keep" | "thin";
+/** When the words do not fit their pages at the reading size: smaller text, or more pages. */
+export type TextFitDecision = "smaller" | "pages";
 
 /**
  * Chat studio authoring state. Everything here is optional and additive: a book
@@ -487,6 +490,16 @@ export interface StudioAuthoringState {
     targetLocale?: string;
   };
   hardcover?: HardcoverDecision;
+  /** The parent's answer when the words did not fit their pages at the reading size. */
+  textFit?: TextFitDecision;
+  /**
+   * The pages the parent chose for the story's words, and a stamp of the words
+   * they chose them for: the book keeps at least that many while the words
+   * are the same (`chosenPages`). `measured`: the pages were added because
+   * the planned pages measured full; that happens once for these words, and a
+   * plan that is still full after it gets its words set smaller instead.
+   */
+  fitPages?: { pages: number; for: string; measured?: true };
   /**
    * The cover's words as the reader chose them. An empty subtitle or author
    * means "none". Typing never redraws a picture; the words are painted into
@@ -528,6 +541,12 @@ export interface StudioAuthoringState {
   };
   /** When the pages started. Locks the look, cast, story, cover text, shape and count. */
   lockedAt?: number;
+  /**
+   * "Start with the cover": the pages' part of the book quote, frozen until
+   * `until` (the server holds the same end on the stored quote). Cleared when
+   * the pages start.
+   */
+  pagesFreeze?: { until: number; quote: GenerationQuote };
   /**
    * A paid action waiting on an account or a Sparks top-up. `confirmed` means
    * the reader already tapped it: an unexpired quote continues on return.
@@ -596,6 +615,17 @@ export interface StoryBrief {
    * make a written draft look stale.
    */
   sourceText?: string;
+  /**
+   * The metre a rhyming draft is written in (`core/story/metres.ts`). Set by
+   * the pipeline when the book rhymes; not part of the brief's signature.
+   */
+  verseMetre?: string;
+  /**
+   * The premise the story is built on: picked by the parent from the idea
+   * cards, or absent, in which case the draft makes and picks its own
+   * (`pipeline/storyPremises.ts`).
+   */
+  premise?: StoryPremise;
   /** When the current `storyText` was generated from this brief. */
   generatedAt?: number;
   /**
@@ -608,6 +638,26 @@ export interface StoryBrief {
   generatedForAge?: string;
   /** Content locale the current draft was written for. */
   generatedForLocale?: BookLanguageId;
+}
+
+/** A story idea in a few lines: what the book is about before a word of it is written. */
+export interface StoryPremise {
+  /** The angle it was made from (`story/premiseAngles.ts`). */
+  angle?: string;
+  /** A working title. */
+  title: string;
+  /** The idea in one sentence, as a parent would be told it. */
+  hook: string;
+  /** What the hero wants. */
+  want: string;
+  /** What stands in the way. */
+  obstacle: string;
+  /** The turn: how the hero, not luck or a grown-up, changes things. */
+  turn: string;
+  /** The last page: the image or line the book ends on. */
+  ending: string;
+  /** A line that could come back through the book, when the idea has one. */
+  refrain?: string;
 }
 
 /** One story detail: catalog ids, the reader's own words, or a yes. */
@@ -627,6 +677,18 @@ export interface BookConfig {
    * content. Optional only for backwards compatibility with older projects.
    */
   contentLocale?: BookLanguageId;
+  /**
+   * The book's other languages, when it is in more than one
+   * (`docs/MULTI_LANGUAGE.md`). `contentLocale` stays the lead: the language
+   * the book is written in and the others follow. Absent: one language.
+   */
+  languages?: BookLanguages;
+  /**
+   * The story as lines in every language of the book, before the pages hold
+   * the words (`core/book/storyLines.ts`). The lead's lines always say
+   * `storyText`. Absent on a book in one language.
+   */
+  storyLines?: StoryLine[];
   textModel: ModelSelection | null;
   /**
    * Primary image model, used for page/cover illustrations (where editing
@@ -678,6 +740,19 @@ export interface BookConfig {
    * older projects keep the full-bleed behaviour they were made with.
    */
   compositionMode?: CompositionMode;
+  /**
+   * How much of the page the words get where the layout offers a choice
+   * ("Picture above the words"): `tall` for a book in two or three languages.
+   * Follows the languages while no page has a picture, then stays, so a drawn
+   * picture keeps its shape. Absent means `standard` (books made before it).
+   */
+  textBand?: TextBand;
+  /**
+   * The story text size (points) the parent chose so the words fit the pages
+   * they have, below the age group's size but within what it reads well.
+   * Absent: the age group's size (`readingSizePt`).
+   */
+  textSizePt?: number;
   /**
    * Whether the reader has reached the Pages step. Set on arrival, because the
    * physical setup (size, layout) now ships with working defaults and no longer
@@ -738,13 +813,13 @@ export function createDefaultConfig(initialLocale?: BookLanguageId): BookConfig 
     // Default to the square hardcover product (see BOOK_PRODUCTS / Lulu catalog).
     productSku: "0850X0850FCPRECW080CW444GXX",
     bookSize: "square",
-    // Default overlay layout: words on the picture along the outer edge. The
-    // reader can pick a split layout in Design setup.
+    // The picture above, the words in a strip below it. The reader can pick
+    // another layout in the book setup.
     graphicsDensity: "one-per-page",
     spreadUsage: "single",
     textHandling: "creative",
     textPlacement: "separate",
-    layoutId: DEFAULT_BOOK_LAYOUT_ID,
+    layoutId: NEW_BOOK_LAYOUT_ID,
   };
 }
 
@@ -1118,11 +1193,98 @@ export interface PictureShot {
   angle: ShotAngle;
 }
 
+/** How the book's languages are laid out on a page, as a starting arrangement the reader can change. */
+export type LanguageLayoutId = "paragraphs" | "sentences" | "facing" | "main-subtitle";
+
+/** Whether a language of a rhyming book rhymes too, or stays close to the lead's words. */
+export type LanguageRhymeMode = "rhyme" | "close";
+
+/** The languages a book holds besides its lead (`BookConfig.contentLocale`). */
+export interface BookLanguages {
+  /** In the order they are shown, never the lead, at most two. */
+  others: BookLanguageId[];
+  layout?: LanguageLayoutId;
+  rhyme?: Partial<Record<BookLanguageId, LanguageRhymeMode>>;
+  /**
+   * What each person, place or thing (by anchor id) is called in a language
+   * other than the lead, where it differs ("Bär", "Bear"). The lead's names
+   * are the anchors' own. A name the parent gave a person is never translated.
+   * Kept for a language that is taken off, so adding it back is free.
+   */
+  names?: Partial<Record<BookLanguageId, Record<string, string>>>;
+  /**
+   * What code and a short model call read from the lead's words, for a story
+   * the parent wrote themselves (`core/book/styleCard.ts`): whether it rhymes
+   * and its tone. `of` is the signature of the lead text it was read from, so
+   * it is read again only after the words changed.
+   */
+  style?: StoryStyleNote;
+  /**
+   * What the last translation run found in each language that code alone cannot tell on screen (whether
+   * it rhymes: the server's verse check knows how words sound). `of` is the signature of that language's
+   * whole text when it was checked: once its words change, the verdict no longer applies.
+   */
+  checked?: Partial<Record<BookLanguageId, LanguageChecked>>;
+  /**
+   * The cover's title and subtitle in the other languages, as lines (ids `title`
+   * and `subtitle`, `core/book/coverLanguages.ts`). The lead's words are the
+   * book's own title and subtitle, never stored here. Kept for a language taken
+   * off, so adding it back is free.
+   */
+  coverLines?: StoryLine[];
+  /** Whether the front cover shows every language's title (the lead large, the others below) or the lead's only. Default: all. */
+  cover?: "all" | "lead";
+  /**
+   * A color the parent chose for a language's words ("make the German text
+   * yellow"), as `#rrggbb`, on every page and the cover. A language with none
+   * prints in its default tone (`core/book/languageTone.ts`). Kept for a
+   * language taken off, so adding it back keeps its color.
+   */
+  colors?: Partial<Record<BookLanguageId, string>>;
+}
+
+export interface LanguageChecked {
+  of: string;
+  /** none: prose, or the lead does not rhyme; off: the parent chose to stay close. */
+  rhymes: "ok" | "fixed" | "open" | "off" | "none";
+  rhymeFaults: number;
+}
+
+export interface StoryStyleNote {
+  of: string;
+  rhymes: boolean;
+  tone?: string;
+}
+
+/**
+ * One line of the story in every language of the book: a verse line, or a
+ * paragraph of prose. Languages are aligned on lines; the id is shared by all
+ * of them and never reused. A language with no text yet is still being written.
+ */
+export interface StoryLine {
+  id: string;
+  text: Partial<Record<BookLanguageId, string>>;
+  /**
+   * Per language other than the lead: the lead text this language's text was
+   * made from (a different lead text now means it is out of date), and whether
+   * the reader fixed it by hand (kept until the lead changes for real).
+   */
+  made?: Partial<Record<BookLanguageId, { from: string; hand?: boolean }>>;
+  /** What follows this line in the joined text: a line break (verse) or a blank line (a new paragraph). Default: a blank line. */
+  sep?: "line" | "paragraph";
+}
+
 export interface ScreenplaySpread {
   id: string;
   kind: SpreadKind;
-  /** Narrative text shown on this page/spread. */
+  /** Narrative text shown on this page/spread. With `lines`, always the lead's lines joined. */
   text: string;
+  /**
+   * The page's words as lines in every language of the book
+   * (`core/book/storyLines.ts`); the page's boxes show them through bound
+   * spans (`TextSpan.source`). Absent on a page that was never bound.
+   */
+  lines?: StoryLine[];
   /** Description of the illustration for image generation. */
   illustration: string;
   /** Layout decision + where the text sits relative to the art. */

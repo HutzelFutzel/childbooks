@@ -37,6 +37,7 @@ import { cleanName, renamePersonEverywhere, type RenameRefusal } from "../../cor
 import { foldName } from "../../core/guide/agent/resolve";
 import { bookSizeFromAspect } from "../../core/config/options";
 import type { CompositionMode } from "../../core/book/layouts";
+import { withFitOption, type FitOption } from "../../core/guide/bookFit";
 
 /** Every direct edit goes through the draw lock: nothing a picture being drawn depends on changes under it. */
 function patch(mutator: (project: Project) => Project): Promise<void> {
@@ -119,6 +120,15 @@ export function decideHardcover(decision: HardcoverDecision): Promise<void> {
   return patch((p) => withAuthoring(p, { hardcover: decision }));
 }
 
+/**
+ * The parent chose one of the books the pages-and-text-size question offered
+ * (`bookFit`): its pages, cover and text size are recorded together, so no
+ * second question follows, and the pages are planned for it.
+ */
+export function chooseFitOption(option: FitOption): Promise<void> {
+  return patch((p) => withFitOption(p, option, useAppConfigStore.getState().typography));
+}
+
 /** One format command shared by every Chat and book-pane surface. */
 export function chooseBookFormat(
   productSku: string,
@@ -146,7 +156,9 @@ export function chooseBookFormat(
             ? undefined
             : setup?.layoutConfirmedAt,
         },
-        planRequestedFor: undefined,
+        // The same shape again (a "Looks good") keeps the plan being made: dropping
+        // it would leave the old plan standing under the new plan's basis.
+        planRequestedFor: formatChanged ? undefined : authoringOf(p).planRequestedFor,
         planBasis:
           formatChanged && setup?.formatConfirmedAt
             ? undefined
@@ -175,7 +187,7 @@ export function chooseBookLayout(
           ...authoringOf(p).bookSetup,
           layoutConfirmedAt: Date.now(),
         },
-        planRequestedFor: undefined,
+        planRequestedFor: layoutChanged ? undefined : authoringOf(p).planRequestedFor,
         planBasis: layoutChanged
           ? authoringOf(p).planBasis ?? (p.screenplay ? "setup-changed" : undefined)
           : authoringOf(p).planBasis,

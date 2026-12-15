@@ -6,8 +6,9 @@
  * anything in the parent's own words is typed in the chat composer below, which
  * is the one place to type. The card never has an input of its own.
  */
+import { LanguageChips } from "../book/languages/LanguageChips";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, Check, ChevronDown, Moon, X } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, Lightbulb, Moon, RefreshCw, X } from "lucide-react";
 import { resolveStoryCraft } from "../../../core/config/storyCraft";
 import { offeredDetails } from "../../../core/guide/briefPolicy";
 import {
@@ -17,11 +18,17 @@ import {
   type StoryDetailId,
 } from "../../../core/guide/storyDetails";
 import { briefOf } from "../../../core/story/brief";
-import type { Project } from "../../../core/types";
+import type { Project, StoryPremise } from "../../../core/types";
+import { cleanAccountRules } from "../../../core/story/accountRules";
+import { parseHouseRules } from "../../../core/story/wordCraft";
+import { saveWritingRules } from "../../../platform/writingRules";
 import { useAppConfigStore } from "../../../state/appConfigStore";
+import { useAuthStore } from "../../../state/authStore";
+import { useProfileStore } from "../../../state/profileStore";
 import { useChatStudio } from "../../../state/chatStudio";
+import { ideasSignature, useStoryPremises } from "../../../state/storyPremises";
 import { cn } from "../../lib/cn";
-import { WellButton, WellHint, WellNote } from "./wellKit";
+import { WellButton, WellHint, WellLabel, WellLink, WellNote, WellTile, WellTileGroup } from "./wellKit";
 import { useGuideLabel, useGuideT } from "../intl";
 
 export function StoryBriefWell({
@@ -93,6 +100,7 @@ export function StoryBriefWell({
     }
   };
 
+  const tl = useGuideT("languages");
   const tap = useChatStudio((s) => s.tap);
   const write = () => void tap(label("writeStory"), startStory);
   const start = useRef(write);
@@ -177,6 +185,12 @@ export function StoryBriefWell({
         </div>
       )}
 
+      {/* The book's languages, before the story is written: the same chips as the editor. */}
+      <div className="grid grid-cols-[auto_1fr] items-center gap-x-2">
+        <span className="text-xs font-semibold text-ink-700">{tl("row")}</span>
+        <LanguageChips project={project} withLead tone="card" />
+      </div>
+
       {open && (
         <DetailOptions
           id={open}
@@ -240,11 +254,150 @@ export function StoryBriefWell({
         <WellHint onClick={focusComposer}>{t("typeBelowHint")}</WellHint>
       )}
 
+      <AccountRules bookRules={brief.details?.rules?.text ?? ""} />
+
+      {config.ideas !== "off" && brief.mode !== "own" && !brief.customTheme?.trim() && (
+        <StoryIdeas project={project} autoLoad={config.ideas === "show"} />
+      )}
+
       <div className="w-full border-t border-dashed border-ink-900/10 pt-3">
         <WellButton kind="commit" onClick={() => start.current()} className="min-h-11 px-5 text-base font-semibold">
           {label("writeStory")}
           <ArrowRight className="size-4" aria-hidden />
         </WellButton>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The parent's rules for every book, shown under this book's so nothing steers
+ * the story unseen, and a way to keep this book's rules for all of them. Only
+ * for a signed-in account: a guest has no account to keep them on.
+ */
+function AccountRules({ bookRules }: { bookRules: string }) {
+  const t = useGuideT("brief");
+  const account = useProfileStore((s) => s.profile?.writingRules?.text ?? "");
+  const signedIn = useAuthStore((s) => Boolean(s.user && !s.user.isAnonymous && s.user.emailVerified));
+  const [state, setState] = useState<"idle" | "saving" | "saved" | "failed">("idle");
+  const accountRules = parseHouseRules(account).rules;
+  const known = new Set(accountRules.map((rule) => rule.toLowerCase()));
+  const fresh = parseHouseRules(bookRules).rules.filter((rule) => !known.has(rule.toLowerCase()));
+  if (!signedIn || (accountRules.length === 0 && fresh.length === 0 && state !== "saved")) return null;
+
+  const keep = async () => {
+    setState("saving");
+    const saved = await saveWritingRules(cleanAccountRules([account, ...fresh].join("\n")).text);
+    setState(saved ? "saved" : "failed");
+  };
+
+  return (
+    <div className="flex flex-col gap-1 px-0.5">
+      {accountRules.length > 0 && (
+        <WellNote className="text-xs">
+          {t("accountRules", { rules: accountRules.join("; ") })}{" "}
+          <a
+            href="/account/settings"
+            target="_blank"
+            rel="noopener"
+            className="font-medium text-ink-600 underline decoration-ink-300 underline-offset-2 hover:text-ink-900"
+          >
+            {t("accountRulesChange")}
+          </a>
+        </WellNote>
+      )}
+      {fresh.length > 0 && state !== "saved" && (
+        <div>
+          <WellLink onClick={() => void keep()} disabled={state === "saving"}>
+            {t("accountRulesSave")}
+          </WellLink>
+        </div>
+      )}
+      {state === "saved" && <WellNote className="text-xs">{t("accountRulesSaved")}</WellNote>}
+      {state === "failed" && <WellNote className="text-xs">{t("accountRulesFailed")}</WellNote>}
+    </div>
+  );
+}
+
+/**
+ * Three story ideas to build the book on, pitched for the brief as it stands.
+ * Optional like everything on the card: without a pick the story still gets an
+ * idea of its own while it is written. Tapping the chosen idea again lets it go.
+ */
+const NO_PREMISES: StoryPremise[] = [];
+
+function StoryIdeas({ project, autoLoad }: { project: Project; autoLoad: boolean }) {
+  const t = useGuideT("brief");
+  const mine = useStoryPremises((s) => s.projectId === project.id);
+  const status = useStoryPremises((s) => (mine ? s.status : "idle"));
+  const premises = useStoryPremises((s) => (mine ? s.premises : NO_PREMISES));
+  const load = useStoryPremises((s) => s.load);
+  const pick = useStoryPremises((s) => s.pick);
+  const chosen = briefOf(project.config).premise ?? null;
+  const latest = useRef(project);
+  latest.current = project;
+
+  useEffect(() => {
+    if (autoLoad && !chosen && useStoryPremises.getState().projectId !== project.id) {
+      void load(latest.current);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoLoad, project.id]);
+
+  // Ideas pitched for another theme, child or detail no longer fit: pitch again
+  // for the brief as it is now. A picked idea stays: the parent chose it.
+  const signature = ideasSignature(project);
+  useEffect(() => {
+    const shown = useStoryPremises.getState();
+    if (chosen || shown.projectId !== project.id || shown.status === "loading" || shown.status === "idle") return;
+    if (shown.signature !== signature) void load(latest.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signature]);
+
+  const sameIdea = (a: StoryPremise, b: StoryPremise | null) => Boolean(b) && a.title === b?.title && a.hook === b?.hook;
+  const shown = chosen && !premises.some((premise) => sameIdea(premise, chosen)) ? [chosen, ...premises] : premises;
+  const loading = status === "loading";
+
+  if (shown.length === 0 && !loading) {
+    return (
+      <div className="flex flex-col gap-1.5">
+        <WellButton kind="option" icon={<Lightbulb className="size-4" aria-hidden />} onClick={() => void load(project)}>
+          {t("ideasShow")}
+        </WellButton>
+        {status === "error" && <WellNote className="px-0.5">{t("ideasError")}</WellNote>}
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-2" aria-busy={loading}>
+      <WellLabel>{t("ideasTitle")}</WellLabel>
+      {shown.length > 0 && (
+        <WellTileGroup key={shown.map((premise) => premise.title).join("|")} label={t("ideasTitle")} className="flex flex-col gap-1.5">
+          {shown.map((premise) => {
+            const on = sameIdea(premise, chosen);
+            return (
+              <WellTile
+                key={premise.title}
+                size="sm"
+                pressed={on}
+                disabled={loading}
+                title={premise.title}
+                hint={premise.hook}
+                onClick={() => void pick(on ? null : premise)}
+              />
+            );
+          })}
+        </WellTileGroup>
+      )}
+      {loading && <WellNote className="px-0.5">{t("ideasLoading")}</WellNote>}
+      {status === "error" && !loading && <WellNote className="px-0.5">{t("ideasError")}</WellNote>}
+      <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
+        <WellNote>{chosen ? t("ideasChosen") : t("ideasHint")}</WellNote>
+        <WellLink onClick={() => void load(project)} disabled={loading} className="inline-flex items-center gap-1">
+          <RefreshCw className={cn("size-3", loading && "animate-spin")} aria-hidden />
+          {t("ideasMore")}
+        </WellLink>
       </div>
     </div>
   );

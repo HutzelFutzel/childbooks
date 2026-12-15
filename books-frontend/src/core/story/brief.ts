@@ -70,6 +70,18 @@ const castRelationSchema = z.object({
  * picks the prompt template and the ids index the admin catalog, so neither can
  * be taken on trust.
  */
+const premiseLine = z.string().trim().min(1).max(400);
+export const storyPremiseSchema = z.object({
+  angle: z.string().max(60).optional(),
+  title: z.string().trim().min(1).max(120),
+  hook: premiseLine,
+  want: premiseLine,
+  obstacle: premiseLine,
+  turn: premiseLine,
+  ending: premiseLine,
+  refrain: z.string().trim().max(200).optional(),
+});
+
 export const storyBriefSchema = z.object({
   mode: z.enum(["guided", "co-write", "own"]),
   themeId: z.string().max(60).nullable().optional(),
@@ -88,6 +100,8 @@ export const storyBriefSchema = z.object({
   mustInclude: z.string().max(1000).optional(),
   details: storyDetailsSchema.optional(),
   sourceText: z.string().max(4000).optional(),
+  premise: storyPremiseSchema.optional(),
+  verseMetre: z.string().max(40).optional(),
   generatedAt: z.number().optional(),
   generatedSignature: z.string().max(4000).optional(),
   generatedForAge: z.string().max(40).optional(),
@@ -381,6 +395,8 @@ export function storyBriefSignature(
         }`,
     ),
     ...(relationsOf(brief).length > 0 ? [relationPromptLines(brief)] : []),
+    // Only when one was picked, so a brief without one keeps its old signature.
+    ...(brief.premise ? [`premise=${brief.premise.title}|${brief.premise.hook}`] : []),
   ];
   return parts.join("\u0001");
 }
@@ -482,4 +498,12 @@ export function castPromptLines(brief: StoryBrief): string {
 
 export function wordCount(text: string): number {
   return text.normalize("NFC").match(/\p{L}[\p{L}\p{M}\p{N}'’\-]*/gu)?.length ?? 0;
+}
+
+/** Whether the draft should be built on a pitched premise: not when one was picked, or the parent told us the plot. */
+export function wantsPitchedPremise(brief: StoryBrief): boolean {
+  if (brief.mode === "own" || brief.premise) return false;
+  // The parent's own plot ("What happens" in their words) is already an idea; a
+  // theme picked from the list is not, and the pitch builds on it.
+  return !brief.customTheme?.trim();
 }

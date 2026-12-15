@@ -420,7 +420,7 @@ export interface ProjectRunUpdate {
   qcCalls: number;
   kind: RunKind;
   failed: boolean;
-  costUsd: { total: number; billed: number; unbilled: number };
+  costUsd: { total: number; billed: number; unbilled: number; byStep?: Record<string, number> };
   /** Whether this action's spend is image work or text work. */
   group: CostGroup;
   /** False when a model in this run had no price, so `costUsd` is a lower bound. */
@@ -475,6 +475,10 @@ export async function recordProjectRun(u: ProjectRunUpdate): Promise<void> {
             ? { imageUsd: inc(u.costUsd.total) }
             : { textUsd: inc(u.costUsd.total) }),
           byAction: { [u.action]: inc(u.costUsd.total) },
+          // Per step across every run of the book (the writing, the editor, the rhymes…): admin only.
+          ...(u.costUsd.byStep && Object.keys(u.costUsd.byStep).length > 0
+            ? { byStep: Object.fromEntries(Object.entries(u.costUsd.byStep).map(([step, usd]) => [step, inc(usd)])) }
+            : {}),
           ...(u.failed && u.costUsd.total > 0 ? { failedUsd: inc(u.costUsd.total) } : {}),
           ...(u.knownCost === false ? { unpricedRuns: inc(1) } : {}),
         },

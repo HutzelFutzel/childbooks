@@ -658,6 +658,7 @@ const ROUTE_RULES: RouteRule[] = [
   { test: /^\/admin\/analytics\/products$/, gate: key("analysis.products", "read") },
   { test: /^\/admin\/analytics\/action-costs$/, gate: key("analysis.costs", "read") },
   { test: /^\/admin\/analytics\/book-costs$/, gate: key("analysis.costs", "read") },
+  { test: /^\/admin\/analytics\/story-pipeline$/, gate: key("analysis.costs", "read") },
   // The Library. Its own prefix, because `/admin/projects(/…)` below would match
   // any sub-route with only the projects grant. Listing is a projects read; opening
   // a book or a picture is personal data (a child's story and name), so it takes the

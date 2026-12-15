@@ -15,6 +15,10 @@ import { changePersonAge } from "../../ageSync";
 import { properName } from "../../nameText";
 import { settleStatedAge, turningOf } from "../../turning";
 import { cleanName, renameMentions, renamePersonEverywhere } from "../../rename";
+import { normalizeAnchorName } from "../../../book/anchorRefs";
+import { isMultiLanguage, languageName, nameIn, otherLanguagesOf } from "../../../book/bookLanguages";
+import { withNameIn } from "../../../book/languageEdits";
+import { namedBookLanguage } from "./languageArg";
 import { manuscriptHash, withCastResolved } from "../../ownWords";
 import {
   currentPortrait,
@@ -339,8 +343,14 @@ export const PEOPLE_COMMANDS: CommandDef[] = [
     args: [
       { name: "person", kind: "person", required: true, hint: "the current name" },
       { name: "newName", kind: "text", required: true, hint: "the new name" },
+      {
+        name: "language",
+        kind: "language",
+        required: false,
+        hint: "only when the reader names which of the book's languages the new name is for ('in the English, call her Grandma'); leave empty otherwise",
+      },
     ],
-    examples: ["Rename Arthur to Artie", "Call Brian 'Bri' instead", "Change Maya's name to Mia in the story too"],
+    examples: ["Rename Arthur to Artie", "Call Brian 'Bri' instead", "Change Maya's name to Mia in the story too", "In the English, call Oma Grandma"],
     help: "Renames someone everywhere: in the cast, the story, the page plan and the title. Their portrait stays the same.",
     requires: ["notLocked", "storyIdle", "storyReviewed"],
     impact: (project, args) => {
@@ -357,6 +367,25 @@ export const PEOPLE_COMMANDS: CommandDef[] = [
       const { member } = picked;
       const to = cleanName(arg(args, "newName"));
       if (!to) return askFor("newName", "askNewName");
+      // In one of the book's other languages only: that language's name, and its lines, change (a hand fix).
+      const named = namedBookLanguage(project, arg(args, "language"));
+      if (named.kind === "notInBook") return { kind: "invalid", reason: `This book isn't in ${named.said}.`, say: true };
+      const anchor = project.anchors?.find(
+        (candidate) => candidate.type === "character" && normalizeAnchorName(candidate.name) === normalizeAnchorName(member.name),
+      );
+      if (named.kind === "other") {
+        if (!anchor) return { kind: "invalid", reason: `I can't find ${member.name} in the story's words yet.`, say: true };
+        const was = nameIn(project.config, anchor, named.lang);
+        const edit = withNameIn(project, anchor.id, named.lang, to);
+        if (!edit.ok) return edit.reason === "already" ? { kind: "noop", beat: beat("alreadyThat") } : { kind: "invalid", reason: "That name could not be changed.", say: true };
+        return {
+          kind: "write",
+          project: edit.project,
+          beat: beat("personRenamed", { names: to }, { mustSay: [to], receipt: `${was} → ${to} (${named.name})` }),
+          view: "cast",
+          languageOnly: true,
+        };
+      }
       const renamed = renamePersonEverywhere(project, member.id, to);
       if ("refused" in renamed) {
         if (renamed.refused === "same") return { kind: "noop", beat: beat("alreadyThat") };
@@ -364,10 +393,19 @@ export const PEOPLE_COMMANDS: CommandDef[] = [
         return { kind: "invalid", reason: "That person could not be renamed.", say: true };
       }
       const { from, title, subtitle } = renamed;
+      // A language with its own name for them keeps it: a nickname may be meant for one language. Say so.
+      const ownNames =
+        anchor && isMultiLanguage(project.config)
+          ? otherLanguagesOf(project.config).flatMap((lang) => {
+              const own = project.config.languages?.names?.[lang]?.[anchor.id]?.trim();
+              return own && own !== from ? [{ lang, own }] : [];
+            })
+          : [];
+      const kept = ownNames.map(({ lang, own }) => `In ${languageName(lang)} it's still ${own}; say "in ${languageName(lang)}, call them …" to change it there.`).join(" ");
       return {
         kind: "write",
         project: renamed.project,
-        beat: beat("personRenamed", { names: to }, { mustSay: [to], receipt: `${from} → ${to}` }),
+        beat: beat("personRenamed", { names: to }, { mustSay: [to], receipt: `${from} → ${to}`, ...(kept ? { text: `Done—it's ${to} now. ${kept}` } : {}) }),
         ...(title !== null || subtitle !== null
           ? { then: { kind: "coverText" as const, ...(title !== null ? { title } : {}), ...(subtitle !== null ? { subtitle } : {}) } }
           : {}),

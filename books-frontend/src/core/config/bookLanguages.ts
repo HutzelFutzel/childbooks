@@ -57,6 +57,12 @@ export interface BookLanguageDefinition {
   promptInstruction: string;
   /** Starting calibration against the English story-craft word bounds. */
   wordCountFactor: number;
+  /**
+   * How long the same story runs in print against English, in characters
+   * (German about a fifth longer). The page plan uses it to know how much room
+   * a page needs for this language before the translation exists.
+   */
+  textLengthFactor: number;
   /** Representative non-ASCII glyphs which every offered font must cover. */
   requiredGlyphs: string;
   /** Ship only the proven baseline until an admin explicitly enables the rest. */
@@ -81,6 +87,7 @@ export const BOOK_LANGUAGES = [
     promptInstruction:
       "Write all reader-facing prose in natural American English. Use American spelling, vocabulary, punctuation and idiom.",
     wordCountFactor: 1,
+    textLengthFactor: 1,
     requiredGlyphs: "’“”–—…",
     defaultEnabled: true,
   },
@@ -101,6 +108,7 @@ export const BOOK_LANGUAGES = [
     promptInstruction:
       "Write all reader-facing prose in natural British English. Use British spelling, vocabulary, punctuation and idiom.",
     wordCountFactor: 1,
+    textLengthFactor: 1,
     requiredGlyphs: "’“”–—…",
     defaultEnabled: false,
   },
@@ -121,6 +129,7 @@ export const BOOK_LANGUAGES = [
     promptInstruction:
       "Write all reader-facing prose in natural Canadian English. Use Canadian spelling, vocabulary, punctuation and idiom rather than defaulting to US English.",
     wordCountFactor: 1,
+    textLengthFactor: 1,
     requiredGlyphs: "’“”–—…",
     defaultEnabled: false,
   },
@@ -141,6 +150,7 @@ export const BOOK_LANGUAGES = [
     promptInstruction:
       "Write all reader-facing prose in natural Australian English. Use Australian spelling, vocabulary, punctuation and idiom.",
     wordCountFactor: 1,
+    textLengthFactor: 1,
     requiredGlyphs: "’“”–—…",
     defaultEnabled: false,
   },
@@ -161,6 +171,7 @@ export const BOOK_LANGUAGES = [
     promptInstruction:
       "Write all reader-facing prose in natural German as used in Germany. Do not translate supplied names.",
     wordCountFactor: 0.88,
+    textLengthFactor: 1.22,
     requiredGlyphs: "ÄÖÜäöüßẞ’„“–—…",
     defaultEnabled: false,
   },
@@ -181,6 +192,7 @@ export const BOOK_LANGUAGES = [
     promptInstruction:
       "Write all reader-facing prose in natural French as used in France, with appropriate French punctuation and idiom. Do not translate supplied names.",
     wordCountFactor: 1.15,
+    textLengthFactor: 1.18,
     requiredGlyphs: "ÀÂÆÇÉÈÊËÎÏÔŒÙÛÜŸàâæçéèêëîïôœùûüÿ’«»–—…",
     defaultEnabled: false,
   },
@@ -201,6 +213,7 @@ export const BOOK_LANGUAGES = [
     promptInstruction:
       "Write all reader-facing prose in natural Canadian French. Use vocabulary and idiom appropriate to Canada rather than France French. Do not translate supplied names.",
     wordCountFactor: 1.15,
+    textLengthFactor: 1.18,
     requiredGlyphs: "ÀÂÆÇÉÈÊËÎÏÔŒÙÛÜŸàâæçéèêëîïôœùûüÿ’«»–—…",
     defaultEnabled: false,
   },
@@ -221,6 +234,7 @@ export const BOOK_LANGUAGES = [
     promptInstruction:
       "Write all reader-facing prose in natural Dutch as used in the Netherlands. Do not translate supplied names.",
     wordCountFactor: 0.95,
+    textLengthFactor: 1.15,
     requiredGlyphs: "ÁÉÍÓÚÄËÏÖÜáéíóúäëïöüĲĳ’„“–—…",
     defaultEnabled: false,
   },
@@ -241,6 +255,7 @@ export const BOOK_LANGUAGES = [
     promptInstruction:
       "Write all reader-facing prose in natural Turkish as used in Türkiye. Preserve Turkish dotted and dotless I correctly, and do not translate supplied names.",
     wordCountFactor: 0.88,
+    textLengthFactor: 1.08,
     requiredGlyphs: "ÇĞİÖŞÜçğıöşüÂÎÛâîû’“”–—…",
     defaultEnabled: false,
   },
@@ -261,6 +276,7 @@ export const BOOK_LANGUAGES = [
     promptInstruction:
       "Write all reader-facing prose in natural Polish as used in Poland. Do not translate supplied names.",
     wordCountFactor: 0.92,
+    textLengthFactor: 1.12,
     requiredGlyphs: "ĄĆĘŁŃÓŚŹŻąćęłńóśźż’„”–—…",
     defaultEnabled: false,
   },
@@ -281,6 +297,7 @@ export const BOOK_LANGUAGES = [
     promptInstruction:
       "Write all reader-facing prose in natural Spanish as used in Spain. Use Spain vocabulary and forms such as vosotros where appropriate. Do not translate supplied names.",
     wordCountFactor: 1.1,
+    textLengthFactor: 1.16,
     requiredGlyphs: "ÁÉÍÑÓÚÜ¿¡áéíñóúü’«»–—…",
     defaultEnabled: false,
   },
@@ -301,6 +318,7 @@ export const BOOK_LANGUAGES = [
     promptInstruction:
       "Write all reader-facing prose in neutral, natural Latin American Spanish. Avoid Spain-specific vosotros forms and strongly country-specific slang. Do not translate supplied names.",
     wordCountFactor: 1.1,
+    textLengthFactor: 1.16,
     requiredGlyphs: "ÁÉÍÑÓÚÜ¿¡áéíñóúü’«»–—…",
     defaultEnabled: false,
   },
@@ -321,6 +339,7 @@ export const BOOK_LANGUAGES = [
     promptInstruction:
       "Write all reader-facing prose in natural Italian as used in Italy. Do not translate supplied names.",
     wordCountFactor: 1.08,
+    textLengthFactor: 1.14,
     requiredGlyphs: "ÀÈÉÌÒÓÙàèéìòóù’«»–—…",
     defaultEnabled: false,
   },
@@ -341,6 +360,7 @@ export const BOOK_LANGUAGES = [
     promptInstruction:
       "Write all reader-facing prose in natural European Portuguese as used in Portugal. Do not use Brazilian vocabulary or grammar, and do not translate supplied names.",
     wordCountFactor: 1.08,
+    textLengthFactor: 1.14,
     requiredGlyphs: "ÁÂÃÀÇÉÊÍÓÔÕÚáâãàçéêíóôõú’«»–—…",
     defaultEnabled: false,
   },
@@ -361,6 +381,7 @@ export const BOOK_LANGUAGES = [
     promptInstruction:
       "Write all reader-facing prose in natural Brazilian Portuguese. Use Brazilian vocabulary, grammar and idiom rather than European Portuguese, and do not translate supplied names.",
     wordCountFactor: 1.08,
+    textLengthFactor: 1.14,
     requiredGlyphs: "ÁÂÃÀÇÉÊÍÓÔÕÚáâãàçéêíóôõú’“”–—…",
     defaultEnabled: false,
   },

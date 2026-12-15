@@ -11,6 +11,7 @@ import type { StoryStructureRules } from "../config/storyCraftCatalog";
 import { namedCast, namedHeroes, wordCount } from "../story/brief";
 import { likelyPeople } from "../guide/mentions";
 import { storyTargetWords, thinStoryFloor } from "../story/storyLength";
+import { houseRuleMisses, houseRuleRepair, parseHouseRules, type HouseRuleMiss } from "../story/wordCraft";
 
 export interface DraftIssues {
   /** Sentence handed to the retry prompt; empty when the draft is acceptable. */
@@ -31,6 +32,12 @@ export interface DraftIssues {
   longSentences: number;
   /** The worst offender's length, for a specific rather than generic retry. */
   longestSentenceWords: number;
+  /**
+   * Words the parent's own house rules forbid ("Mama, not Mommy"; "no
+   * princesses") that the draft still uses. Weighed like a missing friend: the
+   * parent said it in so many words, and will see it on the page.
+   */
+  ruleMisses: HouseRuleMiss[];
 }
 
 /**
@@ -250,13 +257,20 @@ export function inspectDraft(
     );
   }
 
+  const ruleMisses = houseRuleMisses(story, parseHouseRules(brief.details?.rules?.text), locale);
+  // The parent's rules get a sentence of their own, so the writer reads them as the parent's words.
+  const repairInstruction = [problems.length > 0 ? `${problems.join(", and ")}.` : "", houseRuleRepair(ruleMisses)]
+    .filter(Boolean)
+    .join(" ");
+
   return {
-    repairInstruction: problems.length > 0 ? `${problems.join(", and ")}.` : "",
+    repairInstruction,
     wordMiss,
     missingNames,
     missingMentioned,
     longSentences: tooManyLong ? longSentences : 0,
     longestSentenceWords,
+    ruleMisses,
   };
 }
 
@@ -268,5 +282,11 @@ export function inspectDraft(
  * word-count miss they'd otherwise be invisible next to.
  */
 export function issueScore(issues: DraftIssues): number {
-  return issues.wordMiss + issues.longSentences * 25 + issues.missingNames.length * 1000 + issues.missingMentioned.length * 300;
+  return (
+    issues.wordMiss +
+    issues.longSentences * 25 +
+    issues.missingNames.length * 1000 +
+    issues.missingMentioned.length * 300 +
+    issues.ruleMisses.length * 300
+  );
 }

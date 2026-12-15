@@ -10,7 +10,7 @@ import { formatCapabilitiesForProject } from "../../../core/book";
 import { unitIsDone } from "../../../core/book/pageCompletion";
 import { illustrationUnits } from "../../../core/book/units";
 import { interiorLeafPlan } from "../../../core/print/pagePlan";
-import { preflightInterior, type PreflightCode } from "../../../core/print/preflight";
+import { preflightInterior, preflightLanguages, type PreflightCode } from "../../../core/print/preflight";
 import type { Project } from "../../../core/types";
 import { getCursor } from "../../../core/versioning";
 import { useChatStudio } from "../../../state/chatStudio";
@@ -18,7 +18,7 @@ import { useStudio } from "../../studio/StudioContext";
 import { pageNumberOf } from "./units";
 
 /** A line crossing the fold can be deliberate; the others print wrong. */
-const BLOCKING: ReadonlySet<PreflightCode> = new Set(["text-outside-safe-area", "page-has-no-artwork"]);
+const BLOCKING: ReadonlySet<PreflightCode> = new Set(["text-outside-safe-area", "page-has-no-artwork", "font-missing-letters", "text-too-full"]);
 
 export function usePrintCheck(project: Project, active: boolean): void {
   const { design, pages } = useStudio();
@@ -38,7 +38,9 @@ export function usePrintCheck(project: Project, active: boolean): void {
         return unit ? unitIsDone(project, unit) : false;
       },
       labelFor: (pageId) => pages.find((p) => p.id === pageId)?.label ?? "A page",
-    }).find((i) => BLOCKING.has(i.code));
+    })
+      .concat(preflightLanguages(project, (pageId) => pages.find((p) => p.id === pageId)?.label ?? "A page"))
+      .find((i) => BLOCKING.has(i.code));
     return found
       ? {
           unitId: found.pageId,

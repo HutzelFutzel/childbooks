@@ -17,6 +17,7 @@ import { useAppConfigStore } from "../../../state/appConfigStore";
 import { useAuthStore } from "../../../state/authStore";
 import { useIdeaUse } from "../../../state/ideaUse";
 import { useGuideT } from "../intl";
+import { ideaSeed, useIdeaText } from "./ideaText";
 
 export function IdeaChips({
   project,
@@ -50,10 +51,12 @@ export function IdeaChips({
   const used = useIdeaUse((s) => s.used);
   const dismissed = useIdeaUse((s) => s.dismissed);
   const tExamples = useGuideT("examples");
+  const ideaText = useIdeaText();
+  const seed = ideaSeed(messages);
   const answers = useMemo(() => questionIdeasFor(question, config, used), [question, config, used]);
   const ideas = useMemo(
-    () => (answers?.examples.length ? [] : suggestionsFor(project, config, { guest, view, marked, messages, dismissed, used })),
-    [answers, project, config, guest, view, marked, messages, dismissed, used],
+    () => (answers?.examples.length ? [] : suggestionsFor(project, config, { guest, view, marked, messages, dismissed, used, seed })),
+    [answers, project, config, guest, view, marked, messages, dismissed, used, seed],
   );
   // While the guide waits for an answer, what helps is what an answer looks like.
   if (answers && answers.examples.length > 0) {
@@ -85,7 +88,7 @@ export function IdeaChips({
     <div className="flex flex-wrap items-center gap-1.5" aria-label={tAgent("ideasLabel")}>
       <Lightbulb className="size-3.5 text-accent-500" aria-hidden />
       {ideas.map((idea) => {
-        const text = t(idea.id, { name: idea.vars?.name ?? "" });
+        const text = ideaText(idea);
         const fills = text.endsWith("…");
         const choose = () => {
           useIdeaUse.getState().use(idea.id);
@@ -135,15 +138,19 @@ export function IdeaChips({
 }
 
 /** One more idea than the chips show, as the idle composer's placeholder. */
-export function useIdeaPlaceholder(project: Project, view: BookViewId | null): string | null {
-  const t = useGuideT("ideas");
+export function useIdeaPlaceholder(project: Project, view: BookViewId | null, messages?: readonly GuideMessage[]): string | null {
   const tAgent = useGuideT("agent");
+  const ideaText = useIdeaText();
   const config = useAppConfigStore((s) => s.guide.agent);
   const guest = useAuthStore((s) => s.accessLevel === "guest");
-  return useMemo(() => {
+  const used = useIdeaUse((s) => s.used);
+  const dismissed = useIdeaUse((s) => s.dismissed);
+  const seed = ideaSeed(messages);
+  // The same list as the chips (same tried, set aside and turn), one further along.
+  const extra = useMemo(() => {
     if (!config.ideas.inPlaceholder) return null;
     const widened = { ...config, ideas: { ...config.ideas, max: config.ideas.max + 1 } };
-    const extra = suggestionsFor(project, widened, { guest, view })[config.ideas.max];
-    return extra ? tAgent("tryIdea", { idea: t(extra.id, { name: extra.vars?.name ?? "" }) }) : null;
-  }, [project, config, guest, view, t, tAgent]);
+    return suggestionsFor(project, widened, { guest, view, messages, dismissed, used, seed })[config.ideas.max] ?? null;
+  }, [project, config, guest, view, messages, dismissed, used, seed]);
+  return extra ? tAgent("tryIdea", { idea: ideaText(extra) }) : null;
 }

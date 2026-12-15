@@ -18,7 +18,11 @@ import { applyBookTitle, applyCoverLine } from "../../../book/coverEdits";
 import { setPageWords, spreadOf } from "../../../book/pagePlan";
 import { ensureStoryBoxFor } from "../../../book/storyBoxEnsurer";
 import { storyBoxOf } from "../../../book/storyBox";
-import { coverLinesOf } from "../../../book/coverLines";
+import { pageWordsInLanguage, withLineTexts } from "../../../book/languageEdits";
+import { isMultiLanguage, leadLanguageOf } from "../../../book/bookLanguages";
+import { joinLines } from "../../../book/storyLines";
+import { coverLanguageArg, namedBookLanguage, otherLanguageCoverLine } from "./languageArg";
+import { artCarriesLettering, coverLinesOf, frontCoverArt } from "../../../book/coverLines";
 import { authoringOf, withAuthoring } from "../../projectState";
 import { COVER_FRONT_ID, type Project } from "../../../types";
 import { isBubble, newShapeId, shapeStyleDefaults } from "../../../../ui/design/shapes";
@@ -460,8 +464,9 @@ export const ELEMENT_COMMANDS: CommandDef[] = [
       { name: "part", kind: "choice", required: true, hint: "title, subtitle or author", options: ["title", "subtitle", "author"] },
       { name: "words", kind: "text", required: false, hint: "the new text, exactly as the reader wrote it; leave empty only when they want a subtitle or author removed" },
       { name: "remove", kind: "choice", required: false, hint: "yes only when they want the subtitle or author taken off the cover", options: ["yes"] },
+      coverLanguageArg,
     ],
-    examples: ["Change the title to Moonlight Adventures", "Remove the subtitle", "Put Grandma Lou as the author"],
+    examples: ["Change the title to Moonlight Adventures", "Remove the subtitle", "Put Grandma Lou as the author", "Add David as author", "The English title on the cover should be Moon Night"],
     help: "Changes the title, subtitle or author on the front cover of a finished book. If those words are painted into the cover picture, the cover is redrawn with the new ones (you see the price first unless it's small). Undo restores the old words.",
     requires: ["pagesStarted"],
     undoable: true,
@@ -475,12 +480,17 @@ export const ELEMENT_COMMANDS: CommandDef[] = [
       if (part === "title" && !words) return { kind: "ask", arg: "words", beat: beat("askText", undefined, { priority: "question" }), options: [] };
       if (part !== "title" && !words && !clear) return { kind: "ask", arg: "words", beat: beat("askText", undefined, { priority: "question" }), options: [] };
       const next = clear && part !== "title" ? "" : words;
+      if (part !== "author") {
+        const inOther = otherLanguageCoverLine(project, args, part, next);
+        if (inOther) return inOther;
+      }
       const lines = coverLinesOf(project);
       if (lines[part] === next) return { kind: "noop", beat: beat("alreadyThat") };
       const box = project.design?.pages[COVER_FRONT_ID]?.textBoxes.find((candidate) => candidate.role === `book-${part}`);
       let out = part === "title" ? applyBookTitle(project, next) : applyCoverLine(project, part, next);
       if (part === "title") out = withAuthoring(out, { cover: { ...authoringOf(out).cover, titleEdited: true } });
-      const painted = box?.hidden === true;
+      // Painted in: its box is hidden, or the cover has no box for it and its picture carries the words.
+      const painted = box?.hidden === true || (!box && artCarriesLettering(frontCoverArt(project)));
       const missing = !box && next !== "";
       const note = painted
         ? " The old words are painted into the cover picture, so it keeps them until you redraw the cover."
@@ -522,8 +532,18 @@ export const ELEMENT_COMMANDS: CommandDef[] = [
     args: [
       { name: "words", kind: "text", required: true, hint: "the new words, exactly as the reader wrote them" },
       { name: "from", kind: "text", required: false, hint: "only when they replace one word or phrase: the words on the page to replace; leave empty to replace all the page's words" },
+      {
+        name: "language",
+        kind: "language",
+        required: false,
+        hint: "only when the reader names which of the book's languages to change ('in the German, …'); leave empty otherwise",
+      },
     ],
-    examples: ["Change the text on page 4 to “Aren ran home as fast as she could.”", "On page 7 change dog to cat"],
+    examples: [
+      "Change the text on page 4 to “Aren ran home as fast as she could.”",
+      "On page 7 change dog to cat",
+      "On page 3, in the German, change Hund to Dackel",
+    ],
     help: "Changes the printed words on one page. Name the page. The Story tab keeps its own wording and the picture isn't redrawn, so the words and the picture can drift apart; Undo takes it back.",
     requires: ["pagesStarted"],
     undoable: true,
@@ -539,6 +559,51 @@ export const ELEMENT_COMMANDS: CommandDef[] = [
       const page = design.pages[pageId];
       const box = storyBoxOf(page);
       const label = pageWord(project, pageId);
+      const named = namedBookLanguage(project, arg(args, "language"));
+      if (named.kind === "notInBook") return { kind: "invalid", reason: `This book isn't in ${named.said}.`, say: true };
+      const lines = spreadOf(project, pageId)?.lines;
+      if (isMultiLanguage(project.config) && lines?.length) {
+        // A book in several languages: the words are lines. A named other language is changed alone
+        // (a hand fix the others never overwrite); the lead, named or not, is followed by the others.
+        const lead = leadLanguageOf(project.config);
+        const lang = named.kind === "other" ? named.lang : lead;
+        const from = arg(args, "from");
+        if (lang === lead) {
+          const current = joinLines(lines, lead);
+          let next = words;
+          if (from) {
+            const at = current.toLowerCase().indexOf(from.toLowerCase());
+            if (at < 0) return { kind: "invalid", reason: `I can't find “${from}” on ${label}.`, say: true };
+            next = `${current.slice(0, at)}${words}${current.slice(at + from.length)}`.slice(0, WORDS_MAX);
+          }
+          if (next.trim() === current.trim()) return { kind: "noop", beat: beat("alreadyThat") };
+          return {
+            kind: "write",
+            project: setPageWords(project, pageId, next),
+            beat: beat("done", undefined, { receipt: named.kind === "lead" ? `Changed the ${named.name} words on ${label}` : `Changed the words on ${label}` }),
+            view: "pages",
+          };
+        }
+        const change = pageWordsInLanguage(project, pageId, lang, words, from || undefined);
+        if (!change.ok) {
+          if (change.reason === "same") return { kind: "noop", beat: beat("alreadyThat") };
+          const name = named.kind === "other" ? named.name : "";
+          const reason =
+            change.reason === "notFound"
+              ? `I can't find “${from}” in the ${name} on ${label}.`
+              : change.reason === "lineCount"
+                ? `${label[0]!.toUpperCase()}${label.slice(1)} has ${change.lines} lines in ${name}. Tell me the words to replace, or change them in the page editor.`
+                : `${label[0]!.toUpperCase()}${label.slice(1)} has no ${name} words yet.`;
+          return { kind: "invalid", reason, say: true };
+        }
+        return {
+          kind: "write",
+          project: withLineTexts(project, change.writes),
+          beat: beat("done", undefined, { receipt: `Changed the ${named.kind === "other" ? named.name : ""} words on ${label}` }),
+          view: "pages",
+          languageOnly: true,
+        };
+      }
       if (box === "several") return { kind: "invalid", reason: `${label[0]!.toUpperCase()}${label.slice(1)} has more than one text box. Edit it in the page editor.`, say: true };
       // The page's words are what is shown on it; a page with no text box yet has the plan's words.
       const current = box === "none" ? (spreadOf(project, pageId)?.text ?? "") : textFromParagraphs(box.paragraphs);

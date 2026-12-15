@@ -6,19 +6,25 @@ import { logger } from "firebase-functions/v2";
 import { onTaskDispatched } from "./runtimeTriggers";
 import type { AuthedRequest } from "./auth";
 import { isAnonymousToken } from "./auth";
-import { loadPromptContext } from "./appConfig";
+import { getModelConfig, loadPromptContext } from "./appConfig";
 import { meterAndSettle } from "./actionRun";
 import { apiKeyFor, resolveTextAction } from "./modelResolve";
 import { ensureAffordAction, InsufficientSparks } from "./sparks";
 import { ensureAdmin } from "./storage";
-import { newSpendLedger, runWithSpendLedger, withUsage } from "./usage";
+import { newSpendLedger, runWithSpendLedger, withStep, withTextParams, withUsage } from "./usage";
+import { pronouncerFor } from "./pronounce";
 import { log } from "./logs";
 import { reportProviderOutage } from "./providerOutage";
+import { readWritingRules } from "./writingRules";
+import { withAccountRules } from "../../books-frontend/src/core/story/accountRules";
 import {
   reviseStory,
   rewriteStory,
+  rewriteWantsVerse,
   StoryRevisionFormatError,
+  type RewriteVerseStep,
 } from "../../books-frontend/src/core/pipeline/storyRevision";
+import { textActionEnabled } from "../../books-frontend/src/core/config/modelConfig";
 import type { TextCallParams } from "../../books-frontend/src/core/config/modelConfig";
 import {
   rewritesWholeStory,
@@ -258,6 +264,24 @@ async function publishReady(ref: DocumentReference, proposal: StoryRevisionPropo
 
 class RevisionBusy extends Error {}
 
+/** The verse editor for a rewrite, booked as its own step; undefined when it is switched off or cannot run. */
+async function verseStep(locale: string | null | undefined): Promise<RewriteVerseStep | undefined> {
+  try {
+    const cfg = await getModelConfig();
+    if (!textActionEnabled(cfg, "storyVerse")) return undefined;
+    const [selection, pronounce] = await Promise.all([resolveTextAction("storyVerse"), pronouncerFor(locale)]);
+    return {
+      provider: selection.provider,
+      model: selection.id,
+      creds: { apiKey: apiKeyFor(selection.provider) },
+      pronounce,
+      run: (fn) => withStep("storyVerse", () => withTextParams(selection.params, fn)),
+    };
+  } catch {
+    return undefined;
+  }
+}
+
 async function claim(ref: DocumentReference): Promise<StoryRevisionJob | null> {
   return getFirestore().runTransaction(async (tx) => {
     const snap = await tx.get(ref);
@@ -289,11 +313,22 @@ async function runRevision(uid: string, jobId: string): Promise<void> {
   // still paid for: `withUsage` hands them to this ledger instead of dropping them.
   const spend = newSpendLedger();
   try {
-    const [model, prompts] = await Promise.all([resolveTextAction("storyEdit"), loadPromptContext()]);
+    const [model, prompts, accountRules] = await Promise.all([
+      resolveTextAction("storyEdit"),
+      loadPromptContext(),
+      readWritingRules(uid),
+    ]);
     const restyle = !job.selection && rewritesWholeStory(job.instruction);
     const params = editParams(model.params, restyle);
+    // A rewrite that asks for rhyme, or keeps a rhyming story rhyming, gets the verse editor.
+    const verse = restyle && rewriteWantsVerse(job.baseStory, job.instruction, job.config) ? await verseStep(job.config.contentLocale) : undefined;
     const editInput = {
-      config: { ...job.config, textModel: { ...model, params } },
+      config: {
+        ...job.config,
+        // The parent's rules for every book hold in an edit too, under the book's own.
+        storyBrief: withAccountRules(job.config.storyBrief, accountRules),
+        textModel: { ...model, params },
+      },
       story: job.baseStory,
       instruction: job.instruction,
       selection: job.selection,
@@ -301,6 +336,7 @@ async function runRevision(uid: string, jobId: string): Promise<void> {
       model: model.id,
       creds: { apiKey: apiKeyFor(model.provider) },
       prompts,
+      ...(verse ? { verse } : {}),
     };
     const { value: proposal, events, stats } = await runWithSpendLedger(spend, () =>
       withUsage(() => (restyle ? rewriteStory(editInput) : reviseStory(editInput)), params),

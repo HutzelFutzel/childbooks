@@ -79,7 +79,7 @@ export function StoryLanguageMenu({
       return (
         <span
           aria-live="polite"
-          className="inline-flex max-w-[16rem] items-center gap-1.5 rounded-full bg-magic-50 px-2.5 py-1 text-xs font-medium text-magic-700 ring-1 ring-magic-200 motion-safe:animate-pulse"
+          className="inline-flex h-8 max-w-[16rem] items-center gap-1.5 rounded-full bg-magic-50 px-2.5 py-0 text-xs font-medium text-magic-700 ring-1 ring-magic-200 motion-safe:animate-pulse"
         >
           <Languages className="size-3.5 shrink-0" aria-hidden />
           <span className="truncate">
@@ -106,7 +106,7 @@ export function StoryLanguageMenu({
       aria-label={t("changeStoryLanguage")}
       title={t("changeStoryLanguage")}
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full py-1 pl-2 pr-1.5 text-xs font-medium text-ink-700 ring-1 ring-ink-200 transition group-hover:bg-ink-50 group-hover:ring-ink-300 group-focus-visible:ring-2 group-focus-visible:ring-ink-400",
+        "inline-flex h-8 items-center gap-1.5 rounded-full pl-2.5 pr-2 text-xs font-medium text-ink-700 ring-1 ring-ink-200 transition group-hover:bg-ink-50 group-hover:ring-ink-300 group-focus-visible:ring-2 group-focus-visible:ring-ink-400 pointer-coarse:h-11",
         open && "bg-ink-50 ring-ink-300",
       )}
     >
@@ -120,7 +120,7 @@ export function StoryLanguageMenu({
   if (narrow) return <LanguageSheet trigger={chip}>{(close) => <LanguagePanel project={project} groups={groups} onDone={close} />}</LanguageSheet>;
 
   return (
-    <Popover align="end" panelClassName="w-[22rem] overflow-hidden p-0" trigger={chip}>
+    <Popover align="end" panelClassName="w-[20rem] overflow-hidden p-0" trigger={chip}>
       {(close) => <LanguagePanel project={project} groups={groups} onDone={close} />}
     </Popover>
   );
@@ -234,7 +234,7 @@ function LanguagePanel({ project, groups, onDone }: { project: Project; groups: 
             exit={{ height: 0, opacity: 0, transition: exitFast }}
             className="shrink-0 overflow-hidden border-b border-ink-100"
           >
-            <label className="flex items-center gap-2 px-3.5 py-2.5">
+            <label className="flex h-9 items-center gap-2 px-3.5 pointer-coarse:h-11">
               <Search className="size-3.5 shrink-0 text-ink-400" aria-hidden />
               <input
                 ref={find}
@@ -250,13 +250,13 @@ function LanguagePanel({ project, groups, onDone }: { project: Project; groups: 
                 }}
                 aria-label={t("storyLanguageFind")}
                 placeholder={t("storyLanguageFind")}
-                className="min-w-0 flex-1 border-0 bg-transparent p-0 text-sm text-ink-900 placeholder:text-ink-400 focus:outline-none focus:ring-0"
+                className="min-w-0 flex-1 border-0 bg-transparent p-0 text-base text-ink-900 placeholder:text-ink-400 focus:outline-none focus:ring-0 sm:text-sm"
               />
               <button
                 type="button"
                 onClick={() => setQuery("")}
                 aria-label={t("storyLanguageClearFind")}
-                className="grid size-6 place-items-center rounded-md text-ink-400 transition hover:bg-ink-50 hover:text-ink-700"
+                className="grid size-6 shrink-0 place-items-center rounded-md text-ink-400 transition hover:bg-ink-50 hover:text-ink-700 focus-visible:outline-2 focus-visible:outline-ink-400 pointer-coarse:size-11"
               >
                 <X className="size-3.5" aria-hidden />
               </button>
@@ -274,9 +274,8 @@ function LanguagePanel({ project, groups, onDone }: { project: Project; groups: 
         )}
         {shownOthers.length > 0 && (
           <>
-            <SectionLabel className={shownOwn ? "mt-1.5 border-t border-ink-100 pt-3" : undefined}>
-              {written ? t("storyLanguageTranslateTo") : t("storyLanguageWriteIn")}
-            </SectionLabel>
+            {shownOwn && <div aria-hidden className="mx-3 my-1 h-px bg-ink-100" />}
+            <SectionLabel>{written ? t("storyLanguageTranslateTo") : t("storyLanguageWriteIn")}</SectionLabel>
             {shownOthers.map((group) => (
               <GroupRow key={group.code} {...rowProps(group, false)} />
             ))}
@@ -296,12 +295,9 @@ function LanguagePanel({ project, groups, onDone }: { project: Project; groups: 
   );
 }
 
-function SectionLabel({ children, className }: { children: React.ReactNode; className?: string }) {
-  return (
-    <p className={cn("px-2.5 pb-1 pt-1.5 text-xs font-semibold uppercase tracking-[0.12em] text-ink-400", className)}>
-      {children}
-    </p>
-  );
+/** A menu section's label: the same as the language chips' and layout menus'. */
+function SectionLabel({ children }: { children: React.ReactNode }) {
+  return <p className="px-3 pb-1 pt-2 text-xs font-medium text-ink-500">{children}</p>;
 }
 
 function GroupRow({
@@ -442,7 +438,7 @@ function GroupRow({
 }
 
 /** On a phone: the same panel, as a sheet from the bottom of the screen. */
-function LanguageSheet({
+export function LanguageSheet({
   trigger,
   children,
 }: {
@@ -504,7 +500,7 @@ function LanguageSheet({
                     type="button"
                     onClick={close}
                     aria-label={t("storyLanguageClose")}
-                    className="absolute right-3 top-2.5 grid size-8 place-items-center rounded-lg text-ink-400 hover:bg-ink-50 hover:text-ink-700"
+                    className="absolute right-3 top-2.5 grid size-8 place-items-center rounded-lg text-ink-400 hover:bg-ink-50 hover:text-ink-700 focus-visible:outline-2 focus-visible:outline-ink-400 pointer-coarse:right-1.5 pointer-coarse:top-0.5 pointer-coarse:size-11"
                   >
                     <X className="size-4" aria-hidden />
                   </button>

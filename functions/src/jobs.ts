@@ -44,6 +44,7 @@ import { buildHoleMask, compositeMaskedRegion, downscaleReference } from "./imag
 import { backendPipelineEnv } from "./pipelineEnv";
 import {
   getLayoutsConfig,
+  getTypographyConfig,
   getGenerationTuningConfig,
   loadModelCapabilities,
   loadPromptContext,
@@ -1865,9 +1866,11 @@ async function renderTask(
     return renderTask(uid, jobId, view as AnyJob, task, tier, signal, deadlineAt);
   }
   if (job.kind === "screenplay") {
-    const [model, prompts] = await Promise.all([
+    const [model, prompts, typography, layouts] = await Promise.all([
       resolveTextAction("screenplay"),
       loadPromptContext(),
+      getTypographyConfig(),
+      getLayoutsConfig(),
     ]);
     const project = job.project;
     const startedAt = Date.now();
@@ -1882,6 +1885,7 @@ async function renderTask(
         signal,
         review: true,
         findTies: true,
+        pageRoom: { typography, layouts, fontFamily: project.design?.defaultFontFamily },
       }),
       model.params,
     );

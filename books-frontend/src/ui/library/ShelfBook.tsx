@@ -12,6 +12,7 @@ import {
 } from "react";
 import { ArrowLeft, ArrowRight, BookOpen, Copy, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 import type { Project } from "../../core/types";
+import { bookLanguagesOf, languageName, languageTag } from "../../core/book/bookLanguages";
 import { pageTrimInches, type BookSize } from "../../core/config/options";
 import { useProjectsStore } from "../../state/projectsStore";
 import { BookCover } from "../components/BookCover";
@@ -100,6 +101,7 @@ export function ShelfBook({
   const duplicateProject = useProjectsStore((s) => s.duplicateProject);
   const bookRef = useRef<HTMLDivElement>(null);
   const status = libraryStatus(project);
+  const languages = bookLanguagesOf(project.config);
   const width = bookWidth(format);
 
   const [renaming, setRenaming] = useState(false);
@@ -227,6 +229,17 @@ export function ShelfBook({
               <span className="font-medium text-ink-600">{STATUS_LABEL[status]}</span>
               <span aria-hidden>·</span>
               <span>Edited {editedAgo(project.updatedAt)}</span>
+              {languages.length > 1 && (
+                <>
+                  <span aria-hidden>·</span>
+                  <span
+                    className="font-medium tracking-wide text-ink-600"
+                    aria-label={`In ${languages.map(languageName).join(" and ")}`}
+                  >
+                    {languages.map(languageTag).join(" · ")}
+                  </span>
+                </>
+              )}
             </p>
           </div>
 

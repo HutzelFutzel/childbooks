@@ -44,6 +44,17 @@ Copy a neighbor of the same area and change it. Required:
 
 Also set `undoable: true` for every write the change log can take back, `impact` and `alwaysConfirm` for anything that removes something, `paid` for anything that spends Sparks, `structural` when pages are added, removed, moved or copied, and `aimsAtPages` when it acts on pages the reader names.
 
+## Skills that change words
+
+A book can be in up to three languages (`docs/MULTI_LANGUAGE.md`). A skill that changes a book's words (story, page words, title, subtitle, names):
+
+- takes an optional `language` argument ("in the English, call her Grandma"), resolved with `namedBookLanguage` (`commands/languageArg.ts`); with one, it changes that language only: return the `write` with `languageOnly: true` (or apply an effect inside `quietWrites`) so the other languages are not brought along;
+- without one, follows the scope rules in `docs/MULTI_LANGUAGE.md` ("Who wins"): change the lead only; the studio's follow-up runner (`state/languageFollow.ts`) rewrites the pages whose lead words really changed in the other languages. Never translate in the skill;
+- writes through `core/book/languageEdits.ts` and the page-words gate, never into spans directly (`.claude/skills/multi-language-books/SKILL.md`);
+- changes the book's languages only through `state/bookLanguageActions.ts` (as `commands/languages.ts` does with the `bookLanguages` effect), so the chat and the editor's chips do the same thing with the same Undo;
+- a skill that changes how words look (size, color, font, emphasis) takes the same optional `language` and then restyles only that language's bound spans (`languageRestyle` in `commands/design.ts`); a skill that moves where the languages sit goes through `setLanguageLayout`/`moveLine` and `state/bookLanguageActions.ts`;
+- names every language it touched in its receipt ("Changed the ending in German; updated English and French on pages 11–12").
+
 ## Choosing the motion
 
 Pick the kind that describes **what the reader sees happen**, and the part where it happens. The full table and the allowed pairs are in `motion.ts` (`MOTION_PARTS`, `MOTION_DESCRIPTIONS`).

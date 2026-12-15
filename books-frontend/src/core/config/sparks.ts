@@ -122,6 +122,23 @@ export interface SparksConfig {
   estimation: EstimationConfig;
   /** The print-resolution surcharge folded into a page's or cover's first render. */
   printPrep: PrintPrepPricing;
+  /**
+   * Hours the pages' price stays frozen after a reader starts a book with the
+   * covers only ("Start with the cover"). The rest of the book is drawn from the
+   * same stored estimate within this time, at that price or less.
+   */
+  priceFreezeHours: number;
+}
+
+/** Default and bounds of {@link SparksConfig.priceFreezeHours}. */
+export const PRICE_FREEZE_HOURS = { default: 12, min: 1, max: 336 } as const;
+
+/** The freeze length an admin set, kept within bounds. */
+export function priceFreezeHoursOf(config: Pick<SparksConfig, "priceFreezeHours">): number {
+  const hours = config.priceFreezeHours;
+  return typeof hours === "number" && Number.isFinite(hours)
+    ? Math.min(PRICE_FREEZE_HOURS.max, Math.max(PRICE_FREEZE_HOURS.min, Math.round(hours)))
+    : PRICE_FREEZE_HOURS.default;
 }
 
 /**
@@ -168,6 +185,7 @@ export function createDefaultSparksConfig(): SparksConfig {
     referral: { enabled: false, referrerSparks: 100, referredSparks: 50 },
     estimation: createDefaultEstimationConfig(),
     printPrep: { enabled: false, usdPerImage: 0.003 },
+    priceFreezeHours: PRICE_FREEZE_HOURS.default,
   };
 }
 
@@ -260,6 +278,7 @@ export function normalizeSparksConfig(input: unknown): SparksConfig {
       enabled: p.printPrep?.enabled === true,
       usdPerImage: nonNegative(p.printPrep?.usdPerImage, def.printPrep.usdPerImage),
     },
+    priceFreezeHours: priceFreezeHoursOf({ priceFreezeHours: p.priceFreezeHours as number }),
   };
 }
 
@@ -450,4 +469,5 @@ export const sparksConfigSchema = z.object({
       usdPerImage: z.number().min(0).max(1),
     })
     .optional(),
+  priceFreezeHours: z.number().int().min(PRICE_FREEZE_HOURS.min).max(PRICE_FREEZE_HOURS.max).optional(),
 });

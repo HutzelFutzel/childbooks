@@ -62,11 +62,18 @@ export const GUIDE_LINE_KEYS = [
   "askLookAlike",
   "hardcoverSpread",
   "hardcoverShort",
+  "fitAutoPages",
+  "fitAutoSmaller",
+  "fitAutoMorePages",
+  "fitPagesShrunk",
   "ownWordsOpen",
   "askStoryDone",
   "storyHandedOver",
   "pagesStarted",
   "pagesDone",
+  "pagesPlanned",
+  "coversStarted",
+  "askPagesLater",
   "welcomeBack",
   "whichName",
   "castFix",
@@ -110,6 +117,12 @@ export const GUIDE_LINE_KEYS = [
   "answerFallback",
   "storyRevising",
   "storyRevisingLong",
+  "languageRevising",
+  "languageRevised",
+  "languageReviseFailed",
+  "languageWriteFailed",
+  "languagesFollowed",
+  "languagesExplained",
   "revisionReady",
   "revisionKept",
   "revisionDiscarded",
@@ -232,8 +245,6 @@ export const GUIDE_LABEL_KEYS = [
   "buyPack",
   "seeAll",
   "skip",
-  "spreadIt",
-  "keepShort",
   "tryAgain",
   "deletePhoto",
   "useMyStory",
@@ -308,12 +319,24 @@ export const DEFAULT_GUIDE_COPY: Record<GuideCopyKey, string> = {
   relationSet: "Got it—{what}",
   askLookAlike: "Are {names} identical twins? Identical twins are drawn with the same face.",
   hardcoverSpread: "I'll spread it over {count} pages, so a hardcover is possible.",
+  fitAutoPages:
+    "Your story has a lot of words, so I'm giving it a few more pages. That way every word fits at an easy-to-read size.",
+  fitAutoSmaller:
+    "A few sentences are long, so I'm setting the text a little smaller. It's still easy to read, and every word fits.",
+  fitAutoMorePages:
+    "Some pages turned out fuller than I planned, so I'm adding a page or two. You can keep going while I plan them again.",
+  fitPagesShrunk:
+    "The words on {what} were a little too long for their space, so I set them a touch smaller. Every word fits now.",
   hardcoverShort:
-    "The story fills {count} pages, and a hardcover needs at least {min}. Should I spread it over {min} pages for a hardcover, or keep {count} pages as a softcover?",
+    "Should your book be a hardcover or a softcover? A hardcover is sturdy and made to last through years of bedtime reading. It needs a few more pages, so your story gets more room, with big, easy-to-read text on every page. A softcover is lighter and costs less.",
   ownWordsOpen: "Write or paste your story on the page. Take your time, and tap My story is ready when it's done.",
   askStoryDone: "Tap My story is ready when it's done, and I'll take it from there.",
   storyHandedOver: "Thanks! I'm reading it now.",
   pagesStarted: "I'm drawing your book now. It usually takes {what}. I'll email you when it's done.",
+  pagesPlanned: "The pages are planned: {count} pages.",
+  askPagesLater: "Your cover is ready. The pages are next, whenever you are.",
+  coversStarted:
+    "I'm drawing the cover now. The {count} pages keep their price of {sparks} Sparks until {what}: draw them whenever you're ready.",
   pagesDone: "Every page is drawn. Flip through it: if a picture looks wrong, click it and tell me what's wrong.",
   welcomeBack: "Welcome back.",
   whichName: "Which one should change?",
@@ -365,6 +388,14 @@ export const DEFAULT_GUIDE_COPY: Record<GuideCopyKey, string> = {
   storyRevising: "I'm reworking the story. You'll get to keep or drop each change.",
   storyRevisingLong:
     "That's a long request, so I'm working from the first part of it. If something is missing afterwards, send it as its own message. You'll get to keep or drop each change.",
+  languageRevising: "I'm changing the {language} only. The other languages stay as they are.",
+  languageRevised: "Done. I changed the {language} on {what}; the other languages are as they were.",
+  languageReviseFailed: "I couldn't change the {language}, and the book is untouched. Try asking a different way.",
+  languageWriteFailed:
+    "Writing the {language} didn't work this time, so its words aren't in the book yet. You can try again: choose “Write it again” in the {language} menu on the Story tab.",
+  languagesFollowed: "I updated the other languages to match.",
+  languagesExplained:
+    "Your book is in {language} and {what} now. {language} leads: what you change there carries over to the others. On the pages, the softer words are the other languages.",
   revisionReady: "The changes are marked in the story. Keep the ones you like and drop the rest.",
   revisionKept: "Done. The story has the changes you kept.",
   revisionDiscarded: "Okay, the story stays as it was.",
@@ -499,8 +530,6 @@ export const DEFAULT_GUIDE_COPY: Record<GuideCopyKey, string> = {
   buyPack: "Get Sparks",
   seeAll: "See all",
   skip: "Skip",
-  spreadIt: "Spread it",
-  keepShort: "Keep it short",
   tryAgain: "Try again",
   deletePhoto: "Delete now",
   useMyStory: "Use my story",
@@ -542,6 +571,9 @@ export const GUIDE_COPY_HELP: Partial<Record<GuideCopyKey, string>> = {
   storyIsReady: "The button that hands an own-words story over. It waits in the conversation until the parent stops writing.",
   keepPictureNotes: "The button under the optional note for the pictures, after the guide read a story the reader wrote.",
   drawBook: "The Continue button after the story.",
+  askPagesLater: "Said with the pages card after the reader started with the cover: the pages were left for later on purpose.",
+  coversStarted: "Said when the reader taps Start with the cover: {count} pages, their frozen {sparks} Sparks, and {what}, when the freeze ends.",
+  pagesPlanned: "Said once when the page plan finishes while the reader was doing something else (the planning card was not on screen).",
   askPersonDetail:
     "Optional follow-up after a person is added, asking who they are. How they look is the character card, not this question.",
   confirmAsk: "Said above a confirmation card. The card itself lists exactly what changes, in trusted text.",
@@ -577,6 +609,16 @@ export const GUIDE_COPY_HELP: Partial<Record<GuideCopyKey, string>> = {
   revisionReady: "Said when the changes the guide prepared for the story are ready to review in the story.",
   revisionKept: "Said after the parent keeps some or all of the prepared changes.",
   revisionDiscarded: "Said after the parent discards all of the prepared changes.",
+  languageRevising:
+    "Said when the parent asked to rework one of the book's other languages ('make the German funnier'). {language} is its name. Only that language changes, straight away (no keep-or-drop).",
+  languageRevised: "Said when one other language was reworked. {language} is its name, {what} the pages that changed ('pages 3 and 5').",
+  languageReviseFailed: "Said when reworking one other language failed. Nothing changed.",
+  languageWriteFailed:
+    "Said when writing one of the book's languages (after adding it, or switching its rhyme) did not work: every attempt failed and no words were written. {language} is its name. The language itself stays in the book; say plainly that it can be tried again with “Write it again” in that language's menu.",
+  languagesExplained:
+    "Said once ever, the first time the parent adds a second language to any book. {language} is the main language, {what} the others. Three short sentences: which leads, that changes flow from it, that the softer words are the other languages.",
+  languagesFollowed:
+    "Said by itself after the parent edited the words and the book's other languages were rewritten to match. The app gives the exact pages and languages; this is the fallback.",
   revisionFailed: "Said when preparing a change to the story failed, so the parent is not left waiting. The story is untouched.",
   revisionOutside: "Said when a request about a marked passage needed text outside it. Nothing changed.",
   markedScope: "Said when the parent has a passage marked but asks about the whole story. Nothing changes; the mark stays until they clear it.",
@@ -708,8 +750,16 @@ export const GUIDE_COPY_HELP: Partial<Record<GuideCopyKey, string>> = {
   pageFileMissing:
     "Said instead of the line above when the page's saved picture file is gone, so no change could be made to it. {n} is the page. The button then draws the page again from scratch.",
   printReady: "Said right before the order button, after every page is drawn.",
+  fitAutoPages:
+    "Said when the words need more room and the cover is settled (or there is no choice of cover), so the guide added pages without asking. No page counts.",
+  fitAutoMorePages:
+    "Said instead of fitAutoPages when the guide already added pages once for this story and a later check (the real pages, a translation that came in longer) needs more. The pages are planned again in the background. No page counts.",
+  fitPagesShrunk:
+    "Said after drawing, when the words on some pages ran past their space and the guide set those pages' text a little smaller by itself. {what} names the pages (\"page 3\", \"pages 3 and 7\"). No point sizes.",
+  fitAutoSmaller:
+    "Said when only slightly smaller text fits (some sentences are too long for a page at the usual size), so the guide set it without asking. No point sizes.",
   hardcoverShort:
-    "Said right before the hardcover-or-softcover choice when a story is too short for a hardcover. {count} is the story's pages, {min} the hardcover minimum. Keep it a question: the two buttons sit directly under it.",
+    "Said right before the hardcover-or-softcover card, the one question about the book's pages: asked while both covers are possible. Say why it matters (a hardcover lasts and needs more pages, which also give the words room; a softcover is lighter and cheaper). No page counts or point sizes. Keep it a question: the two choices sit directly under it.",
   portraitsNeedSparks:
     "Said with the portrait button when choosing a style or look didn't start the portraits because the balance is too low. {names} are the people. Never state a price.",
   portraitsPriceChanged:

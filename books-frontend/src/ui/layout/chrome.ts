@@ -30,6 +30,13 @@ export const segmentTrack =
 export const segmentItem =
   "relative inline-flex h-7 pointer-coarse:h-11 items-center gap-1.5 rounded-full px-3 font-display text-sm font-medium tracking-[-0.005em] transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink-900";
 
+/**
+ * A smaller option for a segment track that sits among chips (the Story tab's
+ * language filter): the chips' type size and padding in the same h-8 track.
+ */
+export const segmentItemCompact =
+  "relative inline-flex h-7 pointer-coarse:h-11 items-center gap-1 rounded-full px-2.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink-900";
+
 /** The raised paper chip behind the active segment. */
 export const segmentThumb =
   "absolute inset-0 rounded-full bg-white shadow-[0_1px_2px_rgba(20,22,58,0.10),0_0_0_1px_rgba(20,22,58,0.07)]";

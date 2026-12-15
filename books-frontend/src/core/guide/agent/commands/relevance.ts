@@ -13,9 +13,13 @@ import { authoringOf } from "../../projectState";
 import { portraitStatus } from "../../portrait";
 import type { GuideMessage } from "../../session";
 import { castOf } from "../resolve";
+import type { IdeaVars } from "../types";
+import type { BookLanguageId } from "../../../config/bookLanguages";
+import { baseLanguage } from "../../../languages";
+import { bookLanguagesOf, isMultiLanguage, leadLanguageOf, MAX_BOOK_LANGUAGES, otherLanguagesOf } from "../../../book/bookLanguages";
 import { peopleNeedingStatedAge, peopleWithoutPortrait } from "../requirements";
 
-type Vars = { name?: string } | null;
+type Vars = IdeaVars | null;
 
 /** The story is long enough to be worth reading for its audience. */
 const FIT_CHECK_MIN_CHARS = 120;
@@ -165,3 +169,33 @@ export function whenBookSetUp(p: Project): Vars {
 /** The guide is writing the story with the reader and none has started yet, so writing it themselves is still open. */
 export const whenCanWriteMyself = (p: Project): Vars =>
   journeyEntry(p) === "guided" && !storyBegun(p) ? {} : null;
+
+/** Languages families often pair with a book's main language, most asked first. */
+const PAIRS: Record<string, readonly BookLanguageId[]> = {
+  en: ["es-ES", "fr-FR", "de-DE"],
+  de: ["en-US", "fr-FR", "tr-TR"],
+  fr: ["en-US", "de-DE", "es-ES"],
+  es: ["en-US", "fr-FR", "de-DE"],
+};
+const ANY_PAIR: readonly BookLanguageId[] = ["en-US", "es-ES", "fr-FR"];
+
+/**
+ * The book has a story and room for another language: suggest one a family
+ * reading this book would likely pair with it ("Add a Spanish version").
+ */
+export function whenCanAddLanguage(p: Project): Vars {
+  if (!p.config.storyText.trim()) return null;
+  const inBook = bookLanguagesOf(p.config);
+  if (inBook.length >= MAX_BOOK_LANGUAGES) return null;
+  const taken = new Set(inBook.map((lang) => baseLanguage(lang)));
+  const pairs = PAIRS[baseLanguage(leadLanguageOf(p.config))] ?? ANY_PAIR;
+  const language = pairs.find((lang) => !taken.has(baseLanguage(lang)));
+  return language ? { language } : null;
+}
+
+/** The book is in more than one language: the suggestion is about its first other language. */
+export function whenMultiLanguage(p: Project): Vars {
+  if (!isMultiLanguage(p.config)) return null;
+  const language = otherLanguagesOf(p.config)[0];
+  return language ? { language } : null;
+}

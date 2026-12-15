@@ -61,6 +61,11 @@ const SNAP_PX = 6;
 /** Rotation raster: snap to every 15° (0,15,…,345) when snapping is on. */
 const ROTATION_SNAPS = Array.from({ length: 24 }, (_, i) => i * 15);
 
+/** On equal z, pictures lie under shapes and shapes under text. */
+const KIND_RANK = { image: 0, shape: 1, text: 2 } as const;
+/** A z that is not a number counts as 0, so the sort stays well defined. */
+const stackZ = (z: number): number => (Number.isFinite(z) ? z : 0);
+
 /** Busy-state for one illustration surface (left page / right half). */
 export type ArtBusySpec = {
   action: ImageActionId;
@@ -658,7 +663,9 @@ export function PageStage({
       }),
   ]
     .filter((el) => !el.hidden)
-    .sort((a, b) => a.z - b.z);
+    // A tie (or a missing z) must never put a picture over the words: clicks on the words would
+    // select the picture. On a tie, pictures go under shapes and shapes under text.
+    .sort((a, b) => stackZ(a.z) - stackZ(b.z) || KIND_RANK[a.kind] - KIND_RANK[b.kind]);
 
   // When the generated illustration has been turned into a movable element,
   // suppress the full-bleed background so it isn't drawn twice. With a
@@ -2064,6 +2071,7 @@ export function PageStage({
           italic={spanAll((s) => Boolean(s.italic))}
           underline={spanAll((s) => Boolean(s.underline))}
           color={selectedTextBox.color}
+          languageBox={selectedTextBox}
           onToggle={toggleBoxStyle}
           onColor={setBoxColor}
           chrome={boxChrome}
@@ -2437,6 +2445,7 @@ function InlineTextEditor({
           italic={marks.italic}
           underline={marks.underline}
           color={box.color}
+          languageBox={box}
           onToggle={(key) => {
             applyInlineCommand(key);
             ref.current?.focus();

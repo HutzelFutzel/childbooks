@@ -334,10 +334,12 @@
     background: linear-gradient(
       to bottom,
       transparent,
-      color-mix(in srgb, var(--color-magic-200) 55%, transparent),
+      color-mix(in srgb, var(--color-magic-200) 30%, transparent),
       transparent
     );
     animation: story-polish-sweep 2.6s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+    /* Full width of the editor, fading out at its sides instead of ending on a hard edge. */
+    mask-image: linear-gradient(to right, transparent, #000 12%, #000 88%, transparent);
   }
   @media (prefers-reduced-motion: reduce) {
     .story-word-in,

@@ -25,6 +25,7 @@ import {
   IMAGE_SPEEDS,
   TEXT_SPEED_LABELS,
   TEXT_SPEEDS,
+  textActionEnabled,
   textFallbackFor,
   textParamsFor,
   type DecisionCallParams,
@@ -53,17 +54,19 @@ import type {
 import {
   DECISION_ACTIONS,
   IMAGE_ACTIONS,
+  OPTIONAL_TEXT_ACTIONS,
   TEXT_ACTIONS,
   type DecisionActionId,
   type ImageActionId,
   type TextActionId,
 } from "../../../core/ai/actions";
-import { classifyModel, FALLBACK_MODELS } from "../../../core/models/catalog";
+import { classifyModel, FALLBACK_MODELS, isDecisionModelId } from "../../../core/models/catalog";
 import { useAppConfigStore } from "../../../state/appConfigStore";
 import { useSettingsStore } from "../../../state/settingsStore";
 import { Button } from "../../components/Button";
 import { Field, Input } from "../../components/Input";
 import { Select } from "../../components/Select";
+import { Toggle } from "../../components/Toggle";
 import {
   costEquals,
   ModelCostEditor,
@@ -298,6 +301,35 @@ function bindingOptions(
   return options;
 }
 
+/** A step's exact-model choice, kept apart from slot values ("provider:speed"). */
+const EXACT_PREFIX = "exact|";
+const exactValue = (provider: ProviderId, modelId: string) => `${EXACT_PREFIX}${provider}|${modelId}`;
+
+/**
+ * Priced text models a step can name exactly, beyond the slots: every text row
+ * in the cost table. A model is priced when it is added, so a model added once
+ * stays choosable after its slot moves on.
+ */
+function exactTextOptions(
+  slots: ModelSlots,
+  costs: ModelCostTable,
+): { value: string; label: string }[] {
+  const options: { value: string; label: string }[] = [];
+  for (const [key, cost] of Object.entries(costs.models)) {
+    if (cost.kind !== "text" || !hasUsableModelCost(cost)) continue;
+    const at = key.indexOf(":");
+    const provider = key.slice(0, at) as ProviderId;
+    const modelId = key.slice(at + 1);
+    if (!ALL_PROVIDERS.includes(provider) || !modelId || isDecisionModelId(modelId)) continue;
+    const inSlots = TEXT_SPEEDS.filter((speed) => slots.text[provider]?.[speed] === modelId);
+    options.push({
+      value: exactValue(provider, modelId),
+      label: `${PROVIDER_LABELS[provider]} · exact · ${modelId}${inSlots.length ? ` (also ${inSlots.join(", ")})` : ""}`,
+    });
+  }
+  return options.sort((a, b) => a.label.localeCompare(b.label));
+}
+
 export function ModelConfigTab() {
   const storedConfig = useAppConfigStore((state) => state.modelConfig);
   const storedCosts = useAppConfigStore((state) => state.adminModelCosts);
@@ -391,12 +423,15 @@ export function ModelConfigTab() {
     () => bindingOptions(draft.slots, costs, "decision"),
     [draft.slots, costs],
   );
+  const exactOptions = useMemo(() => exactTextOptions(draft.slots, costs), [draft.slots, costs]);
   const decisionValues = new Set(decisionOptions.map((option) => option.value));
   const textValues = new Set(textOptions.map((option) => option.value));
   const imageValues = new Set(imageOptions.map((option) => option.value));
   const invalidBindings =
     TEXT_ACTIONS.filter((action) => {
       const binding = draft.textBindings[action.id];
+      // An exact model is checked for its price and liveness with the active models.
+      if (binding.model) return false;
       return !textValues.has(`${binding.provider}:${binding.speed}`);
     }).length +
     IMAGE_ACTIONS.filter((action) => {
@@ -649,10 +684,14 @@ export function ModelConfigTab() {
     action: TextActionId,
     provider: ProviderId,
     speed: TextSpeed,
+    model?: string,
   ) => {
     setDraft((config) => ({
       ...config,
-      textBindings: { ...config.textBindings, [action]: { provider, speed } },
+      textBindings: {
+        ...config.textBindings,
+        [action]: model ? { provider, speed, model } : { provider, speed },
+      },
     }));
     setDirty(true);
   };
@@ -1180,15 +1219,34 @@ export function ModelConfigTab() {
               <p className="pb-2 text-xs font-medium text-ink-400">Text and vision</p>
               {TEXT_ACTIONS.map((action) => {
                 const binding = draft.textBindings[action.id];
-                const value = `${binding.provider}:${binding.speed}`;
-                const valid = textValues.has(value);
+                const value = binding.model
+                  ? exactValue(binding.provider, binding.model)
+                  : `${binding.provider}:${binding.speed}`;
+                const exactListed = binding.model ? exactOptions.some((o) => o.value === value) : false;
+                const valid = binding.model ? true : textValues.has(value);
                 return (
                   <div
                     key={action.id}
                     className="grid gap-2 border-t border-ink-100 py-2.5 sm:grid-cols-[minmax(0,1fr)_20rem] sm:items-center"
                     title={action.help}
                   >
-                    <span className="text-sm text-ink-700">{action.label}</span>
+                    <span className="flex items-center gap-3 text-sm text-ink-700">
+                      {action.label}
+                      {OPTIONAL_TEXT_ACTIONS.includes(action.id) && (
+                        <Toggle
+                          checked={textActionEnabled(draft, action.id)}
+                          label={`${action.label}: ${textActionEnabled(draft, action.id) ? "on" : "off"}`}
+                          onChange={(on) => {
+                            setDraft((config) => {
+                              const { [action.id]: _was, ...rest } = config.textEnabled ?? {};
+                              const { textEnabled: _old, ...base } = config;
+                              return on ? (Object.keys(rest).length > 0 ? { ...base, textEnabled: rest } : base) : { ...base, textEnabled: { ...rest, [action.id]: false } };
+                            });
+                            setDirty(true);
+                          }}
+                        />
+                      )}
+                    </span>
                     <Select
                       value={valid ? value : ""}
                       options={[
@@ -1196,9 +1254,22 @@ export function ModelConfigTab() {
                           ? []
                           : [{ value: "", label: "Select a priced model", disabled: true }]),
                         ...textOptions,
+                        ...exactOptions,
+                        // An exact model with no price row yet still shows, flagged.
+                        ...(binding.model && !exactListed
+                          ? [{ value, label: `${PROVIDER_LABELS[binding.provider]} · exact · ${binding.model} · price required` }]
+                          : []),
                       ]}
                       onChange={(event) => {
-                        const [provider, speed] = event.target.value.split(":");
+                        const next = event.target.value;
+                        if (next.startsWith(EXACT_PREFIX)) {
+                          const [provider, ...rest] = next.slice(EXACT_PREFIX.length).split("|");
+                          // The slot stays as the fallback when this provider is unavailable.
+                          const fallback = (TEXT_SPEEDS as string[]).includes(binding.speed) ? binding.speed : "slow";
+                          setTextBinding(action.id, provider as ProviderId, fallback, rest.join("|"));
+                          return;
+                        }
+                        const [provider, speed] = next.split(":");
                         setTextBinding(
                           action.id,
                           provider as ProviderId,

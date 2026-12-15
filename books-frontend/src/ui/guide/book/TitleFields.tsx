@@ -15,6 +15,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { coverLinesOf, PLACEHOLDER_TITLE } from "../../../core/book/coverLines";
 import { getBookLanguage } from "../../../core/config/bookLanguages";
+import { isMultiLanguage } from "../../../core/book/bookLanguages";
 import { COVER_FRONT_ID, type Project } from "../../../core/types";
 import { cn } from "../../lib/cn";
 import { setAuthor, setSubtitle, setTitle } from "../bookActions";
@@ -28,6 +29,7 @@ export function TitleFields({
   locked,
   busy = false,
   trailing,
+  divider = true,
 }: {
   project: Project;
   locked: boolean;
@@ -35,6 +37,8 @@ export function TitleFields({
   busy?: boolean;
   /** Review controls for the story, shown beside the title. */
   trailing?: ReactNode;
+  /** The hairline under the fields; off when a section that draws its own follows (the language row). */
+  divider?: boolean;
 }) {
   const t = useGuideT("chrome");
   const lines = coverLinesOf(project);
@@ -48,7 +52,7 @@ export function TitleFields({
   const writtenTitle = !project.authoringState?.cover?.titleEdited ? stream?.title : undefined;
 
   return (
-    <section data-edit={`${COVER_FRONT_ID}:coverWords`} className="shrink-0 border-b border-ink-100 px-5 pt-4 pb-2.5 sm:px-8">
+    <section data-edit={`${COVER_FRONT_ID}:coverWords`} className={cn("shrink-0 px-5 pt-4 sm:px-8", divider ? "border-b border-ink-100 pb-2.5" : "pb-1")}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <TitleField
@@ -65,10 +69,11 @@ export function TitleFields({
         </div>
         <div className="flex shrink-0 items-center gap-2 pt-1.5">
           {trailing}
-          <StoryLanguageMenu project={project} locked={locked} busy={busy} />
+          {/* A book in several languages shows them as chips under the title instead. */}
+          {!isMultiLanguage(project.config) && <StoryLanguageMenu project={project} locked={locked} busy={busy} />}
         </div>
       </div>
-      <div className="mt-0.5 flex flex-wrap gap-x-4">
+      <div className="mt-0.5 flex items-baseline gap-x-4">
         <TitleField
           value={lines.subtitle}
           hook="subtitle"
@@ -78,7 +83,7 @@ export function TitleFields({
           disabled={locked}
           lang={language.id}
           dir={language.direction}
-          className="min-w-[12rem] flex-1 text-sm text-ink-600"
+          className="min-w-0 flex-1 text-sm text-ink-600"
         />
         <TitleField
           value={lines.author}
@@ -87,7 +92,7 @@ export function TitleFields({
           placeholder={t("author")}
           label={t("author")}
           disabled={locked}
-          className="min-w-[10rem] flex-1 text-xs font-medium uppercase tracking-[0.14em] text-ink-500"
+          className="w-auto min-w-[6rem] max-w-[50%] flex-none text-right text-xs font-medium uppercase tracking-[0.14em] text-ink-500 [field-sizing:content]"
         />
       </div>
     </section>

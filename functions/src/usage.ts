@@ -34,6 +34,12 @@ import {
   type PreparedTextRequest,
 } from "../../books-frontend/src/core/providers/textParams";
 import {
+  isModelGoneResponse,
+  requestModelOf,
+  withRequestModel,
+} from "../../books-frontend/src/core/providers/modelGone";
+import { isKnownGone, modelFallbackAllowed, noteModelGone, planForGoneModel } from "./modelFallback";
+import {
   NON_BILLABLE_GENERATION_STEPS,
   splitBillableUsage,
 } from "../../books-frontend/src/core/billing/usageBilling";
@@ -618,13 +624,27 @@ export async function meteredFetch(url: string, init?: RequestInit): Promise<Res
   const imageGeneration = Boolean(provider && isImageGenerationCall(provider, url, init));
   const release =
     provider && imageGeneration ? await acquireImageSlot() : null;
+  // A text call may move to the admin's stand-in model when its own is gone at the
+  // provider (modelFallback.ts); one already known to be gone goes there at once.
+  const mayStandIn = Boolean(provider && !imageGeneration && typeof init?.body === "string" && !isDecisionCall(url) && modelFallbackAllowed());
+  if (provider && mayStandIn) {
+    const asked = requestModelOf(provider, url, init!.body as string);
+    if (asked && isKnownGone(provider, asked)) {
+      const { fallback } = await planForGoneModel(provider, asked);
+      const moved = fallback ? withRequestModel(provider, url, init!.body as string, fallback.id) : null;
+      if (moved) {
+        url = moved.url;
+        init = { ...init, body: moved.body };
+      }
+    }
+  }
   // Start the timeout clock only once the request actually goes out (time
   // spent queued in the semaphore must not eat into the request budget).
   // Every text request is prepared, with or without per-action parameters: what
   // a model refuses (a reasoning level, `temperature` on a reasoning model) is
   // left out even when the call site wrote it.
   const params = provider && !imageGeneration ? paramsStorage.getStore() ?? {} : undefined;
-  const unparamedBody = typeof init?.body === "string" ? init.body : undefined;
+  let unparamedBody = typeof init?.body === "string" ? init.body : undefined;
   let prepared: PreparedTextRequest | undefined;
   if (provider && params && unparamedBody !== undefined) {
     prepared = prepareTextRequest(provider, url, unparamedBody, params);
@@ -705,6 +725,35 @@ export async function meteredFetch(url: string, init?: RequestInit): Promise<Res
       if (!res.ok) {
         const again = await res.clone().text().catch(() => "");
         failed(`${res.status} ${providerMessage(again)}`.trim(), res.status);
+      }
+    }
+    // The model itself is gone (retired, renamed): the admin is alerted, and the call is
+    // asked once more on another text slot the admin set for this provider. The failure
+    // above stays in the run's record, so the stand-in is never invisible.
+    if (provider && mayStandIn && unparamedBody !== undefined && !res.ok) {
+      const refusal = await res.clone().text().catch(() => "");
+      const asked = requestModelOf(provider, url, unparamedBody);
+      if (asked && isModelGoneResponse(res.status, refusal)) {
+        const plan = await planForGoneModel(provider, asked);
+        noteModelGone(provider, asked, `${res.status} ${providerMessage(refusal)}`.trim(), plan);
+        const moved = plan.fallback ? withRequestModel(provider, url, unparamedBody, plan.fallback.id) : null;
+        if (moved) {
+          url = moved.url;
+          unparamedBody = moved.body;
+          prepared = prepareTextRequest(provider, url, unparamedBody, params ?? {});
+          init = { ...init, body: prepared.body };
+          if (collector) collector.stats.calls += 1;
+          try {
+            res = await fetch(url, { ...init, signal });
+          } catch (err) {
+            failed(err instanceof Error ? err.message : String(err));
+            throw err;
+          }
+          if (!res.ok) {
+            const again = await res.clone().text().catch(() => "");
+            failed(`${res.status} ${providerMessage(again)}`.trim(), res.status);
+          }
+        }
       }
     }
   }

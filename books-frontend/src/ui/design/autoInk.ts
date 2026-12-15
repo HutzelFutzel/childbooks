@@ -8,11 +8,14 @@
  */
 import type { IllustrationImage, PageDesign, TextBox } from "../../core/types";
 import type { InkChoice } from "../../core/book/regionAnalysis";
-import { DARK_INK } from "../../core/book/regionAnalysis";
+import { DARK_INK, LIGHT_INK } from "../../core/book/regionAnalysis";
+import { bookInkTreatment, inkKey, type BookInk } from "../../core/book/bookInk";
 import { getPreset } from "./presets";
 
 /** Plate laid under words the picture can't carry on its own (the calm treatment's scrim). */
 const LIGHT_PLATE = "rgba(255,255,255,0.78)";
+/** The same plate for a book printed in white ink. */
+const DARK_PLATE = "rgba(24,28,40,0.62)";
 
 /** Whether new artwork may re-ink this box. */
 export function boxTakesAutoInk(box: TextBox): boolean {
@@ -22,7 +25,7 @@ export function boxTakesAutoInk(box: TextBox): boolean {
   return box.color.toLowerCase() === getPreset(box.presetId).defaults.text.toLowerCase();
 }
 
-function halo(ink: InkChoice): NonNullable<TextBox["effects"]>["shadow"] {
+function halo(ink: Pick<InkChoice, "tone">): NonNullable<TextBox["effects"]>["shadow"] {
   return {
     color: ink.tone === "dark" ? "#ffffff" : "#000000",
     blur: 0.008,
@@ -33,7 +36,7 @@ function halo(ink: InkChoice): NonNullable<TextBox["effects"]>["shadow"] {
   };
 }
 
-function inked(box: TextBox, ink: InkChoice, plate: boolean, slotPresetId: string): TextBox {
+function inked(box: TextBox, ink: Pick<InkChoice, "color" | "tone" | "treatment">, plate: boolean, slotPresetId: string): TextBox {
   const { shadow: _drop, ...effects } = box.effects ?? {};
   void _drop;
   const base: TextBox = {
@@ -49,18 +52,19 @@ function inked(box: TextBox, ink: InkChoice, plate: boolean, slotPresetId: strin
   };
   if (plate) {
     const solid = getPreset("solid");
+    const light = ink.tone === "light";
     return {
       ...base,
-      color: DARK_INK,
+      color: light ? LIGHT_INK : DARK_INK,
       presetId: solid.id,
-      fill: LIGHT_PLATE,
+      fill: light ? DARK_PLATE : LIGHT_PLATE,
       stroke: solid.defaults.stroke,
       padding: solid.padding,
       ...(Object.keys(effects).length > 0 ? { effects } : { effects: undefined }),
     };
   }
   // A plate this module added for earlier artwork comes off again.
-  const hadAutoPlate = box.presetId === "solid" && box.fill === LIGHT_PLATE;
+  const hadAutoPlate = box.presetId === "solid" && (box.fill === LIGHT_PLATE || box.fill === DARK_PLATE);
   const preset = getPreset(hadAutoPlate ? slotPresetId : box.presetId);
   return {
     ...base,
@@ -86,19 +90,30 @@ export function applyMeasuredInk(
   art: Pick<IllustrationImage, "blobId" | "textInk" | "layoutCheck"> | undefined,
   /** Each layout slot's own preset, restored when an automatic plate comes off. */
   slotPresets: Record<string, string | undefined> = {},
+  /** The book's one ink (`core/book/bookInk.ts`): every page in it, with the same plates. Without it, the page's own reading. */
+  book: BookInk | null = null,
 ): PageDesign {
-  if (!art?.blobId || !art.textInk || pageDesign.inkFor === art.blobId) return pageDesign;
+  if (!art?.blobId || !art.textInk) return pageDesign;
+  const key = inkKey(art.blobId, book);
+  if (pageDesign.inkFor === key) return pageDesign;
   const readings = art.textInk;
   const scrimAll = art.layoutCheck?.fallback === "scrim";
   let changed = false;
   const textBoxes = pageDesign.textBoxes.map((box) => {
-    const ink = box.slotId ? readings[box.slotId] : undefined;
-    if (!ink || box.role !== "story-body" || box.hidden || !boxTakesAutoInk(box)) return box;
+    const reading = box.slotId ? readings[box.slotId] : undefined;
+    if (!reading || box.role !== "story-body" || box.hidden || !boxTakesAutoInk(box)) return box;
     changed = true;
-    const plate = scrimAll || ink.treatment === "scrim";
-    return withoutUndefined(inked(box, ink, plate, slotPresets[box.slotId!] ?? "plain"));
+    const presetId = slotPresets[box.slotId!] ?? "plain";
+    if (book) {
+      const treatment = scrimAll ? "plate" : bookInkTreatment(reading, book);
+      const ink = { color: book.ink, tone: book.tone, treatment: treatment === "halo" ? ("shadow" as const) : ("none" as const) };
+      return withoutUndefined(inked(box, ink, treatment === "plate", presetId));
+    }
+    const plate = scrimAll || reading.treatment === "scrim";
+    // On its own, a page's plate is the light one with dark words.
+    return withoutUndefined(inked(box, plate ? { ...reading, tone: "dark" } : reading, plate, presetId));
   });
-  return { ...pageDesign, ...(changed ? { textBoxes } : {}), inkFor: art.blobId };
+  return { ...pageDesign, ...(changed ? { textBoxes } : {}), inkFor: key };
 }
 
 /** The design is stored as a Firestore blob, which rejects undefined values. */

@@ -6,15 +6,24 @@
  * rules when validating an incoming request, and so the admin preview and the
  * real call can never drift apart.
  */
-import { storyTargetWords } from "../story/storyLength";
-import type { StoryBrief, BookConfig } from "../types";
+import { metreById, metreLines } from "../story/metres";
+import { editCraftBlock } from "../story/editCrafts";
+import { lengthChoiceOf, storyTargetWords, withStoryTarget } from "../story/storyLength";
+import type { StoryBrief, BookConfig, StoryPremise } from "../types";
+import type { PremiseAngle } from "../story/premiseAngles";
 import type { AgeBandStoryCraft } from "../config/storyCraftCatalog";
 import { ageBandLabel } from "../config/storyCraftCatalog";
 import { optionGuidance, optionsGuidance, resolveStoryCraft, type StoryCraftConfig } from "../config/storyCraft";
 import { getBookLanguage } from "../config/bookLanguages";
-import { castHasDetails, castPromptLines, heroesLine } from "../story/brief";
+import { castHasDetails, castPromptLines, heroesLine, namedCast, namedHeroes } from "../story/brief";
+import { mentionedNames } from "../pipeline/storyValidate";
+import type { ReadingModeId } from "../config/readingModes";
+import { rareWordsOverBudget, type CommonWords } from "../story/wordLevel";
 import { sourceTextForPrompt } from "../story/sourceText";
-import { detailPromptLines, type StoryDetailId } from "../guide/storyDetails";
+import { examplePassagesBlock, type ExamplePassage } from "../story/examplePassages";
+import { detailPromptLines, houseRulesBlock, type StoryDetailId } from "../guide/storyDetails";
+import { stockPhrasesFor, wornTitleShapesFor } from "../story/wordCraft";
+import { languagePack } from "../languages";
 import {
   resolveAudienceProfile,
   resolveAvoidList,
@@ -83,6 +92,14 @@ function protagonistSentence(craft: AgeBandStoryCraft): string {
     .replace(/\{\{\s*max\s*\}\}/g, String(craft.protagonist.maxAge));
 }
 
+/** The parent's house rules for a book, fenced for a prompt; "" when there are none. */
+export function houseRulesFor(brief: StoryBrief | null | undefined): string {
+  return houseRulesBlock(brief?.details?.rules?.text ?? "");
+}
+
+export { wantsVerse } from "../story/verseBrief";
+import { wantsVerse } from "../story/verseBrief";
+
 export interface StoryPromptParts {
   system: string;
   user: string;
@@ -106,20 +123,36 @@ export function buildStoryDraftPrompt(
   brief: StoryBrief,
   ctx?: PromptContext | null,
   repairInstruction?: string,
+  /** Per-draft picks the builder cannot make itself (it stays deterministic). */
+  extras?: {
+    examples?: readonly ExamplePassage[];
+    /** The editor's critique asked for the draft once more: the first draft and the notes. */
+    revision?: { previousDraft: string; editorNotes: string };
+  },
 ): StoryPromptParts {
   const baseCraft = resolveStoryCraftFor(config.ageRangeId, ctx);
   const profile = resolveAudienceProfile(config.ageRangeId, ctx);
   const language = getBookLanguage(config.contentLocale);
   const craft: AgeBandStoryCraft = {
     ...baseCraft,
-    structure: {
-      ...baseCraft.structure,
-      minWords: Math.max(1, Math.round(baseCraft.structure.minWords * language.wordCountFactor)),
-      maxWords: Math.max(1, Math.round(baseCraft.structure.maxWords * language.wordCountFactor)),
-      targetWords: baseCraft.structure.targetWords
-        ? Math.max(1, Math.round(baseCraft.structure.targetWords * language.wordCountFactor))
-        : undefined,
-    },
+    // The book's own length: the range in this language, and one target moved
+    // by the reading mode and the parent's "shorter" / "longer".
+    structure: withStoryTarget(
+      {
+        ...baseCraft.structure,
+        minWords: Math.max(1, Math.round(baseCraft.structure.minWords * language.wordCountFactor)),
+        maxWords: Math.max(1, Math.round(baseCraft.structure.maxWords * language.wordCountFactor)),
+        targetWords: baseCraft.structure.targetWords
+          ? Math.max(1, Math.round(baseCraft.structure.targetWords * language.wordCountFactor))
+          : undefined,
+      },
+      {
+        // A mode the age group does not offer (kept from an age before) moves nothing, as in its guidance.
+        readingModeId:
+          config.readingModeId && profile.readingModes.includes(config.readingModeId as ReadingModeId) ? config.readingModeId : null,
+        length: lengthChoiceOf(brief.details),
+      },
+    ),
   };
   const effectiveDeviceIds =
     brief.deviceIds && brief.deviceIds.length > 0 ? brief.deviceIds : brief.deviceId ?? undefined;
@@ -134,6 +167,12 @@ export function buildStoryDraftPrompt(
   const key = brief.mode === "co-write" ? "storyDraft/coWrite" : "storyDraft/guided";
   const briefDetails = detailPromptLines(brief, craft, TEMPLATE_DETAILS[key] ?? []);
   const sourceText = sourceTextForPrompt(brief);
+  const stockPhrases = stockPhrasesFor(config.contentLocale).join("; ");
+  const examples = examplePassagesBlock(extras?.examples ?? []);
+  // The parent's own plot is the idea: a card picked before it was typed is not.
+  const premise = premiseLines(brief.customTheme?.trim() ? undefined : brief.premise);
+  const chosenMetre = wantsVerse(brief) ? metreById(brief.verseMetre) : null;
+  const metre = chosenMetre ? metreLines(chosenMetre, config.contentLocale) : "";
   const { system, user } = renderTextPrompt(resolvePromptsConfig(ctx), key, {
     vars: {
       age: ageBandLabel(config.ageRangeId),
@@ -161,6 +200,12 @@ export function buildStoryDraftPrompt(
       safetyNote: craft.safety.note,
       repairInstruction: repairInstruction ?? "",
       briefDetails,
+      stockPhrases,
+      examples,
+      premise,
+      previousDraft: extras?.revision?.previousDraft ?? "",
+      editorNotes: extras?.revision?.editorNotes ?? "",
+      metre,
     },
     flags: {
       hasTheme: Boolean(themeGuidance),
@@ -175,6 +220,12 @@ export function buildStoryDraftPrompt(
       hasSourceText: Boolean(sourceText),
       isRepair: Boolean(repairInstruction),
       plotRequired: profile.structure.plotRequired,
+      hasStockPhrases: Boolean(stockPhrases),
+      hasVerse: wantsVerse(brief),
+      hasExamples: Boolean(examples),
+      hasPremise: Boolean(premise),
+      isRevision: Boolean(extras?.revision),
+      hasMetre: Boolean(metre),
     },
   });
 
@@ -274,8 +325,10 @@ export function buildStoryTranslatePrompt(
       safetyList: baseCraft.safety.avoid.join("; "),
       safetyNote: baseCraft.safety.note,
       repairInstruction: repairInstruction ?? "",
+      houseRules: houseRulesFor(brief),
     },
     flags: {
+      hasRules: Boolean(houseRulesFor(brief)),
       hasLength: Boolean(brief) && brief?.mode !== "own",
       hasSentenceLimit: baseCraft.structure.maxSentenceWords > 0,
       hasTitle: Boolean(title?.trim()),
@@ -312,6 +365,7 @@ export function buildStoryRevisionPrompt(
     ? optionsGuidance(craft.devices, effectiveDeviceIds, brief.customDevice)
     : "";
 
+  const skillCraft = editCraftBlock(instruction, config.contentLocale);
   const { system, user } = renderTextPrompt(resolvePromptsConfig(ctx), "storyEdit/revise", {
     vars: {
       age: ageBandLabel(config.ageRangeId),
@@ -321,10 +375,14 @@ export function buildStoryRevisionPrompt(
       instruction: instruction.trim(),
       selectedPassage: selection?.text ?? "",
       currentStory: story,
+      houseRules: houseRulesFor(brief),
+      skillCraft,
     },
     flags: {
       hasDevice: Boolean(deviceGuidance),
       hasSelection: Boolean(selection),
+      hasRules: Boolean(houseRulesFor(brief)),
+      hasSkillCraft: Boolean(skillCraft),
     },
   });
 
@@ -333,18 +391,260 @@ export function buildStoryRevisionPrompt(
 
 /** One complete revised manuscript. Used when the change is the whole story's voice or shape. */
 export function buildStoryRewritePrompt(
-  config: Pick<BookConfig, "ageRangeId" | "contentLocale">,
+  config: Pick<BookConfig, "ageRangeId" | "readingModeId" | "contentLocale" | "storyBrief">,
   story: string,
   instruction: string,
   ctx?: PromptContext | null,
 ): { system: string; user: string } {
   const language = getBookLanguage(config.contentLocale);
+  const craft = resolveStoryCraftFor(config.ageRangeId, ctx);
+  const brief = config.storyBrief;
+  const effectiveDeviceIds = brief?.deviceIds && brief.deviceIds.length > 0 ? brief.deviceIds : brief?.deviceId ?? undefined;
+  const deviceGuidance = brief ? optionsGuidance(craft.devices, effectiveDeviceIds, brief.customDevice) : "";
+  const houseRules = houseRulesFor(brief);
+  const skillCraft = editCraftBlock(instruction, config.contentLocale);
   return renderTextPrompt(resolvePromptsConfig(ctx), "storyEdit/rewrite", {
     vars: {
       age: ageBandLabel(config.ageRangeId),
+      ageGuidance: resolveAgeLlmGuidance(config.ageRangeId, config.readingModeId, ctx),
       languageInstruction: language.promptInstruction,
+      deviceGuidance,
+      houseRules,
       instruction: instruction.trim(),
       currentStory: story,
+      skillCraft,
     },
+    flags: { hasDevice: Boolean(deviceGuidance), hasRules: Boolean(houseRules), hasSkillCraft: Boolean(skillCraft) },
+  });
+}
+
+/**
+ * The review of a freshly written draft: the age band's evaluation overlay and
+ * rubric, its never-include list, and everything the parent asked for, exactly
+ * as the writer was told it (the draft prompt's user part).
+ */
+export function buildStoryReviewPrompt(
+  config: Pick<BookConfig, "ageRangeId" | "readingModeId" | "contentLocale">,
+  brief: StoryBrief,
+  story: string,
+  ctx?: PromptContext | null,
+): { system: string; user: string } {
+  const draft = buildStoryDraftPrompt(config, brief, ctx);
+  const overlays = resolveAudienceOverlays(config.ageRangeId, config.readingModeId, ctx);
+  const rubric = evaluationRubric(draft.profile);
+  const houseRules = houseRulesFor(brief);
+  return renderTextPrompt(resolvePromptsConfig(ctx), "storyReview/draft", {
+    vars: {
+      age: draft.profile.label,
+      ageGuidance: overlays.evaluation || overlays.story,
+      dimensionRubric: rubric.instruction,
+      languageName: getBookLanguage(config.contentLocale).englishName,
+      safetyList: draft.craft.safety.avoid.join("; "),
+      maxSentenceWords: String(draft.craft.structure.maxSentenceWords || "no fixed"),
+      houseRules,
+      briefDetails: draft.user,
+      story,
+    },
+    flags: { hasRubric: rubric.ids.length > 0, hasRules: Boolean(houseRules), hasDetails: true },
+  });
+}
+
+/** Most notes one critique gives: the few that matter most. */
+export const CRITIQUE_MAX_NOTES = 4;
+
+/**
+ * The editor's critique of a freshly written draft: the age band's evaluation
+ * overlay and rubric, and everything the writer was asked for, premise included.
+ */
+export function buildStoryCritiquePrompt(
+  config: Pick<BookConfig, "ageRangeId" | "readingModeId" | "contentLocale">,
+  brief: StoryBrief,
+  story: string,
+  ctx?: PromptContext | null,
+  options: { patchOnly?: boolean } = {},
+): { system: string; user: string } {
+  const draft = buildStoryDraftPrompt(config, brief, ctx);
+  const overlays = resolveAudienceOverlays(config.ageRangeId, config.readingModeId, ctx);
+  const rubric = evaluationRubric(draft.profile);
+  const houseRules = houseRulesFor(brief);
+  return renderTextPrompt(resolvePromptsConfig(ctx), "storyCritique/draft", {
+    vars: {
+      age: draft.profile.label,
+      ageGuidance: overlays.evaluation || overlays.story,
+      dimensionRubric: rubric.instruction,
+      languageName: getBookLanguage(config.contentLocale).englishName,
+      safetyList: draft.craft.safety.avoid.join("; "),
+      minWords: String(draft.craft.structure.minWords),
+      maxWords: String(draft.craft.structure.maxWords),
+      maxNotes: String(CRITIQUE_MAX_NOTES),
+      houseRules,
+      briefDetails: draft.user,
+      story,
+    },
+    flags: { hasRubric: rubric.ids.length > 0, hasRules: Boolean(houseRules), patchOnly: Boolean(options.patchOnly) },
+  });
+}
+
+/** The verse editor's prompt: the whole poem, its metre, and the pairs code flagged. */
+export function buildStoryVersePrompt(
+  config: Pick<BookConfig, "ageRangeId" | "readingModeId" | "contentLocale">,
+  brief: StoryBrief,
+  story: string,
+  flagged: string,
+  ctx?: PromptContext | null,
+): { system: string; user: string } {
+  const draft = buildStoryDraftPrompt(config, brief, ctx);
+  const overlays = resolveAudienceOverlays(config.ageRangeId, config.readingModeId, ctx);
+  const houseRules = houseRulesFor(brief);
+  const chosen = metreById(brief.verseMetre);
+  const metre = chosen ? metreLines(chosen, config.contentLocale) : "";
+  return renderTextPrompt(resolvePromptsConfig(ctx), "storyVerse/fix", {
+    vars: {
+      age: draft.profile.label,
+      ageGuidance: overlays.story,
+      languageName: getBookLanguage(config.contentLocale).englishName,
+      metre,
+      rhymeRules: languagePack(config.contentLocale).verse.rules,
+      safetyList: draft.craft.safety.avoid.join("; "),
+      houseRules,
+      story,
+      flagged,
+    },
+    flags: { hasMetre: Boolean(metre), hasRules: Boolean(houseRules) },
+  });
+}
+
+/**
+ * The targeted repair of a fresh draft that missed a hard rule (a name, the
+ * parent's rules, the length, sentence length): the exact problems code
+ * found, and the whole draft to fix in place.
+ */
+export function buildStoryFixPrompt(
+  config: Pick<BookConfig, "ageRangeId" | "readingModeId" | "contentLocale">,
+  brief: StoryBrief,
+  story: string,
+  problems: string,
+  ctx?: PromptContext | null,
+): { system: string; user: string } {
+  const draft = buildStoryDraftPrompt(config, brief, ctx);
+  const overlays = resolveAudienceOverlays(config.ageRangeId, config.readingModeId, ctx);
+  const houseRules = houseRulesFor(brief);
+  const verse = wantsVerse(brief);
+  const chosen = verse ? metreById(brief.verseMetre) : undefined;
+  const metre = chosen ? metreLines(chosen, config.contentLocale) : "";
+  return renderTextPrompt(resolvePromptsConfig(ctx), "storyFix/draft", {
+    vars: {
+      age: draft.profile.label,
+      ageGuidance: overlays.story,
+      languageName: getBookLanguage(config.contentLocale).englishName,
+      metre,
+      safetyList: draft.craft.safety.avoid.join("; "),
+      minWords: String(draft.craft.structure.minWords),
+      maxWords: String(draft.craft.structure.maxWords),
+      maxSentenceWords: String(draft.craft.structure.maxSentenceWords || "no fixed"),
+      houseRules,
+      briefDetails: draft.user,
+      problems,
+      story,
+    },
+    flags: { hasMetre: Boolean(metre), hasVerse: verse, hasRules: Boolean(houseRules) },
+  });
+}
+
+/** The writer's thinking line, to translate into the reader's language. */
+export function buildStoryThoughtPrompt(line: string, language: string, ctx?: PromptContext | null): { system: string; user: string } {
+  return renderTextPrompt(resolvePromptsConfig(ctx), "storyThought/translate", { vars: { language, line }, flags: {} });
+}
+
+/** Most lines one line edit may change: a line edit, not a rewrite. */
+export const LINE_EDIT_MAX_CHANGES = 8;
+
+/**
+ * The line edit of a freshly written draft: the age band's story overlay, the
+ * craft rules, the parent's rules and everything they asked for (with the
+ * storyteller's voice), exactly as the writer was told it.
+ */
+export function buildStoryLineEditPrompt(
+  config: Pick<BookConfig, "ageRangeId" | "readingModeId" | "contentLocale">,
+  brief: StoryBrief,
+  story: string,
+  ctx?: PromptContext | null,
+  extra?: { commonWords?: CommonWords | null },
+): { system: string; user: string } {
+  const draft = buildStoryDraftPrompt(config, brief, ctx);
+  const overlays = resolveAudienceOverlays(config.ageRangeId, config.readingModeId, ctx);
+  const houseRules = houseRulesFor(brief);
+  const stockPhrases = stockPhrasesFor(config.contentLocale).join("; ");
+  const hardWords = extra?.commonWords
+    ? rareWordsOverBudget(story, {
+        common: extra.commonWords,
+        locale: config.contentLocale,
+        ageRangeId: config.ageRangeId,
+        // Names the parent gave for people outside the cast too ("their dog Brummbart").
+        names: [...namedHeroes(brief), ...namedCast(brief).map((c) => c.name), ...mentionedNames(brief)],
+      }).words
+    : [];
+  return renderTextPrompt(resolvePromptsConfig(ctx), "storyLineEdit/draft", {
+    vars: {
+      age: draft.profile.label,
+      ageGuidance: overlays.story,
+      languageName: getBookLanguage(config.contentLocale).englishName,
+      stockPhrases: stockPhrases || "none listed",
+      maxSentenceWords: String(draft.craft.structure.maxSentenceWords || "the age group's"),
+      maxChanges: String(LINE_EDIT_MAX_CHANGES),
+      houseRules,
+      hardWords: hardWords.join(", "),
+      briefDetails: draft.user,
+      story,
+    },
+    flags: { hasRules: Boolean(houseRules), hasDetails: true, hasVerse: wantsVerse(brief), hasHardWords: hardWords.length > 0 },
+  });
+}
+
+/** A premise as the writer reads it, one labelled line per part; "" when there is none. */
+export function premiseLines(premise: StoryPremise | null | undefined): string {
+  if (!premise) return "";
+  return [
+    `Title idea: ${premise.title}`,
+    `The idea: ${premise.hook}`,
+    `Wants: ${premise.want}`,
+    `In the way: ${premise.obstacle}`,
+    `The turn: ${premise.turn}`,
+    `Last page: ${premise.ending}`,
+    ...(premise.refrain?.trim() ? [`A line that may return: ${premise.refrain.trim()}`] : []),
+  ].join("\n");
+}
+
+/**
+ * Pitch premises for a book: one per angle dealt by code, from everything known
+ * about the book as the writer would be told it (names, theme, details, the
+ * parent's own words), inside the age band's story overlay and safety list.
+ */
+export function buildStoryPremisePrompt(
+  config: Pick<BookConfig, "ageRangeId" | "readingModeId" | "contentLocale">,
+  brief: StoryBrief,
+  angles: readonly PremiseAngle[],
+  ctx?: PromptContext | null,
+  /** Titles this family has already been pitched, newest first. */
+  recentTitles: readonly string[] = [],
+): { system: string; user: string } {
+  const draft = buildStoryDraftPrompt(config, { ...brief, premise: undefined }, ctx);
+  const overlays = resolveAudienceOverlays(config.ageRangeId, config.readingModeId, ctx);
+  const houseRules = houseRulesFor(brief);
+  return renderTextPrompt(resolvePromptsConfig(ctx), "storyPremise/ideas", {
+    vars: {
+      age: draft.profile.label,
+      ageGuidance: overlays.story,
+      languageName: getBookLanguage(config.contentLocale).englishName,
+      count: String(angles.length),
+      angles: angles.map((a, i) => `${i + 1}. [${a.id}] ${a.brief}`).join("\n"),
+      stockPhrases: stockPhrasesFor(config.contentLocale).join("; ") || "none listed",
+      safetyList: draft.craft.safety.avoid.join("; "),
+      houseRules,
+      briefDetails: draft.user,
+      recentTitles: recentTitles.map((title) => `- ${title}`).join("\n"),
+      wornTitles: wornTitleShapesFor(config.contentLocale).join("; "),
+    },
+    flags: { hasRules: Boolean(houseRules), hasRecent: recentTitles.length > 0 },
   });
 }

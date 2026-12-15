@@ -39,6 +39,8 @@ export function PaidAction({
   label,
   start,
   onDefault,
+  preset,
+  whenShort,
 }: {
   purpose: GenerationQuote["purpose"];
   units: GenerationQuoteUnit[];
@@ -47,6 +49,18 @@ export function PaidAction({
   start: (quote: GenerationQuote) => Promise<boolean | void>;
   /** Registers what Enter on an empty field does while this is the well. */
   onDefault?: (run: (() => void) | null) => void;
+  /** A price the reader already holds (frozen pages), used instead of a fresh one. */
+  preset?: GenerationQuote | null;
+  /**
+   * A second way forward under the packs while the balance is short, started
+   * through the same one-at-a-time confirm as the main button.
+   */
+  whenShort?: (args: {
+    quote: GenerationQuote;
+    balance: number;
+    starting: boolean;
+    run: (start: (quote: GenerationQuote) => Promise<boolean | void>) => void;
+  }) => ReactNode;
 }) {
   const t = useGuideT("chrome");
   const key = useMemo(() => quoteKey(purpose, units, extraKey), [purpose, units, extraKey]);
@@ -60,10 +74,10 @@ export function PaidAction({
   const balanceLoading = useSparksStore((s) => s.loading);
 
   useEffect(() => {
-    void ensureQuote(key, purpose, units);
-    // `units` is folded into `key`.
+    void ensureQuote(key, purpose, units, preset);
+    // `units` is folded into `key`; a preset is the same price while it lasts.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, ensureQuote, purpose]);
+  }, [key, ensureQuote, purpose, preset?.id, preset?.expiresAt]);
 
   const quote = slot?.status === "ready" ? slot.quote : null;
   const short = quote && !balanceLoading && balance < quote.maximumSparks;
@@ -85,9 +99,17 @@ export function PaidAction({
 
   if (short && quote) {
     return (
-      <SparksArriving quoteId={quote.id}>
-        <TopUp needed={quote.maximumSparks - balance} quote={quote} quoteSlot={key} />
-      </SparksArriving>
+      <div className="flex w-full flex-col gap-3">
+        <SparksArriving quoteId={quote.id}>
+          <TopUp needed={quote.maximumSparks - balance} quote={quote} quoteSlot={key} />
+        </SparksArriving>
+        {whenShort?.({
+          quote,
+          balance,
+          starting: starting || otherStarting,
+          run: (other) => void confirm(key, other),
+        })}
+      </div>
     );
   }
 
@@ -120,7 +142,7 @@ export function PaidAction({
         <p className="flex items-center gap-1.5 text-xs text-ink-500">
           <Sparkles className="size-3 text-ink-400" aria-hidden />
           {slot?.status === "error" ? (
-            <button type="button" onClick={() => void ensureQuote(key, purpose, units)} className="underline underline-offset-2">
+            <button type="button" onClick={() => void ensureQuote(key, purpose, units, preset)} className="underline underline-offset-2">
               {t("estimateFailed")}
             </button>
           ) : (

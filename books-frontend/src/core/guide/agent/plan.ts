@@ -17,7 +17,7 @@ import { aimAtSelection } from "./aim";
 import { GUIDE_COMMANDS } from "./registry";
 import { firstUnmet } from "./requirements";
 import { canUndo } from "./restore";
-import { rerouteRename } from "./reroute";
+import { rerouteCoverWords, rerouteRename } from "./reroute";
 import {
   IMPACT_ORDER,
   NO_IMPACT,
@@ -156,7 +156,9 @@ export function planTurn(input: PlanInput): Plan {
 
   for (const asked of input.calls) {
     // A rename filed as a story edit would leave the cast card with the old name: run it as the rename it is.
-    const original = isSkillEnabled(config, "renamePerson") ? rerouteRename(working, asked) : asked;
+    const renamed = isSkillEnabled(config, "renamePerson") ? rerouteRename(working, asked) : asked;
+    // "Add David as author" after the pages are drawn: the cover's words change, not the locked setting.
+    const original = isSkillEnabled(config, "editCoverWords") ? rerouteCoverWords(working, renamed) : renamed;
     const def = GUIDE_COMMANDS[original.id];
     if (!def || !isSkillEnabled(config, original.id)) {
       plan.refused.push({ id: original.id, reason: "skill is turned off" });

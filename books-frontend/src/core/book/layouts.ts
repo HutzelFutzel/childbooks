@@ -127,7 +127,20 @@ export interface LayoutSpec {
   slots: Record<PageSide, LayoutSlot[]>;
   /** Explicit art rect per side (PAGE space); derived from slots when absent. */
   artRect?: Partial<Record<PageSide, NormRect>>;
+  /**
+   * Roomier slots for a book whose {@link TextBand} is `tall` (a book in two or
+   * three languages). The art rect is derived from them the same way, so the
+   * picture is drawn at the shorter shape.
+   */
+  tallSlots?: Record<PageSide, LayoutSlot[]>;
 }
+
+/**
+ * How much of the page a layout's words get, where the layout offers a choice.
+ * Settled from the book's languages while no page has a picture, then kept, so
+ * a drawn picture never changes shape (`core/book/textBand.ts`).
+ */
+export type TextBand = "standard" | "tall";
 
 export interface LayoutContext {
   side: PageSide;
@@ -141,6 +154,8 @@ export interface LayoutContext {
   mode: CompositionMode;
   /** Characters of text to place — lets a layout choose a roomier band. */
   textLength?: number;
+  /** The book's settled text band; `standard` when absent. */
+  textBand?: TextBand;
 }
 
 /** A slot resolved onto the page surface. */
@@ -161,6 +176,8 @@ export interface LayoutPlan {
   background?: PageBackground;
   /** The safe rectangle the plan was fitted into (set by `planPageLayout`). */
   safe?: NormRect;
+  /** Set when the plan used the layout's roomier `tall` slots. */
+  textBand?: "tall";
 }
 
 export interface BookLayout {
@@ -217,7 +234,9 @@ export function layoutFromSpec(spec: LayoutSpec): BookLayout {
     promptKey: spec.promptKey,
     spec,
     plan(ctx: LayoutContext): LayoutPlan {
-      const slots = (spec.slots[ctx.side] ?? []).map<ResolvedSlot>((slot) => {
+      const tall = ctx.textBand === "tall" && Boolean(spec.tallSlots);
+      const source = tall && spec.tallSlots ? spec.tallSlots : spec.slots;
+      const slots = (source[ctx.side] ?? []).map<ResolvedSlot>((slot) => {
         const rect = slot.grid ? gridRect(slot.grid) : slot.rect;
         return {
           ...slot,
@@ -232,9 +251,9 @@ export function layoutFromSpec(spec: LayoutSpec): BookLayout {
         .map((s) => s.pageRect);
       const artRect =
         mode === "inset-art"
-          ? spec.artRect?.[ctx.side] ?? deriveArtRect(textRects) ?? FULL_PAGE
+          ? (tall ? null : spec.artRect?.[ctx.side]) ?? deriveArtRect(textRects) ?? FULL_PAGE
           : FULL_PAGE;
-      return { layoutId: spec.id, mode, side: ctx.side, slots, artRect };
+      return { layoutId: spec.id, mode, side: ctx.side, slots, artRect, ...(tall ? { textBand: "tall" as const } : {}) };
     },
   };
   layout.screenplayGuidance = compileScreenplayGuidance(layout);
@@ -254,6 +273,16 @@ const BOTTOM_BAND: Record<PageSide, GridArea> = {
   left: { columns: 1, rows: 4, column: 0, row: 3, columnSpan: 1, rowSpan: 1 },
   right: { columns: 1, rows: 4, column: 0, row: 3, columnSpan: 1, rowSpan: 1 },
   spread: { columns: 1, rows: 4, column: 0, row: 3, columnSpan: 1, rowSpan: 1 },
+};
+
+/**
+ * The lower third: the strip a book in two or three languages gets, so both
+ * languages fit at a reading size. Its picture is drawn wider and shorter.
+ */
+const BOTTOM_THIRD: Record<PageSide, GridArea> = {
+  left: { columns: 1, rows: 3, column: 0, row: 2, columnSpan: 1, rowSpan: 1 },
+  right: { columns: 1, rows: 3, column: 0, row: 2, columnSpan: 1, rowSpan: 1 },
+  spread: { columns: 1, rows: 3, column: 0, row: 2, columnSpan: 1, rowSpan: 1 },
 };
 
 const COLUMN_REQUIREMENTS: LayoutRequirements = {
@@ -355,6 +384,7 @@ const SPLIT_STACK_SPEC: LayoutSpec = {
   order: 40,
   requirements: BAND_REQUIREMENTS,
   slots: storySlots(BOTTOM_BAND, "none"),
+  tallSlots: storySlots(BOTTOM_THIRD, "none"),
 };
 
 const OUTER_TEXT = layoutFromSpec(OUTER_TEXT_SPEC);
@@ -370,8 +400,18 @@ export const BOOK_LAYOUTS: Record<string, BookLayout> = {
   [SPLIT_STACK.id]: SPLIT_STACK,
 };
 
-/** The default layout; also the fallback for legacy / unknown layout ids. */
+/**
+ * The fallback for legacy / unknown layout ids. Books made before new books
+ * started on {@link NEW_BOOK_LAYOUT_ID} were seeded and drawn with it, so it
+ * stays what an unknown id resolves to.
+ */
 export const DEFAULT_BOOK_LAYOUT_ID = OUTER_TEXT.id;
+
+/**
+ * The layout a new book starts with: the picture above, the words in a strip
+ * along the bottom. The parent can pick another in the book setup.
+ */
+export const NEW_BOOK_LAYOUT_ID = SPLIT_STACK.id;
 
 /** Layout ids available to everyone; premium ones need a plan entitlement. */
 export const BASE_LAYOUT_IDS: string[] = Object.values(BOOK_LAYOUTS)
@@ -569,6 +609,12 @@ export function validateLayouts(): string[] {
     }
 
     for (const side of PAGE_SIDES) {
+      for (const slot of spec.tallSlots?.[side] ?? []) {
+        if (!slot.grid) continue;
+        for (const problem of gridAreaProblems(slot.grid)) {
+          problems.push(`Layout "${spec.id}" tall slot "${slot.id}" (${side}): ${problem}`);
+        }
+      }
       const slots = spec.slots[side] ?? [];
       const ids = new Set<string>();
       for (const slot of slots) {

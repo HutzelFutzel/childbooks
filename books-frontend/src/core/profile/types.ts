@@ -101,6 +101,11 @@ export interface UserProfile {
   marketingOptIn: boolean;
   /** Per-user app preferences (including legacy fields retained for compatibility). */
   preferences: UserPreferences;
+  /**
+   * The parent's writing rules for every book ("Mama, not Mommy"), one per line.
+   * Written only by the backend (`/account/writing-rules`), which cleans them.
+   */
+  writingRules: { text: string; updatedAt: number } | null;
   /** Small, denormalized analytics/metadata summary (NOT an event log). */
   meta: ProfileMeta;
   /** Epoch ms. */
@@ -187,6 +192,7 @@ export function emptyProfile(): UserProfile {
     currency: null,
     marketingOptIn: false,
     preferences: { imageTier: null, surveyOptOut: false },
+    writingRules: null,
     meta: {
       firstSeenAt: null,
       lastActiveAt: null,
@@ -228,6 +234,14 @@ function migrateDeviceMeta(raw: unknown): ProfileDeviceMeta | null {
   };
 }
 
+/** The stored writing rules, or null when there are none. */
+function migrateWritingRules(raw: unknown): UserProfile["writingRules"] {
+  if (!raw || typeof raw !== "object") return null;
+  const d = raw as Record<string, unknown>;
+  if (typeof d.text !== "string" || !d.text.trim()) return null;
+  return { text: d.text, updatedAt: typeof d.updatedAt === "number" ? d.updatedAt : 0 };
+}
+
 /**
  * Coerce an arbitrary Firestore payload into a {@link UserProfile}, filling
  * missing fields with defaults and running forward migrations. Tolerant by
@@ -257,6 +271,7 @@ export function migrateProfile(raw: unknown): UserProfile {
     currency: str(d.currency),
     marketingOptIn: d.marketingOptIn === true,
     preferences: { imageTier, surveyOptOut: prefs.surveyOptOut === true },
+    writingRules: migrateWritingRules(d.writingRules),
     meta: {
       firstSeenAt: numOrNull(meta.firstSeenAt),
       lastActiveAt: numOrNull(meta.lastActiveAt),

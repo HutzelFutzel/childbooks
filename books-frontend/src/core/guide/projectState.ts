@@ -14,6 +14,7 @@ import type {
   ArtStyleSelection,
   GuideEntry,
   HardcoverDecision,
+  TextFitDecision,
   LookSource,
   PendingLook,
   Project,
@@ -27,6 +28,15 @@ import { normalizeChangeLog } from "./changeLog";
 const ENTRIES: readonly GuideEntry[] = ["guided", "own"];
 const LOOK_SOURCES: readonly LookSource[] = ["photo", "drawing", "describe", "invent"];
 const HARDCOVER: readonly HardcoverDecision[] = ["spread", "keep", "thin"];
+const TEXT_FIT: readonly TextFitDecision[] = ["smaller", "pages"];
+
+function fitPagesOf(value: unknown): { pages: number; for: string; measured?: true } | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const { pages, for: forStamp, measured } = value as { pages?: unknown; for?: unknown; measured?: unknown };
+  return typeof pages === "number" && Number.isFinite(pages) && pages > 0 && typeof forStamp === "string" && forStamp
+    ? { pages: Math.round(pages), for: forStamp.slice(0, 40), ...(measured === true ? { measured: true as const } : {}) }
+    : undefined;
+}
 
 function strings(value: unknown): string[] | undefined {
   if (!Array.isArray(value)) return undefined;
@@ -241,6 +251,22 @@ export function normalizeStudioAuthoringState(input: unknown): StudioAuthoringSt
         }
       : undefined;
 
+  const freezeQuote = raw.pagesFreeze?.quote;
+  const pagesFreeze =
+    raw.pagesFreeze &&
+    typeof raw.pagesFreeze === "object" &&
+    time(raw.pagesFreeze.until) &&
+    freezeQuote &&
+    typeof freezeQuote === "object" &&
+    typeof freezeQuote.id === "string" &&
+    Array.isArray(freezeQuote.units) &&
+    freezeQuote.units.length > 0 &&
+    freezeQuote.byKey &&
+    typeof freezeQuote.byKey === "object" &&
+    typeof freezeQuote.maximumSparks === "number"
+      ? { until: raw.pagesFreeze.until, quote: freezeQuote }
+      : undefined;
+
   const portraits =
     raw.portraits && typeof raw.portraits === "object" && !Array.isArray(raw.portraits)
       ? Object.fromEntries(
@@ -295,11 +321,14 @@ export function normalizeStudioAuthoringState(input: unknown): StudioAuthoringSt
     languageSaid: raw.languageSaid === true ? true : undefined,
     storyRun,
     hardcover: HARDCOVER.includes(raw.hardcover as HardcoverDecision) ? raw.hardcover : undefined,
+    textFit: TEXT_FIT.includes(raw.textFit as TextFitDecision) ? raw.textFit : undefined,
+    fitPages: fitPagesOf(raw.fitPages),
     cover: cover && Object.keys(cover).length > 0 ? cover : undefined,
     extraction,
     drawBook,
     lockedAt: time(raw.lockedAt),
     pendingAction,
+    pagesFreeze,
     seenAt: time(raw.seenAt),
     replaced: Array.isArray(raw.replaced)
       ? raw.replaced

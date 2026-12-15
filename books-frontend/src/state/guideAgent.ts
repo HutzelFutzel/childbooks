@@ -11,6 +11,7 @@
  */
 "use client";
 
+import { bookLanguagesOf, languageName } from "../core/book/bookLanguages";
 import { resolveAudienceProfile } from "../core/config/audience";
 import { dimensionDef } from "../core/config/audienceCatalog";
 import { storyTextHash } from "../core/story/revision";
@@ -69,7 +70,9 @@ import {
   InsufficientSparksError,
   storyFitRemote,
   storyTranslateRemote,
+  bookReviseLanguageRemote,
 } from "../platform/aiClient";
+import { withLineTexts } from "../core/book/languageEdits";
 import {
   queueStoryChangeAfterDraft,
   startStoryRevision,
@@ -77,11 +80,11 @@ import {
   storyReviewWaiting,
 } from "../platform/storyRevisions";
 import { confirmCoverWords, setAuthor, setSubtitle, setTitle, stepPicture, updateCastMember } from "../ui/guide/bookActions";
-import { fontsForBookLanguage } from "../ui/typography/fonts";
+import { fontsForBookLanguage, fontsForBookLanguages } from "../ui/typography/fonts";
 import { useAppConfigStore } from "./appConfigStore";
 import { useAuthStore } from "./authStore";
 import { useJobsStore } from "./jobsStore";
-import { useProjectsStore } from "./projectsStore";
+import { quietWrites, useProjectsStore } from "./projectsStore";
 
 /** What the composer well shows because the reader asked for it. */
 export type AgentWell =
@@ -150,7 +153,9 @@ function wording(): GuideCopyOverrides {
 
 export function agentContext(): CommandContext {
   const { artStyles, bookLanguages } = useAppConfigStore.getState();
-  const fonts = fontsForBookLanguage(live()?.config.contentLocale, bookLanguages).map((font) => ({
+  const book = live();
+  // Only fonts that print every one of the book's languages are offered.
+  const fonts = (book ? fontsForBookLanguages(bookLanguagesOf(book.config), bookLanguages) : fontsForBookLanguage(undefined, bookLanguages)).map((font) => ({
     id: font.family,
     label: font.label,
     category: font.category,
@@ -380,6 +385,97 @@ async function runEffect(effect: CommandEffect, turn: AgentTurn, mark: StoryMark
       turn.view = "story";
       return;
     }
+    case "bookLanguages": {
+      const { useBookLanguages } = await import("./bookLanguageActions");
+      const actions = useBookLanguages.getState();
+      const project = live();
+      const result =
+        effect.action === "add"
+          ? await actions.addLanguage(effect.lang, effect.mode ? { rhyme: effect.mode } : {})
+          : effect.action === "remove"
+            ? await actions.removeLanguage(effect.lang)
+            : effect.action === "lead"
+              ? await actions.makeLead(effect.lang)
+              : effect.action === "rhyme"
+                ? await actions.setRhymeMode(effect.lang, effect.mode ?? "rhyme")
+                : await (async () => {
+                    const { useLanguageView } = await import("./languageView");
+                    const { chatLocaleOf } = await import("./chatStudio");
+                    if (project) useLanguageView.getState().setExplained(project.id, effect.lang, true);
+                    return actions.explain(effect.lang, project ? chatLocaleOf(project) : "en-US");
+                  })();
+      if (result.ok && result.changeId) {
+        turn.changeId = result.changeId;
+        turn.wrote = true;
+      }
+      // The language's words could not be written (every call failed): say so plainly, and how to try again.
+      if (result.notWritten) {
+        turn.beats.push(beat("languageWriteFailed", { language: languageName(result.notWritten) }, { priority: "answer" }));
+      } else {
+        turn.beats.push(beat("done", undefined, { priority: "answer", text: result.message, ...(result.ok ? { receipt: result.message } : {}) }));
+      }
+      turn.view = "story";
+      return;
+    }
+    case "languageLayout":
+    case "moveLanguage": {
+      // The actions rearrange the pages themselves (reflow on their text) and record one Undo step.
+      const { useBookLanguages } = await import("./bookLanguageActions");
+      const actions = useBookLanguages.getState();
+      const result =
+        effect.kind === "moveLanguage"
+          ? await actions.moveLanguage(effect.pageId, effect.lang, effect.place)
+          : effect.layout
+            ? await actions.setLayout(effect.layout)
+            : await actions.layOutAgain(effect.pageIds ?? []);
+      if (result.ok && result.changeId) {
+        turn.changeId = result.changeId;
+        turn.wrote = true;
+      }
+      turn.beats.push(beat("done", undefined, { priority: "answer", text: result.message, ...(result.ok ? { receipt: result.message } : {}) }));
+      return;
+    }
+    case "reviseLanguage": {
+      const project = live();
+      if (!project) return;
+      const name = getBookLanguage(effect.lang).englishName.replace(/\s*\(.*\)\s*$/, "");
+      turn.beats = turn.beats.filter((b) => b.key !== "languageRevising");
+      try {
+        const writes = await bookReviseLanguageRemote(project, effect.lang, effect.instruction);
+        const before = live();
+        if (!before || writes.length === 0) {
+          turn.beats.push(beat(writes.length === 0 ? "alreadyThat" : "languageReviseFailed", { language: name }, { priority: "answer" }));
+          return;
+        }
+        // Quiet: the reader asked for this language only, so the others are not brought along.
+        await quietWrites(() => useProjectsStore.getState().patchCurrent((book) => withLineTexts(book, writes)));
+        const after = live();
+        if (!after || after === before) {
+          turn.beats.push(beat("languageReviseFailed", { language: name }, { priority: "answer" }));
+          return;
+        }
+        const entry = useBookHistory.getState().recordPlan({
+          projectId: after.id,
+          source: "chat",
+          label: `Changed the ${name}`,
+          before,
+          after,
+        });
+        turn.changeId = entry?.id ?? null;
+        const pages = [...new Set(writes.flatMap((write) => (write.pageId ? [write.pageId] : [])))];
+        const numbers = pages.flatMap((id) => {
+          const n = interiorUnitIds(after).indexOf(id);
+          return n >= 0 ? [n + 1] : [];
+        });
+        const what = numbers.length > 0 ? describePageNumbers(numbers) : "the story";
+        turn.beats.push(beat("languageRevised", { language: name, what }, { priority: "answer", receipt: `Changed the ${name}` }));
+        turn.wrote = true;
+      } catch {
+        turn.beats.push(beat("languageReviseFailed", { language: name }, { priority: "answer" }));
+      }
+      turn.view = "pages";
+      return;
+    }
     case "draftStory": {
       const { useChatStudio } = await import("./chatStudio");
       const project = live();
@@ -515,6 +611,8 @@ const EFFECT_SKILL: Partial<Record<CommandEffect["kind"], GuideCommandId>> = {
   author: "setAuthor",
   coverText: "editCoverWords",
   coverWords: "confirmCoverWords",
+  reviseLanguage: "reviseStory",
+  bookLanguages: "addLanguage",
   picture: "restorePicture",
   deletePhoto: "deletePhoto",
 };
@@ -682,7 +780,12 @@ export async function executeAgentCalls(
     // The plan already left out what the draw lock refuses; the guard catches a job that started since.
     // The write itself is synchronous; only saving it waits. The play is queued before the wait, so
     // the book is not left covered (or showing the change) while it saves.
-    const saved = useProjectsStore.getState().patchCurrent(guardedMutator((latest) => {
+    // A change the reader aimed at one other language only ("in the German, …") is not brought into
+    // the book's other languages: the follow-up runner does not see it (docs/MULTI_LANGUAGE.md).
+    const languageOnly = plan.steps.every((step) => step.result.kind !== "write" || step.result.languageOnly === true);
+    const patch = (mutate: Parameters<ReturnType<typeof useProjectsStore.getState>["patchCurrent"]>[0]) =>
+      languageOnly ? quietWrites(() => useProjectsStore.getState().patchCurrent(mutate)) : useProjectsStore.getState().patchCurrent(mutate);
+    const saved = patch(guardedMutator((latest) => {
       const writeCtx = { ...ctx, now: Date.now() };
       let next = latest;
       const labels: string[] = [];

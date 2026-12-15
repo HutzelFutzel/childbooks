@@ -41,6 +41,10 @@ const external = [
   // Pulls in `qrcode-generator` as its own dependency — external so that
   // stays out of the bundle too rather than needing to be listed here itself.
   "qr-code-styling",
+  // The English pronouncing dictionary for the verse check: ~4.7 MB of data,
+  // loaded with import() only when an English rhyming book is checked, so it
+  // stays out of every cold start (functions/src/pronounce.ts).
+  "cmu-pronouncing-dictionary",
 ];
 
 const options = {

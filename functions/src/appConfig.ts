@@ -361,6 +361,9 @@ export function getArtStylesConfig(): Promise<ArtStylesConfig> {
 export function getLayoutsConfig(): Promise<LayoutsConfig> {
   return readDoc(LAYOUTS_DOC, normalizeLayoutsConfig);
 }
+export function getTypographyConfig(): Promise<TypographyConfig> {
+  return readDoc(TYPOGRAPHY_DOC, normalizeTypographyConfig);
+}
 let generationTuningProjectionEnsured = false;
 
 export async function getGenerationTuningConfig(): Promise<GenerationTuningConfig> {
@@ -1028,7 +1031,8 @@ export async function saveModelSetup(input: {
   }
 
   for (const [action, binding] of Object.entries(config.textBindings)) {
-    if (!config.slots.text[binding.provider]?.[binding.speed]?.trim()) {
+    // An exact model is priced and checked live through activeModels above.
+    if (!binding.model?.trim() && !config.slots.text[binding.provider]?.[binding.speed]?.trim()) {
       throw new Error(`${action} points to an empty text model slot.`);
     }
   }
