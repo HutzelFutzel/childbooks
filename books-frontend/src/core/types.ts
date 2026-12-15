@@ -1272,6 +1272,13 @@ export interface StoryLine {
   made?: Partial<Record<BookLanguageId, { from: string; hand?: boolean }>>;
   /** What follows this line in the joined text: a line break (verse) or a blank line (a new paragraph). Default: a blank line. */
   sep?: "line" | "paragraph";
+  /**
+   * A new line the parent started in a language other than the lead: it has
+   * words only in that language until the follow-up writes it in every other
+   * one, the lead included (`docs/MULTI_LANGUAGE.md`, "New lines"). Cleared
+   * the moment the lead has words.
+   */
+  waiting?: BookLanguageId;
 }
 
 export interface ScreenplaySpread {

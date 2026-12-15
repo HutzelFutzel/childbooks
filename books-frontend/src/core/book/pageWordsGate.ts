@@ -139,13 +139,20 @@ function reconcileLinedPages(before: Project | null, after: Project): Project {
   const earlier = new Map<string, ScreenplaySpread>((earlierDoc?.spreads ?? []).map((spread) => [spread.id, spread]));
   const spreadFixes = new Map<string, ScreenplaySpread>();
   const pageFixes = new Map<string, PageDesign>();
+  // Where each line id lives, so a line the reader starts on a page never takes an id the book already uses.
+  const owners = new Map<string, Set<string>>();
+  const own = (lineId: string, spreadId: string) => owners.set(lineId, new Set([...(owners.get(lineId) ?? []), spreadId]));
+  for (const spread of doc.spreads) for (const line of spread.lines ?? []) own(line.id, spread.id);
+  for (const spread of earlierDoc?.spreads ?? []) for (const line of spread.lines ?? []) own(line.id, spread.id);
+  for (const line of before?.config.storyLines ?? []) own(line.id, "");
+  const elsewhere = (spreadId: string) => (lineId: string) => [...(owners.get(lineId) ?? [])].some((owner) => owner !== spreadId);
   for (const spread of doc.spreads) {
     if (!spread.lines) continue;
     const page = design?.pages[spread.id];
     const was = earlier.get(spread.id);
     const wasPage = earlierDesign?.pages[spread.id];
     if (before && was === spread && wasPage === page && before.config === after.config) continue;
-    const fixed = reconcileLinedPage(after.config, was ? { spread: was, page: wasPage } : null, { spread, page });
+    const fixed = reconcileLinedPage(after.config, was ? { spread: was, page: wasPage } : null, { spread, page }, elsewhere(spread.id));
     if (fixed.spread !== spread) spreadFixes.set(spread.id, fixed.spread);
     if (fixed.page && fixed.page !== page) pageFixes.set(spread.id, fixed.page);
   }

@@ -19,7 +19,7 @@ import { renameInText } from "../guide/nameText";
 import { withSpreads } from "./pageEdits";
 import { reconcilePageWords } from "./pageWordsGate";
 import { linesForPageText } from "./spreadLines";
-import { joinLines, plainLine, relineText, sameLine, splitLines, withLineText } from "./storyLines";
+import { isWaiting, joinLines, newLineId, plainLine, relineText, sameLine, splitLines, withLineText } from "./storyLines";
 import { restampLines, type FollowRestamp } from "./languageScope";
 import { styleSignature } from "./styleCard";
 import { COVER_WORDS, coverWordLines, withCoverWordLines } from "./coverLanguages";
@@ -96,13 +96,15 @@ export function withLeadLanguage(project: Project, lang: BookLanguageId): Langua
   if (lang === lead) return { ok: false, reason: "already" };
   const others = otherLanguagesOf(project.config);
   if (!others.includes(lang)) return { ok: false, reason: "missing" };
+  // A new line still waiting for the lead counts as not written: it must say the same in both first.
   const unwritten = (docOf(project)?.spreads ?? [])
-    .filter((spread) => spread.lines?.some((line) => plainLine(line.text[lead]) && !plainLine(line.text[lang])))
+    .filter((spread) => spread.lines?.some((line) => (plainLine(line.text[lead]) && !plainLine(line.text[lang])) || isWaiting(line, lead)))
     .map((spread) => spread.id);
   // Once pages hold the words, they are the story: its lines are made again from theirs.
   const pageLines = (docOf(project)?.spreads ?? []).flatMap((spread) => spread.lines ?? []);
   const fromPages = pageLines.length > 0;
-  const storyUnwritten = !fromPages && (project.config.storyLines ?? []).some((line) => plainLine(line.text[lead]) && !plainLine(line.text[lang]));
+  const storyUnwritten =
+    !fromPages && (project.config.storyLines ?? []).some((line) => (plainLine(line.text[lead]) && !plainLine(line.text[lang])) || isWaiting(line, lead));
   if (unwritten.length > 0 || storyUnwritten) return { ok: false, reason: "unwritten", pages: unwritten };
 
   const swap = (line: StoryLine): StoryLine => {
@@ -195,6 +197,90 @@ export function withLanguageLayout(project: Project, layout: LanguageLayoutId, p
     if (pages !== design.pages) next = withSpreads({ ...next, design: { ...design, pages } }, () => spreads);
   }
   return { project: written(project, next), arranged, kept };
+}
+
+export interface LineInsert {
+  /** The page; null for the story's lines (before the pages hold the words). */
+  pageId: string | null;
+  /** The line the new one follows; null puts it first. */
+  after: string | null;
+  lang: BookLanguageId;
+  text: string;
+  /** What comes between the line before and the new one: a verse row (`line`) or a new paragraph. Default: the line before's. */
+  sep?: StoryLine["sep"];
+  /** The new line's id, when the caller made it already (the page editor). */
+  lineId?: string;
+}
+
+export type LineInserted =
+  | { ok: true; project: Project; lineId: string; waiting: boolean }
+  | { ok: false; reason: "noPage" | "noLine" | "noWords" | "language" };
+
+/**
+ * The book with a new line of the story, started in one of its languages
+ * (`docs/MULTI_LANGUAGE.md`, "New lines"). In the lead it is a line like any
+ * other and the other languages follow it; in another language it has words
+ * only there and waits for the lead (`StoryLine.waiting`), which the
+ * follow-up writes from it. Either way it is one new id in every language,
+ * never a change to another line. The page shows it where the arrangement
+ * puts it (the gate). Pure.
+ */
+export function withLineInserted(project: Project, insert: LineInsert): LineInserted {
+  const lead = leadLanguageOf(project.config);
+  if (!bookLanguagesOf(project.config).includes(insert.lang)) return { ok: false, reason: "language" };
+  const text = insert.text.trim();
+  if (!plainLine(text)) return { ok: false, reason: "noWords" };
+  const id = insert.lineId ?? newLineId();
+  const place = (lines: readonly StoryLine[]): StoryLine[] | null => {
+    if (lines.some((line) => line.id === id)) return null;
+    const index = insert.after === null ? -1 : lines.findIndex((line) => line.id === insert.after);
+    if (insert.after !== null && index < 0) return null;
+    const line: StoryLine = {
+      id,
+      text: { [insert.lang]: text },
+      ...(insert.lang === lead ? {} : { waiting: insert.lang, made: { [insert.lang]: { from: "", hand: true } } }),
+    };
+    if (index < 0) return [{ ...line, sep: insert.sep ?? "paragraph" }, ...lines];
+    const before = lines[index]!;
+    const last = index === lines.length - 1;
+    const between = insert.sep ?? before.sep ?? "paragraph";
+    return [
+      ...lines.slice(0, index),
+      { ...before, sep: between },
+      { ...line, ...(!last && before.sep ? { sep: before.sep } : {}) },
+      ...lines.slice(index + 1),
+    ];
+  };
+  let next: Project;
+  if (insert.pageId === null) {
+    const storyLines = project.config.storyLines;
+    if (!storyLines) return { ok: false, reason: "noPage" };
+    const placed = place(storyLines);
+    if (!placed) return { ok: false, reason: "noLine" };
+    next = { ...project, config: { ...project.config, storyLines: placed, storyText: joinLines(placed, lead) } };
+  } else {
+    const spread = docOf(project)?.spreads.find((candidate) => candidate.id === insert.pageId);
+    if (!spread?.lines) return { ok: false, reason: "noPage" };
+    const placed = place(spread.lines);
+    if (!placed) return { ok: false, reason: "noLine" };
+    next = withSpreads(project, (spreads) =>
+      spreads.map((candidate) => (candidate.id === insert.pageId ? { ...candidate, lines: placed, text: joinLines(placed, lead) } : candidate)),
+    );
+  }
+  return { ok: true, project: written(project, next), lineId: id, waiting: insert.lang !== lead };
+}
+
+/** Lines waiting for their lead, by page (null: the story's lines). */
+export function waitingLinesOf(project: Project): { pageId: string | null; lineId: string; lang: BookLanguageId }[] {
+  const lead = leadLanguageOf(project.config);
+  const out: { pageId: string | null; lineId: string; lang: BookLanguageId }[] = [];
+  for (const spread of docOf(project)?.spreads ?? []) {
+    for (const line of spread.lines ?? []) if (isWaiting(line, lead)) out.push({ pageId: spread.id, lineId: line.id, lang: line.waiting! });
+  }
+  // Once pages hold the words, they are the story.
+  if (out.length > 0 || (docOf(project)?.spreads ?? []).some((spread) => spread.lines?.length)) return out;
+  for (const line of project.config.storyLines ?? []) if (isWaiting(line, lead)) out.push({ pageId: null, lineId: line.id, lang: line.waiting! });
+  return out;
 }
 
 export interface LineTextWrite {

@@ -62,6 +62,8 @@ function sentenceFor(issue: PreflightIssue): string {
       return `${issue.message.split(", so")[0]!}, so the printer would use another font for them`;
     case "text-too-full":
       return `the words on ${label} don't fit their box and would be cut off`;
+    case "line-not-written":
+      return `a new line on ${label} isn't written in every language yet`;
   }
 }
 

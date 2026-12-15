@@ -17,7 +17,7 @@ import { overflowingPages } from "../core/book/pageOverflow";
 import { create } from "zustand";
 import { hasFollowUp, planLanguageFollow, type FollowPlan } from "../core/book/languageScope";
 import { describeFollowUp, mergeFollowPlans, runFollowUp } from "../core/book/languageFollowUp";
-import { withLinesRestamped } from "../core/book/languageEdits";
+import { waitingLinesOf, withLinesRestamped } from "../core/book/languageEdits";
 import { STORY_SETTLE_MS } from "../core/guide/storyChange";
 import type { Project } from "../core/types";
 import type { BookLanguageId } from "../core/config/bookLanguages";
@@ -131,6 +131,27 @@ async function flush(projectId: string): Promise<void> {
     running.delete(projectId);
     setUpdating(projectId, {});
   }
+}
+
+/**
+ * Write the lines still waiting for their lead (a new line started in another
+ * language whose follow-up failed or was cut short): "Try again" on the line.
+ */
+export function writeWaitingLines(projectId: string): boolean {
+  const project = useProjectsStore.getState().current();
+  if (!project || project.id !== projectId) return false;
+  const byUnit = new Map<string, FollowPlan["rewrites"][number]>();
+  for (const one of waitingLinesOf(project)) {
+    const key = `${one.pageId ?? ""}|${one.lang}`;
+    const known = byUnit.get(key);
+    byUnit.set(key, known ? { ...known, lineIds: [...known.lineIds, one.lineId] } : { pageId: one.pageId, source: one.lang, lineIds: [one.lineId] });
+  }
+  if (byUnit.size === 0) return false;
+  const plan: FollowPlan = { restamps: [], questions: [], rewrites: [...byUnit.values()] };
+  const known = pending.get(projectId);
+  pending.set(projectId, known ? mergeFollowPlans(known, plan) : plan);
+  schedule(projectId, 0);
+  return true;
 }
 
 /** The book's other languages that have no words yet on a line of its pages. */

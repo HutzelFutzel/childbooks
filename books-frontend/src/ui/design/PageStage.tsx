@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Check, Crop, Minus, Plus as PlusIcon } from "lucide-react";
 import Konva from "konva";
 import type { KonvaEventObject } from "konva/lib/Node";
@@ -20,7 +20,11 @@ import {
 } from "../../core/imageGeometry";
 import { fontStack, loadFont } from "../typography/fonts";
 import { cn } from "../lib/cn";
-import { TextStyleBar, type TextBoxToolbarChrome, type TextStyleKey } from "./TextStyleBar";
+import { TextStyleBar, type NewLineChoice, type TextBoxToolbarChrome, type TextStyleKey } from "./TextStyleBar";
+import { useBookInks } from "./bookLeadLanguage";
+import { newLineId } from "../../core/book/storyLines";
+import { getBookLanguage, type BookLanguageId } from "../../core/config/bookLanguages";
+import { languageTag } from "../../core/book/bookLanguages";
 import { ImageStyleBar, type ImageToolbarChrome } from "./ImageStyleBar";
 import { ShapeStyleBar, type ShapeToolbarChrome } from "./ShapeStyleBar";
 import { PrintBleedOverlay } from "./PrintBleedOverlay";
@@ -2164,6 +2168,96 @@ function InlineTextEditor({
   const syncTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [marks, setMarks] = useState({ bold: false, italic: false, underline: false });
   const [barPos, setBarPos] = useState<FloatingBarPlacement | null>(null);
+  const inks = useBookInks();
+  /** The paragraph just started with Enter in a book in several languages, and the language it is in (null: only here). */
+  const [newLine, setNewLine] = useState<{ span: HTMLElement; lang: BookLanguageId | null } | null>(null);
+  const bookLangs = useMemo<BookLanguageId[]>(() => (inks?.others?.length ? [inks.lead, ...inks.others] : []), [inks]);
+
+  /**
+   * Enter at the very end of a paragraph that shows one of the book's lines
+   * starts a new line of the story (docs/MULTI_LANGUAGE.md, "New lines"): a
+   * new paragraph bound to a new line id, in that paragraph's language until
+   * the parent picks another in the bar. The page-words gate makes it a line
+   * when the editor closes. Anywhere else, Enter does what it always did.
+   */
+  const startNewLine = (): boolean => {
+    const el = ref.current;
+    const sel = window.getSelection();
+    if (bookLangs.length === 0 || !el || !sel || sel.rangeCount === 0 || !sel.isCollapsed) return false;
+    const at = sel.anchorNode;
+    if (!at || !el.contains(at) || at === el) return false;
+    let block: Node | null = at;
+    while (block && block.parentNode !== el) block = block.parentNode;
+    if (!(block instanceof HTMLElement) || block.tagName !== "DIV") return false;
+    const rest = document.createRange();
+    rest.setStart(at, sel.anchorOffset);
+    rest.setEnd(block, block.childNodes.length);
+    if (rest.toString().replace(/\u200b/g, "").trim()) return false;
+    const holder = at instanceof Element ? at : at.parentElement;
+    const bound = holder?.closest<HTMLElement>("[data-line]") ?? [...block.querySelectorAll<HTMLElement>("[data-line]")].at(-1);
+    if (!bound || !block.contains(bound)) return false;
+    const lang = bound.getAttribute("data-lang") as BookLanguageId | null;
+    if (!lang || !bookLangs.includes(lang)) return false;
+    const div = document.createElement("div");
+    const span = document.createElement("span");
+    const style = bound.getAttribute("style");
+    if (style) span.setAttribute("style", style);
+    span.setAttribute("data-line", newLineId());
+    span.setAttribute("data-lang", lang);
+    span.setAttribute("lang", lang);
+    span.setAttribute("data-new-line", "");
+    // A zero-width space holds the caret inside the bound span; it is never read as a word.
+    span.textContent = "\u200b";
+    div.appendChild(span);
+    block.after(div);
+    const caret = document.createRange();
+    caret.setStart(span.firstChild!, 1);
+    caret.collapse(true);
+    sel.removeAllRanges();
+    sel.addRange(caret);
+    dirty.current = true;
+    setNewLine({ span, lang });
+    return true;
+  };
+
+  /** The new paragraph in another of the book's languages, or the parent's own words only here. */
+  const pickNewLineLanguage = (lang: BookLanguageId | null) => {
+    const span = newLine?.span;
+    if (!span || !ref.current?.contains(span)) return;
+    if (lang) {
+      span.setAttribute("data-line", span.getAttribute("data-line") ?? newLineId());
+      span.setAttribute("data-lang", lang);
+      span.setAttribute("lang", lang);
+    } else {
+      span.removeAttribute("data-line");
+      span.removeAttribute("data-lang");
+      span.removeAttribute("lang");
+    }
+    setNewLine({ span, lang });
+    dirty.current = true;
+    lastParagraphs.current = keepEditorCopy(box.id, editorToParagraphs(ref.current));
+    ref.current.focus();
+  };
+
+  // The choice shows while the caret is in the new paragraph.
+  useEffect(() => {
+    if (!newLine) return;
+    const onSel = () => {
+      const sel = window.getSelection();
+      const block = newLine.span.parentElement;
+      if (!block || !ref.current?.contains(block) || (sel?.anchorNode && !block.contains(sel.anchorNode))) setNewLine(null);
+    };
+    document.addEventListener("selectionchange", onSel);
+    return () => document.removeEventListener("selectionchange", onSel);
+  }, [newLine]);
+
+  const newLineChoice: NewLineChoice | undefined = newLine
+    ? {
+        langs: bookLangs.map((id) => ({ id, tag: languageTag(id), name: getBookLanguage(id).endonym })),
+        chosen: newLine.lang,
+        onPick: pickNewLineLanguage,
+      }
+    : undefined;
 
   /**
    * Push editor DOM into the design store. Typing does NOT live-sync — each
@@ -2258,6 +2352,11 @@ function InlineTextEditor({
     }
     if (save) {
       const node = from ?? ref.current;
+      // A new paragraph left empty was never written: it goes, not as an empty line.
+      node?.querySelectorAll<HTMLElement>("[data-new-line]").forEach((span) => {
+        const block = span.parentElement;
+        if (block && block.parentElement === node && !(block.textContent ?? "").replace(/\u200b/g, "").trim()) block.remove();
+      });
       if (node) keepEditorCopy(box.id, editorToParagraphs(node));
       const paragraphs = liveEditorCopy.get(box.id) ?? lastParagraphs.current;
       lastParagraphs.current = paragraphs;
@@ -2417,6 +2516,8 @@ function InlineTextEditor({
                 e.preventDefault();
                 finish(true);
                 ref.current?.blur();
+              } else if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && startNewLine()) {
+                e.preventDefault();
               }
               e.stopPropagation();
             }}
@@ -2446,6 +2547,7 @@ function InlineTextEditor({
           underline={marks.underline}
           color={box.color}
           languageBox={box}
+          newLine={newLineChoice}
           onToggle={(key) => {
             applyInlineCommand(key);
             ref.current?.focus();

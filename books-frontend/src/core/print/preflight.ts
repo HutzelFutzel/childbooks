@@ -15,9 +15,11 @@ import type { BookDesign, TextBox } from "../design";
 import { withinSafeArea } from "./geometry";
 import type { LeafPlan } from "./pagePlan";
 import type { Project } from "../types";
-import { isMultiLanguage, languageName } from "../book/bookLanguages";
+import { isMultiLanguage, languageName, leadLanguageOf } from "../book/bookLanguages";
 import { fontGaps, pagesUsingFont } from "../book/bookFonts";
 import { overflowingPages } from "../book/pageOverflow";
+import { isWaiting } from "../book/storyLines";
+import { getCursor } from "../versioning";
 
 export type PreflightCode =
   | "text-outside-safe-area"
@@ -26,7 +28,9 @@ export type PreflightCode =
   /** A font that cannot print one of the book's languages: the printer would swap in another face. */
   | "font-missing-letters"
   /** A page in several languages whose words run past their box. */
-  | "text-too-full";
+  | "text-too-full"
+  /** A new line started in another language that is not written in the main language yet. */
+  | "line-not-written";
 
 export interface PreflightIssue {
   code: PreflightCode;
@@ -143,6 +147,18 @@ export function preflightLanguages(project: Project, labelFor: (pageId: string) 
       pageId,
       pageLabel: pageId ? labelFor(pageId) : "the book",
       message: `${gap.family} has no letters for ${names.join(" and ")}, so the printer would use another font for them. Switch to a font that has them (the Story tab offers one).`,
+    });
+  }
+  const lead = leadLanguageOf(project.config);
+  for (const spread of project.screenplay ? getCursor(project.screenplay).content.spreads : []) {
+    const waiting = (spread.lines ?? []).filter((line) => isWaiting(line, lead));
+    if (waiting.length === 0) continue;
+    const label = labelFor(spread.id);
+    issues.push({
+      code: "line-not-written",
+      pageId: spread.id,
+      pageLabel: label,
+      message: `A new line on ${label} isn't written in ${languageName(lead)} and the book's other languages yet. Try again from the Story tab, or write it there yourself.`,
     });
   }
   for (const page of overflowingPages(project) ?? []) {

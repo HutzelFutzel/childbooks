@@ -49,7 +49,7 @@ export function paragraphsToHtml(paragraphs: TextParagraph[]): string {
           const text = escapeHtml(s.text) || "";
           // A bound run keeps its line through typing: the browser extends the span it types into.
           const bound = s.source
-            ? ` data-line="${escapeHtml(s.source.lineId).replace(/"/g, "&quot;")}" data-lang="${escapeHtml(s.source.lang).replace(/"/g, "&quot;")}" lang="${escapeHtml(s.source.lang).replace(/"/g, "&quot;")}"`
+            ? ` data-line="${escapeHtml(s.source.lineId).replace(/"/g, "&quot;")}" data-lang="${escapeHtml(s.source.lang).replace(/"/g, "&quot;")}" lang="${escapeHtml(s.source.lang).replace(/"/g, "&quot;")}"${s.source.started ? " data-new-line" : ""}`
             : "";
           return css || bound ? `<span${bound}${css ? ` style="${css}"` : ""}>${text}</span>` : text;
         })
@@ -77,7 +77,11 @@ function mergeStyle(base: Style, el: HTMLElement): Style {
   if (style.color) next.color = style.color;
   const lineId = el.getAttribute("data-line");
   const lang = el.getAttribute("data-lang");
-  if (lineId && lang) next.source = { lineId, lang: lang as NonNullable<TextSpan["source"]>["lang"] };
+  if (lineId && lang) {
+    next.source = { lineId, lang: lang as NonNullable<TextSpan["source"]>["lang"] };
+    // A paragraph the reader just started (Enter at the end of a line): a new line of the story.
+    if (el.hasAttribute("data-new-line")) next.source.started = true;
+  }
   if (style.fontSize.endsWith("em")) {
     const v = parseFloat(style.fontSize);
     if (!Number.isNaN(v)) next.sizeMul = v;
@@ -94,7 +98,8 @@ function sameStyle(a: Style, b: Style): boolean {
     (a.color ?? "") === (b.color ?? "") &&
     (a.sizeMul ?? 1) === (b.sizeMul ?? 1) &&
     (a.source?.lineId ?? "") === (b.source?.lineId ?? "") &&
-    (a.source?.lang ?? "") === (b.source?.lang ?? "")
+    (a.source?.lang ?? "") === (b.source?.lang ?? "") &&
+    !!a.source?.started === !!b.source?.started
   );
 }
 
@@ -130,7 +135,8 @@ export function editorToParagraphs(root: HTMLElement): TextParagraph[] {
 
   const walkInline = (node: Node, st: Style) => {
     if (node.nodeType === Node.TEXT_NODE) {
-      const text = node.textContent ?? "";
+      // The zero-width space that holds the caret in a new paragraph is not a word.
+      const text = (node.textContent ?? "").replace(/\u200b/g, "");
       for (const ch of text) current.push({ ch, st });
       return;
     }

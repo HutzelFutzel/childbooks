@@ -18,9 +18,9 @@ import { applyBookTitle, applyCoverLine } from "../../../book/coverEdits";
 import { setPageWords, spreadOf } from "../../../book/pagePlan";
 import { ensureStoryBoxFor } from "../../../book/storyBoxEnsurer";
 import { storyBoxOf } from "../../../book/storyBox";
-import { pageWordsInLanguage, withLineTexts } from "../../../book/languageEdits";
-import { isMultiLanguage, leadLanguageOf } from "../../../book/bookLanguages";
-import { joinLines } from "../../../book/storyLines";
+import { pageWordsInLanguage, withLineInserted, withLineTexts } from "../../../book/languageEdits";
+import { bookLanguagesOf, isMultiLanguage, leadLanguageOf } from "../../../book/bookLanguages";
+import { joinLines, plainLine, sameLine } from "../../../book/storyLines";
 import { coverLanguageArg, namedBookLanguage, otherLanguageCoverLine } from "./languageArg";
 import { artCarriesLettering, coverLinesOf, frontCoverArt } from "../../../book/coverLines";
 import { authoringOf, withAuthoring } from "../../projectState";
@@ -30,6 +30,7 @@ import { contrastInk, readableShapeInk, shapeTextDefaults } from "../../../../ui
 import type { CommandArgs, CommandContext, CommandDef, CommandResult } from "../types";
 import { arg, askFor, beat } from "./shared";
 import { resolveTextColor } from "./design";
+import { whenMultiLanguage } from "./relevance";
 
 /** Most pages one sentence may decorate: a runaway list is not what anyone meant. */
 const MAX_DECORATED_PAGES = 12;
@@ -592,7 +593,7 @@ export const ELEMENT_COMMANDS: CommandDef[] = [
             change.reason === "notFound"
               ? `I can't find “${from}” in the ${name} on ${label}.`
               : change.reason === "lineCount"
-                ? `${label[0]!.toUpperCase()}${label.slice(1)} has ${change.lines} lines in ${name}. Tell me the words to replace, or change them in the page editor.`
+                ? `${label[0]!.toUpperCase()}${label.slice(1)} has ${change.lines} lines in ${name}. Tell me the words to replace, or say “add a line” to put a new one on the page.`
                 : `${label[0]!.toUpperCase()}${label.slice(1)} has no ${name} words yet.`;
           return { kind: "invalid", reason, say: true };
         }
@@ -621,6 +622,95 @@ export const ELEMENT_COMMANDS: CommandDef[] = [
         kind: "write",
         project: written,
         beat: beat("done", undefined, { receipt: `Changed the words on ${label}` }),
+        view: "pages",
+      };
+    },
+  },
+  {
+    id: "addLine",
+    area: "design",
+    motion: { kind: "words", part: "pageWords" },
+    aimsAtPages: true,
+    suggest: [{ id: "addLineInLanguage", views: ["pages"], relevant: whenMultiLanguage }],
+    summary:
+      "Add a NEW line or paragraph to ONE finished page, keeping every word already there ('on page 4 add: “And the moon smiled.”', 'add a line in English on page 3: …', 'after “Lotta sleeps” on page 2 add …'). 'words' is the new line: the reader's own words when they give them; when they only say what it should tell, write one short line in the book's voice and language. In a book in several languages, set 'language' to the language the words are in; the other languages are then written from it. Not for changing or replacing words that are there (editPageWords).",
+    args: [
+      { name: "words", kind: "text", required: true, hint: "the new line, exactly as the reader wrote it (or one short line in the book's voice when they only said what it should tell)" },
+      {
+        name: "language",
+        kind: "language",
+        required: false,
+        hint: "the book's language the new words are in, when the reader names one or writes in one of the book's other languages; leave empty for the main language",
+      },
+      { name: "after", kind: "text", required: false, hint: "words on the page the new line goes right after; leave empty to add it at the end (or at the start, with place)" },
+      { name: "place", kind: "choice", required: false, options: ["end", "start"], hint: "'start' only when the reader wants it before everything else on the page" },
+    ],
+    examples: [
+      "On page 4 add a line: “And the moon smiled.”",
+      "Add a line in English on page 3: “Off they went!”",
+      "On page 2, after “Lotta sleeps”, add a line where the cat yawns",
+    ],
+    help: "Adds a new line to one page, in any of the book's languages, and keeps the words already there. In a book in several languages, the others are written from it. Undo takes it back.",
+    requires: ["pagesStarted"],
+    undoable: true,
+    run: (project, args, ctx) => {
+      const words = arg(args, "words").replace(/[\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, WORDS_MAX);
+      if (!words) return { kind: "ask", arg: "words", beat: beat("askText", undefined, { priority: "question" }), options: [] };
+      if (!project.design) return { kind: "invalid", reason: "The pages have no layout yet.", say: true };
+      const pages = namedPages(project, ctx).filter((id) => interiorUnitIds(project).includes(id));
+      if (pages.length === 0) return which("add the line to");
+      if (pages.length > 1) return { kind: "invalid", reason: "I add a line to one page at a time. Which page first?", say: true };
+      const pageId = pages[0]!;
+      const label = pageWord(project, pageId);
+      const Label = `${label[0]!.toUpperCase()}${label.slice(1)}`;
+      const named = namedBookLanguage(project, arg(args, "language"));
+      if (named.kind === "notInBook") return { kind: "invalid", reason: `This book isn't in ${named.said}.`, say: true };
+      const after = arg(args, "after").trim();
+      const atStart = !after && arg(args, "place").trim().toLowerCase() === "start";
+      const lines = spreadOf(project, pageId)?.lines;
+      if (isMultiLanguage(project.config) && lines?.length) {
+        // A new line of the story, in the language its words are in; the follow-up writes the others (docs/MULTI_LANGUAGE.md, "New lines").
+        const lead = leadLanguageOf(project.config);
+        const lang = named.kind === "other" ? named.lang : lead;
+        if (lines.some((line) => sameLine(line.text[lang], words))) return { kind: "noop", beat: beat("alreadyThat") };
+        let afterId: string | null = atStart ? null : lines.at(-1)!.id;
+        if (after) {
+          const needle = after.toLowerCase();
+          const langs = [lang, ...bookLanguagesOf(project.config).filter((one) => one !== lang)];
+          const found = langs.map((one) => lines.find((line) => plainLine(line.text[one]).toLowerCase().includes(needle))).find(Boolean);
+          if (!found) return { kind: "invalid", reason: `I can't find “${after}” on ${label}.`, say: true };
+          afterId = found.id;
+        }
+        const inserted = withLineInserted(project, { pageId, after: afterId, lang, text: words });
+        if (!inserted.ok) return { kind: "invalid", reason: `${Label} has no words to add a line to yet.`, say: true };
+        const others = bookLanguagesOf(project.config).filter((one) => one !== lang);
+        const name = named.kind === "unnamed" ? "" : ` in ${named.name}`;
+        return {
+          kind: "write",
+          project: inserted.project,
+          beat: beat("done", undefined, {
+            receipt: others.length > 0 ? `Added a line${name} on ${label}; the other languages follow` : `Added a line on ${label}`,
+          }),
+          view: "pages",
+        };
+      }
+      if (named.kind === "other") return { kind: "invalid", reason: `This book is in one language.`, say: true };
+      const box = storyBoxOf(project.design.pages[pageId]);
+      if (box === "several") return { kind: "invalid", reason: `${Label} has more than one text box. Add the line in the page editor.`, say: true };
+      const current = box === "none" ? (spreadOf(project, pageId)?.text ?? "") : textFromParagraphs(box.paragraphs);
+      const blocks = current.split(/\n{2,}/).map((block) => block.trim()).filter(Boolean);
+      if (blocks.some((block) => sameLine(block, words))) return { kind: "noop", beat: beat("alreadyThat") };
+      let at = atStart ? 0 : blocks.length;
+      if (after) {
+        const index = blocks.findIndex((block) => block.toLowerCase().includes(after.toLowerCase()));
+        if (index < 0) return { kind: "invalid", reason: `I can't find “${after}” on ${label}.`, say: true };
+        at = index + 1;
+      }
+      const next = [...blocks.slice(0, at), words, ...blocks.slice(at)].join("\n\n").slice(0, WORDS_MAX * 2);
+      return {
+        kind: "write",
+        project: ensureStoryBoxFor(setPageWords(project, pageId, next), pageId),
+        beat: beat("done", undefined, { receipt: `Added a line on ${label}` }),
         view: "pages",
       };
     },

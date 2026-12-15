@@ -76,6 +76,10 @@ import { BOOK_COMMANDS } from "../books-frontend/src/core/guide/agent/commands/b
 import type { CommandContext } from "../books-frontend/src/core/guide/agent/types";
 import { COVER_FRONT_ID } from "../books-frontend/src/core/types";
 import { withSpreadsLined } from "../books-frontend/src/core/book/spreadLines";
+import { waitingLinesOf, withLineInserted } from "../books-frontend/src/core/book/languageEdits";
+import { mergeLines } from "../books-frontend/src/core/book/lineMerge";
+import { preflightLanguages } from "../books-frontend/src/core/print/preflight";
+import { ELEMENT_COMMANDS } from "../books-frontend/src/core/guide/agent/commands/elements";
 import { JSDOM } from "jsdom";
 import { editorToParagraphs, paragraphsToHtml } from "../books-frontend/src/ui/design/richText";
 
@@ -1455,6 +1459,165 @@ const both = translated(added);
   const again = shrinkOverflowingPages(result.project)!;
   check(again.shrunk.length === 0 && again.stillOver.length === 0, "Shrinking the pages again changes them again.");
 }
+
+// ── New lines: started in any language, in the Story tab, on the page or in the chat ──
+await (async () => {
+  const base = translated(added);
+  const p1 = () => spreadOf(base, "p1").lines!;
+  const lineOf = (project: Project, pageId: string, id: string) => spreadOf(project, pageId).lines!.find((line) => line.id === id);
+
+  // In the lead: a line like any other, right after the one it follows; the others follow it.
+  const inLead = ok(withLineInserted(base, { pageId: "p1", after: p1()[0]!.id, lang: "de-DE", text: "Dann gähnte sie." }), "insert in the lead");
+  clean(inLead.project, "After a new line in the lead");
+  const leadLines = spreadOf(inLead.project, "p1").lines!;
+  check(leadLines.length === 3 && leadLines[1]!.id === inLead.lineId && !leadLines[1]!.waiting, "A new lead line is not second, or waits.");
+  check(leadLines[0]!.id === p1()[0]!.id && leadLines[2]!.id === p1()[1]!.id && leadLines[0]!.text["en-US"] === p1()[0]!.text["en-US"], "A new line changed the lines around it.");
+  check(spreadOf(inLead.project, "p1").text === "Lotta sah hinauf. Der Mond war rund.\n\nDann gähnte sie.\n\nSie winkte ihm zu.", `The plan's text does not have the new lead line: ${spreadOf(inLead.project, "p1").text}`);
+  check(boxText(pageOf(inLead.project, "p1")).includes("Lotta looked up. The moon was round.\n\nDann gähnte sie.\n\nSie winkte ihm zu."), `The new lead line is not shown after its line's group: ${JSON.stringify(boxText(pageOf(inLead.project, "p1")))}`);
+  const leadPlan = planLanguageFollow(base, inLead.project);
+  check(leadPlan.rewrites.some((r) => r.source === "de-DE" && r.lineIds.includes(inLead.lineId)), `A new lead line is not written in the others: ${JSON.stringify(leadPlan)}`);
+
+  // In another language: words there only, waiting for the lead; the lead's text is untouched.
+  const inEnglish = ok(withLineInserted(base, { pageId: "p1", after: p1()[1]!.id, lang: "en-US", text: "Then she yawned." }), "insert in English");
+  const waiting = () => lineOf(inEnglish.project, "p1", inEnglish.lineId)!;
+  clean(inEnglish.project, "After a new line in English");
+  check(waiting().waiting === "en-US" && !waiting().text["de-DE"] && waiting().made?.["en-US"]?.hand === true, "A new English line does not wait for the lead as the reader's.");
+  check(spreadOf(inEnglish.project, "p1").text === PROSE_DE, "A new English line changed the lead's text.");
+  check(boxText(pageOf(inEnglish.project, "p1")).endsWith("She waved at it.\n\nThen she yawned."), `The new English line is not shown after the English: ${JSON.stringify(boxText(pageOf(inEnglish.project, "p1")))}`);
+  check(waitingLinesOf(inEnglish.project).length === 1, "The waiting line is not listed.");
+  const englishPlan = planLanguageFollow(base, inEnglish.project);
+  check(englishPlan.rewrites.length === 1 && englishPlan.rewrites[0]!.source === "en-US" && englishPlan.rewrites[0]!.lineIds.join() === inEnglish.lineId, `A new English line is not written from English: ${JSON.stringify(englishPlan)}`);
+  // Its words changed while it waits: written again from what it says now.
+  const retyped = withLineTexts(inEnglish.project, [{ pageId: "p1", lineId: inEnglish.lineId, lang: "en-US", text: "Then she yawned twice.", by: "reader" }]);
+  clean(retyped, "After retyping a waiting line");
+  check(planLanguageFollow(inEnglish.project, retyped).rewrites.some((r) => r.source === "en-US"), "A waiting line's new words are not written from it again.");
+  check(!hasFollowUp(planLanguageFollow(inEnglish.project, inEnglish.project)), "An unchanged waiting line is written again.");
+  // Nothing else may lose it: a lead edit from outside keeps it, after the line it followed.
+  const leadWritten = setPageWords(inEnglish.project, "p1", "Lotta sah hinauf. Der Mond war rund.\n\nSie winkte dem Mond zu.");
+  clean(leadWritten, "After writing the lead while a line waits");
+  check(spreadOf(leadWritten, "p1").lines!.at(-1)?.id === inEnglish.lineId, "Writing the lead dropped or moved the waiting line.");
+  // The lead cannot change while a line waits, and print says what is missing.
+  const leadSwap = withLeadLanguage(inEnglish.project, "en-US");
+  check(!leadSwap.ok && leadSwap.reason === "unwritten", "The lead changed while a line had no lead words.");
+  check(preflightLanguages(inEnglish.project, (id) => id).some((issue) => issue.code === "line-not-written" && issue.pageId === "p1"), "Print does not stop on a line that waits.");
+  // Two devices: a line added on one side stays.
+  const merged = mergeLines(p1(), spreadOf(inEnglish.project, "p1").lines, p1());
+  check(Boolean(merged?.some((line) => line.id === inEnglish.lineId && line.waiting === "en-US")), "A new line on one device was lost in the merge.");
+  // Cleared before it was written: gone, in every language.
+  const cleared = reconcilePageWords(inEnglish.project, withPage(inEnglish.project, "p1", mapSpans(pageOf(inEnglish.project, "p1"), (text, _lang, lineId) => (lineId === inEnglish.lineId ? "" : text))));
+  clean(cleared, "After clearing a waiting line");
+  check(!lineOf(cleared, "p1", inEnglish.lineId) && !boxText(pageOf(cleared, "p1")).includes("yawned"), "A cleared waiting line stayed.");
+  // Refused: a line it should follow that is not there, no words, a language the book is not in.
+  check(!withLineInserted(base, { pageId: "p1", after: "ln_nope", lang: "en-US", text: "x" }).ok, "A line was put after one the page does not have.");
+  check(!withLineInserted(base, { pageId: "p1", after: null, lang: "en-US", text: "  " }).ok, "An empty line was added.");
+  check(!withLineInserted(base, { pageId: "p1", after: null, lang: "fr-FR", text: "Bonjour." }).ok, "A line in a language the book is not in was added.");
+  // First on the page, and before the pages exist (the story's lines).
+  const first = ok(withLineInserted(base, { pageId: "p1", after: null, lang: "de-DE", text: "Es war Nacht." }), "insert first");
+  check(spreadOf(first.project, "p1").lines![0]!.id === first.lineId && spreadOf(first.project, "p1").text.startsWith("Es war Nacht.\n\n"), "A line put first is not first.");
+  clean(first.project, "After a line put first");
+  const story = { ...added, screenplay: undefined, design: undefined } as Project;
+  const inStory = ok(withLineInserted(story, { pageId: null, after: story.config.storyLines![0]!.id, lang: "en-US", text: "Look!" }), "insert in the story");
+  check(inStory.project.config.storyLines![1]!.id === inStory.lineId && inStory.project.config.storyText === story.config.storyText, "A new English line in the story is misplaced or changed the story's text.");
+  clean(inStory.project, "After a new line in the story");
+
+  // The follow-up writes the lead (and every other language) from the language it was started in.
+  type Req = { schemaName?: string; messages: { role: string; content: string }[] };
+  const provider = googleTextProvider as unknown as { generateStructured: (creds: unknown, req: Req) => Promise<unknown> };
+  const original = provider.generateStructured;
+  provider.generateStructured = async (_creds, req) => {
+    const user = req.messages.find((m) => m.role === "user")?.content ?? "";
+    if (req.schemaName === "book_translate") {
+      const rows = [...user.matchAll(/^(L\d+): (.*)$/gmu)].map((m) => ({ key: m[1]!, text: m[2]! }));
+      return { lines: rows.map((row) => ({ id: row.key, text: row.text === "Then she yawned." ? "Dann gähnte sie." : `[x] ${row.text}` })) };
+    }
+    if (req.schemaName === "book_style") return { rhymes: false, tone: "calm" };
+    if (req.schemaName === "story_verse") return { changes: [] };
+    if (req.schemaName === "book_names") return { names: [] };
+    throw new Error(`unexpected call ${req.schemaName}`);
+  };
+  const model: TranslateModel = { provider: "google", model: "fake", creds: { apiKey: "x" } };
+  const run = <T,>(_step: string, fn: () => Promise<T>) => fn();
+  const deps: FollowDeps = {
+    ask: async () => true,
+    translate: (project, options) => translateBookLines({ project, translator: model, verse: model, style: model, run, ...options }),
+  };
+  try {
+    const followed = await runFollowUp(inEnglish.project, englishPlan, deps);
+    const written = followed.apply(inEnglish.project);
+    const line = lineOf(written, "p1", inEnglish.lineId)!;
+    check(line.text["de-DE"] === "Dann gähnte sie." && !line.waiting, `The waiting line was not written in the lead: ${JSON.stringify(line)}`);
+    check(line.text["en-US"] === "Then she yawned." && isLineCurrent(line, "en-US", "de-DE"), "The English it was started in changed or is out of date.");
+    check(spreadOf(written, "p1").text.endsWith("Sie winkte ihm zu.\n\nDann gähnte sie."), `The lead's text does not end with the new line: ${spreadOf(written, "p1").text}`);
+    check(followed.report.updated.some((u) => u.lang === "de-DE"), "Writing the lead is not reported.");
+    clean(written, "After the waiting line was written");
+    // Written late, after its English changed: dropped, and it still waits.
+    const stale = followed.apply(retyped);
+    check(Boolean(lineOf(stale, "p1", inEnglish.lineId)?.waiting), "A translation of words the line no longer says was applied.");
+    clean(stale, "After a stale translation of a waiting line");
+  } finally {
+    provider.generateStructured = original;
+  }
+
+  // On the page: a paragraph the reader started (marked `started`) becomes a line in its language.
+  const startedPage = (lang: "de-DE" | "en-US", lineId: string, text: string, started = true) => {
+    const page = pageOf(base, "p1");
+    const box = page.textBoxes[0]!;
+    const paragraphs = [...box.paragraphs, { spans: [{ text, source: { lineId, lang, ...(started ? { started: true as const } : {}) } }] }];
+    return withPage(base, "p1", { ...page, textBoxes: [{ ...box, paragraphs }] });
+  };
+  const typedEnglish = reconcilePageWords(base, startedPage("en-US", "ln_typed1", "Good night, moon."));
+  clean(typedEnglish, "After starting an English line on the page");
+  const typed = lineOf(typedEnglish, "p1", "ln_typed1");
+  check(typed?.waiting === "en-US" && typed.text["en-US"] === "Good night, moon." && spreadOf(typedEnglish, "p1").lines!.at(-1)?.id === "ln_typed1", `A paragraph started in English is not a waiting line at the end: ${JSON.stringify(typed)}`);
+  check(pageOf(typedEnglish, "p1").textBoxes.every((b) => b.paragraphs.every((p) => p.spans.every((span) => !span.source?.started))), "The started mark stayed on the page.");
+  check(planLanguageFollow(base, typedEnglish).rewrites.some((r) => r.source === "en-US" && r.lineIds.includes("ln_typed1")), "A line started on the page is not written in the others.");
+  const typedLead = reconcilePageWords(base, startedPage("de-DE", "ln_typed2", "Gute Nacht, Mond."));
+  clean(typedLead, "After starting a lead line on the page");
+  check(spreadOf(typedLead, "p1").text.endsWith("Gute Nacht, Mond.") && !lineOf(typedLead, "p1", "ln_typed2")?.waiting, "A paragraph started in the lead is not a lead line.");
+  // A line id the book already uses elsewhere (a copied run) is never a new line here.
+  const p2Id = spreadOf(base, "p2").lines![0]!.id;
+  const copied = reconcilePageWords(base, startedPage("en-US", p2Id, "The moon is round,"));
+  clean(copied, "After pasting another page's line with the mark");
+  check(!lineOf(copied, "p1", p2Id), "A run copied from another page took its line id here.");
+  // Without the mark, words bound to an unknown line still leave.
+  const unmarked = reconcilePageWords(base, startedPage("en-US", "ln_typed3", "Ghost.", false));
+  check(!lineOf(unmarked, "p1", "ln_typed3") && !boxText(pageOf(unmarked, "p1")).includes("Ghost."), "Words bound to an unknown line without the mark became a line.");
+
+  // The page editor's new paragraph carries the mark, and its caret holder is no word.
+  const dom = new JSDOM("<!doctype html><div id=root></div>");
+  const g = globalThis as unknown as Record<string, unknown>;
+  const saved = { Node: g.Node, document: g.document };
+  g.Node = dom.window.Node;
+  g.document = dom.window.document;
+  try {
+    const root = dom.window.document.getElementById("root")!;
+    root.innerHTML = `${paragraphsToHtml(pageOf(base, "p1").textBoxes[0]!.paragraphs)}<div><span data-line="ln_new" data-lang="en-US" lang="en-US" data-new-line>​Hello</span></div>`;
+    const back = editorToParagraphs(root as unknown as HTMLElement);
+    const span = back.at(-1)!.spans[0]!;
+    check(span.text === "Hello" && span.source?.lineId === "ln_new" && span.source.started === true, `The editor's new paragraph is not read as a started line: ${JSON.stringify(span)}`);
+    check(paragraphsToHtml(back).includes("data-new-line"), "The started mark is lost when the editor draws it again.");
+  } finally {
+    g.Node = saved.Node;
+    g.document = saved.document;
+  }
+
+  // The chat: addLine, in the language the words are in.
+  const addLine = ELEMENT_COMMANDS.find((cmd) => cmd.id === "addLine")!;
+  const ctx = { pages: ["p1"] } as unknown as CommandContext;
+  const chatEnglish = addLine.run(base, { words: "Then she yawned.", language: "English" }, ctx);
+  check(chatEnglish.kind === "write", `addLine in English was refused: ${chatEnglish.kind === "invalid" ? chatEnglish.reason : chatEnglish.kind}`);
+  if (chatEnglish.kind === "write") {
+    clean(chatEnglish.project, "After addLine in English");
+    check(Boolean(chatEnglish.project.design) && spreadOf(chatEnglish.project, "p1").lines!.at(-1)?.waiting === "en-US" && !chatEnglish.languageOnly, "addLine in English does not wait for the lead, or stops the follow-up.");
+  }
+  const chatAfter = addLine.run(base, { words: "Dann gähnte sie.", after: "hinauf" }, ctx);
+  check(chatAfter.kind === "write" && spreadOf(chatAfter.project, "p1").lines![1]!.text["de-DE"] === "Dann gähnte sie.", "addLine after a phrase did not land after that line.");
+  check(addLine.run(base, { words: "Sie winkte ihm zu." }, ctx).kind === "noop", "addLine added a line the page already says.");
+  check(addLine.run(base, { words: "x", after: "Elefant" }, ctx).kind === "invalid", "addLine after words the page does not have was accepted.");
+  check(addLine.run(base, { words: "x" }, {} as CommandContext).kind === "invalid", "addLine without a page guessed one.");
+  const single = addLine.run(book(), { words: "Dann gähnte sie.", place: "start" }, ctx);
+  check(single.kind === "write" && spreadOf(single.project, "p1").text.startsWith("Dann gähnte sie.\n\n") && !spreadOf(single.project, "p1").lines, "addLine in a one-language book did not add a paragraph first.");
+})();
 
 if (failures.length > 0) {
   console.error(`Multi-language: ${failures.length} of ${cases} checks failed:`);

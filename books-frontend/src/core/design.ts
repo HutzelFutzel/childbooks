@@ -70,6 +70,13 @@ export interface LanguageLayoutMark {
 export interface LineSource {
   lineId: string;
   lang: BookLanguageId;
+  /**
+   * The reader started this line here (a new paragraph in the page editor,
+   * `docs/MULTI_LANGUAGE.md`, "New lines"): the page-words gate makes it a
+   * line of the story and takes the mark off. Without it, words bound to a
+   * line the page does not have simply leave.
+   */
+  started?: true;
 }
 
 /**
