@@ -427,6 +427,7 @@ export const DATA_STORE_COVERAGE: Record<string, StoreCoverage> = {
   "users/{uid}/storyRevisions": { section: "jobs" },
   "users/{uid}/generationQuotes": { section: "jobs" },
   "users/{uid}/wasteCarry": { section: "jobs" },
+  priceChecks: { section: "jobs" },
   jobHeartbeats: { skip: "Liveness pings for the job runner, not per book." },
   adminAlerts: { section: "alerts" },
   "users/{uid}/quotaCounters": { skip: "Per-user rate limits." },
