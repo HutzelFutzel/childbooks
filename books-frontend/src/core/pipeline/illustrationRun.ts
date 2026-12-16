@@ -3096,7 +3096,13 @@ function frontWrapCanvas(
 ): {
   plan: CoverWrapPlan;
   size: string;
-  marks: { backEnd: number; frontStart: number; back: string; words: { center: number; from: number; to: number } };
+  marks: {
+    backEnd: number;
+    frontStart: number;
+    back: string;
+    words: { center: number; from: number; to: number };
+    spine: boolean;
+  };
 } | null {
   try {
     const layout = coverWrapLayoutFor(project);
@@ -3110,7 +3116,9 @@ function frontWrapCanvas(
       "a quieter, open stretch of the same place, with one small detail from the story.";
     // The words keep the margin the prompt asks of any cover, measured on the front.
     const words = wrapLetteringMarks(plan, coverMarginPercent(safe) / 100);
-    return { plan, size, marks: { backEnd, frontStart, back, words } };
+    // Whether there is a band at all: a thin spine can round to one percentage.
+    const spine = plan.spine.w > 0;
+    return { plan, size, marks: { backEnd, frontStart, back, words, spine } };
   } catch {
     return null;
   }

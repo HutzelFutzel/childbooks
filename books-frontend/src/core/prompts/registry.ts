@@ -1879,7 +1879,14 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
       blk(
         "wrapCanvas",
         "WRAPAROUND COVER — This canvas is the book's whole printed cover laid out flat, painted as ONE continuous picture: the BACK COVER is the left {{wrapBackEnd}}% of the width, the SPINE is a narrow vertical band from {{wrapBackEnd}}% to {{wrapFrontStart}}%, and the FRONT COVER is everything from {{wrapFrontStart}}% to the right edge. Everything described below is the FRONT COVER: compose it inside the right-hand part as if that part alone were the whole cover, with its subject, its design and its words there. Wherever the text below speaks of the image, the canvas, the cover or its edges, it means the front cover part only.",
-        "hasWrapCanvas",
+        "hasWrapSpine",
+      ),
+      // A new block, so a template an admin has already saved gains it too:
+      // a book with no spine (stapled or coiled) has its covers meet at a fold.
+      blk(
+        "wrapCanvasFold",
+        "WRAPAROUND COVER — This canvas is the book's whole printed cover laid out flat, painted as ONE continuous picture: the BACK COVER is the left {{wrapBackEnd}}% of the width and the FRONT COVER is everything from {{wrapFrontStart}}% to the right edge, the two meeting at the fold with no spine between them. Everything described below is the FRONT COVER: compose it inside the right-hand part as if that part alone were the whole cover, with its subject, its design and its words there. Wherever the text below speaks of the image, the canvas, the cover or its edges, it means the front cover part only.",
+        "hasWrapFrontFold",
       ),
       blk(
         "kindSpread",
@@ -2065,7 +2072,13 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
       blk(
         "wrapRest",
         "THE REST OF THE WRAPAROUND — Carry the front's scene on to the left, across the spine and over the whole back cover, as the wider world of the same place: the same ground line, horizon, sky, time of day, light, palette and style run on unbroken, with no frame, border, fold line or change of background anywhere. Do not repeat or mirror the front's characters on the back. On the back: {{wrapBack}} Keep the middle and the lower half of the back calm and open, because the blurb is printed there, and keep detail clear of its outer (left) edge, which wraps around the board. No words, letters or numbers anywhere outside the front cover.",
-        "hasWrapCanvas",
+        "hasWrapSpine",
+      ),
+      // A new block, so a template an admin has already saved gains it too.
+      blk(
+        "wrapRestFold",
+        "THE REST OF THE WRAPAROUND — Carry the front's scene on to the left, over the fold and across the whole back cover, as the wider world of the same place: the same ground line, horizon, sky, time of day, light, palette and style run on unbroken, with no frame, border, fold line or change of background anywhere. Do not repeat or mirror the front's characters on the back. On the back: {{wrapBack}} Keep the middle and the lower half of the back calm and open, because the blurb is printed there, and keep detail clear of its outer (left) edge, which is trimmed. Keep faces, characters and anything important off the fold itself. No words, letters or numbers anywhere outside the front cover.",
+        "hasWrapFrontFold",
       ),
       blk(
         "wrapSpine",
@@ -3920,6 +3933,7 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
           hasWrapCanvas: false,
           hasWrapSpine: false,
           hasWrapWords: false,
+          hasWrapFrontFold: false,
           isCover: false,
           tailMaskEdit: false,
           tailCompositionEdit: false,

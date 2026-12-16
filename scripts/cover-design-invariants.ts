@@ -293,6 +293,13 @@ check(printableCoverWrap(wrapped, "front-1", "back-2") === null, "a spine is pri
   check(!/WHERE THE WORDS GO/.test(told), "a wraparound front without placed words is told where they go");
   const unbaked = buildIllustrationPrompt({ spread, config, referencedAnchors: [], bakeText: false, isCover: true, wrap: { backEnd: 48, frontStart: 51, back: "x.", words: { center: 76, from: 61, to: 91 } } } as unknown as Parameters<typeof buildIllustrationPrompt>[0]);
   check(!/WHERE THE WORDS GO/.test(unbaked), "a wraparound front without painted words is told where words go");
+  // A book with no spine (stapled or coiled): back and front meet at a fold.
+  const fold = buildIllustrationPrompt({ spread, config, referencedAnchors: [], bakeText: true, coverTitle: spread.coverTitle, isCover: true, wrap: { backEnd: 50, frontStart: 50, back: "x.", spine: false } } as unknown as Parameters<typeof buildIllustrationPrompt>[0]);
+  check(/^WRAPAROUND COVER/.test(fold) && /meeting at the fold with no spine/.test(fold) && /over the fold/.test(fold), "a spineless wraparound front is not told its covers meet at a fold");
+  check(!/SPINE|spine band|across the spine/.test(fold), "a spineless wraparound front is told about a spine");
+  // A spine thin enough to round to one percentage is still a spine.
+  const thin = buildIllustrationPrompt({ spread, config, referencedAnchors: [], bakeText: true, coverTitle: spread.coverTitle, isCover: true, wrap: { backEnd: 50, frontStart: 50, back: "x.", spine: true } } as unknown as Parameters<typeof buildIllustrationPrompt>[0]);
+  check(/SPINE/.test(thin) && !/meeting at the fold/.test(thin), "a thin spine that rounds to one percentage is treated as a fold");
 }
 
 // A line past the safe area says which edge it crosses, so a redraw knows which way to move it.

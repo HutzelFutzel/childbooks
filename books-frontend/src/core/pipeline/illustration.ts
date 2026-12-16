@@ -96,6 +96,8 @@ export interface BuildIllustrationPromptInput {
     back: string;
     /** Where the front's words go on the canvas, in percent (`wrapLetteringMarks`). */
     words?: { center: number; from: number; to: number };
+    /** Whether the book has a spine band; without one, back and front meet at a fold. Defaults to the marks differing. */
+    spine?: boolean;
   } | null;
   /**
    * Anchors that have reference images. Each is also passed to the model as a
@@ -506,6 +508,7 @@ export function buildIllustrationPrompt(input: BuildIllustrationPromptInput): st
         })
         .join("; ");
 
+  const wrapHasSpine = Boolean(input.wrap && (input.wrap.spine ?? input.wrap.frontStart > input.wrap.backEnd));
   const prompt = renderSinglePrompt(resolvePromptsConfig(prompts), "pageIllustration/default", {
     vars: {
       illustrationBrief,
@@ -617,7 +620,8 @@ export function buildIllustrationPrompt(input: BuildIllustrationPromptInput): st
       coverBriefStale: Boolean(coverComposition && spread.coverBriefStale) && !hasCompositionRef && !maskMode,
       isCover,
       hasWrapCanvas: Boolean(input.wrap) && isCover && !maskMode,
-      hasWrapSpine: Boolean(input.wrap && input.wrap.frontStart > input.wrap.backEnd) && isCover && !maskMode,
+      hasWrapSpine: wrapHasSpine && isCover && !maskMode,
+      hasWrapFrontFold: Boolean(input.wrap) && !wrapHasSpine && isCover && !maskMode,
       hasWrapWords: Boolean(input.wrap?.words) && isCover && !maskMode && bakeTextActive,
       tailMaskEdit,
       tailCompositionEdit,
@@ -758,7 +762,8 @@ export function buildCoverContinuationPrompt(input: {
   const styleText = resolveArtStyleText(config.artStyle, prompts);
   const coverBack = coverBackText(input.design);
   const marks = input.plan ? wrapPromptMarks(input.plan) : null;
-  const hasSpine = Boolean(marks && marks.frontStart > marks.backEnd);
+  // The band itself, not its rounded marks: a thin spine can round to one percentage.
+  const hasSpine = Boolean(input.plan && input.plan.spine.w > 0);
   return renderSinglePrompt(resolvePromptsConfig(prompts), "pageIllustration/coverContinuation", {
     vars: {
       artStyle: styleText,
