@@ -22,6 +22,12 @@ import {
   type LogSeverity,
 } from "../core/logging/types";
 
+// Which build served this page — inlined at build time (see `next.config.ts`,
+// `generateBuildId`). Lets an admin tell "every one of these errors came from
+// the build that went out at 14:02" from one that's just been happening at a
+// steady background rate for weeks.
+const BUILD_ID = process.env.NEXT_PUBLIC_BUILD_ID || null;
+
 const SESSION_STORAGE_KEY = "cb_diag_session_id";
 const MAX_BREADCRUMBS = 25;
 const MAX_QUEUE_SIZE = 25;
@@ -132,6 +138,7 @@ function enqueueClientLog(severity: LogSeverity, args: ClientLogArgs): void {
 
   const rawContext: Record<string, unknown> = {
     ...(pathname ? { pathname } : {}),
+    ...(BUILD_ID ? { buildId: BUILD_ID } : {}),
     ...(args.context ?? {}),
     ...(includeBreadcrumbs ? { breadcrumbs: [...breadcrumbs] } : {}),
   };
@@ -219,22 +226,52 @@ export function initClientLogger(): void {
   if (typeof window === "undefined" || initialized) return;
   initialized = true;
 
-  window.addEventListener("error", (event) => {
-    const msg = event.message || "Uncaught window error";
-    // Ignore benign ResizeObserver loop notifications from browsers.
-    if (msg.includes("ResizeObserver loop")) return;
-    enqueueClientLog("error", {
-      domain: "system",
-      event: "ui.unhandled_error",
-      message: msg,
-      error: event.error ?? new Error(msg),
-      context: {
-        filename: event.filename || undefined,
-        lineno: event.lineno || undefined,
-        colno: event.colno || undefined,
-      },
-    });
-  });
+  // Registered on the CAPTURE phase, not bubble: a failed `<link>`/`<script>`/
+  // `<img>` load fires a plain `Event` on that element and does NOT bubble, so
+  // a bubble-phase listener on `window` (the previous code here) never sees
+  // it — only a capture-phase listener does, because capture runs top-down
+  // from `window` regardless of bubbling. Capture also still sees ordinary
+  // `ErrorEvent`s (those target `window` itself), so both cases are handled
+  // in one place, branching on `event.target`.
+  window.addEventListener(
+    "error",
+    (event) => {
+      const target = event.target;
+      if (target instanceof Element) {
+        const el = target as Element & { src?: string; href?: string; rel?: string };
+        const url = el.src || el.href || null;
+        const tag = el.tagName.toLowerCase();
+        enqueueClientLog("error", {
+          domain: "system",
+          event: "ui.resource_load_failed",
+          message: `Failed to load <${tag}>${url ? `: ${url}` : ""}`,
+          context: {
+            tagName: tag,
+            url,
+            rel: el.rel || undefined,
+          },
+        });
+        return;
+      }
+
+      const errorEvent = event as ErrorEvent;
+      const msg = errorEvent.message || "Uncaught window error";
+      // Ignore benign ResizeObserver loop notifications from browsers.
+      if (msg.includes("ResizeObserver loop")) return;
+      enqueueClientLog("error", {
+        domain: "system",
+        event: "ui.unhandled_error",
+        message: msg,
+        error: errorEvent.error ?? new Error(msg),
+        context: {
+          filename: errorEvent.filename || undefined,
+          lineno: errorEvent.lineno || undefined,
+          colno: errorEvent.colno || undefined,
+        },
+      });
+    },
+    true,
+  );
 
   window.addEventListener("unhandledrejection", (event) => {
     const reason = event.reason;

@@ -1,8 +1,38 @@
 import type { NextConfig } from "next";
 import path from "node:path";
+import { execSync } from "node:child_process";
+
+/**
+ * A short, stable id for this build, so a logged error can be tied to the
+ * deploy that produced it (an admin asking "is this one bad rollout or a
+ * steady background rate?"). The commit App Hosting is building from — it
+ * always builds from a real git checkout, so this should never fall through
+ * to the timestamp fallback in production.
+ */
+function computeBuildId(): string {
+  try {
+    return execSync("git rev-parse --short=12 HEAD", {
+      cwd: import.meta.dirname,
+      stdio: ["ignore", "pipe", "ignore"],
+    })
+      .toString()
+      .trim();
+  } catch {
+    return `local-${Date.now()}`;
+  }
+}
+
+const BUILD_ID = computeBuildId();
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  generateBuildId: async () => BUILD_ID,
+  // Inlined into both server and client bundles; read back in
+  // `platform/clientLogger.ts` and `instrumentation.ts` so every log entry
+  // says which build produced it.
+  env: {
+    NEXT_PUBLIC_BUILD_ID: BUILD_ID,
+  },
   // Disable Next.js dev overlay indicator and segment explorer to prevent
   // "Could not find module segment-explorer-node.js in React Client Manifest" RSC bundler cache bugs.
   devIndicators: false,
