@@ -463,6 +463,27 @@ assert.deepEqual(mergeAliasNames("Bluey", ["Bluey"], ["the blue toy elephant"], 
   assert.equal(hugo?.castId, "cast-1");
   assert.ok(read.anchors.some((a) => a.name === "Windy Hill" && a.type === "place"));
 
+  // A part of a place is folded into the place; it never gets a sheet of its own.
+  const hallway = finishAnalysis(
+    {
+      summary: "A girl and the squeaky floorboard in the hallway.",
+      anchors: [
+        { name: "The Hallway", type: "place", description: "A cozy hallway with pale walls. Layout: from the main view, left to right: a bedroom door, the long floor.", importance: "medium" },
+        { name: "The Squeaky Board", type: "object", description: "A long wooden floorboard with a star sticker.", importance: "high", partOfPlace: "the hallway", aliasNames: ["the squeaky spot"] },
+        { name: "New Slippers", type: "object", description: "Fuzzy lavender slippers with thick soles.", importance: "high", changesInStory: true },
+        { name: "Hugo", type: "character", description: "A human boy with curly hair.", importance: "high" },
+      ],
+      embeddings: [{ container: "The Hallway", subject: "The Squeaky Board" }],
+    },
+    { config },
+  );
+  assert.ok(!hallway.anchors.some((a) => a.name === "The Squeaky Board"), "A floorboard is drawn on a sheet of its own.");
+  const hall = hallway.anchors.find((a) => a.name === "The Hallway");
+  assert.match(hall?.description ?? "", /The Squeaky Board \(also called the squeaky spot\) is a fixed part of this place.*Layout:/s, "The place doesn't keep its part, before its layout.");
+  assert.equal(hallway.embeddings.length, 0, "A folded part is still embedded.");
+  assert.ok(hallway.anchors.some((a) => a.name === "New Slippers" && a.type === "object"), "Slippers the story gives are folded into a look.");
+  assert.doesNotMatch(hallway.anchors.find((a) => a.name === "Hugo")?.description ?? "", /slippers/i);
+
   // The draft is read on the reading's own model, beside the polish; the writer only writes.
   const provider = openaiTextProvider as unknown as {
     generateStructured: (creds: unknown, req: { model: string; schemaName?: string; schema: { shape: Record<string, unknown> } }) => Promise<unknown>;

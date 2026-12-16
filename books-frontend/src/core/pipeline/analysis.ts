@@ -67,6 +67,28 @@ const anchorItemSchema = z.object({
     .describe(
       "Other phrases in the story that refer to this same subject, such as 'the blue toy elephant' for Bluey. Empty when the name is the only label.",
     ),
+  /**
+   * Objects only: the place this object is built into. A floorboard, a step or
+   * a window is part of its room, never a thing of its own: drawn alone on a
+   * reference sheet it comes back on every page as a loose plank lying around.
+   */
+  partOfPlace: z
+    .string()
+    .nullish()
+    .describe(
+      "OBJECTS ONLY. When this object is a fixed, built-in part of one of the PLACES you return (a floorboard, a step, a stair, a door, a window, a wall, a tile, a crack, a built-in shelf, a fireplace, a sticker or mark on the floor or wall), that place's exact name. Empty for anything that can be picked up, moved or carried, and for every character and place.",
+    ),
+  /**
+   * Objects only: the story gives, takes off or changes it partway. Such a
+   * thing is never folded into its wearer's look, or the hero wears the new
+   * slippers on the page before they arrive.
+   */
+  changesInStory: z
+    .boolean()
+    .nullish()
+    .describe(
+      "OBJECTS ONLY. True when the story gives this thing to a character, has them put it on or take it off, lose it, swap it or change it partway (new slippers that arrive one morning, a hat the wind takes). Leave it out for anything a character has from the first page to the last.",
+    ),
   /** The id of the existing subject this is, when the book already has it. */
   sameAs: z
     .string()
@@ -262,7 +284,7 @@ export interface FinishAnalysisInput {
  * reading a story draft returns with its words.
  */
 export function finishAnalysis(
-  result: AnalysisResult,
+  reading: AnalysisResult,
   input: FinishAnalysisInput,
 ): {
   summary: string;
@@ -272,6 +294,7 @@ export function finishAnalysis(
   embeddings: AnalyzedEmbedding[];
 } {
   const { config, artworkLooks, previousAnchors } = input;
+  const result = foldPlaceParts(reading);
   const knownAges = new Map(
     namedCast(briefOf(config))
       .filter((member) => member.age !== undefined || member.ageMonths !== undefined)
@@ -285,6 +308,10 @@ export function finishAnalysis(
     namedCast(briefOf(config))
       .map((member) => normalizeAnchorName(member.name))
       .filter(Boolean),
+  );
+  // A thing the story gives or takes partway is its own subject, never part of a look.
+  const changing = new Set(
+    result.anchors.flatMap((a, index) => (a.type === "object" && a.changesInStory ? [index] : [])),
   );
   // The reading's claims that a subject is one the book already has: only those that check out.
   const claims = acceptedClaims(result.anchors, previousAnchors);
@@ -356,9 +383,11 @@ export function finishAnalysis(
       description: member.lookFromArt!.trim(),
     }));
   const looks = artworkLooks?.length ? artworkLooks : fromCast;
+  const keptApart = anchors.filter((a, index) => changing.has(index) && a.importance !== "low");
+  const refined = [...refineAnalyzedAnchors(anchors.filter((_, index) => !changing.has(index))), ...keptApart];
   const withCast = applyArtworkLooksToAnchors(
     attachCastArtToAnchors(
-      linkAnchorsToCast(injectNamedCastAnchors(refineAnalyzedAnchors(anchors), config, previousAnchors), config, previousAnchors),
+      linkAnchorsToCast(injectNamedCastAnchors(refined, config, previousAnchors), config, previousAnchors),
       config,
     ),
     looks,
@@ -372,6 +401,64 @@ export function finishAnalysis(
     anchors: withCast,
     embeddings: validateEmbeddings(result.embeddings ?? [], withCast),
   };
+}
+
+/**
+ * A reading's objects that are built into one of its places (the squeaky
+ * floorboard of the hallway, the front step of the house) folded into that
+ * place. A part of a room is drawn as part of the room: given a reference sheet
+ * of its own it is drawn alone on white, and every page then puts a loose
+ * plank on the floor, the one thing the page is told to match exactly. The
+ * place's description gains the part, so the page plan still knows it and the
+ * pictures show it where it belongs.
+ */
+export function foldPlaceParts(result: AnalysisResult): AnalysisResult {
+  const places = new Map<string, number>();
+  result.anchors.forEach((a, i) => {
+    if (a.type !== "place") return;
+    for (const name of [a.name, ...(a.aliasNames ?? [])]) {
+      const key = normalizeAnchorName(name);
+      if (key && !places.has(key)) places.set(key, i);
+    }
+  });
+  if (places.size === 0) return result;
+  const parts = new Map<number, typeof result.anchors>();
+  const folded = new Set<number>();
+  result.anchors.forEach((a, i) => {
+    if (a.type !== "object" || !a.partOfPlace?.trim()) return;
+    const at = places.get(normalizeAnchorName(a.partOfPlace));
+    if (at === undefined) return;
+    parts.set(at, [...(parts.get(at) ?? []), a]);
+    folded.add(i);
+  });
+  if (folded.size === 0) return result;
+  const foldedNames = new Set(
+    [...folded].flatMap((i) => [result.anchors[i]!.name, ...(result.anchors[i]!.aliasNames ?? [])].map(normalizeAnchorName)),
+  );
+  const anchors = result.anchors.flatMap((a, i) => {
+    if (folded.has(i)) return [];
+    const own = parts.get(i);
+    if (!own) return [a];
+    return [{ ...a, description: withPlaceParts(a.description, own) }];
+  });
+  const embeddings = (result.embeddings ?? []).filter(
+    (e) => !foldedNames.has(normalizeAnchorName(e.subject)) && !foldedNames.has(normalizeAnchorName(e.container)),
+  );
+  return { ...result, anchors, embeddings };
+}
+
+/** A place's description with its built-in parts said before its layout, which stays last. */
+function withPlaceParts(description: string, parts: { name: string; description: string; aliasNames?: string[] | null }[]): string {
+  const said = parts
+    .map((p) => {
+      const also = (p.aliasNames ?? []).filter((n) => normalizeAnchorName(n) !== normalizeAnchorName(p.name));
+      const look = p.description.trim().replace(/\.$/, "");
+      return `${p.name}${also.length > 0 ? ` (also called ${also.join(", ")})` : ""} is a fixed part of this place, never a loose thing: ${look}.`;
+    })
+    .join(" ");
+  const at = description.search(/\blayout\s*:/i);
+  if (at < 0) return `${description.trim()} ${said}`.trim();
+  return `${description.slice(0, at).trim()} ${said} ${description.slice(at).trim()}`.trim();
 }
 
 /**
