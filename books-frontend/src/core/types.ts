@@ -3,6 +3,7 @@
  * Pure data structures, serializable to JSON for local-first storage.
  */
 
+import type { CoverDesign } from "./book/coverConcepts";
 import type {
   AgeRange,
   BookSize,
@@ -1382,10 +1383,10 @@ export interface ScreenplaySpread {
   coverSubtitle?: string;
   /** Cover-only: the author line to bake into the art (optional). */
   coverAuthor?: string;
-  /** Cover-only: the book's cover concept (`core/book/coverConcepts.ts`). */
-  coverConceptId?: string;
-  /** Cover-only: how painted cover words are set. */
-  coverLetteringId?: string;
+  /** Cover-only: the book's cover design (`core/book/coverConcepts.ts`). */
+  coverDesign?: CoverDesign;
+  /** Cover-only: the scene description was written for another design. */
+  coverBriefStale?: boolean;
 }
 
 /** Cover / spine art direction drafted alongside the screenplay. */
@@ -1408,12 +1409,17 @@ export interface CoverSpec {
   /** Author line, optionally baked into the cover artwork. */
   author?: string;
   /**
-   * The cover's design idea (`core/book/coverConcepts.ts`): its composition,
-   * where the title sits and what the back does. Same on front and back.
+   * The cover's design (`core/book/coverConcepts.ts`): its idea, the take on
+   * it, where the title sits, the lettering and the leading color. Same on
+   * front and back.
    */
-  conceptId?: string;
-  /** How the painted words are set (`COVER_LETTERINGS`). Same on front and back. */
-  letteringId?: string;
+  design?: CoverDesign;
+  /**
+   * The idea `illustration` was written for. When the design's idea is
+   * another (the reader chose a new one), the render keeps the description's
+   * people and things but composes by the design.
+   */
+  briefFor?: string;
 }
 
 export interface SpineSpec {

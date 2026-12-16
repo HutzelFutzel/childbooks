@@ -801,6 +801,29 @@ Use an American English book unless the test says otherwise.
       new story. *Expected:* new subtitle ideas, and the cover card comes back
       before **Create illustrated book**.
 
+### The cover's design
+
+Every book's cover gets a design (`core/book/coverConcepts.ts`): one of 30
+ideas, a take on it, where the title sits, a lettering and a lead color.
+
+- [ ] **7.26 Books don't look alike.** Make three books in a row and draw
+      their covers. *Expected:* three different cover ideas (the cover studio's
+      **Cover design** shows which), different lettering and lead colors.
+- [ ] **7.27 A small change keeps the design.** On a drawn cover say "make the
+      sky pink on the cover". *Expected:* `editPicture`; the cover keeps its
+      composition and lettering, only the sky changes.
+- [ ] **7.28 A whole new cover.** Say "change the cover entirely".
+      *Expected:* `redesignCover`; the receipt names the new idea (never the
+      old one), the redraw offer covers front and back, and after drawing both
+      follow the new idea. Undo puts the old design back.
+- [ ] **7.29 Another version of the same idea.** Say "I like the idea, but
+      try another version of the cover". *Expected:* `redesignCover` with
+      `keep: idea`; the receipt says "another take on" the same idea, and the
+      new cover differs in scene, title place or color.
+- [ ] **7.30 A named idea or lettering.** Say "make the cover a map", then
+      "make the title big and bold". *Expected:* the first switches the idea
+      to Story map; the second keeps the map and changes only the lettering.
+
 ### Your own words, from "My story is ready" to the cover
 
 Start a new book and choose **I'll use my own words**. Use an American

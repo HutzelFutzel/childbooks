@@ -38,7 +38,7 @@ import { resolveStoryCraftFor } from "../prompts/story";
 import { readingModeLabel } from "../config/readingModes";
 import { resolvePromptsConfig, type PromptContext } from "../prompts/context";
 import { renderTextPrompt } from "../prompts/render";
-import { coverConceptPlanText, type CoverDesign } from "../book/coverConcepts";
+import { coverConceptPlanText, validCoverDesign, type CoverDesign } from "../book/coverConcepts";
 import {
   completeScreenplayCast,
   inspectScreenplay,
@@ -969,15 +969,14 @@ function pictureVisibility(
 /** Map LLM output (anchor names) into the stored doc (anchor ids). */
 /** The cover design a plan's covers carry, when they carry one. */
 export function coverDesignOf(doc?: ScreenplayDoc | null): CoverDesign | null {
-  const front = doc?.frontCover;
-  return front?.conceptId && front.letteringId ? { conceptId: front.conceptId, letteringId: front.letteringId } : null;
+  return validCoverDesign(doc?.frontCover?.design);
 }
 
 /** Both covers carry the book's design, so every render of either reads it. */
 function withCoverDesign(doc: ScreenplayDoc, design: CoverDesign | null): ScreenplayDoc {
   if (!design) return doc;
   const stamp = <T extends ScreenplayDoc["frontCover"]>(cover: T): T =>
-    cover ? { ...cover, conceptId: design.conceptId, letteringId: design.letteringId } : cover;
+    cover ? { ...cover, design, briefFor: design.conceptId } : cover;
   return { ...doc, frontCover: stamp(doc.frontCover), backCover: stamp(doc.backCover) };
 }
 

@@ -60,6 +60,7 @@ export const GUIDE_COMMAND_IDS = [
   "moveText",
   "setPageColor",
   "editPicture",
+  "redesignCover",
   "refreshPictures",
   "goToPage",
   "addPage",

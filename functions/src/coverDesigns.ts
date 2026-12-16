@@ -9,9 +9,8 @@
  */
 import { getFirestore } from "firebase-admin/firestore";
 import {
-  coverConceptById,
-  coverLetteringById,
   pickCoverDesign,
+  validCoverDesign,
   type CoverDesign,
 } from "../../books-frontend/src/core/book/coverConcepts";
 import { coverDesignOf } from "../../books-frontend/src/core/pipeline/screenplay";
@@ -30,10 +29,9 @@ function userRef(uid: string) {
 }
 
 function validDesign(raw: unknown): RememberedDesign | null {
-  const d = raw as Partial<RememberedDesign> | null;
-  if (!d || typeof d.projectId !== "string") return null;
-  if (!coverConceptById(d.conceptId) || !coverLetteringById(d.letteringId)) return null;
-  return { projectId: d.projectId, conceptId: d.conceptId!, letteringId: d.letteringId! };
+  const projectId = (raw as { projectId?: unknown } | null)?.projectId;
+  const design = validCoverDesign(raw);
+  return typeof projectId === "string" && design ? { projectId, ...design } : null;
 }
 
 async function rememberedDesigns(uid: string): Promise<RememberedDesign[]> {
@@ -43,7 +41,10 @@ async function rememberedDesigns(uid: string): Promise<RememberedDesign[]> {
 }
 
 /** Record the design a book uses, newest first. Never throws: a lost record costs variety, not the book. */
-export async function rememberCoverDesign(uid: string, projectId: string, design: CoverDesign): Promise<void> {
+export async function rememberCoverDesign(uid: string, projectId: string, raw: CoverDesign): Promise<void> {
+  // A design can come from the reader's own book: only a known one is kept.
+  const design = validCoverDesign(raw);
+  if (!design) return;
   try {
     await getFirestore().runTransaction(async (tx) => {
       const ref = userRef(uid);

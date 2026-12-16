@@ -2491,12 +2491,7 @@ export function registerAiRoutes(app: Express): void {
       const action = cover ? "coverIllustration" : "pageIllustration";
       // A design the reader chose in the studio counts as this book's, so the
       // next book avoids it too.
-      if (cover && spread.coverConceptId && spread.coverLetteringId) {
-        void rememberCoverDesign(req.uid!, project.id, {
-          conceptId: spread.coverConceptId,
-          letteringId: spread.coverLetteringId,
-        });
-      }
+      if (cover && spread.coverDesign) void rememberCoverDesign(req.uid!, project.id, spread.coverDesign);
       await applyCustomStyleToProject(req.uid!, project);
       // Guests receive the same production quality, with no negative buffer.
       const guest = isAnonymousToken(req.authToken);

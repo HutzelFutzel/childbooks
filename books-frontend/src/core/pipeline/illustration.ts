@@ -332,10 +332,7 @@ export function buildIllustrationPrompt(input: BuildIllustrationPromptInput): st
   // The book's cover design: the front is composed by its concept and letters
   // its words in its lettering; the back follows the concept's back. A cover
   // without one (an older book) keeps the plain cover prompt.
-  const coverDesign: Partial<CoverDesign> = {
-    conceptId: spread.coverConceptId,
-    letteringId: spread.coverLetteringId,
-  };
+  const coverDesign: Partial<CoverDesign> | undefined = spread.coverDesign;
   const coverComposition =
     spread.id === COVER_FRONT_ID
       ? coverCompositionText(coverDesign)
@@ -597,6 +594,8 @@ export function buildIllustrationPrompt(input: BuildIllustrationPromptInput): st
       bakeTextDesigned: bakeTextActive && Boolean(coverLettering),
       bakeTextDefault: bakeTextActive && !coverLettering,
       hasCoverComposition: Boolean(coverComposition) && !hasCompositionRef && !maskMode,
+      // A design chosen after the scene was written: keep its people, not its layout.
+      coverBriefStale: Boolean(coverComposition && spread.coverBriefStale) && !hasCompositionRef && !maskMode,
       isCover,
       tailMaskEdit,
       tailCompositionEdit,

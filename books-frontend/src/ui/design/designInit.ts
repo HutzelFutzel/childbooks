@@ -198,7 +198,7 @@ function coverPage(
     layoutNote: spec.illustration,
     isCover: true,
     bakeText: Boolean(spec.bakeText && (spec.title ?? "").trim()),
-    ...(id === COVER_FRONT_ID ? { titleAt: coverOverlayTitleAt(spec) } : {}),
+    ...(id === COVER_FRONT_ID ? { titleAt: coverOverlayTitleAt(spec.design) } : {}),
     outerSide: side,
     plan: planPageLayout(project, { side, isCover: true, layoutsConfig }),
   };

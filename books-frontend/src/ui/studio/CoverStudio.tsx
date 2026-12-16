@@ -134,14 +134,15 @@ export function CoverToolsPanel({
     const tree = useProjectsStore.getState().current()?.screenplay ?? project.screenplay;
     if (!tree) return;
     const next = structuredClone(getCursor(tree).content) as ScreenplayDoc;
-    if (next.frontCover) next.frontCover = { ...next.frontCover, ...design };
-    if (next.backCover) next.backCover = { ...next.backCover, ...design };
+    // The scene description stays; `briefFor` tells the render it was written for another idea.
+    if (next.frontCover) next.frontCover = { ...next.frontCover, design };
+    if (next.backCover) next.backCover = { ...next.backCover, design };
     await setScreenplay(updateNodeContent(tree, tree.cursorId, next));
   }
 
   /** A book planned before cover designs gets one the first time its cover is made. */
   async function ensureCoverDesign() {
-    if (front?.conceptId) return;
+    if (front?.design) return;
     await applyCoverDesign(pickCoverDesign({ seed: project.id, ageRangeId: project.config.ageRangeId }));
   }
 
@@ -200,7 +201,8 @@ export function CoverToolsPanel({
     void patchCover(COVER_BACK_ID, { title: v });
   });
   const sceneField = useBufferedText(activeCover?.illustration ?? "", (v) => {
-    void patchCover(activeCoverId, { illustration: v });
+    // A scene the reader wrote now is written for the cover's current idea.
+    void patchCover(activeCoverId, { illustration: v, briefFor: activeCover?.design?.conceptId });
   });
 
   function flushTextFields() {
@@ -489,7 +491,7 @@ export function CoverToolsPanel({
       <CoverDesignPicker
         bookId={project.id}
         ageRangeId={project.config.ageRangeId}
-        design={{ conceptId: front?.conceptId, letteringId: front?.letteringId }}
+        design={front?.design}
         showLettering={frontBake}
         disabled={anyBusy}
         onChange={(d) => void applyCoverDesign(d)}

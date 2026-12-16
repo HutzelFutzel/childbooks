@@ -2940,7 +2940,7 @@ export async function renderCoverContinuation(
   const prompt = buildCoverContinuationPrompt({
     config: project.config,
     prompts: env.prompts,
-    design: { conceptId: backSpread.coverConceptId, letteringId: backSpread.coverLetteringId },
+    design: backSpread.coverDesign,
   });
   const actionTuning = generationTuningFor(env.generationTuning, env.imageAction);
   const generation = resolveImageGenerationOptions(

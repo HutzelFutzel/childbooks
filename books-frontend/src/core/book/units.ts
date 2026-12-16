@@ -34,13 +34,13 @@ export function coverSpread(id: string, spec: CoverSpec, project?: Project): Scr
     illustration: spec.illustration,
     layoutNote: bake
       ? "Cover art with the title typography integrated into the artwork."
-      : id === COVER_FRONT_ID && coverOverlayTitleAt(spec) === "bottom"
+      : id === COVER_FRONT_ID && coverOverlayTitleAt(spec.design) === "bottom"
         ? OVERLAY_COVER_NOTE_BOTTOM
         : OVERLAY_COVER_NOTE,
     anchorIds: spec.anchorIds,
     anchorNames: spec.anchorNames,
-    ...(spec.conceptId ? { coverConceptId: spec.conceptId } : {}),
-    ...(spec.letteringId ? { coverLetteringId: spec.letteringId } : {}),
+    ...(spec.design ? { coverDesign: spec.design } : {}),
+    ...(spec.design && spec.briefFor !== spec.design.conceptId ? { coverBriefStale: true } : {}),
     textMode: bake ? "in-image" : "overlay",
     ...(bake
       ? {

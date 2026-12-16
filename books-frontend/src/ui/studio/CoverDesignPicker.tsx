@@ -1,10 +1,12 @@
 /**
- * The cover's design idea and lettering (`core/book/coverConcepts.ts`), as a
- * row of concept tiles, a lettering choice and "Surprise me". Changing them
- * changes nothing drawn: the next cover render follows them.
+ * The cover's design (`core/book/coverConcepts.ts`): the idea as a grid of
+ * tiles, "Another take" (same idea, another scene, title place and color),
+ * "Surprise me" (another idea), and the lettering and lead color. Changing
+ * them redraws nothing: the next cover render follows them.
  */
-import { Shuffle } from "lucide-react";
+import { RefreshCw, Shuffle } from "lucide-react";
 import {
+  COVER_COLORS,
   COVER_CONCEPTS,
   COVER_LETTERINGS,
   coverConceptById,
@@ -16,6 +18,9 @@ import { Field } from "../components/Input";
 import { Select } from "../components/Select";
 import { cn } from "../lib/cn";
 
+/** A seed no earlier click had, so every tap gives a new pick. */
+const freshSeed = (bookId: string) => `${bookId}:${Date.now()}:${Math.random()}`;
+
 export function CoverDesignPicker({
   bookId,
   ageRangeId,
@@ -26,54 +31,57 @@ export function CoverDesignPicker({
 }: {
   bookId: string;
   ageRangeId?: string;
-  design: Partial<CoverDesign>;
+  design?: CoverDesign;
   /** Lettering only matters when the title is painted into the art. */
   showLettering: boolean;
   disabled?: boolean;
   onChange: (next: CoverDesign) => void;
 }) {
-  const concept = coverConceptById(design.conceptId);
+  const concept = coverConceptById(design?.conceptId);
+  const recent = design ? [design] : [];
 
   function chooseConcept(conceptId: string) {
     const next = coverConceptById(conceptId);
     if (!next) return;
-    // Keep the lettering when the new idea suits it, else take the idea's favorite.
-    const letteringId =
-      design.letteringId && next.letterings.includes(design.letteringId) ? design.letteringId : next.letterings[0]!;
-    onChange({ conceptId, letteringId });
-  }
-
-  function surprise() {
-    onChange(
-      pickCoverDesign({
-        seed: `${bookId}:${Date.now()}:${Math.random()}`,
-        ageRangeId,
-        recent: design.conceptId ? [design] : [],
-        exclude: design.conceptId,
-      }),
-    );
+    // Keep the lettering when the new idea suits it.
+    const keep = design?.letteringId && next.letterings.includes(design.letteringId) ? design.letteringId : null;
+    onChange(pickCoverDesign({ seed: freshSeed(bookId), ageRangeId, conceptId, letteringId: keep, recent }));
   }
 
   return (
     <section className="space-y-2">
-      <div className="flex items-center justify-between gap-2">
-        <div className="min-w-0">
-          <p className="text-xs font-medium text-ink-700">Cover design</p>
-          <p className="text-xs text-ink-400">{concept ? concept.blurb : "Pick an idea for the cover"}</p>
-        </div>
+      <div className="min-w-0">
+        <p className="text-xs font-medium text-ink-700">Cover design</p>
+        <p className="text-xs text-ink-400">{concept ? concept.blurb : "Pick an idea for the cover"}</p>
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <Button
+          size="xs"
+          variant="secondary"
+          disabled={disabled || !concept}
+          leftIcon={<RefreshCw className="size-3.5" />}
+          onClick={() =>
+            concept &&
+            onChange(pickCoverDesign({ seed: freshSeed(bookId), ageRangeId, conceptId: concept.id, recent }))
+          }
+        >
+          Another take
+        </Button>
         <Button
           size="xs"
           variant="secondary"
           disabled={disabled}
           leftIcon={<Shuffle className="size-3.5" />}
-          onClick={surprise}
+          onClick={() =>
+            onChange(pickCoverDesign({ seed: freshSeed(bookId), ageRangeId, recent, exclude: design?.conceptId }))
+          }
         >
           Surprise me
         </Button>
       </div>
-      <div role="radiogroup" aria-label="Cover design" className="grid grid-cols-2 gap-1.5">
+      <div role="radiogroup" aria-label="Cover idea" className="grid max-h-64 grid-cols-2 gap-1.5 overflow-y-auto">
         {COVER_CONCEPTS.map((c) => {
-          const active = c.id === design.conceptId;
+          const active = c.id === design?.conceptId;
           return (
             <button
               key={c.id}
@@ -96,18 +104,33 @@ export function CoverDesignPicker({
           );
         })}
       </div>
-      {showLettering && concept && (
-        <Field label="Title lettering">
-          <Select
-            value={design.letteringId ?? concept.letterings[0]}
-            disabled={disabled}
-            onChange={(e) => onChange({ conceptId: concept.id, letteringId: e.target.value })}
-            options={COVER_LETTERINGS.map((l) => ({
-              value: l.id,
-              label: concept.letterings.includes(l.id) ? `${l.label} · suits this idea` : l.label,
-            }))}
-          />
-        </Field>
+      {concept && design && (
+        <div className="grid grid-cols-2 gap-2">
+          {showLettering && (
+            <Field label="Title lettering">
+              <Select
+                value={design.letteringId}
+                disabled={disabled}
+                onChange={(e) => onChange({ ...design, letteringId: e.target.value })}
+                options={COVER_LETTERINGS.map((l) => ({
+                  value: l.id,
+                  label: concept.letterings.includes(l.id) ? `${l.label} ★` : l.label,
+                }))}
+              />
+            </Field>
+          )}
+          <Field label="Lead color">
+            <Select
+              value={design.colorId ?? ""}
+              disabled={disabled}
+              onChange={(e) => onChange({ ...design, colorId: e.target.value || undefined })}
+              options={[
+                { value: "", label: "From the story" },
+                ...COVER_COLORS.map((c) => ({ value: c.id, label: c.label })),
+              ]}
+            />
+          </Field>
+        </div>
       )}
       <p className="text-xs leading-snug text-ink-400">Takes effect the next time the cover is created.</p>
     </section>
