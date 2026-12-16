@@ -121,7 +121,10 @@ export const COVER_LETTERINGS: readonly CoverLettering[] = [
   },
 ];
 
-/** The one color that leads a cover; the book's own palette treatment stays. */
+/** One pick in this many gets a lead color; the others take their colors from the story. */
+export const LEAD_COLOR_ONE_IN = 3;
+
+/** The one color that leads a cover, when its design has one; the book's own palette treatment stays. */
 export const COVER_COLORS: readonly CoverColor[] = [
   { id: "teal", label: "Deep teal", words: "a deep teal" },
   { id: "mustard", label: "Mustard", words: "a warm mustard yellow" },
@@ -653,7 +656,10 @@ export interface CoverDesign {
   scene?: number;
   /** Index into the concept's `zones`. */
   zone?: number;
-  /** A {@link COVER_COLORS} id. */
+  /**
+   * A {@link COVER_COLORS} id: this cover is led by one color. Unset (most
+   * covers) means the colors come from the story.
+   */
   colorId?: string;
 }
 
@@ -726,13 +732,19 @@ export function pickCoverDesign(input: PickCoverDesignInput): CoverDesign {
     choose(concept.letterings, seed, "lettering", (id) =>
       [...same.slice(0, 1), ...recent.slice(0, 2)].some((d) => d.letteringId === id),
     );
-  const colorId = choose(
-    COVER_COLORS.map((c) => c.id),
-    seed,
-    "color",
-    (id) => [...same.slice(0, 1), ...recent.slice(0, 4)].some((d) => d.colorId === id),
-  );
-  return { conceptId: concept.id, letteringId, scene, zone, colorId };
+  // A lead color is one of the variations, not a rule: most covers take their
+  // colors from the story, and the one that gets a lead color is led by it.
+  // Never two books in a row.
+  const leads = hash(`${seed}:leads`) % LEAD_COLOR_ONE_IN === 0 && !recent[0]?.colorId;
+  const colorId = leads
+    ? choose(
+        COVER_COLORS.map((c) => c.id),
+        seed,
+        "color",
+        (id) => [...same.slice(0, 1), ...recent.slice(0, 6)].some((d) => d.colorId === id),
+      )
+    : undefined;
+  return { conceptId: concept.id, letteringId, scene, zone, ...(colorId ? { colorId } : {}) };
 }
 
 /** Whether two designs are the same choice. */

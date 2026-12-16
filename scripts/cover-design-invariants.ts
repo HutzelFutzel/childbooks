@@ -52,6 +52,9 @@ check(new Set(COVER_LETTERINGS.map((l) => l.id)).size === COVER_LETTERINGS.lengt
 check(COVER_LETTERINGS.every((l) => COVER_CONCEPTS.some((c) => c.letterings.includes(l.id))), "a lettering no idea suggests");
 const combos = COVER_CONCEPTS.reduce((n, c) => n + c.scenes.length * c.zones.length * c.letterings.length, 0) * COVER_COLORS.length;
 check(combos > 9_000, `only ${combos} distinct designs`);
+// A lead color is a variation: about one pick in three, the rest from the story.
+const led = Array.from({ length: 300 }, (_, i) => pickCoverDesign({ seed: `led-${i}` })).filter((d) => d.colorId).length;
+check(led > 60 && led < 140, `${led} of 300 covers have a lead color, not about a third`);
 
 // Pick
 const a = pickCoverDesign({ seed: "book-1", ageRangeId: "4-5" });
@@ -69,7 +72,8 @@ for (let i = 0; i < fits; i++) {
   check(!shelf.some((d) => d.conceptId === next.conceptId), `book ${i + 1} repeats idea ${next.conceptId}`);
   if (shelf[0]) {
     check(next.letteringId !== shelf[0].letteringId, `book ${i + 1} repeats the last book's lettering`);
-    check(next.colorId !== shelf[0].colorId, `book ${i + 1} repeats the last book's color`);
+    check(!(next.colorId && shelf[0].colorId), `books ${i} and ${i + 1} both have a lead color`);
+    check(!next.colorId || !shelf.slice(0, 6).some((d) => d.colorId === next.colorId), `book ${i + 1} repeats a recent lead color`);
   }
   shelf.unshift(next);
 }
@@ -118,6 +122,8 @@ check(/small and centered, a quiet still moment/.test(designed), "a designed fro
 check(/warm mustard yellow/.test(designed), "a designed front is not told its color");
 check(/cut or torn from colored paper/.test(designed) && /below the vignette/.test(designed), "a designed front is not told its lettering and place");
 check(!/deep plum, forest green or charcoal/.test(designed), "a designed front is still told the fixed lettering palette");
+const unled = promptOf({ ...front, design: { ...design, colorId: undefined } });
+check(!/Let one color lead/.test(unled) && /classic picture-book vignette/.test(unled), "a cover without a lead color is still told one");
 check(!/written for an earlier cover design/.test(designed), "a fresh brief is called stale");
 check(/written for an earlier cover design/.test(promptOf({ ...front, briefFor: "close-up" })), "a brief for another idea is not called stale");
 const plain = promptOf({ ...front, design: undefined, briefFor: undefined });
