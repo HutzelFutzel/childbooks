@@ -1320,6 +1320,18 @@ function DrawBookAction({
           }
         />
       )}
+      // Always a choice, not only when short: a reader may want the cover first.
+      alongside={({ quote, balance, starting, run }) => (
+        <CoversFirstOption
+          alongside
+          quote={quote}
+          balance={balance}
+          starting={starting}
+          onStart={() =>
+            run(echoWhenStarted(coversLabel, (q) => startedFromWell(startCoversFirst(q)), coversStarted(locale)))
+          }
+        />
+      )}
     />
   );
 }

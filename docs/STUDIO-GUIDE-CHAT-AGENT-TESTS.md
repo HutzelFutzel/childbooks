@@ -854,6 +854,18 @@ ideas, a take on it, where the title sits, a lettering and a lead color.
       near-black, whichever reads, with a soft glow in a deep or pale shade of
       the art around it, never a hard outline. On a calm, deep or pale spine
       there is no glow at all.
+- [ ] **7.47 The words sit on the front, not the canvas.** Draw a book with
+      a wraparound cover and painted words. *Expected:* the title, subtitle
+      and author line are balanced on the front cover, with room on both
+      sides; nothing runs toward the spine or off the front's left edge. In
+      the admin's run details, a redraw for a misplaced line names the edge
+      it crossed ("runs past the left edge").
+- [ ] **7.48 The cover first, with Sparks to spare.** With enough Sparks for
+      the whole book, reach **Create illustrated book**. *Expected:* under the
+      button, after "or", **Start with the cover** with its Sparks and a note
+      that the pages can wait at this price. Tapping it draws the characters
+      and the covers only; the pages card then offers the pages at the frozen
+      price.
 
 ### Your own words, from "My story is ready" to the cover
 

@@ -586,7 +586,10 @@ some pack on show does not.
 balance covers the sheets and covers but not the whole book, a second way
 forward sits under the packs, after "or". It splits the payment and is never a
 cheaper deal: the note names what the pages will cost and that the story and
-characters are fixed from here, as drawing the book fixes them.
+characters are fixed from here, as drawing the book fixes them. When the
+balance covers the whole book, the same option sits under the coral button
+(`PaidAction`'s `alongside`), with a note that the pages can wait: a reader may
+want to see the cover before the pages, whatever their balance.
 
 - Tapping it freezes the stored book quote (`POST /ai/generation-quote/freeze`,
   once per quote) for the admin's freeze length (Admin → Sparks, "Price freeze",

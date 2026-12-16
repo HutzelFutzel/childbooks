@@ -1149,6 +1149,7 @@
       "coversFirstOr": "or",
       "coversFirst": "Start with the cover",
       "coversFirstNote": "You have enough for the cover now. The {count, plural, one {# page keeps} other {# pages keep}} this price for {hours, plural, one {# hour} other {# hours}}: {sparks, number} Sparks, never more.",
+      "coversFirstLaterNote": "Not ready for the pages yet? Draw the cover and the characters now and the pages later. The {count, plural, one {# page keeps} other {# pages keep}} this price for {hours, plural, one {# hour} other {# hours}}: {sparks, number} Sparks, never more.",
       "coversFirstFixes": "Like drawing the book, this fixes the story and the characters. Page words can still be changed.",
       "pagesFrozen": "Your cover is drawn. Price frozen until {until}: {count, plural, one {# page} other {# pages}} for {sparks, number} Sparks.",
       "packRecommended": "Recommended",
