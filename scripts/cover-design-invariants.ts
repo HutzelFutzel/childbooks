@@ -52,6 +52,7 @@ import {
   wrapSpineRows,
 } from "../books-frontend/src/core/print/coverWrap";
 import { coverMarginPercent, edgesCrossed, judgeLettering } from "../books-frontend/src/core/pipeline/coverLettering";
+import { spineTextOf } from "../books-frontend/src/core/book/coverLines";
 import { coverCropRect } from "../books-frontend/src/core/imageGeometry";
 import {
   SPINE_BUSY_FROM,
@@ -339,6 +340,15 @@ check(printableCoverWrap(wrapped, "front-1", "back-2") === null, "a spine is pri
       check(painted >= own, `${label}: painted narrower than its own spine`);
     }
   }
+}
+
+// The spine carries the title the cover carries, not the page plan's suggestion.
+{
+  const plan = createVersionTree({ spreads: [], spine: { text: "Not Another Ribbon!" } } as never, { label: "Initial" });
+  const titled = { title: "No Ribbon Thief!", screenplay: plan, config: {} } as unknown as Project;
+  check(spineTextOf(titled) === "No Ribbon Thief!", `the spine says "${spineTextOf(titled)}", not the cover's title`);
+  const untitled = { title: "", screenplay: plan, config: {} } as unknown as Project;
+  check(spineTextOf(untitled) === "Not Another Ribbon!", "a book with no title yet has no spine words");
 }
 
 // The painter is told where the back ends and the front begins.

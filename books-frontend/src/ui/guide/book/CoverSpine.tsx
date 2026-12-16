@@ -13,6 +13,7 @@
  */
 import { useMemo } from "react";
 import { bookProductForConfig } from "../../../core/book";
+import { spineTextOf } from "../../../core/book/coverLines";
 import { MIN_TITLED_SPINE_IN, spineWidthIn } from "../../../core/book/format";
 import { bindingNoun } from "../../../core/fulfillment";
 import { printableCoverWrap } from "../../../core/print/coverWrap";
@@ -47,10 +48,7 @@ export function CoverSpine({ project, side }: { project: Project; side: "front" 
   const wrap = printableCoverWrap(project, currentBlobId(project, COVER_FRONT_ID), currentBlobId(project, COVER_BACK_ID));
   const art = useBlobUrl(wrap?.spineBlobId || undefined);
   if (!(spine.widthIn > 0) || !(spine.trimWidthIn > 0)) return null;
-  const title =
-    spine.widthIn >= MIN_TITLED_SPINE_IN
-      ? ((project.screenplay ? getCursor(project.screenplay).content.spine?.text : "")?.trim() || project.title || "").trim()
-      : "";
+  const title = spine.widthIn >= MIN_TITLED_SPINE_IN ? spineTextOf(project) : "";
   const design = project.design;
   const font = design?.defaultTitleFontFamily ?? design?.defaultFontFamily;
   const inches = Math.round(spine.widthIn * 100) / 100;
@@ -79,7 +77,10 @@ export function CoverSpine({ project, side }: { project: Project; side: "front" 
           </span>
         )}
       </div>
-      <span className="absolute top-full left-1/2 mt-1.5 -translate-x-1/2 text-xs whitespace-nowrap text-ink-500">
+      {/* Toward the cover, so it never runs off the edge of the view. */}
+      <span
+        className={`absolute top-full mt-1.5 text-xs whitespace-nowrap text-ink-500 ${side === "front" ? "left-0" : "right-0"}`}
+      >
         {t("spineLabel", { width: inches })}
       </span>
     </div>

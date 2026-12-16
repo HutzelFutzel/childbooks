@@ -27,7 +27,7 @@ import type { BookLanguageId } from "../../core/config/bookLanguages";
 import type { BookLanguages } from "../../core/types";
 import { useEffect, useRef, useState } from "react";
 import { EXPORT_DPI } from "../../core/config/options";
-import { coverLinesOf } from "../../core/book/coverLines";
+import { coverLinesOf, spineTextOf } from "../../core/book/coverLines";
 import { coverSpineWidthIn } from "../../core/print/geometry";
 import { fitSpineTitleSize } from "../../core/print/coverColors";
 import { computeSpineBrandLayout } from "../../core/book/format";
@@ -361,13 +361,7 @@ async function prepare(): Promise<RenderState> {
       // between the two panels, sized by how thick this order's book is.
       const spineWidthIn = coverSpineWidthIn(doc.cover);
       if (spineWidthIn > 0) {
-        const text =
-          spineWidthIn >= MIN_TITLED_SPINE_IN
-            ? (project.screenplay
-                ? getCursor(project.screenplay).content.spine?.text
-                : ""
-              )?.trim() || project.title
-            : "";
+        const text = spineWidthIn >= MIN_TITLED_SPINE_IN ? spineTextOf(project) : "";
         spineRequest = {
           widthPx: Math.max(1, Math.round(spineWidthIn * EXPORT_DPI)),
           heightPx: Math.round(doc.cover.heightIn * EXPORT_DPI),
