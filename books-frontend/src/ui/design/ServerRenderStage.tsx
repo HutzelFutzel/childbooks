@@ -36,7 +36,9 @@ import { getCursor } from "../../core/versioning";
 import { COVER_BACK_ID, COVER_FRONT_ID, type BookDesign, type Project } from "../../core/types";
 import { backendUrl } from "../../platform/backend";
 import { fontStack, loadFontReady } from "../typography/fonts";
-import { loadArtworkFromUrls, spineArtFrom, spineColorsFrom, type LoadedArtwork } from "./artwork";
+import { loadArtworkFromUrls, spineArtFrom, spineArtFromWrap, spineColorsFrom, type LoadedArtwork } from "./artwork";
+import { printableCoverWrap, wrapSpineRows } from "../../core/print/coverWrap";
+import { bookProductForConfig } from "../../core/book";
 import { waitForStageReady } from "./bookExport";
 import { buildDesignPages } from "./designInit";
 import { PrintBook, PrintSpine, SPINE_TYPE, spineTitleMaxSizePx } from "./PrintBook";
@@ -334,6 +336,7 @@ async function prepare(): Promise<RenderState> {
   let spineRequest: RenderState["spine"] | undefined;
   let spineFromBlobId: string | undefined;
   let spineBackBlobId: string | undefined;
+  let spineWrap: { blobId: string; rows: { top: number; height: number } } | undefined;
   // The spine is the one line of type seen on a shelf: set it like the cover title.
   const spineFont = design.defaultTitleFontFamily ?? design.defaultFontFamily;
 
@@ -381,6 +384,20 @@ async function prepare(): Promise<RenderState> {
         };
         spineFromBlobId = pages.find((p) => p.id === COVER_FRONT_ID)?.blobId;
         spineBackBlobId = pages.find((p) => p.id === COVER_BACK_ID)?.blobId;
+        // A wraparound's back and spine were painted as one with this front:
+        // the spine is that painting, stretched to this order's band.
+        const wrap = printableCoverWrap(project, spineFromBlobId, spineBackBlobId);
+        if (wrap) {
+          const rows = wrapSpineRows({
+            coverHeightIn: doc.cover.heightIn,
+            trimHeightIn: bookProductForConfig(project.config).trim.heightIn,
+            bleedIn: wrap.bleedIn,
+          });
+          spineWrap = {
+            blobId: wrap.spineBlobId,
+            rows: { top: rows.topIn / doc.cover.heightIn, height: rows.heightIn / doc.cover.heightIn },
+          };
+        }
         captures.push({
           id: SPINE_CAPTURE_ID,
           role: "spine",
@@ -404,6 +421,20 @@ async function prepare(): Promise<RenderState> {
     );
   }
   const artwork = await loadArtworkFromUrls(sources);
+  let wrapSpineUrl: string | undefined;
+  if (spineWrap) {
+    try {
+      const loaded = await loadArtworkFromUrls({
+        [spineWrap.blobId]: backendUrl(
+          `${base}/blob/${encodeURIComponent(spineWrap.blobId)}?token=${encodeURIComponent(token)}`,
+        ),
+      });
+      wrapSpineUrl = loaded.artwork[spineWrap.blobId];
+    } catch {
+      // Painted from the covers' edges instead, as for any cover.
+      wrapSpineUrl = undefined;
+    }
+  }
   let imageMasks: LoadedArtwork;
   try {
     imageMasks = await loadArtworkFromUrls(payload.imageMaskUrls ?? {});
@@ -412,12 +443,24 @@ async function prepare(): Promise<RenderState> {
   }
 
   if (spineRequest) {
-    const painted = await spineArtFrom({
-      frontUrl: spineFromBlobId ? artwork.artwork[spineFromBlobId] : undefined,
-      backUrl: spineBackBlobId ? artwork.artwork[spineBackBlobId] : undefined,
-      widthPx: spineRequest.widthPx,
-      heightPx: spineRequest.heightPx,
-    });
+    const fromWrap =
+      wrapSpineUrl && spineWrap
+        ? await spineArtFromWrap({
+            spineUrl: wrapSpineUrl,
+            widthPx: spineRequest.widthPx,
+            heightPx: spineRequest.heightPx,
+            rows: spineWrap.rows,
+            titled: Boolean(spineRequest.text),
+          })
+        : null;
+    const painted =
+      fromWrap ??
+      (await spineArtFrom({
+        frontUrl: spineFromBlobId ? artwork.artwork[spineFromBlobId] : undefined,
+        backUrl: spineBackBlobId ? artwork.artwork[spineBackBlobId] : undefined,
+        widthPx: spineRequest.widthPx,
+        heightPx: spineRequest.heightPx,
+      }));
     if (painted) {
       spineRequest = {
         ...spineRequest,

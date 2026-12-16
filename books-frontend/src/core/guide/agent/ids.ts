@@ -14,6 +14,7 @@ export const GUIDE_COMMAND_IDS = [
   "setSubtitle",
   "setAuthor",
   "confirmCoverWords",
+  "setCoverWrap",
   "changeCoverWords",
   "setBookLanguage",
   "addLanguage",

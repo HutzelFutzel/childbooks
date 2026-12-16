@@ -10,6 +10,7 @@ import {
   chooseImageSize,
 } from "../core/pipeline/illustration";
 import {
+  adoptWrapBack,
   applyIllustrationRender,
   resolveLayoutPlan,
   type IllustrationRunOptions,
@@ -260,6 +261,8 @@ export interface GenerateIllustrationOptions {
   useReference?: boolean;
   /** Inpainting mask (transparent hole = region to change). Forces composition ref. */
   mask?: ReferenceImage;
+  /** Front cover drawn with its back: paint the whole wraparound (see `IllustrationRunOptions.wrapCanvas`). */
+  wrapCanvas?: boolean;
   signal?: AbortSignal;
 }
 
@@ -483,7 +486,9 @@ export async function generateCoverWrap(options: {
 
   // FRONT — an ordinary front-cover generation, folded into its version tree
   // (and shown on canvas) as soon as it's ready, before the back even starts.
-  await generateIllustrationVersion(coverSpread(COVER_FRONT_ID, frontSpec, project));
+  await generateIllustrationVersion(coverSpread(COVER_FRONT_ID, frontSpec, project), {
+    wrapCanvas: project.config.coverWrap !== false,
+  });
   options.onFrontSettled?.();
 
   // BACK — references the front's freshly-saved image (by blob id, since the
@@ -497,6 +502,15 @@ export async function generateCoverWrap(options: {
   if (!afterFront || !frontBlobId) return true; // front didn't render; nothing to continue
 
   options.onBackStart?.();
+  // The front was painted as the whole wraparound: the back is already in it.
+  const adopted = adoptWrapBack(afterFront, coverSpread(COVER_BACK_ID, backSpec, afterFront));
+  if (adopted) {
+    await useProjectsStore.getState().setIllustration(
+      COVER_BACK_ID,
+      applyIllustrationRender(afterFront.illustrations?.[COVER_BACK_ID], adopted),
+    );
+    return true;
+  }
   const render = await illustrationRemote(
     afterFront,
     COVER_BACK_ID,

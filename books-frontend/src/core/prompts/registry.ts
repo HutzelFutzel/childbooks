@@ -1875,6 +1875,12 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
   // core/pipeline/illustration.ts → buildIllustrationPrompt
   "pageIllustration/default": {
     single: [
+      // First, so every "image" and "edge" below is read as the front's.
+      blk(
+        "wrapCanvas",
+        "WRAPAROUND COVER — This canvas is the book's whole printed cover laid out flat, painted as ONE continuous picture: the BACK COVER is the left {{wrapBackEnd}}% of the width, the SPINE is a narrow vertical band from {{wrapBackEnd}}% to {{wrapFrontStart}}%, and the FRONT COVER is everything from {{wrapFrontStart}}% to the right edge. Everything described below is the FRONT COVER: compose it inside the right-hand part as if that part alone were the whole cover, with its subject, its design and its words there. Wherever the text below speaks of the image, the canvas, the cover or its edges, it means the front cover part only.",
+        "hasWrapCanvas",
+      ),
       blk(
         "kindSpread",
         "Full double-page spread illustration: ONE single continuous wide scene that spans both facing pages. Do NOT split it into two panels, do NOT mirror, tile, or duplicate the scene, and do NOT place a divider or seam down the center. Each character and object appears exactly once.",
@@ -2049,6 +2055,16 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
         "isCover",
       ),
       blk(
+        "wrapRest",
+        "THE REST OF THE WRAPAROUND — Carry the front's scene on to the left, across the spine and over the whole back cover, as the wider world of the same place: the same ground line, horizon, sky, time of day, light, palette and style run on unbroken, with no frame, border, fold line or change of background anywhere. Do not repeat or mirror the front's characters on the back. On the back: {{wrapBack}} Keep the middle and the lower half of the back calm and open, because the blurb is printed there, and keep detail clear of its outer (left) edge, which wraps around the board. No words, letters or numbers anywhere outside the front cover.",
+        "hasWrapCanvas",
+      ),
+      blk(
+        "wrapSpine",
+        "The spine band is scenery passing through: no face, character, hand, important object or lettering on it or touching its edges.",
+        "hasWrapSpine",
+      ),
+      blk(
         "layoutCalmBand",
         "Composition: the story text is laid over this illustration. Imagine the image as a simple grid and keep {{calmRegions}} very calm — no important subjects, faces or busy detail in that band.",
         "layoutCalmBand",
@@ -2210,20 +2226,31 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
   "pageIllustration/coverContinuation": {
     single: [
       blk(
-        "intro",
-        "You are painting the BACK COVER of a children's picture book so it physically continues the FRONT COVER's scene across the spine.",
+        "wrapIntro",
+        "You are painting the WRAPAROUND COVER of a children's picture book: the whole printed cover laid out flat, as one picture. When the book is opened and laid face down, the reader sees this exact image from edge to edge.",
       ),
       blk(
-        "seam",
-        "The image already contains a strip of the FRONT COVER's real pixels, pasted flush against the edge that touches the spine — that is the transparent (masked) region's starting edge.",
+        "wrapLayout",
+        "Left to right, the image is: the BACK COVER (the left {{backEnd}}% of the width), then the SPINE, a narrow vertical band from {{backEnd}}% to {{frontStart}}%, then the FRONT COVER from {{frontStart}}% onward. The right-hand part is already painted: it is the real front cover (or as much of it as fits), and it must stay exactly as it is.",
+        "hasWrapSpine",
       ),
       blk(
-        "task",
-        "Extend that exact scene into the rest of the frame (the transparent/masked region): continue the SAME setting, time of day, color palette, lighting and art style outward from the visible strip, as one seamless continuous picture. Do NOT draw a distinct or different scene, and do NOT mirror, repeat or reproduce the front cover's own composition or character placement.",
+        "wrapFold",
+        "Left to right, the image is: the BACK COVER (the left {{backEnd}}% of the width), then the FRONT COVER from {{frontStart}}% onward, meeting at the fold. The right-hand part is already painted: it is the real front cover (or as much of it as fits), and it must stay exactly as it is.",
+        "hasWrapFold",
       ),
       blk(
-        "calm",
-        "Keep the far corner (away from the seam) calm and simple — plain, uncluttered background there, since a blurb goes there.",
+        "wrapTask",
+        "Paint everything that is not yet painted (the masked region) so that back, spine and front are ONE continuous scene: the same place, ground line, horizon, sky, time of day, light, color palette and art style carry on unbroken from the front's left edge, across the spine and over the whole back. Shapes that touch the front's left edge (a hill, a path, a cloud, a branch, a wall) must continue across that edge without a jump. It is the wider world of the front cover's scene, not a second picture: do NOT draw a frame, border, panel edge, fold line or change of background anywhere, and do NOT repeat, mirror or copy the front's composition or its characters.",
+      ),
+      blk(
+        "wrapSpine",
+        "The spine band is narrow and its edges fold: keep it to scenery that simply passes through it (sky, ground, foliage, water, pattern of the place). No face, character, eye, hand or important object may sit on the spine or touch its edges.",
+        "hasWrapSpine",
+      ),
+      blk(
+        "wrapCalm",
+        "On the back cover, keep the middle and the lower half calm and open (simple sky, ground, water or soft background), because the book's blurb and a small logo are printed there. Keep anything detailed well clear of the back's outer (left) edge, which wraps around the board.",
       ),
       // A new block, so a template an admin has already saved gains it too.
       blk(
@@ -3090,6 +3117,7 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
         ],
         sampleFlags: {
           isRevision: false,
+          hasCoverConcept: true,
           hasDensity: true,
           hasPageTarget: true,
           isSpread: true,
@@ -3785,6 +3813,13 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
           V("subjectInsetFraction", "The same margin as a fraction word.", "twentieth"),
           V("artStyle", "Resolved art-style overlay.", STYLE_SAMPLE),
           V("bakeTextInstruction", "Cover typography to render into the art.", 'the title "Mila\'s Big Day"'),
+          V("wrapBackEnd", "Wraparound front covers: where the back ends, in percent of the canvas width.", "48"),
+          V("wrapFrontStart", "Wraparound front covers: where the front starts, in percent of the canvas width.", "51"),
+          V(
+            "wrapBack",
+            "Wraparound front covers: what the back shows (the design's back, or a quiet stretch of the same place).",
+            "the same foreground element seen as a calm surface, with one small clue left behind.",
+          ),
           V(
             "coverComposition",
             "Covers with a design: the concept's composition (front) or its back cover (back) — core/book/coverConcepts.ts.",
@@ -3855,6 +3890,12 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
           hasSubjectInset: true,
           layoutCalmRetry: false,
           bakeText: false,
+          bakeTextDefault: false,
+          bakeTextDesigned: false,
+          hasCoverComposition: false,
+          coverBriefStale: false,
+          hasWrapCanvas: false,
+          hasWrapSpine: false,
           isCover: false,
           tailMaskEdit: false,
           tailCompositionEdit: false,
@@ -3914,18 +3955,20 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
       },
       {
         key: "pageIllustration/coverContinuation",
-        label: "Cover continuation (outpaint)",
+        label: "Wraparound cover (back + spine)",
         description:
-          "Extend the front cover's real edge pixels into the back cover as one continuous scene across the spine.",
+          "Paint the back cover and the spine around the front cover's real pixels, so the open book shows one continuous scene.",
         variables: [
           V("artStyle", "Resolved art-style overlay.", STYLE_SAMPLE),
+          V("backEnd", "Where the back cover ends, in percent of the canvas width from the left.", "47"),
+          V("frontStart", "Where the front cover starts, in percent of the canvas width from the left.", "49"),
           V(
             "coverBack",
             "The cover concept's back cover, when the book has a design.",
             "On the back: the same flat colour field, with one smaller vignette of a secondary moment or the key object, and lots of open colour.",
           ),
         ],
-        sampleFlags: { hasCoverBack: true },
+        sampleFlags: { hasCoverBack: true, hasWrapSpine: true, hasWrapFold: false },
       },
     ],
   },

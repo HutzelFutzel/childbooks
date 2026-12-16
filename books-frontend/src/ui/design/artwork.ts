@@ -268,3 +268,53 @@ export async function spineArtFrom(input: {
     return null;
   }
 }
+
+/**
+ * Paint the spine from a wraparound's own spine band (`core/print/coverWrap`):
+ * the painting stretched across the band this order gets, placed at its rows
+ * (`rows`, fractions of the spine's height) with its first and last row carried
+ * on above and below. Only as much of the spine's colour goes over it as the
+ * title needs to read (see {@link spineScrimAlpha}); with no title, none.
+ *
+ * Null when the band can't be decoded; the caller paints from the covers.
+ */
+export async function spineArtFromWrap(input: {
+  spineUrl: string;
+  widthPx: number;
+  heightPx: number;
+  rows: { top: number; height: number };
+  titled: boolean;
+}): Promise<SpineArt | null> {
+  try {
+    const band = await decodeImage(input.spineUrl);
+    const w = Math.max(2, Math.round(input.widthPx));
+    const h = Math.max(8, Math.round(input.heightPx));
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    if (!ctx) return null;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    const top = Math.round(input.rows.top * h);
+    const rowsH = Math.max(1, Math.round(input.rows.height * h));
+    const bw = band.naturalWidth;
+    const bh = band.naturalHeight;
+    ctx.drawImage(band, 0, 0, bw, bh, 0, top, w, rowsH);
+    if (top > 0) ctx.drawImage(band, 0, 0, bw, 1, 0, 0, w, top);
+    const below = h - (top + rowsH);
+    if (below > 0) ctx.drawImage(band, 0, bh - 1, bw, 1, 0, top + rowsH, w, below);
+
+    const pixels = ctx.getImageData(0, 0, w, h).data;
+    const colors = spineColorsFor(dominantColor(pixels, 4));
+    if (input.titled) {
+      ctx.globalAlpha = spineScrimAlpha(pixels, colors.background, colors.text);
+      ctx.fillStyle = colors.background;
+      ctx.fillRect(0, 0, w, h);
+      ctx.globalAlpha = 1;
+    }
+    return { ...colors, url: canvas.toDataURL("image/jpeg", 0.92) };
+  } catch {
+    return null;
+  }
+}

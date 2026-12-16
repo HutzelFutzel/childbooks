@@ -196,6 +196,19 @@ export interface RefreshTaskOptions {
    * the page can do without: it waits for it, but a lead that fails never fails it.
    */
   placeFrom?: string;
+  /**
+   * Server-set, back cover only: paint it as one wraparound with this page (the
+   * front cover; `core/print/coverWrap`). When the front is drawn in the same
+   * job the back waits for it, as a dependency it can do without: if the
+   * front fails or the wrap can't be painted, the back is drawn on its own.
+   */
+  wrapFrom?: string;
+  /**
+   * Server-set, front cover only: its back is drawn in the same job and painted
+   * around it, so paint the whole wraparound as one picture
+   * (`IllustrationRunOptions.wrapCanvas`).
+   */
+  wrapCanvas?: boolean;
 }
 
 /**

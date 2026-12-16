@@ -690,6 +690,12 @@ export interface BookConfig {
    * `storyText`. Absent on a book in one language.
    */
   storyLines?: StoryLine[];
+  /**
+   * Whether the back cover and the spine are painted as one picture with the
+   * front (`core/print/coverWrap`). Absent means yes: a wraparound is the
+   * default, and `false` is the reader choosing two separate pictures.
+   */
+  coverWrap?: boolean;
   textModel: ModelSelection | null;
   /**
    * Primary image model, used for page/cover illustrations (where editing
@@ -1010,6 +1016,33 @@ export interface RemovedPage {
   afterId?: string;
 }
 
+/**
+ * Front cover only: the front was painted as the whole wraparound, and this is
+ * the back cover and the spine cut from the same painting, waiting to become
+ * the back's picture (see `IllustrationImage.wrapBack`).
+ */
+export interface CoverWrapBack {
+  blobId: string;
+  mimeType: string;
+  spineBlobId: string;
+  spineMime: string;
+  bandIn: number;
+  bleedIn: number;
+}
+
+/** How a wraparound back cover was painted (see `IllustrationImage.wrap`). */
+export interface CoverWrapRecord {
+  /** The front cover's picture the scene was carried on from. */
+  frontBlobId: string;
+  /** The spine band cut from the painting, as tall as a cover's frame. */
+  spineBlobId: string;
+  spineMime: string;
+  /** The band painted (inches); the printed band may be wider or narrower. */
+  bandIn: number;
+  /** The outer bleed each cover's frame took (inches). */
+  bleedIn: number;
+}
+
 export interface IllustrationImage extends AnchorImage {
   /** Reference versions used, so we can detect when a reference changed. */
   references?: ReferenceUse[];
@@ -1045,6 +1078,18 @@ export interface IllustrationImage extends AnchorImage {
     attempts: number;
     problems?: string[];
   };
+  /**
+   * Back cover only: this picture was painted as one wraparound with the front
+   * (`core/print/coverWrap`). The spine band was cut from the same painting; it
+   * is printed while the front is still the picture it was painted against.
+   */
+  wrap?: CoverWrapRecord;
+  /**
+   * Front cover only: this picture was painted as one wraparound with the back
+   * and the spine, which were cut from the same painting. The back cover takes
+   * them as its picture when it is drawn with the front.
+   */
+  wrapBack?: CoverWrapBack;
   /** The prompt used (for inspection / reuse). */
   prompt?: string;
   /**

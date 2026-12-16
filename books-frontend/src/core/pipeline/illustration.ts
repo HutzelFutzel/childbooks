@@ -4,6 +4,7 @@
  * using the chosen anchors as reference images for visual consistency.
  */
 import { bookProductForConfig } from "../book";
+import { wrapPromptMarks, type CoverWrapPlan } from "../print/coverWrap";
 import { getImageProvider } from "../providers";
 import {
   capabilitiesFor,
@@ -84,6 +85,12 @@ export function chooseImageSize(
 export interface BuildIllustrationPromptInput {
   spread: ScreenplaySpread;
   config: BookConfig;
+  /**
+   * Front cover painted as the whole wraparound (`core/print/coverWrap`):
+   * where the back ends and the front starts on the canvas, in percent, and
+   * what the back shows.
+   */
+  wrap?: { backEnd: number; frontStart: number; back: string } | null;
   /**
    * Anchors that have reference images. Each is also passed to the model as a
    * labeled reference image so the model maps it to the correct named subject.
@@ -524,6 +531,9 @@ export function buildIllustrationPrompt(input: BuildIllustrationPromptInput): st
       coverMarginPercent: String(coverMarginPercent),
       coverComposition,
       coverLettering,
+      wrapBackEnd: String(input.wrap?.backEnd ?? ""),
+      wrapFrontStart: String(input.wrap?.frontStart ?? ""),
+      wrapBack: input.wrap?.back ?? "",
       edit: edit?.trim() ?? "",
       refreshClause,
       changedClause,
@@ -597,6 +607,8 @@ export function buildIllustrationPrompt(input: BuildIllustrationPromptInput): st
       // A design chosen after the scene was written: keep its people, not its layout.
       coverBriefStale: Boolean(coverComposition && spread.coverBriefStale) && !hasCompositionRef && !maskMode,
       isCover,
+      hasWrapCanvas: Boolean(input.wrap) && isCover && !maskMode,
+      hasWrapSpine: Boolean(input.wrap && input.wrap.frontStart > input.wrap.backEnd) && isCover && !maskMode,
       tailMaskEdit,
       tailCompositionEdit,
       tailCompositionRefresh,
@@ -718,25 +730,33 @@ export function buildRemoveRegionPrompt(input: {
 }
 
 /**
- * Prompt for the back-cover-continuation outpaint (see `renderCoverContinuation`
- * in `illustrationRun.ts`). The ONLY reference image is a seed canvas that
- * already contains a strip of the FRONT cover's real edge pixels, pasted flush
- * against the seam side of an otherwise-blank canvas, with a mask protecting
- * that strip. This asks the model to extend it into the rest of the (masked)
- * frame as one continuous scene.
+ * Prompt for the wraparound cover (see `renderCoverContinuation` in
+ * `illustrationRun.ts`). The only image is the canvas of the whole strip of
+ * paper, with the front cover's own pixels on the right and a mask keeping
+ * them; `plan` says where the back ends and the front begins, so the painter
+ * knows where the spine falls.
  */
 export function buildCoverContinuationPrompt(input: {
   config: BookConfig;
   prompts?: PromptContext;
   /** The book's cover design, so the back carries on its idea. */
   design?: Partial<CoverDesign> | null;
+  /** Where back, spine and front sit on the canvas. */
+  plan?: CoverWrapPlan | null;
 }): string {
   const { config, prompts } = input;
   const styleText = resolveArtStyleText(config.artStyle, prompts);
   const coverBack = coverBackText(input.design);
+  const marks = input.plan ? wrapPromptMarks(input.plan) : null;
+  const hasSpine = Boolean(marks && marks.frontStart > marks.backEnd);
   return renderSinglePrompt(resolvePromptsConfig(prompts), "pageIllustration/coverContinuation", {
-    vars: { artStyle: styleText, coverBack },
-    flags: { hasCoverBack: Boolean(coverBack) },
+    vars: {
+      artStyle: styleText,
+      coverBack,
+      backEnd: String(marks?.backEnd ?? 50),
+      frontStart: String(marks?.frontStart ?? 50),
+    },
+    flags: { hasCoverBack: Boolean(coverBack), hasWrapSpine: hasSpine, hasWrapFold: Boolean(marks) && !hasSpine },
   });
 }
 

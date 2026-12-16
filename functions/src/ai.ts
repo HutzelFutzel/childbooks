@@ -2546,7 +2546,13 @@ export function registerAiRoutes(app: Express): void {
         if (coverContinuationBlobId) {
           const front = await env.loadBlob(coverContinuationBlobId);
           if (!front) throw new Error("The front cover couldn't be loaded for continuation.");
-          return renderCoverContinuation(project, spread, front, env, { signal });
+          try {
+            return await renderCoverContinuation(project, spread, { ...front, blobId: coverContinuationBlobId }, env, { signal });
+          } catch (err) {
+            // A back cover all the same: drawn on its own when the wraparound can't be painted.
+            if (signal.aborted) throw err;
+            console.warn("[ai] wraparound back cover failed; drawing it on its own", { err: String(err) });
+          }
         }
         return renderIllustration(project, spread, { ...(options ?? {}), signal }, env);
       });

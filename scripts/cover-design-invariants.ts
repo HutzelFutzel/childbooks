@@ -14,7 +14,17 @@
  * - a designed front is told its idea, take, color and lettering and NOT the old
  *   fixed palette; a cover without a design keeps the old wording; a design
  *   chosen after the scene was written says so; the back follows the design,
- *   also when continued across the spine.
+ *   also when continued across the spine;
+ * - wraparound covers (`core/print/coverWrap.ts`): for every format, the back
+ *   cut from the painting is in the shape every cover is drawn in, its inner
+ *   edge meets the spine band, the band meets the front exactly where the
+ *   printed front begins, and the front's pixels pasted are the ones printed
+ *   there; the front's whole picture is on the canvas when it is painted as
+ *   one; the canvas shapes the image models offer can paint it; the painted
+ *   spine is only used while the front is the one it was painted against; a
+ *   back takes the front's painting once, and only that front's; the painter
+ *   is told where the spine falls and that the brief is the front's; the
+ *   chat's choice sets the book's.
  *
  * Offline and deterministic.
  */
@@ -30,7 +40,22 @@ import {
 import { coverSpread } from "../books-frontend/src/core/book/units";
 import { buildCoverContinuationPrompt, buildIllustrationPrompt } from "../books-frontend/src/core/pipeline/illustration";
 import { nextCoverDesign } from "../books-frontend/src/core/guide/agent/commands/design";
-import { COVER_BACK_ID, COVER_FRONT_ID, type BookConfig, type CoverSpec } from "../books-frontend/src/core/types";
+import { COVER_BACK_ID, COVER_FRONT_ID, type BookConfig, type CoverSpec, type Project } from "../books-frontend/src/core/types";
+import {
+  MAX_CANVAS_STRETCH,
+  coverWrapAspect,
+  coverWrapLayout,
+  planCoverWrap,
+  printableCoverWrap,
+  wrapSpineRows,
+} from "../books-frontend/src/core/print/coverWrap";
+import { coverCropRect } from "../books-frontend/src/core/imageGeometry";
+import { BOOK_PRODUCTS } from "../books-frontend/src/core/fulfillment";
+import { spineWidthIn } from "../books-frontend/src/core/book/format";
+import { capabilitiesFor, resolveImageSize } from "../books-frontend/src/core/config/modelCapabilities";
+import { GUIDE_COMMANDS } from "../books-frontend/src/core/guide/agent/registry";
+import { addVersion, createVersionTree } from "../books-frontend/src/core/versioning";
+import { adoptWrapBack } from "../books-frontend/src/core/pipeline/illustrationRun";
 
 const failures: string[] = [];
 let count = 0;
@@ -134,6 +159,138 @@ check(/smaller vignette/.test(buildCoverContinuationPrompt({ config, design })),
 check(!/carry out the cover's design/.test(buildCoverContinuationPrompt({ config })), "a continued back without a design changed");
 check(/lower third/.test(coverSpread(COVER_FRONT_ID, { ...front, bakeText: false }).layoutNote), "an editable title set low does not keep the lower third calm");
 check(!/lower third/.test(coverSpread(COVER_FRONT_ID, { ...front, bakeText: false, design: { ...design, zone: 0 } }).layoutNote), "an editable title set high keeps the lower third calm");
+
+// ---- Wraparound covers -------------------------------------------------------
+
+const near = (a: number, b: number, eps = 1e-6) => Math.abs(a - b) <= eps;
+const shapes = { "the whole wrap": 0, "3:2": 1.5, "16:9": 16 / 9, "2:1": 2, "21:9": 21 / 9 };
+for (const product of BOOK_PRODUCTS) {
+  for (const pages of [product.minPages, 120]) {
+    const name = `${product.sku} at ${pages} pages`;
+    const layout = coverWrapLayout({
+      trimWidthIn: product.trim.widthIn,
+      trimHeightIn: product.trim.heightIn,
+      bleedIn: product.bleedIn,
+      bandIn: spineWidthIn(product.binding, pages),
+    });
+    // The print frames each cover's picture this way (CompositedPage, focus at the top).
+    const imgW = 1000 * layout.imageAspect;
+    const crop = coverCropRect(imgW, 1000, layout.frameWidthIn, layout.frameHeightIn, 1, { x: 0.5, y: 0 });
+    for (const [shape, given] of Object.entries(shapes)) {
+      const full = coverWrapAspect(layout);
+      const aspect = given || full;
+      const plan = planCoverWrap(layout, aspect);
+      if (!plan) {
+        check(aspect < full / MAX_CANVAS_STRETCH, `${name}: no wraparound on a ${shape} canvas`);
+        continue;
+      }
+      const label = `${name}, ${shape} canvas`;
+      const W = plan.canvas.widthIn;
+      const H = plan.canvas.heightIn;
+      check(near(W / H, aspect, 1e-9), `${label}: the canvas is not the shape the model paints`);
+      check(H <= layout.picture.height * MAX_CANVAS_STRETCH + 1e-9, `${label}: the covers take too little of the canvas`);
+      // The back's cut is in the cover's own shape, from the canvas's corner.
+      check(near((plan.back.w * W) / (plan.back.h * H), layout.imageAspect), `${label}: the back is not cut in a cover's shape`);
+      check(near(plan.back.x, 0) && near(plan.back.y, 0), `${label}: the back is not cut from the canvas's corner`);
+      // Where the back's printed (inner, trim) edge falls on the canvas: the spine starts there.
+      const backInner = plan.back.x + ((crop.x + crop.width) / imgW) * plan.back.w;
+      check(near(backInner, plan.spine.x), `${label}: the spine does not start at the back's printed edge`);
+      check(near(plan.spine.w * W, layout.bandIn), `${label}: the spine is not the band's width`);
+      check(near(plan.spine.h * H, layout.frameHeightIn), `${label}: the spine is not as tall as a cover's frame`);
+      // The front's whole picture is on the canvas, at the back's scale, and its
+      // printed edge (inside its picture) is where the band ends.
+      const fp = plan.frontPicture;
+      check(fp.x + fp.w <= 1 + 1e-9 && fp.y + fp.h <= 1 + 1e-9, `${label}: the front's picture runs off the canvas`);
+      check(near((fp.w * W) / (fp.h * H), layout.imageAspect) && near(fp.w, plan.back.w), `${label}: the front is not cut in a cover's shape, at the back's scale`);
+      check(near(fp.x + (crop.x / imgW) * fp.w, plan.spine.x + plan.spine.w), `${label}: the front's printed edge is not where the band ends`);
+      // When the back is painted around the front: the pixels pasted are the ones printed there.
+      check(near(plan.front.x, plan.spine.x + plan.spine.w), `${label}: the front is not pasted where the band ends`);
+      check(near(plan.frontSource.x, crop.x / imgW), `${label}: the pasted pixels are not the front's printed edge`);
+      check(near(plan.front.w, plan.frontSource.w * fp.w) && plan.frontSource.x + plan.frontSource.w <= 1 + 1e-9, `${label}: the front's pixels are stretched or run past its picture`);
+    }
+    // The models we paint with offer a canvas that holds it (whole sizes round it a little).
+    for (const selection of [
+      { provider: "openai", id: "gpt-image-2" },
+      { provider: "google", id: "gemini-3-pro-image-preview" },
+    ]) {
+      const caps = capabilitiesFor(selection as Parameters<typeof capabilitiesFor>[0]);
+      const [w, h] = resolveImageSize(caps, coverWrapAspect(layout)).size.split("x").map(Number);
+      check(planCoverWrap(layout, w / h) !== null, `${name}: ${selection.id} can't paint a wraparound (${w}x${h})`);
+    }
+  }
+}
+
+// The painted spine sits at the frame's rows; on a hardcover the wrap is carried on above and below.
+const rows = wrapSpineRows({ coverHeightIn: 11.75, trimHeightIn: 10, bleedIn: 0.125 });
+check(near(rows.topIn, 0.75) && near(rows.heightIn, 10.25), "the painted spine is not placed at the covers' rows on a hardcover");
+const paperRows = wrapSpineRows({ coverHeightIn: 10.25, trimHeightIn: 10, bleedIn: 0.125 });
+check(near(paperRows.topIn, 0) && near(paperRows.heightIn, 10.25), "the painted spine is not the whole height of a paperback");
+
+// The painted spine is printed only while the back belongs to the front it was painted against.
+const wrapped = {
+  illustrations: {
+    [COVER_BACK_ID]: createVersionTree({
+      blobId: "back-1",
+      mimeType: "image/png",
+      wrap: { frontBlobId: "front-1", spineBlobId: "spine-1", spineMime: "image/png", bandIn: 0.25, bleedIn: 0.125 },
+    }),
+  },
+} as unknown as Pick<Project, "illustrations">;
+check(printableCoverWrap(wrapped, "front-1", "back-1")?.spineBlobId === "spine-1", "a wraparound's spine is not printed");
+check(printableCoverWrap(wrapped, "front-2", "back-1") === null, "a spine is printed against a front it was not painted with");
+check(printableCoverWrap(wrapped, "front-1", "back-2") === null, "a spine is printed with a back drawn on its own");
+
+// A back takes the wraparound its front was painted with, once, and only that front's.
+{
+  const backSpread = { id: COVER_BACK_ID, kind: "single", text: "", illustration: "", anchorIds: [], textMode: "overlay" } as unknown as Parameters<typeof adoptWrapBack>[1];
+  const wrapBack = { blobId: "back-w", mimeType: "image/png", spineBlobId: "spine-w", spineMime: "image/png", bandIn: 0.25, bleedIn: 0.125 };
+  const withFront = (content: Record<string, unknown>) =>
+    ({ illustrations: { [COVER_FRONT_ID]: createVersionTree({ blobId: "front-w", mimeType: "image/png", ...content }) } }) as unknown as Project;
+  const taken = adoptWrapBack(withFront({ wrapBack }), backSpread);
+  check(taken?.blobId === "back-w" && taken.wrap?.frontBlobId === "front-w" && taken.wrap.spineBlobId === "spine-w", "a back does not take its front's wraparound");
+  check(adoptWrapBack(withFront({}), backSpread) === null, "a back takes a wraparound its front was not painted with");
+  const already = withFront({ wrapBack });
+  (already.illustrations as Record<string, unknown>)[COVER_BACK_ID] = createVersionTree({ blobId: "back-w", mimeType: "image/png" });
+  check(adoptWrapBack(already, backSpread) === null, "a back redrawn on its own takes the same painting again");
+  const older = withFront({ wrapBack });
+  const tree = (older.illustrations as Record<string, Parameters<typeof addVersion>[0]>)[COVER_FRONT_ID];
+  (older.illustrations as Record<string, unknown>)[COVER_FRONT_ID] = addVersion(tree, { blobId: "front-2", mimeType: "image/png" });
+  check(adoptWrapBack(older, backSpread) === null, "a back takes the wraparound of a front that is no longer the current one");
+}
+
+// A front painted as the whole wraparound is told the brief is the front's, and where.
+{
+  const spread = coverSpread(COVER_FRONT_ID, front);
+  const told = buildIllustrationPrompt({ spread, config, referencedAnchors: [], bakeText: true, coverTitle: spread.coverTitle, isCover: true, wrap: { backEnd: 48, frontStart: 51, back: "a calm stretch of the same place." } } as unknown as Parameters<typeof buildIllustrationPrompt>[0]);
+  check(/^WRAPAROUND COVER/.test(told), "a wraparound front is not told first that the canvas is the whole cover");
+  check(/from 51% to the right edge/.test(told) && /means the front cover part only/.test(told), "a wraparound front is not told where the front is");
+  check(/On the back: a calm stretch of the same place\./.test(told) && /no face, character, hand/.test(told), "a wraparound front is not told the back and the spine");
+  check(!/WRAPAROUND/.test(designed), "a front drawn on its own is told about a wraparound");
+}
+
+// The painter is told where the back ends and the front begins.
+{
+  const product = BOOK_PRODUCTS.find((p) => spineWidthIn(p.binding, 120) > 0)!;
+  const layout = coverWrapLayout({ trimWidthIn: product.trim.widthIn, trimHeightIn: product.trim.heightIn, bleedIn: product.bleedIn, bandIn: 0.5 });
+  const plan = planCoverWrap(layout, coverWrapAspect(layout))!;
+  const told = buildCoverContinuationPrompt({ config, design, plan });
+  const start = Math.round(plan.spine.x * 100);
+  check(new RegExp(`left ${start}% of the width`).test(told) && /SPINE/.test(told), "the painter is not told where the spine falls");
+  check(/No face, character/.test(told) && /ONE continuous scene/.test(told), "the painter is not told to keep faces off the spine and paint one scene");
+  check(!/do NOT draw a distinct or different scene/.test(told), "the old edge-strip wording is still sent");
+  const folded = planCoverWrap(coverWrapLayout({ ...layout, bandIn: 0 }), 2)!;
+  const fold = buildCoverContinuationPrompt({ config, plan: folded });
+  check(/meeting at the fold/.test(fold) && !/SPINE/.test(fold), "a book without a spine is told about one");
+}
+
+// The chat's choice is the book's: a wraparound unless declined.
+{
+  const run = GUIDE_COMMANDS.setCoverWrap.run;
+  const project = { config: { ...config } } as unknown as Project;
+  const apart = run(project, { mode: "apart" }, {} as never) as { kind: string; project?: Project };
+  check(apart.kind === "write" && apart.project?.config.coverWrap === false, "'front and back apart' does not set the book's cover");
+  check((run(project, { mode: "wrap" }, {} as never) as { kind: string }).kind === "noop", "a wraparound is not the default");
+}
 
 if (failures.length) {
   console.error(`${failures.length} of ${count} cover design checks failed:\n- ${failures.join("\n- ")}`);

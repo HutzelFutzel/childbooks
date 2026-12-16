@@ -806,23 +806,46 @@ Use an American English book unless the test says otherwise.
 Every book's cover gets a design (`core/book/coverConcepts.ts`): one of 30
 ideas, a take on it, where the title sits, a lettering and a lead color.
 
-- [ ] **7.26 Books don't look alike.** Make three books in a row and draw
+- [ ] **7.37 Books don't look alike.** Make three books in a row and draw
       their covers. *Expected:* three different cover ideas (the cover studio's
       **Cover design** shows which), different lettering and lead colors.
-- [ ] **7.27 A small change keeps the design.** On a drawn cover say "make the
+- [ ] **7.38 A small change keeps the design.** On a drawn cover say "make the
       sky pink on the cover". *Expected:* `editPicture`; the cover keeps its
       composition and lettering, only the sky changes.
-- [ ] **7.28 A whole new cover.** Say "change the cover entirely".
+- [ ] **7.39 A whole new cover.** Say "change the cover entirely".
       *Expected:* `redesignCover`; the receipt names the new idea (never the
       old one), the redraw offer covers front and back, and after drawing both
       follow the new idea. Undo puts the old design back.
-- [ ] **7.29 Another version of the same idea.** Say "I like the idea, but
+- [ ] **7.40 Another version of the same idea.** Say "I like the idea, but
       try another version of the cover". *Expected:* `redesignCover` with
       `keep: idea`; the receipt says "another take on" the same idea, and the
       new cover differs in scene, title place or color.
-- [ ] **7.30 A named idea or lettering.** Say "make the cover a map", then
+- [ ] **7.41 A named idea or lettering.** Say "make the cover a map", then
       "make the title big and bold". *Expected:* the first switches the idea
       to Story map; the second keeps the map and changes only the lettering.
+- [ ] **7.42 Wraparound or apart, on the cover card.** On a new book, reach
+      the cover card ("What the cover says"). *Expected:* under the author it
+      offers **Around the book**: "One scene all around" (chosen) or "Front
+      and back apart". Tap "Front and back apart", then open the Cover studio:
+      its "Continue scene onto back" switch is off. Turn it back on there: the
+      card shows "One scene all around" again.
+- [ ] **7.43 Saying it in words.** Say "I'd rather have a separate back
+      cover". *Expected:* the receipt "Cover: front and back apart", undo
+      brings the wraparound back; "one picture all around the book, please"
+      when it is already chosen says it already is.
+- [ ] **7.44 One scene when the book is open.** With the wraparound chosen,
+      draw the book (or **Create front & back** in the Cover studio).
+      *Expected:* the front appears first, then the back without a second wait
+      or a second charge; laid side by side (back, spine, front), the scene
+      runs on across the spine with no jump, the back has a calm area for the
+      blurb, and no face sits on the spine. In the print preview the spine is
+      a strip of the same scene, not a blurred wash.
+- [ ] **7.45 Redrawing one side.** Redraw only the back cover ("draw the back
+      cover again"). *Expected:* a new back that carries on from the current
+      front (it may meet it a little less perfectly than a pair drawn
+      together). Redraw only the front: the back is kept, and the print uses a
+      spine painted from the two covers' edges until both are drawn together
+      again.
 
 ### Your own words, from "My story is ready" to the cover
 
