@@ -1819,6 +1819,14 @@ A book in German (lead) and English, with pages drawn. See `docs/MULTI_LANGUAGE.
 | Add French to a drawn book with full pages | French appears on the pages; a page that no longer fits is listed as too full with "Smaller words" and another layout. |
 | Read the book (flipbook), switch "EN" | Only the English words show on the pages; "All" brings the German back. |
 | The library | The book shows "DE · EN" after "Edited …". |
+| "on page 3, add a line in English: Off they went!" | A new English line appears at the end of page 3 with the violet pill; a moment later the German (and any third language) writes in under it. The receipt reads "Added a line in English on page 3; the other languages follow". One Undo takes back the line, another its translations. |
+| "on page 3, after “schläft”, add a line where the cat yawns" | The guide writes one short German line and puts it right after the line with "schläft"; English follows. |
+| "on page 3, add: Lotta schläft." (the page already says it) | "It's already like that." Nothing changes. |
+| Story tab: click at the end of an English line, press Enter | An empty row opens under it, its tag reading EN, with "Write in English. The other languages follow." Typing and leaving the row (or Enter again) makes it a line; German writes in a moment later. Esc, or leaving it empty, takes the row away. Enter in the middle of a line still only breaks it. |
+| Story tab: in the new row, tap DE before typing | The row writes German instead; English follows it. |
+| Story tab: hover between two lines, click + | The same empty row opens between them, in the main language. "Add a line" under the last line of a page does the same at the end. |
+| Turn the network off, add an English line, turn it back on | The German row under the new line reads "Not written in Deutsch yet." with "Try again"; the print check blocks with "a new line on page 3 isn't written in every language yet". "Try again" writes it. |
+| Page editor: double-click the words, put the caret at the end of the English paragraph, press Enter | A new paragraph opens and the text bar shows "New paragraph in DE · EN · Only here", EN chosen. Type, click outside: it becomes a new English line; German follows. With "Only here" the words stay on this page only and are never translated. |
 
 ## When something fails
 

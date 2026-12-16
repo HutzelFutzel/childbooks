@@ -11,7 +11,7 @@ import { getCursor } from "../versioning";
 import { bookLanguagesOf, leadLanguageOf } from "./bookLanguages";
 import { runsOf, shownText, sourceKey } from "./lineBindings";
 import { canonWords } from "./pageWords";
-import { joinLines, lineForm, plainLine, repeatedLineIds } from "./storyLines";
+import { isWaiting, joinLines, lineForm, plainLine, repeatedLineIds } from "./storyLines";
 
 function docOf(project: Project): ScreenplayDoc | null {
   return project.screenplay ? getCursor(project.screenplay).content : null;
@@ -28,7 +28,11 @@ export function lineProblems(project: Project): string[] {
 
   const lineChecks = (lines: readonly StoryLine[], where: string) => {
     for (const id of repeatedLineIds(lines)) out.push(`${where}: line ${id} appears twice.`);
-    for (const line of lines) if (!plainLine(line.text[lead])) out.push(`${where}: line ${line.id} has no words in the lead (${lead}).`);
+    for (const line of lines) {
+      // A new line started in another language waits for its lead; any other line must have it.
+      if (!plainLine(line.text[lead]) && !isWaiting(line, lead)) out.push(`${where}: line ${line.id} has no words in the lead (${lead}).`);
+      if (line.waiting && plainLine(line.text[lead])) out.push(`${where}: line ${line.id} still waits though the lead has words.`);
+    }
   };
 
   const storyLines = project.config.storyLines;

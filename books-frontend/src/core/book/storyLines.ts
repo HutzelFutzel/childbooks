@@ -44,6 +44,19 @@ export function lineForm(text: string | undefined): string {
     .join(SOFT_BREAK);
 }
 
+/**
+ * A new line waiting for its lead: started by the parent in another language
+ * (`StoryLine.waiting`), with words in that language and none yet in the lead.
+ */
+export function isWaiting(line: StoryLine, lead: BookLanguageId): boolean {
+  return Boolean(line.waiting && line.waiting !== lead && !plainLine(line.text[lead]) && plainLine(line.text[line.waiting]));
+}
+
+/** A line the book keeps: it has words in the lead, or it is waiting for them. */
+export function isKeptLine(line: StoryLine, lead: BookLanguageId): boolean {
+  return Boolean(plainLine(line.text[lead])) || isWaiting(line, lead);
+}
+
 /** Two texts of one line say the same words (soft breaks and spacing aside). */
 export function sameLine(a: string | undefined, b: string | undefined): boolean {
   return plainLine(a) === plainLine(b);
@@ -105,6 +118,33 @@ function joinPieces(pieces: { text: string; sep?: StoryLine["sep"] }[]): string 
 export function relineText(previous: readonly StoryLine[], text: string, lead: BookLanguageId): StoryLine[] {
   const pieces = splitLines(text);
   const old = previous.filter((line) => plainLine(line.text[lead]));
+  const relined = relineLead(old, pieces, lead);
+  return withWaitingKept(previous, relined, lead);
+}
+
+/**
+ * Lines waiting for their lead have no lead words to match, so they are put
+ * back after the line they followed (or before the one they came before, or
+ * first), wherever that line is now. A waiting line whose neighbours are all
+ * gone goes at the end.
+ */
+function withWaitingKept(previous: readonly StoryLine[], relined: StoryLine[], lead: BookLanguageId): StoryLine[] {
+  const waiting = previous.filter((line) => isWaiting(line, lead));
+  if (waiting.length === 0) return relined;
+  const out = [...relined];
+  for (const line of waiting) {
+    const at = previous.indexOf(line);
+    const before = previous.slice(0, at).reverse().find((other) => out.some((kept) => kept.id === other.id));
+    const after = previous.slice(at + 1).find((other) => out.some((kept) => kept.id === other.id));
+    if (before) out.splice(out.findIndex((kept) => kept.id === before.id) + 1, 0, line);
+    else if (after) out.splice(out.findIndex((kept) => kept.id === after.id), 0, line);
+    else if (at === 0) out.unshift(line);
+    else out.push(line);
+  }
+  return out;
+}
+
+function relineLead(old: readonly StoryLine[], pieces: { text: string; sep?: StoryLine["sep"] }[], lead: BookLanguageId): StoryLine[] {
   const pairs = matchedLines(
     old.map((line) => plainLine(line.text[lead])),
     pieces.map((piece) => plainLine(piece.text)),
@@ -177,7 +217,11 @@ export function withLineText(
   by: "reader" | "translation",
 ): StoryLine {
   const next: StoryLine = { ...line, text: { ...line.text, [lang]: text } };
-  if (lang === lead) return next;
+  if (lang === lead) {
+    // The lead has words now: the line waits no longer.
+    if (next.waiting && plainLine(text)) delete next.waiting;
+    return next;
+  }
   return {
     ...next,
     made: { ...line.made, [lang]: { from: line.text[lead] ?? "", ...(by === "reader" ? { hand: true } : {}) } },

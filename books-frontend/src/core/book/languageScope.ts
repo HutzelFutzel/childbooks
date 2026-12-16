@@ -23,7 +23,7 @@ import type { BookLanguageId } from "../config/bookLanguages";
 import type { Project, ScreenplayDoc, StoryLine } from "../types";
 import { getCursor } from "../versioning";
 import { isMultiLanguage, leadLanguageOf, otherLanguagesOf } from "./bookLanguages";
-import { plainLine, sameLine } from "./storyLines";
+import { isWaiting, plainLine, sameLine } from "./storyLines";
 import { nameIn } from "./bookLanguages";
 import { renameInText } from "../guide/nameText";
 
@@ -208,15 +208,32 @@ export function planLanguageFollow(before: Project, after: Project): FollowPlan 
     let leadBefore = "";
     let leadAfter = "";
     const leadWas: Record<string, string> = {};
+    // New lines started in another language, and their words changed while they wait:
+    // every other language, the lead included, is written from that language.
+    const waiting = new Map<BookLanguageId, string[]>();
+    for (const line of unit.lines) {
+      if (!isWaiting(line, lead)) continue;
+      const old = was.get(line.id);
+      if (old && sameLine(old.text[line.waiting!], line.text[line.waiting!]) && isWaiting(old, lead)) continue;
+      waiting.set(line.waiting!, [...(waiting.get(line.waiting!) ?? []), line.id]);
+    }
+    for (const [source, lineIds] of waiting) plan.rewrites.push({ pageId: unit.pageId, source, lineIds });
+
     for (const line of unit.lines) {
       const old = was.get(line.id);
       const now = plainLine(line.text[lead]);
+      if (isWaiting(line, lead)) continue;
       if (!old) {
         if (now && others.some((lang) => !plainLine(line.text[lang]))) fresh.push(line.id);
         continue;
       }
       const then = plainLine(old.text[lead]);
       if (sameLine(then, now)) continue;
+      // The parent wrote the lead of a line that waited for it: both are theirs, so they stay as written.
+      if (isWaiting(old, lead)) {
+        restamp[line.id] = then;
+        continue;
+      }
       // The write carried every other language along (a rename, a translation): they stay as written.
       const followed = others.every((lang) => !sameLine(old.text[lang], line.text[lang]));
       if (followed) {
@@ -253,7 +270,7 @@ export function planLanguageFollow(before: Project, after: Project): FollowPlan 
       const langWas: Record<string, string> = {};
       for (const line of unit.lines) {
         const old = was.get(line.id);
-        if (!old || !line.made?.[lang]?.hand) continue;
+        if (!old || !line.made?.[lang]?.hand || isWaiting(line, lead) || isWaiting(old, lead)) continue;
         if (!sameLine(old.text[lead], line.text[lead])) continue;
         const then = plainLine(old.text[lang]);
         const now = plainLine(line.text[lang]);

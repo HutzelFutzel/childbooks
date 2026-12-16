@@ -1758,6 +1758,7 @@
       "dismissNext": "Jetzt nicht",
       "addLanguageVersion": "Füge eine Version auf {language} hinzu",
       "whatLanguageSays": "Was steht auf {language}?",
+      "addLineInLanguage": "Eine Zeile auf {language} hinzufügen",
       "languagesSideBySide": "Stell die Sprachen nebeneinander",
       "languageTextColor": "Mach den Text auf {language} blau"
     },
@@ -2111,7 +2112,14 @@
         "inStep": "Immer im Gleichschritt",
         "inStepBody": "Ändere die Geschichte einmal, und die anderen Sprachen folgen Seite für Seite. Die Bilder bleiben gleich."
       },
-      "writingOnPage": "Wird geschrieben: {languages}…"
+      "writingOnPage": "Wird geschrieben: {languages}…",
+      "addLine": "Zeile hinzufügen",
+      "addLineHere": "Hier eine neue Zeile",
+      "newLineLanguage": "Sprache der neuen Zeile",
+      "newLineIn": "Neue Zeile auf {language}",
+      "newLinePlaceholder": "Schreib auf {language}. Die anderen Sprachen folgen.",
+      "notWrittenYet": "Noch nicht auf {language} geschrieben.",
+      "tryAgain": "Nochmal versuchen"
     }
   },
   "auth": {

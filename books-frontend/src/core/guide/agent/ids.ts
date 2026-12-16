@@ -77,6 +77,7 @@ export const GUIDE_COMMAND_IDS = [
   "removeDecorations",
   "editExtra",
   "editPageWords",
+  "addLine",
   "editCoverWords",
   "checkPrint",
   "orderBook",

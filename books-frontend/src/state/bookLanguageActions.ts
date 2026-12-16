@@ -14,7 +14,16 @@
 import { create } from "zustand";
 import type { BookLanguageId } from "../core/config/bookLanguages";
 import { bookLanguagesOf, languageName, leadLanguageOf, otherLanguagesOf } from "../core/book/bookLanguages";
-import { withBookTranslation, withLanguageAdded, withLanguageLayout, withLanguageRemoved, withLeadLanguage, type LanguageEdit } from "../core/book/languageEdits";
+import {
+  withBookTranslation,
+  withLanguageAdded,
+  withLanguageLayout,
+  withLanguageRemoved,
+  withLeadLanguage,
+  withLineInserted,
+  type LanguageEdit,
+  type LineInsert,
+} from "../core/book/languageEdits";
 import { languageLayoutOf, withLanguageMoved, type LanguagePlace } from "../core/book/languageLayout";
 import { withPageWordsSmaller } from "../core/book/pageOverflow";
 import { fontGaps, withFontSwapped } from "../core/book/bookFonts";
@@ -74,6 +83,12 @@ interface BookLanguagesState {
   setLanguageColor: (lang: BookLanguageId, color: string | null) => Promise<LanguageActionResult>;
   /** A too-full page's words a little smaller, never below the reading size (`pageOverflow.ts`). */
   smallerWords: (pageId: string, toPct: number) => Promise<LanguageActionResult>;
+  /**
+   * A new line of the story, started in any of the book's languages
+   * (`withLineInserted`). Not quiet: the follow-up runner writes it in the
+   * other languages (from that language when it is not the lead).
+   */
+  insertLine: (insert: LineInsert, options?: { label?: string }) => Promise<LanguageActionResult & { lineId?: string }>;
 }
 
 const live = (): Project | null => useProjectsStore.getState().current() ?? null;
@@ -105,6 +120,13 @@ const REFUSED: Record<Extract<LanguageEdit, { ok: false }>["reason"], (name: str
   missing: (name) => `The book isn't in ${name}.`,
   lead: (name) => `${name} is the main language. Make another one the main language first.`,
   unwritten: (name) => `${name} isn't written on every page yet. Once it is, it can be the main language.`,
+};
+
+const INSERT_REFUSED: Record<Extract<ReturnType<typeof withLineInserted>, { ok: false }>["reason"], (name: string) => string> = {
+  noPage: () => "That page has no words to add a line to yet.",
+  noLine: () => "I couldn't find the line to put it after.",
+  noWords: () => "A new line needs some words.",
+  language: (name) => `The book isn't in ${name}.`,
 };
 
 /** Nothing got written in `lang`: the plain words, with the way to try again (the studio shows its own copy, `guide.languages.writeFailed`). */
@@ -375,6 +397,37 @@ export const useBookLanguages = create<BookLanguagesState>((set, get) => ({
     if (!done.ok) return done;
     const [number] = pageNumbersOf(live() ?? book, [pageId]);
     return { ok: true, message: `Made the words on page ${number} a little smaller.`, changeId: done.changeId };
+  },
+
+  insertLine: async (insert, options = {}) => {
+    const before = live();
+    if (!before) return { ok: false, message: "Open a book first." };
+    const name = languageName(insert.lang);
+    const first = withLineInserted(before, insert);
+    if (!first.ok) return { ok: false, message: INSERT_REFUSED[first.reason](name) };
+    // The id is fixed now, so a write that lands on a newer book places the same line.
+    const lineId = first.lineId;
+    let refused: string | null = null;
+    useEditStage.getState().capture();
+    await useProjectsStore.getState().patchCurrent((latest) => {
+      const result = withLineInserted(latest, { ...insert, lineId });
+      if (!result.ok) {
+        refused = INSERT_REFUSED[result.reason](name);
+        return latest;
+      }
+      return result.project;
+    });
+    if (refused) return { ok: false, message: refused };
+    const after = live();
+    if (!after || after === before) return { ok: false, message: "The line couldn't be added." };
+    const label = options.label ?? `New line in ${name}`;
+    // The line writes in where it shows (docs/MOTION.md: words · pageWords, or the story before pages).
+    const edit = editEventFor({ id: `${Date.now()}:line`, motion: { kind: "words", part: after.design && insert.pageId ? "pageWords" : "story" }, source: { skill: "addLine" }, before, after, label });
+    useEditStage.getState().play(edit ? [edit] : []);
+    const entry = useBookHistory.getState().recordPlan({ projectId: after.id, source: "editor", label, before, after });
+    const others = bookLanguagesOf(after.config).filter((lang) => lang !== insert.lang).map(languageName);
+    const follow = others.length > 0 ? ` ${others.join(" and ")} ${others.length === 1 ? "follows" : "follow"} in a moment.` : "";
+    return { ok: true, message: `Added a line in ${name}.${follow}`, changeId: entry?.id ?? null, lineId };
   },
 
   explain: async (lang, readerLocale) => {

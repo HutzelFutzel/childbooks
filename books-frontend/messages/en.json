@@ -1758,6 +1758,7 @@
       "dismissNext": "Not now",
       "addLanguageVersion": "Add a {language} version",
       "whatLanguageSays": "What does the {language} say?",
+      "addLineInLanguage": "Add a line in {language}",
       "languagesSideBySide": "Put the languages side by side",
       "languageTextColor": "Make the {language} text blue"
     },
@@ -2100,7 +2101,14 @@
         "inStep": "Always in step",
         "inStepBody": "Change the story once and the other languages follow, page by page. The pictures stay the same."
       },
-      "writingOnPage": "Writing {languages}…"
+      "writingOnPage": "Writing {languages}…",
+      "addLine": "Add a line",
+      "addLineHere": "New line here",
+      "newLineLanguage": "Language of the new line",
+      "newLineIn": "New line in {language}",
+      "newLinePlaceholder": "Write in {language}. The other languages follow.",
+      "notWrittenYet": "Not written in {language} yet.",
+      "tryAgain": "Try again"
     }
   },
   "auth": {

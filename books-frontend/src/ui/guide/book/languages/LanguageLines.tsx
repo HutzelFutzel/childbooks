@@ -11,12 +11,19 @@
  * language is a hand fix (`state/languageFollow.ts` decides). Enter inside a
  * line is a soft break, never a new line (multi-language-books, rule 7).
  *
+ * A new line starts with Enter at the end of a line, or "Add a line": an empty
+ * row whose tag picks the language it is written in (the row's own language
+ * first). It becomes a line of the story when it is left or Enter is pressed;
+ * the other languages, the main one included, are then written from it
+ * (`docs/MULTI_LANGUAGE.md`, "New lines").
+ *
  * Above the lines, the checks in plain words per language; under a line, what
  * it says, when the parent asked for it; on a line being rewritten, the violet
  * working pill until it is done.
  */
 import { COVER_WORDS } from "../../../../core/book/coverLanguages";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { Plus } from "lucide-react";
 import { motion } from "framer-motion";
 import { useLocale } from "next-intl";
 import { getBookLanguage, type BookLanguageId } from "../../../../core/config/bookLanguages";
@@ -24,12 +31,12 @@ import { bookLanguagesOf, languageTag, leadLanguageOf, otherLanguagesOf } from "
 import { languageStatus, plainChecks, type CheckPart } from "../../../../core/book/languageChecks";
 import { withLineTexts } from "../../../../core/book/languageEdits";
 import { pageNumberOf } from "../../../../core/book/pageRefs";
-import { SOFT_BREAK } from "../../../../core/book/storyLines";
+import { SOFT_BREAK, isWaiting, plainLine } from "../../../../core/book/storyLines";
 import { translateUnitsOf, type TranslateUnit } from "../../../../core/pipeline/lineTranslate";
 import type { Project, StoryLine } from "../../../../core/types";
 import { useBookHistory } from "../../../../state/bookHistory";
 import { saysFor, useBookLanguages } from "../../../../state/bookLanguageActions";
-import { followLineKey, useLanguageFollow } from "../../../../state/languageFollow";
+import { followLineKey, useLanguageFollow, writeWaitingLines } from "../../../../state/languageFollow";
 import { useProjectsStore } from "../../../../state/projectsStore";
 import { segmentItemCompact, segmentThumb, segmentTrack } from "../../../layout/chrome";
 import { cn } from "../../../lib/cn";
@@ -39,6 +46,8 @@ import { AutoTextarea } from "../story/StoryEditPage";
 import { PAGE_COLUMN, PAGE_TEXT_SOFT } from "../story/pageStyle";
 import { CheckMark } from "./LanguageChips";
 import { useLanguageView } from "../../../../state/languageView";
+import { Button } from "../../../components/Button";
+import { notify } from "../../../lib/notify";
 
 /** How long typing rests before a line is written into the book. */
 const COMMIT_MS = 600;
@@ -121,33 +130,216 @@ export function LanguageChecks({ project }: { project: Project }) {
   );
 }
 
+/** Where a new line is being written: after which line of which page, in which language. */
+interface NewLineSpot {
+  pageId: string | null;
+  after: string | null;
+  lang: BookLanguageId;
+  /** A new row each time, so a second new line starts empty. */
+  key: number;
+}
+
 export function LanguageLines({ project, readOnly }: { project: Project; readOnly: boolean }) {
   const t = useGuideT("languages");
   const lead = leadLanguageOf(project.config);
   const show = useLanguageView((s) => s.show[project.id] ?? "all");
   const units = translateUnitsOf(project);
   const langs = show === "all" ? bookLanguagesOf(project.config) : [show];
+  const [spot, setSpot] = useState<NewLineSpot | null>(null);
   const heading = (pageId: string | null, n: number | null) =>
     pageId === COVER_WORDS ? t("coverHeading") : n ? t("pageHeading", { n }) : t("storyHeading");
+  const openAt = (pageId: string | null, after: string | null, lang: BookLanguageId) =>
+    setSpot((was) => ({ pageId, after, lang: show === "all" ? lang : show, key: (was?.key ?? 0) + 1 }));
+  const newRow = (unit: TranslateUnit, after: string | null) =>
+    spot && !readOnly && spot.pageId === unit.pageId && spot.after === after ? (
+      <NewLineRow
+        key={spot.key}
+        project={project}
+        spot={spot}
+        onLang={(lang) => setSpot((was) => (was ? { ...was, lang } : was))}
+        onDone={(next) => setSpot((was) => (next && was ? { ...was, after: next, key: was.key + 1 } : null))}
+      />
+    ) : null;
 
   return (
     <div className={cn(PAGE_COLUMN, "space-y-8 pb-10")}>
       {units.map((unit) => {
         const n = unit.pageId ? pageNumberOf(project, unit.pageId) : null;
+        // The cover's title and subtitle are not story lines: no new line there.
+        const canAdd = !readOnly && unit.pageId !== COVER_WORDS;
         return (
           <section key={unit.pageId ?? "story"} aria-label={heading(unit.pageId, n)} className="space-y-4">
             {units.length > 1 && <h3 className="font-display text-xs font-medium uppercase tracking-wide text-ink-400">{heading(unit.pageId, n)}</h3>}
+            {newRow(unit, null)}
             {unit.lines.map((line, index) => (
-              <div key={line.id} className="space-y-1.5">
-                {langs.map((lang) => (
-                  <LineRow key={lang} project={project} unit={unit} line={line} lang={lang} lead={lang === lead} index={index} readOnly={readOnly} />
-                ))}
+              <div key={line.id} className="space-y-4">
+                <div className="group/lines relative space-y-1.5">
+                  {langs.map((lang) => (
+                    <LineRow
+                      key={lang}
+                      project={project}
+                      unit={unit}
+                      line={line}
+                      lang={lang}
+                      lead={lang === lead}
+                      index={index}
+                      readOnly={readOnly}
+                      onNewLine={canAdd ? (from) => openAt(unit.pageId, line.id, from) : undefined}
+                    />
+                  ))}
+                  {canAdd && (
+                    // Between two lines, on hover: a new line right here (touch uses Enter or "Add a line").
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      aria-label={t("addLineHere")}
+                      title={t("addLineHere")}
+                      onClick={() => openAt(unit.pageId, line.id, line.waiting && !plainLine(line.text[lead]) ? line.waiting : lead)}
+                      className="absolute -bottom-4 -left-10 hidden opacity-0 transition-opacity group-hover/lines:opacity-100 focus-visible:opacity-100 pointer-fine:inline-flex"
+                    >
+                      <Plus aria-hidden className="size-3.5" />
+                    </Button>
+                  )}
+                </div>
+                {newRow(unit, line.id)}
               </div>
             ))}
+            {canAdd && (
+              <Button
+                variant="ghost"
+                size="xs"
+                leftIcon={<Plus aria-hidden className="size-3.5" />}
+                onClick={() => openAt(unit.pageId, unit.lines.at(-1)?.id ?? null, lead)}
+                className="-ml-2"
+              >
+                {t("addLine")}
+              </Button>
+            )}
           </section>
         );
       })}
     </div>
+  );
+}
+
+/**
+ * An empty row for a new line: its tag is a choice of the book's languages
+ * (one tap switches before or while typing), and the words become a line of
+ * the story when the row is left or Enter is pressed at its end. Esc, or
+ * leaving it empty, takes it away.
+ */
+function NewLineRow({
+  project,
+  spot,
+  onLang,
+  onDone,
+}: {
+  project: Project;
+  spot: NewLineSpot;
+  onLang: (lang: BookLanguageId) => void;
+  /** Done: with a line id, the next new row starts after that line. */
+  onDone: (next?: string) => void;
+}) {
+  const t = useGuideT("languages");
+  const all = bookLanguagesOf(project.config);
+  const language = getBookLanguage(spot.lang);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const saving = useRef(false);
+  const field = useRef<HTMLTextAreaElement | null>(null);
+  const row = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    field.current?.focus();
+  }, []);
+
+  const save = async (more: boolean) => {
+    if (saving.current) return;
+    const words = stored(text).trim();
+    if (!plainLine(words)) {
+      onDone();
+      return;
+    }
+    saving.current = true;
+    setBusy(true);
+    const result = await useBookLanguages.getState().insertLine({ pageId: spot.pageId, after: spot.after, lang: spot.lang, text: words });
+    setBusy(false);
+    if (!result.ok) {
+      saving.current = false;
+      notify.info(result.message);
+      return;
+    }
+    onDone(more ? result.lineId : undefined);
+  };
+
+  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      saving.current = true;
+      onDone();
+      return;
+    }
+    if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+    const el = event.currentTarget;
+    if (el.selectionStart !== el.value.length || el.selectionEnd !== el.value.length) return;
+    event.preventDefault();
+    void save(true);
+  };
+
+  return (
+    <motion.div
+      ref={row}
+      initial={{ opacity: 0, y: -4 }}
+      animate={{ opacity: 1, y: 0, transition: moveBase }}
+      className="-mx-1 flex items-start gap-2.5 rounded-md bg-white/70 px-1"
+      onBlur={(event) => {
+        // Moving between the language tags and the field stays in the row.
+        if (event.relatedTarget instanceof Node && row.current?.contains(event.relatedTarget)) return;
+        void save(false);
+      }}
+    >
+      <div role="radiogroup" aria-label={t("newLineLanguage")} className="mt-1.5 flex shrink-0 flex-col gap-1">
+        {all.map((lang) => {
+          const chosen = lang === spot.lang;
+          return (
+            <button
+              key={lang}
+              type="button"
+              role="radio"
+              aria-checked={chosen}
+              aria-label={getBookLanguage(lang).endonym}
+              title={getBookLanguage(lang).endonym}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => {
+                onLang(lang);
+                field.current?.focus();
+              }}
+              className={cn(
+                "inline-flex h-5 min-w-7 items-center justify-center rounded-md px-1 font-display text-xs font-medium transition-colors pointer-coarse:h-11 pointer-coarse:min-w-11",
+                chosen ? "bg-ink-900 text-white" : "bg-ink-900/[0.04] text-ink-400 hover:text-ink-700",
+              )}
+            >
+              {languageTag(lang)}
+            </button>
+          );
+        })}
+      </div>
+      <div className="min-w-0 flex-1">
+        <AutoTextarea
+          ref={field}
+          value={text}
+          readOnly={busy}
+          lang={spot.lang}
+          dir={language.direction}
+          minRows={1}
+          aria-label={t("newLineIn", { language: language.endonym })}
+          placeholder={t("newLinePlaceholder", { language: language.endonym })}
+          className={spot.lang === leadLanguageOf(project.config) ? "text-ink-900" : PAGE_TEXT_SOFT}
+          onChange={(event) => setText(event.target.value)}
+          onKeyDown={onKeyDown}
+        />
+      </div>
+    </motion.div>
   );
 }
 
@@ -159,6 +351,7 @@ function LineRow({
   lead,
   index,
   readOnly,
+  onNewLine,
 }: {
   project: Project;
   unit: TranslateUnit;
@@ -167,6 +360,8 @@ function LineRow({
   lead: boolean;
   index: number;
   readOnly: boolean;
+  /** Enter at the end of the line: a new line after it, starting in this row's language. */
+  onNewLine?: (lang: BookLanguageId) => void;
 }) {
   const t = useGuideT("languages");
   const language = getBookLanguage(lang);
@@ -181,6 +376,9 @@ function LineRow({
   const explained = useLanguageView((s) => s.explained[project.id]?.includes(lang) ?? false);
   const says = useBookLanguages((s) => (explained ? saysFor(s, project.id, lang, line.id, book) : null));
   const hand = !lead && line.made?.[lang]?.hand === true;
+  const leadLang = leadLanguageOf(project.config);
+  // A new line started in another language, not written in this one yet and not being written now.
+  const notWritten = isWaiting(line, leadLang) && line.waiting !== lang && !plainLine(book) && !updating;
 
   // A new text from the book (a follow-up, Undo) replaces the draft once the parent stopped typing.
   useEffect(() => {
@@ -247,7 +445,26 @@ function LineRow({
           onBlur={() => {
             if (draft !== null && stored(draft) !== (book ?? "")) commit(draft);
           }}
+          onKeyDown={(event) => {
+            // Enter at the very end of a line starts a new line; inside it (or with Shift) it stays a soft break.
+            if (readOnly || !onNewLine || event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+            const el = event.currentTarget;
+            if (el.selectionStart !== el.value.length || el.selectionEnd !== el.value.length) return;
+            event.preventDefault();
+            if (draft !== null && stored(draft) !== (book ?? "")) commit(draft);
+            onNewLine(lang);
+          }}
         />
+        {notWritten && (
+          <span className="mt-0.5 inline-flex flex-wrap items-center gap-x-2 text-xs text-ink-500">
+            {t("notWrittenYet", { language: language.endonym })}
+            {!readOnly && (
+              <Button variant="ghost" size="xs" onClick={() => writeWaitingLines(project.id)} className="-my-1">
+                {t("tryAgain")}
+              </Button>
+            )}
+          </span>
+        )}
         {updating && (
           <span className="mt-0.5 inline-flex items-center gap-1.5 rounded-full bg-magic-50 px-2 py-0.5 text-xs font-medium text-magic-700">
             <motion.span aria-hidden className="size-1.5 rounded-full bg-magic-500" animate={{ opacity: [0.4, 1, 0.4] }} transition={workingBeat} />

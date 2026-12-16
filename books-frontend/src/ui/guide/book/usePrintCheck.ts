@@ -18,7 +18,7 @@ import { useStudio } from "../../studio/StudioContext";
 import { pageNumberOf } from "./units";
 
 /** A line crossing the fold can be deliberate; the others print wrong. */
-const BLOCKING: ReadonlySet<PreflightCode> = new Set(["text-outside-safe-area", "page-has-no-artwork", "font-missing-letters", "text-too-full"]);
+const BLOCKING: ReadonlySet<PreflightCode> = new Set(["text-outside-safe-area", "page-has-no-artwork", "font-missing-letters", "text-too-full", "line-not-written"]);
 
 export function usePrintCheck(project: Project, active: boolean): void {
   const { design, pages } = useStudio();

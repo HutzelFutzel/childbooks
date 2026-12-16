@@ -36,6 +36,7 @@ A page's words are **lines** (`spread.lines`): a verse line or a prose paragraph
 20. **The cover's title and subtitle are lines** (`core/book/coverLanguages.ts`): the lead's live on the cover as before, the others in `config.languages.coverLines`. Change another language's cover line with `withCoverLine`; never write the `cover-languages` box's text yourself (the cover gate keeps it in step).
 21. **Every font must print every language.** Read coverage from `core/config/fontCoverage.ts` and gaps from `fontGaps` (`core/book/bookFonts.ts`); offer only covering fonts (`fontsForBookLanguages`) and swap with `withFontSwapped`.
 22. **Text never shrinks below the reading size and is never clipped.** A too-full page is found with `overflowingPages` and fixed by the parent's choice (`withPageWordsSmaller` above `readingFloorPct`, or another layout), never silently.
+23. **A new line is a new id in every language, started in one.** Make it with `withLineInserted` (through `insertLine` in `state/bookLanguageActions.ts` in the studio), or, on a page, as a run marked `started` that the gate turns into a line. In another language than the lead it waits for the lead (`StoryLine.waiting`): use `isKeptLine`/`isWaiting` (`core/book/storyLines.ts`), never "has lead words", to decide whether a line stays; the follow-up writes it from that language. Never make a new line by splitting another one's text.
 ## Files
 
 | What | Where |
@@ -61,6 +62,7 @@ A page's words are **lines** (`spread.lines`): a verse line or a prose paragraph
 | Fonts per language | `core/config/fontCoverage.ts`, `core/book/bookFonts.ts`, `fontsForBookLanguages` in `ui/typography/fonts.ts` |
 | Cover lines, the cover's languages box, the spine | `core/book/coverLanguages.ts` (called from `coverWordsGate.ts`), `spineTitleOf` in `ui/design/ServerRenderStage.tsx` |
 | Print checks for languages | `preflightLanguages` in `core/print/preflight.ts` |
+| New lines in any language | `withLineInserted`, `waitingLinesOf` in `languageEdits.ts`; `isWaiting`, `isKeptLine` in `storyLines.ts`; started runs in `linedPageGate.ts`; `insertLine` in `state/bookLanguageActions.ts`, `writeWaitingLines` in `state/languageFollow.ts`; the new row in `LanguageLines.tsx`, the new paragraph in `PageStage.tsx` and `TextStyleBar.tsx`; the chat's `addLine` in `commands/elements.ts` |
 | Translation, its checks, "what it says" | `core/pipeline/lineTranslate.ts`, prompts in `core/prompts/bookLanguages.ts`, routes `/ai/book-translate` and `/ai/book-back-translate` in `functions/src/ai.ts`, client `bookTranslateRemote` and `bookBackTranslateRemote` |
 
 ## Prove it
