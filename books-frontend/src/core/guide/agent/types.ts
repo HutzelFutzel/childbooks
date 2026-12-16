@@ -9,6 +9,7 @@
  * skills, lets the server re-check a paid one, and lets the invariants run
  * every skill offline.
  */
+import type { BookLanguageId } from "../../config/bookLanguages";
 import type { GuideCopyVars, GuideLabelKey, GuideLineKey } from "../copy";
 import type { BookViewId } from "../journey";
 import type { GuideMessage, StoryFitCard } from "../session";
@@ -164,6 +165,19 @@ export type CommandEffect =
   | { kind: "storyDone" }
   /** `scoped`: the reader marked a passage, so the change may only touch that. */
   | { kind: "reviseStory"; instruction: string; scoped?: boolean }
+  /** Add, remove, make lead, rhyme or explain one of the book's languages (`state/bookLanguageActions.ts`). */
+  | {
+      kind: "bookLanguages";
+      action: "add" | "remove" | "lead" | "rhyme" | "explain";
+      lang: import("../../config/bookLanguages").BookLanguageId;
+      mode?: "rhyme" | "close";
+    }
+  /** Where the languages go on the pages (`state/bookLanguageActions.ts` setLayout, or layOutAgain for named pages). */
+  | { kind: "languageLayout"; layout?: import("../../types").LanguageLayoutId; pageIds?: string[] }
+  /** One language's lines on one page into a box of their own, or back beside the main language. */
+  | { kind: "moveLanguage"; pageId: string; lang: import("../../config/bookLanguages").BookLanguageId; place: "own-box" | "with-lead" }
+  /** Rework one of the book's other languages only, as the reader asked; the lead and the rest stay. */
+  | { kind: "reviseLanguage"; lang: import("../../config/bookLanguages").BookLanguageId; instruction: string }
   | { kind: "draftStory" }
   /** Put the written story, its title and its cover words into another language, keeping everything else. */
   | { kind: "translateStory"; locale: string }
@@ -200,7 +214,18 @@ export interface AskOption {
 
 export type CommandResult =
   /** A pure change to the book. `then` runs after it is saved. */
-  | { kind: "write"; project: Project; beat: Beat; then?: CommandEffect; view?: BookViewId }
+  | {
+      kind: "write";
+      project: Project;
+      beat: Beat;
+      then?: CommandEffect;
+      view?: BookViewId;
+      /**
+       * The reader named one of the book's other languages: only that language changes, and the
+       * others are not brought along (docs/MULTI_LANGUAGE.md, "Who wins").
+       */
+      languageOnly?: true;
+    }
   | { kind: "effect"; effect: CommandEffect; beat?: Beat }
   /** Something is missing from the request itself; ask for it. */
   | { kind: "ask"; arg: string; beat: Beat; options: AskOption[] }
@@ -289,6 +314,12 @@ export type GuideIdeaGroup = (typeof GUIDE_IDEA_GROUPS)[number];
  * skill is on and its requirements are met, so a suggestion never leads to
  * "that needs something first".
  */
+/** What a suggestion's text is about: a person by name, or one of the book's languages (shown in the reader's language). */
+export interface IdeaVars {
+  name?: string;
+  language?: BookLanguageId;
+}
+
 export interface CommandIdea {
   id: string;
   /** Where the menu files it. Defaults from the skill's area. */
@@ -308,7 +339,7 @@ export interface CommandIdea {
    */
   beforeBook?: boolean;
   /** Null hides the idea; an object shows it with these vars. Default: always. */
-  relevant?: (project: Project) => { name?: string } | null;
+  relevant?: (project: Project) => IdeaVars | null;
   /**
    * The idea is worth suggesting first right now. Returns what the suggestion
    * is about (such as the text it would read), or null. Setting it aside is

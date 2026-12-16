@@ -14,6 +14,8 @@ interface Style {
   strike?: boolean;
   color?: string;
   sizeMul?: number;
+  /** The story line and language a run shows (docs/MULTI_LANGUAGE.md); kept through typing. */
+  source?: TextSpan["source"];
 }
 
 function escapeHtml(s: string): string {
@@ -45,7 +47,11 @@ export function paragraphsToHtml(paragraphs: TextParagraph[]): string {
         .map((s) => {
           const css = spanStyleCss(s);
           const text = escapeHtml(s.text) || "";
-          return css ? `<span style="${css}">${text}</span>` : text;
+          // A bound run keeps its line through typing: the browser extends the span it types into.
+          const bound = s.source
+            ? ` data-line="${escapeHtml(s.source.lineId).replace(/"/g, "&quot;")}" data-lang="${escapeHtml(s.source.lang).replace(/"/g, "&quot;")}" lang="${escapeHtml(s.source.lang).replace(/"/g, "&quot;")}"${s.source.started ? " data-new-line" : ""}`
+            : "";
+          return css || bound ? `<span${bound}${css ? ` style="${css}"` : ""}>${text}</span>` : text;
         })
         .join("");
       return `<div>${inner || "<br>"}</div>`;
@@ -69,6 +75,13 @@ function mergeStyle(base: Style, el: HTMLElement): Style {
   if (deco.includes("underline")) next.underline = true;
   if (deco.includes("line-through")) next.strike = true;
   if (style.color) next.color = style.color;
+  const lineId = el.getAttribute("data-line");
+  const lang = el.getAttribute("data-lang");
+  if (lineId && lang) {
+    next.source = { lineId, lang: lang as NonNullable<TextSpan["source"]>["lang"] };
+    // A paragraph the reader just started (Enter at the end of a line): a new line of the story.
+    if (el.hasAttribute("data-new-line")) next.source.started = true;
+  }
   if (style.fontSize.endsWith("em")) {
     const v = parseFloat(style.fontSize);
     if (!Number.isNaN(v)) next.sizeMul = v;
@@ -83,7 +96,10 @@ function sameStyle(a: Style, b: Style): boolean {
     !!a.underline === !!b.underline &&
     !!a.strike === !!b.strike &&
     (a.color ?? "") === (b.color ?? "") &&
-    (a.sizeMul ?? 1) === (b.sizeMul ?? 1)
+    (a.sizeMul ?? 1) === (b.sizeMul ?? 1) &&
+    (a.source?.lineId ?? "") === (b.source?.lineId ?? "") &&
+    (a.source?.lang ?? "") === (b.source?.lang ?? "") &&
+    !!a.source?.started === !!b.source?.started
   );
 }
 
@@ -95,6 +111,7 @@ function toSpan(text: string, st: Style): TextSpan {
   if (st.strike) span.strike = true;
   if (st.color) span.color = st.color;
   if (st.sizeMul && st.sizeMul !== 1) span.sizeMul = st.sizeMul;
+  if (st.source) span.source = { ...st.source };
   return span;
 }
 
@@ -118,7 +135,8 @@ export function editorToParagraphs(root: HTMLElement): TextParagraph[] {
 
   const walkInline = (node: Node, st: Style) => {
     if (node.nodeType === Node.TEXT_NODE) {
-      const text = node.textContent ?? "";
+      // The zero-width space that holds the caret in a new paragraph is not a word.
+      const text = (node.textContent ?? "").replace(/\u200b/g, "");
       for (const ch of text) current.push({ ch, st });
       return;
     }
@@ -162,6 +180,7 @@ function styleOf(span: TextSpan): Style {
     strike: span.strike,
     color: span.color,
     sizeMul: span.sizeMul,
+    source: span.source,
   };
 }
 

@@ -63,7 +63,7 @@ export const QUESTION_TOPICS: Readonly<Record<string, QuestionTopic>> = {
   formatChoice: "shape",
   layoutChoice: "shape",
   coverWords: "shape",
-  hardcoverChoice: "shape",
+  pagesChoice: "shape",
   drawBook: "pages",
   bookUpdate: "pages",
   bookFinish: "pages",

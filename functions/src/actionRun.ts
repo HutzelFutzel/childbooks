@@ -35,6 +35,7 @@ import {
 import { claimPrintPrepSlot, estimateForUser, settleActionCost } from "./sparks";
 import { recordPrintPrepCharge } from "./printPrepStats";
 import { ensureProjectMirror, recordProjectRun } from "./projects";
+import { checkRunPrice } from "./fairPrice";
 import { recordTaskLatency, recordWaitLatency } from "./latency";
 import { log } from "./logs";
 import {
@@ -47,6 +48,7 @@ import { ALL_IMAGE_ACTION_IDS, type ImageActionId } from "../../books-frontend/s
 import { normalizeImageTier, type ImageTier } from "../../books-frontend/src/core/config/modelConfig";
 import type { ModelSelection, Project } from "../../books-frontend/src/core/types";
 import type { ResolvedImageGenerationOptions } from "../../books-frontend/src/core/config/imageGeneration";
+import type { StoryRunMeta } from "../../books-frontend/src/core/analytics/storyPipeline";
 
 function isImageAction(action: string): action is ImageActionId {
   return (ALL_IMAGE_ACTION_IDS as string[]).includes(action);
@@ -130,6 +132,11 @@ export interface ActionRunDoc {
     byLotSource: Record<string, number>;
     /** The print-prep surcharge inside `charged` (0 when the slot was already paid for). */
     printPrep?: number;
+    /**
+     * Plan × campaign price multiplier the charge was made under (1 = list
+     * price). Absent on runs recorded before it was kept; read as 1.
+     */
+    multiplier?: number;
   };
   /** Spark value charged minus what the calls cost us. */
   marginUsd: number;
@@ -146,6 +153,8 @@ export interface ActionRunDoc {
     inputReferenceCount: number;
   };
   estimateProfile?: GenerationEstimateProfile;
+  /** A story run: its kind (verse, age band) and the timeline of its steps, for the admin's story pipeline view. */
+  story?: StoryRunMeta;
 }
 
 export interface MeterAndSettleArgs {
@@ -195,6 +204,10 @@ export interface MeterAndSettleArgs {
   generation?: ResolvedImageGenerationOptions;
   inputReferenceCount?: number;
   outputSize?: string;
+  /** A story run's kind and timeline (see {@link ActionRunDoc.story}). */
+  story?: StoryRunMeta;
+  /** The wait clock this run counts towards, when not the action's own (a rhyming story). */
+  waitAction?: string;
 }
 
 export interface MeterAndSettleResult {
@@ -237,7 +250,7 @@ function countImages(events: UsageEvent[]): number {
 function durationByStep(events: UsageEvent[]): Record<string, number> {
   const durations: Record<string, number> = {};
   for (const event of events) {
-    const step = event.step ?? "unscoped";
+    const step = event.step ?? "unlabeled";
     durations[step] = (durations[step] ?? 0) + (event.durationMs ?? 0);
   }
   return durations;
@@ -307,6 +320,7 @@ export async function meterAndSettle(args: MeterAndSettleArgs): Promise<MeterAnd
 
     const settled = await settleActionCost(args.uid, args.action, args.events, {
       projectId: args.projectId,
+      jobId: args.jobId,
       runId,
       // Denormalized onto the ledger entry so a campaign can refund "everything
       // you spent on fast renders" with a query rather than a join through here.
@@ -365,6 +379,7 @@ export async function meterAndSettle(args: MeterAndSettleArgs): Promise<MeterAnd
         paidUsd: breakdown?.paidUsd ?? 0,
         byLotSource: breakdown?.freeBySource ?? {},
         ...(args.printPrep ? { printPrep: settled.sparks > 0 ? printPrepSparks : 0 } : {}),
+        ...(settled.multiplier !== 1 ? { multiplier: settled.multiplier } : {}),
       },
       marginUsd: Math.round((chargedValueUsd - totals.totalUsd) * 10000) / 10000,
       durationMs,
@@ -381,6 +396,7 @@ export async function meterAndSettle(args: MeterAndSettleArgs): Promise<MeterAnd
           }
         : {}),
       ...(completedEstimateProfile ? { estimateProfile: completedEstimateProfile } : {}),
+      ...(args.story ? { story: args.story } : {}),
     };
     await db().collection("actionRuns").doc(runId).set(run);
 
@@ -449,6 +465,7 @@ export async function meterAndSettle(args: MeterAndSettleArgs): Promise<MeterAnd
           total: totals.totalUsd,
           billed: totals.billableUsd,
           unbilled: totals.unbilledUsd,
+          byStep: totals.costByStep,
         },
         group: costGroupOf(args.action),
         knownCost: totals.knownCost,
@@ -469,6 +486,12 @@ export async function meterAndSettle(args: MeterAndSettleArgs): Promise<MeterAnd
       at,
     });
 
+    // A charged render outside a job is its own fair-price check; a job's
+    // renders are checked together when the job finishes.
+    if (!args.jobId && outcome === "ok" && settled.sparks > 0 && isImageAction(args.action)) {
+      await checkRunPrice(run);
+    }
+
     // The latency window is keyed by image action + tier, so text actions and
     // tier-less calls simply have nothing to append to.
     if (args.latency && args.tier && isImageAction(args.action)) {
@@ -485,7 +508,7 @@ export async function meterAndSettle(args: MeterAndSettleArgs): Promise<MeterAnd
     // studio's "usually about 2 min". A plan made again after an edit is
     // another kind of wait, and is not counted with the first plan.
     if (outcome === "ok" && !(args.action === "screenplay" && args.kind !== "fresh")) {
-      await recordWaitLatency(args.action, Math.max(0, at - (args.waitStartedAt ?? args.startedAt)));
+      await recordWaitLatency(args.waitAction ?? args.action, Math.max(0, at - (args.waitStartedAt ?? args.startedAt)));
     }
 
     return {

@@ -275,9 +275,10 @@ function checkReveal(): void {
 
 /** The polish: why it is said, what stays on screen, and what the reader is handed at the end. */
 function checkPolish(): void {
-  const issues = { repairInstruction: "x", wordMiss: 0, missingNames: [], missingMentioned: [], longSentences: 0, longestSentenceWords: 0 };
+  const issues = { repairInstruction: "x", wordMiss: 0, missingNames: [], missingMentioned: [], ruleMisses: [], longSentences: 0, longestSentenceWords: 0 };
   const words = (n: number) => Array.from({ length: n }, () => "word").join(" ");
   check(polishReason({ ...issues, wordMiss: 40, missingNames: ["Mia"] }, words(10), 300) === "names", "A missing name was not the reason given first.");
+  check(polishReason({ ...issues, wordMiss: 40, ruleMisses: [{ word: "Mommy", use: "Mama" }] }, words(10), 300) === "rules", "A broken parent's rule was not given before the length.");
   check(polishReason({ ...issues, wordMiss: 40 }, words(10), 300) === "longer", "A thin draft was not said to be getting longer.");
   check(polishReason({ ...issues, wordMiss: 40 }, words(400), 300) === "shorter", "A long draft was not said to be getting shorter.");
   check(polishReason({ ...issues, longSentences: 3 }, words(200), 300) === "sentences", "Long sentences were not the reason given.");
@@ -301,6 +302,30 @@ function checkPolish(): void {
   updateStoryStream(at + 1, { title: "T", story: "First draft." });
   polishStoryStream(at + 1, "sentences");
   check(settleStoryStream(at + 1, "T", "First draft.") === false && useStoryStream.getState().startedAt === null, "A first draft that was kept was revealed a second time.");
+  // Lines fixed in place: nothing was streamed, so the story is not typed out again.
+  startStoryStream("book", at + 2);
+  updateStoryStream(at + 2, { title: "T", story: "Mia ran. The sun was big." });
+  polishStoryStream(at + 2, "lineEdit");
+  check(
+    settleStoryStream(at + 2, "T", "Mia ran. The sun was huge and warm.") === false && useStoryStream.getState().startedAt === null,
+    "A draft with a few lines polished was revealed again from its first word.",
+  );
+  // A rewrite that lost to the draft before it: the kept story comes back whole, not typed out again.
+  startStoryStream("book", at + 3);
+  updateStoryStream(at + 3, { title: "T", story: "Mia ran. The sun was big." });
+  polishStoryStream(at + 3, "revision");
+  updateStoryStream(at + 3, { title: "T", story: "One morning Mia raced down" });
+  check(
+    settleStoryStream(at + 3, "T", "Mia ran. The sun was huge.") === false && useStoryStream.getState().startedAt === null,
+    "A dropped rewrite restarted the reveal of the story that was kept.",
+  );
+  // The rewrite that wins is still revealed to its end, its last words included.
+  startStoryStream("book", at + 4);
+  updateStoryStream(at + 4, { title: "T", story: "Mia ran." });
+  polishStoryStream(at + 4, "revision");
+  updateStoryStream(at + 4, { title: "T", story: "One morning Mia rac" });
+  check(settleStoryStream(at + 4, "T", "One morning Mia raced to the sea.") === true, "A winning rewrite was not revealed to its end.");
+  endStoryStream(at + 4);
   notes.push("Streaming: the polish says why, keeps the first draft and its title on screen, and a kept first draft is not revealed twice");
 }
 

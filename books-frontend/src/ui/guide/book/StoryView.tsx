@@ -29,6 +29,12 @@ import { TitleFields } from "./TitleFields";
 import { storyTextHash } from "../../../core/story/revision";
 import { useStoryMark } from "../../../state/storyMark";
 import { StoryEditor } from "./story/StoryEditor";
+import { isMultiLanguage, leadLanguageOf } from "../../../core/book/bookLanguages";
+import { LanguageChips } from "./languages/LanguageChips";
+import { LanguageChecks, LanguageFilter, LanguageLines } from "./languages/LanguageLines";
+import { LanguageLayoutPicker, LanguagePages } from "./languages/LanguagePages";
+import { useLanguageView } from "../../../state/languageView";
+import { barDivider } from "../../layout/chrome";
 
 /** Revisions the guide already announced as ready, so a tab switch does not say it twice. */
 const announced = new Set<string>();
@@ -121,13 +127,23 @@ export function StoryView({ project, locked, drawOffered = false }: { project: P
         }
       : undefined;
 
+  // A book in several languages: the lines in every language (or the one chosen), unless the main
+  // language alone is shown, or the story is being written or reviewed (that happens in the main language).
+  const several = isMultiLanguage(project.config);
+  const show = useLanguageView((s) => s.show[project.id] ?? "all");
+  const languageRow = Boolean(storyText.trim()) || several;
+  const linesView =
+    several && show !== leadLanguageOf(project.config) && !writing && !reviewReady && !revisionBusy && storyText.trim().length > 0;
+
   return (
     <div className="flex h-full min-h-0 overflow-hidden px-4 py-5 sm:px-6">
       <div
         data-edit="*:story"
-        onFocus={() => {
+        onFocus={(event) => {
           window.clearTimeout(leaveTimer.current);
-          setTyping(true);
+          // Writing is a field with a caret. A language chip or the layout menu is
+          // a tap, not writing: it must not hold the guide's questions back.
+          setTyping(isWritingField(event.target));
         }}
         onBlur={(event) => {
           if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
@@ -135,8 +151,33 @@ export function StoryView({ project, locked, drawOffered = false }: { project: P
         }}
         className="mx-auto flex h-full min-h-0 w-full max-w-6xl flex-col overflow-hidden rounded-3xl bg-paper-50 shadow-lifted ring-1 ring-ink-900/5"
       >
-        <TitleFields project={project} locked={locked} busy={writing} />
-        {locked ? (
+        <TitleFields project={project} locked={locked} busy={writing} divider={!languageRow} />
+        {languageRow && (
+          <div className="flex flex-col gap-2 border-b border-ink-100 px-5 pt-3 pb-3 sm:px-8">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <LanguageChips project={project} />
+              {several && (
+                <div className="ml-auto flex items-center gap-2">
+                  {project.design && <LanguageLayoutPicker project={project} />}
+                  {project.design && <span aria-hidden className={barDivider} />}
+                  <LanguageFilter project={project} />
+                </div>
+              )}
+            </div>
+            {several && (
+              // Gaps, not margins: a list with nothing to say takes no room.
+              <div className="hidden flex-col gap-1.5 has-[>:not(:empty)]:flex">
+                <LanguageChecks project={project} />
+                {project.design && <LanguagePages project={project} />}
+              </div>
+            )}
+          </div>
+        )}
+        {linesView ? (
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            <LanguageLines project={project} readOnly={false} />
+          </div>
+        ) : locked ? (
           <StoryboardView project={project} drawOffered={drawOffered} />
         ) : (
           <StoryEditor
@@ -155,4 +196,16 @@ export function StoryView({ project, locked, drawOffered = false }: { project: P
       </div>
     </div>
   );
+}
+
+/** A place the reader types into: a text field or an editable block. */
+function isWritingField(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target.isContentEditable) return true;
+  if (target instanceof HTMLTextAreaElement) return !target.readOnly && !target.disabled;
+  if (target instanceof HTMLInputElement) {
+    const kind = target.type;
+    return !target.readOnly && !target.disabled && (kind === "text" || kind === "search" || kind === "");
+  }
+  return false;
 }

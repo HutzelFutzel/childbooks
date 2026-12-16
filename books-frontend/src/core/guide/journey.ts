@@ -33,6 +33,7 @@ import {
 import { peopleNeedingStatedAge } from "./agent/requirements";
 import { ownAudienceQuestion, readingAgeOf, readingAgeSource, suggestedAudience, turningFields } from "./readingAge";
 import type { HardcoverCheck } from "./hardcover";
+import { fitAsksParent, fitOptionChanges, type BookFit, type FitOption } from "./bookFit";
 import { ownWordsStatus, storyHandedOver } from "./ownWords";
 import {
   hasAnyPortrait,
@@ -43,7 +44,7 @@ import {
   portraitsToDraw,
   styleRevert,
 } from "./portrait";
-import { twinGroups, twinsToAsk } from "../story/relations";
+import { twinGroups } from "../story/relations";
 import { composerForChoice } from "./activity";
 import { authoringOf } from "./projectState";
 import { briefStage, type GuideBriefConfig } from "./briefPolicy";
@@ -128,8 +129,20 @@ export type WellItem =
   | { kind: "coverWords"; own?: boolean; fromStory?: boolean }
   /** Own words, once, optional: what the pictures should know that the text doesn't say. */
   | { kind: "pictureNotes" }
-  /** Too short for a hardcover: spread it over `min` pages, or keep `pages` as a softcover. Asked alone, before Draw the book. */
-  | { kind: "hardcoverChoice"; pages: number; min: number }
+  /**
+   * Pages and text size, as whole books to choose from (`bookFit`): the words
+   * need more room than the book's `pages` give them (`room`), or the story is
+   * short of a hardcover (`hardcover`). Asked once the shape and layout are
+   * settled; the pages are planned for the answer.
+   */
+  | {
+      kind: "pagesChoice";
+      reason: "room" | "hardcover";
+      pages: number;
+      pagesAtReading: number | null;
+      readingPt: number;
+      options: FitOption[];
+    }
   | { kind: "drawBook"; pages: number }
   | { kind: "bookUpdate"; names: string[] }
   /**
@@ -139,7 +152,14 @@ export type WellItem =
    * nothing was drawn): a run must never end with pictures missing and no
    * button, and only what comes out is ever charged.
    */
-  | { kind: "bookFinish"; missing: number; error?: string; settled?: boolean }
+  | {
+      kind: "bookFinish";
+      missing: number;
+      error?: string;
+      settled?: boolean;
+      /** The reader started with the cover: the pages were left for later on purpose. */
+      pagesLater?: boolean;
+    }
   | { kind: "bookPrepFix"; unitIds: string[]; names: string[]; error: string }
   | { kind: "pageFix"; unitId: string; page: number; error: string }
   | ({ kind: "printFix" } & PrintIssue)
@@ -179,6 +199,8 @@ export interface JourneySignals {
   /** Guests need a durable account before Draw the book. */
   guest?: boolean;
   hardcover?: HardcoverCheck | null;
+  /** The one verdict on whether the words fit the book's pages (`bookFit`). */
+  fit?: BookFit | null;
   /** First blocking print problem, when the book would otherwise be orderable. */
   printIssue?: PrintIssue | null;
   /** Draw the book is in this phase. Cast and pages point the pane there. */
@@ -362,7 +384,6 @@ export function styleChoiceOpen(project: Project, journey: Pick<Journey, "locked
     !journey.locked &&
     journey.storyStatus === "ready" &&
     (journey.entry !== "own" || ownWordsStatus(project).read) &&
-    twinsToAsk(briefOf(project.config)).length === 0 &&
     looksToDecide(project).length === 0
   );
 }
@@ -482,11 +503,10 @@ export function deriveJourney(
   const missingPortraits = toDraw.filter((member) => portraitStatus(project, member.id) === "none");
   // Asked before the look: a drawing can become the whole book's style.
   const undecided = !locked && !needsCastFix && (entry === "guided" || own?.read) ? looksToDecide(project) : [];
-  const twins = !locked && !needsCastFix && (entry === "guided" || own?.read) ? twinsToAsk(briefOf(project.config)) : [];
-  const byId = new Map(cast.map((member) => [member.id, member.name.trim()]));
-  const lookAlikeWell: WellItem | null = twins[0]
-    ? { kind: "lookAlike", ids: twins[0].ids, names: twins[0].ids.map((id) => byId.get(id) ?? "") }
-    : null;
+  // Twins are not asked whether they look alike: each one is drawn as the story
+  // and their own look describe them, and a parent who says "identical" (or
+  // "fraternal") in the chat is heard (`relations` in the guide patch).
+  const lookAlikeWell: WellItem | null = null;
   // The next look is asked while earlier portraits draw: choosing it starts
   // that person's portrait too.
   // Nobody is drawn for a story that is still being worked around them: it decides who is on the pages.
@@ -588,14 +608,26 @@ export function deriveJourney(
     const hc = signals.hardcover;
     const bookReady =
       planReady && portraitsReady && !needsCastFix && !signals.storyRevising && (!hc || hc.printable || hc.case === "short");
-    // The question stands alone: its two answers sit directly under it, and the
-    // book's summary only follows once it is answered.
-    const hardcoverOpen = bookReady && hc?.case === "short" && !authoringOf(project).hardcover;
-    const drawBook: WellItem | null = !bookReady
+    // "Ready" is only said when it is true: never while the pages question is open.
+    // A question with one answer is not asked: the guide takes it (`autoFitOption`).
+    const fitAsk = formatReady && layoutReady && fitAsksParent(signals.fit ?? null) ? signals.fit!.ask : null;
+    const pagesChoice: WellItem | null = fitAsk
+      ? {
+          kind: "pagesChoice",
+          reason: fitAsk.reason,
+          pages: signals.fit!.pages,
+          pagesAtReading: fitAsk.pagesAtReading,
+          readingPt: signals.fit!.readingPt,
+          options: fitAsk.options,
+        }
+      : null;
+    // Nor while the guide is giving the words the room they need (it plans again, then the book is ready).
+    const roomPending = Boolean(
+      signals.fit?.ask?.reason === "room" && signals.fit.ask.options[0] && fitOptionChanges(project, signals.fit.ask.options[0]),
+    );
+    const drawBook: WellItem | null = !bookReady || pagesChoice || roomPending
       ? null
-      : hardcoverOpen
-        ? { kind: "hardcoverChoice", pages: hc!.softcoverPages ?? hc!.pages, min: hc!.hardcoverMin ?? hc!.pages }
-        : signals.guest
+      : signals.guest
           ? { kind: "account", for: "drawBook" }
           : { kind: "drawBook", pages: hc?.pages ?? 0 };
     // Own words: who the pages are for. Asked up front, and again only when a stated age disagrees.
@@ -630,6 +662,8 @@ export function deriveJourney(
     // its people, so they keep their place.
     queue = [
       needsCastFix ? { kind: "castFix" as const, names: own!.unresolved } : null,
+      // Right after the shape and layout it follows from: the pages are planned for the answer.
+      pagesChoice,
       ...(entry === "own" ? [...bookChoices, ...castChoices] : [...castChoices, ...bookChoices]),
       drawBook,
     ].filter((item): item is WellItem => item !== null);
@@ -655,7 +689,11 @@ export function deriveJourney(
       well = {
         kind: "bookFinish",
         missing: failedAnchors.length + undrawn.length,
-        ...(runError ? { error: runError } : { settled: true }),
+        ...(runError
+          ? { error: runError }
+          : authoringOf(project).pagesFreeze && failedAnchors.length === 0
+            ? { pagesLater: true }
+            : { settled: true }),
       };
     } else if (!serverDrawing && signals.drawPhase === "cast" && failedAnchors.length > 0) {
       well = {

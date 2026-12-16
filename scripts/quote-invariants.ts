@@ -9,6 +9,14 @@
  */
 import assert from "node:assert/strict";
 import {
+  coversFirstSplit,
+  frozenPagesQuote,
+  offersCoversFirst,
+  quotePart,
+  type GenerationQuote,
+} from "../books-frontend/src/core/billing/generationQuote";
+import { normalizeSparksConfig, PRICE_FREEZE_HOURS, priceFreezeHoursOf } from "../books-frontend/src/core/config/sparks";
+import {
   QuoteArithmeticError,
   allocateMinor,
   bookChargeLine,
@@ -383,6 +391,59 @@ section("an order of several versions: one books line, split to the cent, one sh
     "a version's copies are part of the order",
   );
   check(quoteInputItems(one).length === 1 && quoteInputItems(two).length === 2, "the versions read back from either shape");
+}
+
+// "Start with the cover": a book quote split into sheets + covers now and pages
+// later, at the same prices, and a freeze that only ever holds what it froze.
+{
+  const book: GenerationQuote = {
+    id: "q1",
+    projectId: "p1",
+    purpose: "book",
+    tier: "standard" as GenerationQuote["tier"],
+    configRevision: "r",
+    units: [
+      { id: "leo", action: "anchorImage", kind: "fresh" },
+      { id: "cover-front", action: "coverIllustration", kind: "fresh" },
+      { id: "cover-back", action: "coverIllustration", kind: "fresh" },
+      { id: "s1", action: "pageIllustration", kind: "fresh" },
+      { id: "s2", action: "pageIllustration", kind: "fresh" },
+    ],
+    byKey: { anchorImage: 10, coverIllustration: 20, pageIllustration: 15, "pageIllustration@r2": 17 },
+    unitKeys: { s2: "pageIllustration@r2" },
+    maximumSparks: 10 + 20 + 20 + 15 + 17,
+    balanceBefore: 60,
+    balanceAfter: 60 - 82,
+    issuedAt: 0,
+    expiresAt: 1_000,
+  };
+  const split = coversFirstSplit(book);
+  check(split !== null, "a book quote with covers and pages splits");
+  check(split!.covers.maximumSparks === 50 && split!.pages.maximumSparks === 32, "each part costs what its units cost in the quote");
+  check(split!.covers.maximumSparks + split!.pages.maximumSparks === book.maximumSparks, "the parts add up to the whole: never a different total");
+  check(split!.covers.id === book.id && split!.pages.id === book.id, "both parts settle against the same stored quote");
+  check(split!.pages.unitKeys?.s2 === "pageIllustration@r2" && !split!.covers.unitKeys?.s2, "a part keeps only its own units' keys");
+  check(!("consumed" in split!.pages), "a part carries no consumption record");
+  check(offersCoversFirst(book, 60), "short of the book but enough for the covers: offered");
+  check(!offersCoversFirst(book, 49), "not even the covers: not offered");
+  check(!offersCoversFirst(book, 82), "enough for the whole book: not offered");
+  check(coversFirstSplit({ ...book, units: book.units.filter((u) => u.action !== "coverIllustration") }) === null, "no cover: nothing to start with");
+  check(coversFirstSplit({ ...book, units: book.units.filter((u) => u.action !== "pageIllustration") }) === null, "no pages: nothing to leave for later");
+  check(coversFirstSplit({ ...book, purpose: "redraw" }) === null, "only a book quote splits");
+  check(quotePart(book, ["nope"]) === null, "a part names only units of the quote");
+
+  const freeze = { until: 5_000, quote: { ...split!.pages, expiresAt: 5_000, frozenUntil: 5_000 } };
+  const held = frozenPagesQuote(freeze, [{ id: "s1", action: "pageIllustration" }, { id: "s2", action: "pageIllustration" }], 4_000);
+  check(held?.maximumSparks === 32 && held.frozenUntil === 5_000, "the frozen pages keep their price until the end");
+  check(frozenPagesQuote(freeze, [{ id: "s1", action: "pageIllustration" }], 4_000)?.maximumSparks === 15, "pages drawn some other way leave the rest at their price");
+  check(frozenPagesQuote(freeze, [{ id: "s1", action: "pageIllustration" }], 5_000) === null, "an ended freeze holds nothing");
+  check(frozenPagesQuote(freeze, [{ id: "s1", action: "pageIllustration" }, { id: "leo", action: "anchorImage" }], 4_000) === null, "a book that needs something the freeze didn't hold gets a fresh price");
+  check(frozenPagesQuote(undefined, [{ id: "s1", action: "pageIllustration" }], 4_000) === null, "no freeze, no frozen price");
+
+  check(normalizeSparksConfig({}).priceFreezeHours === PRICE_FREEZE_HOURS.default, "the freeze defaults to 12 hours");
+  check(PRICE_FREEZE_HOURS.default === 12, "the default freeze is 12 hours");
+  check(priceFreezeHoursOf({ priceFreezeHours: 0 }) === PRICE_FREEZE_HOURS.min && priceFreezeHoursOf({ priceFreezeHours: 9999 }) === PRICE_FREEZE_HOURS.max, "the freeze stays within bounds");
+  check(normalizeSparksConfig({ priceFreezeHours: 48 }).priceFreezeHours === 48, "an admin's freeze length is kept");
 }
 
 console.log(`\n${passed} checks passed.`);

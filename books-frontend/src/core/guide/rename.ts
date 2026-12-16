@@ -37,6 +37,7 @@ import { manuscriptHash } from "./ownWords";
 import { portraitInputs, portraitStatus, portraitSubjects } from "./portrait";
 import { authoringOf, withAuthoring } from "./projectState";
 import { withStoryLanguagesRenamed } from "./storyVersions";
+import { withLinesRenamed } from "../book/languageEdits";
 
 export const MAX_NAME_LENGTH = 60;
 
@@ -378,6 +379,8 @@ export function renamePersonEverywhere(
     next = withScreenplayRenamed(next, from, to, swap);
     next = withDesignRenamed(next, swap);
     next = withStoryLanguagesRenamed(next, swap);
+    // A book in several languages: the name reads the same in every one of them.
+    next = withLinesRenamed(next, swap);
   }
 
   const state = authoringOf(next);

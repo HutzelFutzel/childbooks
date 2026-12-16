@@ -324,6 +324,7 @@ export function LayoutQuestion({ config, compact }: PickerProps) {
                 layout={only.layout}
                 product={product}
                 mode={only.defaultMode}
+                textBand={config.textBand}
                 className="h-28 w-full rounded-none bg-ink-50/80 p-2"
               />
             )}
@@ -358,6 +359,7 @@ export function LayoutQuestion({ config, compact }: PickerProps) {
                   layout={only.layout}
                   product={product}
                   mode={only.defaultMode}
+                  textBand={config.textBand}
                   className="h-32 w-full"
                 />
               )}
@@ -419,6 +421,7 @@ export function LayoutQuestion({ config, compact }: PickerProps) {
                           layout={option.layout}
                           product={product}
                           mode={option.defaultMode}
+                          textBand={config.textBand}
                           className="h-full min-h-34 w-full rounded-none bg-ink-50/80 p-3"
                         />
                       )
@@ -457,6 +460,7 @@ export function LayoutQuestion({ config, compact }: PickerProps) {
                           layout={option.layout}
                           product={product}
                           mode={option.defaultMode}
+                          textBand={config.textBand}
                         />
                       )
                     }

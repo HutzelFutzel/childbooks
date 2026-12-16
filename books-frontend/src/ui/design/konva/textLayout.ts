@@ -1,4 +1,6 @@
 import type { TextBox } from "../../../core/types";
+import type { BookLanguageId } from "../../../core/config/bookLanguages";
+import { spanInk, type LanguageInks } from "../../../core/book/languageTone";
 import { fontStack } from "../../typography/fonts";
 
 /** A single word/space run, positioned in the box's local pixel space. */
@@ -52,6 +54,8 @@ export function layoutTextBox(
   box: TextBox,
   baseSize: number,
   inner: { x: number; y: number; w: number; h: number },
+  /** The book's languages and their colors: bound words take their language's color (`spanInk`). */
+  inks?: LanguageInks | BookLanguageId,
 ): PositionedWord[] {
   const c = ctx();
   const lines: { toks: Tok[]; height: number; lastOfParagraph: boolean }[] = [];
@@ -127,7 +131,7 @@ export function layoutTextBox(
           fontStyle: style,
           underline: !!span.underline,
           strike: !!span.strike,
-          fill: span.color ?? box.color,
+          fill: spanInk(span, box, inks),
           width,
           lineHeight: 0,
           space,
@@ -142,8 +146,10 @@ export function layoutTextBox(
   }
 
   const totalHeight = lines.reduce((s, l) => s + l.height, 0);
+  // Words that do not fit start at the top: the first line is read, and the
+  // overflow is cut at the end, never above the first words.
   const startY =
-    box.vAlign === "top"
+    box.vAlign === "top" || totalHeight > inner.h
       ? inner.y
       : box.vAlign === "bottom"
         ? inner.y + (inner.h - totalHeight)

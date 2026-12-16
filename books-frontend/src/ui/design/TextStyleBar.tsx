@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { bookLanguagesOf } from "../../core/book/bookLanguages";
+import type { BookLanguageId } from "../../core/config/bookLanguages";
 import { createPortal } from "react-dom";
 import { FloatingBarPortal } from "./FloatingBarPortal";
 import {
@@ -38,6 +40,7 @@ import {
   FONT_CATEGORY_ORDER,
   fontStack,
   fontsForBookLanguage,
+  fontsForBookLanguages,
   getFont,
   loadFont,
   type FontCategory,
@@ -46,6 +49,7 @@ import {
 import { getBookLanguage } from "../../core/config/bookLanguages";
 import { cn } from "../lib/cn";
 import { ColorField } from "./ColorPicker";
+import { LanguageInkFields, useBoxLanguages } from "./LanguageInkFields";
 import { ShadowFlyout } from "./ShadowFlyout";
 import { effectiveFontSizePct } from "./textFit";
 import type { FloatingBarPlacement } from "./floatingBarPlacement";
@@ -96,6 +100,8 @@ export function TextStyleBar({
   onToggle,
   onColor,
   chrome,
+  languageBox,
+  newLine,
 }: {
   placement: FloatingBarPlacement;
   bold: boolean;
@@ -105,7 +111,15 @@ export function TextStyleBar({
   onToggle: (key: TextStyleKey) => void;
   onColor: (c: string) => void;
   chrome?: TextBoxToolbarChrome;
+  /** The box being styled: when it holds several of the book's languages, each gets its own color. */
+  languageBox?: Pick<TextBox, "paragraphs" | "color" | "fill">;
+  /**
+   * A new paragraph just started in a book in several languages: which of its
+   * languages it is written in (null: only here, never translated).
+   */
+  newLine?: NewLineChoice;
 }) {
+  const perLanguage = useBoxLanguages(languageBox).length > 1;
   return (
     <FloatingBarPortal
       placement={placement}
@@ -117,6 +131,7 @@ export function TextStyleBar({
       }}
     >
       <div className="flex max-w-[calc(100vw-16px)] items-center gap-0.5 overflow-x-auto rounded-xl border border-ink-200 bg-white/95 p-1 shadow-lifted backdrop-blur">
+        {newLine && <NewLinePicker choice={newLine} />}
         {chrome && (
           <>
             <FontField
@@ -148,14 +163,18 @@ export function TextStyleBar({
 
         <span className="mx-0.5 h-5 w-px shrink-0 bg-ink-200" />
 
-        <ColorField
-          value={color ?? "#1f2937"}
-          onChange={onColor}
-          allowAlpha
-          compact
-          look="glyph"
-          label="Text"
-        />
+        {perLanguage && languageBox ? (
+          <LanguageInkFields box={languageBox} />
+        ) : (
+          <ColorField
+            value={color ?? "#1f2937"}
+            onChange={onColor}
+            allowAlpha
+            compact
+            look="glyph"
+            label="Text"
+          />
+        )}
 
         {chrome && (
           <>
@@ -419,11 +438,16 @@ function AlignMenu({
 function FontField({ value, onChange }: { value: string; onChange: (family: string) => void }) {
   const current = getFont(value);
   const languageId = useProjectsStore((state) => state.current()?.config.contentLocale);
+  // A book in several languages offers only fonts that print every language's letters.
+  const languageKey = useProjectsStore((state) => {
+    const config = state.current()?.config;
+    return config ? bookLanguagesOf(config).join(",") : "";
+  });
   const language = getBookLanguage(languageId);
   const languagePolicy = useAppConfigStore((state) => state.bookLanguages);
   const availableFonts = useMemo(
-    () => fontsForBookLanguage(languageId, languagePolicy),
-    [languageId, languagePolicy],
+    () => (languageKey.includes(",") ? fontsForBookLanguages(languageKey.split(","), languagePolicy) : fontsForBookLanguage(languageId, languagePolicy)),
+    [languageId, languageKey, languagePolicy],
   );
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -688,6 +712,50 @@ function FontOptionList({
         );
       })}
     </div>
+  );
+}
+
+export interface NewLineChoice {
+  langs: readonly { id: BookLanguageId; tag: string; name: string }[];
+  chosen: BookLanguageId | null;
+  onPick: (lang: BookLanguageId | null) => void;
+}
+
+/**
+ * The language of a paragraph just started with Enter (docs/MULTI_LANGUAGE.md,
+ * "New lines"): one of the book's languages, the others then written from it,
+ * or "Only here", the parent's own words, never translated.
+ */
+function NewLinePicker({ choice }: { choice: NewLineChoice }) {
+  const option = (lang: BookLanguageId | null, label: string, title: string) => {
+    const active = choice.chosen === lang;
+    return (
+      <button
+        key={lang ?? "here"}
+        type="button"
+        role="radio"
+        aria-checked={active}
+        title={title}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => choice.onPick(lang)}
+        className={cn(
+          "flex h-7 shrink-0 items-center rounded-lg border px-1.5 text-xs font-medium transition pointer-coarse:h-11",
+          active ? "border-brand-500 bg-brand-50 text-brand-700" : "border-transparent text-ink-600 hover:bg-ink-100",
+        )}
+      >
+        {label}
+      </button>
+    );
+  };
+  return (
+    <>
+      <div role="radiogroup" aria-label="Language of the new paragraph" className="flex shrink-0 items-center gap-0.5">
+        <span className="px-1 text-xs text-ink-500">New paragraph in</span>
+        {choice.langs.map((lang) => option(lang.id, lang.tag, `${lang.name}: the other languages are written from it`))}
+        {option(null, "Only here", "Your own words on this page, not translated")}
+      </div>
+      <span className="mx-0.5 h-5 w-px shrink-0 bg-ink-200" />
+    </>
   );
 }
 

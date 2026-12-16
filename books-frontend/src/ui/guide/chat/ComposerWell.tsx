@@ -23,7 +23,8 @@ import {
 import { resolveArtStyles } from "../../../core/config/artStyles";
 import { enabledAudienceProfiles, resolveAudienceProfile } from "../../../core/config/audience";
 import type { AudienceProfile } from "../../../core/config/audienceCatalog";
-import type { GenerationQuote, GenerationQuoteUnit } from "../../../core/billing/generationQuote";
+import { coversFirstSplit, frozenPagesQuote, type GenerationQuote, type GenerationQuoteUnit } from "../../../core/billing/generationQuote";
+import { authoringOf } from "../../../core/guide/projectState";
 import type { GuideLineCandidate } from "../../../core/guide/speech";
 import type { Project } from "../../../core/types";
 import { useAppConfigStore } from "../../../state/appConfigStore";
@@ -38,6 +39,7 @@ import {
   pageRetryUnits,
   portraitUnits,
   redrawUnits,
+  startCoversFirst,
   startDrawBook,
   startBookUpdate,
   startAnchorRetry,
@@ -54,7 +56,7 @@ import {
   assignStagedDrawing,
   chooseStyle,
   confirmCastMembers,
-  decideHardcover,
+  chooseFitOption,
   decideTwinsLook,
   keepOldLook,
   keepStagedDrawingForStyleOnly,
@@ -74,7 +76,8 @@ import { useBlobUrl } from "../../hooks/useBlobUrl";
 import { useStylePreviewUrls, useStyleStrip } from "../../hooks/useStylePreviews";
 import { wellIn } from "../motion";
 import { lookDecided } from "../../../core/guide/portrait";
-import type { BookViewId } from "../../../core/guide/journey";
+import type { BookViewId, WellItem } from "../../../core/guide/journey";
+import { fitOptionText } from "../fitOptionText";
 import { cardId } from "../../../core/guide/cardDeck";
 import type { ChatWell } from "../useChatJourney";
 import type { GuideTarget } from "../../../core/guide/target";
@@ -86,6 +89,7 @@ import { StyleChooser } from "./StyleChooser";
 import { Fold } from "./Fold";
 import { CastAgesWell } from "./CastAgesWell";
 import { PaidAction } from "./PaidAction";
+import { CoversFirstOption, FrozenPagesNote, freezeEndLabel } from "./CoversFirst";
 import { WellCard, type WellTone } from "./WellCard";
 import { WELL_FIELD_CLASS, WellButton, WellChip, WellLabel, WellNote, WellPanel, WellTile, WellTileGroup } from "./wellKit";
 import { AgentWellBody, agentWellTitle, isAgentWellItem } from "./AgentWells";
@@ -499,8 +503,8 @@ function TaskHeader({
             ? t("taskYourStory")
           : well.kind === "pictureNotes"
             ? t("taskPictureNotes")
-          : well.kind === "hardcoverChoice"
-            ? t("taskHardcover")
+          : well.kind === "pagesChoice"
+            ? t(well.reason === "room" ? "taskTextFit" : "taskHardcover")
           : well.kind === "lookAlike"
             ? t("taskLookAlike")
           : well.kind === "audienceConfirm"
@@ -525,7 +529,7 @@ function TaskHeader({
       : well.kind === "styleChoice" ||
           well.kind === "formatChoice" ||
           well.kind === "layoutChoice" ||
-          well.kind === "hardcoverChoice" ||
+          well.kind === "pagesChoice" ||
           well.kind === "lookAlike" ||
           well.kind === "audienceConfirm" ||
           well.kind === "castAges"
@@ -743,8 +747,8 @@ function WellBody({
       );
     case "castAges":
       return <CastAgesWell people={well.people} />;
-    case "hardcoverChoice":
-      return <HardcoverChoice pages={well.pages} min={well.min} onChoose={choose} onDefault={onDefault} />;
+    case "pagesChoice":
+      return <PagesChoice well={well} onChoose={choose} />;
     case "lookAlike":
       return (
         <div className="flex flex-wrap gap-2">
@@ -809,19 +813,7 @@ function WellBody({
         </div>
       );
     case "bookFinish":
-      return (
-        <div className="flex w-full flex-col items-start gap-2">
-          <WellNote className="px-1">
-            {well.error
-              ? t("bookRefused", { error: well.error })
-              : t("bookMissing", { count: well.missing })}
-          </WellNote>
-          {/* Always a way forward. A run the server gave up on (`settled`) still
-              leaves pictures undrawn, and the reader must be able to ask again;
-              only what comes out is ever charged. */}
-          <BookUpdateAction project={project} label={t("finishBook")} onDefault={onDefault} />
-        </div>
-      );
+      return <BookFinishWell project={project} error={well.error} missing={well.missing} onDefault={onDefault} />;
     case "pageFix":
       return <PageRetryAction unitId={well.unitId} label={label("tryAgain")} onDefault={onDefault} />;
     case "bookPrepFix":
@@ -1058,36 +1050,27 @@ function PictureNotesWell({ onDefault }: { onDefault: (run: (() => void) | null)
   );
 }
 
-/** The two answers to "spread it or keep it short?", and nothing else. */
-function HardcoverChoice({
-  pages,
-  min,
+/**
+ * Hardcover or softcover (`bookFit`): the one question about the book's pages,
+ * which also settles the room the words need. Each tile says why it matters,
+ * never page counts or point sizes. Enter takes neither: each changes the book.
+ */
+function PagesChoice({
+  well,
   onChoose,
-  onDefault,
 }: {
-  pages: number;
-  min: number;
+  well: Extract<WellItem, { kind: "pagesChoice" }>;
   onChoose: (text: string, apply: () => Promise<unknown>) => void;
-  onDefault: (run: (() => void) | null) => void;
 }) {
   const t = useGuideT("chrome");
-  const label = useGuideLabel();
-  const spread = () => onChoose(label("spreadIt"), () => decideHardcover("thin"));
-  useDefault(onDefault, spread);
-  const options = [
-    { id: "thin", title: label("spreadIt"), hint: t("spreadItHint", { pages: min }), run: spread },
-    {
-      id: "keep",
-      title: label("keepShort"),
-      hint: t("keepShortHint", { pages }),
-      run: () => onChoose(label("keepShort"), () => decideHardcover("keep")),
-    },
-  ];
+  // Hardcover first: the choice the question explains.
+  const options = [...well.options].sort((a, b) => Number(b.id === "hardcover") - Number(a.id === "hardcover"));
   return (
     <WellTileGroup className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2">
-      {options.map((option) => (
-        <WellTile key={option.id} title={option.title} hint={option.hint} onClick={option.run} />
-      ))}
+      {options.map((option) => {
+        const { title, hint } = fitOptionText(option, t);
+        return <WellTile key={option.id} title={title} hint={hint} onClick={() => onChoose(title, () => chooseFitOption(option))} />;
+      })}
     </WellTileGroup>
   );
 }
@@ -1195,6 +1178,25 @@ function drawingStarted(): (quote: GenerationQuote) => GuideLineCandidate[] {
   ];
 }
 
+/**
+ * The pages' frozen price, while it holds for exactly what the book still
+ * needs ("Start with the cover"). Re-checked each minute, so the card falls
+ * back to a fresh price the moment the freeze ends.
+ */
+function useFrozenPages(project: Project, units?: GenerationQuoteUnit[]): GenerationQuote | null {
+  const [now, setNow] = useState(() => Date.now());
+  const freeze = authoringOf(project).pagesFreeze;
+  useEffect(() => {
+    if (!freeze) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, [freeze]);
+  const wanted = units ?? drawBookUnits(project);
+  const key = wanted.map((unit) => unit.id).join(",");
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => frozenPagesQuote(freeze, wanted, now), [freeze?.until, freeze?.quote.id, key, now >= (freeze?.until ?? Infinity)]);
+}
+
 /** The same units keep the same array, so a book edit that doesn't change them doesn't re-quote. */
 function useStableUnits(units: GenerationQuoteUnit[]): GenerationQuoteUnit[] {
   const key = units.map((unit) => `${unit.id}:${unit.action}:${unit.kind}:${unit.refs ?? ""}`).join(",");
@@ -1251,6 +1253,44 @@ function PortraitsAction({
   );
 }
 
+/**
+ * Pictures still to draw. After "Start with the cover" these are the pages, at
+ * the price frozen for them while the freeze lasts.
+ */
+function BookFinishWell({
+  project,
+  error,
+  missing,
+  onDefault,
+}: {
+  project: Project;
+  error?: string;
+  missing: number;
+  onDefault: (run: (() => void) | null) => void;
+}) {
+  const t = useGuideT("chrome");
+  const frozenPages = useFrozenPages(project);
+  return (
+    <div className="flex w-full flex-col items-start gap-2">
+      {frozenPages && !error ? (
+        <FrozenPagesNote
+          pages={frozenPages.units.length}
+          sparks={frozenPages.maximumSparks}
+          until={frozenPages.frozenUntil ?? frozenPages.expiresAt}
+        />
+      ) : (
+        <WellNote className="px-1">
+          {error ? t("bookRefused", { error }) : t("bookMissing", { count: missing })}
+        </WellNote>
+      )}
+      {/* Always a way forward. A run the server gave up on (`settled`) still
+          leaves pictures undrawn, and the reader must be able to ask again;
+          only what comes out is ever charged. */}
+      <BookUpdateAction project={project} label={t("finishBook")} onDefault={onDefault} />
+    </div>
+  );
+}
+
 function DrawBookAction({
   project,
   label,
@@ -1261,6 +1301,8 @@ function DrawBookAction({
   onDefault?: (run: (() => void) | null) => void;
 }) {
   const stable = useStableUnits(useMemo(() => drawBookUnits(project), [project]));
+  const coversLabel = useGuideT("chrome")("coversFirst");
+  const locale = useLocale();
   return (
     <PaidAction
       purpose="book"
@@ -1268,8 +1310,37 @@ function DrawBookAction({
       label={label}
       start={echoWhenStarted(label, (quote) => startedFromWell(startDrawBook(quote)), drawingStarted())}
       onDefault={onDefault}
+      whenShort={({ quote, balance, starting, run }) => (
+        <CoversFirstOption
+          quote={quote}
+          balance={balance}
+          starting={starting}
+          onStart={() =>
+            run(echoWhenStarted(coversLabel, (q) => startedFromWell(startCoversFirst(q)), coversStarted(locale)))
+          }
+        />
+      )}
     />
   );
+}
+
+/** Said once the covers start: the pages wait at their price, until when. */
+function coversStarted(locale: string): (quote: GenerationQuote) => GuideLineCandidate[] {
+  return (quote) => {
+    const freeze = authoringOf(useProjectsStore.getState().current() ?? { authoringState: undefined }).pagesFreeze;
+    const pages = freeze?.quote ?? coversFirstSplit(quote)?.pages;
+    return [
+      {
+        key: "coversStarted",
+        priority: "result",
+        vars: {
+          count: pages?.units.length ?? 0,
+          sparks: String(pages?.maximumSparks ?? 0),
+          what: freeze ? freezeEndLabel(freeze.until, locale) : "",
+        },
+      },
+    ];
+  };
 }
 
 function BookUpdateAction({
@@ -1282,11 +1353,13 @@ function BookUpdateAction({
   onDefault: (run: (() => void) | null) => void;
 }) {
   const stable = useStableUnits(useMemo(() => drawBookUnits(project), [project]));
+  const frozen = useFrozenPages(project, stable);
   return (
     <PaidAction
       purpose="book"
       units={stable}
-      extraKey="book-update"
+      preset={frozen}
+      extraKey={frozen ? "book-frozen" : "book-update"}
       label={label}
       start={echoWhenStarted(label, startBookUpdate, drawingStarted())}
       onDefault={onDefault}

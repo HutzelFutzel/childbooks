@@ -16,7 +16,8 @@ import { briefOf, namedCast } from "../../core/story/brief";
 import type { Project } from "../../core/types";
 import { ownWordsStatus, withAnalysisCharacters } from "../../core/guide/ownWords";
 import { continueDrawBook } from "../../state/chatGeneration";
-import { advanceStoryPipeline, ensurePlan, needsAnalysis, needsExtraction } from "../../state/chatPipeline";
+import { advanceStoryPipeline, bookFitFor, ensurePlan, needsAnalysis, needsExtraction, plannedPagesSettled, shrinkDrawnPages } from "../../state/chatPipeline";
+import { autoFitOption, fitOptionChanges } from "../../core/guide/bookFit";
 import { withCastCharacters } from "../../core/guide/castCharacters";
 import { joinGuideNames } from "../../core/guide/copy";
 import { pagesStarted, pictureNotesOpen } from "../../core/guide/journey";
@@ -30,6 +31,7 @@ import type { GuideLineCandidate } from "../../core/guide/speech";
 import type { ChatJourney } from "./useChatJourney";
 
 export function useChatDrivers(project: Project, journey: ChatJourney): void {
+  usePlanAnnouncement(project, journey);
   const loaded = useChatStudio((s) => s.loaded);
   const say = useChatStudio((s) => s.say);
   const said = useChatStudio((s) => s.said);
@@ -138,6 +140,11 @@ export function useChatDrivers(project: Project, journey: ChatJourney): void {
   // Layout and hardcover can change pagination. Physical trim cannot (and
   // choosing it must stay non-generative).
   const hardcover = authoringOf(project).hardcover;
+  const textFit = authoringOf(project).textFit;
+  // Words that no longer fit (a translation that landed after the plan, a story edit): the guide takes
+  // the one way they fit and plans again, without waiting for another change.
+  const autoFit = autoFitOption(bookFitFor(project));
+  const autoFitKey = autoFit && fitOptionChanges(project, autoFit) ? `${autoFit.id}:${autoFit.pages}:${autoFit.pt}` : "";
   const bookSetup = authoringOf(project).bookSetup;
   const analysisAt = project.analysis?.generatedAt;
   const planNotesAt = authoringOf(project).planNotesAt;
@@ -161,6 +168,8 @@ export function useChatDrivers(project: Project, journey: ChatJourney): void {
     locked,
     projectId,
     hardcover,
+    textFit,
+    autoFitKey,
     analysisAt,
     planNotesAt,
     notesOpen,
@@ -169,6 +178,24 @@ export function useChatDrivers(project: Project, journey: ChatJourney): void {
     bookSetup?.layoutConfirmedAt,
     journey.planRunning,
   ]);
+
+  // Drawn pages whose words run past their space are set a little smaller by
+  // themselves (never below the reading size). Looked at once the words settle.
+  const design = project.design;
+  // Also planned pages that stay full after pages were added for them once: their words are set smaller.
+  const drawn =
+    loaded &&
+    (Boolean(authoringOf(project).lockedAt) || plannedPagesSettled(project)) &&
+    (!authoringOf(project).drawBook?.phase || authoringOf(project).drawBook?.phase === "done");
+  useEffect(() => {
+    if (!drawn || !design) return;
+    const timer = setTimeout(() => {
+      void shrinkDrawnPages(projectId).catch((error: unknown) => {
+        clientLog.error({ domain: "studio", event: "guide.shrink_pages_failed", message: describeError(error), error });
+      });
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [drawn, design, projectId]);
 
   // Follow Draw the book: the pane moves with the job, and the run ends with it.
   const drawPhase = authoringOf(project).drawBook?.phase;
@@ -231,6 +258,38 @@ export function useChatDrivers(project: Project, journey: ChatJourney): void {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded, floor, projectId, portraitKey, activeIdsKey, failedIdsKey, journey.phase, hcCase, hcPages, say, said]);
 }
+
+/**
+ * The plan ran in the background (the reader had something else open, so no
+ * working card was on screen to end): say once that it is done. A plan the
+ * reader waited on ends with its card, and the draw card names the pages itself.
+ */
+function usePlanAnnouncement(project: Project, journey: ChatJourney): void {
+  const loaded = useChatStudio((s) => s.loaded);
+  const say = useChatStudio((s) => s.say);
+  const said = useChatStudio((s) => s.said);
+  const running = journey.planRunning;
+  const waited = !journey.chatWell && journey.waiting === "planning";
+  const unseen = useRef(false);
+  const planId = project.screenplay?.cursorId ?? "";
+  const pages = journey.hardcover?.pages ?? 0;
+  const nextWell = journey.well?.kind ?? null;
+  useEffect(() => {
+    if (running) {
+      unseen.current = !waited;
+      return;
+    }
+    if (!unseen.current || !loaded || !planId) return;
+    unseen.current = false;
+    if (pages <= 0 || (nextWell && PLAN_SAYS_ITSELF.has(nextWell))) return;
+    const mark = `plan:${planId}`;
+    if (said(mark)) return;
+    say([{ key: "pagesPlanned", priority: "result", vars: { count: pages } }], { marks: [mark], unprompted: true });
+  }, [running, waited, loaded, planId, pages, nextWell, say, said]);
+}
+
+/** Cards that follow a finished plan and already say how many pages it has. */
+const PLAN_SAYS_ITSELF: ReadonlySet<string> = new Set(["drawBook", "account"]);
 
 /** More than this many, and "everyone" reads better than a list of names. */
 const NAMED_AT_MOST = 3;

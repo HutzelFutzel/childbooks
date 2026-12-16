@@ -77,11 +77,11 @@ export type StoryRevisionModelResult = z.infer<typeof storyRevisionModelSchema>;
  * simpler words, shorter. A warmer ending stays a small patch.
  */
 const LOCAL_STORY_TARGET =
-  /\b(ending|beginning|opening|scene|paragraph|sentence|page|line|moment|title|name|character)\b/iu;
+  /\b(ending|beginning|opening|scene|paragraph|sentence|page|line|moment|title|name|character|ende|schluss|anfang|szene|absatz|satz|seite|zeile|titel|figur)\b/iu;
 const WHOLE_STORY_STYLE =
-  /\b(rhyme|rhym\w*|verses?|poems?|simpler words|simpler language|easier words|easier to read|read[- ]aloud|whole story|entire story|throughout|every (?:sentence|line|page|paragraph))\b/iu;
-const BROAD_STORY_EDIT = /\b(shorter|longer|simpler|funnier|sillier|gentler|calmer)\b/iu;
-const STORY_WORD = /\b(story|text|it|book|manuscript)\b/iu;
+  /\b(rhyme|rhym\w*|verses?|poems?|simpler words|simpler language|easier words|easier to read|read[- ]aloud|whole story|entire story|throughout|every (?:sentence|line|page|paragraph)|reim\w*|gereimt|gedicht\w*|einfachere wörter|einfachere sprache|leichtere wörter|leichter zu lesen|vorlesen|ganze geschichte|gesamte geschichte)(?![\p{L}\p{N}])/iu;
+const BROAD_STORY_EDIT = /\b(shorter|longer|simpler|funnier|sillier|gentler|calmer|kürzer|länger|einfacher|lustiger|witziger|sanfter|ruhiger)(?![\p{L}\p{N}])/iu;
+const STORY_WORD = /\b(story|text|it|book|manuscript|geschichte|buch|sie|es)\b/iu;
 const EDIT_VERB = /\b(make|change|rewrite|rework|shorten|lengthen|add|remove|take|cut|expand|simplify|warm|fix)\b/iu;
 const STORY_EDIT_TOPIC =
   /\b(story|text|manuscript|ending|scene|rhyme|rhym\w*|verse|simpler|shorter|longer|read[- ]aloud|paragraph)\b/iu;

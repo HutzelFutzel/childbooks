@@ -16,6 +16,7 @@ import type { Project } from "../types";
 import { COVER_FRONT_ID } from "../types";
 import { applyBookTitle, applyCoverLine } from "./coverEdits";
 import { coverLinesOf } from "./coverLines";
+import { coverLinesFromBox, withCoverLanguagesShown } from "./coverLanguages";
 
 const LINES = [
   ["book-title", "title"],
@@ -31,7 +32,12 @@ function boxFor(page: PageDesign | undefined, role: TextBox["role"]): TextBox | 
 const wordsOf = (box: TextBox) => textFromParagraphs(box.paragraphs).trim();
 
 export function reconcileCoverWords(before: Project | null, after: Project): Project {
-  if (!before) return after;
+  // The other languages' title and subtitle: an edit to their box goes into their lines, and the box shows what the lines say.
+  if (!before) return withCoverLanguagesShown(after);
+  return withCoverLanguagesShown(coverLinesFromBox(before, reconcileLeadCoverWords(before, after)));
+}
+
+function reconcileLeadCoverWords(before: Project, after: Project): Project {
   const page = after.design?.pages[COVER_FRONT_ID];
   const was = before.design?.pages[COVER_FRONT_ID];
   if (!page || !was || page === was) return after;

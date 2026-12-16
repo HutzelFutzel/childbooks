@@ -259,25 +259,6 @@
     padding-inline: 0.1em;
   }
 
-  /* One-shot glint for the spark glyph when sparks are granted or spent. */
-  @keyframes glint {
-    0% {
-      transform: rotate(0deg) scale(1);
-    }
-    35% {
-      transform: rotate(-8deg) scale(1.25);
-    }
-    70% {
-      transform: rotate(8deg) scale(1.15);
-    }
-    100% {
-      transform: rotate(0deg) scale(1);
-    }
-  }
-  .animate-glint {
-    animation: glint 0.6s ease-in-out;
-  }
-
   @keyframes shimmer-sweep {
     100% {
       transform: translateX(100%);
@@ -334,10 +315,12 @@
     background: linear-gradient(
       to bottom,
       transparent,
-      color-mix(in srgb, var(--color-magic-200) 55%, transparent),
+      color-mix(in srgb, var(--color-magic-200) 30%, transparent),
       transparent
     );
     animation: story-polish-sweep 2.6s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+    /* Full width of the editor, fading out at its sides instead of ending on a hard edge. */
+    mask-image: linear-gradient(to right, transparent, #000 12%, #000 88%, transparent);
   }
   @media (prefers-reduced-motion: reduce) {
     .story-word-in,
@@ -464,8 +447,7 @@
 /* Respect reduced-motion for all the decorative animation above. */
 @media (prefers-reduced-motion: reduce) {
   .shimmer::after,
-  .animate-float-slow,
-  .animate-glint {
+  .animate-float-slow {
     animation: none;
   }
   /* No sweep: show a steady half-bar instead, so loading is still visible. */

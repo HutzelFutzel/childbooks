@@ -10,7 +10,7 @@
  */
 import { resolveAudienceProfile } from "../core/config/audience";
 import { describeError } from "../core/errors";
-import { hardcoverCheck, pageTargetFor, type HardcoverCheck } from "../core/guide/hardcover";
+import { hardcoverCheck, pageTargetFor, plannedDensity, type HardcoverCheck } from "../core/guide/hardcover";
 import { journeyEntry, pictureNotesOpen } from "../core/guide/journey";
 import {
   manuscriptHash,
@@ -32,6 +32,12 @@ import { readManuscript, withoutHeading } from "../core/story/manuscriptShape";
 import type { Anchor, Project } from "../core/types";
 import { analyzeStoryRemote, guideExtractCastRemote, reportGuideEventRemote } from "../platform/aiClient";
 import { createScreenplayJob } from "../platform/jobs";
+import { textFitCheck, textSizeFor } from "../core/guide/textFit";
+import { autoFitLine, autoFitOption, bookFit, fitAsksParent, fitOptionChanges, measuredRaiseTaken, withFitOption, wordsNeedPages, type BookFit } from "../core/guide/bookFit";
+import { overflowingPages, shrinkOverflowingPages } from "../core/book/pageOverflow";
+import { describePages } from "../core/book/pageRefs";
+import { withTextSize } from "../core/book/textSize";
+import { hasPagePicture } from "../core/book/textBand";
 import { useAppConfigStore } from "./appConfigStore";
 import { useChatStudio } from "./chatStudio";
 import { useJobsStore } from "./jobsStore";
@@ -242,8 +248,100 @@ export async function advanceStoryPipeline(
 
 export function hardcoverFor(project: Project): HardcoverCheck | null {
   if (!project.config.storyText.trim()) return null;
+  // A drawn book keeps the pages it was planned with: its pictures are made for them.
+  const need = hasPagePicture(project) ? 0 : wordsNeedPages(project, roomOptions(project));
+  return hardcoverCheck(project.config, densityFor(project), authoringOf(project).hardcover, need);
+}
+
+function densityFor(project: Project) {
   const profile = resolveAudienceProfile(project.config.ageRangeId, useAppConfigStore.getState().audience);
-  return hardcoverCheck(project.config, profile.density, authoringOf(project).hardcover);
+  return plannedDensity(project.config, Boolean(project.screenplay), profile.density);
+}
+
+function roomOptions(project: Project) {
+  const { typography, layouts } = useAppConfigStore.getState();
+  return { typography, layouts, fontFamily: project.design?.defaultFontFamily };
+}
+
+/** What the estimate depends on, so a verdict is not worked out again for nothing. */
+function fitKey(project: Project): string {
+  const config = project.config;
+  const opts = roomOptions(project);
+  const authoring = authoringOf(project);
+  return JSON.stringify([
+    config.storyText,
+    stamp(JSON.stringify(config.storyLines ?? [])),
+    config.productSku,
+    config.bookSize,
+    config.layoutId,
+    config.compositionMode,
+    config.ageRangeId,
+    config.readingModeId,
+    config.contentLocale,
+    config.languages?.others,
+    config.textBand,
+    config.textSizePt,
+    config.pageTarget?.wordsPerPage,
+    authoring.hardcover,
+    authoring.textFit,
+    authoring.fitPages,
+    authoring.planBasis,
+    Boolean(project.screenplay),
+    opts.fontFamily,
+    opts.typography,
+    opts.layouts,
+  ]);
+}
+
+let fitMemo: { key: string; design: unknown; screenplay: unknown; measured: boolean; value: BookFit | null } | null = null;
+
+/**
+ * The one verdict on whether the book's words fit its pages (`bookFit`): the
+ * chat, the Create card and the Story tab all read this. Measured on the real
+ * pages once the plan is current and no new one is being made; estimated from
+ * the words before.
+ */
+export function bookFitFor(project: Project): BookFit | null {
+  const drawn = hasPagePicture(project);
+  // The real pages count as soon as they exist and no new plan is being made: words that arrive after the
+  // plan (a translation) are measured as they are, never left to the estimate.
+  // Only pages planned for the book as it is now are measured: once pages were added for the words, the
+  // old plan's full pages say nothing about the new one, and measuring them again would add pages again
+  // and again (each patch a new verdict) before the new plan exists.
+  const measuredNow = drawn || (Boolean(project.design && project.screenplay) && !planRunning(project) && planMatchesBook(project));
+  const key = fitKey(project);
+  if (
+    fitMemo &&
+    fitMemo.key === key &&
+    fitMemo.measured === measuredNow &&
+    (!measuredNow || (fitMemo.design === project.design && fitMemo.screenplay === project.screenplay))
+  ) {
+    return fitMemo.value;
+  }
+  const measured = measuredNow ? overflowingPages(project) : null;
+  const value = bookFit(project, { density: densityFor(project), room: roomOptions(project), drawn, measured });
+  fitMemo = { key, design: project.design, screenplay: project.screenplay, measured: measuredNow, value };
+  return value;
+}
+
+function planMatchesBook(project: Project): boolean {
+  const check = hardcoverFor(project);
+  return Boolean(check && planBasisMatches(project, check));
+}
+
+/** A question about the book's pages is open: the page plan waits for the answer. */
+export function fitQuestionOpen(project: Project): boolean {
+  return fitAsksParent(bookFitFor(project));
+}
+
+/** Keep a chosen smaller size right for the words as they are now (a story edited after the answer). */
+async function syncTextSize(project: Project): Promise<void> {
+  const decision = authoringOf(project).textFit;
+  if (decision !== "smaller" && project.config.textSizePt === undefined) return;
+  const plain = hardcoverCheck(project.config, densityFor(project), "keep").pages;
+  const pt = decision === "smaller" ? textSizeFor(textFitCheck(project.config, plain, roomOptions(project)), decision) : undefined;
+  if (pt === project.config.textSizePt) return;
+  await useProjectsStore.getState().patchCurrent((p) => (p.id === project.id ? withTextSize(p, pt, useAppConfigStore.getState().typography) : p));
 }
 
 /** Whether the visible screenplay matches the currently reviewed book setup. */
@@ -307,6 +405,9 @@ async function readForUnlisted(project: Project, check: HardcoverCheck): Promise
   }
 }
 
+/** The plan an automatic room fix was last taken for (`ensurePlan`): never twice for the same plan. */
+let autoFitTakenFor = "";
+
 /**
  * Start the page plan once the cast matches this draft, aiming at the page
  * count the hardcover check settled on. A later real change reruns it; the
@@ -316,7 +417,7 @@ export async function ensurePlan(
   projectId: string,
   options: { retry?: boolean } = {},
 ): Promise<void> {
-  const project = live(projectId);
+  let project = live(projectId);
   if (!project || !storyOpen(project) || !project.analysis || needsAnalysis(project)) return;
   // A reading under way changes who is in the book: the run that started it plans
   // once it lands (or puts what it found on the pages), never a call in between.
@@ -343,6 +444,25 @@ export async function ensurePlan(
   // Own words: the notes for the pictures are asked first; a plan made before
   // them is planned again as soon as a note is given.
   if (pictureNotesOpen(project)) return;
+  // Only one book gives the words the room they need: take it and say so, instead of asking.
+  const only = autoFitOption(bookFitFor(project));
+  // At most once per plan on screen: whatever a verdict says next, the plan it asked for comes first.
+  const fitTurn = `${projectId}|${authoringOf(project).planBasis ?? ""}|${authoringOf(project).hardcover ?? ""}|${stamp(project.config.storyText)}`;
+  if (only && fitOptionChanges(project, only) && autoFitTakenFor !== fitTurn) {
+    autoFitTakenFor = fitTurn;
+    // Pages were added once already: this is a later check (the real pages, a
+    // longer translation) asking for more, said so instead of the same line again.
+    const again = Boolean(authoringOf(project).fitPages) && only.textFit !== "smaller";
+    await useProjectsStore.getState().patchCurrent((p) => (p.id === projectId ? withFitOption(p, only, useAppConfigStore.getState().typography) : p));
+    useChatStudio.getState().say([again ? { key: "fitAutoMorePages", priority: "result" } : autoFitLine(only)], { unprompted: true });
+    project = live(projectId) ?? project;
+  }
+  // A question about the book's pages (more room for the words, or a hardcover): the parent answers first.
+  if (fitQuestionOpen(project)) return;
+  if (!hasPagePicture(project)) {
+    await syncTextSize(project);
+    project = live(projectId) ?? project;
+  }
   const check = hardcoverFor(project);
   if (!check) return;
   await readForUnlisted(project, check);
@@ -390,4 +510,40 @@ export async function ensurePlan(
   const key = `${current.analysis!.generatedAt}-${basis.replace(/[^a-zA-Z0-9]/g, "")}`;
   const jobId = await createScreenplayJob(current, { key });
   await useProjectsStore.getState().patchCurrent((p) => withAuthoring(p, { planBasis: basis, planRequestedFor: jobId }));
+}
+
+/**
+ * Drawn pages cannot move, so words that run past their space are fixed on
+ * their page: set to the largest size that fits, never below the reading floor
+ * (`shrinkOverflowingPages`). The guide says which pages it changed; a page that
+ * does not fit even at the floor stays in the Story tab's list for the parent.
+ */
+export async function shrinkDrawnPages(projectId: string): Promise<void> {
+  const project = live(projectId);
+  if (!project?.design || !(authoringOf(project).lockedAt || plannedPagesSettled(project))) return;
+  const phase = authoringOf(project).drawBook?.phase;
+  if (phase && phase !== "done") return;
+  const result = shrinkOverflowingPages(project);
+  if (!result || (result.shrunk.length === 0 && result.stillOver.length === 0)) return;
+  const pages = result.project.design!.pages;
+  await useProjectsStore.getState().patchCurrent((p) =>
+    p.id !== projectId || !p.design ? p : { ...p, design: { ...p.design, pages: { ...p.design.pages, ...pick(pages, [...result.shrunk, ...result.stillOver]) } } },
+  );
+  if (result.shrunk.length > 0) {
+    useChatStudio
+      .getState()
+      .say([{ key: "fitPagesShrunk", priority: "result", vars: { what: describePages(project, result.shrunk) } }], { unprompted: true });
+  }
+}
+
+/**
+ * The planned pages are final for these words although some are full: pages were already added once
+ * for them (`measuredRaiseTaken`), so the full pages get their words set smaller, like drawn pages.
+ */
+export function plannedPagesSettled(project: Project): boolean {
+  return measuredRaiseTaken(project) && Boolean(project.screenplay) && !planRunning(project) && planMatchesBook(project);
+}
+
+function pick<T>(from: Record<string, T>, ids: readonly string[]): Record<string, T> {
+  return Object.fromEntries(ids.flatMap((id) => (from[id] ? [[id, from[id]!]] : [])));
 }

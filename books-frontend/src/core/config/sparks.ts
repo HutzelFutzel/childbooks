@@ -122,6 +122,66 @@ export interface SparksConfig {
   estimation: EstimationConfig;
   /** The print-resolution surcharge folded into a page's or cover's first render. */
   printPrep: PrintPrepPricing;
+  /**
+   * Hours the pages' price stays frozen after a reader starts a book with the
+   * covers only ("Start with the cover"). The rest of the book is drawn from the
+   * same stored estimate within this time, at that price or less.
+   */
+  priceFreezeHours: number;
+  /**
+   * The fair-price guarantee: a finished job charged clearly more than its real
+   * cost at list prices gets the difference back automatically.
+   */
+  overchargeRefund: OverchargeRefundConfig;
+}
+
+/**
+ * When a charge counts as overcharged and how much of the excess goes back.
+ *
+ * Prices are statistical: a quote is the window mean of what renders cost,
+ * retries included, so a job that needed no retries always looks a little
+ * "over". The tolerance is that buffer; only the part of a charge above
+ * `fair × (1 + tolerance)` is excess, and `refundShare` of it is returned.
+ */
+export interface OverchargeRefundConfig {
+  enabled: boolean;
+  /** x: how far above its fair price a job may be charged before it counts as overcharged, % (0–200). */
+  tolerancePct: number;
+  /** y: share of the excess above the tolerance that is returned, % (0–100). */
+  refundSharePct: number;
+}
+
+/** Defaults and bounds of {@link OverchargeRefundConfig}. */
+export const OVERCHARGE_REFUND = {
+  default: { enabled: true, tolerancePct: 25, refundSharePct: 100 },
+  tolerancePct: { min: 0, max: 200 },
+  refundSharePct: { min: 0, max: 100 },
+} as const;
+
+function clampPct(v: unknown, bounds: { min: number; max: number }, fallback: number): number {
+  return typeof v === "number" && Number.isFinite(v) ? Math.min(bounds.max, Math.max(bounds.min, v)) : fallback;
+}
+
+/** The guarantee an admin set, kept within bounds (on unless switched off). */
+export function overchargeRefundOf(config: { overchargeRefund?: Partial<OverchargeRefundConfig> | null }): OverchargeRefundConfig {
+  const raw = config.overchargeRefund ?? {};
+  const def = OVERCHARGE_REFUND.default;
+  return {
+    enabled: raw.enabled !== false,
+    tolerancePct: clampPct(raw.tolerancePct, OVERCHARGE_REFUND.tolerancePct, def.tolerancePct),
+    refundSharePct: clampPct(raw.refundSharePct, OVERCHARGE_REFUND.refundSharePct, def.refundSharePct),
+  };
+}
+
+/** Default and bounds of {@link SparksConfig.priceFreezeHours}. */
+export const PRICE_FREEZE_HOURS = { default: 12, min: 1, max: 336 } as const;
+
+/** The freeze length an admin set, kept within bounds. */
+export function priceFreezeHoursOf(config: Pick<SparksConfig, "priceFreezeHours">): number {
+  const hours = config.priceFreezeHours;
+  return typeof hours === "number" && Number.isFinite(hours)
+    ? Math.min(PRICE_FREEZE_HOURS.max, Math.max(PRICE_FREEZE_HOURS.min, Math.round(hours)))
+    : PRICE_FREEZE_HOURS.default;
 }
 
 /**
@@ -168,6 +228,8 @@ export function createDefaultSparksConfig(): SparksConfig {
     referral: { enabled: false, referrerSparks: 100, referredSparks: 50 },
     estimation: createDefaultEstimationConfig(),
     printPrep: { enabled: false, usdPerImage: 0.003 },
+    priceFreezeHours: PRICE_FREEZE_HOURS.default,
+    overchargeRefund: { ...OVERCHARGE_REFUND.default },
   };
 }
 
@@ -260,6 +322,8 @@ export function normalizeSparksConfig(input: unknown): SparksConfig {
       enabled: p.printPrep?.enabled === true,
       usdPerImage: nonNegative(p.printPrep?.usdPerImage, def.printPrep.usdPerImage),
     },
+    priceFreezeHours: priceFreezeHoursOf({ priceFreezeHours: p.priceFreezeHours as number }),
+    overchargeRefund: overchargeRefundOf(p),
   };
 }
 
@@ -387,22 +451,94 @@ export interface SparksLedgerEntry {
   /** Optional external linkage for idempotency (invoiceId / paymentId / jobId). */
   ref?: string;
   at: number;
+  /** Where the Sparks came from or went to (the lot source: pack, starter, refund…). */
+  source?: string;
+  /** The book a spend or refund was for. */
+  projectId?: string;
+  /** The generation job a spend or refund was for. */
+  jobId?: string;
+  /** The book's title when the line was written (refunds carry it). */
+  title?: string;
 }
+
+const LEDGER_TYPES: readonly LedgerEntryType[] = ["grant", "spend", "refund", "purchase", "adjust", "expiry"];
 
 /** Coerce a stored ledger doc into a typed entry (tolerant of partial data). */
 export function normalizeLedgerEntry(id: string, raw: unknown): SparksLedgerEntry {
   const d = (raw ?? {}) as Record<string, unknown>;
-  const types: LedgerEntryType[] = ["grant", "spend", "refund", "purchase", "adjust", "expiry"];
-  const type = (typeof d.type === "string" && (types as string[]).includes(d.type) ? d.type : "adjust") as LedgerEntryType;
+  const type = (typeof d.type === "string" && (LEDGER_TYPES as readonly string[]).includes(d.type) ? d.type : "adjust") as LedgerEntryType;
+  const str = (v: unknown) => (typeof v === "string" && v ? v : undefined);
   return {
     id,
     type,
     amount: typeof d.amount === "number" ? d.amount : 0,
     balanceAfter: typeof d.balanceAfter === "number" ? d.balanceAfter : 0,
     reason: typeof d.reason === "string" ? d.reason : "",
-    ref: typeof d.ref === "string" ? d.ref : undefined,
+    ref: str(d.ref),
     at: typeof d.at === "number" ? d.at : 0,
+    ...(str(d.source) ? { source: str(d.source) } : {}),
+    ...(str(d.projectId) ? { projectId: str(d.projectId) } : {}),
+    ...(str(d.jobId) ? { jobId: str(d.jobId) } : {}),
+    ...(str(d.title) ? { title: str(d.title) } : {}),
   };
+}
+
+/**
+ * What one wallet line says, for every type and reason the backend writes.
+ * `title` names the book when the line knows it.
+ */
+export function ledgerLabel(entry: Pick<SparksLedgerEntry, "type" | "reason" | "title">): string {
+  const { type, reason } = entry;
+  const r = reason.toLowerCase();
+  switch (type) {
+    case "grant":
+      if (r.startsWith("subscription-bonus")) return "Membership bonus Sparks";
+      if (r.startsWith("subscription")) return "Membership Sparks";
+      if (r === "starter") return "Welcome Sparks";
+      if (r === "signup bonus") return "Signup bonus";
+      if (r === "verify bonus") return "Verification bonus";
+      if (r.startsWith("referral")) return "Referral reward";
+      if (r.startsWith("campaign")) return "Promotion Sparks";
+      return "Sparks granted";
+    case "purchase":
+      return r === "gift" ? "Gift redeemed" : "Top-up purchase";
+    case "refund":
+      if (r === "overcharge") {
+        return entry.title
+          ? `Returned: “${entry.title}” cost less than estimated`
+          : "Returned: cost less than estimated";
+      }
+      if (r.startsWith("campaign")) return "Promotion refund";
+      return "Refund";
+    case "spend":
+      return spendLabel(r);
+    case "expiry":
+      if (r === "carry-over limit") return "Unused membership Sparks over the carry-over limit";
+      if (r.includes("promotional")) return "Promotional Sparks expired";
+      return "Sparks expired";
+    case "adjust":
+    default:
+      if (r.includes("clawback")) return "Reward reversed";
+      return reason ? `Adjustment: ${reason}` : "Adjustment";
+  }
+}
+
+function spendLabel(r: string): string {
+  if (r.includes("anchor") || r.includes("portrait")) return "Character art";
+  if (r.includes("cover")) return "Cover art";
+  if (r.includes("page") || r.includes("illustration")) return "Page art";
+  if (r.includes("style")) return "Style art";
+  return "Generation";
+}
+
+/**
+ * How far the cached balance sits from what the ledger adds up to (0 = in
+ * step). Only meaningful over the WHOLE ledger; the admin user view uses it to
+ * flag a balance that moved without a wallet line.
+ */
+export function ledgerBalanceGap(entries: readonly Pick<SparksLedgerEntry, "amount" | "balanceAfter" | "at">[], balance: number): number {
+  const sum = entries.reduce((total, e) => total + (Number.isFinite(e.amount) ? e.amount : 0), 0);
+  return Math.round((balance - sum) * 100) / 100;
 }
 
 // ---- Validation (used by the backend before persisting) --------------------
@@ -448,6 +584,14 @@ export const sparksConfigSchema = z.object({
     .object({
       enabled: z.boolean(),
       usdPerImage: z.number().min(0).max(1),
+    })
+    .optional(),
+  priceFreezeHours: z.number().int().min(PRICE_FREEZE_HOURS.min).max(PRICE_FREEZE_HOURS.max).optional(),
+  overchargeRefund: z
+    .object({
+      enabled: z.boolean(),
+      tolerancePct: z.number().min(OVERCHARGE_REFUND.tolerancePct.min).max(OVERCHARGE_REFUND.tolerancePct.max),
+      refundSharePct: z.number().min(OVERCHARGE_REFUND.refundSharePct.min).max(OVERCHARGE_REFUND.refundSharePct.max),
     })
     .optional(),
 });

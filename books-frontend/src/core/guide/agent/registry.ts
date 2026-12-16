@@ -4,6 +4,7 @@
  * definitions, so the prompt cannot describe a skill the code does not have.
  */
 import { BOOK_COMMANDS } from "./commands/book";
+import { LANGUAGE_COMMANDS } from "./commands/languages";
 import { DESIGN_COMMANDS } from "./commands/design";
 import { ELEMENT_COMMANDS } from "./commands/elements";
 import { FLOW_COMMANDS } from "./commands/flow";
@@ -17,6 +18,7 @@ import type { CommandDef } from "./types";
 
 const ALL: CommandDef[] = [
   ...BOOK_COMMANDS,
+  ...LANGUAGE_COMMANDS,
   ...STORY_COMMANDS,
   ...PEOPLE_COMMANDS,
   ...DESIGN_COMMANDS,

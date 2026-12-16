@@ -8,7 +8,7 @@
  * it flips between left- and right-hand pages and shifts with the gutter.
  */
 import { Image as ImageIcon, Type } from "lucide-react";
-import type { BookLayout, CompositionMode, PageSide } from "../../core/book/layouts";
+import type { BookLayout, CompositionMode, PageSide, TextBand } from "../../core/book/layouts";
 import { computePageGuides, resolveFormatCapabilities } from "../../core/book/format";
 import { bindingSideFor } from "../../core/book/pageLayout";
 import type { BookProduct } from "../../core/fulfillment/types";
@@ -29,12 +29,14 @@ function SchematicPage({
   side,
   mode,
   showSafeArea,
+  textBand,
 }: {
   layout: BookLayout;
   product: BookProduct;
   side: PageSide;
   mode: CompositionMode;
   showSafeArea?: boolean;
+  textBand?: TextBand;
 }) {
   const caps = resolveFormatCapabilities(product, product.minPages);
   const spread = side === "spread";
@@ -46,6 +48,7 @@ function SchematicPage({
     trim: product.trim,
     isCover: false,
     mode,
+    textBand,
   });
 
   const surfaceAspect = spread ? product.aspect * 2 : product.aspect;
@@ -115,6 +118,7 @@ export function LayoutSchematic({
   sides = ["left", "right"],
   showSafeArea,
   className,
+  textBand,
 }: {
   layout: BookLayout;
   product: BookProduct;
@@ -122,6 +126,8 @@ export function LayoutSchematic({
   sides?: PageSide[];
   showSafeArea?: boolean;
   className?: string;
+  /** The book's text band, so the preview shows the strip the book will get. */
+  textBand?: TextBand;
 }) {
   return (
     <div className={cn("flex h-20 items-center justify-center gap-0.5 rounded-lg bg-ink-50 p-2", className)}>
@@ -133,6 +139,7 @@ export function LayoutSchematic({
           side={side}
           mode={mode}
           showSafeArea={showSafeArea}
+          textBand={textBand}
         />
       ))}
     </div>

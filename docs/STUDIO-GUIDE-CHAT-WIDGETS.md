@@ -573,6 +573,35 @@ charges completed units only. Partial-batch and completion receipts show charged
 uncharged and released amounts. A retry is a new configured generation action and
 discloses its charge before enqueueing.
 
+#### Short of Sparks
+
+When the balance can't cover a gate, the same place shows the packs
+(`ui/guide/chat/PaidAction.tsx` → `SparkPackPicker`). Above them, three numbers
+the size of the pack prices: **You have**, **This needs** and **Missing** (in the
+accent color), with a bar filled up to the balance. The smallest pack that covers
+what is missing is preselected; "Covers it" marks the packs that do, only when
+some pack on show does not.
+
+**Start with the cover** (Draw the book only, `CoversFirst.tsx`). When the
+balance covers the sheets and covers but not the whole book, a second way
+forward sits under the packs, after "or". It splits the payment and is never a
+cheaper deal: the note names what the pages will cost and that the story and
+characters are fixed from here, as drawing the book fixes them.
+
+- Tapping it freezes the stored book quote (`POST /ai/generation-quote/freeze`,
+  once per quote) for the admin's freeze length (Admin → Sparks, "Price freeze",
+  `SparksConfig.priceFreezeHours`, default 12 hours), then draws the sheets and
+  covers from it as job `book-{quoteId}`.
+- The pages' part of the quote is kept on the book (`authoringState.pagesFreeze`).
+  The pages card (`bookFinish`, `pagesLater`) offers them at the frozen price until
+  the end, shown as a time ("Price frozen until 11:40 PM"), never a countdown; the
+  packs there cover only what the pages miss. The pages run as job
+  `book-{quoteId}-pages` against the same quote, so each page settles at the number
+  the reader saw, or less.
+- The freeze holds only the units it froze. A book that now needs something else
+  (a redrawn character sheet, a new format) gets a fresh price; pages drawn some
+  other way leave the rest at theirs. After the end, the card shows a fresh price.
+
 ### 29. Batch progress
 
 Shows:

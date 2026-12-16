@@ -132,6 +132,7 @@ import {
   reportGuideEventRemote,
   reportGuideTurnOutcomeRemote,
   storyDraftRemote,
+  type StoryDraftResult,
 } from "../platform/aiClient";
 import type { GuideEventDetail, GuideEventKind } from "../core/guide/events";
 import { peopleNeedingStatedAge } from "../core/guide/agent/requirements";
@@ -147,8 +148,9 @@ import { forgetThumbs, rememberThumbs } from "./messageThumbs";
 import { isEagerStoryEdit } from "../core/story/revision";
 import { markExcerpt, selectionForMark, type StoryMark } from "../core/story/storyMark";
 import { takeMark } from "./storyMark";
-import { endStoryStream, polishStoryStream, settleStoryStream, startStoryStream, updateStoryStream } from "./storyStream";
-import { bindCastLikenesses, useProjectsStore, whenProjectStored, withStoryAnalysis } from "./projectsStore";
+import { endStoryStream, ideaStoryStream, useStoryStream, polishStoryStream, settleStoryStream, startStoryStream, stepStoryStream, summaryStoryStream, thinkStoryStream, updateStoryStream } from "./storyStream";
+import { prefetchPremise, takePrefetchedPremise } from "./premisePrefetch";
+import { bindCastLikenesses, quietWrites, useProjectsStore, whenProjectStored, withStoryAnalysis } from "./projectsStore";
 import {
   beginEagerStoryRevision,
   cancelEagerStoryRevision,
@@ -271,6 +273,8 @@ interface ChatStudioState {
    * for attention at once.
    */
   storyFocus: StoryFocus | null;
+  /** When `storyFocus` last changed: an answer in the chat after it means the reader is with the guide again. */
+  storyFocusAt: number;
   /** Bumped to move the cursor to the composer (the story's hint row does). */
   composerFocus: number;
   pendingTarget: PendingTarget | null;
@@ -423,7 +427,16 @@ interface ChatStudioState {
   focusComposer: () => Promise<void>;
   chooseTargetPerson: (person: TargetPerson) => Promise<void>;
   clearRedraw: () => void;
-  ensureQuote: (key: string, purpose: GenerationQuote["purpose"], units: GenerationQuoteUnit[]) => Promise<void>;
+  /**
+   * The estimate behind a paid button. `preset` is a price the reader already
+   * holds (the pages of a frozen book): used as it is while it lasts.
+   */
+  ensureQuote: (
+    key: string,
+    purpose: GenerationQuote["purpose"],
+    units: GenerationQuoteUnit[],
+    preset?: GenerationQuote | null,
+  ) => Promise<void>;
   /** Tap a paid button: start exactly the quoted batch, once. */
   confirm: (key: string, start: (quote: GenerationQuote) => Promise<boolean | void>) => Promise<void>;
   setChatLocale: (locale: string) => Promise<void>;
@@ -633,11 +646,17 @@ let storyToken = 0;
 let storyAbort: AbortController | null = null;
 /** The run the reader stopped: its abort is not a failure to report. */
 let storyStopped: number | null = null;
+/**
+ * Hands the draft on screen to the run that is polishing it, when the reader
+ * keeps it: Stop during the polish means "this one is good", never "throw it
+ * away". Set only while a run is waiting for its draft.
+ */
+let storyKeep: { startedAt: number; keep: (draft: StoryDraftResult) => void } | null = null;
 
 async function draftStory(): Promise<void> {
   let project = live();
   if (!project) return;
-  const brief = briefOf(project.config);
+  let brief = briefOf(project.config);
   // A pasted manuscript is the story. Drafting would replace the reader's words.
   if (journeyEntry(project) === "own" || brief.mode === "own") return;
   if (!isBriefReady(brief)) return;
@@ -645,6 +664,23 @@ async function draftStory(): Promise<void> {
   if (withLinkedAudience(project, audienceConfig()) !== project) {
     await patchBook((p) => withLinkedAudience(p, audienceConfig()));
     project = live() ?? project;
+  }
+  // A picked idea card is for one story. It goes once the parent tells the plot
+  // themselves, and when they ask for another story from the same brief: written
+  // again on the same idea, "another one" would be the same plot.
+  if (brief.premise) {
+    const sameBrief =
+      brief.generatedSignature ===
+      storyBriefSignature(brief, project.config.ageRangeId, project.config.readingModeId, project.config.contentLocale);
+    if (brief.customTheme?.trim() || (sameBrief && project.config.storyText.trim())) {
+      await patchBook((p) => {
+        const { premise: _dropped, ...rest } = briefOf(p.config);
+        void _dropped;
+        return { ...p, config: { ...p.config, storyBrief: rest } };
+      });
+      project = live() ?? project;
+      brief = briefOf(project.config);
+    }
   }
   watchSupersededDraft();
   // Writing over a story the reader has: what they had stays one Undo away, on
@@ -666,14 +702,28 @@ async function draftStory(): Promise<void> {
   let revealing = false;
   await patchBook((p) => withAuthoring(p, { storyRun: { signature, startedAt, status: "running" } }));
   try {
-    const draft = await storyDraftRemote(project, brief, {
+    const prefetchedPremise = await takePrefetchedPremise(projectId, signature, abort.signal);
+    // The reader may keep the finished first draft while it is polished (`stopStoryDraft`).
+    const kept = new Promise<StoryDraftResult>((resolve) => {
+      storyKeep = { startedAt, keep: resolve };
+    });
+    const written = storyDraftRemote(project, brief, {
       signal: abort.signal,
+      ...(prefetchedPremise ? { prefetchedPremise } : {}),
+      thoughtLocale: chatLocaleOf(project).slice(0, 2).toLowerCase(),
       onProgress: (event) => {
         if (token !== storyToken) return;
         if (event.type === "polishing") polishStoryStream(startedAt, event.reason);
+        else if (event.type === "idea") ideaStoryStream(startedAt, event.hook);
+        else if (event.type === "step") stepStoryStream(startedAt, event);
+        else if (event.type === "summary") summaryStoryStream(startedAt, event.summary);
+        else if (event.type === "thinking") thinkStoryStream(startedAt, event.headline);
         else updateStoryStream(startedAt, { title: event.title, story: event.story });
       },
     });
+    // A kept draft ends the request; what it then says is nobody's business.
+    written.catch(() => undefined);
+    const draft = await Promise.race([written, kept]);
     if (token !== storyToken) return;
     const current = live();
     if (!current || current.id !== project.id || authoringOf(current).storyRun?.startedAt !== startedAt) return;
@@ -766,6 +816,7 @@ async function draftStory(): Promise<void> {
     useChatStudio.getState().say([{ key: "storyFailed", priority: "blocking" }], { unprompted: true });
   } finally {
     if (storyAbort === abort) storyAbort = null;
+    if (storyKeep?.startedAt === startedAt) storyKeep = null;
     if (!revealing) endStoryStream(startedAt);
   }
 }
@@ -795,6 +846,20 @@ async function stopStoryDraft(): Promise<void> {
   const project = live();
   const run = project ? authoringOf(project).storyRun : undefined;
   if (!project || run?.status !== "running" || run.translating) return;
+  // The whole draft is on screen and only being polished: keep it as it is.
+  const stream = useStoryStream.getState();
+  if (
+    storyKeep?.startedAt === run.startedAt &&
+    stream.startedAt === run.startedAt &&
+    stream.polishing &&
+    stream.previous.trim()
+  ) {
+    const { keep } = storyKeep;
+    storyKeep = null;
+    keep({ title: stream.title, story: stream.previous.trim() });
+    storyAbort?.abort();
+    return;
+  }
   storyStopped = run.startedAt;
   storyToken += 1;
   // A change asked for during this draft has nothing left to be made on.
@@ -1067,6 +1132,8 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
         );
         set({ agentPending: { expects: `the story detail "${stage.detail}" (write it under storyIdea), or a go-ahead (draftStory)` } });
       } else if (stage.kind === "review") {
+        // The brief is complete: pick the story's idea now, so the writer starts the moment they say go.
+        void prefetchPremise(project);
         if (!get().said("briefOffer")) lines.push({ key: "briefOffer", priority: "question" });
         else if (receipt?.parts.length) lines.push({ key: "briefMore", priority: "question" });
       }
@@ -1247,6 +1314,7 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
     cardDeck: EMPTY_DECK,
     focus: false,
     storyFocus: null,
+    storyFocusAt: 0,
     composerFocus: 0,
     pendingTarget: null,
     redraw: null,
@@ -1460,6 +1528,7 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
         cardDeck: EMPTY_DECK,
         focus: false,
         storyFocus: null,
+        storyFocusAt: 0,
         pendingTarget: null,
         redraw: null,
         quotes: {},
@@ -1535,6 +1604,7 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
         looking: [],
         cardDeck: EMPTY_DECK,
         storyFocus: null,
+        storyFocusAt: 0,
         pendingTarget: null,
         redraw: null,
         quotes: {},
@@ -1930,6 +2000,12 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
       }
       const utterance = arbitrateGuideLines(candidates, wording());
       if (!utterance && !extra.receipt) return;
+      // News the guide gave already, with nothing said since, is not given again: the same line twice in a
+      // row tells the reader nothing new.
+      if (extra.unprompted && utterance && !extra.receipt) {
+        const last = get().session.messages.at(-1);
+        if (last?.role === "guide" && !last.receipt && sameLine(last.keys ?? [], utterance.keys, last.text, utterance.meaning)) return last.id;
+      }
       const well = extra.well ?? (utterance ? wellForKeys(utterance.keys) : undefined);
       const project = live();
       const locale = project ? chatLocaleOf(project) : "en-US";
@@ -2036,7 +2112,7 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
     setFocus: (focus) => set({ focus }),
 
     setStoryFocus: (storyFocus) => {
-      if (get().storyFocus !== storyFocus) set({ storyFocus });
+      if (get().storyFocus !== storyFocus) set({ storyFocus, storyFocusAt: Date.now() });
     },
 
     focusComposer: async () => {
@@ -2058,11 +2134,15 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
 
     clearRedraw: () => set({ redraw: null }),
 
-    ensureQuote: async (key, purpose, units) => {
+    ensureQuote: async (key, purpose, units, preset) => {
       const existing = get().quotes[key];
       if (existing && existing.status !== "error") {
         if (existing.status === "loading") return;
         if (existing.quote.expiresAt > Date.now() + 60_000) return;
+      }
+      if (preset && preset.expiresAt > Date.now() + 60_000) {
+        set((state) => ({ quotes: { ...state.quotes, [key]: { key, status: "ready", quote: preset } } }));
+        return;
       }
       const project = live();
       if (!project || units.length === 0) {
@@ -3066,10 +3146,12 @@ export const useChatStudio = create<ChatStudioState>((set, get) => {
     if (legacy) {
       const { audience, artStyles, storyCraft } = useAppConfigStore.getState();
       const context = guidePatchContext({ audience, artStyles, storyCraft });
-      await patchBook((b) => {
-        const restored = target.restore ? applyRestore(b, target.restore) : b;
-        return target.before ? applyGuidePatch(restored, target.before, context).project : restored;
-      });
+      await quietWrites(() =>
+        patchBook((b) => {
+          const restored = target.restore ? applyRestore(b, target.restore) : b;
+          return target.before ? applyGuidePatch(restored, target.before, context).project : restored;
+        }),
+      );
       // Everything that was about the rewound turn goes with it: the card that
       // was on screen, the picture it was aimed at, a clarification or redraw
       // waiting on an answer. The cards are then drawn again from the book.
@@ -3452,3 +3534,8 @@ export function messageText(message: GuideMessage, locale: string): string {
 }
 
 export type { GuideLineKey, GuideCopyVars };
+
+/** Whether a new guide line repeats the last one: the same line keys and the same words. */
+function sameLine(lastKeys: readonly string[], keys: readonly string[], lastText: string, text: string): boolean {
+  return keys.length > 0 && keys.every((key) => lastKeys.includes(key)) && lastText === text;
+}

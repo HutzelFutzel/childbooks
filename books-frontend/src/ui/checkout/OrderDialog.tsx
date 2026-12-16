@@ -48,7 +48,7 @@ import { insertSpreadProject } from "../../core/book/pageEdits";
 import { PAGE_TEMPLATES, type PageTemplate } from "../../core/book/pageTemplates";
 import { renderFingerprint } from "../../core/print/fingerprint";
 import { interiorLeafPlan, physicalPageCount } from "../../core/print/pagePlan";
-import { preflightInterior } from "../../core/print/preflight";
+import { preflightInterior, preflightLanguages } from "../../core/print/preflight";
 import type { AssembleRequest } from "../../platform/renders";
 import { getCursor } from "../../core/versioning";
 import { illustrationUnits } from "../../state/bookUnits";
@@ -371,7 +371,7 @@ export function OrderCheckout({
           return unit ? unitIsDone(project, unit) : false;
         },
         labelFor: (pageId) => pages.find((p) => p.id === pageId)?.label ?? t("aPage"),
-      }),
+      }).concat(preflightLanguages(project, (pageId) => pages.find((p) => p.id === pageId)?.label ?? t("aPage"))),
     [doc, design, project, pages, t],
   );
 

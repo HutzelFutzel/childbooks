@@ -11,11 +11,15 @@ import type { PageSceneRequest, PageSceneResult } from "../core/book/pageScene";
 import { backendFetch } from "./backend";
 import { useAuthStore } from "../state/authStore";
 import { useSparksUiStore } from "../state/sparksUiStore";
-import type { Anchor, GuideEntry, Project, ScreenplayDoc, StoryBrief } from "../core/types";
+import type { Anchor, GuideEntry, Project, ScreenplayDoc, StoryBrief, StoryPremise } from "../core/types";
 import { slimProjectForRender } from "../core/book/slimProject";
+import type { BookLanguageId } from "../core/config/bookLanguages";
+import type { BookTranslation } from "../core/pipeline/lineTranslate";
+import type { LineTextWrite } from "../core/book/languageEdits";
 import { bindProjectLikenessPhotos } from "./likeness";
 import type { AnchorRender, AnchorRunOptions } from "../core/pipeline/anchorRun";
 import type { PolishReason } from "../core/pipeline/storyDraft";
+import { STORY_STEP_IDS, type PolishSummary, type StoryStepId } from "../core/pipeline/storySteps";
 import type { ExtractArtStyleResult } from "../core/pipeline/styleExtract";
 import type { ExtractArtLookResult } from "../core/pipeline/lookExtract";
 import type { IllustrationRender, IllustrationRunOptions } from "../core/pipeline/illustrationRun";
@@ -202,15 +206,37 @@ export interface StoryFitResult {
 }
 
 /** Ask the backend to write the story described by the brief. */
-const POLISH_REASONS: readonly PolishReason[] = ["names", "longer", "shorter", "sentences"];
+const POLISH_REASONS: readonly PolishReason[] = ["names", "rules", "longer", "shorter", "sentences", "review", "lineEdit", "critique", "revision", "verse"];
 function isPolishReason(value: unknown): value is PolishReason {
   return POLISH_REASONS.includes(value as PolishReason);
 }
 
 /** What a draft that is being written has shown so far. */
 export type StoryDraftStreamEvent =
+  | { type: "idea"; title: string; hook: string }
   | { type: "writing"; title: string; story: string }
-  | { type: "polishing"; reason: PolishReason };
+  | { type: "polishing"; reason: PolishReason }
+  | { type: "step"; step: StoryStepId; state: "start" | "end"; ok: boolean }
+  | { type: "summary"; summary: PolishSummary }
+  | { type: "thinking"; headline: string };
+
+function isStoryStep(value: unknown): value is StoryStepId {
+  return (STORY_STEP_IDS as readonly unknown[]).includes(value);
+}
+
+/** A summary from the stream, every count a whole number of at least 0. */
+function readPolishSummary(raw: unknown): PolishSummary | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  const count = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? Math.max(0, Math.round(v)) : 0);
+  return {
+    editorFixes: count(r.editorFixes),
+    reviewFixes: count(r.reviewFixes),
+    verseFixes: count(r.verseFixes),
+    lineEdits: count(r.lineEdits),
+    revised: r.revised === true,
+  };
+}
 
 /**
  * Write the story, following it as it is written: `onProgress` gets the title
@@ -218,16 +244,79 @@ export type StoryDraftStreamEvent =
  * starts). Resolves with the finished draft, as {@link postAi} would. A backend
  * that answers in one piece is read as one piece; nothing is followed then.
  */
+/** Three story ideas for the brief as it stands. Free, rate-limited. */
+export async function storyPremisesRemote(
+  project: Project,
+  brief: StoryBrief,
+  options: { signal?: AbortSignal } = {},
+): Promise<StoryPremise[]> {
+  const res = await backendFetch("/ai/story-premises", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ project: slimProjectForRender(project, {}), brief }),
+    signal: options.signal,
+  });
+  let parsed: unknown = null;
+  try {
+    parsed = await res.json();
+  } catch {
+    parsed = null;
+  }
+  if (!res.ok) throw aiError(res.status, parsed as ErrorBody | null);
+  const premises = (parsed as { premises?: StoryPremise[] } | null)?.premises;
+  return Array.isArray(premises) ? premises : [];
+}
+
+/**
+ * The idea the draft would be built on, pitched now: four premises as the
+ * draft would pitch them, and the one it would pick. Asked in the background
+ * while the parent reviews the brief. Null when ideas are off or none came back.
+ */
+export async function storyPremisePickRemote(
+  project: Project,
+  brief: StoryBrief,
+  options: { signal?: AbortSignal } = {},
+): Promise<StoryPremise | null> {
+  const res = await backendFetch("/ai/story-premises", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ project: slimProjectForRender(project, {}), brief, pick: true }),
+    signal: options.signal,
+  });
+  if (!res.ok) return null;
+  let parsed: { picked?: StoryPremise } | null = null;
+  try {
+    parsed = (await res.json()) as { picked?: StoryPremise };
+  } catch {
+    return null;
+  }
+  const picked = parsed?.picked;
+  return picked && typeof picked.title === "string" && typeof picked.hook === "string" ? picked : null;
+}
+
 export async function storyDraftRemote(
   project: Project,
   brief: StoryBrief,
-  options: { signal?: AbortSignal; onProgress?: (event: StoryDraftStreamEvent) => void } = {},
+  options: {
+    signal?: AbortSignal;
+    onProgress?: (event: StoryDraftStreamEvent) => void;
+    /** An idea picked in the background during the chat: the writer starts on it at once. */
+    prefetchedPremise?: StoryPremise;
+    /** The reader's interface language: the writer's thinking line arrives in it. */
+    thoughtLocale?: string;
+  } = {},
 ): Promise<StoryDraftResult> {
-  const { signal, onProgress } = options;
+  const { signal, onProgress, prefetchedPremise, thoughtLocale } = options;
   const res = await backendFetch("/ai/story-draft", {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/x-ndjson, application/json" },
-    body: JSON.stringify({ project: slimProjectForRender(project, {}), brief, stream: Boolean(onProgress) }),
+    body: JSON.stringify({
+      project: slimProjectForRender(project, {}),
+      brief,
+      stream: Boolean(onProgress),
+      ...(prefetchedPremise ? { prefetchedPremise } : {}),
+      ...(thoughtLocale ? { thoughtLocale } : {}),
+    }),
     signal,
   });
   if (!res.ok) {
@@ -263,7 +352,10 @@ export async function storyDraftRemote(
     } catch {
       return;
     }
-    if (event.type === "writing") {
+    if (event.type === "idea") {
+      const hook = typeof (event as { hook?: unknown }).hook === "string" ? (event as { hook: string }).hook : "";
+      if (hook) onProgress?.({ type: "idea", title: event.title ?? "", hook });
+    } else if (event.type === "writing") {
       title = event.title ?? "";
       story = event.story ?? "";
       onProgress?.({ type: "writing", title, story });
@@ -274,6 +366,17 @@ export async function storyDraftRemote(
       // The second pass arrives as a new text from its first word.
       story = "";
       onProgress?.({ type: "polishing", reason: isPolishReason(event.reason) ? event.reason : "longer" });
+    } else if (event.type === "step") {
+      const raw = event as { step?: unknown; state?: unknown; ok?: unknown };
+      if (isStoryStep(raw.step) && (raw.state === "start" || raw.state === "end")) {
+        onProgress?.({ type: "step", step: raw.step, state: raw.state, ok: raw.ok !== false });
+      }
+    } else if (event.type === "summary") {
+      const summary = readPolishSummary((event as { summary?: unknown }).summary);
+      if (summary) onProgress?.({ type: "summary", summary });
+    } else if (event.type === "thinking") {
+      const headline = (event as { headline?: unknown }).headline;
+      if (typeof headline === "string" && headline.trim()) onProgress?.({ type: "thinking", headline: headline.trim().slice(0, 120) });
     } else if (event.type === "done" && event.draft) {
       result = event.draft;
     } else if (event.type === "error") {
@@ -324,6 +427,70 @@ export function storyTranslateRemote(
     { project: slimProjectForRender(project, {}), sourceLocale, targetLocale },
     signal,
   );
+}
+
+/**
+ * Write a book's other languages from its lead, line by line (all of them, or
+ * `targets`; every page, or `pageIds`). Apply the result with
+ * `withBookTranslation` (core/book/languageEdits.ts).
+ */
+export function bookTranslateRemote(
+  project: Project,
+  options: { targets?: BookLanguageId[]; pageIds?: string[]; force?: boolean; source?: BookLanguageId; lineIds?: string[] } = {},
+  signal?: AbortSignal,
+): Promise<BookTranslation> {
+  return postAi<BookTranslation>(
+    "/ai/book-translate",
+    { project: slimProjectForRender(project, { keepScreenplay: true }), ...options },
+    signal,
+  );
+}
+
+/** Does an edit in one language change what happens? Null when the step is off or failed. */
+export async function bookScopeRemote(
+  project: Project,
+  lang: BookLanguageId,
+  before: string,
+  after: string,
+  signal?: AbortSignal,
+): Promise<boolean | null> {
+  const body = await postAi<{ changesWhatHappens: boolean | null }>(
+    "/ai/book-scope",
+    { project: slimProjectForRender(project, {}), lang, before, after },
+    signal,
+  );
+  return typeof body.changesWhatHappens === "boolean" ? body.changesWhatHappens : null;
+}
+
+/** A request that names one language: the changed lines, to write with `withLineTexts`. */
+export async function bookReviseLanguageRemote(
+  project: Project,
+  lang: BookLanguageId,
+  instruction: string,
+  signal?: AbortSignal,
+): Promise<LineTextWrite[]> {
+  const body = await postAi<{ writes: LineTextWrite[] }>(
+    "/ai/book-revise-language",
+    { project: slimProjectForRender(project, { keepScreenplay: true }), lang, instruction },
+    signal,
+  );
+  return body.writes ?? [];
+}
+
+/** "What it says": lines of one book language in the parent's studio language, by line id. */
+export async function bookBackTranslateRemote(
+  project: Project,
+  lang: BookLanguageId,
+  readerLocale: string,
+  lineIds?: string[],
+  signal?: AbortSignal,
+): Promise<Record<string, string>> {
+  const body = await postAi<{ lines: Record<string, string> }>(
+    "/ai/book-back-translate",
+    { project: slimProjectForRender(project, { keepScreenplay: true }), lang, readerLocale, ...(lineIds ? { lineIds } : {}) },
+    signal,
+  );
+  return body.lines ?? {};
 }
 
 /** Advisory: does the author's own story suit the age band they picked? */
@@ -594,6 +761,14 @@ export function requestGenerationQuoteRemote(args: {
   units: GenerationQuoteUnit[];
 }): Promise<GenerationQuote> {
   return postAi<GenerationQuote>("/ai/generation-quote", args);
+}
+
+/**
+ * Freeze a book quote so its covers can be drawn now and its pages later at the
+ * same price. Returns when the freeze ends; asking again returns the same end.
+ */
+export function freezeGenerationQuoteRemote(quoteId: string): Promise<{ frozenUntil: number }> {
+  return postAi<{ frozenUntil: number }>("/ai/generation-quote/freeze", { quoteId });
 }
 
 /** The next thing the guide says, after a turn is saved. The caller checks the asks. */

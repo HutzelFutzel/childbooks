@@ -8,6 +8,7 @@
  * one tap away as an overlay. The Preview | Edit switch is the way out, as it
  * is the way in, and it sits on the same book bar in both.
  */
+import { LanguageWritingPill } from "./languages/LanguageWriting";
 import { useEffect } from "react";
 import dynamic from "next/dynamic";
 import { AnimatePresence, motion } from "framer-motion";
@@ -133,6 +134,7 @@ export function PageFocus({
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
+          <LanguageWritingPill project={project} className="max-sm:hidden" />
           <BusyPill project={project} className="max-sm:hidden" />
           <ModeSwitch mode="edit" onChange={(next) => next === "preview" && onLeave()} />
         </div>

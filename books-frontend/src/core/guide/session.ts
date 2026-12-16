@@ -196,6 +196,19 @@ function messageId(): string {
  * something else after a rename. Same for the applied-slot receipts, which are
  * cosmetic and must never be a reason a transcript fails to load.
  */
+/** The same plain guide line again right after itself: no question, receipt or picture of its own. */
+function repeatsGuideLine(last: GuideMessage, message: GuideMessage): boolean {
+  return (
+    last.role === "guide" &&
+    message.role === "guide" &&
+    last.text === message.text &&
+    !message.receipt &&
+    !last.receipt &&
+    !message.well &&
+    (message.keys ?? []).join("|") === (last.keys ?? []).join("|")
+  );
+}
+
 export function normalizeGuideSession(input: unknown): GuideSession {
   if (!input || typeof input !== "object" || Array.isArray(input)) return createGuideSession();
   const raw = input as { messages?: unknown; skipped?: unknown };
@@ -204,7 +217,11 @@ export function normalizeGuideSession(input: unknown): GuideSession {
   if (Array.isArray(raw.messages)) {
     for (const entry of raw.messages) {
       const message = normalizeMessage(entry);
-      if (message) messages.push(message);
+      if (!message) continue;
+      // A guide line stored many times in a row (a runaway from an older build) is shown once.
+      const last = messages.at(-1);
+      if (last && repeatsGuideLine(last, message)) continue;
+      messages.push(message);
     }
   }
 

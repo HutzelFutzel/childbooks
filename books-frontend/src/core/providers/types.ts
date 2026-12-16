@@ -75,6 +75,13 @@ export interface StructuredRequest<T> {
    * so callers must not depend on being called at all.
    */
   onText?: (soFar: string) => void;
+  /**
+   * Follow the model's thinking while it streams (with `onText` only): called
+   * with the thought summaries so far. Only providers and models that
+   * summarize their thinking call it (Gemini's thinking models); callers must
+   * not depend on being called at all.
+   */
+  onThought?: (soFar: string) => void;
 }
 
 /** A reference image fed to image generation for consistency (e.g. anchors). */

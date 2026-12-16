@@ -67,7 +67,7 @@ export function useGuideList(): (names: readonly string[]) => string {
 }
 
 export function useGuideT(
-  namespace: "chrome" | "views" | "plate" | "sheet" | "conflict" | "storyTools" | "storyEditor" | "agent" | "ideas" | "examples" | "brief" | "looks" | "history",
+  namespace: "chrome" | "views" | "plate" | "sheet" | "conflict" | "storyTools" | "storyEditor" | "agent" | "ideas" | "examples" | "brief" | "looks" | "history" | "languages",
 ) {
   return useTranslations(`guide.${namespace}`);
 }

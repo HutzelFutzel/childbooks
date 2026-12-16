@@ -7,6 +7,7 @@ import { Toggle } from "../../components/Toggle";
 import { useAppConfigStore } from "../../../state/appConfigStore";
 import { useAdminTab } from "../adminTabStore";
 import {
+  PRICE_FREEZE_HOURS,
   priceForAction,
   sparksForCostUsd,
   totalGrantSparks,
@@ -26,6 +27,7 @@ import { Grid, NumberField, Section, TabIntro, fmtMoney } from "./products/parts
 import { useReadOnly } from "../../components/ReadOnlyContext";
 import { AdminSaveBar } from "../AdminPageHeader";
 import { PriceEstimationSection } from "./sparks/PriceEstimationSection";
+import { FairPriceSection } from "./sparks/FairPriceSection";
 
 const MODES: { value: ActionPricingMode; label: string }[] = [
   { value: "free", label: "Free" },
@@ -145,10 +147,24 @@ export function SparksTab() {
           account adds the signup bonus, and verifying the email unlocks the rest. Each rung is
           one-time per user; guest grants are additionally rate-limited per IP.
         </p>
+        <Grid cols={3}>
+          <NumberField
+            label="Price freeze"
+            value={draft.priceFreezeHours}
+            step="1"
+            suffix="h"
+            onChange={(n) => set({ priceFreezeHours: n })}
+          />
+        </Grid>
+        <p className="text-2xs text-ink-400">
+          When Sparks don&apos;t cover a whole book but do cover its cover, the reader can start with
+          the cover. The pages&apos; price is then frozen this many hours ({PRICE_FREEZE_HOURS.min}–{PRICE_FREEZE_HOURS.max}):
+          drawn within it, they never cost more than shown. Readers see the end time, not a countdown.
+        </p>
         <EconomyImpact draft={draft} baseCurrency={baseCurrency} />
       </Section>
 
-      <Section title="Action pricing" hint="Text steps are free by default; image actions are priced from measured costs (see Price estimation). The fallback is used only before any cost is known.">
+      <Section title="Action pricing" hint="Text steps are free by default; image actions are priced from measured costs (see Price estimation). The fallback is used only before any cost is known. For a text action, Analysis → Costs → Story pipeline shows what one run really costs and suggests a price.">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
@@ -198,6 +214,8 @@ export function SparksTab() {
       </Section>
 
       <PriceEstimationSection draft={draft} onChange={set} baseCurrency={baseCurrency} />
+
+      <FairPriceSection draft={draft} onChange={set} baseCurrency={baseCurrency} />
 
       <Section
         title="Print-resolution surcharge"

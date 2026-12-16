@@ -35,6 +35,8 @@ export interface ActivityInput {
   /** When the page plan being waited for was asked for. */
   planSince?: number;
   storyRunning?: boolean;
+  /** The story being written rhymes: its wait is timed apart from prose. */
+  storyVerse?: boolean;
   /** A change to the story is being prepared on the server. */
   revisionRunning?: boolean;
   estimating?: boolean;
@@ -68,7 +70,7 @@ export function guideActivity(input: ActivityInput): GuideActivity | null {
     const portraits = input.portraits ?? { done: 0, total: 0 };
     return { id: "drawingPeople", done: portraits.done, total: portraits.total };
   }
-  if (input.storyRunning) return { id: "writingStory", waits: ["storyDraft"] };
+  if (input.storyRunning) return { id: "writingStory", waits: [input.storyVerse ? "storyDraftVerse" : "storyDraft"] };
   if (input.sending) return { id: "understanding" };
   if (input.revisionRunning) return { id: "revisingStory", waits: ["storyEdit"] };
   // Names and ages are read first, then the whole story: the reader waits for both.
@@ -80,6 +82,33 @@ export function guideActivity(input: ActivityInput): GuideActivity | null {
   if (input.estimating) return { id: "estimating" };
   if (input.waiting) return { id: input.waiting === "reading" ? "readingStory" : "planningPages" };
   return null;
+}
+
+/**
+ * Whether this work shows in the thread as the guide's working card, where the
+ * answer will appear. Everything else keeps the compact row above the field.
+ *
+ * Drawing always runs in the background. Planning the pages is the reader's wait
+ * only once nothing else is open for them (`waitingOn` is "planning", from
+ * `Journey.waiting`): while a question, a choice or anything else is there to do,
+ * a card in the thread would only say "stop and wait" when they need not.
+ */
+export function activityInThread(
+  activity: GuideActivity | null,
+  waitingOn: "reading" | "planning" | null,
+): boolean {
+  if (!activity) return false;
+  switch (activity.id) {
+    case "understanding":
+    case "drawingPages":
+    case "drawingPeople":
+    case "preparingBook":
+      return false;
+    case "planningPages":
+      return waitingOn === "planning";
+    default:
+      return true;
+  }
 }
 
 /**
@@ -102,7 +131,7 @@ export const ENTER_NEVER_ACCEPTS: ReadonlySet<string> = new Set([
   "portraits",
   "formatChoice",
   "layoutChoice",
-  "hardcoverChoice",
+  "pagesChoice",
   "drawBook",
   "bookUpdate",
   "bookFinish",

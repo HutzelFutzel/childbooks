@@ -16,7 +16,7 @@ import { ALL_PROVIDERS, providerHasDecisions } from "../providers";
 import type { Modality, ProviderId } from "./options";
 import type { ModelSelection } from "../types";
 import { FALLBACK_MODELS } from "../models/catalog";
-import { decisionActionInfo, type DecisionActionId, type ImageActionId, type TextActionId } from "../ai/actions";
+import { decisionActionInfo, OPTIONAL_TEXT_ACTIONS, type DecisionActionId, type ImageActionId, type TextActionId } from "../ai/actions";
 import { costKey, type ModelCostTable } from "./modelCosts";
 import { REASONING_EFFORTS, type ReasoningEffort } from "./textModelCapabilities";
 import {
@@ -136,6 +136,21 @@ export interface ModelSlots {
 export interface TextSlotRef {
   provider: ProviderId;
   speed: TextSpeed;
+  /**
+   * An exact model id on `provider` that this step uses instead of the slot's.
+   * Lets each step of a multi-step pipeline (the story's premise, draft, line
+   * edit…) run on its own model without a speed slot per model. The slot stays
+   * the fallback: when `provider` is unavailable and the step is not strict,
+   * the other provider's model at `speed` answers, as for any binding.
+   */
+  model?: string;
+}
+
+/** The concrete model a text binding names on its own provider ("" when its slot is empty). */
+export function textBindingModel(cfg: Pick<ModelConfig, "slots">, ref: TextSlotRef): string {
+  const exact = ref.model?.trim();
+  if (exact) return exact;
+  return cfg.slots.text[ref.provider]?.[ref.speed] ?? "";
 }
 export interface ImageSlotRef {
   provider: ProviderId;
@@ -212,7 +227,15 @@ export const TEXT_PARAM_LIMITS = {
 /** Shipped parameters: quick for the chat, medium for a story edit. */
 export const DEFAULT_TEXT_PARAMS: Partial<Record<TextActionId, TextCallParams>> = {
   storyDraft: { reasoning: "high" },
+  storyDraftVerse: { reasoning: "high" },
+  // One short line, faithful and fast; a late line is not shown.
+  storyThought: { reasoning: "none", temperature: 0, maxOutputTokens: 80, timeoutMs: 5_000 },
   storyEdit: { reasoning: "medium" },
+  storyReview: { reasoning: "low" },
+  storyLineEdit: { reasoning: "medium" },
+  storyPremise: { reasoning: "low" },
+  storyCritique: { reasoning: "medium" },
+  storyVerse: { reasoning: "medium" },
   screenplay: { reasoning: "medium" },
   storyAnalysis: { reasoning: "medium" },
   storyCheck: { reasoning: "medium" },
@@ -223,6 +246,10 @@ export const DEFAULT_TEXT_PARAMS: Partial<Record<TextActionId, TextCallParams>> 
   logAnalysis: { reasoning: "medium" },
   // Faithful, deterministic and short: no reasoning, temperature 0, a hard ceiling.
   marketingTranslate: { reasoning: "none", temperature: 0, maxOutputTokens: 600, timeoutMs: 30_000 },
+  bookTranslate: { reasoning: "medium" },
+  bookStyle: { reasoning: "none", temperature: 0, maxOutputTokens: 120, timeoutMs: 15_000 },
+  bookBackTranslate: { reasoning: "none", temperature: 0 },
+  bookScope: { reasoning: "none", temperature: 0, maxOutputTokens: 64, timeoutMs: 8_000 },
   guideInterpret: { reasoning: "low" },
   editIntent: { reasoning: "low" },
   localize: { reasoning: "low" },
@@ -251,6 +278,11 @@ export interface ModelConfig {
   textParams?: Partial<Record<TextActionId, TextCallParams>>;
   /** Per-action fallback policy; absent means `crossProvider`. */
   textFallback?: Partial<Record<TextActionId, TextFallback>>;
+  /**
+   * Optional steps switched off (`OPTIONAL_TEXT_ACTIONS`). Absent or true: on.
+   * An off step is not called, priced or probed.
+   */
+  textEnabled?: Partial<Record<TextActionId, boolean>>;
   /** Each image action binds one slot per internal model tier. */
   imageBindings: Record<ImageActionId, ImageTierBindings>;
   /** Legacy/admin display labels for internal tiers. */
@@ -344,6 +376,11 @@ function normalizeTextFallbackMap(input: unknown): Partial<Record<TextActionId, 
     if (raw === "strict" || raw === "crossProvider") out[action as TextActionId] = raw;
   }
   return out;
+}
+
+/** Whether a text step runs: every step does, except an optional one an admin switched off. */
+export function textActionEnabled(cfg: Pick<ModelConfig, "textEnabled">, action: TextActionId): boolean {
+  return !OPTIONAL_TEXT_ACTIONS.includes(action) || cfg.textEnabled?.[action] !== false;
 }
 
 export function textFallbackFor(cfg: ModelConfig, action: TextActionId): TextFallback {
@@ -441,8 +478,15 @@ export function createDefaultModelConfig(): ModelConfig {
     decisionParams: { ...DEFAULT_DECISION_PARAMS },
     textBindings: {
       storyDraft: { provider: "google", speed: "slow" },
+      storyDraftVerse: { provider: "google", speed: "slow" },
+      storyThought: { provider: "google", speed: "ultrafast" },
       storyEdit: { provider: "google", speed: "slow" },
       storyCheck: { provider: "google", speed: "fast" },
+      storyReview: { provider: "google", speed: "fast" },
+      storyLineEdit: { provider: "google", speed: "slow" },
+      storyPremise: { provider: "google", speed: "fast" },
+      storyCritique: { provider: "google", speed: "slow" },
+      storyVerse: { provider: "google", speed: "slow" },
       storyAnalysis: { provider: "google", speed: "fast" },
       anchorDescription: { provider: "google", speed: "fast" },
       screenplay: { provider: "google", speed: "slow" },
@@ -469,6 +513,14 @@ export function createDefaultModelConfig(): ModelConfig {
       logAnalysis: { provider: "google", speed: "slow" },
       // A few sentences, translated once and cached: the fast slot is plenty.
       marketingTranslate: { provider: "google", speed: "fast" },
+      // A book's other languages: writing quality, so the quality slot.
+      bookTranslate: { provider: "google", speed: "slow" },
+      // Two facts about the parent's own story: the lite slot.
+      bookStyle: { provider: "google", speed: "ultrafast" },
+      // Plain, faithful lines on request: the fast slot.
+      bookBackTranslate: { provider: "google", speed: "fast" },
+      // One yes or no about an edit, while the parent works: the lite slot.
+      bookScope: { provider: "google", speed: "ultrafast" },
     },
     imageBindings: {
       anchorImage: defaultImageTiers(),
@@ -510,6 +562,9 @@ export function resolveTextModel(
   const ordered: ProviderId[] = strict
     ? [ref.provider]
     : [ref.provider, ...ALL_PROVIDERS.filter((p) => p !== ref.provider)];
+  // An exact model on the bound provider comes first.
+  const exact = ref.model?.trim();
+  if (exact && ok(ref.provider)) return { provider: ref.provider, id: exact, params };
   // First pass: honor the bound speed across providers.
   for (const p of ordered) {
     if (ok(p) && slotFilled(cfg.slots.text[p]?.[ref.speed])) {
@@ -631,8 +686,9 @@ export function activeModels(cfg: ModelConfig): ConfiguredModelRef[] {
     seen.add(key);
     out.push({ provider, modelId: id, modality });
   };
-  for (const binding of Object.values(cfg.textBindings)) {
-    add(binding.provider, cfg.slots.text[binding.provider][binding.speed], "text");
+  for (const [action, binding] of Object.entries(cfg.textBindings) as [TextActionId, TextSlotRef][]) {
+    if (!textActionEnabled(cfg, action)) continue;
+    add(binding.provider, textBindingModel(cfg, binding), "text");
   }
   for (const tiers of Object.values(cfg.imageBindings)) {
     const binding = tiers[CUSTOMER_IMAGE_TIER];
@@ -677,6 +733,26 @@ function coerceImageTierBindings(raw: unknown, fallback: ImageTierBindings): Ima
 }
 
 /** Merge a stored (possibly partial / older) config onto current defaults. */
+/** Only optional steps can be switched off, and only "off" needs storing. */
+function normalizeTextEnabled(input: unknown): Pick<ModelConfig, "textEnabled"> {
+  if (!input || typeof input !== "object") return {};
+  const out: Partial<Record<TextActionId, boolean>> = {};
+  for (const [action, on] of Object.entries(input as Record<string, unknown>)) {
+    if (on === false && OPTIONAL_TEXT_ACTIONS.includes(action as TextActionId)) out[action as TextActionId] = false;
+  }
+  return Object.keys(out).length > 0 ? { textEnabled: out } : {};
+}
+
+/** Drop a blank exact model, so a cleared choice is stored as no override at all. */
+function normalizeTextBindings(bindings: Record<TextActionId, TextSlotRef>): Record<TextActionId, TextSlotRef> {
+  const out = {} as Record<TextActionId, TextSlotRef>;
+  for (const [action, ref] of Object.entries(bindings) as [TextActionId, TextSlotRef][]) {
+    const model = typeof ref.model === "string" ? ref.model.trim() : "";
+    out[action] = model ? { provider: ref.provider, speed: ref.speed, model } : { provider: ref.provider, speed: ref.speed };
+  }
+  return out;
+}
+
 export function normalizeModelConfig(input: unknown): ModelConfig {
   const def = createDefaultModelConfig();
   const stored = (input ?? {}) as Partial<ModelConfig> & {
@@ -708,7 +784,14 @@ export function normalizeModelConfig(input: unknown): ModelConfig {
   return {
     version: 1,
     slots: { text, image, decision },
-    textBindings: { ...def.textBindings, ...stored.textBindings },
+    textBindings: normalizeTextBindings({
+      ...def.textBindings,
+      // The rhyming writer follows the story writer until it is set on its own.
+      ...(stored.textBindings?.storyDraft && !stored.textBindings?.storyDraftVerse
+        ? { storyDraftVerse: stored.textBindings.storyDraft }
+        : {}),
+      ...stored.textBindings,
+    }),
     decisionBindings,
     decisionParams: normalizeDecisionParamsMap(stored.decisionParams),
     imageBindings,
@@ -744,6 +827,7 @@ export function normalizeModelConfig(input: unknown): ModelConfig {
     capabilities: stored.capabilities ?? {},
     textParams: normalizeTextParamsMap(stored.textParams),
     textFallback: normalizeTextFallbackMap(stored.textFallback),
+    ...normalizeTextEnabled(stored.textEnabled),
   };
 }
 
@@ -769,7 +853,11 @@ const perProviderDecision = z.object({
 const recordOf = <V extends z.ZodTypeAny>(value: V) =>
   z.object({ openai: value, google: value });
 
-const textSlotRefSchema = z.object({ provider: providerEnum, speed: textSpeedEnum });
+const textSlotRefSchema = z.object({
+  provider: providerEnum,
+  speed: textSpeedEnum,
+  model: z.string().trim().max(120).optional(),
+});
 const imageSlotRefSchema = z.object({ provider: providerEnum, speed: imageSpeedEnum });
 const imageTierBindingsSchema = z.object({
   quick: imageSlotRefSchema,
@@ -816,6 +904,7 @@ export const modelConfigSchema = z.object({
     )
     .optional(),
   textFallback: z.record(z.string(), z.enum(["crossProvider", "strict"])).optional(),
+  textEnabled: z.record(z.string(), z.boolean()).optional(),
   decisionBindings: z
     .record(z.string(), z.object({ provider: providerEnum, speed: z.enum(["standard"]), enabled: z.boolean() }))
     .optional(),

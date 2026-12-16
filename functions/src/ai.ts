@@ -49,7 +49,6 @@ import {
 } from "./modelResolve";
 import {
   analyzeStory,
-  finishAnalysis,
   generateAnchorDescription,
   readsFactsWithDraft,
 } from "../../books-frontend/src/core/pipeline/analysis";
@@ -75,15 +74,38 @@ import { coverSpread } from "../../books-frontend/src/core/book/units";
 import { coverLinesOf } from "../../books-frontend/src/core/book/coverLines";
 import { isBookLanguageId } from "../../books-frontend/src/core/config/bookLanguages";
 import { generateStoryDraft, type StoryDraft, type StoryDraftProgress } from "../../books-frontend/src/core/pipeline/storyDraft";
+import { asPremise, generateStoryPremises, pickPremise, PREMISE_CARDS, PREMISES_FOR_PICK, wantsPitchedPremise } from "../../books-frontend/src/core/pipeline/storyPremises";
+import { isShortBook, lightPolishParams } from "../../books-frontend/src/core/pipeline/storyPace";
+import { thoughtNeedsTranslation, translateThought } from "../../books-frontend/src/core/pipeline/storyThought";
 import { translateStory } from "../../books-frontend/src/core/pipeline/storyTranslate";
+import {
+  askChangeScope,
+  backTranslateLines,
+  languagesNotWritten,
+  reviseLanguageLines,
+  translateBookLines,
+  translateUnitsOf,
+  translationFailed,
+  type StepRunner,
+  type TranslateModel,
+} from "../../books-frontend/src/core/pipeline/lineTranslate";
+import { bookLanguagesOf, hasBookLanguage, otherLanguagesOf } from "../../books-frontend/src/core/book/bookLanguages";
+import { stepBase } from "../../books-frontend/src/core/billing/usageBilling";
 import { checkStoryFit } from "../../books-frontend/src/core/pipeline/storyFit";
 import {
   briefBlockers,
   isBriefReady,
   normalizeStoryBriefForCraft,
   storyBriefSchema,
+  storyPremiseSchema,
 } from "../../books-frontend/src/core/story/brief";
-import { resolveStoryCraftFor } from "../../books-frontend/src/core/prompts/story";
+import { buildStoryDraftPrompt, resolveStoryCraftFor, wantsVerse } from "../../books-frontend/src/core/prompts/story";
+import { pronouncerFor } from "./pronounce";
+import { commonWordsFor } from "./commonWords";
+import { readWritingRules } from "./writingRules";
+import { readIdeaMemory, rememberStoryIdeas } from "./storyIdeaMemory";
+import { createStoryTimer, type StoryRunMeta } from "../../books-frontend/src/core/analytics/storyPipeline";
+import { withAccountRules } from "../../books-frontend/src/core/story/accountRules";
 import { generateScreenplay } from "../../books-frontend/src/core/pipeline/screenplay";
 import { renderAnchor, type AnchorRunOptions } from "../../books-frontend/src/core/pipeline/anchorRun";
 import {
@@ -123,10 +145,13 @@ import {
   getAudienceConfig,
   getGuideConfig,
   getLayoutsConfig,
+  getTypographyConfig,
   getGenerationTuningConfig,
+  getModelConfig,
   loadModelCapabilities,
   loadPromptContext,
 } from "./appConfig";
+import { textActionEnabled } from "../../books-frontend/src/core/config/modelConfig";
 import {
   estimateProfileForAction,
   generationRenderKindOf,
@@ -145,6 +170,7 @@ import {
   type ScreenplayDoc,
   type ScreenplaySpread,
   type StoryBrief,
+  type StoryPremise,
 } from "../../books-frontend/src/core/types";
 
 const resolveText = resolveTextAction;
@@ -170,6 +196,13 @@ function withTextModel(config: BookConfig, model: ModelSelection): BookConfig {
  * provider being too slow instead of as a cancellation.
  */
 const REQUEST_BUDGET_MS = 280_000;
+
+/**
+ * How long before the request's limit a story draft stops improving itself: a
+ * draft's repair, revision and polish that are still running then are skipped,
+ * and the best draft so far is booked and sent instead of failing at the limit.
+ */
+const STORY_FINISH_MARGIN_MS = 30_000;
 
 function requestDeadline(): AbortSignal {
   return AbortSignal.timeout(REQUEST_BUDGET_MS);
@@ -363,6 +396,14 @@ function syncActionFor(path: string, body: { spreadId?: unknown } | undefined): 
       return "storyDraft";
     case "/story-fit":
       return "storyCheck";
+    case "/book-translate":
+      return "bookTranslate";
+    case "/book-back-translate":
+      return "bookBackTranslate";
+    case "/book-scope":
+      return "bookScope";
+    case "/book-revise-language":
+      return "storyEdit";
     case "/analyze":
       return "storyAnalysis";
     case "/extract-art-style":
@@ -485,6 +526,7 @@ const STORY_STREAM_FLUSH_MS = 60;
  * (`application/x-ndjson`):
  *
  *   {"type":"start"}                          at once, so the reader knows it began
+ *   {"type":"idea","title","hook"}            the premise the story is built on, before its first word
  *   {"type":"writing","title","story"}        the whole text so far (first, and after a restart)
  *   {"type":"more","text"}                    words added to the end of the story
  *   {"type":"polishing","reason"}             the draft missed its rules; one more pass, sent like the first
@@ -532,6 +574,22 @@ async function streamStoryDraft(
     sentStory = story;
   };
   const onProgress = (progress: StoryDraftProgress) => {
+    if (progress.phase === "idea") {
+      line({ type: "idea", title: progress.premise.title, hook: progress.premise.hook });
+      return;
+    }
+    if (progress.phase === "step") {
+      line({ type: "step", step: progress.step, state: progress.state, ...(progress.ok === false ? { ok: false } : {}) });
+      return;
+    }
+    if (progress.phase === "summary") {
+      line({ type: "summary", summary: progress.summary });
+      return;
+    }
+    if (progress.phase === "thinking") {
+      line({ type: "thinking", headline: progress.headline });
+      return;
+    }
     if (progress.phase === "polishing") {
       if (timer) clearTimeout(timer);
       flush();
@@ -567,9 +625,59 @@ async function streamStoryDraft(
   }
 }
 
+type StoryStepAction =
+  | "storyPremise"
+  | "storyCritique"
+  | "storyReview"
+  | "storyLineEdit"
+  | "storyVerse"
+  | "storyThought"
+  | "storyAnalysis"
+  | "bookStyle"
+  | "bookScope";
+
+/**
+ * The model for an optional step around a fresh draft (the review, the line
+ * edit), or null when the step is switched off or no model can run it. A
+ * missing step never blocks the draft.
+ */
+async function optionalStoryStepModel(action: StoryStepAction): Promise<ModelSelection | null> {
+  const cfg = await getModelConfig();
+  if (!textActionEnabled(cfg, action)) return null;
+  try {
+    return await resolveText(action);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A step model for the draft pipeline: its own parameters, and its own step in
+ * the cost breakdown (`step`, the action's own unless another is named).
+ * `light` caps its reasoning, for a board book's polish.
+ */
+function storyStep(action: StoryStepAction, selection: ModelSelection | null, options: { light?: boolean; step?: string } = {}) {
+  if (!selection) return undefined;
+  const params = options.light ? lightPolishParams(selection.params ?? {}) : selection.params;
+  return {
+    provider: selection.provider,
+    model: selection.id,
+    creds: { apiKey: apiKeyFor(selection.provider) },
+    run: <T,>(fn: () => Promise<T>) => withStep(options.step ?? action, () => withTextParams(params, fn)),
+  };
+}
+
 /** Page suggestions a person may ask for in one window. Generous for real use, closed to loops. */
 const PAGE_SCENE_PER_WINDOW = 40;
 const PAGE_SCENE_WINDOW_MS = 10 * 60_000;
+/** Rounds of idea cards a person may ask for in one window: plenty to browse, closed to loops. */
+const PREMISE_CARDS_PER_WINDOW = 20;
+const PREMISE_CARDS_WINDOW_MS = 10 * 60_000;
+/**
+ * The background pick (`pick: true`) has its own allowance: the parent never
+ * asked for it, so it must not use up their "Other ideas" taps.
+ */
+const PREMISE_PICKS_PER_WINDOW = 12;
 
 export function registerAiRoutes(app: Express): void {
   const json = express.json({ limit: "50mb" });
@@ -579,7 +687,14 @@ export function registerAiRoutes(app: Express): void {
 
   app.post("/ai/story-draft", json, async (req: AuthedRequest, res: Response) => {
     try {
-      const { project, brief: rawBrief } = req.body as { project: Project; brief: unknown };
+      const { project, brief: rawBrief, prefetchedPremise, thoughtLocale: rawThoughtLocale } = req.body as {
+        project: Project;
+        brief: unknown;
+        prefetchedPremise?: unknown;
+        thoughtLocale?: unknown;
+      };
+      // The reader's interface language, for the writer's thinking line.
+      const thoughtLocale = typeof rawThoughtLocale === "string" && /^[a-z]{2}$/i.test(rawThoughtLocale) ? rawThoughtLocale.toLowerCase() : "en";
       // Never let a client-supplied brief reach a prompt unchecked: the mode
       // selects the template, and the theme/device ids index the admin catalog.
       const parsed = storyBriefSchema.safeParse(rawBrief);
@@ -598,29 +713,156 @@ export function registerAiRoutes(app: Express): void {
         });
         return;
       }
-      const [model, prompts] = await Promise.all([resolveText("storyDraft"), loadPromptContext()]);
-      const brief = normalizeStoryBriefForCraft(
-        parsedBrief,
-        resolveStoryCraftFor(project.config.ageRangeId, prompts),
+      // A rhyming book has a writer of its own: verse is where the wait is.
+      const verseRequested = wantsVerse(parsedBrief);
+      const [model, prompts, review, lineEdit, premise, critique, accountRules] = await Promise.all([
+        resolveText(verseRequested ? "storyDraftVerse" : "storyDraft"),
+        loadPromptContext(),
+        optionalStoryStepModel("storyReview"),
+        optionalStoryStepModel("storyLineEdit"),
+        optionalStoryStepModel("storyPremise"),
+        optionalStoryStepModel("storyCritique"),
+        readWritingRules(req.uid),
+      ]);
+      // The ideas this family was pitched lately, so an idea the writer picks itself is new to them.
+      const ideaMemory = premise ? await readIdeaMemory(req.uid) : null;
+      // Only a rhyming book needs the verse editor, and only an English one the dictionary.
+      const verse = verseRequested ? await optionalStoryStepModel("storyVerse") : null;
+      // A reader not in English gets the thinking line translated; without the step, they get none.
+      const translateThoughts = thoughtNeedsTranslation(thoughtLocale);
+      const thinker = translateThoughts ? await optionalStoryStepModel("storyThought") : null;
+      const pronounce = verse ? await pronouncerFor(project.config.contentLocale) : null;
+      const commonWords = lineEdit ? await commonWordsFor(project.config.contentLocale) : null;
+      // The parent's rules for every book sit under this book's own, for every step.
+      const normalized = withAccountRules(
+        normalizeStoryBriefForCraft(parsedBrief, resolveStoryCraftFor(project.config.ageRangeId, prompts)),
+        accountRules,
       );
+      // An idea picked in the background while the parent was still in the chat:
+      // the writer starts at once instead of waiting for a pitch. Used only where
+      // a pitch would have run (no idea card picked, no plot of their own).
+      const prefetched = premise && wantsPitchedPremise(normalized) ? storyPremiseSchema.safeParse(prefetchedPremise) : null;
+      const brief: StoryBrief = prefetched?.success ? { ...normalized, premise: prefetched.data } : normalized;
+      // A board book's editor and line edit think less: there are few lines to weigh.
+      const light = isShortBook(buildStoryDraftPrompt(project.config, brief, prompts).craft.structure);
       const startedAt = Date.now();
-      // The story is read as it is written, so the book needs no second call to
-      // find who is in it. Cast drawings still need their own look first.
-      const readFacts = readsFactsWithDraft(project.config) ? { previousAnchors: project.anchors } : undefined;
+      const verseBook = wantsVerse(brief);
+      // Who is in the story is read on the reading's own model, alongside the
+      // polish: no time added for the parent. Cast drawings still need their own look first.
+      const reader = readsFactsWithDraft(project.config) ? storyStep("storyAnalysis", await optionalStoryStepModel("storyAnalysis")) : undefined;
+      const readFacts = reader ? { step: reader, ...(project.anchors ? { previousAnchors: project.anchors } : {}) } : undefined;
       const draft = async (signal: AbortSignal, onProgress?: (progress: StoryDraftProgress) => void) => {
-        const { value, events, stats } = await withUsage(() =>
-          generateStoryDraft({
+        let chosenIdea: StoryPremise | null = null;
+        // The run's timeline and kind, for the admin's story pipeline view (never shown to the parent).
+        const timer = createStoryTimer(startedAt);
+        const meta: Omit<StoryRunMeta, "timeline"> = {
+          verse: verseBook,
+          ageRangeId: project.config.ageRangeId,
+          ...(project.config.contentLocale ? { locale: project.config.contentLocale } : {}),
+          premise: Boolean(prefetched?.success),
+          ...(prefetched?.success ? { premisePrefetched: true } : {}),
+          ...(light ? { lightPolish: true } : {}),
+        };
+        // The thinking line, translated for a reader not in English. Only the newest
+        // line is shown, none once the first words are there, and a late one never.
+        const translations = new Set<Promise<void>>();
+        let thoughtSeq = 0;
+        let wordsShown = false;
+        const showThought = (headline: string) => {
+          if (!onProgress || wordsShown) return;
+          if (!translateThoughts) {
+            onProgress({ phase: "thinking", headline });
+            return;
+          }
+          if (!thinker) return;
+          const seq = ++thoughtSeq;
+          const work = withStep("storyThought", () =>
+            withTextParams(thinker.params, () =>
+              translateThought({
+                line: headline,
+                uiLocale: thoughtLocale,
+                provider: thinker.provider,
+                model: thinker.id,
+                creds: { apiKey: apiKeyFor(thinker.provider) },
+                signal,
+                prompts,
+              }),
+            ),
+          )
+            .then((line) => {
+              if (line && seq === thoughtSeq && !wordsShown) onProgress({ phase: "thinking", headline: line });
+            })
+            .catch(() => undefined);
+          translations.add(work);
+          void work.finally(() => translations.delete(work));
+        };
+        const follow = onProgress
+          ? (progress: StoryDraftProgress) => {
+              if (progress.phase === "thinking") {
+                showThought(progress.headline);
+                return;
+              }
+              if (progress.phase === "writing" && progress.story) {
+                timer.firstWords();
+                wordsShown = true;
+              }
+              onProgress(progress);
+            }
+          : undefined;
+        const { value, events, stats } = await withUsage(async () => {
+          const written = await generateStoryDraft({
             brief,
             config: withTextModel(project.config, model),
             creds: { apiKey: apiKeyFor(model.provider) },
             model: model.id,
             prompts,
             signal,
-            ...(onProgress ? { onProgress } : {}),
+            ...(follow ? { onProgress: follow } : {}),
             ...(readFacts ? { readFacts } : {}),
-          }),
-          model.params,
-        );
+            finishBy: startedAt + REQUEST_BUDGET_MS - STORY_FINISH_MARGIN_MS,
+            onStep: (event) => timer.step(event),
+            onSummary: (summary) => {
+              meta.summary = summary;
+            },
+            ideaMemory,
+            onPremise: (chosen) => {
+              meta.premise = Boolean(chosen);
+              if (chosen) chosenIdea = chosen;
+            },
+            onVoice: (voiceId) => {
+              if (voiceId) meta.voiceId = voiceId;
+            },
+            onMetre: (metreId) => {
+              if (metreId) meta.metre = metreId;
+            },
+            onCritique: (_critique, outcome) => {
+              meta.critique = outcome;
+            },
+            // The writer's own calls get steps of their own in the cost breakdown.
+            writerRun: (kind, fn) => withStep(kind === "repair" ? "storyRepair" : "storyDraft", fn),
+            ...(review ? { review: storyStep("storyReview", review) } : {}),
+            // A draft that missed a hard rule is repaired in place on the review's model, booked as the repair.
+            ...(review ? { fix: storyStep("storyReview", review, { step: "storyRepair" }) } : {}),
+            ...(lineEdit ? { lineEdit: { ...storyStep("storyLineEdit", lineEdit, { light })!, commonWords } } : {}),
+            ...(premise ? { premise: storyStep("storyPremise", premise) } : {}),
+            ...(verse ? { verse: { ...storyStep("storyVerse", verse)!, pronounce } } : {}),
+            ...(critique
+              ? {
+                  critique: {
+                    ...storyStep("storyCritique", critique, { light })!,
+                    // The revision is written by the story's own writer, with its
+                    // parameters, but booked on its own absorbed step, not the parent's.
+                    runRevision: <T,>(fn: () => Promise<T>) => withStep("storyRevision", fn),
+                  },
+                }
+              : {}),
+          });
+          // A translation still on its way is booked with the run it belongs to.
+          await Promise.allSettled([...translations]);
+          // The idea the writer picked is one this family has now had.
+          if (chosenIdea) await rememberStoryIdeas(req.uid, [chosenIdea]);
+          return written;
+        }, model.params);
         await meterAndSettle({
           uid: req.uid!,
           action: "storyDraft",
@@ -632,14 +874,14 @@ export function registerAiRoutes(app: Express): void {
           source: "sync",
           startedAt,
           models: { text: model },
+          story: { ...meta, timeline: timer.timeline() },
+          ...(verseBook ? { waitAction: "storyDraftVerse" } : {}),
         });
         const { facts, ...words } = value;
         if (!facts) return words;
-        // Read against the facts the author gave, exactly as the separate reading is.
-        const read = finishAnalysis(facts, { config: project.config, previousAnchors: project.anchors });
         return {
           ...words,
-          analysis: { summary: read.summary, anchors: read.anchors, embeddings: read.embeddings, model: model.id },
+          analysis: { summary: facts.summary, anchors: facts.anchors, embeddings: facts.embeddings, model: facts.model },
         };
       };
       if ((req.body as { stream?: unknown }).stream === true) {
@@ -674,13 +916,14 @@ export function registerAiRoutes(app: Express): void {
         return;
       }
       const source = sourceLocale && isBookLanguageId(sourceLocale) ? sourceLocale : project.config.contentLocale;
-      const [model, prompts] = await Promise.all([resolveText("storyDraft"), loadPromptContext()]);
+      const [model, prompts, accountRules] = await Promise.all([resolveText("storyDraft"), loadPromptContext(), readWritingRules(req.uid)]);
       const startedAt = Date.now();
       const { value, events, stats } = await withUsage(() =>
         translateStory({
           config: withTextModel(
             {
               ...project.config,
+              storyBrief: withAccountRules(project.config.storyBrief, accountRules),
               contentLocale: target,
             },
             model,
@@ -711,6 +954,249 @@ export function registerAiRoutes(app: Express): void {
         models: { text: model },
       });
       res.json(value);
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  // A book's other languages, line by line from its lead (core/pipeline/lineTranslate.ts).
+  // Each call is booked under its step and language ("bookTranslate@de-DE"), so the
+  // admin's story pipeline view shows what each language and each check costs.
+  app.post("/ai/book-translate", json, async (req: AuthedRequest, res: Response) => {
+    try {
+      const { project, targets, pageIds, force, source, lineIds } = req.body as {
+        project: Project;
+        targets?: unknown;
+        pageIds?: unknown;
+        force?: unknown;
+        source?: unknown;
+        lineIds?: unknown;
+      };
+      if (!project?.config) {
+        res.status(400).json({ error: { message: "There's no book to translate." } });
+        return;
+      }
+      if (otherLanguagesOf(project.config).length === 0) {
+        res.status(400).json({ error: { message: "This book is in one language." } });
+        return;
+      }
+      if (translateUnitsOf(project).length === 0) {
+        res.status(400).json({ error: { message: "There's no story to translate yet." } });
+        return;
+      }
+      const wanted = Array.isArray(targets) ? targets.filter((lang): lang is string => typeof lang === "string" && isBookLanguageId(lang)) : undefined;
+      const pages = Array.isArray(pageIds) ? pageIds.filter((id): id is string => typeof id === "string").slice(0, 200) : undefined;
+      const lines = Array.isArray(lineIds) ? lineIds.filter((id): id is string => typeof id === "string").slice(0, 2000) : undefined;
+      const from = typeof source === "string" && hasBookLanguage(project.config, source) ? source : undefined;
+      const languages = bookLanguagesOf(project.config);
+      const [model, prompts, accountRules, verse, style, pronouncers] = await Promise.all([
+        resolveText("bookTranslate"),
+        loadPromptContext(),
+        readWritingRules(req.uid),
+        optionalStoryStepModel("storyVerse"),
+        optionalStoryStepModel("bookStyle"),
+        Promise.all(languages.map((lang) => pronouncerFor(lang))),
+      ]);
+      const pronounceFor = (lang: string) => pronouncers[languages.indexOf(lang as (typeof languages)[number])] ?? null;
+      const selection = (m: ModelSelection): TranslateModel => ({ provider: m.provider, model: m.id, creds: { apiKey: apiKeyFor(m.provider) } });
+      const paramsOf = (step: string) => {
+        const base = stepBase(step);
+        return base === "bookVerse" ? verse?.params : base === "bookStyle" ? style?.params : model.params;
+      };
+      const run: StepRunner = (step, fn) => withStep(step, () => withTextParams(paramsOf(step), fn));
+      const startedAt = Date.now();
+      const { value, events, stats } = await withUsage(
+        () =>
+          translateBookLines({
+            project: { ...project, config: { ...project.config, storyBrief: withAccountRules(project.config.storyBrief, accountRules) } },
+            ...(wanted ? { targets: wanted as never } : {}),
+            ...(pages ? { pageIds: pages } : {}),
+            ...(lines ? { lineIds: lines } : {}),
+            ...(from ? { source: from } : {}),
+            force: force === true,
+            translator: selection(model),
+            verse: verse ? selection(verse) : null,
+            style: style ? selection(style) : null,
+            pronounceFor,
+            prompts,
+            signal: requestDeadline(),
+            run,
+          }),
+        model.params,
+      );
+      // Every call failed and no language got written: the run failed, and says so
+      // (in its record, with the failed calls, and to the studio, which offers "Write it again").
+      const failed = translationFailed(value);
+      await meterAndSettle({
+        uid: req.uid!,
+        action: "bookTranslate",
+        events,
+        stats,
+        projectId: project.id,
+        project,
+        kind: "fresh",
+        source: "sync",
+        startedAt,
+        models: { text: model },
+        ...(failed
+          ? {
+              outcome: "failed" as const,
+              errorCode: "nothing_written",
+              errorMessage: `Nothing was written in ${languagesNotWritten(value).join(", ")}: ${stats.failures} of ${stats.calls} provider call(s) failed.`,
+            }
+          : {}),
+      });
+      res.json(failed ? { ...value, outcome: "failed" } : value);
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  // An edit in one language of a book in several: does it change what happens, so the others follow?
+  // Answers null when the step is switched off or fails; the studio then carries the edit along.
+  app.post("/ai/book-scope", json, async (req: AuthedRequest, res: Response) => {
+    try {
+      const { project, lang, before, after } = req.body as { project: Project; lang?: unknown; before?: unknown; after?: unknown };
+      if (!project?.config || typeof lang !== "string" || !hasBookLanguage(project.config, lang) || typeof before !== "string" || typeof after !== "string") {
+        res.status(400).json({ error: { message: "That edit can't be read." } });
+        return;
+      }
+      const model = await optionalStoryStepModel("bookScope");
+      if (!model) {
+        res.json({ changesWhatHappens: null });
+        return;
+      }
+      const prompts = await loadPromptContext();
+      const startedAt = Date.now();
+      const { value, events, stats } = await withUsage(
+        () =>
+          askChangeScope({
+            lang,
+            before,
+            after,
+            model: { provider: model.provider, model: model.id, creds: { apiKey: apiKeyFor(model.provider) } },
+            prompts,
+            signal: requestDeadline(),
+            run: (step, fn) => withStep(step, fn),
+          }),
+        model.params,
+      );
+      await meterAndSettle({
+        uid: req.uid!,
+        action: "bookScope",
+        events,
+        stats,
+        projectId: project.id,
+        project,
+        kind: "fresh",
+        source: "sync",
+        startedAt,
+        models: { text: model },
+      });
+      res.json({ changesWhatHappens: value });
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  // A chat request that names one language: only that language's lines change (on the story refinement model).
+  app.post("/ai/book-revise-language", json, async (req: AuthedRequest, res: Response) => {
+    try {
+      const { project, lang, instruction } = req.body as { project: Project; lang?: unknown; instruction?: unknown };
+      if (!project?.config || typeof lang !== "string" || !hasBookLanguage(project.config, lang)) {
+        res.status(400).json({ error: { message: "That language isn't in this book." } });
+        return;
+      }
+      if (typeof instruction !== "string" || !instruction.trim()) {
+        res.status(400).json({ error: { message: "Say what should change." } });
+        return;
+      }
+      const [model, prompts] = await Promise.all([resolveText("storyEdit"), loadPromptContext()]);
+      const startedAt = Date.now();
+      const { value, events, stats } = await withUsage(
+        () =>
+          reviseLanguageLines({
+            project,
+            lang,
+            instruction,
+            model: { provider: model.provider, model: model.id, creds: { apiKey: apiKeyFor(model.provider) } },
+            prompts,
+            signal: requestDeadline(),
+            run: (step, fn) => withStep(step, fn),
+          }),
+        model.params,
+      );
+      await meterAndSettle({
+        uid: req.uid!,
+        action: "storyEdit",
+        events,
+        stats,
+        projectId: project.id,
+        project,
+        kind: "fresh",
+        source: "sync",
+        startedAt,
+        models: { text: model },
+      });
+      res.json({ writes: value });
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  // "What it says": lines of one book language, in the parent's studio language, on request.
+  app.post("/ai/book-back-translate", json, async (req: AuthedRequest, res: Response) => {
+    try {
+      const { project, lang, readerLocale, lineIds } = req.body as {
+        project: Project;
+        lang?: unknown;
+        readerLocale?: unknown;
+        lineIds?: unknown;
+      };
+      if (!project?.config || typeof lang !== "string" || !hasBookLanguage(project.config, lang)) {
+        res.status(400).json({ error: { message: "That language isn't in this book." } });
+        return;
+      }
+      const reader = typeof readerLocale === "string" && /^[a-z]{2,3}(-[A-Za-z]{2,4})?$/u.test(readerLocale) ? readerLocale : "en";
+      const only = Array.isArray(lineIds) ? new Set(lineIds.filter((id): id is string => typeof id === "string")) : null;
+      const lines = translateUnitsOf(project)
+        .flatMap((unit) => unit.lines)
+        .filter((line) => !only || only.has(line.id))
+        .map((line) => ({ id: line.id, text: line.text[lang] ?? "" }))
+        .filter((line) => line.text.trim())
+        .slice(0, 400);
+      if (lines.length === 0) {
+        res.json({ lines: {} });
+        return;
+      }
+      const [model, prompts] = await Promise.all([resolveText("bookBackTranslate"), loadPromptContext()]);
+      const startedAt = Date.now();
+      const { value, events, stats } = await withUsage(
+        () =>
+          backTranslateLines({
+            lines,
+            source: lang,
+            readerLocale: reader,
+            model: { provider: model.provider, model: model.id, creds: { apiKey: apiKeyFor(model.provider) } },
+            prompts,
+            signal: requestDeadline(),
+            run: (step, fn) => withStep(step, fn),
+          }),
+        model.params,
+      );
+      await meterAndSettle({
+        uid: req.uid!,
+        action: "bookBackTranslate",
+        events,
+        stats,
+        projectId: project.id,
+        project,
+        kind: "fresh",
+        source: "sync",
+        startedAt,
+        models: { text: model },
+      });
+      res.json({ lines: value });
     } catch (err) {
       sendError(res, err);
     }
@@ -1039,7 +1525,12 @@ export function registerAiRoutes(app: Express): void {
         edit?: string;
         previous?: ScreenplayDoc;
       };
-      const [model, prompts] = await Promise.all([resolveText("screenplay"), loadPromptContext()]);
+      const [model, prompts, typography, layouts] = await Promise.all([
+        resolveText("screenplay"),
+        loadPromptContext(),
+        getTypographyConfig(),
+        getLayoutsConfig(),
+      ]);
       const startedAt = Date.now();
       const { value, events, stats } = await withUsage(() =>
         generateScreenplay({
@@ -1052,6 +1543,7 @@ export function registerAiRoutes(app: Express): void {
           prompts,
           signal: requestDeadline(),
           findTies: true,
+          pageRoom: { typography, layouts, fontFamily: project.design?.defaultFontFamily },
         }),
         model.params,
       );
@@ -1745,6 +2237,86 @@ export function registerAiRoutes(app: Express): void {
    * The answer is cleaned in code: a style request is taken out and only the book's
    * own people can be named.
    */
+  // Idea cards for the chat: a few premises the parent can pick from before the
+  // story is written. Free (no price rule), rate-limited, and off when the
+  // storyPremise step is switched off in Admin. With `pick`, it pitches as the
+  // draft would and also returns the one it would write: the chat asks for that
+  // in the background while the parent reviews the brief, so the writer can
+  // start at once when they say go.
+  app.post("/ai/story-premises", json, async (req: AuthedRequest, res: Response) => {
+    try {
+      const { project, brief: rawBrief, pick } = req.body as { project?: Project; brief?: unknown; pick?: unknown };
+      const forDraft = pick === true;
+      const parsed = storyBriefSchema.safeParse(rawBrief);
+      if (!project?.config || !parsed.success || parsed.data.mode === "own") {
+        res.status(400).json({ error: { message: "That story brief isn't valid." } });
+        return;
+      }
+      const selection = await optionalStoryStepModel("storyPremise");
+      if (!selection) {
+        res.status(409).json({ error: { message: "Story ideas are switched off." } });
+        return;
+      }
+      const limited = forDraft
+        ? await consumeRateLimit(`story_premise_picks_${req.uid}`, PREMISE_PICKS_PER_WINDOW, PREMISE_CARDS_WINDOW_MS)
+        : await consumeRateLimit(`story_premises_${req.uid}`, PREMISE_CARDS_PER_WINDOW, PREMISE_CARDS_WINDOW_MS);
+      if (limited) {
+        res.status(429).json({ error: { message: "That's a lot of ideas in a short time. Pick one, or just write the story." } });
+        return;
+      }
+      const [prompts, accountRules, memory] = await Promise.all([loadPromptContext(), readWritingRules(req.uid), readIdeaMemory(req.uid)]);
+      const brief = withAccountRules(
+        normalizeStoryBriefForCraft(
+          { ...(parsed.data as StoryBrief), premise: undefined },
+          resolveStoryCraftFor(project.config.ageRangeId, prompts),
+        ),
+        accountRules,
+      );
+      const startedAt = Date.now();
+      // A pick the app no longer wants (the brief moved on, or a card was picked) stops here too.
+      const left = new AbortController();
+      res.once("close", () => {
+        if (!res.writableEnded) left.abort(new DOMException("The app stopped the idea pitch.", "AbortError"));
+      });
+      const { value, events, stats } = await withUsage(
+        () =>
+          generateStoryPremises({
+            brief,
+            config: project.config,
+            count: forDraft ? PREMISES_FOR_PICK : PREMISE_CARDS,
+            provider: selection.provider,
+            model: selection.id,
+            creds: { apiKey: apiKeyFor(selection.provider) },
+            prompts,
+            signal: AbortSignal.any([requestDeadline(), left.signal]),
+            memory,
+          }),
+        selection.params,
+      );
+      await meterAndSettle({
+        uid: req.uid!,
+        action: "storyPremise",
+        events,
+        stats,
+        ...(typeof project.id === "string" && project.id ? { projectId: project.id } : {}),
+        kind: "fresh",
+        source: "sync",
+        startedAt,
+        models: { text: selection },
+      });
+      if (value.length === 0) {
+        res.status(422).json({ error: { message: "No ideas came back this time. Try again, or just write the story." } });
+        return;
+      }
+      const picked = forDraft ? pickPremise(value) : null;
+      // Cards the parent sees are remembered; of a background pick, only the idea that will be written.
+      await rememberStoryIdeas(req.uid, forDraft ? (picked ? [picked] : []) : value);
+      res.json({ premises: value.map(asPremise), ...(picked ? { picked } : {}) });
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
   app.post("/ai/page-scene", json, async (req: AuthedRequest, res: Response) => {
     try {
       const body = (req.body ?? {}) as { projectId?: unknown; request?: unknown };

@@ -15,14 +15,16 @@ import { downloadCsv } from "./csv";
 import { fmtDateTime, fmtNumber, fmtSparks, fmtUsd } from "./format";
 import { RangePicker } from "./RangePicker";
 import { BookCostsCard } from "./BookCostsCard";
+import { StoryPipelineCard } from "./StoryPipelineCard";
 import { useUrlState } from "../useUrlState";
 
-type View = "books" | "runs" | "actions";
+type View = "books" | "runs" | "actions" | "story";
 
 const VIEWS: { id: View; label: string }[] = [
   { id: "books", label: "Cost per book" },
   { id: "runs", label: "User calls" },
   { id: "actions", label: "Per action" },
+  { id: "story", label: "Story pipeline" },
 ];
 
 const ACTION_LABELS: Record<string, string> = Object.fromEntries(
@@ -52,7 +54,15 @@ export function CostsAnalysis() {
   return (
     <div className="space-y-5">
       <Tabs items={VIEWS} value={view} onChange={(id) => setView(id as View)} />
-      {view === "books" ? <BookCostsCard /> : view === "runs" ? <RunLog /> : <CostIntelligenceTab />}
+      {view === "books" ? (
+        <BookCostsCard />
+      ) : view === "runs" ? (
+        <RunLog />
+      ) : view === "story" ? (
+        <StoryPipelineCard />
+      ) : (
+        <CostIntelligenceTab />
+      )}
     </div>
   );
 }

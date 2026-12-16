@@ -246,6 +246,13 @@ export const GUARDRAIL_SECTIONS: GuardrailSectionDef[] = [
     ["story", "evaluation"],
   ),
   sec(
+    "wordCraft",
+    "Word craft",
+    "Where richness comes from at this age: sound, precision and specificity, never harder syntax.",
+    "WORD CRAFT (RICH, NOT HARD)",
+    ["story", "evaluation"],
+  ),
+  sec(
     "repetition",
     "Repetition and predictability",
     "How patterns are established and varied.",
@@ -475,6 +482,13 @@ const d = (level: number, guidance: string): AudienceDimension => ({ level, guid
  * story. That is why `2y` allows up to 750 words and why the bands from four
  * upwards all offer all three reading modes.
  *
+ * The range is the freedom; `targetWords` is what a strong book of that age
+ * usually runs to (board books under 100 words, picture books for two- to
+ * five-year-olds about 250–550, as published picture books run today), and the
+ * longest sentence follows the same norms. The reading mode and the parent's
+ * "shorter" / "longer" move the target inside the range
+ * (`core/story/storyLength.ts`).
+ *
  * The four original ids (`0-2`, `3-5`, `6-8`, `9-12`) and the two month-level
  * bands remain here, hidden. Every book already stamped with one keeps
  * resolving exactly the contract it was written under; they are simply no
@@ -507,6 +521,8 @@ export const DEFAULT_AUDIENCE_PROFILES: AudienceProfile[] = [
         "Do not require pronoun tracking, abstraction, tense changes or syntactic memory. Nothing on a page should depend on remembering a word from an earlier page.",
       readAloud:
         "Optimise for the adult's voice before prose sophistication: elongated sounds, rhythm, alliteration, rhyme fragments, pauses and musical repetition. The adult's performance is part of the book, so give them something pleasurable to say.",
+      wordCraft:
+        "Rich, not hard: delight lives in sound, not vocabulary. Choose words that feel good in an adult's mouth: soft and round for calm (hush, snug, moon), bouncy and percussive for play (pop, bump, splish). One exact naming word per thing (nose, toes, duck), never a synonym for variety. No figurative language and no stacked adjectives; repeat the best word rather than reach for a second one.",
       repetition:
         "Make predictable repetition the primary structural mechanism. Prefer an identical frame with one obvious changing element — the animal, the sound, the body part, the colour.",
       pageStructure:
@@ -553,6 +569,7 @@ export const DEFAULT_AUDIENCE_PROFILES: AudienceProfile[] = [
     structure: {
       minWords: 15,
       maxWords: 90,
+      targetWords: 40,
       beats: 2,
       maxSentenceWords: 8,
       plotRequired: false,
@@ -615,6 +632,8 @@ export const DEFAULT_AUDIENCE_PROFILES: AudienceProfile[] = [
         "Favour familiar words over artificially short ones — banana and elephant are easier than an unfamiliar short word.",
       readAloud:
         "Write lines the child can begin anticipating and joining. Sound effects and strongly patterned phrasing are especially effective, and the pattern should be obvious after one or two iterations.",
+      wordCraft:
+        "Rich, not hard: the richness is sound and exactness. Strong, concrete verbs the toddler can do (stomp, scoop, wiggle, plop), precise nouns for what is pictured, and sound words that are fun to perform. One playful word per spread is plenty. No stock phrases, no strings of adjectives, and no feeling words where an action shows it.",
       repetition:
         "Repetition is still foundational. A stable phrase with a changing animal, object or action is excellent, and lets the child eventually complete the line themselves.",
       pageStructure:
@@ -659,10 +678,11 @@ export const DEFAULT_AUDIENCE_PROFILES: AudienceProfile[] = [
       sensoryLanguage: d(2, "Sound, texture and movement throughout."),
     },
     structure: {
-      minWords: 35,
+      minWords: 30,
       maxWords: 180,
+      targetWords: 80,
       beats: 3,
-      maxSentenceWords: 12,
+      maxSentenceWords: 10,
       plotRequired: false,
     },
     density: {
@@ -723,6 +743,8 @@ export const DEFAULT_AUDIENCE_PROFILES: AudienceProfile[] = [
       readAloud:
         "Treat oral performance as fundamental. Cadence, recurring lines, sound play, character voices and well-shaped breath units may carry a substantially longer text than raw sentence length would suggest.\n" +
         "Rhyme is optional. If it is used, metre and meaning must both stay natural.",
+      wordCraft:
+        "Rich, not hard: richness comes from rhythm, sound play and precise action words, never from longer sentences. Prefer the exact verb (waddle, gobble, squelch) to an adverb, and one vivid concrete detail to a general description. One or two delicious, sayable words per book (kerfuffle, galumph) are welcome when the picture or the context makes them clear. Show feelings through what the character does.",
       repetition:
         "Use strong predictability without making every book formulaic. Repeated encounters, refrains, cumulative structures and same-pattern-new-variable sequences are particularly effective.",
       pageStructure:
@@ -767,14 +789,15 @@ export const DEFAULT_AUDIENCE_PROFILES: AudienceProfile[] = [
       sensoryLanguage: d(2, "Kinetic and physical throughout."),
     },
     structure: {
-      minWords: 90,
+      minWords: 60,
       maxWords: 750,
+      targetWords: 250,
       beats: 5,
-      maxSentenceWords: 22,
+      maxSentenceWords: 17,
       plotRequired: false,
     },
     density: {
-      targetWordsPerPage: 22,
+      targetWordsPerPage: 16,
       maxWordsPerPage: 50,
       targetSentencesPerPage: 2,
       maxFocalCharactersPerScene: 3,
@@ -827,6 +850,8 @@ export const DEFAULT_AUDIENCE_PROFILES: AudienceProfile[] = [
         "Use short and medium read-aloud sentences, including easy compounds and the occasional transparent subordinate clause. Introduce interesting concrete vocabulary rather than flattening the prose to toddler speech.",
       readAloud:
         "Cadence remains extremely important. Dialogue, refrains, repeated encounters and controlled rhyme all work well. Never bend sense to reach a rhyme.",
+      wordCraft:
+        "Rich, not hard: exact verbs and nouns, sound play and dialogue with a voice carry the richness. A few delicious, sayable stretch words are welcome when the context explains them. Simple comparisons from the child's world (as round as a button) can work. Avoid stock phrases and stated feelings; let actions and faces show them. End sentences on the strong word.",
       repetition:
         "Repetition is strong but no longer has to carry the whole book. It should increasingly produce escalation, prediction or comedy rather than only familiarity.",
       pageStructure:
@@ -871,14 +896,15 @@ export const DEFAULT_AUDIENCE_PROFILES: AudienceProfile[] = [
       sensoryLanguage: d(2, "Rich and physical."),
     },
     structure: {
-      minWords: 180,
+      minWords: 120,
       maxWords: 850,
+      targetWords: 400,
       beats: 6,
-      maxSentenceWords: 24,
+      maxSentenceWords: 20,
       plotRequired: true,
     },
     density: {
-      targetWordsPerPage: 28,
+      targetWordsPerPage: 24,
       maxWordsPerPage: 60,
       targetSentencesPerPage: 2,
       maxFocalCharactersPerScene: 3,
@@ -945,6 +971,8 @@ export const DEFAULT_AUDIENCE_PROFILES: AudienceProfile[] = [
         "Listening language may significantly exceed independent decoding vocabulary — the active reading mode, not the age, decides how much the child must decode personally.",
       readAloud:
         "Optimise the read-aloud experience for performance and rereading: rhythm, character voices, breath, dramatic pauses, memorable lines and verbal surprises.",
+      wordCraft:
+        "Rich, not hard: precise verbs and nouns over adjectives and adverbs, one surprising concrete detail per scene, and characters who each sound like themselves. Meaningful stretch words and fresh, accessible metaphor drawn from a child's world are welcome; stock phrases, stated morals and named feelings the action could show are not. Vary sentence length for the ear and land each spread on its strongest word.",
       repetition:
         "Use refrains, rule-of-three structures, callbacks and running patterns where they strengthen plot or humour. Do not repeat automatically on every page.",
       pageStructure:
@@ -989,10 +1017,11 @@ export const DEFAULT_AUDIENCE_PROFILES: AudienceProfile[] = [
       sensoryLanguage: d(1, "Selective and purposeful."),
     },
     structure: {
-      minWords: 250,
+      minWords: 200,
       maxWords: 1000,
+      targetWords: 550,
       beats: 7,
-      maxSentenceWords: 28,
+      maxSentenceWords: 25,
       plotRequired: true,
     },
     density: {
@@ -1065,6 +1094,8 @@ export const DEFAULT_AUDIENCE_PROFILES: AudienceProfile[] = [
         "The band's base language may use mixed sentence lengths, subordinate clauses, richer vocabulary and real dialogue. The active reading mode then decides how much of that vocabulary the child must personally decode.",
       readAloud:
         "Read-aloud mode may comfortably exceed solo decoding level. Independent mode must stay fluent and confidence-building without infantilising the story content.",
+      wordCraft:
+        "Rich, not hard: richness is precision, voice and wit: exact verbs, specific nouns, fresh images, distinct dialogue and comic timing. Independent reading simplifies the decoding, not the craft; plain words can still be the exact words. Avoid stock phrases, stated morals and summary sentences that tell what a scene already showed.",
       repetition:
         "Use callbacks, running gags and recurring phrases as literary texture rather than as structural necessity.",
       pageStructure:
@@ -1109,10 +1140,11 @@ export const DEFAULT_AUDIENCE_PROFILES: AudienceProfile[] = [
       sensoryLanguage: d(1, "Used to ground scenes."),
     },
     structure: {
-      minWords: 450,
+      minWords: 350,
       maxWords: 1500,
+      targetWords: 900,
       beats: 8,
-      maxSentenceWords: 30,
+      maxSentenceWords: 28,
       plotRequired: true,
     },
     density: {
@@ -1184,6 +1216,8 @@ export const DEFAULT_AUDIENCE_PROFILES: AudienceProfile[] = [
         "Varied syntax, real vocabulary, idiom and an increasingly distinctive narrative voice. Context should support unfamiliar words rather than eliminating them.",
       readAloud:
         "Preserve strong prose rhythm even when independent reading is the primary mode. Read the last line of every section aloud.",
+      wordCraft:
+        "Rich, not hard: a narrative voice with personality, specific sensory detail, subtext in dialogue and fresh figurative language. Prefer the exact word to the fancy one; cut adverbs that prop up weak verbs. No stock phrases, no explained jokes, no closing lesson.",
       repetition:
         "Literary callbacks, motifs and running jokes rather than scaffolding.",
       pageStructure:
@@ -1227,8 +1261,9 @@ export const DEFAULT_AUDIENCE_PROFILES: AudienceProfile[] = [
       sensoryLanguage: d(1, "Specific and purposeful."),
     },
     structure: {
-      minWords: 700,
+      minWords: 600,
       maxWords: 2200,
+      targetWords: 1500,
       beats: 9,
       maxSentenceWords: 34,
       plotRequired: true,
@@ -1300,6 +1335,8 @@ export const DEFAULT_AUDIENCE_PROFILES: AudienceProfile[] = [
         "Use full middle-grade language: varied sentence architecture, precise vocabulary, idiom, metaphor and distinctive voices. Complexity should serve voice or meaning rather than showing off vocabulary.",
       readAloud:
         "Still optimise for cadence, particularly in dialogue and at the end of sections, but impose no nursery-like linguistic requirement.",
+      wordCraft:
+        "Rich, not hard: literary prose (voice, subtext, precise imagery, varied rhythm) in language the reader can move through fluently. Never write down to this reader, and never decorate. Cut clichés, stated themes and summaries that repeat what a scene showed.",
       repetition:
         "Optional thematic motifs and deliberate callbacks only.",
       pageStructure:
@@ -1344,8 +1381,9 @@ export const DEFAULT_AUDIENCE_PROFILES: AudienceProfile[] = [
       sensoryLanguage: d(1, "Precise and atmospheric."),
     },
     structure: {
-      minWords: 1000,
+      minWords: 900,
       maxWords: 3000,
+      targetWords: 2200,
       beats: 10,
       maxSentenceWords: 40,
       plotRequired: true,
@@ -1413,6 +1451,8 @@ export const DEFAULT_AUDIENCE_PROFILES: AudienceProfile[] = [
         "Write for the adult's voice as much as for the child's comprehension. Favour rhythm, repetition, parallel structure, playful sounds, and phrases that are satisfying to say again and again.\n" +
         "Useful patterns include: \"Up, up, up!\" / \"Splash!\" / \"Where is Bear?\" / \"Hello, duck!\" / \"Goodnight, moon.\"\n" +
         "Rhyme is optional. Never force a rhyme at the expense of natural language or comprehension.",
+      wordCraft:
+        "Rich, not hard: richness comes from rhythm, sound play and precise action words, never from longer sentences. Prefer the exact verb (waddle, gobble, squelch) to an adverb, and one vivid concrete detail to a general description. One or two delicious, sayable words per book (kerfuffle, galumph) are welcome when the picture or the context makes them clear. Show feelings through what the character does.",
       repetition:
         "Repetition is a feature, not a flaw. Establish a pattern the child can learn after one or two repetitions, then change ONE concrete element at a time — the object, animal, colour, action, sound, number or location — while the sentence structure stays familiar.\n" +
         "Let the child anticipate what comes next and eventually \"read\" or complete the repeated phrases themselves.",
@@ -1534,6 +1574,8 @@ export const DEFAULT_AUDIENCE_PROFILES: AudienceProfile[] = [
       readAloud:
         "This book will be read aloud by an adult, often at bedtime and often many times. Write for the mouth: a steady rhythm, satisfying sounds, and lines an adult enjoys performing.\n" +
         "If the story rhymes, keep the metre confident and never bend sense to reach a rhyme.",
+      wordCraft:
+        "Rich, not hard: precise verbs and nouns over adjectives and adverbs, one surprising concrete detail per scene, and characters who each sound like themselves. Meaningful stretch words and fresh, accessible metaphor drawn from a child's world are welcome; stock phrases, stated morals and named feelings the action could show are not. Vary sentence length for the ear and land each spread on its strongest word.",
       repetition:
         "Use a refrain or a repeated structure the child can learn and chant along with. Repetition at this age is what turns a book into a favourite.",
       pageStructure:
@@ -1651,6 +1693,8 @@ export const DEFAULT_AUDIENCE_PROFILES: AudienceProfile[] = [
         "Two to four sentences per page. Mix sentence lengths so the prose has rhythm. Vocabulary can stretch, but a hard word should either be clear from context or worth the pause.",
       readAloud:
         "Even when the child reads alone, the prose should sound good. Read every line in your head — if it stumbles, rewrite it.",
+      wordCraft:
+        "Rich, not hard: richness is precision, voice and wit: exact verbs, specific nouns, fresh images, distinct dialogue and comic timing. Independent reading simplifies the decoding, not the craft; plain words can still be the exact words. Avoid stock phrases, stated morals and summary sentences that tell what a scene already showed.",
       repetition:
         "Running gags, repeated phrases and recurring structures still work, but as texture rather than as the spine of the book.",
       pageStructure:
@@ -1766,6 +1810,8 @@ export const DEFAULT_AUDIENCE_PROFILES: AudienceProfile[] = [
         "Three to six sentences per page. Vary syntax deliberately. Sophisticated vocabulary is fine when the sentence around it does the explaining.",
       readAloud:
         "Prose rhythm still matters, especially in dialogue and at chapter ends. Read the last line of every section aloud.",
+      wordCraft:
+        "Rich, not hard: literary prose (voice, subtext, precise imagery, varied rhythm) in language the reader can move through fluently. Never write down to this reader, and never decorate. Cut clichés, stated themes and summaries that repeat what a scene showed.",
       repetition:
         "Repetition is now a deliberate rhetorical device — a motif, a callback, a refrain that gains meaning — not a scaffold.",
       pageStructure:

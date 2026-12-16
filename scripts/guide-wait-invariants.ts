@@ -83,6 +83,11 @@ export function checkGuideWait(): CheckResult {
   expect((window.stats[waitKey("storyDraft")]?.samples.length ?? 0) === WAIT_WINDOW_SIZE, "the window keeps more than the recent waits");
   expect(waitEstimate(window, ["storyDraft"])?.typicalMs === 60_000, "old waits still count after a change");
 
+  // Story-draft waits measured before the polish existed do not count.
+  let before: LatencyStats = createDefaultLatencyStats();
+  for (let i = 0; i < WAIT_WINDOW_SIZE; i += 1) before = appendLatencySample(before, "wait:v1:storyDraft", 60_000, WAIT_WINDOW_SIZE);
+  expect(waitEstimate(before, ["storyDraft"]) === null, "a story draft is promised the time it took before its polish");
+
   // Waits one after another add up, and a part with no samples means no estimate.
   let both: LatencyStats = createDefaultLatencyStats();
   for (let i = 0; i < LATENCY_MIN_SAMPLES; i += 1) {

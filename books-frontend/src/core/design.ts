@@ -3,6 +3,8 @@
  * background patterns and cover designs. All geometry is normalized to the
  * page (0..1) so it renders crisply at any zoom and exports cleanly.
  */
+import type { BookLanguageId } from "./config/bookLanguages";
+import type { LanguageLayoutId } from "./types";
 
 /** Any CSS color string, including rgba() with alpha. */
 export type ColorValue = string;
@@ -45,6 +47,36 @@ export interface TextSpan {
   fontFamily?: string;
   /** Size multiplier relative to the box base size. */
   sizeMul?: number;
+  /**
+   * The story line and language this span shows (`core/book/lineBindings.ts`).
+   * Consecutive spans with the same source are one shown piece of that line;
+   * spans without one are the reader's own text, never touched by the story.
+   */
+  source?: LineSource;
+}
+
+/** What a language layout left on a page: see `PageDesign.languageLayout`. */
+export interface LanguageLayoutMark {
+  id: LanguageLayoutId;
+  /** The area the layout arranged the lines in (all its boxes together). */
+  rect: NormRect;
+  /** Which box showed which languages when the layout left it (`languageShape`). */
+  shape: string;
+  /** Boxes the reader had placed by hand before the layout ran (so their flag is not a new move). */
+  placed: string[];
+}
+
+/** Which line of a page, in which language, a span shows. */
+export interface LineSource {
+  lineId: string;
+  lang: BookLanguageId;
+  /**
+   * The reader started this line here (a new paragraph in the page editor,
+   * `docs/MULTI_LANGUAGE.md`, "New lines"): the page-words gate makes it a
+   * line of the story and takes the mark off. Without it, words bound to a
+   * line the page does not have simply leave.
+   */
+  started?: true;
 }
 
 /**
@@ -418,6 +450,14 @@ export interface PageBackground {
 export interface PageDesign {
   background?: PageBackground;
   textBoxes: TextBox[];
+  /** Lines (in a language) the reader took off this page on purpose: not shown, and not put back. */
+  hiddenLines?: LineSource[];
+  /**
+   * The language layout that arranged this page's lines (`core/book/languageLayout.ts`),
+   * and the shape it left. A page whose shape changed since is the reader's own
+   * arrangement: no layout touches it until "Lay out again".
+   */
+  languageLayout?: LanguageLayoutMark;
   /** Decorative shapes / speech bubbles, rendered interleaved with text by z. */
   shapes?: ShapeElement[];
   /** Placed images: uploaded assets + a repositioned generated illustration. */
@@ -429,6 +469,8 @@ export interface PageDesign {
    */
   layoutId?: string;
   compositionMode?: "full-bleed" | "inset-art";
+  /** Set when the page was laid out with its layout's roomier `tall` text band. */
+  textBand?: "tall";
   /**
    * Front cover only: the artwork blob the cover's text layer was last matched
    * to ("" before any artwork). The layer hides when the art carries the words

@@ -29,6 +29,7 @@ import { PaidAction } from "../chat/PaidAction";
 import { PageSheet } from "./PageSheet";
 import { SpotLayer } from "./SpotLayer";
 import { UnitStatus } from "./UnitStatus";
+import { LanguageWriting } from "./languages/LanguageWriting";
 import { ArtSlot } from "./ArtSlot";
 import { useArrivalToasts } from "./useArrivalToasts";
 import { gsap, prefersReducedMotion } from "../../lib/gsap";
@@ -156,7 +157,7 @@ export function PagesView({
           overlay={
             <div key={disp.id} className="absolute inset-0">
               <div className="absolute inset-0">
-                {units.map((unitId) => {
+                {units.map((unitId, order) => {
                   const target = unitTarget(project, unitId);
                   const selected = sameTarget(chip, target);
                   const hasArt = unitHasArt(project, unitId);
@@ -188,6 +189,7 @@ export function PagesView({
                             : "hover:bg-ink-900/[0.03] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink-500",
                       )}
                     >
+                      <LanguageWriting project={project} unitId={unitId} order={order} />
                       <UnitStatus
                         unitId={unitId}
                         stale={stale.has(unitId)}

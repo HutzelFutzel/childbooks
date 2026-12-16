@@ -88,7 +88,7 @@ export const MOTION_PARTS: Record<Exclude<EditMotionKind, "navigate" | "rewind" 
   property: ["pageText", "title", "subtitle", "author", "coverWords", "elements"],
   reflow: ["pageText", "art", "elements"],
   surface: ["paper"],
-  words: ["title", "subtitle", "author", "coverWords", "pageWords", "person", "cast"],
+  words: ["title", "subtitle", "author", "coverWords", "pageWords", "story", "person", "cast"],
   element: ["elements", "art", "cast", "place"],
   structure: ["pages", "cast"],
   picture: ["art", "portrait"],

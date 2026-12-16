@@ -44,6 +44,7 @@ import { buildHoleMask, compositeMaskedRegion, downscaleReference } from "./imag
 import { backendPipelineEnv } from "./pipelineEnv";
 import {
   getLayoutsConfig,
+  getTypographyConfig,
   getGenerationTuningConfig,
   loadModelCapabilities,
   loadPromptContext,
@@ -80,6 +81,7 @@ import {
   withPrintPrepKey,
 } from "../../books-frontend/src/core/billing/printPrepCharge";
 import { quoteUnitKey } from "../../books-frontend/src/core/billing/generationQuote";
+import { plannedRenderSize, withSizeKey } from "../../books-frontend/src/core/billing/plannedRenderSize";
 import {
   cappedReferenceCount,
   plannedAnchorReferences,
@@ -88,6 +90,7 @@ import {
   type ReferenceLimits,
 } from "../../books-frontend/src/core/billing/referencePlan";
 import { consumeQuote } from "./generationQuotes";
+import { checkJobPrice } from "./fairPrice";
 import { sendBookDrawnEmail } from "./email/triggers";
 import { normalizeImageTier, type ImageTier } from "../../books-frontend/src/core/config/modelConfig";
 import {
@@ -118,6 +121,7 @@ import {
   type PromptContext,
 } from "../../books-frontend/src/core/prompts/context";
 import type { ResolvedModels } from "../../books-frontend/src/core/models/registry";
+import type { LayoutsConfig } from "../../books-frontend/src/core/config/layouts";
 import { isAbortError, ProviderError } from "../../books-frontend/src/core/errors";
 import { containedAnchorsFor } from "../../books-frontend/src/core/book/anchorGraph";
 import { effectiveAnchorIds } from "../../books-frontend/src/core/book/anchorRefs";
@@ -505,6 +509,37 @@ async function plannedTaskReferences(
 }
 
 /**
+ * The canvas each page or cover task of an unquoted job will render, planned
+ * the way its worker plans it: an image task re-resolves the shape it asked for
+ * (`sanitizeImageSize`), a book task follows its page's layout. Undefined when
+ * it can't be planned; the task is then priced from every size.
+ */
+function taskSizePlanner(
+  job: AnyJob,
+  tier: ImageTier,
+  book: () => Promise<Project | null>,
+): (spec: AnyJob["tasks"][number], action: ImageActionId) => Promise<string | undefined> {
+  let shared: Promise<[CapabilityOverrides | undefined, LayoutsConfig | undefined]> | null = null;
+  const models = new Map<ImageActionId, Promise<ResolvedModels>>();
+  return async (spec, action) => {
+    if (!isPrintPrepAction(action)) return undefined;
+    try {
+      shared ??= Promise.all([
+        loadModelCapabilities().catch(() => undefined),
+        getLayoutsConfig().catch(() => undefined),
+      ]);
+      if (!models.has(action)) models.set(action, resolveImageModels(action, tier));
+      const [[capabilities, layouts], resolved] = await Promise.all([shared, models.get(action)!]);
+      const req = "request" in spec ? spec.request : undefined;
+      if (req) return sanitizeImageSize(capabilitiesFor(resolved.imageModel, capabilities), req.size);
+      return plannedRenderSize(await book(), spec.id, action, resolved.imageModel, capabilities, layouts);
+    } catch {
+      return undefined;
+    }
+  };
+}
+
+/**
  * What the user was quoted for one task of this job.
  *
  * Falls back to the action's fresh quote, then to the flat `quotedSparks` for
@@ -878,12 +913,19 @@ async function expandJob(ref: DocumentReference, uid: string, job: AnyJob): Prom
       }
       return book;
     };
+    const sizeFor = taskSizePlanner(job, tier, bookForPrep);
     for (const spec of specs) {
       if (taskQuoteKeys.has(spec.id)) continue;
       const action = taskAction(taskKindOf(job, spec), spec.id);
       const kind = taskQuoteKind(spec);
       const refs = planned.get(spec.id);
-      const base = quoteKey(action, kind, refs === undefined ? undefined : await referenceGroupFor(action, tier, refs));
+      // Priced at the canvas it will render (see `plannedRenderSize`), keyed so
+      // pages of different sizes keep their own price.
+      const outputSize = await sizeFor(spec, action);
+      const base = withSizeKey(
+        quoteKey(action, kind, refs === undefined ? undefined : await referenceGroupFor(action, tier, refs)),
+        outputSize,
+      );
       // A page/cover slot's first render carries its print preparation. The
       // project snapshot answers "has art"; image jobs without one check the
       // saved book.
@@ -892,9 +934,9 @@ async function expandJob(ref: DocumentReference, uid: string, job: AnyJob): Prom
       const key = prep ? withPrintPrepKey(base) : base;
       taskQuoteKeys.set(spec.id, key);
       if (key in quotes) continue;
-      quotes[key] = await estimateForUser(uid, action, tier, kind, refs, { printPrep: prep });
+      quotes[key] = await estimateForUser(uid, action, tier, kind, refs, { printPrep: prep, outputSize });
       if (prep) {
-        const share = await printPrepShare(uid, action, tier, kind, refs, quotes[key]);
+        const share = await printPrepShare(uid, action, tier, kind, refs, quotes[key], outputSize);
         if (share > 0) quotedPrepByKey[key] = share;
       }
     }
@@ -1232,11 +1274,15 @@ async function finalizeIfComplete(
 }
 
 /**
- * Tell the reader a book they walked away from is done. Claimed on the job doc
- * first, so the two finalize paths can't both send; the template's dedupe key
- * is the second lock.
+ * Everything that follows a job reaching done/error, from either finalize path.
+ *
+ * First the fair-price check (every job kind): what the reader was charged is
+ * held against what the work cost, and the excess above the tolerance goes
+ * back. Then the "your book is ready" email, claimed on the job doc so the two
+ * finalize paths can't both send; the template's dedupe key is the second lock.
  */
 async function afterJobFinished(ref: DocumentReference, uid: string): Promise<void> {
+  await checkJobPrice(uid, ref);
   try {
     const claimed = await db().runTransaction(async (tx) => {
       const snap = await tx.get(ref);
@@ -1865,9 +1911,11 @@ async function renderTask(
     return renderTask(uid, jobId, view as AnyJob, task, tier, signal, deadlineAt);
   }
   if (job.kind === "screenplay") {
-    const [model, prompts] = await Promise.all([
+    const [model, prompts, typography, layouts] = await Promise.all([
       resolveTextAction("screenplay"),
       loadPromptContext(),
+      getTypographyConfig(),
+      getLayoutsConfig(),
     ]);
     const project = job.project;
     const startedAt = Date.now();
@@ -1882,6 +1930,7 @@ async function renderTask(
         signal,
         review: true,
         findTies: true,
+        pageRoom: { typography, layouts, fontFamily: project.design?.defaultFontFamily },
       }),
       model.params,
     );

@@ -119,7 +119,14 @@ export interface ProjectRow {
     imageUsd?: number;
     textUsd?: number;
   };
-  sparks: { charged: number; paid: number; free: number; byLotSource: Record<string, number> };
+  sparks: {
+    charged: number;
+    paid: number;
+    free: number;
+    byLotSource: Record<string, number>;
+    /** Sparks given back by the fair-price guarantee (absent = none). */
+    refunded?: number;
+  };
   timing: { timeToFirstImageMs?: number; timeToOrderMs?: number };
   /** Always present on the books list; null only on an older cached response. */
   pnl: ProjectPnl | null;

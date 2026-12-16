@@ -196,6 +196,15 @@ Use a book with a written story for this section.
 - [ ] **2.6 Hardcover decision.** On a short story where the hardcover offer
       appears, type `Spread it out so it can be a hardcover`.
       *Expected:* the same result as tapping the spread option.
+- [ ] **2.7 Words that do not fit.** On a story in English and French for
+      4-year-olds whose pages are each one long paragraph (as "One Bell, Many
+      Wishes"), the guide asks only **Hardcover or softcover?**, saying why it
+      matters, right after the book setup; no page counts, no question about
+      text size. Tap Softcover.
+      *Expected:* no second question; the pages are planned with room for every
+      word, and no page shows "the words run past their space". Add Turkish
+      afterwards: the guide says it is giving the book a few more pages and
+      plans again, and still no page overflows.
 
 ---
 
@@ -1773,6 +1782,51 @@ Then, on any of these:
 | "move page 8 to page 2" | Page 8 becomes page 2, no question. |
 | "move pages 3 and 4 to the end" | Asks "Which page should I move?" with a button per page. Tap one, or type "3": that page moves. |
 | "remove pages 2 and 3" | Asks which, with a button per page; typing "2" removes page 2. |
+
+## 17. A book in several languages
+
+A book in German (lead) and English, with pages drawn. See `docs/MULTI_LANGUAGE.md`.
+
+| Type / do | Expect |
+| --- | --- |
+| "on page 3, in the English, change dog to puppy" | Only the English line changes; the German stays. The receipt reads "Changed the English words on page 3". No "Updated …" toast follows. |
+| "on page 3, in English: The moon is big." (page 3 has two lines) | Refused: page 3 has 2 lines in English; asks for the words to replace. Nothing changes. |
+| "on page 4 change Mond to Sonne" | The German changes; about three seconds later a toast "Updated English on page 4." with Undo. |
+| "make the English a bit funnier" | "I'm changing the English only…", then "Done. I changed the English on pages …". The German is unchanged; Undo takes the English back. |
+| "make the French simpler" | "This book isn't in French." Nothing changes. |
+| In the editor, fix a typo in the German | No toast; the English stays current (no "out of date"). |
+| In the editor, rewrite an English line so something else happens | After a pause, the German is rewritten from the English; the toast names German; Undo takes both back. |
+| Rename a person in the chat | The name changes in every language; no follow-up toast. |
+| "add French" | French is added: its chip appears, writes in with the violet pill, and the lines fill in. The first time ever, the guide explains which language leads. One Undo takes back the language and its words. |
+| "add French" (a rhyming story) | Asks nothing more; the chip menu offers "Stay close to the words". "translate the French closely instead" rewrites the French without rhyme. |
+| "drop the French" | French is taken off; adding it back is instant and writes only what changed since. |
+| "make English the main language" | English gets the star; nothing is translated again. Refused, with the reason, while English is missing on a page. |
+| "what does the English say?" | Under each English line in the Story tab, what it says in the studio's language. The book does not change. |
+| "write the book in Turkish" (a book in German and English) | Turkish is added as a third language; the book is not moved whole. |
+| "in the English, call Oma Grandma" | Only the English lines and the English name change. |
+| "rename Bär to Bärchen" (English has its own name for him) | German changes; the reply says English still calls him Little Bear and how to change it there. |
+| A new book after a German and English one | The brief card's Languages row already shows Deutsch and English; × removes English. |
+| "put the languages side by side" | The pages reflow: German in the left box, English in the right. The layout chip reads "Facing". Undo puts them back. |
+| "put the languages side by side" (a book in three languages) | Refused with the reason: facing holds two languages; suggests main + subtitle. |
+| Move a box by hand on page 2, then "put the languages line by line" | Every other page changes; the reply says page 2 kept your own arrangement; the Story tab offers "Lay out again". |
+| "put the English of page 3 in its own box" | A new box with the English appears under the German on page 3; the German stays. "put it back with the German" returns it. |
+| "make the English blue" | Only the English words turn blue on every page; the German stays black. |
+| "make the English a bit smaller" | Only the English words shrink one step. |
+| "make the French blue" (a German and English book) | "This book isn't in French." Nothing changes. |
+| "the English title is Moon Night" | Under the German title on the cover, the English one reads "Moon Night"; the German title and `project.title` stay. |
+| Layout chip → "Main language only" | The English title leaves the cover; "Title in every language" brings it back. |
+| Add Polish to a book set in Boogaloo | The Story tab shows "Boogaloo can't print Polish letters" with "Switch to …"; Print check blocks until switched. |
+| Add French to a drawn book with full pages | French appears on the pages; a page that no longer fits is listed as too full with "Smaller words" and another layout. |
+| Read the book (flipbook), switch "EN" | Only the English words show on the pages; "All" brings the German back. |
+| The library | The book shows "DE · EN" after "Edited …". |
+| "on page 3, add a line in English: Off they went!" | A new English line appears at the end of page 3 with the violet pill; a moment later the German (and any third language) writes in under it. The receipt reads "Added a line in English on page 3; the other languages follow". One Undo takes back the line, another its translations. |
+| "on page 3, after “schläft”, add a line where the cat yawns" | The guide writes one short German line and puts it right after the line with "schläft"; English follows. |
+| "on page 3, add: Lotta schläft." (the page already says it) | "It's already like that." Nothing changes. |
+| Story tab: click at the end of an English line, press Enter | An empty row opens under it, its tag reading EN, with "Write in English. The other languages follow." Typing and leaving the row (or Enter again) makes it a line; German writes in a moment later. Esc, or leaving it empty, takes the row away. Enter in the middle of a line still only breaks it. |
+| Story tab: in the new row, tap DE before typing | The row writes German instead; English follows it. |
+| Story tab: hover between two lines, click + | The same empty row opens between them, in the main language. "Add a line" under the last line of a page does the same at the end. |
+| Turn the network off, add an English line, turn it back on | The German row under the new line reads "Not written in Deutsch yet." with "Try again"; the print check blocks with "a new line on page 3 isn't written in every language yet". "Try again" writes it. |
+| Page editor: double-click the words, put the caret at the end of the English paragraph, press Enter | A new paragraph opens and the text bar shows "New paragraph in DE · EN · Only here", EN chosen. Type, click outside: it becomes a new English line; German follows. With "Only here" the words stay on this page only and are never translated. |
 
 ## When something fails
 

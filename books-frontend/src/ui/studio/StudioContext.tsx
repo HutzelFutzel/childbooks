@@ -52,6 +52,7 @@ import {
   defaultDesign,
   bodySizePct,
   defaultIllustrationFocus,
+  autoHeightRect,
   fitBookBodyText,
   LEGACY_DEFAULT_FONTS,
   migrateDesignToCurrentVersion,
@@ -66,6 +67,7 @@ import {
 } from "../design/designInit";
 import { getPreset } from "../design/presets";
 import { applyMeasuredInk } from "../design/autoInk";
+import { bookInkOf, inkKey } from "../../core/book/bookInk";
 import {
   applyLastCustomText,
   customTextScope,
@@ -91,6 +93,8 @@ import { pickRandomActiveMaskId } from "../../core/config/imageMasks";
 import { useStudioPanelStore } from "./studioPanelStore";
 import { labelForOps, diffDesign } from "../../core/book/changeLog";
 import { canRedoSelector, canUndoSelector, useBookHistory } from "../../state/bookHistory";
+import { BookLeadLanguage } from "../design/bookLeadLanguage";
+import { isMultiLanguage, leadLanguageOf, otherLanguagesOf } from "../../core/book/bookLanguages";
 import { useChatStudio } from "../../state/chatStudio";
 import {
   patchStorySnapshot,
@@ -772,6 +776,8 @@ export function StudioProvider({
       return;
     }
 
+    // A book in several languages keeps its reading size; pages that still do not fit are listed.
+    const bodyFitOptions = { readingFloor: isMultiLanguage(project.config) };
     const needsVersion = design.version !== DESIGN_VERSION;
     const needsFontUpgrade =
       LEGACY_DEFAULT_FONTS.has(design.defaultFontFamily) || !design.defaultFontFamily;
@@ -780,7 +786,7 @@ export function StudioProvider({
       const missing = pages.filter((p) => !design.pages[p.id]);
       const stale = pagesNeedingRelayout(design, pages);
       const unsafe = pagesWithUnsafeText(design, pages);
-      const needsBodyFit = fitBookBodyText(design, pages) !== design;
+      const needsBodyFit = fitBookBodyText(design, pages, bodyFitOptions) !== design;
       if (missing.length === 0 && stale.length === 0 && unsafe.length === 0 && !needsBodyFit) return;
     }
 
@@ -801,7 +807,7 @@ export function StudioProvider({
       const stale = pagesNeedingRelayout(current, pages);
       const unsafe = pagesWithUnsafeText(current, pages);
       if (missing.length === 0 && stale.length === 0 && unsafe.length === 0) {
-        const fitted = fitBookBodyText(current, pages);
+        const fitted = fitBookBodyText(current, pages, bodyFitOptions);
         return fitted === current ? live : { ...live, design: fitted };
       }
       const nextPages = { ...current.pages };
@@ -816,7 +822,7 @@ export function StudioProvider({
       }
       // Fit once the new pages exist, so the shared story size accounts for them.
       const seeded = { ...current, version: DESIGN_VERSION, pages: nextPages };
-      return { ...live, design: fitBookBodyText(seeded, pages) };
+      return { ...live, design: fitBookBodyText(seeded, pages, bodyFitOptions) };
     });
   }, [bookLanguages, design, measureFontFamily, pages, project, typography]);
 
@@ -848,6 +854,16 @@ export function StudioProvider({
 
   // Each new picture re-inks the story text laid over it, from the contrast
   // measured when it was rendered — unless the reader chose the color.
+  // The book settles on one ink for all of them (`core/book/bookInk.ts`), so the pages and every
+  // language's tone match from page to page; a page drawn later can change it, and then all re-ink.
+  const bookInk = useMemo(() => {
+    const readings = pages.flatMap((p) => {
+      const art = p.isCover ? undefined : project.illustrations?.[p.id];
+      const ink = art ? getCursor(art).content.textInk : undefined;
+      return ink ? Object.values(ink) : [];
+    });
+    return bookInkOf(readings);
+  }, [pages, project.illustrations]);
   useEffect(() => {
     if (!design) return;
     const pending = pages.filter((p) => {
@@ -855,7 +871,7 @@ export function StudioProvider({
       const art = project.illustrations?.[p.id];
       if (!stored || !art || p.isCover) return false;
       const content = getCursor(art).content;
-      return Boolean(content.textInk) && content.blobId !== stored.inkFor;
+      return Boolean(content.textInk && content.blobId) && inkKey(content.blobId!, bookInk) !== stored.inkFor;
     });
     if (pending.length === 0) return;
     void useProjectsStore.getState().patchCurrent((live) => {
@@ -867,7 +883,7 @@ export function StudioProvider({
         const tree = live.illustrations?.[page.id];
         if (!stored || !tree) continue;
         const slotPresets = Object.fromEntries(page.plan.slots.map((s) => [s.id, s.presetId]));
-        const next = applyMeasuredInk(stored, getCursor(tree).content, slotPresets);
+        const next = applyMeasuredInk(stored, getCursor(tree).content, slotPresets, bookInk);
         if (next !== stored) {
           nextPages[page.id] = next;
           changed = true;
@@ -875,7 +891,7 @@ export function StudioProvider({
       }
       return changed ? { ...live, design: { ...live.design, pages: nextPages } } : live;
     });
-  }, [design, pages, project.id, project.illustrations]);
+  }, [design, pages, project.id, project.illustrations, bookInk]);
 
   // Guarded checkout: a blocked request explains what's still missing instead
   // of opening.
@@ -1241,8 +1257,9 @@ export function StudioProvider({
             ) {
               const contentH = fitBoxHeightPct(next, aspect);
               const h = Math.max(contentH, next.minHeightPct ?? 0);
-              const y = Math.max(0, Math.min(1 - h, next.rect.y));
-              next = { ...next, rect: { ...next.rect, h, y } };
+              // A box the reader moved grows where they put it; a story box in its slot stays in the slot.
+              const page = "rect" in patch ? undefined : pages.find((p) => p.id === pageId);
+              next = { ...next, rect: autoHeightRect(next, h, page) };
             }
             return next;
           }),
@@ -1344,11 +1361,7 @@ export function StudioProvider({
               const h = Math.max(fitBoxHeightPct(next, aspect), next.minHeightPct ?? 0);
               next = {
                 ...next,
-                rect: {
-                  ...next.rect,
-                  h,
-                  y: Math.max(0, Math.min(1 - h, next.rect.y)),
-                },
+                rect: autoHeightRect(next, h, pages.find((candidate) => candidate.id === targetPageId)),
               };
             }
             return next;
@@ -2488,5 +2501,11 @@ export function StudioProvider({
     );
   }
 
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+  return (
+    <Ctx.Provider value={value}>
+      <BookLeadLanguage lead={leadLanguageOf(project.config)} others={otherLanguagesOf(project.config)} colors={project.config.languages?.colors}>
+        {children}
+      </BookLeadLanguage>
+    </Ctx.Provider>
+  );
 }

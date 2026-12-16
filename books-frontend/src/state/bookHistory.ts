@@ -29,6 +29,7 @@ import {
   sameValue,
   takeStructural,
   withEntryState,
+  wordsOf,
   type ChangeEntry,
   type ChangeLog,
   type ChangeSource,
@@ -36,7 +37,7 @@ import {
 } from "../core/book/changeLog";
 import type { BookDesign, Project } from "../core/types";
 import { getCursor } from "../core/versioning";
-import { useProjectsStore } from "./projectsStore";
+import { useProjectsStore, quietWrites } from "./projectsStore";
 
 const STORAGE_PREFIX = "childbooks.changeLog.v1.";
 
@@ -111,6 +112,11 @@ interface HistoryState {
    * can be taken back on its own; falls back to a whole snapshot when the change is more than that.
    */
   recordPlan: (input: { projectId: string; source: ChangeSource; label: string; before: Project; after: Project }) => ChangeEntry | null;
+  /**
+   * Fold what work the change started (a language's words, written after it was added) into a whole-book
+   * change, so one Undo takes back both. Only while it is still the newest change; false otherwise.
+   */
+  amendStructural: (projectId: string, entryId: string, after: Project) => boolean;
   /** Take back the newest change, whoever made it. */
   undo: (projectId: string) => Promise<UndoOutcome>;
   redo: (projectId: string) => Promise<UndoOutcome>;
@@ -144,13 +150,16 @@ export const useBookHistory = create<HistoryState>((set, get) => {
     const store = useProjectsStore.getState();
     if (store.current()?.id !== projectId) return null;
     const holder = { conflicts: [] as DesignOp[], applied: 0 };
-    await store.patchCurrent((project) => {
-      if (project.id !== projectId) return project;
-      const result = applyEntry(project, entry, direction, { force });
-      holder.conflicts = result.conflicts;
-      holder.applied = result.applied;
-      return result.project;
-    });
+    // Undo and redo put words back: nothing follows from them (`state/languageFollow.ts`).
+    await quietWrites(() =>
+      store.patchCurrent((project) => {
+        if (project.id !== projectId) return project;
+        const result = applyEntry(project, entry, direction, { force });
+        holder.conflicts = result.conflicts;
+        holder.applied = result.applied;
+        return result.project;
+      }),
+    );
     return holder;
   }
 
@@ -203,7 +212,10 @@ export const useBookHistory = create<HistoryState>((set, get) => {
       const unchangedElsewhere =
         planOps !== null &&
         sameValue(before.illustrations, after.illustrations) &&
-        sameValue(before.anchors, after.anchors);
+        sameValue(before.anchors, after.anchors) &&
+        // The lines before the pages exist, and the names per language, are not in the plan's diff.
+        sameValue(before.config.storyLines, after.config.storyLines) &&
+        sameValue(before.config.languages, after.config.languages);
       if (!planOps || !unchangedElsewhere) return get().recordStructural({ projectId, source, label, before, after });
       const ops = [...planOps, ...diffDesign(before.design, after.design)];
       if (ops.length === 0) return null;
@@ -231,11 +243,28 @@ export const useBookHistory = create<HistoryState>((set, get) => {
         label,
         pages: pages ?? ["*"],
         ops: [],
-        structural: { before: takeStructural(before, cover), after: takeStructural(after, cover) },
+        structural: (() => {
+          // The languages and the story's lines go along only when this change touched them.
+          const words = !sameValue(wordsOf(before), wordsOf(after));
+          return { before: takeStructural(before, cover, words), after: takeStructural(after, cover, words) };
+        })(),
         state: "applied",
       };
       save(projectId, logWith(logOf(projectId), entry));
       return entry;
+    },
+
+    amendStructural: (projectId, entryId, after) => {
+      get().hydrate(projectId);
+      const log = logOf(projectId);
+      const entry = newestApplied(log);
+      if (!entry || entry.id !== entryId || !entry.structural) return false;
+      const structural = {
+        before: entry.structural.before,
+        after: takeStructural(after, Boolean(entry.structural.after.cover), Boolean(entry.structural.after.words)),
+      };
+      save(projectId, { ...log, entries: log.entries.map((e) => (e.id === entryId ? { ...e, structural } : e)) });
+      return true;
     },
 
     undo: async (projectId) => {

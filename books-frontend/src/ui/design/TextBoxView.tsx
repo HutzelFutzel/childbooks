@@ -12,6 +12,8 @@ import {
 import { getPreset } from "./presets";
 import { PatternFill } from "./patterns";
 import { effectiveBaseSize } from "./textFit";
+import { spanInk, spanTakesOwnInk } from "../../core/book/languageTone";
+import { useBookInks } from "./bookLeadLanguage";
 
 export interface SpanRef {
   p: number;
@@ -42,6 +44,7 @@ export function TextBoxView({
   onSelectSpan?: (ref: SpanRef) => void;
 }) {
   const preset = getPreset(box.presetId);
+  const inks = useBookInks();
   const colors = {
     fill: box.fill ?? preset.defaults.fill,
     stroke: box.stroke ?? preset.defaults.stroke,
@@ -65,8 +68,9 @@ export function TextBoxView({
     inset: 0,
     display: "flex",
     flexDirection: "column",
+    // "safe": words that do not fit start at the top, so the clip cuts the end, never the first line.
     justifyContent:
-      box.vAlign === "top" ? "flex-start" : box.vAlign === "bottom" ? "flex-end" : "center",
+      box.vAlign === "top" ? "flex-start" : box.vAlign === "bottom" ? "safe flex-end" : "safe center",
     // Justified paragraphs stretch to the box's full width anyway (each <p>
     // below is explicitly width: 100%), but "stretch" here keeps the wrapper's
     // own alignment intent honest for anyone reading/extending this later.
@@ -146,6 +150,8 @@ export function TextBoxView({
                 return (
                   <span
                     key={si}
+                    // A bound span says which language it is in, so hyphenation, quotes and screen readers follow it.
+                    lang={span.source?.lang}
                     onMouseDown={(e) => {
                       if (!onSelectSpan) return;
                       e.stopPropagation();
@@ -159,7 +165,7 @@ export function TextBoxView({
                         [span.underline ? "underline" : "", span.strike ? "line-through" : ""]
                           .filter(Boolean)
                           .join(" ") || undefined,
-                      color: span.color,
+                      color: spanTakesOwnInk(span, inks) ? spanInk(span, box, inks) : undefined,
                       fontSize: span.sizeMul ? baseSize * span.sizeMul : undefined,
                       cursor: onSelectSpan ? "text" : undefined,
                       outline: selected ? "2px solid rgba(99,102,241,0.8)" : undefined,

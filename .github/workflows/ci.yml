@@ -123,6 +123,22 @@ jobs:
       - name: Check guide invariants
         run: yarn check:guide
 
+      # The story pipeline runs only the steps a book needs (docs/STORY_QUALITY.md,
+      # step 10): end to end on a fake provider, so no model is called.
+      - name: Check story pace
+        run: yarn check:story-pace
+      - name: Check language packs
+        run: yarn check:languages
+
+      # Books in several languages: every line bound, shown once, merged by line (docs/MULTI_LANGUAGE.md).
+      - name: Check multi-language books
+        run: yarn check:multi-language
+
+      # The page plan's estimate of how much a page holds is never more hopeful than the
+      # editor's real layout, so the one fit verdict (bookFit) never says "ready" too early.
+      - name: Check the fit estimate
+        run: yarn check:fit-estimate
+
       # The studio's motion stays one language (docs/MOTION.md): no bouncy curves,
       # hand-written eases or durations, endless loops or animated filters beyond
       # the recorded baseline, which only ever goes down.

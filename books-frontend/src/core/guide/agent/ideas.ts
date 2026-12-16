@@ -34,7 +34,7 @@ import { firstUnmet } from "./requirements";
 import { castOf } from "./resolve";
 import { whenStory } from "./commands/relevance";
 import { QUESTION_EXAMPLES, questionExampleId, type GuideQuestionId } from "../questions";
-import { GUIDE_IDEA_GROUPS, type CommandArea, type CommandIdea, type GuideIdeaGroup } from "./types";
+import { GUIDE_IDEA_GROUPS, type CommandArea, type CommandIdea, type GuideIdeaGroup, type IdeaVars } from "./types";
 
 export { GUIDE_IDEA_GROUPS };
 export type { GuideIdeaGroup };
@@ -47,7 +47,7 @@ export interface GuideIdea {
   /** The skill this demonstrates; null for questions. */
   command: GuideCommandId | null;
   group: GuideIdeaGroup;
-  vars?: { name?: string };
+  vars?: IdeaVars;
   /** A tap runs it, instead of filling the composer. */
   instant?: boolean;
   /** Acts on the marked passage, so it must never run without one. */
@@ -208,7 +208,7 @@ function eligibleIdeas(
         id: source.id,
         command: source.command,
         group: source.group,
-        ...(vars.name ? { vars } : {}),
+        ...(vars.name || vars.language ? { vars } : {}),
         ...(source.instant ? { instant: true } : {}),
         ...(source.marked ? { marked: true } : {}),
         ...(here(source) ? {} : { elsewhere: true }),
@@ -314,14 +314,31 @@ export function suggestionsFor(
     messages?: readonly GuideMessage[];
     dismissed?: readonly string[];
     used?: Readonly<Record<string, number>>;
+    /**
+     * Turns the chips: the book's next step stays first, the rest rotate by this
+     * (the count of the reader's messages), so each turn shows other things the
+     * chat can do instead of the same few.
+     */
+    seed?: number;
   },
 ): GuideIdea[] {
   const all = eligibleIdeas(project, config, ctx, { used: ctx.used });
   const marked = ctx.marked === true && ctx.view === "story";
   const offer = marked ? null : leadingOffer(project, ctx, all, ctx.messages ?? [], ctx.dismissed ?? []);
-  const rest = all.filter((entry) => entry !== offer?.entry).map((entry) => entry.idea);
+  const rest = rotated(all.filter((entry) => entry !== offer?.entry).map((entry) => entry.idea), ctx.seed ?? 0, config.ideas.max);
   const list = offer ? [{ ...offer.entry.idea, next: true, dismissKey: offer.key }, ...rest] : rest;
   return list.slice(0, config.ideas.max);
+}
+
+/**
+ * The suggestions turned by `seed`: when there are more than fit, the window
+ * moves on by one each turn through them in their usual order (the open tab's
+ * first), so every suggestion comes round and none is shown every time.
+ */
+function rotated(ideas: readonly GuideIdea[], seed: number, max: number): GuideIdea[] {
+  if (seed <= 0 || ideas.length <= max) return [...ideas];
+  const shift = seed % ideas.length;
+  return [...ideas.slice(shift), ...ideas.slice(0, shift)];
 }
 
 export interface IdeaMenuGroup {

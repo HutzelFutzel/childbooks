@@ -18,12 +18,13 @@ import { useGuideT } from "../../intl";
 import { exitFast, layoutMove, moveBase } from "../../motion";
 import { NoteCard } from "./NoteCard";
 import type { PolishReason } from "../../../../core/pipeline/storyDraft";
+import type { PolishSummary } from "../../../../core/pipeline/storySteps";
 import { Button } from "../../../components/Button";
 
 export type RailHeadState =
-  | { kind: "story"; words: number }
+  | { kind: "story"; words: number; polished?: PolishSummary }
   | { kind: "marked"; text: string; onClear: () => void }
-  | { kind: "writing"; translating: boolean; polishing?: boolean; reason?: PolishReason | null }
+  | { kind: "writing"; translating: boolean; polishing?: boolean; reason?: PolishReason | null; idea?: string; ideaLang?: string }
   | { kind: "revising"; instruction: string }
   | { kind: "review"; instruction: string; left: number; total: number; paused: boolean; onResume: () => void }
   | { kind: "error"; message: string; onDismiss: () => void };
@@ -40,7 +41,7 @@ export function RailHead({ state, compact = false }: { state: RailHeadState; com
       tone = "plain";
       icon = <FileText className="size-4" aria-hidden />;
       title = t("headStory");
-      meta = t("words", { count: state.words });
+      meta = [t("words", { count: state.words }), ...polishParts(state.polished, t)].join(" · ");
       break;
     case "marked":
       tone = "plain";
@@ -56,7 +57,19 @@ export function RailHead({ state, compact = false }: { state: RailHeadState; com
           {t(state.translating ? "headTranslating" : state.polishing ? "headPolishing" : "headWriting")} <Dots />
         </>
       );
-      meta = state.polishing ? t(state.reason ? `polish_${state.reason}` : "headPolishingMeta") : t("headWritingMeta");
+      meta = state.polishing
+        ? t(state.reason ? `polish_${state.reason}` : "headPolishingMeta")
+        : state.idea
+          ? // The idea is in the book's language, the words around it in the app's: quoted, and marked as such.
+            t.rich("headIdeaMeta", {
+              idea: state.idea,
+              q: (chunks) => (
+                <q lang={state.ideaLang} className="italic">
+                  {chunks}
+                </q>
+              ),
+            })
+          : t("headWritingMeta");
       break;
     case "revising":
       icon = <Sparkles className="size-4" aria-hidden />;
@@ -213,4 +226,16 @@ export function RailPlaceholders({ heights }: { heights: number[] }) {
       ))}
     </>
   );
+}
+
+/** What the polish changed, in a few words each, for the story's head line. Nothing when it changed nothing. */
+function polishParts(summary: PolishSummary | undefined, t: ReturnType<typeof useGuideT>): string[] {
+  if (!summary) return [];
+  const parts: string[] = [];
+  if (summary.revised) parts.push(t("summaryRevised"));
+  if (summary.editorFixes > 0) parts.push(t("summaryEditor", { count: summary.editorFixes }));
+  if (summary.verseFixes > 0) parts.push(t("summaryRhymes", { count: summary.verseFixes }));
+  const lines = summary.lineEdits + summary.reviewFixes;
+  if (lines > 0) parts.push(t("summaryLines", { count: lines }));
+  return parts;
 }

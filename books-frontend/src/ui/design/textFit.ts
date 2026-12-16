@@ -201,3 +201,8 @@ export function minContentWidthPct(box: TextBox, pageAspect: number): number {
   const needed = widest + 2 * pad * (widest || pageWidth);
   return Math.min(0.98, Math.max(0.05, needed / pageWidth));
 }
+
+/** Whether a box's words run past it at the size it prints with (the print check's and the overflow list's measure). */
+export function boxOverflows(box: TextBox, pageAspect: number): boolean {
+  return isTextOverflowing(box, pageAspect, effectiveFontSizePct(box, pageAspect) * VH);
+}

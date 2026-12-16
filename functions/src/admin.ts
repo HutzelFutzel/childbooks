@@ -89,7 +89,9 @@ import {
   addCatalogPhoto,
   patchCatalogPhoto,
   removeCatalogPhoto,
+  pruneImageCostStats,
 } from "./appConfig";
+import { listPriceChecks } from "./fairPrice";
 import {
   deletePlan,
   getPlansConfig,
@@ -1949,6 +1951,37 @@ export function registerAdminRoutes(app: Express): void {
   app.put("/admin/config/sparks", json, async (req: Request, res: Response) => {
     try {
       res.json(await saveSparksConfig(req.body));
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  // The fair-price guarantee's record: every finished job's charge against its
+  // real cost, for the Sparks tab's guarantee card.
+  app.get("/admin/sparks/price-checks", async (req: Request, res: Response) => {
+    try {
+      const days = Number(req.query.days);
+      res.json({ checks: await listPriceChecks({ days: Number.isFinite(days) ? days : 30 }) });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  // Drop samples from the cost window: a group's outliers, everything before
+  // a date, or the whole group. The estimate re-prices from what is left.
+  app.post("/admin/sparks/cost-window/prune", json, async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const keys = Array.isArray(body.keys) ? body.keys.filter((k): k is string => typeof k === "string") : [];
+      if (keys.length === 0 || keys.length > 200) {
+        res.status(400).json({ error: { message: "Name the cost groups to prune." } });
+        return;
+      }
+      const before = typeof body.before === "number" && Number.isFinite(body.before) ? body.before : undefined;
+      const aboveUsd = typeof body.aboveUsd === "number" && Number.isFinite(body.aboveUsd) ? body.aboveUsd : undefined;
+      const result = await pruneImageCostStats({ keys, before, aboveUsd });
+      console.info("[admin] cost window pruned", { groups: keys.length, before, aboveUsd, removed: result.removed });
+      res.json(result);
     } catch (err) {
       handleError(res, err);
     }

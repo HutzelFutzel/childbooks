@@ -209,6 +209,9 @@ export function ProjectHistoryModal() {
                 ["Sparks charged", fmtSparks(p.sparks.charged)],
                 ["…from purchases", fmtSparks(p.sparks.paid)],
                 ["…from grants", fmtSparks(p.sparks.free)],
+                ...(p.sparks.refunded
+                  ? ([["Returned (fair price)", fmtSparks(p.sparks.refunded)]] as [string, string][])
+                  : []),
                 ["Absorbed repairs", fmtUsd(pnl.absorbedUsd)],
                 ["Grant subsidy", fmtUsd(pnl.subsidyUsd)],
                 ["Pack revenue", fmtUsd(pnl.recognizedUsd)],

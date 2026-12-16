@@ -45,7 +45,7 @@ import { NARROW_WIDTH, PAGE_COLUMN } from "./pageStyle";
 import { changeViews, pageRuns } from "./reviewModel";
 import { scrollPageTo } from "./scrollPage";
 import { StoryPolishPage, StoryStreamPage } from "./StoryStreamPage";
-import { endStoryStream, useStoryStreamFor } from "../../../../state/storyStream";
+import { endStoryStream, usePolishSummary, useStoryStreamFor } from "../../../../state/storyStream";
 import { StoryEditPage } from "./StoryEditPage";
 import { LengthNote, RailHead, RailPlaceholders, type RailHeadState } from "./StoryRail";
 import { StoryReviewPage } from "./StoryReviewPage";
@@ -101,6 +101,10 @@ export function StoryEditor({
   const settling = Boolean(stream?.settling);
   const streamed = (stream?.story.trim() || stream?.previous.trim()) && (writing || settling) ? stream : null;
   const polishing = Boolean(stream?.polishing);
+  // What the editor did to the story just written, said once it is on the page.
+  const lastPolish = usePolishSummary();
+  const polishSummary =
+    lastPolish.projectId === project.id && run?.startedAt === lastPolish.startedAt ? lastPolish.summary : null;
   const polishReason = polishing ? (stream?.reason ?? null) : null;
   // The first draft dims and waits for the second pass's first words.
   const polishWaiting = Boolean(streamed && polishing && !streamed.story.trim());
@@ -285,7 +289,7 @@ export function StoryEditor({
       : null;
 
   const head: RailHeadState = busy
-    ? { kind: "writing", translating, polishing, reason: polishReason }
+    ? { kind: "writing", translating, polishing, reason: polishReason, ...(stream?.idea ? { idea: stream.idea, ideaLang: project.config.contentLocale } : {}) }
     : revising
       ? { kind: "revising", instruction: revision!.instruction }
       : proposal
@@ -301,7 +305,7 @@ export function StoryEditor({
           ? { kind: "error", message: revisionError, onDismiss: () => setDismissedError(revision!.id) }
           : mark
             ? { kind: "marked", text: mark.text, onClear: () => onMark(null) }
-            : { kind: "story", words };
+            : { kind: "story", words, ...(polishSummary ? { polished: polishSummary } : {}) };
 
   const [notesOpen, setNotesOpen] = useState(false);
   useEffect(() => {
@@ -309,7 +313,13 @@ export function StoryEditor({
   }, [narrow]);
 
   const status_: StatusState = busy
-    ? { kind: "writing", translating, polishing, ...(writing && onStop ? { onStop } : {}) }
+    ? {
+        kind: "writing",
+        translating,
+        polishing,
+        ...(polishing && stream?.previous.trim() ? { keeps: true } : {}),
+        ...(writing && onStop ? { onStop } : {}),
+      }
     : revising
       ? { kind: "revising" }
       : reviewing
@@ -372,6 +382,7 @@ export function StoryEditor({
                       <StoryPolishPage
                         previous={streamed.previous}
                         reason={polishReason}
+                        steps={stream?.steps ?? []}
                         language={language}
                         scrollerRef={scrollerRef}
                       />
@@ -386,6 +397,7 @@ export function StoryEditor({
                     >
                       <StoryStreamPage
                         text={streamed.story}
+                        thought={stream?.thought ?? ""}
                         complete={settling}
                         onRevealed={settling ? onRevealed : undefined}
                         language={language}

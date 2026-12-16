@@ -20,6 +20,7 @@ import { useAppConfigStore } from "../../state/appConfigStore";
 import { useAuthStore } from "../../state/authStore";
 import {
   hardcoverFor,
+  bookFitFor,
   planIsCurrent,
   planRunning,
 } from "../../state/chatPipeline";
@@ -157,6 +158,7 @@ export function useChatJourney(project: Project): ChatJourney {
       clarificationOpen: Boolean(pendingTarget),
       guest: accessLevel === "guest",
       hardcover,
+      fit: bookFitFor(project),
       printIssue,
       drawPhase: authoringOf(project).drawBook?.phase ?? null,
       brief,
@@ -275,7 +277,7 @@ function agentWellItem(
     case "agentPortraits":
       return { kind: "portraits", castIds: well.castIds, names: well.names, foundCast: false };
     case "agentDrawBook":
-      return journeyWell?.kind === "drawBook" || journeyWell?.kind === "hardcoverChoice"
+      return journeyWell?.kind === "drawBook" || journeyWell?.kind === "pagesChoice"
         ? journeyWell
         : { kind: "drawBook", pages: hardcover?.pages ?? 0 };
     case "agentSignIn":

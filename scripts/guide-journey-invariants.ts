@@ -18,10 +18,10 @@ import { createDefaultGuideFactPolicies } from "../books-frontend/src/core/guide
 import { decideOpeningText, quickOpeningKind } from "../books-frontend/src/core/guide/manuscript";
 import en from "../books-frontend/messages/en.json";
 import de from "../books-frontend/messages/de.json";
-import { cardPlaceholderKind, composerForChoice, ENTER_NEVER_ACCEPTS, guideActivity } from "../books-frontend/src/core/guide/activity";
+import { activityInThread, cardPlaceholderKind, composerForChoice, ENTER_NEVER_ACCEPTS, guideActivity } from "../books-frontend/src/core/guide/activity";
 import { availableViews, bookViewOf, BOOK_CHOICE_KINDS, deriveJourney, type Journey } from "../books-frontend/src/core/guide/journey";
 import { guideLayout, GUIDE_MOBILE_MAX, GUIDE_CHAT_COLUMN_PX, GUIDE_FOCUS_MIN_PANE } from "../books-frontend/src/core/guide/layout";
-import { hardcoverCheck, roundPages, shapeProducts } from "../books-frontend/src/core/guide/hardcover";
+import { hardcoverCheck, plannedDensity, roundPages, shapeProducts } from "../books-frontend/src/core/guide/hardcover";
 import { chipForView, resolveGuideTarget, targetHomeView } from "../books-frontend/src/core/guide/target";
 import { authoringOf, withAuthoring } from "../books-frontend/src/core/guide/projectState";
 import { mergeBooks, resolveBookConflict } from "../books-frontend/src/core/guide/merge";
@@ -298,7 +298,7 @@ for (const { name, project } of GUIDE_BOOK_STATES) {
   const busy = guideActivity({ sending: true, extractionRunning: true });
   if (busy?.id !== "understanding") fail("A message in flight should say it is being understood.");
   // The message field stays beside every card that spends Sparks, and Enter never accepts one.
-  for (const kind of ["portraits", "drawBook", "order", "redraw", "bookUpdate", "bookFinish", "bookPrepFix", "formatChoice", "layoutChoice", "hardcoverChoice", "pageFix", "printFix", "account"]) {
+  for (const kind of ["portraits", "drawBook", "order", "redraw", "bookUpdate", "bookFinish", "bookPrepFix", "formatChoice", "layoutChoice", "pagesChoice", "pageFix", "printFix", "account"]) {
     cases += 1;
     if (!composerForChoice({ entry: "guided", wellKind: kind })) fail(`The message field is hidden beside the "${kind}" card.`);
     cases += 1;
@@ -376,6 +376,25 @@ for (const { name, project } of GUIDE_BOOK_STATES) {
   cases += 1;
   if (guideActivity({ revisionRunning: true, sending: true })?.id !== "understanding") {
     fail("A message in flight is understood before a background revision is reported.");
+  }
+  // Planning the pages is a card in the thread only while the reader waits on it.
+  cases += 1;
+  const planning = guideActivity({ planRunning: true });
+  if (activityInThread(planning, null)) {
+    fail("Planning while something else is open for the reader should be the compact row, not a card.");
+  }
+  if (!activityInThread(planning, "planning")) {
+    fail("Planning with nothing left for the reader to do should show the working card.");
+  }
+  if (!activityInThread(guideActivity({ waiting: "planning" }), "planning")) {
+    fail("The gap before the plan starts, with nothing open, should show the working card.");
+  }
+  cases += 1;
+  if (activityInThread(guideActivity({ planRunning: true, portraitsRunning: true }), "planning")) {
+    fail("Drawing the people outranks planning and stays in the background.");
+  }
+  if (!activityInThread(guideActivity({ storyRunning: true }), null)) {
+    fail("Writing the story is waited on and shows as the working card.");
   }
   cases += 1;
   const reading = guideActivity({ extractionRunning: true });
@@ -905,22 +924,53 @@ for (const { name, project } of GUIDE_BOOK_STATES) {
       softcoverPages: 20,
       printable: true,
     };
-    const asked = journeyOf(setupChosen, { planReady: true, hardcover: short }).well;
+    const option = (id: "hardcover" | "keep", pages: number) => ({
+      id,
+      pages,
+      cover: (pages >= 24 ? "hardcover" : "softcover") as "hardcover" | "softcover",
+      pt: 20,
+      addedPages: Math.max(0, pages - 20),
+      fits: true,
+      hardcover: (id === "hardcover" ? "thin" : "keep") as "thin" | "keep",
+    });
+    const shortFit = {
+      stage: "estimate" as const,
+      fits: true,
+      fullPages: [],
+      pages: 20,
+      readingPt: 20,
+      pt: 20,
+      ask: { reason: "hardcover" as const, pagesAtReading: 18, options: [option("hardcover", 24), option("keep", 20)] },
+    };
+    const settled = { ...shortFit, ask: null };
+    const asked = journeyOf(setupChosen, { planReady: true, hardcover: short, fit: shortFit }).well;
     cases += 1;
-    if (asked?.kind !== "hardcoverChoice" || asked.min !== 24 || asked.pages !== 20) {
+    if (asked?.kind !== "pagesChoice" || asked.reason !== "hardcover" || asked.options[0]?.pages !== 24 || asked.options[1]?.pages !== 20) {
       fail(`A short story should ask "spread it or keep it short?" on its own (got ${asked?.kind}).`);
+    }
+    // Words that need more room with the cover settled: nothing is asked (the guide adds pages and plans
+    // again), and Draw the book waits for it.
+    const roomFit = {
+      ...shortFit,
+      fits: false,
+      ask: { reason: "room" as const, pagesAtReading: 28, options: [{ ...option("hardcover", 28), id: "pages" as const, textFit: "pages" as const, fitPages: 28 }] },
+    };
+    const roomy = journeyOf(withAuthoring(setupChosen, { hardcover: "keep" }), { planReady: true, hardcover: short, fit: roomFit });
+    cases += 1;
+    if (roomy.open.some((item) => item.kind === "pagesChoice" || item.kind === "drawBook")) {
+      fail(`Words that need more room must neither ask nor offer Draw the book while the guide gives them room (got ${roomy.well?.kind}).`);
     }
     // A change to the story is being written or reviewed: the book's size and drawing are not offered.
     for (const decision of [undefined, "keep", "thin"] as const) {
       const book = decision ? withAuthoring(setupChosen, { hardcover: decision }) : setupChosen;
-      const revising = journeyOf(book, { planReady: true, hardcover: short, storyRevising: true });
+      const revising = journeyOf(book, { planReady: true, hardcover: short, fit: decision ? settled : shortFit, storyRevising: true });
       cases += 1;
-      if (revising.well?.kind === "hardcoverChoice" || revising.well?.kind === "drawBook") {
+      if (revising.well?.kind === "drawBook") {
         fail(`While the story is being reworked the book must not offer ${revising.well.kind}.`);
       }
     }
     for (const decision of ["thin", "keep"] as const) {
-      const decided = journeyOf(withAuthoring(setupChosen, { hardcover: decision }), { planReady: true, hardcover: short });
+      const decided = journeyOf(withAuthoring(setupChosen, { hardcover: decision }), { planReady: true, hardcover: short, fit: settled });
       cases += 1;
       if (decided.well?.kind !== "drawBook") {
         fail(`After "${decision}" the hardcover question should give way to Draw the book (got ${decided.well?.kind}).`);
@@ -1141,6 +1191,31 @@ for (const { name, project } of GUIDE_BOOK_STATES) {
     if (finished.well?.kind !== "bookFinish" || finished.well.missing < 1 || !finished.well.settled) {
       fail("A finished book job with undrawn pictures should say so (the well then offers the retry; nothing missing was charged).");
     }
+    // "Start with the cover": the pages were left for later on purpose, not a failure.
+    const coversOnly = withAuthoring(over, {
+      pagesFreeze: {
+        until: Date.now() + 60_000,
+        quote: {
+          id: "quote",
+          projectId: over.id,
+          purpose: "book",
+          tier: "standard" as never,
+          configRevision: "r",
+          units: [{ id: "s1", action: "pageIllustration", kind: "fresh" }],
+          byKey: { pageIllustration: 10 },
+          maximumSparks: 10,
+          balanceBefore: 0,
+          balanceAfter: -10,
+          issuedAt: 0,
+          expiresAt: Date.now() + 60_000,
+        },
+      },
+    });
+    const later = journeyOf(coversOnly, { drawPhase: "done" });
+    cases += 1;
+    if (later.well?.kind !== "bookFinish" || !later.well.pagesLater || later.well.settled) {
+      fail("After starting with the cover, the pages card asks for the pages instead of reporting a failure.");
+    }
     const refusedRun = withAuthoring(serverRun, {
       drawBook: { quoteId: "quote", startedAt: 1, phase: "done", jobId: "book-quote", error: "Not enough Sparks." },
     });
@@ -1323,6 +1398,17 @@ for (const width of [320, GUIDE_MOBILE_MAX, GUIDE_MOBILE_MAX + 1, 1024, 1280, GU
 }
 
 // --- Hardcover check -----------------------------------------------------------
+
+// A book planned before its age group's words per page moved keeps its pages; others use the new density.
+{
+  const now = { targetWordsPerPage: 16 };
+  const planned = { ageRangeId: "2y", pageTarget: { pages: 20, wordsPerPage: 22, case: "natural" as const } };
+  cases += 4;
+  if (plannedDensity(planned, true, now).targetWordsPerPage !== 22) fail("A planned 2y book was read at the new words per page and planned again.");
+  if (plannedDensity(planned, false, now).targetWordsPerPage !== 16) fail("A book without a plan kept the old words per page.");
+  if (plannedDensity({ ...planned, ageRangeId: "4-5" }, true, now).targetWordsPerPage !== 16) fail("An age change kept the old age group's words per page.");
+  if (plannedDensity({ ageRangeId: "2y" }, true, now).targetWordsPerPage !== 16) fail("A book with no page target was read at an old density.");
+}
 
 {
   const config = GUIDE_BOOK_STATES[0]!.project.config;

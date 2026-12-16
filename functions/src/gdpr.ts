@@ -134,6 +134,10 @@ export async function exportUserData(uid: string): Promise<Record<string, unknow
     // Auth user may already be gone; export whatever Firestore has.
   }
 
+  // The profile carries the parent's writing rules for every book
+  // (`writingRules`, see writingRules.ts) and the titles of the story ideas they
+  // were pitched lately (`storyIdeas`, see storyIdeaMemory.ts), so both are
+  // exported here and erased with it.
   const profileSnap = await db.doc(`users/${uid}`).get();
   const profile = profileSnap.exists ? profileSnap.data() : null;
   const collections = await exportSubcollections(`users/${uid}`);

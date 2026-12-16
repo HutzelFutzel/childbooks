@@ -62,6 +62,7 @@ const KIND_LABELS: Record<string, string> = {
   providerCost: "AI provider spend",
   sparkGrant: "Sparks granted",
   sparkSpend: "Sparks spent",
+  sparkSpendReversal: "Sparks returned (fair-price guarantee)",
   printRevenue: "Print order sales",
   printCost: "Print production (Lulu)",
   refund: "Refunds",

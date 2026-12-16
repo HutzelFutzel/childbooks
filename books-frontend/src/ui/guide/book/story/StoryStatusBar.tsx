@@ -24,7 +24,14 @@ export type StatusState =
       /** The own-words step: hand the story to the guide. */
       handOver?: { label: string; hint: string; waiting: boolean; onClick: () => void };
     }
-  | { kind: "writing"; translating: boolean; polishing?: boolean; onStop?: () => void }
+  | {
+      kind: "writing";
+      translating: boolean;
+      polishing?: boolean;
+      /** The whole draft is on screen and only being polished: Stop keeps it as it is. */
+      keeps?: boolean;
+      onStop?: () => void;
+    }
   | { kind: "revising" }
   | {
       kind: "review";
@@ -79,8 +86,8 @@ function StatusContent({ state }: { state: StatusState }) {
               onClick={state.onStop}
               className="ml-auto inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xl px-2.5 text-xs font-medium text-ink-600 transition hover:bg-ink-900/[0.05] hover:text-ink-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-magic-300"
             >
-              <Square className="size-3 fill-current" aria-hidden />
-              {t("stopWriting")}
+              {state.keeps ? <Check className="size-3.5" aria-hidden /> : <Square className="size-3 fill-current" aria-hidden />}
+              {t(state.keeps ? "keepDraft" : "stopWriting")}
             </button>
           )}
         </>
