@@ -34,7 +34,7 @@ import {
   type SparkGiftSummary,
 } from "../../platform/payments";
 import { fetchReferralOverview, type ReferralOverview } from "../../platform/referrals";
-import { packTotalSparks, type SparksLedgerEntry } from "../../core/config/sparks";
+import { ledgerLabel, packTotalSparks, type LedgerEntryType, type SparksLedgerEntry } from "../../core/config/sparks";
 import { fmtMoney } from "../admin/tabs/products/parts";
 import { PackCouponBox } from "../checkout/PackCouponBox";
 import { BindingOrderNote, useEuConsumerRules } from "../checkout/ConsumerLawNotices";
@@ -655,7 +655,7 @@ interface ActivityGroup {
 function groupLedger(entries: SparksLedgerEntry[]): ActivityGroup[] {
   const groups: ActivityGroup[] = [];
   for (const e of entries) {
-    const label = labelFor(e.type, e.reason);
+    const label = labelFor(e.type, e.reason, e.title);
     const last = groups[groups.length - 1];
     if (last && last.label === label && Math.sign(last.total) === Math.sign(e.amount)) {
       last.count += 1;
@@ -954,34 +954,7 @@ function GiftsAndInvites({ open }: { open: boolean }) {
   );
 }
 
-export function labelFor(type: string, reason: string): string {
-  switch (type) {
-    case "grant":
-      return reason.startsWith("subscription")
-        ? "Subscription Sparks"
-        : reason === "starter"
-          ? "Welcome Sparks"
-          : reason === "signup bonus"
-            ? "Signup bonus"
-            : reason === "verify bonus"
-              ? "Verification bonus"
-              : reason.startsWith("referral")
-                ? "Referral reward"
-                : "Sparks granted";
-    case "purchase":
-      return reason === "gift" ? "Gift redeemed" : "Top-up purchase";
-    case "refund":
-      return "Refund";
-    case "spend":
-      return spendLabel(reason);
-    default:
-      return reason || "Adjustment";
-  }
-}
-
-function spendLabel(reason: string): string {
-  if (reason.includes("anchor")) return "Character art";
-  if (reason.toLowerCase().includes("cover")) return "Cover art";
-  if (reason.toLowerCase().includes("page") || reason.toLowerCase().includes("illustration")) return "Page art";
-  return "Generation";
+/** What one wallet line says (see `ledgerLabel`); `title` names the book when known. */
+export function labelFor(type: string, reason: string, title?: string): string {
+  return ledgerLabel({ type: type as LedgerEntryType, reason, ...(title ? { title } : {}) });
 }

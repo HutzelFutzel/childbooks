@@ -6,12 +6,14 @@
  * wallet charges on success.
  *
  * A quote knows the model and render settings but not the whole outcome of the
- * render: the output size and how many image calls were billed are only known
- * afterwards. Those fields match anything when the quote leaves them "unknown",
- * so the window pools every render of the same setup and the statistic prices
- * the mix that actually happens. The number of reference images is planned
- * before the render (`core/billing/referencePlan`); a quote that names it
- * prices from renders that sent about as many.
+ * render: how many image calls were billed is only known afterwards. Outcome
+ * fields match anything when the quote leaves them "unknown", so the window
+ * pools every render of the same setup and the statistic prices the mix that
+ * actually happens. The number of reference images is planned before the
+ * render (`core/billing/referencePlan`); a quote that names it prices from
+ * renders that sent about as many. A page's or cover's output size is planned
+ * too (`core/billing/plannedRenderSize`); it prices from renders of that size
+ * once there are enough of them.
  *
  * Under the `full` cost basis each sample is everything one delivered render
  * cost, retries and repairs included, so the statistic forwards that overhead
@@ -72,6 +74,12 @@ export function applyStatistic(values: number[], rule: EstimationRule): number {
       const cut = Math.floor(sorted.length * (rule.trimPercent / 100));
       const kept = sorted.length - 2 * cut > 0 ? sorted.slice(cut, sorted.length - cut) : sorted;
       return kept.reduce((s, v) => s + v, 0) / kept.length;
+    }
+    case "winsorizedMean": {
+      // Cap the expensive tail at the percentile instead of dropping it: an
+      // ordinary retry still counts, a runaway render counts as a bad one.
+      const cap = quantile(sorted, Math.min(99, Math.max(50, rule.clipPercentile ?? 90)) / 100);
+      return sorted.reduce((s, v) => s + Math.min(v, cap), 0) / sorted.length;
     }
     case "ema": {
       let acc = values[0];
@@ -170,6 +178,11 @@ export interface UnitEstimate {
   exactSamples: number;
   /** Samples behind the level that was used (0 for rate/fallback). */
   samples: number;
+  /**
+   * The quote named its output size and that size had enough renders to price
+   * from. Absent when the size was unknown or too thin and every size was pooled.
+   */
+  sizeMatched?: boolean;
 }
 
 /**
@@ -180,8 +193,49 @@ export const REFERENCE_GROUPS = ["0", "1", "2", "3-4", "5+"] as const;
 
 const MEASURED_LEVELS: readonly EstimateLevel[] = ["nearest", "pooled", "model", "scaled"];
 
-/** Estimate one unit's provider cost from the window, with the fallback chain. */
+/**
+ * Estimate one unit's provider cost from the window, with the fallback chain.
+ *
+ * A quote that knows its output size (a page's canvas follows its layout)
+ * prices from renders of that size when there are at least `minSamples` of
+ * them, so a small inset page no longer pays for the full-bleed spreads in the
+ * same window. With fewer, it prices exactly as a quote without a size would:
+ * every size pooled.
+ */
 export function estimateUnitCost(input: UnitEstimateInput): UnitEstimate {
+  const size = input.profile.outputSize;
+  if (!size || size === "unknown") return estimateWithin(input);
+  if (sizeGroupSamples(input) >= estimationRuleFor(input.sparks.estimation, input.action).minSamples) {
+    return { ...estimateWithin(input), sizeMatched: true };
+  }
+  return estimateWithin({ ...input, profile: { ...input.profile, outputSize: "unknown" } });
+}
+
+/** Renders of this setup at the quoted size, any reference count, after the window rules. */
+function sizeGroupSamples(input: UnitEstimateInput): number {
+  const { stats, sparks, action, tier, profile } = input;
+  const config = sparks.estimation;
+  const rule = estimationRuleFor(config, action);
+  const q = profileKeyFields(profile);
+  return selectSamples(
+    gather(
+      stats,
+      action,
+      tier,
+      config.costBasis,
+      (f) =>
+        (Object.keys(q) as CostKeyField[]).every(
+          (k) => k === "billableImages" || k === "referenceCount" || f[k] === q[k],
+        ),
+      () => 1,
+      null,
+    ),
+    rule,
+    input.now ?? Date.now(),
+  ).length;
+}
+
+function estimateWithin(input: UnitEstimateInput): UnitEstimate {
   const { stats, sparks, action, tier, profile, rateUsd } = input;
   const now = input.now ?? Date.now();
   const config = sparks.estimation;

@@ -27,6 +27,7 @@ import { getFirestore, FieldPath } from "firebase-admin/firestore";
 import { hasPermission } from "../../books-frontend/src/core/config/permissions";
 import { blobObjectName, BLOB_VARIANTS } from "../../books-frontend/src/core/storage/blobVariants";
 import { normalizeGuideSession } from "../../books-frontend/src/core/guide/session";
+import { ledgerBalanceGap } from "../../books-frontend/src/core/config/sparks";
 import {
   applyFieldTreatment,
   compactVersionTrees,
@@ -314,7 +315,7 @@ const COLLECTORS: Record<DebugSectionId, Collector> = {
 
   async jobs(ctx) {
     const base = `users/${ctx.uid}`;
-    const [jobs, renderJobs, storyRevisions, quotes, waste] = await Promise.all([
+    const [jobs, renderJobs, storyRevisions, quotes, waste, priceChecks] = await Promise.all([
       where(`${base}/jobs`, "projectId", ctx.projectId),
       where(`${base}/renderJobs`, "projectId", ctx.projectId),
       where(`${base}/storyRevisions`, "projectId", ctx.projectId),
@@ -327,6 +328,8 @@ const COLLECTORS: Record<DebugSectionId, Collector> = {
         .limit(SCAN)
         .get()
         .then(docs),
+      // The fair-price check of each finished job: charged vs. real cost, and any refund.
+      where("priceChecks", "projectId", ctx.projectId).then((r) => r.rows.filter((c) => c.uid === ctx.uid)),
     ]);
     // Tasks are where the errors are; fetch them for the newest 60 jobs.
     const recent = jobs.rows.slice(-60);
@@ -341,7 +344,8 @@ const COLLECTORS: Record<DebugSectionId, Collector> = {
     }
     const notes = [...capNote(jobs.rows.length, SCAN, "jobs")];
     if (jobs.rows.length > recent.length) notes.push(`Tasks fetched for the newest ${recent.length} of ${jobs.rows.length} jobs.`);
-    const total = jobs.rows.length + renderJobs.rows.length + storyRevisions.rows.length + quotes.rows.length + waste.length;
+    const total =
+      jobs.rows.length + renderJobs.rows.length + storyRevisions.rows.length + quotes.rows.length + waste.length + priceChecks.length;
     if (!total) return { status: "empty" };
     const failedTasks = Object.entries(tasks).flatMap(([jobId, ts]) =>
       ts.filter((t) => Boolean(t.error) || t.status === "failed").map((t) => ({ jobId, t })),
@@ -357,6 +361,20 @@ const COLLECTORS: Record<DebugSectionId, Collector> = {
       }),
       "",
       `Render jobs: ${renderJobs.rows.length} · story revisions: ${storyRevisions.rows.length} · generation quotes: ${quotes.rows.length} · waste carries: ${waste.length}`,
+      ...(priceChecks.length
+        ? [
+            "",
+            "**Fair-price checks** (charged vs. real cost at list price; refund = excess above the tolerance):",
+            "",
+            "| when | job/run | units | charged ✦ | fair ✦ | over | refund ✦ | note |",
+            "|---|---|---|---|---|---|---|---|",
+            ...priceChecks.map((c) => {
+              const over = typeof c.overchargePct === "number" ? `${c.overchargePct > 0 ? "+" : ""}${c.overchargePct}%` : "—";
+              const note = [c.skipped, Number(c.excluded) > 0 ? `${c.excluded} unit(s) without a known cost` : ""].filter(Boolean).join("; ");
+              return `| ${new Date(Number(c.at ?? 0)).toISOString()} | ${c.id} | ${c.units} | ${c.charged} | ${c.fair} | ${over} | ${c.refund}${c.refunded ? "" : Number(c.refund) > 0 ? " (not paid)" : ""} | ${note} |`;
+            }),
+          ]
+        : []),
       ...(failedTasks.length
         ? ["", `**Failed tasks (${failedTasks.length}):**`, ...failedTasks.slice(0, 40).map(({ jobId, t }) => `- job ${jobId}, task ${t._path.split("/").pop()}: ${String(t.error ?? t.status).replace(/\s+/g, " ").slice(0, 200)}`)]
         : []),
@@ -365,7 +383,7 @@ const COLLECTORS: Record<DebugSectionId, Collector> = {
       status: "ok",
       notes,
       summary,
-      data: clean({ jobs: jobs.rows, tasks, renderJobs: renderJobs.rows, storyRevisions: storyRevisions.rows, generationQuotes: quotes.rows, wasteCarry: waste }),
+      data: clean({ jobs: jobs.rows, tasks, renderJobs: renderJobs.rows, storyRevisions: storyRevisions.rows, generationQuotes: quotes.rows, wasteCarry: waste, priceChecks }),
     };
   },
 
@@ -457,18 +475,37 @@ const COLLECTORS: Record<DebugSectionId, Collector> = {
   },
 
   async money(ctx) {
-    const [finance, ledger] = await Promise.all([
+    const [finance, ledger, wallet, profile] = await Promise.all([
       where("financeEvents", "uid", ctx.uid, 3000),
       where(`users/${ctx.uid}/sparksLedger`, "projectId", ctx.projectId),
+      // The whole wallet, to check every balance change left a line.
+      db().collection(`users/${ctx.uid}/sparksLedger`).select("amount").limit(WALLET_SCAN).get(),
+      db().doc(`users/${ctx.uid}`).get(),
     ]);
     const events = finance.rows.filter((e) => e.projectId === ctx.projectId);
     if (!events.length && !ledger.rows.length) return { status: "empty" };
     const net = ledger.rows.reduce((sum, l) => sum + (typeof l.amount === "number" ? l.amount : 0), 0);
+    const spent = -ledger.rows.filter((l) => l.type === "spend").reduce((sum, l) => sum + (Number(l.amount) || 0), 0);
+    const returned = ledger.rows.filter((l) => l.type === "refund").reduce((sum, l) => sum + (Number(l.amount) || 0), 0);
+    const balance = Number(profile.get("sparkBalance")) || 0;
+    const gap = ledgerBalanceGap(
+      wallet.docs.map((d) => ({ amount: Number(d.get("amount")) || 0, balanceAfter: 0, at: 0 })),
+      balance,
+    );
     return {
       status: "ok",
-      notes: capNote(finance.rows.length, 3000, "finance events for this user"),
-      summary: [`- Finance events: ${events.length}`, `- Sparks ledger entries: ${ledger.rows.length} (net ${net})`],
-      data: clean({ financeEvents: events, sparksLedger: ledger.rows }),
+      notes: [
+        ...capNote(finance.rows.length, 3000, "finance events for this user"),
+        ...capNote(wallet.size, WALLET_SCAN, "wallet lines (the balance check is incomplete)"),
+      ],
+      summary: [
+        `- Finance events: ${events.length}`,
+        `- Sparks ledger entries: ${ledger.rows.length} (net ${net}: spent ${spent}, returned ${returned})`,
+        gap === 0
+          ? `- Wallet check: balance ${balance} = the sum of all ${wallet.size} wallet lines`
+          : `- **Wallet check: balance ${balance}, wallet lines sum to ${balance - gap} (gap ${gap})** — a balance change without a wallet line`,
+      ],
+      data: clean({ financeEvents: events, sparksLedger: ledger.rows, walletCheck: { balance, lines: wallet.size, gap } }),
     };
   },
 
@@ -482,6 +519,9 @@ const COLLECTORS: Record<DebugSectionId, Collector> = {
     };
   },
 };
+
+/** Wallet lines read for the balance check. */
+const WALLET_SCAN = 20_000;
 
 /** queryLogs's own scan cap is 3000; ask for all it found, then filter by book here. */
 const MAX_LOG_LIMIT_SCAN = 1000;

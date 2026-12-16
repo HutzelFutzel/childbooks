@@ -54,7 +54,8 @@ import {
   PUBLIC_IMAGE_ESTIMATE_USAGE,
 } from "../../books-frontend/src/core/config/modelCosts";
 import type { CostSampleKind } from "../../books-frontend/src/core/config/imageCostStats";
-import { derivedUnitPrice } from "../../books-frontend/src/core/billing/priceEstimation";
+import { derivedUnitPrice, type UnitEstimate } from "../../books-frontend/src/core/billing/priceEstimation";
+import { splitRefund } from "../../books-frontend/src/core/billing/fairPrice";
 import {
   countBucket,
   estimateProfileForAction,
@@ -287,8 +288,10 @@ export async function grantSparks(args: GrantArgs): Promise<boolean> {
   const ledgerRef = userRef.collection("sparksLedger").doc(ledgerId);
 
   let granted = false;
+  let forfeited = 0;
   await db().runTransaction(async (tx) => {
     granted = false;
+    forfeited = 0;
     if (args.ref) {
       const existing = await tx.get(ledgerRef);
       if (existing.exists) return; // already granted for this ref
@@ -299,8 +302,21 @@ export async function grantSparks(args: GrantArgs): Promise<boolean> {
     let base = current;
     if (typeof args.rolloverCap === "number" && current > Math.max(0, args.rolloverCap)) {
       base = Math.max(0, args.rolloverCap);
+      forfeited = current - base;
       // Keep lots in sync with the forfeited balance (oldest sparks expire first).
-      consumeLots(tx, args.uid, lots, current - base);
+      consumeLots(tx, args.uid, lots, forfeited);
+      // Its own wallet line, before the grant: Sparks must never leave a
+      // balance without the reader being able to see where they went.
+      tx.set(userRef.collection("sparksLedger").doc(`${ledgerId}_carryover`), {
+        type: "expiry",
+        amount: -forfeited,
+        balanceAfter: base,
+        reason: "carry-over limit",
+        source: args.source,
+        rolloverCap: base,
+        ...(args.ref ? { ref: args.ref } : {}),
+        at: Date.now() - 1,
+      });
     }
     const balanceAfter = base + args.amount;
     const expiresAt =
@@ -326,6 +342,17 @@ export async function grantSparks(args: GrantArgs): Promise<boolean> {
     granted = true;
   });
 
+  if (granted && forfeited > 0) {
+    await recordFinanceEvent({
+      category: "sparks",
+      kind: "sparkSpend",
+      amountUsd: 0,
+      uid: args.uid,
+      sparks: -forfeited,
+      ref: `${ledgerId}_carryover`,
+      meta: { source: "expiry", reason: "carry-over limit" },
+    });
+  }
   if (granted) {
     await recordFinanceEvent({
       category: "sparks",
@@ -579,6 +606,8 @@ async function reportUnpricedIfNeeded(
 export interface SettleOptions {
   /** The project the action belongs to (stamped on ledger + finance events). */
   projectId?: string;
+  /** The generation job the action ran in (stamped on the ledger line). */
+  jobId?: string;
   /** The action run this settlement belongs to (see `actionRun.ts`). */
   runId?: string;
   /**
@@ -615,6 +644,12 @@ export interface SettleResult {
   /** USD of billable provider cost the price was derived from. */
   costUsd: number;
   breakdown: SpendBreakdown | null;
+  /**
+   * The plan × campaign price multiplier this charge was made under (1 =
+   * list price). Kept on the run so the fair-price check can hold a
+   * discounted charge to a discounted fair price.
+   */
+  multiplier: number;
 }
 
 /**
@@ -633,7 +668,7 @@ export async function settleActionCost(
 ): Promise<SettleResult> {
   try {
     const config = await getSparksConfig();
-    if (!config.enabled) return { sparks: 0, costUsd: 0, breakdown: null };
+    if (!config.enabled) return { sparks: 0, costUsd: 0, breakdown: null, multiplier: 1 };
     // Only what the user asked for reaches the wallet — repair passes are ours.
     // Split here rather than at the call sites so a direct caller can't skip it.
     const { billable } = splitBillable(events);
@@ -653,10 +688,11 @@ export async function settleActionCost(
         : priceForAction(config, action, costUsd, multiplier);
     if (price <= 0) {
       await reportUnpricedIfNeeded(uid, action, config, billable, costUsd, opts);
-      return { sparks: 0, costUsd, breakdown: null };
+      return { sparks: 0, costUsd, breakdown: null, multiplier };
     }
     const breakdown = await deductSparks(uid, price, action, {
       projectId: opts.projectId,
+      jobId: opts.jobId,
       runId: opts.runId,
       tier: opts.tier,
       model: primaryModel(billable),
@@ -681,7 +717,7 @@ export async function settleActionCost(
           ...(opts.runId ? { runId: opts.runId } : {}),
         },
       });
-      return { sparks: 0, costUsd, breakdown: null };
+      return { sparks: 0, costUsd, breakdown: null, multiplier };
     }
     await recordFinanceEvent({
       category: "sparks",
@@ -700,7 +736,7 @@ export async function settleActionCost(
         ...(opts.runId ? { runId: opts.runId } : {}),
       },
     });
-    return { sparks: price, costUsd, breakdown };
+    return { sparks: price, costUsd, breakdown, multiplier };
   } catch (err) {
     // Never break generation — but a user who wasn't charged is a revenue leak,
     // so make it loud: error log + a waste marker the dashboard surfaces.
@@ -722,7 +758,7 @@ export async function settleActionCost(
         ...(opts.runId ? { runId: opts.runId } : {}),
       },
     });
-    return { sparks: 0, costUsd: 0, breakdown: null };
+    return { sparks: 0, costUsd: 0, breakdown: null, multiplier: 1 };
   }
 }
 
@@ -773,6 +809,102 @@ export async function adminAdjustSparks(
     meta: { source: "adjust", reason },
   });
   return balance;
+}
+
+/** What {@link refundSparks} returned, split the way the charge was paid. */
+export interface RefundResult {
+  refunded: boolean;
+  paid: number;
+  free: number;
+  paidUsd: number;
+}
+
+/**
+ * Give back Sparks a job was charged too much (the fair-price guarantee).
+ *
+ * Returned the way they were paid: the paid share as a paid lot at the revenue
+ * per Spark the spend recognized, the rest as a free lot. Idempotent on `ref`
+ * (one refund per job), so the two finalize paths and a retry can't pay twice.
+ * The ledger line carries the book and job so the wallet can say what it was for.
+ */
+export async function refundSparks(args: {
+  uid: string;
+  amount: number;
+  /** Ledger reason, e.g. "overcharge". */
+  reason: string;
+  /** The job (or run) the refund is for: the idempotency key. */
+  ref: string;
+  /** How the refunded spend was paid for (see `splitRefund`). */
+  mix: { paid: number; free: number; paidUsd: number };
+  projectId?: string;
+  jobId?: string;
+  /** The book's title at refund time, for the wallet line. */
+  title?: string;
+  /** Extra numbers kept on the ledger line (e.g. chargedSparks, fairSparks). */
+  detail?: Record<string, number>;
+}): Promise<RefundResult> {
+  const none: RefundResult = { refunded: false, paid: 0, free: 0, paidUsd: 0 };
+  const amount = Math.floor(args.amount);
+  if (!(amount > 0)) return none;
+  ensureAdmin();
+  const split = splitRefund(amount, args.mix);
+  const ledgerId = `refund_${args.reason}_${args.ref}`;
+  const userRef = db().doc(`users/${args.uid}`);
+  const ledgerRef = userRef.collection("sparksLedger").doc(ledgerId);
+  const applied = await db().runTransaction(async (tx) => {
+    if ((await tx.get(ledgerRef)).exists) return false;
+    const userSnap = await tx.get(userRef);
+    if (!userSnap.exists) return false;
+    const current = (userSnap.get("sparkBalance") as number) ?? 0;
+    const balanceAfter = current + amount;
+    const at = Date.now();
+    tx.set(userRef, { sparkBalance: balanceAfter }, { merge: true });
+    tx.set(ledgerRef, {
+      type: "refund",
+      amount,
+      balanceAfter,
+      reason: args.reason,
+      source: "refund",
+      ref: args.ref,
+      ...(args.projectId ? { projectId: args.projectId } : {}),
+      ...(args.jobId ? { jobId: args.jobId } : {}),
+      ...(args.title ? { title: args.title.slice(0, 200) } : {}),
+      ...(split.paid > 0 ? { paidSparks: split.paid } : {}),
+      ...(args.detail ?? {}),
+      at,
+    });
+    if (split.paid > 0) {
+      createLot(tx, args.uid, {
+        source: "refund",
+        amount: split.paid,
+        usdPerSpark: split.paidUsd / split.paid,
+        ref: `${ledgerId}_paid`,
+      });
+    }
+    if (split.free > 0) {
+      createLot(tx, args.uid, { source: "refund", amount: split.free, ref: `${ledgerId}_free` });
+    }
+    return true;
+  });
+  if (!applied) return none;
+  await recordFinanceEvent({
+    category: "sparks",
+    kind: "sparkSpendReversal",
+    amountUsd: 0,
+    uid: args.uid,
+    ...(args.projectId ? { projectId: args.projectId } : {}),
+    sparks: amount,
+    ref: ledgerId,
+    meta: {
+      reason: args.reason,
+      paidSparks: split.paid,
+      freeSparks: split.free,
+      paidUsd: split.paidUsd,
+      ...(args.jobId ? { jobId: args.jobId } : {}),
+      ...(args.detail ?? {}),
+    },
+  });
+  return { refunded: true, ...split };
 }
 
 /**
@@ -934,6 +1066,8 @@ function primaryModel(events: UsageEvent[]): string | undefined {
 /** Extra provenance stamped on a spend entry so refunds can be scoped by it. */
 interface SpendContext {
   projectId?: string;
+  /** The generation job the spend was for, so the wallet can group a book's renders. */
+  jobId?: string;
   runId?: string;
   tier?: ImageTier;
   model?: string;
@@ -982,6 +1116,7 @@ async function deductSparks(
       balanceAfter,
       reason,
       ...(ctx.projectId ? { projectId: ctx.projectId } : {}),
+      ...(ctx.jobId ? { jobId: ctx.jobId } : {}),
       ...(ctx.runId ? { runId: ctx.runId } : {}),
       // See `SettleOptions.tier` — a campaign can refund by tier or model, and
       // only what the ledger stored is refundable.
@@ -1018,10 +1153,43 @@ export async function estimateForUser(
   kind: CostSampleKind = "fresh",
   /** Reference images this render plans to send (`referencePlan`); absent prices from every count. */
   referenceCount?: number,
-  opts: { printPrep?: boolean } = {},
+  opts: EstimateOptions = {},
 ): Promise<number> {
+  return (await estimateDetailForUser(uid, action, tier, kind, referenceCount, opts)).sparks;
+}
+
+export interface EstimateOptions {
+  printPrep?: boolean;
+  /**
+   * The canvas this render will ask for, when the caller can plan it (a page's
+   * size follows its layout). Priced from renders of that size first, falling
+   * back to every size when too few were measured.
+   */
+  outputSize?: string;
+}
+
+/** A unit price and where it came from (absent for free/fixed actions). */
+export interface EstimateDetail {
+  sparks: number;
+  /** Render cost only: the print-prep share is priced on top and not included. */
+  estimate: (UnitEstimate & { outputSize?: string; multiplier: number }) | null;
+}
+
+/**
+ * {@link estimateForUser} with the estimate behind the number: its USD, the
+ * level of the fallback chain it came from and how many renders it stands on.
+ * Stored on quotes so a price can always be traced back to its data.
+ */
+export async function estimateDetailForUser(
+  uid: string,
+  action: string,
+  tier: ImageTier,
+  kind: CostSampleKind = "fresh",
+  referenceCount?: number,
+  opts: EstimateOptions = {},
+): Promise<EstimateDetail> {
   const config = await getSparksConfig();
-  if (!config.enabled) return 0;
+  if (!config.enabled) return { sparks: 0, estimate: null };
   const prepUsd = opts.printPrep && isPrintPrepAction(action) ? printPrepSurchargeUsd(config) : 0;
   // The campaign override is folded in here as well as at settlement, from the
   // same helper. If it only reached one of the two, the studio would quote a
@@ -1049,17 +1217,21 @@ export async function estimateForUser(
           : undefined,
       tuning,
       kind,
+      ...(opts.outputSize ? { outputSize: opts.outputSize } : {}),
       referenceCount:
         referenceCount === undefined
           ? undefined
           : Math.min(referenceCount, (await referenceLimitsForAction(action, tier)).maxReferenceImages),
     });
     const rateUsd = await nominalRateCostUsd(models.imageModel);
-    return derivedUnitPrice({ stats, sparks: config, action, tier, profile, rateUsd, extraUsd: prepUsd }, multiplier)
-      .sparks;
+    const priced = derivedUnitPrice({ stats, sparks: config, action, tier, profile, rateUsd, extraUsd: prepUsd }, multiplier);
+    return {
+      sparks: priced.sparks,
+      estimate: { ...priced.estimate, multiplier, ...(opts.outputSize ? { outputSize: opts.outputSize } : {}) },
+    };
   }
   const flat = estimateForAction(config, action, multiplier);
-  return flat > 0 && prepUsd > 0 ? flat + printPrepFixedSparks(config, multiplier) : flat;
+  return { sparks: flat > 0 && prepUsd > 0 ? flat + printPrepFixedSparks(config, multiplier) : flat, estimate: null };
 }
 
 // ---- Print-prep slot ledger ---------------------------------------------------------
@@ -1107,8 +1279,10 @@ export async function printPrepShare(
   kind: CostSampleKind,
   referenceCount: number | undefined,
   withPrep: number,
+  /** The canvas the price was planned for (see {@link EstimateOptions.outputSize}). */
+  outputSize?: string,
 ): Promise<number> {
-  const without = await estimateForUser(uid, action, tier, kind, referenceCount);
+  const without = await estimateForUser(uid, action, tier, kind, referenceCount, outputSize ? { outputSize } : {});
   return Math.max(0, withPrep - without);
 }
 

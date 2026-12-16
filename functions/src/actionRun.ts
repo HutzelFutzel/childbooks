@@ -35,6 +35,7 @@ import {
 import { claimPrintPrepSlot, estimateForUser, settleActionCost } from "./sparks";
 import { recordPrintPrepCharge } from "./printPrepStats";
 import { ensureProjectMirror, recordProjectRun } from "./projects";
+import { checkRunPrice } from "./fairPrice";
 import { recordTaskLatency, recordWaitLatency } from "./latency";
 import { log } from "./logs";
 import {
@@ -131,6 +132,11 @@ export interface ActionRunDoc {
     byLotSource: Record<string, number>;
     /** The print-prep surcharge inside `charged` (0 when the slot was already paid for). */
     printPrep?: number;
+    /**
+     * Plan × campaign price multiplier the charge was made under (1 = list
+     * price). Absent on runs recorded before it was kept; read as 1.
+     */
+    multiplier?: number;
   };
   /** Spark value charged minus what the calls cost us. */
   marginUsd: number;
@@ -314,6 +320,7 @@ export async function meterAndSettle(args: MeterAndSettleArgs): Promise<MeterAnd
 
     const settled = await settleActionCost(args.uid, args.action, args.events, {
       projectId: args.projectId,
+      jobId: args.jobId,
       runId,
       // Denormalized onto the ledger entry so a campaign can refund "everything
       // you spent on fast renders" with a query rather than a join through here.
@@ -372,6 +379,7 @@ export async function meterAndSettle(args: MeterAndSettleArgs): Promise<MeterAnd
         paidUsd: breakdown?.paidUsd ?? 0,
         byLotSource: breakdown?.freeBySource ?? {},
         ...(args.printPrep ? { printPrep: settled.sparks > 0 ? printPrepSparks : 0 } : {}),
+        ...(settled.multiplier !== 1 ? { multiplier: settled.multiplier } : {}),
       },
       marginUsd: Math.round((chargedValueUsd - totals.totalUsd) * 10000) / 10000,
       durationMs,
@@ -477,6 +485,12 @@ export async function meterAndSettle(args: MeterAndSettleArgs): Promise<MeterAnd
       sparksSpent: settled.sparks,
       at,
     });
+
+    // A charged render outside a job is its own fair-price check; a job's
+    // renders are checked together when the job finishes.
+    if (!args.jobId && outcome === "ok" && settled.sparks > 0 && isImageAction(args.action)) {
+      await checkRunPrice(run);
+    }
 
     // The latency window is keyed by image action + tier, so text actions and
     // tier-less calls simply have nothing to append to.
