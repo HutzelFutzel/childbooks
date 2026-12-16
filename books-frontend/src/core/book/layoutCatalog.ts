@@ -24,8 +24,10 @@ import {
 } from "../config/layouts";
 import {
   allBookLayouts,
+  BOOK_LAYOUTS,
   deriveArtRect,
   getBookLayout,
+  NEW_BOOK_LAYOUT_ID,
   type BookLayout,
   type CompositionMode,
   type LayoutRequirements,
@@ -114,6 +116,56 @@ export function resolveLayoutById(
   shape?: BookSize,
 ): ResolvedLayout {
   return resolveLayout(getBookLayout(id), config, shape);
+}
+
+// ---- New books ---------------------------------------------------------------
+
+/** The format and layout a new book starts with. */
+export interface NewBookSetup {
+  productSku: string;
+  bookSize: BookSize;
+  layoutId: string;
+  /** Only when the admin chose one the layout supports; else the layout's default applies. */
+  compositionMode?: CompositionMode;
+}
+
+/**
+ * What a new book starts with, and so what the chat's setup card suggests:
+ * the admin's choice (`LayoutsConfig.newBook`) where it can still be used,
+ * else the shipped default. A SKU no longer in the catalog keeps the shipped
+ * format; a layout that is switched off, unknown or not offered at the chosen
+ * size keeps the shipped layout. Pure, so the server and checks agree.
+ *
+ * @param fallbackSku the shipped default format.
+ */
+export function newBookSetup(
+  config: LayoutsConfig | null | undefined,
+  products: readonly BookProduct[],
+  fallbackSku: string,
+): NewBookSetup {
+  const wanted = config?.newBook ?? {};
+  const product =
+    (wanted.productSku && products.find((p) => p.sku === wanted.productSku)) ||
+    products.find((p) => p.sku === fallbackSku) ||
+    products[0];
+  const productSku = product?.sku ?? fallbackSku;
+  const bookSize: BookSize = product ? bookSizeFromAspect(product.aspect) : "square";
+
+  const usable = (id: string | undefined): ResolvedLayout | null => {
+    if (!id || !BOOK_LAYOUTS[id]) return null;
+    const resolved = resolveLayoutById(id, config, bookSize);
+    if (!product) return resolved.enabled ? resolved : null;
+    return layoutAvailability(resolved, { product, config }).ok ? resolved : null;
+  };
+  const layout = usable(wanted.layoutId) ?? resolveLayoutById(NEW_BOOK_LAYOUT_ID, config, bookSize);
+  const mode =
+    wanted.compositionMode &&
+    layout.id === wanted.layoutId &&
+    layout.supportedModes.includes(wanted.compositionMode) &&
+    (!product || layoutAvailability(layout, { product, config, mode: wanted.compositionMode }).ok)
+      ? wanted.compositionMode
+      : undefined;
+  return { productSku, bookSize, layoutId: layout.id, ...(mode ? { compositionMode: mode } : {}) };
 }
 
 // ---- Gating ----------------------------------------------------------------

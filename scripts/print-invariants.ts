@@ -137,6 +137,9 @@ import {
 } from "../books-frontend/src/core/book/pairSurface";
 import type { PageDesign, TextBox } from "../books-frontend/src/core/types";
 import { overshootRect } from "../books-frontend/src/core/book/layouts";
+import { layoutAvailability, newBookSetup, resolveLayout } from "../books-frontend/src/core/book/layoutCatalog";
+import { NEW_BOOK_LAYOUT_ID } from "../books-frontend/src/core/book/layouts";
+import { NEW_BOOK_PRODUCT_SKU } from "../books-frontend/src/core/types";
 import {
   describeSubjectInset,
   effectiveSubjectInset,
@@ -2306,6 +2309,42 @@ async function pageOperators(bytes: Uint8Array): Promise<string> {
 
   check("templates never sit between story pages", PAGE_TEMPLATES.every((t) => t.position === "front" || t.position === "back"));
   check("front matter is refused when a double-page spread would be pushed across the fold", !frontMatterIsSafe([{ kind: "single" }, { kind: "spread" }]) && frontMatterIsSafe([{ kind: "single" }]));
+}
+
+// ---- New book defaults (what the chat's setup card suggests) -----------------
+
+{
+  const products = LULU_BOOK_PRODUCTS;
+  const base = { version: 1 as const, overrides: {} };
+  const shipped = newBookSetup(base, products, NEW_BOOK_PRODUCT_SKU);
+  check("with nothing set a new book gets the shipped format and layout", shipped.productSku === NEW_BOOK_PRODUCT_SKU && shipped.layoutId === NEW_BOOK_LAYOUT_ID && !shipped.compositionMode);
+
+  const landscape = products.find((p) => bookSizeFromAspect(p.aspect) === "landscape");
+  if (landscape) {
+    const chosen = newBookSetup({ ...base, newBook: { productSku: landscape.sku } }, products, NEW_BOOK_PRODUCT_SKU);
+    check("an admin's format is what a new book starts with, shape included", chosen.productSku === landscape.sku && chosen.bookSize === "landscape");
+  }
+  check("a retired SKU falls back to the shipped format", newBookSetup({ ...base, newBook: { productSku: "NOT-A-SKU" } }, products, NEW_BOOK_PRODUCT_SKU).productSku === NEW_BOOK_PRODUCT_SKU);
+  check("an unknown layout falls back to the shipped layout", newBookSetup({ ...base, newBook: { layoutId: "no-such-layout" } }, products, NEW_BOOK_PRODUCT_SKU).layoutId === NEW_BOOK_LAYOUT_ID);
+
+  const shippedProduct = products.find((p) => p.sku === NEW_BOOK_PRODUCT_SKU)!;
+  const other = allBookLayouts().find(
+    (l) => l.id !== NEW_BOOK_LAYOUT_ID && layoutAvailability(resolveLayout(l, base), { product: shippedProduct, config: base }).ok,
+  );
+  if (other) {
+    const picked = newBookSetup({ ...base, newBook: { layoutId: other.id } }, products, NEW_BOOK_PRODUCT_SKU);
+    const off = newBookSetup(
+      { ...base, overrides: { [other.id]: { enabled: false } }, newBook: { layoutId: other.id } },
+      products,
+      NEW_BOOK_PRODUCT_SKU,
+    );
+    check("an admin's layout is what a new book starts with, when it is offered at that format", picked.layoutId === other.id);
+    check("a switched-off layout is never a new book's default", off.layoutId === NEW_BOOK_LAYOUT_ID);
+    const unsupported = (["full-bleed", "inset-art"] as const).find((m) => !other.supportedModes.includes(m));
+    if (unsupported) {
+      check("an art placement the layout doesn't support is dropped", !newBookSetup({ ...base, newBook: { layoutId: other.id, compositionMode: unsupported } }, products, NEW_BOOK_PRODUCT_SKU).compositionMode);
+    }
+  }
 }
 
 // ---- Report ----------------------------------------------------------------

@@ -43,8 +43,11 @@ import {
   COVER_BACK_ID,
   COVER_FRONT_ID,
   createDefaultConfig,
+  NEW_BOOK_PRODUCT_SKU,
   STAGE_ORDER,
 } from "../core/types";
+import { newBookSetup } from "../core/book/layoutCatalog";
+import { BOOK_PRODUCTS } from "../core/fulfillment";
 import { detectDefaultBookLanguage } from "../core/config/bookLanguages";
 import { coverLinesOf } from "../core/book/coverLines";
 import { applyBookTitle, applyCoverLine } from "../core/book/coverEdits";
@@ -557,6 +560,15 @@ export const useProjectsStore = create<ProjectsState>((set, get) => ({
       stage: "setup",
       furthestStage: "setup",
       config: createDefaultConfig(defaultLocale),
+    };
+    // The format and layout the admin chose for new books: what the chat's setup card suggests.
+    const setup = newBookSetup(useAppConfigStore.getState().layouts, BOOK_PRODUCTS, NEW_BOOK_PRODUCT_SKU);
+    project.config = {
+      ...project.config,
+      productSku: setup.productSku,
+      bookSize: setup.bookSize,
+      layoutId: setup.layoutId,
+      ...(setup.compositionMode ? { compositionMode: setup.compositionMode } : {}),
     };
     // The languages of the parent's last book in this language come along, one tap to remove.
     const others = rememberedOthers(get().projects.filter((p) => p.id !== get().draftId), project.config.contentLocale ?? defaultLocale);
