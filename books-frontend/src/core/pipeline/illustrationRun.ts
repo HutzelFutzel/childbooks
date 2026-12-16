@@ -2538,7 +2538,7 @@ async function renderPage(
   const painting = wrap ? wrapPaintings.get(result.base64) : undefined;
   if (wrap && painting) {
     try {
-      wrapBack = await cutWrapBack(env, painting, wrap.plan);
+      wrapBack = await cutWrapBack(env, painting, wrap.plan, letteringReader(env, options.signal));
     } catch (error) {
       if (options.signal?.aborted) throw error;
       console.warn("[illustration] could not cut the back out of the wraparound", String(error));
@@ -3124,14 +3124,29 @@ function frontWrapCanvas(
   }
 }
 
+const FULL_BOX = { x: 0, y: 0, w: 1, h: 1 };
+
 /** Cut the back cover and the spine out of a wraparound painting and keep them. */
 async function cutWrapBack(
   env: PipelineEnv,
   painting: { base64: string; mimeType: string },
   plan: CoverWrapPlan,
+  read: ((image: ImageResult, expected: BakedCoverText) => Promise<LetteringReading | null>) | null,
 ): Promise<IllustrationImage["wrapBack"]> {
   const crop = env.composite.cropImage;
   if (!crop) return undefined;
+  // Words belong on the front only. An image model sometimes letters the
+  // spine or the back anyway (a painted book spine with its title): that back
+  // is not kept, and the back is painted on its own around the front instead.
+  if (read) {
+    const rest = await crop({ ...painting, rect: { x: 0, y: 0, w: plan.spine.x + plan.spine.w, h: 1 } });
+    const reading = rest ? await read({ ...rest, model: "" }, { title: "", subtitle: "", author: "" }) : null;
+    const verdict = reading ? judgeLettering({ title: "", subtitle: "", author: "" }, reading, FULL_BOX) : null;
+    if (verdict && verdict.blocking.length > 0) {
+      console.warn("[illustration] the wraparound has words outside the front; the back is painted on its own", verdict.blocking.join("; "));
+      return undefined;
+    }
+  }
   const back = await crop({ ...painting, rect: plan.back });
   const spine = plan.spine.w > 0 ? await crop({ ...painting, rect: plan.spine }) : null;
   if (!back) return undefined;

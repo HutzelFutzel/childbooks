@@ -2088,7 +2088,7 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
       // A new block, so a template an admin has already saved gains it too.
       blk(
         "wrapSpineTitle",
-        "The book's title is printed down the middle of the spine band: keep that band's tones even from top to bottom, with no strong light-and-dark stripes, high-contrast pattern or fine busy detail running through its middle.",
+        "Do not letter the spine and do not paint it as a book spine: no title, words, shading, fold or highlight there. The title is set on it later, in print, so keep that band's tones even from top to bottom, with no strong light-and-dark stripes, high-contrast pattern or fine busy detail running through its middle.",
         "hasWrapSpine",
       ),
       blk(
@@ -2278,7 +2278,7 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
       // A new block, so a template an admin has already saved gains it too.
       blk(
         "wrapSpineTitle",
-        "The book's title is printed down the middle of the spine band: keep that band's tones even from top to bottom, with no strong light-and-dark stripes, high-contrast pattern or fine busy detail running through its middle.",
+        "Do not letter the spine and do not paint it as a book spine: no title, words, shading, fold or highlight there. The title is set on it later, in print, so keep that band's tones even from top to bottom, with no strong light-and-dark stripes, high-contrast pattern or fine busy detail running through its middle.",
         "hasWrapSpine",
       ),
       blk(

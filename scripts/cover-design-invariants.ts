@@ -284,7 +284,7 @@ check(printableCoverWrap(wrapped, "front-1", "back-2") === null, "a spine is pri
   check(/^WRAPAROUND COVER/.test(told), "a wraparound front is not told first that the canvas is the whole cover");
   check(/from 51% to the right edge/.test(told) && /means the front cover part only/.test(told), "a wraparound front is not told where the front is");
   check(/On the back: a calm stretch of the same place\./.test(told) && /no face, character, hand/.test(told), "a wraparound front is not told the back and the spine");
-  check(/title is printed down the middle of the spine/.test(told), "a wraparound front is not told to keep the spine's middle calm for the title");
+  check(/Do not letter the spine and do not paint it as a book spine/.test(told), "a wraparound front is not told to keep the spine's middle calm for the title");
   check(!/WRAPAROUND/.test(designed), "a front drawn on its own is told about a wraparound");
   // Where its words go, in the canvas's own percentages.
   const placed = buildIllustrationPrompt({ spread, config, referencedAnchors: [], bakeText: true, coverTitle: spread.coverTitle, isCover: true, wrap: { backEnd: 48, frontStart: 51, back: "x.", words: { center: 76, from: 61, to: 91 } } } as unknown as Parameters<typeof buildIllustrationPrompt>[0]);
@@ -325,7 +325,7 @@ check(printableCoverWrap(wrapped, "front-1", "back-2") === null, "a spine is pri
   const start = Math.round(plan.spine.x * 100);
   check(new RegExp(`left ${start}% of the width`).test(told) && /SPINE/.test(told), "the painter is not told where the spine falls");
   check(/No face, character/.test(told) && /ONE continuous scene/.test(told), "the painter is not told to keep faces off the spine and paint one scene");
-  check(/title is printed down the middle of the spine/.test(told), "the painter is not told to keep the spine's middle calm for the title");
+  check(/Do not letter the spine and do not paint it as a book spine/.test(told), "the painter is not told to keep the spine's middle calm for the title");
   check(!/do NOT draw a distinct or different scene/.test(told), "the old edge-strip wording is still sent");
   const folded = planCoverWrap(coverWrapLayout({ ...layout, bandIn: 0 }), 2)!;
   const fold = buildCoverContinuationPrompt({ config, plan: folded });
