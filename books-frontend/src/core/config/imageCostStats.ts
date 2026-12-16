@@ -225,3 +225,36 @@ export function appendCostSample(
   }
   return { version: 3, stats: next, updatedAt: at };
 }
+
+/** Which samples an admin prune removes from the cost window. */
+export interface CostPrune {
+  /** Raw cost-window keys of the group being pruned. */
+  keys: string[];
+  /** Drop samples measured before this time (ms). */
+  before?: number;
+  /** Drop samples that cost more than this (USD). */
+  aboveUsd?: number;
+}
+
+/**
+ * Remove samples from the cost window. With neither `before` nor `aboveUsd`
+ * the named groups are cleared; with both, a sample matching either goes. A
+ * group left empty is removed. Pure, so the admin preview and the server agree.
+ */
+export function pruneCostSamples(stats: ImageCostStats, prune: CostPrune): { stats: ImageCostStats; removed: number } {
+  const before = typeof prune.before === "number" && prune.before > 0 ? prune.before : null;
+  const above = typeof prune.aboveUsd === "number" && prune.aboveUsd >= 0 ? prune.aboveUsd : null;
+  const drop = (s: CostSample) =>
+    (before === null && above === null) || (before !== null && s.at < before) || (above !== null && s.usd > above);
+  const next: Record<string, CostSamples> = { ...stats.stats };
+  let removed = 0;
+  for (const key of new Set(prune.keys)) {
+    const entry = next[key];
+    if (!entry) continue;
+    const kept = entry.samples.filter((s) => !drop(s));
+    removed += entry.samples.length - kept.length;
+    if (kept.length === 0) delete next[key];
+    else next[key] = { ...entry, samples: kept };
+  }
+  return { stats: removed > 0 ? { ...stats, stats: next } : stats, removed };
+}

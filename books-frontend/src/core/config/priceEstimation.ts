@@ -13,7 +13,7 @@
 import { z } from "zod";
 import { ALL_IMAGE_ACTION_IDS, type ImageActionId } from "../ai/actions";
 
-export const ESTIMATION_STATISTICS = ["mean", "median", "trimmedMean", "percentile", "ema"] as const;
+export const ESTIMATION_STATISTICS = ["winsorizedMean", "mean", "median", "trimmedMean", "percentile", "ema"] as const;
 export type EstimationStatistic = (typeof ESTIMATION_STATISTICS)[number];
 
 /** The most samples a cost window keeps per group (the upper bound for `window`). */
@@ -27,6 +27,11 @@ export interface EstimationRule {
   trimPercent: number;
   /** Weight of the newest sample, 0.05–0.9, used when `statistic === "ema"`. */
   emaAlpha: number;
+  /**
+   * 50–99, used when `statistic === "winsorizedMean"`: renders above this
+   * percentile count at the percentile's value, then everything is averaged.
+   */
+  clipPercentile: number;
   /** How many of the newest samples to use (1–{@link COST_SAMPLE_CAPACITY}). */
   window: number;
   /** Below this many samples the group borrows from a broader one. */
@@ -75,10 +80,11 @@ export interface EstimationConfig {
 }
 
 export const DEFAULT_ESTIMATION_RULE: EstimationRule = {
-  statistic: "mean",
+  statistic: "winsorizedMean",
   percentile: 50,
   trimPercent: 10,
   emaAlpha: 0.2,
+  clipPercentile: 90,
   window: 50,
   minSamples: 5,
   maxAgeDays: 30,
@@ -119,13 +125,22 @@ export function createDefaultEstimationConfig(): EstimationConfig {
  * Statistics that drop the expensive tail. Under the `full` basis that tail is
  * exactly the renders that needed a retry, so these leave retry cost unpriced.
  */
-export function statisticDropsRetries(rule: Pick<EstimationRule, "statistic" | "percentile">): boolean {
+export function statisticDropsRetries(
+  rule: Pick<EstimationRule, "statistic" | "percentile"> & Partial<Pick<EstimationRule, "clipPercentile">>,
+): boolean {
   if (rule.statistic === "median" || rule.statistic === "trimmedMean") return true;
+  // Clipping at the 75th percentile or lower flattens ordinary retries too.
+  if (rule.statistic === "winsorizedMean") return (rule.clipPercentile ?? 90) < 75;
   return rule.statistic === "percentile" && rule.percentile <= 50;
 }
 
 /** Short pros and cons shown next to each statistic in the admin. */
 export const STATISTIC_INFO: Record<EstimationStatistic, { label: string; pro: string; con: string }> = {
+  winsorizedMean: {
+    label: "Mean, outliers capped",
+    pro: "Keeps everyday retry cost in the price, but one runaway render can't lift it for weeks.",
+    con: "If expensive renders become normal, it lags until they pass the cap.",
+  },
   mean: {
     label: "Mean",
     pro: "Matches your real cost across many renders.",
@@ -188,6 +203,7 @@ function normalizeRule(raw: unknown, fallback: EstimationRule): EstimationRule {
     percentile: clampNumber(r.percentile, 1, 99, fallback.percentile),
     trimPercent: clampNumber(r.trimPercent, 0, 40, fallback.trimPercent),
     emaAlpha: clampNumber(r.emaAlpha, 0.05, 0.9, fallback.emaAlpha),
+    clipPercentile: clampNumber(r.clipPercentile, 50, 99, fallback.clipPercentile),
     window: Math.round(clampNumber(r.window, 1, COST_SAMPLE_CAPACITY, fallback.window)),
     minSamples: Math.round(clampNumber(r.minSamples, 1, COST_SAMPLE_CAPACITY, fallback.minSamples)),
     maxAgeDays: Math.round(clampNumber(r.maxAgeDays, 0, 3650, fallback.maxAgeDays)),
@@ -236,6 +252,7 @@ const ruleShape = {
   percentile: z.number().min(1).max(99),
   trimPercent: z.number().min(0).max(40),
   emaAlpha: z.number().min(0.05).max(0.9),
+  clipPercentile: z.number().min(50).max(99).optional(),
   window: z.number().int().min(1).max(COST_SAMPLE_CAPACITY),
   minSamples: z.number().int().min(1).max(COST_SAMPLE_CAPACITY),
   maxAgeDays: z.number().int().min(0),

@@ -264,7 +264,15 @@ assert.deepEqual(
 
 // ---- Price estimation --------------------------------------------------------
 
-const sparks: SparksConfig = { ...createDefaultSparksConfig(), enabled: true };
+// These checks are about which samples a quote finds, so they pin the plain
+// mean; the default statistic (outliers capped) has its own checks in
+// `scripts/fair-price-invariants.ts`.
+const defaultSparks = createDefaultSparksConfig();
+const sparks: SparksConfig = {
+  ...defaultSparks,
+  enabled: true,
+  estimation: { ...defaultSparks.estimation, defaults: { ...defaultSparks.estimation.defaults, statistic: "mean" } },
+};
 const quoteLow = estimateProfileForAction({
   action: "pageIllustration",
   tier: "premium",

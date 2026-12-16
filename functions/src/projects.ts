@@ -262,7 +262,14 @@ export interface ProjectMirror {
     /** Set once `byAction` is complete for the book's whole life. */
     breakdownVersion?: number;
   };
-  sparks: { charged: number; paid: number; free: number; byLotSource: Record<string, number> };
+  sparks: {
+    charged: number;
+    paid: number;
+    free: number;
+    byLotSource: Record<string, number>;
+    /** Sparks given back by the fair-price guarantee (absent = none). */
+    refunded?: number;
+  };
   timing: { timeToFirstImageMs?: number; timeToOrderMs?: number };
 }
 
@@ -494,6 +501,21 @@ export async function recordProjectRun(u: ProjectRunUpdate): Promise<void> {
     );
     if (milestone) await stampMilestone(u.uid, u.projectId, milestone, u.at);
     if (u.imagesGenerated > 0) await stampFirstImage(u.uid, u.projectId, u.at);
+  } catch {
+    // telemetry only
+  }
+}
+
+/**
+ * Count Sparks the fair-price guarantee gave back on a book. `update`, not
+ * `set`: a refund is always for a book whose runs already made its mirror.
+ */
+export async function recordProjectRefund(uid: string, projectId: string | undefined, sparks: number): Promise<void> {
+  if (!uid || !projectId || !(sparks > 0)) return;
+  try {
+    await db()
+      .doc(`${COLLECTION}/${projectDocKey(uid, projectId)}`)
+      .update({ "sparks.refunded": FieldValue.increment(sparks) });
   } catch {
     // telemetry only
   }
@@ -872,6 +894,24 @@ export async function projectFinanceIndex(args: {
           const perProject = perMonth.get(month) ?? new Map<string, number>();
           const spent = Math.abs(typeof d.sparks === "number" ? d.sparks : 0);
           perProject.set(key, (perProject.get(key) ?? 0) + spent);
+          perMonth.set(month, perProject);
+          spendByUserMonth.set(uid, perMonth);
+          break;
+        }
+        case "sparkSpendReversal": {
+          // Part of a spend given back (the fair-price guarantee): the revenue
+          // and subsidy it recognized are undone the same way.
+          const paidUsd = typeof meta.paidUsd === "number" ? meta.paidUsd : 0;
+          const freeSparks = typeof meta.freeSparks === "number" ? meta.freeSparks : 0;
+          const paidSparks = typeof meta.paidSparks === "number" ? meta.paidSparks : 0;
+          p.recognizedUsd -= paidUsd;
+          p.paidSparks -= paidSparks;
+          p.freeSparks -= freeSparks;
+          p.subsidyUsd -= freeSparks * usdPerFreeSpark;
+          const perMonth = spendByUserMonth.get(uid) ?? new Map<string, Map<string, number>>();
+          const perProject = perMonth.get(month) ?? new Map<string, number>();
+          const returned = Math.abs(typeof d.sparks === "number" ? d.sparks : 0);
+          perProject.set(key, Math.max(0, (perProject.get(key) ?? 0) - returned));
           perMonth.set(month, perProject);
           spendByUserMonth.set(uid, perMonth);
           break;

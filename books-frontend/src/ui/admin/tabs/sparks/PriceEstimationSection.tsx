@@ -30,6 +30,7 @@ import { costForUsage, costKey, PUBLIC_IMAGE_ESTIMATE_USAGE } from "../../../../
 import { estimateProfileForAction } from "../../../../core/config/generationEstimateProfile";
 import { generationTuningFor } from "../../../../core/config/generationTuning";
 import { Grid, NumberField, Section, fmtMoney } from "../products/parts";
+import { CostGroupsPanel } from "./CostGroupsPanel";
 
 type Scope = "defaults" | ImageActionId;
 
@@ -213,6 +214,9 @@ export function PriceEstimationSection({
         {rule.statistic === "percentile" && (
           <NumberField label="Percentile" value={rule.percentile} step="5" suffix="p" hint="50 = median. 75 charges above most renders." onChange={(n) => setRule({ percentile: n })} />
         )}
+        {rule.statistic === "winsorizedMean" && (
+          <NumberField label="Cap at" value={rule.clipPercentile} step="5" suffix="p" hint="Renders above this percentile count at its value. 90 keeps retries, caps runaways." onChange={(n) => setRule({ clipPercentile: n })} />
+        )}
         {rule.statistic === "trimmedMean" && (
           <NumberField label="Trim each end" value={rule.trimPercent} step="5" suffix="%" onChange={(n) => setRule({ trimPercent: n })} />
         )}
@@ -289,37 +293,7 @@ export function PriceEstimationSection({
         </table>
       </div>
 
-      <details className="rounded-lg ring-1 ring-inset ring-ink-100">
-        <summary className="cursor-pointer px-3 py-2 text-2xs font-semibold uppercase tracking-wide text-ink-500">
-          Cost groups ({health.length})
-        </summary>
-        <div className="overflow-x-auto px-3 pb-3">
-          <table className="w-full text-xs">
-            <thead>
-              <tr className="text-left text-ink-400">
-                <th className="py-1 font-medium">Action</th>
-                <th className="py-1 font-medium">Setup</th>
-                <th className="py-1 font-medium">Usable / stored</th>
-                <th className="py-1 font-medium">Latest</th>
-              </tr>
-            </thead>
-            <tbody>
-              {health.map((g) => (
-                <tr key={`${g.action}|${g.tier}|${g.label}`} className="border-t border-ink-100">
-                  <td className="py-1 pr-3 text-ink-700">{IMAGE_ACTIONS.find((a) => a.id === g.action)?.label ?? g.action}</td>
-                  <td className="py-1 pr-3 font-mono text-2xs text-ink-600">{g.label}</td>
-                  <td className="py-1 pr-3 tabular-nums">
-                    <span className={g.enough ? "text-success-700" : "text-accent-700"}>{g.usable}</span>
-                    <span className="text-ink-400"> / {g.stored}</span>
-                    {!g.enough && <span className="text-ink-400"> · borrows</span>}
-                  </td>
-                  <td className="py-1 text-ink-500">{g.latestAt ? new Date(g.latestAt).toLocaleDateString() : "—"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </details>
+      <CostGroupsPanel health={health} stats={stats} baseCurrency={baseCurrency} />
 
       <details className="rounded-lg ring-1 ring-inset ring-ink-100">
         <summary className="cursor-pointer px-3 py-2 text-2xs font-semibold uppercase tracking-wide text-ink-500">

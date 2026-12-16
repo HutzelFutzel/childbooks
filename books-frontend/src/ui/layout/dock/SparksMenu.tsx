@@ -72,7 +72,7 @@ export function SparksMenu({ close, compact = false }: { close: () => void; /** 
             {recent.map((e) => (
               <li key={e.id} className="flex items-center justify-between gap-3 py-1 text-xs">
                 <span className="min-w-0 truncate text-ink-600">
-                  {labelFor(e.type, e.reason)}
+                  {labelFor(e.type, e.reason, e.title)}
                   <span className="text-ink-400"> · {ago(e.at)}</span>
                 </span>
                 <span className={cn("shrink-0 tabular-nums", e.amount >= 0 ? "font-semibold text-magic-700" : "text-ink-500")}>

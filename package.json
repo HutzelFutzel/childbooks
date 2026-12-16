@@ -72,6 +72,7 @@
     "check:debug-export": "node scripts/check-debug-export.mjs",
     "check:quote": "node scripts/check-quote.mjs",
     "check:discounts": "node scripts/check-discounts.mjs",
+    "check:fair-price": "node scripts/check-fair-price.mjs",
     "smoke:quote-stripe": "node scripts/smoke-quote-stripe.mjs",
     "e2e:quote": "node scripts/e2e-quote-emulator.mjs",
     "check:identity": "node scripts/check-identity.mjs",
