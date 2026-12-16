@@ -5,6 +5,7 @@ import type { HardcoverDecision, Project, TextFitDecision } from "../../../types
 import { coverCardLines, coverWordsSettled } from "../../coverWords";
 import { journeyEntry, storyBegun } from "../../journey";
 import { authoringOf, withAuthoring } from "../../projectState";
+import { coverFormatFor } from "../../hardcover";
 import { hasCurrentVersion } from "../../storyVersions";
 import { resolveOption } from "../resolve";
 import type { CommandDef } from "../types";
@@ -269,7 +270,14 @@ export const BOOK_COMMANDS: CommandDef[] = [
         return { kind: "invalid", reason: "decision must be spread, keep or thin" };
       }
       if (authoringOf(project).hardcover === decision) return { kind: "noop", beat: beat("alreadyThat") };
-      return { kind: "write", project: withAuthoring(project, { hardcover: decision }), beat: beat("done") };
+      // The answer is the book's cover too, as on the card (`withFitOption`).
+      const format = coverFormatFor(
+        project.config,
+        decision === "keep" ? "softcover" : "hardcover",
+        project.config.pageTarget?.pages ?? 24,
+      );
+      const next = format ? { ...project, config: { ...project.config, productSku: format.sku } } : project;
+      return { kind: "write", project: withAuthoring(next, { hardcover: decision }), beat: beat("done") };
     },
   },
   {

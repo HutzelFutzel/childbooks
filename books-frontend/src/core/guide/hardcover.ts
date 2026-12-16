@@ -51,6 +51,39 @@ export function shapeProducts(config: Pick<BookConfig, "productSku" | "bookSize"
   };
 }
 
+/** The softcovers in the order a short picture book reads best as: a paperback, then stapled, then coiled. */
+const SOFTCOVER_PREFERENCE = ["perfect-bound", "saddle-stitch", "coil-bound"];
+
+/**
+ * The format a reader's cover choice puts the book in, or null when the book
+ * is already that kind of cover. The guide's hardcover question decides the
+ * pages; this carries the answer to the format too, so checkout opens on the
+ * cover the reader picked and the cover's spine is painted for it. A
+ * softcover is the first of {@link SOFTCOVER_PREFERENCE} at this size that
+ * takes `pages` without blank pages to reach its minimum; a hardcover is this
+ * size's hardcover. Still only a starting point: the format can be changed at
+ * checkout.
+ */
+export function coverFormatFor(
+  config: Pick<BookConfig, "productSku" | "bookSize">,
+  cover: "hardcover" | "softcover",
+  pages: number,
+): BookProduct | null {
+  const current = bookProductForConfig(config);
+  const isHard = HARD_BINDINGS.has(current.binding);
+  if ((cover === "hardcover") === isHard) return null;
+  const sameTrim = BOOK_PRODUCTS.filter(
+    (p) => p.trim.widthIn === current.trim.widthIn && p.trim.heightIn === current.trim.heightIn,
+  );
+  if (cover === "hardcover") return shapeProducts(config).hardcover;
+  const soft = SOFTCOVER_PREFERENCE.flatMap((binding) => sameTrim.filter((p) => p.binding === binding));
+  return (
+    soft.find((p) => pages >= p.minPages && pages <= p.maxPages) ??
+    soft.find((p) => pages <= p.maxPages) ??
+    null
+  );
+}
+
 /** The separate moments in a draft: its paragraphs. */
 export function storyMoments(text: string): number {
   return restoreModelLineBreaks(text)

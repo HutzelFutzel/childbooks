@@ -205,6 +205,12 @@ Use a book with a written story for this section.
       word, and no page shows "the words run past their space". Add Turkish
       afterwards: the guide says it is giving the book a few more pages and
       plans again, and still no page overflows.
+- [ ] **2.8 Softcover is the book's format.** On a short story, answer
+      **Hardcover or softcover?** with Softcover, then open the order dialog.
+      *Expected:* it opens on a paperback of the same size (stapled for a
+      short book), not the hardcover; Book format in the chat's summary says
+      the same. Answering Hardcover instead keeps the hardcover. Typing "keep
+      it short, softcover is fine" does the same as the tap.
 
 ---
 
