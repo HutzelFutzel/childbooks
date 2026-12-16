@@ -134,10 +134,28 @@ export interface LayoutCompositionConfig {
   textWidth?: number;
 }
 
+/**
+ * What a new book starts with, and so what the chat's book-setup card suggests
+ * before the reader confirms it (format, page layout). Every field is optional:
+ * unset, or no longer usable (a retired SKU, a layout switched off or not
+ * offered at that size), falls back to the shipped default. Only books created
+ * from now on; a book keeps what it was created with.
+ */
+export interface NewBookDefaults {
+  /** Print product SKU (`BOOK_PRODUCTS[].sku`): sets the page shape and binding. */
+  productSku?: string;
+  /** Structural layout id (`BOOK_LAYOUTS[].id`). */
+  layoutId?: string;
+  /** Composition mode; unset uses the layout's own default. */
+  compositionMode?: CompositionMode;
+}
+
 export interface LayoutsConfig {
   version: 1;
   /** Keyed by `BOOK_LAYOUTS[].id`. */
   overrides: Record<string, LayoutOverride>;
+  /** The format and layout a new book starts with (the chat's suggestion). */
+  newBook?: NewBookDefaults;
   quality?: LayoutQualityConfig;
   composition?: LayoutCompositionConfig;
   /** Admin corrections to shipped image-model capabilities. */
@@ -172,6 +190,7 @@ export function normalizeLayoutsConfig(input: unknown): LayoutsConfig {
   return {
     version: 1,
     overrides: stored.overrides ?? {},
+    ...(stored.newBook ? { newBook: stored.newBook } : {}),
     ...(stored.quality ? { quality: stored.quality } : {}),
     ...(stored.composition ? { composition: stored.composition } : {}),
     ...(stored.capabilities ? { capabilities: stored.capabilities } : {}),
@@ -279,6 +298,13 @@ const layoutOverrideSchema = z.object({
 export const layoutsConfigSchema = z.object({
   version: z.literal(1),
   overrides: z.record(z.string().max(60), layoutOverrideSchema),
+  newBook: z
+    .object({
+      productSku: z.string().min(1).max(80).optional(),
+      layoutId: z.string().min(1).max(60).optional(),
+      compositionMode: compositionModeEnum.optional(),
+    })
+    .optional(),
   quality: z
     .object({
       maxTextRegionBusyness: z.number().min(0).max(1).optional(),

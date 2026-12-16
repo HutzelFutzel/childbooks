@@ -35,6 +35,7 @@ import { LayoutSchematic } from "../../design/LayoutSchematic";
 import { cn } from "../../lib/cn";
 import { Section } from "./products/parts";
 import { ImageMasksPanel } from "./ImageMasksPanel";
+import { NewBookDefaultsSection } from "./NewBookDefaultsSection";
 import { useUnsavedChanges } from "../unsavedChanges";
 
 /** Read a File as bare base64 (no data: prefix) + its mime type. */
@@ -576,6 +577,17 @@ export function LayoutsTab() {
           Save changes
         </Button>
       </div>
+
+      <NewBookDefaultsSection
+        draft={draft}
+        onChange={(newBook) => {
+          setDraft((prev) => {
+            const { newBook: _old, ...rest } = prev;
+            return newBook ? { ...rest, newBook } : rest;
+          });
+          setDirty(true);
+        }}
+      />
 
       <ImageMasksPanel />
 

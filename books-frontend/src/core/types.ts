@@ -800,6 +800,13 @@ export interface StyleRenewPlan {
   startedAt: number;
 }
 
+/**
+ * The shipped format of a new book: the square hardcover (see BOOK_PRODUCTS /
+ * Lulu catalog). An admin can choose another (Admin → Layouts → New book
+ * defaults, `newBookSetup`).
+ */
+export const NEW_BOOK_PRODUCT_SKU = "0850X0850FCPRECW080CW444GXX";
+
 export function createDefaultConfig(initialLocale?: BookLanguageId): BookConfig {
   return {
     storyText: "",
@@ -810,8 +817,7 @@ export function createDefaultConfig(initialLocale?: BookLanguageId): BookConfig 
     ageRangeId: "4-5",
     audienceFromCast: "linked",
     readingModeId: null,
-    // Default to the square hardcover product (see BOOK_PRODUCTS / Lulu catalog).
-    productSku: "0850X0850FCPRECW080CW444GXX",
+    productSku: NEW_BOOK_PRODUCT_SKU,
     bookSize: "square",
     // The picture above, the words in a strip below it. The reader can pick
     // another layout in the book setup.
