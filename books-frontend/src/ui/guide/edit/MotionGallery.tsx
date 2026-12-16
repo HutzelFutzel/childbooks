@@ -380,7 +380,9 @@ function ShortRow() {
             <SparkPackPicker packs={packs} currency="EUR" needed={quote.maximumSparks - 405} balance={405} cost={quote.maximumSparks} perPicture={16} busy={false} onBuy={() => {}} />
             <CoversFirstOption quote={quote} balance={405} starting={false} onStart={() => {}} />
           </div>
-          <div className="rounded-2xl bg-canvas p-3">
+          <div className="flex flex-col gap-3 rounded-2xl bg-canvas p-3">
+            {/* Enough for the whole book: the cover first is still offered, under the button. */}
+            <CoversFirstOption alongside quote={quote} balance={600} starting={false} onStart={() => {}} />
             <FrozenPagesNote pages={24} sparks={384} until={now + 12 * 60 * 60_000} />
           </div>
         </div>
