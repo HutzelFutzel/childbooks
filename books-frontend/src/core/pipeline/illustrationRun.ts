@@ -63,6 +63,7 @@ import {
   coverWrapAspect,
   coverWrapLayout,
   planCoverWrap,
+  wrapLetteringMarks,
   wrapPromptMarks,
   type CoverWrapLayout,
   type CoverWrapPlan,
@@ -2258,7 +2259,7 @@ async function renderPage(
     !hasCompositionRef &&
     !options.mask &&
     env.composite.cropImage
-      ? frontWrapCanvas(project, spread, caps)
+      ? frontWrapCanvas(project, spread, caps, coverSafe)
       : null;
   const promptFor = (
     bake: boolean,
@@ -2310,7 +2311,7 @@ async function renderPage(
     // Only a place whose sheet draws the fixed set views can be asked for one.
     setViewPlaces: referencedAnchors.filter((a) => a.type === "place" && currentAnchorImage(a)?.layout?.setViews),
     wrap: wrap?.marks ?? null,
-  }), letteringProblems);
+  }), letteringProblems, wrap?.marks.words);
 
   const runStep = env.runStep ?? (<T>(_s: string, fn: () => Promise<T>) => fn());
   const submittedReferences =
@@ -2655,10 +2656,19 @@ async function withImageCallTimeout<T>(
  * After a painting whose words were read back wrong, say what was wrong, so the
  * next one corrects it rather than rolling the same dice.
  */
-function withLetteringNote(prompt: string, problems?: string[]): string {
+function withLetteringNote(
+  prompt: string,
+  problems?: string[],
+  wrapWords?: { center: number; from: number; to: number },
+): string {
   if (!problems?.length) return prompt;
+  // On a wraparound the edges named are the front cover's: say where that is
+  // on the canvas the model sees, or "left" reads as the canvas's left.
+  const where = wrapWords
+    ? ` The edges named are the front cover's own: on this wraparound canvas the words belong between ${wrapWords.from}% and ${wrapWords.to}% of the width, balanced on ${wrapWords.center}%.`
+    : "";
   return (
-    `${prompt}\n\nThe previous painting's lettering was rejected for these reasons: ${problems.join("; ")}. ` +
+    `${prompt}\n\nThe previous painting's lettering was rejected for these reasons: ${problems.join("; ")}.${where} ` +
     "Paint the cover again and fix exactly that: spell every word exactly as written, keep all writing inside the safe area, and write nothing else."
   );
 }
@@ -3082,7 +3092,12 @@ function frontWrapCanvas(
   project: Project,
   spread: ScreenplaySpread,
   caps: ReturnType<typeof capabilitiesFor>,
-): { plan: CoverWrapPlan; size: string; marks: { backEnd: number; frontStart: number; back: string } } | null {
+  safe: LetteringBox,
+): {
+  plan: CoverWrapPlan;
+  size: string;
+  marks: { backEnd: number; frontStart: number; back: string; words: { center: number; from: number; to: number } };
+} | null {
   try {
     const layout = coverWrapLayoutFor(project);
     const size = resolveImageSize(caps, coverWrapAspect(layout)).size;
@@ -3093,7 +3108,9 @@ function frontWrapCanvas(
     const back =
       coverBackText(spread.coverDesign) ||
       "a quieter, open stretch of the same place, with one small detail from the story.";
-    return { plan, size, marks: { backEnd, frontStart, back } };
+    // The words keep the margin the prompt asks of any cover, measured on the front.
+    const words = wrapLetteringMarks(plan, coverMarginPercent(safe) / 100);
+    return { plan, size, marks: { backEnd, frontStart, back, words } };
   } catch {
     return null;
   }

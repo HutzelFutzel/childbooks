@@ -90,7 +90,13 @@ export interface BuildIllustrationPromptInput {
    * where the back ends and the front starts on the canvas, in percent, and
    * what the back shows.
    */
-  wrap?: { backEnd: number; frontStart: number; back: string } | null;
+  wrap?: {
+    backEnd: number;
+    frontStart: number;
+    back: string;
+    /** Where the front's words go on the canvas, in percent (`wrapLetteringMarks`). */
+    words?: { center: number; from: number; to: number };
+  } | null;
   /**
    * Anchors that have reference images. Each is also passed to the model as a
    * labeled reference image so the model maps it to the correct named subject.
@@ -534,6 +540,9 @@ export function buildIllustrationPrompt(input: BuildIllustrationPromptInput): st
       wrapBackEnd: String(input.wrap?.backEnd ?? ""),
       wrapFrontStart: String(input.wrap?.frontStart ?? ""),
       wrapBack: input.wrap?.back ?? "",
+      wrapFrontCenter: String(input.wrap?.words?.center ?? ""),
+      wrapWordsFrom: String(input.wrap?.words?.from ?? ""),
+      wrapWordsTo: String(input.wrap?.words?.to ?? ""),
       edit: edit?.trim() ?? "",
       refreshClause,
       changedClause,
@@ -609,6 +618,7 @@ export function buildIllustrationPrompt(input: BuildIllustrationPromptInput): st
       isCover,
       hasWrapCanvas: Boolean(input.wrap) && isCover && !maskMode,
       hasWrapSpine: Boolean(input.wrap && input.wrap.frontStart > input.wrap.backEnd) && isCover && !maskMode,
+      hasWrapWords: Boolean(input.wrap?.words) && isCover && !maskMode && bakeTextActive,
       tailMaskEdit,
       tailCompositionEdit,
       tailCompositionRefresh,

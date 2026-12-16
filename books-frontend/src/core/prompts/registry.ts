@@ -2049,6 +2049,14 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
         "Render {{bakeTextInstruction}} as the cover's title design, created together with the artwork as a professional picture-book designer would. LETTERING: {{coverLettering}} Pick the lettering color like a designer: take it from this cover's own palette — often the accent color of the hero's clothing or of the key object — and make sure it contrasts strongly with what sits directly behind the words; a thin outline, a shadow or a soft halo of background may help it read. Do not fall back on a plain serif title in plum or purple across the top. The title is clearly the dominant line; a subtitle, only if one is listed, is smaller and set to belong with it; an author line, only if one is listed, is smaller still. Keep ALL text comfortably inside the central safe area: every letter at least {{coverMarginPercent}}% of the image's width (and of its height) in from each edge, because the outer edge is trimmed during printing — a long line is set smaller or broken over two rows rather than pushed toward an edge. Spell every word EXACTLY as written, letter for letter, including accents and capitals as given, and write each line once. Write NO other words, letters or numbers anywhere — never an author name or a \"by …\" line unless it is listed above, no series name, no publisher, no tagline.",
         "bakeTextDesigned",
       ),
+      // A new block, so a template an admin has already saved gains it too.
+      // Placed after the lettering, which speaks of the "image": on a
+      // wraparound the model otherwise centers the words on the whole canvas.
+      blk(
+        "wrapFrontWords",
+        "WHERE THE WORDS GO ON THIS WRAPAROUND — The front cover's middle is at {{wrapFrontCenter}}% of the canvas width, not at the middle of the canvas. Balance the title design on that line, and keep every letter of the title, the subtitle and the author line between {{wrapWordsFrom}}% and {{wrapWordsTo}}% of the canvas width: nothing near the spine, on it or on the back. Size the title so it fits that width comfortably.",
+        "hasWrapWords",
+      ),
       blk(
         "noBadges",
         "This is a book cover: do NOT draw any barcode, QR code, ISBN, price tag, sticker, label, logo, badge, stamp, watermark or user-interface graphic anywhere in the image.",
@@ -3827,6 +3835,9 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
           V("bakeTextInstruction", "Cover typography to render into the art.", 'the title "Mila\'s Big Day"'),
           V("wrapBackEnd", "Wraparound front covers: where the back ends, in percent of the canvas width.", "48"),
           V("wrapFrontStart", "Wraparound front covers: where the front starts, in percent of the canvas width.", "51"),
+          V("wrapFrontCenter", "Wraparound front covers with painted words: the front's middle line, in percent of the canvas width.", "75"),
+          V("wrapWordsFrom", "Wraparound front covers with painted words: where the words may start, in percent of the canvas width.", "60"),
+          V("wrapWordsTo", "Wraparound front covers with painted words: where the words must end, in percent of the canvas width.", "90"),
           V(
             "wrapBack",
             "Wraparound front covers: what the back shows (the design's back, or a quiet stretch of the same place).",
@@ -3908,6 +3919,7 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
           coverBriefStale: false,
           hasWrapCanvas: false,
           hasWrapSpine: false,
+          hasWrapWords: false,
           isCover: false,
           tailMaskEdit: false,
           tailCompositionEdit: false,

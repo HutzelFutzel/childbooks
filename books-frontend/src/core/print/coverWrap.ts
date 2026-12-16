@@ -188,6 +188,26 @@ export function wrapPromptMarks(plan: CoverWrapPlan): { backEnd: number; frontSt
   };
 }
 
+/**
+ * Where the front's words go on the canvas, as whole percentages of its width:
+ * the front picture's middle line, and the stretch every letter must stay in
+ * when `marginShare` of the front's width is kept free on either side. Image
+ * models center a title on the canvas they see unless told otherwise; on a
+ * wraparound that pulls the words toward the spine.
+ */
+export function wrapLetteringMarks(
+  plan: CoverWrapPlan,
+  marginShare: number,
+): { center: number; from: number; to: number } {
+  const fp = plan.frontPicture;
+  const margin = Math.min(0.4, Math.max(0, marginShare));
+  return {
+    center: Math.round((fp.x + fp.w / 2) * 100),
+    from: Math.ceil((fp.x + fp.w * margin) * 100),
+    to: Math.floor((fp.x + fp.w * (1 - margin)) * 100),
+  };
+}
+
 function extents(layout: CoverWrapLayout): { left: number; frontVisible: number; fullRight: number } {
   const pic = layout.picture;
   const left = pic.x;

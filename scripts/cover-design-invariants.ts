@@ -47,8 +47,10 @@ import {
   coverWrapLayout,
   planCoverWrap,
   printableCoverWrap,
+  wrapLetteringMarks,
   wrapSpineRows,
 } from "../books-frontend/src/core/print/coverWrap";
+import { coverMarginPercent, edgesCrossed, judgeLettering } from "../books-frontend/src/core/pipeline/coverLettering";
 import { coverCropRect } from "../books-frontend/src/core/imageGeometry";
 import {
   SPINE_BUSY_FROM,
@@ -219,6 +221,11 @@ for (const product of BOOK_PRODUCTS) {
       check(near(plan.front.x, plan.spine.x + plan.spine.w), `${label}: the front is not pasted where the band ends`);
       check(near(plan.frontSource.x, crop.x / imgW), `${label}: the pasted pixels are not the front's printed edge`);
       check(near(plan.front.w, plan.frontSource.w * fp.w) && plan.frontSource.x + plan.frontSource.w <= 1 + 1e-9, `${label}: the front's pixels are stretched or run past its picture`);
+      // The words are placed on the front, not the canvas: their middle is the
+      // front picture's, and their stretch stays clear of the spine.
+      const words = wrapLetteringMarks(plan, 0.2);
+      check(Math.abs(words.center / 100 - (fp.x + fp.w / 2)) <= 0.006, `${label}: the words' middle is not the front's`);
+      check(words.from / 100 >= plan.spine.x + plan.spine.w && words.to <= 100 && words.from < words.center && words.center < words.to, `${label}: the words' stretch reaches the spine or runs off the canvas`);
     }
     // The models we paint with offer a canvas that holds it (whole sizes round it a little).
     for (const selection of [
@@ -279,6 +286,27 @@ check(printableCoverWrap(wrapped, "front-1", "back-2") === null, "a spine is pri
   check(/On the back: a calm stretch of the same place\./.test(told) && /no face, character, hand/.test(told), "a wraparound front is not told the back and the spine");
   check(/title is printed down the middle of the spine/.test(told), "a wraparound front is not told to keep the spine's middle calm for the title");
   check(!/WRAPAROUND/.test(designed), "a front drawn on its own is told about a wraparound");
+  // Where its words go, in the canvas's own percentages.
+  const placed = buildIllustrationPrompt({ spread, config, referencedAnchors: [], bakeText: true, coverTitle: spread.coverTitle, isCover: true, wrap: { backEnd: 48, frontStart: 51, back: "x.", words: { center: 76, from: 61, to: 91 } } } as unknown as Parameters<typeof buildIllustrationPrompt>[0]);
+  check(/front cover's middle is at 76% of the canvas width/.test(placed) && /between 61% and 91% of the canvas width/.test(placed), "a wraparound front is not told where on the canvas its words go");
+  check(placed.indexOf("WHERE THE WORDS GO") > placed.indexOf("safe area"), "the words' place on the wraparound comes before the lettering it corrects");
+  check(!/WHERE THE WORDS GO/.test(told), "a wraparound front without placed words is told where they go");
+  const unbaked = buildIllustrationPrompt({ spread, config, referencedAnchors: [], bakeText: false, isCover: true, wrap: { backEnd: 48, frontStart: 51, back: "x.", words: { center: 76, from: 61, to: 91 } } } as unknown as Parameters<typeof buildIllustrationPrompt>[0]);
+  check(!/WHERE THE WORDS GO/.test(unbaked), "a wraparound front without painted words is told where words go");
+}
+
+// A line past the safe area says which edge it crosses, so a redraw knows which way to move it.
+{
+  const safe = { x: 0.15, y: 0.15, w: 0.7, h: 0.7 };
+  check(edgesCrossed({ x: 0.01, y: 0.2, w: 0.9, h: 0.1 }, safe).join() === "left,right", "a line wider than the safe area is not past both side edges");
+  check(edgesCrossed({ x: 0.2, y: 0.2, w: 0.5, h: 0.1 }, safe).length === 0, "a line inside the safe area is past an edge");
+  const verdict = judgeLettering(
+    { title: "Room for Hugo", subtitle: "", author: "" },
+    { lines: { title: { found: true, text: "Room for Hugo", box: { x: 0.01, y: 0.1, w: 0.6, h: 0.1 } } }, other: [] },
+    safe,
+  );
+  check(verdict.blocking.length === 0 && /^title outside the safe area \(it runs past the left and top edges/.test(verdict.problems[0] ?? ""), `a misplaced title does not name its edges: ${verdict.problems.join("; ")}`);
+  check(coverMarginPercent(safe) >= 15, "the prompt's margin is smaller than the check's");
 }
 
 // The painter is told where the back ends and the front begins.
