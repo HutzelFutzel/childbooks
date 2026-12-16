@@ -185,7 +185,8 @@ export const EDITORIAL_DIMENSIONS: EditorialDimensionDef[] = [
     "Sensory language",
     "Sound, touch, movement and other body-level description.",
     ["As appropriate", "Medium", "High"],
-    ["story", "illustration", "evaluation"],
+    // Prose only: "Sensory language: High" tells an image model nothing.
+    ["story", "evaluation"],
   ),
 ];
 
@@ -292,14 +293,16 @@ export const GUARDRAIL_SECTIONS: GuardrailSectionDef[] = [
     "Recognition and learning",
     "The concepts this age enjoys spotting and naming.",
     "RECOGNITION & LEARNING",
-    ["story", "illustration"],
+    // Story only: an image model told "preschool, friendship, family routines"
+    // learns nothing about how to draw the page.
+    ["story"],
   ),
   sec(
     "sensory",
     "Sensory language",
     "Sounds, textures and physical experience.",
     "SENSORY LANGUAGE",
-    ["story", "illustration"],
+    ["story"],
   ),
   sec(
     "emotion",
@@ -314,6 +317,13 @@ export const GUARDRAIL_SECTIONS: GuardrailSectionDef[] = [
     "What is actually funny at this age.",
     "HUMOUR",
     ["story", "screenplay", "illustration"],
+  ),
+  sec(
+    "pictureCraft",
+    "Picture craft",
+    "How the pictures for this age are made: subject size, detail, camera, variety and acting. Reaches the page plan and the image model.",
+    "PICTURES FOR THIS AGE",
+    ["screenplay", "illustration"],
   ),
   sec(
     "characterArt",
@@ -542,6 +552,8 @@ export const DEFAULT_AUDIENCE_PROFILES: AudienceProfile[] = [
         "Warmth, security, curiosity, delight, calm and tiny surprise. Recovery from any uncertainty must be immediate — within the same page, not the same chapter.",
       humor:
         "Peekaboo, silly expressions, funny sounds and visually obvious incongruity. Nothing that depends on knowing what is normal.",
+      pictureCraft:
+        "One big, simple subject per picture, large and centred, on a plain or very simple background. Bold shapes, strong contrast and clean outlines; faces seen from the front with big, clear eyes. Nothing small to search for and no busy background. Variety comes from a new subject, a new colour or a new familiar thing on every page, never from busy scenes.",
       characterArt:
         "Immediately readable faces and silhouettes, large expressions, and minimal visually competing detail. Do not mandate one cute or cartoon style.",
       calibration:
@@ -653,6 +665,8 @@ export const DEFAULT_AUDIENCE_PROFILES: AudienceProfile[] = [
         "Wanting, waiting, delight, frustration, affection and surprise all belong here. Keep emotional transitions immediate and visible in the picture.",
       humor:
         "Wrong-object reveals, noises, physical incongruity and predictable patterns breaking in an obvious way.",
+      pictureCraft:
+        "One clear subject a toddler can point at, large in the picture, on an uncluttered background with two or three familiar things around it to name. Clear silhouettes and faces with one obvious feeling. Every page shows something new to point at: a new object, a new animal, a new corner of home. Keep the camera close and at a small child's eye height; never tiny figures in a wide scene.",
       characterArt:
         "Clear action silhouettes and strong expressions. More environmental context than the infant profile, but still little competing detail.",
       calibration:
@@ -764,6 +778,8 @@ export const DEFAULT_AUDIENCE_PROFILES: AudienceProfile[] = [
         "One clear emotional state or transition at a time — frustrated to helped, worried to secure, shy to comfortable, proud to delighted. Feelings need not be named constantly if the picture makes them obvious.",
       humor:
         "Repetition with a twist, physical comedy, silly substitutions, sounds, exaggerated reactions, and familiar expectations being gently violated.",
+      pictureCraft:
+        "One focal action per picture, big and easy to read, with a few familiar things around it to find and name. Faces and whole-body poses show the feeling plainly. Change the spot, the object or the action from page to page so every turn shows something new; a small thing that comes back on each page to be spotted (a pet, a toy) is a delight. Mostly medium and close shots; a wide one only to show where we are.",
       characterArt:
         "Expressions and body language must read instantly. Scenes may be richer than toddler board-book art, but each one preserves a single obvious focal action.",
       calibration:
@@ -871,6 +887,8 @@ export const DEFAULT_AUDIENCE_PROFILES: AudienceProfile[] = [
         "Anger, fear, jealousy, pride, disappointment and excitement are all appropriate when they are easy to track.",
       humor:
         "Absurdity, failed attempts, exaggerated emotion, visual jokes and pattern violation.",
+      pictureCraft:
+        "The pictures carry the setting, the body language and the secondary humour. One clear focal moment per page with a few things around it to discover: a running background joke, a small creature that follows the hero, something that changes from page to page. Big, bold, readable acting: the failed attempt, the surprised wobble, the triumphant grin. Change the spot, the camera and the hero's pose from page to page, and let repeated attempts grow bigger and funnier in the pictures. Clear shapes and silhouettes; a scene may hold more than for younger readers, but the main action reads at a glance.",
       characterArt:
         "High expressive range and clear poses. Environments may now hold secondary visual information without stealing the focal action.",
       calibration:
@@ -992,6 +1010,8 @@ export const DEFAULT_AUDIENCE_PROFILES: AudienceProfile[] = [
         "Mixed states become useful: excited but nervous, jealous yet affectionate, frightened but curious. Name feelings when it helps and show them when the picture can carry it.",
       humor:
         "Reversal, escalating absurdity, early wordplay, dramatic irony, character behaviour and comic timing.",
+      pictureCraft:
+        "Full picture-book storytelling: the picture tells what the words leave out, the joke the words do not say, the feeling on a face, the clue in the background, a small subplot the child follows alone. Characterful settings with details to discover on the tenth reading. Stage with a varied camera: sweeping wide pictures for big moments, intimate close-ups for feelings, surprising viewpoints (from under the table, from a bird's eye, over a shoulder). Dynamic poses and real acting; light and colour follow the mood. Every page turn reveals a picture unlike the one before.",
       characterArt:
         "Still highly expressive, but increase costume, prop and environmental identity. Avoid generic cute-children's-illustration constraints.",
       calibration:
@@ -1115,6 +1135,8 @@ export const DEFAULT_AUDIENCE_PROFILES: AudienceProfile[] = [
         "Embarrassment, disappointment, unfairness, jealousy, pride, worry and failure can all carry genuine story stakes.",
       humor:
         "Wordplay, banter, misunderstandings, running jokes and exaggeration.",
+      pictureCraft:
+        "The pictures enrich and play against the text: atmosphere, characterful detail, humour and small clues the reader can catch. Cinematic variety: wide establishing pictures, dramatic angles, close-ups at the emotional peaks, light and colour that carry the mood and the time of day. Settings with a real sense of place and texture; characters who act with their whole bodies. Never flat, centred, repeated compositions.",
       characterArt:
         "Distinct identities and readable expressions. Scenes may be somewhat busier, with more character interaction.",
       calibration:
@@ -1236,6 +1258,8 @@ export const DEFAULT_AUDIENCE_PROFILES: AudienceProfile[] = [
         "Guilt, resentment, loyalty, self-doubt, disappointment and genuinely conflicting feelings.",
       humor:
         "Banter, irony, embarrassment, callbacks, exaggeration and a distinctive narrator voice.",
+      pictureCraft:
+        "The pictures punctuate a story carried mostly by the prose: show the most dramatic or most telling moment of the page, with a confident, cinematic camera and strong mood lighting. Detailed, believable settings and expressive, slightly more grown-up acting; fewer cute conventions, more atmosphere, tension and wit.",
       characterArt:
         "Age-respectful proportions and expressions. Visual design can become significantly more sophisticated.",
       calibration:
@@ -1356,6 +1380,8 @@ export const DEFAULT_AUDIENCE_PROFILES: AudienceProfile[] = [
         "Nuanced and contradictory. Characters may remain angry, grieving, guilty, jealous or uncertain across substantial parts of the book.",
       humor:
         "Wit, irony, character banter, awkwardness, social observation and sophisticated running jokes. Never explain the joke.",
+      pictureCraft:
+        "The pictures are key moments and mood: atmospheric, cinematic and sophisticated in composition, with strong light and contrast. Characters are drawn with the maturity of their age, never babyish. Each picture should feel like a frame from a film of the story.",
       characterArt:
         "Never infantilise. Match the selected visual style while preserving believable age, subtle expressions and visual identity.",
       calibration:
@@ -1483,6 +1509,8 @@ export const DEFAULT_AUDIENCE_PROFILES: AudienceProfile[] = [
         "Do not state a moral. If the book models kindness, curiosity, patience or affection, let it come from what happens.",
       humor:
         "Use simple visual or situational humour rather than wordplay. Good toddler humour comes from repetition with an unexpected variation, animals behaving slightly oddly, funny sounds, things being in the wrong place, exaggeration, or a harmless surprise.",
+      pictureCraft:
+        "One clear subject a toddler can point at, large in the picture, on an uncluttered background with two or three familiar things around it to name. Clear silhouettes and faces with one obvious feeling. Every page shows something new to point at: a new object, a new animal, a new corner of home. Keep the camera close and at a small child's eye height; never tiny figures in a wide scene.",
       characterArt:
         "Design for a very young viewer: large readable faces with clear, friendly expressions, simple bold silhouettes that stay recognisable at a glance, strong colour separation between characters, and uncluttered detail. Nothing sharp, gloomy or menacing.",
       calibration:
@@ -1598,6 +1626,8 @@ export const DEFAULT_AUDIENCE_PROFILES: AudienceProfile[] = [
         "The ending is unambiguously happy. Avoid frightening adults, lasting peril and explicit morals.",
       humor:
         "Silliness, gentle absurdity, repetition with a twist, and characters behaving unexpectedly. The joke should work in the picture as well as the words.",
+      pictureCraft:
+        "Full picture-book storytelling: the picture tells what the words leave out, the joke the words do not say, the feeling on a face, the clue in the background, a small subplot the child follows alone. Characterful settings with details to discover on the tenth reading. Stage with a varied camera: sweeping wide pictures for big moments, intimate close-ups for feelings, surprising viewpoints (from under the table, from a bird's eye, over a shoulder). Dynamic poses and real acting; light and colour follow the mood. Every page turn reveals a picture unlike the one before.",
       characterArt:
         "Expressive, rounded, friendly designs with clear silhouettes and strong colour identity per character. Faces should read emotion instantly at picture-book size.",
       calibration:
@@ -1715,6 +1745,8 @@ export const DEFAULT_AUDIENCE_PROFILES: AudienceProfile[] = [
         "Avoid genuine horror and humiliation played for laughs.",
       humor:
         "Comic timing, running gags and a narrator who is in on the joke. Wordplay starts to land at this age.",
+      pictureCraft:
+        "The pictures enrich and play against the text: atmosphere, characterful detail, humour and small clues the reader can catch. Cinematic variety: wide establishing pictures, dramatic angles, close-ups at the emotional peaks, light and colour that carry the mood and the time of day. Settings with a real sense of place and texture; characters who act with their whole bodies. Never flat, centred, repeated compositions.",
       characterArt:
         "Distinct, readable character designs with clear costume identity and expressive faces. Scenes can hold more detail and more figures than at younger ages.",
       calibration:
@@ -1832,6 +1864,8 @@ export const DEFAULT_AUDIENCE_PROFILES: AudienceProfile[] = [
         "The ending must still offer hope or agency. No nihilism.",
       humor:
         "Dry, character-driven and never explained. Do not talk down.",
+      pictureCraft:
+        "The pictures punctuate a story carried mostly by the prose: show the most dramatic or most telling moment of the page, with a confident, cinematic camera and strong mood lighting. Detailed, believable settings and expressive, slightly more grown-up acting; fewer cute conventions, more atmosphere, tension and wit.",
       characterArt:
         "Naturalistic proportions and grounded costume detail. Faces should carry subtle emotion rather than broad expression.",
       calibration:
