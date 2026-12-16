@@ -197,6 +197,7 @@ import {
   type TaskResult,
   type TaskStats,
 } from "../../books-frontend/src/core/jobs/types";
+import { coverDesignForPlan } from "./coverDesigns";
 
 /** The Cloud Tasks queue backing {@link runFanTask} (== the function name). */
 const FAN_QUEUE = "runFanTask";
@@ -1918,10 +1919,12 @@ async function renderTask(
       getLayoutsConfig(),
     ]);
     const project = job.project;
+    const coverDesign = await coverDesignForPlan(uid, project);
     const startedAt = Date.now();
     const config: BookConfig = { ...project.config, textModel: model };
     const { value: screenplay, events, stats } = await withUsage(() =>
       generateScreenplay({
+        coverDesign,
         config,
         anchors: project.anchors ?? [],
         creds: { apiKey: apiKeyFor(model.provider) },

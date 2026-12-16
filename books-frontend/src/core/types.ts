@@ -1382,6 +1382,10 @@ export interface ScreenplaySpread {
   coverSubtitle?: string;
   /** Cover-only: the author line to bake into the art (optional). */
   coverAuthor?: string;
+  /** Cover-only: the book's cover concept (`core/book/coverConcepts.ts`). */
+  coverConceptId?: string;
+  /** Cover-only: how painted cover words are set. */
+  coverLetteringId?: string;
 }
 
 /** Cover / spine art direction drafted alongside the screenplay. */
@@ -1403,6 +1407,13 @@ export interface CoverSpec {
   bakeText?: boolean;
   /** Author line, optionally baked into the cover artwork. */
   author?: string;
+  /**
+   * The cover's design idea (`core/book/coverConcepts.ts`): its composition,
+   * where the title sits and what the back does. Same on front and back.
+   */
+  conceptId?: string;
+  /** How the painted words are set (`COVER_LETTERINGS`). Same on front and back. */
+  letteringId?: string;
 }
 
 export interface SpineSpec {

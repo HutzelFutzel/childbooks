@@ -861,6 +861,12 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
         "covers",
         "Also design the book's covers: a frontCover (catchy title + short subtitle + illustration brief), a backCover (illustration brief only: leave its title and subtitle empty, the back cover carries no text unless the reader adds some), and a short spineText (usually the title).",
       ),
+      // A new block, so a template an admin has already saved gains it too.
+      blk(
+        "coverConcept",
+        "COVER DESIGN: design the covers like a picture-book art director, not as one more page of the story. This book's cover concept is: {{coverConcept}} Write the frontCover illustration brief to carry out exactly this concept with THIS story's own characters, setting and key object — name the specific moment, objects, colors and the light that make it unmistakably this book, and say where the main subjects sit. Avoid the generic cover (the cast standing side by side in the middle of a scene, looking happy). Write the backCover brief from the concept's back cover, so front and back read as one designed object, and keep a calm, open area on the back.",
+        "hasCoverConcept",
+      ),
       blk(
         "anchorScope",
         "Only reference anchors from the provided list, by their exact names. Use an empty array if none appear.",
@@ -2014,10 +2020,23 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
         "Nothing in the picture may show or suggest: {{safetyVisual}}. Keep it gentle and right for the youngest reader of this book.",
         "hasSafetyVisual",
       ),
+      // A new block, so a template an admin has already saved gains it too.
+      blk(
+        "coverComposition",
+        "COVER DESIGN — {{coverComposition}} This is a designed book cover, not a page from the story: one strong idea, clear silhouettes, a bold readable shape from across a room, and a deliberate palette with one accent color that sings.",
+        "hasCoverComposition",
+      ),
       blk(
         "bakeText",
         "Render {{bakeTextInstruction}} as beautiful, legible cover typography integrated into the artwork — well composed and high contrast against the background. Choose the lettering color deliberately from this cover's own palette: a warm cream or white over dark or saturated areas, a deep plum, forest green or charcoal over light areas, or a terracotta or golden yellow when the art is cool — whichever contrasts most strongly with what sits directly behind the words. Do not letter in blue unless the background is warm and light and blue is clearly the strongest contrast. The title is the largest line; a subtitle, only if one is listed, sits close to it in a smaller size; an author line, only if one is listed, is smaller still, usually at the top or bottom. Keep ALL text comfortably inside the central safe area: every letter at least {{coverMarginPercent}}% of the image's width (and of its height) in from each edge, because the outer edge is trimmed during printing — nothing readable should touch or run off the edge, and a line that is long should be set smaller or broken over two rows rather than pushed toward an edge. Spell every word EXACTLY as written, letter for letter, including accents and capitals as given, and write each line once. Write NO other words, letters or numbers anywhere — never an author name or a \"by …\" line unless it is listed above, no series name, no publisher, no tagline.",
-        "bakeText",
+        "bakeTextDefault",
+      ),
+      // A new block, so a template an admin has already saved gains it too. The
+      // block above keeps the plain wording for covers without a design.
+      blk(
+        "bakeTextDesigned",
+        "Render {{bakeTextInstruction}} as the cover's title design, created together with the artwork as a professional picture-book designer would. LETTERING: {{coverLettering}} Pick the lettering color like a designer: take it from this cover's own palette — often the accent color of the hero's clothing or of the key object — and make sure it contrasts strongly with what sits directly behind the words; a thin outline, a shadow or a soft halo of background may help it read. Do not fall back on a plain serif title in plum or purple across the top. The title is clearly the dominant line; a subtitle, only if one is listed, is smaller and set to belong with it; an author line, only if one is listed, is smaller still. Keep ALL text comfortably inside the central safe area: every letter at least {{coverMarginPercent}}% of the image's width (and of its height) in from each edge, because the outer edge is trimmed during printing — a long line is set smaller or broken over two rows rather than pushed toward an edge. Spell every word EXACTLY as written, letter for letter, including accents and capitals as given, and write each line once. Write NO other words, letters or numbers anywhere — never an author name or a \"by …\" line unless it is listed above, no series name, no publisher, no tagline.",
+        "bakeTextDesigned",
       ),
       blk(
         "noBadges",
@@ -2200,6 +2219,12 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
       blk(
         "calm",
         "Keep the far corner (away from the seam) calm and simple — plain, uncluttered background there, since a blurb goes there.",
+      ),
+      // A new block, so a template an admin has already saved gains it too.
+      blk(
+        "coverBack",
+        "Within that continuous scene, carry out the cover's design for the back: {{coverBack}}",
+        "hasCoverBack",
       ),
       blk(
         "noBadges",
@@ -3052,6 +3077,11 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
           ),
           V("writeCount", "When a cut keeps most pages: how many pages are written.", "1"),
           V("writePages", "When a cut keeps most pages: each page to write, its exact text, numbered as in the book.", "Page 2:\nThe sun was out."),
+          V(
+            "coverConcept",
+            "The book's cover concept (core/book/coverConcepts.ts): the front's idea, where the title goes, and the back.",
+            "A VIGNETTE cover: a single, loosely edged illustration of the characters in one telling moment, floating on a large flat field of solid color… The title goes in the open color field above or below the vignette.",
+          ),
         ],
         sampleFlags: {
           isRevision: false,
@@ -3751,6 +3781,16 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
           V("artStyle", "Resolved art-style overlay.", STYLE_SAMPLE),
           V("bakeTextInstruction", "Cover typography to render into the art.", 'the title "Mila\'s Big Day"'),
           V(
+            "coverComposition",
+            "Covers with a design: the concept's composition (front) or its back cover (back) — core/book/coverConcepts.ts.",
+            "Compose the front as a bold close-up: the main character is large, seen from the chest or waist up…",
+          ),
+          V(
+            "coverLettering",
+            "Painted covers with a design: how the words are set and where they sit.",
+            "Hand-drawn display lettering: big, bouncy, slightly irregular letters… Place the title in the open area above the character's head.",
+          ),
+          V(
             "coverMarginPercent",
             "How far in from each edge painted cover words must stay, as a whole percent — from the book's binding.",
             "12",
@@ -3872,8 +3912,15 @@ export const PROMPT_ACTIONS: PromptActionMeta[] = [
         label: "Cover continuation (outpaint)",
         description:
           "Extend the front cover's real edge pixels into the back cover as one continuous scene across the spine.",
-        variables: [V("artStyle", "Resolved art-style overlay.", STYLE_SAMPLE)],
-        sampleFlags: {},
+        variables: [
+          V("artStyle", "Resolved art-style overlay.", STYLE_SAMPLE),
+          V(
+            "coverBack",
+            "The cover concept's back cover, when the book has a design.",
+            "On the back: the same flat colour field, with one smaller vignette of a secondary moment or the key object, and lots of open colour.",
+          ),
+        ],
+        sampleFlags: { hasCoverBack: true },
       },
     ],
   },

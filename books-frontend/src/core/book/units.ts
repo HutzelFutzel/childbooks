@@ -7,9 +7,14 @@ import type { CoverSpec, Project, ScreenplaySpread } from "../types";
 import { COVER_BACK_ID, COVER_FRONT_ID } from "../types";
 import { getCursor } from "../versioning";
 import { coverLinesOf, paintsCoverLettering } from "./coverLines";
+import { coverOverlayTitleAt } from "./coverConcepts";
 
 /** What a cover without painted words is told about its words: they go on later, as text. */
 export const OVERLAY_COVER_NOTE = "Cover art. Leave clean space for the title text (added in design).";
+
+/** The overlay note for a front cover whose design puts the title at the bottom. */
+const OVERLAY_COVER_NOTE_BOTTOM =
+  "Cover art. Leave a calm, clean band across the lower third for the title text (added in design); keep faces and key action above it.";
 
 /**
  * Build a generatable pseudo-spread for a cover spec. Given the book, the front
@@ -29,9 +34,13 @@ export function coverSpread(id: string, spec: CoverSpec, project?: Project): Scr
     illustration: spec.illustration,
     layoutNote: bake
       ? "Cover art with the title typography integrated into the artwork."
-      : OVERLAY_COVER_NOTE,
+      : id === COVER_FRONT_ID && coverOverlayTitleAt(spec) === "bottom"
+        ? OVERLAY_COVER_NOTE_BOTTOM
+        : OVERLAY_COVER_NOTE,
     anchorIds: spec.anchorIds,
     anchorNames: spec.anchorNames,
+    ...(spec.conceptId ? { coverConceptId: spec.conceptId } : {}),
+    ...(spec.letteringId ? { coverLetteringId: spec.letteringId } : {}),
     textMode: bake ? "in-image" : "overlay",
     ...(bake
       ? {

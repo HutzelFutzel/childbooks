@@ -25,6 +25,13 @@ import { visualDescription } from "../book/anchorDescription";
 import { namesOf, restatesLook, withoutLookAsides } from "../book/pictureLook";
 import { withoutStyleAsides } from "../book/styleRequest";
 import type { Anchor, BookConfig, PictureShot, ScreenplaySpread, SetView, ShotAngle, ShotSize } from "../types";
+import { COVER_BACK_ID, COVER_FRONT_ID } from "../types";
+import {
+  coverBackText,
+  coverCompositionText,
+  coverLetteringText,
+  type CoverDesign,
+} from "../book/coverConcepts";
 import { layoutPromptFacts, type LayoutPlan } from "../book/layouts";
 import { describeSubjectInset } from "../book/subjectInset";
 import { relativeHeightsText } from "../book/anchorScale";
@@ -322,6 +329,21 @@ export function buildIllustrationPrompt(input: BuildIllustrationPromptInput): st
   const bakeTextActive = bakeParts.length > 0;
   const bakeTextInstruction = bakeParts.join(", ");
 
+  // The book's cover design: the front is composed by its concept and letters
+  // its words in its lettering; the back follows the concept's back. A cover
+  // without one (an older book) keeps the plain cover prompt.
+  const coverDesign: Partial<CoverDesign> = {
+    conceptId: spread.coverConceptId,
+    letteringId: spread.coverLetteringId,
+  };
+  const coverComposition =
+    spread.id === COVER_FRONT_ID
+      ? coverCompositionText(coverDesign)
+      : spread.id === COVER_BACK_ID
+        ? coverBackText(coverDesign)
+        : "";
+  const coverLettering = bakeTextActive ? coverLetteringText(coverDesign) : "";
+
   // Structural layout facts are COMPILED from the plan (grid fraction when the
   // slot was authored as one). Baking cover text replaces the reserve-space
   // instruction entirely, so it suppresses these.
@@ -503,6 +525,8 @@ export function buildIllustrationPrompt(input: BuildIllustrationPromptInput): st
       artStyle: styleText,
       bakeTextInstruction,
       coverMarginPercent: String(coverMarginPercent),
+      coverComposition,
+      coverLettering,
       edit: edit?.trim() ?? "",
       refreshClause,
       changedClause,
@@ -568,6 +592,11 @@ export function buildIllustrationPrompt(input: BuildIllustrationPromptInput): st
       hasSubjectInset: subjectInsetActive,
       layoutCalmRetry: calmRetry && Boolean(facts?.hasCalmBand) && !bakeTextActive,
       bakeText: bakeTextActive,
+      // A designed cover letters its words its own way; the plain wording,
+      // with its fixed palette and hierarchy, is for covers without a design.
+      bakeTextDesigned: bakeTextActive && Boolean(coverLettering),
+      bakeTextDefault: bakeTextActive && !coverLettering,
+      hasCoverComposition: Boolean(coverComposition) && !hasCompositionRef && !maskMode,
       isCover,
       tailMaskEdit,
       tailCompositionEdit,
@@ -700,11 +729,15 @@ export function buildRemoveRegionPrompt(input: {
 export function buildCoverContinuationPrompt(input: {
   config: BookConfig;
   prompts?: PromptContext;
+  /** The book's cover design, so the back carries on its idea. */
+  design?: Partial<CoverDesign> | null;
 }): string {
   const { config, prompts } = input;
   const styleText = resolveArtStyleText(config.artStyle, prompts);
+  const coverBack = coverBackText(input.design);
   return renderSinglePrompt(resolvePromptsConfig(prompts), "pageIllustration/coverContinuation", {
-    vars: { artStyle: styleText },
+    vars: { artStyle: styleText, coverBack },
+    flags: { hasCoverBack: Boolean(coverBack) },
   });
 }
 

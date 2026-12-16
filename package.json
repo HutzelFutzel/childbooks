@@ -64,6 +64,7 @@
     "check:motion": "node scripts/check-motion.mjs",
     "check:ui": "node scripts/check-ui.mjs",
     "check:screenplay": "node scripts/check-screenplay.mjs",
+    "check:cover-designs": "node scripts/check-cover-designs.mjs",
     "check:pages": "node scripts/check-pages.mjs",
     "check:draw-progress": "node scripts/check-draw-progress.mjs",
     "check:picture-history": "node scripts/check-picture-history.mjs",

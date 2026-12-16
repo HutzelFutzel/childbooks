@@ -2937,7 +2937,11 @@ export async function renderCoverContinuation(
   });
   if (!seedResult) throw new Error("Could not prepare the front cover's edge for continuation.");
 
-  const prompt = buildCoverContinuationPrompt({ config: project.config, prompts: env.prompts });
+  const prompt = buildCoverContinuationPrompt({
+    config: project.config,
+    prompts: env.prompts,
+    design: { conceptId: backSpread.coverConceptId, letteringId: backSpread.coverLetteringId },
+  });
   const actionTuning = generationTuningFor(env.generationTuning, env.imageAction);
   const generation = resolveImageGenerationOptions(
     capabilitiesFor(imageModel, env.modelCapabilities),

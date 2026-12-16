@@ -33,6 +33,8 @@ import { cn } from "../lib/cn";
 import { notify } from "../lib/notify";
 import { useStudio } from "./StudioContext";
 import { usePageIllustration } from "./usePageIllustration";
+import { CoverDesignPicker } from "./CoverDesignPicker";
+import { pickCoverDesign, type CoverDesign } from "../../core/book/coverConcepts";
 
 function addRanges(
   a: SparkEstimateRange | null,
@@ -125,6 +127,22 @@ export function CoverToolsPanel({
     const base: CoverSpec = next[key] ?? { title: "", subtitle: "", illustration: "", anchorIds: [] };
     next[key] = { ...base, ...patch };
     await setScreenplay(updateNodeContent(tree, tree.cursorId, next));
+  }
+
+  /** The design lives on both covers, so front and back always agree. */
+  async function applyCoverDesign(design: CoverDesign) {
+    const tree = useProjectsStore.getState().current()?.screenplay ?? project.screenplay;
+    if (!tree) return;
+    const next = structuredClone(getCursor(tree).content) as ScreenplayDoc;
+    if (next.frontCover) next.frontCover = { ...next.frontCover, ...design };
+    if (next.backCover) next.backCover = { ...next.backCover, ...design };
+    await setScreenplay(updateNodeContent(tree, tree.cursorId, next));
+  }
+
+  /** A book planned before cover designs gets one the first time its cover is made. */
+  async function ensureCoverDesign() {
+    if (front?.conceptId) return;
+    await applyCoverDesign(pickCoverDesign({ seed: project.id, ageRangeId: project.config.ageRangeId }));
   }
 
   async function setFrontBake(on: boolean) {
@@ -268,12 +286,18 @@ export function CoverToolsPanel({
 
   async function generateWrapSet() {
     flushTextFields();
-    return runCoverPair(renderWrapPair);
+    return runCoverPair(async () => {
+      await ensureCoverDesign();
+      await renderWrapPair();
+    });
   }
 
   async function generateSeparateSet() {
     flushTextFields();
-    return runCoverPair(renderSeparatePair);
+    return runCoverPair(async () => {
+      await ensureCoverDesign();
+      await renderSeparatePair();
+    });
   }
 
   async function generateSet() {
@@ -283,7 +307,10 @@ export function CoverToolsPanel({
 
   async function generateStarter() {
     return runCoverPair(async () => {
-      if (frontBake) await setFrontBake(false);
+      // The design shows best when the title is lettered into the art; the
+      // lettering check falls back to editable text when the words come out wrong.
+      if (frontBake !== canBakeText) await setFrontBake(canBakeText);
+      await ensureCoverDesign();
       flushTextFields();
       await renderWrapPair();
     });
@@ -291,7 +318,7 @@ export function CoverToolsPanel({
 
   function restoreRecommendedSetup() {
     setWrap(true);
-    if (frontBake) void setFrontBake(false);
+    if (frontBake !== canBakeText) void setFrontBake(canBakeText);
     setCustomizingFirstCover(false);
   }
 
@@ -322,6 +349,7 @@ export function CoverToolsPanel({
         loading={anyBusy}
         disabled={anyBusy}
         costRange={setCostRange}
+        paintsTitle={canBakeText}
         onGenerate={() => void generateStarter()}
         onCustomize={customizeStarter}
       />
@@ -458,6 +486,15 @@ export function CoverToolsPanel({
       </section>
       )}
 
+      <CoverDesignPicker
+        bookId={project.id}
+        ageRangeId={project.config.ageRangeId}
+        design={{ conceptId: front?.conceptId, letteringId: front?.letteringId }}
+        showLettering={frontBake}
+        disabled={anyBusy}
+        onChange={(d) => void applyCoverDesign(d)}
+      />
+
       <section className="space-y-2">
         {canBakeText && (
           <>
@@ -532,10 +569,12 @@ function CoverCreationStart({
   loading,
   disabled,
   costRange,
+  paintsTitle,
   onGenerate,
   onCustomize,
 }: {
   title: string;
+  paintsTitle: boolean;
   loading: boolean;
   disabled: boolean;
   costRange: SparkEstimateRange | null;
@@ -554,7 +593,8 @@ function CoverCreationStart({
           {hasTitle ? title : "Add your book title"}
         </h3>
         <p className="mt-1 text-xs leading-relaxed text-ink-500">
-          We&apos;ll paint one connected scene across both covers. Your title stays editable.
+          We&apos;ll design one connected scene across both covers
+          {paintsTitle ? ", with the title lettered into the art." : ". Your title stays editable."}
         </p>
       </div>
 
