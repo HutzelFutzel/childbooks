@@ -2064,6 +2064,12 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
         "The spine band is scenery passing through: no face, character, hand, important object or lettering on it or touching its edges.",
         "hasWrapSpine",
       ),
+      // A new block, so a template an admin has already saved gains it too.
+      blk(
+        "wrapSpineTitle",
+        "The book's title is printed down the middle of the spine band: keep that band's tones even from top to bottom, with no strong light-and-dark stripes, high-contrast pattern or fine busy detail running through its middle.",
+        "hasWrapSpine",
+      ),
       blk(
         "layoutCalmBand",
         "Composition: the story text is laid over this illustration. Imagine the image as a simple grid and keep {{calmRegions}} very calm — no important subjects, faces or busy detail in that band.",
@@ -2246,6 +2252,12 @@ const DEFAULT_TEMPLATES: Record<string, PromptTemplate> = {
       blk(
         "wrapSpine",
         "The spine band is narrow and its edges fold: keep it to scenery that simply passes through it (sky, ground, foliage, water, pattern of the place). No face, character, eye, hand or important object may sit on the spine or touch its edges.",
+        "hasWrapSpine",
+      ),
+      // A new block, so a template an admin has already saved gains it too.
+      blk(
+        "wrapSpineTitle",
+        "The book's title is printed down the middle of the spine band: keep that band's tones even from top to bottom, with no strong light-and-dark stripes, high-contrast pattern or fine busy detail running through its middle.",
         "hasWrapSpine",
       ),
       blk(

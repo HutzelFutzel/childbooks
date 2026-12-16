@@ -113,6 +113,8 @@ interface RenderState {
     /** The spine painted from the cover art, when there is art to paint it from. */
     backgroundImage?: string;
     color: string;
+    /** A glow behind the title, on a painted wraparound spine. */
+    halo?: { color: string; alpha: number };
     brandColor: string | null;
   };
 }
@@ -231,6 +233,7 @@ export function ServerRenderStage() {
           background={state.spine.background}
           backgroundImage={state.spine.backgroundImage}
           color={state.spine.color}
+          halo={state.spine.halo}
           brandColor={state.spine.brandColor}
         />
       )}
@@ -443,6 +446,29 @@ async function prepare(): Promise<RenderState> {
   }
 
   if (spineRequest) {
+    // The title is fitted first: a wraparound spine is treated only where it runs.
+    let titleLengthPx = 0;
+    if (spineRequest.text) {
+      const lead = await fitSpineTitle(spineRequest, spineFont);
+      spineRequest = { ...spineRequest, fontSizePx: lead.sizePx };
+      titleLengthPx = lead.lengthPx;
+      // A book in several languages: "Lead title · Second title" when both still read at nearly the lead's size.
+      const leadText = spineRequest.text;
+      const both = spineTitleOf(project, leadText, () => true);
+      if (both.both) {
+        const bothFit = await fitSpineTitle({ ...spineRequest, text: both.text }, spineFont);
+        const chosen = spineTitleOf(project, leadText, () => bothFit.sizePx >= lead.sizePx * SPINE_BOTH_SHARE);
+        if (chosen.both) {
+          spineRequest = { ...spineRequest, text: chosen.text, fontSizePx: bothFit.sizePx };
+          titleLengthPx = bothFit.lengthPx;
+        }
+      }
+    }
+    const titleLayout = computeSpineBrandLayout({
+      heightPx: spineRequest.heightPx,
+      bleedPx: spineRequest.bleedPx,
+      dpi: EXPORT_DPI,
+    });
     const fromWrap =
       wrapSpineUrl && spineWrap
         ? await spineArtFromWrap({
@@ -450,7 +476,15 @@ async function prepare(): Promise<RenderState> {
             widthPx: spineRequest.widthPx,
             heightPx: spineRequest.heightPx,
             rows: spineWrap.rows,
-            titled: Boolean(spineRequest.text),
+            ...(spineRequest.text && spineRequest.fontSizePx
+              ? {
+                  title: {
+                    centerYPx: titleLayout.titleCenterYPx,
+                    lengthPx: titleLengthPx,
+                    sizePx: spineRequest.fontSizePx,
+                  },
+                }
+              : {}),
           })
         : null;
     const painted =
@@ -467,22 +501,11 @@ async function prepare(): Promise<RenderState> {
         background: painted.background,
         backgroundImage: painted.url,
         color: painted.text,
+        ...(painted.halo ? { halo: painted.halo } : {}),
       };
     } else if (spineFromBlobId) {
       const colors = await spineColorsFrom(artwork.artwork[spineFromBlobId]);
       spineRequest = { ...spineRequest, background: colors.background, color: colors.text };
-    }
-    if (spineRequest.text) {
-      const leadSize = await fitSpineTitle(spineRequest, spineFont);
-      spineRequest = { ...spineRequest, fontSizePx: leadSize };
-      // A book in several languages: "Lead title · Second title" when both still read at nearly the lead's size.
-      const lead = spineRequest.text;
-      const both = spineTitleOf(project, lead, () => true);
-      if (both.both) {
-        const bothSize = await fitSpineTitle({ ...spineRequest, text: both.text }, spineFont);
-        const chosen = spineTitleOf(project, lead, () => bothSize >= leadSize * SPINE_BOTH_SHARE);
-        if (chosen.both) spineRequest = { ...spineRequest, text: chosen.text, fontSizePx: bothSize };
-      }
     }
   }
 
@@ -511,14 +534,22 @@ async function prepare(): Promise<RenderState> {
 async function fitSpineTitle(
   spine: NonNullable<RenderState["spine"]>,
   family: string,
-): Promise<number> {
+): Promise<{ sizePx: number; lengthPx: number }> {
   const maxSizePx = spineTitleMaxSizePx(spine.widthPx);
+  const layout = computeSpineBrandLayout({
+    heightPx: spine.heightPx,
+    bleedPx: spine.bleedPx,
+    dpi: EXPORT_DPI,
+  });
+  const availableLengthPx = layout.titleAreaHeightPx * SPINE_TYPE.lengthShare;
+  // Without a measurement, assume the line runs its whole length.
+  const unmeasured = { sizePx: maxSizePx, lengthPx: availableLengthPx };
   try {
     await loadFontReady(family);
     await document.fonts?.load(`700 100px ${spine.fontFamily}`, spine.text);
     if (spine.author) await document.fonts?.load(`small-caps 400 72px ${spine.fontFamily}`, spine.author);
     const ctx = document.createElement("canvas").getContext("2d");
-    if (!ctx) return maxSizePx;
+    if (!ctx) return unmeasured;
     const T = SPINE_TYPE;
     ctx.font = `700 100px ${spine.fontFamily}`;
     let length = ctx.measureText(spine.text).width + T.titleTrackingEm * 100 * spine.text.length;
@@ -530,19 +561,15 @@ async function fitSpineTitle(
         ctx.measureText(spine.author).width +
         T.authorTrackingEm * authorPx * spine.author.length;
     }
-    const layout = computeSpineBrandLayout({
-      heightPx: spine.heightPx,
-      bleedPx: spine.bleedPx,
-      dpi: EXPORT_DPI,
-    });
-    return fitSpineTitleSize({
+    const sizePx = fitSpineTitleSize({
       maxSizePx,
       // A hair of slack for rounding between canvas and DOM text.
-      availableLengthPx: layout.titleAreaHeightPx * T.lengthShare * 0.98,
+      availableLengthPx: availableLengthPx * 0.98,
       measuredAt100: length,
     });
+    return { sizePx, lengthPx: Math.min(availableLengthPx, (length * sizePx) / 100) };
   } catch {
-    return maxSizePx;
+    return unmeasured;
   }
 }
 

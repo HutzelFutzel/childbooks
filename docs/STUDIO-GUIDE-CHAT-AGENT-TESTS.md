@@ -846,6 +846,14 @@ ideas, a take on it, where the title sits, a lettering and a lead color.
       together). Redraw only the front: the back is kept, and the print uses a
       spine painted from the two covers' edges until both are drawn together
       again.
+- [ ] **7.46 The title on a painted spine.** Order a print proof of a
+      wraparound book whose spine runs through something busy (leaves, a
+      fence, a figure). *Expected:* the spine is still the painting, top to
+      bottom, not a flat stripe of color. Only under the title is the detail a
+      little softened, fading out at the title's ends; the title is cream or
+      near-black, whichever reads, with a soft glow in a deep or pale shade of
+      the art around it, never a hard outline. On a calm, deep or pale spine
+      there is no glow at all.
 
 ### Your own words, from "My story is ready" to the cover
 

@@ -50,6 +50,18 @@ import {
   wrapSpineRows,
 } from "../books-frontend/src/core/print/coverWrap";
 import { coverCropRect } from "../books-frontend/src/core/imageGeometry";
+import {
+  SPINE_BUSY_FROM,
+  SPINE_BUSY_FULL,
+  SPINE_DARK_INK,
+  SPINE_HALO_MAX,
+  SPINE_LIGHT_INK,
+  SPINE_MIN_CONTRAST,
+  spineCalmBlurPx,
+  spineStripBusyness,
+  spineTitleTreatment,
+} from "../books-frontend/src/core/print/coverColors";
+import { contrastRatio, parseHexColor, relativeLuminance } from "../books-frontend/src/core/book/regionAnalysis";
 import { BOOK_PRODUCTS } from "../books-frontend/src/core/fulfillment";
 import { spineWidthIn } from "../books-frontend/src/core/book/format";
 import { capabilitiesFor, resolveImageSize } from "../books-frontend/src/core/config/modelCapabilities";
@@ -265,6 +277,7 @@ check(printableCoverWrap(wrapped, "front-1", "back-2") === null, "a spine is pri
   check(/^WRAPAROUND COVER/.test(told), "a wraparound front is not told first that the canvas is the whole cover");
   check(/from 51% to the right edge/.test(told) && /means the front cover part only/.test(told), "a wraparound front is not told where the front is");
   check(/On the back: a calm stretch of the same place\./.test(told) && /no face, character, hand/.test(told), "a wraparound front is not told the back and the spine");
+  check(/title is printed down the middle of the spine/.test(told), "a wraparound front is not told to keep the spine's middle calm for the title");
   check(!/WRAPAROUND/.test(designed), "a front drawn on its own is told about a wraparound");
 }
 
@@ -277,6 +290,7 @@ check(printableCoverWrap(wrapped, "front-1", "back-2") === null, "a spine is pri
   const start = Math.round(plan.spine.x * 100);
   check(new RegExp(`left ${start}% of the width`).test(told) && /SPINE/.test(told), "the painter is not told where the spine falls");
   check(/No face, character/.test(told) && /ONE continuous scene/.test(told), "the painter is not told to keep faces off the spine and paint one scene");
+  check(/title is printed down the middle of the spine/.test(told), "the painter is not told to keep the spine's middle calm for the title");
   check(!/do NOT draw a distinct or different scene/.test(told), "the old edge-strip wording is still sent");
   const folded = planCoverWrap(coverWrapLayout({ ...layout, bandIn: 0 }), 2)!;
   const fold = buildCoverContinuationPrompt({ config, plan: folded });
@@ -290,6 +304,73 @@ check(printableCoverWrap(wrapped, "front-1", "back-2") === null, "a spine is pri
   const apart = run(project, { mode: "apart" }, {} as never) as { kind: string; project?: Project };
   check(apart.kind === "write" && apart.project?.config.coverWrap === false, "'front and back apart' does not set the book's cover");
   check((run(project, { mode: "wrap" }, {} as never) as { kind: string }).kind === "noop", "a wraparound is not the default");
+}
+
+// The spine title reads on the painting with the lightest touch that does it.
+{
+  const strip = (w: number, h: number, at: (x: number, y: number) => [number, number, number]) => {
+    const data = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const [r, g, b] = at(x, y);
+        const i = (y * w + x) * 4;
+        data[i] = r;
+        data[i + 1] = g;
+        data[i + 2] = b;
+        data[i + 3] = 255;
+      }
+    }
+    return data;
+  };
+  const inkLum = (hex: string) => {
+    const [r, g, b] = parseHexColor(hex)!;
+    return relativeLuminance(r, g, b);
+  };
+  /** The contrast the treated title reaches on 95% of the strip. */
+  const treatedContrast = (data: Uint8ClampedArray, t: ReturnType<typeof spineTitleTreatment>) => {
+    const total = t.halo ? 1 - (1 - t.bandAlpha) * (1 - t.halo.alpha) : 0;
+    const halo = t.halo ? parseHexColor(t.halo.color)! : [0, 0, 0];
+    const values: number[] = [];
+    for (let i = 0; i < data.length; i += 4) {
+      const c = [0, 1, 2].map((k) => Math.round(data[i + k] + (halo[k] - data[i + k]) * total));
+      values.push(contrastRatio(relativeLuminance(c[0], c[1], c[2]), inkLum(t.ink)));
+    }
+    values.sort((a, b) => a - b);
+    return values[Math.floor(values.length * 0.05)];
+  };
+  const W = 60;
+  const H = 400;
+  const sky = strip(W, H, () => [30, 60, 110]);
+  const calm = spineTitleTreatment(sky, { busyness: spineStripBusyness(sky, W, H) });
+  check(calm.ink === SPINE_LIGHT_INK && !calm.halo && calm.bandAlpha === 0, "a title on a calm deep sky gets more than cream ink");
+  const meadow = strip(W, H, () => [238, 226, 160]);
+  const pale = spineTitleTreatment(meadow);
+  check(pale.ink === SPINE_DARK_INK && !pale.halo, "a title on pale art is not set in dark ink alone");
+  const mid = strip(W, H, () => [128, 128, 128]);
+  const grey = spineTitleTreatment(mid);
+  check(Boolean(grey.halo) && grey.bandAlpha === 0 && treatedContrast(mid, grey) >= SPINE_MIN_CONTRAST, "a title on mid tones is not lifted by a glow alone");
+  const stripes = strip(W, H, (x, y) => (Math.floor(y / 6) % 2 ? [250, 250, 245] : [15, 20, 30]));
+  const busy = spineStripBusyness(stripes, W, H);
+  check(busy > SPINE_BUSY_FULL, "hard stripes do not count as busy");
+  check(spineStripBusyness(sky, W, H) === 0 && spineCalmBlurPx(0, 150) === 0, "flat art is calmed");
+  check(spineCalmBlurPx(busy, 150) > 0 && spineCalmBlurPx(busy, 150) <= 9 && spineCalmBlurPx(SPINE_BUSY_FROM - 0.001, 150) === 0, "busy art is not calmed, or calmed past recognition");
+  const hard = spineTitleTreatment(stripes, { busyness: busy });
+  check(hard.bandAlpha > 0 && hard.halo?.alpha === SPINE_HALO_MAX, "a title on hard stripes gets no band under it");
+  check(treatedContrast(stripes, hard) >= SPINE_MIN_CONTRAST - 0.05, "a title on hard stripes still does not read");
+  const leaves = strip(W, H, (x, y) => (((x * 7 + y * 13) % 11) < 5 ? [60, 120, 50] : [150, 190, 90]));
+  const leafy = spineTitleTreatment(leaves, { busyness: spineStripBusyness(leaves, W, H) });
+  check(treatedContrast(leaves, leafy) >= SPINE_MIN_CONTRAST - 0.05, "a title on foliage does not read");
+  check(leafy.bandAlpha < hard.bandAlpha, "soft foliage gets as heavy a band as hard stripes");
+  // Random art: whatever the painting, the treated title reads.
+  let seed = 7;
+  const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let n = 0; n < 40; n++) {
+    const base = [rand() * 255, rand() * 255, rand() * 255];
+    const spread = rand() * 200;
+    const art = strip(24, 120, () => base.map((c) => c + (rand() - 0.5) * spread) as [number, number, number]);
+    const t = spineTitleTreatment(art, { busyness: spineStripBusyness(art, 24, 120) });
+    check(treatedContrast(art, t) >= SPINE_MIN_CONTRAST - 0.05, `a spine title does not read on random art ${n}`);
+  }
 }
 
 if (failures.length) {
