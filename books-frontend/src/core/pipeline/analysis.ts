@@ -422,11 +422,13 @@ export function foldPlaceParts(result: AnalysisResult): AnalysisResult {
     }
   });
   if (places.size === 0) return result;
+  const placeRows = [...new Set(places.values())];
   const parts = new Map<number, typeof result.anchors>();
   const folded = new Set<number>();
   result.anchors.forEach((a, i) => {
-    if (a.type !== "object" || !a.partOfPlace?.trim()) return;
-    const at = places.get(normalizeAnchorName(a.partOfPlace));
+    if (a.type !== "object" || a.changesInStory) return;
+    const named = a.partOfPlace?.trim() ? places.get(normalizeAnchorName(a.partOfPlace)) : undefined;
+    const at = named ?? (isBuiltInPart(a) ? placeHolding(a, result.anchors, placeRows) : undefined);
     if (at === undefined) return;
     parts.set(at, [...(parts.get(at) ?? []), a]);
     folded.add(i);
@@ -445,6 +447,67 @@ export function foldPlaceParts(result: AnalysisResult): AnalysisResult {
     (e) => !foldedNames.has(normalizeAnchorName(e.subject)) && !foldedNames.has(normalizeAnchorName(e.container)),
   );
   return { ...result, anchors, embeddings };
+}
+
+/**
+ * What a room or a house is built of, in the words the reading writes its
+ * (always English) descriptions in. The backup for a reading that does not say
+ * `partOfPlace`: an object whose name or description is one of these is a part
+ * of a place, whatever the model answered. Deliberately short: a thing a child
+ * can carry is never on it, and neither is a word like "board" or "shelf" that
+ * is as often a loose thing as a built-in one.
+ */
+const BUILT_IN_PARTS = new Set([
+  "floorboard", "floor", "step", "doorstep", "stair", "staircase", "stairway", "stairwell", "banister", "railing",
+  "door", "doorway", "doorframe", "threshold", "window", "windowsill", "windowpane", "skylight",
+  "wall", "ceiling", "tile", "fireplace", "hearth", "mantelpiece", "chimney", "beam", "rafter",
+  "crack", "archway", "alcove", "baseboard",
+]);
+
+/**
+ * The words a noun phrase can be about: the last word of each comma-separated
+ * part of its opening. "A long, narrow wooden floorboard with a star" can be
+ * about a floorboard; "a floor lamp" is about a lamp, never a floor.
+ */
+function headNouns(phrase: string): string[] {
+  const opening = phrase
+    .toLowerCase()
+    .split(/[.;:!?(]|\s(?:with|that|which|where|on|in|of|from|near|beside|by|under|at|as|like|than)\s/)[0] ?? "";
+  return opening.split(",").flatMap((part) => {
+    const words = part.replace(/[^a-z\s'-]/g, " ").trim().split(/\s+/).filter(Boolean);
+    const last = (words[words.length - 1] ?? "").replace(/'s$/, "");
+    return last ? [last === "skirting" ? "baseboard" : last] : [];
+  });
+}
+
+function isPartWord(word: string): boolean {
+  return BUILT_IN_PARTS.has(word) || (word.endsWith("s") && BUILT_IN_PARTS.has(word.slice(0, -1)));
+}
+
+/** An object the reading describes as a part of a building, by its name or the start of its description. */
+function isBuiltInPart(a: { name: string; description: string }): boolean {
+  return [...headNouns(a.name), ...headNouns(a.description)].some(isPartWord);
+}
+
+/**
+ * The place a built-in part belongs to: the only place there is, or the one
+ * place whose description names it. Several places and no clear owner: none,
+ * so the object is left as it was rather than given to the wrong room.
+ */
+function placeHolding(
+  a: { name: string; aliasNames?: string[] | null },
+  anchors: AnalysisResult["anchors"],
+  placeRows: number[],
+): number | undefined {
+  if (placeRows.length === 1) return placeRows[0];
+  const names = [a.name, ...(a.aliasNames ?? [])]
+    .map((n) => n.toLowerCase().replace(/^(the|a|an)\s+/, "").trim())
+    .filter((n) => n.length >= 3);
+  const owners = placeRows.filter((row) => {
+    const text = anchors[row]!.description.toLowerCase();
+    return names.some((n) => text.includes(n));
+  });
+  return owners.length === 1 ? owners[0] : undefined;
 }
 
 /** A place's description with its built-in parts said before its layout, which stays last. */
