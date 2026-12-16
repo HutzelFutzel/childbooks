@@ -1150,6 +1150,8 @@
       "coversFirst": "Mit dem Cover anfangen",
       "coversFirstNote": "Für das Cover reicht es schon. {count, plural, one {Die # Seite behält} other {Die # Seiten behalten}} diesen Preis {hours, plural, one {# Stunde} other {# Stunden}} lang: {sparks, number} Sparks, nie mehr.",
       "coversFirstLaterNote": "Noch nicht bereit für die Seiten? Zeichne jetzt das Cover und die Figuren und die Seiten später. {count, plural, one {Die # Seite behält} other {Die # Seiten behalten}} diesen Preis {hours, plural, one {# Stunde} other {# Stunden}} lang: {sparks, number} Sparks, nie mehr.",
+      "spineLabel": "Buchrücken · {width, number}″",
+      "spineHint": "Der Buchrücken, wie er gedruckt wird: {width, number}″ breit bei {binding} mit {pages, number} Seiten. Er ändert sich mit dem Format und der Seitenzahl.",
       "coversFirstFixes": "Wie beim ganzen Buch stehen danach Geschichte und Figuren fest. Die Texte auf den Seiten kannst du weiter ändern.",
       "pagesFrozen": "Dein Cover ist gemalt. Preis eingefroren bis {until}: {count, plural, one {# Seite} other {# Seiten}} für {sparks, number} Sparks.",
       "packRecommended": "Empfohlen",

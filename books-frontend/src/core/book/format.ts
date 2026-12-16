@@ -57,6 +57,14 @@ export const CASEWRAP_COVER_EXTENSION_IN = 0.875;
 export const DUST_JACKET_EXTENSION_IN = 0.375;
 export const DUST_JACKET_FLAP_IN = 3.5;
 
+/**
+ * Narrowest spine that gets a title: Lulu's thinnest hardcover spine (24–84
+ * pages) is exactly 0.25". The provider reports points and we convert to
+ * inches, so a spine that IS 0.25" can arrive as 0.2499 — the cutoff leaves a
+ * little room for that so a book on the thinnest spine isn't silently left bare.
+ */
+export const MIN_TITLED_SPINE_IN = 0.25 - 0.005;
+
 /** Minimum clearance to leave between spine text and each spine edge. */
 export const SPINE_TEXT_CLEARANCE_IN = 0.125;
 

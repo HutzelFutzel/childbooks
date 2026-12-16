@@ -12,6 +12,7 @@ import { BookOpen, ChevronLeft, ChevronRight, Maximize2, Pencil, Plus, SquareDas
 import { sameTarget } from "../../../core/guide/target";
 import { pageNumberOf } from "../../../core/book/pageRefs";
 import { COVER_BACK_ID, COVER_FRONT_ID, type Project } from "../../../core/types";
+import { CoverSpine } from "./CoverSpine";
 import { getCursor } from "../../../core/versioning";
 import { illustrationActionFor, redrawUnits, startRedraw } from "../../../state/chatGeneration";
 import { useChatStudio } from "../../../state/chatStudio";
@@ -156,6 +157,8 @@ export function PagesView({
           label="Book"
           overlay={
             <div key={disp.id} className="absolute inset-0">
+              {/* The spine beside a closed cover, as wide as it prints. */}
+              {disp.cover && <CoverSpine project={project} side={disp.cover} />}
               <div className="absolute inset-0">
                 {units.map((unitId, order) => {
                   const target = unitTarget(project, unitId);

@@ -866,6 +866,13 @@ ideas, a take on it, where the title sits, a lettering and a lead color.
       that the pages can wait at this price. Tapping it draws the characters
       and the covers only; the pages card then offers the pages at the frozen
       price.
+- [ ] **7.49 The spine beside the covers.** In the book view, look at the
+      closed front and back covers of a hardcover with 24 pages, then switch
+      the format to a softcover and to a stapled book. *Expected:* a strip
+      left of the front and right of the back, labeled "Spine · 0.25″" for the
+      hardcover and narrower for the softcover, with the title running down it
+      (a wraparound shows its own painted spine). A stapled book shows no
+      spine. Hovering the strip says the width, format and page count.
 
 ### Your own words, from "My story is ready" to the cover
 

@@ -36,6 +36,7 @@ import { getCursor } from "../../core/versioning";
 import { COVER_BACK_ID, COVER_FRONT_ID, type BookDesign, type Project } from "../../core/types";
 import { backendUrl } from "../../platform/backend";
 import { fontStack, loadFontReady } from "../typography/fonts";
+import { MIN_TITLED_SPINE_IN } from "../../core/book/format";
 import { loadArtworkFromUrls, spineArtFrom, spineArtFromWrap, spineColorsFrom, type LoadedArtwork } from "./artwork";
 import { printableCoverWrap, wrapSpineRows } from "../../core/print/coverWrap";
 import { bookProductForConfig } from "../../core/book";
@@ -139,13 +140,6 @@ declare global {
   }
 }
 
-/**
- * Narrowest spine that gets a title: Lulu's thinnest hardcover spine (24–84
- * pages) is exactly 0.25". The provider reports points and we convert to
- * inches, so a spine that IS 0.25" can arrive as 0.2499 — the cutoff leaves a
- * little room for that so a book on the thinnest spine isn't silently left bare.
- */
-const MIN_TITLED_SPINE_IN = 0.25 - 0.005;
 /** How much smaller the spine title may get to carry a second language's title too. */
 const SPINE_BOTH_SHARE = 0.8;
 /** A spine this wide has room for the author after the title. */
