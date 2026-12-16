@@ -46,6 +46,7 @@ import {
   coverWrapAspect,
   coverWrapLayout,
   planCoverWrap,
+  paintedSpineIn,
   printableCoverWrap,
   wrapLetteringMarks,
   wrapSpineRows,
@@ -314,6 +315,30 @@ check(printableCoverWrap(wrapped, "front-1", "back-2") === null, "a spine is pri
   );
   check(verdict.blocking.length === 0 && /^title outside the safe area \(it runs past the left and top edges/.test(verdict.problems[0] ?? ""), `a misplaced title does not name its edges: ${verdict.problems.join("; ")}`);
   check(coverMarginPercent(safe) >= 15, "the prompt's margin is smaller than the check's");
+}
+
+// The spine is painted for the widest format this book can still be printed in,
+// so print only ever narrows it.
+{
+  for (const product of BOOK_PRODUCTS) {
+    for (const pages of [product.minPages, 40, 84, 120, 300]) {
+      if (pages > product.maxPages) continue;
+      const painted = paintedSpineIn(product, pages);
+      const own = spineWidthIn(product.binding, Math.max(product.minPages, pages));
+      const label = `${product.sku} at ${pages} pages`;
+      if (own <= 0) {
+        check(painted === 0, `${label}: a book with no spine is painted with one`);
+        continue;
+      }
+      // Every format of this size that can take the book prints no wider.
+      for (const other of BOOK_PRODUCTS) {
+        if (other.trim.widthIn !== product.trim.widthIn || other.trim.heightIn !== product.trim.heightIn || pages > other.maxPages) continue;
+        const printed = spineWidthIn(other.binding, Math.max(other.minPages, pages));
+        check(printed <= painted + 1e-9, `${label}: as ${other.binding} it prints a ${printed}" spine, wider than the ${painted}" painted`);
+      }
+      check(painted >= own, `${label}: painted narrower than its own spine`);
+    }
+  }
 }
 
 // The painter is told where the back ends and the front begins.

@@ -37,9 +37,50 @@
  * and the checks that hold it to this file's promises.
  */
 
+import { spineWidthIn } from "../book/format";
+import { BOOK_PRODUCTS } from "../fulfillment";
+import type { BookProduct } from "../fulfillment/types";
 import { coverPlacement } from "../imageGeometry";
+import { printedPageCount } from "./pageCountPlan";
 import { COVER_BACK_ID, type CoverWrapRecord, type Project } from "../types";
 import { allVersions } from "../versioning";
+
+/**
+ * Pages a book may still gain after its cover is painted (a page added, a
+ * spread split), so its spine is painted for a little more than today.
+ */
+export const SPINE_PAGE_HEADROOM = 4;
+
+/**
+ * How wide a spine to paint into a wraparound: the widest this book can print
+ * with. Its page count is known when the cover is drawn, but the binding is
+ * chosen at checkout, and a hardcover's spine is about twice a softcover's.
+ * A painted spine squeezed into a narrower band still meets the back and the
+ * front where it should and looks the same; stretched into a wider one it
+ * prints soft. So it is painted for the widest format of this book's size
+ * that can take its pages (plus {@link SPINE_PAGE_HEADROOM}), and print only
+ * ever narrows it.
+ *
+ * A book whose own format has no spine (stapled, coiled) is painted with its
+ * covers meeting at a fold: a painted band would be cut out of its scene.
+ */
+export function paintedSpineIn(
+  product: Pick<BookProduct, "trim" | "binding" | "minPages">,
+  storyPages: number,
+  products: readonly BookProduct[] = BOOK_PRODUCTS,
+): number {
+  const pages = Math.max(product.minPages, Math.floor(storyPages) || 0);
+  if (spineWidthIn(product.binding, pages) <= 0) return 0;
+  let widest = 0;
+  for (const other of products) {
+    if (other.trim.widthIn !== product.trim.widthIn || other.trim.heightIn !== product.trim.heightIn) continue;
+    if (pages > other.maxPages) continue;
+    const limits = { min: other.minPages, max: other.maxPages, step: other.pageStep };
+    const printed = Math.min(other.maxPages, printedPageCount(pages + SPINE_PAGE_HEADROOM, limits));
+    widest = Math.max(widest, spineWidthIn(other.binding, printed));
+  }
+  return Math.max(widest, spineWidthIn(product.binding, pages));
+}
 
 /** A rectangle in fractions (0..1) of whatever it is measured against. */
 export interface WrapRect {

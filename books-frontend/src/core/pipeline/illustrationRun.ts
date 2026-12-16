@@ -62,6 +62,7 @@ import { paginate } from "./pagination";
 import {
   coverWrapAspect,
   coverWrapLayout,
+  paintedSpineIn,
   planCoverWrap,
   wrapLetteringMarks,
   wrapPromptMarks,
@@ -70,7 +71,7 @@ import {
   type WrapRect,
 } from "../print/coverWrap";
 import { coverBackText } from "../book/coverConcepts";
-import { spineWidthIn } from "../book/format";
+import { physicalPageCount } from "../print/pagePlan";
 import { bookProductForConfig } from "../book";
 import type { CompositionMode, LayoutPlan, PageSide } from "../book/layouts";
 import { planPageLayout } from "../book/pageLayout";
@@ -3206,12 +3207,13 @@ export function adoptWrapBack(project: Project, backSpread: ScreenplaySpread): I
 export function coverWrapLayoutFor(project: Project): CoverWrapLayout {
   const product = bookProductForConfig(project.config);
   const tree = project.screenplay;
-  const pages = tree ? paginate(getCursor(tree).content).pageCount : product.minPages;
+  // The printed leaves, as checkout counts them.
+  const pages = tree ? physicalPageCount(getCursor(tree).content) : product.minPages;
   return coverWrapLayout({
     trimWidthIn: product.trim.widthIn,
     trimHeightIn: product.trim.heightIn,
     bleedIn: product.bleedIn,
-    bandIn: spineWidthIn(product.binding, Math.max(product.minPages, pages)),
+    bandIn: paintedSpineIn(product, pages),
     imageAspect: renderAspect("single", project.config),
   });
 }
