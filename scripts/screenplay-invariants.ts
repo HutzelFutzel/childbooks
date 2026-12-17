@@ -1003,6 +1003,18 @@ async function runWithTies(
   check(/never mirror it or move its furniture/.test(withView), "A page with a place isn't told to keep its left and right.");
   check(!/In The Kitchen, this page is in/.test(buildIllustrationPrompt({ spread: facing, config, referencedAnchors: [MOM, room] })), "A place whose sheet has no set views is asked for one.");
   check(!/In The Kitchen, this page is in/.test(buildIllustrationPrompt({ spread: facing, config, referencedAnchors: [MOM, room], setViewPlaces: [room], hasCompositionRef: true })), "An edit is asked to turn the camera.");
+  // Covers are drawn through the same template; the page-only staging blocks
+  // must stay off them even when the cover spread carries a shot, objects and a set view.
+  const coverPrompt = buildIllustrationPrompt({ spread: { ...facing, id: "cover-front" }, config, referencedAnchors: [MOM, room, board], setViewPlaces: [room], isCover: true });
+  for (const [block, text] of [
+    ["camera", /Camera for this picture/],
+    ["freshStaging", /Stage this moment fresh/],
+    ["objectsInScene", /never a loose thing lying about/],
+    ["setViewPart", /this page is in the right part/],
+    ["styleNotFraming", /It does not decide this page's framing/],
+  ] as const) {
+    check(!text.test(coverPrompt), `A cover is given the page-only "${block}" block.`);
+  }
   const placeSpec = sheetSpecFor({ type: "place" });
   check(placeSpec.views.length === SET_VIEWS.length && /MAIN VIEW/.test(placeSpec.views[0]!) && /CLOSER, LEFT/.test(placeSpec.views[1]!) && /CLOSER, RIGHT/.test(placeSpec.views[2]!) && /FROM ABOVE/.test(placeSpec.views[3]!), "A place sheet's cells aren't the set views, in order.");
   check(!placeSpec.views.some((v) => /reverse|exterior|entrance/i.test(v)), "A place sheet still asks for a view its layout doesn't have.");

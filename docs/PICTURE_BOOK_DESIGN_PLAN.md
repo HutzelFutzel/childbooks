@@ -1,6 +1,6 @@
 # Picture-book design plan: dynamic layouts and bestseller-quality pictures
 
-Status: proposal, not built. Written 2026-12-16 on `fix/illustration-variety-and-props`. The approach in section 3.1 was chosen on 2026-12-16.
+Status: Phase 0 done; Phase 1 (evaluation harness) in design. Written 2026-12-16 on `fix/illustration-variety-and-props`. The approach in section 3.1 was chosen on 2026-12-16. Phase 0 landed in develop on 2026-12-17: the illustration fixes (PR #24) and creative cover designs (PR #25).
 
 ## 1. Goal
 
@@ -8,12 +8,12 @@ A book made here should stand on a bookshop shelf next to professionally made pi
 
 Two things hold us back today:
 
-- **Pictures.** A recurring subject is drawn on every page it is named, against its full place, at the same distance. Pages look alike and props appear that don't belong (the debug export of "Squeak Underfoot" is the reference case; its prompt-level fixes are on this branch).
+- **Pictures.** A recurring subject is drawn on every page it is named, against its full place, at the same distance. Pages look alike and props appear that don't belong (the debug export of "Squeak Underfoot" is the reference case; its prompt-level fixes landed in Phase 0, PR #24).
 - **Layout.** A book picks one of four fixed layouts (`outer-text`, `overlay-bottom`, `split-side`, `split-stack` in `books-frontend/src/core/book/layouts.ts`), and every page of the book has the same text box in the same place and one picture of the same shape. Professional books change the page design with the story: full-bleed spreads for the big moment, a small vignette on white for a quiet one, three small pictures for "hop, hop, THUMP", words set into the sky of the picture.
 
 The plan replaces the fixed layouts with layouts designed for each book and each page, and links that design to how pictures are planned and generated.
 
-**Covers are already in progress on `feature/creative-cover-designs`** and are not redesigned here. That branch gives every book a cover design (one of 30 concepts with takes, a title place, one of 9 letterings and an occasional lead colour, picked so a reader's recent books don't repeat), paints wraparound covers as one picture across back, spine and front (`core/print/coverWrap.ts`), sets the spine title locally, and adds the Cover studio picker and the guide's `redesignCover` and `setCoverWrap` skills. This plan reads the cover design as an input to the interior's design (section 6.8) and reuses its pattern of a curated catalogue with a seeded pick (section 6.2).
+**Covers are designed already** (`feature/creative-cover-designs`, merged in PR #25) and are not redesigned here. That work gives every book a cover design (one of 30 concepts with takes, a title place, one of 9 letterings and an occasional lead colour, picked so a reader's recent books don't repeat), paints wraparound covers as one picture across back, spine and front (`core/print/coverWrap.ts`), sets the spine title locally, and adds the Cover studio picker and the guide's `redesignCover` and `setCoverWrap` skills. This plan reads the cover design as an input to the interior's design (section 6.8) and reuses its pattern of a curated catalogue with a seeded pick (section 6.2).
 
 ## 2. Principles
 
@@ -73,7 +73,7 @@ Design taste, hard rules and measurement live in three different places, on purp
 
 | Stage | Today | Proposed |
 |---|---|---|
-| Story | Words only | Each page written as a new picture (started on this branch: `pictureBeats`, premise `pictures`) |
+| Story | Words only | Each page written as a new picture (started in Phase 0: `pictureBeats`, premise `pictures`) |
 | Visual plan (new, one call) | none | Signature device, colour script, key images, page jobs, busy/quiet rhythm, side story |
 | Page plan (screenplay) | Brief, camera, place view | Adds: subject in frame (with "part only"), background type, deliberate repeat, picture count, the page's job |
 | Book design (new, one call) | One fixed layout picked in chat or studio | A book design system plus a composition for every page and spread |
@@ -340,7 +340,7 @@ Every skill below is built as the `guide-agent-skills` skill describes: an id in
 
 | Phase | Scope | Outcome |
 |---|---|---|
-| 0 | Land this branch (prompt and analysis fixes) and `feature/creative-cover-designs` | Fewer invented props, more varied pictures, designed covers |
+| 0 ✅ | Done: the prompt and analysis fixes (PR #24) and `feature/creative-cover-designs` (PR #25) are merged into develop | Fewer invented props, more varied pictures, designed covers |
 | 1 | **Evaluation harness**: the story set, book thumbnails, the vision critic, owner ratings for calibration, a baseline score of today's pipeline, runs per model | Every later phase, prompt change and model switch is measured |
 | 2 | **Book format and code layer**: the composition vocabulary and resolver behind a flag, fed by a deterministic composer that reproduces today's four layouts; type and ink keyed by text box; capability probes (transparency and sizes on GPT Image 2.5/2.6) | The engine, print and editor run on compositions instead of fixed specs, with no change for parents yet |
 | 3 | **Page direction and the craft library**: `inFrame`, `ground`, `repeatOf`, `job`; sheets only for what is in frame; age picture limits; the first craft cards and catalogues (signature devices, page families) with the seeded pick; chat skills `changeInFrame`, `changeBackground`, and the `editPicture` and `setPagePicture` changes | Pictures without the hero or without a place, on purpose; taste as data |
@@ -350,7 +350,7 @@ Every skill below is built as the `guide-agent-skills` skill describes: an id in
 
 Each phase ships on its own, keeps existing books printable, and is released only when the evaluation set scores at least as well as before.
 
-**Merging the two open branches.** Both change `core/prompts/registry.ts` (the page-illustration template: this branch moved the camera and staging blocks up and added `freshStaging`, `objectsInScene`, `setViewPart` and `styleNotFraming`; the cover branch adds cover blocks in the same template), `core/pipeline/illustration.ts` and `core/pipeline/screenplay.ts`. The conflicts are side by side, not in the same lines' meaning. Covers are drawn through the same template, so after merging check that the new page-only blocks stay off covers (they are gated on `hasCamera`, which only a fresh page sets) and run both `check:screenplay` and `check:cover-designs`.
+After the merge, the page-only blocks of the page-illustration template (`camera`, `freshStaging`, `objectsInScene`, `setViewPart`, `styleNotFraming`) were checked to stay off covers: they are gated on `hasCamera`, `hasObjects` and `hasSetView`, which only a fresh page (`freshPage`, never a cover) sets, and `check:screenplay` now asserts it for a cover that carries a shot, an object and a set view.
 
 ## 11. Open decisions
 
