@@ -21,9 +21,7 @@ import de from "../books-frontend/messages/de.json";
 import { activityInThread, cardPlaceholderKind, composerForChoice, ENTER_NEVER_ACCEPTS, guideActivity } from "../books-frontend/src/core/guide/activity";
 import { availableViews, bookViewOf, BOOK_CHOICE_KINDS, deriveJourney, type Journey } from "../books-frontend/src/core/guide/journey";
 import { guideLayout, GUIDE_MOBILE_MAX, GUIDE_CHAT_COLUMN_PX, GUIDE_FOCUS_MIN_PANE } from "../books-frontend/src/core/guide/layout";
-import { coverFormatFor, hardcoverCheck, plannedDensity, roundPages, shapeProducts } from "../books-frontend/src/core/guide/hardcover";
-import { withFitOption, type FitOption } from "../books-frontend/src/core/guide/bookFit";
-import { bookProductForConfig } from "../books-frontend/src/core/book";
+import { hardcoverCheck, plannedDensity, roundPages, shapeProducts } from "../books-frontend/src/core/guide/hardcover";
 import { chipForView, resolveGuideTarget, targetHomeView } from "../books-frontend/src/core/guide/target";
 import { authoringOf, withAuthoring } from "../books-frontend/src/core/guide/projectState";
 import { mergeBooks, resolveBookConflict } from "../books-frontend/src/core/guide/merge";
@@ -1430,29 +1428,6 @@ for (const width of [320, GUIDE_MOBILE_MAX, GUIDE_MOBILE_MAX + 1, 1024, 1280, GU
         if (check.case === "thin" && decision !== "thin") fail("A thin book was chosen without the reader agreeing.");
       }
     }
-  }
-}
-
-// The cover question's answer is the book's format too: "Softcover" must not leave a hardcover.
-{
-  const project = GUIDE_BOOK_STATES[GUIDE_BOOK_STATES.length - 1]!.project;
-  const hard = shapeProducts(project.config).hardcover;
-  if (hard) {
-    const asHard: Project = { ...project, config: { ...project.config, productSku: hard.sku } };
-    const option = (id: FitOption["id"], pages: number): FitOption =>
-      ({ id, pages, cover: id === "hardcover" ? "hardcover" : "softcover", pt: 16, addedPages: 0, fits: true, hardcover: id === "keep" ? "keep" : "thin", textFit: "pages" }) as FitOption;
-    const soft = withFitOption(asHard, option("keep", 22));
-    const softBinding = bookProductForConfig(soft.config).binding;
-    cases += 4;
-    if (softBinding === "casewrap" || softBinding === "linen-wrap") fail("Choosing a softcover left the book a hardcover.");
-    if (bookProductForConfig(soft.config).trim.widthIn !== hard.trim.widthIn) fail("Choosing a softcover changed the book's size.");
-    if (bookProductForConfig(withFitOption(soft, option("hardcover", hard.minPages)).config).sku !== hard.sku) fail("Choosing a hardcover left the book a softcover.");
-    // Options that only count pages never change the cover.
-    if (withFitOption(asHard, { ...option("pages", 40), cover: "softcover" }).config.productSku !== hard.sku) fail("A pages-only answer changed the book's cover.");
-    cases += 2;
-    if (coverFormatFor(asHard.config, "hardcover", 30) !== null) fail("A hardcover asked to be a hardcover was moved.");
-    const preferred = coverFormatFor(asHard.config, "softcover", 22);
-    if (preferred?.binding === "coil-bound" && coverFormatFor(asHard.config, "softcover", 40)?.binding === "coil-bound") fail("A softcover defaults to a coil binding although a paperback takes the book.");
   }
 }
 

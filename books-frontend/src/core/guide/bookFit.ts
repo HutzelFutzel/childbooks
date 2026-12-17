@@ -25,7 +25,7 @@ import type { HardcoverDecision, Project, TextFitDecision } from "../types";
 import { authoringOf, withAuthoring } from "./projectState";
 import { withTextSize } from "../book/textSize";
 import type { TypographyConfig } from "../config/typography";
-import { coverFormatFor, hardcoverCheck } from "./hardcover";
+import { hardcoverCheck } from "./hardcover";
 import { stamp } from "./planBasis";
 import { textFitCheck, type TextFitOptions } from "./textFit";
 import { pagesForWords, pageTextRoom, readingSizePt } from "../book/pageRoom";
@@ -242,15 +242,7 @@ export function fitOptionChanges(project: Project, option: FitOption): boolean {
 
 /** The book with an option taken: pages, cover and text size together, so no second question follows. */
 export function withFitOption(project: Project, option: FitOption, typography?: TypographyConfig | null): Project {
-  const textSized = withTextSize(project, option.textFit === "smaller" ? option.pt : undefined, typography);
-  // The cover the option is for is the book's format from here: "Softcover" must
-  // not leave the book a hardcover (checkout, the spine and the price follow it).
-  // Only the cover question's own answers say which cover; the other options only count pages.
-  const format =
-    option.id === "hardcover" || option.id === "keep"
-      ? coverFormatFor(textSized.config, option.id === "hardcover" ? "hardcover" : "softcover", option.pages)
-      : null;
-  const sized = format ? { ...textSized, config: { ...textSized.config, productSku: format.sku } } : textSized;
+  const sized = withTextSize(project, option.textFit === "smaller" ? option.pt : undefined, typography);
   return withAuthoring(sized, {
     hardcover: option.hardcover,
     textFit: option.textFit,
