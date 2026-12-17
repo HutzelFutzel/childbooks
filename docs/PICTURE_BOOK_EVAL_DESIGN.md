@@ -16,7 +16,7 @@ yarn eval:book --rate <run dir>                 # write the owner's rating page 
 yarn eval:book --import-ratings <ratings.json>  # take the owner's ratings in
 ```
 
-Like `eval:screenplay` it is live, costs money, and is never part of CI.
+Like `eval:screenplay` it is live, costs money, and is never part of CI. It runs on the owner's computer (decided 2026-12-17), which has the provider keys and admin access; the default image model for runs is GPT Image 2.6 Flare (`gpt-image-2.6-flare`), quality `medium` for pages and sheets and `high` for the cover, complexity at its default.
 
 ## 2. The story set
 
