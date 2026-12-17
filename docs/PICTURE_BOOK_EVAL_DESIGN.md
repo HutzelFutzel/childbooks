@@ -61,7 +61,7 @@ Call `renderAnchor` / `generateScreenplay` / `renderIllustration` directly with 
 
 - `--reuse-sheets <run>`: keep a run's character and place sheets, redraw only pages (isolates page-prompt changes, saves about a quarter of the images).
 - `--reuse-plans <run>`: keep the page plans too, redraw only pictures (isolates image-model or image-prompt changes from plan noise).
-- `--reuse-pictures <run>`: keep the pictures, lay out and photograph again (for Phase 2's resolver: layout changes for free).
+- `--reuse-pictures <run>`: keep the pictures, lay out and photograph again (for Phase 4's resolver: layout changes for free).
 - `--pages 1-6`: first pages only, for a quick look.
 
 ## 4. Scoring
@@ -143,7 +143,7 @@ The noise floor needs the baseline run twice (≈ 2 × the above) once, and agai
 - **Capability data**: a `vision` flag in `textModelCapabilities.ts`, so the harness refuses a critic model that can't see images instead of failing mid-run (section 3.1, commitment 6).
 - No change to the product's behaviour.
 
-**Not in Phase 1**: the check-and-fix loop (Phase 5) will reuse the per-spread critic's prompt and schema, but runs inside the worker; nothing here is wired into production.
+**Not in Phase 1**: the check-and-fix loop (Phase 3) will reuse the per-spread critic's prompt and schema, but runs inside the worker; nothing here is wired into production.
 
 ## 8. Delivery steps
 
