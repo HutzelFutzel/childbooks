@@ -328,7 +328,7 @@ export const DEFAULT_GUIDE_COPY: Record<GuideCopyKey, string> = {
   fitPagesShrunk:
     "The words on {what} were a little too long for their space, so I set them a touch smaller. Every word fits now.",
   hardcoverShort:
-    "Should your book be a hardcover or a softcover? A hardcover is sturdy and made to last through years of bedtime reading. It needs a few more pages, so your story gets more room, with big, easy-to-read text on every page. A softcover is lighter and costs less.",
+    "Your story is a little short for a hardcover, which needs a few more pages. Should I spread it over more pages? Then you can order it as a hardcover, and every page gets more room for big, easy-to-read text. Or I keep it short, with fewer pages to draw, and it prints as a softcover. You pick the cover itself when you order.",
   ownWordsOpen: "Write or paste your story on the page. Take your time, and tap My story is ready when it's done.",
   askStoryDone: "Tap My story is ready when it's done, and I'll take it from there.",
   storyHandedOver: "Thanks! I'm reading it now.",
@@ -759,7 +759,7 @@ export const GUIDE_COPY_HELP: Partial<Record<GuideCopyKey, string>> = {
   fitAutoSmaller:
     "Said when only slightly smaller text fits (some sentences are too long for a page at the usual size), so the guide set it without asking. No point sizes.",
   hardcoverShort:
-    "Said right before the hardcover-or-softcover card, the one question about the book's pages: asked while both covers are possible. Say why it matters (a hardcover lasts and needs more pages, which also give the words room; a softcover is lighter and cheaper). No page counts or point sizes. Keep it a question: the two choices sit directly under it.",
+    "Said right before the card asking whether to spread a short story over more pages, the one question about the book's pages: asked while the story is too short for a hardcover's minimum. It decides the pages, not the cover: more pages let the book be ordered as a hardcover and give the words room; keeping it short means fewer pages to draw and a softcover. Say that the cover itself is picked when ordering. No page counts or point sizes. Keep it a question: the two choices sit directly under it.",
   portraitsNeedSparks:
     "Said with the portrait button when choosing a style or look didn't start the portraits because the balance is too low. {names} are the people. Never state a price.",
   portraitsPriceChanged:

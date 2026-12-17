@@ -1051,8 +1051,9 @@ function PictureNotesWell({ onDefault }: { onDefault: (run: (() => void) | null)
 }
 
 /**
- * Hardcover or softcover (`bookFit`): the one question about the book's pages,
- * which also settles the room the words need. Each tile says why it matters,
+ * Spread a short story over more pages, or keep it short (`bookFit`): the one
+ * question about the book's pages, which also settles the room the words need.
+ * It decides the pages, not the cover: the binding is picked at checkout. Each tile says why it matters,
  * never page counts or point sizes. Enter takes neither: each changes the book.
  */
 function PagesChoice({
@@ -1312,6 +1313,18 @@ function DrawBookAction({
       onDefault={onDefault}
       whenShort={({ quote, balance, starting, run }) => (
         <CoversFirstOption
+          quote={quote}
+          balance={balance}
+          starting={starting}
+          onStart={() =>
+            run(echoWhenStarted(coversLabel, (q) => startedFromWell(startCoversFirst(q)), coversStarted(locale)))
+          }
+        />
+      )}
+      // Always a choice, not only when short: a reader may want the cover first.
+      alongside={({ quote, balance, starting, run }) => (
+        <CoversFirstOption
+          alongside
           quote={quote}
           balance={balance}
           starting={starting}

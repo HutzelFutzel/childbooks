@@ -52,15 +52,30 @@ import {
   buildRemoveRegionPrompt,
   chooseImageSize,
   generateIllustrationImage,
+  renderAspect,
 } from "./illustration";
 import { embeddedPairsAmong } from "../book/anchorGraph";
 import { artStyleKey } from "../prompts/style";
 import { sceneSignatureOf } from "../book/sceneSignature";
 import { buildRenderRecord } from "./imageProvenance";
 import { paginate } from "./pagination";
+import {
+  coverWrapAspect,
+  coverWrapLayout,
+  paintedSpineIn,
+  planCoverWrap,
+  wrapLetteringMarks,
+  wrapPromptMarks,
+  type CoverWrapLayout,
+  type CoverWrapPlan,
+  type WrapRect,
+} from "../print/coverWrap";
+import { coverBackText } from "../book/coverConcepts";
+import { physicalPageCount } from "../print/pagePlan";
+import { bookProductForConfig } from "../book";
 import type { CompositionMode, LayoutPlan, PageSide } from "../book/layouts";
 import { planPageLayout } from "../book/pageLayout";
-import { capabilitiesFor, type CapabilityOverrides } from "../config/modelCapabilities";
+import { capabilitiesFor, resolveImageSize, type CapabilityOverrides } from "../config/modelCapabilities";
 import {
   generationIntentFor,
   generationTuningFor,
@@ -182,20 +197,26 @@ export interface CompositeOps {
     }[];
   }): Promise<{ base64: string; mimeType: string } | null>;
   /**
-   * Cover-pair continuation only: crop a strip from the front cover's LEFT
-   * (spine-adjacent) edge and paste it flush against the RIGHT edge of a
-   * `width`x`height` canvas, returning that seed plus a mask that protects
-   * the strip (opaque) and marks the rest as a hole to outpaint (transparent).
-   * Optional; hosts without `sharp`-style pixel access simply can't offer the
-   * genuine-continuation outpaint path (see `renderCoverContinuation`).
+   * Wraparound covers only (`core/print/coverWrap`): a `width`×`height` canvas,
+   * blank but for the front cover's `frontSource` pixels pasted at
+   * `frontTarget` (both fractions), plus a mask that keeps those pixels
+   * (opaque) and lets the rest be painted (transparent). Optional; hosts
+   * without `sharp`-style pixel access can't paint a wraparound.
    */
-  buildCoverContinuationSeed?(input: {
+  buildCoverWrapSeed?(input: {
     frontBase64: string;
     frontMime: string;
     width: number;
     height: number;
-    seamFrac?: number;
+    frontSource: WrapRect;
+    frontTarget: WrapRect;
   }): Promise<{ seedBase64: string; seedMime: string; maskBase64: string; maskMime: string } | null>;
+  /** Cut a rectangle (fractions of the image) out of an image. Optional, as above. */
+  cropImage?(input: {
+    base64: string;
+    mimeType: string;
+    rect: WrapRect;
+  }): Promise<{ base64: string; mimeType: string } | null>;
   /**
    * A small opaque RGB copy of an image (longest side `size`), flattened on
    * white — what the calm-area and ink measurements read. Optional; without it
@@ -307,6 +328,13 @@ export interface IllustrationRunOptions {
    * same way round (`book/leadPages`). Only used on a page drawn from scratch.
    */
   placeFrom?: string;
+  /**
+   * Front cover drawn together with its back, for a book that wants a
+   * wraparound: paint the whole cover (back, spine and front) as one picture,
+   * keep the front, and carry the back and the spine as `wrapBack`. Only on a
+   * front drawn from scratch; otherwise ignored.
+   */
+  wrapCanvas?: boolean;
   signal?: AbortSignal;
   /**
    * When the host will stop this render (epoch ms): the worker's own limit for
@@ -369,6 +397,10 @@ export interface IllustrationRender {
   textInk?: IllustrationImage["textInk"];
   /** Look, canvas, options and inputs this picture was drawn from. */
   render?: ImageRenderRecord;
+  /** Back cover painted as one wraparound with the front. */
+  wrap?: IllustrationImage["wrap"];
+  /** Front cover painted as the whole wraparound: the back and spine cut from it. */
+  wrapBack?: IllustrationImage["wrapBack"];
 }
 
 /** Wrap a render into a (new or extended) version tree. Pure. */
@@ -401,6 +433,8 @@ export function applyIllustrationRender(
     ...(render.render ? { render: render.render } : {}),
     ...(render.layoutCheck ? { layoutCheck: render.layoutCheck } : {}),
     ...(render.textInk ? { textInk: render.textInk } : {}),
+    ...(render.wrap ? { wrap: render.wrap } : {}),
+    ...(render.wrapBack ? { wrapBack: render.wrapBack } : {}),
   };
   const next = tree
     ? addVersion(tree, content, { parentId: render.parentId, label: render.label })
@@ -2217,6 +2251,17 @@ async function renderPage(
       : [];
 
   const coverSafe = coverLetteringSafeArea(project.config);
+  // A front drawn with its back, for a book that wants a wraparound: the whole
+  // cover is painted as one picture and the front cut out of it.
+  const wrap =
+    options.wrapCanvas &&
+    spread.id === COVER_FRONT_ID &&
+    project.config.coverWrap !== false &&
+    !hasCompositionRef &&
+    !options.mask &&
+    env.composite.cropImage
+      ? frontWrapCanvas(project, spread, caps, coverSafe)
+      : null;
   const promptFor = (
     bake: boolean,
     calm?: { overshoot: number; retry: boolean },
@@ -2266,16 +2311,27 @@ async function renderPage(
     sideLook: bookSideLook(project),
     // Only a place whose sheet draws the fixed set views can be asked for one.
     setViewPlaces: referencedAnchors.filter((a) => a.type === "place" && currentAnchorImage(a)?.layout?.setViews),
-  }), letteringProblems);
+    wrap: wrap?.marks ?? null,
+  }), letteringProblems, wrap?.marks.words);
 
   const runStep = env.runStep ?? (<T>(_s: string, fn: () => Promise<T>) => fn());
   const submittedReferences =
     caps.operations.referenceEditing && references.length ? references : undefined;
   const outputSize = chooseImageSize(spread.kind, project.config, layoutPlan, caps);
-  const callImageModel = (prompt: string, bake: boolean) =>
+  // Each wraparound painting, by the front cut from it.
+  const wrapPaintings = new Map<string, { base64: string; mimeType: string }>();
+  const callImageModel = async (prompt: string, bake: boolean) => {
+    if (!wrap) return callCanvas(prompt, bake, outputSize);
+    const painting = await callCanvas(prompt, bake, wrap.size);
+    const cut = await env.composite.cropImage!({ ...painting, rect: wrap.plan.frontPicture });
+    if (!cut) throw new Error("Could not cut the front cover out of the wraparound.");
+    wrapPaintings.set(cut.base64, painting);
+    return { ...painting, base64: cut.base64, mimeType: cut.mimeType };
+  };
+  const callCanvas = (prompt: string, bake: boolean, size: string) =>
     withImageCallTimeout(options.signal, (signal) => generateIllustrationImage({
       prompt,
-      size: outputSize,
+      size,
       creds: { apiKey: key },
       model: imageModel.id,
       providerId: imageModel.provider,
@@ -2478,6 +2534,18 @@ async function renderPage(
   }
   const textInk = inkSlots.length > 0 ? measureTextInk(await sample(bound), inkSlots) : undefined;
   const blobId = await env.saveImage(bound.base64, bound.mimeType);
+  // The back and the spine of the same painting, for the back cover to take.
+  let wrapBack: IllustrationImage["wrapBack"];
+  const painting = wrap ? wrapPaintings.get(result.base64) : undefined;
+  if (wrap && painting) {
+    try {
+      wrapBack = await cutWrapBack(env, painting, wrap.plan, letteringReader(env, options.signal));
+    } catch (error) {
+      if (options.signal?.aborted) throw error;
+      console.warn("[illustration] could not cut the back out of the wraparound", String(error));
+    }
+  }
+  const paintedSize = wrap && painting ? wrap.size : outputSize;
   // What the picture is, not what was asked for: a backdrop the model painted anyway is an opaque picture.
   const recordedGeneration: typeof generation = cutoutLost
     ? {
@@ -2514,11 +2582,12 @@ async function renderPage(
     generation: recordedGeneration,
     // The lead page is ours to add and is not in the quote's count (`referencePlan`).
     inputReferenceCount: (submittedReferences?.length ?? 0) - (placePage && submittedReferences ? 1 : 0),
-    outputSize,
+    outputSize: paintedSize,
+    ...(wrapBack ? { wrapBack } : {}),
     render: buildRenderRecord({
       artStyle: project.config.artStyle,
       action: env.imageAction,
-      outputSize,
+      outputSize: paintedSize,
       generation: recordedGeneration,
       inputReferences: (submittedReferences ?? []).map((reference) => ({
         role: reference.role ?? "subject",
@@ -2588,10 +2657,19 @@ async function withImageCallTimeout<T>(
  * After a painting whose words were read back wrong, say what was wrong, so the
  * next one corrects it rather than rolling the same dice.
  */
-function withLetteringNote(prompt: string, problems?: string[]): string {
+function withLetteringNote(
+  prompt: string,
+  problems?: string[],
+  wrapWords?: { center: number; from: number; to: number },
+): string {
   if (!problems?.length) return prompt;
+  // On a wraparound the edges named are the front cover's: say where that is
+  // on the canvas the model sees, or "left" reads as the canvas's left.
+  const where = wrapWords
+    ? ` The edges named are the front cover's own: on this wraparound canvas the words belong between ${wrapWords.from}% and ${wrapWords.to}% of the width, balanced on ${wrapWords.center}%.`
+    : "";
   return (
-    `${prompt}\n\nThe previous painting's lettering was rejected for these reasons: ${problems.join("; ")}. ` +
+    `${prompt}\n\nThe previous painting's lettering was rejected for these reasons: ${problems.join("; ")}.${where} ` +
     "Paint the cover again and fix exactly that: spell every word exactly as written, keep all writing inside the safe area, and write nothing else."
   );
 }
@@ -2877,36 +2955,30 @@ export async function runIllustration(
 }
 
 /**
- * Render a back cover as a genuine outpaint continuation of an already-
- * rendered front cover, so the two form one physically continuous scene
- * across the spine instead of two independently-generated pictures that
- * merely resemble each other.
+ * Paint the back cover and the spine as one picture with the front
+ * (`core/print/coverWrap`), so an open book shows one scene running from the
+ * back, over the spine, into the front.
  *
- * Unlike a normal render, this does NOT hand the model a loose reference
- * image + "please continue this" instruction — it crops a strip of the
- * front's REAL pixels from its spine-adjacent (left) edge, seeds it onto the
- * back cover's own spine-adjacent (right) edge, and asks the model to extend
- * that exact strip into the rest of the frame via a masked edit. The seam
- * strip is then pasted back byte-identical from the seed (not just trusted to
- * survive the edit unchanged), so the boundary is pixel-continuous by
- * construction, not merely stylistically similar.
+ * The canvas is the whole strip of paper as it is printed: the back's picture,
+ * the spine band, then the front exactly where it sits, made of the front's
+ * own pixels (only the part the canvas has room for). A masked edit keeps those
+ * pixels and paints everything else from them; they are then put back byte for
+ * byte, so the seam is the front's real edge, not a likeness of it. The back's
+ * picture and the spine band are cut out afterwards, the back in the shape
+ * every cover is drawn in.
  *
- * This intentionally skips the whole anchor/reference machinery `
- * renderIllustration` has: an outpaint from real edge pixels doesn't need (or
- * benefit from) character sheets, size charts, or the previous-version
- * composition ref — those all assume a *new* generation being steered toward
- * a described scene, not a literal pixel extension of another image.
+ * This skips the anchor/reference machinery `renderIllustration` has: the
+ * front's pixels carry the scene, the cast and the style.
  *
- * Only works on a mask-capable, sharp-backed host (`env.composite
- * .buildCoverContinuationSeed`) — callers should resolve a mask-capable image
- * model (see `capabilitiesFor(...).operations.maskEditing`) before calling;
- * this throws
- * a friendly error otherwise rather than silently degrading to a worse result.
+ * Needs a mask-capable model and a host with pixel access
+ * (`env.composite.buildCoverWrapSeed`, `cropImage`), and a canvas shape the
+ * model offers that holds the back and enough of the front; throws a friendly
+ * error otherwise, so the caller can draw the back on its own instead.
  */
 export async function renderCoverContinuation(
   project: Project,
   backSpread: ScreenplaySpread,
-  front: { base64: string; mimeType: string },
+  front: { base64: string; mimeType: string; blobId?: string },
   env: PipelineEnv,
   options: { signal?: AbortSignal } = {},
 ): Promise<IllustrationRender | null> {
@@ -2914,35 +2986,37 @@ export async function renderCoverContinuation(
 
   const imageModel = env.models.imageModel;
   const caps = capabilitiesFor(imageModel, env.modelCapabilities);
-  if (
-    !caps.operations.maskEditing ||
-    !caps.operations.outpainting ||
-    !env.composite.buildCoverContinuationSeed
-  ) {
-    throw new Error(
-      "Wraparound cover generation is temporarily unavailable. Please try again later.",
-    );
+  const { buildCoverWrapSeed, cropImage } = env.composite;
+  if (!caps.operations.maskEditing || !caps.operations.outpainting || !buildCoverWrapSeed || !cropImage) {
+    throw new Error("Wraparound cover generation is temporarily unavailable. Please try again later.");
   }
-  const key = env.apiKeyFor(imageModel.provider);
+  const layout = coverWrapLayoutFor(project);
   // The seed canvas is built at these pixels, so the size has to be one the
   // model will actually return — not a nominal ratio carrier.
-  const size = chooseImageSize(backSpread.kind, project.config, null, caps);
+  const size = resolveImageSize(caps, coverWrapAspect(layout)).size;
   const [width, height] = size.split("x").map((n) => parseInt(n, 10));
+  const plan = planCoverWrap(layout, width / height);
+  if (!plan) throw new Error("This picture model can't paint a wraparound cover for this book's size.");
+  const key = env.apiKeyFor(imageModel.provider);
 
-  const seedResult = await env.composite.buildCoverContinuationSeed({
+  const seedResult = await buildCoverWrapSeed({
     frontBase64: front.base64,
     frontMime: front.mimeType,
     width,
     height,
+    frontSource: plan.frontSource,
+    frontTarget: plan.front,
   });
-  if (!seedResult) throw new Error("Could not prepare the front cover's edge for continuation.");
+  if (!seedResult) throw new Error("Could not prepare the front cover for the wraparound.");
 
-  const prompt = buildCoverContinuationPrompt({ config: project.config, prompts: env.prompts });
+  const prompt = buildCoverContinuationPrompt({
+    config: project.config,
+    prompts: env.prompts,
+    design: backSpread.coverDesign,
+    plan,
+  });
   const actionTuning = generationTuningFor(env.generationTuning, env.imageAction);
-  const generation = resolveImageGenerationOptions(
-    capabilitiesFor(imageModel, env.modelCapabilities),
-    generationIntentFor(actionTuning),
-  );
+  const generation = resolveImageGenerationOptions(caps, generationIntentFor(actionTuning));
   const runStep = env.runStep ?? (<T>(_s: string, fn: () => Promise<T>) => fn());
   const result = await runStep("image", () =>
     generateIllustrationImage({
@@ -2968,9 +3042,8 @@ export async function renderCoverContinuation(
     }),
   );
 
-  // Guarantee the seam strip is byte-identical to the front's real pixels —
-  // the whole point of this path — rather than trusting the model to have
-  // left the "protected" region alone.
+  // The front's pixels back exactly as they were, rather than trusting the
+  // model to have left the kept region alone.
   const composited = await env.composite.compositeMaskedRegion({
     originalBase64: seedResult.seedBase64,
     originalMime: seedResult.seedMime,
@@ -2979,12 +3052,26 @@ export async function renderCoverContinuation(
     maskBase64: seedResult.maskBase64,
   });
 
-  const blobId = await env.saveImage(composited.base64, composited.mimeType);
+  const back = await cropImage({ ...composited, rect: plan.back });
+  if (!back) throw new Error("Could not cut the back cover out of the wraparound.");
+  const blobId = await env.saveImage(back.base64, back.mimeType);
+  let wrap: IllustrationImage["wrap"];
+  if (front.blobId && plan.spine.w > 0) {
+    const spine = await cropImage({ ...composited, rect: plan.spine });
+    if (spine) {
+      wrap = {
+        frontBlobId: front.blobId,
+        spineBlobId: await env.saveImage(spine.base64, spine.mimeType),
+        spineMime: spine.mimeType,
+        bandIn: layout.bandIn,
+        bleedIn: layout.bleedIn,
+      };
+    }
+  }
   return {
     blobId,
-    mimeType: composited.mimeType,
-    // No anchor references: the continuation is driven entirely by the
-    // front's real pixels, not by any subject sheet.
+    mimeType: back.mimeType,
+    // No anchor references: the scene is carried by the front's real pixels.
     references: [],
     prompt,
     label: "Initial",
@@ -2992,5 +3079,141 @@ export async function renderCoverContinuation(
     generation,
     inputReferenceCount: 1,
     outputSize: size,
+    ...(wrap ? { wrap } : {}),
   };
+}
+
+/**
+ * The canvas a front cover is painted on when it is painted as the whole
+ * wraparound: its size, where front, spine and back fall, and what the back
+ * shows. Null when the model offers no canvas that holds the whole front with
+ * the back: the front is then drawn on its own.
+ */
+function frontWrapCanvas(
+  project: Project,
+  spread: ScreenplaySpread,
+  caps: ReturnType<typeof capabilitiesFor>,
+  safe: LetteringBox,
+): {
+  plan: CoverWrapPlan;
+  size: string;
+  marks: {
+    backEnd: number;
+    frontStart: number;
+    back: string;
+    words: { center: number; from: number; to: number };
+    spine: boolean;
+  };
+} | null {
+  try {
+    const layout = coverWrapLayoutFor(project);
+    const size = resolveImageSize(caps, coverWrapAspect(layout)).size;
+    const [width, height] = size.split("x").map((n) => parseInt(n, 10));
+    const plan = planCoverWrap(layout, width / height);
+    if (!plan) return null;
+    const { backEnd, frontStart } = wrapPromptMarks(plan);
+    const back =
+      coverBackText(spread.coverDesign) ||
+      "a quieter, open stretch of the same place, with one small detail from the story.";
+    // The words keep the margin the prompt asks of any cover, measured on the front.
+    const words = wrapLetteringMarks(plan, coverMarginPercent(safe) / 100);
+    // Whether there is a band at all: a thin spine can round to one percentage.
+    const spine = plan.spine.w > 0;
+    return { plan, size, marks: { backEnd, frontStart, back, words, spine } };
+  } catch {
+    return null;
+  }
+}
+
+const FULL_BOX = { x: 0, y: 0, w: 1, h: 1 };
+
+/** Cut the back cover and the spine out of a wraparound painting and keep them. */
+async function cutWrapBack(
+  env: PipelineEnv,
+  painting: { base64: string; mimeType: string },
+  plan: CoverWrapPlan,
+  read: ((image: ImageResult, expected: BakedCoverText) => Promise<LetteringReading | null>) | null,
+): Promise<IllustrationImage["wrapBack"]> {
+  const crop = env.composite.cropImage;
+  if (!crop) return undefined;
+  // Words belong on the front only. An image model sometimes letters the
+  // spine or the back anyway (a painted book spine with its title): that back
+  // is not kept, and the back is painted on its own around the front instead.
+  if (read) {
+    const rest = await crop({ ...painting, rect: { x: 0, y: 0, w: plan.spine.x + plan.spine.w, h: 1 } });
+    const reading = rest ? await read({ ...rest, model: "" }, { title: "", subtitle: "", author: "" }) : null;
+    const verdict = reading ? judgeLettering({ title: "", subtitle: "", author: "" }, reading, FULL_BOX) : null;
+    if (verdict && verdict.blocking.length > 0) {
+      console.warn("[illustration] the wraparound has words outside the front; the back is painted on its own", verdict.blocking.join("; "));
+      return undefined;
+    }
+  }
+  const back = await crop({ ...painting, rect: plan.back });
+  const spine = plan.spine.w > 0 ? await crop({ ...painting, rect: plan.spine }) : null;
+  if (!back) return undefined;
+  const blobId = await env.saveImage(back.base64, back.mimeType);
+  // A book with no spine (stapled or coiled) still has back and front meet at the fold.
+  const spineBlobId = spine ? await env.saveImage(spine.base64, spine.mimeType) : "";
+  return {
+    blobId,
+    mimeType: back.mimeType,
+    spineBlobId,
+    spineMime: spine?.mimeType ?? "",
+    bandIn: plan.layout.bandIn,
+    bleedIn: plan.layout.bleedIn,
+  };
+}
+
+/**
+ * The back cover a front painted as the whole wraparound left for it
+ * (`IllustrationImage.wrapBack`), as the back's own render: nothing is painted.
+ * Null when the front has none, or the back already took it (a back redrawn on
+ * its own is painted around the front instead).
+ */
+export function adoptWrapBack(project: Project, backSpread: ScreenplaySpread): IllustrationRender | null {
+  if (backSpread.id !== COVER_BACK_ID || backSpread.placeholder) return null;
+  const frontTree = project.illustrations?.[COVER_FRONT_ID];
+  const front = frontTree ? frontTree.nodes[frontTree.cursorId]?.content : undefined;
+  const wrapBack = front?.wrapBack;
+  if (!front?.blobId || !wrapBack) return null;
+  const backTree = project.illustrations?.[COVER_BACK_ID];
+  if (backTree && Object.values(backTree.nodes).some((n) => n.content.blobId === wrapBack.blobId)) return null;
+  return {
+    blobId: wrapBack.blobId,
+    mimeType: wrapBack.mimeType,
+    references: [],
+    prompt: "Painted as one wraparound with the front cover.",
+    label: "Initial",
+    textMode: backSpread.textMode,
+    ...(wrapBack.spineBlobId
+      ? {
+          wrap: {
+            frontBlobId: front.blobId,
+            spineBlobId: wrapBack.spineBlobId,
+            spineMime: wrapBack.spineMime,
+            bandIn: wrapBack.bandIn,
+            bleedIn: wrapBack.bleedIn,
+          },
+        }
+      : {}),
+  };
+}
+
+/**
+ * The wrap of this book as it stands: its trim and bleed, and the spine band
+ * at its current page count. The binding is the one the book is set to now;
+ * another chosen at checkout only changes the band, which the print stretches.
+ */
+export function coverWrapLayoutFor(project: Project): CoverWrapLayout {
+  const product = bookProductForConfig(project.config);
+  const tree = project.screenplay;
+  // The printed leaves, as checkout counts them.
+  const pages = tree ? physicalPageCount(getCursor(tree).content) : product.minPages;
+  return coverWrapLayout({
+    trimWidthIn: product.trim.widthIn,
+    trimHeightIn: product.trim.heightIn,
+    bleedIn: product.bleedIn,
+    bandIn: paintedSpineIn(product, pages),
+    imageAspect: renderAspect("single", project.config),
+  });
 }

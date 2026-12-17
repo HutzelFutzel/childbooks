@@ -151,8 +151,9 @@ well sits directly under it, and your tap becomes your reply.
 - [ ] **1A.4a The hardcover question keeps its answers.** On a story too short
       for a hardcover, reach the last step before drawing. *Expected:* "The
       story fills 20 pages, and a hardcover needs at least 24. Should I spread
-      it…?" with a **Hardcover or softcover?** card directly under it holding
-      only **Spread it** and **Keep it short**, each with a one-line hint.
+      it…?" with a card directly under it holding only **Spread it over more
+      pages** and **Keep it short**, each with a one-line hint. The question
+      says the cover itself is picked when ordering.
       Nothing sits between the question and the two buttons. After either tap,
       the summary card (look, people, size) with **Create illustrated book**
       follows.
@@ -198,9 +199,9 @@ Use a book with a written story for this section.
       *Expected:* the same result as tapping the spread option.
 - [ ] **2.7 Words that do not fit.** On a story in English and French for
       4-year-olds whose pages are each one long paragraph (as "One Bell, Many
-      Wishes"), the guide asks only **Hardcover or softcover?**, saying why it
-      matters, right after the book setup; no page counts, no question about
-      text size. Tap Softcover.
+      Wishes"), the guide asks only whether to spread the story over more
+      pages, saying why it matters, right after the book setup; no page
+      counts, no question about text size. Tap **Keep it short**.
       *Expected:* no second question; the pages are planned with room for every
       word, and no page shows "the words run past their space". Add Turkish
       afterwards: the guide says it is giving the book a few more pages and
@@ -800,6 +801,86 @@ Use an American English book unless the test says otherwise.
 - [ ] **7.25 A new story asks again.** After settling the cover, ask for a
       new story. *Expected:* new subtitle ideas, and the cover card comes back
       before **Create illustrated book**.
+
+### The cover's design
+
+Every book's cover gets a design (`core/book/coverConcepts.ts`): one of 30
+ideas, a take on it, where the title sits, a lettering and a lead color.
+
+- [ ] **7.37 Books don't look alike.** Make three books in a row and draw
+      their covers. *Expected:* three different cover ideas (the cover studio's
+      **Cover design** shows which), different lettering and lead colors.
+- [ ] **7.38 A small change keeps the design.** On a drawn cover say "make the
+      sky pink on the cover". *Expected:* `editPicture`; the cover keeps its
+      composition and lettering, only the sky changes.
+- [ ] **7.39 A whole new cover.** Say "change the cover entirely".
+      *Expected:* `redesignCover`; the receipt names the new idea (never the
+      old one), the redraw offer covers front and back, and after drawing both
+      follow the new idea. Undo puts the old design back.
+- [ ] **7.40 Another version of the same idea.** Say "I like the idea, but
+      try another version of the cover". *Expected:* `redesignCover` with
+      `keep: idea`; the receipt says "another take on" the same idea, and the
+      new cover differs in scene, title place or color.
+- [ ] **7.41 A named idea or lettering.** Say "make the cover a map", then
+      "make the title big and bold". *Expected:* the first switches the idea
+      to Story map; the second keeps the map and changes only the lettering.
+- [ ] **7.42 Wraparound or apart, on the cover card.** On a new book, reach
+      the cover card ("What the cover says"). *Expected:* under the author it
+      offers **Around the book**: "One scene all around" (chosen) or "Front
+      and back apart". Tap "Front and back apart", then open the Cover studio:
+      its "Continue scene onto back" switch is off. Turn it back on there: the
+      card shows "One scene all around" again.
+- [ ] **7.43 Saying it in words.** Say "I'd rather have a separate back
+      cover". *Expected:* the receipt "Cover: front and back apart", undo
+      brings the wraparound back; "one picture all around the book, please"
+      when it is already chosen says it already is.
+- [ ] **7.44 One scene when the book is open.** With the wraparound chosen,
+      draw the book (or **Create front & back** in the Cover studio).
+      *Expected:* the front appears first, then the back without a second wait
+      or a second charge; laid side by side (back, spine, front), the scene
+      runs on across the spine with no jump, the back has a calm area for the
+      blurb, and no face sits on the spine. In the print preview the spine is
+      a strip of the same scene, not a blurred wash.
+- [ ] **7.45 Redrawing one side.** Redraw only the back cover ("draw the back
+      cover again"). *Expected:* a new back that carries on from the current
+      front (it may meet it a little less perfectly than a pair drawn
+      together). Redraw only the front: the back is kept, and the print uses a
+      spine painted from the two covers' edges until both are drawn together
+      again.
+- [ ] **7.46 The title on a painted spine.** Order a print proof of a
+      wraparound book whose spine runs through something busy (leaves, a
+      fence, a figure). *Expected:* the spine is still the painting, top to
+      bottom, not a flat stripe of color. Only under the title is the detail a
+      little softened, fading out at the title's ends; the title is cream or
+      near-black, whichever reads, with a soft glow in a deep or pale shade of
+      the art around it, never a hard outline. On a calm, deep or pale spine
+      there is no glow at all.
+- [ ] **7.46a A painted spine, ordered without one.** Draw a wraparound
+      cover while the book is a hardcover, with something crossing the spine
+      (a path, a fence, a wagon). Order it stapled or coiled and look at the
+      cover file. *Expected:* the front is exactly as drawn, words in the same
+      place; at the fold the scene runs straight on from the back into the
+      front with no jump; the back has lost only a thin sliver at its outer
+      edge, and still reaches its trimmed edge with no white.
+- [ ] **7.47 The words sit on the front, not the canvas.** Draw a book with
+      a wraparound cover and painted words. *Expected:* the title, subtitle
+      and author line are balanced on the front cover, with room on both
+      sides; nothing runs toward the spine or off the front's left edge. In
+      the admin's run details, a redraw for a misplaced line names the edge
+      it crossed ("runs past the left edge").
+- [ ] **7.48 The cover first, with Sparks to spare.** With enough Sparks for
+      the whole book, reach **Create illustrated book**. *Expected:* under the
+      button, after "or", **Start with the cover** with its Sparks and a note
+      that the pages can wait at this price. Tapping it draws the characters
+      and the covers only; the pages card then offers the pages at the frozen
+      price.
+- [ ] **7.49 The spine beside the covers.** In the book view, look at the
+      closed front and back covers of a hardcover with 24 pages, then switch
+      the format to a softcover and to a stapled book. *Expected:* a strip
+      left of the front and right of the back, labeled "Spine · 0.25″" for the
+      hardcover and narrower for the softcover, with the title running down it
+      (a wraparound shows its own painted spine). A stapled book shows no
+      spine. Hovering the strip says the width, format and page count.
 
 ### Your own words, from "My story is ready" to the cover
 

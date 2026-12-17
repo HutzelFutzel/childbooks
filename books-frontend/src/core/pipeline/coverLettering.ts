@@ -148,13 +148,23 @@ function sameWords(expected: string, read: string, role: LetteringRole): boolean
  */
 const BOX_TOLERANCE = 0.03;
 
-function inside(box: LetteringBox, area: LetteringBox, tolerance = BOX_TOLERANCE): boolean {
-  return (
-    box.x >= area.x - tolerance &&
-    box.y >= area.y - tolerance &&
-    box.x + box.w <= area.x + area.w + tolerance &&
-    box.y + box.h <= area.y + area.h + tolerance
-  );
+/**
+ * Which edges of the safe area a line runs past, so a redraw is told which
+ * way to move it ("left", "right", "top", "bottom"). A wraparound's front has
+ * its spine on the left: a line past the left edge runs toward the spine.
+ */
+export function edgesCrossed(box: LetteringBox, area: LetteringBox, tolerance = BOX_TOLERANCE): string[] {
+  const edges: string[] = [];
+  if (box.x < area.x - tolerance) edges.push("left");
+  if (box.x + box.w > area.x + area.w + tolerance) edges.push("right");
+  if (box.y < area.y - tolerance) edges.push("top");
+  if (box.y + box.h > area.y + area.h + tolerance) edges.push("bottom");
+  return edges;
+}
+
+/** The judge's words for a line past the safe area; always starts "<role> outside the safe area". */
+function outsideProblem(role: LetteringRole, edges: string[]): string {
+  return `${role} outside the safe area (it runs past the ${edges.join(" and ")} edge${edges.length > 1 ? "s" : ""}; move it in, or set it smaller)`;
 }
 
 /** Whether the painted words can go to print. Pure. */
@@ -177,7 +187,8 @@ export function judgeLettering(
       continue;
     }
     if (!sameWords(want, line.text, role)) blocking.push(`${role} reads "${line.text}", wanted "${want}"`);
-    if (line.box && !inside(line.box, safe)) soft.push(`${role} outside the safe area`);
+    const edges = line.box ? edgesCrossed(line.box, safe) : [];
+    if (edges.length) soft.push(outsideProblem(role, edges));
   }
   for (const text of reading.other) {
     const letters = letteringKey(text).replace(/\s/g, "").length;

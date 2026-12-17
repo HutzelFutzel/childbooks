@@ -6,6 +6,9 @@
  * are drawn now; the pages keep their price, frozen for the admin's freeze
  * length (`SparksConfig.priceFreezeHours`), and are offered on the pages card.
  *
+ * It is offered beside the main button too, when the Sparks cover the whole
+ * book (`alongside`): a reader may want to see the cover before the pages.
+ *
  * It splits the payment, it is never a cheaper deal: the note says what the
  * pages will cost, for how long, and that the story is fixed from here, as
  * drawing the book fixes it. The end is a time, never a ticking countdown.
@@ -41,16 +44,20 @@ export function CoversFirstOption({
   balance,
   starting,
   onStart,
+  alongside = false,
 }: {
   quote: GenerationQuote;
   balance: number;
   starting: boolean;
   onStart: () => void;
+  /** Offered beside an affordable book, not instead of it: only the covers must be affordable. */
+  alongside?: boolean;
 }) {
   const t = useGuideT("chrome");
   const hours = useAppConfigStore((s) => priceFreezeHoursOf(s.sparks));
   const split = coversFirstSplit(quote);
-  if (!split || !offersCoversFirst(quote, balance)) return null;
+  if (!split) return null;
+  if (alongside ? balance < split.covers.maximumSparks : !offersCoversFirst(quote, balance)) return null;
   const pages = split.pages.units.length;
   return (
     <div className="flex w-full flex-col gap-2.5">
@@ -75,7 +82,7 @@ export function CoversFirstOption({
           </span>
         </WellButton>
         <p className="text-xs leading-snug text-ink-600">
-          {t("coversFirstNote", { count: pages, sparks: split.pages.maximumSparks, hours })}
+          {t(alongside ? "coversFirstLaterNote" : "coversFirstNote", { count: pages, sparks: split.pages.maximumSparks, hours })}
         </p>
         <p className="flex items-start gap-1.5 text-xs leading-snug text-ink-500">
           <Lock className="mt-0.5 size-3 shrink-0" aria-hidden />

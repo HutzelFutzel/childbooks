@@ -419,68 +419,77 @@ export async function buildHoleMask(args: {
   return sharp(data, { raw: { width: w, height: h, channels: 4 } }).png().toBuffer();
 }
 
+/** A rectangle in fractions (0..1) of an image's width and height. */
+export interface FractionRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+function pixelRect(rect: FractionRect, width: number, height: number) {
+  const left = Math.min(width - 1, Math.max(0, Math.round(rect.x * width)));
+  const top = Math.min(height - 1, Math.max(0, Math.round(rect.y * height)));
+  const right = Math.min(width, Math.max(left + 1, Math.round((rect.x + rect.w) * width)));
+  const bottom = Math.min(height, Math.max(top + 1, Math.round((rect.y + rect.h) * height)));
+  return { left, top, width: right - left, height: bottom - top };
+}
+
 /**
- * Build a "continue this cover" outpaint seed: crops a strip from the FRONT
- * cover's LEFT edge (the edge that touches the spine — see the standard
- * back-spine-front unfolded wrap layout) and pastes it flush against the
- * RIGHT edge (the back cover's own spine-adjacent edge) of a blank
- * `width`x`height` canvas. Everything else is filler — its exact pixels don't
- * matter, since the mask marks that area for full regeneration.
- *
- * Returns the seed canvas and a matching mask: opaque (protected) over the
- * pasted strip, transparent (the "hole" to fill) everywhere else. Fed to an
- * edit/outpaint call, this makes the seam genuinely pixel-continuous — the
- * model is extending real front-cover pixels, not imagining a similar-looking
- * new picture from a loose reference.
+ * The canvas a wraparound cover is painted on (`core/print/coverWrap`): blank
+ * except for the front cover's own pixels at `frontTarget`, cut from
+ * `frontSource` of the front's picture, plus a mask that keeps exactly those
+ * pixels (opaque) and lets everything else be painted (transparent).
  */
-export async function buildCoverContinuationSeed(args: {
+export async function buildCoverWrapSeed(args: {
   front: Buffer;
   width: number;
   height: number;
-  /** Fraction of the canvas width the seeded strip occupies. */
-  seamFrac?: number;
+  frontSource: FractionRect;
+  frontTarget: FractionRect;
 }): Promise<{ seed: Buffer; mask: Buffer }> {
-  const seamFrac = args.seamFrac ?? 0.22;
-  const seamWidthPx = Math.max(1, Math.min(args.width - 1, Math.round(args.width * seamFrac)));
-
-  // Match the front to the back's own canvas size first (front/back are
-  // always rendered at the same trim size, but this guards against any
-  // drift), then take its LEFT edge — the side that touches the spine.
-  const resizedFront = await sharp(args.front)
-    .resize(args.width, args.height, { fit: "cover" })
-    .toBuffer();
-  const strip = await sharp(resizedFront)
-    .extract({ left: 0, top: 0, width: seamWidthPx, height: args.height })
+  const { width, height } = args;
+  const meta = await sharp(args.front).metadata();
+  const fw = meta.width ?? 0;
+  const fh = meta.height ?? 0;
+  if (fw < 2 || fh < 2) throw new Error("The front cover couldn't be read.");
+  const source = pixelRect(args.frontSource, fw, fh);
+  const target = pixelRect(args.frontTarget, width, height);
+  const strip = await sharp(args.front)
+    .extract(source)
+    .resize(target.width, target.height, { fit: "fill" })
+    .png()
     .toBuffer();
 
   const seed = await sharp({
     create: {
-      width: args.width,
-      height: args.height,
+      width,
+      height,
       channels: 4,
       // Neutral filler — never seen in the final image, since the mask marks
       // this whole area as a hole for the model to repaint.
       background: { r: 128, g: 128, b: 128, alpha: 1 },
     },
   })
-    .composite([{ input: strip, left: args.width - seamWidthPx, top: 0 }])
+    .composite([{ input: strip, left: target.left, top: target.top }])
     .png()
     .toBuffer();
 
-  const maskData = Buffer.alloc(args.width * args.height * 4);
-  for (let y = 0; y < args.height; y++) {
-    for (let x = 0; x < args.width; x++) {
-      const i = (y * args.width + x) * 4;
-      const protectedStrip = x >= args.width - seamWidthPx;
-      maskData[i] = 0;
-      maskData[i + 1] = 0;
-      maskData[i + 2] = 0;
-      maskData[i + 3] = protectedStrip ? 255 : 0; // opaque = keep, transparent = hole
+  const maskData = Buffer.alloc(width * height * 4);
+  for (let y = target.top; y < target.top + target.height; y++) {
+    for (let x = target.left; x < target.left + target.width; x++) {
+      maskData[(y * width + x) * 4 + 3] = 255; // opaque = keep, transparent = hole
     }
   }
-  const mask = await sharp(maskData, { raw: { width: args.width, height: args.height, channels: 4 } })
-    .png()
-    .toBuffer();
-
+  const mask = await sharp(maskData, { raw: { width, height, channels: 4 } }).png().toBuffer();
   return { seed, mask };
+}
+
+/** Cut `rect` out of an image, as a PNG. */
+export async function cropFraction(image: Buffer, rect: FractionRect): Promise<Buffer> {
+  const meta = await sharp(image).metadata();
+  const w = meta.width ?? 0;
+  const h = meta.height ?? 0;
+  if (w < 2 || h < 2) throw new Error("The painted cover couldn't be read.");
+  return sharp(image).extract(pixelRect(rect, w, h)).png().toBuffer();
 }

@@ -17,7 +17,7 @@ import { useAuthStore } from "../../../state/authStore";
 import { useChatStudio } from "../../../state/chatStudio";
 import { cn } from "../../lib/cn";
 import { WellButton, WellHint } from "./wellKit";
-import { confirmCoverWords, setAuthor, setSubtitle } from "../bookActions";
+import { confirmCoverWords, setAuthor, setCoverWrap, setSubtitle } from "../bookActions";
 import { useGuideLabel, useGuideT } from "../intl";
 
 export function CoverWordsWell({
@@ -81,6 +81,20 @@ export function CoverWordsWell({
         }}
       />
 
+      <ChoiceRow
+        label={t("coverWrap")}
+        hint={t("coverWrapHint")}
+        options={[
+          { id: "wrap", text: t("coverWrapOn") },
+          { id: "apart", text: t("coverWrapOff") },
+        ]}
+        chosen={project.config.coverWrap === false ? "apart" : "wrap"}
+        onPick={(id) => {
+          const on = id === "wrap";
+          if (on !== (project.config.coverWrap !== false)) void setCoverWrap(on);
+        }}
+      />
+
       <WellHint onClick={focusComposer}>{t("coverTypeBelowHint")}</WellHint>
 
       {!embedded && <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-2 border-t border-dashed border-ink-900/10 pt-3">
@@ -116,6 +130,49 @@ function CoverPreview({
   );
 }
 
+/** A choice of a few, one always chosen (the wraparound is chosen until declined). */
+function ChoiceRow({
+  label,
+  hint,
+  options,
+  chosen,
+  onPick,
+}: {
+  label: string;
+  hint: string;
+  options: { id: string; text: string }[];
+  chosen: string;
+  onPick: (id: string) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="px-0.5 text-xs font-semibold tracking-[0.12em] text-ink-500 uppercase">{label}</span>
+      <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={label}>
+        {options.map((option) => (
+          <button
+            key={option.id}
+            type="button"
+            role="radio"
+            aria-checked={option.id === chosen}
+            onClick={() => onPick(option.id)}
+            className={chipClass(option.id === chosen)}
+          >
+            {option.text}
+          </button>
+        ))}
+      </div>
+      <span className="px-0.5 text-xs leading-snug text-ink-500">{hint}</span>
+    </div>
+  );
+}
+
+function chipClass(on: boolean): string {
+  return cn(
+    "max-w-full truncate rounded-full px-3 py-1.5 text-xs font-medium transition duration-150 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-magic-400",
+    on ? "bg-magic-50 text-magic-900 ring-2 ring-magic-500" : "bg-white text-ink-700 ring-1 ring-ink-900/12 hover:text-ink-900 hover:ring-magic-300",
+  );
+}
+
 /** One line's choices: the ideas or none. The current one is marked. */
 function IdeaRow({
   label,
@@ -131,11 +188,7 @@ function IdeaRow({
   onPick: (text: string) => void;
 }) {
   const shown = chosen && !ideas.includes(chosen) ? [chosen, ...ideas] : ideas;
-  const chip = (on: boolean) =>
-    cn(
-      "max-w-full truncate rounded-full px-3 py-1.5 text-xs font-medium transition duration-150 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-magic-400",
-      on ? "bg-magic-50 text-magic-900 ring-2 ring-magic-500" : "bg-white text-ink-700 ring-1 ring-ink-900/12 hover:text-ink-900 hover:ring-magic-300",
-    );
+  const chip = chipClass;
   return (
     <div className="flex flex-col gap-1.5">
       <span className="px-0.5 text-xs font-semibold tracking-[0.12em] text-ink-500 uppercase">{label}</span>

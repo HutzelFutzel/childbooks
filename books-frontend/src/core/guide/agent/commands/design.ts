@@ -37,6 +37,18 @@ import { absentFromPage, ambiguousPerson, speaksOfSomeoneUnnamed } from "../../.
 import { asksForNewPicture, isBareRestart } from "../../redrawMode";
 import { cleanScene, hasNoPicture, setPageHasPicture, setPageScene, spreadOf } from "../../../book/pagePlan";
 import { styleRequestIn, withoutStyleAsides } from "../../../book/styleRequest";
+import {
+  COVER_COLORS,
+  COVER_CONCEPTS,
+  COVER_LETTERINGS,
+  coverConceptById,
+  coverLetteringById,
+  pickCoverDesign,
+  validCoverDesign,
+  type CoverDesign,
+} from "../../../book/coverConcepts";
+import { getCursor, updateNodeContent } from "../../../versioning";
+import type { ScreenplayDoc } from "../../../types";
 
 /** "Draw page 7", "paint it": a request to draw what the page already describes, with nothing new in it. */
 const BARE_DRAW = /^(?:please\s+|bitte\s+)?(?:draw|illustrate|paint|zeichne|male)(?:\s+(?:it|this|that|this page|the page|page\s+\d+|diese seite|die seite|sie|es))?[.!]?$/iu;
@@ -892,7 +904,7 @@ export const DESIGN_COMMANDS: CommandDef[] = [
     aimsAtPages: true,
     suggest: [{ id: "changePicture", views: ["pages"], duringDrawing: true }],
     summary:
-      "Draw a page that has no picture yet (a new page, or one with its picture taken off): 'change' is then what happens on that page ('page 9: Arthur finds a lantern in the cave'), and the page is drawn in the book's own look, which no page can change. Otherwise change something inside the drawn picture of one finished page or cover ('give her an umbrella in her left hand on page 18', 'make the sky pink on the cover', 'remove the boy from this picture', 'take the dog out of page 5'). Not for the color of the page itself: 'the background of the page' means the paper color, unless they speak of something drawn in the scene. Changes only what they ask for and keeps the old picture in the history. 'change' holds only what should look different, in the reader's words. The page comes from the page they name or have selected; never guess it. Set mode 'new' only when they want a completely different picture. Several pages at once (\'the sky pink on pages 3 to 5\') get the same change; at most 8.",
+      "Draw a page that has no picture yet (a new page, or one with its picture taken off): 'change' is then what happens on that page ('page 9: Arthur finds a lantern in the cave'), and the page is drawn in the book's own look, which no page can change. Otherwise change something inside the drawn picture of one finished page or cover ('give her an umbrella in her left hand on page 18', 'make the sky pink on the cover', 'remove the boy from this picture', 'take the dog out of page 5'). Not for the color of the page itself: 'the background of the page' means the paper color, unless they speak of something drawn in the scene. Changes only what they ask for and keeps the old picture in the history. 'change' holds only what should look different, in the reader's words. The page comes from the page they name or have selected; never guess it. Set mode 'new' only when they want a completely different picture. A completely different cover, another cover idea or another title lettering is redesignCover, not this. Several pages at once (\'the sky pink on pages 3 to 5\') get the same change; at most 8.",
     args: [
       { name: "change", kind: "text", required: true, hint: "what should look different in the picture, in the reader's words" },
       {
@@ -1051,4 +1063,99 @@ export const DESIGN_COMMANDS: CommandDef[] = [
       return { kind: "effect", effect, beat: readyBeat };
     },
   },
+  {
+    id: "redesignCover",
+    area: "pictures",
+    motion: { kind: "picture", part: "art" },
+    suggest: false,
+    summary:
+      "Give the cover a new DESIGN and draw front and back again: 'change the cover entirely', 'a completely different cover', 'the cover looks like all the others', 'try another cover idea', 'make the cover a map', 'show them from above on the cover', 'another version of this cover', 'the title should be big and bold', 'paint the title like cut paper'. Not for a change inside the cover picture that keeps it ('make the sky pink on the cover', 'add the dog to the cover', 'redraw the cover, her hand looks odd') — that is editPicture. Not for the cover's words — that is setTitle or editCoverWords.",
+    args: [
+      {
+        name: "idea",
+        kind: "choice",
+        required: false,
+        hint: `only when they name a kind of cover: ${COVER_CONCEPTS.map((c) => `${c.id} (${c.blurb})`).join("; ")}`,
+        options: COVER_CONCEPTS.map((c) => c.id),
+      },
+      {
+        name: "lettering",
+        kind: "choice",
+        required: false,
+        hint: `only when they say how the title should look: ${COVER_LETTERINGS.map((l) => `${l.id} (${l.label})`).join("; ")}`,
+        options: COVER_LETTERINGS.map((l) => l.id),
+      },
+      {
+        name: "color",
+        kind: "choice",
+        required: false,
+        hint: `only when they name a main color for the cover: ${COVER_COLORS.map((c) => `${c.id} (${c.label})`).join("; ")}`,
+        options: COVER_COLORS.map((c) => c.id),
+      },
+      {
+        name: "keep",
+        kind: "choice",
+        required: false,
+        hint: "'idea' when they like the cover's idea and want another version of it; 'picture' when only the title's lettering or the main color should change; empty for a new idea",
+        options: ["idea", "picture"],
+      },
+    ],
+    examples: [
+      "Change the cover entirely",
+      "I want a completely different cover",
+      "Make the cover a map of their adventure",
+      "Try another version of this cover",
+      "Make the title big and bold",
+    ],
+    help: "Gives the cover a new design — another idea, another take on the same idea, another title lettering or main color — and draws front and back again. The old cover stays in its history. To change one thing inside the cover picture, just say what (\"make the sky pink on the cover\").",
+    requires: ["pagesStarted"],
+    paid: true,
+    undoable: true,
+    run: (project, args) => redesignCover(project, args),
+  },
 ];
+
+/** The cover's next design: a new idea, another take on it, or new lettering or color only. */
+export function nextCoverDesign(current: CoverDesign | null, args: CommandArgs, seed: string, ageRangeId?: string): CoverDesign {
+  const idea = coverConceptById(arg(args, "idea"))?.id ?? null;
+  const lettering = coverLetteringById(arg(args, "lettering"))?.id ?? null;
+  const color = COVER_COLORS.find((c) => c.id === arg(args, "color"))?.id;
+  const keep = arg(args, "keep");
+  const recent = current ? [current] : [];
+  let next: CoverDesign;
+  if (current && !idea && (keep === "picture" || ((lettering || color) && keep !== "idea"))) {
+    // Only the lettering or the color: the picture's idea and take stay.
+    const otherLettering = pickCoverDesign({ seed, conceptId: current.conceptId, recent }).letteringId;
+    next = { ...current, letteringId: lettering ?? (color ? current.letteringId : otherLettering) };
+  } else if (current && !idea && keep === "idea") {
+    next = pickCoverDesign({ seed, ageRangeId, conceptId: current.conceptId, letteringId: lettering, recent });
+  } else {
+    next = pickCoverDesign({ seed, ageRangeId, conceptId: idea, letteringId: lettering, exclude: idea ? null : current?.conceptId, recent });
+  }
+  return color ? { ...next, colorId: color } : next;
+}
+
+function redesignCover(project: Project, args: CommandArgs): CommandResult {
+  const tree = project.screenplay;
+  const doc = tree ? getCursor(tree).content : null;
+  if (!tree || !doc?.frontCover) return { kind: "invalid", reason: "The cover isn't planned yet.", say: true };
+  const current = validCoverDesign(doc.frontCover.design);
+  const seed = `${project.id}:${JSON.stringify(current)}:${JSON.stringify(args)}`;
+  const design = nextCoverDesign(current, args, seed, project.config.ageRangeId);
+  const next = structuredClone(doc) as ScreenplayDoc;
+  // The scene description stays: the render keeps its people and things and composes by the new idea.
+  next.frontCover = { ...next.frontCover!, design };
+  if (next.backCover) next.backCover = { ...next.backCover, design };
+  const concept = coverConceptById(design.conceptId)!;
+  const lettering = coverLetteringById(design.letteringId)!;
+  const sameIdea = current?.conceptId === design.conceptId;
+  const receipt = sameIdea ? `Cover: another take on “${concept.label}”, ${lettering.label.toLowerCase()}` : `Cover idea: ${concept.label}`;
+  const unitIds = [COVER_FRONT_ID, ...(next.backCover ? [COVER_BACK_ID] : [])];
+  return {
+    kind: "write",
+    project: { ...project, screenplay: updateNodeContent(tree, tree.cursorId, next) },
+    beat: beat("redrawReady", undefined, { priority: "result", receipt }),
+    then: { kind: "redrawPage", unitIds, instruction: "", mode: "new" },
+    view: "pages",
+  };
+}

@@ -210,6 +210,13 @@ export async function setSubtitle(subtitle: string): Promise<void> {
   await store.setCoverSubtitle(store.currentId, subtitle);
 }
 
+/** Whether the back and the spine are painted as one picture with the front. */
+export async function setCoverWrap(on: boolean): Promise<void> {
+  const store = useProjectsStore.getState();
+  if (!store.currentId) return;
+  await store.updateConfig({ coverWrap: on });
+}
+
 export async function setAuthor(author: string): Promise<void> {
   const store = useProjectsStore.getState();
   if (!store.currentId) return;

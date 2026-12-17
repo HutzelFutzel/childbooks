@@ -41,6 +41,7 @@ export function PaidAction({
   onDefault,
   preset,
   whenShort,
+  alongside,
 }: {
   purpose: GenerationQuote["purpose"];
   units: GenerationQuoteUnit[];
@@ -56,6 +57,13 @@ export function PaidAction({
    * through the same one-at-a-time confirm as the main button.
    */
   whenShort?: (args: {
+    quote: GenerationQuote;
+    balance: number;
+    starting: boolean;
+    run: (start: (quote: GenerationQuote) => Promise<boolean | void>) => void;
+  }) => ReactNode;
+  /** The same kind of second way forward, under the button while the balance covers it. */
+  alongside?: (args: {
     quote: GenerationQuote;
     balance: number;
     starting: boolean;
@@ -113,7 +121,17 @@ export function PaidAction({
     );
   }
 
-  return (
+  const second =
+    quote && !balanceLoading
+      ? alongside?.({
+          quote,
+          balance,
+          starting: starting || otherStarting,
+          run: (other) => void confirm(key, other),
+        })
+      : null;
+
+  const main = (
     <div className="flex flex-col items-start gap-1.5">
       <button
         type="button"
@@ -150,6 +168,13 @@ export function PaidAction({
           )}
         </p>
       )}
+    </div>
+  );
+  if (!second) return main;
+  return (
+    <div className="flex w-full flex-col gap-3">
+      {main}
+      {second}
     </div>
   );
 }

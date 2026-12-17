@@ -38,6 +38,7 @@ import { resolveStoryCraftFor } from "../prompts/story";
 import { readingModeLabel } from "../config/readingModes";
 import { resolvePromptsConfig, type PromptContext } from "../prompts/context";
 import { renderTextPrompt } from "../prompts/render";
+import { coverConceptPlanText, validCoverDesign, type CoverDesign } from "../book/coverConcepts";
 import {
   completeScreenplayCast,
   inspectScreenplay,
@@ -246,6 +247,12 @@ export interface GenerateScreenplayInput {
    * are assumed.
    */
   pageRoom?: { typography?: TypographyConfig | null; layouts?: LayoutsConfig | null; fontFamily?: string | null };
+  /**
+   * The cover design the covers are planned around (`pickCoverDesign`). A
+   * revision without one keeps the design the previous plan had; a plan
+   * without either is written the plain way.
+   */
+  coverDesign?: CoverDesign | null;
 }
 
 const tiesSchema = z.object({
@@ -361,6 +368,8 @@ export async function generateScreenplay(
 ): Promise<ScreenplayDoc> {
   const startedAt = Date.now();
   const { anchors, creds, model, edit, previous, signal, prompts } = input;
+  const coverDesign = input.coverDesign ?? coverDesignOf(previous);
+  const coverConcept = coverConceptPlanText(coverDesign);
   const { config, story, splitNote, exact } = pagePlanInput(input.config);
   const provider = getTextProvider(config.textModel!.provider);
   const included = anchors.filter((a) => a.include);
@@ -466,6 +475,7 @@ export async function generateScreenplay(
         keptPlan: args.kept?.plan ?? "",
         writeCount: args.kept?.count ?? 0,
         writePages: args.kept?.pages ?? "",
+        coverConcept,
       },
       flags: {
         isRevision,
@@ -480,6 +490,7 @@ export async function generateScreenplay(
         hasFixedPages: Boolean(args.fixedPages?.length),
         hasKeptPages: Boolean(args.kept),
         hasPictured: included.some(looksFromPicture),
+        hasCoverConcept: Boolean(coverConcept),
       },
     });
   };
@@ -626,7 +637,7 @@ export async function generateScreenplay(
   /** Map, put everyone the words name on their page, and read the result. */
   const read = (raw: RawScreenplay): { raw: RawScreenplay; doc: ScreenplayDoc; check: ScreenplayCheck } => {
     const mapped = mapScreenplay(raw, included, earlier, anchors);
-    const doc = completeScreenplayCast(mapped.doc, included, heroNames);
+    const doc = withCoverDesign(completeScreenplayCast(mapped.doc, included, heroNames), coverDesign);
     return { raw, doc, check: inspect(doc, mapped.names) };
   };
   const inspect = (doc: ScreenplayDoc, names: NameIssue[]): ScreenplayCheck =>
@@ -956,6 +967,19 @@ function pictureVisibility(
 }
 
 /** Map LLM output (anchor names) into the stored doc (anchor ids). */
+/** The cover design a plan's covers carry, when they carry one. */
+export function coverDesignOf(doc?: ScreenplayDoc | null): CoverDesign | null {
+  return validCoverDesign(doc?.frontCover?.design);
+}
+
+/** Both covers carry the book's design, so every render of either reads it. */
+function withCoverDesign(doc: ScreenplayDoc, design: CoverDesign | null): ScreenplayDoc {
+  if (!design) return doc;
+  const stamp = <T extends ScreenplayDoc["frontCover"]>(cover: T): T =>
+    cover ? { ...cover, design, briefFor: design.conceptId } : cover;
+  return { ...doc, frontCover: stamp(doc.frontCover), backCover: stamp(doc.backCover) };
+}
+
 function mapScreenplay(
   raw: RawScreenplay,
   anchors: Anchor[],

@@ -59,6 +59,11 @@ export function collectProjectImageBlobIds(project: Project): Set<string> {
   for (const tree of Object.values(project.illustrations ?? {})) {
     for (const n of allVersions(tree)) {
       if (n.content.blobId) ids.add(n.content.blobId);
+      if (n.content.wrap?.spineBlobId) ids.add(n.content.wrap.spineBlobId);
+      if (n.content.wrapBack) {
+        ids.add(n.content.wrapBack.blobId);
+        ids.add(n.content.wrapBack.spineBlobId);
+      }
     }
   }
   // A removed page keeps its picture so it can be put back.

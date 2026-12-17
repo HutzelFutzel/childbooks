@@ -33,6 +33,8 @@ import { cn } from "../lib/cn";
 import { notify } from "../lib/notify";
 import { useStudio } from "./StudioContext";
 import { usePageIllustration } from "./usePageIllustration";
+import { CoverDesignPicker } from "./CoverDesignPicker";
+import { pickCoverDesign, type CoverDesign } from "../../core/book/coverConcepts";
 
 function addRanges(
   a: SparkEstimateRange | null,
@@ -75,7 +77,10 @@ export function CoverToolsPanel({
   const bookLanguages = useAppConfigStore((s) => s.bookLanguages);
   const setDesign = useProjectsStore((s) => s.setDesign);
 
-  const [wrap, setWrap] = useState(true);
+  const updateConfig = useProjectsStore((s) => s.updateConfig);
+  // The book's own choice (asked on the chat's cover card); a wraparound unless declined.
+  const wrap = project.config.coverWrap !== false;
+  const setWrap = (on: boolean) => void updateConfig({ coverWrap: on });
   const [busy, setBusy] = useState<null | "front" | "back" | "set">(null);
   const [startedWithoutCoverArt] = useState(() => {
     const hasArt = (coverId: string) => {
@@ -98,12 +103,6 @@ export function CoverToolsPanel({
     "fresh",
     plannedIllustrationReferences(project, COVER_BACK_ID, {}, coverLimits),
   );
-  const continuationRange = useTierSparkEstimate(
-    "coverIllustration",
-    CUSTOMER_IMAGE_TIER,
-    "continuation",
-    plannedIllustrationReferences(project, COVER_BACK_ID, { continuation: true }, coverLimits),
-  );
 
   const doc = project.screenplay ? getCursor(project.screenplay).content : null;
   const front = doc?.frontCover;
@@ -115,7 +114,8 @@ export function CoverToolsPanel({
 
   const frontCostRange = frontRange;
   const backCostRange = backRange;
-  const setCostRange = wrap ? addRanges(frontRange, continuationRange) : addRanges(frontRange, backRange);
+  // A wraparound is one painting: the back is cut from the front's, at no extra cost.
+  const setCostRange = wrap ? frontRange : addRanges(frontRange, backRange);
 
   async function patchCover(coverId: string, patch: Partial<CoverSpec>) {
     const tree = project.screenplay;
@@ -125,6 +125,23 @@ export function CoverToolsPanel({
     const base: CoverSpec = next[key] ?? { title: "", subtitle: "", illustration: "", anchorIds: [] };
     next[key] = { ...base, ...patch };
     await setScreenplay(updateNodeContent(tree, tree.cursorId, next));
+  }
+
+  /** The design lives on both covers, so front and back always agree. */
+  async function applyCoverDesign(design: CoverDesign) {
+    const tree = useProjectsStore.getState().current()?.screenplay ?? project.screenplay;
+    if (!tree) return;
+    const next = structuredClone(getCursor(tree).content) as ScreenplayDoc;
+    // The scene description stays; `briefFor` tells the render it was written for another idea.
+    if (next.frontCover) next.frontCover = { ...next.frontCover, design };
+    if (next.backCover) next.backCover = { ...next.backCover, design };
+    await setScreenplay(updateNodeContent(tree, tree.cursorId, next));
+  }
+
+  /** A book planned before cover designs gets one the first time its cover is made. */
+  async function ensureCoverDesign() {
+    if (front?.design) return;
+    await applyCoverDesign(pickCoverDesign({ seed: project.id, ageRangeId: project.config.ageRangeId }));
   }
 
   async function setFrontBake(on: boolean) {
@@ -182,7 +199,8 @@ export function CoverToolsPanel({
     void patchCover(COVER_BACK_ID, { title: v });
   });
   const sceneField = useBufferedText(activeCover?.illustration ?? "", (v) => {
-    void patchCover(activeCoverId, { illustration: v });
+    // A scene the reader wrote now is written for the cover's current idea.
+    void patchCover(activeCoverId, { illustration: v, briefFor: activeCover?.design?.conceptId });
   });
 
   function flushTextFields() {
@@ -268,12 +286,18 @@ export function CoverToolsPanel({
 
   async function generateWrapSet() {
     flushTextFields();
-    return runCoverPair(renderWrapPair);
+    return runCoverPair(async () => {
+      await ensureCoverDesign();
+      await renderWrapPair();
+    });
   }
 
   async function generateSeparateSet() {
     flushTextFields();
-    return runCoverPair(renderSeparatePair);
+    return runCoverPair(async () => {
+      await ensureCoverDesign();
+      await renderSeparatePair();
+    });
   }
 
   async function generateSet() {
@@ -283,15 +307,18 @@ export function CoverToolsPanel({
 
   async function generateStarter() {
     return runCoverPair(async () => {
-      if (frontBake) await setFrontBake(false);
+      // The design shows best when the title is lettered into the art; the
+      // lettering check falls back to editable text when the words come out wrong.
+      if (frontBake !== canBakeText) await setFrontBake(canBakeText);
+      await ensureCoverDesign();
       flushTextFields();
-      await renderWrapPair();
+      await (wrap ? renderWrapPair() : renderSeparatePair());
     });
   }
 
   function restoreRecommendedSetup() {
     setWrap(true);
-    if (frontBake) void setFrontBake(false);
+    if (frontBake !== canBakeText) void setFrontBake(canBakeText);
     setCustomizingFirstCover(false);
   }
 
@@ -322,6 +349,8 @@ export function CoverToolsPanel({
         loading={anyBusy}
         disabled={anyBusy}
         costRange={setCostRange}
+        paintsTitle={canBakeText}
+        wraps={wrap}
         onGenerate={() => void generateStarter()}
         onCustomize={customizeStarter}
       />
@@ -458,6 +487,15 @@ export function CoverToolsPanel({
       </section>
       )}
 
+      <CoverDesignPicker
+        bookId={project.id}
+        ageRangeId={project.config.ageRangeId}
+        design={front?.design}
+        showLettering={frontBake}
+        disabled={anyBusy}
+        onChange={(d) => void applyCoverDesign(d)}
+      />
+
       <section className="space-y-2">
         {canBakeText && (
           <>
@@ -532,10 +570,15 @@ function CoverCreationStart({
   loading,
   disabled,
   costRange,
+  paintsTitle,
+  wraps,
   onGenerate,
   onCustomize,
 }: {
   title: string;
+  paintsTitle: boolean;
+  /** One scene all around the book, or front and back apart (the book's choice). */
+  wraps: boolean;
   loading: boolean;
   disabled: boolean;
   costRange: SparkEstimateRange | null;
@@ -554,7 +597,8 @@ function CoverCreationStart({
           {hasTitle ? title : "Add your book title"}
         </h3>
         <p className="mt-1 text-xs leading-relaxed text-ink-500">
-          We&apos;ll paint one connected scene across both covers. Your title stays editable.
+          {wraps ? "We\u2019ll paint one scene all around the book" : "We\u2019ll design a matching front and back"}
+          {paintsTitle ? ", with the title lettered into the art." : ". Your title stays editable."}
         </p>
       </div>
 
@@ -563,9 +607,13 @@ function CoverCreationStart({
           <Sparkles className="size-4" />
         </span>
         <div>
-          <p className="text-sm font-semibold text-ink-800">One wraparound illustration</p>
+          <p className="text-sm font-semibold text-ink-800">
+            {wraps ? "One wraparound illustration" : "Front and back apart"}
+          </p>
           <p className="mt-0.5 text-xs leading-relaxed text-ink-500">
-            The back continues naturally from the front for a polished, cohesive book cover.
+            {wraps
+              ? "Front, spine and back are painted as one picture, so the open book shows one scene."
+              : "Two pictures in the same look: the back is drawn on its own."}
           </p>
         </div>
       </div>

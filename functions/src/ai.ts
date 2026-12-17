@@ -16,6 +16,7 @@ import express, { type Express, type Response } from "express";
 import { countGuestBook, normalizeGuestBookArrival } from "./acquisition";
 import { isAdminUid, isAnonymousToken, type AuthedRequest } from "./auth";
 import { backendPipelineEnv } from "./pipelineEnv";
+import { coverDesignForPlan, rememberCoverDesign } from "./coverDesigns";
 import { newSpendLedger, runWithSpendLedger, withStep, withTextParams, withUsage } from "./usage";
 import { meterAndSettle, runKindOf } from "./actionRun";
 import { reportProviderOutage } from "./providerOutage";
@@ -1531,9 +1532,11 @@ export function registerAiRoutes(app: Express): void {
         getTypographyConfig(),
         getLayoutsConfig(),
       ]);
+      const coverDesign = await coverDesignForPlan(req.uid!, project, previous);
       const startedAt = Date.now();
       const { value, events, stats } = await withUsage(() =>
         generateScreenplay({
+          coverDesign,
           config: withTextModel(project.config, model),
           anchors: project.anchors ?? [],
           creds: { apiKey: apiKeyFor(model.provider) },
@@ -2486,6 +2489,9 @@ export function registerAiRoutes(app: Express): void {
       }
       const cover = isCoverId(spreadId);
       const action = cover ? "coverIllustration" : "pageIllustration";
+      // A design the reader chose in the studio counts as this book's, so the
+      // next book avoids it too.
+      if (cover && spread.coverDesign) void rememberCoverDesign(req.uid!, project.id, spread.coverDesign);
       await applyCustomStyleToProject(req.uid!, project);
       // Guests receive the same production quality, with no negative buffer.
       const guest = isAnonymousToken(req.authToken);
@@ -2540,7 +2546,13 @@ export function registerAiRoutes(app: Express): void {
         if (coverContinuationBlobId) {
           const front = await env.loadBlob(coverContinuationBlobId);
           if (!front) throw new Error("The front cover couldn't be loaded for continuation.");
-          return renderCoverContinuation(project, spread, front, env, { signal });
+          try {
+            return await renderCoverContinuation(project, spread, { ...front, blobId: coverContinuationBlobId }, env, { signal });
+          } catch (err) {
+            // A back cover all the same: drawn on its own when the wraparound can't be painted.
+            if (signal.aborted) throw err;
+            console.warn("[ai] wraparound back cover failed; drawing it on its own", { err: String(err) });
+          }
         }
         return renderIllustration(project, spread, { ...(options ?? {}), signal }, env);
       });

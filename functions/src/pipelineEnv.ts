@@ -7,7 +7,8 @@
 import { serverConfig } from "./config";
 import {
   alphaCoverage,
-  buildCoverContinuationSeed,
+  buildCoverWrapSeed,
+  cropFraction,
   buildHoleMask,
   buildScaleChart,
   compositeMaskedRegion,
@@ -176,12 +177,13 @@ export function backendPipelineEnv(
         );
         return out ? { base64: bufToB64(out), mimeType: "image/png" } : null;
       },
-      async buildCoverContinuationSeed(input) {
-        const out = await buildCoverContinuationSeed({
+      async buildCoverWrapSeed(input) {
+        const out = await buildCoverWrapSeed({
           front: b64ToBuf(input.frontBase64),
           width: input.width,
           height: input.height,
-          seamFrac: input.seamFrac,
+          frontSource: input.frontSource,
+          frontTarget: input.frontTarget,
         });
         return {
           seedBase64: bufToB64(out.seed),
@@ -189,6 +191,10 @@ export function backendPipelineEnv(
           maskBase64: bufToB64(out.mask),
           maskMime: "image/png",
         };
+      },
+      async cropImage(input) {
+        const out = await cropFraction(b64ToBuf(input.base64), input.rect);
+        return { base64: bufToB64(out), mimeType: "image/png" };
       },
       samplePixels: (input) => samplePixels(b64ToBuf(input.base64), input.size),
       alphaCoverage: (input) => alphaCoverage(b64ToBuf(input.base64)),

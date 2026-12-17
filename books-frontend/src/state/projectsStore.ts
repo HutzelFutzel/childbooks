@@ -924,7 +924,13 @@ export const useProjectsStore = create<ProjectsState>((set, get) => ({
     if (!id) return;
     const tree = get().projects.find((p) => p.id === id)?.illustrations?.[spreadId];
     if (!tree) return;
-    const removedBlob = tree.nodes[versionId]?.content.blobId;
+    const removed = tree.nodes[versionId]?.content;
+    const removedBlobs = [
+      removed?.blobId,
+      removed?.wrap?.spineBlobId,
+      removed?.wrapBack?.blobId,
+      removed?.wrapBack?.spineBlobId,
+    ].filter((b): b is string => Boolean(b));
 
     await mutateCurrent(get, set, (p) => {
       const current = p.illustrations?.[spreadId];
@@ -938,14 +944,20 @@ export const useProjectsStore = create<ProjectsState>((set, get) => ({
       return { ...p, illustrations };
     });
 
-    if (removedBlob) void gcBlobsIfUnreferenced(get, id, [removedBlob]);
+    if (removedBlobs.length) void gcBlobsIfUnreferenced(get, id, removedBlobs);
   },
 
   async removeIllustration(spreadId) {
     const id = get().currentId;
     if (!id) return;
     const tree = get().projects.find((p) => p.id === id)?.illustrations?.[spreadId];
-    const blobs = tree ? allVersions(tree).map((n) => n.content.blobId) : [];
+    const blobs = tree
+      ? allVersions(tree).flatMap((n) => [
+          n.content.blobId,
+          ...(n.content.wrap ? [n.content.wrap.spineBlobId] : []),
+          ...(n.content.wrapBack ? [n.content.wrapBack.blobId, n.content.wrapBack.spineBlobId] : []),
+        ])
+      : [];
 
     await mutateCurrent(get, set, (p) => {
       if (!p.illustrations?.[spreadId]) return p;

@@ -4,6 +4,7 @@
  * using the chosen anchors as reference images for visual consistency.
  */
 import { bookProductForConfig } from "../book";
+import { wrapPromptMarks, type CoverWrapPlan } from "../print/coverWrap";
 import { getImageProvider } from "../providers";
 import {
   capabilitiesFor,
@@ -25,6 +26,13 @@ import { visualDescription } from "../book/anchorDescription";
 import { namesOf, restatesLook, withoutLookAsides } from "../book/pictureLook";
 import { withoutStyleAsides } from "../book/styleRequest";
 import type { Anchor, BookConfig, PictureShot, ScreenplaySpread, SetView, ShotAngle, ShotSize } from "../types";
+import { COVER_BACK_ID, COVER_FRONT_ID } from "../types";
+import {
+  coverBackText,
+  coverCompositionText,
+  coverLetteringText,
+  type CoverDesign,
+} from "../book/coverConcepts";
 import { layoutPromptFacts, type LayoutPlan } from "../book/layouts";
 import { describeSubjectInset } from "../book/subjectInset";
 import { relativeHeightsText } from "../book/anchorScale";
@@ -77,6 +85,20 @@ export function chooseImageSize(
 export interface BuildIllustrationPromptInput {
   spread: ScreenplaySpread;
   config: BookConfig;
+  /**
+   * Front cover painted as the whole wraparound (`core/print/coverWrap`):
+   * where the back ends and the front starts on the canvas, in percent, and
+   * what the back shows.
+   */
+  wrap?: {
+    backEnd: number;
+    frontStart: number;
+    back: string;
+    /** Where the front's words go on the canvas, in percent (`wrapLetteringMarks`). */
+    words?: { center: number; from: number; to: number };
+    /** Whether the book has a spine band; without one, back and front meet at a fold. Defaults to the marks differing. */
+    spine?: boolean;
+  } | null;
   /**
    * Anchors that have reference images. Each is also passed to the model as a
    * labeled reference image so the model maps it to the correct named subject.
@@ -333,6 +355,18 @@ export function buildIllustrationPrompt(input: BuildIllustrationPromptInput): st
   const bakeTextActive = bakeParts.length > 0;
   const bakeTextInstruction = bakeParts.join(", ");
 
+  // The book's cover design: the front is composed by its concept and letters
+  // its words in its lettering; the back follows the concept's back. A cover
+  // without one (an older book) keeps the plain cover prompt.
+  const coverDesign: Partial<CoverDesign> | undefined = spread.coverDesign;
+  const coverComposition =
+    spread.id === COVER_FRONT_ID
+      ? coverCompositionText(coverDesign)
+      : spread.id === COVER_BACK_ID
+        ? coverBackText(coverDesign)
+        : "";
+  const coverLettering = bakeTextActive ? coverLetteringText(coverDesign) : "";
+
   // Structural layout facts are COMPILED from the plan (grid fraction when the
   // slot was authored as one). Baking cover text replaces the reserve-space
   // instruction entirely, so it suppresses these.
@@ -485,6 +519,7 @@ export function buildIllustrationPrompt(input: BuildIllustrationPromptInput): st
         })
         .join("; ");
 
+  const wrapHasSpine = Boolean(input.wrap && (input.wrap.spine ?? input.wrap.frontStart > input.wrap.backEnd));
   const prompt = renderSinglePrompt(resolvePromptsConfig(prompts), "pageIllustration/default", {
     vars: {
       illustrationBrief,
@@ -514,6 +549,14 @@ export function buildIllustrationPrompt(input: BuildIllustrationPromptInput): st
       artStyle: styleText,
       bakeTextInstruction,
       coverMarginPercent: String(coverMarginPercent),
+      coverComposition,
+      coverLettering,
+      wrapBackEnd: String(input.wrap?.backEnd ?? ""),
+      wrapFrontStart: String(input.wrap?.frontStart ?? ""),
+      wrapBack: input.wrap?.back ?? "",
+      wrapFrontCenter: String(input.wrap?.words?.center ?? ""),
+      wrapWordsFrom: String(input.wrap?.words?.from ?? ""),
+      wrapWordsTo: String(input.wrap?.words?.to ?? ""),
       edit: edit?.trim() ?? "",
       refreshClause,
       changedClause,
@@ -581,7 +624,18 @@ export function buildIllustrationPrompt(input: BuildIllustrationPromptInput): st
       hasSubjectInset: subjectInsetActive,
       layoutCalmRetry: calmRetry && Boolean(facts?.hasCalmBand) && !bakeTextActive,
       bakeText: bakeTextActive,
+      // A designed cover letters its words its own way; the plain wording,
+      // with its fixed palette and hierarchy, is for covers without a design.
+      bakeTextDesigned: bakeTextActive && Boolean(coverLettering),
+      bakeTextDefault: bakeTextActive && !coverLettering,
+      hasCoverComposition: Boolean(coverComposition) && !hasCompositionRef && !maskMode,
+      // A design chosen after the scene was written: keep its people, not its layout.
+      coverBriefStale: Boolean(coverComposition && spread.coverBriefStale) && !hasCompositionRef && !maskMode,
       isCover,
+      hasWrapCanvas: Boolean(input.wrap) && isCover && !maskMode,
+      hasWrapSpine: wrapHasSpine && isCover && !maskMode,
+      hasWrapFrontFold: Boolean(input.wrap) && !wrapHasSpine && isCover && !maskMode,
+      hasWrapWords: Boolean(input.wrap?.words) && isCover && !maskMode && bakeTextActive,
       tailMaskEdit,
       tailCompositionEdit,
       tailCompositionRefresh,
@@ -703,21 +757,34 @@ export function buildRemoveRegionPrompt(input: {
 }
 
 /**
- * Prompt for the back-cover-continuation outpaint (see `renderCoverContinuation`
- * in `illustrationRun.ts`). The ONLY reference image is a seed canvas that
- * already contains a strip of the FRONT cover's real edge pixels, pasted flush
- * against the seam side of an otherwise-blank canvas, with a mask protecting
- * that strip. This asks the model to extend it into the rest of the (masked)
- * frame as one continuous scene.
+ * Prompt for the wraparound cover (see `renderCoverContinuation` in
+ * `illustrationRun.ts`). The only image is the canvas of the whole strip of
+ * paper, with the front cover's own pixels on the right and a mask keeping
+ * them; `plan` says where the back ends and the front begins, so the painter
+ * knows where the spine falls.
  */
 export function buildCoverContinuationPrompt(input: {
   config: BookConfig;
   prompts?: PromptContext;
+  /** The book's cover design, so the back carries on its idea. */
+  design?: Partial<CoverDesign> | null;
+  /** Where back, spine and front sit on the canvas. */
+  plan?: CoverWrapPlan | null;
 }): string {
   const { config, prompts } = input;
   const styleText = resolveArtStyleText(config.artStyle, prompts);
+  const coverBack = coverBackText(input.design);
+  const marks = input.plan ? wrapPromptMarks(input.plan) : null;
+  // The band itself, not its rounded marks: a thin spine can round to one percentage.
+  const hasSpine = Boolean(input.plan && input.plan.spine.w > 0);
   return renderSinglePrompt(resolvePromptsConfig(prompts), "pageIllustration/coverContinuation", {
-    vars: { artStyle: styleText },
+    vars: {
+      artStyle: styleText,
+      coverBack,
+      backEnd: String(marks?.backEnd ?? 50),
+      frontStart: String(marks?.frontStart ?? 50),
+    },
+    flags: { hasCoverBack: Boolean(coverBack), hasWrapSpine: hasSpine, hasWrapFold: Boolean(marks) && !hasSpine },
   });
 }
 

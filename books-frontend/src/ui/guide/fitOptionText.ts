@@ -1,7 +1,9 @@
 /**
- * What a cover choice says to the parent: why it matters (a hardcover lasts
- * and gives the words more room; a softcover is lighter and costs less), never
- * page counts or point sizes they did not choose.
+ * What the short-story choice says to the parent: spread the story over more
+ * pages (it can then be ordered as a hardcover, and the words get room) or
+ * keep it short (fewer pages to draw; it prints as a softcover). The cover
+ * itself is picked at checkout. Never page counts or point sizes they did not
+ * choose.
  */
 import type { FitOption } from "../../core/guide/bookFit";
 

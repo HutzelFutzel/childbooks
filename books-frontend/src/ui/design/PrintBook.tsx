@@ -8,6 +8,7 @@ import { createDefaultBrandingConfig } from "../../core/config/branding";
 import { EXPORT_DPI } from "../../core/config/options";
 import { COVER_BACK_ID, COVER_FRONT_ID, type BookDesign, type PageDesign } from "../../core/types";
 import { mergePairDesign, withFacingOverflow } from "../../core/book/pairSurface";
+import { parseHexColor } from "../../core/book/regionAnalysis";
 import { CompositedPage, type ResolvedArtwork } from "./CompositedPage";
 import { defaultIllustrationFocus, type DesignPage } from "./designInit";
 import type { ResolvedImageMasks } from "./imageMasks";
@@ -324,6 +325,19 @@ export const SPINE_TYPE = {
   lengthShare: 0.86,
 } as const;
 
+/**
+ * The glow behind a spine title: three soft shadows of one color, tight to
+ * wide, so the letters sit in a halo that is strongest at their edges and
+ * fades into the art — a lift, not an outline.
+ */
+export function spineHaloShadow(halo: { color: string; alpha: number }): string {
+  const rgb = parseHexColor(halo.color) ?? [0, 0, 0];
+  const a = Math.max(0, Math.min(1, halo.alpha));
+  const layer = (blurEm: number, share: number) =>
+    `0 0 ${blurEm}em rgba(${rgb.join(", ")}, ${Math.round(a * share * 1000) / 1000})`;
+  return [layer(0.05, 1), layer(0.14, 0.9), layer(0.32, 0.65)].join(", ");
+}
+
 /** The largest spine title size a spine of this width carries. */
 export function spineTitleMaxSizePx(widthPx: number): number {
   return widthPx * (widthPx / EXPORT_DPI < SPINE_NARROW_IN ? 0.5 : 0.42);
@@ -351,6 +365,7 @@ export function PrintSpine({
   background,
   backgroundImage,
   color,
+  halo,
   brandColor,
   brandBandCm = SPINE_BRAND_BAND_CM,
 }: {
@@ -369,6 +384,12 @@ export function PrintSpine({
   /** Painted spine (see `spineArtFrom`); `background` shows if it can't. */
   backgroundImage?: string;
   color: string;
+  /**
+   * A soft glow behind the title's letters, in a deep or pale shade of the
+   * art's own color (see `spineTitleTreatment`): it lifts the title off a
+   * painted spine without a hard outline or a box.
+   */
+  halo?: { color: string; alpha: number };
   /** Primary brand color (Marketing → Branding) for the bottom spine band. */
   brandColor?: string | null;
   /** Visible height (cm) of the bottom brand band above the trim/fold edge. */
@@ -438,6 +459,7 @@ export function PrintSpine({
             letterSpacing: `${SPINE_TYPE.titleTrackingEm}em`,
             lineHeight: 1,
             color,
+            ...(halo && halo.alpha > 0 ? { textShadow: spineHaloShadow(halo) } : {}),
           }}
         >
           {text}

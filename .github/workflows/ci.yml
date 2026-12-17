@@ -168,6 +168,11 @@ jobs:
       - name: Check page editing invariants
         run: yarn check:pages
 
+      # Cover designs: each book's cover gets an idea and a lettering, and a
+      # reader's books do not repeat them.
+      - name: Check cover design invariants
+        run: yarn check:cover-designs
+
       # The book while it is drawn: each picture's phase, the draw lock that keeps
       # a picture's inputs from changing under it, and the dispatch order.
       - name: Check drawing progress invariants

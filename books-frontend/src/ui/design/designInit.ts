@@ -33,6 +33,7 @@ import {
 } from "../../core/types";
 import { pictureRectFor, withSharedTextStyle, wordParagraphs } from "../../core/design";
 import { artCarriesLettering, coverLinesOf, frontCoverArt } from "../../core/book/coverLines";
+import { coverOverlayTitleAt } from "../../core/book/coverConcepts";
 import type { BookLanguagesConfig } from "../../core/config/bookLanguages";
 import { getBookLanguage } from "../../core/config/bookLanguages";
 import type { LayoutsConfig } from "../../core/config/layouts";
@@ -61,6 +62,8 @@ export interface DesignPage {
   isCover: boolean;
   /** Cover-only: the art carries the cover's words, so the text layer stands aside. */
   bakeText?: boolean;
+  /** Front cover only: where its cover design puts an editable title. */
+  titleAt?: "top" | "bottom";
   /** Physical side this page sits on (which side's layout slots apply). */
   outerSide: PageSide;
   /** The active layout's resolved plan for this page. */
@@ -195,6 +198,7 @@ function coverPage(
     layoutNote: spec.illustration,
     isCover: true,
     bakeText: Boolean(spec.bakeText && (spec.title ?? "").trim()),
+    ...(id === COVER_FRONT_ID ? { titleAt: coverOverlayTitleAt(spec.design) } : {}),
     outerSide: side,
     plan: planPageLayout(project, { side, isCover: true, layoutsConfig }),
   };
@@ -386,6 +390,16 @@ function textForSlot(slot: ResolvedSlot, page: DesignPage): string {
 
 const COVER_ROLES = new Set<TextBox["role"]>(["book-title", "book-subtitle", "book-author"]);
 
+/**
+ * Where a cover's seeded title and subtitle go. A design that keeps the top of
+ * the picture busy sets them low, the subtitle as a small line above the title.
+ */
+function coverTitleRects(page: Pick<DesignPage, "titleAt">): { title: NormRect; subtitle: NormRect } {
+  return page.titleAt === "bottom"
+    ? { title: { x: 0.1, y: 0.64, w: 0.8, h: 0.18 }, subtitle: { x: 0.15, y: 0.54, w: 0.7, h: 0.1 } }
+    : { title: { x: 0.1, y: 0.08, w: 0.8, h: 0.2 }, subtitle: { x: 0.15, y: 0.3, w: 0.7, h: 0.12 } };
+}
+
 function authorBox(design: BookDesign, text: string, z: number): TextBox {
   const box = makeTextBox({
     rect: { x: 0.15, y: 0.84, w: 0.7, h: 0.08 },
@@ -442,7 +456,7 @@ export function applyCoverBakeText(
 
   if (!boxes.some((b) => b.role === "book-title") && page.seedTitle?.trim()) {
     const titleBox = makeTextBox({
-      rect: { x: 0.1, y: 0.08, w: 0.8, h: 0.2 },
+      rect: coverTitleRects(page).title,
       text: page.seedTitle,
       family: design.defaultTitleFontFamily ?? design.defaultFontFamily,
       sizePct: Math.min(0.13, design.defaultFontSizePct * 1.7),
@@ -459,7 +473,7 @@ export function applyCoverBakeText(
 
   if (!boxes.some((b) => b.role === "book-subtitle") && page.seedSubtitle?.trim()) {
     const subtitleBox = makeTextBox({
-      rect: { x: 0.15, y: 0.3, w: 0.7, h: 0.12 },
+      rect: coverTitleRects(page).subtitle,
       text: page.seedSubtitle,
       family: design.defaultFontFamily,
       sizePct: design.defaultFontSizePct,
@@ -514,7 +528,7 @@ export function seedPageDesign(design: BookDesign, page: DesignPage): PageDesign
   if (page.isCover && !page.bakeText) {
     if (page.seedTitle) {
       const titleBox = makeTextBox({
-        rect: { x: 0.1, y: 0.08, w: 0.8, h: 0.2 },
+        rect: coverTitleRects(page).title,
         text: page.seedTitle,
         family: design.defaultTitleFontFamily ?? design.defaultFontFamily,
         sizePct: Math.min(0.13, design.defaultFontSizePct * 1.7),
@@ -531,7 +545,7 @@ export function seedPageDesign(design: BookDesign, page: DesignPage): PageDesign
     }
     if (page.seedSubtitle) {
       const subtitleBox = makeTextBox({
-        rect: { x: 0.15, y: 0.3, w: 0.7, h: 0.12 },
+        rect: coverTitleRects(page).subtitle,
         text: page.seedSubtitle,
         family: design.defaultFontFamily,
         sizePct: design.defaultFontSizePct,

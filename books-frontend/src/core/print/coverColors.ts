@@ -176,6 +176,181 @@ export function spineScrimAlpha(
   return 1;
 }
 
+/** Share of what the spine title sits on that must reach the title contrast. */
+export const SPINE_TITLE_SHARE = 0.95;
+/** Strongest glow put behind the spine title's letters before a band is laid under it. */
+export const SPINE_HALO_MAX = 0.7;
+/** Busyness (see {@link spineStripBusyness}) from which the art under the title is calmed. */
+export const SPINE_BUSY_FROM = 0.025;
+/** Busyness at which the calming blur reaches its strongest. */
+export const SPINE_BUSY_FULL = 0.09;
+/** Contrast from which a spine title stands clear of the art with no glow at all. */
+export const SPINE_CLEAR_CONTRAST = 6;
+
+/** Pixels of an RGBA buffer, at most `limit` of them, evenly picked. */
+function samplePixels(pixels: ArrayLike<number>, limit = 24_000): Rgb[] {
+  const total = Math.floor(pixels.length / 4);
+  const step = Math.max(1, Math.floor(total / limit));
+  const out: Rgb[] = [];
+  for (let p = 0; p < total; p += step) {
+    const i = p * 4;
+    if (pixels[i + 3] < 128) continue;
+    out.push({ r: pixels[i], g: pixels[i + 1], b: pixels[i + 2] });
+  }
+  return out;
+}
+
+/**
+ * The contrast `ink` reaches on `share` of `colors`, each first mixed toward
+ * `toward` by `alpha` (0 = as painted). A title only needs to read where its
+ * letters are, and a few odd pixels under it don't stop that, so this is a
+ * low percentile rather than the worst pixel.
+ */
+function contrastOnShare(colors: Rgb[], ink: Rgb, share: number, toward?: Rgb, alpha = 0): number {
+  if (colors.length === 0) return 21;
+  const inkLum = luminanceOf(ink);
+  const values = colors.map((c) =>
+    contrastRatio(luminanceOf(toward && alpha > 0 ? mix(c, toward, alpha) : c), inkLum),
+  );
+  values.sort((a, b) => a - b);
+  const at = Math.min(values.length - 1, Math.max(0, Math.floor((1 - share) * values.length)));
+  return values[at];
+}
+
+/**
+ * How busy a strip of art is: the mean lightness step between points a
+ * letter stroke apart (about 8% of the strip's width, which runs about 1.7 type sizes across), 0 = flat, about 0.1 =
+ * leaves, waves, a crowd. Fine structure that crosses a title's strokes is what
+ * makes it hard to read even when the colors contrast on average.
+ */
+export function spineStripBusyness(pixels: ArrayLike<number>, width: number, height: number): number {
+  const w = Math.max(1, Math.round(width));
+  const h = Math.max(1, Math.round(height));
+  if (pixels.length < w * h * 4) return 0;
+  const d = Math.max(1, Math.round(Math.min(w, h) * 0.08));
+  const light = (x: number, y: number) => {
+    const i = (y * w + x) * 4;
+    return Math.sqrt(relativeLuminance(pixels[i], pixels[i + 1], pixels[i + 2]));
+  };
+  const stride = Math.max(1, Math.floor(Math.sqrt(((w - d) * (h - d)) / 20_000)));
+  let sum = 0;
+  let n = 0;
+  for (let y = 0; y + d < h; y += stride) {
+    for (let x = 0; x + d < w; x += stride) {
+      const here = light(x, y);
+      sum += Math.abs(here - light(x + d, y)) + Math.abs(here - light(x, y + d));
+      n += 2;
+    }
+  }
+  return n ? sum / n : 0;
+}
+
+/**
+ * How far to blur the art under the spine title, in pixels, for a strip of
+ * this busyness on a spine `widthPx` wide: nothing on calm art, up to 6% of the
+ * spine's width on the busiest, so the scenery stays recognizable (shapes and
+ * color remain, only the fine detail that crosses the letters goes).
+ */
+export function spineCalmBlurPx(busyness: number, widthPx: number): number {
+  const t = (busyness - SPINE_BUSY_FROM) / (SPINE_BUSY_FULL - SPINE_BUSY_FROM);
+  if (!(t > 0)) return 0;
+  return Math.round(Math.min(1, t) * 0.06 * Math.max(0, widthPx) * 10) / 10;
+}
+
+/** How a spine title is set over the art it runs down. */
+export interface SpineTitleTreatment {
+  /** The title's color. */
+  ink: string;
+  /** A soft glow behind the letters, in a deep or pale shade of the art's own color. */
+  halo: { color: string; alpha: number } | null;
+  /**
+   * Opacity of a band of the halo color laid under the title only, feathered
+   * at its ends, for art the glow alone can't carry. 0 = none.
+   */
+  bandAlpha: number;
+  /** The contrast the title reaches on {@link SPINE_TITLE_SHARE} of the art, treated. */
+  contrast: number;
+}
+
+/**
+ * The lightest touch that makes a spine title read on the art under it.
+ *
+ * `pixels` is that art (RGBA), already calmed (see {@link spineCalmBlurPx}).
+ * In order, each step only when the one before isn't enough:
+ *
+ * 1. Ink: cream or near-black, whichever reads on more of the art.
+ * 2. Halo: a glow behind the letters in the art's own dominant color, deepened
+ *    (under cream) or lightened (under near-black), at the least opacity that
+ *    makes the title reach {@link SPINE_MIN_CONTRAST}. Busy art, and art that
+ *    contrasts less than {@link SPINE_CLEAR_CONTRAST}, gets at least a faint
+ *    one, to lift the letters off it.
+ * 3. Band: when the glow at {@link SPINE_HALO_MAX} still falls short, a band of
+ *    the same color under the title, as faint as reaching the target allows.
+ *
+ * The art around the title is never touched: the spine stays the painting.
+ */
+export function spineTitleTreatment(
+  pixels: ArrayLike<number>,
+  { busyness = 0, share = SPINE_TITLE_SHARE, minContrast = SPINE_MIN_CONTRAST }: {
+    busyness?: number;
+    share?: number;
+    minContrast?: number;
+  } = {},
+): SpineTitleTreatment {
+  const colors = samplePixels(pixels);
+  const light = hexToRgb(SPINE_LIGHT_INK);
+  const dark = hexToRgb(SPINE_DARK_INK);
+  const onLight = contrastOnShare(colors, light, share);
+  const onDark = contrastOnShare(colors, dark, share);
+  const useLight = onLight >= onDark;
+  const ink = useLight ? light : dark;
+  const plain = useLight ? onLight : onDark;
+
+  // The halo: the art's color, pushed away from the ink well past the target
+  // so a partial glow is enough; black or white only if the art has no color.
+  const away = useLight ? { r: 0, g: 0, b: 0 } : { r: 255, g: 255, b: 255 };
+  let halo = dominantColor(pixels, 4) ?? mix(away, ink, 0.15);
+  for (let step = 0; step < 20; step++) {
+    if (contrastRatio(luminanceOf(halo), luminanceOf(ink)) >= Math.max(7, minContrast + 2.5)) break;
+    halo = mix(halo, away, 0.12);
+  }
+  const haloHex = rgbToHex(halo);
+  // Busy art, or art that only just contrasts, gets at least a whisper of glow.
+  const clear = busyness < SPINE_BUSY_FROM && plain >= Math.max(minContrast, SPINE_CLEAR_CONTRAST);
+  const floor = 0.3;
+  const round = (n: number) => Math.round(n * 100) / 100;
+
+  if (clear) {
+    return { ink: rgbToHex(ink), halo: null, bandAlpha: 0, contrast: round(plain) };
+  }
+  for (let alpha = floor; alpha <= SPINE_HALO_MAX + 1e-9; alpha += 0.05) {
+    const reached = contrastOnShare(colors, ink, share, halo, alpha);
+    if (reached >= minContrast) {
+      return {
+        ink: rgbToHex(ink),
+        halo: alpha > 0 ? { color: haloHex, alpha: round(alpha) } : null,
+        bandAlpha: 0,
+        contrast: round(reached),
+      };
+    }
+  }
+  // Glow and band stack: together they mix the art toward the halo color by
+  // 1 − (1 − band)(1 − glow). Find the least total that reads, then the band.
+  let total = SPINE_HALO_MAX;
+  let reached = contrastOnShare(colors, ink, share, halo, total);
+  while (reached < minContrast && total < 1) {
+    total = Math.min(1, total + 0.025);
+    reached = contrastOnShare(colors, ink, share, halo, total);
+  }
+  const band = 1 - (1 - total) / (1 - SPINE_HALO_MAX);
+  return {
+    ink: rgbToHex(ink),
+    halo: { color: haloHex, alpha: SPINE_HALO_MAX },
+    bandAlpha: round(Math.max(0.05, Math.min(1, band))),
+    contrast: round(reached),
+  };
+}
+
 /**
  * The spine title's font size: as large as the spine's width allows, shrunk
  * just enough that the whole line fits the space it runs along. A title that

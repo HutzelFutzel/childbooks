@@ -115,7 +115,7 @@ import { likenessPhotosOf, PORTRAIT_EDIT_NOT_VISIBLE, portraitEditPrompt, portra
 import { briefOf, namedCast } from "../../books-frontend/src/core/story/brief";
 import { firstUnmet, personNeedsStatedAge } from "../../books-frontend/src/core/guide/agent/requirements";
 import type { RequirementId } from "../../books-frontend/src/core/guide/agent/types";
-import type { Project, SourceArtRef } from "../../books-frontend/src/core/types";
+import type { Project, ScreenplaySpread, SourceArtRef } from "../../books-frontend/src/core/types";
 import {
   resolvePromptsConfig,
   type PromptContext,
@@ -150,6 +150,8 @@ import {
 import {
   applyIllustrationRender,
   InPlaceEditError,
+  adoptWrapBack,
+  renderCoverContinuation,
   renderIllustration,
   type IllustrationRender,
 } from "../../books-frontend/src/core/pipeline/illustrationRun";
@@ -197,6 +199,7 @@ import {
   type TaskResult,
   type TaskStats,
 } from "../../books-frontend/src/core/jobs/types";
+import { coverDesignForPlan } from "./coverDesigns";
 
 /** The Cloud Tasks queue backing {@link runFanTask} (== the function name). */
 const FAN_QUEUE = "runFanTask";
@@ -381,9 +384,13 @@ function withTaskTimeout(ms: number): { signal: AbortSignal; done: () => void; a
   return { signal: ctrl.signal, done: () => clearTimeout(timer), abort: () => ctrl.abort() };
 }
 
-/** How long one attempt at this task may run. */
+/**
+ * How long one attempt at this task may run. The back cover gets the front's
+ * room too: a wraparound paints the whole cover's canvas, and when it can't be
+ * painted the back is drawn on its own in the same attempt.
+ */
 function attemptTimeoutMs(taskId: string): number {
-  return taskId === COVER_FRONT_ID ? COVER_TASK_TIMEOUT_MS : TASK_TIMEOUT_MS;
+  return taskId === COVER_FRONT_ID || taskId === COVER_BACK_ID ? COVER_TASK_TIMEOUT_MS : TASK_TIMEOUT_MS;
 }
 
 /** The least time an attempt at this task must have to be worth starting. */
@@ -393,7 +400,7 @@ function minAttemptMs(taskId: string): number {
 
 /** Everything one wave may spend on this task, all attempts together. */
 function taskBudgetMs(taskId: string): number {
-  return taskId === COVER_FRONT_ID ? COVER_TASK_BUDGET_MS : TASK_BUDGET_MS;
+  return taskId === COVER_FRONT_ID || taskId === COVER_BACK_ID ? COVER_TASK_BUDGET_MS : TASK_BUDGET_MS;
 }
 
 function apiKeyFor(provider: ProviderId): string {
@@ -671,7 +678,37 @@ function leadPagesOf(job: AnyJob): Map<string, LeadPage> {
 }
 
 /** A dependency the task can do without: a lead page that fails never fails the pages after it. */
-const isSoftDep = (t: Pick<TaskDoc, "options">, id: string): boolean => t.options?.placeFrom === id;
+const isSoftDep = (t: Pick<TaskDoc, "options">, id: string): boolean =>
+  t.options?.placeFrom === id || t.options?.wrapFrom === id;
+
+/**
+ * The page a back cover is painted around (`RefreshTaskOptions.wrapFrom`): the
+ * front cover, when the book wants a wraparound and the back is drawn afresh.
+ * A change to the back that keeps its picture (an edit, a marked spot, a new
+ * look) is made to the back alone.
+ */
+function wrapFromOf(job: AnyJob, spec: { id: string; options?: RefreshTask["options"] }): string | undefined {
+  return spec.id === COVER_BACK_ID && wantsWrap(job, spec) ? COVER_FRONT_ID : undefined;
+}
+
+/**
+ * A front cover drawn afresh in the same job as a back that is painted around
+ * it: paint the whole wraparound as one picture (`RefreshTaskOptions.wrapCanvas`),
+ * so the back is cut from the same painting.
+ */
+function wrapCanvasOf(job: AnyJob, spec: { id: string; options?: RefreshTask["options"] }): boolean {
+  if (spec.id !== COVER_FRONT_ID || !wantsWrap(job, spec)) return false;
+  const back = (job.tasks ?? []).find((t) => t.id === COVER_BACK_ID) as RefreshTask | undefined;
+  return Boolean(back && wrapFromOf(job, back) === COVER_FRONT_ID);
+}
+
+/** A cover the book wants as a wraparound, drawn afresh (not changed in place). */
+function wantsWrap(job: AnyJob, spec: { id: string; options?: RefreshTask["options"] }): boolean {
+  if (job.kind !== "refresh" && job.kind !== "book") return false;
+  if (job.project?.config?.coverWrap === false) return false;
+  const o = spec.options;
+  return !(o?.edit?.trim() || o?.useReference || o?.restyle || o?.region || o?.inPlaceOnly);
+}
 
 /** Whether a dependency no longer holds the task back. */
 const depSettled = (t: Pick<TaskDoc, "options">, id: string, status: JobStatus | undefined): boolean =>
@@ -691,10 +728,16 @@ function buildDependsOn(job: AnyJob): Map<string, string[]> {
     return out;
   }
   const leads = leadPagesOf(job);
+  // A wraparound back cover waits for a front drawn in the same job.
+  const ids = new Set(specs.map((t) => t.id));
+  const wrapDep = (t: (typeof specs)[number]): string[] => {
+    const from = wrapFromOf(job, t as { id: string; options?: RefreshTask["options"] });
+    return from && ids.has(from) ? [from] : [];
+  };
   if (job.kind === "refresh") {
     for (const t of specs) {
       const lead = leads.get(t.id);
-      out.set(t.id, lead?.waits ? [lead.leadId] : []);
+      out.set(t.id, [...(lead?.waits ? [lead.leadId] : []), ...wrapDep(t)]);
     }
     return out;
   }
@@ -714,6 +757,7 @@ function buildDependsOn(job: AnyJob): Map<string, string[]> {
       // ...and for the page its place is taken from.
       const lead = leads.get(t.id);
       if (lead?.waits) deps.push(lead.leadId);
+      deps.push(...wrapDep(t));
       out.set(t.id, Array.from(new Set(deps)));
       continue;
     }
@@ -964,8 +1008,15 @@ async function expandJob(ref: DocumentReference, uid: string, job: AnyJob): Prom
       status: "pending",
       dependsOn: dependsMap.get(spec.id) ?? [],
       ...taskPayload(taskKindOf(job, spec), spec),
-      ...(leads.has(spec.id)
-        ? { options: { ...((spec as RefreshTask).options ?? {}), placeFrom: leads.get(spec.id)!.leadId } }
+      ...(leads.has(spec.id) || wrapFromOf(job, spec as RefreshTask) || wrapCanvasOf(job, spec as RefreshTask)
+        ? {
+            options: {
+              ...((spec as RefreshTask).options ?? {}),
+              ...(leads.has(spec.id) ? { placeFrom: leads.get(spec.id)!.leadId } : {}),
+              ...(wrapFromOf(job, spec as RefreshTask) ? { wrapFrom: wrapFromOf(job, spec as RefreshTask) } : {}),
+              ...(wrapCanvasOf(job, spec as RefreshTask) ? { wrapCanvas: true } : {}),
+            },
+          }
         : {}),
       ...(taskQuoteKeys.has(spec.id) ? { quoteKey: taskQuoteKeys.get(spec.id) } : {}),
       reconciliationVersion: 1,
@@ -1893,6 +1944,33 @@ async function hydrateAnchorDeps(
   }
 }
 
+/**
+ * Paint a back cover as one wraparound with the front (`wrapFrom`'s current
+ * picture). Null when there is no front to paint around or the wrap can't be
+ * painted, so the back is drawn on its own instead: a book is never left
+ * without a back cover for want of a wraparound.
+ */
+async function paintWrap(
+  env: ReturnType<typeof backendPipelineEnv>,
+  project: PipelineRefreshJob["project"],
+  spread: ScreenplaySpread,
+  wrapFrom: string,
+  signal: AbortSignal,
+): Promise<IllustrationRender | null> {
+  const tree = project.illustrations?.[wrapFrom];
+  const frontBlobId = tree?.cursorId ? tree.nodes[tree.cursorId]?.content.blobId : undefined;
+  if (!frontBlobId) return null;
+  try {
+    const front = await env.loadBlob(frontBlobId);
+    if (!front) return null;
+    return await renderCoverContinuation(project, spread, { ...front, blobId: frontBlobId }, env, { signal });
+  } catch (err) {
+    if (signal.aborted) throw err;
+    logger.warn("[jobs] wraparound back cover failed; drawing it on its own", { err: String(err) });
+    return null;
+  }
+}
+
 /** Render one task through its kind's pipeline; meters, settles and records it. */
 async function renderTask(
   uid: string,
@@ -1918,10 +1996,12 @@ async function renderTask(
       getLayoutsConfig(),
     ]);
     const project = job.project;
+    const coverDesign = await coverDesignForPlan(uid, project);
     const startedAt = Date.now();
     const config: BookConfig = { ...project.config, textModel: model };
     const { value: screenplay, events, stats } = await withUsage(() =>
       generateScreenplay({
+        coverDesign,
         config,
         anchors: project.anchors ?? [],
         creds: { apiKey: apiKeyFor(model.provider) },
@@ -2311,8 +2391,8 @@ async function renderTask(
       region: task.options?.region,
       canMask: capabilitiesFor(models.imageModel, capabilities).operations.maskEditing,
     });
-    const { region: _region, ...runOptions } = task.options ?? {};
-    const { value: render, events, stats } = await withUsage(() =>
+    const { region: _region, wrapFrom, ...runOptions } = task.options ?? {};
+    const drawAlone = () =>
       renderIllustration(
         project,
         spread,
@@ -2323,8 +2403,15 @@ async function renderTask(
           ...(deadlineAt !== undefined ? { deadlineAt } : {}),
         },
         env,
-      ),
-    );
+      );
+    // A back cover drawn with a front that was painted as the whole wraparound
+    // takes its picture from that painting: nothing is painted, nothing is paid.
+    const adopted = wrapFrom ? adoptWrapBack(project, spread) : null;
+    const { value: render, events, stats } = await withUsage(async () => {
+      if (adopted) return adopted;
+      const wrapped = wrapFrom ? await paintWrap(env, project, spread, wrapFrom, signal) : null;
+      return wrapped ?? drawAlone();
+    });
     const renderKind = kindOf(task.options);
     const estimateProfile = estimateProfileForAction({
       action,
@@ -2345,13 +2432,13 @@ async function renderTask(
       jobId,
       targetId: task.id,
       source: "worker",
-      quotedSparks: quotedFor(job, task, action, renderKind),
-      ...(printPrepFor(job, task) ? { printPrep: printPrepFor(job, task) } : {}),
+      quotedSparks: adopted ? 0 : quotedFor(job, task, action, renderKind),
+      ...(printPrepFor(job, task) && !adopted ? { printPrep: printPrepFor(job, task) } : {}),
       settleKey: taskSettleKey(jobId, task.id),
       startedAt,
       models: { image: models.imageModel, text: models.textModel },
       generation: render?.generation,
-      estimateProfile,
+      ...(adopted ? {} : { estimateProfile }),
       inputReferenceCount: render?.inputReferenceCount,
       outputSize: render?.outputSize,
       latency: {

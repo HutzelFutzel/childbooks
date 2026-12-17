@@ -38,6 +38,17 @@ export function coverLinesOf(project: Project): CoverLines {
   };
 }
 
+/**
+ * The words down the spine: the title the cover carries. The page plan's own
+ * spine line is the plan's suggestion, written before the reader settled the
+ * title, so it is only used for a book that has no title yet.
+ */
+export function spineTextOf(project: Project): string {
+  const title = coverLinesOf(project).title;
+  if (title) return title;
+  return (project.screenplay ? getCursor(project.screenplay).content.spine?.text ?? "" : "").trim();
+}
+
 /** The lines as a baked-text record, with empty lines left out. */
 export function bakedTextOf(lines: CoverLines): BakedCoverText {
   return {

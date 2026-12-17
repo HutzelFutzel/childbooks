@@ -176,7 +176,9 @@ export function UnitStatus({
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0 }}
           className={cn(
-            "pointer-events-none absolute bottom-2.5 left-2.5 inline-flex max-w-[calc(100%-1.25rem)] items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium shadow-soft backdrop-blur-xs",
+            "pointer-events-none absolute left-2.5 inline-flex max-w-[calc(100%-1.25rem)] items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium shadow-soft backdrop-blur-xs",
+            // On the book, the page's number badge holds the corner: the status sits just above it.
+            bookPage ? "bottom-10" : "bottom-2.5",
             working
               ? "bg-white/95 text-magic-700 ring-1 ring-magic-300/80"
               : failed

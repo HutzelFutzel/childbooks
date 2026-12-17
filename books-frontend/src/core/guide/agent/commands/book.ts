@@ -134,6 +134,43 @@ export const BOOK_COMMANDS: CommandDef[] = [
     },
   },
   {
+    id: "setCoverWrap",
+    area: "book",
+    motion: { kind: "choice", part: "coverWords" },
+    suggest: false, // the cover card has the choice
+    summary:
+      "Whether the cover is one wraparound picture (the back and the spine carry on the front's scene, so the open book shows one picture) or a front and a back drawn apart. Also when the guide asked about the cover and the reader answers this. It sets the choice for the next cover drawing; redrawing an existing cover is redesignCover.",
+    args: [
+      {
+        name: "mode",
+        kind: "choice",
+        required: true,
+        hint: "wrap (one scene all around the book) or apart (front and back drawn separately)",
+        options: ["wrap", "apart"],
+      },
+    ],
+    examples: ["One picture all around the book, please", "I'd rather have a separate back cover", "No wraparound"],
+    help: "Chooses one picture all around the book, or a front and a back drawn apart.",
+    requires: ["notLocked"],
+    undoable: true,
+    run: (project, args) => {
+      const mode = arg(args, "mode");
+      if (mode !== "wrap" && mode !== "apart") {
+        return askFor("mode", "askWhich", [
+          { id: "wrap", label: "One scene all around" },
+          { id: "apart", label: "Front and back apart" },
+        ]);
+      }
+      const on = mode === "wrap";
+      if ((project.config.coverWrap !== false) === on) return { kind: "noop", beat: beat("alreadyThat") };
+      return {
+        kind: "write",
+        project: { ...project, config: { ...project.config, coverWrap: on } },
+        beat: beat("done", undefined, { receipt: on ? "Cover: one scene all around" : "Cover: front and back apart" }),
+      };
+    },
+  },
+  {
     id: "changeCoverWords",
     area: "book",
     motion: { kind: "choice", part: "coverWords" },
@@ -224,7 +261,7 @@ export const BOOK_COMMANDS: CommandDef[] = [
       { name: "decision", kind: "choice", required: true, hint: "spread, keep or thin", options: ["spread", "keep", "thin"] },
     ],
     examples: ["Spread it out so we can get a hardcover", "Keep it short, softcover is fine"],
-    help: "Short stories can't fill a hardcover. You can spread the story over more pages, or keep it short as a softcover.",
+    help: "Short stories can't fill a hardcover. You can spread the story over more pages, so it can be ordered as a hardcover, or keep it short, so it prints as a softcover. The cover itself is picked when you order.",
     requires: ["notLocked", "hasStory"],
     run: (project, args) => {
       const decision = arg(args, "decision") as HardcoverDecision;
