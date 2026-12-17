@@ -37,8 +37,8 @@ import { COVER_BACK_ID, COVER_FRONT_ID, type BookDesign, type Project } from "..
 import { backendUrl } from "../../platform/backend";
 import { fontStack, loadFontReady } from "../typography/fonts";
 import { MIN_TITLED_SPINE_IN } from "../../core/book/format";
-import { loadArtworkFromUrls, spineArtFrom, spineArtFromWrap, spineColorsFrom, type LoadedArtwork } from "./artwork";
-import { printableCoverWrap, wrapSpineRows } from "../../core/print/coverWrap";
+import { foldBackFromWrap, loadArtworkFromUrls, spineArtFrom, spineArtFromWrap, spineColorsFrom, type LoadedArtwork } from "./artwork";
+import { foldBackPlan, printableCoverWrap, wrapSpineRows } from "../../core/print/coverWrap";
 import { bookProductForConfig } from "../../core/book";
 import { waitForStageReady } from "./bookExport";
 import { buildDesignPages } from "./designInit";
@@ -334,6 +334,9 @@ async function prepare(): Promise<RenderState> {
   let spineFromBlobId: string | undefined;
   let spineBackBlobId: string | undefined;
   let spineWrap: { blobId: string; rows: { top: number; height: number } } | undefined;
+  let foldWrap:
+    | { backBlobId: string; spineBlobId: string; plan: Parameters<typeof foldBackFromWrap>[0]["plan"] }
+    | undefined;
   // The spine is the one line of type seen on a shelf: set it like the cover title.
   const spineFont = design.defaultTitleFontFamily ?? design.defaultFontFamily;
 
@@ -398,6 +401,27 @@ async function prepare(): Promise<RenderState> {
           heightIn: doc.cover.heightIn,
           mustHaveInk: false,
         });
+      } else {
+        // No spine on this order, though the wraparound was painted with one:
+        // the back is rebuilt to meet the front at the fold (`foldBackPlan`).
+        const frontBlobId = pages.find((p) => p.id === COVER_FRONT_ID)?.blobId;
+        const backBlobId = pages.find((p) => p.id === COVER_BACK_ID)?.blobId;
+        const wrap = printableCoverWrap(project, frontBlobId, backBlobId);
+        if (wrap && backBlobId && wrap.bandIn > 0) {
+          const product = bookProductForConfig(project.config);
+          foldWrap = {
+            backBlobId,
+            spineBlobId: wrap.spineBlobId,
+            plan: (size) =>
+              foldBackPlan({
+                trimWidthIn: product.trim.widthIn,
+                trimHeightIn: product.trim.heightIn,
+                bleedIn: wrap.bleedIn,
+                bandIn: wrap.bandIn,
+                ...size,
+              }),
+          };
+        }
       }
     }
   }
@@ -424,6 +448,22 @@ async function prepare(): Promise<RenderState> {
     } catch {
       // Painted from the covers' edges instead, as for any cover.
       wrapSpineUrl = undefined;
+    }
+  }
+  if (foldWrap && artwork.artwork[foldWrap.backBlobId]) {
+    try {
+      const loaded = await loadArtworkFromUrls({
+        [foldWrap.spineBlobId]: backendUrl(
+          `${base}/blob/${encodeURIComponent(foldWrap.spineBlobId)}?token=${encodeURIComponent(token)}`,
+        ),
+      });
+      const spineUrl = loaded.artwork[foldWrap.spineBlobId];
+      const rebuilt = spineUrl
+        ? await foldBackFromWrap({ backUrl: artwork.artwork[foldWrap.backBlobId]!, spineUrl, plan: foldWrap.plan })
+        : null;
+      if (rebuilt) artwork.artwork[foldWrap.backBlobId] = rebuilt;
+    } catch {
+      // The back prints as painted: only what crossed the fold is a band apart.
     }
   }
   let imageMasks: LoadedArtwork;

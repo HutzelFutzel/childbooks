@@ -15,6 +15,7 @@ import {
   spineStripBusyness,
   spineTitleTreatment,
 } from "../../core/print/coverColors";
+import type { foldBackPlan } from "../../core/print/coverWrap";
 import { getBlob } from "../../state/blobs";
 import type { ResolvedArtwork } from "./PrintBook";
 
@@ -273,6 +274,43 @@ export async function spineArtFrom(input: {
     ctx.globalAlpha = 1;
 
     return { ...colors, url: canvas.toDataURL("image/jpeg", 0.92) };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The back cover rebuilt to meet its front across a fold, for a book painted
+ * with a spine but ordered without one (`foldBackPlan`). A data URL of the
+ * same size as the back's picture, or null when either picture can't be read
+ * (the back then prints as painted).
+ */
+export async function foldBackFromWrap(input: {
+  backUrl: string;
+  spineUrl: string;
+  plan: (size: { width: number; height: number }) => ReturnType<typeof foldBackPlan>;
+}): Promise<string | null> {
+  try {
+    const [back, spine] = await Promise.all([decodeImage(input.backUrl), decodeImage(input.spineUrl)]);
+    const width = back.naturalWidth;
+    const height = back.naturalHeight;
+    const plan = input.plan({ width, height });
+    if (!plan) return null;
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    const sw = spine.naturalWidth;
+    const sh = spine.naturalHeight;
+    ctx.drawImage(back, plan.back.x, plan.back.y, plan.back.w, plan.back.h);
+    ctx.drawImage(spine, 0, 0, sw, sh, plan.spine.x, plan.spine.y, plan.spine.w, plan.spine.h);
+    if (plan.beyond.w > 0) {
+      ctx.drawImage(spine, sw - 1, 0, 1, sh, plan.beyond.x, plan.beyond.y, plan.beyond.w, plan.beyond.h);
+    }
+    return canvas.toDataURL("image/png");
   } catch {
     return null;
   }

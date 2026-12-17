@@ -855,6 +855,13 @@ ideas, a take on it, where the title sits, a lettering and a lead color.
       near-black, whichever reads, with a soft glow in a deep or pale shade of
       the art around it, never a hard outline. On a calm, deep or pale spine
       there is no glow at all.
+- [ ] **7.46a A painted spine, ordered without one.** Draw a wraparound
+      cover while the book is a hardcover, with something crossing the spine
+      (a path, a fence, a wagon). Order it stapled or coiled and look at the
+      cover file. *Expected:* the front is exactly as drawn, words in the same
+      place; at the fold the scene runs straight on from the back into the
+      front with no jump; the back has lost only a thin sliver at its outer
+      edge, and still reaches its trimmed edge with no white.
 - [ ] **7.47 The words sit on the front, not the canvas.** Draw a book with
       a wraparound cover and painted words. *Expected:* the title, subtitle
       and author line are balanced on the front cover, with room on both

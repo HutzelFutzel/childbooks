@@ -46,6 +46,7 @@ import {
   coverWrapAspect,
   coverWrapLayout,
   planCoverWrap,
+  foldBackPlan,
   paintedSpineIn,
   printableCoverWrap,
   wrapLetteringMarks,
@@ -349,6 +350,45 @@ check(printableCoverWrap(wrapped, "front-1", "back-2") === null, "a spine is pri
   check(spineTextOf(titled) === "No Ribbon Thief!", `the spine says "${spineTextOf(titled)}", not the cover's title`);
   const untitled = { title: "", screenplay: plan, config: {} } as unknown as Project;
   check(spineTextOf(untitled) === "Not Another Ribbon!", "a book with no title yet has no spine words");
+}
+
+// A wraparound painted with a spine, ordered without one: the back is rebuilt to
+// meet the untouched front at the fold. Model the painting so each pixel is its
+// own position (inches across the canvas) and follow the rebuilt back's pixels.
+{
+  for (const product of BOOK_PRODUCTS) {
+    const bandIn = 0.25;
+    const layout = coverWrapLayout({ trimWidthIn: product.trim.widthIn, trimHeightIn: product.trim.heightIn, bleedIn: product.bleedIn, bandIn });
+    const plan = planCoverWrap(layout, coverWrapAspect(layout))!;
+    const W = 1600;
+    const H = Math.round(W / layout.imageAspect);
+    const canvasW = plan.canvas.widthIn;
+    const fold = foldBackPlan({ trimWidthIn: product.trim.widthIn, trimHeightIn: product.trim.heightIn, bleedIn: product.bleedIn, bandIn, width: W, height: H });
+    const label = `${product.sku}: the rebuilt back`;
+    if (!fold) {
+      check(false, `${label} has no plan`);
+      continue;
+    }
+    // Canvas inches a pixel of the rebuilt back shows.
+    const backLeftIn = plan.back.x * canvasW;
+    const spineLeftIn = plan.spine.x * canvasW;
+    const at = (x: number) => {
+      if (x >= fold.spine.x && x < fold.spine.x + fold.spine.w) return spineLeftIn + ((x - fold.spine.x) / fold.spine.w) * bandIn;
+      return backLeftIn + ((x - fold.back.x) / fold.back.w) * (plan.back.w * canvasW);
+    };
+    const frontEdgeIn = (plan.spine.x + plan.spine.w) * canvasW;
+    const backEdgeIn = plan.spine.x * canvasW;
+    // Its printed (inner) edge shows what was painted at the front's printed edge: no jump at the fold.
+    check(near(at(fold.edgeX - 1e-6), frontEdgeIn, 1e-3), `${label} does not meet the front at the fold (${at(fold.edgeX - 1e-6)} vs ${frontEdgeIn})`);
+    // Without it, the back's edge shows the band's other side: a band-wide jump.
+    check(near(frontEdgeIn - backEdgeIn, bandIn), `${label}: the jump it removes is not the band`);
+    // It runs on unbroken where the back and the spine meet.
+    check(near(at(fold.spine.x - 1e-6), at(fold.spine.x + 1e-6), 2e-3), `${label} breaks where the spine joins the back (${at(fold.spine.x - 1e-6)} vs ${at(fold.spine.x + 1e-6)})`);
+    // Same size, nothing scaled: the picture still fills its frame and bleed; only the outer band's width is dropped.
+    check(fold.back.w === W && fold.back.h === H && near(fold.back.x, -(bandIn * W) / layout.picture.width, 0.5), `${label} is scaled or shifted by more than the band (${fold.back.x})`);
+    check(near(at(0), backLeftIn + bandIn, 1e-3), `${label} does not drop exactly the band's width at its outer edge`);
+  }
+  check(foldBackPlan({ trimWidthIn: 8.5, trimHeightIn: 8.5, bleedIn: 0.125, bandIn: 0, width: 100, height: 100 }) === null, "a fold-painted cover is rebuilt");
 }
 
 // The painter is told where the back ends and the front begins.

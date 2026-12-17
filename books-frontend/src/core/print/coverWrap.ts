@@ -82,6 +82,14 @@ export function paintedSpineIn(
   return Math.max(widest, spineWidthIn(product.binding, pages));
 }
 
+/** A rectangle in pixels of the picture it is drawn on. */
+export interface PixelRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 /** A rectangle in fractions (0..1) of whatever it is measured against. */
 export interface WrapRect {
   x: number;
@@ -285,6 +293,56 @@ export function printableCoverWrap(
   const back = allVersions(tree).find((n) => n.content.blobId === backBlobId)?.content;
   const wrap = back?.wrap;
   return wrap && wrap.frontBlobId === frontBlobId && wrap.spineBlobId ? wrap : null;
+}
+
+/**
+ * The back cover of a wraparound painted WITH a spine, for an order that has
+ * none (stapled or coiled, chosen at checkout): there back and front print
+ * edge to edge, and the painted band between them would simply be left out,
+ * so anything crossing the fold would jump by the band's width.
+ *
+ * The front is never moved: its words and composition stay where they were
+ * painted. The back is rebuilt to meet it instead. Its picture slides outward
+ * by the band's width (its outer sliver is cut off, where the painter was told
+ * to keep detail away), and the painted spine fills the band's width on its
+ * inner side, so the back's printed edge shows exactly what was painted beside
+ * the front's edge. The picture keeps its size and shape, so it still fills its
+ * frame and bleed: nothing is scaled.
+ *
+ * In pixels of the back's own picture (`width`×`height`): draw the back at
+ * `back`, then the spine at `spine`, then carry the spine's last column over
+ * `beyond` (past the printed edge, cut off in print).
+ */
+export function foldBackPlan(input: {
+  trimWidthIn: number;
+  trimHeightIn: number;
+  bleedIn: number;
+  bandIn: number;
+  width: number;
+  height: number;
+}): { back: PixelRect; spine: PixelRect; beyond: PixelRect; edgeX: number } | null {
+  if (!(input.bandIn > 0) || !(input.width > 0) || !(input.height > 0)) return null;
+  const layout = coverWrapLayout({
+    trimWidthIn: input.trimWidthIn,
+    trimHeightIn: input.trimHeightIn,
+    bleedIn: input.bleedIn,
+    bandIn: input.bandIn,
+    imageAspect: input.width / input.height,
+  });
+  const pic = layout.picture;
+  const ppi = input.width / pic.width;
+  const band = input.bandIn * ppi;
+  // How far the picture runs past its frame's inner (trim) edge.
+  const over = Math.max(0, -pic.x) * ppi;
+  const edgeX = input.width - over;
+  const top = -pic.y * ppi;
+  const spineH = layout.frameHeightIn * ppi;
+  return {
+    back: { x: -band, y: 0, w: input.width, h: input.height },
+    spine: { x: edgeX - band, y: top, w: band, h: spineH },
+    beyond: { x: edgeX, y: top, w: over, h: spineH },
+    edgeX,
+  };
 }
 
 /**
