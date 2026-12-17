@@ -114,7 +114,7 @@ Ratings are stored by run id, page and an image hash, so they stay valid when th
 - **Per run** (gitignored, like `screenplay-eval/results/`): `scripts/book-eval/results/<time>-<label>/` with each book's project JSON, pictures, thumbnails, contact sheets, `critic.json`, usage, `summary.json`, `report.md` and `report.html`.
 - **History** (committed): `scripts/book-eval/history.jsonl`, one line per run: run id and date; git commit (and whether the tree was dirty); a **pipeline version** = hash of the resolved prompt templates, audience and craft catalogues and generation tuning the run used (so two runs on the same commit with a changed admin config are told apart); every model by action with its parameters (text, image, cover, sheets, critic); per-criterion means; code metrics; defect counts; cost; calibration agreement. A pull request that changes the pipeline adds its run line, so its effect is reviewable in the diff.
 - **Ratings** (committed): `scripts/book-eval/ratings.jsonl`, small text only.
-- **Pictures for sharing** (optional, a question for you below): uploading a run's thumbnails to a storage path so a report opens anywhere.
+- **Pictures stay local** (decided 2026-12-17): a run's pictures, contact sheets and reports stay in the gitignored results folder on the owner's computer. Nothing is uploaded, and only the text lines in `history.jsonl` and `ratings.jsonl` are committed.
 
 "Per model" is a filter over history: every line names its models, and `--image-model` / `--text-model` / `--critic-model` choose them for a run without touching admin settings.
 
@@ -182,7 +182,8 @@ First measured book (baby-goodnight, 8 pages, GPT Image 2.6 Flare, sheets and pa
 
 ### Not built yet
 
+(Uploading pictures is not planned: they stay local, section 5.)
+
 - The partial-run flags (`--reuse-sheets`, `--reuse-plans`, `--reuse-pictures`, `--pages`). `--rescore` exists and judges a run again without drawing anything.
 - `report.html`: the report is Markdown with the contact sheets linked, and opens in any Markdown viewer.
 - Translation lines for the two-languages story: its second language is set, but the run does not translate yet, so it is a one-language book for now.
-- Uploading pictures for sharing (your open question in section 5): the results stay on your computer.
