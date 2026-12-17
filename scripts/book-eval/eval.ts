@@ -13,6 +13,7 @@
  *   yarn eval:book --critic openai/gpt-6-sol      the critic (default: another provider than the pictures)
  *   yarn eval:book --no-critic                    code metrics only
  *   yarn eval:book --max-cost 25                  stop starting books once this many dollars are spent
+ *   yarn eval:book --resume <run dir>             make only the books that run did not finish, with its settings
  *   yarn eval:book --rescore <run dir>            critic and metrics again, nothing drawn
  *   yarn eval:book --compare <summary.json>       deltas against an earlier run
  *   yarn eval:book --compare-pairs <dir A> <dir B>   blind A/B by the critic, story by story
@@ -24,7 +25,7 @@
  * Every run writes results/<time>-<label>/ (pictures, verdicts, summary.json,
  * report.md) and appends a line to history.jsonl.
  */
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { apiKey, callParams, cli, evalHome, installProviderHttp, mean, newCallContext, num, pct, pool } from "../eval-common";
@@ -56,7 +57,7 @@ import {
   type SpreadVerdict,
 } from "./critic";
 import { agreement, chooseSpreads, imageHash, importRatings, ratingPage, readLedger } from "./ratings";
-import { appendHistory, gitState, pipelineVersion, type HistoryLine } from "./history";
+import { gitState, pipelineVersion, readHistory, replaceHistory, type HistoryLine } from "./history";
 
 const here = evalHome(dirname(fileURLToPath(import.meta.url)));
 const { args, flag, option } = cli();
@@ -85,16 +86,16 @@ function qualityOption(value: string | undefined) {
 }
 
 const cases = args.flatMap((a, i) => (a === "--case" && args[i + 1] ? [args[i + 1]!] : []));
-const IMAGE = modelOption(option("image-model"), { provider: "openai", id: "gpt-image-2.6-flare" });
-const TEXT_PROVIDER = (option("text-provider") ?? "openai") as ProviderId;
-const QUALITY = qualityOption(option("quality"));
-const CRITIC_ON = !flag("no-critic");
+let IMAGE = modelOption(option("image-model"), { provider: "openai", id: "gpt-image-2.6-flare" });
+let TEXT_PROVIDER = (option("text-provider") ?? "openai") as ProviderId;
+let QUALITY = qualityOption(option("quality"));
+let CRITIC_ON = !flag("no-critic");
 const defaultCriticProvider: ProviderId = IMAGE.provider === "openai" ? "google" : "openai";
-const CRITIC = modelOption(option("critic"), {
+let CRITIC = modelOption(option("critic"), {
   provider: defaultCriticProvider,
   id: createDefaultModelConfig().slots.text[defaultCriticProvider].slow,
 });
-const LABEL = (option("label") ?? "run").replace(/[^a-z0-9-]+/gi, "-");
+let LABEL = (option("label") ?? "run").replace(/[^a-z0-9-]+/gi, "-");
 const MAX_COST = option("max-cost") ? Number(option("max-cost")) : null;
 const CONCURRENCY = Math.max(1, Number(option("concurrency") ?? 2));
 const costs: ModelCostTable = normalizeModelCostTable(JSON.parse(readFileSync(option("costs") ?? join(here, "model-costs.json"), "utf8")));
@@ -241,21 +242,40 @@ async function contactSheetOnDisk(dir: string, title: string): Promise<void> {
 
 let spent = 0;
 
-async function makeBook(story: BookStory, index: number, ctx: { user: driver.EvalUser; browser: import("puppeteer-core").Browser; styles: string[]; outDir: string }): Promise<BookResult> {
+/** Every unfinished task's error, to errors.json beside the book. Returns the first, for the report. */
+async function saveTaskErrors(dir: string, uid: string, jobId: string): Promise<string | null> {
+  const unfinished = (await driver.taskResults(uid, jobId)).filter((t) => t.status !== "done");
+  if (!unfinished.length) return null;
+  const rows = unfinished.map((t) => ({ id: t.id, status: t.status, error: t.error ?? null }));
+  writeFileSync(join(dir, "errors.json"), JSON.stringify(rows, null, 1));
+  const e = rows.find((r) => r.error)?.error;
+  const text = typeof e === "string" ? e : e && typeof e === "object" && "message" in e ? String((e as { message: unknown }).message) : e ? JSON.stringify(e) : null;
+  return text ? `${unfinished.length} task(s) unfinished; ${text}` : `${unfinished.length} task(s) unfinished, status ${rows[0]!.status}`;
+}
+
+async function makeBook(
+  story: BookStory,
+  index: number,
+  ctx: { user: driver.EvalUser; browser: import("puppeteer-core").Browser; styles: string[]; outDir: string; artStyles?: Map<string, string> },
+): Promise<BookResult> {
   const dir = join(ctx.outDir, "books", story.name);
+  rmSync(dir, { recursive: true, force: true }); // a resumed book starts clean
   mkdirSync(join(dir, "pages"), { recursive: true });
   mkdirSync(join(dir, "sheets"), { recursive: true });
   const say = (s: string) => log(`${story.name}: ${s}`);
   if (MAX_COST !== null && spent >= MAX_COST) return { story: story.name, ok: false, error: `skipped: the run reached --max-cost $${MAX_COST}` };
-  const artStyle = story.artStyleId ?? ctx.styles[index % ctx.styles.length]!;
+  const artStyle = ctx.artStyles?.get(story.name) ?? story.artStyleId ?? ctx.styles[index % ctx.styles.length]!;
   const started = Date.now();
+  let bookJob: string | null = null;
   try {
     let project = await driver.writeBook(ctx.user, story, artStyle);
+    bookJob = driver.bookJobId(project.id);
     say(`art style ${artStyle}, layout ${story.layoutId}`);
     project = await driver.runScreenplay(ctx.user, project, say);
     const { jobId, state } = await driver.runBook(ctx.user, project, say);
     const tasks = await driver.taskResults(ctx.user.uid, jobId);
     const failedTasks = tasks.filter((t) => t.status !== "done").length;
+    await saveTaskErrors(dir, ctx.user.uid, jobId);
     if (state.status !== "done") say(`drawing ended ${state.status} with ${failedTasks} unfinished task(s)`);
     project = await driver.settleInStudio(ctx.browser, ctx.user, project.id, jobId, say);
     writeFileSync(join(dir, "project.json"), JSON.stringify(project, null, 1));
@@ -285,7 +305,9 @@ async function makeBook(story: BookStory, index: number, ctx: { user: driver.Eva
     if (critique?.book) say(`critic: overall ${critique.book.overall.score}`);
     return { story: story.name, ok: true, artStyle, metrics, critique };
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    let message = error instanceof Error ? error.message : String(error);
+    const first = bookJob ? await saveTaskErrors(dir, ctx.user.uid, bookJob).catch(() => null) : null;
+    if (first) message += ` First task error: ${first}`;
     say(`FAILED ${message}`);
     return { story: story.name, ok: false, error: message, artStyle };
   }
@@ -521,45 +543,89 @@ async function rescoreMode(dir: string): Promise<void> {
   console.log(`Report: ${join(dir, "report.md")}`);
 }
 
-async function runMode(): Promise<void> {
-  const stories = cases.length ? STORIES.filter((s) => cases.includes(s.name)) : STORIES;
+/** A book already made in an earlier part of the run, read back from disk. */
+function bookOnDisk(outDir: string, prior: Summary["books"][number]): BookResult {
+  const dir = join(outDir, "books", prior.story);
+  const critic = join(dir, "critic.json");
+  return {
+    story: prior.story,
+    ok: true,
+    artStyle: prior.artStyle,
+    metrics: JSON.parse(readFileSync(join(dir, "metrics.json"), "utf8")) as BookMetrics,
+    critique: existsSync(critic) ? (JSON.parse(readFileSync(critic, "utf8")) as BookCritique) : undefined,
+  };
+}
+
+/**
+ * Makes the run's books. With `resumeDir`, makes only the books an earlier
+ * attempt at that run did not finish, with its settings, and rewrites its
+ * summary, report and history line.
+ */
+async function runMode(resumeDir?: string): Promise<void> {
+  const prior = resumeDir ? (JSON.parse(readFileSync(join(resumeDir, "summary.json"), "utf8")) as Summary) : undefined;
+  if (prior) {
+    const image = prior.models.image!;
+    IMAGE = { provider: image.provider as ProviderId, id: image.id };
+    QUALITY = { ...QUALITY, ...((image.params?.quality ?? {}) as typeof QUALITY) };
+    TEXT_PROVIDER = prior.models.text!.provider as ProviderId;
+    CRITIC_ON = Boolean(prior.models.critic);
+    if (prior.models.critic) CRITIC = { provider: prior.models.critic.provider as ProviderId, id: prior.models.critic.id };
+    LABEL = prior.label;
+  }
+  const redo = prior ? new Set(prior.books.filter((b) => !b.ok).map((b) => b.story)) : null;
+  const stories = redo ? STORIES.filter((s) => redo.has(s.name)) : cases.length ? STORIES.filter((s) => cases.includes(s.name)) : STORIES;
+  if (prior && !stories.length) {
+    console.log("Every book of that run was made; nothing to resume.");
+    return;
+  }
   if (!stories.length) throw new Error(`No story called ${cases.join(", ")}. Choose from: ${STORIES.map((s) => s.name).join(", ")}.`);
   if (CRITIC_ON) apiKey(CRITIC.provider, here); // fail now, not after an hour of drawing
 
   const started = Date.now();
   const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
-  const runId = `${stamp}-${LABEL}`;
-  const outDir = join(here, "results", runId);
+  const runId = prior?.runId ?? `${stamp}-${LABEL}`;
+  const outDir = resumeDir ?? join(here, "results", runId);
   mkdirSync(outDir, { recursive: true });
 
   driver.connect();
   await driver.checkStack();
   await driver.seedConfig({ textProvider: TEXT_PROVIDER, image: IMAGE, quality: QUALITY });
   const runConfig = await driver.readRunConfig();
+  if (prior && pipelineVersion(runConfig) !== prior.pipelineVersion) {
+    throw new Error(
+      `The pipeline changed since ${runId} was made (version ${prior.pipelineVersion}, now ${pipelineVersion(runConfig)}): its books would not be comparable. Start a new run instead.`,
+    );
+  }
   const styles = normalizeArtStylesConfig(runConfig["appConfig/artStyles"])
     .styles.filter((s) => s.enabled)
     .sort((a, b) => a.order - b.order)
     .map((s) => s.id);
-  const user = await driver.createEvalUser(runId.replace(/[^a-z0-9]/gi, ""));
-  log(`run ${runId}: ${stories.length} book(s), pictures ${IMAGE.provider}/${IMAGE.id}, critic ${CRITIC_ON ? `${CRITIC.provider}/${CRITIC.id}` : "off"}`);
+  const artStyles = new Map((prior?.books ?? []).flatMap((b) => (b.artStyle ? [[b.story, b.artStyle] as [string, string]] : [])));
+  const user = await driver.createEvalUser(`${runId}${prior ? `r${Date.now().toString(36)}` : ""}`.replace(/[^a-z0-9]/gi, ""));
+  log(`${prior ? "resuming" : "run"} ${runId}: ${stories.length} book(s), pictures ${IMAGE.provider}/${IMAGE.id}, critic ${CRITIC_ON ? `${CRITIC.provider}/${CRITIC.id}` : "off"}`);
 
   const browser = await driver.launchChrome();
-  let results: BookResult[];
+  let made: BookResult[];
   try {
     await driver.signIn(browser, user);
-    results = await pool(stories, CONCURRENCY, (story) => makeBook(story, STORIES.indexOf(story), { user, browser, styles, outDir }));
+    made = await pool(stories, CONCURRENCY, (story) => makeBook(story, STORIES.indexOf(story), { user, browser, styles, outDir, artStyles }));
   } finally {
     await browser.close();
   }
+  // In the story set's order, whichever attempt made each book.
+  const results = prior
+    ? prior.books.map((b) => made.find((m) => m.story === b.story) ?? bookOnDisk(outDir, b))
+    : made;
 
-  const summary = summarise(runId, results, runConfig, (Date.now() - started) / 60000);
+  const summary = summarise(runId, results, runConfig, (prior?.minutes ?? 0) + (Date.now() - started) / 60000);
   writeFileSync(join(outDir, "summary.json"), JSON.stringify(summary, null, 1));
   const before = option("compare") ? (JSON.parse(readFileSync(resolve(option("compare")!), "utf8")) as Summary) : undefined;
   const calibration = agreement(readLedger(LEDGER), criticScoresByHash());
   writeFileSync(join(outDir, "report.md"), report(summary, before, calibration));
 
   const git = gitState(here);
-  appendHistory(HISTORY, {
+  const priorNote = prior ? readHistoryNote(runId) : undefined;
+  replaceHistory(HISTORY, {
     runId,
     at: summary.at,
     label: LABEL,
@@ -567,7 +633,7 @@ async function runMode(): Promise<void> {
     dirty: git.dirty,
     pipelineVersion: summary.pipelineVersion,
     criticVersion: summary.criticVersion,
-    stories: stories.map((s) => s.name),
+    stories: results.map((r) => r.story),
     models: summary.models,
     critic: summary.critic,
     metrics: summary.metrics,
@@ -575,10 +641,17 @@ async function runMode(): Promise<void> {
     costUsd: summary.costUsd,
     minutes: summary.minutes,
     calibration: calibration.map(({ criterion, correlation, pairs, uncalibrated }) => ({ criterion, correlation, pairs, uncalibrated })),
-    ...(option("note") ? { note: option("note") } : {}),
+    ...((option("note") ?? priorNote) ? { note: option("note") ?? priorNote } : {}),
   });
   console.log(`\nReport: ${join(outDir, "report.md")}`);
-  if (results.some((r) => !r.ok)) process.exitCode = 1;
+  if (results.some((r) => !r.ok)) {
+    console.log(`Not every book was made. To make only the missing ones: yarn eval:book --resume ${outDir}`);
+    process.exitCode = 1;
+  }
+}
+
+function readHistoryNote(runId: string): string | undefined {
+  return readHistory(HISTORY).find((l) => l.runId === runId)?.note;
 }
 
 // ── Main ─────────────────────────────────────────────────────────────────────
@@ -590,6 +663,7 @@ try {
     const at = args.indexOf("--compare-pairs");
     await pairsMode(resolve(args[at + 1]!), resolve(args[at + 2]!));
   } else if (option("rescore")) await rescoreMode(resolve(option("rescore")!));
+  else if (option("resume")) await runMode(resolve(option("resume")!));
   else await runMode();
 } catch (error) {
   console.error(error instanceof Error ? error.message : error);

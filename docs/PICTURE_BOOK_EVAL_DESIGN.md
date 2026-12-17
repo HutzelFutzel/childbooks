@@ -165,6 +165,8 @@ What differs from the plan above, and how to run it.
 3. Chrome or Chromium must be installed; `RENDER_CHROME_PATH` points at it if it is somewhere unusual.
 4. `yarn eval:book --label baseline` for the whole set, or `yarn eval:book --case duck-bath` for one book. Every option is listed at the top of `scripts/book-eval/eval.ts`.
 
+A full run takes about two hours. On a Mac, keep the computer awake for it with `caffeinate -i yarn eval:book --label baseline`: while it sleeps the worker draws nothing, and after 15 minutes without any change the harness gives up on that book. A book that fails keeps its task errors in `errors.json`, and `yarn eval:book --resume <run folder>` makes only the missing books, with the run's own settings, into the same run.
+
 The harness seeds the model and tuning settings into the emulator (`--image-model`, `--quality`, `--text-provider`), so it does not use whatever the emulator held before.
 
 ### How a book is made

@@ -227,18 +227,31 @@ interface JobState {
   error?: string;
 }
 
+/** How long a job may show no change at all before the harness gives up on it. */
+const STALL_MS = 15 * 60_000;
+
 async function waitForJob(uid: string, jobId: string, label: string, timeoutMs: number, onProgress?: (p: string) => void): Promise<JobState> {
   const ref = jobsCol(uid).doc(jobId);
   const started = Date.now();
   let last = "";
+  let changedAt = started;
   while (Date.now() - started < timeoutMs) {
     const job = (await ref.get()).data() as JobState | undefined;
     if (job) {
       const p = job.progress ? `${job.progress.completed}/${job.progress.total}${job.progress.failed ? `, ${job.progress.failed} failed` : ""}` : "";
       const line = `${label}: ${job.status} ${p}`;
-      if (line !== last) onProgress?.(line);
+      if (line !== last) {
+        onProgress?.(line);
+        changedAt = Date.now();
+      }
       last = line;
       if (["done", "failed", "cancelled", "partial", "error"].includes(job.status)) return job;
+    }
+    // A worker that is running always moves something within a task's attempt
+    // limit (4 minutes, 8 for a cover). Nothing for this long means nothing runs:
+    // the computer slept or the emulators' task queue jammed.
+    if (Date.now() - changedAt > STALL_MS) {
+      throw new Error(`${label} stalled: nothing changed for ${STALL_MS / 60_000} minutes (${last || "no job state"}). Did the computer sleep, or the emulators stop?`);
     }
     await sleep(4000);
   }
@@ -278,13 +291,15 @@ export async function runScreenplay(user: EvalUser, project: Project, log: (s: s
   return saved;
 }
 
+export const bookJobId = (projectId: string) => `book-eval-${projectId}`;
+
 /** Every sheet, cover and page, in one job, as "Draw the book" sends it. */
 export async function runBook(user: EvalUser, project: Project, log: (s: string) => void): Promise<{ jobId: string; state: JobState }> {
   const now = Date.now();
   const anchorTasks = (project.anchors ?? []).filter((a) => a.include !== false).map((a) => ({ id: a.id, kind: "anchors", status: "pending" }));
   const pageTasks = illustrationUnits(project).map((s) => ({ id: s.id, kind: "refresh", status: "pending", options: {} }));
   const tasks = [...anchorTasks, ...pageTasks];
-  const jobId = `book-eval-${project.id}`;
+  const jobId = bookJobId(project.id);
   await jobsCol(user.uid).doc(jobId).set({
     kind: "book",
     status: "pending",
@@ -324,14 +339,19 @@ export async function launchChrome(): Promise<Browser> {
   return puppeteer.launch({ executablePath, headless: true, args: ["--no-sandbox"] });
 }
 
-async function clickButton(page: import("puppeteer-core").Page, text: string): Promise<boolean> {
-  for (const b of await page.$$("button")) {
-    if ((await b.evaluate((e) => (e.textContent ?? "").trim())) === text) {
-      await b.click();
-      return true;
+/** Click the button with this text once it shows, waiting up to `waitMs` (the app may still be starting). */
+async function clickButton(page: import("puppeteer-core").Page, text: string, waitMs = 0): Promise<boolean> {
+  const until = Date.now() + waitMs;
+  for (;;) {
+    for (const b of await page.$$("button")) {
+      if ((await b.evaluate((e) => (e.textContent ?? "").trim())) === text) {
+        await b.click();
+        return true;
+      }
     }
+    if (Date.now() >= until) return false;
+    await sleep(500);
   }
-  return false;
 }
 
 /** Sign the browser in as the eval user, through the app's own sign-in dialog. Once per browser. */
@@ -340,8 +360,8 @@ export async function signIn(browser: Browser, user: EvalUser): Promise<void> {
   await page.setViewport({ width: 1440, height: 1000 });
   try {
     await page.goto(`${APP}/studio`, { waitUntil: "networkidle2", timeout: 180_000 });
-    await clickButton(page, "Reject optional");
-    if (!(await clickButton(page, "Sign in"))) throw new Error("The studio showed no Sign in button.");
+    await clickButton(page, "Reject optional", 5_000);
+    if (!(await clickButton(page, "Sign in", 45_000))) throw new Error("The studio showed no Sign in button within 45 seconds.");
     await page.waitForSelector('input[type="email"]', { timeout: 30_000 });
     await page.type('input[type="email"]', user.email);
     await page.type('input[type="password"]', user.password);

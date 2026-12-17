@@ -11,7 +11,7 @@
  */
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, readFileSync } from "node:fs";
+import { appendFileSync, writeFileSync, existsSync, readFileSync } from "node:fs";
 
 export interface ModelUse {
   provider: string;
@@ -68,6 +68,15 @@ export function gitState(cwd: string): { commit: string; dirty: boolean } {
 
 export function appendHistory(file: string, line: HistoryLine): void {
   appendFileSync(file, `${JSON.stringify(line)}\n`);
+}
+
+/** Puts a run's line in place of the one with the same run id (a resumed run), or appends it. */
+export function replaceHistory(file: string, line: HistoryLine): void {
+  const lines = readHistory(file);
+  const at = lines.findIndex((l) => l.runId === line.runId);
+  if (at < 0) return appendHistory(file, line);
+  lines[at] = line;
+  writeFileSync(file, lines.map((l) => `${JSON.stringify(l)}\n`).join(""));
 }
 
 export function readHistory(file: string): HistoryLine[] {
