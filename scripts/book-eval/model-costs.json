@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "currency": "usd",
+  "models": {
+    "openai:gpt-image-2.6-flare": { "kind": "image", "input": 8, "output": { "mode": "perMillionTokens", "rate": 30 } },
+    "openai:gpt-image-2.6-sunburst": { "kind": "image", "input": 8, "output": { "mode": "perMillionTokens", "rate": 30 } }
+  }
+}

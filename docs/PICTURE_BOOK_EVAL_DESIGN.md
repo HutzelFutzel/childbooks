@@ -37,9 +37,9 @@ Like `eval:screenplay` it is live, costs money, and is never part of CI. It runs
 | two-languages | 4–5, en + de | twice the text room over pictures | new |
 | dragon-library | 8–9 | longer text, bolder cameras, consistency over many pages | new |
 
-**Stored** in `scripts/book-eval/stories/` as one TypeScript file per story, using the screenplay eval's `Fixture` shape plus what a whole book needs: art style id, format (trim, page count), spread usage and today's layout id. The seven existing ones are imported from `screenplay-eval/fixtures.ts`, not copied, so the two evals share one cast and one story text. The set is fixed: a story only changes with a note in the run history, because that resets comparisons.
+**Stored** in `scripts/book-eval/stories.ts`, using the screenplay eval's `Fixture` shape plus what a whole book needs: art style id, format (trim, page count), spread usage and today's layout id. The seven existing ones are imported from `screenplay-eval/fixtures.ts`, not copied, so the two evals share one cast and one story text. The set is fixed: a story only changes with a note in the run history, because that resets comparisons.
 
-Each story is drawn in **one art style** chosen to spread the styles across the set, so a run also covers the style prompts. Art styles live only in the admin catalogue (`appConfig`), not in code, so the harness needs a snapshot of it (section 3, `--config`); a story names its style by id and the run fails early if the snapshot lacks it.
+Each story is drawn in **one art style** chosen to spread the styles across the set, so a run also covers the style prompts. The art styles come from the code's defaults (`ART_STYLE_PRESETS`: watercolor, papercut, crayon, flat-vector, storybook-classic), which the emulator serves when no admin catalogue is set; a story names one by id or takes the next enabled style in turn.
 
 ## 3. How a book is made and photographed without the UI
 
@@ -140,7 +140,7 @@ The noise floor needs the baseline run twice (≈ 2 × the above) once, and agai
 **New**:
 - `scripts/book-eval/`: stories, the emulator driver (seed eval user and config, submit jobs, wait, fetch rasters), thumbnails and contact sheets, code metrics, the critic, ratings page and import, history.
 - `scripts/run-book-eval.mjs` and `yarn eval:book`, bundled with esbuild like the screenplay eval.
-- **Capability data**: a `vision` flag in `textModelCapabilities.ts`, so the harness refuses a critic model that can't see images instead of failing mid-run (section 3.1, commitment 6).
+- ~~A `vision` flag in `textModelCapabilities.ts`~~: dropped when built. Every model family in that table reads images, so the flag would only ever say yes; a critic model that refuses images fails on its first call, before any book is judged.
 - No change to the product's behaviour.
 
 **Not in Phase 1**: the check-and-fix loop (Phase 3) will reuse the per-spread critic's prompt and schema, but runs inside the worker; nothing here is wired into production.
@@ -153,3 +153,36 @@ The noise floor needs the baseline run twice (≈ 2 × the above) once, and agai
 4. The critic (both passes), pairwise mode, reports.
 5. Rating page, import, calibration report.
 6. History, the baseline of today's pipeline run twice (noise floor), and a second image model for "runs per model".
+
+## 9. As built (2026-12-17)
+
+What differs from the plan above, and how to run it.
+
+### Running it on your computer
+
+1. Once: `functions/.env.local` needs `OPENAI_API_KEY`, `GEMINI_API_KEY` (for the critic, which defaults to Google when the pictures are OpenAI), `PUBLIC_APP_URL=http://localhost:1420` and `USE_STORAGE_EMULATOR=true`. `books-frontend/.env.local` needs `NEXT_PUBLIC_USE_STORAGE_EMULATOR=true`. Both files are gitignored.
+2. Start the stack: `yarn dev:all` (emulators with storage, the worker and the app on port 1420).
+3. Chrome or Chromium must be installed; `RENDER_CHROME_PATH` points at it if it is somewhere unusual.
+4. `yarn eval:book --label baseline` for the whole set, or `yarn eval:book --case duck-bath` for one book. Every option is listed at the top of `scripts/book-eval/eval.ts`.
+
+The harness seeds the model and tuning settings into the emulator (`--image-model`, `--quality`, `--text-provider`), so it does not use whatever the emulator held before.
+
+### How a book is made
+
+- The harness writes the project with the story's fixed cast (no story analysis or casting: a run measures pictures, not casting), runs the page-plan job, applies the plan, then runs the book job with the anchor and refresh tasks the studio would submit.
+- The worker never writes into the project; the studio applies finished tasks and lays out the design, and that needs a browser canvas. So the harness opens the book in the real studio in headless Chrome, signed in as the eval user, and waits until every task is applied and the project stops changing.
+- The pictures are taken from the ebook PDF the real renderer makes (rasters are deleted once the PDF is built): front cover, the pages in order, back cover.
+- Each run uses a new eval user, because the cover design is chosen from a user's earlier books.
+
+### Cost
+
+The emulator has no cost table, so the harness prices the worker's usage records with `scripts/book-eval/model-costs.json`. It holds only rates taken from the provider's published price page (GPT Image 2.6 Flare and Sunburst: $8 per million image input tokens, $30 per million output tokens). Text calls stay "unpriced" until rates are added there, and the report says how many there were.
+
+First measured book (baby-goodnight, 8 pages, GPT Image 2.6 Flare, sheets and pages medium, cover high): 13 images for $0.93, 25 text calls unpriced, 3 minutes to draw and 1 more for the critic. That suggests a 12-book run at about $15–25 for the pictures.
+
+### Not built yet
+
+- The partial-run flags (`--reuse-sheets`, `--reuse-plans`, `--reuse-pictures`, `--pages`). `--rescore` exists and judges a run again without drawing anything.
+- `report.html`: the report is Markdown with the contact sheets linked, and opens in any Markdown viewer.
+- Translation lines for the two-languages story: its second language is set, but the run does not translate yet, so it is a one-language book for now.
+- Uploading pictures for sharing (your open question in section 5): the results stay on your computer.
