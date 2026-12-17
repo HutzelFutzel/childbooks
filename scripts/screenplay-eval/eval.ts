@@ -22,13 +22,10 @@
  * Results go to scripts/screenplay-eval/results/<time>-<label>/: every plan as
  * JSON, summary.json and report.md.
  */
-import { AsyncLocalStorage } from "node:async_hooks";
-import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { setProviderHttp } from "../../books-frontend/src/core/providers/httpContext";
-import { applyTextParams } from "../../books-frontend/src/core/providers/textParams";
+import { apiKey as keyFor, callParams, cli, evalHome, installProviderHttp, mean, num, pct, pool, ratio, type CallContext } from "../eval-common";
 import { getTextProvider } from "../../books-frontend/src/core/providers";
 import { generateScreenplay, pagePlanInput } from "../../books-frontend/src/core/pipeline/screenplay";
 import { inspectScreenplay, wordlessAllowance } from "../../books-frontend/src/core/pipeline/screenplayCheck";
@@ -42,14 +39,8 @@ import { measurePlan, type PlanMetrics } from "./metrics";
 import { CRITERION_IDS, judgePlan, type CriterionId, type JudgeVerdict } from "./judge";
 
 // The bundle runs from screenplay-eval/.build; results and keys are found from screenplay-eval itself.
-const built = dirname(fileURLToPath(import.meta.url));
-const here = built.endsWith(".build") ? dirname(built) : built;
-const args = process.argv.slice(2);
-const flag = (name: string) => args.includes(`--${name}`);
-const option = (name: string) => {
-  const at = args.indexOf(`--${name}`);
-  return at >= 0 ? args[at + 1] : undefined;
-};
+const here = evalHome(dirname(fileURLToPath(import.meta.url)));
+const { flag, option } = cli();
 
 const RUNS = Math.max(1, Number(option("runs") ?? 2));
 const JUDGE = !flag("no-judge");
@@ -72,83 +63,17 @@ const JUDGE_PARAMS: TextCallParams = { reasoning: "medium" };
 
 // ── Keys and HTTP ────────────────────────────────────────────────────────────
 
-function envFiles(): string[] {
-  const files = [join(here, "..", "..", "functions", ".env.local")];
-  const common = spawnSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: here, encoding: "utf8" });
-  if (common.status === 0) files.push(join(dirname(common.stdout.trim()), "functions", ".env.local"));
-  return files;
-}
+const apiKey = (provider: ProviderId) => keyFor(provider, here);
 
-function apiKey(provider: ProviderId): string {
-  const name = provider === "google" ? "GOOGLE_API_KEY" : "OPENAI_API_KEY";
-  if (process.env[name]) return process.env[name]!;
-  for (const file of envFiles()) {
-    if (!existsSync(file)) continue;
-    const line = readFileSync(file, "utf8").split("\n").find((l) => l.startsWith(`${name}=`));
-    const value = line?.slice(name.length + 1).trim().replace(/^["']|["']$/g, "");
-    if (value) return value;
+installProviderHttp((ctx, _url, body, response) => {
+  // What the story reader found (ties and turns), so a missed reveal can be traced.
+  if (body.includes('"screenplayTies"')) {
+    void response
+      .clone()
+      .text()
+      .then((text) => ctx.log.push(`ties answer: ${text.replace(/\s+/g, " ").slice(0, 4000)}`))
+      .catch(() => undefined);
   }
-  throw new Error(`Set ${name}, or put it in functions/.env.local.`);
-}
-
-const UPSTREAM: Record<ProviderId, string> = {
-  openai: "https://api.openai.com",
-  google: "https://generativelanguage.googleapis.com",
-};
-
-/** The parameters of the call being made: the plan's or the judge's. */
-interface CallContext {
-  provider: ProviderId;
-  params: TextCallParams;
-  calls: number;
-  /** One line per Gemini call: its token budget, what thinking used, and why it stopped. */
-  log: string[];
-}
-const callParams = new AsyncLocalStorage<CallContext>();
-
-// The pipeline's own warnings (a skipped re-cut, slow ties) go into the plan's log too.
-const warn = console.warn.bind(console);
-console.warn = (...args: unknown[]) => {
-  const ctx = callParams.getStore();
-  if (ctx) ctx.log.push(args.map(String).join(" ").slice(0, 400));
-  else warn(...args);
-};
-
-/** Record how a Gemini call ended, so an answer cut off by its token budget shows in the report. */
-function noteGeminiCall(ctx: CallContext, body: string, response: Response): void {
-  let budget: unknown = "?";
-  try {
-    budget = (JSON.parse(body) as { generationConfig?: { maxOutputTokens?: number } }).generationConfig?.maxOutputTokens ?? "none";
-  } catch {
-    /* not JSON */
-  }
-  void response
-    .json()
-    .then((json: { candidates?: { finishReason?: string }[]; usageMetadata?: { thoughtsTokenCount?: number; candidatesTokenCount?: number } }) => {
-      const u = json.usageMetadata ?? {};
-      ctx.log.push(`budget ${budget}, thinking ${u.thoughtsTokenCount ?? 0}, answer ${u.candidatesTokenCount ?? 0}, stop ${json.candidates?.[0]?.finishReason ?? "?"}`);
-    })
-    .catch(() => ctx.log.push(`budget ${budget}, unreadable response`));
-}
-
-setProviderHttp({
-  baseUrl: (provider) => UPSTREAM[provider],
-  fetch: async (url, init) => {
-    const ctx = callParams.getStore();
-    if (ctx) ctx.calls++;
-    const body = ctx && typeof init?.body === "string" ? applyTextParams(ctx.provider, url, init.body, ctx.params) : init?.body;
-    const response = await fetch(url, { ...init, body });
-    if (ctx && url.includes(":generateContent")) noteGeminiCall(ctx, typeof body === "string" ? body : "", response.clone());
-    // What the story reader found (ties and turns), so a missed reveal can be traced.
-    if (ctx && typeof body === "string" && body.includes('"screenplayTies"')) {
-      void response
-        .clone()
-        .text()
-        .then((text) => ctx.log.push(`ties answer: ${text.replace(/\s+/g, " ").slice(0, 4000)}`))
-        .catch(() => undefined);
-    }
-    return response;
-  },
 });
 
 // ── One plan ─────────────────────────────────────────────────────────────────
@@ -249,20 +174,6 @@ async function score(fixture: Fixture, result: PlanResult): Promise<PlanResult> 
   return result;
 }
 
-async function pool<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
-  const out: R[] = new Array(items.length);
-  let next = 0;
-  await Promise.all(
-    Array.from({ length: Math.min(limit, items.length) }, async () => {
-      while (next < items.length) {
-        const i = next++;
-        out[i] = await fn(items[i]!);
-      }
-    }),
-  );
-  return out;
-}
-
 // ── Summary ──────────────────────────────────────────────────────────────────
 
 interface Rates {
@@ -282,8 +193,6 @@ interface Rates {
   judged: number;
 }
 
-const ratio = (part: number, whole: number) => (whole > 0 ? part / whole : null);
-const mean = (values: number[]) => (values.length ? values.reduce((a, b) => a + b, 0) / values.length : null);
 
 function summarise(results: PlanResult[]): Rates {
   const measured = results.filter((r) => r.metrics);
@@ -340,8 +249,6 @@ const LABELS: Record<string, string> = {
   cluesFacing: "Clues facing the page that finds them",
 };
 
-const pct = (v: number | null | undefined) => (v === null || v === undefined ? "—" : `${Math.round(v * 100)}%`);
-const num = (v: number | null | undefined) => (v === null || v === undefined ? "—" : v.toFixed(2));
 const show = (key: string, v: number | null | undefined) => (key === "bigMomentRoom" || key === "distinctShotSizes" ? num(v) : pct(v));
 
 function headlineRows(rates: Rates, before?: Rates): string[] {
