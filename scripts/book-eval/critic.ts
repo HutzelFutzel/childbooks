@@ -43,8 +43,6 @@ export const BOOK_CRITERIA = {
     "RHYTHM. 1: every spread carries the same weight. 3: reasonable. 5: busy and quiet spreads alternate, the high point gets the biggest, boldest picture, and the ending settles.",
   consistency:
     "CONSISTENCY ACROSS THE BOOK. 1: characters, places or the art style drift from page to page. 3: small drifts. 5: one book, one look: everyone recognisable on every page, places keep their layout, the style never wavers.",
-  cover:
-    "COVER. 1: unclear or unrelated to the inside. 3: decent. 5: one strong idea that reads from across a room, a title that is part of the design, and a promise the inside keeps.",
   overall:
     "OVERALL. 1: a broken book. 3: competent but generic; nobody would remember it. 5: it would stand on a bookshop shelf next to professionally made picture books and not look out of place.",
 } as const;
@@ -89,7 +87,6 @@ const BookSchema = z.object({
   variety: score,
   rhythm: score,
   consistency: score,
-  cover: score,
   overall: score,
   defects: z.array(defect),
   topFixes: z.array(z.string()),
@@ -102,7 +99,6 @@ const PairSchema = z.object({
   variety: pairPick,
   rhythm: pairPick,
   consistency: pairPick,
-  cover: pairPick,
   overall: pairPick,
 });
 export type PairVerdict = z.infer<typeof PairSchema>;
@@ -124,7 +120,7 @@ const SPREAD_SYSTEM = [
 
 const BOOK_SYSTEM = [
   ROLE,
-  "You see the whole book on one contact sheet: the cover first, then every spread in reading order, each labelled with its pages. Judge the book as a whole, as a reader turning its pages meets it.",
+  "You see the inside of the book on one contact sheet: every spread in reading order, each labelled with its pages (the covers are made and judged elsewhere). Judge the book as a whole, as a reader turning its pages meets it.",
   "Score each criterion 1 to 5 using its anchors exactly, with evidence that names pages. For every score below 3 add a defect. Then list the three changes that would most improve this book, most important first.",
   "The art style was chosen by the parent and is not yours to criticise.",
   "",

@@ -182,9 +182,18 @@ function planOf(project: Project, spreadId: string): { words: string; plan: stri
   return { words: spread.text ?? "", plan, anchorIds: spread.anchorIds };
 }
 
+/**
+ * The book's inside pages as captured, without the covers: covers are finished
+ * and not measured here (books made before 2026-12-17 still have them on disk).
+ */
+function insideCaptures(dir: string): CaptureInfo[] {
+  const all = JSON.parse(readFileSync(join(dir, "captures.json"), "utf8")) as CaptureInfo[];
+  return all.filter((c) => c.spreadId !== COVER_FRONT_ID && c.spreadId !== COVER_BACK_ID);
+}
+
 async function critiqueOnDisk(dir: string): Promise<BookCritique> {
   const project = JSON.parse(readFileSync(join(dir, "project.json"), "utf8")) as Project;
-  const captures = JSON.parse(readFileSync(join(dir, "captures.json"), "utf8")) as CaptureInfo[];
+  const captures = insideCaptures(dir);
   const critic = criticModel();
   const reader = readerOf(project);
   const sheetsDir = join(dir, "sheets");
@@ -233,7 +242,7 @@ async function critiqueOnDisk(dir: string): Promise<BookCritique> {
 }
 
 async function contactSheetOnDisk(dir: string, title: string): Promise<void> {
-  const captures = JSON.parse(readFileSync(join(dir, "captures.json"), "utf8")) as CaptureInfo[];
+  const captures = insideCaptures(dir);
   const items: Capture[] = captures.map((c) => ({ label: c.label, png: readFileSync(join(dir, "pages", c.file)), turnAfter: c.turnAfter }));
   writeFileSync(join(dir, "contact.png"), await contactSheet(items, { title }));
 }
@@ -354,7 +363,7 @@ function summarise(runId: string, results: BookResult[], runConfig: Record<strin
   }
   const metrics: Record<string, number | null> = {};
   for (const k of METRIC_KEYS) metrics[k] = mean(books.flatMap((b) => (typeof b.metrics?.[k] === "number" ? [b.metrics[k] as number] : [])));
-  const pages = books.reduce((a, b) => a + (b.metrics?.pages ?? 0) + 2, 0);
+  const pages = books.reduce((a, b) => a + (b.metrics?.pages ?? 0), 0);
   const defectCounts: Record<string, number> = {};
   for (const r of results) {
     for (const d of [...(r.critique?.spreads.flatMap((s) => s.verdict?.defects ?? []) ?? []), ...(r.critique?.book?.defects ?? [])]) {
@@ -408,7 +417,7 @@ const isShare = (k: string) => ["inkBelowTarget", "inkShadow", "inkScrim", "same
 function report(s: Summary, before?: Summary, calibration?: ReturnType<typeof agreement>): string {
   const out: string[] = [];
   out.push(`# Book evaluation — ${s.runId}`, "");
-  out.push(`Pictures: ${s.models.image!.provider}/${s.models.image!.id} (sheets ${QUALITY.sheets}, pages ${QUALITY.pages}, cover ${QUALITY.cover}). Text: ${s.models.text!.provider}/${s.models.text!.id}. Critic: ${s.models.critic ? `${s.models.critic.provider}/${s.models.critic.id}` : "off"} (version ${s.criticVersion}). Pipeline version ${s.pipelineVersion}.`);
+  out.push(`Pictures: ${s.models.image!.provider}/${s.models.image!.id} (sheets ${QUALITY.sheets}, pages ${QUALITY.pages}; covers not drawn). Text: ${s.models.text!.provider}/${s.models.text!.id}. Critic: ${s.models.critic ? `${s.models.critic.provider}/${s.models.critic.id}` : "off"} (version ${s.criticVersion}). Pipeline version ${s.pipelineVersion}.`);
   out.push(`${s.books.filter((b) => b.ok).length} of ${s.books.length} books made, ${s.costUsd === null ? "cost unknown" : `$${s.costUsd.toFixed(2)}`}, ${s.minutes.toFixed(0)} minutes.`, "");
   const uncal = new Set((calibration ?? []).filter((a) => a.uncalibrated).map((a) => a.criterion));
   out.push("## Critic (1–5)", "", before ? "| Criterion | Now | Before → now |\n| --- | --- | --- |" : "| Criterion | Score |\n| --- | --- |");
@@ -475,7 +484,7 @@ async function rateMode(dir: string): Promise<void> {
   for (const story of readdirSync(books)) {
     const bdir = join(books, story);
     if (!existsSync(join(bdir, "captures.json"))) continue;
-    const captures = JSON.parse(readFileSync(join(bdir, "captures.json"), "utf8")) as CaptureInfo[];
+    const captures = insideCaptures(bdir);
     const critique = existsSync(join(bdir, "critic.json")) ? (JSON.parse(readFileSync(join(bdir, "critic.json"), "utf8")) as BookCritique) : undefined;
     for (const c of captures) {
       spreads.push({ story, label: c.label, png: readFileSync(join(bdir, "pages", c.file)), verdict: critique?.spreads.find((s) => s.label === c.label)?.verdict });
@@ -532,6 +541,8 @@ async function rescoreMode(dir: string): Promise<void> {
     const bdir = join(books, story);
     if (!existsSync(join(bdir, "captures.json"))) return { story, ok: false, error: prior.books.find((b) => b.story === story)?.error ?? "not made" };
     const metrics = JSON.parse(readFileSync(join(bdir, "metrics.json"), "utf8")) as BookMetrics;
+    const made = JSON.parse(readFileSync(join(bdir, "project.json"), "utf8")) as Project;
+    await contactSheetOnDisk(bdir, `${story} · ${prior.books.find((b) => b.story === story)?.artStyle ?? ""} · ${made.config.layoutId}`);
     const kept = join(bdir, "critic.json");
     const critique = CRITIC_ON ? await critiqueOnDisk(bdir) : existsSync(kept) ? (JSON.parse(readFileSync(kept, "utf8")) as BookCritique) : undefined;
     log(`${story}: rescored`);

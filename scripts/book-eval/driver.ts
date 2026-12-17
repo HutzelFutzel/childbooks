@@ -24,7 +24,7 @@ import admin from "firebase-admin";
 import { PDFDocument, PDFName, PDFRawStream, PDFDict, PDFRef } from "pdf-lib";
 import puppeteer, { type Browser } from "puppeteer-core";
 import { existsSync } from "node:fs";
-import { createDefaultConfig, type Project, type ScreenplayDoc } from "../../books-frontend/src/core/types";
+import { COVER_BACK_ID, COVER_FRONT_ID, createDefaultConfig, type Project, type ScreenplayDoc } from "../../books-frontend/src/core/types";
 import { createDefaultModelConfig, normalizeModelConfig, type ModelConfig } from "../../books-frontend/src/core/config/modelConfig";
 import { createDefaultGenerationTuningConfig, normalizeGenerationTuningConfig } from "../../books-frontend/src/core/config/generationTuning";
 import type { ImageQuality } from "../../books-frontend/src/core/config/modelCapabilities";
@@ -293,11 +293,14 @@ export async function runScreenplay(user: EvalUser, project: Project, log: (s: s
 
 export const bookJobId = (projectId: string) => `book-eval-${projectId}`;
 
-/** Every sheet, cover and page, in one job, as "Draw the book" sends it. */
+/** Every sheet and page in one job, as "Draw the book" sends it, without the covers. */
 export async function runBook(user: EvalUser, project: Project, log: (s: string) => void): Promise<{ jobId: string; state: JobState }> {
   const now = Date.now();
   const anchorTasks = (project.anchors ?? []).filter((a) => a.include !== false).map((a) => ({ id: a.id, kind: "anchors", status: "pending" }));
-  const pageTasks = illustrationUnits(project).map((s) => ({ id: s.id, kind: "refresh", status: "pending", options: {} }));
+  // Covers are not drawn: they are finished and not what this harness measures.
+  const pageTasks = illustrationUnits(project)
+    .filter((s) => s.id !== COVER_FRONT_ID && s.id !== COVER_BACK_ID)
+    .map((s) => ({ id: s.id, kind: "refresh", status: "pending", options: {} }));
   const tasks = [...anchorTasks, ...pageTasks];
   const jobId = bookJobId(project.id);
   await jobsCol(user.uid).doc(jobId).set({

@@ -91,7 +91,7 @@ A picture-book art director, run on a vision-capable text model of **a different
    - `consistency` — characters and places match their sheets.
    - `ageFit` — clarity and busyness for the band.
    - `craft` — would this spread look at home in a shop-bought picture book?
-2. **Per book** (one call): the contact sheet, the art direction notes and the band. Scores `variety` (framing, distance, viewpoint across pages), `rhythm` (busy and quiet, room for the high point), `consistency` across the book, `cover` (reads from across a room, fits the inside), and `overall`.
+2. **Per book** (one call): the contact sheet, the art direction notes and the band. Scores `variety` (framing, distance, viewpoint across pages), `rhythm` (busy and quiet, room for the high point), `consistency` across the book, and `overall` (covers are not judged, section 9).
 
 **Rubric style**: the same as `screenplay-eval/judge.ts`: 1–5 with written anchors (3 = competent but generic, 5 = what an award-winning picture book does), evidence that names page numbers, and for every score below 3 a structured defect `{ page, kind, note }`. Defects are counted (invented props per 10 pages, legibility failures per book), because counts move more reliably than averages.
 
@@ -173,8 +173,9 @@ The harness seeds the model and tuning settings into the emulator (`--image-mode
 
 - The harness writes the project with the story's fixed cast (no story analysis or casting: a run measures pictures, not casting), runs the page-plan job, applies the plan, then runs the book job with the anchor and refresh tasks the studio would submit.
 - The worker never writes into the project; the studio applies finished tasks and lays out the design, and that needs a browser canvas. So the harness opens the book in the real studio in headless Chrome, signed in as the eval user, and waits until every task is applied and the project stops changing.
-- The pictures are taken from the ebook PDF the real renderer makes (rasters are deleted once the PDF is built): front cover, the pages in order, back cover.
-- Each run uses a new eval user, because the cover design is chosen from a user's earlier books.
+- The pictures are taken from the ebook PDF the real renderer makes (rasters are deleted once the PDF is built), the pages in order.
+- **Covers are not drawn, judged or scored** (owner's decision, 2026-12-17: the cover work on develop is finished). The book job leaves out the cover tasks; the renderer's blank cover pages are dropped from the contact sheet, the critic and the rating page. The book critic has no `cover` criterion any more. A run of the baseline made before this (with covers) can be judged again the same way with `--rescore`, which also redraws its contact sheet without them.
+- Each run uses a new eval user, so earlier books never influence a new one.
 
 ### Cost
 
