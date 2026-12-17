@@ -261,7 +261,7 @@ export const BOOK_COMMANDS: CommandDef[] = [
       { name: "decision", kind: "choice", required: true, hint: "spread, keep or thin", options: ["spread", "keep", "thin"] },
     ],
     examples: ["Spread it out so we can get a hardcover", "Keep it short, softcover is fine"],
-    help: "Short stories can't fill a hardcover. You can spread the story over more pages, or keep it short as a softcover.",
+    help: "Short stories can't fill a hardcover. You can spread the story over more pages, so it can be ordered as a hardcover, or keep it short, so it prints as a softcover. The cover itself is picked when you order.",
     requires: ["notLocked", "hasStory"],
     run: (project, args) => {
       const decision = arg(args, "decision") as HardcoverDecision;

@@ -1455,11 +1455,11 @@
       "orderMore": "Weitere Exemplare bestellen",
       "orderAnyway": "Trotzdem bestellen",
       "membersOnlySize": "Bestellen nur mit Mitgliedschaft",
-      "fitHardcoverTitle": "Hardcover",
-      "fitHardcoverHint": "Stabil, hält lange · mehr Platz auf jeder Seite",
-      "fitSoftcoverTitle": "Softcover",
-      "fitSoftcoverHint": "Leichter, günstiger",
-      "fitSoftcoverRoomHint": "Leichter, günstiger · ein paar Seiten mehr, damit jedes Wort Platz hat"
+      "fitHardcoverTitle": "Auf mehr Seiten verteilen",
+      "fitHardcoverHint": "Als Hardcover bestellbar · mehr Platz auf jeder Seite",
+      "fitSoftcoverTitle": "Kurz lassen",
+      "fitSoftcoverHint": "Weniger Seiten zu zeichnen · wird als Softcover gedruckt",
+      "fitSoftcoverRoomHint": "Weniger Seiten · ein paar mehr, damit jedes Wort Platz hat · wird als Softcover gedruckt"
     },
     "storyEditor": {
       "headStory": "Geschichte",

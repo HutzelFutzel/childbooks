@@ -151,8 +151,9 @@ well sits directly under it, and your tap becomes your reply.
 - [ ] **1A.4a The hardcover question keeps its answers.** On a story too short
       for a hardcover, reach the last step before drawing. *Expected:* "The
       story fills 20 pages, and a hardcover needs at least 24. Should I spread
-      it…?" with a **Hardcover or softcover?** card directly under it holding
-      only **Spread it** and **Keep it short**, each with a one-line hint.
+      it…?" with a card directly under it holding only **Spread it over more
+      pages** and **Keep it short**, each with a one-line hint. The question
+      says the cover itself is picked when ordering.
       Nothing sits between the question and the two buttons. After either tap,
       the summary card (look, people, size) with **Create illustrated book**
       follows.
@@ -198,9 +199,9 @@ Use a book with a written story for this section.
       *Expected:* the same result as tapping the spread option.
 - [ ] **2.7 Words that do not fit.** On a story in English and French for
       4-year-olds whose pages are each one long paragraph (as "One Bell, Many
-      Wishes"), the guide asks only **Hardcover or softcover?**, saying why it
-      matters, right after the book setup; no page counts, no question about
-      text size. Tap Softcover.
+      Wishes"), the guide asks only whether to spread the story over more
+      pages, saying why it matters, right after the book setup; no page
+      counts, no question about text size. Tap **Keep it short**.
       *Expected:* no second question; the pages are planned with room for every
       word, and no page shows "the words run past their space". Add Turkish
       afterwards: the guide says it is giving the book a few more pages and

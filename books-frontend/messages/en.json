@@ -1455,11 +1455,11 @@
       "orderMore": "Order more copies",
       "orderAnyway": "Order anyway",
       "membersOnlySize": "Ordering needs a membership",
-      "fitHardcoverTitle": "Hardcover",
-      "fitHardcoverHint": "Sturdy, made to last · more room on every page",
-      "fitSoftcoverTitle": "Softcover",
-      "fitSoftcoverHint": "Lighter, costs less",
-      "fitSoftcoverRoomHint": "Lighter, costs less · a few more pages so every word fits"
+      "fitHardcoverTitle": "Spread it over more pages",
+      "fitHardcoverHint": "Can be ordered as a hardcover · more room on every page",
+      "fitSoftcoverTitle": "Keep it short",
+      "fitSoftcoverHint": "Fewer pages to draw · prints as a softcover",
+      "fitSoftcoverRoomHint": "Fewer pages · a few added so every word fits · prints as a softcover"
     },
     "storyEditor": {
       "headStory": "Story",
