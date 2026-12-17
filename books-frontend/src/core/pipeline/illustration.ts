@@ -235,11 +235,17 @@ export function withoutSentencesNaming(text: string, keys: readonly string[]): s
   return parts.filter((part) => !names.test(part)).join(" ").trim();
 }
 
+/**
+ * What fills the frame, said as plainly as a storyboard says it. "A close shot"
+ * alone came back as the same standing full figure as every other page: the
+ * model needs to hear which parts of the character are in the picture and
+ * which are not, and how big they are in it.
+ */
 const SHOT_SIZE_WORDS: Record<ShotSize, string> = {
-  wide: "a wide shot that takes in the whole place, the characters small within it",
-  medium: "a medium shot that shows the characters whole, with what they are doing",
-  close: "a close shot of a face or hands, where the feeling shows",
-  detail: "a detail shot: one small thing seen up close fills the picture",
+  wide: "a wide shot that takes in the whole place, the characters small within it (about a quarter of the picture's height or less), so the place and what happens around them tell the moment",
+  medium: "a medium shot that shows the characters whole or from the knees up, with room around them for what they are doing",
+  close: "a close shot of a face or hands, where the feeling shows: the main character from the chest or shoulders up, large in the frame, their legs and feet out of the picture",
+  detail: "a detail shot: one small thing seen up close fills the picture, and anyone with it shows only in part (a hand, a foot or a face at the edge)",
 };
 const SHOT_ANGLE_WORDS: Record<ShotAngle, string> = {
   eye: "from a small child's eye height",
@@ -247,11 +253,16 @@ const SHOT_ANGLE_WORDS: Record<ShotAngle, string> = {
   high: "from above, looking down",
 };
 
+/**
+ * Which part of a set the page is in. Said as a part of the place, never as
+ * "draw the cell as the sheet shows it": that wording made every page in the
+ * same part of a room a copy of one sheet cell, the same framing each time.
+ */
 const SET_VIEW_WORDS: Record<SetView, string> = {
-  main: "the whole place from its main view (the MAIN VIEW cell)",
-  left: "the left part of its main view, nearer (the CLOSER, LEFT cell)",
-  right: "the right part of its main view, nearer (the CLOSER, RIGHT cell)",
-  above: "the whole place from above (the FROM ABOVE cell)",
+  main: "the place as its main view shows it (the MAIN VIEW cell)",
+  left: "the left part of its main view (the CLOSER, LEFT cell)",
+  right: "the right part of its main view (the CLOSER, RIGHT cell)",
+  above: "the place seen from above (the FROM ABOVE cell)",
 };
 
 /** The layout at the end of a place's description ("Layout: …"), or "" when it has none. */
@@ -564,6 +575,8 @@ export function buildIllustrationPrompt(input: BuildIllustrationPromptInput): st
       hasAgeVisual: Boolean(audience.illustration.trim()),
       hasCharacters: characters.length > 0,
       hasSettings: settings.length > 0,
+      // Only a fresh page is staged; an edit keeps where its objects already sit.
+      hasObjects: freshPage && settings.some((a) => a.type === "object"),
       hasHeights: Boolean(heightsList),
       hasDescribed: describedAnchors.length > 0,
       hasEmbedded: embeddedPairs.length > 0,

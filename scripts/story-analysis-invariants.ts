@@ -463,6 +463,57 @@ assert.deepEqual(mergeAliasNames("Bluey", ["Bluey"], ["the blue toy elephant"], 
   assert.equal(hugo?.castId, "cast-1");
   assert.ok(read.anchors.some((a) => a.name === "Windy Hill" && a.type === "place"));
 
+  // A part of a place is folded into the place; it never gets a sheet of its own.
+  const hallway = finishAnalysis(
+    {
+      summary: "A girl and the squeaky floorboard in the hallway.",
+      anchors: [
+        { name: "The Hallway", type: "place", description: "A cozy hallway with pale walls. Layout: from the main view, left to right: a bedroom door, the long floor.", importance: "medium" },
+        { name: "The Squeaky Board", type: "object", description: "A long wooden floorboard with a star sticker.", importance: "high", partOfPlace: "the hallway", aliasNames: ["the squeaky spot"] },
+        { name: "New Slippers", type: "object", description: "Fuzzy lavender slippers with thick soles.", importance: "high", changesInStory: true },
+        { name: "Hugo", type: "character", description: "A human boy with curly hair.", importance: "high" },
+      ],
+      embeddings: [{ container: "The Hallway", subject: "The Squeaky Board" }],
+    },
+    { config },
+  );
+  assert.ok(!hallway.anchors.some((a) => a.name === "The Squeaky Board"), "A floorboard is drawn on a sheet of its own.");
+  const hall = hallway.anchors.find((a) => a.name === "The Hallway");
+  assert.match(hall?.description ?? "", /The Squeaky Board \(also called the squeaky spot\) is a fixed part of this place.*Layout:/s, "The place doesn't keep its part, before its layout.");
+  assert.equal(hallway.embeddings.length, 0, "A folded part is still embedded.");
+  assert.ok(hallway.anchors.some((a) => a.name === "New Slippers" && a.type === "object"), "Slippers the story gives are folded into a look.");
+  assert.doesNotMatch(hallway.anchors.find((a) => a.name === "Hugo")?.description ?? "", /slippers/i);
+
+  // The backup: a built-in part the reading did not flag is still folded, by the words it is described in.
+  const unflagged = (anchors: Parameters<typeof finishAnalysis>[0]["anchors"]) =>
+    finishAnalysis({ summary: "A story at home.", anchors, embeddings: [] }, { config }).anchors
+      .filter((a) => a.type !== "character")
+      .map((a) => a.name);
+  const hallway2 = { name: "The Hallway", type: "place" as const, description: "A cozy hallway with a red front door. Layout: the door, the long floor.", importance: "medium" as const };
+  assert.deepEqual(
+    unflagged([hallway2, { name: "The Star Board", type: "object", description: "A long, narrow wooden floorboard with a star sticker.", importance: "high" }]),
+    ["The Hallway"],
+    "An unflagged floorboard keeps its own sheet.",
+  );
+  assert.ok(
+    unflagged([hallway2, { name: "Grandpa's Lamp", type: "object", description: "A tall brass floor lamp with a green shade.", importance: "high" }]).includes("Grandpa's Lamp"),
+    "A floor lamp is taken for a part of the floor.",
+  );
+  assert.ok(
+    unflagged([hallway2, { name: "The Creaky Step", type: "object", description: "A wooden stair tread.", importance: "high", changesInStory: true }]).includes("The Creaky Step"),
+    "A thing the story changes is folded into a place.",
+  );
+  const garden = { name: "The Garden", type: "place" as const, description: "A green garden with a gate. Layout: the gate, the pond.", importance: "medium" as const };
+  assert.deepEqual(
+    unflagged([hallway2, garden, { name: "The Red Front Door", type: "object", description: "A red door with a brass knocker.", importance: "high" }]),
+    ["The Hallway", "The Garden"],
+    "A built-in part does not go to the one place whose description names it.",
+  );
+  assert.ok(
+    unflagged([hallway2, garden, { name: "The Window", type: "object", description: "A round window.", importance: "high" }]).includes("The Window"),
+    "A built-in part with no clear place is given to a room anyway.",
+  );
+
   // The draft is read on the reading's own model, beside the polish; the writer only writes.
   const provider = openaiTextProvider as unknown as {
     generateStructured: (creds: unknown, req: { model: string; schemaName?: string; schema: { shape: Record<string, unknown> } }) => Promise<unknown>;
